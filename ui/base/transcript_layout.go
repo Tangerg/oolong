@@ -30,6 +30,10 @@ type transcriptLayoutKey struct {
 	width    int
 }
 
+// SameProjection reports whether physical row coordinates refer to the same
+// transcript, content revision and width.
+func (l TranscriptLayout) SameProjection(other TranscriptLayout) bool { return l.key == other.key }
+
 // Width is the column count used by every placement in this projection.
 func (l TranscriptLayout) Width() int { return l.key.width }
 

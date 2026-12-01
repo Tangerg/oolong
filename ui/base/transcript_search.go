@@ -78,12 +78,20 @@ func (t *Transcript) MatchesIn(source TranscriptLayout, from, to int) (first int
 	return first, cloneMatches(search.matches[first:max(first, last)])
 }
 
-// CurrentMatch returns the revealed match index, or -1 when no match is current.
+// CurrentMatch returns the selected match index, or -1 when no match is current.
 func (t *Transcript) CurrentMatch(source TranscriptLayout) int {
 	if t.search.source != source.key || len(t.search.matches) == 0 {
 		return -1
 	}
 	return t.search.current
+}
+
+// MatchCount returns the number of accepted matches for this projection.
+func (t *Transcript) MatchCount(source TranscriptLayout) int {
+	if t.search.source != source.key {
+		return 0
+	}
+	return len(t.search.matches)
 }
 
 // SetMatches accepts detached physical matches in nondecreasing row order, with
@@ -106,16 +114,24 @@ func (t *Transcript) SetMatches(source TranscriptLayout, matches []Match) error 
 	return nil
 }
 
-// RevealMatch selects a valid match and asks the scroll owner to reveal its complete row span.
-func (t *Transcript) RevealMatch(index int) bool {
+// SelectMatch marks a match as current while leaving the reader's scroll position alone.
+func (t *Transcript) SelectMatch(index int) bool {
 	t.assertMutable()
 	if t.search.source != t.Layout().key || index < 0 || index >= len(t.search.matches) {
 		return false
 	}
-	match := t.search.matches[index]
 	t.search.current = index
+	t.element.Invalidate()
+	return true
+}
+
+// RevealMatch selects a valid match and asks the scroll owner to reveal its complete row span.
+func (t *Transcript) RevealMatch(index int) bool {
+	if !t.SelectMatch(index) {
+		return false
+	}
+	match := t.search.matches[index]
 	first := match.Row - t.Layout().StartRow()
 	t.scroll.requestReveal(first, first+len(match.Spans)-1)
-	t.element.Invalidate()
 	return true
 }

@@ -13,6 +13,7 @@ func TestTranscriptSearchWindowIncludesEveryEarlierOverlappingMatch(t *testing.T
 	transcript := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, transcript, &plain{lines: 6})
 	root := transcriptScene(t, transcript)
+	transcript.Scroll().ToTop()
 	transcriptCommit(t, root, 20, 3, 1)
 	layout := transcript.Layout()
 	matches := []base.Match{
@@ -23,6 +24,13 @@ func TestTranscriptSearchWindowIncludesEveryEarlierOverlappingMatch(t *testing.T
 	}
 	if err := transcript.SetMatches(layout, matches); err != nil {
 		t.Fatal(err)
+	}
+	if !transcript.SelectMatch(3) || transcript.CurrentMatch(layout) != 3 || transcript.MatchCount(layout) != len(matches) {
+		t.Fatal("failed to select a match in the retained projection")
+	}
+	transcriptCommit(t, root, 20, 3, 2)
+	if transcript.Scroll().Offset() != 0 || !layout.SameProjection(transcript.Layout()) {
+		t.Fatal("retaining a search selection moved the reading position or changed the projection")
 	}
 	if !transcript.RevealMatch(2) {
 		t.Fatal("overlapping match was not revealable")
