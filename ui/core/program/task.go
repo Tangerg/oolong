@@ -255,7 +255,7 @@ func (t *Task) run[T any](ctx context.Context, scope *Scope, p *program, slot *r
 	if work.Discard != nil {
 		defer p.disposals.Done()
 		defer func() {
-			discardErr := error(ErrTaskAborted)
+			discardErr := ErrTaskAborted
 			defer func() { t.finishDisposition(p, discardErr) }()
 			defer catchWorkerPanic(&discardErr)
 			if t.Snapshot().Delivery == DeliveryRevoked {
