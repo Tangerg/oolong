@@ -308,6 +308,17 @@ func (t *Transcript) Sticky() *Sticky { return &t.sticky }
 
 func (t *Transcript) Len() int { return t.entries.Len() }
 
+// SetMaxItems changes the retained-reference budget without retiring content.
+// A positive limit must accommodate the current entries and the retention policy.
+func (t *Transcript) SetMaxItems(limit int) error {
+	t.assertMutable()
+	if limit <= t.policy.keepCompleted || limit < t.entries.Len() {
+		return ErrTranscriptCapacity
+	}
+	t.policy.maxItems = limit
+	return nil
+}
+
 // ContentRevision is the content identity used by scene semantics and derived
 // projections. Width changes never advance it.
 func (t *Transcript) ContentRevision() uint64 { return t.revision }

@@ -630,3 +630,35 @@ func TestALayoutCopiesAsASelectionOverAllOfItWould(t *testing.T) {
 		t.Fatalf("layout text %q, selection over everything %q", got, selected)
 	}
 }
+
+func TestResizeTranscriptBudgetPreservesRetainedReferences(t *testing.T) {
+	transcript := base.NewTranscript(base.TranscriptConfig{MaxItems: 1})
+	defer transcript.Close()
+	body := text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("retained", grid.Style{})}})
+	first, err := transcript.Add(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = transcript.SetMaxItems(2); err != nil {
+		t.Fatal(err)
+	}
+	second, err := transcript.Add(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = transcript.SetMaxItems(1); !errors.Is(err, base.ErrTranscriptCapacity) {
+		t.Fatalf("shrink over live references: %v", err)
+	}
+	if _, err = transcript.Add(body); !errors.Is(err, base.ErrTranscriptCapacity) {
+		t.Fatalf("wrong admission after refused shrink: %v", err)
+	}
+	if first.ID() != transcript.FirstBlock() || transcript.DiscardBefore(second.ID()) != 1 {
+		t.Fatal("budget change replaced the reading window")
+	}
+	if err = transcript.SetMaxItems(1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = transcript.Add(body); !errors.Is(err, base.ErrTranscriptCapacity) {
+		t.Fatalf("new limit not enforced: %v", err)
+	}
+}
