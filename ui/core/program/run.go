@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,7 +42,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	if buildErr != nil {
 		return buildErr
 	}
-	defer p.stop()
+	defer func() { p.stop(); err = errors.Join(err, p.disposalErr) }()
 	return p.run(ctx)
 }
 
@@ -98,7 +99,7 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 	built := false
 	defer func() {
 		if !built {
-			defer p.stop()
+			defer func() { p.stop(); constructionErr = errors.Join(constructionErr, p.disposalErr) }()
 			constructionErr = errors.Join(constructionErr, p.takeFailure())
 		}
 	}()
@@ -196,7 +197,10 @@ type program struct {
 
 	// tasks separates finite ordinary action capacity from reserved completion
 	// slots. Neither admission path waits for work only this owner can consume.
-	tasks *taskQueue
+	tasks       *taskQueue
+	disposals   sync.WaitGroup
+	disposalMu  sync.Mutex
+	disposalErr error
 
 	quit atomic.Bool
 
@@ -433,6 +437,7 @@ func (p *program) stopWork() {
 	if p.tasks != nil {
 		p.tasks.stop()
 	}
+	p.disposals.Wait()
 	if p.inputPipe != nil {
 		<-p.inputPipe.done
 	}

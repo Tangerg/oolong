@@ -383,3 +383,66 @@ func TestDispatchPresentsAnExplicitChangeEvenWhenTheCallbackFails(t *testing.T) 
 		t.Fatalf("changed model not presented: drawn=%t err=%v", drawn, err)
 	}
 }
+
+func TestUploadedResourceHasOneRecipientBeforeTheProgramEnds(t *testing.T) {
+	for _, scenario := range []string{"apply", "revoke", "failed upload"} {
+		t.Run(scenario, func(t *testing.T) {
+			p, rt := taskOwner(t)
+			scope, err := rt.NewScope(ScopeConfig{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			uploadErr := errors.New("upload refused")
+			cleanupErr := errors.New("terminal rejected deletion")
+			var applied, discarded int
+			task, err := rt.Start(scope, Work[*int]{
+				Run: func(context.Context) (*int, error) {
+					if scenario == "failed upload" {
+						return nil, uploadErr
+					}
+					return new(int), nil
+				},
+				Apply: func(image *int, err error) {
+					if image != nil && err == nil {
+						applied++
+					}
+				},
+				Discard: func(image *int, err error) error {
+					if image == nil {
+						if !errors.Is(err, uploadErr) {
+							t.Errorf("lost upload failure: %v", err)
+						}
+						return nil
+					}
+					discarded++
+					return cleanupErr
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-task.Done()
+			if scenario == "apply" {
+				settleTask(t, p, task)
+			} else {
+				p.stopWork()
+			}
+			<-task.Settled()
+			status := task.Snapshot()
+			switch scenario {
+			case "apply":
+				if applied != 1 || discarded != 0 || status.Delivery != DeliveryDelivered {
+					t.Fatalf("applied=%d discarded=%d status=%+v", applied, discarded, status)
+				}
+			case "revoke":
+				if applied != 0 || discarded != 1 || !errors.Is(status.DiscardErr, cleanupErr) || !errors.Is(p.disposalErr, cleanupErr) {
+					t.Fatalf("applied=%d discarded=%d status=%+v exit=%v", applied, discarded, status, p.disposalErr)
+				}
+			default:
+				if applied != 0 || discarded != 0 || !errors.Is(status.Err, uploadErr) || status.DiscardErr != nil {
+					t.Fatalf("applied=%d discarded=%d status=%+v", applied, discarded, status)
+				}
+			}
+		})
+	}
+}

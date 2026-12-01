@@ -180,18 +180,19 @@ type TaskStatus struct {
 	Delivery        DeliveryState
 	CancelRequested bool
 	Err             error
+	DiscardErr      error
 }
 
 // Task owns execution status. Results move from Run to Apply; the handle does
 // not retain a second writable copy of an application result.
 // A Task must not be copied after construction.
 type Task struct {
-	mu            sync.Mutex
-	status        TaskStatus
-	cancel        context.CancelCauseFunc
-	done, settled chan struct{}
-	claimed       bool
-	stopDelivery  func() bool
+	mu                      sync.Mutex
+	status                  TaskStatus
+	cancel                  context.CancelCauseFunc
+	done, delivery, settled chan struct{}
+	claimed                 bool
+	stopDelivery            func() bool
 }
 
 // Work transfers a result from Run on a worker to Apply on the UI owner. Run
@@ -203,6 +204,10 @@ type Task struct {
 type Work[T any] struct {
 	Run   func(context.Context) (T, error)
 	Apply func(T, error)
+	// Discard receives Run's result on its worker if delivery was revoked before
+	// Apply began. It may block while releasing the result. The program joins
+	// these disposals before returning the host and reports their errors from Run.
+	Discard func(T, error) error
 }
 
 // Start reserves completion capacity before launching work. Ordinary Post
@@ -230,6 +235,11 @@ func (r *Runtime) Start[T any](scope *Scope, work Work[T]) (*Task, error) {
 		status: TaskStatus{ID: p.nextTask}, cancel: cancel,
 		done: make(chan struct{}), settled: make(chan struct{}),
 	}
+	task.delivery = task.settled
+	if work.Discard != nil {
+		task.delivery = make(chan struct{})
+		p.disposals.Add(1)
+	}
 	// A scope may already be cancelling while AfterFunc installs its callback.
 	task.mu.Lock()
 	task.stopDelivery = context.AfterFunc(scope.ctx, task.revoke)
@@ -242,6 +252,19 @@ func (t *Task) run[T any](ctx context.Context, scope *Scope, p *program, slot *r
 	stopCancellation := context.AfterFunc(ctx, t.noteCancellation)
 	var value T
 	err := ErrTaskAborted
+	if work.Discard != nil {
+		defer p.disposals.Done()
+		defer func() {
+			discardErr := error(ErrTaskAborted)
+			defer func() { t.finishDisposition(p, discardErr) }()
+			defer catchWorkerPanic(&discardErr)
+			if t.Snapshot().Delivery == DeliveryRevoked {
+				discardErr = work.Discard(value, err)
+			} else {
+				discardErr = nil
+			}
+		}()
+	}
 	// Formatting a recovered value can itself exit. Its diagnostics cannot
 	// share the defer that must settle the already accepted task.
 	defer func() {
@@ -271,25 +294,25 @@ func (t *Task) run[T any](ctx context.Context, scope *Scope, p *program, slot *r
 			// Revocation can settle delivery before the owner takes the queued
 			// completion. Its captures must not wait for another owner turn to expire.
 			select {
-			case <-t.settled:
+			case <-t.delivery:
 			case <-p.tasks.done:
 				t.settle(DeliveryRevoked)
 			}
 			slot.close()
 		}
 	}()
-	defer func() {
-		// The worker has no caller stack to unwind into. Report its failure on
-		// the task, so the UI owner still gets to decide and restore its session.
-		if v := recover(); v != nil {
-			cause, ok := v.(error)
-			if !ok {
-				cause = fmt.Errorf("panic: %v", v)
-			}
-			err = errors.Join(ErrTaskAborted, cause)
-		}
-	}()
+	defer catchWorkerPanic(&err)
 	value, err = work.Run(ctx)
+}
+
+func catchWorkerPanic(err *error) {
+	if v := recover(); v != nil {
+		cause, ok := v.(error)
+		if !ok {
+			cause = fmt.Errorf("panic: %v", v)
+		}
+		*err = errors.Join(ErrTaskAborted, cause)
+	}
 }
 
 // Snapshot is safe from any goroutine and never grants access to the result.
@@ -336,8 +359,8 @@ func (t *Task) Done() <-chan struct{} {
 	return t.done
 }
 
-// Settled closes after Apply unwinds or delivery is revoked. A revoked worker
-// may still be running. DeliveryDelivered records entry into Apply, not successful
+// Settled closes after Apply unwinds or revoked delivery settles. With Discard,
+// it includes completion of the disposition. Otherwise a revoked worker may still be running. DeliveryDelivered records entry into Apply, not successful
 // completion of application effects or publication of a resulting frame.
 func (t *Task) Settled() <-chan struct{} {
 	if t == nil {
@@ -398,7 +421,19 @@ func (t *Task) finishDelivery(state DeliveryState) {
 	t.stopDelivery()
 	t.stopDelivery = nil
 	t.status.Delivery = state
+	close(t.delivery)
+}
+
+func (t *Task) finishDisposition(p *program, err error) {
+	t.mu.Lock()
+	t.status.DiscardErr = err
 	close(t.settled)
+	t.mu.Unlock()
+	if err != nil {
+		p.disposalMu.Lock()
+		p.disposalErr = errors.Join(p.disposalErr, err)
+		p.disposalMu.Unlock()
+	}
 }
 
 var taskStateNames = [...]string{TaskRunning: "running", TaskSucceeded: "succeeded", TaskFailed: "failed", TaskCancelled: "cancelled"}
