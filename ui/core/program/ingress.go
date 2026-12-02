@@ -65,14 +65,12 @@ func NewByteIngress(config ByteIngressConfig) (*ByteIngress, error) {
 	if config.Consume == nil {
 		return nil, errors.New("program: byte ingress requires a consumer")
 	}
-	ownerDone := config.Dispatcher.Done()
-	select {
-	case <-ownerDone:
+	queue := config.Dispatcher.tasks
+	if queue == nil {
 		return nil, ErrStopped
-	default:
 	}
 
-	slot, err := config.Dispatcher.tasks.reserve()
+	slot, err := queue.reserve()
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +80,7 @@ func NewByteIngress(config ByteIngressConfig) (*ByteIngress, error) {
 		consume: config.Consume,
 		done:    make(chan struct{}),
 	}
-	go i.waitForOwner(ownerDone)
+	go i.waitForOwner(queue.done)
 	return i, nil
 }
 
@@ -209,11 +207,8 @@ func (i *ByteIngress) waitForOwner(ownerDone <-chan struct{}) {
 
 func (i *ByteIngress) stop() {
 	i.mu.Lock()
-	if !i.stopped {
-		i.stopped = true
-		clear(i.pending)
-		i.pending = nil
-	}
+	i.stopped = true
+	i.pending = nil
 	i.releaseTerminalReferences()
 	i.wakeWriters()
 	i.mu.Unlock()
