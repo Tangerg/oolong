@@ -26,15 +26,19 @@ type Row struct {
 	Gap        string
 }
 
+func (r Row) clone() Row {
+	r.Content = r.Content.Clone()
+	r.Gap = strings.Clone(r.Gap)
+	return r
+}
+
 func CloneRows(rows []Row) []Row {
 	if rows == nil {
 		return nil
 	}
 	out := make([]Row, len(rows))
 	for i, row := range rows {
-		row.Content = row.Content.Clone()
-		row.Gap = strings.Clone(row.Gap)
-		out[i] = row
+		out[i] = row.clone()
 	}
 	return out
 }
@@ -82,7 +86,10 @@ func ProjectedRows(d grid.Drawable, width, height int) []Row {
 	}
 	rows := make([]Row, height)
 	if projector, ok := d.(Projector); ok {
-		copy(rows, CloneRows(projector.Rows(width)))
+		projected := projector.Rows(width)
+		for i, row := range projected[:min(len(projected), height)] {
+			rows[i] = row.clone()
+		}
 	}
 	return rows
 }
