@@ -19,15 +19,12 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Run draws the interface until it is asked to stop, its input ends, or the terminal
-// fails.
+// run owns a configuration validated at construction and claimed by launch.
+// It draws until it is asked to stop, its input ends, or the terminal fails.
 //
 // A cancelled context stops the program without being reported as a failure: being
 // asked to stop is not one.
 func run(ctx context.Context, cfg runConfig) (err error) {
-	if validationErr := cfg.Validate(); validationErr != nil {
-		return validationErr
-	}
 	if ctx.Err() != nil {
 		return nil
 	}
