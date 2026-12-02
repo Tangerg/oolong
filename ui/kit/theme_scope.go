@@ -54,7 +54,6 @@ func (o *ThemeOwner) Set(palette Theme) bool {
 			panic(err)
 		}
 	}
-	o.consumers.Prune(nil)
 	o.palette = palette
 	o.revision++
 	// Register every wake before a scene predicate can interrupt publication.

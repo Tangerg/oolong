@@ -156,10 +156,11 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 			return
 		}
 	}
-	for _, current := range s.views.Live() {
+	views := s.views.Live()
+	for _, current := range views {
 		current.policyChanged()
 	}
-	s.invalidateViews()
+	invalidateViews(views)
 }
 
 func (s *EditSession) insertElement(view *Editor, start, end Caret, kind ElementKind, body string, settleView func(Caret, bool)) Element {

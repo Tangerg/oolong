@@ -42,14 +42,13 @@ func (s *Set[T]) Prune(keep func(*T) bool) {
 	}
 }
 
-// Live returns the members still alive, in registration order. The slice is the
-// caller's, so a callback that registers or prunes cannot disturb the iteration.
+// Live prunes collected registrations and returns a strong snapshot in
+// registration order. Callbacks can change membership during delivery.
 func (s *Set[T]) Live() []*T {
 	var live []*T
-	for _, reference := range s.members {
-		if member := reference.Value(); member != nil {
-			live = append(live, member)
-		}
-	}
+	s.Prune(func(member *T) bool {
+		live = append(live, member)
+		return true
+	})
 	return live
 }

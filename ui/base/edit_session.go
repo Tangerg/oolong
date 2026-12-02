@@ -92,18 +92,18 @@ func (s *EditSession) commit(initiator *Editor, oldLines []string, change Change
 	if extendHistory {
 		s.history.extend(change)
 	}
-	for _, view := range s.views.Live() {
+	views := s.views.Live()
+	for _, view := range views {
 		view.documentChanged(oldLines, change, view == initiator)
 	}
-	s.views.Prune(nil)
 	s.lastChange = change
 	s.revision = change.After
-	s.changes.publish(change, s.invalidateViews)
+	s.changes.publish(change, func() { invalidateViews(views) })
 }
 
-func (s *EditSession) invalidateViews() {
+func invalidateViews(views []*Editor) {
 	// Register all wakes before the first focus predicate can interrupt delivery.
-	for _, view := range slices.Backward(s.views.Live()) {
+	for _, view := range slices.Backward(views) {
 		defer view.publishViewUpdate()
 	}
 }

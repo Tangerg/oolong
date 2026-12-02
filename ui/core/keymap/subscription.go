@@ -65,17 +65,18 @@ func (s *Subscription) Close() {
 	}
 }
 
-func (s *Subscription) open() bool { return s.config.Changed != nil }
-
 func (m *Map) checkSubscribers() []SubscriptionConfig {
 	m.requireIdle()
 	m.phase = mapChecking
 	defer func() { m.phase = mapIdle }()
-	m.subscribers.Prune((*Subscription).open)
 	var subscribers []SubscriptionConfig
-	for _, subscription := range m.subscribers.Live() {
+	m.subscribers.Prune(func(subscription *Subscription) bool {
+		if subscription.config.Changed == nil {
+			return false
+		}
 		subscribers = append(subscribers, subscription.config)
-	}
+		return true
+	})
 	for _, subscriber := range subscribers {
 		if err := subscriber.Check(); err != nil {
 			panic(err)
