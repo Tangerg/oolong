@@ -115,10 +115,10 @@ func (a *appearance) bind(element scene.Element) {
 	a.scope.owner.retain(a.consumer)
 }
 
-// rowStyle paints a list row's selection band and returns the style its text
-// is drawn with. Every list skin shares this one selection policy, so a row
-// reads as selected the same way wherever it is shown.
-func (a *appearance) rowStyle(view grid.View, selected bool) grid.Style {
+// paintRow fills a selected list row with its band and returns the style the
+// row's text is drawn with. Every list skin shares this one selection policy, so
+// a row reads as selected the same way wherever it is shown.
+func (a *appearance) paintRow(view grid.View, selected bool) grid.Style {
 	palette := a.palette()
 	if !selected {
 		return palette.Text

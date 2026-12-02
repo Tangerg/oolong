@@ -71,7 +71,8 @@ func (s *Settings[T]) Draw(frame scene.Frame) {
 	table := s.table()
 	columns := table.Layout(width)
 	s.controller.DrawRows(frame, s.appearance.palette().Look(s.glyphs), func(view grid.View, row int, _ T, selected bool) {
-		columns.Cells(view, row, s.appearance.rowStyle(view, selected))
+		style := s.appearance.paintRow(view, selected)
+		columns.Cells(view, row, style)
 	})
 }
 
@@ -121,15 +122,7 @@ func (s *Settings[T]) Label() func(T) string { return s.label }
 // SetLabel panics with scene.ErrBusy outside owner mutation: retained
 // presentation must stay stable during observation and frame preparation.
 func (s *Settings[T]) SetLabel(value func(T) string) {
-	element := s.Element()
-	if err := element.CheckMutation(); err != nil {
-		panic(err)
-	}
-	if s.label == nil && value == nil {
-		return
-	}
-	s.label = value
-	element.Invalidate()
+	setting.Replace(s.Element(), &s.label, value)
 }
 
 func (s *Settings[T]) Value() func(T) string { return s.value }
@@ -137,15 +130,7 @@ func (s *Settings[T]) Value() func(T) string { return s.value }
 // SetValue panics with scene.ErrBusy outside owner mutation: retained
 // presentation must stay stable during observation and frame preparation.
 func (s *Settings[T]) SetValue(value func(T) string) {
-	element := s.Element()
-	if err := element.CheckMutation(); err != nil {
-		panic(err)
-	}
-	if s.value == nil && value == nil {
-		return
-	}
-	s.value = value
-	element.Invalidate()
+	setting.Replace(s.Element(), &s.value, value)
 }
 
 func (s *Settings[T]) ValueWidth() int { return s.valueWidth }

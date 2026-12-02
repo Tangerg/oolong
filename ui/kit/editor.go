@@ -37,7 +37,7 @@ type Editor struct {
 	glyphs     Glyphs
 	prompt     string
 	hints      []keymap.Action
-	editor     base.Editor
+	editor     *base.Editor
 	group      *scene.Group
 }
 
@@ -47,20 +47,12 @@ type Editor struct {
 // editor that should stay short sets its cap.
 func NewEditor(config EditorConfig) *Editor {
 	look := newAppearance(config.Theme, config.Scope, config.Appearance)
-	behavior := config.Behavior
-	requireSkinOwned("editor Behavior.Session", behavior.Session == nil)
-	requireSkinOwned("editor Behavior.Look", behavior.Look == (base.Look{}))
-	c := &Editor{appearance: look, glyphs: config.Glyphs.clone(), prompt: strings.Clone(config.Prompt), hints: slices.Clone(config.Hints)}
-	c.editor.SetSingleLine(behavior.SingleLine)
-	c.editor.SetMask(behavior.Mask)
-	c.editor.SetText(behavior.Initial)
-	c.editor.ForgetHistory()
-	c.editor.SetMaxRows(behavior.MaxRows)
-	c.editor.SetPlaceholder(behavior.Placeholder)
-	c.editor.SetKeys(behavior.Keys)
-	c.editor.SetClipboard(behavior.Clipboard)
-	c.editor.SetGutter(behavior.Gutter)
-	c.editor.SetCursorStyle(behavior.CursorStyle)
+	requireSkinOwned("editor Behavior.Session", config.Behavior.Session == nil)
+	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == (base.Look{}))
+	c := &Editor{
+		appearance: look, glyphs: config.Glyphs.clone(), prompt: strings.Clone(config.Prompt), hints: slices.Clone(config.Hints),
+		editor: base.NewEditor(config.Behavior),
+	}
 	c.editor.Element().SetPaint(func(frame scene.Frame) { c.editor.DrawWith(frame, c.appearance.palette().Look(c.glyphs)) })
 	c.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: c.editor.Element(), Size: layout.Flex(1)}},
@@ -84,7 +76,7 @@ func NewEditor(config EditorConfig) *Editor {
 	return c
 }
 
-func (c *Editor) Controller() *base.Editor { return &c.editor }
+func (c *Editor) Controller() *base.Editor { return c.editor }
 
 func (c *Editor) Element() scene.Element { return c.group.Element() }
 
@@ -114,13 +106,5 @@ func (c *Editor) Hints() []keymap.Action { return slices.Clone(c.hints) }
 // SetHints panics with scene.ErrBusy outside owner mutation: retained
 // presentation must stay stable during observation and frame preparation.
 func (c *Editor) SetHints(value []keymap.Action) {
-	element := c.Element()
-	if err := element.CheckMutation(); err != nil {
-		panic(err)
-	}
-	if slices.Equal(c.hints, value) {
-		return
-	}
-	c.hints = slices.Clone(value)
-	element.Invalidate()
+	setting.Replace(c.Element(), &c.hints, slices.Clone(value))
 }

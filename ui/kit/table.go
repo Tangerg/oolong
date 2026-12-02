@@ -120,6 +120,10 @@ func (t Table) Layout(width int) TableLayout {
 	if err := t.validate(); err != nil {
 		panic(err)
 	}
+	return t.layout(width)
+}
+
+func (t Table) layout(width int) TableLayout {
 	t.Columns = slices.Clone(t.Columns)
 	for i := range t.Columns {
 		t.Columns[i].Title = strings.Clone(t.Columns[i].Title)
@@ -203,7 +207,7 @@ func (t Table) Draw(v grid.View) {
 	if width <= 0 || height <= 0 || len(t.Columns) == 0 {
 		return
 	}
-	columns := t.Layout(width)
+	columns := t.layout(width)
 	visible := v.Visible()
 	first := min(max(visible.Min.Y, 0), height)
 	last := min(max(visible.Max.Y, first), height)
@@ -236,7 +240,7 @@ func (t Table) Draw(v grid.View) {
 // layout for its visible rows and for committed heading hit tests, so all three use
 // the same boxes.
 func (l TableLayout) Titles(v grid.View) {
-	l.drawRow(v, 0, func(col int, cell grid.View) {
+	l.drawRow(v, func(col int, cell grid.View) {
 		c := l.table.Columns[col]
 		Label{Text: c.Title + l.table.mark(col), Style: l.table.Theme.Heading, Align: c.Align, Ellipsis: l.table.Glyphs.Ellipsis}.
 			Draw(cell)
@@ -249,7 +253,7 @@ func (l TableLayout) Cells(v grid.View, row int, base grid.Style) {
 	if l.table.Cell == nil {
 		return
 	}
-	l.drawRow(v, 0, func(col int, view grid.View) {
+	l.drawRow(v, func(col int, view grid.View) {
 		l.table.Cell(row, col).Draw(view, base)
 	})
 }
@@ -280,9 +284,9 @@ func (t Table) mark(column int) string {
 	return t.Glyphs.Ascending
 }
 
-func (l TableLayout) drawRow(v grid.View, y int, draw func(col int, cell grid.View)) {
+func (l TableLayout) drawRow(v grid.View, draw func(col int, cell grid.View)) {
 	for col, box := range l.boxes {
-		cell := v.Sub(grid.Area(box.Min.X, y, box.Dx(), 1))
+		cell := v.Sub(grid.Area(box.Min.X, 0, box.Dx(), 1))
 		if !cell.Empty() {
 			draw(col, cell)
 		}

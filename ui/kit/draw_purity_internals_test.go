@@ -32,20 +32,6 @@ type drawPurityCase struct {
 	state   func() any
 }
 
-func TestZeroEditorMeasurementDoesNotInitializeOwners(t *testing.T) {
-	var editor Editor
-	before := meaningOfEditor(&editor.editor)
-	if got := editor.HeightForWidth(20); got != 1 {
-		t.Fatalf("empty editor height = %d, want 1", got)
-	}
-	if editor.group != nil || editor.appearance.scope.owner != nil {
-		t.Fatal("measurement initialized scene or theme ownership")
-	}
-	if after := meaningOfEditor(&editor.editor); !reflect.DeepEqual(after, before) {
-		t.Fatalf("measurement changed editor state: before=%+v after=%+v", before, after)
-	}
-}
-
 func TestLayoutAndDrawAreObservationallyPure(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)

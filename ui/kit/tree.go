@@ -76,7 +76,7 @@ func (t *Tree[T]) row(v grid.View, _ int, row base.Shown[T], selected bool) {
 	if width <= 0 {
 		return
 	}
-	style := t.appearance.rowStyle(v, selected)
+	style := t.appearance.paintRow(v, selected)
 
 	// The default belongs to the zero value, not to every width below it: a caller
 	// who asked for one column meant one.

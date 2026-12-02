@@ -130,13 +130,5 @@ func (s *Slider) Format() func(int) string { return s.format }
 // SetFormat panics with scene.ErrBusy outside owner mutation: retained
 // presentation must stay stable during observation and frame preparation.
 func (s *Slider) SetFormat(value func(int) string) {
-	element := s.Element()
-	if err := element.CheckMutation(); err != nil {
-		panic(err)
-	}
-	if s.format == nil && value == nil {
-		return
-	}
-	s.format = value
-	element.Invalidate()
+	setting.Replace(s.Element(), &s.format, value)
 }
