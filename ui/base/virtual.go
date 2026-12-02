@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -241,13 +242,14 @@ func (v *VirtualWindow) sourceKeys(revision uint64, count int) ([]ItemKey, error
 }
 
 func (v *VirtualWindow) measureWindow(keys []ItemKey, cache map[ItemKey]int, width, height, offset int) (VirtualRange, error) {
+	tops := make([]int, len(keys)+1)
 	measured := 0
 	for {
-		tops, exact, err := v.estimateTops(keys, cache)
-		if err != nil {
+		if err := v.estimateTops(keys, cache, tops); err != nil {
 			return VirtualRange{}, err
 		}
-		at := min(max(offset, 0), max(tops[len(keys)]-height, 0))
+		total := tops[len(keys)]
+		at := min(max(offset, 0), max(total-height, 0))
 		from := max(at-v.cfg.Overscan, 0)
 		through := at + min(height, math.MaxInt-at)
 		through += min(v.cfg.Overscan, math.MaxInt-through)
@@ -258,26 +260,22 @@ func (v *VirtualWindow) measureWindow(keys []ItemKey, cache map[ItemKey]int, wid
 		if changed {
 			continue
 		}
-		return VirtualRange{Items: items, Offset: at, Total: tops[len(keys)], Exact: exact || len(cache) == len(keys)}, nil
+		return VirtualRange{Items: items, Offset: at, Total: total, Exact: len(cache) == len(keys)}, nil
 	}
 }
 
-func (v *VirtualWindow) estimateTops(keys []ItemKey, cache map[ItemKey]int) ([]int, bool, error) {
-	tops := make([]int, len(keys)+1)
-	exact := true
+func (v *VirtualWindow) estimateTops(keys []ItemKey, cache map[ItemKey]int, tops []int) error {
 	for index, key := range keys {
-		rows := v.cfg.EstimatedHeight
-		if cached, ok := cache[key]; ok {
-			rows = cached
-		} else {
-			exact = false
+		rows, measured := cache[key]
+		if !measured {
+			rows = v.cfg.EstimatedHeight
 		}
 		if rows > math.MaxInt-tops[index] {
-			return nil, false, ErrVirtualLimit
+			return ErrVirtualLimit
 		}
 		tops[index+1] = tops[index] + rows
 	}
-	return tops, exact, nil
+	return nil
 }
 
 func (v *VirtualWindow) measureRange(keys []ItemKey, tops []int, cache map[ItemKey]int, width, from, through int, measured *int) ([]VirtualItem, bool, error) {
@@ -286,10 +284,12 @@ func (v *VirtualWindow) measureRange(keys []ItemKey, tops []int, cache map[ItemK
 	}
 	var items []VirtualItem
 	changed := false
-	for index, key := range keys {
-		if tops[index+1] == tops[index] || tops[index+1] <= from || tops[index] >= through {
+	first := sort.Search(len(keys), func(index int) bool { return tops[index+1] > from })
+	for index := first; index < len(keys) && tops[index] < through; index++ {
+		if tops[index+1] == tops[index] {
 			continue
 		}
+		key := keys[index]
 		rows, ok := cache[key]
 		if !ok {
 			if *measured >= v.cfg.MaxMeasurementsPerResolve {
