@@ -103,7 +103,6 @@ func (q *Queue) coalesce(next *documentRequest) bool {
 			if next.finished == nil {
 				next.finished = pending.finished
 			}
-			pending.release()
 			q.documents[index] = next
 			return true
 		}
@@ -221,14 +220,7 @@ func (q *Queue) After(fn func()) error {
 
 // Clear revokes result delivery without admitting work over an executing worker.
 func (q *Queue) Clear() {
-	for _, pending := range q.documents {
-		pending.release()
-	}
-	q.documents, q.after = nil, nil
-	if q.layout != nil {
-		q.layout.release()
-		q.layout = nil
-	}
+	q.documents, q.after, q.layout = nil, nil, nil
 	if q.active != nil {
 		q.active.discard = true
 		q.active.request.release()

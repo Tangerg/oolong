@@ -290,6 +290,47 @@ func TestQueuedResizePublishesOnlyTheLatestImmutableWidth(t *testing.T) {
 	})
 }
 
+func TestReturningToTheReadyWidthRevokesAQueuedLayout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newQueueFixture(t, 0)
+		gate, release := newGate(t)
+		document := newDocument(t, "rendering", true)
+		body := &widthBody{}
+		body.width.Store(40)
+		transcript := base.NewTranscript(base.TranscriptConfig{})
+		fixture.apply(t, func() error {
+			if _, err := transcript.Add(body); err != nil {
+				return err
+			}
+			return fixture.queue.Prepare(document, func(ctx context.Context, source string) (grid.Drawable, error) {
+				<-gate
+				return plain(ctx, source)
+			}, nil)
+		})
+		fixture.host.events <- input.Resize{Width: 20, Height: 8}
+		synctest.Wait()
+		fixture.apply(t, func() error {
+			if frameReady(t, fixture.queue, 20, transcript) {
+				t.Error("narrower layout was unexpectedly ready")
+			}
+			return nil
+		})
+		fixture.host.events <- input.Resize{Width: 40, Height: 8}
+		synctest.Wait()
+		fixture.apply(t, func() error {
+			if !frameReady(t, fixture.queue, 40, transcript) {
+				t.Error("returning to the ready width delayed the frame")
+			}
+			return nil
+		})
+		release()
+		synctest.Wait()
+		if width, calls := body.width.Load(), body.calls.Load(); width != 40 || calls != 0 {
+			t.Fatalf("superseded layout ran after returning to width 40: width=%d calls=%d", width, calls)
+		}
+	})
+}
+
 type noncooperativeLayout struct {
 	widthBody
 	started chan struct{}

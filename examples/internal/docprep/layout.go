@@ -44,30 +44,27 @@ func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 			pending = append(pending, body)
 		}
 	}
-	if len(pending) > 0 {
-		if q.layoutFailure.matches(transcript, width) {
-			return false, q.layoutFailure.err
-		}
-		select {
-		case <-q.scope.Context().Done():
-			return false, nil
-		default:
-		}
-		if active := q.activeLayout(); active != nil && active.transcript == transcript && active.width == width && !q.active.discard {
-			return false, nil
-		}
-		if q.layout != nil {
-			q.layout.release()
-		}
-		q.layout = &layoutRequest{transcript: transcript, revision: transcript.ContentRevision(), bodies: pending, width: width}
-		q.start()
-		if q.layoutFailure.matches(transcript, width) {
-			return false, q.layoutFailure.err
-		}
+	// The latest viewport replaces queued demand, even when it already has a layout.
+	q.layout = nil
+	if len(pending) == 0 {
+		q.layoutFailure = nil
+		return q.activeLayout() == nil, nil
+	}
+	if q.layoutFailure.matches(transcript, width) {
+		return false, q.layoutFailure.err
+	}
+	if q.scope.Context().Err() != nil {
 		return false, nil
 	}
-	q.layoutFailure = nil
-	return q.activeLayout() == nil, nil
+	if active := q.activeLayout(); active != nil && active.transcript == transcript && active.width == width && !q.active.discard {
+		return false, nil
+	}
+	q.layout = &layoutRequest{transcript: transcript, revision: transcript.ContentRevision(), bodies: pending, width: width}
+	q.start()
+	if q.layoutFailure.matches(transcript, width) {
+		return false, q.layoutFailure.err
+	}
+	return false, nil
 }
 
 type layoutRequest struct {
