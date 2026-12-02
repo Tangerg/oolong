@@ -141,9 +141,10 @@ func (r *reservation) close() {
 // The request is granted only within the turn's task bound, after its tasks.
 func (q *taskQueue) take() (tasks []func() bool, refresh bool) {
 	q.mu.Lock()
-	batch := q.tasks.Take(maxTasksPerTurn)
-	tasks = make([]func() bool, 0, len(batch))
-	for _, task := range batch {
+	count := min(q.tasks.Len(), maxTasksPerTurn)
+	tasks = make([]func() bool, 0, count)
+	for index := range count {
+		task := q.tasks.At(index)
 		if task.slot == nil {
 			q.ordinary--
 			tasks = append(tasks, task.fn)
@@ -159,6 +160,7 @@ func (q *taskQueue) take() (tasks []func() bool, refresh bool) {
 		slot.fn = nil
 		tasks = append(tasks, fn)
 	}
+	q.tasks.Discard(count)
 	if q.refresh && len(tasks) < maxTasksPerTurn {
 		refresh, q.refresh = true, false
 	}
@@ -184,7 +186,7 @@ func (q *taskQueue) stop() {
 		return
 	}
 	q.stopped = true
-	for _, task := range q.tasks.Take(q.tasks.Len()) {
+	for task := range q.tasks.Values() {
 		if task.slot != nil {
 			task.slot.queued = false
 			task.slot.fn = nil
@@ -193,6 +195,7 @@ func (q *taskQueue) stop() {
 			}
 		}
 	}
+	q.tasks.Clear()
 	q.ordinary = 0
 	q.refresh = false
 	close(q.done)

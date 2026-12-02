@@ -49,18 +49,6 @@ func (q *Queue[T]) Pop() (T, bool) {
 	return value, true
 }
 
-// Take removes and returns at most limit oldest values in their original order.
-// The returned slice is owned by the caller and never aliases Queue's storage.
-func (q *Queue[T]) Take(limit int) []T {
-	n := min(max(limit, 0), q.Len())
-	if n == 0 {
-		return nil
-	}
-	values := slices.Clone(q.items[q.head : q.head+n])
-	q.release(n)
-	return values
-}
-
 func (q *Queue[T]) Clear() {
 	clear(q.items)
 	q.items = nil
