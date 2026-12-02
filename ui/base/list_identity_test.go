@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"testing"
 
@@ -13,7 +14,7 @@ func TestDetachedCollectionIdentityReadsCannotChangeSelection(t *testing.T) {
 	for _, kind := range []string{"list", "table", "filter"} {
 		t.Run(kind, func(t *testing.T) {
 			var control interface {
-				Select(int)
+				Select(index int)
 				Selected() int
 				Items() []string
 			}
@@ -40,7 +41,8 @@ func TestDetachedCollectionIdentityReadsCannotChangeSelection(t *testing.T) {
 				replace([]string{"two", "one"})
 				return nil
 			}()
-			if failure != scene.ErrBusy || control.Selected() != 0 || !slices.Equal(control.Items(), original) {
+			err, _ := failure.(error)
+			if !errors.Is(err, scene.ErrBusy) || control.Selected() != 0 || !slices.Equal(control.Items(), original) {
 				t.Fatalf("comparison returned %v, selection %d, items %v", failure, control.Selected(), control.Items())
 			}
 		})

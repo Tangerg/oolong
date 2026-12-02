@@ -150,7 +150,7 @@ func (c *Commands[T]) Find(query string) []Found {
 	}
 	for i := range c.list {
 		command := &c.list[i].command
-		if match, ok := command.match(query); ok {
+		if match, ok := matchCommand(command, query); ok {
 			if recent := slices.Index(c.used, command.Name); recent >= 0 {
 				match.recency = len(c.used) - recent
 			}
@@ -176,9 +176,9 @@ type commandMatch struct {
 	alias   bool
 }
 
-// match scores the name first; an alias matches only when the name does not,
+// matchCommand scores the name first; an alias matches only when the name does not,
 // and then the best alias stands for the command.
-func (c *Command) match(query string) (commandMatch, bool) {
+func matchCommand(c *Command, query string) (commandMatch, bool) {
 	if match, ok := fuzzy.Score(query, c.Name); ok {
 		return commandMatch{command: c, match: match}, true
 	}

@@ -32,6 +32,19 @@ func BenchmarkParagraphClippedDraw(b *testing.B) {
 	}
 }
 
+func BenchmarkCappedParagraphReflow(b *testing.B) {
+	paragraph := kit.NewParagraph(strings.Repeat("Preview row with some words and a link.\n", 500), grid.Style{})
+	paragraph.MaxRows, paragraph.Ellipsis = 3, "…"
+	width := 40
+	b.ReportAllocs()
+	for b.Loop() {
+		width = 81 - width // Alternate 40 and 41 to measure a fresh layout.
+		if got := paragraph.HeightForWidth(width); got != 3 {
+			b.Fatalf("height = %d, want 3", got)
+		}
+	}
+}
+
 func BenchmarkParagraphWrappedLinksDraw(b *testing.B) {
 	const visible = 40
 	paragraph := kit.NewParagraph("", grid.Style{})

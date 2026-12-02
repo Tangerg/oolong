@@ -1,10 +1,29 @@
 package base_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 )
+
+func BenchmarkCommandFind(b *testing.B) {
+	var commands base.Commands[int]
+	for i := range 512 {
+		commands.Add(base.Command{Name: fmt.Sprintf("workspace-%03d", i), Title: "Open workspace"}, i)
+	}
+	for i := range 16 {
+		commands.Used(fmt.Sprintf("workspace-%03d", 511-i))
+	}
+	for _, tc := range []struct{ name, query string }{{"all", ""}, {"selective", "501"}, {"absent", "zz"}} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				commands.Find(tc.query)
+			}
+		})
+	}
+}
 
 func registry() *base.Commands[string] {
 	var c base.Commands[string]
