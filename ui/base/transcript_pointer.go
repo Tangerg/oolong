@@ -121,55 +121,32 @@ type transcriptPresentation struct {
 }
 
 func (p transcriptPresentation) pointAt(point image.Point, nearest bool) (Point, bool) {
-	if p.visible.Empty() {
+	if p.visible.Empty() || !nearest && !point.In(p.visible) {
 		return Point{}, false
 	}
 	if nearest {
 		point.X = min(max(point.X, p.visible.Min.X), p.visible.Max.X-1)
 		point.Y = min(max(point.Y, p.visible.Min.Y), p.visible.Max.Y-1)
-	} else if !point.In(p.visible) {
-		return Point{}, false
 	}
-	area, row, ok := p.rowAt(point)
-	if !ok && nearest {
-		area, row, ok = p.nearestRow(point.Y)
-	}
-	if !ok || area.Empty() {
-		return Point{}, false
-	}
-	col := point.X - area.Min.X
-	if nearest {
-		col = min(max(col, 0), area.Dx()-1)
-	} else if col < 0 || col >= area.Dx() {
-		return Point{}, false
-	}
-	return Point{Row: row, Col: col}, true
-}
 
-func (p transcriptPresentation) rowAt(point image.Point) (image.Rectangle, int, bool) {
+	area, first := p.body, p.bodyFrom
 	switch {
 	case point.In(p.header):
-		return p.header, p.headerFrom + point.Y - p.header.Min.Y, true
+		area, first = p.header, p.headerFrom
 	case point.In(p.body):
-		return p.body, p.bodyFrom + point.Y - p.body.Min.Y, true
+	case nearest:
+		clip := p.body.Intersect(p.visible)
+		header := p.header.Intersect(p.visible)
+		if !header.Empty() && (point.Y < p.body.Min.Y || clip.Empty()) {
+			area, first, clip = p.header, p.headerFrom, header
+		}
+		if clip.Empty() {
+			return Point{}, false
+		}
+		point.X = min(max(point.X, clip.Min.X), clip.Max.X-1)
+		point.Y = min(max(point.Y, clip.Min.Y), clip.Max.Y-1)
 	default:
-		return image.Rectangle{}, 0, false
+		return Point{}, false
 	}
-}
-
-func (p transcriptPresentation) nearestRow(y int) (image.Rectangle, int, bool) {
-	header, body := p.header.Intersect(p.visible), p.body.Intersect(p.visible)
-	if !header.Empty() && y < p.body.Min.Y {
-		at := min(max(y, header.Min.Y), header.Max.Y-1)
-		return p.header, p.headerFrom + at - p.header.Min.Y, true
-	}
-	if !body.Empty() {
-		at := min(max(y, body.Min.Y), body.Max.Y-1)
-		return p.body, p.bodyFrom + at - p.body.Min.Y, true
-	}
-	if !header.Empty() {
-		at := min(max(y, header.Min.Y), header.Max.Y-1)
-		return p.header, p.headerFrom + at - p.header.Min.Y, true
-	}
-	return image.Rectangle{}, 0, false
+	return Point{Row: first + (point.Y - area.Min.Y), Col: point.X - area.Min.X}, true
 }
