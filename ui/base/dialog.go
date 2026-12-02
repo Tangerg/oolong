@@ -197,14 +197,14 @@ func (d *Dialog) Title() string { return d.title }
 
 // SetTitle replaces the owned semantic name. It panics during presentation or observation.
 func (d *Dialog) SetTitle(title string) {
-	setting.Assign(d.Element(), &d.title, strings.Clone(title))
+	setting.AssignText(d.Element(), &d.title, title)
 }
 
 func (d *Dialog) Description() string { return d.detail }
 
 // SetDescription replaces the owned explanation. It panics during presentation or observation.
 func (d *Dialog) SetDescription(description string) {
-	setting.Assign(d.Element(), &d.detail, strings.Clone(description))
+	setting.AssignText(d.Element(), &d.detail, description)
 }
 
 // Trigger creates an ordinary button whose action requests Show; the dialog remains the only open-state owner.

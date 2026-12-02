@@ -51,7 +51,7 @@ func (c *choiceList[T]) adopt(element scene.Element) {
 func (c *choiceList[T]) Label() string { return c.label }
 
 func (c *choiceList[T]) SetLabel(value string) {
-	setting.Assign(c.element, &c.label, strings.Clone(value))
+	setting.AssignText(c.element, &c.label, value)
 }
 
 // Options returns a copy of what is on offer.

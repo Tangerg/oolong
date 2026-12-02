@@ -4,7 +4,6 @@ import (
 	"context"
 	"image"
 	"strconv"
-	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -153,7 +152,7 @@ func (s *Slider) Label() string {
 }
 
 func (s *Slider) SetLabel(label string) {
-	setting.Assign(s.element, &s.label, strings.Clone(label))
+	setting.AssignText(s.element, &s.label, label)
 }
 
 // Position maps the current value onto cells positions from zero through cells-1.

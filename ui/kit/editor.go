@@ -93,7 +93,7 @@ func (c *Editor) Prompt() string { return c.prompt }
 // SetPrompt panics with scene.ErrBusy outside owner mutation: retained
 // presentation must stay stable during observation and frame preparation.
 func (c *Editor) SetPrompt(value string) {
-	setting.Assign(c.Element(), &c.prompt, strings.Clone(value))
+	setting.AssignText(c.Element(), &c.prompt, value)
 }
 
 func (c *Editor) Hints() []keymap.Action { return slices.Clone(c.hints) }

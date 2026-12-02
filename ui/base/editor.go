@@ -209,7 +209,7 @@ func (e *Editor) endTyping() {
 func (e *Editor) Placeholder() string { return e.placeholder }
 
 func (e *Editor) SetPlaceholder(value string) {
-	setting.Assign(e.element, &e.placeholder, strings.Clone(value))
+	setting.AssignText(e.element, &e.placeholder, value)
 }
 
 func (e *Editor) Look() Look { return e.look }

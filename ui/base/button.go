@@ -103,7 +103,7 @@ func (b *Button) Label() string { return b.label }
 
 // SetLabel replaces the owned name, waking the scene only when it changes. It panics during presentation or observation.
 func (b *Button) SetLabel(label string) {
-	setting.Assign(b.element, &b.label, strings.Clone(label))
+	setting.AssignText(b.element, &b.label, label)
 }
 
 // Availability reads the same pure policy checked before every activation.

@@ -242,19 +242,19 @@ func (c *Confirm) Revision() uint64 { return c.Snapshot().Revision }
 func (c *Confirm) Label() string { return c.label }
 
 func (c *Confirm) SetLabel(value string) {
-	setting.Assign(c.element, &c.label, strings.Clone(value))
+	setting.AssignText(c.element, &c.label, value)
 }
 
 func (c *Confirm) Yes() string { return c.yes }
 
 func (c *Confirm) SetYes(value string) {
-	setting.Assign(c.element, &c.yes, strings.Clone(value))
+	setting.AssignText(c.element, &c.yes, value)
 }
 
 func (c *Confirm) No() string { return c.no }
 
 func (c *Confirm) SetNo(value string) {
-	setting.Assign(c.element, &c.no, strings.Clone(value))
+	setting.AssignText(c.element, &c.no, value)
 }
 
 func (c *Confirm) Keys() *keymap.Map { return c.keys.current }

@@ -259,7 +259,7 @@ func (f *Form) Title() string { return f.title }
 // SetTitle changes the semantic name and invalidates the same form identity.
 // It panics if the scene is being presented or observed.
 func (f *Form) SetTitle(title string) {
-	setting.Assign(f.Element(), &f.title, strings.Clone(title))
+	setting.AssignText(f.Element(), &f.title, title)
 }
 
 func (f *Form) Gap() int { return f.gap }

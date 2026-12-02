@@ -10,6 +10,29 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 )
 
+func BenchmarkButtonUnchangedLabel(b *testing.B) {
+	const label = "Start session"
+	button := base.NewButton(base.ButtonConfig{Label: label})
+	b.ReportAllocs()
+	for b.Loop() {
+		button.SetLabel(label)
+	}
+}
+
+func TestButtonSetLabelDetachesTheInputBuffer(t *testing.T) {
+	button := base.NewButton(base.ButtonConfig{})
+	source := func() weak.Pointer[byte] {
+		buffer := strings.Repeat("label", 8192)
+		button.SetLabel(buffer[:5])
+		return weak.Make(unsafe.StringData(buffer)) //nolint:gosec // Observe the source allocation without dereferencing it.
+	}()
+	runtime.GC()
+	if source.Value() != nil || button.Label() != "label" {
+		t.Fatal("the button must retain its label independently of the source buffer")
+	}
+	runtime.KeepAlive(button)
+}
+
 func TestButtonReleasesReplacedConstructionLabel(t *testing.T) {
 	button, oldLabel := func() (*base.Button, weak.Pointer[byte]) {
 		label := strings.Repeat("original label", 1024)

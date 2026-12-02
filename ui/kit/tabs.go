@@ -70,7 +70,7 @@ func (t *Tabs) Rule() string { return t.rule }
 // SetRule changes both the visible decoration and the space it occupies.
 // It panics during scene presentation or observation.
 func (t *Tabs) SetRule(glyph string) {
-	setting.Assign(t.Element(), &t.rule, strings.Clone(glyph))
+	setting.AssignText(t.Element(), &t.rule, glyph)
 }
 
 func (t *Tabs) Controller() *base.Tabs { return t.controller }

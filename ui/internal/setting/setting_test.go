@@ -39,6 +39,16 @@ func TestAssignRefusesBeforeChanging(t *testing.T) {
 	setting.Assign(&o, &value, 2)
 }
 
+func TestReapplyingOwnedTextKeepsTheExistingAllocation(t *testing.T) {
+	var o owner
+	var value string
+	setting.AssignText(&o, &value, "Open")
+	allocs := testing.AllocsPerRun(10, func() { setting.AssignText(&o, &value, "Open") })
+	if allocs != 0 || value != "Open" || o.invalidations != 1 {
+		t.Fatalf("value = %q, invalidations = %d, allocations per reapply = %g", value, o.invalidations, allocs)
+	}
+}
+
 func TestReplaceInvalidatesEveryReplacement(t *testing.T) {
 	var o owner
 	callback := func() {}

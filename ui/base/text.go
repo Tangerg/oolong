@@ -138,7 +138,7 @@ func (t *Text) Reply(said string) error {
 func (t *Text) Label() string { return t.label }
 
 func (t *Text) SetLabel(value string) {
-	setting.Assign(t.element, &t.label, strings.Clone(value))
+	setting.AssignText(t.element, &t.label, value)
 }
 
 func (t *Text) Placeholder() string { return t.editor.Placeholder() }
