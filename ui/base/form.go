@@ -70,7 +70,6 @@ func NewForm(config FormConfig) *Form {
 
 func (f *Form) Element() scene.Element {
 	f.ensure()
-	f.keys.attach(f.group.Element(), &f.matcher)
 	return f.group.Element()
 }
 
@@ -111,6 +110,7 @@ func (f *Form) ensure() {
 			return append(rects, grid.Area(0, layout.Remaining(space.Y, extra), space.X, extra))
 		},
 	})
+	f.keys.attach(f.group.Element(), &f.matcher)
 }
 
 // Set preflights the entire field relation before replacing it. Input begun for

@@ -434,8 +434,8 @@ func (c *Completion) Element() scene.Element {
 		}, Semantics: func() scene.Semantic {
 			return scene.Semantic{Role: scene.RoleList, ContentRevision: c.list.contentRevision, Value: strconv.Itoa(c.list.Selected())}
 		}, Actions: append([]scene.ActionBinding{accept.Binding(), dismiss.Binding()}, collectionActions(&c.list, Candidate.snapshot)...)})
+		c.list.adopt(c.element)
+		c.keys.attach(c.element, &c.matcher)
 	}
-	c.list.adopt(c.element)
-	c.keys.attach(c.element, &c.matcher)
 	return c.element
 }

@@ -72,6 +72,7 @@ func NewButton(config ButtonConfig) *Button {
 			return withFeedback(scene.Semantic{Role: scene.RoleButton, Name: b.label}, b.Error())
 		}, Actions: []scene.ActionBinding{b.action.Binding()},
 	})
+	b.keys.attach(b.element, &b.matcher)
 	return b
 }
 
@@ -96,10 +97,7 @@ func (b *Button) handleEvent(event scene.Event) scene.EventResult {
 	return scene.EventResult{Consumed: handled}
 }
 
-func (b *Button) Element() scene.Element {
-	b.keys.attach(b.element, &b.matcher)
-	return b.element
-}
+func (b *Button) Element() scene.Element { return b.element }
 
 func (b *Button) Label() string { return b.label }
 

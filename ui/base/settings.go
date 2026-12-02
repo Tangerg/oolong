@@ -223,8 +223,8 @@ func (s *Settings[T]) Element() scene.Element {
 				return withFeedback(scene.Semantic{Role: scene.RoleList, ContentRevision: s.contentRevision, Value: strconv.Itoa(s.Selected())}, s.ChangeError())
 			}, Actions: append(collectionActions(&s.rows, unchangedItem[T]), s.valueActions()...),
 		})
+		s.adopt(s.element)
+		s.editBindings.attach(s.element, &s.editMatcher)
 	}
-	s.adopt(s.element)
-	s.editBindings.attach(s.element, &s.editMatcher)
 	return s.element
 }

@@ -282,9 +282,9 @@ func (e *Editor) Element() scene.Element {
 				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != "", ContentRevision: e.Revision()}, e.ClipboardError())
 			}, Actions: []scene.ActionBinding{e.fillAction()},
 		})
+		e.scroll.element = e.element
+		e.keys.attach(e.element, &e.matcher)
 	}
-	e.scroll.element = e.element
-	e.keys.attach(e.element, &e.matcher)
 	return e.element
 }
 

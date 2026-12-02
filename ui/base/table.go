@@ -227,7 +227,7 @@ func (t *Table[T]) Element() scene.Element {
 				return scene.Semantic{Role: scene.RoleTable, ContentRevision: t.contentRevision, Value: strconv.Itoa(t.Selected())}
 			}, Actions: append(collectionActions(&t.rows, unchangedItem[T]), collectionActivateAction(&t.rows), t.sortAction(), t.clearSortAction()),
 		})
+		t.adopt(t.element)
 	}
-	t.adopt(t.element)
 	return t.element
 }

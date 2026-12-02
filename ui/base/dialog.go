@@ -100,6 +100,7 @@ func (d *Dialog) ensure() {
 			return []image.Rectangle{d.placement(space)}
 		},
 	})
+	d.keys.attach(d.group.Element(), &d.matcher)
 }
 
 func (d *Dialog) placement(space image.Point) image.Rectangle {
@@ -111,7 +112,6 @@ func (d *Dialog) placement(space image.Point) image.Rectangle {
 
 func (d *Dialog) Element() scene.Element {
 	d.ensure()
-	d.keys.attach(d.group.Element(), &d.matcher)
 	return d.group.Element()
 }
 

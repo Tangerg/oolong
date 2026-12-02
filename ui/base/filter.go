@@ -253,7 +253,7 @@ func (f *Filter[T]) Element() scene.Element {
 				return scene.Semantic{Role: scene.RoleList, ContentRevision: f.list.contentRevision, Name: f.Pattern(), Value: strconv.Itoa(f.Selected())}
 			}, Actions: append(collectionActions(&f.list, func(row hit[T]) T { return row.item }), collectionActivateAction(&f.list), f.patternAction()),
 		})
+		f.list.adopt(f.element)
 	}
-	f.list.adopt(f.element)
 	return f.element
 }

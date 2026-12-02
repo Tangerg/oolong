@@ -449,7 +449,7 @@ func (l *List[T]) Element() scene.Element {
 				return scene.Semantic{Role: scene.RoleList, ContentRevision: l.contentRevision, Value: strconv.Itoa(l.Selected())}
 			}, Actions: append(collectionActions(&l.rows, unchangedItem[T]), collectionActivateAction(&l.rows)),
 		})
+		l.adopt(l.element)
 	}
-	l.adopt(l.element)
 	return l.element
 }

@@ -270,7 +270,7 @@ func (s *Slider) Element() scene.Element {
 				return scene.Semantic{Role: scene.RoleSlider, Name: s.Label(), Value: strconv.Itoa(s.Value())}
 			}, Actions: []scene.ActionBinding{set.Binding()},
 		})
+		s.keys.attach(s.element, &s.matcher)
 	}
-	s.keys.attach(s.element, &s.matcher)
 	return s.element
 }

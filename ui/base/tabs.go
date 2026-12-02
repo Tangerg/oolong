@@ -83,6 +83,7 @@ func (t *Tabs) ensure() {
 		flow, slots := t.flow()
 		return flow.Rects(size, slots)
 	}})
+	t.keys.attach(t.group.Element(), &t.matcher)
 }
 
 func (t *Tabs) flow() (layout.Flow, []layout.Slot) {
@@ -101,7 +102,6 @@ func (t *Tabs) stripHeight() int {
 
 func (t *Tabs) Element() scene.Element {
 	t.ensure()
-	t.keys.attach(t.group.Element(), &t.matcher)
 	return t.group.Element()
 }
 

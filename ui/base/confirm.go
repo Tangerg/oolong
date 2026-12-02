@@ -295,7 +295,7 @@ func (c *Confirm) Element() scene.Element {
 				return withFeedback(semantic, c.feedbackError(c.ChangeError()))
 			}, Actions: []scene.ActionBinding{set.Binding()},
 		})
+		c.keys.attach(c.element, &c.matcher)
 	}
-	c.keys.attach(c.element, &c.matcher)
 	return c.element
 }
