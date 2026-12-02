@@ -19,12 +19,10 @@ type documentRequest struct {
 func (request *documentRequest) start(q *Queue, active *execution) (*program.Task, error) {
 	source, render := request.source, request.render
 	width, _ := q.runtime.Size()
-	return q.launch(active, func(ctx context.Context) (content.Prepared, error) {
-		prepared := source.Prepare(ctx, func(ctx context.Context, source string) (grid.Drawable, error) {
-			if render == nil {
-				return nil, content.ErrUnknownFormat
-			}
-			body, err := render(ctx, source)
+	var prepare content.Renderer
+	if render != nil {
+		prepare = func(ctx context.Context, sourceText string) (grid.Drawable, error) {
+			body, err := render(ctx, sourceText)
 			if grid.IsNilDrawable(body) {
 				return body, err
 			}
@@ -32,8 +30,10 @@ func (request *documentRequest) start(q *Queue, active *execution) (*program.Tas
 				return nil, errors.Join(err, layoutErr)
 			}
 			return body, err
-		})
-		return prepared, nil
+		}
+	}
+	return q.launch(active, func(ctx context.Context) (content.Prepared, error) {
+		return source.Prepare(ctx, prepare), nil
 	}, func(prepared content.Prepared, err error) bool {
 		request.accept(q, prepared, err)
 		return false
@@ -47,13 +47,16 @@ func (request *documentRequest) reject(q *Queue, err error) {
 }
 
 func (request *documentRequest) accept(q *Queue, prepared content.Prepared, workErr error) bool {
-	if request.document == nil || request.source.Revision() != request.document.Current().Revision {
+	if request.document == nil {
 		return false
 	}
 	if workErr != nil {
 		prepared = request.source.Failed(workErr)
 	}
 	if err := request.document.Accept(prepared); err != nil {
+		if errors.Is(err, content.ErrStalePreparation) {
+			return false
+		}
 		q.report(err)
 		return true
 	}

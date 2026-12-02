@@ -213,6 +213,37 @@ func TestQueueCoalescesSourceRevisionsAndPreservesEOF(t *testing.T) {
 	})
 }
 
+func TestSupersededSourceCannotPublishAnOldPreparation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newQueueFixture(t, 0)
+		gate, release := newGate(t)
+		document := newDocument(t, "a", false)
+		fixture.apply(t, func() error {
+			return fixture.queue.Prepare(document, func(_ context.Context, source string) (grid.Drawable, error) {
+				<-gate
+				return line(source), nil
+			}, nil)
+		})
+		synctest.Wait()
+		fixture.apply(t, func() error { return document.Append([]byte("b")) })
+		release()
+		synctest.Wait()
+		fixture.apply(t, func() error {
+			if change := document.Current(); change.State != content.Preparing || change.Body != nil || len(fixture.failures) != 0 {
+				t.Errorf("stale result changed the document: %+v, diagnostics %v", change, fixture.failures)
+			}
+			return fixture.queue.Prepare(document, plain, nil)
+		})
+		synctest.Wait()
+		fixture.apply(t, func() error {
+			if change := document.Current(); change.State != content.Receiving || change.Body != line("ab") {
+				t.Errorf("latest revision was not prepared: %+v", change)
+			}
+			return nil
+		})
+	})
+}
+
 func TestClearWaitsForNoncooperativeWorkerBeforeReplacement(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newQueueFixture(t, 0)
