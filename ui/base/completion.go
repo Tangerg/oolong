@@ -114,7 +114,7 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 	}
 	c.matcher.Reset(func() {
 		c.token = t.clone()
-		c.list.replaceItems(candidates, 0)
+		c.list.installItems(own(c.list.items, candidates), 0)
 		for i := range c.list.items {
 			c.list.items[i] = c.list.items[i].clone()
 		}
@@ -129,7 +129,7 @@ func (c *Completion) Dismiss() bool {
 	requireMutable(c.element)
 	return c.matcher.Reset(func() {
 		c.token = Token{}
-		c.list.replaceItems(nil, 0)
+		c.list.installItems(nil, 0)
 		c.list.notifyChange()
 	})
 }

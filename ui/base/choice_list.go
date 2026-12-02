@@ -96,7 +96,7 @@ func (c *choiceList[T]) requireReplacement(options []Option[T]) {
 // transition, so its notification observes them together.
 func (c *choiceList[T]) replace(options []Option[T], at int, revision uint64, install func()) {
 	c.matcher.Reset(func() {
-		c.list.replaceItems(options, at)
+		c.list.installItems(own(c.list.items, options), at)
 		for i := range c.list.items {
 			c.list.items[i].Label = strings.Clone(c.list.items[i].Label)
 		}

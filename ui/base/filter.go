@@ -200,7 +200,7 @@ func (f *Filter[T]) row(v grid.View, at int, got hit[T], selected bool) {
 // replaceMatches installs ranked matches with the cursor at at. A cursor kept on
 // the same item keeps it in view; one sent to the top shows the best matches.
 func (f *Filter[T]) replaceMatches(hits []hit[T], at int) {
-	f.list.replaceItems(hits, at)
+	f.list.installItems(hits, at)
 	if at == 0 {
 		f.list.scroll.toTop()
 	}

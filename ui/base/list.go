@@ -146,7 +146,7 @@ func (l *rows[T]) SetItems(items []T) {
 	requireMutable(l.element)
 	at := l.followed(items, l.selected)
 	l.matcher.Reset(func() {
-		l.replaceItems(items, at)
+		l.installItems(own(l.items, items), at)
 		l.notifyChange()
 	})
 }
@@ -163,14 +163,13 @@ func (l *rows[T]) followed(items []T, fallback int) int {
 	return fallback
 }
 
-// Install rows, cursor and routing identity without calling observers. A composed
-// control can complete its own state before publishing this one list change.
-func (l *rows[T]) replaceItems(items []T, selected int) {
-	requireMutable(l.element)
+// installItems takes an owned slice after admission. A composed control can
+// settle its own state before publishing the new rows, cursor and routing identity.
+func (l *rows[T]) installItems(items []T, selected int) {
 	l.contentRevision++
 	l.version = new(byte)
 	l.pointer.Left()
-	l.items = own(l.items, items)
+	l.items = trim(items)
 	next := l.clampIndex(selected)
 	if len(l.items) == 0 {
 		l.scroll.toTop()

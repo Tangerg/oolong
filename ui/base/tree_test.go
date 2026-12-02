@@ -10,6 +10,17 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
+func BenchmarkTreeToggleBranch(b *testing.B) {
+	roots := make([]base.Node[int], 128)
+	roots[0].Children = make([]base.Node[int], 32)
+	tree := base.NewTree(base.TreeConfig[int]{Nodes: roots})
+	b.ReportAllocs()
+	for b.Loop() {
+		tree.Open(0)
+		tree.Close(0)
+	}
+}
+
 func files() []base.Node[string] {
 	return []base.Node[string]{
 		{Item: "core", Children: []base.Node[string]{

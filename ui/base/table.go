@@ -133,22 +133,24 @@ func (t *Table[T]) ClearSort() bool {
 // SetItems reapplies the active sort before publishing rows. A lookup that revokes
 // that column without SetSortColumns violates its stability contract and panics.
 func (t *Table[T]) SetItems(items []T) {
+	if t.order == nil {
+		t.rows.SetItems(items)
+		return
+	}
 	requireMutable(t.element)
 	selected := t.followed(items, min(max(t.selected, 0), max(len(items)-1, 0)))
-	if t.order != nil {
-		compare := t.columnComparator(t.sortColumns, t.order.Column)
-		if compare == nil {
-			panic("base: sort columns changed without SetSortColumns")
-		}
-		items, selected = t.sortRows(items, selected, compare, *t.order)
+	compare := t.columnComparator(t.sortColumns, t.order.Column)
+	if compare == nil {
+		panic("base: sort columns changed without SetSortColumns")
 	}
+	items, selected = t.sortRows(items, selected, compare, *t.order)
 	t.matcher.Reset(func() {
 		t.replaceRows(items, selected)
 	})
 }
 
 func (t *Table[T]) replaceRows(items []T, selected int) {
-	t.replaceItems(items, selected)
+	t.installItems(items, selected)
 	t.notifyChange()
 }
 
@@ -156,7 +158,7 @@ func (t *Table[T]) replaceRows(items []T, selected int) {
 // without requiring T equality. Publication waits until comparisons finish.
 func (t *Table[T]) sortRows(items []T, selected int, compare func(T, T) int, order SortOrder) ([]T, int) {
 	if len(items) < 2 {
-		return items, selected
+		return slices.Clone(items), selected
 	}
 
 	permutation := make([]int, len(items))

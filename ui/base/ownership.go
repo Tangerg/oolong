@@ -19,7 +19,6 @@ func (*noCopy) Unlock() {}
 // lifetime of a streaming interface.
 func own[T any](dst, src []T) []T {
 	if len(src) == 0 {
-		clear(dst)
 		return nil
 	}
 	if cap(dst) < len(src) || retention.ShouldCompact(cap(dst), len(src)) {
@@ -39,7 +38,6 @@ func own[T any](dst, src []T) []T {
 // slice to pass through own.
 func trim[T any](items []T) []T {
 	if len(items) == 0 {
-		clear(items)
 		return nil
 	}
 	if retention.ShouldCompact(cap(items), len(items)) {

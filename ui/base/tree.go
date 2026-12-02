@@ -127,7 +127,7 @@ func (t *Tree[T]) Rows() []Shown[T] {
 // visible list. Drawing reads that settled list and therefore cannot clamp selection
 // or otherwise change semantic state.
 func (t *Tree[T]) rebuild(selectedNode *treeNode[T]) {
-	rows := make([]treeRow[T], 0, len(t.list.items))
+	rows := t.list.items[:0]
 	selected := t.list.selected
 	type pending struct {
 		node  *treeNode[T]
@@ -155,7 +155,8 @@ func (t *Tree[T]) rebuild(selectedNode *treeNode[T]) {
 	}
 	// The tree routes keys through its own matcher, which every caller resets
 	// around a rebuild; the inner list never matches keys.
-	t.list.replaceItems(rows, selected)
+	clear(rows[len(rows):cap(rows)])
+	t.list.installItems(rows, selected)
 	t.list.notifyChange()
 }
 
