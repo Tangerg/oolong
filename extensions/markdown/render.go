@@ -210,9 +210,12 @@ func (r *renderer) fenceLanguage(node *ast.FencedCodeBlock) string {
 	return ""
 }
 
+// mathFenceLanguage marks a fenced code block as display mathematics.
+const mathFenceLanguage = "math"
+
 func (r *renderer) code(n ast.Node, language string, in frame) {
 	source := r.sourceLines(n)
-	if strings.EqualFold(strings.TrimSpace(language), "math") {
+	if strings.EqualFold(language, mathFenceLanguage) {
 		r.extension(DisplayMath, "", strings.Join(source, "\n"), in)
 		return
 	}

@@ -18,6 +18,9 @@ import (
 
 const diagramRows = 16
 
+// diagramLanguage is the fence info that marks a block as this screen's diagram.
+const diagramLanguage = "mermaid"
+
 // diagramPhase is how far the current source has come toward the screen.
 type diagramPhase uint8
 
@@ -149,7 +152,7 @@ func (s *diagramScreen) present(child grid.Drawable) {
 	}
 	look := markdownlook.New(s.theme, s.runtime.Environment().Locale())
 	look.SetRenderer(markdown.FencedCode, func(info, body string) (grid.Drawable, error) {
-		if info != "mermaid" {
+		if info != diagramLanguage {
 			return nil, markdown.ErrUnhandled
 		}
 		if body != source {
@@ -157,7 +160,7 @@ func (s *diagramScreen) present(child grid.Drawable) {
 		}
 		return child, nil
 	})
-	blocks, err := markdown.Render("# Mermaid as embedded content\n\n```mermaid\n"+source+"\n```", look)
+	blocks, err := markdown.Render("# Mermaid as embedded content\n\n```"+diagramLanguage+"\n"+source+"\n```", look)
 	s.doc.SetBlocks(blocks)
 	if err != nil {
 		s.fail(err)

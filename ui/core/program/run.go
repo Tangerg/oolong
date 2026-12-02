@@ -128,7 +128,11 @@ func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.De
 		target = p.host.images.NativeTarget()
 	}
 	if cfg.inline {
-		p.inline = target.Inline(width, height)
+		publisher, err := publication.New(publication.Config{Limits: cfg.publication, Width: width, Ground: p.environment.Ground()})
+		if err != nil {
+			return err
+		}
+		p.inline = &inlineBlock{Inline: target.Inline(width, height), publisher: publisher}
 	} else {
 		p.screen = target.Screen(width, height)
 	}
@@ -136,13 +140,6 @@ func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.De
 	// default colours against the same startup facts given to the component.
 	p.canvas().SetDepth(depth)
 	p.canvas().SetGround(p.environment.Ground())
-	if cfg.inline {
-		publisher, err := publication.New(publication.Config{Limits: cfg.publication, Width: width, Ground: p.environment.Ground()})
-		if err != nil {
-			return err
-		}
-		p.publisher = publisher
-	}
 	runtime := &Runtime{p: p}
 	element, err := cfg.build(runtime)
 	if err != nil {
@@ -159,12 +156,18 @@ func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.De
 	return nil
 }
 
+// inlineBlock is an inline session's display: the live block in the terminal's
+// own output and the permanent content published above it, which exist together.
+type inlineBlock struct {
+	*grid.Inline
+	publisher *publication.Publisher
+}
+
 type program struct {
 	environment Environment
 	root        *scene.Root
 	ctx         context.Context //nolint:containedctx // The runtime owns the session lifetime through final output settlement.
 	cancel      context.CancelFunc
-	publisher   *publication.Publisher
 	nextTask    uint64
 	host        hostServices
 	inputPipe   *inputPipe
@@ -172,7 +175,7 @@ type program struct {
 	// to itself or draws a block in the terminal's own output, which is what
 	// printing needs and a screen cannot offer.
 	screen *grid.Screen
-	inline *grid.Inline
+	inline *inlineBlock
 	writer FrameWriter
 	// queued is the last sequence this program received. Other users of the same
 	// writer may occupy values between frames; only strict forward movement matters.
@@ -234,8 +237,8 @@ func (p *program) run(ctx context.Context) (err error) {
 			p.frameFailed = true
 		}
 		p.stopWork()
-		if p.publisher != nil {
-			p.publisher.CloseAdmission(ErrStopped)
+		if p.inline != nil {
+			p.inline.publisher.CloseAdmission(ErrStopped)
 		}
 		defer func() { err = errors.Join(err, p.finish()) }()
 		p.completeRepaint(ErrStopped)
@@ -402,8 +405,8 @@ func (p *program) handleInput(ev scene.CapturedInput) error {
 			return err
 		}
 		p.canvas().Resize(e.Width, e.Height)
-		if p.publisher != nil {
-			if err := p.publisher.SetGeometry(e.Width, p.environment.Ground()); err != nil {
+		if p.inline != nil {
+			if err := p.inline.publisher.SetGeometry(e.Width, p.environment.Ground()); err != nil {
 				return err
 			}
 		}
@@ -439,7 +442,7 @@ func (p *program) flushNotifications() {
 	before := p.root.Progress().ModelRevision
 	p.root.FlushNotifications()
 	changed := p.root.Progress().ModelRevision != before
-	if p.publisher != nil && p.publisher.FlushNotifications() {
+	if p.inline != nil && p.inline.publisher.FlushNotifications() {
 		changed = true
 	}
 	if changed {
@@ -453,14 +456,14 @@ func (p *program) stop() {
 	// unwinds it must not keep the host, frame buffers or queued input reachable.
 	defer func() {
 		p.host = hostServices{}
-		p.root, p.screen, p.inline, p.publisher = nil, nil, nil, nil
+		p.root, p.screen, p.inline = nil, nil, nil
 		p.writer, p.changes, p.inputPipe = nil, nil, nil
 		p.ctx, p.cancel = nil, nil
 		p.framePreparation, p.pendingRepaint = nil, nil
 	}()
 	p.stopWork()
-	if p.publisher != nil {
-		p.publisher.Close(ErrStopped)
+	if p.inline != nil {
+		p.inline.publisher.Close(ErrStopped)
 		defer p.flushClosedPublisher()
 	}
 	if p.root != nil {
@@ -478,7 +481,7 @@ func (p *program) flushClosedPublisher() {
 			p.flushClosedPublisher()
 		}
 	}()
-	for p.publisher.FlushNotifications() {
+	for p.inline.publisher.FlushNotifications() {
 	}
 	finished = true
 }

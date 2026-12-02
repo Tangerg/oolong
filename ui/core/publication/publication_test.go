@@ -7,7 +7,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
-	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 type block struct {
@@ -352,7 +351,7 @@ func TestClosedRefusalsKeepTheTransitionIdentity(t *testing.T) {
 			}
 			for range 2 {
 				_, next := p.TryPublish(&panicBody{})
-				if !identity.Same(first, next) {
+				if next != first { //nolint:errorlint // The refusal must be the same value, not merely an equivalent one.
 					t.Fatal("reading a closed publisher created another refusal identity")
 				}
 			}

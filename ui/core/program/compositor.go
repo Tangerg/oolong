@@ -70,7 +70,7 @@ func (p *program) compose(full bool) (uint64, error) {
 	var output *grid.Output
 	var batch publication.Batch
 	if p.inline != nil {
-		batch = p.publisher.Prepare()
+		batch = p.inline.publisher.Prepare()
 		output, err = p.prepareInline(batch)
 	} else {
 		output, err = p.screen.Prepare()
@@ -89,7 +89,7 @@ func (p *program) compose(full bool) (uint64, error) {
 	output.Commit()
 	prepared.Commit(seq)
 	if batch.Len() > 0 {
-		p.publisher.Commit(batch, seq)
+		p.inline.publisher.Commit(batch, seq)
 	}
 	p.wrote(p.writer.Written())
 	return seq, nil
@@ -100,8 +100,8 @@ func (p *program) wrote(sequence uint64) {
 	if p.root != nil {
 		p.root.Wrote(sequence)
 	}
-	if p.publisher != nil {
-		p.publisher.Written(sequence)
+	if p.inline != nil {
+		p.inline.publisher.Written(sequence)
 	}
 }
 
@@ -133,15 +133,15 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	defer func() {
 		if uncertain != nil {
 			p.outputFailed = true
-			if p.publisher != nil {
-				p.publisher.FailAdmission(batch, uncertain)
+			if p.inline != nil {
+				p.inline.publisher.FailAdmission(batch, uncertain)
 			}
 		}
 	}()
 	seq, err := p.writer.Queue(frame)
 	if err == nil && seq <= p.queued || err != nil && seq != 0 {
-		if p.publisher != nil {
-			p.publisher.Written(p.writer.Written())
+		if p.inline != nil {
+			p.inline.publisher.Written(p.writer.Written())
 		}
 		uncertain = errors.Join(fmt.Errorf("%w: got %d after %d", ErrInvalidFrameSequence, seq, p.queued), err, p.writer.Err())
 		return 0, uncertain
@@ -229,7 +229,7 @@ func (p *program) leaveBlock() error {
 // that old live projection in place would print it twice. Accepted publications
 // replace it without repainting the unprepared model; otherwise the old block stays.
 func (p *program) finishPreparedOutput() error {
-	batch := p.publisher.Prepare()
+	batch := p.inline.publisher.Prepare()
 	if batch.Len() == 0 {
 		return p.finishBlock()
 	}
@@ -247,7 +247,7 @@ func (p *program) finishPreparedOutput() error {
 		return err
 	}
 	output.Commit()
-	p.publisher.Commit(batch, sequence)
+	p.inline.publisher.Commit(batch, sequence)
 	p.wrote(p.writer.Written())
 	return p.finishBlock()
 }
@@ -334,8 +334,8 @@ func (p *program) failOutput(err error) {
 }
 
 func (p *program) failPublications(err error) {
-	if p.publisher != nil {
-		p.publisher.Written(p.writer.Written())
-		p.publisher.Close(err)
+	if p.inline != nil {
+		p.inline.publisher.Written(p.writer.Written())
+		p.inline.publisher.Close(err)
 	}
 }

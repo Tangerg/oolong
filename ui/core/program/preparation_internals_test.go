@@ -158,20 +158,20 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 			frame.Text(0, 0, value, grid.Style{})
 		}})
 		p, runtime, writer := preparationOwner(t, element)
-		p.inline = grid.NewInline(40, 6)
+		p.inline = &inlineBlock{Inline: grid.NewInline(40, 6)}
 		var publisherErr error
-		p.publisher, publisherErr = publication.New(publication.Config{Width: 40})
+		p.inline.publisher, publisherErr = publication.New(publication.Config{Width: 40})
 		if publisherErr != nil {
 			t.Fatal(publisherErr)
 		}
 		if _, err := p.compose(true); err != nil {
 			t.Fatal(err)
 		}
-		first, err := p.publisher.TryPublish(permanentLine("permanent-one"))
+		first, err := p.inline.publisher.TryPublish(permanentLine("permanent-one"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		second, err := p.publisher.TryPublish(permanentLine("permanent-two"))
+		second, err := p.inline.publisher.TryPublish(permanentLine("permanent-two"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -186,7 +186,7 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.stopWork()
-		p.publisher.CloseAdmission(ErrStopped)
+		p.inline.publisher.CloseAdmission(ErrStopped)
 		if err := p.finish(); err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +205,7 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 				t.Errorf("accepted permanent output did not settle: %+v", status)
 			}
 		}
-		if items, _ := p.publisher.Pending(); items != 0 {
+		if items, _ := p.inline.publisher.Pending(); items != 0 {
 			t.Fatalf("shutdown left %d pending publications", items)
 		}
 	}
@@ -219,9 +219,9 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 			frame.Text(0, 0, value, grid.Style{})
 		}})
 		p, runtime, writer := preparationOwner(t, element)
-		p.inline = grid.NewInline(30, 6)
+		p.inline = &inlineBlock{Inline: grid.NewInline(30, 6)}
 		var publisherErr error
-		p.publisher, publisherErr = publication.New(publication.Config{Width: 30})
+		p.inline.publisher, publisherErr = publication.New(publication.Config{Width: 30})
 		if publisherErr != nil {
 			t.Fatal(publisherErr)
 		}
@@ -229,7 +229,7 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 			t.Fatal(err)
 		}
 		for range copies {
-			if _, err := p.publisher.TryPublish(permanentLine(value)); err != nil {
+			if _, err := p.inline.publisher.TryPublish(permanentLine(value)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -239,7 +239,7 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 			t.Fatal(err)
 		}
 		p.stopWork()
-		p.publisher.CloseAdmission(ErrStopped)
+		p.inline.publisher.CloseAdmission(ErrStopped)
 		if err := p.finish(); err != nil {
 			t.Fatal(err)
 		}

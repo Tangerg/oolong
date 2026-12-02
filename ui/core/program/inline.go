@@ -26,14 +26,14 @@ func (publisher Publisher) TryPublish(body grid.Drawable) (publication.Receipt, 
 	if p == nil {
 		return publication.Receipt{}, ErrStopped
 	}
-	if p.publisher == nil {
+	if p.inline == nil {
 		return publication.Receipt{}, errors.ErrUnsupported
 	}
 	if err := p.writer.Err(); err != nil {
 		p.failOutput(err)
 		_ = p.fail(err)
 	}
-	receipt, err := p.publisher.TryPublish(body)
+	receipt, err := p.inline.publisher.TryPublish(body)
 	if err == nil {
 		publisher.runtime.Refresh()
 	}
@@ -43,8 +43,8 @@ func (publisher Publisher) TryPublish(body grid.Drawable) (publication.Receipt, 
 // Subscribe observes settled progress on the UI owner. The returned cancellation
 // is idempotent; stopped and non-inline sessions register no callback.
 func (publisher Publisher) Subscribe(fn func()) func() {
-	if p := publisher.runtime.owner(); p != nil && p.publisher != nil {
-		return p.publisher.Subscribe(fn)
+	if p := publisher.runtime.owner(); p != nil && p.inline != nil {
+		return p.inline.publisher.Subscribe(fn)
 	}
 	return func() {}
 }

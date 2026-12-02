@@ -105,7 +105,7 @@ func TestInterruptedOrContradictoryAdmissionSettlesOnlyTheAttemptedPrefixAsUnkno
 					return 0, nil
 				}
 			}}
-			p := &program{writer: w, queued: 1, publisher: pub}
+			p := &program{writer: w, queued: 1, inline: &inlineBlock{publisher: pub}}
 			done := make(chan struct{})
 			go func() {
 				defer close(done)

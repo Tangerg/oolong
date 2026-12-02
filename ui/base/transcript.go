@@ -101,13 +101,8 @@ type transcriptPolicy struct {
 	maxItems       int
 }
 
-// maxItems is the item budget, with zero selecting the default.
-func (c TranscriptConfig) maxItems() int {
-	if c.MaxItems == 0 {
-		return defaultTranscriptItems
-	}
-	return c.MaxItems
-}
+// itemBudget is a configured item budget, with zero selecting the default.
+func itemBudget(configured int) int { return cmp.Or(configured, defaultTranscriptItems) }
 
 // Validate reports whether the retention settings depend on each other
 // consistently, for settings that come from outside the program.
@@ -118,7 +113,7 @@ func (c TranscriptConfig) Validate() error {
 	if c.Retention == PublishCompleted && identity.IsNil(c.Publisher) {
 		return errors.New("base: publishing transcript requires a publisher")
 	}
-	if c.KeepCompleted >= c.maxItems() || c.KeepCompleted > 0 && c.Retention != PublishCompleted {
+	if c.KeepCompleted >= itemBudget(c.MaxItems) || c.KeepCompleted > 0 && c.Retention != PublishCompleted {
 		return errors.New("base: recent completion retention requires publication and space for new content")
 	}
 	return nil
@@ -136,7 +131,7 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	t := &Transcript{
 		policy: transcriptPolicy{
 			name: strings.Clone(cfg.Name), publisher: cfg.Publisher, retention: cfg.Retention,
-			publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.maxItems(),
+			publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.MaxItems,
 		},
 		keys: keyBinding{current: cfg.Keys},
 	}
@@ -153,7 +148,7 @@ func (t *Transcript) initializeAs(key string) {
 	}
 	t.initialized = true
 	t.namespace = new(byte)
-	t.policy.maxItems = cmp.Or(t.policy.maxItems, defaultTranscriptItems)
+	t.policy.maxItems = itemBudget(t.policy.maxItems)
 	t.next = 1
 	t.scroll.ToBottom()
 	t.element = scene.NewElement(scene.ElementConfig{
