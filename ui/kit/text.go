@@ -9,7 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/link"
 	"github.com/Tangerg/oolong/ui/core/text"
-	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
 // Label is one line of text that does not wrap.
@@ -373,21 +372,18 @@ func (p *Paragraph) rows(width int) []row {
 func (p *Paragraph) wrapAt(room int) []row {
 	var rows []row
 	for i, line := range p.lines {
-		for _, wrapped := range line.Wrap(room) {
-			rows = append(rows, row{Wrapped: wrapped, line: i})
+		wrapped := line.Wrap(room)
+		for j, part := range wrapped {
+			rows = append(rows, row{Wrapped: part, line: i})
+			if len(rows) == p.MaxRows {
+				if j+1 < len(wrapped) || i+1 < len(p.lines) {
+					last := &rows[len(rows)-1]
+					last.Line = last.Line.WithSuffix(room, p.Ellipsis)
+					last.elided = true
+				}
+				return rows
+			}
 		}
-	}
-	if p.MaxRows > 0 && len(rows) > p.MaxRows {
-		rows = rows[:p.MaxRows]
-		last := len(rows) - 1
-		// Hidden rows require a marker even when the surviving row itself fits.
-		rows[last].Line = rows[last].Line.WithSuffix(room, p.Ellipsis)
-		rows[last].elided = true
-	}
-	if len(rows) == 0 {
-		rows = nil
-	} else if retention.ShouldCompact(cap(rows), len(rows)) {
-		rows = append([]row(nil), rows...)
 	}
 	return rows
 }

@@ -74,6 +74,18 @@ func TestParagraphRewrapsWhenItsRowCapChanges(t *testing.T) {
 	}
 }
 
+func TestParagraphCapAtALogicalLineBoundary(t *testing.T) {
+	for _, tc := range []struct{ source, last string }{
+		{"one\ntwo", "two..."},
+		{"one\ntwo\n", "two….."},
+	} {
+		p := kit.NewParagraph(tc.source, grid.Style{})
+		p.MaxRows, p.Ellipsis = 2, "…"
+		rows := paint(6, p.HeightForWidth(6), p.Draw)
+		equalRows(t, rows, []string{"one...", tc.last})
+	}
+}
+
 func TestParagraphRewrapsWhenItsTextChanges(t *testing.T) {
 	// The wrap is memoised because it is asked for twice a frame. A memo that
 	// outlived its content would show the old text forever.
