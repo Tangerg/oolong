@@ -160,13 +160,14 @@ func (m *MultiSelect[T]) toggle() bool {
 	}
 	pos, selected := slices.BinarySearch(m.taken, at)
 	if selected {
-		m.store(slices.Delete(slices.Clone(m.taken), pos, pos+1))
+		m.taken = slices.Delete(m.taken, pos, pos+1)
 	} else {
 		if !m.admits(len(m.taken) + 1) {
 			return false
 		}
-		m.store(slices.Insert(slices.Clone(m.taken), pos, at))
+		m.taken = slices.Insert(m.taken, pos, at)
 	}
+	m.answerChanged()
 	return true
 }
 
@@ -176,11 +177,13 @@ func (m *MultiSelect[T]) Draw(v scene.Frame) {
 
 func (m *MultiSelect[T]) DrawWith(v scene.Frame, look Look) {
 	m.drawRows(v, look, func(option Option[T], _ bool) bool {
-		return readProjection(m.element, func() bool {
-			return slices.ContainsFunc(m.taken, func(at int) bool {
-				return m.sameIdentity(m.list.items[at].Value, option.Value)
-			})
-		})
+		return readProjection(m.element, func() bool { return m.isTaken(option.Value) })
+	})
+}
+
+func (m *MultiSelect[T]) isTaken(value T) bool {
+	return slices.ContainsFunc(m.taken, func(at int) bool {
+		return m.sameIdentity(m.list.items[at].Value, value)
 	})
 }
 
@@ -238,11 +241,14 @@ func (m *MultiSelect[T]) SetTaken(values []T) {
 }
 
 func (m *MultiSelect[T]) store(taken []int) {
-	requireMutable(m.element)
 	if slices.Equal(m.taken, taken) {
 		return
 	}
 	m.taken = taken
+	m.answerChanged()
+}
+
+func (m *MultiSelect[T]) answerChanged() {
 	m.revision++
 	m.element.Invalidate()
 }

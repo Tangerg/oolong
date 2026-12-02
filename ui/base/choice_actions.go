@@ -2,16 +2,13 @@ package base
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
 func (m *MultiSelect[T]) choiceState(option Option[T]) ChoiceState[T] {
-	at := optionIndex(m.list.items, option.Value, m.sameIdentity)
-	_, taken := slices.BinarySearch(m.taken, at)
-	return ChoiceState[T]{Option: option, Taken: taken}
+	return ChoiceState[T]{Option: option, Taken: m.isTaken(option.Value)}
 }
 
 func (m *MultiSelect[T]) takenLabels() string {
