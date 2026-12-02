@@ -18,7 +18,7 @@ import (
 type Stream struct {
 	noCopy noCopy
 
-	parser    Parser
+	parser    *Parser
 	grace     time.Duration
 	clipboard *clipboard.Channel
 
@@ -54,13 +54,22 @@ func NewStream(cfg StreamConfig) *Stream {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	return &Stream{grace: cfg.Grace, clipboard: cfg.Clipboard, parser: Parser{keyboard: cfg.Keyboard}}
+	return &Stream{grace: cfg.Grace, clipboard: cfg.Clipboard, parser: &Parser{keyboard: cfg.Keyboard}}
+}
+
+func (s *Stream) decoder() *Parser {
+	if s.parser == nil {
+		s.parser = &Parser{}
+	}
+	return s.parser
 }
 
 // Reset discards incomplete framing and its deadline at a break in transport
 // ownership. No key or paste can be inferred from bytes the next reader missed.
 func (s *Stream) Reset() {
-	s.parser = Parser{keyboard: s.parser.keyboard}
+	if s.parser != nil {
+		*s.parser = Parser{keyboard: s.parser.keyboard}
+	}
 	s.deadline = time.Time{}
 }
 
@@ -78,7 +87,7 @@ func (s *Stream) Feed(chunk []byte, at time.Time) []Event {
 	if len(chunk) == 0 {
 		return events
 	}
-	events = append(events, s.settle(s.parser.feed(chunk, at))...)
+	events = append(events, s.settle(s.decoder().feed(chunk, at))...)
 	s.arm(at)
 	return events
 }
@@ -86,7 +95,7 @@ func (s *Stream) Feed(chunk []byte, at time.Time) []Event {
 // Expire settles what only time could settle: a lone escape becomes the Escape key.
 // A driver calls it when the moment [Stream.DueAt] reported has arrived.
 func (s *Stream) Expire(at time.Time) []Event {
-	if !s.parser.Ambiguous() || at.Before(s.deadline) {
+	if due, waiting := s.DueAt(); !waiting || at.Before(due) {
 		return nil
 	}
 	events := s.settle(s.parser.expire())
@@ -100,14 +109,16 @@ func (s *Stream) Expire(at time.Time) []Event {
 func (s *Stream) Flush(at time.Time) []Event {
 	events := s.Expire(at)
 	s.deadline = time.Time{}
-	return append(events, s.settle(s.parser.drain(inputEnded))...)
+	return append(events, s.settle(s.decoder().drain(inputEnded))...)
 }
 
 // DueAt is when a waiting ambiguous sequence must be settled, if one is waiting.
 //
 // A driver that parks until something happens has to know to wake then, or a lone
 // escape is never delivered at all.
-func (s *Stream) DueAt() (time.Time, bool) { return s.deadline, s.parser.Ambiguous() }
+func (s *Stream) DueAt() (time.Time, bool) {
+	return s.deadline, s.parser != nil && s.parser.Ambiguous()
+}
 
 func (s *Stream) arm(at time.Time) {
 	if s.parser.Ambiguous() {
