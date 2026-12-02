@@ -38,8 +38,8 @@ type Editor struct {
 	group      *scene.Group
 }
 
-// NewEditor panics for negative MaxRows, an invalid cursor style, a Session or
-// Look in Behavior, or competing Theme and Scope palette sources. Behavior.MaxRows
+// NewEditor panics for negative MaxRows, an invalid cursor style, or a Session or
+// Look in Behavior. Behavior.MaxRows
 // means what it means for a [base.Editor]: zero leaves the field unlimited, so an
 // editor that should stay short sets its cap.
 func NewEditor(config EditorConfig) *Editor {

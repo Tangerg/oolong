@@ -40,8 +40,8 @@ type TreeConfig[T any] struct {
 	Indent int
 }
 
-// NewTree panics for negative Indent, cyclic node collections, a row painter in
-// Behavior, or competing Theme and Scope palette sources.
+// NewTree panics for negative Indent, cyclic node collections or a row painter in
+// Behavior.
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("tree Behavior.Row", config.Behavior.Row == nil)

@@ -24,8 +24,7 @@ type Input struct {
 	glyphs     Glyphs
 }
 
-// NewInput constructs one controller and its standalone appearance. It panics
-// when Theme and Scope both declare palette sources.
+// NewInput constructs one controller and its standalone appearance.
 func NewInput(config InputConfig) *Input {
 	look := newAppearance(config.Scope)
 	input := &Input{controller: base.NewText(config.Behavior), appearance: look, glyphs: config.Glyphs.clone()}

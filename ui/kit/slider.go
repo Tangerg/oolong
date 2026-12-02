@@ -38,7 +38,7 @@ type SliderConfig struct {
 }
 
 // NewSlider constructs the kit appearance and its sole base controller.
-// It panics when Theme and Scope both declare palette sources, or when its base configuration is invalid.
+// It panics when its base configuration is invalid.
 func NewSlider(config SliderConfig) *Slider {
 	look := newAppearance(config.Scope)
 	slider := &Slider{

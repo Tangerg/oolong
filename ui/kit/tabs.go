@@ -32,8 +32,7 @@ type Tabs struct {
 const defaultTabGap = 2
 
 // NewTabs constructs the controller and strip appearance. It panics for duplicate
-// keys, an invalid selected child, skin-owned Behavior fields, or competing Theme and
-// Scope sources.
+// keys, an invalid selected child or skin-owned Behavior fields.
 func NewTabs(config TabsConfig) *Tabs {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("tabs Behavior.PaintTab", config.Behavior.PaintTab == nil)

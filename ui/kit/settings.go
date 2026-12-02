@@ -40,8 +40,7 @@ type SettingsConfig[T any] struct {
 	ValueWidth int
 }
 
-// NewSettings panics for negative ValueWidth or competing Theme and Scope
-// palette sources. Its controller owns an item-slice snapshot; item payloads
+// NewSettings panics for negative ValueWidth. Its controller owns an item-slice snapshot; item payloads
 // retain their domain ownership.
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 	look := newAppearance(config.Scope)

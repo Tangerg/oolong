@@ -35,8 +35,8 @@ type Form struct {
 	group      *scene.Group
 }
 
-// NewForm panics for negative Gap, invalid fields or scene relations, a field
-// painter in Behavior, or competing Theme and Scope palette sources.
+// NewForm panics for negative Gap, invalid fields or scene relations, or a field
+// painter in Behavior.
 func NewForm(config FormConfig) *Form {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("form Behavior.PaintField", config.Behavior.PaintField == nil)

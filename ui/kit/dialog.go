@@ -39,8 +39,7 @@ type Dialog struct {
 }
 
 // NewDialog composes one base dialog with an ordinary Panel. It panics for an
-// invalid anchor, invalid child relation, skin-owned Behavior fields or competing
-// Theme and Scope sources.
+// invalid anchor, invalid child relation or skin-owned Behavior fields.
 func NewDialog(config DialogConfig) *Dialog {
 	if err := config.Where.Anchor.Validate(); err != nil {
 		panic(err)
