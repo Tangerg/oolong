@@ -47,7 +47,7 @@ Pointer events use the projection associated with their arrival or written frame
 
 Each paint callback borrows its cells and geometry together. The scene candidate enlists one producer per projection and supplies its layout revision at commit. The paint lease expires at callback return and suspends writes during a read-only borrow. The original hit and each receiver authorize a pointer route; a press cannot be carried into replacement content by a different participant.
 
-The runtime composes scene candidates, publication candidates and exact terminal payloads before committing their corresponding owners. The canvas reserves the output for screen frames, inline frames and inline finish through one path, and `grid.Output` settles that reservation. A refused writer admission leaves candidates retryable. Physical writer completion advances the receipt separately from frame acceptance. Callbacks are not invoked halfway through those commits.
+The runtime composes scene candidates, publication candidates and exact terminal payloads before committing their corresponding owners. The canvas reserves the output for screen frames, inline frames and inline finish through one path, and `grid.Output` settles that reservation. A refused writer admission leaves candidates retryable. Every writer drain projects the confirmed prefix, including when waiting for its suffix times out. Callbacks are not invoked halfway through the commits.
 
 ## Text and editing
 
@@ -63,7 +63,7 @@ Markdown preparation uses the entire immutable source snapshot. Later reference 
 
 Transcript adds a source subscription once. Its retention policy decides when a complete leading reference can leave the interactive surface. `KeepCompleted` retains a bounded recent run; `MaxItems` limits active references. Publication capacity refusal keeps the content and subscriptions available; deferred publisher progress resumes admission. Retirement releases source, body and subscription references while preserving the item identity and receipt.
 
-Publisher captures immutable display atoms with explicit item, cell and storage budgets. Native terminal paint is refused for permanent history because a stable native region cannot be promised there. The compositor, which knows the actual encoding and viewport, checks encoded-payload limits. Accepted, Written, Failed and UnknownPartial remain different receipt outcomes.
+Publisher captures immutable display atoms with explicit item, cell and storage budgets. One frozen projection reflows those atoms for detached public rows and for the inline compositor, which borrows cells while encoding. Native terminal paint is refused for permanent history because a stable native region cannot be promised there. The compositor, which knows the actual encoding and viewport, checks encoded-payload limits. Accepted, Written, Failed and UnknownPartial remain different receipt outcomes.
 
 ## Work, actions and automation
 
