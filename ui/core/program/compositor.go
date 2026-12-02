@@ -133,12 +133,16 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	defer func() {
 		if uncertain != nil {
 			p.outputFailed = true
-			p.publisher.FailAdmission(batch, uncertain)
+			if p.publisher != nil {
+				p.publisher.FailAdmission(batch, uncertain)
+			}
 		}
 	}()
 	seq, err := p.writer.Queue(frame)
 	if err == nil && seq <= p.queued || err != nil && seq != 0 {
-		p.publisher.Written(p.writer.Written())
+		if p.publisher != nil {
+			p.publisher.Written(p.writer.Written())
+		}
 		uncertain = errors.Join(fmt.Errorf("%w: got %d after %d", ErrInvalidFrameSequence, seq, p.queued), err, p.writer.Err())
 		return 0, uncertain
 	}

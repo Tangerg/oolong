@@ -6,6 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/internal/enum"
+	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
 // Retention determines whether finalized content stays interactive or transfers to a publisher.
@@ -40,7 +41,7 @@ type TranscriptItem struct {
 	// source is the one place an item's content comes from; nil means retired.
 	source  itemSource
 	cancel  func()
-	receipt publication.Receipt
+	receipt known.Value[publication.Receipt]
 	err     error
 }
 
@@ -79,9 +80,10 @@ func (i *TranscriptItem) State() ContentState {
 	return ContentLive
 }
 
-// Receipt reports permanent-output progress after admission; before admission its zero value is invalid.
-func (i *TranscriptItem) Receipt() publication.Receipt {
-	return i.receipt
+// Receipt reports permanent-output progress once the publisher has admitted this
+// item, and false before admission or for an item retired without publication.
+func (i *TranscriptItem) Receipt() (publication.Receipt, bool) {
+	return i.receipt.Get()
 }
 
 // Err preserves source, preparation and publication refusal causes while content remains readable.

@@ -202,7 +202,7 @@ func TestDiscardBeforePublishesFinishedContentItExposes(t *testing.T) {
 	if released := model.DiscardBefore(finished.ID()); released != 1 || live.State() != base.ContentRetired {
 		t.Fatalf("released %d, live state %v", released, live.State())
 	}
-	if finished.State() != base.ContentRetired || finished.Receipt().Snapshot().State != publication.Accepted {
+	if finished.State() != base.ContentRetired || admitted(t, finished).State != publication.Accepted {
 		t.Fatal("finished content left at the front was not published")
 	}
 }

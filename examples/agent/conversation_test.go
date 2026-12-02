@@ -126,7 +126,7 @@ func TestAnAnswerThatEndsWithNothingLeftStillEnds(t *testing.T) {
 		})
 	}
 	c.apply(t, func(c *conversation) error {
-		if c.transcript.Len() != retainedCompletedItems || first.State() != base.ContentRetired || first.Receipt().Snapshot().ID == 0 {
+		if c.transcript.Len() != retainedCompletedItems || first.State() != base.ContentRetired || !published(first) {
 			t.Error("settled content did not transfer to the publisher")
 		}
 		return nil
@@ -240,4 +240,9 @@ func TestSourceErrorDoesNotPoisonTheNextRun(t *testing.T) {
 	case <-t.Context().Done():
 		t.Fatal(t.Context().Err())
 	}
+}
+
+func published(item *base.TranscriptItem) bool {
+	_, ok := item.Receipt()
+	return ok
 }

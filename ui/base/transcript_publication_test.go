@@ -231,7 +231,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 				t.Error("abnormal capture returned")
 			}()
 			<-done
-			if first.State() != base.ContentRetired || first.Receipt().Snapshot().State != publication.Accepted ||
+			if first.State() != base.ContentRetired || admitted(t, first).State != publication.Accepted ||
 				second.State() != base.ContentRetained || third.State() != base.ContentRetained || model.Len() != 2 {
 				t.Fatal("abnormal capture undid an accepted prefix or retired unaccepted content")
 			}
@@ -250,12 +250,12 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 			publisher.Commit(publisher.Prepare(), 2)
 			publisher.Written(2)
 			publisher.FlushNotifications()
-			if first.Receipt().Snapshot().State != publication.Written || model.Len() != 0 ||
+			if admitted(t, first).State != publication.Written || model.Len() != 0 ||
 				second.State() != base.ContentRetired || third.State() != base.ContentRetired {
 				t.Fatal("safe pre-admission failure could not resume the remaining suffix")
 			}
 			pending := publisher.Prepare().Items()
-			if len(pending) != 2 || pending[0].ID != second.Receipt().Snapshot().ID || pending[1].ID != third.Receipt().Snapshot().ID {
+			if len(pending) != 2 || pending[0].ID != admitted(t, second).ID || pending[1].ID != admitted(t, third).ID {
 				t.Fatal("retry duplicated or reordered the accepted prefix")
 			}
 		})
@@ -424,4 +424,13 @@ func TestTranscriptDoesNotRepublishUncomparableClosedRefusal(t *testing.T) {
 			}
 		})
 	}
+}
+
+func admitted(t *testing.T, item *base.TranscriptItem) publication.Status {
+	t.Helper()
+	receipt, ok := item.Receipt()
+	if !ok {
+		t.Fatal("transcript item was not admitted for publication")
+	}
+	return receipt.Snapshot()
 }

@@ -5,15 +5,20 @@ package present
 
 import "time"
 
+// debt orders what the next frame must satisfy. Requests only raise it, so many
+// collapse into one draw and a later plain request cannot downgrade a repaint.
+type debt uint8
+
+const (
+	noDebt debt = iota
+	frameDebt
+	repaintDebt
+)
+
 // Presenter belongs to one driver goroutine so frame admission and completion
 // have one owner. Concurrent use is unsupported.
 type Presenter struct {
-	// owed is set by every request and cleared by the draw that satisfies them
-	// all. Many requests collapsing into one draw is the coalescing.
-	owed bool
-	// full accumulates across coalesced requests: once someone has asked for a
-	// repaint from scratch, no later plain request may downgrade it.
-	full bool
+	owed debt
 
 	// queued and written project one writer's acceptance and completion watermarks.
 	// Completion can arrive during draw, before its accepted sequence is returned.
@@ -30,7 +35,7 @@ type Presenter struct {
 // Request asks for a frame, now. It never draws: it records that one is owed, and
 // cancels any wait a throttled request had put in the way.
 func (p *Presenter) Request() {
-	p.owed = true
+	p.owed = max(p.owed, frameDebt)
 	p.dueAt = nil
 }
 
@@ -40,7 +45,7 @@ func (p *Presenter) RequestFull() {
 	// Through Request, so a repaint is never left waiting behind a throttled stream: the
 	// terminal's contents are no longer known, and pacing a correction is pointless.
 	p.Request()
-	p.full = true
+	p.owed = repaintDebt
 }
 
 // RequestBy asks for a frame no sooner than minInterval after the last one, and reports
@@ -55,10 +60,10 @@ func (p *Presenter) RequestFull() {
 // postpone work already due.
 func (p *Presenter) RequestBy(now time.Time, minInterval time.Duration) bool {
 	p.rebaseClock(now)
-	if p.owed && p.dueAt == nil {
+	if p.owed != noDebt && p.dueAt == nil {
 		return true
 	}
-	p.owed = true
+	p.owed = max(p.owed, frameDebt)
 	drawnAt := p.drawnAt
 	if p.drawing != nil {
 		drawnAt = p.drawing
@@ -100,25 +105,24 @@ func (p *Presenter) Present(now time.Time, draw func(full bool) (uint64, error))
 		panic("present: Present is not reentrant")
 	}
 	p.rebaseClock(now)
-	if p.queued > p.written || !p.owed {
+	if p.queued > p.written || p.owed == noDebt {
 		return false, nil
 	}
 	if p.dueAt != nil && now.Before(*p.dueAt) {
 		return false, nil
 	}
-	full := p.full
-	p.owed, p.full, p.dueAt = false, false, nil
+	taken := p.owed
+	p.owed, p.dueAt = noDebt, nil
 	p.drawing = &now
 	completed := false
 	defer func() {
 		p.drawing = nil
 		if !completed {
 			p.dueAt = nil
-			p.owed = true
-			p.full = p.full || full
+			p.owed = max(p.owed, taken)
 		}
 	}()
-	seq, err := draw(full)
+	seq, err := draw(taken == repaintDebt)
 	p.queued = max(p.queued, seq)
 	if err != nil {
 		return false, err

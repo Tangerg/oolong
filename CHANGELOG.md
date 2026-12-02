@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 - `core/input.Stamp` takes and returns one event instead of a slice. Every caller stamped a single event at its arrival. Replace `input.Stamp([]input.Event{event}, at)[0]` with `input.Stamp(event, at)`.
 - `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row`, and `base.(*choiceList[T]).Row` and `base.(*choiceList[T]).SetRow`, which `base.Select` and `base.MultiSelect` promote. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.
+- `base.(*TranscriptItem).Receipt` also reports whether the publisher admitted the item. Before admission, and for an item retired without publication, there is no receipt; the zero `core/publication.Receipt` it used to return read as a failed publication. Replace `item.Receipt()` with `receipt, ok := item.Receipt()`.
 
 #### extensions/markdown
 

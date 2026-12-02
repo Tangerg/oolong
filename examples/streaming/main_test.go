@@ -130,7 +130,7 @@ func stateOf(t *testing.T, c *chat) state {
 			active: c.document != nil, open: c.item != nil && c.item.State() == base.ContentLive,
 			dialog: c.dialog.Controller().Open(), blocks: c.content.Len(), first: c.content.FirstBlock(),
 			status: c.status.Label, prompt: c.composer.Controller().Text(),
-			written: c.item != nil && c.item.Receipt().Snapshot().State == publication.Written,
+			written: c.item != nil && written(c.item),
 		}
 		return nil
 	}); err != nil {
@@ -441,4 +441,9 @@ func TestSemanticDismissDropsOnlyTheUnsubmittedPrompt(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func written(item *base.TranscriptItem) bool {
+	receipt, ok := item.Receipt()
+	return ok && receipt.Snapshot().State == publication.Written
 }

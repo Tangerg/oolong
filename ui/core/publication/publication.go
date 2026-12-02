@@ -75,9 +75,6 @@ type record struct {
 
 // Snapshot may be read concurrently with owner-side settlement and retains no content.
 func (r Receipt) Snapshot() Status {
-	if r.record == nil {
-		return Status{State: Failed, Err: ErrClosed}
-	}
 	r.record.mu.RLock()
 	defer r.record.mu.RUnlock()
 	return r.record.status
@@ -191,7 +188,7 @@ func (l Limits) normalized() (Limits, error) {
 }
 
 func (p *Publisher) assertIdle() {
-	if p != nil && p.preparing {
+	if p.preparing {
 		panic("publication: mutation during content capture")
 	}
 }
@@ -199,8 +196,8 @@ func (p *Publisher) assertIdle() {
 // SetGeometry affects future captures; already accepted cells remain immutable and reflow at composition.
 func (p *Publisher) SetGeometry(width int, ground grid.Ground) error {
 	p.assertIdle()
-	if p == nil || p.phase == closed {
-		return p.refusalError()
+	if p.phase == closed {
+		return p.refusal
 	}
 	if width <= 0 {
 		return errWidth
@@ -212,8 +209,8 @@ func (p *Publisher) SetGeometry(width int, ground grid.Ground) error {
 // TryPublish freezes a complete drawable before accepting responsibility; refusals leave it with the caller.
 func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.assertIdle()
-	if p == nil || p.phase != accepting {
-		return Receipt{}, p.refusalError()
+	if p.phase != accepting {
+		return Receipt{}, p.refusal
 	}
 	if _, ok := counter.Next(p.next); !ok {
 		return Receipt{}, errors.New("publication: identities exhausted")
@@ -243,13 +240,6 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	return Receipt{record: r}, nil
 }
 
-func (p *Publisher) refusalError() error {
-	if p == nil || p.refusal == nil {
-		return ErrClosed
-	}
-	return p.refusal
-}
-
 // A refusal belongs to its closing transition; reading it must not manufacture a
 // new error identity that observers would publish as another state change.
 func closedRefusal(cause error) error {
@@ -267,7 +257,7 @@ func closedRefusal(cause error) error {
 // which settles the accepted responsibilities themselves.
 func (p *Publisher) CloseAdmission(err error) {
 	p.assertIdle()
-	if p == nil || p.phase != accepting {
+	if p.phase != accepting {
 		return
 	}
 	p.phase, p.refusal = draining, closedRefusal(err)
@@ -284,7 +274,7 @@ type Batch struct {
 // Prepare snapshots the pending prefix without removing it or advancing any receipt.
 func (p *Publisher) Prepare() Batch {
 	p.assertIdle()
-	if p == nil || p.phase == closed {
+	if p.phase == closed {
 		return Batch{}
 	}
 	return Batch{owner: p, entries: append([]*entry(nil), p.pending...)}
@@ -308,7 +298,7 @@ func (p *Publisher) Commit(b Batch, sequence uint64) {
 	if len(b.entries) == 0 {
 		return
 	}
-	if p == nil || p.phase == closed || sequence == 0 || sequence <= p.lastSequence {
+	if p.phase == closed || sequence == 0 || sequence <= p.lastSequence {
 		panic("publication: invalid batch commit")
 	}
 	p.checkPrefix(b)
@@ -341,9 +331,6 @@ func (p *Publisher) checkPrefix(b Batch) {
 // between writer admission and Commit. Earlier observations cannot undo it.
 func (p *Publisher) Written(sequence uint64) {
 	p.assertIdle()
-	if p == nil {
-		return
-	}
 	p.written = max(p.written, sequence)
 	n := 0
 	for _, e := range p.inflight {
@@ -377,7 +364,7 @@ func (p *Publisher) FailAdmission(b Batch, err error) { p.fail(err, b) }
 
 func (p *Publisher) fail(err error, attempted Batch) {
 	p.assertIdle()
-	if p == nil || p.phase == closed {
+	if p.phase == closed {
 		return
 	}
 	if err == nil {
@@ -405,9 +392,6 @@ func (p *Publisher) fail(err error, attempted Batch) {
 
 // Pending reports item and owned-byte usage across both pending and inflight responsibilities.
 func (p *Publisher) Pending() (items int, bytes int64) {
-	if p == nil {
-		return 0, 0
-	}
 	return len(p.pending) + len(p.inflight), p.bytes
 }
 
@@ -420,7 +404,7 @@ func (p *Publisher) Pending() (items int, bytes int64) {
 // FlushNotifications after all owners have settled.
 func (p *Publisher) Subscribe(fn func()) func() {
 	p.assertIdle()
-	if p == nil || p.phase == closed || fn == nil {
+	if p.phase == closed || fn == nil {
 		return func() {}
 	}
 	l := &listener{fn: fn}
@@ -440,7 +424,7 @@ func (p *Publisher) Subscribe(fn func()) func() {
 // If a callback exits abnormally, the next flush resumes with its successor.
 func (p *Publisher) FlushNotifications() bool {
 	p.assertIdle()
-	if p == nil || p.notifying {
+	if p.notifying {
 		return false
 	}
 	if len(p.delivery) == 0 {

@@ -38,7 +38,7 @@ func TestFailedPreparationDoesNotStrandAnAllowedPublicationPrefix(t *testing.T) 
 		if (item.State() == base.ContentRetired) != publishPartial || (next.State() == base.ContentRetired) != publishPartial {
 			t.Fatalf("publishPartial=%t: failed=%v next=%v", publishPartial, item.State(), next.State())
 		}
-		if publishPartial && (item.Receipt().Snapshot().State != publication.Written || next.Receipt().Snapshot().ID <= item.Receipt().Snapshot().ID) {
+		if publishPartial && (admitted(t, item).State != publication.Written || admitted(t, next).ID <= admitted(t, item).ID) {
 			t.Fatal("empty failed capture did not preserve publication order")
 		}
 		transcript.Close()

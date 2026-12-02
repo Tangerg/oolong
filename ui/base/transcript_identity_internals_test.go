@@ -82,7 +82,7 @@ func TestTranscriptRetirementPreservesTheLastRepresentableOrigin(t *testing.T) {
 	if transcript.Layout().StartRow() != math.MaxInt || transcript.Layout().EndRow() != math.MaxInt || transcript.Layout().Height() != 0 {
 		t.Fatal("retirement wrapped the exhausted row origin")
 	}
-	if empty.State() != ContentRetired || empty.Receipt().Snapshot().State != publication.Written {
+	if empty.State() != ContentRetired || !receiptWritten(empty) {
 		t.Fatal("empty content consumed another row coordinate or writer budget")
 	}
 }
@@ -115,4 +115,9 @@ func TestTranscriptReleasesTheFullAllocationAfterPrefixRetires(t *testing.T) {
 	if transcript.entries.Capacity() > 2*transcript.Len()+64 {
 		t.Fatalf("small suffix pins capacity %d", transcript.entries.Capacity())
 	}
+}
+
+func receiptWritten(item *TranscriptItem) bool {
+	receipt, ok := item.Receipt()
+	return ok && receipt.Snapshot().State == publication.Written
 }

@@ -173,7 +173,7 @@ func TestTranscriptAutomaticallySubscribesFinalizesAndRetiresAfterAdmission(t *t
 		t.Fatal("EOF without final parse retired content")
 	}
 	transcriptPrepare(t, d)
-	if m.Len() != 0 || item.State() != base.ContentRetired || item.Receipt().Snapshot().State != publication.Accepted {
+	if m.Len() != 0 || item.State() != base.ContentRetired || admitted(t, item).State != publication.Accepted {
 		t.Fatal("accepted final content did not retire")
 	}
 	next := transcriptAdd(t, m, transcriptBody("next"))

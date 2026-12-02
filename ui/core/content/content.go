@@ -71,10 +71,7 @@ func (r *Registry) Render(ctx context.Context, format Format, source string) (gr
 	if err != nil {
 		return nil, err
 	}
-	var render Renderer
-	if r != nil {
-		render = r.renderers[name]
-	}
+	render := r.renderers[name]
 	if render == nil {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownFormat, name)
 	}

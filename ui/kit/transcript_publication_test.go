@@ -34,8 +34,8 @@ func TestTranscriptRetainsNativeImagesThatScrollbackCannotOwn(t *testing.T) {
 	if first.State() != base.ContentRetired || native.State() != base.ContentRetained || last.State() != base.ContentRetained || model.Len() != 2 {
 		t.Fatal("unsupported image or its suffix transferred without a scrollback owner")
 	}
-	if !errors.Is(native.Err(), errors.ErrUnsupported) || native.Receipt().Snapshot().ID != 0 {
-		t.Fatalf("native publication error=%v receipt=%+v", native.Err(), native.Receipt().Snapshot())
+	if _, published := native.Receipt(); published || !errors.Is(native.Err(), errors.ErrUnsupported) {
+		t.Fatalf("native publication error=%v published=%v", native.Err(), published)
 	}
 	publisher.Commit(publisher.Prepare(), 1)
 	publisher.Written(1)

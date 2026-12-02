@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/enum"
+	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
 // Source and preparation errors preserve the failed stage without advancing it.
@@ -122,18 +123,19 @@ func (c DocumentChange) Publishable() bool {
 // Construct it with NewStreamDocument; the zero value is not usable.
 // A StreamDocument must not be copied after first use.
 type StreamDocument struct {
-	noCopy           noCopy
-	id               *byte
-	cfg              StreamConfig
-	source           strings.Builder
-	revision         Revision
-	ended            bool
-	sourceErr        error
-	preparedRevision Revision
-	body             grid.Drawable
-	prepareErr       error
-	notifying        bool
-	listeners        []*documentListener
+	noCopy    noCopy
+	id        *byte
+	cfg       StreamConfig
+	source    strings.Builder
+	revision  Revision
+	ended     bool
+	sourceErr error
+	// prepared is the revision body and prepareErr belong to, once any is accepted.
+	prepared   known.Value[Revision]
+	body       grid.Drawable
+	prepareErr error
+	notifying  bool
+	listeners  []*documentListener
 }
 
 type noCopy struct{}
@@ -159,9 +161,6 @@ func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
 }
 
 func (d *StreamDocument) assertMutable() {
-	if d == nil || d.id == nil {
-		panic("content: uninitialized stream document")
-	}
 	if d.notifying {
 		panic("content: document mutation during notification")
 	}
@@ -214,9 +213,6 @@ func (d *StreamDocument) End(cause error) error {
 // Snapshot shares an immutable prefix of the append-only source. New bytes
 // extend the builder beyond this string, even when its backing allocation is reused.
 func (d *StreamDocument) Snapshot() SourceSnapshot {
-	if d == nil {
-		return SourceSnapshot{}
-	}
 	return SourceSnapshot{owner: d.id, revision: d.revision, format: d.cfg.Format, source: d.source.String(), final: d.ended}
 }
 
@@ -226,34 +222,25 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 	if prepared.source.owner != d.id || prepared.source.revision != d.revision || prepared.source.final != d.ended {
 		return ErrStalePreparation
 	}
-	if d.preparedCurrent() {
+	if known.Is(d.prepared, d.revision) {
 		return ErrAlreadyPrepared
 	}
-	d.body, d.prepareErr, d.preparedRevision = prepared.body, prepared.err, d.revision
+	d.body, d.prepareErr, d.prepared = prepared.body, prepared.err, known.Of(d.revision)
 	d.notify()
 	return nil
 }
 
-// preparedCurrent reports whether the current revision has an accepted
-// preparation. An accepted result always carries a body or an error, which is
-// what distinguishes a prepared revision zero from no preparation at all.
-func (d *StreamDocument) preparedCurrent() bool {
-	return d.preparedRevision == d.revision && (d.body != nil || d.prepareErr != nil)
-}
-
 // Current returns the settled source and prepared-result projection without triggering work.
 func (d *StreamDocument) Current() DocumentChange {
-	if d == nil {
-		return DocumentChange{State: Receiving}
-	}
+	prepared, _ := d.prepared.Get()
 	return DocumentChange{
-		Revision: d.revision, PreparedRevision: d.preparedRevision, State: d.state(),
+		Revision: d.revision, PreparedRevision: prepared, State: d.state(),
 		Body: d.body, SourceError: d.sourceErr, PrepareError: d.prepareErr,
 	}
 }
 
 func (d *StreamDocument) state() DocumentState {
-	if !d.preparedCurrent() {
+	if !known.Is(d.prepared, d.revision) {
 		switch {
 		case d.ended:
 			return Finalizing

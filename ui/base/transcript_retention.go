@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/internal/identity"
+	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
 // DiscardBefore releases every retained item older than id without publishing it and
@@ -72,7 +73,7 @@ func (t *Transcript) publish() {
 			}
 			return
 		}
-		item.receipt, item.err = receipt, nil
+		item.receipt, item.err = known.Of(receipt), nil
 		t.retireHead(rows)
 	}
 }
