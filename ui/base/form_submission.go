@@ -107,6 +107,9 @@ func (f *Form) SubmitWith(collect func(Field) error) (scene.ActionResult[Submiss
 	}
 	result := scene.ActionResult[SubmissionID]{State: state, Value: id}
 	if f.attempt.ID != id {
+		if state == scene.Started {
+			f.revoke(id)
+		}
 		return result, errors.Join(err, ErrSubmissionStale)
 	}
 	if state == scene.Started {

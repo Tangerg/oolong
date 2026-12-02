@@ -40,6 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - A task snapshot reports `DeliveryDelivered` on entry to `Apply`. `Task.Settled` continues to wait for the callback to unwind.
 - A terminal write failure observed during display handover settles pending inline publication receipts before `Session.Hand` returns.
 - Measuring a Markdown snapshot concurrently preserves a ready layout for the same width.
+- A form requests cancellation of work accepted by a submit callback that the callback itself superseded before returning.
 
 ## [ui/v0.31.1] — 2026-12-02
 

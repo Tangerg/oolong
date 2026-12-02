@@ -26,13 +26,11 @@ type FormConfig struct {
 	Gap        int
 	Check      func() error
 	Submit     func(SubmissionID) (scene.ActionState, error)
-	// Cancel receives a cancellation request for the pending attempt with that ID; it is never called
-	// while the form is idle. It does not settle the attempt; the attempt's owner still delivers Settle.
-	// Leaving an unsubmitted form is application navigation: the Cancel key is left unhandled when no
-	// attempt is pending, so an enclosing handler receives it. A pending attempt that a newer
-	// submission or a field replacement supersedes is cancelled through it too, since Settle can no
-	// longer reach that attempt; the newer attempt owns the form's feedback, so that call's error is
-	// not shown.
+	// Cancel requests cancellation by attempt ID. The Cancel key only requests it for the
+	// current pending attempt, which its owner still settles with Settle. Otherwise the key
+	// is left to the enclosing handler. A replacement also requests cancellation for its
+	// predecessor if Submit accepted work, including when acceptance is reported after the
+	// replacement. The superseded attempt can no longer settle or report cancellation errors.
 	Cancel     func(SubmissionID) error
 	PaintField func(scene.Frame, Field)
 }
@@ -154,21 +152,18 @@ func (f *Form) Set(fields ...Field) {
 func (f *Form) supersede(change func()) {
 	superseded := f.attempt
 	defer func() {
-		if f.attempt.ID != superseded.ID {
-			f.revoke(superseded)
+		if f.attempt.ID != superseded.ID && superseded.State == SubmissionPending {
+			f.revoke(superseded.ID)
 		}
 	}()
 	change()
 }
 
-// revoke tells the owner of a pending attempt that a newer one superseded it.
-// Settle can no longer reach that attempt, so the Cancel callback is the only
-// notice its work receives. Its error has no attempt left to report into.
-func (f *Form) revoke(superseded Submission) {
-	if superseded.State != SubmissionPending || f.cancel == nil {
-		return
+// A superseded attempt has no feedback to report the cancellation error into.
+func (f *Form) revoke(id SubmissionID) {
+	if f.cancel != nil {
+		_ = f.cancel(id)
 	}
-	_ = f.cancel(superseded.ID)
 }
 
 // Add appends fields using the same validation and ownership rules as Set.
