@@ -57,7 +57,7 @@ Transcript selection uses content identity, source revision and logical position
 
 ## Source and publication lifetimes
 
-A transport chunk is not a syntax boundary. StreamDocument stores bounded source, advances its revision and EOF fact, and accepts preparation only for the matching source identity, revision and finality. A preview can be replaced by later preparation. End-of-source causes a final revision even if no extra bytes arrived.
+A transport chunk is not a syntax boundary. StreamDocument stores bounded source and accepts preparation for the matching document identity and revision. A preview can be replaced by later preparation. End-of-source starts a final revision even if no extra bytes arrived.
 
 Markdown preparation uses the entire immutable source snapshot. Later reference definitions and syntax completion can revise earlier preview rows. Final rendering is tested against whole-source rendering across arbitrary chunk partitions. This deliberately removes the old prefix publication protocol and its chunk-dependent language semantics.
 
