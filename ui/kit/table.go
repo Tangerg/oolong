@@ -114,20 +114,20 @@ type TableLayout struct {
 	boxes []image.Rectangle
 }
 
-// Layout panics for any invalid column alignment before Cell or Sorted runs,
-// including at zero width, so callbacks never observe a partially admitted table.
+// Layout owns the column definitions it measured. It rejects invalid alignment
+// before Cell or Sorted runs, including at zero width.
 func (t Table) Layout(width int) TableLayout {
 	if err := t.validate(); err != nil {
 		panic(err)
+	}
+	t.Columns = slices.Clone(t.Columns)
+	for i := range t.Columns {
+		t.Columns[i].Title = strings.Clone(t.Columns[i].Title)
 	}
 	return t.layout(width)
 }
 
 func (t Table) layout(width int) TableLayout {
-	t.Columns = slices.Clone(t.Columns)
-	for i := range t.Columns {
-		t.Columns[i].Title = strings.Clone(t.Columns[i].Title)
-	}
 	boxes := t.flow().Rects(image.Pt(max(width, 0), 1), t.slots())
 	return TableLayout{table: t, boxes: boxes}
 }

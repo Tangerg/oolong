@@ -2,6 +2,7 @@ package kit_test
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,6 +11,20 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/kit"
 )
+
+func BenchmarkDirectTablePaint(b *testing.B) {
+	columns := make([]kit.Column, 12)
+	for i := range columns {
+		columns[i].Title = "Column " + strconv.Itoa(i+1)
+	}
+	value := kit.LabelCell(kit.Label{Text: "value"})
+	table := kit.Table{Columns: columns, Header: true, Rows: 4, Cell: func(int, int) kit.Cell { return value }}
+	view := grid.NewSurface(120, 5).View()
+	b.ReportAllocs()
+	for b.Loop() {
+		table.Draw(view)
+	}
+}
 
 func TestTableColumnWidthsFillTheSpaceExactly(t *testing.T) {
 	// The right edge has to line up with whatever is drawn beside it.

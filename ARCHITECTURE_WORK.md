@@ -75,6 +75,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 | Status | Finding | Owner and verification |
 | --- | --- | --- |
+| Done | A direct table paint copied the column definitions and every title as if a caller retained the layout. | Public layouts own their column definitions. Synchronous paint borrows them for the duration of its pure callbacks. The ownership test covers caller mutation, and a twelve-column paint dropped from 90 allocations to 77. |
 | Done | Thirteen controller and skin setters copied strings before deciding whether their setting changed. | Owned text uses the shared setting transition. Only admitted changes detach bytes and wake the owner. Tests cover substring retention and zero allocations on reapplication. |
 | Done | Row painters clamped the visible rectangle back to the view's bounds and sometimes measured content even when the whole view was hidden. | Painters use the grid's visible coordinates and stop at the end of their own content. Table configuration is still checked before painting. A differential run matched cells, styles, links and heights across 1,440 clipped draws on nine drawables. |
 | Done | Resizing an unwrapped text block rebuilt its clipped spans just to count rows. | At positive widths its immutable source owns height. Wrap mode still measures the physical layout. The 64-line resize benchmark fell from 583 allocations to zero, and tests compare measurement with projected rows at changing widths. |
