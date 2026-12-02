@@ -6,13 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ## [Unreleased]
 
-- `markdown.Renderer` is renamed `markdown.ExtensionRenderer`. It draws one fenced code or display math block, while `markdown.NewRenderer` renders whole documents; the shared name made the two easy to confuse. `Look.SetRenderer` keeps its name and takes the renamed type.
-- `core/text.Line.Field` prepares an independent field without padding it, the preparation `Line.Pad` applies first. Replace `line.Pad(0, layout.Start)` with `line.Field()`.
+### Breaking API migration
+
+#### ui
+
 - `core/input.Stamp` takes and returns one event instead of a slice. Every caller stamped a single event at its arrival. Replace `input.Stamp([]input.Event{event}, at)[0]` with `input.Stamp(event, at)`.
-- `kit.NewEditor` builds its controller with `base.NewEditor(config.Behavior)`, like every other kit skin, instead of replaying the behavior through setters, so a behavior setting cannot be dropped by the skin.
-- `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row` and the `Row`/`SetRow` methods of `base.Select` and `base.MultiSelect`. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.
-- `core/process.RunGroup` runs a Unix command as a process group leader and ends the whole group before reaping it. On cancellation it sends SIGINT and then, after a caller-chosen grace period, SIGKILL. It owns the signal-then-reap order that each caller of `SignalGroup` and `WaitExit` used to repeat.
+- `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row`, and `base.(*choiceList[T]).Row` and `base.(*choiceList[T]).SetRow`, which `base.Select` and `base.MultiSelect` promote. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.
+
+#### extensions/markdown
+
+- `markdown.Renderer` is renamed `markdown.ExtensionRenderer`. It draws one fenced code or display math block, while `markdown.NewRenderer` renders whole documents; the shared name made the two easy to confuse. `Look.SetRenderer` keeps its name and takes the renamed type.
+
+### Added
+
 - `core/content.SourceSnapshot.Failed` settles a revision whose preparation ended with an error before producing a body, such as a refused or abandoned worker. It replaces a renderer that ignored its input to return that error, which also had to pick a context `Prepare` would read first.
+- `core/process.RunGroup` runs a Unix command as a process group leader and ends the whole group before reaping it. On cancellation it sends SIGINT and then, after a caller-chosen grace period, SIGKILL. It owns the signal-then-reap order that each caller of `SignalGroup` and `WaitExit` used to repeat.
+- `core/text.Line.Field` prepares an independent field without padding it, the preparation `Line.Pad` applies first. Replace `line.Pad(0, layout.Start)` with `line.Field()`.
+
+### Changed
+
+- `kit.NewEditor` builds its controller with `base.NewEditor(config.Behavior)`, like every other kit skin, instead of replaying the behavior through setters, so a behavior setting cannot be dropped by the skin.
 
 ## [ui/v0.31.1] — 2026-12-02
 
