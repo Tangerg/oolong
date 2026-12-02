@@ -35,7 +35,7 @@ type Snapshot[T any] struct {
 	noCopy   noCopy
 	current  T
 	pending  T
-	staged   *transaction
+	staged   bool
 	revision uint64
 }
 
@@ -55,10 +55,10 @@ func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	if err := frame.checkProjection(); err != nil {
 		panic(err)
 	}
-	if s.staged != nil {
+	if s.staged {
 		panic("scene: snapshot has multiple candidate producers")
 	}
-	s.staged, s.pending = frame.lease.tx, value
+	s.staged, s.pending = true, value
 	frame.lease.tx.states = append(frame.lease.tx.states, s)
 	return &Staged[T]{snapshot: s, lease: frame.lease}
 }
@@ -70,9 +70,6 @@ type Staged[T any] struct {
 }
 
 func (s *Staged[T]) valid(write bool) {
-	if s.snapshot.staged != s.lease.tx {
-		panic(ErrInvalid)
-	}
 	if err := s.lease.check(write); err != nil {
 		panic(err)
 	}
@@ -85,34 +82,26 @@ func (s *Staged[T]) Value() T { s.valid(false); return s.snapshot.pending }
 // while that callback has entered a read-only projection.
 func (s *Staged[T]) Set(value T) { s.valid(true); s.snapshot.pending = value }
 
-func (s *Snapshot[T]) commit(tx *transaction) {
-	if s.staged != tx {
-		panic("scene: snapshot transaction mismatch")
-	}
+func (s *Snapshot[T]) commit(revision uint64) {
 	s.current = s.pending
-	s.revision = tx.revision
-	var zero T
-	s.pending, s.staged = zero, nil
+	s.revision = revision
+	s.clearStage()
 }
 
-func (s *Snapshot[T]) abort(tx *transaction) {
-	if s.staged != tx {
-		return
-	}
+func (s *Snapshot[T]) clearStage() {
 	var zero T
-	s.pending, s.staged = zero, nil
+	s.pending, s.staged = zero, false
 }
 
 type stagedState interface {
-	commit(tx *transaction)
-	abort(tx *transaction)
+	commit(revision uint64)
+	clearStage()
 	prepared() any
 }
 type transaction struct {
-	root     *Root
-	states   []stagedState
-	painter  *paintLease
-	revision uint64
+	root    *Root
+	states  []stagedState
+	painter *paintLease
 }
 
 // Cells and staged geometry carry the same borrow; neither can be changed by a
@@ -120,10 +109,7 @@ type transaction struct {
 type paintLease struct{ tx *transaction }
 
 func (p *paintLease) check(write bool) error {
-	if p.tx.root == nil {
-		return ErrInvalid
-	}
-	if write && p.tx.root.observing {
+	if write && p.tx.root != nil && p.tx.root.observing {
 		return ErrBusy
 	}
 	if p.tx.painter != p {
@@ -136,9 +122,9 @@ func (p *paintLease) writable() error { return p.check(true) }
 
 func (f Frame) checkProjection() error { return f.lease.writable() }
 
-func (t *transaction) commit() {
+func (t *transaction) commit(revision uint64) {
 	for _, state := range t.states {
-		state.commit(t)
+		state.commit(revision)
 	}
 	clear(t.states)
 	t.states = nil
@@ -146,7 +132,7 @@ func (t *transaction) commit() {
 
 func (t *transaction) abort() {
 	for _, state := range t.states {
-		state.abort(t)
+		state.clearStage()
 	}
 	clear(t.states)
 	t.states = nil
@@ -224,7 +210,7 @@ func (p *Prepared) Commit(sequence uint64) {
 		panic("scene: writer sequence moved backwards")
 	}
 	p.layout.sequence = sequence
-	p.tx.commit()
+	p.tx.commit(p.layout.revision)
 	r.layout = p.layout
 	r.frames.admit(p.layout)
 	p.layout.admittedAt = time.Now()
@@ -280,7 +266,7 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 		geometry: make([]geometry, 0, len(r.nodes)),
 		byNode:   make(map[NodeID]int, len(r.nodes)),
 	}
-	tx := &transaction{root: r, revision: candidate.revision}
+	tx := &transaction{root: r}
 	prepared = &Prepared{root: r, tx: tx, layout: candidate}
 	succeeded := false
 	defer func() {

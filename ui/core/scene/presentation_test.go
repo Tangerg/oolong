@@ -117,6 +117,10 @@ func TestSnapshotProducerAndBorrowLifetimeAreExplicit(t *testing.T) {
 	}
 	panics(func() { staged.Set(3) })
 	panics(func() { snapshot.Stage(held, 3) })
+	other := root(t, scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
+		snapshot.Stage(frame, 3)
+	}}))
+	panics(func() { _, _ = other.Prepare(grid.NewSurface(1, 1).View()) })
 	p.Commit(0)
 	if snapshot.Value() != 2 {
 		t.Fatal("single producer refinement was not committed")
