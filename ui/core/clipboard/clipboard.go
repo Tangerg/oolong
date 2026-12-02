@@ -172,17 +172,20 @@ func (c *Channel) answer(params string, started, completed time.Time, rejected b
 	if c == nil || completed.Before(started) {
 		return false
 	}
-	selection, payload, valid := splitAnswer(params)
-	if !valid {
+	selection, payload, found := strings.Cut(params, ";")
+	if !found || len(selection) != 1 {
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	q := c.pending
-	if q == nil || selection != q.selection || !started.After(q.started) {
+	if q == nil || Selection(selection[0]) != q.selection || !started.After(q.started) {
 		return false
 	}
 	c.pending = nil
+	if q.delivery == nil {
+		return true
+	}
 	result := readResult{err: ErrResponse}
 	if !completed.Before(q.until) {
 		result.err = context.DeadlineExceeded
@@ -239,7 +242,7 @@ func (c *Channel) admit(ctx context.Context, q *query, send func(string) error) 
 }
 
 func (c *Channel) wrap(sequence string) string {
-	if !c.passthrough || sequence == "" {
+	if !c.passthrough {
 		return sequence
 	}
 	// tmux DCS passthrough doubles every escape in the inner sequence. This stays
@@ -258,15 +261,6 @@ func normalized(sel Selection) (Selection, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func splitAnswer(params string) (Selection, string, bool) {
-	selection, payload, found := strings.Cut(params, ";")
-	if !found || len(selection) != 1 {
-		return 0, "", false
-	}
-	sel := Selection(selection[0])
-	return sel, payload, sel == System || sel == Primary
 }
 
 func decodePayload(payload string) (string, error) {
