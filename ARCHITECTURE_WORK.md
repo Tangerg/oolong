@@ -140,3 +140,24 @@ The fifth pass reviewed 384 production Go files with the Go parser and followed 
 The sixth pass passed macOS vet and race tests in all seven modules. The standalone published and disposable local dependency graphs passed tests. Tidy and workspace sync reported no drift. All six cross targets passed build and vet. The published API ledger passed, and all six public module APIs matched `b2302b1`. Lint passed on Linux, macOS and Windows. Callable reachability passed.
 
 The terminal emulator passed all 24 cases, and its 13,846,399-byte fixture matched the baseline byte for byte. A differential run matched 2,100 virtual window resolutions, including measured indices and committed ranges. The six target import graphs and their union are acyclic, with 71 packages and 333 direct internal imports in the union. Grid atom integrity, appearance partitioning and LaTeX glyph parsing passed local fuzz runs. Dependency advisory scans found zero reachable vulnerabilities. The documentation passed link, translation, spelling and build checks.
+
+### Seventh pass
+
+The repeated-code scan covered 384 production Go files outside fixtures. The common grid rectangle operation now belongs to the view. The similar composer settings and quit bindings in examples belong to the individual applications. The six target import graphs and their union remain acyclic. The union contains 71 packages and 333 direct internal imports and matches the previous graph byte for byte.
+
+Public-entry comparisons against `35fca35` matched 900 command queries across registration, replacement, use and removal. Another 1,728 paragraph configurations matched in height, copied rows, painted text, links and hit tests across 39,730 cells. The terminal emulator passed all 24 cases and its 13,846,399-byte fixture matched the baseline. The two publication lifetime tests failed on the baseline and passed 30 consecutive race-enabled runs after the fix.
+
+| Local workload | Baseline allocations per operation | Seventh-pass allocations per operation |
+| --- | ---: | ---: |
+| Query all 512 commands without aliases, with 16 recent entries | 1,027 | 2 |
+| Query with no matching command | 2, using 81,920 bytes | 0 |
+| Reflow 500 lines of preview text to a three-row cap at alternating widths of 40 and 41 | 2,526, using 2,883,986 bytes | 31, using 26,788 bytes |
+| Draw 40 visible wrapped rows preceding the hyperlink | 40 | 0 |
+| Commit a frame with a full eight-frame input history | 13 | 12 |
+| Abort a frame with the same history | 9 | 7 |
+
+These figures are medians of three runs on Apple M4 with Go 1.27.3. `BenchmarkCommandFind`, `BenchmarkCappedParagraphReflow` and `BenchmarkParagraphWrappedLinksDraw` reproduce the query and paragraph workloads. The row cap stops subsequent logical lines from being wrapped. Each logical line reached by layout still uses the complete `text.Line.Wrap` operation.
+
+In a separate comparison with four samples of 500,000 iterations and alternating binaries, median frame times were about 0.51 microseconds for commit and 0.36 microseconds for abort on both revisions.
+
+All seven modules passed macOS vet and race tests, standalone tests against published dependencies, and tests and tidy against disposable local replacements. Workspace sync produced no changes. All six cross targets passed vet and build. Lint and callable reachability passed for Linux, macOS and Windows. The release ledger passed and all six public module APIs matched `35fca35`. All 32 fuzz targets passed 30-second runs each. The pinned Mermaid CLI passed its browser integration tests. Dependency scanning found zero reachable advisories. It reported GO-2026-6859 at module level for the local Go 1.27.3 standard library. The documentation passed its dependency audit, spelling, Markdown, diagram and site build checks.

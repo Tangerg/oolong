@@ -65,3 +65,9 @@ The latest example viewport owns queued layout demand, including a request that 
 Frozen terminal cells have one reflow operation. Public row queries return owned cells, and inline preparation borrows them only while encoding the frame. The writer reports its confirmed prefix independently of a wait result, so a timeout still advances scene progress and receipts for earlier writes.
 
 Virtual window resolution uses one prefix slice while refining the requested range. Exactness comes from the measured height cache. LaTeX derives clipping and alignment from one row projection shared by paint and selection.
+
+A publication batch keeps its frozen content readable. Once the writer accepts the frame, the publisher needs only the receipt and byte charge until the writer reports completion. This lets a slow writer exert backpressure while releasing captured cells. During scene frame admission, the candidate holds the previous input history. Abort restores that history and commit publishes its bounded successor. Input arriving in the gap cannot acquire a hit map.
+
+Command registration owns compact, immutable strings. Readers can share those strings and receive their own alias slices. Collection identity comparisons run under their control's read-only borrow, including source refreshes before mounting.
+
+A grid view intersects its assigned clip with current surface storage before accessing cells. The boundary moves when a retained surface shrinks. Appearance operations then visit each display atom whose head falls inside the clipped region, including the rest of a wide atom.

@@ -49,7 +49,7 @@ func TestWriterAdmissionReleasesTheCaptureAndKeepsItsBudget(t *testing.T) {
 			t.Fatalf("captured link = %v, %v", rows, rowErr)
 		}
 		// The detached cell shares this immutable string with the frozen content.
-		return weak.Make(unsafe.StringData(rows[0][0].Link))
+		return weak.Make(unsafe.StringData(rows[0][0].Link)) //nolint:gosec // The weak probe observes collection and never dereferences or writes the string.
 	}()
 	_, cost := p.Pending()
 	p.Commit(p.Prepare(), 1)
