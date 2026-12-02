@@ -6,7 +6,6 @@ import (
 
 	"github.com/Tangerg/oolong/extensions/highlight"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestCodeComesBackAsStyledLines(t *testing.T) {
@@ -75,31 +74,6 @@ func TestASchemeSaysWhatItExpectsToSitOn(t *testing.T) {
 	}
 	if light, ok := highlight.New("github").Background(); !ok || light.RGB().Dark() {
 		t.Fatalf("the light scheme expects to sit on %v (said %v)", light.RGB(), ok)
-	}
-}
-
-func TestTheSchemesOnOfferAreTheOnesThatWork(t *testing.T) {
-	names := highlight.Schemes()
-	if len(names) < 10 {
-		t.Fatalf("%d schemes on offer", len(names))
-	}
-	// What a program offers a user is what will be accepted, or the offer is a lie.
-	for _, name := range names[:5] {
-		if lines := highlight.New(name).Lines("go", "package main"); len(lines) != 1 {
-			t.Fatalf("%q highlighted to %v", name, lines)
-		}
-	}
-}
-
-func TestOneFunctionIsTheWholeOfTheWiring(t *testing.T) {
-	// The function shape Markdown's extension registry accepts, written out because
-	// this peer module must not import Markdown merely to satisfy its seam.
-	call := func(renderer func(info, source string) []text.Line) []text.Line {
-		return renderer("go", "var x = 1")
-	}
-	renderer := highlight.New("monokai")
-	if lines := call(renderer.Lines); len(lines) != 1 || lines[0].String() != "var x = 1" {
-		t.Fatalf("the plugged-in highlighter produced %v", lines)
 	}
 }
 

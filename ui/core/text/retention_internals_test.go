@@ -127,3 +127,20 @@ func feedRetained(t *testing.T, decoder *Decoder, chunk string) {
 		t.Fatal(err)
 	}
 }
+
+// A block outlives the call that built it, so its own storage, not a copy made
+// while reading it back, must hold no part of the caller's allocation.
+func TestNewBlockReleasesTheCallersAllocation(t *testing.T) {
+	source := strings.Repeat("discarded", 1<<12) + "kept" + "https://example.test"
+	text, link := source[len(source)-len("kepthttps://example.test"):][:len("kept")], source[len(source)-len("https://example.test"):]
+	block := NewBlock(BlockConfig{Lines: []Line{{{Text: text, Link: link}}}})
+	sourceStart := uintptr(unsafe.Pointer(unsafe.StringData(source))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
+	sourceEnd := sourceStart + uintptr(len(source))
+	stored := block.lines[0][0]
+	for name, value := range map[string]string{"text": stored.Text, "link": stored.Link} {
+		at := uintptr(unsafe.Pointer(unsafe.StringData(value))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
+		if at >= sourceStart && at < sourceEnd {
+			t.Errorf("stored %s still shares the caller's allocation", name)
+		}
+	}
+}

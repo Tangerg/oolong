@@ -13,6 +13,7 @@ import (
 
 	xterm "golang.org/x/term"
 
+	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/clipboard"
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -275,6 +276,23 @@ func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the keystroke never arrived")
+	}
+}
+
+// awaitOutput reads the far end until want has been written to it.
+func awaitOutput(t *testing.T, f *os.File, want string) {
+	t.Helper()
+	if err := f.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var seen strings.Builder
+	buf := make([]byte, 4096)
+	for !strings.Contains(seen.String(), want) {
+		n, err := f.Read(buf)
+		seen.Write(buf[:n])
+		if err != nil {
+			t.Fatalf("waiting for %q after %q: %v", want, seen.String(), err)
+		}
 	}
 }
 
@@ -634,7 +652,6 @@ func TestCloseBoundsBackpressuredOutput(t *testing.T) {
 // it was started with until some later, unrelated change happened to correct it.
 func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 	primary, replica := pty(t)
-	_ = primary
 	if err := resizePTY(replica, 80, 24); err != nil {
 		t.Skipf("this pty cannot be resized: %v", err)
 	}
@@ -651,11 +668,22 @@ func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 		opened <- tty
 	}()
 
-	// Nothing is going to answer the probe, so the start is held open for its whole
-	// grace and this lands inside it.
-	time.Sleep(50 * time.Millisecond)
+	// The probe's last query reaching the far end proves the start is waiting for
+	// answers, so the resize lands inside the window this test is about.
+	awaitOutput(t, primary, ansi.QueryPrimaryAttributes)
 	if err := resizePTY(replica, 100, 30); err != nil {
 		t.Fatalf("resizing the pty mid-start: %v", err)
+	}
+	select {
+	case <-opened:
+		t.Fatal("opening finished before its probe was answered")
+	case err := <-failed:
+		t.Fatalf("opening a pty as a terminal: %v", err)
+	default:
+	}
+	// Answering the last query ends the probe without waiting out its grace.
+	if _, err := primary.WriteString(ansi.CSI + "?62c"); err != nil {
+		t.Fatal(err)
 	}
 
 	var tty *term.Terminal

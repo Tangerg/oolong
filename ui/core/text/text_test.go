@@ -33,7 +33,7 @@ func rows(wrapped []text.Wrapped) []string {
 
 func equal(t *testing.T, got, want []string) {
 	t.Helper()
-	if strings.Join(got, "|") != strings.Join(want, "|") {
+	if !slices.Equal(got, want) {
 		t.Fatalf("rows = %q, want %q", got, want)
 	}
 }

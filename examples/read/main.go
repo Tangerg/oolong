@@ -83,19 +83,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		spinner: kit.Spinner{Theme: theme, Glyphs: glyphs, Label: "writing"},
 	}
 	r.keys.Bind(leave, input.Ctrl.Rune('c'))
-	// Appearance is application composition: the three peer modules still share no
-	// import edge and expose only their core text boundary to one another.
-	look := markdownlook.New(theme, runtime.Environment().Locale())
-	formulaLook := latexlook.New(theme, runtime.Environment().Locale())
-	look.SetRenderer(markdown.DisplayMath, func(_ string, source string) (grid.Drawable, error) {
-		formula := latex.Render(source, formulaLook)
-		return formula, formula.Err()
-	})
-	highlighter := highlight.New("github-dark")
-	look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
-		return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(info, source), Wrap: true}), nil
-	})
-	r.render = markdown.NewRenderer(markdown.RendererConfig{Look: look})
+	r.render = markdown.NewRenderer(markdown.RendererConfig{Look: documentLook(theme, runtime.Environment().Locale())})
 	var err error
 	r.document, err = content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
 	if err != nil {
@@ -223,4 +211,20 @@ func answer() string {
 		"[guide]: https://github.com/Tangerg/oolong",
 		"",
 	}, "\n")
+}
+
+// documentLook is application composition: the three peer modules still share no
+// import edge and expose only their core text boundary to one another.
+func documentLook(theme kit.Theme, locale string) markdown.Look {
+	look := markdownlook.New(theme, locale)
+	formulaLook := latexlook.New(theme, locale)
+	look.SetRenderer(markdown.DisplayMath, func(_ string, source string) (grid.Drawable, error) {
+		formula := latex.Render(source, formulaLook)
+		return formula, formula.Err()
+	})
+	highlighter := highlight.New("github-dark")
+	look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
+		return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(info, source), Wrap: true}), nil
+	})
+	return look
 }

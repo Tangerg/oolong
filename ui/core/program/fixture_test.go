@@ -53,16 +53,20 @@ func publish(runtime *program.InlineRuntime, body grid.Drawable) error {
 	return err
 }
 
+// after and every schedule from the owner goroutine, where FailNow cannot stop
+// the test. A refusal is reported with its cause and leaves nothing to stop.
 func after(t *testing.T, runtime *program.Runtime, delay time.Duration, fn func()) func() {
 	t.Helper()
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return func() {}
 	}
 	timer, err := runtime.After(scope, delay, func() { defer scope.Close(); fn() })
 	if err != nil {
 		scope.Close()
-		t.Fatal(err)
+		t.Error(err)
+		return func() {}
 	}
 	return func() { timer.Stop(); scope.Close() }
 }
@@ -71,12 +75,14 @@ func every(t *testing.T, runtime *program.Runtime, interval time.Duration, fn fu
 	t.Helper()
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return func() {}
 	}
 	timer, err := runtime.Every(scope, interval, fn)
 	if err != nil {
 		scope.Close()
-		t.Fatal(err)
+		t.Error(err)
+		return func() {}
 	}
 	return func() { timer.Stop(); scope.Close() }
 }

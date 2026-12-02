@@ -6,8 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -27,20 +27,26 @@ import (
 // with small installed-package doubles. Real Mermaid/Chromium has a separate test.
 func backendConfig(t *testing.T, startupDelay time.Duration) mermaid.Config {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
+	node, lookErr := exec.LookPath("node")
+	if lookErr != nil {
 		t.Skip("Node.js is required for backend contract tests")
 	}
 	root := t.TempDir()
 	t.Logf("backend fixture created at %s", time.Now().UTC().Format(time.RFC3339Nano))
-	write := func(name, body string) {
-		t.Helper()
-		p := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+	for target, source := range map[string]string{
+		"@mermaid-js/mermaid-cli": "mermaid-cli",
+		"puppeteer":               "puppeteer",
+		"@puppeteer/browsers":     "browsers",
+	} {
+		installed := filepath.Join(root, "node_modules", filepath.FromSlash(target))
+		if err := os.CopyFS(installed, os.DirFS(filepath.Join("testdata", "backend", source))); err != nil {
 			t.Fatal(err)
 		}
+	}
+	write := func(name string, body []byte) {
+		t.Helper()
 		//nolint:gosec // G306: executable fixtures in a private temporary directory.
-		if err := os.WriteFile(p, []byte(body), 0o700); err != nil {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), body, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -48,67 +54,15 @@ func backendConfig(t *testing.T, startupDelay time.Duration) mermaid.Config {
 	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
 		t.Fatal(err)
 	}
-	write("node_modules/@mermaid-js/mermaid-cli/package.json", `{"name":"@mermaid-js/mermaid-cli","type":"module","exports":"./index.js","bin":{"mmdc":"cli.js"}}`)
-	write("node_modules/@mermaid-js/mermaid-cli/cli.js", "// entry locator")
-	write("node_modules/@mermaid-js/mermaid-cli/index.js", fmt.Sprintf(`import {appendFileSync} from 'node:fs';
- const stages = %q;
- const stage = name => appendFileSync(stages, JSON.stringify({pid:process.pid,stage:name,time:Date.now()})+'\n');
- globalThis.backendStage = stage;
- stage('module loaded');
- await new Promise(resolve=>setTimeout(resolve,%d));
- const ready = async (url, value) => {
-   const response = await fetch(url+'?ready='+encodeURIComponent(value));
-   if (!response.ok) throw Error('readiness delivery failed');
-   stage('ready');
- };
- process.on('exit',()=>stage('launcher exit'));
- export async function renderMermaid(browser,source) {
- stage('render entered');
- if(source.startsWith('wait:')) {await ready(source.slice(5),'ready'); await new Promise(()=>{setInterval(()=>{},1000)});}
- if(source.startsWith('spin:')) {process.on('SIGINT',()=>{});await ready(source.slice(5),String(globalThis.browserPID));while(true){}}
- if(source==='control') throw Error('untrusted\x1b]52;foo\x07\u009b2J');
- if(source==='fail') throw Error('intentional backend diagnostic');
- return {data:Buffer.from('%s','base64')};}`, filepath.Join(root, "stages.jsonl"), startupDelay.Milliseconds(), base64.StdEncoding.EncodeToString(data.Bytes())))
-	write("node_modules/puppeteer/package.json", `{"name":"puppeteer","type":"module","exports":"./index.js"}`)
-	write("node_modules/puppeteer/index.js", `export default {
- executablePath: options => {
-   if (options.browser !== 'chrome' || options.headless !== 'shell') throw Error('wrong browser mode');
-   return process.execPath;
- },
- defaultArgs: options => {
-   if (options.browser !== 'chrome' || options.headless !== 'shell' || !options.userDataDir) throw Error('wrong browser arguments');
-   return [];
- },
- connect: async () => ({on: () => {}, close: async () => {}}),
-};`)
-	write("node_modules/@puppeteer/browsers/package.json", `{"name":"@puppeteer/browsers","type":"module","exports":"./index.js"}`)
-	write("node_modules/@puppeteer/browsers/index.js", `import {spawn} from 'node:child_process';
- export const CDP_WEBSOCKET_ENDPOINT_REGEX = /./;
- export function launch(options) {
-   if (options.detached !== false) throw Error('detached browser');
-   const child = spawn(process.execPath, ['-e', "process.on('SIGINT',()=>{});process.stdout.write('ready\\n');setInterval(()=>{},1000)"], {
-     detached: options.detached, stdio: ['ignore','pipe','ignore'],
-   });
-   globalThis.browserPID = child.pid;
-   globalThis.backendStage('browser spawned');
-   const ready = new Promise((resolve, reject) => {
-     child.stdout.once('data', () => {
-       globalThis.backendStage('browser ready');
-       resolve('');
-     });
-     child.once('error', reject);
-     child.once('exit', () => reject(Error('browser exited before readiness')));
-   });
-   const exited = new Promise(resolve => child.on('exit', () => {
-     globalThis.backendStage('browser exited');
-     resolve();
-   }));
-   return {
-     nodeProcess: child,
-     waitForLineOutput: () => ready,
-     close: async () => {child.kill(); await exited},
-   };
- }`)
+	fixture, err := json.Marshal(map[string]any{
+		"stages":       filepath.Join(root, "stages.jsonl"),
+		"startupDelay": startupDelay.Milliseconds(),
+		"png":          base64.StdEncoding.EncodeToString(data.Bytes()),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("node_modules/@mermaid-js/mermaid-cli/fixture.json", fixture)
 
 	t.Cleanup(func() {
 		data, err := os.ReadFile(filepath.Join(root, "stages.jsonl")) //nolint:gosec // G304: fixture-owned stage diagnostics.
@@ -122,7 +76,10 @@ func backendConfig(t *testing.T, startupDelay time.Duration) mermaid.Config {
 	if runtime.GOOS == "windows" {
 		bin += ".cmd"
 	}
-	write("node_modules/.bin/"+bin, "#!/bin/sh\nexit 1\n")
+	if err := os.MkdirAll(filepath.Join(root, "node_modules", ".bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write("node_modules/.bin/"+bin, []byte("#!/bin/sh\nexit 1\n"))
 	return mermaid.Config{Executable: filepath.Join(root, "node_modules", ".bin", bin), Node: node, Timeout: 30 * time.Second}
 }
 

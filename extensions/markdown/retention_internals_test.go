@@ -97,16 +97,12 @@ func TestRenderOwnsLookGlyphsAndHighlighterResults(t *testing.T) {
 		t.Fatalf("highlighted code = %q after callback storage changed, want owned kept", got)
 	}
 
-	sourceStart := uintptr(unsafe.Pointer(unsafe.StringData(source))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
-	sourceEnd := sourceStart + uintptr(len(source))
-	for name, value := range map[string]string{
-		"rule": rule[0].rule().Text,
-		"code": code[0].Rows(20)[0].Content.String(),
-	} {
-		at := uintptr(unsafe.Pointer(unsafe.StringData(value))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
-		if at >= sourceStart && at < sourceEnd {
-			t.Errorf("%s still shares the caller's source allocation", name)
-		}
+	// The highlighter's block owns its lines; text.NewBlock proves that release.
+	// The rule glyph is Markdown's own storage, so it is checked where it is held.
+	sourceStart := uintptr(unsafe.Pointer(unsafe.StringData(source)))     //nolint:gosec // Test compares allocation identity and never dereferences the address.
+	at := uintptr(unsafe.Pointer(unsafe.StringData(rule[0].rule().Text))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
+	if at >= sourceStart && at < sourceStart+uintptr(len(source)) {
+		t.Error("the rule glyph still shares the caller's source allocation")
 	}
 }
 

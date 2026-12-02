@@ -1,16 +1,8 @@
 package kit
 
 import (
-	"bytes"
 	"context"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"os"
-	"reflect"
 	"slices"
-	"sort"
-	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -20,150 +12,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/puritytest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
-
-type drawPurityCase struct {
-	name    string
-	width   int
-	height  int
-	draw    func(grid.View)
-	measure func(int) int
-	state   func() any
-}
 
 func TestLayoutAndDrawAreObservationallyPure(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)
-
-	cases := kitDrawPurityCases(scenes)
-	covered := make(map[string]bool, len(cases))
-	for _, tc := range cases {
-		if covered[tc.name] {
-			t.Fatalf("Draw receiver %s has two purity cases", tc.name)
-		}
-		covered[tc.name] = true
-	}
-	assertDrawersCovered(t, covered)
-
-	for _, tc := range cases {
-		t.Run(strings.TrimPrefix(tc.name, "*"), func(t *testing.T) {
-			var before any
-			if tc.state != nil {
-				before = tc.state()
-			}
-			if tc.measure != nil {
-				first := tc.measure(tc.width)
-				if tc.state != nil {
-					if after := tc.state(); !reflect.DeepEqual(after, before) {
-						t.Fatalf("first HeightForWidth changed semantic state\n before: %#v\n  after: %#v", before, after)
-					}
-				}
-				if second := tc.measure(tc.width); second != first {
-					t.Fatalf("two HeightForWidth calls from the same state returned %d and %d", first, second)
-				}
-				if tc.state != nil {
-					if after := tc.state(); !reflect.DeepEqual(after, before) {
-						t.Fatalf("second HeightForWidth changed semantic state\n before: %#v\n  after: %#v", before, after)
-					}
-				}
-			}
-			first := captureDraw(t, tc.width, tc.height, tc.draw)
-			if tc.state != nil {
-				if after := tc.state(); !reflect.DeepEqual(after, before) {
-					t.Fatalf("first Draw changed semantic state\n before: %#v\n  after: %#v", before, after)
-				}
-			}
-			second := captureDraw(t, tc.width, tc.height, tc.draw)
-			if tc.state != nil {
-				if after := tc.state(); !reflect.DeepEqual(after, before) {
-					t.Fatalf("second Draw changed semantic state\n before: %#v\n  after: %#v", before, after)
-				}
-			}
-			if !reflect.DeepEqual(second, first) {
-				t.Fatal("two Draw calls from the same state produced different frames")
-			}
-		})
-	}
-}
-
-type capturedFrame struct {
-	bytes  string
-	cursor grid.Cursor
-}
-
-func captureDraw(t *testing.T, width, height int, draw func(grid.View)) capturedFrame {
-	t.Helper()
-	screen := grid.NewScreen(width, height)
-	draw(screen.Frame())
-	var output bytes.Buffer
-	if err := screen.Flush(&output); err != nil {
-		t.Fatalf("flush captured frame: %v", err)
-	}
-	return capturedFrame{bytes: output.String(), cursor: screen.Cursor()}
-}
-
-func assertDrawersCovered(t *testing.T, covered map[string]bool) {
-	t.Helper()
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	set := token.NewFileSet()
-	var found, measured []string
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(set, entry.Name(), nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, declaration := range file.Decls {
-			fn, ok := declaration.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || len(fn.Recv.List) != 1 {
-				continue
-			}
-			name := receiverIdentity(fn.Recv.List[0].Type)
-			switch {
-			case strings.HasPrefix(fn.Name.Name, "Draw"):
-				found = append(found, name)
-			case fn.Name.Name == "HeightForWidth":
-				measured = append(measured, name)
-			}
-		}
-	}
-	sort.Strings(found)
-	for _, name := range found {
-		if !covered[name] {
-			t.Errorf("Draw entry-point receiver %s has no executable purity case", name)
-		}
-	}
-	for _, name := range measured {
-		if !covered[name] {
-			t.Errorf("HeightForWidth receiver %s has no executable purity case", name)
-		}
-	}
-	for name := range covered {
-		if !slices.Contains(found, name) && !slices.Contains(measured, name) {
-			t.Errorf("purity case %s has no production Draw entry point", name)
-		}
-	}
-}
-
-func receiverIdentity(expression ast.Expr) string {
-	switch expression := expression.(type) {
-	case *ast.StarExpr:
-		return "*" + receiverIdentity(expression.X)
-	case *ast.IndexExpr:
-		return receiverIdentity(expression.X)
-	case *ast.IndexListExpr:
-		return receiverIdentity(expression.X)
-	case *ast.Ident:
-		return expression.Name
-	default:
-		return "<unknown>"
-	}
+	puritytest.Run(t, kitDrawPurityCases(scenes))
 }
 
 type purityBlock struct {
@@ -201,64 +57,52 @@ func meaningOfEditor(editor *base.Editor) editorMeaning {
 	}
 }
 
-func widgetPurityCase(scenes *scenetest.Scope, name string, widget any, state func() any) drawPurityCase {
-	root := scenes.Mount(widget)
-	var measure func(int) int
-	if sized, ok := widget.(interface{ HeightForWidth(width int) int }); ok {
-		measure = sized.HeightForWidth
-	}
-	return drawPurityCase{
-		name: name, width: 24, height: 6,
-		draw: root.Draw, measure: measure, state: state,
-	}
-}
-
-func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
-	var cases []drawPurityCase
+func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
+	var cases []puritytest.Case
 
 	box := Box{Glyphs: ASCII(), Padding: layout.Uniform(1), Title: "box"}
-	cases = append(cases, drawPurityCase{
-		name: "Box", width: 16, height: 4,
-		draw: func(view grid.View) { box.Draw(view) },
+	cases = append(cases, puritytest.Case{
+		Receiver: "Box", Width: 16, Height: 4,
+		Draw: func(view grid.View) { box.Draw(view) },
 	})
 
 	cell := LabelCell(Label{Text: "cell"})
-	cases = append(cases, drawPurityCase{
-		name: "Cell", width: 8, height: 1,
-		draw: func(view grid.View) { cell.Draw(view, grid.Style{}) }, measure: cell.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Cell", Width: 8, Height: 1,
+		Draw: func(view grid.View) { cell.Draw(view, grid.Style{}) }, Measure: cell.HeightForWidth,
 	})
 
 	help := Help{Show: []keymap.Action{"accept"}}
-	cases = append(cases, drawPurityCase{
-		name: "Help", width: 16, height: 1, draw: help.Draw, measure: help.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Help", Width: 16, Height: 1, Draw: help.Draw, Measure: help.HeightForWidth,
 	})
 
 	imageView := Image{Alt: "unavailable"}
-	cases = append(cases, drawPurityCase{
-		name: "Image", width: 16, height: 1, draw: imageView.Draw, measure: imageView.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Image", Width: 16, Height: 1, Draw: imageView.Draw, Measure: imageView.HeightForWidth,
 	})
 
 	label := Label{Text: "label", Ellipsis: "…"}
-	cases = append(cases, drawPurityCase{
-		name: "Label", width: 8, height: 1, draw: label.Draw, measure: label.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Label", Width: 8, Height: 1, Draw: label.Draw, Measure: label.HeightForWidth,
 	})
 
 	split := Split{Start: text.Of("working on it", grid.Style{}), End: text.Of("2s", grid.Style{}), Ellipsis: "…"}
-	cases = append(cases, drawPurityCase{
-		name: "Split", width: 10, height: 1, draw: split.Draw, measure: split.HeightForWidth,
-		state: func() any { return split },
+	cases = append(cases, puritytest.Case{
+		Receiver: "Split", Width: 10, Height: 1, Draw: split.Draw, Measure: split.HeightForWidth,
+		State: func() any { return split },
 	})
 
 	numbers := LineNumbers{Separator: "│"}
 	rows := []text.Row{{Content: text.Of("one", grid.Style{}), SourceLine: 1}, {Content: text.Of("two", grid.Style{}), SourceLine: 2}}
-	cases = append(cases, drawPurityCase{
-		name: "LineNumbers", width: 4, height: 2,
-		draw: func(view grid.View) { numbers.Draw(view, rows) },
+	cases = append(cases, puritytest.Case{
+		Receiver: "LineNumbers", Width: 4, Height: 2,
+		Draw: func(view grid.View) { numbers.Draw(view, rows) },
 	})
 
 	entry := Entry{Label: "source", Body: NewParagraph("passive content", grid.Style{})}
-	cases = append(cases, drawPurityCase{
-		name: "Entry", width: 16, height: 4, draw: entry.Draw, measure: entry.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Entry", Width: 16, Height: 4, Draw: entry.Draw, Measure: entry.HeightForWidth,
 	})
 
 	wrapped := NewParagraph("a body that wraps", grid.Style{})
@@ -266,62 +110,62 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	gap := Gap(1)
 	stack := Stack{label, indent, gap}
 	cases = append(cases,
-		drawPurityCase{name: "Indent", width: 8, height: 4, draw: indent.Draw, measure: indent.HeightForWidth, state: func() any { return wrapped.Lines() }},
-		drawPurityCase{name: "Gap", width: 8, height: 1, draw: gap.Draw, measure: gap.HeightForWidth},
-		drawPurityCase{name: "Stack", width: 8, height: 6, draw: stack.Draw, measure: stack.HeightForWidth, state: func() any { return wrapped.Lines() }},
+		puritytest.Case{Receiver: "Indent", Width: 8, Height: 4, Draw: indent.Draw, Measure: indent.HeightForWidth, State: func() any { return wrapped.Lines() }},
+		puritytest.Case{Receiver: "Gap", Width: 8, Height: 1, Draw: gap.Draw, Measure: gap.HeightForWidth},
+		puritytest.Case{Receiver: "Stack", Width: 8, Height: 6, Draw: stack.Draw, Measure: stack.HeightForWidth, State: func() any { return wrapped.Lines() }},
 	)
 	framed := Framed{Box: Box{Glyphs: Unicode(), Padding: layout.Symmetric(0, 1)}, Body: wrapped}
 	disclosure := Disclosure{Glyphs: Unicode(), Summary: split, Details: wrapped, Open: true}
 	cases = append(cases,
-		drawPurityCase{name: "Framed", width: 12, height: 5, draw: framed.Draw, measure: framed.HeightForWidth, state: func() any { return wrapped.Lines() }},
-		drawPurityCase{name: "Disclosure", width: 12, height: 4, draw: disclosure.Draw, measure: disclosure.HeightForWidth, state: func() any { return wrapped.Lines() }},
+		puritytest.Case{Receiver: "Framed", Width: 12, Height: 5, Draw: framed.Draw, Measure: framed.HeightForWidth, State: func() any { return wrapped.Lines() }},
+		puritytest.Case{Receiver: "Disclosure", Width: 12, Height: 4, Draw: disclosure.Draw, Measure: disclosure.HeightForWidth, State: func() any { return wrapped.Lines() }},
 	)
 
 	overlay := Overlay{Width: 8, Height: 2}
-	cases = append(cases, drawPurityCase{
-		name: "Overlay", width: 16, height: 4,
-		draw: func(view grid.View) { overlay.Draw(view) },
+	cases = append(cases, puritytest.Case{
+		Receiver: "Overlay", Width: 16, Height: 4,
+		Draw: func(view grid.View) { overlay.Draw(view) },
 	})
 
 	palette := Palette{Empty: "nothing found"}
-	cases = append(cases, drawPurityCase{
-		name: "Palette", width: 16, height: 2, draw: palette.Draw, measure: palette.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Palette", Width: 16, Height: 2, Draw: palette.Draw, Measure: palette.HeightForWidth,
 	})
 
 	progress := Progress{Glyphs: ASCII(), Done: 1, Total: 3, Label: "work", Percent: true}
-	cases = append(cases, drawPurityCase{
-		name: "Progress", width: 20, height: 1, draw: progress.Draw, measure: progress.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Progress", Width: 20, Height: 1, Draw: progress.Draw, Measure: progress.HeightForWidth,
 	})
 
 	sparkline := Sparkline{Glyphs: Unicode(), Values: []float64{1, 3, 2}}
-	cases = append(cases, drawPurityCase{
-		name: "Sparkline", width: 8, height: 1, draw: sparkline.Draw, measure: sparkline.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Sparkline", Width: 8, Height: 1, Draw: sparkline.Draw, Measure: sparkline.HeightForWidth,
 	})
 
 	barChart := BarChart{
 		Glyphs: ASCII(),
 		Bars:   []Bar{{Label: "one", Value: 1}, {Label: "two", Value: 2}},
 	}
-	cases = append(cases, drawPurityCase{
-		name: "BarChart", width: 16, height: 2, draw: barChart.Draw, measure: barChart.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "BarChart", Width: 16, Height: 2, Draw: barChart.Draw, Measure: barChart.HeightForWidth,
 	})
 
 	meter := bar{fraction: 0.5, glyphs: Unicode()}
-	cases = append(cases, drawPurityCase{
-		name: "bar", width: 8, height: 1, draw: meter.Draw,
+	cases = append(cases, puritytest.Case{
+		Receiver: "bar", Width: 8, Height: 1, Draw: meter.Draw,
 	})
 
 	scrollbar := Scrollbar{Total: 20, Window: 5, Offset: 4, Glyphs: ASCII()}
-	cases = append(cases, drawPurityCase{
-		name: "Scrollbar", width: 1, height: 5, draw: scrollbar.Draw,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Scrollbar", Width: 1, Height: 5, Draw: scrollbar.Draw,
 	})
 
 	table := Table{
 		Columns: []Column{{Title: "name"}}, Rows: 1, Header: true,
 		Cell: func(int, int) Cell { return LabelCell(Label{Text: "value"}) },
 	}
-	cases = append(cases, drawPurityCase{
-		name: "Table", width: 12, height: 2, draw: table.Draw, measure: table.HeightForWidth,
+	cases = append(cases, puritytest.Case{
+		Receiver: "Table", Width: 12, Height: 2, Draw: table.Draw, Measure: table.HeightForWidth,
 	})
 
 	diffView := NewDiff(DiffConfig{Theme: Dark(), Glyphs: Unicode(), Hunks: []diff.Hunk{{
@@ -329,10 +173,10 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	}}})
 
 	diffView.SetNumbers(true)
-	cases = append(cases, drawPurityCase{
-		name: "*Diff", width: 10, height: 3,
-		draw: diffView.Draw, measure: diffView.HeightForWidth,
-		state: func() any {
+	cases = append(cases, puritytest.Case{
+		Receiver: "*Diff", Width: 10, Height: 3,
+		Draw: diffView.Draw, Measure: diffView.HeightForWidth,
+		State: func() any {
 			return struct {
 				hunks   []diff.Hunk
 				theme   Theme
@@ -349,7 +193,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	panelBox := panel.Box()
 	panelBox.Title = "panel"
 	panel.SetBox(panelBox)
-	cases = append(cases, widgetPurityCase(scenes, "*Panel", panel, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Panel", panel, func() any {
 		return meaningOfEditor(panelBody)
 	}))
 
@@ -363,7 +207,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	}}, Glyphs: Unicode()})
 	tabs.Controller().Select(1)
 	scenes.Focus(tabs, true)
-	cases = append(cases, widgetPurityCase(scenes, "*Tabs", tabs, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Tabs", tabs, func() any {
 		return struct {
 			selected int
 			first    editorMeaning
@@ -372,7 +216,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	}))
 
 	input := NewInput(InputConfig{Behavior: base.TextConfig{Label: "name", Initial: "你好"}})
-	cases = append(cases, widgetPurityCase(scenes, "*Input", input, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Input", input, func() any {
 		return struct {
 			text     string
 			revision uint64
@@ -380,12 +224,12 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	}))
 
 	button := NewButton(ButtonConfig{Behavior: base.ButtonConfig{Label: "save"}})
-	cases = append(cases, widgetPurityCase(scenes, "*Button", button, func() any { return button.Controller().Label() }))
+	cases = append(cases, puritytest.Widget(scenes, "*Button", button, func() any { return button.Controller().Label() }))
 
 	slider := NewSlider(SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Glyphs: Unicode()})
 	slider.Controller().Set(4)
 	scenes.Focus(slider, true)
-	cases = append(cases, widgetPurityCase(scenes, "*Slider", slider, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Slider", slider, func() any {
 		return slider.Controller().Value()
 	}))
 
@@ -400,7 +244,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 		Value: func(index int) string { return settingValues[index] },
 	})
 	settings.Controller().Select(1)
-	cases = append(cases, widgetPurityCase(scenes, "*Settings", settings, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Settings", settings, func() any {
 		return struct {
 			selected int
 			values   []string
@@ -412,7 +256,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	content := transcript.Controller()
 	_, _ = content.Add(&purityBlock{text: "retained", height: 2})
 	scenes.Mount(transcript).Draw(grid.NewSurface(24, 6).View())
-	cases = append(cases, widgetPurityCase(scenes, "*Transcript", transcript, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Transcript", transcript, func() any {
 		return struct {
 			length int
 			offset int
@@ -420,10 +264,10 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	}))
 
 	spinner := &Spinner{Glyphs: Glyphs{Spinner: []string{"a", "b"}}, Label: "working", frame: 1}
-	cases = append(cases, drawPurityCase{
-		name: "*Spinner", width: 24, height: 1,
-		draw: func(view grid.View) { spinner.Draw(view) }, measure: spinner.HeightForWidth,
-		state: func() any {
+	cases = append(cases, puritytest.Case{
+		Receiver: "*Spinner", Width: 24, Height: 1,
+		Draw: func(view grid.View) { spinner.Draw(view) }, Measure: spinner.HeightForWidth,
+		State: func() any {
 			return struct {
 				frame  int
 				label  string
@@ -437,16 +281,16 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	editor.Controller().SetText("hello")
 	editor.Controller().MoveLeft()
 	scenes.Focus(editor, true)
-	cases = append(cases, widgetPurityCase(scenes, "*Editor", editor, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Editor", editor, func() any {
 		return meaningOfEditor(editor.Controller())
 	}))
 
 	paragraph := NewParagraph("one two three four", grid.Style{})
 	paragraph.Indent = 1
-	cases = append(cases, drawPurityCase{
-		name: "*Paragraph", width: 10, height: 3,
-		draw: func(view grid.View) { paragraph.Draw(view) }, measure: paragraph.HeightForWidth,
-		state: func() any {
+	cases = append(cases, puritytest.Case{
+		Receiver: "*Paragraph", Width: 10, Height: 3,
+		Draw: func(view grid.View) { paragraph.Draw(view) }, Measure: paragraph.HeightForWidth,
+		State: func() any {
 			return struct {
 				lines         any
 				indent, limit int
@@ -460,17 +304,17 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 		text.Of("func main() {}", grid.Style{}),
 	})
 	code.Gutter = LineNumbers{}
-	cases = append(cases, drawPurityCase{
-		name: "*Code", width: 18, height: 3,
-		draw: code.Draw, measure: code.HeightForWidth,
-		state: func() any {
+	cases = append(cases, puritytest.Case{
+		Receiver: "*Code", Width: 18, Height: 3,
+		Draw: code.Draw, Measure: code.HeightForWidth,
+		State: func() any {
 			return code.Lines()
 		},
 	})
 
 	formField := base.NewText(base.TextConfig{Label: "field", Initial: "answer"})
 	form := NewForm(FormConfig{Behavior: base.FormConfig{Fields: []base.Field{formField}, Title: "form"}})
-	cases = append(cases, widgetPurityCase(scenes, "*Form", form, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Form", form, func() any {
 		return struct {
 			value      string
 			revision   uint64
@@ -480,10 +324,10 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 
 	status := &Status{Glyphs: ASCII(), Label: "working", Elapsed: "2s"}
 	status.Tick()
-	cases = append(cases, drawPurityCase{
-		name: "*Status", width: 24, height: 1,
-		draw: func(view grid.View) { status.Draw(view) }, measure: status.HeightForWidth,
-		state: func() any {
+	cases = append(cases, puritytest.Case{
+		Receiver: "*Status", Width: 24, Height: 1,
+		Draw: func(view grid.View) { status.Draw(view) }, Measure: status.HeightForWidth,
+		State: func() any {
 			return struct {
 				doing, elapsed string
 				frame          int
@@ -495,7 +339,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawPurityCase {
 	tree := NewTree(TreeConfig[string]{Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root", Children: []base.Node[string]{{Item: "leaf"}}}}}, Text: func(item string) string { return item }, Indent: 2})
 	tree.Controller().Open(0)
 	tree.Controller().Select(1)
-	cases = append(cases, widgetPurityCase(scenes, "*Tree", tree, func() any {
+	cases = append(cases, puritytest.Widget(scenes, "*Tree", tree, func() any {
 		return struct {
 			selected int
 			rows     []base.Shown[string]

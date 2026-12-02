@@ -542,18 +542,7 @@ func start(t *testing.T, prepare func(*component)) *running {
 
 func (r *running) until(what string, cond func() bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		select {
-		case err := <-r.done:
-			r.t.Fatalf("the program ended waiting for %s: %v", what, err)
-		case <-time.After(2 * time.Millisecond):
-		}
-	}
-	r.t.Fatalf("timed out waiting for %s", what)
+	waitFor(r.t, r.done, r.host, what, cond)
 }
 
 func (r *running) wait() error {
@@ -574,6 +563,8 @@ type dispatching interface {
 	Dispatcher() program.Dispatcher
 }
 
+// onLoop's fn runs on the owner goroutine, where FailNow cannot stop the test: it reports
+// with Error, or returns what it observed through fromLoop for the test to judge.
 func onLoop(t *testing.T, runtime dispatching, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -581,7 +572,7 @@ func onLoop(t *testing.T, runtime dispatching, fn func()) {
 		fn()
 		close(done)
 	}); err != nil {
-		t.Error(err)
+		t.Fatal(err)
 	}
 	select {
 	case <-done:
@@ -976,7 +967,7 @@ func TestNonPositiveAfterRunsOnTheNextOwnerTurn(t *testing.T) {
 				after(t, r.root.runtime, delay, func() { calls.Add(1) })
 			}
 			if calls.Load() != 0 {
-				t.Fatal("a non-positive delay ran inline instead of returning to the owner queue")
+				t.Error("a non-positive delay ran inline instead of returning to the owner queue")
 			}
 		})
 		r.until("both ready callbacks", func() bool { return calls.Load() == 2 })

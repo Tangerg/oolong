@@ -3,6 +3,7 @@ package base_test
 import (
 	"image"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -127,8 +128,8 @@ func stageScroll(scenes *scenetest.Scope, scroll *base.Scroll, total, window int
 
 func equalRows(t *testing.T, got, want []string) {
 	t.Helper()
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("drawn:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	if !slices.Equal(got, want) {
+		t.Fatalf("drawn %d rows:\n%q\nwant %d rows:\n%q", len(got), got, len(want), want)
 	}
 }
 

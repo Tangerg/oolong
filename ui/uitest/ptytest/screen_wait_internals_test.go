@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 )
 
 // A resize starts the output for the new size; what came before was laid out for
@@ -68,21 +68,35 @@ func TestScreenUsesOnlyCompleteFramesAcrossResize(t *testing.T) {
 // A token split by styling or arriving in pieces is still one token on the screen,
 // and a frame cut mid-sequence is waited past rather than reported.
 func TestWaitForScreenSeesTextTheRawOutputSplits(t *testing.T) {
-	tr := newTranscript(Size{Cols: 20, Rows: 2})
-	go func() {
-		tr.append([]byte("Ask \x1b[1mfla"))
-		time.Sleep(5 * time.Millisecond)
-		tr.append([]byte("me\x1b["))
-		time.Sleep(5 * time.Millisecond)
-		tr.append([]byte("0m ready"))
-	}()
-	screen, err := tr.WaitForScreen(t.Context(), "Ask flame", "ready")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(screen.Rows()[0], "Ask flame ready") {
-		t.Fatalf("returned screen = %q", screen.Rows())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		tr := newTranscript(Size{Cols: 20, Rows: 2})
+		type result struct {
+			screen *Screen
+			err    error
+		}
+		done := make(chan result, 1)
+		go func() {
+			screen, err := tr.WaitForScreen(t.Context(), "Ask flame", "ready")
+			done <- result{screen, err}
+		}()
+		for _, piece := range []string{"Ask \x1b[1mfla", "me\x1b[", "0m"} {
+			tr.append([]byte(piece))
+			synctest.Wait()
+			select {
+			case got := <-done:
+				t.Fatalf("returned after %q: %q, %v", piece, got.screen.Rows(), got.err)
+			default:
+			}
+		}
+		tr.append([]byte(" ready"))
+		got := <-done
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		if !strings.Contains(got.screen.Rows()[0], "Ask flame ready") {
+			t.Fatalf("returned screen = %q", got.screen.Rows())
+		}
+	})
 }
 
 func TestWaitForScreenReportsWhatTheScreenLastShowed(t *testing.T) {

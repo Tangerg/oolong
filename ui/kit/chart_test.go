@@ -2,9 +2,11 @@ package kit_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -102,3 +104,28 @@ var (
 	_ base.Block = kit.Sparkline{}
 	_ base.Block = kit.BarChart{}
 )
+
+// Samples at the float64 extremes still span the lowest, middle and highest levels:
+// neither the domain width nor a subnormal step may overflow or collapse to zero.
+func TestSparklineExtremaKeepTheirLevels(t *testing.T) {
+	for _, test := range []struct {
+		values []float64
+		want   string
+	}{
+		{[]float64{-math.MaxFloat64, 0, math.MaxFloat64}, ".+@"},
+		{[]float64{math.SmallestNonzeroFloat64, 2 * math.SmallestNonzeroFloat64}, ".@"},
+	} {
+		spark := kit.Sparkline{Glyphs: kit.ASCII(), Values: test.values}
+		if got := grid.Render(3, 1, spark.Draw)[0]; got != test.want {
+			t.Errorf("Sparkline%v = %q, want %q", test.values, got, test.want)
+		}
+	}
+}
+
+func TestBarChartFractionalMaximumFillsItsTrack(t *testing.T) {
+	chart := kit.BarChart{Glyphs: kit.ASCII(), Bars: []kit.Bar{{Value: 0.1}}}
+	got := grid.Render(10, 1, chart.Draw)[0]
+	if len(strings.TrimSpace(got)) < 5 {
+		t.Fatalf("fractional maximum did not fill track: %q", got)
+	}
+}

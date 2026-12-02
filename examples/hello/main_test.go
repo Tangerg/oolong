@@ -24,7 +24,12 @@ func TestHelpAndQuitFollowLiveKeyBindings(t *testing.T) {
 		}
 		done <- err
 	}()
-	h := <-ready
+	var h *hello
+	select {
+	case h = <-ready:
+	case err := <-done:
+		t.Fatalf("hello did not start: %v", err)
+	}
 	host.Shows(t, "q quit")
 	if err := h.runtime.Dispatcher().Invoke(t.Context(), func() error {
 		h.keys.Unbind(input.Chord{Rune: 'q'})

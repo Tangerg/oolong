@@ -35,7 +35,11 @@ func TestSGRCanDisableBaseAttributes(t *testing.T) {
 				} else {
 					feedDecoder(t, &decoder, input)
 				}
-				for _, span := range flushDecoder(t, &decoder)[0] {
+				line := flushDecoder(t, &decoder)[0]
+				if got := line.String(); got != "ABCD" {
+					t.Fatalf("chunked %v decoded %q, want ABCD", chunked, got)
+				}
+				for _, span := range line {
 					for _, r := range span.Text {
 						want := test.attr
 						if r == 'B' {

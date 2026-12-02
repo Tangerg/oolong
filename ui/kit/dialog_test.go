@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -74,5 +75,29 @@ func TestDialogPlacementUsesConfiguredRectangle(t *testing.T) {
 	rows := paintWidget(scenes, 10, 7, dialog)
 	if !strings.Contains(rows[2], "+--+") {
 		t.Fatalf("centered rectangle: %v", rows)
+	}
+}
+
+// spy is a body that records whether it was told it has the keyboard.
+type spy struct{ focused bool }
+
+func (s *spy) Draw(scene.Frame)        {}
+func (s *spy) Focus(has bool)          { s.focused = has }
+func (s *spy) Handle(input.Event) bool { return false }
+
+func TestDialogPassesKeyboardOwnershipToItsContent(t *testing.T) {
+	scenes := scenetest.New()
+	t.Cleanup(scenes.Close)
+
+	body := &spy{}
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "sure?", Content: scenes.Element(body)}, Theme: kit.Dark(), Glyphs: kit.ASCII()})
+	root := scenes.Mount(dialog)
+	if !body.focused {
+		t.Fatal("dialog content did not gain focus")
+	}
+	dialog.Controller().Dismiss()
+	root.FlushNotifications()
+	if body.focused {
+		t.Fatal("closed dialog content retained focus")
 	}
 }

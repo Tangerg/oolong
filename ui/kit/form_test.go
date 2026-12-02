@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -67,5 +68,49 @@ func TestKitConstructorsCreateTheirOwnReachableController(t *testing.T) {
 	tree := kit.NewTree(kit.TreeConfig[string]{})
 	if form.Controller() == nil || tree.Controller() == nil {
 		t.Fatal("zero config has no owned controller")
+	}
+}
+
+func TestAFormCanBeAnsweredWithoutAScreen(t *testing.T) {
+	name := base.NewText(base.TextConfig{Label: "Name", Check: func(s string) error {
+		if s == "" {
+			return errors.New("a name is needed")
+		}
+		return nil
+	}})
+	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Same: base.Equal[string], Options: base.Options("fast", "good")})
+	sure := base.NewConfirm(base.ConfirmConfig{Label: "Sure?"})
+	form := base.NewForm(base.FormConfig{Fields: []base.Field{name, model, sure}})
+	var out strings.Builder
+	result, err := newPrompter(t, kit.PrompterConfig{Input: strings.NewReader("\nada\ngo\ny\n"), Output: &out}).Ask(form)
+	if err != nil || result.State != scene.Applied {
+		t.Fatalf("result=%v err=%v", result, err)
+	}
+	choice, _ := model.Chosen()
+	if name.Text() != "ada" || choice.Value != "good" || !sure.Answer() {
+		t.Fatalf("collected %q %q %v", name.Text(), choice.Value, sure.Answer())
+	}
+	for _, want := range []string{"Model: 1) fast 2) good", "Sure? (yes/no)", "a name is needed"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("prompted %q, missing %q", out.String(), want)
+		}
+	}
+}
+
+func TestFormDisplaysCrossFieldValidationError(t *testing.T) {
+	scenes := scenetest.New()
+	t.Cleanup(scenes.Close)
+
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{&base.Text{}}, Check: func() error { return errors.New("answers conflict") }}})
+	controller := form.Controller()
+	before := form.HeightForWidth(30)
+	_, _ = controller.Submit()
+	if form.HeightForWidth(30) != before+1 {
+		t.Fatal("form error has no layout row")
+	}
+	root := scenes.Mount(form)
+	rows := grid.Render(30, form.HeightForWidth(30), root.Draw)
+	if !strings.Contains(strings.Join(rows, "\n"), "answers conflict") {
+		t.Fatalf("error not drawn: %q", rows)
 	}
 }

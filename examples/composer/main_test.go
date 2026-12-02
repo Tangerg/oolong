@@ -26,7 +26,12 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 		}
 		done <- err
 	}()
-	p := <-ready
+	var p *prompt
+	select {
+	case p = <-ready:
+	case err := <-done:
+		t.Fatalf("the prompt did not start: %v", err)
+	}
 	host.Type("@arch")
 	host.Shows(t, "tab accept")
 	if err := p.runtime.Dispatcher().Invoke(t.Context(), func() error {
