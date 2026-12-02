@@ -18,7 +18,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Retained conversation references, their passive revisions and reading policy | `base.Transcript` | Transcript layout, logical reading anchor, selection rectangles and skin |
 | Publication admission and pending responsibilities | `publication.Publisher` | Frozen content, batches and read-only receipts |
 | Encoded output admission and writer completion | `term.Writer` | Queued and written sequence watermarks |
-| Runtime work delivery and attachment lifetime | `program.Runtime` scopes | Worker result and settlement observations |
+| Live host capabilities, work delivery and attachment lifetime | `program.Runtime` binds host services. Scopes borrow attachment lifetimes from `scene.Root`. | Owner actions, worker image operations, worker result and settlement observations |
 | Application theme palette | `kit.ThemeOwner` | Immutable scopes, instance overrides and resolved palette snapshots |
 | Terminal identity read from a session environment or a reported name | `termenv.Lookup.Terminal` and `termenv.Recognize` | Wheel batching, image protocol and keyboard compatibility policies |
 | Control sequences, OSC command numbers and session requests | `core/ansi` | Terminal encoders, input decoders and the PTY screen model |
@@ -68,6 +68,8 @@ Publisher captures immutable display atoms with explicit item, cell and storage 
 ## Work, actions and automation
 
 Background work is scoped to an application or attached element and returns through typed owner delivery. Worker cancellation does not imply that owner delivery happened; completed work can still become obsolete before application. Shutdown closes admission before draining accepted responsibilities and settling resources.
+
+Runtime operations acquire an immutable host binding. Shutdown revokes that binding before settling work, and a worker that already acquired it uses the same services for its call. The startup environment remains a detached value.
 
 A typed scene action describes availability and invokes the same controller command used by input. Automation observes bounded snapshots and resolves locators on the owner turn. Duplicate matches, stale targets, truncated observations and unsupported actions are explicit results. Observing the interface does not mount hidden content or mutate focus.
 

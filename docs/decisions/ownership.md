@@ -55,3 +55,9 @@ A scene candidate keeps the list of staged projections and publishes them with i
 Screen frames, inline frames and inline finish reserve and settle output through the same canvas path. Each encoder supplies its terminal bytes and the baseline to install on commit.
 
 Form owns supersession of accepted work, including when an older callback reports acceptance after a replacement. Cancellation carries the older attempt ID. Multi-select owns selected identities and shares the membership query between paint and automation.
+
+The runtime admits capability calls through one immutable host binding and revokes it before settling work. The binding captured by an admitted call stays valid for accessing its services. The dispatcher reads its owned queue prefix under lock and hands the owner the callbacks for one turn.
+
+The SSH source shares one lifetime for stopping reads and event delivery. The session channel owns any read already in flight. The clipboard channel consumes a matching reply to discharge the wire query, and decodes payload only for a live delivery.
+
+The latest example viewport owns queued layout demand, including a request that is already satisfied. Transcript pointer selection derives a logical point from the offset of the selected band of the committed frame.
