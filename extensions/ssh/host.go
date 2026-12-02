@@ -41,32 +41,15 @@ var (
 	_ program.ClipboardReader = (*Host)(nil)
 )
 
-func newHost(
-	cancelled <-chan struct{},
-	channel io.ReadWriter,
-	windows *windowFeed,
-	modes term.Modes,
-	clip *clipboard.Channel,
-	locale string,
-	color grid.Depth,
-	wheel input.Wheel,
-) (*Host, error) {
-	writer := term.NewWriter(term.WriterConfig{Destination: channel})
-	// A host whose modes were never entered must not later send their Leave.
-	if _, err := writer.QueueControl([]byte(modes.Enter())); err != nil {
-		return nil, errors.Join(fmt.Errorf("ssh: enter terminal modes: %w", err), writer.Close())
+// start enters the terminal modes before reading input, so a host whose modes
+// were never entered never sends their Leave.
+func (h *Host) start(cancelled <-chan struct{}, channel io.ReadWriter) error {
+	h.writer = term.NewWriter(term.WriterConfig{Destination: channel})
+	if _, err := h.writer.QueueControl([]byte(h.modes.Enter())); err != nil {
+		return errors.Join(fmt.Errorf("ssh: enter terminal modes: %w", err), h.writer.Close())
 	}
-	h := &Host{
-		writer:  writer,
-		modes:   modes,
-		clip:    clip,
-		locale:  locale,
-		color:   color,
-		wheel:   wheel,
-		windows: windows,
-	}
-	h.source = newEventSource(cancelled, channel, windows, h.clip)
-	return h, nil
+	h.source = newEventSource(cancelled, channel, h.windows, h.clip)
+	return nil
 }
 
 func (h *Host) Input() program.EventSource { return h.source }

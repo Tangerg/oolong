@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ## [Unreleased]
 
+- `markdown.Renderer` is renamed `markdown.ExtensionRenderer`. It draws one fenced code or display math block, while `markdown.NewRenderer` renders whole documents; the shared name made the two easy to confuse. `Look.SetRenderer` keeps its name and takes the renamed type.
+- `core/text.Line.Field` prepares an independent field without padding it, the preparation `Line.Pad` applies first. Replace `line.Pad(0, layout.Start)` with `line.Field()`.
 - `core/input.Stamp` takes and returns one event instead of a slice. Every caller stamped a single event at its arrival. Replace `input.Stamp([]input.Event{event}, at)[0]` with `input.Stamp(event, at)`.
 - `kit.NewEditor` builds its controller with `base.NewEditor(config.Behavior)`, like every other kit skin, instead of replaying the behavior through setters, so a behavior setting cannot be dropped by the skin.
 - `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row` and the `Row`/`SetRow` methods of `base.Select` and `base.MultiSelect`. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.

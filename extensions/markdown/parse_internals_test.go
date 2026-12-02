@@ -71,9 +71,8 @@ func TestBlockNestingLimitStopsBeforeTheNextBlock(t *testing.T) {
 	for _, quotes := range []int{maxBlockNesting + 1, maxBlockNesting * 32} {
 		t.Run(strconv.Itoa(quotes), func(t *testing.T) {
 			spy := &openedBlocksSpy{Context: gparser.NewContext()}
-			blocks, err := render(strings.Repeat("> ", quotes)+"leaf", Look{}, spy)
-			if !errors.Is(err, ErrBlockNestingLimit) || blocks != nil {
-				t.Errorf("over-limit parse: blocks=%d error=%v", len(blocks), err)
+			if _, err := parse([]byte(strings.Repeat("> ", quotes)+"leaf"), spy); !errors.Is(err, ErrBlockNestingLimit) {
+				t.Errorf("over-limit parse: %v", err)
 			}
 			if spy.maximum != maxBlockNesting || spy.calls != maxBlockNesting+1 {
 				t.Errorf("opened blocks=%d callbacks=%d", spy.maximum, spy.calls)
@@ -107,7 +106,7 @@ func TestParsePropagatesUnexpectedPanics(t *testing.T) {
 					t.Fatalf("panic = %v, want original %v", got, failure)
 				}
 			}()
-			_, _ = render("text", Look{}, panickingBlockContext{Context: gparser.NewContext(), failure: failure})
+			_, _ = parse([]byte("text"), panickingBlockContext{Context: gparser.NewContext(), failure: failure})
 		})
 	}
 }
@@ -119,7 +118,7 @@ func TestRendererMarksBlockNestingFailureAsFailed(t *testing.T) {
 	if !errors.Is(err, ErrBlockNestingLimit) || body != nil {
 		t.Errorf("renderer body=%T error=%v", body, err)
 	}
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: "markdown"})
+	document, err := content.NewStreamDocument(content.StreamConfig{Format: Format})
 	if err != nil {
 		t.Fatal(err)
 	}

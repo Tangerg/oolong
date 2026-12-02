@@ -114,7 +114,7 @@ var renderingCallbacks = map[string]callbackRule{
 	"ui/kit:TreeConfig.Text":                {callbackProjection, "construction retains the visible node projection"},
 	"ui/core/content:Renderer":              {callbackSemantic, "configured renderers prepare passive content during explicit dispatch"},
 	"ui/core/content:documentListener.fn":   {callbackSemantic, "owner-stage source or projection transitions notify document consumers"},
-	"extensions/markdown:Renderer":          {callbackSemantic, "extensions render while source is parsed into an owned document"},
+	"extensions/markdown:ExtensionRenderer": {callbackSemantic, "extensions render while source is parsed into an owned document"},
 }
 
 func TestEveryRetainedRenderingCallbackHasOnePhase(t *testing.T) {

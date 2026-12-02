@@ -96,7 +96,18 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 	keys.Bind(sendPrompt, input.Chord{Code: input.Enter})
 	keys.Bind(cancelSource, input.Ctrl.Rune('x'))
 	keys.Bind(quitAgent, input.Ctrl.Rune('c'))
-	a.composer = kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{MaxRows: composerMaxRows, Placeholder: "Ask the mock agent to change something", Keys: keys, Clipboard: runtime.Clipboard()}, Theme: theme, Glyphs: glyphs, Prompt: glyphs.Marker + " ", Hints: []keymap.Action{sendPrompt, cancelSource, quitAgent}})
+	a.composer = kit.NewEditor(kit.EditorConfig{
+		Behavior: base.EditorConfig{
+			Placeholder: "Ask the mock agent to change something",
+			MaxRows:     composerMaxRows,
+			Keys:        keys,
+			Clipboard:   runtime.Clipboard(),
+		},
+		Theme:  theme,
+		Glyphs: glyphs,
+		Prompt: glyphs.Marker + " ",
+		Hints:  []keymap.Action{sendPrompt, cancelSource, quitAgent},
+	})
 	a.completion = a.newCommandCompletion()
 	a.registerCommands()
 
@@ -105,7 +116,15 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		return nil, err
 	}
 	a.scope = scope
-	a.conversation, err = newConversation(conversationConfig{Runtime: runtime.Runtime, Scope: scope, Theme: theme, Glyphs: glyphs, Locale: environment.Locale(), Wheel: environment.Wheel(), Publisher: runtime.Publisher()})
+	a.conversation, err = newConversation(conversationConfig{
+		Runtime:   runtime.Runtime,
+		Scope:     scope,
+		Publisher: runtime.Publisher(),
+		Theme:     theme,
+		Glyphs:    glyphs,
+		Locale:    environment.Locale(),
+		Wheel:     environment.Wheel(),
+	})
 	if err != nil {
 		scope.Close()
 		return nil, err

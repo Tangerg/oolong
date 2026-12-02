@@ -66,11 +66,6 @@ func (mode formulaMode) textSymbol(name string) bool {
 	return false
 }
 
-type symbolResult struct {
-	value string
-	err   error
-}
-
 // symbolResolver memoises only symbols the dependency successfully resolves.
 // Unknown macro names come from untrusted formula source and are deliberately not
 // retained: caching failures would turn distinct invalid inputs into process-lifetime
@@ -89,9 +84,9 @@ func (r *symbolResolver) resolve(name string) (string, error) {
 	if ok {
 		return cached, nil
 	}
-	result := resolveSymbol(name)
-	if result.err != nil {
-		return result.value, result.err
+	value, err := resolveSymbol(name)
+	if err != nil {
+		return "", err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -102,14 +97,14 @@ func (r *symbolResolver) resolve(name string) (string, error) {
 		r.cache = make(map[string]string)
 	}
 	// A cached macro must not keep the formula's source allocation alive.
-	r.cache[strings.Clone(name)] = result.value
-	return result.value, nil
+	r.cache[strings.Clone(name)] = value
+	return value, nil
 }
 
-func resolveSymbol(name string) (result symbolResult) {
+func resolveSymbol(name string) (value string, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			result.err = fmt.Errorf("symbol lookup failed: %v", recovered)
+			value, err = "", fmt.Errorf("symbol lookup failed: %v", recovered)
 		}
 	}()
 	canvas := drawtex.New()
@@ -118,10 +113,10 @@ func resolveSymbol(name string) (result symbolResult) {
 	for _, operation := range canvas.Ops() {
 		glyph, ok := operation.(drawtex.GlyphOp)
 		if ok && glyph.Glyph.Symbol != "" {
-			return symbolResult{value: glyph.Glyph.Symbol}
+			return glyph.Glyph.Symbol, nil
 		}
 	}
-	return symbolResult{err: fmt.Errorf("no terminal glyph for %s", name)}
+	return "", fmt.Errorf("no terminal glyph for %s", name)
 }
 
 func asciiSymbol(name string) string {

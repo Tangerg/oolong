@@ -22,16 +22,17 @@ import (
 // belong to the stream document. ErrBlockNestingLimit returns no blocks because
 // the parse was stopped before rendering.
 func Render(source string, look Look) ([]Block, error) {
-	return render(source, look, nil)
+	return render(source, cloneLook(look))
 }
 
-func render(source string, look Look, context gparser.Context) ([]Block, error) {
+// render only reads look, so NewRenderer can share the copy it froze at
+// construction across every snapshot instead of copying it again per call.
+func render(source string, look Look) ([]Block, error) {
 	if source == "" {
 		return nil, nil
 	}
-	look = cloneLook(look)
 	r := &renderer{look: look, source: []byte(normalizeSource(source))}
-	root, err := parse(r.source, context)
+	root, err := parse(r.source, gparser.NewContext())
 	if err != nil {
 		return nil, err
 	}
@@ -291,8 +292,8 @@ func (r *renderer) table(n *east.Table, in frame) {
 	r.push(Block{
 		body: &table{
 			rows: rows, aligns: columnAlignments(n.Alignments), header: header,
-			separator: text.Of(r.column(), r.look.Rail).Pad(0, layout.Start),
-			divider:   text.Of(r.look.Glyphs.Divider, r.look.Rule).Pad(0, layout.Start),
+			separator: text.Of(r.column(), r.look.Rail).Field(),
+			divider:   text.Of(r.look.Glyphs.Divider, r.look.Rule).Field(),
 			rail:      r.look.Rail, rule: r.look.Rule,
 		},
 	}, in)
@@ -311,7 +312,7 @@ func (r *renderer) cells(n *east.Table) (rows [][]text.Line, header bool) {
 		for cell := child.FirstChild(); cell != nil; cell = cell.NextSibling() {
 			// Markdown table syntax cannot express a line break inside a cell, and
 			// inline content always yields at least one, possibly empty, line.
-			row = append(row, r.inline(cell, style)[0].Pad(0, layout.Start))
+			row = append(row, r.inline(cell, style)[0].Field())
 		}
 		rows = append(rows, row)
 	}

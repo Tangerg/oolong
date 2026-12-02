@@ -14,6 +14,35 @@ import (
 
 const supported = true
 
+// openPTY leaves only unlocking and naming the replica to each platform.
+func openPTY() (primary, replica *os.File, err error) {
+	// The primary is opened non-blocking so that os.NewFile registers it with the
+	// runtime's poller. That is what makes a read on it interruptible: Close can
+	// then end a read that the far end is never going to end, instead of waiting
+	// for one. The replica stays blocking — it becomes the child's terminal, and a
+	// non-blocking terminal is not one any program expects.
+	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ptytest: open /dev/ptmx: %w", err)
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = unix.Close(fd)
+		}
+	}()
+	path, err := unlockReplica(fd)
+	if err != nil {
+		return nil, nil, err
+	}
+	replicaFD, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ptytest: open the replica %q: %w", path, err)
+	}
+	keep = true
+	return os.NewFile(uintptr(fd), "/dev/ptmx"), os.NewFile(uintptr(replicaFD), path), nil
+}
+
 // attach makes the replica the child's controlling terminal, which is what makes
 // the child believe it is talking to one.
 func attach(cmd *exec.Cmd, replica *os.File) {

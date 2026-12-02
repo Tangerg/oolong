@@ -29,7 +29,7 @@ func TestLookUnknownExtensionsPanicWithoutChangingRenderers(t *testing.T) {
 	for _, extension := range []markdown.Extension{0, markdown.DisplayMath + 1, 255} {
 		for _, operation := range []struct {
 			name     string
-			renderer markdown.Renderer
+			renderer markdown.ExtensionRenderer
 		}{
 			{name: "remove"},
 			{name: "register", renderer: func(string, string) (grid.Drawable, error) {
@@ -144,7 +144,7 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 	appearance := look()
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { calls++; return drawing{}, failure })
 	renderer := markdown.NewRenderer(markdown.RendererConfig{Look: appearance})
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: "markdown"})
+	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
 	if err != nil {
 		t.Fatal(err)
 	}

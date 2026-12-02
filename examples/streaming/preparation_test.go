@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
@@ -34,7 +35,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 		var active, peak atomic.Int32
 		if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
 			var err error
-			c.document, err = content.NewStreamDocument(content.StreamConfig{Format: "markdown"})
+			c.document, err = content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
 			if err != nil {
 				return err
 			}

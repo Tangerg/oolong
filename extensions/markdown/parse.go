@@ -45,9 +45,6 @@ func parse(source []byte, context gparser.Context) (root ast.Node, err error) {
 			panic(failure)
 		}
 	}()
-	if context == nil {
-		context = gparser.NewContext()
-	}
 	return parser().Parse(gtext.NewReader(source), gparser.WithContext(blockNestingContext{context})), nil
 }
 

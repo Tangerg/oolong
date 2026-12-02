@@ -111,7 +111,15 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		status:  kit.Status{Theme: theme, Glyphs: glyphs, Label: "ready"},
 	}
 	c.preparation = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: c.setOutcome})
-	c.view = kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: c.preparation.Publisher(runtime.Publisher()), Retention: base.PublishCompleted, PublishPartial: true}, Theme: theme, Glyphs: glyphs})
+	c.view = kit.NewTranscript(kit.TranscriptConfig{
+		Behavior: base.TranscriptConfig{
+			Publisher:      c.preparation.Publisher(runtime.Publisher()),
+			Retention:      base.PublishCompleted,
+			PublishPartial: true,
+		},
+		Theme:  theme,
+		Glyphs: glyphs,
+	})
 	c.content = c.view.Controller()
 	if err := runtime.SetFramePreparation(func(width, _ int) (bool, error) { return c.preparation.Ready(width, c.content) }); err != nil {
 		c.content.Close()
@@ -120,7 +128,18 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 	}
 	c.content.Scroll().SetWheel(runtime.Environment().Wheel())
 	c.view.Element().SetFocusable(nil)
-	c.composer = kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Placeholder: "Ask something", MaxRows: composerMaxRows, Keys: keys, Clipboard: runtime.Clipboard()}, Theme: theme, Glyphs: glyphs, Prompt: glyphs.Marker + " ", Hints: []keymap.Action{send, base.InsertNewline, cancelSource, quit}})
+	c.composer = kit.NewEditor(kit.EditorConfig{
+		Behavior: base.EditorConfig{
+			Placeholder: "Ask something",
+			MaxRows:     composerMaxRows,
+			Keys:        keys,
+			Clipboard:   runtime.Clipboard(),
+		},
+		Theme:  theme,
+		Glyphs: glyphs,
+		Prompt: glyphs.Marker + " ",
+		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},
+	})
 	c.render = markdown.NewRenderer(markdown.RendererConfig{Look: markdownlook.New(theme, runtime.Environment().Locale())})
 	status := scene.NewElement(scene.Passive(&c.status))
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{

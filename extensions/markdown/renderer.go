@@ -20,7 +20,9 @@ const Format content.Format = "markdown"
 // source projections.
 type RendererConfig struct{ Look Look }
 
-// NewRenderer requires complete snapshots to keep parse semantics independent of chunk boundaries.
+// NewRenderer renders whole Markdown documents for a content.Registry or a
+// StreamDocument; an [ExtensionRenderer] draws one block inside them. It requires
+// complete snapshots to keep parse semantics independent of chunk boundaries.
 // StreamDocument owns revision and finalization. Every non-nil result is a
 // *Snapshot with immutable blocks and its own bounded width memo. Parsing alone
 // leaves layout cold; callers can prepare a width off the UI owner with
@@ -31,7 +33,7 @@ func NewRenderer(cfg RendererConfig) content.Renderer {
 		if err := context.Cause(ctx); err != nil {
 			return nil, err
 		}
-		blocks, err := Render(source, look)
+		blocks, err := render(source, look)
 		if errors.Is(err, ErrBlockNestingLimit) {
 			return nil, err
 		}

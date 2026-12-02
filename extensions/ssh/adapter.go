@@ -154,8 +154,16 @@ func (t *terminalBinding) open(cfg term.Config) (*Host, error) {
 		return nil, err
 	}
 	t.unavailable = true
-	return newHost(t.session.Context().Done(), exactly(t.session), t.windows,
-		modes, clipboard.New(cfg.Features.Clipboard),
-		term.DetectLocale(env.lookup), term.DetectDepth(env.lookup),
-		input.WheelFor(env.lookup))
+	host := &Host{
+		modes:   modes,
+		clip:    clipboard.New(cfg.Features.Clipboard),
+		locale:  term.DetectLocale(env.lookup),
+		color:   term.DetectDepth(env.lookup),
+		wheel:   input.WheelFor(env.lookup),
+		windows: t.windows,
+	}
+	if err := host.start(t.session.Context().Done(), exactly(t.session)); err != nil {
+		return nil, err
+	}
+	return host, nil
 }

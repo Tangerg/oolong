@@ -6,15 +6,11 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// Pad prepares an independent field and pads it to at least width columns.
-// Tabs expand from the field's origin. A grapheme that would absorb a neighbouring
-// space gains its own space base so padding cannot take its width, style or link.
-// That completion can increase the natural width. Use Pad(0, layout.Start)
-// before measurement or wrapping to prepare the same field.
-// Padding has default appearance and no link. Wider fields remain whole.
-// Invalid alignment panics even when no padding is needed, so an empty field
-// cannot hide malformed configuration.
-func (l Line) Pad(width int, alignment layout.Align) Line {
+// Field prepares l as an independent field. Tabs expand from the field's origin,
+// and a grapheme that would absorb a neighbouring space gains its own space base,
+// so padding or a separator cannot take its width, style or link. That completion
+// can increase the natural width: measure or wrap the field, not l.
+func (l Line) Field() Line {
 	out := line(l.units())
 	if len(out) > 0 {
 		out[0].BreakBefore = true
@@ -26,6 +22,15 @@ func (l Line) Pad(width int, alignment layout.Align) Line {
 			out[len(out)-1].Text += " "
 		}
 	}
+	return out
+}
+
+// Pad pads l, prepared as a [Line.Field], to at least width columns.
+// Padding has default appearance and no link. Wider fields remain whole.
+// Invalid alignment panics even when no padding is needed, so an empty field
+// cannot hide malformed configuration.
+func (l Line) Pad(width int, alignment layout.Align) Line {
+	out := l.Field()
 	padding := layout.Remaining(width, out.Width())
 	left := alignment.Offset(padding, 0)
 	if left > 0 {

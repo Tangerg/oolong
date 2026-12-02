@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -65,7 +64,7 @@ func TestFilteredDisplayKeepsAtomGeometryAndAppearance(t *testing.T) {
 					"wrap":     wrapped[0].Line,
 					"truncate": line.Truncate(width, "…"),
 					"suffix":   line.WithSuffix(width, ""),
-					"pad":      line.Pad(0, layout.Start),
+					"field":    line.Field(),
 				} {
 					t.Run(name, func(t *testing.T) {
 						if got := shownAtoms(t, projected); !slices.Equal(got, tc.want) {

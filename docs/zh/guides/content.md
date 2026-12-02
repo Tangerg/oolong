@@ -28,7 +28,7 @@ Markdown 链接只允许 `http`、`https` 和 `mailto` 目标。地址形式的�
 
 Markdown 表格在测量前，将单元格与配置的规则图案准备为独立文字字段。边缘结合字符与前置字符获得保留原样式和链接的空格基底，让补白与分隔符保有自己的列。每列除了可读下限，还为最宽的不可分割字素预留空间；这些下限无法同时容纳时，表格采用记录布局，不丢弃单元格内容。
 
-Markdown 扩展钩子接收应用提供的被动渲染函数。`Look.SetRenderer` 只接收 `markdown.FencedCode` 和 `markdown.DisplayMath`：语法识别归 Markdown 所有，未知标识属于程序配置错误，会在改变已有注册之前 panic。传入 nil renderer 会移除对应的有效钩子；渲染失败仍通过 renderer 的 error 结果返回。这样代码围栏可以使用高亮、数学使用 LaTeX，同时不要求 Markdown 模块导入其同级模块。准备 Mermaid 输出涉及外部进程，应在绘制前作为作用域工作完成。
+Markdown 扩展钩子接收 `markdown.ExtensionRenderer`：它是应用提供的被动函数，按信息串和源码绘制单个块；整份文档则由 `markdown.NewRenderer` 渲染。`Look.SetRenderer` 只接收 `markdown.FencedCode` 和 `markdown.DisplayMath`：语法识别归 Markdown 所有，未知标识属于程序配置错误，会在改变已有注册之前 panic。传入 nil renderer 会移除对应的有效钩子；渲染失败仍通过 renderer 的 error 结果返回。这样代码围栏可以使用高亮、数学使用 LaTeX，同时不要求 Markdown 模块导入其同级模块。准备 Mermaid 输出涉及外部进程，应在绘制前作为作用域工作完成。
 
 `latex.Render` 接收有深度上限的表达式正文，不接受数学模式分隔符或文档命令。解析器统一拥有所支持命令的参数、上下标和分组规则，所有不支持输入的诊断都经 `Formula.Err` 返回，渲染不会写 stdout 或 stderr。`08`、`1e`、`0x` 和引号等普通数学文字按表达式语法处理，不采用 Go 字面量规则。文字原子保留完整显示字素，因此组合 emoji 和结合符号在布局与绘制时使用相同几何。数学模式忽略空白；文本样式参数保留普通空白。百分号注释在所有模式中连同行尾一起消费。这是面向终端的表达式子集，不是 TeX 文档引擎。
 

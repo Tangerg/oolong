@@ -81,7 +81,7 @@ func FuzzPaddedFieldsKeepTheirColumnBoundaries(f *testing.F) {
 		}
 		width := int(extent) % 64
 		source := text.Of(value, grid.Style{})
-		natural := source.Pad(0, layout.Start)
+		natural := source.Field()
 		field := source.Pad(width, layout.Align(align%3))
 		content := field.String()
 		if got, want := field.Width(), max(width, natural.Width()); got != want {
@@ -92,6 +92,9 @@ func FuzzPaddedFieldsKeepTheirColumnBoundaries(f *testing.F) {
 		}
 		if text.NextCluster(" "+content, 0) > 1 || text.PrevCluster(content+" ", len(content)+1) < len(content) {
 			t.Fatalf("field still joins its neighbours: %q", content)
+		}
+		if natural.String() != source.Pad(0, layout.Start).String() {
+			t.Fatalf("padding to no width changed the prepared field %q", natural.String())
 		}
 		if again := field.Pad(width, layout.Start); again.String() != content {
 			t.Fatalf("field preparation is not stable: %q became %q", content, again.String())

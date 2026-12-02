@@ -14,7 +14,7 @@ import (
 
 func preparedStream(tb testing.TB, source string, chunk int, renderer content.Renderer) grid.Drawable {
 	tb.Helper()
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: "markdown"})
+	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestStreamingFinalSemanticsEqualWholeSource(t *testing.T) {
 }
 
 func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: "markdown"})
+	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 }
 
 func TestStreamBudgetRefusesWithoutChangingLanguageOrSource(t *testing.T) {
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: "markdown", MaxSourceBytes: 8})
+	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format, MaxSourceBytes: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,5 +164,13 @@ func TestStreamBudgetRefusesWithoutChangingLanguageOrSource(t *testing.T) {
 	}
 	if doc.Snapshot().Revision() != snapshot.Revision() || doc.Snapshot().Text() != snapshot.Text() {
 		t.Fatal("refused bytes altered the document")
+	}
+}
+
+// The label is an external contract: registries and documents written outside this
+// module name Markdown by this exact spelling.
+func TestFormatIsTheMarkdownLabel(t *testing.T) {
+	if markdown.Format != "markdown" {
+		t.Fatalf("Format = %q", markdown.Format)
 	}
 }

@@ -279,7 +279,7 @@ type Look struct {
 
 	// Peer renderers receive core values instead of parser nodes so their dependencies
 	// and policies remain independent of Markdown. Missing renderers leave source readable.
-	extensions map[Extension]Renderer
+	extensions map[Extension]ExtensionRenderer
 }
 
 // Extension permits replacement of semantic block rendering while Markdown
@@ -303,12 +303,14 @@ func (e Extension) String() string {
 	}
 }
 
-// Renderer results may outlive preparation, so a returned drawable must retain
+// ExtensionRenderer draws one extension block, such as a fenced code block or
+// display math, from its info string and source; [NewRenderer] renders a whole
+// document. Results may outlive preparation, so a returned drawable must retain
 // stable semantics until every block releases it. Preparation is synchronous and
 // never runs during drawing or measurement; expensive backends supply prepared
 // snapshots. Content and error may coexist. ErrUnhandled requests source text;
 // nil content without an error violates the contract.
-type Renderer func(info, source string) (grid.Drawable, error)
+type ExtensionRenderer func(info, source string) (grid.Drawable, error)
 
 // ErrUnhandled distinguishes a deliberate decline from backend failure so source
 // fallback does not conceal diagnostics.
@@ -334,7 +336,7 @@ func (e *ExtensionError) Unwrap() error { return e.Err }
 // A nil renderer removes that extension; the zero Look is ready for registration.
 // It panics before mutation unless extension is FencedCode or DisplayMath, because
 // only Markdown's parser can define a semantic hook that rendering will invoke.
-func (l *Look) SetRenderer(extension Extension, renderer Renderer) {
+func (l *Look) SetRenderer(extension Extension, renderer ExtensionRenderer) {
 	switch extension {
 	case FencedCode, DisplayMath:
 	default:
@@ -349,12 +351,12 @@ func (l *Look) SetRenderer(extension Extension, renderer Renderer) {
 		return
 	}
 	if l.extensions == nil {
-		l.extensions = make(map[Extension]Renderer)
+		l.extensions = make(map[Extension]ExtensionRenderer)
 	}
 	l.extensions[extension] = renderer
 }
 
-func (l *Look) renderer(extension Extension) Renderer { return l.extensions[extension] }
+func (l *Look) renderer(extension Extension) ExtensionRenderer { return l.extensions[extension] }
 
 // Glyphs keeps structural spacing at its zero value without assuming the terminal can
 // draw decorative characters. [GlyphsFor] makes that capability decision from the

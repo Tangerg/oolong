@@ -48,7 +48,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 			t.Fatal("rejected parse retained a body")
 		}
 		for _, chunk := range []int{1, 3, 17} {
-			doc, err := content.NewStreamDocument(content.StreamConfig{Format: "markdown"})
+			doc, err := content.NewStreamDocument(content.StreamConfig{Format: Format})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -82,8 +82,19 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		},
 		pastes: make(map[base.ElementID]pasteText),
 	}
-	p.composer = kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Keys: keys, MaxRows: 1, Placeholder: "Type @ to reference something", Clipboard: runtime.Clipboard()}, Theme: theme, Glyphs: glyphs, Prompt: glyphs.Marker + " ", Hints: []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt}})
-	p.composer.Controller().SetSingleLine(true)
+	p.composer = kit.NewEditor(kit.EditorConfig{
+		Behavior: base.EditorConfig{
+			Placeholder: "Type @ to reference something",
+			SingleLine:  true,
+			MaxRows:     1,
+			Keys:        keys,
+			Clipboard:   runtime.Clipboard(),
+		},
+		Theme:  theme,
+		Glyphs: glyphs,
+		Prompt: glyphs.Marker + " ",
+		Hints:  []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt},
+	})
 	p.completion = base.NewCompletion(base.CompletionConfig{
 		Look: theme.Look(glyphs), MaxRows: 5, Keys: base.DefaultCompletionKeys(),
 		CurrentToken: func() (base.Token, bool) {
