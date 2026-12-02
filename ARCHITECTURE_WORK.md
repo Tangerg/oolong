@@ -1,0 +1,75 @@
+# Architecture work
+
+This is the working record for the audit started at `9f2887e`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+
+## Architecture and dependency map
+
+Oolong is a Go library for terminal interfaces. Screen and inline programs compose the same input, scene, editing, content and output contracts. In the inline case, published content moves from the live transcript to terminal history after admission and writing. The examples own their application models, such as a conversation or a command run.
+
+| Boundary | Implementation and direction |
+| --- | --- |
+| Protocol and geometry | `core/ansi`, `input`, `layout`, `grid` and `text` provide escape encodings, decoded events, coordinates, cells and Unicode projection. The grid consumes layout arithmetic. |
+| Runtime and I/O | `core/program` coordinates scene candidates, publication, presentation pacing, the writer and scoped work. `core/term` adapts local terminal I/O and owns terminal modes. `core/process` owns OS process lifetimes on Unix and Windows. |
+| Interaction and appearance | `base` combines scene, content, publication, key maps and text into controllers. `kit` provides themes, glyphs, paint and composition. Human input and `automation` use the same scene and controller operations. |
+| Optional modules | Markdown, Highlight and LaTeX consume core text or content. Mermaid consumes process support and an external renderer. SSH adapts an application-supplied channel to the runtime host contract. These modules have independent dependencies and releases. |
+| Composition and tests | `examples` composes public contracts and optional modules. `uitest` drives the program in-process. `uitest/ptytest` checks terminal behavior from outside the program. |
+| Tooling | `scripts/modules.sh` derives module membership from `go.work`. The Go architecture tests enforce package directions and API patterns. CI checks both the local workspace and published dependency graphs. |
+
+The [architecture diagram source](docs/diagrams/oolong.architecture.json) describes the main runtime paths. The exact import graph is reproducible from Go package facts. Run this from the repository root with the same target environment as the build. Each output line starts with a package and lists its direct imports. Add `-test` to include test imports.
+
+```sh
+set -eu
+modules=$(scripts/modules.sh)
+set --
+for module in $modules; do set -- "$@" "./$module/..."; done
+go list -mod=readonly -f '{{.ImportPath}}{{range .Imports}}{{printf "\t%s" .}}{{end}}' "$@"
+```
+
+The [architecture tests](ui/internal/arch/arch_internals_test.go) check the permitted dependency graph for cycles and traverse Go source across build tags to check real imports.
+
+## State and data ownership
+
+| State or contract | Advancing owner | Consumers and projections |
+| --- | --- | --- |
+| Attachment, focus, pointer capture and semantic targets | `scene.Root` | Elements, automation and committed frame geometry |
+| Field values and editable text | The base controller or explicit domain control. `base.EditSession` owns text and history. | Form, plain or skinned editors, text layout and automation |
+| Application palette and appearance | `kit.ThemeOwner` | Immutable scopes, overrides and live skins |
+| Source revision, EOF and prepared result | `content.StreamDocument` | Source snapshots, Markdown preparation, the transcript and status display |
+| Retained items, retention and reading intent | `base.Transcript` and its scroll and selection state | Immutable layouts, search matches and the transcript skin |
+| Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
+| Permanent output and its completion | `publication.Publisher` owns admission. The writer owns accepted and written watermarks. | Receipts, program pacing and terminal history |
+| Drawing lease, requested cursor and accepted cells | The grid frame buffer | Screen and inline encoders, committed cell differences and the borrowed view |
+| Task result, delivery and cleanup | `program.Task` and its runtime scope | Owner callbacks, cancellation and settlement observations |
+| In-flight image requests and allocated images | `term.Terminal` owns request lifetime. The terminal allocates physical image IDs. | Unmatched replies, upload results and ordered deletion |
+| Configuration and source files | Constructors validate explicit `Config` values. Adapters own environment lookups. Example commands own local files and subprocesses. | Terminal capability snapshots, adapters and demo output |
+
+## Technology inventory
+
+| Area | Technology and owner |
+| --- | --- |
+| Runtime and tests | Go modules, the standard library, `x/sys` and `x/term` for terminal and OS access, the Go race detector and fuzzing, and PTY fixtures |
+| Text and content | Unicode grapheme and width libraries in core, Goldmark and IDNA in Markdown, Chroma in Highlight, Go LaTeX in LaTeX, and Node with Mermaid CLI and a browser in Mermaid |
+| Storage and cache | In-memory document snapshots, bounded publication and retained content, and width-specific layout caches. Examples use local files and temporary exports. |
+| Identity and authorization | Scene attachment identities scope UI actions. The SSH adapter attaches to channels authenticated by its embedding application. |
+| Errors and observability | Public errors, task results, receipts and runtime watermarks expose lifecycle outcomes. Applications choose how to display or log them. |
+| Build, releases and documentation | Bash/POSIX scripts and GitHub Actions, published Go versions and the migration ledger, pinned Go checkers, and Node and VitePress for docs and diagram checks |
+
+## Progress and task pool
+
+| Status | Finding | Owner and verification |
+| --- | --- | --- |
+| Done | Empty Markdown documents and snapshots lost their documented projection behavior. | Markdown now uses one preparation path for synchronous projections and keeps empty snapshots ready. Public projection tests failed on the baseline and pass with the fix. |
+| Done | Seven example packages built in the workspace and failed against the UI version in their manifest. | The example manifest names the published commit that supplies its API. The workspace mapping is derived again. Standalone example tests and the manifest consistency check pass. |
+| Done | Transcript and Markdown could commit wrapped row coordinates supplied by a drawable. | Their layout composers keep exact row coordinates and refuse overflow before publishing geometry. Tests cover the last representable row, retired origins and the previous projection. |
+| Done | Graphics probes and uploads could reuse a shared 32-bit wire identity after wrapping. | One terminal allocator refuses on exhaustion. A baseline test reproduced reuse through the upload path. Race coverage checks concurrent callers at the boundary. |
+| Done | The example preparation queue independently checked the current revision and supplied a missing-renderer error. | The queue uses `SourceSnapshot.Prepare` and `StreamDocument.Accept` for both rules. Tests cover obsolete results, renderer failures and task rejection. |
+| Done | Live skins still described removed options and consulted a fallback palette during paint. | Every live scope is resolved during construction. Tests cover terminal defaults, live owner updates, overrides and an invalid scope. |
+| Done | Screen and inline canvases each wired the drawing lease and requested cursor to publication. | The frame buffer owns those operations. Canvas contract tests cover both modes and the terminal reflow suite checks the distinct encoders. |
+| Done | The command output integration test used production-sized lines to exercise small admission transitions and timed out under the race detector on the baseline. | The command entry point supplies its decoder budget. The same runner drives the test's smaller byte and span budgets. The test still covers child cancellation, natural exit, styled output, EOF and preservation of the accepted prefix. |
+| Requires coordinated release | Windows process launchers in the run example and Mermaid repeat job termination and pipe settlement. | Unix already shares this guarantee in `core/process`. A Windows migration needs the shared lower-module API published before consumers can resolve it standalone. |
+| Requires product decision | A renderer may describe a representable extent larger than applications can afford to project eagerly. | A new allocation limit changes which documents a caller can prepare. Revisit with a concrete workload and a defined refusal contract. |
+| Defer until a storage workload exists | Persistent archives and indexed large-history navigation. | Keep the current owners for source, live references and terminal history. The storage and migration criteria are in the [roadmap](ROADMAP.md). |
+
+## Regression gates
+
+Go builds and the architecture tests check dependency direction, layer membership, alias methods, render purity and non-copyable owners. Behavior tests check observable publication, cancellation, parsing and layout contracts. The migration ledger compares public package APIs against released modules. Standalone tests with `GOWORK=off` expose undeclared or stale module dependencies. See [contributing](CONTRIBUTING.md) for the complete local verification commands.

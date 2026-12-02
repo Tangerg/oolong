@@ -27,3 +27,13 @@ Physical documentation follows `core`, `base`, `kit`, `guides` and `decisions`; 
 ## Verification and limits
 
 Observe a fact through its public projection and attempt to violate its boundary: mutate during paint, reuse a detached target, apply stale preparation, admit oversized output, abort a frame, or observe before physical writing. Tests must preserve those failures across refactoring. Performance remains a measured property of a stated workload.
+
+## Boundary decisions from the architecture audit
+
+An empty Markdown document has valid geometry with zero rows. Its snapshot owns preparation and readiness, so measurement, painting and copy use the same empty projection before any blocks arrive.
+
+An external drawable can supply a logical height in one call. Transcript and Markdown composers refuse an unrepresentable exact row range before replacing accepted geometry. Clipping and approximate viewport calculations continue to use saturating layout arithmetic. Terminal graphics allocate nonzero 32-bit request numbers for probes and uploads through one process-wide sequence. Exhausting the wire range fails at allocation, where reuse can be prevented.
+
+Screen and inline canvas operations share drawing leases, the requested cursor and publication admission in the frame buffer. The screen encoder owns its absolute output position. The inline encoder owns its relative anchor and the transition that leaves the live block in terminal history.
+
+The document is the authority on whether a prepared result belongs to its current source. Scheduling handles an obsolete delivery using the refusal from the document. The content layer decides when a renderer is missing and whether the source identity, revision and finality match.
