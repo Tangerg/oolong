@@ -103,6 +103,11 @@ type entry struct {
 	receipt      *record
 }
 
+type admitted struct {
+	receipt *record
+	bytes   int64
+}
+
 // Publisher belongs to the UI owner. Capacity covers both not-yet-composed and
 // accepted-by-writer items; a slow writer cannot move growth into an unbounded
 // second queue. Drawable callbacks run during Capture, before admission, and
@@ -115,7 +120,7 @@ type Publisher struct {
 	next      ID
 	bytes     int64
 	pending   []*entry
-	inflight  []*entry
+	inflight  []admitted
 	preparing bool
 	phase     phase
 	// refusal is why new content is refused. It is nil exactly while the phase
@@ -256,17 +261,13 @@ func (p *Publisher) CloseAdmission(err error) {
 // Batch names a pending prefix. Reading it cannot advance any receipt. Prepare
 // and Commit belong to one owner turn with writer admission between them.
 type Batch struct {
-	owner   *Publisher
 	entries []*entry
 }
 
 // Prepare snapshots the pending prefix without removing it or advancing any receipt.
 func (p *Publisher) Prepare() Batch {
 	p.assertIdle()
-	if p.phase == closed {
-		return Batch{}
-	}
-	return Batch{owner: p, entries: append([]*entry(nil), p.pending...)}
+	return Batch{entries: slices.Clone(p.pending)}
 }
 
 // Items returns a detached list whose content values share immutable cell storage.
@@ -291,10 +292,11 @@ func (p *Publisher) Commit(b Batch, sequence uint64) {
 		panic("publication: invalid batch commit")
 	}
 	p.checkPrefix(b)
+	p.inflight = slices.Grow(p.inflight, len(b.entries))
 	for _, e := range b.entries {
 		e.receipt.admit(sequence)
+		p.inflight = append(p.inflight, admitted{receipt: e.receipt, bytes: e.contribution.Content.StoredBytes()})
 	}
-	p.inflight = append(p.inflight, b.entries...)
 	clear(p.pending[:len(b.entries)])
 	p.pending = p.pending[len(b.entries):]
 	if len(p.pending) == 0 {
@@ -306,13 +308,10 @@ func (p *Publisher) Commit(b Batch, sequence uint64) {
 }
 
 func (p *Publisher) checkPrefix(b Batch) {
-	if b.owner != p || len(b.entries) > len(p.pending) {
-		panic("publication: invalid batch")
-	}
-	for i, e := range b.entries {
-		if p.pending[i] != e {
-			panic("publication: stale batch")
-		}
+	// Entries are unique to this queue. Only appends and prefix removal can
+	// intervene, so the first entry identifies the entire nonempty prefix.
+	if len(b.entries) > len(p.pending) || b.entries[0] != p.pending[0] {
+		panic("publication: stale or foreign batch")
 	}
 }
 
@@ -327,7 +326,7 @@ func (p *Publisher) Written(sequence uint64) {
 			break
 		}
 		e.receipt.settle(Written, nil)
-		p.bytes -= e.contribution.Content.StoredBytes()
+		p.bytes -= e.bytes
 		n++
 	}
 	clear(p.inflight[:n])

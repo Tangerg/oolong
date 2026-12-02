@@ -288,9 +288,15 @@ func TestInvalidBatchCannotAdvanceReceiptsOrCapacity(t *testing.T) {
 				sequence = 0
 			case "foreign batch":
 				owner = newPublisher(t, publication.Config{})
+				if _, err := owner.TryPublish(&block{text: "other"}); err != nil {
+					t.Fatal(err)
+				}
 			case "stale batch":
 				p.Commit(batch, 1)
 				p.Written(1)
+				if _, err := p.TryPublish(&block{text: "replacement"}); err != nil {
+					t.Fatal(err)
+				}
 				sequence = 2
 			case "nonmonotonic sequence":
 				p.Commit(batch, 5)

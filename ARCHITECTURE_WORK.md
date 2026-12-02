@@ -73,6 +73,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 | Status | Finding | Owner and verification |
 | --- | --- | --- |
+| Done | Keeping a publication batch kept the publisher alive. An admitted receipt also held the entire frozen capture until writer completion. | A batch identifies its immutable queue prefix. The publisher transfers only the receipt and its byte charge to the in-flight ledger. Lifetime tests exercise both reference paths and verify capacity settlement. |
 | Done | Empty Markdown documents and snapshots lost their documented projection behavior. | Markdown now uses one preparation path for synchronous projections and keeps empty snapshots ready. Public projection tests failed on the baseline and pass with the fix. |
 | Done | Seven example packages built in the workspace and failed against the UI version in their manifest. | The example manifest names the published commit that supplies its API. The workspace mapping is derived again. Standalone example tests and the manifest consistency check pass. |
 | Done | Transcript and Markdown could commit wrapped row coordinates supplied by a drawable. | Their layout composers keep exact row coordinates and refuse overflow before publishing geometry. Tests cover the last representable row, retired origins and the previous projection. |
