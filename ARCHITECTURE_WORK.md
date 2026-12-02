@@ -1,6 +1,6 @@
 # Architecture work
 
-This is the working record for the audit started at `9f2887e`. The second through seventh passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1` and `35fca35` respectively. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
 
 ## Architecture and dependency map
 
@@ -32,6 +32,9 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | State or contract | Advancing owner | Consumers and projections |
 | --- | --- | --- |
 | Attachment, focus, pointer capture and semantic targets | `scene.Root` | Elements, automation and committed frame geometry |
+| Shortcuts and their registration order | `keymap.Map` owns ordered bindings and advances one revision after an admitted change. | The prefix index, matchers, help and subscribers |
+| Installed collection rows | The base control admits the replacement. Its row store owns the installed slice, cursor and routing revision. | Sorting, filtering and tree expansion prepare the rows. Public collection views return detached slices. |
+| Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
 | Staged geometry and its revision | The scene frame candidate enlists projections and holds the previous input history during admission. It restores that history on abort and publishes the new revision on commit. | Controller snapshots, hit geometry and routed input |
 | Field values and editable text | The base controller or explicit domain control. `base.EditSession` owns text and history. | Form, plain or skinned editors, text layout and automation |
 | Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots, field feedback and semantic actions |
@@ -77,7 +80,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | --- | --- | --- |
 | Done | A direct table paint copied the column definitions and every title as if a caller retained the layout. | Public layouts own their column definitions. Synchronous paint borrows them for the duration of its pure callbacks. The ownership test covers caller mutation, and a twelve-column paint dropped from 90 allocations to 77. |
 | Done | Thirteen controller and skin setters copied strings before deciding whether their setting changed. | Owned text uses the shared setting transition. Only admitted changes detach bytes and wake the owner. Tests cover substring retention and zero allocations on reapplication. |
-| Done | Row painters clamped the visible rectangle back to the view's bounds and sometimes measured content even when the whole view was hidden. | Painters use the grid's visible coordinates and stop at the end of their own content. Table configuration is still checked before painting. A differential run matched cells, styles, links and heights across 1,440 clipped draws on nine drawables. |
+| Done | Row painters clamped the visible rectangle back to the view's bounds and sometimes measured content even when the whole view was hidden. | Painters use the grid's visible coordinates and stop at the end of their own content. Table configuration is still checked before painting. A differential run matched cells, styles, links and heights across 1,440 clipped draws on nine content types. |
 | Done | Resizing an unwrapped text block rebuilt its clipped spans just to count rows. | At positive widths its immutable source owns height. Wrap mode still measures the physical layout. The 64-line resize benchmark fell from 583 allocations to zero, and tests compare measurement with projected rows at changing widths. |
 | Done | Weak registrations had separate read and cleanup walks. Editor commits collected their views a second time to wake them. | The registry drops retired references when it captures live members. The editor maps and wakes the same views. Key maps capture open subscription callbacks in registration order. A baseline snapshot still held 128 slots for one live member, and repeated race tests cover cleanup and reentrant notification. |
 | Done | On a one-column view, code painted a one-column gutter but reported that source text began at column three. Paragraph also inferred wrap gaps again from adjacent source line numbers. | Code uses one column split for measurement, paint and selection. Paragraph projects the gap recorded by the wrapper, including the first continuation in a clipped gutter. A baseline reproduction and clipped-row mutation test cover both contracts. |
@@ -169,3 +172,25 @@ These figures are medians of three runs on Apple M4 with Go 1.27.3. `BenchmarkCo
 In a separate comparison with four samples of 500,000 iterations and alternating binaries, median frame times were about 0.51 microseconds for commit and 0.36 microseconds for abort on both revisions.
 
 All seven modules passed macOS vet and race tests, standalone tests against published dependencies, and tests and tidy against disposable local replacements. Workspace sync produced no changes. All six cross targets passed vet and build. Lint and callable reachability passed for Linux, macOS and Windows. The release ledger passed and all six public module APIs matched `35fca35`. All 32 fuzz targets passed 30-second runs each. The pinned Mermaid CLI passed its browser integration tests. Dependency scanning found zero reachable advisories. It reported GO-2026-6859 at module level for the local Go 1.27.3 standard library. The documentation passed its dependency audit, spelling, Markdown, diagram and site build checks.
+
+### Eighth pass
+
+The pass began at `5c92d06`. The final Go syntax scan covered 384 production files and 3,608 function bodies. Seven repeated three-statement windows remained at the scan's minimum of 95 normalized characters. Composer defaults and quit bindings express each example's application policy. The agent example handles session shortcuts behind a modal and prompt completion during preview. Windows process settlement remains in the task pool pending a coordinated release and native verification.
+
+The import graph across six targets still contains 71 packages and 333 distinct internal edges. Each target and the union are acyclic. Baseline comparisons matched 2,000 key map transitions and 3,000 transitions across sorting, filtering, tree expansion and source replacement. Observations included binding order, continuations, visible rows, selected identities and caller reuse of input buffers. A rendering comparison matched all cells, styles, links and heights in 1,440 paints at varying positions and sizes. The new regression for a gutter wider than the view reproduced an offset of three on a one-column paint before the fix.
+
+| Workload on Apple M4 with Go 1.27.3 | Baseline allocations per operation | Eighth-pass allocations per operation |
+| --- | ---: | ---: |
+| Construct default editor bindings | 883 | 265 |
+| Open and close a 32-child branch among 128 roots | 10 | 9 |
+| Measure 64 clipped source lines at alternating widths of 60 and 61 | 583 | 0 |
+| Reapply the current button label | 1 | 0 |
+| Paint four rows under twelve column headings | 90 | 77 |
+
+Each figure is the median of three runs. The tree retained its public snapshot and selection semantics while allocation volume fell from 19,332 to 16,644 bytes per toggle pair. The clipped-height result measures the height query alone. Drawing and projecting text still pay the cost of producing its visible contents.
+
+The seven modules passed macOS vet and race tests, standalone tests with their published dependencies, and tests and tidy with disposable local replacements. Workspace sync produced no drift. All six cross targets passed build and vet. The six public Go APIs matched the baseline and the release ledger passed. Each of the 32 native fuzz targets passed a 30-second run. The emulator passed 24 cases and its 13,846,399-byte fixture matched the baseline byte for byte. The official Mermaid CLI rendered with a local Chrome browser.
+
+The vulnerability scan reported zero reachable findings. It reported the standard library advisory `GO-2026-6859` at the module level for the Go 1.27.3 test toolchain. Its reported fix is Go 1.27.4.
+
+All seven modules passed lint and callable reachability on Linux, macOS and Windows source sets. Go 1.27.0 passed native tests and compiled the Windows and macOS tests with the workspace disabled. The public panic documentation check caught a missing failure description on `Table.Layout`. Its restored contract passed the full architecture suite. The documentation gate passed its dependency audit, spelling, Markdown, diagram and site build checks.
