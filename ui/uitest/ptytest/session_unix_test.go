@@ -43,8 +43,9 @@ func TestWaitReservesTheLeaderIdentityUntilClose(t *testing.T) {
 // open is also what makes the transcript reader's own read unendable.
 func TestClosingEndsTheWholeSessionItStarted(t *testing.T) {
 	needPTY(t)
+	// Both processes must survive a terminal hangup for SIGKILL to prove group teardown.
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "sh", "-c",
-		`(trap '' HUP; sleep 300) & printf 'descendant %d\n' "$!"; exec sleep 300`)
+		`trap '' HUP; sleep 300 & printf 'descendant %d\n' "$!"; exec sleep 300`)
 	if err != nil {
 		t.Fatal(err)
 	}
