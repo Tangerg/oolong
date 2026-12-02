@@ -221,6 +221,52 @@ func TestInlineCleanupPreservesADrainFailure(t *testing.T) {
 	}
 }
 
+func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
+	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher, err := publication.New(publication.Config{Width: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &drainingWriter{queued: 2, written: 1, pending: []byte("second"), drainErr: term.ErrDrainTimeout, changes: make(chan struct{}, 1)}
+	p := &program{root: root, inline: &inlineBlock{Inline: grid.NewInline(20, 2), publisher: publisher}, writer: writer}
+	t.Cleanup(p.stop)
+
+	var receipts []publication.Receipt
+	for _, sequence := range []uint64{1, 2} {
+		receipt, err := publisher.TryPublish(permanentLine("line"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		publisher.Commit(publisher.Prepare(), sequence)
+		receipts = append(receipts, receipt)
+		candidate, err := root.Prepare(p.inline.Frame())
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate.Commit(sequence)
+	}
+
+	if err := p.drainWriter(); !errors.Is(err, ErrFrameTimeout) || !errors.Is(err, term.ErrDrainTimeout) {
+		t.Fatalf("drain = %v, want timeout", err)
+	}
+	if progress := root.Progress(); progress.WrittenSequence != 1 || progress.WrittenFrame != 1 {
+		t.Errorf("written prefix after timeout = %+v, want sequence and frame 1", progress)
+	}
+	if first, second := receipts[0].Snapshot(), receipts[1].Snapshot(); first.State != publication.Written || second.State != publication.Accepted {
+		t.Errorf("receipts after timeout = %+v, %+v, want written and accepted", first, second)
+	}
+	writer.drainErr = nil
+	if err := p.drainWriter(); err != nil {
+		t.Fatal(err)
+	}
+	if progress, second := root.Progress(), receipts[1].Snapshot(); progress.WrittenSequence != 2 || second.State != publication.Written {
+		t.Errorf("after draining the suffix, progress = %+v, receipt = %+v", progress, second)
+	}
+}
+
 func TestOrderedRepaintCannotReportUnadmittedOutput(t *testing.T) {
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Paint: func(f scene.Frame) { f.Text(0, 0, "repaint", grid.Style{}) }})})
 	if err != nil {

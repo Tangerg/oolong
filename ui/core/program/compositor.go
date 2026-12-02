@@ -33,19 +33,33 @@ func (p *program) canvas() canvas {
 	}
 }
 
-// drainWriter waits for accepted frames and projects their written prefix.
-// A drained writer may have accounted for a failed frame without writing it.
+// drainWriter waits while the display is still in use. A timeout leaves the
+// unwritten suffix eligible for a later drain.
 func (p *program) drainWriter() error {
-	drainErr := p.writer.Drain(term.DrainGrace)
-	writeErr := p.writer.Err()
+	waitErr, writeErr := p.waitWriter()
 	if writeErr != nil {
 		p.failOutput(writeErr)
 	}
-	if drainErr != nil {
-		return frameDrainError(drainErr, writeErr)
+	if waitErr != nil {
+		return errors.Join(waitErr, writeErr)
 	}
-	p.wrote(p.writer.Written())
 	return writeErr
+}
+
+// The confirmed prefix advances through a timeout or a transport failure.
+func (p *program) waitWriter() (waitErr, writeErr error) {
+	waitErr = p.writer.Drain(term.DrainGrace)
+	writeErr = p.observeWriter()
+	if waitErr != nil {
+		waitErr = errors.Join(ErrFrameTimeout, waitErr)
+	}
+	return waitErr, writeErr
+}
+
+func (p *program) observeWriter() error {
+	err := p.writer.Err()
+	p.wrote(p.writer.Written())
+	return err
 }
 
 func (p *program) draw() error {
@@ -138,15 +152,12 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	}()
 	seq, err := p.writer.Queue(frame)
 	if err == nil && seq <= p.queued || err != nil && seq != 0 {
-		if p.inline != nil {
-			p.inline.publisher.Written(p.writer.Written())
-		}
-		uncertain = errors.Join(fmt.Errorf("%w: got %d after %d", ErrInvalidFrameSequence, seq, p.queued), err, p.writer.Err())
+		uncertain = errors.Join(fmt.Errorf("%w: got %d after %d", ErrInvalidFrameSequence, seq, p.queued), err, p.observeWriter())
 		return 0, uncertain
 	}
 	uncertain = nil
 	if err != nil {
-		if fatal := p.writer.Err(); fatal != nil {
+		if fatal := p.observeWriter(); fatal != nil {
 			err = fatal
 		}
 		if !errors.Is(err, term.ErrQueueFull) {
@@ -179,20 +190,14 @@ func (p *program) finish() error {
 	if p.inline != nil && !p.outputFailed && p.writer.Err() == nil {
 		err = p.leaveBlock()
 	}
-	if drainErr := p.writer.Drain(term.DrainGrace); drainErr != nil {
-		failure := errors.Join(err, frameDrainError(drainErr, p.writer.Err()))
-		p.failPublications(failure)
-		return failure
-	}
-	// Failed frames count as drained because retrying a partly written terminal
-	// stream is unsound. They are still failures, and may not have reached the event
-	// loop's progress case before cancellation or Quit ended the loop.
-	p.wrote(p.writer.Written())
-	failure := errors.Join(err, p.writer.Err())
+	waitErr, writeErr := p.waitWriter()
+	failure := errors.Join(err, waitErr, writeErr)
 	if failure != nil {
-		p.failPublications(failure)
+		p.closePublications(failure)
 	}
-	p.flushNotifications()
+	if waitErr == nil {
+		p.flushNotifications()
+	}
 	return failure
 }
 
@@ -315,20 +320,14 @@ type RepaintSource interface {
 	Repaints() <-chan func(width, height int, err error)
 }
 
-func frameDrainError(drainErr, writeErr error) error {
-	return errors.Join(ErrFrameTimeout, drainErr, writeErr)
-}
-
-// failOutput records that the transport is unusable and settles every
-// publication it carried; queue refuses any later frame.
+// failOutput closes publication after transport progress has been observed.
 func (p *program) failOutput(err error) {
 	p.outputFailed = true
-	p.failPublications(err)
+	p.closePublications(err)
 }
 
-func (p *program) failPublications(err error) {
+func (p *program) closePublications(err error) {
 	if p.inline != nil {
-		p.inline.publisher.Written(p.writer.Written())
 		p.inline.publisher.Close(err)
 	}
 }

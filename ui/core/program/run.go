@@ -374,8 +374,7 @@ func (p *program) runTasks() {
 }
 
 func (p *program) writerChanged(open bool) error {
-	p.wrote(p.writer.Written())
-	err := p.writer.Err()
+	err := p.observeWriter()
 	if err == nil && !open {
 		err = fmt.Errorf("program: frame writer changes channel closed: %w", term.ErrClosed)
 	}

@@ -46,6 +46,7 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 			calls := 0
 			forbidden := measurer{measure: func(int) int { calls++; return 1 }, draw: func(grid.View) { calls++ }}
 			err := runFixture(t.Context(), program.InlineConfig{Host: host, Build: func(r *program.InlineRuntime) (scene.Element, error) {
+				element := scene.NewElement(scene.ElementConfig{})
 				producer := r.Publisher()
 				first, err := producer.TryPublish(measurer{measure: func(int) int { return 1 }, draw: func(v grid.View) { v.Text(0, 0, "accepted", grid.Style{}) }})
 				if err != nil {
@@ -69,7 +70,8 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 					if !retained {
 						producer = r.Publisher()
 					}
-					_, refusal := producer.TryPublish(forbidden)
+					var refusal error
+					element.ReadOnly(func() { _, refusal = producer.TryPublish(forbidden) })
 					if !errors.Is(refusal, cause) || calls != 0 {
 						t.Errorf("late admission=%v content callbacks=%d", refusal, calls)
 					}
@@ -78,7 +80,7 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 					}
 					r.Quit()
 				})
-				return scene.NewElement(scene.ElementConfig{}), err
+				return element, err
 			}})
 			if !errors.Is(err, cause) {
 				t.Fatalf("run failure=%v", err)
