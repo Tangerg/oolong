@@ -34,6 +34,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - `kit.NewEditor` accepts a `Behavior.Session`, so a skinned editor can be one more view of a shared `base.EditSession`. Only `Behavior.Look`, which the skin paints, must stay unset.
 - `kit.NewEditor` builds its controller with `base.NewEditor(config.Behavior)`, like every other kit skin, instead of replaying the behavior through setters, so a behavior setting cannot be dropped by the skin.
 
+### Fixed
+
+- `core/program.Runtime.NewScope` refuses an unattached element lease during `Build`. A session-bound scope can still be created during construction.
+- A task snapshot reports `DeliveryDelivered` on entry to `Apply`. `Task.Settled` continues to wait for the callback to unwind.
+
 ## [ui/v0.31.1] — 2026-12-02
 
 - The PTY session teardown test makes both processes ignore terminal hangup before announcing readiness, so it can verify group termination on macOS and Linux.

@@ -179,7 +179,6 @@ type Task struct {
 	status                  TaskStatus
 	cancel                  context.CancelCauseFunc
 	done, delivery, settled chan struct{}
-	claimed                 bool
 	stopDelivery            func() bool
 }
 
@@ -258,31 +257,30 @@ func (t *Task) run[T any](ctx context.Context, scope *Scope, p *program, slot *r
 		t.complete(err)
 		if work.Apply == nil || t.Snapshot().Delivery != DeliveryPending {
 			slot.close()
-			t.settle(DeliveryRevoked)
+			t.revoke()
 			return
 		}
 		if !slot.post(func() bool {
 			defer slot.close()
-			delivery := DeliveryRevoked
-			defer func() { t.settle(delivery) }()
-			if scope.eligible() && t.claimDelivery() {
-				delivery = DeliveryDelivered
-				work.Apply(value, err)
+			if !scope.eligible() {
+				t.revoke()
+				return false
 			}
-			return delivery == DeliveryDelivered
+			if !t.claimDelivery() {
+				return false
+			}
+			defer t.finishApply()
+			work.Apply(value, err)
+			return true
 		}) {
 			slot.close()
-			t.settle(DeliveryRevoked)
-		} else {
-			// Revocation can settle delivery before the owner takes the queued
-			// completion. Its captures must not wait for another owner turn to expire.
-			select {
-			case <-t.delivery:
-			case <-p.tasks.done:
-				t.settle(DeliveryRevoked)
-			}
-			slot.close()
+			t.revoke()
+			return
 		}
+		// Shutdown cancels the scope. Revocation can release the queued
+		// completion's captures even when there is no later owner turn.
+		<-t.delivery
+		slot.close()
 	}()
 	defer catchWorkerPanic(&err)
 	value, err = work.Run(ctx)
@@ -364,34 +362,31 @@ func (t *Task) claimDelivery() bool {
 	if t.status.Delivery != DeliveryPending {
 		return false
 	}
-	t.claimed = true
+	t.status.Delivery = DeliveryDelivered
 	return true
 }
 
 func (t *Task) revoke() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.claimed || t.status.Delivery != DeliveryPending {
-		return
-	}
-	t.finishDelivery(DeliveryRevoked)
-}
-
-func (t *Task) settle(delivery DeliveryState) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if t.status.Delivery != DeliveryPending {
 		return
 	}
-	t.finishDelivery(delivery)
+	t.status.Delivery = DeliveryRevoked
+	t.finishDelivery()
+}
+
+func (t *Task) finishApply() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.finishDelivery()
 }
 
 // A retained task needs only its receipt after settlement. The callback used
 // to revoke delivery otherwise keeps the entire parent context alive.
-func (t *Task) finishDelivery(state DeliveryState) {
+func (t *Task) finishDelivery() {
 	t.stopDelivery()
 	t.stopDelivery = nil
-	t.status.Delivery = state
 	close(t.delivery)
 }
 

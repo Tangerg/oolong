@@ -31,6 +31,9 @@ func TestTaskReceiptSurvivesApplyInterruption(t *testing.T) {
 								defer scope.Close()
 								defer func() { unwound = true }()
 								effect = value
+								if status := task.Snapshot(); status.Delivery != program.DeliveryDelivered {
+									t.Errorf("delivery after entering Apply = %v, want delivered", status.Delivery)
+								}
 								select {
 								case <-task.Settled():
 									t.Error("delivery settled before Apply unwound")
