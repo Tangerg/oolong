@@ -16,6 +16,7 @@ func taskOwner(t *testing.T) (*program, *Runtime) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	p := &program{ctx: ctx, cancel: cancel, tasks: newTaskQueue(0, 0)}
+	p.host.Store(&hostServices{})
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
 	if err != nil {
 		t.Fatal(err)

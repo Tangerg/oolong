@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 	"weak"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
@@ -18,6 +20,42 @@ import (
 type imageLifetimeHost struct {
 	*host
 	transmitted, released int
+}
+
+type graphicsHost struct{ *host }
+
+func (*graphicsHost) Graphics() graphics.Protocol { return graphics.Kitty }
+
+func TestImagesCanObserveRuntimeShutdownFromAWorker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := &graphicsHost{host: newHost(t)}
+		reading, stopped := make(chan struct{}), make(chan struct{})
+		err := runFixture(t.Context(), program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
+			images := r.Images()
+			go func() {
+				defer close(stopped)
+				close(reading)
+				for images.Protocol() == graphics.Kitty {
+					time.Sleep(time.Microsecond)
+				}
+				if _, err := images.Transmit(t.Context(), nil); !errors.Is(err, program.ErrStopped) {
+					t.Errorf("transmission after image capability revocation = %v", err)
+				}
+			}()
+			<-reading
+			if err := r.Dispatcher().Post(func() {
+				time.Sleep(time.Millisecond)
+				r.Quit()
+			}); err != nil {
+				return scene.Element{}, err
+			}
+			return scene.NewElement(scene.ElementConfig{}), nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-stopped
+	})
 }
 
 func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {

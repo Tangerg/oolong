@@ -22,37 +22,38 @@ type Runtime struct{ p *program }
 // Final presentation may still read its canvas after that boundary closes.
 // A zero capability handle carries no runtime and reads as stopped.
 func (r *Runtime) owner() *program {
+	if r.boundHost() == nil {
+		return nil
+	}
+	return r.p
+}
+
+func (r *Runtime) boundHost() *hostServices {
 	if r == nil || r.p == nil {
 		return nil
 	}
-	select {
-	case <-r.p.tasks.done:
-		return nil
-	default:
-	}
-	return r.p
+	return r.p.host.Load()
 }
 
 // live is the host of a running program. A capability that can report failure says
 // ErrStopped once its program has ended rather than errors.ErrUnsupported, which
 // would read as the host lacking the capability.
-func (r *Runtime) live() (hostServices, error) {
-	p := r.owner()
-	if p == nil {
-		return hostServices{}, ErrStopped
+func (r *Runtime) live() (*hostServices, error) {
+	host := r.boundHost()
+	if host == nil {
+		return nil, ErrStopped
 	}
-	return p.host, nil
+	return host, nil
 }
 
 // services answers capability queries, where a missing owner and a host with no
 // optional services give the same answer: nothing to report. Operations that can
 // fail use live instead.
 func (r *Runtime) services() hostServices {
-	p := r.owner()
-	if p == nil {
-		return hostServices{}
+	if host := r.boundHost(); host != nil {
+		return *host
 	}
-	return p.host
+	return hostServices{}
 }
 
 // Environment returns the immutable startup facts, including after Run ends.

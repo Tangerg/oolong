@@ -91,12 +91,13 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 		return nil, errors.New("program: host returned an input source with no event channel")
 	}
 	p := &program{
-		host:          hostServicesFor(host),
 		writer:        frames,
 		changes:       changes,
 		frameInterval: cmp.Or(cfg.FrameInterval, DefaultFrameInterval),
 		tasks:         newTaskQueue(cfg.Actions, cfg.Resources),
 	}
+	services := hostServicesFor(host)
+	p.host.Store(&services)
 	built := false
 	defer func() {
 		if !built {
@@ -106,7 +107,7 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 	}()
 	sessionContext, cancel := context.WithCancel(ctx)
 	p.ctx, p.cancel = sessionContext, cancel
-	p.environment = environmentFor(p.host)
+	p.environment = environmentFor(services)
 	if err := p.environment.Color().Validate(); err != nil {
 		return nil, fmt.Errorf("program: host color: %w", err)
 	}
@@ -124,8 +125,8 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 
 func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.Depth) error {
 	var target grid.NativeTarget
-	if p.host.images != nil {
-		target = p.host.images.NativeTarget()
+	if images := p.host.Load().images; images != nil {
+		target = images.NativeTarget()
 	}
 	if cfg.inline {
 		publisher, err := publication.New(publication.Config{Limits: cfg.publication, Width: width, Ground: p.environment.Ground()})
@@ -169,8 +170,10 @@ type program struct {
 	ctx         context.Context //nolint:containedctx // The runtime owns the session lifetime through final output settlement.
 	cancel      context.CancelFunc
 	nextTask    uint64
-	host        hostServices
-	inputPipe   *inputPipe
+	// A bound host admits runtime operations. Workers may hold the immutable
+	// binding through a call while the owner revokes access during shutdown.
+	host      atomic.Pointer[hostServices]
+	inputPipe *inputPipe
 	// Exactly one of screen and inline is set: the interface either has a screen
 	// to itself or draws a block in the terminal's own output, which is what
 	// printing needs and a screen cannot offer.
@@ -426,6 +429,7 @@ func (p *program) handleInput(ev scene.CapturedInput) error {
 }
 
 func (p *program) stopWork() {
+	p.host.Store(nil)
 	if p.cancel != nil {
 		p.cancel()
 	}
@@ -455,7 +459,6 @@ func (p *program) stop() {
 	// A retained Runtime still exposes its startup environment. Once cleanup
 	// unwinds it must not keep the host, frame buffers or queued input reachable.
 	defer func() {
-		p.host = hostServices{}
 		p.root, p.screen, p.inline = nil, nil, nil
 		p.writer, p.changes, p.inputPipe = nil, nil, nil
 		p.ctx, p.cancel = nil, nil

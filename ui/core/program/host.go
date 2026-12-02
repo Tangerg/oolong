@@ -266,18 +266,6 @@ func (s hostServices) copy(text string) error {
 	return s.copyHost.Copy(text)
 }
 
-func (s hostServices) hand(prepare, run func() error) error {
-	if run == nil {
-		return nil
-	}
-	if s.handover == nil {
-		return errors.ErrUnsupported
-	}
-	return s.handover.Hand(prepare, run)
-}
-
-func (s hostServices) canHandOver() bool { return s.handover != nil }
-
 func (s hostServices) setTitle(title string) error {
 	if s.titleHost == nil {
 		return errors.ErrUnsupported

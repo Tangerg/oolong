@@ -74,11 +74,11 @@ func (c Clipboard) Copy(text string) error {
 // shutdown revokes the callback; ctx communicates cancellation to the caller.
 // A returned error means no work was accepted. A nil callback is invalid.
 func (c Clipboard) Read(ctx context.Context, receive func(string, error)) error {
-	p := c.runtime.owner()
-	if p == nil {
-		return ErrStopped
+	host, err := c.runtime.live()
+	if err != nil {
+		return err
 	}
-	reader := p.host.clipboardReader
+	reader := host.clipboardReader
 	if reader == nil {
 		return errors.ErrUnsupported
 	}
@@ -134,17 +134,19 @@ func (s Session) Hand(run func() error) error {
 	if run == nil {
 		return nil
 	}
-	p := s.runtime.owner()
-	if p == nil {
-		return ErrStopped
+	host, err := s.runtime.live()
+	if err != nil {
+		return err
 	}
-	if !p.host.canHandOver() {
+	handover := host.handover
+	if handover == nil {
 		return errors.ErrUnsupported
 	}
+	p := s.runtime.p
 	if p.frameFailed || p.outputFailed {
 		return ErrDisplayFailed
 	}
-	return p.host.hand(func() error {
+	return handover.Hand(func() error {
 		// Preparation belongs inside the host's claim: otherwise a refused nested
 		// handover can draw the interface over a child that still owns the display.
 		defer p.present.RequestFull()
@@ -217,7 +219,7 @@ func (s Session) Notify(text string) error {
 // Unlike Session, its methods may be called from any goroutine: an upload waits on
 // the terminal's answer, so a worker transmits, waits on the returned channel and
 // hands the resource to the UI owner itself, without a detour through the owner to
-// start the upload.
+// start the upload. A call uses the host binding it acquired on entry.
 type Images struct{ runtime *Runtime }
 
 func (i Images) Protocol() graphics.Protocol { return i.runtime.services().graphics() }

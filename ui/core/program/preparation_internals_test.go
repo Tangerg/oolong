@@ -29,6 +29,7 @@ func preparationOwner(t *testing.T, element scene.Element) (*program, *Runtime, 
 		root: root, screen: grid.NewScreen(20, 4), writer: writer, tasks: newTaskQueue(0, 0), inputPipe: pipe,
 		cancel: func() { stopInput.Do(func() { close(pipe.done) }) },
 	}
+	p.host.Store(&hostServices{})
 	t.Cleanup(p.stop)
 	return p, &Runtime{p: p}, writer
 }
