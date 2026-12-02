@@ -16,7 +16,6 @@ import (
 type transcriptTextMap struct {
 	rows        []text.Row
 	starts      []text.Position
-	lineLayouts []*text.Layout
 	logical     *text.Layout
 	fingerprint [sha256.Size]byte
 }
@@ -25,20 +24,19 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 	if len(rows) == 0 {
 		return nil
 	}
-	m := &transcriptTextMap{rows: make([]text.Row, len(rows)), starts: make([]text.Position, len(rows)), lineLayouts: make([]*text.Layout, len(rows))}
+	m := &transcriptTextMap{rows: make([]text.Row, len(rows)), starts: make([]text.Position, len(rows))}
 	var lines []text.Line
 	lineBytes := 0
 	for i, row := range rows {
 		row = row.Display()
 		row.Content, row.Gap = row.Content.Clone(), strings.Clone(row.Gap)
-		gap := text.Line{{Text: row.Gap, BreakBefore: true}}
 		m.rows[i] = row
 		if i == 0 || !row.Joined {
 			lines = append(lines, nil)
 			lineBytes = 0
 		} else {
-			lines[len(lines)-1] = append(lines[len(lines)-1], gap...)
-			lineBytes += gap.ByteLen()
+			lines[len(lines)-1] = append(lines[len(lines)-1], text.Span{Text: row.Gap, BreakBefore: true})
+			lineBytes += len(row.Gap)
 		}
 		line := len(lines) - 1
 		m.starts[i] = text.Position{Line: line, Byte: lineBytes}
@@ -50,7 +48,6 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 			lines[line][first].BreakBefore = true
 		}
 		lineBytes += row.Content.ByteLen()
-		m.lineLayouts[i] = text.NewLayout(text.LayoutConfig{Lines: []text.Line{row.Content}, Wrap: text.WrapNone})
 	}
 	m.logical = text.NewLayout(text.LayoutConfig{Lines: lines, Wrap: text.WrapNone})
 	m.fingerprint = textFingerprint(lines)
@@ -80,17 +77,15 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 		return text.Range{}, false
 	}
 	content := m.rows[row]
-	width := content.Content.Width()
 	col = layout.Relative(col, content.Offset)
-	if !nearest && (col < 0 || col >= width) {
+	if !nearest && (col < 0 || col >= content.Content.Width()) {
 		return text.Range{}, false
 	}
-	col = max(col, 0)
-	point := m.lineLayouts[row].Hit(image.Pt(col, 0))
+	at := content.Content.OffsetAt(col)
 	start := m.starts[row]
-	start.Byte += point.Byte
 	end := start
-	end.Byte = m.starts[row].Byte + content.Content.NextCluster(point.Byte)
+	start.Byte += at
+	end.Byte += content.Content.NextCluster(at)
 	end.Affinity = text.Backward
 	return text.Range{Start: start, End: end}, true
 }
@@ -115,8 +110,9 @@ func (m *transcriptTextMap) caret(position text.Position) (image.Point, bool) {
 				continue
 			}
 		}
-		point := m.lineLayouts[i].Caret(text.Position{Byte: position.Byte - start.Byte, Affinity: position.Affinity})
-		return image.Pt(layout.Translate(m.rows[i].Offset, point.X), i), true
+		row := m.rows[i]
+		column := row.Content.ColumnOf(position.Byte - start.Byte)
+		return image.Pt(layout.Translate(row.Offset, column), i), true
 	}
 	return image.Point{}, false
 }
@@ -125,11 +121,12 @@ func (m *transcriptTextMap) rects(selected text.Range) []image.Rectangle {
 	selected.Start = m.logical.Normalize(selected.Start)
 	selected.End = m.logical.Normalize(selected.End)
 	var out []image.Rectangle
-	for i, start := range m.starts {
+	for i, row := range m.rows {
+		start := m.starts[i]
 		if start.Line < selected.Start.Line || start.Line > selected.End.Line {
 			continue
 		}
-		from, to := 0, m.rows[i].Content.ByteLen()
+		from, to := 0, row.Content.ByteLen()
 		if start.Line == selected.Start.Line {
 			from = max(from, selected.Start.Byte-start.Byte)
 		}
@@ -139,8 +136,9 @@ func (m *transcriptTextMap) rects(selected text.Range) []image.Rectangle {
 		if to <= from {
 			continue
 		}
-		for _, rect := range m.lineLayouts[i].Rects(text.Range{Start: text.Position{Byte: from}, End: text.Position{Byte: to}}) {
-			out = append(out, rect.Add(image.Pt(m.rows[i].Offset, i)))
+		left, right := row.Content.ColumnOf(from), row.Content.ColumnOf(to)
+		if left < right {
+			out = append(out, image.Rect(left, i, right, i+1).Add(image.Pt(row.Offset, 0)))
 		}
 	}
 	return out
