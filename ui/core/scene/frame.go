@@ -284,8 +284,8 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 		candidate.projections[state] = state.prepared()
 	}
 	r.pending = prepared
-	// Writer admission can precede Commit. Only the candidate may hold the
-	// previous history until it either restores it or publishes the new frame.
+	// Writer admission can precede Commit. Withdrawing history keeps new input
+	// from acquiring the previous hit map during that gap.
 	prepared.previous = r.published.Swap(nil)
 	succeeded = true
 	return prepared, nil

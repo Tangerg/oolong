@@ -1,22 +1,19 @@
-package publication
+package publication_test
 
 import (
 	"runtime"
 	"testing"
+	"unsafe"
 	"weak"
 
-	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestBatchRetainsItsContentWithoutRetainingThePublisher(t *testing.T) {
-	batch, owner := func() (Batch, weak.Pointer[Publisher]) {
-		p, err := New(Config{Width: 8})
-		if err != nil {
-			t.Fatal(err)
-		}
-		body := text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("batch", grid.Style{})}})
-		if _, err := p.TryPublish(body); err != nil {
+	batch, owner := func() (publication.Batch, weak.Pointer[publication.Publisher]) {
+		p := newPublisher(t, publication.Config{Width: 8})
+		if _, err := p.TryPublish(&block{text: "batch"}); err != nil {
 			t.Fatal(err)
 		}
 		batch := p.Prepare()
@@ -35,19 +32,25 @@ func TestBatchRetainsItsContentWithoutRetainingThePublisher(t *testing.T) {
 	if err != nil || len(rows) != 1 || len(rows[0]) != 5 {
 		t.Fatalf("retained rows = %v, %v", rows, err)
 	}
+	runtime.KeepAlive(batch)
 }
 
 func TestWriterAdmissionReleasesTheCaptureAndKeepsItsBudget(t *testing.T) {
-	p, err := New(Config{Width: 8})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("capture", grid.Style{})}})
+	p := newPublisher(t, publication.Config{Width: 8})
+	const target = "https://example.test/frozen-publication"
+	body := text.NewBlock(text.BlockConfig{Lines: []text.Line{{{Text: "capture", Link: target}}}})
 	receipt, err := p.TryPublish(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	captured := weak.Make(p.pending[0])
+	captured := func() weak.Pointer[byte] {
+		rows, rowErr := p.Prepare().Items()[0].Content.Rows(8)
+		if rowErr != nil || len(rows) != 1 || len(rows[0]) == 0 || rows[0][0].Link != target {
+			t.Fatalf("captured link = %v, %v", rows, rowErr)
+		}
+		// The detached cell shares this immutable string with the frozen content.
+		return weak.Make(unsafe.StringData(rows[0][0].Link))
+	}()
 	_, cost := p.Pending()
 	p.Commit(p.Prepare(), 1)
 	runtime.GC()
@@ -58,7 +61,7 @@ func TestWriterAdmissionReleasesTheCaptureAndKeepsItsBudget(t *testing.T) {
 		t.Fatalf("in-flight capacity = %d items, %d bytes, want one item and %d bytes", n, bytes, cost)
 	}
 	p.Written(1)
-	if n, bytes := p.Pending(); n != 0 || bytes != 0 || receipt.Snapshot().State != Written {
+	if n, bytes := p.Pending(); n != 0 || bytes != 0 || receipt.Snapshot().State != publication.Written {
 		t.Fatalf("settled capacity = %d items, %d bytes, receipt = %+v", n, bytes, receipt.Snapshot())
 	}
 }

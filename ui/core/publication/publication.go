@@ -378,7 +378,7 @@ func (p *Publisher) fail(err error, attempted Batch) {
 	p.dirty = true
 }
 
-// Pending reports item and owned-byte usage across both pending and inflight responsibilities.
+// Pending reports the items and bytes charged to capacity until writer settlement.
 func (p *Publisher) Pending() (items int, bytes int64) {
 	return len(p.pending) + len(p.inflight), p.bytes
 }
