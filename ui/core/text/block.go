@@ -62,7 +62,16 @@ func (b *Block) physical(width int) []blockRow {
 }
 
 // HeightForWidth reports physical rows, with no rows at nonpositive widths.
-func (b *Block) HeightForWidth(width int) int { return len(b.physical(width)) }
+// Clipping changes the contents of a source line but never its row count.
+func (b *Block) HeightForWidth(width int) int {
+	if width <= 0 {
+		return 0
+	}
+	if !b.wrap {
+		return len(b.lines)
+	}
+	return len(b.physical(width))
+}
 
 func (b *Block) Draw(view grid.View) {
 	width, _ := view.Size()

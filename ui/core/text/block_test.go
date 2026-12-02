@@ -2,11 +2,28 @@ package text_test
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
+
+func BenchmarkClippedBlockHeightOnResize(b *testing.B) {
+	lines := make([]text.Line, 64)
+	for i := range lines {
+		lines[i] = text.Of(strings.Repeat("source ", 16), grid.Style{})
+	}
+	block := text.NewBlock(text.BlockConfig{Lines: lines})
+	width := 60
+	b.ReportAllocs()
+	for b.Loop() {
+		width = 121 - width
+		if got := block.HeightForWidth(width); got != len(lines) {
+			b.Fatalf("height = %d, want %d", got, len(lines))
+		}
+	}
+}
 
 func TestBlockOwnsSourceAndSharesLayoutWithProjection(t *testing.T) {
 	lines := []text.Line{{{Text: "hello world"}}}
@@ -60,5 +77,18 @@ func TestBlockConcurrentWidthsAndReturnedRowMutation(t *testing.T) {
 				block.Draw(grid.NewSurface(width, 3).View())
 			}
 		})
+	}
+}
+
+func TestClippedBlockMeasuresOneRowPerSourceLine(t *testing.T) {
+	block := text.NewBlock(text.BlockConfig{Lines: []text.Line{nil, text.Of("宽字符", grid.Style{}), nil}})
+	for _, width := range []int{-1, 0, 1, 8, 2} {
+		want := 3
+		if width <= 0 {
+			want = 0
+		}
+		if got := block.HeightForWidth(width); got != want || got != len(block.Rows(width)) {
+			t.Fatalf("width %d: height %d, want %d", width, got, want)
+		}
 	}
 }
