@@ -20,7 +20,7 @@ func BenchmarkByteIngressProducerBurst(b *testing.B) {
 			b.SetBytes(total)
 			b.ReportAllocs()
 			for b.Loop() {
-				queue := newTaskQueue()
+				queue := newTaskQueue(0, 0)
 				consumed := 0
 				final := false
 				ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: queue}, Limit: limit, Consume: func(batch ByteBatch) {

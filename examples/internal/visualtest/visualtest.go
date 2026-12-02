@@ -42,12 +42,7 @@ func New(tb testing.TB, config Config) *Host {
 	}
 }
 
-func (h *Host) Ground() grid.Ground {
-	if h == nil {
-		return grid.Ground{}
-	}
-	return h.ground
-}
+func (h *Host) Ground() grid.Ground { return h.ground }
 
 // Capture retains rows and encoded bytes from the same completed repaint so visual and
 // protocol assertions describe one screen.
@@ -60,9 +55,6 @@ type Capture struct {
 // terminal state cannot be mistaken for newly drawn output.
 func (h *Host) Capture(tb testing.TB) Capture {
 	tb.Helper()
-	if h == nil || h.Host == nil {
-		tb.Fatal("visualtest: capture from nil host")
-	}
 	ctx, cancel := context.WithTimeout(tb.Context(), captureTimeout)
 	defer cancel()
 	snapshot, err := h.Repaint(ctx)

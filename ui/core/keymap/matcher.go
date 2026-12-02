@@ -40,7 +40,7 @@ type sequence struct {
 
 // Keys returns a copy of the chords typed so far.
 func (m *Matcher) Keys() input.Keys {
-	if m == nil || m.pending == nil {
+	if m.pending == nil {
 		return nil
 	}
 	return slices.Clone(m.pending.keys)
@@ -54,18 +54,11 @@ func (m *Matcher) Clear() {
 // Reset abandons matching before change replaces the consumer's state, and cancels
 // the old resolver after change returns. Cancellation may reenter the consumer; it
 // sees the completed change and cannot erase matching started by that change.
-// The cancellation also runs when change panics. Nil change only clears matching;
-// a nil Matcher still runs change.
+// The cancellation also runs when change panics. Nil change only clears matching.
 // Current reports whether matching and the old map stayed unchanged through change
 // and cancellation. Input callers must stop dispatch when a newer sequence or map
-// supersedes this reset. A nil Matcher reports true after running change.
+// supersedes this reset.
 func (m *Matcher) Reset(change func()) (current bool) {
-	if m == nil {
-		if change != nil {
-			change()
-		}
-		return true
-	}
 	var bindings *Map
 	var version *byte
 	if m.pending != nil {
@@ -90,7 +83,7 @@ func (m *Matcher) Reset(change func()) (current bool) {
 // notification cannot erase a sequence already started at the current version.
 // Change runs in either case, with the same cancellation ordering as Reset.
 func (m *Matcher) ResetStale(change func()) {
-	if m != nil && m.pending != nil && m.pending.version != m.pending.bindings.version {
+	if m.pending != nil && m.pending.version != m.pending.bindings.version {
 		m.Reset(change)
 		return
 	}
@@ -119,12 +112,12 @@ func (m *Matcher) abandon() func() {
 //
 // A prefix belongs to the map before it names an action. If an earlier ambiguous
 // exact match is settled while this key is being read, this key is still matched
-// independently and the result reports whether the new key belongs. A nil Matcher,
-// Map or callback handles nothing.
+// independently and the result reports whether the new key belongs. A nil Map or
+// callback handles nothing.
 // If resolving the older prefix cancels this matcher, replaces its map, or starts
 // another sequence, the interrupted key is consumed without further dispatch.
 func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do func(Action) bool) (matched, handled bool) {
-	if m == nil || !key.Down() {
+	if !key.Down() {
 		return false, false
 	}
 	if bindings == nil || do == nil {
@@ -231,16 +224,13 @@ func (m *Matcher) deferExact(bindings *Map, action Action, do func(Action) bool)
 }
 
 func (m *Matcher) resolve(ticket *byte) {
-	if m == nil || m.ticket != ticket {
+	if m.ticket != ticket {
 		return
 	}
 	m.resolveExact()
 }
 
 func (m *Matcher) resolveExact() bool {
-	if m == nil {
-		return false
-	}
 	var action Action
 	var do func(Action) bool
 	var current func() bool

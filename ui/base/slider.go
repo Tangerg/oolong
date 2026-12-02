@@ -234,7 +234,7 @@ func (s *Slider) focusChanged(has bool) {
 	}
 }
 
-func (s *Slider) Focused() bool { return s != nil && s.element.Focused() }
+func (s *Slider) Focused() bool { return s.element.Focused() }
 
 func (s *Slider) resolvedKeys() *keymap.Map { return s.keys.resolve(sliderKeys) }
 

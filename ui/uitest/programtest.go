@@ -35,8 +35,7 @@ const assertionTimeout = 5 * time.Second
 //
 // Every method is safe to call from the test goroutine while a program session owns the
 // program goroutine. New arranges cleanup; Close is also available when a test wants
-// to settle the frame writer earlier. The zero Host is inert and refuses events. A
-// Host must not be copied after first use: its event stream, frame writer and captured
+// to settle the frame writer earlier. A Host must not be copied after first use: its event stream, frame writer and captured
 // output are one test session.
 type Host struct {
 	input  *eventSource
@@ -88,9 +87,6 @@ func New(tb testing.TB, config Config) *Host {
 func (h *Host) Input() program.EventSource { return h }
 
 func (h *Host) Events() <-chan input.Event {
-	if h == nil || h.input == nil {
-		return nil
-	}
 	return h.input.events
 }
 
@@ -99,16 +95,10 @@ func (h *Host) Events() <-chan input.Event {
 func (h *Host) Err() error { return nil }
 
 func (h *Host) Writer() program.FrameWriter {
-	if h == nil || h.writer == nil {
-		return nil
-	}
 	return h.writer.Frames()
 }
 
 func (h *Host) Size() (width, height int, err error) {
-	if h == nil {
-		return 0, 0, nil
-	}
 	h.sizeMu.Lock()
 	defer h.sizeMu.Unlock()
 	return h.w, h.h, nil
@@ -120,7 +110,7 @@ func (h *Host) Size() (width, height int, err error) {
 // admission remain one transition. Pointer intent based on completed output uses
 // [Host.Pointer]; a physical timestamp cannot order events within one clock tick.
 func (h *Host) Send(event input.Event) bool {
-	if h == nil || h.input == nil || input.ByteSize(event) == 0 {
+	if input.ByteSize(event) == 0 {
 		return false
 	}
 	if resized, ok := event.(input.Resize); ok {
@@ -134,7 +124,7 @@ func (h *Host) Send(event input.Event) bool {
 // Leave At zero: explicit physical arrival tests belong to Send. A later frame
 // cannot retarget this capture, even when the process clock has not advanced.
 func (h *Host) Pointer(mouse input.Mouse) bool {
-	if h == nil || h.input == nil || h.writer == nil || !mouse.At.IsZero() {
+	if !mouse.At.IsZero() {
 		return false
 	}
 	mouse.At = time.Now()
@@ -142,14 +132,11 @@ func (h *Host) Pointer(mouse input.Mouse) bool {
 }
 
 func (h *Host) BindPointerInput(capture func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error) {
-	if h == nil || h.input == nil {
-		return nil, nil, program.ErrStopped
-	}
 	return h.input.bindPointer(capture)
 }
 
 func (h *Host) Type(text string) bool {
-	if h == nil || h.input == nil || !h.input.accepting() {
+	if !h.input.accepting() {
 		return false
 	}
 	for _, r := range text {
@@ -167,7 +154,7 @@ func (h *Host) Press(code input.Code) bool {
 // Resize changes the reported size and sends the corresponding event.
 // Dimensions outside [grid.ValidateTerminalSize] are rejected.
 func (h *Host) Resize(width, height int) bool {
-	if grid.ValidateTerminalSize(width, height) != nil || h == nil || h.input == nil {
+	if grid.ValidateTerminalSize(width, height) != nil {
 		return false
 	}
 	h.sizeMu.Lock()
@@ -203,9 +190,6 @@ func (h *Host) repaint(ctx context.Context) (frameObservation, error) {
 	if cause := context.Cause(ctx); cause != nil {
 		return frameObservation{}, cause
 	}
-	if h == nil || h.input == nil {
-		return frameObservation{}, program.ErrStopped
-	}
 	result := make(chan error, 1)
 	var snapshot frameObservation
 	admitted := h.input.postRepaint(func(width, height int, err error) {
@@ -232,9 +216,6 @@ func (h *Host) repaint(ctx context.Context) (frameObservation, error) {
 }
 
 func (h *Host) Frames() string {
-	if h == nil || h.out == nil {
-		return ""
-	}
 	_, frames, _ := h.out.snapshot()
 	return frames
 }
@@ -244,9 +225,6 @@ func (h *Host) Frames() string {
 // Ordinary frames are diffs. Use the snapshot returned by Repaint for an assertion
 // that needs a full frame, or use Shows and Hides.
 func (h *Host) Frame() string {
-	if h == nil || h.out == nil {
-		return ""
-	}
 	frame, _, _ := h.out.snapshot()
 	return strings.Clone(frame)
 }
@@ -259,8 +237,8 @@ func (h *Host) Frame() string {
 // by frame writes rather than a polling sleep.
 func (h *Host) Until(tb testing.TB, what string, cond func() bool) {
 	tb.Helper()
-	if h == nil || h.out == nil || cond == nil {
-		tb.Fatal("uitest: cannot wait with an uninitialized host or nil condition")
+	if cond == nil {
+		tb.Fatal("uitest: cannot wait with a nil condition")
 	}
 	ctx, cancel := context.WithTimeout(tb.Context(), assertionTimeout)
 	defer cancel()
@@ -321,9 +299,6 @@ func (h *Host) assertText(tb testing.TB, text string, want bool) {
 // Each caller's first request orders its preceding input. After that barrier,
 // simultaneous waiters may share a full frame until a later write invalidates it.
 func (h *Host) observeFrame(ctx context.Context, first bool) (frameObservation, error) {
-	if h == nil || h.out == nil {
-		return frameObservation{}, program.ErrStopped
-	}
 	h.visibilityMu.Lock()
 	defer h.visibilityMu.Unlock()
 	if !first && h.visibility.changed == h.out.Changed() {
@@ -340,9 +315,6 @@ func (h *Host) observeFrame(ctx context.Context, first bool) (frameObservation, 
 }
 
 func (h *Host) Repaints() <-chan func(int, int, error) {
-	if h == nil || h.input == nil {
-		return nil
-	}
 	return h.input.repaints
 }
 
@@ -390,9 +362,6 @@ func visibleRuns(frame string) (string, error) {
 // Close ends input and stops the frame writer. Concurrent and repeated calls wait
 // for the same settlement and return its teardown and delivery errors.
 func (h *Host) Close() error {
-	if h == nil {
-		return nil
-	}
 	h.closeOnce.Do(func() {
 		if h.input != nil {
 			h.input.close()

@@ -94,7 +94,7 @@ func NewRoot(cfg RootConfig) (*Root, error) {
 }
 
 func (r *Root) mutable() error {
-	if r == nil || r.closed {
+	if r.closed {
 		return ErrClosed
 	}
 	if r.settling() {
@@ -110,12 +110,7 @@ func (r *Root) projecting() bool { return r.preparing || r.observing }
 // projected, or a prepared frame still awaits its commit or abort.
 func (r *Root) settling() bool { return r.projecting() || r.pending != nil }
 
-func (r *Root) Content() Element {
-	if r == nil {
-		return Element{}
-	}
-	return r.content
-}
+func (r *Root) Content() Element { return r.content }
 
 // SetContent replaces the composition after validating its entire attachment relation.
 // It returns [ErrCleanupPending] if a previous generation still has callbacks to deliver.
@@ -228,7 +223,7 @@ func (r *Root) detach(n *node) {
 }
 
 func (r *Root) resolve(target Target) *node {
-	if r == nil || r.closed || target.root != r {
+	if r.closed || target.root != r {
 		return nil
 	}
 	n := r.nodes[target.node]
@@ -239,7 +234,7 @@ func (r *Root) resolve(target Target) *node {
 }
 
 // Owns checks the target namespace without claiming that its attachment remains alive.
-func (r *Root) Owns(target Target) bool { return r != nil && target.root == r }
+func (r *Root) Owns(target Target) bool { return target.root == r }
 
 func (r *Root) Valid(target Target) bool { return r.resolve(target) != nil }
 
@@ -291,7 +286,7 @@ func (c lifecycleCall) deliver() {
 // produced them has completed. Runtime owners call it between owner turns, never
 // while a frame is prepared or admitted. Notifications may schedule new work.
 func (r *Root) FlushNotifications() {
-	if r == nil || r.flushing || r.settling() {
+	if r.flushing || r.settling() {
 		return
 	}
 	r.flushing = true
@@ -319,7 +314,7 @@ func (r *Root) FlushNotifications() {
 // Changed registers one completed model transition and wakes observers.
 // It panics when called during a pure phase or while a prepared candidate awaits settlement.
 func (r *Root) Changed() {
-	if r == nil || r.closed {
+	if r.closed {
 		return
 	}
 	if err := r.mutable(); err != nil {
@@ -342,19 +337,11 @@ func (r *Root) signal() {
 }
 
 // Changes returns a broadcast channel closed by the next model, layout or write transition. It stays closed after Close.
-func (r *Root) Changes() <-chan struct{} {
-	if r == nil {
-		return nil
-	}
-	return r.changes
-}
+func (r *Root) Changes() <-chan struct{} { return r.changes }
 
 // Close revokes every attachment and clears routing state. Every pending cleanup runs even if another callback exits abnormally.
 // It panics during a pure phase or while a prepared candidate awaits settlement; abort that candidate first.
 func (r *Root) Close() {
-	if r == nil {
-		return
-	}
 	if !r.closed {
 		if err := r.mutable(); err != nil {
 			panic(err)

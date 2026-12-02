@@ -1,6 +1,7 @@
 package program
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,8 +94,8 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 		host:          hostServicesFor(host),
 		writer:        frames,
 		changes:       changes,
-		frameInterval: cfg.FrameInterval,
-		tasks:         newTaskQueue(),
+		frameInterval: cmp.Or(cfg.FrameInterval, DefaultFrameInterval),
+		tasks:         newTaskQueue(cfg.Actions, cfg.Resources),
 	}
 	built := false
 	defer func() {
@@ -105,18 +106,9 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 	}()
 	sessionContext, cancel := context.WithCancel(ctx)
 	p.ctx, p.cancel = sessionContext, cancel
-	if cfg.Actions > 0 {
-		p.tasks.capacity = cfg.Actions
-	}
-	if cfg.Resources > 0 {
-		p.tasks.resourceCapacity = cfg.Resources
-	}
 	p.environment = environmentFor(p.host)
 	if err := p.environment.Color().Validate(); err != nil {
 		return nil, fmt.Errorf("program: host color: %w", err)
-	}
-	if p.frameInterval == 0 {
-		p.frameInterval = DefaultFrameInterval
 	}
 	depth := cfg.Color
 	if depth == grid.Auto {

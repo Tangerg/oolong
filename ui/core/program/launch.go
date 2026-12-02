@@ -132,22 +132,12 @@ var ErrAlreadyRun = errors.New("program: session has already run")
 // Run acquires the host once and restores it on every exit path. Cancellation ends
 // the session normally; transport and construction failures remain errors.
 // An already cancelled context acquires nothing and does not call Build.
-func (s *Screen) Run(ctx context.Context) error {
-	if s == nil || s.launch == nil {
-		return errors.New("program: uninitialized screen")
-	}
-	return s.launch.run(ctx)
-}
+func (s *Screen) Run(ctx context.Context) error { return s.launch.run(ctx) }
 
 // Run drains accepted permanent content before relinquishing the ordinary screen.
 // The session cannot be restarted after either success or failure.
 // An already cancelled context acquires nothing and does not call Build.
-func (i *Inline) Run(ctx context.Context) error {
-	if i == nil || i.launch == nil {
-		return errors.New("program: uninitialized inline session")
-	}
-	return i.launch.run(ctx)
-}
+func (i *Inline) Run(ctx context.Context) error { return i.launch.run(ctx) }
 
 func (c runConfig) openHost() (hostSession, error) {
 	if c.Host != nil {

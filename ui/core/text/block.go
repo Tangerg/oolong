@@ -39,7 +39,7 @@ type blockCache struct {
 }
 
 func (b *Block) physical(width int) []blockRow {
-	if b == nil || width <= 0 || len(b.lines) == 0 {
+	if width <= 0 || len(b.lines) == 0 {
 		return nil
 	}
 	b.cache.mu.Lock()
@@ -75,7 +75,7 @@ func (b *Block) Draw(view grid.View) {
 
 // Rows projects the same physical lines used by Draw for selection and search.
 func (b *Block) Rows(width int) []Row {
-	if b == nil || width <= 0 {
+	if width <= 0 {
 		return nil
 	}
 	physical := b.physical(width)

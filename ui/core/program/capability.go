@@ -160,7 +160,10 @@ func (s Session) Hand(run func() error) error {
 			p.outputFailed = true
 			return p.fail(err)
 		}
-		p.root.InvalidateGeometry()
+		// A builder can hand over before its root exists and anything was drawn.
+		if p.root != nil {
+			p.root.InvalidateGeometry()
+		}
 		return nil
 	}, run)
 }

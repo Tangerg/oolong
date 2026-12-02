@@ -26,7 +26,6 @@ func TestLayoutRejectsUnknownAffinityBeforeProjection(t *testing.T) {
 		name   string
 		layout *text.Layout
 	}{
-		{name: "nil"},
 		{name: "empty", layout: text.NewLayout(text.LayoutConfig{})},
 		{name: "grapheme", layout: text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("e\u0301x", grid.Style{})}, Width: 1})},
 	} {

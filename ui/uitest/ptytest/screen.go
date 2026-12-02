@@ -87,9 +87,6 @@ func NewScreen(size Size) (*Screen, error) {
 }
 
 func (s *Screen) Size() Size {
-	if s == nil {
-		return Size{}
-	}
 	return s.size
 }
 
@@ -101,7 +98,7 @@ func (s *Screen) Size() Size {
 // chunk or returns at the first unsupported complete piece; earlier complete pieces
 // remain applied and callers should stop after an error.
 func (s *Screen) Apply(chunk []byte) error {
-	if s == nil || len(chunk) == 0 {
+	if len(chunk) == 0 {
 		return nil
 	}
 	err := s.scan.Feed(string(chunk), s.applySequence)
@@ -114,9 +111,6 @@ func (s *Screen) Apply(chunk []byte) error {
 // Flush rejects an unfinished UTF-8 character or escape sequence. A complete stream
 // has nothing buffered and returns nil.
 func (s *Screen) Flush() error {
-	if s == nil {
-		return nil
-	}
 	s.settleGrapheme()
 	held := s.scan.Pending()
 	s.scan.Reset()
@@ -129,7 +123,7 @@ func (s *Screen) Flush() error {
 // At returns the grapheme whose head occupies a zero-based cell. Blank cells,
 // continuation columns, and coordinates outside the screen return empty.
 func (s *Screen) At(column, row int) string {
-	if s == nil || column < 0 || row < 0 || column >= s.size.Cols || row >= s.size.Rows {
+	if column < 0 || row < 0 || column >= s.size.Cols || row >= s.size.Rows {
 		return ""
 	}
 	if s.grapheme != "" {
@@ -142,9 +136,6 @@ func (s *Screen) At(column, row int) string {
 // no extra bytes: the grapheme at their head already occupies the complete display
 // atom. The returned slice owns its strings.
 func (s *Screen) Rows() []string {
-	if s == nil {
-		return nil
-	}
 	if s.grapheme != "" {
 		return s.projected().Rows()
 	}

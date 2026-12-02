@@ -47,7 +47,7 @@ type ScopeConfig struct {
 // watcher. A detached attachment is rejected before any work is accepted.
 func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	p := r.owner()
-	if p == nil || p.ctx == nil {
+	if p == nil {
 		return nil, ErrStopped
 	}
 	var attachment *scene.Attachment
@@ -96,20 +96,11 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 }
 
 // Context shares cancellation with accepted work without granting UI access.
-// A nil or unconstructed scope is a programming error and panics.
-func (s *Scope) Context() context.Context {
-	if s == nil || s.ctx == nil {
-		panic("program: unconstructed task scope")
-	}
-	return s.ctx
-}
+func (s *Scope) Context() context.Context { return s.ctx }
 
 // Close requests cancellation and revokes application of later results. It does
 // not report a worker as finished or wait for workers to return.
 func (s *Scope) Close() {
-	if s == nil {
-		return
-	}
 	var stop func() bool
 	s.closeOnce.Do(func() {
 		s.cancel(ErrScopeClosed)
@@ -139,7 +130,7 @@ func (r *Runtime) admit(scope *Scope) (*program, error) {
 }
 
 func (s *Scope) eligible(p *program) bool {
-	if s == nil || s.queue != p.tasks || s.ctx.Err() != nil {
+	if s.queue != p.tasks || s.ctx.Err() != nil {
 		return false
 	}
 	select {
@@ -317,9 +308,6 @@ func catchWorkerPanic(err *error) {
 
 // Snapshot is safe from any goroutine and never grants access to the result.
 func (t *Task) Snapshot() TaskStatus {
-	if t == nil {
-		return TaskStatus{State: TaskFailed, Delivery: DeliveryRevoked, Err: ErrStopped}
-	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.status
@@ -327,6 +315,7 @@ func (t *Task) Snapshot() TaskStatus {
 
 // Cancel requests cooperative cancellation once. A worker may still succeed;
 // closing its Scope is the operation that independently revokes UI delivery.
+// A nil Task is one that was never started and reports false.
 func (t *Task) Cancel() bool {
 	if t == nil {
 		return false
@@ -352,22 +341,12 @@ func (t *Task) noteCancellation() {
 }
 
 // Done closes on the worker outcome, before application or frame publication.
-func (t *Task) Done() <-chan struct{} {
-	if t == nil {
-		return closedSignal
-	}
-	return t.done
-}
+func (t *Task) Done() <-chan struct{} { return t.done }
 
 // Settled closes after Apply unwinds or revoked delivery settles. With Discard,
 // it includes completion of the disposition. Otherwise a revoked worker may still be running. DeliveryDelivered records entry into Apply, not successful
 // completion of application effects or publication of a resulting frame.
-func (t *Task) Settled() <-chan struct{} {
-	if t == nil {
-		return closedSignal
-	}
-	return t.settled
-}
+func (t *Task) Settled() <-chan struct{} { return t.settled }
 
 func (t *Task) complete(err error) {
 	t.mu.Lock()

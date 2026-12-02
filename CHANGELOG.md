@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - `core/input.Stamp` takes and returns one event instead of a slice. Every caller stamped a single event at its arrival. Replace `input.Stamp([]input.Event{event}, at)[0]` with `input.Stamp(event, at)`.
 - `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row`, and `base.(*choiceList[T]).Row` and `base.(*choiceList[T]).SetRow`, which `base.Select` and `base.MultiSelect` promote. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.
 - `base.(*TranscriptItem).Receipt` also reports whether the publisher admitted the item. Before admission, and for an item retired without publication, there is no receipt; the zero `core/publication.Receipt` it used to return read as a failed publication. Replace `item.Receipt()` with `receipt, ok := item.Receipt()`.
+- `core/grid.Output` holds its transaction directly instead of through a shared pointer, so a copied `Output` value no longer settles with the original. Keep the `*Output` that `Prepare` returns; nothing in the API hands out values.
 
 #### extensions/markdown
 
@@ -26,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Changed
 
+- Methods that used to accept a nil or zero receiver and quietly do nothing now require a constructed value: `core/scene.Root`, `core/scene.Group`, `core/scene.Prepared`, `core/scene.Action`, `core/publication.Publisher` and `core/publication.Receipt`, `core/content.StreamDocument` and `core/content.Registry`, `core/text.Layout` and `core/text.Block`, `core/grid.Surface`, `core/keymap.Matcher`, `core/anim.Timeline`, `core/program.Screen`, `core/program.Inline`, `core/program.Scope`, `core/program.ByteIngress`, the `Snapshot`, `Done` and `Settled` methods of `core/program.Task`, `uitest.Host`, `uitest/ptytest.Screen` and `automation.Driver`. A nil receiver there was always a caller bug that the silent default hid. Capability handles that a `core/program.Runtime` hands out keep a stopped zero value, a nil `core/program.Timer` still has nothing to stop, and a nil `core/program.Task` still reports that cancellation did not start.
 - `kit.NewEditor` builds its controller with `base.NewEditor(config.Behavior)`, like every other kit skin, instead of replaying the behavior through setters, so a behavior setting cannot be dropped by the skin.
 
 ## [ui/v0.31.1] — 2026-12-02

@@ -129,12 +129,7 @@ func (t *terminalBinding) release() {
 
 // Open acquires input and modes once, after the application accepted the session.
 // Close the host after Run. The surrounding SSH handler owns exit status and the channel.
-func (t *Terminal) Open(cfg term.Config) (*Host, error) {
-	if t == nil || t.binding == nil {
-		return nil, ErrNoPTY
-	}
-	return t.binding.open(cfg)
-}
+func (t *Terminal) Open(cfg term.Config) (*Host, error) { return t.binding.open(cfg) }
 
 // open refuses an invalid configuration before claiming the terminal, so the
 // refusal leaves the session's one open available.

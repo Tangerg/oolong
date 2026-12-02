@@ -205,9 +205,6 @@ func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64
 		return CapturedInput{}
 	}
 	event = input.Stamp(event, time.Now())
-	if r == nil {
-		return CapturedInput{input: event}
-	}
 	captured := CapturedInput{input: event, root: r}
 	mouse, pointer := event.(input.Mouse)
 	if !pointer {
@@ -231,7 +228,7 @@ func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64
 // unsettled geometry returns a zero capture. Mouse.At remains gesture timing.
 // The immutable geometry query is safe outside the UI owner.
 func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) CapturedInput {
-	if r == nil || input.Validate(mouse) != nil {
+	if input.Validate(mouse) != nil {
 		return CapturedInput{}
 	}
 	layout := r.published.Load().layoutAt(sequence, nil)
@@ -263,7 +260,7 @@ func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSna
 // Physical input must use CaptureInput with transport completion evidence; an
 // event timestamp alone cannot prove which output had completed at its arrival.
 func (r *Root) Handle(event input.Event) bool {
-	if r == nil || input.Validate(event) != nil {
+	if input.Validate(event) != nil {
 		return false
 	}
 	return r.HandleInput(CapturedInput{input: event, root: r, layout: r.frames.written})
@@ -271,7 +268,7 @@ func (r *Root) Handle(event input.Event) bool {
 
 // HandleInput routes an arrival snapshot while checking current attachment and interaction eligibility.
 func (r *Root) HandleInput(event CapturedInput) bool {
-	if r == nil || r.mutable() != nil || event.root != r {
+	if r.mutable() != nil || event.root != r {
 		return false
 	}
 	held := r.capture

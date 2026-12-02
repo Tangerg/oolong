@@ -1,6 +1,7 @@
 package program
 
 import (
+	"cmp"
 	"errors"
 	"sync"
 
@@ -39,10 +40,12 @@ type taskQueue struct {
 	capacity, resourceCapacity int
 }
 
-func newTaskQueue() *taskQueue {
+// A zero capacity selects its finite default.
+func newTaskQueue(actions, resources int) *taskQueue {
 	return &taskQueue{
 		wake: make(chan struct{}, 1), done: make(chan struct{}),
-		capacity: defaultActionCapacity, resourceCapacity: defaultResourceCapacity,
+		capacity:         cmp.Or(actions, defaultActionCapacity),
+		resourceCapacity: cmp.Or(resources, defaultResourceCapacity),
 	}
 }
 

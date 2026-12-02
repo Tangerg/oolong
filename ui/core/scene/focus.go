@@ -69,12 +69,7 @@ func (r *Root) focusableIn(n, modal *node) bool {
 }
 
 // Focus returns the single current keyboard target, or zero when none is eligible.
-func (r *Root) Focus() Target {
-	if r == nil {
-		return Target{}
-	}
-	return r.focus
-}
+func (r *Root) Focus() Target { return r.focus }
 
 // RequestFocus focuses an eligible current target and defers notifications until state has settled.
 func (r *Root) RequestFocus(target Target) error {

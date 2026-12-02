@@ -262,19 +262,6 @@ func TestAKeystrokeNothingTimedNeverGoesStale(t *testing.T) {
 	}
 }
 
-func TestANilMatcherHandlesNothing(t *testing.T) {
-	m := &keymap.Map{}
-	m.Bind("go-to-top", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-	m.Bind("quit", input.Chord{Rune: 'q'})
-
-	if _, mine := match(nil, m, input.Key{Rune: 'g'}); mine {
-		t.Error("a nil matcher took half a sequence")
-	}
-	if action, mine := match(nil, m, input.Key{Rune: 'q'}); mine || action != "" {
-		t.Errorf("nil matcher = %q (mine=%v), want it inert", action, mine)
-	}
-}
-
 func TestAPrefixBindingNeverShadowsALongerSequence(t *testing.T) {
 	m := &keymap.Map{}
 	m.Bind("short", input.Chord{Rune: 'g'})
@@ -621,12 +608,6 @@ func TestResetPublishesConsumerStateBeforeCancelingTheOldResolver(t *testing.T) 
 				t.Fatal("Reset canceled the new matching lifetime")
 			}
 		})
-	}
-	var absent *keymap.Matcher
-	called := false
-	current := absent.Reset(func() { called = true })
-	if !called || !current {
-		t.Fatal("nil matcher suppressed the consumer transition")
 	}
 	var empty keymap.Matcher
 	if !empty.Reset(nil) {

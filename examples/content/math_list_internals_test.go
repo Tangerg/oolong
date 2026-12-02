@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestEmptyLaTeXKeepsTheEnclosingListItem(t *testing.T) {
-	screen, err := newContent(nil)
+	screen, err := newContent(new(program.Runtime))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -127,7 +127,7 @@ func TestHistoryRestoresAnEntryWithoutLosingTheEditingPath(t *testing.T) {
 }
 
 func TestRemovedPasteRetainsOriginalIdentityAndBytesThroughUndo(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	body := "one\ntwo\nthree\nfour"
 	p.insertPaste(body)
 	editor := p.composer.Controller()
@@ -146,7 +146,7 @@ func TestRemovedPasteRetainsOriginalIdentityAndBytesThroughUndo(t *testing.T) {
 }
 
 func TestAnUnsentDraftKeepsItsAttachmentsThroughHistory(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	p.history.Add(draft{text: "something earlier"})
 	p.insertPaste("one\ntwo\nthree\nfour")
 	p.composer.Controller().Insert("summarize")
@@ -168,7 +168,7 @@ func TestAnUnsentDraftKeepsItsAttachmentsThroughHistory(t *testing.T) {
 }
 
 func TestARecalledEntryTakesTheAttachmentsItWasSentWith(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	p.composer.Controller().Insert("[paste 4 lines] ")
 	p.insertPaste("one\ntwo\nthree\nfour")
 	p.submit()
@@ -197,7 +197,7 @@ func TestRecallingADraftGivesBackTheWordsItHad(t *testing.T) {
 	// one too. Where the recorded document has a separator that is the one it means;
 	// where the writer deleted it and carried straight on, the one the editor adds is
 	// a word this draft never had.
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	p.history.Add(draft{text: "something earlier"})
 	p.insertPaste("one\ntwo\nthree")
 	p.composer.Controller().DeleteBack()
@@ -216,7 +216,7 @@ func TestRecallingADraftGivesBackTheWordsItHad(t *testing.T) {
 }
 
 func TestHistoryDistinguishesAttachmentsWithTheSameLabel(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	first := "one\ntwo\nthree"
 	second := "four\nfive\nsix"
 	p.insertPaste(first)
@@ -251,7 +251,7 @@ func TestMovingAwayFromAReferenceLeavesTheDraftUntouched(t *testing.T) {
 func TestLargePasteKeepsPhysicalLineEndingsThroughHistory(t *testing.T) {
 	for _, body := range []string{"one\ntwo\nthree", "one\r\ntwo\r\nthree", "one\rtwo\rthree", "one\r\ntwo\rthree"} {
 		t.Run(body, func(t *testing.T) {
-			p := newPrompt(nil)
+			p := newPrompt(new(program.Runtime))
 			if !p.Handle(input.Paste{Text: body}) {
 				t.Fatal("three physical lines were not attached")
 			}
@@ -272,7 +272,7 @@ func TestLargePasteKeepsPhysicalLineEndingsThroughHistory(t *testing.T) {
 }
 
 func TestLargePasteCountsCRLFAsOneBoundary(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	if p.Handle(input.Paste{Text: "one\r\ntwo"}) {
 		t.Fatal("two physical lines crossed the three-line attachment threshold")
 	}

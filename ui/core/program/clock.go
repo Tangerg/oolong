@@ -16,6 +16,7 @@ type Timer struct {
 }
 
 // Stop revokes callbacks that have not started and releases reserved capacity.
+// A nil Timer is one that was never scheduled, so there is nothing to stop.
 func (t *Timer) Stop() {
 	if t == nil {
 		return

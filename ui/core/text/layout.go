@@ -115,28 +115,19 @@ func NewLayout(cfg LayoutConfig) *Layout {
 }
 
 func (l *Layout) Revision() uint64 {
-	if l == nil {
-		return 0
-	}
 	return l.revision
 }
 
 func (l *Layout) Width() int {
-	if l == nil {
-		return 0
-	}
 	return l.width
 }
 
 func (l *Layout) Len() int {
-	if l == nil {
-		return 0
-	}
 	return len(l.rows)
 }
 
 func (l *Layout) Row(index int) (LayoutRow, bool) {
-	if l == nil || index < 0 || index >= len(l.rows) {
+	if index < 0 || index >= len(l.rows) {
 		return LayoutRow{}, false
 	}
 	row := l.rows[index]
@@ -146,9 +137,6 @@ func (l *Layout) Row(index int) (LayoutRow, bool) {
 
 // Rows returns a detached copy of the prepared row descriptors.
 func (l *Layout) Rows() []LayoutRow {
-	if l == nil {
-		return nil
-	}
 	rows := make([]LayoutRow, len(l.rows))
 	for i := range rows {
 		rows[i], _ = l.Row(i)
@@ -199,7 +187,7 @@ func (l *Layout) Normalize(position Position) Position {
 	if err := position.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-	if l == nil || len(l.lines) == 0 {
+	if len(l.lines) == 0 {
 		return Position{}
 	}
 	if position.Line < 0 {
@@ -231,7 +219,7 @@ func (l *Layout) Normalize(position Position) Position {
 // An unknown affinity panics, including on a nil or empty layout.
 func (l *Layout) Caret(position Position) image.Point {
 	position = l.Normalize(position)
-	if l == nil || len(l.rows) == 0 {
+	if len(l.rows) == 0 {
 		return image.Point{}
 	}
 	for i, row := range l.rows {
@@ -253,7 +241,7 @@ func (l *Layout) Caret(position Position) image.Point {
 
 // Hit maps visual cell coordinates to a grapheme-aligned logical position.
 func (l *Layout) Hit(point image.Point) Position {
-	if l == nil || len(l.rows) == 0 {
+	if len(l.rows) == 0 {
 		return Position{}
 	}
 	if point.Y >= len(l.rows) {
@@ -284,9 +272,6 @@ func (l *Layout) normalizeRange(selected Range) Range {
 // An unknown endpoint affinity panics, including on a nil or empty layout.
 func (l *Layout) Rects(selected Range) []image.Rectangle {
 	selected = l.normalizeRange(selected)
-	if l == nil {
-		return nil
-	}
 	if selected.Start.Line == selected.End.Line && selected.Start.Byte == selected.End.Byte {
 		return nil
 	}
@@ -321,7 +306,7 @@ func (l *Layout) Rects(selected Range) []image.Rectangle {
 // An unknown endpoint affinity panics, including on a nil or empty layout.
 func (l *Layout) Text(selected Range) string {
 	selected = l.normalizeRange(selected)
-	if l == nil || len(l.lines) == 0 {
+	if len(l.lines) == 0 {
 		return ""
 	}
 	var out strings.Builder
@@ -343,9 +328,6 @@ func (l *Layout) Text(selected Range) string {
 
 // Draw paints the same prepared rows used by hit testing, carets and selection.
 func (l *Layout) Draw(view grid.View, style grid.Style) {
-	if l == nil {
-		return
-	}
 	visible := view.Visible()
 	for y := max(0, visible.Min.Y); y < min(len(l.rows), visible.Max.Y); y++ {
 		content := make(Line, len(l.rows[y].Content))

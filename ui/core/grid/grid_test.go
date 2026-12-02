@@ -1127,16 +1127,6 @@ func TestCopyRowsLiftsRowsBetweenSurfaces(t *testing.T) {
 	}
 }
 
-func TestSurfaceMethodsTolerateANilReceiver(t *testing.T) {
-	var s *grid.Surface
-	if _, ok := s.CellAt(0, 0); ok || s.Row(0) != nil {
-		t.Fatal("a nil surface handed out cells")
-	}
-	if !s.View().Empty() {
-		t.Fatal("a nil surface handed out a drawable view")
-	}
-}
-
 func TestControlCharactersNeverReachACell(t *testing.T) {
 	// Cells are filled from tool output and model output. A control byte stored in
 	// one would be written to the terminal verbatim on the next repaint: a tab or

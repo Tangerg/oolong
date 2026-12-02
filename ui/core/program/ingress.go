@@ -28,8 +28,8 @@ type ByteBatch struct {
 // Close or CloseWithError completes the stream after all accepted bytes. When the
 // program stops first, blocked writes return [ErrStopped], pending bytes are released,
 // and the consumer is not called from a background goroutine. A ByteIngress must be
-// closed by its producer; its internal cancellation waiter then exits. The zero value
-// is stopped. A ByteIngress must not be copied after construction: its pending bytes,
+// closed by its producer; its internal cancellation waiter then exits. A ByteIngress
+// must not be copied after construction: its pending bytes,
 // backpressure and final delivery belong to one stream.
 type ByteIngress struct {
 	slot    *reservation
@@ -89,9 +89,6 @@ func NewByteIngress(config ByteIngressConfig) (*ByteIngress, error) {
 // Write accepts p in order, blocking while limit bytes are pending. It copies p; the
 // caller may reuse p after Write returns. A partial count is accompanied by an error.
 func (i *ByteIngress) Write(p []byte) (n int, err error) {
-	if i == nil || i.done == nil {
-		return 0, ErrStopped
-	}
 	for len(p) > 0 {
 		i.mu.Lock()
 		switch {
@@ -136,9 +133,6 @@ func (i *ByteIngress) Close() error { return i.CloseWithError(nil) }
 // delivered. The first close wins. Bare [io.EOF] is normalized to successful
 // completion; wrapped or joined errors are preserved as failures.
 func (i *ByteIngress) CloseWithError(err error) error {
-	if i == nil || i.done == nil {
-		return ErrStopped
-	}
 	if err == io.EOF { //nolint:errorlint // Only bare EOF ends a reader successfully; wrapped or joined failures must survive.
 		err = nil
 	}
@@ -165,12 +159,7 @@ func (i *ByteIngress) CloseWithError(err error) error {
 }
 
 // Done closes after the final batch is consumed or the interface owner stops.
-func (i *ByteIngress) Done() <-chan struct{} {
-	if i == nil || i.done == nil {
-		return closedSignal
-	}
-	return i.done
-}
+func (i *ByteIngress) Done() <-chan struct{} { return i.done }
 
 // With mu held, pending bytes already have one scheduled (possibly taken)
 // drain. Only the queue decides whether that drain still has a live owner.

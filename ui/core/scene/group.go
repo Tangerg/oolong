@@ -84,25 +84,15 @@ func NewGroup(cfg GroupConfig) *Group {
 	return g
 }
 
-func (g *Group) Element() Element {
-	if g == nil {
-		return Element{}
-	}
-	return g.element
-}
+func (g *Group) Element() Element { return g.element }
 
 // Items returns a detached copy of the ordered child relation.
-func (g *Group) Items() []Item {
-	if g == nil {
-		return nil
-	}
-	return slices.Clone(g.items)
-}
+func (g *Group) Items() []Item { return slices.Clone(g.items) }
 
-// At reads one current child relation without copying the collection. A nil
-// group or out-of-range index returns a zero Item and false.
+// At reads one current child relation without copying the collection. An
+// out-of-range index returns a zero Item and false.
 func (g *Group) At(index int) (Item, bool) {
-	if g == nil || index < 0 || index >= len(g.items) {
+	if index < 0 || index >= len(g.items) {
 		return Item{}, false
 	}
 	return g.items[index], true
@@ -117,7 +107,7 @@ func (g *Group) CheckSet(items ...Item) error {
 }
 
 func (g *Group) checkSet(items []Item, nextID *uint64) (map[*node]bool, error) {
-	if g == nil || g.element.IsZero() {
+	if g.element.IsZero() {
 		return nil, ErrInvalid
 	}
 	n := g.element.node
@@ -235,7 +225,7 @@ func (g *Group) SetChildItems(updates ...GroupItems) error {
 }
 
 func (g *Group) checkChildItems(updates []GroupItems) ([]map[*node]bool, error) {
-	if g == nil || g.element.IsZero() {
+	if g.element.IsZero() {
 		return nil, ErrInvalid
 	}
 	if err := g.element.CheckMutation(); err != nil {
@@ -275,7 +265,7 @@ func (g *Group) checkChildItems(updates []GroupItems) ([]map[*node]bool, error) 
 
 // Move changes a retained child's position without unmounting it.
 func (g *Group) Move(from, to int) error {
-	if g == nil || from < 0 || to < 0 || from >= len(g.items) || to >= len(g.items) {
+	if from < 0 || to < 0 || from >= len(g.items) || to >= len(g.items) {
 		return ErrInvalid
 	}
 	items := g.Items()

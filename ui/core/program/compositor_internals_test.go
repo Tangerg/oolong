@@ -79,7 +79,7 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 				t.Fatal(err)
 			}
 			writer := &admissionWriter{refuse: test.refuse, changes: make(chan struct{})}
-			p := &program{root: root, inline: inline, publisher: publisher, writer: writer, tasks: newTaskQueue()}
+			p := &program{root: root, inline: inline, publisher: publisher, writer: writer, tasks: newTaskQueue(0, 0)}
 			t.Cleanup(p.stop)
 			if _, err := p.compose(false); !errors.Is(err, test.cause) {
 				t.Fatalf("admission = %v", err)
@@ -179,7 +179,7 @@ func TestInlineShutdownDrainsItsLastFrameBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer := &drainingWriter{changes: make(chan struct{}, 1)}
-	p := &program{root: root, inline: inline, publisher: publisher, writer: writer, tasks: newTaskQueue()}
+	p := &program{root: root, inline: inline, publisher: publisher, writer: writer, tasks: newTaskQueue(0, 0)}
 	t.Cleanup(p.stop)
 	if err := p.finish(); err != nil {
 		t.Fatal(err)

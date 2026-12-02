@@ -101,20 +101,12 @@ func (s *Surface) Size() (w, h int) { return s.w, s.h }
 // resize and a reset, because it describes the terminal rather than the contents.
 func (s *Surface) SetGround(g Ground) { s.ground = g }
 
-func (s *Surface) Ground() Ground {
-	if s == nil {
-		return Ground{}
-	}
-	return s.ground
-}
+func (s *Surface) Ground() Ground { return s.ground }
 
 // Bounds is the surface's own rectangle, with its origin at zero.
 func (s *Surface) Bounds() image.Rectangle { return Area(0, 0, s.w, s.h) }
 
 func (s *Surface) View() View {
-	if s == nil {
-		return View{}
-	}
 	return View{surface: s, size: image.Pt(s.w, s.h), clip: s.Bounds()}
 }
 
@@ -129,7 +121,7 @@ func (s *Surface) CellAt(x, y int) (Cell, bool) {
 }
 
 func (s *Surface) cellAt(x, y int) *Cell {
-	if s == nil || x < 0 || x >= s.w || y < 0 || y >= s.h {
+	if x < 0 || x >= s.w || y < 0 || y >= s.h {
 		return nil
 	}
 	return &s.cells[y*s.w+x]
@@ -142,7 +134,7 @@ func (s *Surface) Row(y int) []Cell {
 }
 
 func (s *Surface) row(y int) []Cell {
-	if s == nil || y < 0 || y >= s.h {
+	if y < 0 || y >= s.h {
 		return nil
 	}
 	return s.cells[y*s.w : (y+1)*s.w]
@@ -153,7 +145,7 @@ func (s *Surface) row(y int) []Cell {
 // an over-tall item into a scratch surface and lift the visible slice of it into
 // place. Overlapping rows on one surface read as if copied through a temporary.
 func (s *Surface) CopyRows(src *Surface, srcTop, dstTop, n int) {
-	if s == nil || src == nil || src.w != s.w || s.w == 0 {
+	if src.w != s.w || s.w == 0 {
 		return
 	}
 	first := max(0, layout.Relative(0, srcTop), layout.Relative(0, dstTop))
@@ -257,9 +249,6 @@ func Render(w, h int, draw func(View)) []string {
 }
 
 func (s *Surface) Rows() []string {
-	if s == nil {
-		return nil
-	}
 	out := make([]string, 0, s.h)
 	for y := range s.h {
 		var b strings.Builder
@@ -277,9 +266,4 @@ func (s *Surface) Rows() []string {
 	return out
 }
 
-func (s *Surface) regions() []painted {
-	if s == nil {
-		return nil
-	}
-	return s.paints
-}
+func (s *Surface) regions() []painted { return s.paints }

@@ -103,9 +103,6 @@ func NewAction[P, R any](cfg ActionConfig[P, R]) *Action[P, R] {
 
 // Availability projects whether these parameters can currently execute without changing state.
 func (a *Action[P, R]) Availability(params P) Availability {
-	if a == nil {
-		return Unavailable("missing action")
-	}
 	if a.config.Availability != nil {
 		return a.config.Availability(params)
 	}
@@ -137,12 +134,7 @@ func (a *Action[P, R]) run(ctx context.Context, params P) (ActionResult[R], erro
 	return result, err
 }
 
-func (a *Action[P, R]) ID() ActionID {
-	if a == nil {
-		return ""
-	}
-	return a.config.ID
-}
+func (a *Action[P, R]) ID() ActionID { return a.config.ID }
 
 // ActionBinding is the single heterogeneous boundary used by discovery and AX.
 // Ordinary application calls retain Action[P,R] and its compile-time types.
@@ -180,9 +172,6 @@ func (e *UnavailableError) Unwrap() error { return ErrUnavailable }
 
 // Binding erases an action once for heterogeneous scene discovery while retaining exact runtime types.
 func (a *Action[P, R]) Binding() ActionBinding {
-	if a == nil {
-		return ActionBinding{}
-	}
 	return ActionBinding{
 		id: a.config.ID, label: a.config.Label,
 		parameter: reflect.TypeFor[P](), result: reflect.TypeFor[R](),

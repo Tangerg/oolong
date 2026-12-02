@@ -20,7 +20,7 @@ func TestModifiedEnterCannotSubmitThePrompt(t *testing.T) {
 		{Code: input.Enter, Mods: input.Shift},
 		{Code: input.Enter, Transition: input.Release},
 	} {
-		p := newPrompt(nil)
+		p := newPrompt(new(program.Runtime))
 		editor := p.composer.Controller()
 		editor.SetText("draft")
 		if p.Handle(key) {
@@ -34,7 +34,7 @@ func TestModifiedEnterCannotSubmitThePrompt(t *testing.T) {
 }
 
 func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	p.history.Add(draft{text: "earlier"})
 	editor := p.composer.Controller()
 	editor.SetText("draft")
@@ -73,7 +73,7 @@ func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
 }
 
 func TestCompletionPrecedesPromptNavigationBindings(t *testing.T) {
-	p := newPrompt(nil)
+	p := newPrompt(new(program.Runtime))
 	p.history.Add(draft{text: "earlier"})
 	editor := p.composer.Controller()
 	editor.Keys().Bind(previousPrompt, input.Chord{Code: input.Tab})

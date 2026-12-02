@@ -3,7 +3,7 @@ package program
 import "testing"
 
 func TestTaskQueueYieldsWithinAnAcceptedBurst(t *testing.T) {
-	queue := newTaskQueue()
+	queue := newTaskQueue(0, 0)
 	defer queue.stop()
 
 	want := make([]int, maxTasksPerTurn+3)

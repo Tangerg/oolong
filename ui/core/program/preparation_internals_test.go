@@ -26,7 +26,7 @@ func preparationOwner(t *testing.T, element scene.Element) (*program, *Runtime, 
 	pipe := &inputPipe{events: make(chan ownerInput, 2), consumed: make(chan int, 2), done: make(chan struct{})}
 	var stopInput sync.Once
 	p := &program{
-		root: root, screen: grid.NewScreen(20, 4), writer: writer, tasks: newTaskQueue(), inputPipe: pipe,
+		root: root, screen: grid.NewScreen(20, 4), writer: writer, tasks: newTaskQueue(0, 0), inputPipe: pipe,
 		cancel: func() { stopInput.Do(func() { close(pipe.done) }) },
 	}
 	t.Cleanup(p.stop)

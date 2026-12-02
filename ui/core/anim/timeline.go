@@ -45,12 +45,7 @@ func (t *Timeline) SetFrames(frames []Keyframe) {
 }
 
 // Frames returns an owned snapshot so edits cannot alter interpolation.
-func (t *Timeline) Frames() []Keyframe {
-	if t == nil {
-		return nil
-	}
-	return slices.Clone(t.frames)
-}
+func (t *Timeline) Frames() []Keyframe { return slices.Clone(t.frames) }
 
 // Tick advances the timeline by one step. It is safe to keep calling after the end,
 // which is what lets a caller drive several from one clock without checking each.

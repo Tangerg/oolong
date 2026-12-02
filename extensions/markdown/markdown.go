@@ -139,9 +139,6 @@ func (d *Snapshot) Rows(width int) []text.Row {
 }
 
 func (d *Snapshot) arrange(width int) *documentLayout {
-	if d == nil {
-		return &documentLayout{}
-	}
 	if previous := d.layout.Load(); previous != nil && previous.width == width {
 		return previous
 	}
@@ -169,9 +166,6 @@ func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 // after another width replaces a source snapshot's memo; embedded content remains
 // subject to Block's passive-content contract.
 func (d *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
-	if d == nil {
-		return &documentLayout{}, true
-	}
 	result := d.layout.Load()
 	if result == nil || result.width != width || result.rows.Load() == nil {
 		return nil, false
@@ -182,9 +176,6 @@ func (d *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
 func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayout, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
-	}
-	if d == nil {
-		return &documentLayout{}, nil
 	}
 	if previous := d.layout.Load(); previous != nil && previous.width == width {
 		return previous, nil

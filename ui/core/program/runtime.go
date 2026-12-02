@@ -20,6 +20,7 @@ type Runtime struct{ p *program }
 
 // Operations that can change the host or start work end with task admission.
 // Final presentation may still read its canvas after that boundary closes.
+// A zero capability handle carries no runtime and reads as stopped.
 func (r *Runtime) owner() *program {
 	if r == nil || r.p == nil {
 		return nil
@@ -56,7 +57,7 @@ func (r *Runtime) services() hostServices {
 
 // Environment returns the immutable startup facts, including after Run ends.
 func (r *Runtime) Environment() Environment {
-	if r == nil || r.p == nil {
+	if r.p == nil {
 		return Environment{}
 	}
 	return r.p.environment
@@ -141,8 +142,12 @@ func (s Scene) Invoke(ctx context.Context, target scene.Target, action scene.Act
 // nil; after the session stops, or on the zero value, it is already closed.
 func (s Scene) Changes() <-chan struct{} {
 	p := s.runtime.owner()
-	if p == nil {
+	switch {
+	case p == nil:
 		return closedSignal
+	case p.root == nil:
+		return nil
+	default:
+		return p.root.Changes()
 	}
-	return p.root.Changes()
 }

@@ -69,7 +69,7 @@ type Staged[T any] struct {
 }
 
 func (s *Staged[T]) valid(write bool) {
-	if s == nil || s.lease == nil || s.snapshot == nil || s.snapshot.staged != s.lease.tx {
+	if s.snapshot.staged != s.lease.tx {
 		panic(ErrInvalid)
 	}
 	if err := s.lease.check(write); err != nil {
@@ -119,7 +119,7 @@ type transaction struct {
 type paintLease struct{ tx *transaction }
 
 func (p *paintLease) check(write bool) error {
-	if p == nil || p.tx.root == nil {
+	if p.tx.root == nil {
 		return ErrInvalid
 	}
 	if write && p.tx.root.observing {
@@ -211,7 +211,7 @@ type Prepared struct {
 // Completion already reported through Wrote also applies to this admission.
 // It panics if the candidate has already settled, is foreign, regresses the writer sequence, or settlement interrupts a pure phase.
 func (p *Prepared) Commit(sequence uint64) {
-	if p == nil || p.root == nil {
+	if p.root == nil {
 		panic("scene: candidate already settled")
 	}
 	p.requireSettlement()
@@ -237,7 +237,7 @@ func (p *Prepared) Commit(sequence uint64) {
 // Abort discards an unsettled candidate without undoing model or attachment changes.
 // It panics if called on a copy of a live candidate or during a pure projection.
 func (p *Prepared) Abort() {
-	if p == nil || p.root == nil {
+	if p.root == nil {
 		return
 	}
 	p.requireSettlement()
@@ -345,7 +345,7 @@ func (r *Root) paint(item Item, view grid.View, tx *transaction, origin image.Po
 // does not claim that a physical terminal has displayed the bytes. It panics during
 // paint or observation; report writer progress between these pure phases.
 func (r *Root) Wrote(sequence uint64) {
-	if r == nil || r.closed {
+	if r.closed {
 		return
 	}
 	if r.projecting() {
@@ -369,7 +369,7 @@ func (r *Root) committedSequence() uint64 {
 // is written, for example after a terminal resize or uncertain external output.
 // It panics during a pure phase or while a prepared candidate awaits settlement.
 func (r *Root) InvalidateGeometry() {
-	if r == nil || r.closed {
+	if r.closed {
 		return
 	}
 	if err := r.mutable(); err != nil {

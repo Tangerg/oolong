@@ -12,12 +12,7 @@ type InlineRuntime struct{ *Runtime }
 
 // Publisher grants producer-side access to permanent output on the UI owner.
 // The compositor retains exclusive authority over geometry, writer admission and settlement.
-func (r *InlineRuntime) Publisher() Publisher {
-	if r == nil {
-		return Publisher{}
-	}
-	return Publisher{runtime: r.Runtime}
-}
+func (r *InlineRuntime) Publisher() Publisher { return Publisher{runtime: r.Runtime} }
 
 // Publisher offers complete content and observes progress without granting writer
 // authority. Retained copies follow the session lifetime; the zero value is stopped.

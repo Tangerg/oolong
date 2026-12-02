@@ -11,7 +11,7 @@ import (
 
 func TestInvokeCancellationStillOwnsWorkTakenButNotYetClaimed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		queue := newTaskQueue()
+		queue := newTaskQueue(0, 0)
 		defer queue.stop()
 		dispatch := Dispatcher{tasks: queue}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -45,7 +45,7 @@ func TestPendingInvokeReleasesItsCallbackAndContext(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				queue := newTaskQueue()
+				queue := newTaskQueue(0, 0)
 				defer queue.stop()
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()

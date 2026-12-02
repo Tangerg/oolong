@@ -11,7 +11,7 @@ var ErrRepaintBackpressure = errors.New("program: repaint preparation blocks inp
 // Size remains valid during final preparation and painting, after task admission
 // has stopped. Cleanup releases the canvas; retained runtimes then return zero.
 func (r *Runtime) Size() (width, height int) {
-	if r != nil && r.p != nil && r.p.canvas() != nil {
+	if r.p != nil && r.p.canvas() != nil {
 		return r.p.canvas().Size()
 	}
 	return 0, 0

@@ -10,7 +10,7 @@ import (
 )
 
 func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
-	tasks := newTaskQueue()
+	tasks := newTaskQueue(0, 0)
 	dispatch := Dispatcher{tasks: tasks}
 	var batches []ByteBatch
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: dispatch, Limit: 64, Consume: func(batch ByteBatch) {
@@ -50,7 +50,7 @@ func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
 }
 
 func TestByteIngressStopReleasesPendingBytes(t *testing.T) {
-	tasks := newTaskQueue()
+	tasks := newTaskQueue(0, 0)
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: tasks}, Limit: 1 << 20, Consume: func(ByteBatch) {
 		t.Fatal("stopped ingress invoked its consumer")
 	}})
@@ -87,7 +87,7 @@ func TestByteIngressStopReleasesPendingBytes(t *testing.T) {
 }
 
 func TestByteIngressFinalDeliverySettlesCrossBoundaryReferences(t *testing.T) {
-	tasks := newTaskQueue()
+	tasks := newTaskQueue(0, 0)
 	cause := errors.New("source ended")
 	var delivered error
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: tasks}, Limit: 16, Consume: func(batch ByteBatch) {
@@ -119,7 +119,7 @@ func TestByteIngressFinalDeliverySettlesCrossBoundaryReferences(t *testing.T) {
 }
 
 func TestFinalIngressConsumerUnwindSettlesBeforeOwnerShutdown(t *testing.T) {
-	tasks := newTaskQueue()
+	tasks := newTaskQueue(0, 0)
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: tasks}, Limit: 16, Consume: func(ByteBatch) {
 		panic("consumer failed")
 	}})
@@ -148,7 +148,7 @@ func TestFinalIngressConsumerUnwindSettlesBeforeOwnerShutdown(t *testing.T) {
 
 func TestIngressAdmissionUsesTheDispatcherEvenBeforeItsShutdownWatcherRuns(t *testing.T) {
 	for _, alreadyQueued := range []bool{false, true} {
-		q := newTaskQueue()
+		q := newTaskQueue(0, 0)
 		slot, err := q.reserve()
 		if err != nil {
 			t.Fatal(err)
@@ -173,7 +173,7 @@ func TestIngressAdmissionUsesTheDispatcherEvenBeforeItsShutdownWatcherRuns(t *te
 }
 
 func TestIngressClaimedDrainAlsoOwnsTheFinalBatch(t *testing.T) {
-	q := newTaskQueue()
+	q := newTaskQueue(0, 0)
 	q.resourceCapacity = 1
 	defer q.stop()
 	i, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: q}, Limit: 4, Consume: func(batch ByteBatch) {
@@ -205,7 +205,7 @@ func TestIngressClaimedDrainAlsoOwnsTheFinalBatch(t *testing.T) {
 
 func TestClosingIngressReleasesEveryBlockedProducerBeforeFinalDelivery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		q := newTaskQueue()
+		q := newTaskQueue(0, 0)
 		defer q.stop()
 		i, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: q}, Limit: 1, Consume: func(ByteBatch) {}})
 		if err != nil {

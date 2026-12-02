@@ -48,7 +48,7 @@ func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing
 					}
 					owner := &program{
 						root: root, screen: grid.NewScreen(20, 4), writer: &drainingWriter{changes: make(chan struct{}, 1)},
-						ctx: ctx, cancel: cancel, tasks: newTaskQueue(),
+						ctx: ctx, cancel: cancel, tasks: newTaskQueue(0, 0),
 						framePreparation: func(int, int) (bool, error) { return false, nil },
 					}
 					owner.inputPipe = newInputPipe(ctx, root, source, source.Events(), nil, Config{InputEvents: capacity.events, InputBytes: capacity.bytes})

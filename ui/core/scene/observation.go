@@ -167,9 +167,6 @@ func (o Observation) FindUnique(match Match) (Target, error) {
 }
 
 func (r *Root) Progress() Progress {
-	if r == nil {
-		return Progress{}
-	}
 	p := Progress{ModelRevision: r.modelRevision, WrittenSequence: r.frames.writtenSequence()}
 	if r.layout != nil {
 		p.LayoutRevision, p.LayoutModelRevision = r.layout.revision, r.layout.model

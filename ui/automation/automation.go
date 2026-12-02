@@ -57,25 +57,15 @@ func NewDriver[S Scene, D Owner](session Session[S, D]) (*Driver, error) {
 		return nil, ErrInvalid
 	}
 	driver := &Driver{root: session.Scene(), owner: session.Dispatcher()}
-	if err := driver.valid(); err != nil {
-		return nil, err
+	if identity.IsNil(driver.root) || identity.IsNil(driver.owner) {
+		return nil, ErrInvalid
 	}
 	return driver, nil
-}
-
-func (d *Driver) valid() error {
-	if d == nil || identity.IsNil(d.root) || identity.IsNil(d.owner) {
-		return ErrInvalid
-	}
-	return nil
 }
 
 // inTurn evaluates fn in one owner turn and returns what it produced.
 func inTurn[T any](ctx context.Context, d *Driver, fn func() (T, error)) (T, error) {
 	var result T
-	if err := d.valid(); err != nil {
-		return result, err
-	}
 	err := d.owner.Dispatch(ctx, func() error {
 		var err error
 		result, err = fn()
@@ -132,9 +122,6 @@ func (l Locator) Invoke(ctx context.Context, action scene.ActionID, params any) 
 // between the predicate's snapshot and registration. It waits only for the stated
 // condition, not for every task an application might create in the future.
 func (d *Driver) Wait(ctx context.Context, query scene.Query, ready func(scene.Observation) bool) (scene.Observation, error) {
-	if err := d.valid(); err != nil {
-		return scene.Observation{}, err
-	}
 	if ready == nil {
 		return scene.Observation{}, errNoPredicate
 	}
