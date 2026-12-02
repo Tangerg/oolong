@@ -281,34 +281,15 @@ func hyperlinkTarget(l link.Link) string {
 // from the rows afterwards, and guessing wrong either runs two words together or
 // breaks a word in half.
 func (p *Paragraph) Rows(width int) []text.Row {
-	rows := p.rows(width)
-	return p.projectRows(rows, 0, len(rows))
+	return p.projectRows(p.rows(width))
 }
 
-// textRows projects only [first,last) from the cached wrap. Code uses it for a
-// clipped gutter so a small viewport does not allocate public rows for hidden text.
-func (p *Paragraph) textRows(width, first, last int) []text.Row {
-	rows := p.rows(width)
-	return p.projectRows(rows, first, last)
-}
-
-func (p *Paragraph) projectRows(rows []row, first, last int) []text.Row {
-	first = min(max(first, 0), len(rows))
-	last = min(max(last, first), len(rows))
-	out := make([]text.Row, 0, last-first)
-	prevLine := -1
-	if first > 0 {
-		prevLine = rows[first-1].line
-	}
-	for _, r := range rows[first:last] {
-		row := text.Row{
-			Content: r.Line.Clone(), Offset: p.Indent, SourceLine: r.line + 1, Joined: r.Joined,
+func (p *Paragraph) projectRows(rows []row) []text.Row {
+	out := make([]text.Row, len(rows))
+	for i, r := range rows {
+		out[i] = text.Row{
+			Content: r.Line.Clone(), Offset: p.Indent, SourceLine: r.line + 1, Joined: r.Joined, Gap: r.Gap,
 		}
-		if r.Joined && r.line == prevLine {
-			row.Gap = r.Gap
-		}
-		out = append(out, row)
-		prevLine = r.line
 	}
 	return out
 }

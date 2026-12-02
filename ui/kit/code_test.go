@@ -10,6 +10,53 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
+type codeGutter struct {
+	width   int
+	painted int
+	rows    []text.Row
+}
+
+func (g *codeGutter) Width(int) int { return g.width }
+
+func (g *codeGutter) Draw(view grid.View, rows []text.Row) {
+	g.painted, _ = view.Size()
+	g.rows = rows
+}
+
+func TestCodeRowsStartAtThePaintedGutterEdge(t *testing.T) {
+	code := kit.NewCode([]text.Line{text.Of("abc", grid.Style{})})
+	gutter := &codeGutter{width: 3}
+	code.Gutter = gutter
+	for _, width := range []int{1, 2, 3, 5} {
+		code.Draw(grid.NewSurface(width, 3).View())
+		rows := code.Rows(width)
+		if height := code.HeightForWidth(width); len(rows) == 0 || len(rows) != height {
+			t.Fatalf("width %d: projected %d rows, measured %d", width, len(rows), height)
+		}
+		if rows[0].Offset != gutter.painted {
+			t.Fatalf("width %d: offset %d, painted gutter %d", width, rows[0].Offset, gutter.painted)
+		}
+	}
+}
+
+func TestCodeGutterReceivesTheVisibleContinuation(t *testing.T) {
+	code := kit.NewCode([]text.Line{text.Of("ab   cd", grid.Style{})})
+	gutter := &codeGutter{width: 1}
+	code.Gutter = gutter
+	code.Draw(grid.NewSurface(4, 1).View().Sub(grid.Area(0, -1, 4, 2)))
+	if len(gutter.rows) != 1 {
+		t.Fatalf("painted gutter received %d rows, want one visible row", len(gutter.rows))
+	}
+	row := gutter.rows[0]
+	if row.SourceLine != 1 || row.Content.String() != "cd" || !row.Joined || row.Gap != "   " {
+		t.Fatalf("clipped continuation = %#v", row)
+	}
+	row.Content[0].Text = "changed"
+	if got := code.Rows(4)[1].Content.String(); got != "cd" {
+		t.Fatalf("gutter changed the source to %q", got)
+	}
+}
+
 func TestCodeNumbersLogicalLinesAndLeavesContinuationsBlank(t *testing.T) {
 	numbers := &kit.LineNumbers{Separator: "│"}
 	code := kit.NewCode([]text.Line{
