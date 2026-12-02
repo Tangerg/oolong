@@ -83,8 +83,6 @@ func (t *Timer) run(scope *Scope, delay time.Duration, repeat bool, deliver func
 		select {
 		case <-scope.ctx.Done():
 			return
-		case <-scope.queue.done:
-			return
 		case <-t.done:
 			return
 		case <-clock.C:
@@ -93,14 +91,7 @@ func (t *Timer) run(scope *Scope, delay time.Duration, repeat bool, deliver func
 			}
 			if repeat {
 				clock.Reset(delay)
-				continue
 			}
-			select {
-			case <-t.done:
-			case <-scope.ctx.Done():
-			case <-scope.queue.done:
-			}
-			return
 		}
 	}
 }
