@@ -42,7 +42,7 @@ type rows[T any] struct {
 	// Wrap enables movement across the ends; the default stops at each end.
 	wrap     bool
 	activate func(at int, item T)
-	same     func(a, b T) bool
+	indexOf  func(T, []T) int
 	// pressedRow is the row a captured left press began on. A drag to another row
 	// clears it, so a press that moved the cursor cannot also activate.
 	pressedRow int
@@ -77,15 +77,22 @@ type ListConfig[T any] struct {
 
 func NewList[T any](config ListConfig[T]) *List[T] {
 	l := &List[T]{}
-	l.configure(config)
+	l.configure(config, l.Element)
 	l.SetItems(config.Items)
 	return l
 }
 
 // configure installs construction settings before the rows have an identity.
-func (l *rows[T]) configure(config ListConfig[T]) {
+func (l *rows[T]) configure(config ListConfig[T], owner func() scene.Element) {
 	l.rowPainter, l.keys.current, l.wrap = config.Row, config.Keys, config.Wrap
-	l.activate, l.same = config.Activate, config.Same
+	l.activate = config.Activate
+	if same := config.Same; same != nil {
+		l.indexOf = func(current T, items []T) int {
+			return readProjection(owner(), func() int {
+				return slices.IndexFunc(items, func(item T) bool { return same(current, item) })
+			})
+		}
+	}
 }
 
 // adopt makes element the identity these rows mutate, scroll and bind keys under.
@@ -148,16 +155,12 @@ func (l *rows[T]) SetItems(items []T) {
 // with the one under the cursor now, or at fallback when nothing identifies it.
 func (l *rows[T]) followed(items []T, fallback int) int {
 	current, ok := l.Current()
-	if !ok || l.same == nil {
-		return fallback
-	}
-	at := fallback
-	borrowed(l.element, func() {
-		if i := slices.IndexFunc(items, func(item T) bool { return l.same(current, item) }); i >= 0 {
-			at = i
+	if ok && l.indexOf != nil {
+		if i := l.indexOf(current, items); i >= 0 {
+			return i
 		}
-	})
-	return at
+	}
+	return fallback
 }
 
 // Install rows, cursor and routing identity without calling observers. A composed

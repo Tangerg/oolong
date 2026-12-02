@@ -44,16 +44,6 @@ func readProjection[T any](element scene.Element, read func() T) T {
 	return result
 }
 
-// borrowed runs read under element's read-only borrow once the element exists.
-// Before that no scene can reach the control, so there is nothing to refuse.
-func borrowed(element scene.Element, read func()) {
-	if element.IsZero() {
-		read()
-		return
-	}
-	element.ReadOnly(read)
-}
-
 func requireMutable(elements ...scene.Element) {
 	for _, element := range elements {
 		if err := element.CheckMutation(); err != nil {

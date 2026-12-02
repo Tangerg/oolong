@@ -81,7 +81,7 @@ func NewFilter[T any](config FilterConfig[T]) *Filter[T] {
 	if config.Same != nil {
 		list.Same = func(a, b hit[T]) bool { return config.Same(a.item, b.item) }
 	}
-	f.list.configure(list)
+	f.list.configure(list, f.Element)
 	return f
 }
 

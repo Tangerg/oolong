@@ -2,10 +2,50 @@ package base_test
 
 import (
 	"cmp"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/scene"
 )
+
+func TestDetachedCollectionIdentityReadsCannotChangeSelection(t *testing.T) {
+	for _, kind := range []string{"list", "table", "filter"} {
+		t.Run(kind, func(t *testing.T) {
+			var control interface {
+				Select(int)
+				Selected() int
+				Items() []string
+			}
+			var replace func([]string)
+			original := []string{"one", "two"}
+			same := func(a, b string) bool {
+				control.Select(1)
+				return a == b
+			}
+			switch kind {
+			case "list":
+				list := base.NewList(base.ListConfig[string]{Items: original, Same: same})
+				control, replace = list, list.SetItems
+			case "table":
+				table := base.NewTable(base.TableConfig[string]{Items: original, Same: same})
+				control, replace = table, table.SetItems
+			case "filter":
+				filter := base.NewFilter(base.FilterConfig[string]{Same: same})
+				control, replace = filter, func(items []string) { filter.SetItems(items, func(s string) string { return s }) }
+				replace(original)
+			}
+			failure := func() (failure any) {
+				defer func() { failure = recover() }()
+				replace([]string{"two", "one"})
+				return nil
+			}()
+			if failure != scene.ErrBusy || control.Selected() != 0 || !slices.Equal(control.Items(), original) {
+				t.Fatalf("comparison returned %v, selection %d, items %v", failure, control.Selected(), control.Items())
+			}
+		})
+	}
+}
 
 func TestReplacingItemsKeepsTheCursorOnTheSameItem(t *testing.T) {
 	for _, test := range []struct {

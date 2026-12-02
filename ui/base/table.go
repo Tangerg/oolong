@@ -35,7 +35,7 @@ type TableConfig[T any] struct {
 
 func NewTable[T any](config TableConfig[T]) *Table[T] {
 	t := &Table[T]{}
-	t.configure(config.ListConfig)
+	t.configure(config.ListConfig, t.Element)
 	t.SetItems(config.Items)
 	return t
 }

@@ -55,7 +55,7 @@ type SettingsConfig[T any] struct {
 
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 	s := &Settings[T]{changeValue: config.Change, editBindings: keyBinding{current: config.EditKeys}}
-	s.configure(ListConfig[T]{Keys: config.Keys, Wrap: config.Wrap})
+	s.configure(ListConfig[T]{Keys: config.Keys, Wrap: config.Wrap}, s.Element)
 	s.SetItems(config.Items)
 	return s
 }
