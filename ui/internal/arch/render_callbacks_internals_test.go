@@ -93,7 +93,7 @@ var renderingCallbacks = map[string]callbackRule{
 	"ui/base:SelectConfig.Check":            {callbackEvent, "construction retains checking for choice transitions"},
 	"ui/base:ListConfig.Same":               {callbackProjection, "construction retains pure item identity for replacement"},
 	"ui/base:FilterConfig.Same":             {callbackProjection, "construction adapts pure item identity onto the matches"},
-	"ui/base:rows.same":                     {callbackProjection, "item identity is a stable read-only relation"},
+	"ui/base:rows.indexOf":                  {callbackProjection, "identity lookup borrows the collection for read-only comparison"},
 	"ui/base:SelectConfig.Same":             {callbackProjection, "construction retains pure choice identity"},
 	"ui/base:MultiSelectConfig.Check":       {callbackEvent, "construction retains checking for selection transitions"},
 	"ui/base:MultiSelectConfig.Same":        {callbackProjection, "construction retains pure choice identity"},
