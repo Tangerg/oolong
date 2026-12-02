@@ -73,10 +73,11 @@ type BarChart struct {
 func (b BarChart) HeightForWidth(int) int { return len(b.Bars) }
 
 func (b BarChart) Draw(v grid.View) {
-	w, h := v.Size()
-	if w <= 0 || h <= 0 || len(b.Bars) == 0 {
+	visible := v.Visible()
+	if visible.Empty() || visible.Min.Y >= len(b.Bars) {
 		return
 	}
+	w, _ := v.Size()
 	labelWidth, valueWidth := 0, 0
 	for _, item := range b.Bars {
 		labelWidth = max(labelWidth, text.Width(item.Label))
@@ -84,10 +85,7 @@ func (b BarChart) Draw(v grid.View) {
 	}
 	boxes := layoutMeter(w, labelWidth, valueWidth)
 	scale := chartScale{maximum: b.maximum()}
-	visible := v.Visible()
-	first := min(max(visible.Min.Y, 0), len(b.Bars))
-	last := min(max(visible.Max.Y, first), len(b.Bars))
-	for row := first; row < last; row++ {
+	for row := visible.Min.Y; row < min(visible.Max.Y, len(b.Bars)); row++ {
 		item := b.Bars[row]
 		fraction, _ := scale.Fraction(item.Value)
 		offset := image.Pt(0, row)

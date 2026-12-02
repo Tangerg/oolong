@@ -104,18 +104,13 @@ func (d *Diff) HeightForWidth(width int) int {
 }
 
 func (d *Diff) Draw(v grid.View) {
-	if v.Empty() {
-		return
-	}
-	width, height := v.Size()
-	if width <= 0 || height <= 0 {
-		return
-	}
-	rows := d.layout(width)
 	visible := v.Visible()
-	first := min(max(visible.Min.Y, 0), len(rows))
-	last := min(max(visible.Max.Y, first), len(rows))
-	for y := first; y < last; y++ {
+	if visible.Empty() {
+		return
+	}
+	width, _ := v.Size()
+	rows := d.layout(width)
+	for y := visible.Min.Y; y < min(visible.Max.Y, len(rows)); y++ {
 		row := rows[y]
 		if row.gap {
 			text.Of(d.glyphs.Ellipsis, d.theme.Subtle).Tile(v, y)

@@ -172,14 +172,12 @@ func (f *Formula) HeightForWidth(int) int {
 
 // Draw consumes prepared rows so it cannot advance parsing or semantic state.
 func (f *Formula) Draw(v grid.View) {
-	if v.Empty() {
+	visible := v.Visible()
+	if visible.Empty() {
 		return
 	}
 	w, _ := v.Size()
-	visible := v.Visible()
-	first := min(max(visible.Min.Y, 0), len(f.lines))
-	last := min(max(visible.Max.Y, first), len(f.lines))
-	for y := first; y < last; y++ {
+	for y := visible.Min.Y; y < min(visible.Max.Y, len(f.lines)); y++ {
 		row := f.projectRow(f.lines[y], w)
 		row.Content.Draw(v, row.Offset, y)
 	}

@@ -115,10 +115,10 @@ func (d *Snapshot) Draw(v grid.View) {
 func (d *documentLayout) HeightForWidth(int) int { return d.height }
 
 func (d *documentLayout) Draw(v grid.View) {
-	if v.Empty() {
+	visible := v.Visible()
+	if visible.Empty() {
 		return
 	}
-	visible := v.Visible()
 	first := sort.Search(len(d.places), func(index int) bool {
 		placed := d.places[index]
 		return placed.top+placed.layout.height > visible.Min.Y

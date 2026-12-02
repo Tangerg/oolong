@@ -74,10 +74,13 @@ func (b *Block) HeightForWidth(width int) int {
 }
 
 func (b *Block) Draw(view grid.View) {
+	visible := view.Visible()
+	if visible.Empty() {
+		return
+	}
 	width, _ := view.Size()
 	rows := b.physical(width)
-	visible := view.Visible()
-	for y := max(0, visible.Min.Y); y < min(len(rows), visible.Max.Y); y++ {
+	for y := visible.Min.Y; y < min(len(rows), visible.Max.Y); y++ {
 		rows[y].Line.Draw(view, 0, y)
 	}
 }

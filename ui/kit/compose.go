@@ -57,11 +57,11 @@ func (s Stack) HeightForWidth(width int) int {
 }
 
 func (s Stack) Draw(v grid.View) {
-	width, height := v.Size()
 	visible := v.Visible()
-	if width <= 0 || height <= 0 || visible.Empty() {
+	if visible.Empty() {
 		return
 	}
+	width, _ := v.Size()
 	top := 0
 	for _, block := range s {
 		if top >= visible.Max.Y {

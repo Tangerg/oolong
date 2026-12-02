@@ -36,23 +36,18 @@ func (n LineNumbers) Width(lines int) int {
 }
 
 func (n LineNumbers) Draw(view grid.View, rows []text.Row) {
-	if view.Empty() {
-		return
-	}
-	width, height := view.Size()
-	if width <= 0 || height <= 0 {
-		return
-	}
-	digits := layout.Remaining(width, text.Width(n.Separator), n.gap())
 	visible := view.Visible()
-	first := min(max(visible.Min.Y, 0), len(rows))
-	last := min(max(visible.Max.Y, first), min(len(rows), height))
-	for y := first; y < last; y++ {
+	if visible.Empty() {
+		return
+	}
+	width, _ := view.Size()
+	digits := layout.Remaining(width, text.Width(n.Separator), n.gap())
+	for y := visible.Min.Y; y < min(visible.Max.Y, len(rows)); y++ {
 		row := rows[y]
 		if row.SourceLine <= 0 || row.Joined {
 			continue
 		}
-		value := layout.Sum(n.first(), max(row.SourceLine-1, 0))
+		value := layout.Sum(n.first(), row.SourceLine-1)
 		number := decimal(value)
 		padding := layout.Remaining(digits, len(number))
 		for x := visible.Min.X; x < min(padding, visible.Max.X); x++ {

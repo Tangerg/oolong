@@ -173,15 +173,13 @@ func (p *Paragraph) Lines() []text.Line {
 func (p *Paragraph) HeightForWidth(width int) int { return len(p.rows(width)) }
 
 func (p *Paragraph) Draw(v grid.View) {
-	if v.Empty() {
+	visible := v.Visible()
+	if visible.Empty() {
 		return
 	}
 	w, _ := v.Size()
 	rows := p.rows(w)
-	visible := v.Visible()
-	first := min(max(visible.Min.Y, 0), len(rows))
-	last := min(max(visible.Max.Y, first), len(rows))
-	for y := first; y < last; y++ {
+	for y := visible.Min.Y; y < min(visible.Max.Y, len(rows)); y++ {
 		r := rows[y]
 		r.Draw(v, p.Indent, y)
 		for placed := range p.linksOn(r) {

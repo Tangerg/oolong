@@ -200,29 +200,24 @@ func (t Table) Draw(v grid.View) {
 	if err := t.validate(); err != nil {
 		panic(err)
 	}
-	if v.Empty() {
-		return
-	}
-	width, height := v.Size()
-	if width <= 0 || height <= 0 || len(t.Columns) == 0 {
-		return
-	}
-	columns := t.layout(width)
 	visible := v.Visible()
-	first := min(max(visible.Min.Y, 0), height)
-	last := min(max(visible.Max.Y, first), height)
+	if visible.Empty() || len(t.Columns) == 0 {
+		return
+	}
+	width, _ := v.Size()
+	columns := t.layout(width)
 	header := 0
 	if t.Header {
 		header = 1
-	}
-	if t.Header && first == 0 && last > 0 {
-		columns.Titles(v)
+		if visible.Min.Y == 0 {
+			columns.Titles(v)
+		}
 	}
 	if t.Cell == nil {
 		return
 	}
-	firstRow := min(max(first-header, 0), max(t.Rows, 0))
-	lastRow := min(max(last-header, firstRow), max(t.Rows, 0))
+	firstRow := max(visible.Min.Y-header, 0)
+	lastRow := min(visible.Max.Y-header, t.Rows)
 	for row := firstRow; row < lastRow; row++ {
 		y := row + header
 		var band grid.Style
