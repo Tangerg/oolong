@@ -76,9 +76,16 @@ resolve_tag() {
 	printf '%s\n' "$selected"
 }
 
-[[ $# == 2 ]] || die "usage: scripts/module-tag.sh MODULE vX.Y.Z | --pattern MODULE | --latest MODULE | --resolve TAG"
-case "$1" in
---resolve) resolve_tag "$2" ;;
---pattern | --latest) directory_tag "$2" "$1" ;;
-*) directory_tag "$1" "$2" ;;
-esac
+main() {
+	[[ $# == 2 ]] || die "usage: scripts/module-tag.sh MODULE vX.Y.Z | --pattern MODULE | --latest MODULE | --resolve TAG"
+	case "$1" in
+	--resolve) resolve_tag "$2" ;;
+	--pattern | --latest) directory_tag "$2" "$1" ;;
+	*) directory_tag "$1" "$2" ;;
+	esac
+}
+
+# Sourcing only defines the tag derivation, so tests drive the function bash parses.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi

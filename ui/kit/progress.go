@@ -9,39 +9,24 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// percentWidth is the room a percentage is given: enough for a hundred of them.
-//
-// A fixed field rather than the number's own width, so the bar does not shrink by a
-// column when the number goes from nine to ten. A bar that moves backwards while
-// the work moves forwards is the one thing a progress bar must not do.
+// percentWidth reserves room for "100%", so the bar keeps its length as the
+// number grows instead of moving backwards while the work moves forwards.
 const percentWidth = 4
 
-// Progress shows how far along something with a total is.
-//
-// It is the other half of [Spinner], and the two are told apart by one question: is
-// there a total? Work with one gets a bar, which says how much is left; work without
-// one gets a spinner, which can only say that something is happening. A bar drawn
-// for work whose size is unknown has to invent a number, and the number it invents
-// is the one the user plans around.
-//
-// It holds nothing. The counts are the caller's, because they are already somewhere
-// — a byte count, a file count, a test count — and a widget that kept its own copy
-// would be a second place for them to be wrong.
+// Progress is a one-row bar for work with a known total; work without one belongs
+// to a [Spinner]. It keeps no counts of its own: Done and Total are the caller's,
+// read on every frame.
 type Progress struct {
 	Theme  Theme
 	Glyphs Glyphs
 
-	// Done and Total are the work: how much of it is finished, and how much there is
-	// altogether. A total of zero draws an empty bar rather than a full one, which is
-	// the honest reading of "nothing to do yet".
+	// Done of Total is drawn as a fraction clamped to [0, 1]. A Total of zero or
+	// less draws an empty bar: nothing to do is not the same as done.
 	Done, Total int
-	// Label goes before the bar, truncated to fit. It is what the work is, and it
-	// belongs here rather than above because a bar with no name is a bar nobody can
-	// act on when two of them are on screen.
+	// Label precedes the bar and is truncated to fit.
 	Label string
-	// Percent writes the fraction after the bar as a number. The field is omitted
-	// when it cannot fit in full; clipping a percentage could display another,
-	// plausible percentage.
+	// Percent appends the fraction as a number. It is omitted rather than clipped
+	// when it does not fit, since a clipped percentage reads as another value.
 	Percent bool
 }
 

@@ -11,16 +11,11 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// treeIndent is how many columns a level is worth when nothing else is said. Two:
-// one is not a step and four runs out of width three levels down.
+// treeIndent is the columns per level when TreeConfig leaves the indent zero.
 const treeIndent = 2
 
-// Tree draws the rows of a [base.Tree] with an indent and a mark on what can be
-// opened.
-//
-// It is one answer to the question that behaviour refuses — what a branch looks like
-// — and the answer is: as far in as it is deep, a mark that turns over when it
-// opens, and the row under the cursor drawn as a selection.
+// Tree draws the rows of a [base.Tree]: each row indented by its depth, branches
+// marked open or closed, and the cursor row as a selection.
 // A Tree must not be copied after first use: its controller retains this appearance.
 type Tree[T any] struct {
 	noCopy     noCopy

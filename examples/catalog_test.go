@@ -2,6 +2,7 @@ package examples_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,23 +20,28 @@ func TestCatalogCoversEveryCommand(t *testing.T) {
 		catalogs[path] = string(body)
 	}
 
-	entries, err := os.ReadDir(".")
+	// Go decides what is a command; a file name is only this repository's convention.
+	listed, err := exec.CommandContext(t.Context(), "go", "list", "-f", `{{if eq .Name "main"}}{{.Dir}}|{{.Doc}}{{end}}`, "./...").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	here, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
 	commands := 0
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
+	for line := range strings.Lines(strings.TrimSpace(string(listed))) {
+		dir, doc, _ := strings.Cut(strings.TrimSpace(line), "|")
+		name, err := filepath.Rel(here, dir)
+		if err != nil {
+			t.Fatal(err)
 		}
-		name := entry.Name()
-		mainPath := filepath.Join(name, "main.go")
-		if _, err := os.Stat(mainPath); err != nil {
-			continue
-		}
+		name = filepath.ToSlash(name)
 		commands++
-		if _, err := os.Stat(filepath.Join(name, "main_test.go")); err != nil {
-			t.Errorf("%s is a command without main_test.go", name)
+		for _, file := range []string{"main.go", "main_test.go"} {
+			if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
+				t.Errorf("command %s has no %s", name, file)
+			}
 		}
 		entry := "| `" + name + "` | "
 		link := "https://github.com/Tangerg/oolong/tree/main/examples/" + name + ")"
@@ -49,15 +55,8 @@ func TestCatalogCoversEveryCommand(t *testing.T) {
 				}
 			}
 		}
-		// mainPath is derived from a directory entry below the example module.
-		//nolint:gosec // G304: the test deliberately audits repository-owned files.
-		main, err := os.ReadFile(mainPath)
-		if err != nil {
-			t.Errorf("read %s: %v", mainPath, err)
-			continue
-		}
-		if !strings.HasPrefix(string(main), "// Command "+name+" ") {
-			t.Errorf("%s must begin with a Command %s package comment", mainPath, name)
+		if !strings.HasPrefix(doc, "Command "+name+" ") {
+			t.Errorf("command %s must begin with a Command %s package comment", name, name)
 		}
 	}
 	if commands == 0 {

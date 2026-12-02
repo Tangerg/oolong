@@ -7,22 +7,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Palette draws a list of commands a query matched, with the matched characters
-// picked out.
-//
-// Picking them out is most of the value. A list of names that all look equally like
-// the query tells a user nothing about why any of them is there, and with subsequence
-// matching the reason is often several letters apart — showing which letters matched
-// is what makes "ns" finding "new-session" obvious instead of surprising.
+// Palette draws matched commands in the caller's ranking, with each name's matched
+// characters picked out so a subsequence match shows why it was found.
 type Palette struct {
-	// Preserve caller ranking; appearance must not rerank candidates.
+	// Found is drawn in order; appearance never reranks it.
 	Found    []base.Found
 	Selected int
 
 	Theme  Theme
 	Glyphs Glyphs
-	// Empty is what to say when nothing matched. Empty says so in words, because a
-	// blank space reads as a bug rather than as an answer.
+	// Empty is the row shown when nothing matched; the zero value says
+	// "no matching command", since a blank list reads as a failure.
 	Empty string
 }
 

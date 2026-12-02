@@ -14,21 +14,11 @@ import (
 	"testing"
 )
 
-func scriptFunction(t *testing.T, file, name string) string {
+// sourceScript lets bash parse a repository script and define its functions
+// without running it, so fragments call the same functions a release runs.
+func sourceScript(t *testing.T, file string) string {
 	t.Helper()
-	source, err := readRepositoryFile(filepath.Join(repoRoot(t), "scripts", file))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, tail, found := strings.Cut(string(source), "\n"+name+"() {\n")
-	if !found {
-		t.Fatalf("release script has no %s boundary", name)
-	}
-	body, _, found := strings.Cut(tail, "\n}\n")
-	if !found {
-		t.Fatalf("unterminated %s", name)
-	}
-	return name + "() {\n" + body + "\n}\n"
+	return fmt.Sprintf("source %q\n", filepath.Join(repoRoot(t), "scripts", file))
 }
 
 func runReleaseFragment(t *testing.T, dir, script string) (string, error) {
@@ -44,7 +34,7 @@ func runReleaseFragment(t *testing.T, dir, script string) (string, error) {
 }
 
 func TestIndependentReleaseTagsMatchSemanticImports(t *testing.T) {
-	function := scriptFunction(t, "module-tag.sh", "module_tag")
+	function := sourceScript(t, "module-tag.sh")
 	for _, test := range []struct{ directory, path, version, want string }{
 		{"ui", "ui", "v0.1.0", "ui/v0.1.0"},
 		{"extensions/markdown", "extensions/markdown", "v1.2.3", "extensions/markdown/v1.2.3"},
@@ -337,11 +327,11 @@ func TestModuleBuildChecksLibrariesAndCommandsWithoutOutputCollisions(t *testing
 }
 
 func TestReleasePublishesExactlyOneImmutableTag(t *testing.T) {
-	function := scriptFunction(t, "release.sh", "publish")
+	release := sourceScript(t, "release.sh")
 	for _, failure := range []string{"none", "tag", "push", "verify", "wrong-commit"} {
 		t.Run(failure, func(t *testing.T) {
 			dir := t.TempDir()
-			script := fmt.Sprintf(`
+			script := release + fmt.Sprintf(`
 module=extensions/markdown
 version=v0.4.0
 tag=extensions/markdown/v0.4.0
@@ -360,9 +350,8 @@ git() {
   *) return 99 ;;
  esac
 }
-%s
 publish
-`, failure, function)
+`, failure)
 			output, err := runReleaseFragment(t, dir, script)
 			if (err == nil) != (failure == "none") {
 				t.Fatalf("failure=%s result=%v\n%s", failure, err, output)
@@ -388,8 +377,7 @@ publish
 }
 
 func TestReleaseIgnoresTheUsersFollowTagsPreference(t *testing.T) {
-	publish := scriptFunction(t, "release.sh", "publish")
-	output, err := runReleaseFragment(t, t.TempDir(), `
+	output, err := runReleaseFragment(t, t.TempDir(), sourceScript(t, "release.sh")+`
 git init --bare -q remote.git
 git init -q work
 cd work
@@ -406,7 +394,6 @@ version=v1.0.0
 tag="$module/$version"
 head=$(git rev-parse HEAD)
 note() { :; }
-`+publish+`
 publish
 [[ "$(git ls-remote --refs --tags origin | cut -f2)" == "refs/tags/$tag" ]]
 `)
@@ -416,7 +403,7 @@ publish
 }
 
 func TestReleaseComparisonPropagatesToolFailure(t *testing.T) {
-	function := scriptFunction(t, "release.sh", "compatibility")
+	release := sourceScript(t, "release.sh")
 	for _, fail := range []bool{false, true} {
 		t.Run(strconv.FormatBool(fail), func(t *testing.T) {
 			dir := t.TempDir()
@@ -441,7 +428,7 @@ func TestReleaseComparisonPropagatesToolFailure(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "scripts", "module-tag.sh"), []byte("#!/bin/sh\ntest \"$*\" = '--latest extensions/markdown' || exit 2\necho extensions/markdown/v0.3.0\n"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			script := fmt.Sprintf("version=v0.4.0\ngorelease_bin=%q\n", executable) + function + "compatibility extensions/markdown\n"
+			script := release + fmt.Sprintf("version=v0.4.0\ngorelease_bin=%q\n", executable) + "compatibility extensions/markdown\n"
 			output, err := runReleaseFragment(t, dir, script)
 			if (err != nil) != fail {
 				t.Fatalf("failed=%t error=%v\n%s", fail, err, output)

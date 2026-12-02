@@ -523,6 +523,9 @@ func TestModuleInventoryConsumersSeparateAcquisitionFromIteration(t *testing.T) 
 		}
 		text := string(body)
 		for number, line := range strings.Split(text, "\n") {
+			if strings.HasSuffix(path, ".sh") {
+				line = shellCode(line)
+			}
 			if invocation.MatchString(line) && !assignment.MatchString(line) {
 				t.Errorf("%s:%d consumes the module inventory inline; acquire it in a checked assignment before interpreting its data", filepath.ToSlash(path), number+1)
 			}
@@ -572,6 +575,7 @@ func TestRepositoryScriptsAcquireCommandOutputBeforeInterpretingIt(t *testing.T)
 			t.Errorf("%s does not make command failure fatal", filepath.ToSlash(path))
 		}
 		for number, line := range strings.Split(text, "\n") {
+			line = shellCode(line)
 			if at := processSubstitution(line); at >= 0 {
 				t.Errorf("%s:%d uses process substitution; acquire command output in a checked assignment so producer failure cannot be detached", filepath.ToSlash(path), number+1)
 				continue
@@ -586,6 +590,25 @@ func TestRepositoryScriptsAcquireCommandOutputBeforeInterpretingIt(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// shellCode drops a line's comment: a # that begins a word outside quotes. A
+// comment can mention any syntax without executing it.
+func shellCode(line string) string {
+	var quote rune
+	for at, r := range line {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		case r == '#' && (at == 0 || line[at-1] == ' ' || line[at-1] == '\t'):
+			return line[:at]
+		}
+	}
+	return line
 }
 
 func processSubstitution(line string) int {
