@@ -92,9 +92,9 @@ func (c *choiceList[T]) requireReplacement(options []Option[T]) {
 	c.list.requireReplacement()
 }
 
-// replace installs options, the cursor at, and the answer install restores, as
-// one transition: subscribers notified at its end observe all of them together
-// with the answer revision.
+// replace installs options with the cursor at, lets install put the answer that
+// follows them in place, and commits both with the answer revision as one
+// transition, so its notification observes them together.
 func (c *choiceList[T]) replace(options []Option[T], at int, revision uint64, install func()) {
 	c.matcher.Reset(func() {
 		c.list.replaceItems(options, at)
