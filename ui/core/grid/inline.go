@@ -93,30 +93,27 @@ type inlineAnchor struct {
 // Prepare composes immutable permanent contributions and the live frame together.
 // Only Commit advances their shared terminal anchor and diff baseline. Refusal
 // leaves the caller's publication queue untouched and the old display authoritative.
-func (i *Inline) Prepare(contents ...Frozen) (output *Output, err error) {
-	i.beginPublication()
+func (i *Inline) Prepare(contents ...Frozen) (*Output, error) {
+	return i.prepareOutput(func() ([]byte, func(), error) { return i.encode(contents) })
+}
+
+func (i *Inline) encode(contents []Frozen) ([]byte, func(), error) {
 	before := i.anchor
 	defer func() {
 		i.anchor = before
 		i.contribution = nil
-		if output == nil {
-			i.publication.end()
-		}
 	}()
-	if i.publication.failure != nil {
-		return nil, i.publication.failure
-	}
 	width, height := i.Size()
-	if err = ValidateTerminalSize(width, height); err != nil {
-		return nil, err
+	if err := ValidateTerminalSize(width, height); err != nil {
+		return nil, nil, err
 	}
-	if err = i.checkTargets(); err != nil {
-		return nil, err
+	if err := i.checkTargets(); err != nil {
+		return nil, nil, err
 	}
 	for _, content := range contents {
 		rows, rowsErr := content.Rows(width)
 		if rowsErr != nil {
-			return nil, rowsErr
+			return nil, nil, rowsErr
 		}
 		i.contribution = append(i.contribution, rows...)
 	}
@@ -124,21 +121,17 @@ func (i *Inline) Prepare(contents ...Frozen) (output *Output, err error) {
 	i.buf = i.buf[:0]
 	at, err := i.compose(used)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	after := i.anchor
 	after.rows, after.at, after.full = used, at, false
 	if len(i.buf) > 0 {
 		after.left = false
 	}
-	output = newOutput(synchronized(i.buf), func(commit bool) {
-		if commit {
-			i.anchor = after
-			i.swap()
-		}
-		i.publication.end()
-	})
-	return output, nil
+	return synchronized(i.buf), func() {
+		i.anchor = after
+		i.swap()
+	}, nil
 }
 
 // Flush writes and commits one synchronous transaction. A failed write poisons
@@ -150,18 +143,13 @@ func (i *Inline) Flush(w io.Writer, contents ...Frozen) error {
 // PrepareFinish leaves the accepted live block behind. It uses the same writer
 // admission transaction as ordinary output, so a refused cleanup does not move
 // the remembered anchor.
-func (i *Inline) PrepareFinish() (output *Output, err error) {
-	i.beginPublication()
-	defer func() {
-		if output == nil {
-			i.publication.end()
-		}
-	}()
-	if i.publication.failure != nil {
-		return nil, i.publication.failure
-	}
-	if err = ValidateTerminalSize(i.Size()); err != nil {
-		return nil, err
+func (i *Inline) PrepareFinish() (*Output, error) {
+	return i.prepareOutput(i.encodeFinish)
+}
+
+func (i *Inline) encodeFinish() ([]byte, func(), error) {
+	if err := ValidateTerminalSize(i.Size()); err != nil {
+		return nil, nil, err
 	}
 	var payload []byte
 	if !i.anchor.left {
@@ -181,15 +169,11 @@ func (i *Inline) PrepareFinish() (output *Output, err error) {
 		payload = append(payload, ansi.CursorReset.Sequence()...)
 		payload = append(payload, showCursor...)
 	}
-	output = newOutput(payload, func(commit bool) {
-		if commit {
-			i.anchor.rows, i.anchor.at = 0, image.Point{}
-			i.anchor.left = true
-			i.invalidate()
-		}
-		i.publication.end()
-	})
-	return output, nil
+	return payload, func() {
+		i.anchor.rows, i.anchor.at = 0, image.Point{}
+		i.anchor.left = true
+		i.invalidate()
+	}, nil
 }
 
 // Finish synchronously leaves the accepted block below the terminal cursor.

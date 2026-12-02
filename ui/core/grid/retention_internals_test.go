@@ -109,8 +109,8 @@ func TestReusableFrameStorageReleasesDiscardedPayloads(t *testing.T) {
 		t.Fatal("preparation retained temporary contribution rows")
 	}
 	candidate.Commit()
-	if candidate.payload != nil || candidate.settle != nil {
-		t.Fatal("settled output retains payload or canvas callback")
+	if candidate.payload != nil || candidate.apply != nil || candidate.publication != nil {
+		t.Fatal("settled output retains its payload or canvas")
 	}
 }
 

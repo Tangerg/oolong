@@ -8,12 +8,9 @@ import "slices"
 // While an Output is unsettled its canvas cannot begin another operation.
 type Output struct {
 	payload []byte
-	// settle is nil once the transaction has been committed or aborted.
-	settle func(bool)
-}
-
-func newOutput(payload []byte, settle func(bool)) *Output {
-	return &Output{payload: payload, settle: settle}
+	// publication is nil once the transaction has been committed or aborted.
+	publication *publication
+	apply       func()
 }
 
 // Bytes returns a detached payload which an asynchronous writer may own.
@@ -25,20 +22,24 @@ func (o *Output) Len() int { return len(o.payload) }
 // Commit panics if this output was already committed or aborted. It runs only
 // after the writer has accepted Bytes, so settlement cannot call user code.
 func (o *Output) Commit() {
-	if o.settle == nil {
+	if o.publication == nil {
 		panic("grid: output already settled")
 	}
-	settle := o.settle
-	o.settle, o.payload = nil, nil
-	settle(true)
+	o.settle(true)
 }
 
 // Abort is idempotent and releases the candidate without advancing the canvas.
 func (o *Output) Abort() {
-	if o.settle == nil {
-		return
+	if o.publication != nil {
+		o.settle(false)
 	}
-	settle := o.settle
-	o.settle, o.payload = nil, nil
-	settle(false)
+}
+
+func (o *Output) settle(commit bool) {
+	owner, apply := o.publication, o.apply
+	o.payload, o.publication, o.apply = nil, nil, nil
+	if commit {
+		apply()
+	}
+	owner.end()
 }

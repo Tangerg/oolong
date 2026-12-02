@@ -70,45 +70,36 @@ func (s *Screen) invalidate() {
 }
 
 // Prepare encodes a candidate frame without changing the accepted display.
-func (s *Screen) Prepare() (output *Output, err error) {
-	s.beginPublication()
+func (s *Screen) Prepare() (*Output, error) {
+	return s.prepareOutput(s.encode)
+}
+
+func (s *Screen) encode() ([]byte, func(), error) {
 	beforeCursor := s.cursor
-	defer func() {
-		s.cursor = beforeCursor
-		if output == nil {
-			s.publication.end()
-		}
-	}()
-	if s.publication.failure != nil {
-		return nil, s.publication.failure
-	}
-	if err = s.checkTargets(); err != nil {
-		return nil, err
+	defer func() { s.cursor = beforeCursor }()
+	if err := s.checkTargets(); err != nil {
+		return nil, nil, err
 	}
 	full := s.full || s.regionsNeedRepaint()
 	s.frame.restart()
 	if full {
 		if err := eraseRegions(s.target, &s.frame.out, s.front.regions()); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	s.paintCells(full)
 	s.frame.end()
 	if full {
 		if err := s.paintRegions(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	s.cursor.emit(&s.frame, s.placed, len(s.frame.out) > 0)
 	afterCursor := s.cursor
-	output = newOutput(synchronized(s.frame.out), func(commit bool) {
-		if commit {
-			s.cursor, s.full = afterCursor, false
-			s.swap()
-		}
-		s.publication.end()
-	})
-	return output, nil
+	return synchronized(s.frame.out), func() {
+		s.cursor, s.full = afterCursor, false
+		s.swap()
+	}, nil
 }
 
 // Flush synchronously writes one prepared transaction. Any partial write makes
