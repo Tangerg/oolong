@@ -14,6 +14,34 @@ type measuringChild func(int) int
 func (child measuringChild) HeightForWidth(width int) int { return child(width) }
 func (measuringChild) Draw(grid.View)                     {}
 
+func TestEmptyDocumentProjectsNothing(t *testing.T) {
+	var doc markdown.Doc
+	if got := doc.HeightForWidth(80); got != 0 {
+		t.Fatalf("empty document height = %d, want 0", got)
+	}
+	surface := grid.NewSurface(2, 1)
+	view := surface.View()
+	view.Text(0, 0, "x", grid.Style{})
+	doc.Draw(view)
+	if cell, _ := surface.CellAt(0, 0); cell.Content() != "x" {
+		t.Fatalf("empty document altered the surface: %q", cell.Content())
+	}
+	if rows := doc.Rows(2); len(rows) != 0 {
+		t.Fatalf("empty document projected %d rows", len(rows))
+	}
+}
+
+func TestAbsentSnapshotIsAlreadyEmpty(t *testing.T) {
+	var snapshot *markdown.Snapshot
+	if err := snapshot.PrepareWidth(t.Context(), 80); err != nil {
+		t.Fatal(err)
+	}
+	body, ready := snapshot.PreparedLayout(80)
+	if !ready || body.HeightForWidth(80) != 0 {
+		t.Fatal("absent snapshot did not report a ready empty layout")
+	}
+}
+
 func TestLayoutCannotPublishAgainstReplacedBlocks(t *testing.T) {
 	var doc markdown.Doc
 	replacement := mustRender(t, "replacement\n\nnext", markdown.Look{})
