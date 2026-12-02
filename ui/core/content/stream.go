@@ -43,17 +43,21 @@ type StreamConfig struct {
 	MaxSourceBytes int
 }
 
+type sourceVersion struct {
+	owner    *byte
+	revision Revision
+}
+
 // SourceSnapshot is immutable input for worker-side preparation. Its identity
 // prevents an equal revision from another document being accepted accidentally.
 type SourceSnapshot struct {
-	owner    *byte
-	revision Revision
-	format   Format
-	source   string
-	final    bool
+	version sourceVersion
+	format  Format
+	source  string
+	final   bool
 }
 
-func (s SourceSnapshot) Revision() Revision { return s.revision }
+func (s SourceSnapshot) Revision() Revision { return s.version.revision }
 
 func (s SourceSnapshot) Format() Format { return s.format }
 
@@ -67,14 +71,14 @@ func (s SourceSnapshot) Final() bool { return s.final }
 // must stop mutating that result before returning it; there is no hidden second
 // parse or renderer running on the UI goroutine.
 type Prepared struct {
-	source SourceSnapshot
-	body   grid.Drawable
-	err    error
+	version sourceVersion
+	body    grid.Drawable
+	err     error
 }
 
 // Prepare renders this complete snapshot and may run on a worker; it changes no document state.
 func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
-	result := Prepared{source: s}
+	result := Prepared{version: s.version}
 	if err := context.Cause(ctx); err != nil {
 		result.err = err
 		return result
@@ -91,13 +95,13 @@ func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
 // as a refused or abandoned worker, so Accept can still settle this revision.
 func (s SourceSnapshot) Failed(err error) Prepared {
 	_, err = checkedResult(nil, err)
-	return Prepared{source: s, err: err}
+	return Prepared{version: s.version, err: err}
 }
 
 // Prepare selects the registered renderer and binds its result to this exact document revision.
 func (r *Registry) Prepare(ctx context.Context, source SourceSnapshot) Prepared {
 	body, err := r.Render(ctx, source.format, source.source)
-	return Prepared{source: source, body: body, err: err}
+	return Prepared{version: source.version, body: body, err: err}
 }
 
 // DocumentChange describes one settled document version. Body is a read-only
@@ -123,10 +127,9 @@ func (c DocumentChange) Publishable() bool {
 // A StreamDocument must not be copied after first use.
 type StreamDocument struct {
 	noCopy    noCopy
-	id        *byte
 	cfg       StreamConfig
 	source    strings.Builder
-	revision  Revision
+	version   sourceVersion
 	ended     bool
 	sourceErr error
 	// prepared is the revision body and prepareErr belong to, once any is accepted.
@@ -154,7 +157,7 @@ func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
 	}
 	cfg.MaxSourceBytes = cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)
 	cfg.Format = format
-	return &StreamDocument{id: new(byte), cfg: cfg}, nil
+	return &StreamDocument{version: sourceVersion{owner: new(byte)}, cfg: cfg}, nil
 }
 
 func (d *StreamDocument) assertMutable() {
@@ -177,7 +180,7 @@ func (d *StreamDocument) Append(batch []byte) error {
 		return ErrSourceLimit
 	}
 	_, _ = d.source.Write(batch)
-	d.revision++
+	d.version.revision++
 	d.notify()
 	return nil
 }
@@ -191,7 +194,7 @@ func (d *StreamDocument) End(cause error) error {
 		return ErrSourceClosed
 	}
 	d.ended, d.sourceErr = true, cause
-	d.revision++
+	d.version.revision++
 	d.notify()
 	return nil
 }
@@ -199,19 +202,20 @@ func (d *StreamDocument) End(cause error) error {
 // Snapshot shares an immutable prefix of the append-only source. New bytes
 // extend the builder beyond this string, even when its backing allocation is reused.
 func (d *StreamDocument) Snapshot() SourceSnapshot {
-	return SourceSnapshot{owner: d.id, revision: d.revision, format: d.cfg.Format, source: d.source.String(), final: d.ended}
+	return SourceSnapshot{version: d.version, format: d.cfg.Format, source: d.source.String(), final: d.ended}
 }
 
-// Accept transfers a prepared result only when identity, revision and EOF still match.
+// Accept transfers a result prepared for the current version of this document.
+// End starts a new version, so a preview cannot settle a final document.
 func (d *StreamDocument) Accept(prepared Prepared) error {
 	d.assertMutable()
-	if prepared.source.owner != d.id || prepared.source.revision != d.revision || prepared.source.final != d.ended {
+	if prepared.version != d.version {
 		return ErrStalePreparation
 	}
-	if known.Is(d.prepared, d.revision) {
+	if known.Is(d.prepared, d.version.revision) {
 		return ErrAlreadyPrepared
 	}
-	d.body, d.prepareErr, d.prepared = prepared.body, prepared.err, known.Of(d.revision)
+	d.body, d.prepareErr, d.prepared = prepared.body, prepared.err, known.Of(d.version.revision)
 	d.notify()
 	return nil
 }
@@ -220,17 +224,17 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 func (d *StreamDocument) Current() DocumentChange {
 	prepared, _ := d.prepared.Get()
 	return DocumentChange{
-		Revision: d.revision, PreparedRevision: prepared, State: d.state(),
+		Revision: d.version.revision, PreparedRevision: prepared, State: d.state(),
 		Body: d.body, SourceError: d.sourceErr, PrepareError: d.prepareErr,
 	}
 }
 
 func (d *StreamDocument) state() DocumentState {
-	if !known.Is(d.prepared, d.revision) {
+	if !known.Is(d.prepared, d.version.revision) {
 		switch {
 		case d.ended:
 			return Finalizing
-		case d.revision > 0:
+		case d.version.revision > 0:
 			return Preparing
 		default:
 			return Receiving
