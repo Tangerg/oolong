@@ -180,8 +180,8 @@ func (f *Formula) Draw(v grid.View) {
 	first := min(max(visible.Min.Y, 0), len(f.lines))
 	last := min(max(visible.Max.Y, first), len(f.lines))
 	for y := first; y < last; y++ {
-		line := f.shown(f.lines[y], w)
-		line.Draw(v, f.align.Offset(w, line.Width()), y)
+		row := f.projectRow(f.lines[y], w)
+		row.Content.Draw(v, row.Offset, y)
 	}
 }
 
@@ -191,19 +191,20 @@ func (f *Formula) Rows(width int) []text.Row {
 	width = max(width, 1)
 	rows := make([]text.Row, len(f.lines))
 	for i, line := range f.lines {
-		shown := f.shown(line, width)
-		rows[i] = text.Row{
-			Content: shown.Clone(), Offset: f.align.Offset(width, shown.Width()),
-		}
+		row := f.projectRow(line, width)
+		row.Content = row.Content.Clone()
+		rows[i] = row
 	}
 	return rows
 }
 
-func (f *Formula) shown(line text.Line, width int) text.Line {
-	if line.Width() <= width {
-		return line
+func (f *Formula) projectRow(line text.Line, width int) text.Row {
+	columns := line.Width()
+	if columns > width {
+		line = line.Truncate(width, f.ellipsis)
+		columns = line.Width()
 	}
-	return line.Truncate(max(width, 0), f.ellipsis)
+	return text.Row{Content: line, Offset: f.align.Offset(width, columns)}
 }
 
 func sourceLines(source string, style grid.Style) []text.Line {
