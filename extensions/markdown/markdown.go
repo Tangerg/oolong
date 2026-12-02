@@ -180,7 +180,8 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	if d == nil {
 		return &documentLayout{}, nil
 	}
-	if previous := d.layout.Load(); previous != nil && previous.width == width {
+	previous := d.layout.Load()
+	if previous != nil && previous.width == width {
 		return previous, nil
 	}
 	result := &documentLayout{width: width}
@@ -210,7 +211,13 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
-	d.layout.Store(result)
+	// A competing measurement may already have published this width and its rows.
+	for !d.layout.CompareAndSwap(previous, result) {
+		previous = d.layout.Load()
+		if previous != nil && previous.width == width {
+			return previous, nil
+		}
+	}
 	return result, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -71,6 +72,50 @@ func TestPreparedRowsCanBeReadWhileAnotherWidthIsPrepared(t *testing.T) {
 		})
 	}
 	workers.Wait()
+}
+
+func TestMeasurementKeepsReadyRowsAtTheSameWidth(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan chan struct{})
+		var look markdown.Look
+		look.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+			return measuringChild(func(int) int {
+				resume := make(chan struct{})
+				entered <- resume
+				select {
+				case <-resume:
+				case <-t.Context().Done():
+				}
+				return 1
+			}), nil
+		})
+		body, err := markdown.NewRenderer(markdown.RendererConfig{Look: look})(t.Context(), "~~~custom\ncontent\n~~~")
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := body.(*markdown.Snapshot)
+		const width = 20
+		height := make(chan int, 1)
+		go func() { height <- doc.HeightForWidth(width) }()
+		resumeMeasure := <-entered
+		prepared := make(chan error, 1)
+		go func() { prepared <- doc.PrepareWidth(t.Context(), width) }()
+		close(<-entered)
+		if err := <-prepared; err != nil {
+			t.Fatal(err)
+		}
+		before, ready := doc.PreparedLayout(width)
+		if !ready {
+			t.Fatal("width was never ready")
+		}
+		close(resumeMeasure)
+		if got := <-height; got != 1 {
+			t.Fatalf("height = %d, want 1", got)
+		}
+		if after, ready := doc.PreparedLayout(width); !ready || after != before {
+			t.Fatal("measurement replaced the ready layout at its own width")
+		}
+	})
 }
 
 func captureText(rows [][]grid.Cell) []string {
