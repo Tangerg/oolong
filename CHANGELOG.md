@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 - `core/program.Runtime.NewScope` refuses an unattached element lease during `Build`. A session-bound scope can still be created during construction.
 - A task snapshot reports `DeliveryDelivered` on entry to `Apply`. `Task.Settled` continues to wait for the callback to unwind.
+- A terminal write failure observed during display handover settles pending inline publication receipts before `Session.Hand` returns.
 
 ## [ui/v0.31.1] — 2026-12-02
 

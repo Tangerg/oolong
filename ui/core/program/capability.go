@@ -154,11 +154,10 @@ func (s Session) Hand(run func() error) error {
 			}
 		}
 		if err := p.drainWriter(); err != nil {
+			if p.outputFailed {
+				return p.fail(err)
+			}
 			return err
-		}
-		if err := p.writer.Err(); err != nil {
-			p.outputFailed = true
-			return p.fail(err)
 		}
 		// A builder can hand over before its root exists and anything was drawn.
 		if p.root != nil {

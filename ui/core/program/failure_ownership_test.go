@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
+	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
 )
@@ -45,6 +46,42 @@ func TestBuilderFailureRetainsPreviouslyObservedWriterCause(t *testing.T) {
 		if !errors.Is(err, cause) {
 			t.Errorf("Run = %v, lost %v", err, cause)
 		}
+	}
+}
+
+func TestHandoverSettlesPendingPublicationsWhenItObservesWriterFailure(t *testing.T) {
+	cause := errors.New("terminal output failed")
+	destination := &failingFrameOutput{}
+	writer := term.NewWriter(term.WriterConfig{Destination: destination})
+	t.Cleanup(func() { _ = writer.Close() })
+	h := newHost(t)
+	h.writer = writer
+	err := runFixture(t.Context(), program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+		receipt, err := rt.Publisher().TryPublish(measurer{
+			measure: func(int) int { return 1 },
+			draw:    func(v grid.View) { v.Text(0, 0, "pending", grid.Style{}) },
+		})
+		if err != nil {
+			return scene.Element{}, err
+		}
+		destination.failure.Store(&cause)
+		if _, err := writer.Queue([]byte("earlier terminal output")); err != nil {
+			return scene.Element{}, err
+		}
+		if err := rt.Session().Hand(func() error {
+			t.Error("failed writer transferred the display")
+			return nil
+		}); !errors.Is(err, cause) {
+			t.Errorf("Hand = %v, want writer failure", err)
+		}
+		if status := receipt.Snapshot(); status.State != publication.Failed || !errors.Is(status.Err, cause) {
+			t.Errorf("receipt after Hand = %+v, want the writer failure", status)
+		}
+		rt.Quit()
+		return fixtureElement(&component{text: "live", runtime: rt.Runtime}), nil
+	}})
+	if !errors.Is(err, cause) {
+		t.Fatalf("Run = %v, want writer failure", err)
 	}
 }
 

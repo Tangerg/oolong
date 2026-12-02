@@ -33,14 +33,19 @@ func (p *program) canvas() canvas {
 	}
 }
 
-// drainWriter waits for accepted frames and projects the resulting watermark,
-// which every display transition needs before it can rely on the terminal state.
+// drainWriter waits for accepted frames and projects their written prefix.
+// A drained writer may have accounted for a failed frame without writing it.
 func (p *program) drainWriter() error {
-	if err := p.writer.Drain(term.DrainGrace); err != nil {
-		return frameDrainError(p.writer, err)
+	drainErr := p.writer.Drain(term.DrainGrace)
+	writeErr := p.writer.Err()
+	if writeErr != nil {
+		p.failOutput(writeErr)
+	}
+	if drainErr != nil {
+		return frameDrainError(drainErr, writeErr)
 	}
 	p.wrote(p.writer.Written())
-	return nil
+	return writeErr
 }
 
 func (p *program) draw() error {
@@ -114,15 +119,8 @@ func (p *program) prepareInline(batch publication.Batch) (*grid.Output, error) {
 	return p.inline.Prepare(contents...)
 }
 
-// queue transfers one non-empty frame and validates the watermark that now owns it.
-// Keeping this edge in one method makes ordinary frames and inline settlement obey
-// the same publication protocol.
-//
-// It is also where "no frame after the transport is known unusable" is enforced,
-// rather than at each place that publishes one. Spread across call sites, that rule
-// held wherever somebody remembered it and nowhere else: a host whose writer broke
-// the sequence contract once would be handed the next frame anyway, into a stream
-// whose position this program has just said it no longer knows.
+// queue owns frame admission for both painting and inline settlement.
+// After a transport failure the terminal position is no longer known.
 func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	if p.outputFailed {
 		return 0, ErrDisplayFailed
@@ -178,14 +176,11 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 // would find the program's last frame arriving in the middle of it.
 func (p *program) finish() error {
 	var err error
-	if p.writer.Err() != nil {
-		p.outputFailed = true
-	}
-	if p.inline != nil && !p.outputFailed {
+	if p.inline != nil && !p.outputFailed && p.writer.Err() == nil {
 		err = p.leaveBlock()
 	}
 	if drainErr := p.writer.Drain(term.DrainGrace); drainErr != nil {
-		failure := errors.Join(err, frameDrainError(p.writer, drainErr))
+		failure := errors.Join(err, frameDrainError(drainErr, p.writer.Err()))
 		p.failPublications(failure)
 		return failure
 	}
@@ -219,7 +214,10 @@ func (p *program) leaveBlock() error {
 	if !p.frameFailed {
 		err = p.renderBlock()
 	}
-	if !p.frameFailed && errors.Is(err, errFrameNotReady) {
+	if p.outputFailed {
+		return err
+	}
+	if errors.Is(err, errFrameNotReady) {
 		return p.finishPreparedOutput()
 	}
 	return errors.Join(err, p.finishBlock())
@@ -293,16 +291,11 @@ func (p *program) repaint() error {
 	if err := p.drainWriter(); err != nil {
 		return err
 	}
-	if err := p.writer.Err(); err != nil {
-		return err
-	}
 	p.present.RequestFull()
 	if err := p.draw(); err != nil {
 		return err
 	}
-	err := p.writer.Drain(term.DrainGrace)
-	p.wrote(p.writer.Written())
-	return errors.Join(err, p.writer.Err())
+	return p.drainWriter()
 }
 
 // RepaintSource optionally supplies ordered requests for a complete output frame.
@@ -322,8 +315,8 @@ type RepaintSource interface {
 	Repaints() <-chan func(width, height int, err error)
 }
 
-func frameDrainError(writer FrameWriter, drainErr error) error {
-	return errors.Join(ErrFrameTimeout, drainErr, writer.Err())
+func frameDrainError(drainErr, writeErr error) error {
+	return errors.Join(ErrFrameTimeout, drainErr, writeErr)
 }
 
 // failOutput records that the transport is unusable and settles every
