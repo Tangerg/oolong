@@ -193,20 +193,7 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 		if err != nil {
 			return nil, err
 		}
-		if placed.height == 0 {
-			continue
-		}
-		gap := 0
-		if block.blankBefore && result.height > 0 {
-			gap = 1
-		}
-		top := layout.Sum(result.height, gap)
-		end := layout.Sum(top, placed.height)
-		if end-top != placed.height {
-			panic("markdown: document row space exhausted")
-		}
-		result.places = append(result.places, placedBlock{top: top, layout: placed})
-		result.height = end
+		result.place(placed, block.blankBefore)
 	}
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
@@ -219,6 +206,22 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 		}
 	}
 	return result, nil
+}
+
+func (d *documentLayout) place(block blockLayout, blankBefore bool) {
+	if block.height == 0 {
+		return
+	}
+	top := d.height
+	if blankBefore && top > 0 {
+		top = layout.Sum(top, 1)
+	}
+	end := layout.Sum(top, block.height)
+	if end-top != block.height {
+		panic("markdown: document row space exhausted")
+	}
+	d.places = append(d.places, placedBlock{top: top, layout: block})
+	d.height = end
 }
 
 func (d *documentLayout) prepareRows(ctx context.Context) (*rowProjection, error) {
