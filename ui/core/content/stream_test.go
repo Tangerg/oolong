@@ -230,3 +230,34 @@ func BenchmarkSnapshotOfLiveDocument(b *testing.B) {
 		}
 	}
 }
+
+// A worker that never produced a body still settles the revision it was given,
+// keeping both the source cause and its own failure; an empty failure is no result.
+func TestFailedPreparationSettlesItsRevision(t *testing.T) {
+	d := newStream(t, 0)
+	if err := d.Append([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	stale := d.Snapshot().Failed(errors.New("late"))
+	cause, refused := errors.New("source cancelled"), errors.New("worker refused")
+	if err := d.End(cause); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Accept(stale); !errors.Is(err, content.ErrStalePreparation) {
+		t.Fatal(err)
+	}
+	if err := d.Accept(d.Snapshot().Failed(refused)); err != nil {
+		t.Fatal(err)
+	}
+	current := d.Current()
+	if current.State != content.Failed || !errors.Is(current.SourceError, cause) || !errors.Is(current.PrepareError, refused) {
+		t.Fatalf("failed preparation settled as %+v", current)
+	}
+	other := newStream(t, 0)
+	if err := other.Accept(other.Snapshot().Failed(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(other.Current().PrepareError, content.ErrInvalidResult) {
+		t.Fatalf("an empty failure settled as %v", other.Current().PrepareError)
+	}
+}

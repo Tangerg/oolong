@@ -64,15 +64,17 @@ func (q *Queue) Prepare(document *content.StreamDocument, render content.Rendere
 	if err := q.openError(); err != nil {
 		return err
 	}
-	current := document.Current()
-	source := document.Snapshot()
-	if current.Revision == current.PreparedRevision && (current.Body != nil || current.PrepareError != nil) {
-		if source.Final() && finished != nil {
+	switch current := document.Current(); current.State {
+	case content.Receiving:
+		return nil
+	case content.Final, content.Partial, content.Failed:
+		if finished != nil {
 			finished(finalError(current))
 		}
 		return nil
+	case content.Preparing, content.Finalizing:
 	}
-	next := &documentRequest{document: document, source: source, render: render, finished: finished}
+	next := &documentRequest{document: document, source: document.Snapshot(), render: render, finished: finished}
 	if q.coalesce(next) {
 		return nil
 	}

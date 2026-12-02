@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ## [Unreleased]
 
+- `core/content.SourceSnapshot.Failed` settles a revision whose preparation ended with an error before producing a body, such as a refused or abandoned worker. It replaces a renderer that ignored its input to return that error, which also had to pick a context `Prepare` would read first.
+
 ## [ui/v0.31.1] — 2026-12-02
 
 - The PTY session teardown test makes both processes ignore terminal hangup before announcing readiness, so it can verify group termination on macOS and Linux.

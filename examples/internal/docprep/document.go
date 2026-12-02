@@ -51,9 +51,7 @@ func (request *documentRequest) accept(q *Queue, prepared content.Prepared, work
 		return false
 	}
 	if workErr != nil {
-		prepared = request.source.Prepare(context.Background(), func(context.Context, string) (grid.Drawable, error) {
-			return nil, workErr
-		})
+		prepared = request.source.Failed(workErr)
 	}
 	if err := request.document.Accept(prepared); err != nil {
 		q.report(err)

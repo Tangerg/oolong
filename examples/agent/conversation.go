@@ -9,7 +9,6 @@ import (
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -169,8 +168,7 @@ func (c *conversation) FinishMarkdown(ctx context.Context, cause error) error {
 	}
 	// Refusal transfers no work to the queue. The admitted EOF still needs its
 	// own final result, even when the caller's lifetime has already ended.
-	failed := doc.Snapshot().Prepare(context.Background(), func(context.Context, string) (grid.Drawable, error) { return nil, prepareErr }) //nolint:contextcheck // This records a refusal synchronously; it starts no cancellable work.
-	return errors.Join(prepareErr, doc.Accept(failed))
+	return errors.Join(prepareErr, doc.Accept(doc.Snapshot().Failed(prepareErr)))
 }
 
 func (c *conversation) Settled(receive func(error)) error {

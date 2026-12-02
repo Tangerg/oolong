@@ -475,3 +475,31 @@ func TestDocumentNotificationCanRevokeTheRemainingCompletionCallback(t *testing.
 		})
 	})
 }
+
+// The document's state alone decides whether a revision needs work: an empty open
+// source and an already prepared provisional one start no worker.
+func TestOnlyUnpreparedRevisionsStartWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newQueueFixture(t, 0)
+		empty, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		provisional := newDocument(t, "partial", false)
+		started := 0
+		count := func(ctx context.Context, source string) (grid.Drawable, error) { started++; return plain(ctx, source) }
+		fixture.apply(t, func() error {
+			if err := provisional.Accept(provisional.Snapshot().Prepare(context.Background(), plain)); err != nil {
+				return err
+			}
+			if err := fixture.queue.Prepare(empty, count, nil); err != nil {
+				return err
+			}
+			return fixture.queue.Prepare(provisional, count, nil)
+		})
+		synctest.Wait()
+		if started != 0 {
+			t.Fatalf("settled revisions started %d workers", started)
+		}
+	})
+}

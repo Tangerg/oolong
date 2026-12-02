@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/examples/internal/streamtask"
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/content"
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -105,8 +104,7 @@ func (c *chat) setOutcome(err error) {
 			}
 		}
 		if document.Current().State == content.Finalizing {
-			failed := document.Snapshot().Prepare(c.scope.Context(), func(context.Context, string) (grid.Drawable, error) { return nil, err })
-			if acceptErr := document.Accept(failed); acceptErr != nil {
+			if acceptErr := document.Accept(document.Snapshot().Failed(err)); acceptErr != nil {
 				err = errors.Join(err, acceptErr)
 			}
 		}

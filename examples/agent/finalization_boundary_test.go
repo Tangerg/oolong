@@ -22,7 +22,7 @@ func TestFinalPreparationRefusalSettlesItsDocument(t *testing.T) {
 		release := sync.OnceFunc(func() { close(gate) })
 		defer release()
 		if err := fixture.runtime.Dispatcher().Invoke(t.Context(), func() error {
-			document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+			document, err := pendingDocument()
 			if err != nil {
 				return err
 			}
@@ -41,7 +41,7 @@ func TestFinalPreparationRefusalSettlesItsDocument(t *testing.T) {
 			c := fixture.conversation
 			full := false
 			for range 256 {
-				document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+				document, err := pendingDocument()
 				if err != nil {
 					return err
 				}
@@ -159,4 +159,14 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// pendingDocument has source awaiting preparation; an empty open document has
+// nothing to prepare and would not occupy the queue.
+func pendingDocument() (*content.StreamDocument, error) {
+	document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	if err != nil {
+		return nil, err
+	}
+	return document, document.Append([]byte("pending"))
 }

@@ -87,6 +87,13 @@ func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
 	return result
 }
 
+// Failed records a preparation that ended with err before producing a body, such
+// as a refused or abandoned worker, so Accept can still settle this revision.
+func (s SourceSnapshot) Failed(err error) Prepared {
+	_, err = checkedResult(nil, err)
+	return Prepared{source: s, err: err}
+}
+
 // Prepare selects the registered renderer and binds its result to this exact document revision.
 func (r *Registry) Prepare(ctx context.Context, source SourceSnapshot) Prepared {
 	body, err := r.Render(ctx, source.format, source.source)
