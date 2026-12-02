@@ -133,7 +133,7 @@ func (s *Surface) freeze(limit int64) (Frozen, error) {
 			return Frozen{}, ErrCaptureLimit
 		}
 		out.bytes += cost
-		out.rows[y] = slices.Clone(row)
+		out.rows[y] = append([]Cell(nil), row...)
 	}
 	return out, nil
 }
@@ -160,18 +160,25 @@ func (f Frozen) StoredBytes() int64 { return f.bytes }
 // split. An atom wider than the target refuses the whole projection, leaving
 // accepted content available to the compositor at a representable width.
 func (f Frozen) Rows(width int) ([][]Cell, error) {
+	rows, err := f.appendRows(nil, width)
+	if err != nil {
+		return nil, err
+	}
+	for index, row := range rows {
+		rows[index] = slices.Clone(row)
+	}
+	return rows, nil
+}
+
+// appendRows borrows the captured cells for package-internal encoding.
+func (f Frozen) appendRows(rows [][]Cell, width int) ([][]Cell, error) {
 	if width <= 0 {
 		return nil, errors.New("grid: frozen rows require a positive width")
 	}
-	var rows [][]Cell
 	for _, source := range f.rows {
-		if len(source) == 0 {
-			rows = append(rows, nil)
-			continue
-		}
-		for len(source) > 0 {
+		for len(source) > width {
 			end := 0
-			for end < len(source) {
+			for end < width {
 				unit := paintUnitAt(source, end, len(source)-end)
 				if unit.width > width-end {
 					break
@@ -181,9 +188,10 @@ func (f Frozen) Rows(width int) ([][]Cell, error) {
 			if end == 0 {
 				return nil, fmt.Errorf("grid: captured atom width %d exceeds width %d: %w", source[0].Width(), width, errors.ErrUnsupported)
 			}
-			rows = append(rows, slices.Clone(source[:end]))
+			rows = append(rows, source[:end])
 			source = source[end:]
 		}
+		rows = append(rows, source)
 	}
 	return rows, nil
 }

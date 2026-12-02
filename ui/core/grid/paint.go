@@ -418,17 +418,17 @@ func EncodeRow(cells []Cell, depth Depth) string {
 	return string(p.out)
 }
 
-// encodeCells preserves the supplied columns. A reflow chunk can end in default
+// appendCells preserves the supplied columns. A reflow chunk can end in default
 // blanks that still precede accepted content, so only its caller may trim them.
 // The inline compositor has already established default rendition and closed links.
-func encodeCells(cells []Cell, depth Depth) string {
-	p := painter{depth: depth}
+func appendCells(out []byte, cells []Cell, depth Depth) []byte {
+	p := painter{out: out, depth: depth}
 	p.paintCells(cells)
 	p.closeLink()
 	if p.wire.style != (wireStyle{}) {
 		p.out = append(p.out, sgrReset...)
 	}
-	return string(p.out)
+	return p.out
 }
 
 func (p *painter) paintCells(cells []Cell) {

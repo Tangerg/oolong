@@ -24,9 +24,6 @@ type Inline struct {
 	noCopy noCopy
 	frameBuffer
 
-	// contribution is private candidate data, never an admission queue.
-	contribution [][]Cell
-
 	// anchor changes only as one value: Prepare encodes against it and Commit
 	// adopts the candidate. A failed synchronous write makes relative placement
 	// unknowable and permanently ends the session.
@@ -99,10 +96,7 @@ func (i *Inline) Prepare(contents ...Frozen) (*Output, error) {
 
 func (i *Inline) encode(contents []Frozen) ([]byte, func(), error) {
 	before := i.anchor
-	defer func() {
-		i.anchor = before
-		i.contribution = nil
-	}()
+	defer func() { i.anchor = before }()
 	width, height := i.Size()
 	if err := ValidateTerminalSize(width, height); err != nil {
 		return nil, nil, err
@@ -110,16 +104,17 @@ func (i *Inline) encode(contents []Frozen) ([]byte, func(), error) {
 	if err := i.checkTargets(); err != nil {
 		return nil, nil, err
 	}
+	var rows [][]Cell
+	var err error
 	for _, content := range contents {
-		rows, rowsErr := content.Rows(width)
-		if rowsErr != nil {
-			return nil, nil, rowsErr
+		rows, err = content.appendRows(rows, width)
+		if err != nil {
+			return nil, nil, err
 		}
-		i.contribution = append(i.contribution, rows...)
 	}
 	used := i.used()
 	i.buf = i.buf[:0]
-	at, err := i.compose(used)
+	at, err := i.compose(used, rows)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -205,11 +200,11 @@ func (i *Inline) used() int {
 // compose builds this frame's payload, or leaves it empty when the terminal is
 // already showing this frame. It returns where the payload would leave the cursor,
 // which is the anchor only a completed write may adopt.
-func (i *Inline) compose(used int) (image.Point, error) {
-	if !i.compositionNeeded(used) {
+func (i *Inline) compose(used int, contribution [][]Cell) (image.Point, error) {
+	if len(contribution) == 0 && !i.compositionNeeded(used) {
 		return i.anchor.at, nil
 	}
-	full := i.anchor.full || used > i.anchor.rows || len(i.contribution) > 0 || i.regionsNeedRepaint()
+	full := i.anchor.full || used > i.anchor.rows || len(contribution) > 0 || i.regionsNeedRepaint()
 	if full {
 		if err := eraseRegions(i.target, &i.buf, i.front.regions()); err != nil {
 			return i.anchor.at, err
@@ -225,17 +220,17 @@ func (i *Inline) compose(used int) (image.Point, error) {
 	if i.anchor.at.Y > 0 {
 		i.csi(ansi.CUU, i.anchor.at.Y)
 	}
-	advance := i.composePending()
+	i.composePending(contribution)
 	// A shorter viewport can strand a prefix in scrollback. Visiting more than
 	// its height would scroll the replacement block out of reach as well.
 	_, height := i.Size()
-	extra := max(min(i.anchor.rows, height)-advance-used, 0)
+	extra := max(min(i.anchor.rows, height)-len(contribution)-used, 0)
 	total := i.composeRows(used, extra, full)
 	return i.composeEnd(used, total, full)
 }
 
 func (i *Inline) compositionNeeded(used int) bool {
-	if i.anchor.full || i.anchor.rows > used || len(i.contribution) > 0 ||
+	if i.anchor.full || i.anchor.rows > used ||
 		!sameRegions(i.front.regions(), i.back.regions()) || i.cursorPending() {
 		return true
 	}
@@ -247,20 +242,17 @@ func (i *Inline) compositionNeeded(used int) bool {
 	return false
 }
 
-// composePending writes immutable output before the live block. Frozen.Rows has
-// already reflowed every contribution to this width, so each row is exactly one
-// wire row. It leaves the cursor at the start of the row where the block now
-// begins and reports how far that start moved.
-func (i *Inline) composePending() int {
+// composePending writes each reflowed row before the live block, leaving the
+// cursor at the start of the new block.
+func (i *Inline) composePending(rows [][]Cell) {
 	width, _ := i.Size()
-	for _, cells := range i.contribution {
-		i.buf = append(i.buf, encodeCells(cells, i.depth)...)
+	for _, cells := range rows {
+		i.buf = appendCells(i.buf, cells, i.depth)
 		if len(cells) < width {
 			i.buf = append(i.buf, eraseLine...)
 		}
 		i.buf = append(i.buf, "\r\n"...)
 	}
-	return len(i.contribution)
 }
 
 func (i *Inline) composeRows(used, extra int, full bool) int {
@@ -274,7 +266,7 @@ func (i *Inline) composeRows(used, extra int, full bool) int {
 		if !i.rowChanged(y, full) {
 			continue
 		}
-		i.buf = append(i.buf, encodeCells(i.back.row(y), i.depth)...)
+		i.buf = appendCells(i.buf, i.back.row(y), i.depth)
 		i.buf = append(i.buf, '\r')
 	}
 	for y := used; y < used+extra; y++ {
