@@ -73,6 +73,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 | Status | Finding | Owner and verification |
 | --- | --- | --- |
+| Done | Paragraph painting and pointer lookup each filtered and projected link ranges. Drawing rows outside every link still sliced the source text. | One row projection selects overlapping detected links and yields their display columns. Tests compare painted and clickable cells across wrapping, indentation, tabs and Unicode. |
 | Done | A capped paragraph wrapped every logical line, then truncated and compacted the row buffer. | Wrapping stops at the visible cap. Tests cover overflow within a line, exact fit, a hidden empty line, copying across breaks and changing the cap. |
 | Done | Each command query rebuilt the whole registry in recency order and copied the bytes of immutable registered strings into every result. | Registration takes ownership of strings. Lookup and search detach only alias slots. One stable ranking uses name or alias, score, recency and registration order. Registry, palette and example tests cover ordering, replacement and caller mutation. |
 | Done | Scene input history represented pending frame admission a second time with a flag in the reader snapshot. | Prepare withdraws the immutable history. Abort restores the same history and Commit publishes its bounded successor. Physical and presented input tests cover the admission gap, rollback, eviction and previously captured events. |

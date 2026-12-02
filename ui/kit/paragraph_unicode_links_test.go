@@ -8,6 +8,34 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
+func TestParagraphPaintingAndHitTestingShareEveryLinkRange(t *testing.T) {
+	const first, second = "https://a.test", "https://b.test"
+	p := kit.NewParagraph(first+" gap "+second, grid.Style{})
+	p.Indent = 1
+	p.SetLinks(kit.LinkConfig{Enabled: true})
+	for _, width := range []int{7, 48} {
+		height := p.HeightForWidth(width)
+		surface := grid.NewSurface(width, height)
+		p.Draw(surface.View())
+		linked := map[string]int{}
+		for y := range height {
+			for x := range width {
+				cell := cellAt(surface.View(), x, y)
+				destination, ok := p.LinkAt(x, y, width)
+				if ok != (cell.Link != "") || destination.Target != cell.Link {
+					t.Fatalf("width %d cell (%d,%d) paints %q and hits %+v", width, x, y, cell.Link, destination)
+				}
+				if ok {
+					linked[destination.Target]++
+				}
+			}
+		}
+		if len(linked) != 2 || linked[first] != len(first) || linked[second] != len(second) {
+			t.Fatalf("width %d linked columns = %v", width, linked)
+		}
+	}
+}
+
 func TestParagraphKeepsAUnicodeFileIdentityAcrossWrapping(t *testing.T) {
 	const target = "/tmp/目录/报告.go"
 	const source = target + ":42"

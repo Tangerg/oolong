@@ -1,7 +1,9 @@
 package kit
 
 import (
+	"iter"
 	"net/url"
+	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -182,19 +184,18 @@ func (p *Paragraph) Draw(v grid.View) {
 	for y := first; y < last; y++ {
 		r := rows[y]
 		r.Draw(v, p.Indent, y)
-		if detected, ok := p.detectedLine(r.line); ok && !r.elided {
-			p.stamp(v, y, detected.row(r))
+		for placed := range p.linksOn(r) {
+			v.Link(placed.from, y, placed.to-placed.from, hyperlinkTarget(placed.destination))
 		}
 	}
 }
 
 // The serialized detection input is immutable beside its logical line, so each
 // physical row can locate tabs without reconstructing the entire source. Geometry
-// still belongs to content, which retains independent grapheme boundaries.
+// still belongs to the paragraph's styled lines and their grapheme boundaries.
 type detectedLinks struct {
-	content      text.Line
 	serialized   string
-	destinations []link.Link
+	destinations link.Links
 }
 
 func (p *Paragraph) requireIdle() {
@@ -212,62 +213,49 @@ func (p *Paragraph) detectLinks(lines []text.Line, config LinkConfig) []detected
 	links := make([]detectedLinks, len(lines))
 	for i, line := range lines {
 		whole := line.String()
-		links[i] = detectedLinks{content: line, serialized: whole, destinations: link.Detect(whole, config.Exists)}
+		if found := link.Detect(whole, config.Exists); len(found) > 0 {
+			links[i] = detectedLinks{serialized: whole, destinations: found}
+		}
 	}
 	return links
 }
 
-func (p *Paragraph) detectedLine(line int) (detectedLinks, bool) {
-	if line < 0 || line >= len(p.links) {
-		return detectedLinks{}, false
-	}
-	return p.links[line], true
+type placedLink struct {
+	destination link.Link
+	from, to    int
 }
 
-// rowLinks projects a logical line's destinations onto one wrapped byte range.
-type rowLinks struct {
-	content      text.Line
-	base, from   int
-	origin       int
-	destinations []link.Link
-}
-
-func (d detectedLinks) row(r row) rowLinks {
-	if r.To <= r.From || r.From < 0 || r.To > d.content.ByteLen() {
-		return rowLinks{}
-	}
-	base := r.From
-	if strings.IndexByte(d.serialized[r.From:r.To], '\t') >= 0 {
-		// Wrapping expands tabs on the logical line. The preceding tab stop
-		// is a sufficient origin for both the rendered and clickable columns.
-		base = strings.LastIndexByte(d.serialized[:r.From], '\t') + 1
-	}
-	source := d.content.Slice(base, r.To)
-	return rowLinks{
-		content: source, base: base, from: r.From, origin: source.ColumnOf(r.From - base),
-		destinations: d.destinations,
-	}
-}
-
-func (r rowLinks) columns(destination link.Link) (start, end int, ok bool) {
-	first := max(destination.Start, r.from) - r.base
-	last := min(destination.End-r.base, r.content.ByteLen())
-	if first >= last {
-		return 0, 0, false
-	}
-	return r.content.ColumnOf(first) - r.origin, r.content.ColumnOf(last) - r.origin, true
-}
-
-func (p *Paragraph) stamp(v grid.View, y int, row rowLinks) {
-	for _, destination := range row.destinations {
-		start, end, ok := row.columns(destination)
-		if !ok {
-			continue
+// Painting and hit testing consume the same half-open range of display columns.
+func (p *Paragraph) linksOn(r row) iter.Seq[placedLink] {
+	return func(yield func(placedLink) bool) {
+		if r.elided || r.From == r.To || len(p.links) == 0 {
+			return
 		}
-		// A relative path is still found by LinkAt, but left without OSC 8 so the
-		// terminal can resolve it against its reported directory.
-		target := hyperlinkTarget(destination)
-		v.Link(layout.Translate(p.Indent, start), y, end-start, target)
+		line := p.links[r.line]
+		first := sort.Search(len(line.destinations), func(i int) bool { return line.destinations[i].End > r.From })
+		links := line.destinations[first:]
+		if len(links) == 0 || links[0].Start >= r.To {
+			return
+		}
+		base := r.From
+		if strings.IndexByte(line.serialized[r.From:r.To], '\t') >= 0 {
+			// Wrapping expands tabs relative to the preceding logical tab stop.
+			base = strings.LastIndexByte(line.serialized[:r.From], '\t') + 1
+		}
+		source := p.lines[r.line].Slice(base, r.To)
+		origin := source.ColumnOf(r.From - base)
+		for _, destination := range links {
+			if destination.Start >= r.To {
+				break
+			}
+			first := max(destination.Start, r.From) - base
+			last := min(destination.End, r.To) - base
+			from := layout.Translate(p.Indent, source.ColumnOf(first)-origin)
+			to := layout.Translate(p.Indent, source.ColumnOf(last)-origin)
+			if !yield(placedLink{destination: destination, from: from, to: to}) {
+				break
+			}
+		}
 	}
 }
 
@@ -340,20 +328,9 @@ func (p *Paragraph) LinkAt(x, y, width int) (link.Link, bool) {
 	if y >= len(rows) {
 		return link.Link{}, false
 	}
-	detected, ok := p.detectedLine(rows[y].line)
-	if !ok || rows[y].elided {
-		return link.Link{}, false
-	}
-	row := detected.row(rows[y])
-	for _, destination := range row.destinations {
-		start, end, ok := row.columns(destination)
-		if !ok {
-			continue
-		}
-		from := layout.Translate(p.Indent, start)
-		to := layout.Translate(p.Indent, end)
-		if x >= from && x < to {
-			return destination, true
+	for placed := range p.linksOn(rows[y]) {
+		if x >= placed.from && x < placed.to {
+			return placed.destination, true
 		}
 	}
 	return link.Link{}, false
