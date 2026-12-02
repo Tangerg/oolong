@@ -8,18 +8,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-var errPanelBoxTheme = errors.New("kit: a panel's palette comes from its Theme or Scope, not Box.Theme")
+var errPanelBoxTheme = errors.New("kit: a panel's palette comes from its Scope, not Box.Theme")
 
 var errPanelTitle = errors.New("kit: this panel's title belongs to its controller")
 
 // PanelConfig supplies the palette source, box geometry and one scene child. Like
-// every live skin, the palette comes from Theme or Scope; Box.Theme must be zero.
+// every live skin, the palette comes from Scope; Box.Theme must be zero.
 type PanelConfig struct {
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Box        Box
-	Content    scene.Element
+	Scope   *ThemeScope
+	Box     Box
+	Content scene.Element
 }
 
 // Panel combines box geometry with one scene child. It owns appearance; the scene
@@ -36,10 +34,9 @@ type Panel struct {
 }
 
 // NewPanel composes box geometry with a child. It panics for invalid box alignment,
-// a Box.Theme, competing Theme and Scope sources or a child already owned by an
-// incompatible scene relation.
+// a Box.Theme or a child already owned by an incompatible scene relation.
 func NewPanel(config PanelConfig) *Panel {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	return newPanel(look, config.Box, config.Content, nil)
 }
 

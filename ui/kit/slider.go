@@ -27,11 +27,9 @@ type Slider struct {
 }
 
 type SliderConfig struct {
-	Behavior   base.SliderConfig
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
+	Behavior base.SliderConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
 	// Format turns the value into its right-hand label. Nil uses strconv.Itoa; an
 	// empty result reserves no room for a label. A label that cannot fit in full is
 	// omitted, because clipped digits can read as another value. Format runs during
@@ -42,7 +40,7 @@ type SliderConfig struct {
 // NewSlider constructs the kit appearance and its sole base controller.
 // It panics when Theme and Scope both declare palette sources, or when its base configuration is invalid.
 func NewSlider(config SliderConfig) *Slider {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	slider := &Slider{
 		controller: base.NewSlider(config.Behavior),
 		appearance: look,

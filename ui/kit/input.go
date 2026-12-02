@@ -6,15 +6,12 @@ import (
 )
 
 // InputConfig carries the base text field configuration in Behavior and adds its
-// appearance. Behavior.Check is an event-side check; rendering never runs it. Scope
-// selects a live application theme and Appearance overrides its tokens for this
-// instance.
+// appearance. Behavior.Check is an event-side check; rendering never runs it.  Scope
+// selects its palette.
 type InputConfig struct {
-	Behavior   base.TextConfig
-	Theme      Theme
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Glyphs     Glyphs
+	Behavior base.TextConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
 }
 
 // Input is a finished single-line input around one base.Text. The controller owns
@@ -30,7 +27,7 @@ type Input struct {
 // NewInput constructs one controller and its standalone appearance. It panics
 // when Theme and Scope both declare palette sources.
 func NewInput(config InputConfig) *Input {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	input := &Input{controller: base.NewText(config.Behavior), appearance: look, glyphs: config.Glyphs.clone()}
 	input.controller.Element().SetPaint(input.Draw)
 	input.appearance.bind(input.Element())

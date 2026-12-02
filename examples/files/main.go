@@ -92,7 +92,7 @@ func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
 	keys.Bind(quitBrowser, input.Chord{Rune: 'q'})
 	b.dressed = kit.NewTree(kit.TreeConfig[entry]{
 		Behavior: base.TreeConfig[entry]{Nodes: nodes, Keys: keys},
-		Theme:    theme, Glyphs: glyphs,
+		Scope:    theme.Scope(), Glyphs: glyphs,
 		Text: func(e entry) string { return e.name },
 	})
 	b.tree = b.dressed.Controller()
@@ -100,8 +100,8 @@ func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
 	preview.Key = "file-preview"
 	previewElement := scene.NewElement(preview)
 	b.window = base.NewViewport(base.ViewportConfig{Content: previewElement})
-	b.treeBox = kit.NewPanel(kit.PanelConfig{Theme: theme, Box: kit.Box{Glyphs: glyphs, Title: "files"}, Content: b.dressed.Element()})
-	b.viewBox = kit.NewPanel(kit.PanelConfig{Theme: theme, Box: kit.Box{Glyphs: glyphs, Title: "preview"}, Content: b.window.Element()})
+	b.treeBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{Glyphs: glyphs, Title: "files"}, Content: b.dressed.Element()})
+	b.viewBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{Glyphs: glyphs, Title: "preview"}, Content: b.window.Element()})
 	b.body = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: 1, Items: []scene.Item{
 		{Size: layout.Part(2, 5), Element: b.treeBox.Element()},
 		{Size: layout.Flex(1), Element: b.viewBox.Element()},

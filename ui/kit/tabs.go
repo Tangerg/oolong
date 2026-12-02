@@ -13,14 +13,11 @@ import (
 // TabsConfig carries the base tabs configuration in Behavior and the strip's
 // appearance. The skin paints tabs and sizes the strip, so Behavior.PaintTab and
 // Behavior.StripRows must be unset; a zero Behavior.Gap uses the skin's spacing.
-// Scope supplies a live theme and Appearance supplies instance overrides.
 type TabsConfig struct {
-	Behavior   base.TabsConfig
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
-	NoRule     bool
+	Behavior base.TabsConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
+	NoRule   bool
 }
 
 // Tabs dresses one base.Tabs controller with a measured strip and optional rule. Its controller alone owns selected-pane state.
@@ -38,7 +35,7 @@ const defaultTabGap = 2
 // keys, an invalid selected child, skin-owned Behavior fields, or competing Theme and
 // Scope sources.
 func NewTabs(config TabsConfig) *Tabs {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	requireSkinOwned("tabs Behavior.PaintTab", config.Behavior.PaintTab == nil)
 	requireSkinOwned("tabs Behavior.StripRows", config.Behavior.StripRows == nil)
 	t := &Tabs{appearance: look}

@@ -23,13 +23,13 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	branch := owner.Scope().With(kit.ThemeOverride{Text: &branchText})
 	instanceText := grid.Style{} // An explicit terminal-default style is an override.
 	first := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "one"}, Scope: branch})
-	second := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "two"}, Scope: branch, Appearance: kit.ThemeOverride{Text: &instanceText}})
+	second := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "two"}, Scope: branch.With(kit.ThemeOverride{Text: &instanceText})})
 	// Disabled buttons use Muted; supply an action so this test observes Text.
 	active := func(context.Context) (scene.ActionResult[struct{}], error) {
 		return scene.ActionResult[struct{}]{State: scene.Applied}, nil
 	}
 	third := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "three", Activate: active}, Scope: branch})
-	fourth := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "four", Activate: active}, Scope: branch, Appearance: kit.ThemeOverride{Text: &instanceText}})
+	fourth := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "four", Activate: active}, Scope: branch.With(kit.ThemeOverride{Text: &instanceText})})
 	group := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: first.Element(), Size: layout.Fixed(1)}, {Element: second.Element(), Size: layout.Fixed(1)}, {Element: third.Element(), Size: layout.Fixed(1)}, {Element: fourth.Element(), Size: layout.Fixed(1)}}})
 	root := scenes.Mount(group.Element())
 	if err := fourth.Element().RequestFocus(); err != nil {

@@ -17,15 +17,12 @@ import (
 // EditorConfig carries the [base.EditorConfig] in Behavior and adds the prompt and
 // help appearance. The skin owns its edit session and draws the field with its
 // theme, so Behavior.Session and Behavior.Look must be left zero.
-// Scope selects a live theme; Appearance supplies instance token overrides.
 type EditorConfig struct {
-	Behavior   base.EditorConfig
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
-	Prompt     string
-	Hints      []keymap.Action
+	Behavior base.EditorConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
+	Prompt   string
+	Hints    []keymap.Action
 }
 
 // Editor dresses one [base.Editor] with a prompt and help. Scene supplies the inset
@@ -46,7 +43,7 @@ type Editor struct {
 // means what it means for a [base.Editor]: zero leaves the field unlimited, so an
 // editor that should stay short sets its cap.
 func NewEditor(config EditorConfig) *Editor {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	requireSkinOwned("editor Behavior.Session", config.Behavior.Session == nil)
 	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == (base.Look{}))
 	c := &Editor{

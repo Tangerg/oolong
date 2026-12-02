@@ -13,11 +13,9 @@ import (
 
 // TranscriptConfig configures one base reading controller and the appearance of its existing scene element.
 type TranscriptConfig struct {
-	Behavior   base.TranscriptConfig
-	Theme      Theme
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Glyphs     Glyphs
+	Behavior base.TranscriptConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
 }
 
 // Transcript contributes appearance to one base controller. Reading, selection,
@@ -37,7 +35,7 @@ type Transcript struct {
 func NewTranscript(cfg TranscriptConfig) *Transcript {
 	t := &Transcript{
 		controller: base.NewTranscript(cfg.Behavior),
-		appearance: newAppearance(cfg.Theme, cfg.Scope, cfg.Appearance),
+		appearance: newAppearance(cfg.Scope),
 		glyphs:     cfg.Glyphs.clone(),
 	}
 	element := t.controller.Element()

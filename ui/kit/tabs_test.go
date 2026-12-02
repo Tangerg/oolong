@@ -18,7 +18,7 @@ func TestTheStripSaysWhichPaneIsShowingAndAPressChangesIt(t *testing.T) {
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "logs", Content: scenes.Element(kit.Label{Text: "one"})},
 		{Title: "files", Content: scenes.Element(kit.Label{Text: "two"})},
-	}}, Theme: kit.Dark(), Glyphs: kit.ASCII()})
+	}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
 	equalRows(t, paintWidget(scenes, 14, 4, tabs), []string{
 		"logs..files...",
 		"--------------",
@@ -46,7 +46,7 @@ func TestNewTabsProvidesTheFinishedStripAndItsController(t *testing.T) {
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "logs", Content: scenes.Element(kit.Label{Text: "one"})},
 		{Title: "files", Content: scenes.Element(kit.Label{Text: "two"})},
-	}}, Theme: kit.Dark(), Glyphs: kit.ASCII()})
+	}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
 	if tabs.Controller() == nil || tabs.Rule() == "" {
 		t.Fatal("the short constructor omitted its controller or finished default rule")
 	}

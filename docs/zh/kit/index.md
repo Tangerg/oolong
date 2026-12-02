@@ -36,9 +36,9 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 ## 主题所有权
 
-通过 `kit.NewThemeOwner(initial)` 创建应用的动态调色板，将 `owner.Scope()` 传入组件 Config，并在 UI owner turn 调用 `owner.Set(next)`。所有者使已挂载消费者失效重绘，不重建元素或控制器。`scope.With(kit.ThemeOverride{...})` 创建不可变子树分支；`Appearance` 提供实例覆盖。解析顺序为应用 → 祖先 scope → 当前 scope → 实例。
+每个动态皮肤只从一个 `Scope` 字段获取调色板。通过 `kit.NewThemeOwner(initial)` 创建应用的动态调色板，将 `owner.Scope()` 传入组件 Config，并在 UI owner turn 调用 `owner.Set(next)`。所有者使已挂载消费者失效重绘，不重建元素或控制器。`scope.With(kit.ThemeOverride{...})` 创建不可变分支，可用于子树或单个组件。解析顺序为应用 → 祖先 scope → 当前 scope。固定调色板使用 `theme.Scope()`，即一个他人无法修改的私有所有者的 scope；`Scope` 为 nil 时保持终端默认颜色。
 
-覆盖字段使用指针，显式零样式可恢复终端默认值；构造时复制指针指向的值。组件也可接收静态 `Theme`；非零 Theme 与 Scope 不能同时提供。展示期间或存在未提交帧时，调色板修改会被拒绝，与控制器修改共用纯度边界。
+覆盖字段使用指针，显式零样式可恢复终端默认值；构造时复制指针指向的值。展示期间或存在未提交帧时，调色板修改会被拒绝，与控制器修改共用纯度边界。
 
 适配终端的中性色角色使用具名对比策略。选区、新增内容和删除内容即使当前比例相同，也各自拥有独立语义策略；上下文和分割线分别派生自弱化文字与边框角色。
 

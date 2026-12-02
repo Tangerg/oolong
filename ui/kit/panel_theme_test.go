@@ -40,7 +40,7 @@ func TestPanelRefusesAPaletteInsideItsBox(t *testing.T) {
 	for name, configure := range map[string]func(){
 		"construction": func() { kit.NewPanel(kit.PanelConfig{Box: kit.Box{Theme: kit.Dark()}}) },
 		"replacement": func() {
-			panel := kit.NewPanel(kit.PanelConfig{Theme: kit.Dark()})
+			panel := kit.NewPanel(kit.PanelConfig{Scope: kit.Dark().Scope()})
 			panel.SetBox(kit.Box{Theme: kit.Light()})
 		},
 	} {
@@ -64,7 +64,7 @@ func TestPanelMarksItsBorderWhileTheKeyboardIsInside(t *testing.T) {
 		return scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	}
 	content, elsewhere := focusable(), focusable()
-	panel := kit.NewPanel(kit.PanelConfig{Theme: theme, Box: kit.Box{Glyphs: kit.Unicode()}, Content: content})
+	panel := kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{Glyphs: kit.Unicode()}, Content: content})
 	rows := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Element: panel.Element(), Size: layout.Fixed(3)},
 		{Element: elsewhere, Size: layout.Fixed(1)},

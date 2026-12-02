@@ -101,13 +101,13 @@ func (a *agent) buildReview() {
 			return scene.Unchanged, err
 		}
 		return scene.Applied, nil
-	}}, Theme: a.theme, Glyphs: a.glyphs, Hints: []keymap.Action{base.Submit, base.Cancel}})
+	}}, Scope: a.theme.Scope(), Glyphs: a.glyphs, Hints: []keymap.Action{base.Submit, base.Cancel}})
 	a.reviewPane = newReviewPane(a.theme, a.glyphs, form)
 	a.reviewDialog = kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Dismissed: func() {
 		if err := a.answerReview(false); err != nil {
 			a.finishRun(err)
 		}
-	}, Title: "Review tool call", Content: a.reviewPane.element}, Theme: a.theme, Glyphs: a.glyphs, Where: reviewPlacement})
+	}, Title: "Review tool call", Content: a.reviewPane.element}, Scope: a.theme.Scope(), Glyphs: a.glyphs, Where: reviewPlacement})
 }
 
 func (a *agent) openReview(request *reviewRequest) error {

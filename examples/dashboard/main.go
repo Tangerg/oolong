@@ -71,7 +71,7 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	d.watch = newActivity(theme, glyphs, d.work)
 	d.prefs = kit.NewSettings(kit.SettingsConfig[preference]{
 		Behavior: base.SettingsConfig[preference]{Items: []preference{ratePreference, motionPreference}, Change: d.changePreference},
-		Theme:    theme,
+		Scope:    theme.Scope(),
 		Label:    func(item preference) string { return string(item) },
 		Value:    d.preferenceValue,
 	})
@@ -80,7 +80,7 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 		{Title: "tasks", Content: d.work.Element()},
 		{Title: "activity", Content: d.watch.Element()},
 		{Title: "settings", Content: d.prefs.Element()},
-	}}, Theme: theme, Glyphs: glyphs})
+	}}, Scope: theme.Scope(), Glyphs: glyphs})
 	d.tabs = d.strip.Controller()
 	footer := scene.NewElement(scene.ElementConfig{Paint: d.drawHelp})
 	d.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Key: "dashboard", Preview: func(event scene.Event) scene.EventResult { return event.Result(d.Handle(event.Input())) }}, Items: []scene.Item{

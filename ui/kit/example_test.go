@@ -105,7 +105,7 @@ func ExampleForm() {
 
 	name := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
 	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Same: base.Equal[string], Options: base.Options("fast", "good")})
-	view := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Fields: []base.Field{name, model}}, Theme: kit.Dark(), Glyphs: kit.ASCII(), Hints: []keymap.Action{base.Submit}})
+	view := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Fields: []base.Field{name, model}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII(), Hints: []keymap.Action{base.Submit}})
 	showWidget(scenes, 22, view.HeightForWidth(22), view)
 	// Output:
 	// |New session           |

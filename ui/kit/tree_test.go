@@ -20,7 +20,7 @@ func TestATreeIsDrawnAsFarInAsItIsDeep(t *testing.T) {
 	}})
 	tree.Open(0)
 	view := kit.NewTree(kit.TreeConfig[string]{
-		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Theme: kit.Dark(), Glyphs: kit.ASCII(),
+		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII(),
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)
@@ -47,7 +47,7 @@ func TestATreeAlignsTextAcrossTurnMarksOfDifferentWidths(t *testing.T) {
 	glyphs := kit.ASCII()
 	glyphs.Expanded, glyphs.Collapsed = "[-]", "+"
 	view := kit.NewTree(kit.TreeConfig[string]{
-		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Theme: kit.Dark(), Glyphs: glyphs, Indent: 4,
+		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark().Scope(), Glyphs: glyphs, Indent: 4,
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)
@@ -70,7 +70,7 @@ func TestATreeIndentsByTheWidthItWasGiven(t *testing.T) {
 	}})
 	tree.Open(0)
 	view := kit.NewTree(kit.TreeConfig[string]{
-		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Theme: kit.Dark(), Indent: 1,
+		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark().Scope(), Indent: 1,
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)

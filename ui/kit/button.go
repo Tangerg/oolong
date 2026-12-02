@@ -9,14 +9,11 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// ButtonConfig supplies one action and its finished appearance. Scope is a live
-// application theme; Theme is an alternative static palette. Appearance overrides
-// either source for this instance only.
+// ButtonConfig supplies one action and its finished appearance. Scope is the
+// palette source, as for every live skin.
 type ButtonConfig struct {
-	Behavior   base.ButtonConfig
-	Theme      Theme
-	Scope      *ThemeScope
-	Appearance ThemeOverride
+	Behavior base.ButtonConfig
+	Scope    *ThemeScope
 	// Empty truncates silently; terminal character policy comes from the caller's Glyphs.
 	Ellipsis string
 }
@@ -43,10 +40,9 @@ func (b *Button) brackets() buttonBrackets {
 	return buttonBrackets{prefix: "[ ", suffix: " ]"}
 }
 
-// NewButton constructs one action-bearing button. It panics if Theme and Scope
-// are both specified, because they would declare competing palette sources.
+// NewButton constructs one action-bearing button.
 func NewButton(config ButtonConfig) *Button {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	b := &Button{controller: base.NewButton(config.Behavior), appearance: look, ellipsis: strings.Clone(config.Ellipsis)}
 	element := b.controller.Element()
 	element.SetPaint(b.Draw)

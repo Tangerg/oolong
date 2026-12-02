@@ -103,7 +103,7 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 			Keys:        keys,
 			Clipboard:   runtime.Clipboard(),
 		},
-		Theme:  theme,
+		Scope:  theme.Scope(),
 		Glyphs: glyphs,
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{sendPrompt, cancelSource, quitAgent},

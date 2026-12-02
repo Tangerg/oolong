@@ -18,12 +18,10 @@ import (
 // attached. Removing a field restores its own presentation; its value and scene
 // identity stay with its controller.
 type FormConfig struct {
-	Behavior   base.FormConfig
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
-	Hints      []keymap.Action
+	Behavior base.FormConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
+	Hints    []keymap.Action
 }
 
 // Form composes one base.Form with a title, help and field appearance. It does not own a second field collection, validation state or submission attempt.
@@ -40,7 +38,7 @@ type Form struct {
 // NewForm panics for negative Gap, invalid fields or scene relations, a field
 // painter in Behavior, or competing Theme and Scope palette sources.
 func NewForm(config FormConfig) *Form {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	requireSkinOwned("form Behavior.PaintField", config.Behavior.PaintField == nil)
 	f := &Form{appearance: look, glyphs: config.Glyphs.clone(), hints: slices.Clone(config.Hints)}
 	behavior := config.Behavior

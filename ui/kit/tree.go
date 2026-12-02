@@ -30,11 +30,9 @@ type Tree[T any] struct {
 // TreeConfig carries the base tree configuration in Behavior; the skin draws the
 // rows, so Behavior.Row must be nil.
 type TreeConfig[T any] struct {
-	Behavior   base.TreeConfig[T]
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
+	Behavior base.TreeConfig[T]
+	Scope    *ThemeScope
+	Glyphs   Glyphs
 	// Text projects an item into its row label. Nil produces an empty label. It runs
 	// during drawing and must be observationally pure.
 	Text func(item T) string
@@ -45,7 +43,7 @@ type TreeConfig[T any] struct {
 // NewTree panics for negative Indent, cyclic node collections, a row painter in
 // Behavior, or competing Theme and Scope palette sources.
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	requireSkinOwned("tree Behavior.Row", config.Behavior.Row == nil)
 	tree := &Tree[T]{appearance: look, glyphs: config.Glyphs.clone(), text: config.Text, controller: base.NewTree(config.Behavior)}
 	tree.SetIndent(config.Indent)

@@ -89,7 +89,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 	if err != nil {
 		return nil, err
 	}
-	r.view = kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: runtime.Publisher(), Retention: base.PublishCompleted}, Theme: theme, Glyphs: glyphs})
+	r.view = kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: runtime.Publisher(), Retention: base.PublishCompleted}, Scope: theme.Scope(), Glyphs: glyphs})
 	if _, err = r.view.Controller().AddDocument(r.document); err != nil {
 		r.view.Controller().Close()
 		return nil, err

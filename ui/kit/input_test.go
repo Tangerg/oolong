@@ -55,8 +55,8 @@ func TestInputControllerAsFormFieldUsesTheFormsExplicitPresentation(t *testing.T
 	t.Cleanup(scenes.Close)
 
 	red := grid.Style{FG: grid.RGBColor(255, 0, 0)}
-	input := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Initial: "shared"}, Appearance: kit.ThemeOverride{Text: &red}})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{input.Controller()}}, Theme: kit.Light()})
+	input := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Initial: "shared"}, Scope: kit.Theme{}.Scope().With(kit.ThemeOverride{Text: &red})})
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{input.Controller()}}, Scope: kit.Light().Scope()})
 	surface := grid.NewSurface(12, 1)
 	scenes.Mount(form).Draw(surface.View())
 	if form.Controller().Fields()[0] != input.Controller() || input.Controller().Text() != "shared" {

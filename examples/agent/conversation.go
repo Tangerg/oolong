@@ -76,7 +76,7 @@ func (c *conversation) resetView() error {
 	if c.publisher != nil {
 		retention, keep = base.PublishCompleted, retainedCompletedItems
 	}
-	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: c.publisher, Retention: retention, PublishPartial: true, KeepCompleted: keep}, Theme: c.theme, Glyphs: c.glyphs})
+	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: c.publisher, Retention: retention, PublishPartial: true, KeepCompleted: keep}, Scope: c.theme.Scope(), Glyphs: c.glyphs})
 	transcript := view.Controller()
 	transcript.Scroll().SetWheel(c.wheel)
 	transcript.Sticky().SetMinHeight(stickyMinRows)

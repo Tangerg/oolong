@@ -163,7 +163,7 @@ func (a *agent) commandPopup() scene.Element {
 		{Element: a.completion.Element(), Size: layout.Measured(0, 0)},
 		{Element: help, Size: layout.Fixed(1)},
 	}})
-	panel := kit.NewPanel(kit.PanelConfig{Theme: a.theme, Box: kit.Box{
+	panel := kit.NewPanel(kit.PanelConfig{Scope: a.theme.Scope(), Box: kit.Box{
 		Glyphs: a.glyphs, Padding: boxPadding, Title: commandsTitle,
 	}, Content: body.Element()})
 	return scene.NewGroup(scene.GroupConfig{

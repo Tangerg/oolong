@@ -90,7 +90,7 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			Keys:        keys,
 			Clipboard:   runtime.Clipboard(),
 		},
-		Theme:  theme,
+		Scope:  theme.Scope(),
 		Glyphs: glyphs,
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt},
@@ -126,7 +126,7 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		{Element: p.completion.Element(), Size: layout.Measured(0, 0)},
 		{Element: completionHelp, Size: layout.Fixed(1)},
 	}})
-	panel := kit.NewPanel(kit.PanelConfig{Theme: theme, Box: kit.Box{
+	panel := kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{
 		Glyphs: glyphs, Title: "references", Padding: layout.Symmetric(0, 1),
 	}, Content: completionBody.Element()})
 	popup := scene.NewGroup(scene.GroupConfig{

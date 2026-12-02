@@ -14,12 +14,10 @@ import (
 // draws its backdrop, so Behavior.Place and Behavior.Backdrop must be nil. The base
 // controller owns semantic title and open state.
 type DialogConfig struct {
-	Behavior   base.DialogConfig
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
-	Where      layout.Placement
+	Behavior base.DialogConfig
+	Scope    *ThemeScope
+	Glyphs   Glyphs
+	Where    layout.Placement
 	// Fit sizes the panel's height to its content at the placed width, up to
 	// Where.Height, or the space when that is zero. The dialog then grows and
 	// shrinks with what it shows, such as a validation message, instead of
@@ -47,7 +45,7 @@ func NewDialog(config DialogConfig) *Dialog {
 	if err := config.Where.Anchor.Validate(); err != nil {
 		panic(err)
 	}
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	requireSkinOwned("dialog Behavior.Place", config.Behavior.Place == nil)
 	requireSkinOwned("dialog Behavior.Backdrop", config.Behavior.Backdrop == nil)
 	d := &Dialog{appearance: look, where: config.Where, fit: config.Fit}

@@ -98,7 +98,7 @@ func TestTranscriptSkinUsesItsControllersSingleElementAndWindow(t *testing.T) {
 
 func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) {
 	theme := kit.Dark()
-	skin, root := transcriptSkin(t, kit.TranscriptConfig{Theme: theme}, []string{"cat and cat"})
+	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()}, []string{"cat and cat"})
 	transcriptPaint(t, root, 20, 1, 1)
 	model := skin.Controller()
 	a, _ := model.Layout().Hit(base.Point{Row: 0, Col: 0})
@@ -131,7 +131,7 @@ func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) 
 
 func TestTranscriptPinnedHeaderSharesContentAndSelectionCoordinates(t *testing.T) {
 	theme := kit.Dark()
-	skin, root := transcriptSkin(t, kit.TranscriptConfig{Theme: theme}, []string{"question"}, []string{"one", "two", "three", "four", "five"})
+	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()}, []string{"question"}, []string{"one", "two", "three", "four", "five"})
 	model := skin.Controller()
 	model.Sticky().Add(model.FirstBlock())
 	model.Sticky().SetGap(1)
@@ -238,7 +238,7 @@ func transcriptRow(view grid.View, y int) string {
 func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t *testing.T) {
 	owner := kit.NewThemeOwner(kit.Dark())
 	override := grid.Style{BG: grid.RGBColor(10, 20, 30)}
-	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: owner.Scope(), Appearance: kit.ThemeOverride{Selection: &override}}, []string{"context"})
+	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: owner.Scope().With(kit.ThemeOverride{Selection: &override})}, []string{"context"})
 	element := skin.Element()
 	transcriptPaint(t, root, 9, 1, 1)
 	model := skin.Controller()
@@ -262,7 +262,7 @@ func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t
 
 func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 	theme := kit.Dark()
-	skin, r := transcriptSkin(t, kit.TranscriptConfig{Theme: theme})
+	skin, r := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()})
 	m := skin.Controller()
 	d, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
 	if err != nil {
@@ -311,7 +311,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 // marks and the marker the caller adds land on the same rows.
 func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 	theme := kit.Dark()
-	skin := kit.NewTranscript(kit.TranscriptConfig{Theme: theme})
+	skin := kit.NewTranscript(kit.TranscriptConfig{Scope: theme.Scope()})
 	model := skin.Controller()
 	for _, rows := range [][]string{{"one"}, {"two", "three"}} {
 		if _, addErr := model.Add(&said{rows: rows}); addErr != nil {

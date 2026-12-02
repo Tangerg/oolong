@@ -117,7 +117,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 			Retention:      base.PublishCompleted,
 			PublishPartial: true,
 		},
-		Theme:  theme,
+		Scope:  theme.Scope(),
 		Glyphs: glyphs,
 	})
 	c.content = c.view.Controller()
@@ -135,7 +135,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 			Keys:        keys,
 			Clipboard:   runtime.Clipboard(),
 		},
-		Theme:  theme,
+		Scope:  theme.Scope(),
 		Glyphs: glyphs,
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},

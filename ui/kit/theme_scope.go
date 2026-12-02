@@ -35,6 +35,10 @@ func NewThemeOwner(initial Theme) *ThemeOwner {
 // Scope is the application's immutable root theme scope.
 func (o *ThemeOwner) Scope() *ThemeScope { return &ThemeScope{owner: o} }
 
+// Scope is a palette source that never changes: the root scope of a private owner
+// no one else can set. Pass it to a live skin that keeps one fixed palette.
+func (t Theme) Scope() *ThemeScope { return NewThemeOwner(t).Scope() }
+
 // Revision advances exactly once per changed application palette.
 func (o *ThemeOwner) Revision() uint64 { return o.revision }
 
@@ -93,21 +97,17 @@ type appearance struct {
 	consumer *themeConsumer
 }
 
-// newAppearance accepts either an application's scope or a complete static
-// palette. The latter receives a private owner; no component stores a writable
-// copy of a live application palette. Competing palette sources and a scope with
-// no owner are wiring errors every constructor refuses the same way: it panics.
-func newAppearance(palette Theme, scope *ThemeScope, override ThemeOverride) appearance {
-	if scope != nil && palette != (Theme{}) {
-		panic("kit: Theme and Scope are mutually exclusive")
-	}
+// newAppearance binds a live skin to its one palette source. Nil keeps terminal
+// default colours. A scope with no owner is a wiring error every constructor
+// refuses the same way: it panics.
+func newAppearance(scope *ThemeScope) appearance {
 	if scope == nil {
-		scope = NewThemeOwner(palette).Scope()
+		scope = Theme{}.Scope()
 	}
 	if scope.owner == nil {
 		panic("kit: theme scope has no owner")
 	}
-	return appearance{scope: *scope.With(override)}
+	return appearance{scope: *scope}
 }
 
 func (a *appearance) bind(element scene.Element) {

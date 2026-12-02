@@ -28,7 +28,7 @@ func newActivity(theme kit.Theme, glyphs kit.Glyphs, of *queue) *activity {
 		Behavior: base.SliderConfig{
 			Initial: 1,
 			Minimum: 1, Maximum: maximumUnitsPerTick, Label: "rate",
-		}, Theme: theme, Glyphs: glyphs,
+		}, Scope: theme.Scope(), Glyphs: glyphs,
 	})
 	activity.rate.SetFormat(formatRate)
 	activity.spinner = kit.Spinner{

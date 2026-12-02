@@ -29,11 +29,9 @@ type Settings[T any] struct {
 // SettingsConfig carries the base settings configuration in Behavior and adds the
 // two visible columns.
 type SettingsConfig[T any] struct {
-	Behavior   base.SettingsConfig[T]
-	Scope      *ThemeScope
-	Appearance ThemeOverride
-	Theme      Theme
-	Glyphs     Glyphs
+	Behavior base.SettingsConfig[T]
+	Scope    *ThemeScope
+	Glyphs   Glyphs
 	// Label and Value project the two visible columns. Nil produces an empty column.
 	// They run during measurement and drawing and must be observationally pure.
 	Label func(T) string
@@ -46,7 +44,7 @@ type SettingsConfig[T any] struct {
 // palette sources. Its controller owns an item-slice snapshot; item payloads
 // retain their domain ownership.
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
-	look := newAppearance(config.Theme, config.Scope, config.Appearance)
+	look := newAppearance(config.Scope)
 	controller := base.NewSettings(config.Behavior)
 	settings := &Settings[T]{
 		appearance: look, glyphs: config.Glyphs.clone(), controller: controller, label: config.Label,

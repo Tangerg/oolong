@@ -36,9 +36,9 @@ Every kit configuration over a base controller carries that controller's configu
 
 ## Theme ownership
 
-Create `kit.NewThemeOwner(initial)` for a live application palette, pass `owner.Scope()` through component Config values, and call `owner.Set(next)` on the UI owner turn. The owner invalidates attached consumers without rebuilding their elements or controllers. `scope.With(kit.ThemeOverride{...})` creates an immutable subtree branch; `Appearance` supplies an instance override. Resolution is application → ancestor scopes → local scope → instance.
+Every live skin takes its palette from one `Scope` field. Create `kit.NewThemeOwner(initial)` for a live application palette, pass `owner.Scope()` through component Config values, and call `owner.Set(next)` on the UI owner turn. The owner invalidates attached consumers without rebuilding their elements or controllers. `scope.With(kit.ThemeOverride{...})` creates an immutable branch, for a subtree or a single component. Resolution is application → ancestor scopes → local scope. A fixed palette is `theme.Scope()`, the scope of a private owner nobody else can change; a nil `Scope` keeps terminal default colours.
 
-Override fields are pointers so an explicit zero style can restore terminal defaults; constructors copy those pointed-to values. A component may instead receive a static `Theme`. Supplying both a nonzero Theme and Scope is invalid. Palette updates are refused during presentation or a pending frame, preserving the same purity boundary as controller mutations.
+Override fields are pointers so an explicit zero style can restore terminal defaults; constructors copy those pointed-to values. Palette updates are refused during presentation or a pending frame, preserving the same purity boundary as controller mutations.
 
 Terminal-fitted neutral roles use named contrast policies. Selection, added-content and removed-content contrast remain separate semantic policies even when their current ratios match; context and divider derive from their corresponding muted and border roles.
 

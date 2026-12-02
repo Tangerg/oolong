@@ -90,7 +90,7 @@ func TestDialogPassesKeyboardOwnershipToItsContent(t *testing.T) {
 	t.Cleanup(scenes.Close)
 
 	body := &spy{}
-	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "sure?", Content: scenes.Element(body)}, Theme: kit.Dark(), Glyphs: kit.ASCII()})
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "sure?", Content: scenes.Element(body)}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
 	root := scenes.Mount(dialog)
 	if !body.focused {
 		t.Fatal("dialog content did not gain focus")
