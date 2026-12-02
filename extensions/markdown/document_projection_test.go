@@ -62,6 +62,36 @@ func TestLayoutCannotPublishAgainstReplacedBlocks(t *testing.T) {
 	}
 }
 
+func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.T) {
+	measured := 0
+	var appearance markdown.Look
+	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+		return measuringChild(func(width int) int {
+			measured++
+			if width == 1 {
+				return math.MaxInt
+			}
+			return 1
+		}), nil
+	})
+	var doc markdown.Doc
+	doc.SetBlocks(mustRender(t, "~~~custom\nblock\n~~~\n\nend", appearance))
+	if height := doc.HeightForWidth(10); height != 3 {
+		t.Fatalf("wide layout height = %d, want 3", height)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("accepted overflowing Markdown coordinates")
+			}
+		}()
+		doc.HeightForWidth(1)
+	}()
+	if height := doc.HeightForWidth(10); height != 3 || measured != 2 {
+		t.Fatalf("wide layout after refusal: height %d, measurements %d", height, measured)
+	}
+}
+
 func TestPreparedWidthsCanBeReadConcurrently(t *testing.T) {
 	body, err := markdown.NewRenderer(markdown.RendererConfig{})(t.Context(), "one two")
 	if err != nil {

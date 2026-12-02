@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"math"
 	"runtime"
 	"testing"
 
@@ -21,6 +22,67 @@ func (b *measuredTranscriptBlock) HeightForWidth(int) int {
 	return b.rows
 }
 func (*measuredTranscriptBlock) Draw(grid.View) {}
+
+type widthDependentTranscriptBlock struct{}
+
+func (widthDependentTranscriptBlock) HeightForWidth(width int) int {
+	if width < 20 {
+		return math.MaxInt
+	}
+	return 1
+}
+
+func (widthDependentTranscriptBlock) Draw(grid.View) {}
+
+func TestTranscriptStageRejectsUnrepresentableRows(t *testing.T) {
+	for _, mode := range []string{"retained prefix", "retired prefix"} {
+		t.Run(mode, func(t *testing.T) {
+			transcript := transcriptModel(t, base.TranscriptConfig{})
+			transcriptAdd(t, transcript, &measuredTranscriptBlock{rows: 2})
+			item := transcriptAdd(t, transcript, widthDependentTranscriptBlock{})
+			root := transcriptScene(t, transcript)
+			transcriptCommit(t, root, 20, 1, 1)
+			if mode == "retired prefix" {
+				if removed := transcript.DiscardBefore(item.ID()); removed != 1 {
+					t.Fatalf("retired %d items, want 1", removed)
+				}
+				transcriptCommit(t, root, 20, 1, 2)
+			}
+
+			before := transcript.Layout()
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Error("accepted overflowing transcript coordinates")
+					}
+				}()
+				candidate, err := root.Prepare(grid.NewSurface(10, 1).View())
+				if err != nil {
+					t.Fatalf("prepare returned an unexpected error: %v", err)
+				}
+				candidate.Abort()
+			}()
+			if after := transcript.Layout(); !after.SameProjection(before) || after.EndRow() != 3 {
+				t.Fatalf("overflow replaced committed geometry: width %d, end row %d", after.Width(), after.EndRow())
+			}
+			transcriptCommit(t, root, 30, 1, 3)
+			if top, rows, ok := transcript.Layout().Extent(item.ID()); top != 2 || rows != 1 || !ok {
+				t.Fatalf("valid retry extent = %d, %d, %v", top, rows, ok)
+			}
+		})
+	}
+}
+
+func TestTranscriptStageAllowsTheLastRepresentableEnd(t *testing.T) {
+	transcript := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, transcript, &measuredTranscriptBlock{rows: math.MaxInt - 1})
+	item := transcriptAdd(t, transcript, &measuredTranscriptBlock{rows: 1})
+	transcriptCommit(t, transcriptScene(t, transcript), 20, 1, 1)
+	geometry := transcript.Layout()
+	if id, offset, ok := geometry.At(math.MaxInt - 1); geometry.EndRow() != math.MaxInt || id != item.ID() || offset != 0 || !ok {
+		t.Fatalf("end row %d, last row = %d, %d, %v", geometry.EndRow(), id, offset, ok)
+	}
+}
 
 func TestTranscriptRemeasurementPublishesOneCompleteRowSpace(t *testing.T) {
 	for _, exit := range []string{"panic", "Goexit"} {

@@ -70,7 +70,8 @@ func (t *Transcript) publish() {
 	}
 }
 
-// headRows is the committed height of the oldest item.
+// headRows reads the committed height of the oldest item. Retirement advances the
+// origin within that checked row space. An unmeasured item contributes zero rows.
 func (t *Transcript) headRows() int {
 	_, rows, _ := t.geometry.Value().Extent(t.entries.At(0).id)
 	return rows

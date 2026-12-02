@@ -488,13 +488,17 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	for item := range t.entries.Values() {
 		change := item.content()
 		rows := itemRows(change.Body, width)
+		end := layout.Sum(top, rows)
+		if end-top != rows {
+			panic("base: transcript row space exhausted")
+		}
 		var mapping *transcriptTextMap
 		if projector, ok := change.Body.(text.Projector); ok && rows > 0 {
 			projected := projector.Rows(width)
 			mapping = newTranscriptTextMap(projected[:min(rows, len(projected))])
 		}
 		state.blocks = append(state.blocks, placed{id: item.id, revision: uint64(change.PreparedRevision), mapping: mapping, block: change.Body, top: top, height: rows})
-		top += rows
+		top = end
 	}
 	state.rows = top - state.start
 	t.geometry.Stage(frame, state)
