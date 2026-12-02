@@ -5,7 +5,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/publication"
-	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
@@ -60,7 +59,7 @@ func (t *Transcript) publish() {
 		var err error
 		t.element.ReadOnly(func() { receipt, err = t.policy.publisher.TryPublish(item.content().Body) })
 		if err != nil {
-			if !errors.Is(err, publication.ErrCapacity) && !identity.Same(item.err, err) {
+			if !errors.Is(err, publication.ErrCapacity) && !errors.Is(item.err, err) {
 				item.err = err
 				t.element.Invalidate()
 			}
