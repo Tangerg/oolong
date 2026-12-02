@@ -1,15 +1,17 @@
-// Command workspace derives local version replacements from the workspace's
-// member manifests. It uses only the standard library so it can repair the
-// workspace before Go resolves unpublished in-repository module versions.
+// Command workspace derives the module inventory and local version replacements.
+// It uses only the standard library so it can repair the workspace before Go
+// resolves unpublished in-repository module versions.
 package main
 
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,13 +36,17 @@ type manifest struct {
 func main() {
 	check := flag.Bool("check", false, "fail instead of updating a stale replacement block")
 	members := flag.Bool("members", false, "print physical member directories for scripts/modules.sh")
+	public := flag.Bool("public", false, "print member directories with importable production packages")
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()
 	ctx := context.Background()
 	var err error
-	if *members {
+	if *members || *public {
 		var directories []string
 		directories, err = memberDirectories(ctx, *root)
+		if err == nil && *public {
+			directories, err = publicDirectories(ctx, *root, directories)
+		}
 		if err == nil {
 			_, err = fmt.Fprintln(os.Stdout, strings.Join(directories, "\n"))
 		}
@@ -205,6 +211,63 @@ func memberDirectories(ctx context.Context, root string) ([]string, error) {
 	return directories, nil
 }
 
+func publicDirectories(ctx context.Context, root string, directories []string) ([]string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"list", "-json=ImportPath,Name,GoFiles,CgoFiles,Module"}
+	for _, directory := range directories {
+		args = append(args, "./"+directory+"/...")
+	}
+	public := make(map[string]bool, len(directories))
+	for _, goos := range [...]string{"linux", "darwin", "windows"} {
+		env := []string{"GOWORK=" + filepath.Join(root, "go.work"), "GOOS=" + goos, "GOARCH=amd64", "CGO_ENABLED=0"}
+		output, listErr := goOutput(ctx, root, env, args...)
+		if listErr != nil {
+			return nil, fmt.Errorf("workspace: inspect packages for %s: %w", goos, listErr)
+		}
+		if collectErr := collectPublicDirectories(root, output, public); collectErr != nil {
+			return nil, fmt.Errorf("workspace: decode packages for %s: %w", goos, collectErr)
+		}
+	}
+	var selected []string
+	for _, directory := range directories {
+		if public[directory] {
+			selected = append(selected, directory)
+		}
+	}
+	if len(selected) == 0 {
+		return nil, errors.New("workspace: no public modules were derived from go.work")
+	}
+	return selected, nil
+}
+
+func collectPublicDirectories(root string, output []byte, public map[string]bool) error {
+	facts := jsontext.NewDecoder(bytes.NewReader(output))
+	for {
+		var pkg struct {
+			ImportPath, Name  string
+			GoFiles, CgoFiles []string
+			Module            struct{ Dir string }
+		}
+		if err := json.UnmarshalDecode(facts, &pkg); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if pkg.Name == "main" || len(pkg.GoFiles)+len(pkg.CgoFiles) == 0 ||
+			strings.Contains("/"+pkg.ImportPath+"/", "/internal/") {
+			continue
+		}
+		directory, err := filepath.Rel(root, pkg.Module.Dir)
+		if err != nil {
+			return err
+		}
+		public[filepath.ToSlash(directory)] = true
+	}
+}
+
 func readMembers(ctx context.Context, root string) (map[string]string, []manifest, error) {
 	directories, err := memberDirectories(ctx, root)
 	if err != nil {
@@ -230,14 +293,22 @@ func readMembers(ctx context.Context, root string) (map[string]string, []manifes
 }
 
 func readGoJSON(ctx context.Context, root string, target any, args ...string) error {
+	output, err := goOutput(ctx, root, []string{"GOWORK=off"}, args...)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(output, target)
+}
+
+func goOutput(ctx context.Context, root string, env []string, args ...string) ([]byte, error) {
 	command := exec.CommandContext(ctx, "go", args...) //nolint:gosec // Arguments are fixed Go metadata operations, never shell input.
 	command.Dir = root
-	command.Env = append(os.Environ(), "GOWORK=off")
+	command.Env = append(os.Environ(), env...)
 	var diagnostic bytes.Buffer
 	command.Stderr = &diagnostic
 	output, err := command.Output()
 	if err != nil {
-		return fmt.Errorf("workspace: go %s: %w\n%s", strings.Join(args, " "), err, diagnostic.String())
+		return nil, fmt.Errorf("workspace: go %s: %w\n%s", strings.Join(args, " "), err, diagnostic.String())
 	}
-	return json.Unmarshal(output, target)
+	return output, nil
 }

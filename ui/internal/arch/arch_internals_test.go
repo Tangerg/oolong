@@ -444,8 +444,16 @@ func TestModuleInventoryIncludesGroupedAndIndependentUseDirectives(t *testing.T)
 	for _, module := range []string{"one", "two"} {
 		write(module+"/go.mod", []byte("module example.invalid/"+module+"\n\ngo 1.27.0\n"))
 	}
+	write("one/api_windows.go", []byte("package one\n"))
+	write("one/internal/support/support.go", []byte("package support\n"))
+	write("two/cmd/app/main.go", []byte("package main\nfunc main() {}\n"))
+	write("two/internal/support/support.go", []byte("package support\n"))
+	write("two/fixture/fixture_test.go", []byte("package fixture\n"))
 	if got := moduleScript(t, fixture); !slices.Equal(got, []string{"one", "two"}) {
 		t.Fatalf("module inventory = %q", got)
+	}
+	if got := moduleScript(t, fixture, "--public"); !slices.Equal(got, []string{"one"}) {
+		t.Fatalf("public module inventory = %q, want the Windows-only library", got)
 	}
 }
 
