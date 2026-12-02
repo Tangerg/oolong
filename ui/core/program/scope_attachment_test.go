@@ -11,6 +11,32 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
+func TestScopeRejectsAnAttachmentDuringBuild(t *testing.T) {
+	screen, err := program.NewScreen(program.ScreenConfig{
+		Host: newHost(t), Resources: 1,
+		Build: func(runtime *program.Runtime) (scene.Element, error) {
+			element := scene.NewElement(scene.ElementConfig{})
+			lease := element.Attachment()
+			if invalid, scopeErr := runtime.NewScope(program.ScopeConfig{Attachment: &lease}); invalid != nil || !errors.Is(scopeErr, program.ErrScopeClosed) {
+				return scene.Element{}, fmt.Errorf("scope for an unattached element: %v, %w", invalid, scopeErr)
+			}
+			scope, scopeErr := runtime.NewScope(program.ScopeConfig{})
+			if scopeErr != nil {
+				return scene.Element{}, scopeErr
+			}
+			scope.Close()
+			runtime.Quit()
+			return element, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := screen.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestScopeAttachmentSeparatesTheSessionFromAnExplicitMount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		child := scene.NewElement(scene.ElementConfig{})

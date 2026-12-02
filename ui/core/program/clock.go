@@ -62,7 +62,7 @@ func (r *Runtime) schedule(scope *Scope, delay time.Duration, repeat bool, fn fu
 	}
 	timer := &Timer{done: make(chan struct{}), slot: slot}
 	deliver := func() bool {
-		if timer.stopped() || !scope.eligible(p) {
+		if timer.stopped() || !scope.eligible() {
 			return false
 		}
 		if !repeat {

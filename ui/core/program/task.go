@@ -24,14 +24,14 @@ var (
 // A Scope must not be copied after construction.
 type Scope struct {
 	ctx context.Context //nolint:containedctx // The scope owns cancellation for all resources attached to its lifetime.
-	// Admission observes external cancellation directly; its bridge may run later.
-	externalDone <-chan struct{}
-	cancel       context.CancelCauseFunc
-	queue        *taskQueue
-	slot         *reservation
-	attachment   *scene.Attachment
-	closeOnce    sync.Once
-	stopParent   func() bool
+	// Admission observes both lifetimes directly while their cancellation bridges catch up.
+	externalDone   <-chan struct{}
+	attachmentDone <-chan struct{}
+	cancel         context.CancelCauseFunc
+	queue          *taskQueue
+	slot           *reservation
+	closeOnce      sync.Once
+	stopParent     func() bool
 }
 
 // ScopeConfig combines an optional external lifetime with attachment lifetime.
@@ -49,13 +49,13 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	if p == nil {
 		return nil, ErrStopped
 	}
-	var attachment *scene.Attachment
+	var attachmentDone <-chan struct{}
 	if cfg.Attachment != nil {
 		lease := *cfg.Attachment
-		if !p.root.Valid(lease.Target()) {
+		if p.root == nil || !p.root.Valid(lease.Target()) {
 			return nil, ErrScopeClosed
 		}
-		attachment = &lease
+		attachmentDone = lease.Done()
 	}
 	if cfg.Context != nil && cfg.Context.Err() != nil {
 		return nil, context.Cause(cfg.Context)
@@ -66,7 +66,7 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	}
 	ctx, cancel := context.WithCancelCause(p.ctx)
 	external := cfg.Context
-	scope := &Scope{ctx: ctx, cancel: cancel, queue: p.tasks, slot: slot, attachment: attachment}
+	scope := &Scope{ctx: ctx, cancel: cancel, queue: p.tasks, slot: slot, attachmentDone: attachmentDone}
 	constructed := false
 	// External context observation can exit before the scope is returned.
 	defer func() {
@@ -78,14 +78,10 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 		scope.externalDone = external.Done()
 		scope.stopParent = context.AfterFunc(external, func() { cancel(context.Cause(external)) })
 	}
-	var detached <-chan struct{}
-	if attachment != nil {
-		detached = attachment.Done()
-	}
 	go func() {
 		select {
 		case <-ctx.Done():
-		case <-detached:
+		case <-attachmentDone:
 			cancel(ErrScopeClosed)
 		}
 		scope.Close()
@@ -122,22 +118,24 @@ func (r *Runtime) admit(scope *Scope) (*program, error) {
 	if scope == nil || scope.queue != p.tasks {
 		return nil, ErrForeignScope
 	}
-	if !scope.eligible(p) {
+	if !scope.eligible() {
 		return nil, ErrScopeClosed
 	}
 	return p, nil
 }
 
-func (s *Scope) eligible(p *program) bool {
-	if s.queue != p.tasks || s.ctx.Err() != nil {
+func (s *Scope) eligible() bool {
+	if s.ctx.Err() != nil {
 		return false
 	}
 	select {
 	case <-s.externalDone:
 		return false
+	case <-s.attachmentDone:
+		return false
 	default:
+		return true
 	}
-	return s.attachment == nil || p.root.Valid(s.attachment.Target())
 }
 
 // TaskState records the worker outcome, independently of cancellation requests.
@@ -267,7 +265,7 @@ func (t *Task) run[T any](ctx context.Context, scope *Scope, p *program, slot *r
 			defer slot.close()
 			delivery := DeliveryRevoked
 			defer func() { t.settle(delivery) }()
-			if scope.eligible(p) && t.claimDelivery() {
+			if scope.eligible() && t.claimDelivery() {
 				delivery = DeliveryDelivered
 				work.Apply(value, err)
 			}
