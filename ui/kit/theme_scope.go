@@ -9,7 +9,7 @@ import (
 )
 
 // ThemeSnapshot is one immutable palette and the application theme version that
-// produced it. Scope and instance overrides are resolved before returning it.
+// produced it. Scope overrides are resolved before returning it.
 type ThemeSnapshot struct {
 	Palette  Theme
 	Revision uint64
@@ -68,6 +68,10 @@ func (o *ThemeOwner) Set(palette Theme) bool {
 // same scope to a composed subtree; With creates a more specific branch without
 // copying mutable theme state. Behaviour and interaction eligibility are never
 // theme tokens.
+//
+// Use [ThemeOwner.Scope] for a live palette and [Theme.Scope] for a fixed one.
+// A nil scope in a skin configuration selects terminal defaults. A non-nil
+// scope without an owner, such as &ThemeScope{}, causes the constructor to panic.
 type ThemeScope struct {
 	owner    *ThemeOwner
 	override ThemeOverride
@@ -92,9 +96,8 @@ type appearance struct {
 	consumer *themeConsumer
 }
 
-// newAppearance binds a live skin to its one palette source. Nil keeps terminal
-// default colours. A scope with no owner is a wiring error every constructor
-// refuses the same way: it panics.
+// Copy the scope so reassigning the caller's handle cannot change the owner of
+// an existing skin.
 func newAppearance(scope *ThemeScope) appearance {
 	if scope == nil {
 		scope = Theme{}.Scope()
@@ -123,9 +126,6 @@ func (a *appearance) paintRow(view grid.View, selected bool) grid.Style {
 }
 
 func (a *appearance) palette() Theme {
-	if a.scope.owner == nil {
-		return Theme{}
-	}
 	return a.scope.Snapshot().Palette
 }
 

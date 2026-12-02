@@ -199,3 +199,12 @@ func TestZeroThemeOwnerCanPublishThroughItsScope(t *testing.T) {
 		t.Fatal("theme scope lost the zero owner's publication")
 	}
 }
+
+func TestLiveSkinRejectsAnUnownedThemeScopeAtConstruction(t *testing.T) {
+	defer func() {
+		if got := recover(); got != "kit: theme scope has no owner" {
+			t.Errorf("constructor outcome = %v, want missing theme owner panic", got)
+		}
+	}()
+	kit.NewTranscript(kit.TranscriptConfig{Scope: &kit.ThemeScope{}})
+}

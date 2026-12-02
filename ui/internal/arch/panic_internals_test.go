@@ -28,7 +28,7 @@ var internalAssertions = map[string]string{
 	"extensions/markdown:Snapshot.prepareLayout":              "Doc and Snapshot projection methods and Snapshot.PrepareWidth document refusal when combined block heights cannot fit an int",
 	"ui/kit:Split.gap":                                        "Split.Draw and Split.Rows document that a negative Gap panics before any cell or row is produced",
 	"ui/base:Layers.set":                                      "Layers.Show, Layers.Dismiss, Layers.SetContent and NewLayers document that an invalid scene relation or a mutation during presentation panics",
-	"ui/kit:newAppearance":                                    "every skinned kit constructor documents that a static Theme and a live Scope are mutually exclusive and panics before constructing its controller",
+	"ui/kit:newAppearance":                                    "ThemeScope documents that a supplied scope without a palette owner panics at construction",
 	"ui/core/anim:requireFinite":                              "Transition.To, Timeline.SetFrames and Value, and Spring.To, Set and Tick document non-finite input or unrepresentable motion refusal",
 	"ui/core/ansi:Scanner.requireIdle":                        "Scanner documents that its active visitor cannot reenter Feed or Reset",
 	"ui/core/publication:Publisher.checkPrefix":               "Commit and FailAdmission require the current pending prefix issued by this publisher",

@@ -29,9 +29,9 @@ type Transcript struct {
 	glyphs     Glyphs
 }
 
-// NewTranscript creates one controller and fills its paint slot before it can be
-// attached. It panics if Theme and Scope are both specified, and for a Behavior
-// [base.TranscriptConfig.Validate] refuses.
+// NewTranscript fills the base controller's paint slot before attachment. It
+// panics for a Behavior [base.TranscriptConfig.Validate] refuses or an unowned
+// [ThemeScope].
 func NewTranscript(cfg TranscriptConfig) *Transcript {
 	t := &Transcript{
 		controller: base.NewTranscript(cfg.Behavior),

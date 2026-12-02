@@ -51,7 +51,7 @@ func NewDialog(config DialogConfig) *Dialog {
 	// The panel resolves the dialog's own scope, and its title is the controller's
 	// semantic title, so neither has a second copy here.
 	box := Box{Glyphs: config.Glyphs, Border: config.Border, Padding: layout.Symmetric(0, 1)}
-	d.panel = newPanel(appearance{scope: look.scope}, box, config.Behavior.Content, func() string { return d.controller.Title() })
+	d.panel = newPanel(look, box, config.Behavior.Content, func() string { return d.controller.Title() })
 	behavior := config.Behavior
 	behavior.Content = d.panel.Element()
 	behavior.Place = d.place
