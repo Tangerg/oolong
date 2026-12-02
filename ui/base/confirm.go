@@ -190,14 +190,7 @@ func (c *Confirm) checkAnswer() error {
 }
 
 func (c *Confirm) focusChanged(has bool) {
-	change := func() {
-		c.focus(has, nil, c.Validate)
-	}
-	if has {
-		change()
-	} else {
-		c.matcher.Reset(change)
-	}
+	focusChange(&c.matcher, has, func() { c.focus(has, nil, c.Validate) })
 }
 
 func (c *Confirm) word(yes bool) string {

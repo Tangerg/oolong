@@ -131,14 +131,7 @@ func (c *choiceList[T]) drawRows(v scene.Frame, look Look, taken func(option Opt
 }
 
 func (c *choiceList[T]) focusChanged(has bool, validate func() error) {
-	change := func() {
-		c.focus(has, c.list.focusChanged, validate)
-	}
-	if has {
-		change()
-	} else {
-		c.matcher.Reset(change)
-	}
+	focusChange(&c.matcher, has, func() { c.focus(has, c.list.focusChanged, validate) })
 }
 
 // Revision identifies the answer snapshot. A different answer or a replacement

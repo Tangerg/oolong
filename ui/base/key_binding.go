@@ -51,6 +51,16 @@ func (b *keyBinding) attach(element scene.Element, matcher *keymap.Matcher) {
 	b.subscription = subscription
 }
 
+// focusChange applies a focus notification. Losing focus abandons a partially
+// typed key sequence, around the owner's own change so its cancellation observes it.
+func focusChange(matcher *keymap.Matcher, has bool, change func()) {
+	if has {
+		change()
+		return
+	}
+	matcher.Reset(change)
+}
+
 func (b *keyBinding) set(element scene.Element, matcher *keymap.Matcher, next *keymap.Map) {
 	requireMutable(element)
 	if b.current == next {

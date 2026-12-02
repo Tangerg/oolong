@@ -74,11 +74,7 @@ func (t *Transcript) drawHeader(window base.TranscriptView, view grid.View) {
 	palette := t.appearance.palette()
 	window.Content.Draw(view.Sub(window.Header), window.HeaderFrom)
 	visible := window.Header.Intersect(view.Visible())
-	for y := visible.Min.Y; y < visible.Max.Y; y++ {
-		for x := visible.Min.X; x < visible.Max.X; x++ {
-			restyle(view, x, y, palette.Surface)
-		}
-	}
+	restyle(view, visible, palette.Surface)
 	view.Fade(visible, 1-window.Pinned.Fade)
 	headerRows := window.Pinned.Visible()
 	if window.Pinned.Rows > headerRows {
@@ -94,12 +90,7 @@ func (t *Transcript) mark(view grid.View, from int, content base.TranscriptLayou
 	palette := t.appearance.palette()
 	if rects, err := t.controller.Selection().Rects(content); err == nil {
 		for _, rect := range rects {
-			area := rect.Sub(image.Pt(0, from)).Intersect(visible)
-			for y := area.Min.Y; y < area.Max.Y; y++ {
-				for x := area.Min.X; x < area.Max.X; x++ {
-					restyle(view, x, y, palette.Selection)
-				}
-			}
+			restyle(view, rect.Sub(image.Pt(0, from)).Intersect(visible), palette.Selection)
 		}
 	}
 	t.markMatches(view, from, content, palette)
@@ -119,16 +110,20 @@ func (t *Transcript) markMatches(view grid.View, from int, content base.Transcri
 				continue
 			}
 			end := min(layout.Sum(span.Col, span.Width), visible.Max.X)
-			for x := max(span.Col, visible.Min.X); x < end; x++ {
-				restyle(view, x, y, style)
-			}
+			restyle(view, image.Rectangle{Min: image.Pt(max(span.Col, visible.Min.X), y), Max: image.Pt(end, y+1)}, style)
 		}
 	}
 }
 
-func restyle(view grid.View, x, y int, style grid.Style) {
-	if style != (grid.Style{}) {
-		view.MergeStyle(x, y, style)
+// restyle merges style over every cell of area; a zero style leaves them alone.
+func restyle(view grid.View, area image.Rectangle, style grid.Style) {
+	if style == (grid.Style{}) {
+		return
+	}
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			view.MergeStyle(x, y, style)
+		}
 	}
 }
 

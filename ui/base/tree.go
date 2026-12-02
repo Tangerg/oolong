@@ -278,14 +278,7 @@ func (t *Tree[T]) upToParent(at int) bool {
 }
 
 func (t *Tree[T]) focusChanged(has bool) {
-	change := func() {
-		t.list.focusChanged(has)
-	}
-	if has {
-		change()
-	} else {
-		t.matcher.Reset(change)
-	}
+	focusChange(&t.matcher, has, func() { t.list.focusChanged(has) })
 }
 
 func (t *Tree[T]) Focused() bool { return t.list.Focused() }

@@ -61,14 +61,7 @@ func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 }
 
 func (s *Settings[T]) focusChanged(has bool) {
-	change := func() {
-		s.rows.focusChanged(has)
-	}
-	if has {
-		change()
-	} else {
-		s.editMatcher.Reset(change)
-	}
+	focusChange(&s.editMatcher, has, func() { s.rows.focusChanged(has) })
 }
 
 func (s *Settings[T]) Handle(event input.Event) bool {
