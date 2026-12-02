@@ -12,7 +12,7 @@ contentType: Reference
 
 UI 所有者通过 `Runtime.NewScope` 创建 `Scope`。`ScopeConfig.Attachment` 可将交付资格绑定到一个挂载代次，`Context` 增加外部生命周期。`Runtime.Start(scope, Work[T]{Run, Apply})` 在启动 `Run` 前预留完成容量。工作线程返回类型化结果；只有作用域仍具资格时，`Apply` 才在 UI 所有者上执行。
 
-`Attachment` 为 nil 时，作用域跟随会话。要将任务绑定到已挂载的元素，先取 `lease := element.Attachment()`，再传入 `ScopeConfig{Attachment: &lease}`。构造时复制租约，因此调用方替换自己的变量不能改变已接纳任务的绑定。显式提供空租约、已卸载租约或其他运行时的租约会返回 `ErrScopeClosed`，不会回退到会话生命周期。元素卸载后重新挂载会产生新租约，旧作用域不能因此恢复。
+`Attachment` 为 nil 时，作用域跟随会话，在 `Build` 阶段也可创建。要将任务绑定到已挂载的元素，先取 `lease := element.Attachment()`，再传入 `ScopeConfig{Attachment: &lease}`。作用域观察该挂载代次的结束信号。空租约、已卸载租约和其他会话的租约都会返回 `ErrScopeClosed`。替换变量或重新挂载元素后，作用域仍绑定原先的生命周期。
 
 `TaskStatus` 将工作线程结果、`CancelRequested` 与结果交付分开。调用 `Cancel` 是请求协作，不能声称外部工作已经结束。视图卸载后，即使工作成功，UI 交付也可能被撤销。`Task.Done` 和 `Task.Settled` 暴露不同边界。普通 dispatcher 拥塞不会丢弃已接受任务的完成结果。`DeliveryDelivered` 表示结果已经进入 `Apply`；即使回调随后 panic 或调用 `runtime.Goexit`，也不能把已交付的结果改称撤销。`Settled` 在回调栈展开后关闭，不表示应用副作用成功或帧已到达终端。
 

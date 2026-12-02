@@ -37,3 +37,9 @@ An external drawable can supply a logical height in one call. Transcript and Mar
 Screen and inline canvas operations share drawing leases, the requested cursor and publication admission in the frame buffer. The screen encoder owns its absolute output position. The inline encoder owns its relative anchor and the transition that leaves the live block in terminal history.
 
 The document is the authority on whether a prepared result belongs to its current source. Scheduling handles an obsolete delivery using the refusal from the document. The content layer decides when a renderer is missing and whether the source identity, revision and finality match.
+
+A scope validates its attachment against the session once and observes that mount generation's end signal. The scene retains sole control of the generation. Runtime shutdown cancels scopes before stopping the delivery queue. A task records `Delivered` when it claims `Apply` and uses a settlement signal for callback unwind and disposition.
+
+The compositor observes both drain completion and the writer's error before changing display ownership. A failed frame can count toward completion. Receipt settlement first accounts for the written prefix, then closes the remaining publications with the transport failure.
+
+Table ordering reads its inputs through pure comparators. It publishes the ordered rows and cursor together through the shared collection owner. The workspace command likewise derives the public module set from Go package facts in one scan for each release target.

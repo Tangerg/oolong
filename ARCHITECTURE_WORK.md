@@ -1,6 +1,6 @@
 # Architecture work
 
-This is the working record for the audit started at `9f2887e`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+This is the working record for the audit started at `9f2887e`. The next pass starts from `c97fbdc`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
 
 ## Architecture and dependency map
 
@@ -13,7 +13,7 @@ Oolong is a Go library for terminal interfaces. Screen and inline programs compo
 | Interaction and appearance | `base` combines scene, content, publication, key maps and text into controllers. `kit` provides themes, glyphs, paint and composition. Human input and `automation` use the same scene and controller operations. |
 | Optional modules | Markdown, Highlight and LaTeX consume core text or content. Mermaid consumes process support and an external renderer. SSH adapts an application-supplied channel to the runtime host contract. These modules have independent dependencies and releases. |
 | Composition and tests | `examples` composes public contracts and optional modules. `uitest` drives the program in-process. `uitest/ptytest` checks terminal behavior from outside the program. |
-| Tooling | `scripts/modules.sh` derives module membership from `go.work`. The Go architecture tests enforce package directions and API patterns. CI checks both the local workspace and published dependency graphs. |
+| Tooling | `scripts/modules.sh` asks the workspace command for membership from `go.work` and the public module set from Go package facts. The Go architecture tests enforce package directions and API patterns. CI checks both the local workspace and published dependency graphs. |
 
 The [architecture diagram source](docs/diagrams/oolong.architecture.json) describes the main runtime paths. The exact import graph is reproducible from Go package facts. Run this from the repository root with the same target environment as the build. Each output line starts with a package and lists its direct imports. Add `-test` to include test imports.
 
@@ -36,10 +36,13 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Application palette and appearance | `kit.ThemeOwner` | Immutable scopes, overrides and live skins |
 | Source revision, EOF and prepared result | `content.StreamDocument` | Source snapshots, Markdown preparation, the transcript and status display |
 | Retained items, retention and reading intent | `base.Transcript` and its scroll and selection state | Immutable layouts, search matches and the transcript skin |
+| Table ordering, rows and cursor | `base.Table` owns sort policy. Its shared rows implementation installs the collection and cursor. | Sort comparators, detached `Items` snapshots and table appearance |
 | Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
-| Permanent output and its completion | `publication.Publisher` owns admission. The writer owns accepted and written watermarks. | Receipts, program pacing and terminal history |
+| Permanent output and its completion | `publication.Publisher` owns admission. The writer owns accepted and written watermarks. The compositor settles pending receipts on output failure. | Receipts, program pacing and terminal history |
 | Drawing lease, requested cursor and accepted cells | The grid frame buffer | Screen and inline encoders, committed cell differences and the borrowed view |
-| Task result, delivery and cleanup | `program.Task` and its runtime scope | Owner callbacks, cancellation and settlement observations |
+| Scoped task eligibility | `scene.Root` owns each mount lifetime. The runtime checks session ownership when creating a scope. | Scope cancellation, timer admission and owner result delivery |
+| Task result, delivery and cleanup | `program.Task` advances delivery when it claims or revokes `Apply`. | Owner callbacks, cancellation and settlement observations |
+| Byte ingress | The dispatcher owns delivery admission. `program.ByteIngress` owns the byte budget and final batch. | Background producers and the owner-side consumer |
 | In-flight image requests and allocated images | `term.Terminal` owns request lifetime. The terminal allocates physical image IDs. | Unmatched replies, upload results and ordered deletion |
 | Configuration and source files | Constructors validate explicit `Config` values. Adapters own environment lookups. Example commands own local files and subprocesses. | Terminal capability snapshots, adapters and demo output |
 
@@ -66,6 +69,13 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Done | Live skins still described removed options and consulted a fallback palette during paint. | Every live scope is resolved during construction. Tests cover terminal defaults, live owner updates, overrides and an invalid scope. |
 | Done | Screen and inline canvases each wired the drawing lease and requested cursor to publication. | The frame buffer owns those operations. Canvas contract tests cover both modes and the terminal reflow suite checks the distinct encoders. |
 | Done | The command output integration test used production-sized lines to exercise small admission transitions and timed out under the race detector on the baseline. | The command entry point supplies its decoder budget. The same runner drives the test's smaller byte and span budgets. The test still covers child cancellation, natural exit, styled output, EOF and preservation of the accepted prefix. |
+| Done | A scope with an unattached lease panicked during `Build`. Timers and tasks repeatedly resolved the scene target after scope admission. | The runtime validates the lease once and observes the mount's own end signal thereafter. Scope and timer tests cover refusal without consuming capacity and detachment while delivery is pending. |
+| Done | Task delivery was claimed internally while its snapshot still reported `Pending`. | The task claims or revokes delivery in one state under its lock. The receipt test reads `Delivered` inside `Apply` and verifies settlement after return, panic and goroutine exit. |
+| Done | Scoped timers had two shutdown signals and a separate wait after posting a one-shot callback. | The runtime cancels scopes before stopping the queue. One loop handles explicit stop, scope cancellation and timer events. Clock tests cover one-shot delivery, repetition, explicit stop and program shutdown. |
+| Done | Byte ingress polled dispatcher shutdown before making the same admission decision under the queue lock and cleared a byte buffer it immediately dropped. | Reservation owns the live-queue check. Shutdown drops its pending buffer and wakes producers. Existing ingress tests cover refusal, backpressure, ordering and final delivery. |
+| Done | Public module discovery requested package facts separately for every member on every target. | One query per target covers every member, reducing 21 calls to 3. An independent package enumeration compares the publication set, and a fixture distinguishes a Windows-only library from internal, command and test packages. |
+| Done | Display handover could return a known writer failure while publication receipts still read `Accepted`. | The shared display drain settles known writer failures before returning. A regression test induces an actual writer error during an inline session and observes the receipt in the same owner turn. |
+| Done | Table sorted and unsorted refreshes copied rows before preparing changes and copied them again at publication. | Preparation borrows rows for comparison and publication keeps its ownership copy. Tests cover caller input reuse and failed comparisons. A local 4,096-row benchmark showed about 32 KiB less allocated per refresh or sort. |
 | Requires coordinated release | Windows process launchers in the run example and Mermaid repeat job termination and pipe settlement. | Unix already shares this guarantee in `core/process`. A Windows migration needs the shared lower-module API published before consumers can resolve it standalone. |
 | Requires product decision | A renderer may describe a representable extent larger than applications can afford to project eagerly. | A new allocation limit changes which documents a caller can prepare. Revisit with a concrete workload and a defined refusal contract. |
 | Defer until a storage workload exists | Persistent archives and indexed large-history navigation. | Keep the current owners for source, live references and terminal history. The storage and migration criteria are in the [roadmap](ROADMAP.md). |
@@ -73,3 +83,5 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 ## Regression gates
 
 Go builds and the architecture tests check dependency direction, layer membership, alias methods, render purity and non-copyable owners. Behavior tests check observable publication, cancellation, parsing and layout contracts. The migration ledger compares public package APIs against released modules. Standalone tests with `GOWORK=off` expose undeclared or stale module dependencies. See [contributing](CONTRIBUTING.md) for the complete local verification commands.
+
+The second pass checked all seven modules with the race detector and against their declared published dependencies. Tests, tidy and workspace sync also passed with local replacements in a disposable checkout. The six CI cross targets built and passed vet. The export comparison against `c97fbdc` found no API changes in the six public modules. The terminal emulator passed all 24 reflow cases. An import graph derived from the six target source sets contained 71 repository packages and 333 direct internal imports, with no cycles.
