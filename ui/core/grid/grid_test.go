@@ -691,20 +691,25 @@ func TestSurfaceKeepsItsGroundAcrossAResize(t *testing.T) {
 	}
 }
 
-// TestAFrameCarriesTheGroundAcrossTheSwap: a screen draws into one surface and
-// shows the other, and swaps them every flush. A ground set on one of them would
-// work on every other frame, which is the kind of bug that reads as flicker.
 func TestAFrameCarriesTheGroundAcrossTheSwap(t *testing.T) {
 	ground := grid.Ground{FG: grid.RGBColor(0xFF, 0xFF, 0xFF), BG: grid.RGBColor(0, 0, 0)}
-	s := grid.NewScreen(2, 1)
-	s.SetGround(ground)
-	for frame := range 3 {
-		if got := s.Frame().Ground(); got != ground {
-			t.Fatalf("frame %d was drawn against %+v", frame, got)
-		}
-		if err := s.Flush(io.Discard); err != nil {
-			t.Fatalf("flushing frame %d: %v", frame, err)
-		}
+	for name, canvas := range map[string]interface {
+		regionCanvas
+		SetGround(grid.Ground)
+	}{"screen": grid.NewScreen(2, 1), "inline": grid.NewInline(2, 1)} {
+		t.Run(name, func(t *testing.T) {
+			canvas.SetGround(ground)
+			for frame := range 3 {
+				view := canvas.Frame()
+				if got := view.Ground(); got != ground {
+					t.Fatalf("frame %d was drawn against %+v", frame, got)
+				}
+				view.Text(0, 0, "x", grid.Style{})
+				if err := flushCanvas(canvas, io.Discard); err != nil {
+					t.Fatalf("flushing frame %d: %v", frame, err)
+				}
+			}
+		})
 	}
 }
 

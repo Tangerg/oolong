@@ -2,24 +2,31 @@ package grid
 
 import "slices"
 
-// frameBuffer keeps candidate cells, accepted cells, and wire depth under one
-// transition owner. Screen and Inline differ only in publication geometry.
+// frameBuffer owns the drawing lease, requested cursor and accepted raster.
+// The encoders own the terminal positions that each publication establishes.
 type frameBuffer struct {
 	front, back *Surface
 	depth       Depth
 	target      NativeTarget
+	placed      Cursor
+	publication publication
 }
 
 func newFrameBuffer(w, h int, target NativeTarget) frameBuffer {
 	return frameBuffer{target: target, front: NewSurface(w, h), back: NewSurface(w, h)}
 }
 
-func (b *frameBuffer) size() (w, h int) { return b.back.Size() }
+// Size returns the canvas dimensions in cells.
+func (b *frameBuffer) Size() (w, h int) { return b.back.Size() }
+
+// Cursor returns the drawing frame's requested cursor in canvas coordinates.
+func (b *frameBuffer) Cursor() Cursor { return b.placed }
 
 // resize changes both surfaces as one operation and reports whether they changed.
 // Validation happens before either surface is touched, so recovering a dimension
 // panic cannot leave a renderer with mismatched buffers.
 func (b *frameBuffer) resize(w, h int) bool {
+	b.publication.requireIdle()
 	w, h, _ = surfaceSize(w, h)
 	if cw, ch := b.back.Size(); cw == w && ch == h {
 		return false
@@ -32,6 +39,7 @@ func (b *frameBuffer) resize(w, h int) bool {
 }
 
 func (b *frameBuffer) setDepth(depth Depth) bool {
+	b.publication.requireIdle()
 	if err := depth.Validate(); err != nil {
 		panic(err)
 	}
@@ -42,17 +50,31 @@ func (b *frameBuffer) setDepth(depth Depth) bool {
 	return true
 }
 
-func (b *frameBuffer) setGround(ground Ground) {
+// SetGround supplies terminal colours for future drawing. Both surfaces keep
+// those colours across swaps. It panics during a pending publication.
+func (b *frameBuffer) SetGround(ground Ground) {
+	b.publication.requireIdle()
 	b.front.SetGround(ground)
 	b.back.SetGround(ground)
 }
 
-func (b *frameBuffer) begin(cursor *Cursor, owner *publication) View {
+// Frame clears the drawing surface and returns the next candidate's view.
+// Resizing, opening another frame or starting publication ends the drawing
+// lease. Writes through an expired view panic, as does a call during publication.
+// An inline view covers the available viewport; the drawn content determines
+// the live block's height.
+func (b *frameBuffer) Frame() View {
+	b.publication.requireIdle()
 	b.back.Reset()
-	*cursor = Cursor{}
-	view := b.back.borrow(owner)
-	view.cursor = cursor
+	b.placed = Cursor{}
+	view := b.back.borrow(&b.publication)
+	view.cursor = &b.placed
 	return view
+}
+
+func (b *frameBuffer) beginPublication() {
+	b.publication.begin()
+	b.back.endDrawing()
 }
 
 func (b *frameBuffer) swap() { b.front, b.back = b.back, b.front }

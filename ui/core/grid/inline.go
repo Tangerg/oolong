@@ -21,12 +21,8 @@ const eraseLine = ansi.CSI + string(ansi.EL)
 // Prepare and synchronous publication callbacks may read the canvas but cannot
 // mutate retained frame views or reenter mutating Inline methods; violations panic.
 type Inline struct {
-	noCopy      noCopy
-	publication publication
-
-	buffers frameBuffer
-
-	placed Cursor
+	noCopy noCopy
+	frameBuffer
 
 	// contribution is private candidate data, never an admission queue.
 	contribution [][]Cell
@@ -47,21 +43,17 @@ func NewInline(w, h int) *Inline { return (NativeTarget{}).Inline(w, h) }
 // Inline creates a canvas fixed to the native destination for its lifetime.
 func (target NativeTarget) Inline(w, h int) *Inline {
 	return &Inline{
-		buffers: newFrameBuffer(w, h, target),
-		anchor:  inlineAnchor{full: true},
+		frameBuffer: newFrameBuffer(w, h, target),
+		anchor:      inlineAnchor{full: true},
 	}
 }
-
-// Size returns the last supplied terminal viewport dimensions.
-func (i *Inline) Size() (w, h int) { return i.buffers.size() }
 
 // Resize reports the terminal's current viewport dimensions because Inline cannot
 // observe terminal reflow itself. Changing the live block's height only requires a
 // new frame. Prepare projects caller-owned frozen contributions at the current width.
 func (i *Inline) Resize(w, h int) {
-	i.publication.requireIdle()
-	if i.buffers.resize(w, h) {
-		i.Invalidate()
+	if i.resize(w, h) {
+		i.invalidate()
 	}
 }
 
@@ -69,17 +61,9 @@ func (i *Inline) Resize(w, h int) {
 // because every row the terminal is holding was encoded at the old depth.
 // An invalid depth is a programmer error and panics before changing the canvas.
 func (i *Inline) SetDepth(d Depth) {
-	i.publication.requireIdle()
-	if i.buffers.setDepth(d) {
-		i.Invalidate()
+	if i.setDepth(d) {
+		i.invalidate()
 	}
-}
-
-// SetGround says what the terminal's own two colours are, so that a layer drawn
-// over another can mix with it — see [View.Blend].
-func (i *Inline) SetGround(g Ground) {
-	i.publication.requireIdle()
-	i.buffers.setGround(g)
 }
 
 func (i *Inline) Invalidate() {
@@ -91,22 +75,6 @@ func (i *Inline) invalidate() {
 	i.anchor.full = true
 	i.anchor.cursor.forget()
 }
-
-// Frame blanks the drawing surface and returns the view for this frame.
-//
-// The view is as tall as the block may grow to, not as tall as the block ends up:
-// its height is decided by what this frame draws into it.
-// The view and its subviews may be written until the next Frame, a size change,
-// or Prepare or PrepareFinish begins, including through Flush or Finish.
-// Writes outside that lifetime panic.
-func (i *Inline) Frame() View {
-	i.publication.requireIdle()
-	return i.buffers.begin(&i.placed, &i.publication)
-}
-
-// Cursor is where the last frame asked for the terminal's cursor to go, in the
-// block's own coordinates. See [Screen.Cursor].
-func (i *Inline) Cursor() Cursor { return i.placed }
 
 // inlineAnchor is everything a committed inline output establishes about the
 // terminal: where the block starts relative to the cursor, what the cursor shows,
@@ -126,8 +94,7 @@ type inlineAnchor struct {
 // Only Commit advances their shared terminal anchor and diff baseline. Refusal
 // leaves the caller's publication queue untouched and the old display authoritative.
 func (i *Inline) Prepare(contents ...Frozen) (output *Output, err error) {
-	i.publication.begin()
-	i.buffers.back.endDrawing()
+	i.beginPublication()
 	before := i.anchor
 	defer func() {
 		i.anchor = before
@@ -139,11 +106,11 @@ func (i *Inline) Prepare(contents ...Frozen) (output *Output, err error) {
 	if i.publication.failure != nil {
 		return nil, i.publication.failure
 	}
-	width, height := i.buffers.size()
+	width, height := i.Size()
 	if err = ValidateTerminalSize(width, height); err != nil {
 		return nil, err
 	}
-	if err = i.buffers.checkTargets(); err != nil {
+	if err = i.checkTargets(); err != nil {
 		return nil, err
 	}
 	for _, content := range contents {
@@ -167,7 +134,7 @@ func (i *Inline) Prepare(contents ...Frozen) (output *Output, err error) {
 	output = newOutput(synchronized(i.buf), func(commit bool) {
 		if commit {
 			i.anchor = after
-			i.buffers.swap()
+			i.swap()
 		}
 		i.publication.end()
 	})
@@ -184,8 +151,7 @@ func (i *Inline) Flush(w io.Writer, contents ...Frozen) error {
 // admission transaction as ordinary output, so a refused cleanup does not move
 // the remembered anchor.
 func (i *Inline) PrepareFinish() (output *Output, err error) {
-	i.publication.begin()
-	i.buffers.back.endDrawing()
+	i.beginPublication()
 	defer func() {
 		if output == nil {
 			i.publication.end()
@@ -194,7 +160,7 @@ func (i *Inline) PrepareFinish() (output *Output, err error) {
 	if i.publication.failure != nil {
 		return nil, i.publication.failure
 	}
-	if err = ValidateTerminalSize(i.buffers.size()); err != nil {
+	if err = ValidateTerminalSize(i.Size()); err != nil {
 		return nil, err
 	}
 	var payload []byte
@@ -205,7 +171,7 @@ func (i *Inline) PrepareFinish() (output *Output, err error) {
 			}
 			// Hard line breaks detach accepted rows from the live reflow group
 			// before a shell or foreground child moves the cursor elsewhere.
-			_, height := i.buffers.size()
+			_, height := i.Size()
 			for range min(i.anchor.rows, height) {
 				payload = append(payload, "\r\n"...)
 			}
@@ -233,10 +199,10 @@ func (i *Inline) Finish(w io.Writer) error {
 }
 
 func (i *Inline) used() int {
-	_, h := i.buffers.size()
+	_, h := i.Size()
 	last := -1
 	for y := h - 1; y >= 0; y-- {
-		if len(trimBlankTail(i.buffers.back.row(y))) > 0 {
+		if len(trimBlankTail(i.back.row(y))) > 0 {
 			last = y
 			break
 		}
@@ -246,7 +212,7 @@ func (i *Inline) used() int {
 	}
 	// Native regions contribute height even without cells, otherwise the
 	// next relative frame could move above rows the live block still occupies.
-	for _, region := range i.buffers.back.regions() {
+	for _, region := range i.back.regions() {
 		last = max(last, region.rect.Max.Y-1)
 	}
 	return last + 1
@@ -259,9 +225,9 @@ func (i *Inline) compose(used int) (image.Point, error) {
 	if !i.compositionNeeded(used) {
 		return i.anchor.at, nil
 	}
-	full := i.anchor.full || used > i.anchor.rows || len(i.contribution) > 0 || i.buffers.regionsNeedRepaint()
+	full := i.anchor.full || used > i.anchor.rows || len(i.contribution) > 0 || i.regionsNeedRepaint()
 	if full {
-		if err := eraseRegions(i.buffers.target, &i.buf, i.buffers.front.regions()); err != nil {
+		if err := eraseRegions(i.target, &i.buf, i.front.regions()); err != nil {
 			return i.anchor.at, err
 		}
 	}
@@ -278,7 +244,7 @@ func (i *Inline) compose(used int) (image.Point, error) {
 	advance := i.composePending()
 	// A shorter viewport can strand a prefix in scrollback. Visiting more than
 	// its height would scroll the replacement block out of reach as well.
-	_, height := i.buffers.size()
+	_, height := i.Size()
 	extra := max(min(i.anchor.rows, height)-advance-used, 0)
 	total := i.composeRows(used, extra, full)
 	return i.composeEnd(used, total, full)
@@ -286,7 +252,7 @@ func (i *Inline) compose(used int) (image.Point, error) {
 
 func (i *Inline) compositionNeeded(used int) bool {
 	if i.anchor.full || i.anchor.rows > used || len(i.contribution) > 0 ||
-		!sameRegions(i.buffers.front.regions(), i.buffers.back.regions()) || i.cursorPending() {
+		!sameRegions(i.front.regions(), i.back.regions()) || i.cursorPending() {
 		return true
 	}
 	for y := range used {
@@ -302,9 +268,9 @@ func (i *Inline) compositionNeeded(used int) bool {
 // wire row. It leaves the cursor at the start of the row where the block now
 // begins and reports how far that start moved.
 func (i *Inline) composePending() int {
-	width, _ := i.buffers.size()
+	width, _ := i.Size()
 	for _, cells := range i.contribution {
-		i.buf = append(i.buf, encodeCells(cells, i.buffers.depth)...)
+		i.buf = append(i.buf, encodeCells(cells, i.depth)...)
 		if len(cells) < width {
 			i.buf = append(i.buf, eraseLine...)
 		}
@@ -324,7 +290,7 @@ func (i *Inline) composeRows(used, extra int, full bool) int {
 		if !i.rowChanged(y, full) {
 			continue
 		}
-		i.buf = append(i.buf, encodeCells(i.buffers.back.row(y), i.buffers.depth)...)
+		i.buf = append(i.buf, encodeCells(i.back.row(y), i.depth)...)
 		i.buf = append(i.buf, '\r')
 	}
 	for y := used; y < used+extra; y++ {
@@ -346,7 +312,7 @@ func (i *Inline) composeRowGroup(rows int) {
 	// A visible suffix left by a height shrink must not stay joined to the
 	// old prefix that the terminal has already moved into history.
 	i.buf = append(i.buf, eraseLine...)
-	width, _ := i.buffers.size()
+	width, _ := i.Size()
 	for range rows * width {
 		i.buf = append(i.buf, ' ')
 	}
@@ -357,7 +323,7 @@ func (i *Inline) composeRowGroup(rows int) {
 }
 
 func (i *Inline) rowChanged(y int, full bool) bool {
-	return full || !rowEqual(i.buffers.front, y, i.buffers.back, y)
+	return full || !rowEqual(i.front, y, i.back, y)
 }
 
 func (i *Inline) composeEnd(used, total int, full bool) (image.Point, error) {
@@ -384,7 +350,7 @@ func (i *Inline) composeEnd(used, total int, full bool) (image.Point, error) {
 // Paint the next ordered composition after its cells, using the same relative
 // anchor as every other movement in an inline block.
 func (i *Inline) paintRegions(cur image.Point, full bool) (image.Point, error) {
-	if !full || len(i.buffers.back.regions()) == 0 {
+	if !full || len(i.back.regions()) == 0 {
 		return cur, nil
 	}
 	out := &i.buf
@@ -401,7 +367,7 @@ func (i *Inline) paintRegions(cur image.Point, full bool) (image.Point, error) {
 		}
 		cur = to
 	}
-	if err := paintRegions(i.buffers.target, out, i.buffers.back.regions(), move); err != nil {
+	if err := paintRegions(i.target, out, i.back.regions(), move); err != nil {
 		return cur, err
 	}
 	return cur, nil
