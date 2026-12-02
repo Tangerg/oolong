@@ -1,6 +1,7 @@
 package input
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"time"
@@ -17,14 +18,12 @@ import (
 type Stream struct {
 	noCopy noCopy
 
-	parser    *Parser
+	parser    Parser
 	grace     time.Duration
 	clipboard *clipboard.Channel
 
-	// deadline is when a waiting ambiguous sequence becomes the Escape key. waiting
-	// says whether there is one, so a zero time is never mistaken for one that is due.
+	// The parser owns whether pending bytes are ambiguous. The stream adds their deadline.
 	deadline time.Time
-	waiting  bool
 }
 
 type StreamConfig struct {
@@ -55,31 +54,14 @@ func NewStream(cfg StreamConfig) *Stream {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	return &Stream{grace: cfg.Grace, clipboard: cfg.Clipboard, parser: NewParser(ParserConfig{Keyboard: cfg.Keyboard})}
-}
-
-// decoder is the parser this stream reads through, made on first use so that the
-// zero Stream is a working one. Keeping the default here rather than in the
-// constructor leaves one answer to what an absent parser means.
-func (s *Stream) decoder() *Parser {
-	if s.parser == nil {
-		s.parser = &Parser{}
-	}
-	return s.parser
-}
-
-func (s *Stream) escapeGrace() time.Duration {
-	if s.grace == 0 {
-		return DefaultEscapeTimeout
-	}
-	return s.grace
+	return &Stream{grace: cfg.Grace, clipboard: cfg.Clipboard, parser: Parser{keyboard: cfg.Keyboard}}
 }
 
 // Reset discards incomplete framing and its deadline at a break in transport
 // ownership. No key or paste can be inferred from bytes the next reader missed.
 func (s *Stream) Reset() {
-	s.parser = &Parser{keyboard: s.decoder().keyboard}
-	s.disarm()
+	s.parser = Parser{keyboard: s.parser.keyboard}
+	s.deadline = time.Time{}
 }
 
 // Feed decodes the next bytes, stamped with when they arrived.
@@ -96,7 +78,7 @@ func (s *Stream) Feed(chunk []byte, at time.Time) []Event {
 	if len(chunk) == 0 {
 		return events
 	}
-	events = append(events, s.settle(s.decoder().feed(chunk, at))...)
+	events = append(events, s.settle(s.parser.feed(chunk, at))...)
 	s.arm(at)
 	return events
 }
@@ -104,10 +86,10 @@ func (s *Stream) Feed(chunk []byte, at time.Time) []Event {
 // Expire settles what only time could settle: a lone escape becomes the Escape key.
 // A driver calls it when the moment [Stream.DueAt] reported has arrived.
 func (s *Stream) Expire(at time.Time) []Event {
-	if !s.waiting || at.Before(s.deadline) {
+	if !s.parser.Ambiguous() || at.Before(s.deadline) {
 		return nil
 	}
-	events := s.settle(s.decoder().expire())
+	events := s.settle(s.parser.expire())
 	s.arm(at)
 	return events
 }
@@ -117,25 +99,23 @@ func (s *Stream) Expire(at time.Time) []Event {
 // An open bracketed paste remains incomplete as described by [Parser.Flush].
 func (s *Stream) Flush(at time.Time) []Event {
 	events := s.Expire(at)
-	s.disarm()
-	return append(events, s.settle(s.decoder().drain(inputEnded))...)
+	s.deadline = time.Time{}
+	return append(events, s.settle(s.parser.drain(inputEnded))...)
 }
 
 // DueAt is when a waiting ambiguous sequence must be settled, if one is waiting.
 //
 // A driver that parks until something happens has to know to wake then, or a lone
 // escape is never delivered at all.
-func (s *Stream) DueAt() (time.Time, bool) { return s.deadline, s.waiting }
+func (s *Stream) DueAt() (time.Time, bool) { return s.deadline, s.parser.Ambiguous() }
 
 func (s *Stream) arm(at time.Time) {
-	if s.decoder().Ambiguous() {
-		s.deadline, s.waiting = at.Add(s.escapeGrace()), true
+	if s.parser.Ambiguous() {
+		s.deadline = at.Add(cmp.Or(s.grace, DefaultEscapeTimeout))
 		return
 	}
-	s.disarm()
+	s.deadline = time.Time{}
 }
-
-func (s *Stream) disarm() { s.deadline, s.waiting = time.Time{}, false }
 
 // Reply settlement happens before input delivery so a later focus change cannot
 // turn a solicited result into a new user paste.
