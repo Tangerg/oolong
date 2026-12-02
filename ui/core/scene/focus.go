@@ -38,13 +38,8 @@ func (r *Root) eligibilityIn(n, modal *node) eligibility {
 	if !r.enabled(n) {
 		return disabled
 	}
-	if modal == nil {
+	if modal == nil || containsNode(modal, n) {
 		return eligible
-	}
-	for ancestor := n; ancestor != nil; ancestor = ancestor.parent {
-		if ancestor == modal {
-			return eligible
-		}
 	}
 	return outsideModal
 }
@@ -174,21 +169,20 @@ func (r *Root) settleFocus() {
 		settled = true
 		return
 	}
-	first := r.firstFocusable(active, autofocused)
-	if first.IsZero() {
-		first = r.firstFocusable(active, func(*node) bool { return true })
-	}
+	first := r.initialFocus(active)
 	r.setFocus(first, r.keyboardRoute(first, active))
 	settled = true
 }
 
-// firstFocusable is the first focusable target in tree order that wanted admits.
-func (r *Root) firstFocusable(active *node, wanted func(*node) bool) Target {
+func (r *Root) initialFocus(active *node) Target {
 	var first Target
-	r.walk(r.content.node, func(n *node) bool {
-		if r.focusableIn(n, active) && wanted(n) {
+	r.walkFocusable(active, func(n *node) bool {
+		if autofocused(n) {
 			first = n.target()
 			return false
+		}
+		if first.IsZero() {
+			first = n.target()
 		}
 		return true
 	})
@@ -260,10 +254,8 @@ func (r *Root) cycleFocus(direction int) bool {
 	}
 	var targets []Target
 	active := r.reconcileModals()
-	r.walk(r.content.node, func(n *node) bool {
-		if r.focusableIn(n, active) {
-			targets = append(targets, n.target())
-		}
+	r.walkFocusable(active, func(n *node) bool {
+		targets = append(targets, n.target())
 		return true
 	})
 	if len(targets) == 0 {
@@ -282,6 +274,16 @@ func (r *Root) cycleFocus(direction int) bool {
 	at = (at + direction + len(targets)) % len(targets)
 	r.setFocus(targets[at], r.keyboardRoute(targets[at], active))
 	return true
+}
+
+func (r *Root) walkFocusable(active *node, visit func(*node) bool) {
+	start := active
+	if start == nil {
+		start = r.content.node
+	}
+	r.walk(start, func(n *node) bool {
+		return !r.focusableIn(n, nil) || visit(n)
+	})
 }
 
 func (r *Root) walk(n *node, visit func(*node) bool) bool {
