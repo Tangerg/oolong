@@ -695,7 +695,7 @@ func TestAFrameCarriesTheGroundAcrossTheSwap(t *testing.T) {
 	ground := grid.Ground{FG: grid.RGBColor(0xFF, 0xFF, 0xFF), BG: grid.RGBColor(0, 0, 0)}
 	for name, canvas := range map[string]interface {
 		regionCanvas
-		SetGround(grid.Ground)
+		SetGround(ground grid.Ground)
 	}{"screen": grid.NewScreen(2, 1), "inline": grid.NewInline(2, 1)} {
 		t.Run(name, func(t *testing.T) {
 			canvas.SetGround(ground)
