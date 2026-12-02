@@ -9,6 +9,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 )
 
+func BenchmarkDefaultEditorKeys(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		base.DefaultEditorKeys()
+	}
+}
+
 // A hint reads the keys a controller actually handles. A controller left on its
 // defaults has no map of its own, and its hint must still name the default keys
 // rather than nothing.

@@ -12,6 +12,34 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 )
 
+func TestBindingReplacementPublishesOrderAndPrefixLookupTogether(t *testing.T) {
+	var bindings keymap.Map
+	x, y := input.Chord{Rune: 'x'}, input.Chord{Rune: 'y'}
+	bindings.Bind("old", x)
+	bindings.Bind("long", x, y)
+	check := func(action keymap.Action, order []keymap.Action) {
+		t.Helper()
+		got, _ := bindings.Action(x)
+		long, _ := bindings.Action(x, y)
+		var actions []keymap.Action
+		for _, binding := range bindings.Bindings() {
+			actions = append(actions, binding.Action)
+		}
+		if got != action || long != "long" || !slices.Equal(actions, order) {
+			t.Fatalf("prefix = %q, continuation = %q, order = %v", got, long, actions)
+		}
+	}
+	subscription := bindings.Subscribe(keymap.SubscriptionConfig{
+		Check: func() error {
+			check("old", []keymap.Action{"old", "long"})
+			return nil
+		},
+		Changed: func() { check("new", []keymap.Action{"long", "new"}) },
+	})
+	defer subscription.Close()
+	bindings.Bind("new", x)
+}
+
 func TestEveryMapMutationChecksAllConsumersBeforeCommit(t *testing.T) {
 	x := input.Chord{Rune: 'x'}
 	for _, test := range []struct {

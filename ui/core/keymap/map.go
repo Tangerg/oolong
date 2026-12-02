@@ -64,7 +64,7 @@ type Map struct {
 	sequenceTimeout time.Duration
 	resolver        Resolver
 	bound           []Binding
-	root            *trieNode
+	root            trieNode
 	version         *byte
 	subscribers     weakset.Set[Subscription]
 	phase           mapPhase
@@ -92,21 +92,18 @@ func (m *Map) Bind(action Action, keys ...input.Chord) {
 			panic(err)
 		}
 	}
-	if slices.ContainsFunc(m.bound, func(binding Binding) bool {
-		return binding.Action == action && slices.Equal(binding.Keys, input.Keys(keys))
-	}) {
+	prior, exists := m.Action(keys...)
+	if prior == action {
 		return
 	}
 	subscribers := m.checkSubscribers()
-	sequence := input.Keys(slices.Clone(keys))
-	m.bound = slices.DeleteFunc(m.bound, func(binding Binding) bool {
-		return slices.Equal(binding.Keys, sequence)
-	})
-	m.bound = append(m.bound, Binding{
-		Keys: sequence, Action: Action(strings.Clone(action.String())),
-	})
-	m.rebuild()
-	m.notifySubscribers(subscribers)
+	binding := Binding{Keys: slices.Clone(keys), Action: Action(strings.Clone(action.String()))}
+	if exists {
+		m.bound = slices.DeleteFunc(m.bound, func(old Binding) bool { return slices.Equal(old.Keys, binding.Keys) })
+	}
+	m.bound = append(m.bound, binding)
+	m.root.insert(binding)
+	m.publishChange(subscribers)
 }
 
 func (m *Map) Unbind(keys ...input.Chord) bool {
@@ -120,7 +117,7 @@ func (m *Map) Unbind(keys ...input.Chord) bool {
 	m.bound = slices.Delete(m.bound, index, index+1)
 	m.trim()
 	m.rebuild()
-	m.notifySubscribers(subscribers)
+	m.publishChange(subscribers)
 	return true
 }
 
@@ -156,7 +153,7 @@ func (m *Map) Rebind(action Action, sequences ...input.Keys) {
 	m.bound = bound
 	m.trim()
 	m.rebuild()
-	m.notifySubscribers(subscribers)
+	m.publishChange(subscribers)
 }
 
 // trim releases a registry high-water mark once it is no longer useful. The slack
@@ -221,8 +218,8 @@ func (m *Map) Continuations(prefix input.Keys) []Binding {
 }
 
 func (m *Map) Action(keys ...input.Chord) (Action, bool) {
-	node, ok := m.follow(keys)
-	if !ok || node.action == "" {
+	node := m.follow(keys)
+	if node == nil || node.action == "" {
 		return "", false
 	}
 	return node.action, true
@@ -247,8 +244,7 @@ type trieNode struct {
 }
 
 func (m *Map) matchKey(prefix input.Keys, key input.Key) (*trieNode, input.Chord) {
-	parent, ok := m.follow(prefix)
-	if ok {
+	if parent := m.follow(prefix); parent != nil {
 		for chord := range key.ShortcutChords() {
 			if child := parent.next[chord]; child != nil {
 				return child, chord
@@ -258,40 +254,40 @@ func (m *Map) matchKey(prefix input.Keys, key input.Key) (*trieNode, input.Chord
 	return nil, input.Chord{}
 }
 
-func (m *Map) follow(keys input.Keys) (*trieNode, bool) {
-	if m == nil || m.root == nil {
-		return nil, false
+func (m *Map) follow(keys input.Keys) *trieNode {
+	if m == nil {
+		return nil
 	}
-	node := m.root
+	node := &m.root
 	for _, chord := range keys {
-		next, ok := node.next[chord]
-		if !ok {
-			return nil, false
+		node = node.next[chord]
+		if node == nil {
+			return nil
+		}
+	}
+	return node
+}
+
+func (node *trieNode) insert(binding Binding) {
+	for _, chord := range binding.Keys {
+		if node.next == nil {
+			node.next = make(map[input.Chord]*trieNode)
+		}
+		next := node.next[chord]
+		if next == nil {
+			next = &trieNode{}
+			node.next[chord] = next
 		}
 		node = next
 	}
-	return node, true
+	node.action = binding.Action
 }
 
 func (m *Map) rebuild() {
-	root := &trieNode{}
+	m.root = trieNode{}
 	for _, binding := range m.bound {
-		node := root
-		for _, chord := range binding.Keys {
-			if node.next == nil {
-				node.next = make(map[input.Chord]*trieNode)
-			}
-			next, ok := node.next[chord]
-			if !ok {
-				next = &trieNode{}
-				node.next[chord] = next
-			}
-			node = next
-		}
-		node.action = binding.Action
+		m.root.insert(binding)
 	}
-	m.root = root
-	m.version = new(byte)
 }
 
 func (m *Map) Timeout() time.Duration {
@@ -312,8 +308,7 @@ func (m *Map) SetTimeout(timeout time.Duration) {
 	}
 	subscribers := m.checkSubscribers()
 	m.sequenceTimeout = timeout
-	m.version = new(byte)
-	m.notifySubscribers(subscribers)
+	m.publishChange(subscribers)
 }
 
 func (m *Map) Resolver() Resolver {
@@ -331,6 +326,5 @@ func (m *Map) SetResolver(resolver Resolver) {
 	}
 	subscribers := m.checkSubscribers()
 	m.resolver = resolver
-	m.version = new(byte)
-	m.notifySubscribers(subscribers)
+	m.publishChange(subscribers)
 }
