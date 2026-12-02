@@ -73,6 +73,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 | Status | Finding | Owner and verification |
 | --- | --- | --- |
+| Done | Each command query rebuilt the whole registry in recency order and copied the bytes of immutable registered strings into every result. | Registration takes ownership of strings. Lookup and search detach only alias slots. One stable ranking uses name or alias, score, recency and registration order. Registry, palette and example tests cover ordering, replacement and caller mutation. |
 | Done | Scene input history represented pending frame admission a second time with a flag in the reader snapshot. | Prepare withdraws the immutable history. Abort restores the same history and Commit publishes its bounded successor. Physical and presented input tests cover the admission gap, rollback, eviction and previously captured events. |
 | Done | Keeping a publication batch kept the publisher alive. An admitted receipt also held the entire frozen capture until writer completion. | A batch identifies its immutable queue prefix. The publisher transfers only the receipt and its byte charge to the in-flight ledger. Lifetime tests exercise both reference paths and verify capacity settlement. |
 | Done | Empty Markdown documents and snapshots lost their documented projection behavior. | Markdown now uses one preparation path for synchronous projections and keeps empty snapshots ready. Public projection tests failed on the baseline and pass with the fix. |

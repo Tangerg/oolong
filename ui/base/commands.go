@@ -71,7 +71,7 @@ func (c *Commands[T]) Add(cmd Command, value T) {
 			}
 		}
 	}
-	cmd = cmd.clone()
+	cmd = cmd.owned()
 	for i := range c.list {
 		if c.list[i].command.Name == cmd.Name {
 			c.list[i] = registeredCommand[T]{command: cmd, value: value}
@@ -104,7 +104,7 @@ func (c *Commands[T]) Lookup(name string) (Command, T, bool) {
 		var zero T
 		return Command{}, zero, false
 	}
-	return entry.command.clone(), entry.value, true
+	return entry.command.snapshot(), entry.value, true
 }
 
 func (c *Commands[T]) lookup(name string) (registeredCommand[T], bool) {
@@ -124,7 +124,7 @@ func (c *Commands[T]) Used(name string) {
 	name = entry.command.Name
 	c.used = slices.DeleteFunc(c.used, func(s string) bool { return s == name })
 	recent := c.used[:min(len(c.used), maxRecentCommands-1)]
-	c.used = append([]string{strings.Clone(name)}, recent...)
+	c.used = slices.Insert(recent, 0, name)
 }
 
 // maxRecentCommands bounds what is remembered. Past a handful, "recently" stops
@@ -144,18 +144,24 @@ type Found struct {
 // An empty query is every command, most recently used first, which is what a palette
 // shows when it opens.
 func (c *Commands[T]) Find(query string) []Found {
-	matches := make([]commandMatch, 0, len(c.list))
-	for _, command := range c.byRecency() {
+	var matches []commandMatch
+	if query == "" {
+		matches = make([]commandMatch, 0, len(c.list))
+	}
+	for i := range c.list {
+		command := &c.list[i].command
 		if match, ok := command.match(query); ok {
+			if recent := slices.Index(c.used, command.Name); recent >= 0 {
+				match.recency = len(c.used) - recent
+			}
 			matches = append(matches, match)
 		}
 	}
-	// The stable input order breaks ties by recency. An empty query gives every
-	// name score zero and therefore needs no separate sorting path.
+	// Stable ties keep registration order, including commands outside the recent list.
 	slices.SortStableFunc(matches, commandMatch.compare)
 	out := make([]Found, len(matches))
 	for i, found := range matches {
-		out[i].Command = found.command.clone()
+		out[i].Command = found.command.snapshot()
 		if !found.alias {
 			out[i].At = found.match.At
 		}
@@ -164,14 +170,15 @@ func (c *Commands[T]) Find(query string) []Found {
 }
 
 type commandMatch struct {
-	command Command
+	command *Command
 	match   fuzzy.Match
+	recency int
 	alias   bool
 }
 
 // match scores the name first; an alias matches only when the name does not,
 // and then the best alias stands for the command.
-func (c Command) match(query string) (commandMatch, bool) {
+func (c *Command) match(query string) (commandMatch, bool) {
 	if match, ok := fuzzy.Score(query, c.Name); ok {
 		return commandMatch{command: c, match: match}, true
 	}
@@ -185,7 +192,7 @@ func (c Command) match(query string) (commandMatch, bool) {
 }
 
 // compare orders every name match before an alias match, because what is shown is
-// a name, and then by fuzzy score.
+// a name, and then by fuzzy score and recency.
 func (a commandMatch) compare(b commandMatch) int {
 	if a.alias != b.alias {
 		if a.alias {
@@ -193,32 +200,25 @@ func (a commandMatch) compare(b commandMatch) int {
 		}
 		return -1
 	}
-	return cmp.Compare(b.match.Score, a.match.Score)
+	if score := cmp.Compare(b.match.Score, a.match.Score); score != 0 {
+		return score
+	}
+	return cmp.Compare(b.recency, a.recency)
 }
 
-// clone owns every string so registry lifetime cannot retain a caller buffer
-// through small substrings.
-func (c Command) clone() Command {
+// Registration owns compact strings so a caller's substring cannot pin its source.
+func (c Command) owned() Command {
+	c = c.snapshot()
 	c.Name = strings.Clone(c.Name)
 	c.Title = strings.Clone(c.Title)
-	c.Aliases = slices.Clone(c.Aliases)
 	for i := range c.Aliases {
 		c.Aliases[i] = strings.Clone(c.Aliases[i])
 	}
 	return c
 }
 
-func (c *Commands[T]) byRecency() []Command {
-	out := make([]Command, 0, len(c.list))
-	for _, name := range c.used {
-		if entry, ok := c.lookup(name); ok {
-			out = append(out, entry.command)
-		}
-	}
-	for _, entry := range c.list {
-		if !slices.Contains(c.used, entry.command.Name) {
-			out = append(out, entry.command)
-		}
-	}
-	return out
+// Snapshots share the registry's immutable strings. Callers own the alias slots.
+func (c Command) snapshot() Command {
+	c.Aliases = slices.Clone(c.Aliases)
+	return c
 }
