@@ -8,7 +8,9 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -50,6 +52,34 @@ func uploadOutcome(t *testing.T, result <-chan graphics.UploadResult, want error
 		t.Fatal("upload settled more than once")
 	}
 	return outcome.Resource
+}
+
+func TestGraphicsRequestSequenceNeverReusesANumber(t *testing.T) {
+	sequence := graphicsRequestSequence{last: math.MaxUint32 - 2}
+	valid := make(chan uint32, 4)
+	var callers sync.WaitGroup
+	for range cap(valid) {
+		callers.Go(func() {
+			id, err := sequence.next()
+			if err == nil {
+				valid <- id
+			} else if id != 0 || !errors.Is(err, ErrImageNumbersExhausted) {
+				t.Errorf("exhausted image request = %d, %v", id, err)
+			}
+		})
+	}
+	callers.Wait()
+	close(valid)
+	seen := make(map[uint32]bool)
+	for id := range valid {
+		if seen[id] {
+			t.Errorf("image request %d was reused", id)
+		}
+		seen[id] = true
+	}
+	if len(seen) != 2 || !seen[math.MaxUint32-1] || !seen[math.MaxUint32] {
+		t.Fatalf("admitted image requests = %v", seen)
+	}
 }
 
 func TestInlineUploadRequestsAFreePhysicalIdentity(t *testing.T) {

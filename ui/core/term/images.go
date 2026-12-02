@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"sync/atomic"
+	"math"
+	"sync"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
@@ -17,6 +18,7 @@ import (
 )
 
 var (
+	ErrImageNumbersExhausted  = errors.New("term: image request numbers exhausted")
 	ErrImageUploadCapacity    = errors.New("term: too many unanswered image uploads")
 	ErrImageResponseTimeout   = errors.New("term: image creation was not acknowledged")
 	ErrImageCleanupIncomplete = errors.New("term: image cleanup is incomplete")
@@ -30,8 +32,23 @@ const (
 )
 
 // Request numbers correlate replies across successive sessions in this process.
-// They never claim uniqueness in the terminal's physical image namespace.
-var graphicsRequestNumbers atomic.Uint32
+// A wrapped number could match a late reply from an earlier session.
+var graphicsRequests graphicsRequestSequence
+
+type graphicsRequestSequence struct {
+	mu   sync.Mutex
+	last uint32
+}
+
+func (s *graphicsRequestSequence) next() (uint32, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.last == math.MaxUint32 {
+		return 0, ErrImageNumbersExhausted
+	}
+	s.last++
+	return s.last, nil
+}
 
 // Result delivery and allocation ownership end independently: cancellation must
 // leave a reply correlation until the terminal's allocation can be released.
@@ -49,6 +66,7 @@ type imageUpload struct {
 // buffered result channel settles once, then closes. Only a successful terminal
 // acknowledgement creates a Resource; context cancellation ends the unfinished
 // request, not a resource already returned. Read the result off the UI owner.
+// Exhausting the nonzero request numbers returns [ErrImageNumbersExhausted].
 func (t *Terminal) Transmit(ctx context.Context, png []byte) (<-chan graphics.UploadResult, error) {
 	if ctx == nil {
 		return nil, errors.New("term: image upload context is required")
@@ -64,7 +82,10 @@ func (t *Terminal) Transmit(ctx context.Context, png []byte) (<-chan graphics.Up
 	if err := t.imageAdmission(len(png)); err != nil {
 		return nil, err
 	}
-	number := graphicsRequestNumbers.Add(1)
+	number, err := graphicsRequests.next()
+	if err != nil {
+		return nil, err
+	}
 	var payload bytes.Buffer
 	size, err := graphics.Upload(&payload, number, png)
 	if err != nil {
