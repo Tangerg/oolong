@@ -134,7 +134,17 @@ func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		*hit = 0
+		duringAdmission := mouseAt(r, time.Now(), 2)
 		candidate.Abort()
+		r.HandleInput(duringAdmission)
+		if *hit != 0 {
+			t.Fatal("aborting a frame retroactively authorized input from its admission gap")
+		}
+		r.HandleInput(mouseAt(r, time.Now(), 1))
+		if *hit != 1 {
+			t.Fatalf("aborting a frame lost the older history entry: %d", *hit)
+		}
 		r.HandleInput(mouseAt(r, time.Now(), 2))
 		if *hit != 2 {
 			t.Fatal("aborted admission kept its coordinate barrier")

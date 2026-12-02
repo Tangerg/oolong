@@ -239,7 +239,7 @@ func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) Capture
 }
 
 func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSnapshot {
-	if g == nil || g.pending {
+	if g == nil {
 		return nil
 	}
 	for _, snapshot := range slices.Backward(g.layouts) {

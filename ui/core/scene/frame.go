@@ -186,10 +186,11 @@ func (s *layoutSnapshot) lookup(target Target) (geometry, bool) {
 // it performs no user callbacks and cannot reject already-admitted output.
 // A Prepared must not be copied after first use.
 type Prepared struct {
-	noCopy noCopy
-	root   *Root
-	tx     *transaction
-	layout *layoutSnapshot
+	noCopy   noCopy
+	root     *Root
+	tx       *transaction
+	layout   *layoutSnapshot
+	previous *inputGeometry
 }
 
 // Commit atomically publishes the candidate after writer admission. Zero inherits
@@ -214,8 +215,7 @@ func (p *Prepared) Commit(sequence uint64) {
 	r.layout = p.layout
 	r.frames.admit(p.layout)
 	p.layout.admittedAt = time.Now()
-	r.publishGeometry(p.layout)
-	p.settle()
+	p.settle(p.previous.withFrame(p.layout, r.inputHistory))
 	r.signal()
 }
 
@@ -227,17 +227,15 @@ func (p *Prepared) Abort() {
 	}
 	p.requireSettlement()
 	p.tx.abort()
-	p.settle()
+	p.settle(p.previous)
 }
 
 // A settled handle owns no frame. Retaining it must not pin obsolete projections
 // or the live scene, and losing the owner is itself the terminal state.
-func (p *Prepared) settle() {
+func (p *Prepared) settle(history *inputGeometry) {
+	p.root.published.Store(history)
 	p.root.pending = nil
-	if history := p.root.published.Load(); history != nil && history.pending {
-		p.root.published.Store(&inputGeometry{layouts: history.layouts})
-	}
-	p.root, p.tx, p.layout = nil, nil, nil
+	p.root, p.tx, p.layout, p.previous = nil, nil, nil, nil
 }
 
 // A projection borrows candidate storage; settlement cannot revoke or publish
@@ -286,12 +284,9 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 		candidate.projections[state] = state.prepared()
 	}
 	r.pending = prepared
-	history := r.published.Load()
-	if history == nil {
-		r.published.Store(&inputGeometry{pending: true})
-	} else {
-		r.published.Store(&inputGeometry{layouts: history.layouts, pending: true})
-	}
+	// Writer admission can precede Commit. Only the candidate may hold the
+	// previous history until it either restores it or publishes the new frame.
+	prepared.previous = r.published.Swap(nil)
 	succeeded = true
 	return prepared, nil
 }
@@ -374,22 +369,20 @@ func (r *Root) InvalidateGeometry() {
 	}
 }
 
-// A candidate may reach the writer before Commit returns. Readers must not
-// authorize an older map while that admission's geometry is still unsettled.
 type inputGeometry struct {
 	layouts []*layoutSnapshot
-	pending bool
 }
 
-func (r *Root) publishGeometry(snapshot *layoutSnapshot) {
-	history := r.published.Load()
-	var layouts []*layoutSnapshot
-	if history != nil {
-		start := max(0, len(history.layouts)-r.inputHistory+1)
-		layouts = append(layouts, history.layouts[start:]...)
+func (g *inputGeometry) withFrame(snapshot *layoutSnapshot, limit int) *inputGeometry {
+	var previous []*layoutSnapshot
+	if g != nil {
+		start := max(0, len(g.layouts)-limit+1)
+		previous = g.layouts[start:]
 	}
-	layouts = append(layouts, snapshot)
-	r.published.Store(&inputGeometry{layouts: layouts})
+	layouts := make([]*layoutSnapshot, len(previous)+1)
+	copy(layouts, previous)
+	layouts[len(previous)] = snapshot
+	return &inputGeometry{layouts: layouts}
 }
 
 // current reports whether snapshot is admitted geometry that no invalidation has

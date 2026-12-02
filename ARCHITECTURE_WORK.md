@@ -73,6 +73,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 | Status | Finding | Owner and verification |
 | --- | --- | --- |
+| Done | Scene input history represented pending frame admission a second time with a flag in the reader snapshot. | Prepare withdraws the immutable history. Abort restores the same history and Commit publishes its bounded successor. Physical and presented input tests cover the admission gap, rollback, eviction and previously captured events. |
 | Done | Keeping a publication batch kept the publisher alive. An admitted receipt also held the entire frozen capture until writer completion. | A batch identifies its immutable queue prefix. The publisher transfers only the receipt and its byte charge to the in-flight ledger. Lifetime tests exercise both reference paths and verify capacity settlement. |
 | Done | Empty Markdown documents and snapshots lost their documented projection behavior. | Markdown now uses one preparation path for synchronous projections and keeps empty snapshots ready. Public projection tests failed on the baseline and pass with the fix. |
 | Done | Seven example packages built in the workspace and failed against the UI version in their manifest. | The example manifest names the published commit that supplies its API. The workspace mapping is derived again. Standalone example tests and the manifest consistency check pass. |
