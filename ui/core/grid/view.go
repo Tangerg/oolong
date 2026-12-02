@@ -40,6 +40,10 @@ func (v View) clipped() image.Rectangle {
 	return v.clip.Intersect(v.surface.Bounds())
 }
 
+func (v View) clippedRect(local image.Rectangle) image.Rectangle {
+	return v.clipped().Intersect(translateRect(local, v.origin))
+}
+
 func (v View) Size() (w, h int) { return v.size.X, v.size.Y }
 
 func (v View) Bounds() image.Rectangle { return image.Rectangle{Max: v.size} }
@@ -66,7 +70,7 @@ func (v View) Sub(r image.Rectangle) View {
 		scope:   v.scope,
 		origin:  translatePoint(v.origin, r.Min),
 		size:    rectangleSize(r),
-		clip:    v.clipped().Intersect(translateRect(r, v.origin)),
+		clip:    v.clippedRect(r),
 		cursor:  v.cursor,
 	}
 }
@@ -106,19 +110,11 @@ func (v View) PlaceCursor(x, y int, style CursorStyle) {
 // Content and appearance change through [View.Text], [View.Fill], [View.MergeStyle]
 // and [View.Link].
 func (v View) CellAt(x, y int) (Cell, bool) {
-	c := v.cellAt(x, y)
-	if c == nil {
+	p := translatePoint(image.Pt(x, y), v.origin)
+	if !p.In(v.clipped()) {
 		return Cell{}, false
 	}
-	return *c, true
-}
-
-func (v View) cellAt(x, y int) *Cell {
-	p := translatePoint(image.Pt(x, y), v.origin)
-	if v.surface == nil || !p.In(v.clipped()) {
-		return nil
-	}
-	return v.surface.cellAt(p.X, p.Y)
+	return v.surface.row(p.Y)[p.X], true
 }
 
 // MergeStyle lays style over the display atom whose head is at local (x, y),
@@ -128,7 +124,7 @@ func (v View) cellAt(x, y int) *Cell {
 func (v View) MergeStyle(x, y int, style Style) bool {
 	v.scope.requireWritable()
 	p := translatePoint(image.Pt(x, y), v.origin)
-	if v.surface == nil || !p.In(v.clipped()) {
+	if !p.In(v.clipped()) {
 		return false
 	}
 	if head, _ := v.surface.atomAt(p.X, p.Y); head != p.X {
@@ -149,10 +145,10 @@ func (v View) Ground() Ground { return v.surface.Ground() }
 func (v View) Blend(r image.Rectangle, over Color, opacity float64) {
 	v.scope.requireWritable()
 	opacity = normalizedOpacity(opacity)
-	if v.surface == nil || over.Default() || opacity <= 0 {
+	if over.Default() || opacity <= 0 {
 		return
 	}
-	area := v.clipped().Intersect(translateRect(r, v.origin))
+	area := v.clippedRect(r)
 	if area.Empty() {
 		return
 	}
@@ -171,10 +167,10 @@ func (v View) Blend(r image.Rectangle, over Color, opacity float64) {
 func (v View) Fade(r image.Rectangle, amount float64) {
 	v.scope.requireWritable()
 	amount = normalizedOpacity(amount)
-	if v.surface == nil || amount <= 0 {
+	if amount <= 0 {
 		return
 	}
-	area := v.clipped().Intersect(translateRect(r, v.origin))
+	area := v.clippedRect(r)
 	if area.Empty() {
 		return
 	}
@@ -187,10 +183,7 @@ func (v View) Fade(r image.Rectangle, amount float64) {
 
 func (v View) Fill(r image.Rectangle, style Style) {
 	v.scope.requireWritable()
-	if v.surface == nil {
-		return
-	}
-	area := v.clipped().Intersect(translateRect(r, v.origin))
+	area := v.clippedRect(r)
 	if area.Empty() {
 		return
 	}
@@ -332,9 +325,6 @@ func (v View) combine(cx, y int, cluster string) int {
 // drawn in several pieces.
 func (v View) Link(x, y, w int, target string) {
 	v.scope.requireWritable()
-	if v.surface == nil || w <= 0 {
-		return
-	}
 	clip := v.clipped()
 	at := translatePoint(image.Pt(x, y), v.origin)
 	if at.Y < clip.Min.Y || at.Y >= clip.Max.Y {

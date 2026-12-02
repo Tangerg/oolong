@@ -194,12 +194,11 @@ func (s *Surface) atomAt(x, y int) (from, to int) {
 	return from, to
 }
 
-// mutateAppearance applies mutate once per display atom whose head is in area, and
+// mutateAppearance applies mutate to atoms whose heads are in the view's clipped area, and
 // reaches appearance only. Anchoring ownership at the head makes adjacent areas a
 // true partition — an atom crossing their edge belongs to exactly one — so
 // non-idempotent blends cannot accumulate.
 func (s *Surface) mutateAppearance(area image.Rectangle, mutate func(*Style, *string)) {
-	area = area.Intersect(s.Bounds())
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		row := s.row(y)
 		for x := area.Min.X; x < area.Max.X; {

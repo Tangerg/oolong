@@ -1,6 +1,6 @@
 # Architecture work
 
-This is the working record for the audit started at `9f2887e`. The second through sixth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe` and `b2302b1` respectively. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+This is the working record for the audit started at `9f2887e`. The second through seventh passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1` and `35fca35` respectively. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
 
 ## Architecture and dependency map
 
@@ -32,12 +32,14 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | State or contract | Advancing owner | Consumers and projections |
 | --- | --- | --- |
 | Attachment, focus, pointer capture and semantic targets | `scene.Root` | Elements, automation and committed frame geometry |
-| Staged geometry and its revision | The scene frame candidate enlists projections and publishes its layout revision. A paint callback borrows refinement access. | Controller snapshots, hit geometry and routed input |
+| Staged geometry and its revision | The scene frame candidate enlists projections and holds the previous input history during admission. It restores that history on abort and publishes the new revision on commit. | Controller snapshots, hit geometry and routed input |
 | Field values and editable text | The base controller or explicit domain control. `base.EditSession` owns text and history. | Form, plain or skinned editors, text layout and automation |
 | Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots, field feedback and semantic actions |
 | Chosen option identity | `base.MultiSelect` owns canonical option indices. | Painted marks, validation, semantic rows and spoken replies |
 | Editor geometry and cursor reveal | `text.Layout` resolves wrapping and coordinates. The editor view resolves its reveal once after a document change. | Caret placement, selection painting, hit testing and scroll intent |
 | Application palette and appearance | `kit.ThemeOwner` | Immutable scopes, overrides and live skins |
+| Command identity and ranking | `base.Commands` owns registered text, spellings and recent use. Its stable query ranks matching registrations. | Palette rows, lookup results and caller-owned alias slices |
+| Paragraph link positions | `core/link` detects logical byte ranges. `kit.Paragraph` maps the overlapping ranges to columns using the paragraph's wrapped rows. | Painted hyperlinks and pointer lookup |
 | Source revision, EOF and prepared result | `content.StreamDocument` accepts preparation against its version. EOF advances that version. | Source snapshots, prepared result versions, the transcript and status display |
 | Retained items, retention and reading intent | `base.Transcript` and its scroll and selection state. Its committed text rows supply cell coordinates. | Logical copy text, search matches, selection and the transcript skin |
 | Markdown width and text readiness | A snapshot memoizes one width. Its measured layout owns the row projection for that geometry. | Clipped drawing, width preparation and selectable rows |
@@ -47,7 +49,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Table ordering, rows and cursor | `base.Table` owns sort policy. Its shared rows implementation installs the collection and cursor. | Sort comparators, detached `Items` snapshots and table appearance |
 | Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
 | Virtual item heights and row prefixes | `base.VirtualWindow` owns measured heights for a source revision and width. One resolution builds its ordered row prefixes. | Estimated extent, visible items, materialized scene children and exactness |
-| Permanent output and its completion | `publication.Publisher` owns admission. The writer owns accepted and written watermarks. The compositor projects the confirmed prefix into scene progress and receipts. | Receipts, program pacing and terminal history |
+| Permanent output and its completion | `publication.Publisher` owns admission and reserves capacity until settlement. After writer admission its ledger holds the receipt and byte charge. The writer owns accepted and written watermarks. | Receipts, program pacing and terminal history |
 | Frozen terminal cells | `grid.Frozen` owns captured cells and their reflow. The inline encoder borrows rows during preparation. | Detached public row snapshots and encoded terminal bytes |
 | Drawing lease, requested cursor and accepted cells | The grid frame buffer reserves the candidate. `grid.Output` transfers admission or abort back to that canvas. | Screen and inline encoders, committed cell differences and the borrowed view |
 | Scoped task eligibility | `scene.Root` owns each mount lifetime. The runtime checks session ownership when creating a scope. | Scope cancellation, timer admission and owner result delivery |
@@ -73,6 +75,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 | Status | Finding | Owner and verification |
 | --- | --- | --- |
+| Done | Grid cell reads went through an extra pointer-returning layer. Appearance writes rechecked a surface bound their views had already enforced. | Views project local rectangles against the current surface once. Atom mutations consume the clipped range. Zero-view, retained-view resize and partition tests cover reading, painting and whole-atom ownership. |
 | Done | List, table and filter identity callbacks could change their own selection during the first detached refresh. | Identity lookup acquires the control's read-only scene borrow when comparison starts. All three public-entry tests reproduced the mutation on the baseline and now preserve the previous rows and cursor. |
 | Done | Paragraph painting and pointer lookup each filtered and projected link ranges. Drawing rows outside every link still sliced the source text. | One row projection selects overlapping detected links and yields their display columns. Tests compare painted and clickable cells across wrapping, indentation, tabs and Unicode. |
 | Done | A capped paragraph wrapped every logical line, then truncated and compacted the row buffer. | Wrapping stops at the visible cap. Tests cover overflow within a line, exact fit, a hidden empty line, copying across breaks and changing the cap. |

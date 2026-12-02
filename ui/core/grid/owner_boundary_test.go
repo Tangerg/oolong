@@ -21,6 +21,14 @@ func TestRetainedSurfaceViewClipsToCurrentStorage(t *testing.T) {
 	if v.Text(0, 0, "AB", grid.Style{}) != 2 || s.Rows()[0] != " A" {
 		t.Fatal("clipped drawing lost its visible prefix or logical width")
 	}
+	if _, ok := right.CellAt(0, 0); ok {
+		t.Fatal("a subview read a cell removed by resize")
+	}
+	v.Link(0, 0, 3, "https://example.test")
+	right.Link(0, 0, 1, "https://outside.test")
+	if cell, ok := v.CellAt(0, 0); !ok || cell.Link != "https://example.test" {
+		t.Fatalf("retained view visible cell = %+v, %t", cell, ok)
+	}
 }
 
 type writerBorrow struct{ onPaint, onErase func(io.Writer) }

@@ -512,6 +512,11 @@ func TestZeroViewDrawsNowhere(t *testing.T) {
 	}
 	// None of these may panic: a widget given no room still runs its draw code.
 	v.Fill(grid.Area(0, 0, 5, 5), grid.Style{})
+	v.Blend(grid.Area(0, 0, 5, 5), grid.RGBColor(1, 2, 3), 1)
+	v.Fade(grid.Area(0, 0, 5, 5), 1)
+	if v.MergeStyle(0, 0, grid.Style{}) {
+		t.Fatal("the zero grid.View accepted an appearance change")
+	}
 	v.Link(0, 0, 3, "https://example.test")
 	if got := v.Text(0, 0, "hello", grid.Style{}); got != 0 {
 		t.Fatalf("advance = %d, want 0", got)
