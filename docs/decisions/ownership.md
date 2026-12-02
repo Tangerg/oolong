@@ -49,3 +49,9 @@ Transcript uses committed rows for physical cell queries and a logical layout fo
 The Markdown width memo publishes geometry before text rows so measuring and clipped drawing can stay cheap. Concurrent work for the cached width reuses its geometry and row memo. Embedded children measure before the memo publication step, so their callbacks can run independently of that step.
 
 The input parser owns whether pending bytes are ambiguous. The stream adds the deadline and shares it with the terminal and SSH event loops.
+
+A scene candidate keeps the list of staged projections and publishes them with its layout revision. The issuing paint callback owns the borrow for refinement. Initial focus has one search within the active modal subtree or root content. It remembers the first eligible target and gives priority to one at or within an autofocus element.
+
+Screen frames, inline frames and inline finish reserve and settle output through the same canvas path. Each encoder supplies its terminal bytes and the baseline to install on commit.
+
+Form owns supersession of accepted work, including when an older callback reports acceptance after a replacement. Cancellation carries the older attempt ID. Multi-select owns selected identities and shares the membership query between paint and automation.
