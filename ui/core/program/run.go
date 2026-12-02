@@ -296,13 +296,13 @@ func (p *program) loop(ctx context.Context) error {
 func (p *program) wait(ctx context.Context, due *deadline.Timer) (last bool, err error) {
 	inputs := p.inputPipe.events
 	var inputEnded <-chan struct{}
-	var pressure chan chan bool
-	var pressureReply chan bool
+	var pressure chan chan<- bool
+	var blocked chan bool
 	if p.pendingRepaint != nil {
 		inputs = nil
 		inputEnded = p.inputPipe.done
 		pressure = p.inputPipe.pressure
-		pressureReply = make(chan bool, 1)
+		blocked = make(chan bool, 1)
 	}
 	select {
 	case <-ctx.Done():
@@ -314,8 +314,8 @@ func (p *program) wait(ctx context.Context, due *deadline.Timer) (last bool, err
 		p.completeRepaint(ErrStopped)
 		return false, nil
 
-	case pressure <- pressureReply:
-		if <-pressureReply {
+	case pressure <- blocked:
+		if <-blocked {
 			p.completeRepaint(ErrRepaintBackpressure)
 		}
 		return false, nil

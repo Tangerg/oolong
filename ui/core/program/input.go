@@ -35,7 +35,9 @@ type ownerInput struct {
 type inputPipe struct {
 	events   chan ownerInput
 	consumed chan int
-	pressure chan chan bool
+	// pressure asks the reader whether it is blocked: holding input the queue
+	// cannot admit. The owner sends a reply channel and receives true while it is.
+	pressure chan chan<- bool
 	done     chan struct{}
 	result   func() error // Transferred to the owner by closing events.
 	// Only the reader advances the byte budget. The owner asks it to recheck
@@ -54,34 +56,32 @@ func newInputPipe(ctx context.Context, root *scene.Root, source EventSource, eve
 	}
 	p := &inputPipe{
 		events: make(chan ownerInput, count), consumed: make(chan int, count+1),
-		pressure: make(chan chan bool), done: make(chan struct{}), byteLimit: bytes,
+		pressure: make(chan chan<- bool), done: make(chan struct{}), byteLimit: bytes,
 	}
 	var repaints <-chan func(int, int, error)
 	if source, ok := source.(RepaintSource); ok {
 		repaints = source.Repaints()
 	}
-	go p.read(ctx, root, source, events, repaints, writtenAt)
-	return p
-}
-
-func (p *inputPipe) read(ctx context.Context, root *scene.Root, source EventSource, events <-chan input.Event, repaints <-chan func(int, int, error), writtenAt func(time.Time) (uint64, bool)) {
-	defer close(p.done)
-	defer close(p.events)
-	completed := false
-	defer func() {
-		if completed {
-			return
-		}
-		// A host's input callbacks run on the reader, but their abnormal exit
-		// must unwind the Run owner and its terminal cleanup, not this worker.
-		if cause := recover(); cause != nil {
-			p.result = func() error { panic(cause) }
-		} else {
-			p.result = func() error { runtime.Goexit(); return nil }
-		}
+	go func() {
+		defer close(p.done)
+		defer close(p.events)
+		completed := false
+		defer func() {
+			if completed {
+				return
+			}
+			// A host's input callbacks run on the reader, but their abnormal exit
+			// must unwind the Run owner and its terminal cleanup, not this worker.
+			if cause := recover(); cause != nil {
+				p.result = func() error { panic(cause) }
+			} else {
+				p.result = func() error { runtime.Goexit(); return nil }
+			}
+		}()
+		p.receive(ctx, root, source, events, repaints, writtenAt)
+		completed = true
 	}()
-	p.receive(ctx, root, source, events, repaints, writtenAt)
-	completed = true
+	return p
 }
 
 func (p *inputPipe) receive(ctx context.Context, root *scene.Root, source EventSource, events <-chan input.Event, repaints <-chan func(int, int, error), writtenAt func(time.Time) (uint64, bool)) {
@@ -155,7 +155,8 @@ func (p *inputPipe) deliver(ctx context.Context, item ownerInput) bool {
 				sent = true
 			default:
 			}
-			reply <- !sent
+			blocked := !sent
+			reply <- blocked
 		}
 	}
 	p.pendingBytes += item.bytes

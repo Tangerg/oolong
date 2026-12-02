@@ -136,13 +136,7 @@ func (s *Screen) Prepare() (output *Output, err error) {
 	}
 	s.cursor.emit(&s.frame, s.placed, len(s.frame.out) > 0)
 	afterCursor := s.cursor
-	var payload []byte
-	if len(s.frame.out) > 0 {
-		payload = append(payload, beginSync...)
-		payload = append(payload, s.frame.out...)
-		payload = append(payload, endSync...)
-	}
-	output = newOutput(payload, func(commit bool) {
+	output = newOutput(synchronized(s.frame.out), func(commit bool) {
 		if commit {
 			s.cursor, s.full = afterCursor, false
 			s.buffers.swap()

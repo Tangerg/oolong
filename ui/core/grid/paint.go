@@ -31,6 +31,18 @@ var (
 	hideCursor = ansi.ModeCursorVisible.Reset()
 )
 
+// synchronized wraps a frame body so the terminal applies it in one go. An empty
+// body writes nothing, not even the empty wrapper.
+func synchronized(body []byte) []byte {
+	if len(body) == 0 {
+		return nil
+	}
+	payload := make([]byte, 0, len(beginSync)+len(body)+len(endSync))
+	payload = append(payload, beginSync...)
+	payload = append(payload, body...)
+	return append(payload, endSync...)
+}
+
 // painter owns established style, hyperlink, and cursor state while encoding
 // cells. Full redraws, diffs, and scroll repairs share it so their wire state
 // transitions cannot diverge.

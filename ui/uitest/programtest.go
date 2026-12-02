@@ -126,7 +126,7 @@ func (h *Host) Send(event input.Event) bool {
 	if resized, ok := event.(input.Resize); ok {
 		return h.Resize(resized.Width, resized.Height)
 	}
-	return h.input.post(input.Stamp([]input.Event{event}, time.Now())[0])
+	return h.input.post(input.Stamp(event, time.Now()))
 }
 
 // Pointer captures synthetic intent against the complete output observed at this

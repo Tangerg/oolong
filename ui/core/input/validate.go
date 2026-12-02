@@ -74,7 +74,7 @@ func (k Key) validate() error {
 }
 
 func (k Key) validateIdentity() error {
-	if k.Code < Character || k.Code > KeypadBegin {
+	if k.Code < Character || k.Code >= codeEnd {
 		return fmt.Errorf("%w: key code %d", ErrInvalidEvent, k.Code)
 	}
 	for _, r := range [...]rune{k.Rune, k.ShiftedRune, k.BaseRune} {

@@ -50,25 +50,24 @@ func ByteSize(event Event) int {
 	}
 }
 
-// Stamp preserves transport arrival time across queueing so key sequences,
-// clicks, and wheel gestures use the same clock. Existing nonzero timestamps
-// retain their producer's clock. It mutates the caller-owned event slice.
-func Stamp(events []Event, at time.Time) []Event {
-	for i, event := range events {
-		switch timed := event.(type) {
-		case Key:
-			if timed.At.IsZero() {
-				timed.At = at
-				events[i] = timed
-			}
-		case Mouse:
-			if timed.At.IsZero() {
-				timed.At = at
-				events[i] = timed
-			}
+// Stamp gives a timed event its transport arrival time, preserved across queueing
+// so key sequences, clicks and wheel gestures use one clock. A nonzero timestamp
+// keeps its producer's clock, and an event without one is returned unchanged.
+func Stamp(event Event, at time.Time) Event {
+	switch timed := event.(type) {
+	case Key:
+		if timed.At.IsZero() {
+			timed.At = at
 		}
+		return timed
+	case Mouse:
+		if timed.At.IsZero() {
+			timed.At = at
+		}
+		return timed
+	default:
+		return event
 	}
-	return events
 }
 
 type Mods uint8
@@ -190,6 +189,10 @@ const (
 	KeypadInsert
 	KeypadDelete
 	KeypadBegin
+
+	// codeEnd follows the last key code. It bounds the whole set, which is not the
+	// same fact as the end of the Kitty numbering that happens to finish there.
+	codeEnd
 )
 
 // String is the configuration name of c, which [ParseChord] reads back.

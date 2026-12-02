@@ -159,8 +159,8 @@ func (v View) Blend(r image.Rectangle, over Color, opacity float64) {
 	ground := v.surface.ground
 	v.surface.mutateAppearance(area, func(current *Style, _ *string) {
 		style := ground.Resolve(*current)
-		current.FG = style.FG.Blend(over, opacity)
-		current.BG = style.BG.Blend(over, opacity)
+		current.FG = style.FG.mix(over, opacity)
+		current.BG = style.BG.mix(over, opacity)
 	})
 }
 
@@ -181,7 +181,7 @@ func (v View) Fade(r image.Rectangle, amount float64) {
 	ground := v.surface.ground
 	v.surface.mutateAppearance(area, func(current *Style, _ *string) {
 		style := ground.Resolve(*current)
-		current.FG = style.FG.Blend(style.BG, amount)
+		current.FG = style.FG.mix(style.BG, amount)
 	})
 }
 

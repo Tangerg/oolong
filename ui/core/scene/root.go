@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Tangerg/oolong/ui/internal/counter"
+	"github.com/Tangerg/oolong/ui/internal/fifo"
 )
 
 const (
@@ -39,7 +40,7 @@ type Root struct {
 	hover                 Target
 	scopes                []focusScope
 	changes               chan struct{}
-	notifications         []lifecycleCall
+	notifications         fifo.Queue[lifecycleCall]
 	flushing              bool
 	preparing             bool
 	observing             bool
@@ -79,10 +80,10 @@ func NewRoot(cfg RootConfig) (*Root, error) {
 	defer func() {
 		if !mounted {
 			r.revoke()
-			for _, call := range r.notifications {
+			for call := range r.notifications.Values() {
 				call.release()
 			}
-			r.notifications = nil
+			r.notifications.Clear()
 		}
 	}()
 	if err := r.SetContent(cfg.Element); err != nil {
@@ -276,7 +277,7 @@ type lifecycleCall struct {
 
 func (r *Root) notify(n *node, run func()) {
 	n.lifecycle++
-	r.notifications = append(r.notifications, lifecycleCall{owner: n, run: run})
+	r.notifications.Push(lifecycleCall{owner: n, run: run})
 }
 
 func (c lifecycleCall) release() { c.owner.lifecycle-- }
@@ -298,11 +299,11 @@ func (r *Root) FlushNotifications() {
 		r.flushing = false
 		// A closed runtime may never have another owner turn. Even while
 		// unwinding a failed callback, finish every revoked generation's cleanup.
-		if r.closed && len(r.notifications) != 0 {
+		if r.closed && r.notifications.Len() != 0 {
 			r.FlushNotifications()
 		}
 	}()
-	for remaining := len(r.notifications); len(r.notifications) > 0 && (remaining > 0 || r.closed); remaining-- {
+	for remaining := r.notifications.Len(); r.notifications.Len() > 0 && (remaining > 0 || r.closed); remaining-- {
 		// A callback may leave the next frame prepared. Its model must stay
 		// unchanged until that candidate settles, including during this flush.
 		if r.pending != nil {
@@ -310,12 +311,7 @@ func (r *Root) FlushNotifications() {
 		}
 		// Claim only this callback. A panic or Goexit must not discard its
 		// successors, and a recursive flush must not overtake them.
-		call := r.notifications[0]
-		r.notifications[0] = lifecycleCall{}
-		r.notifications = r.notifications[1:]
-		if len(r.notifications) == 0 {
-			r.notifications = nil
-		}
+		call, _ := r.notifications.Pop()
 		call.deliver()
 	}
 }

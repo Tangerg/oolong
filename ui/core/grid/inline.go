@@ -161,14 +161,10 @@ func (i *Inline) Prepare(contents ...Frozen) (output *Output, err error) {
 	}
 	after := i.anchor
 	after.rows, after.at, after.full = used, at, false
-	var payload []byte
 	if len(i.buf) > 0 {
-		payload = append(payload, beginSync...)
-		payload = append(payload, i.buf...)
-		payload = append(payload, endSync...)
 		after.left = false
 	}
-	output = newOutput(payload, func(commit bool) {
+	output = newOutput(synchronized(i.buf), func(commit bool) {
 		if commit {
 			i.anchor = after
 			i.buffers.swap()

@@ -270,8 +270,8 @@ func codeNamed(name string) (Code, bool) {
 // key that produced text is called — and a name that parsed to it would be a chord
 // with no character in it.
 var codesByName = func() map[string]Code {
-	out := make(map[string]Code, int(KeypadBegin))
-	for code := Character + 1; code <= KeypadBegin; code++ {
+	out := make(map[string]Code, int(codeEnd))
+	for code := Character + 1; code < codeEnd; code++ {
 		out[code.String()] = code
 	}
 	return out

@@ -204,7 +204,7 @@ func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64
 	if input.Validate(event) != nil {
 		return CapturedInput{}
 	}
-	event = input.Stamp([]input.Event{event}, time.Now())[0]
+	event = input.Stamp(event, time.Now())
 	if r == nil {
 		return CapturedInput{input: event}
 	}
@@ -238,7 +238,7 @@ func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) Capture
 	if layout == nil {
 		return CapturedInput{}
 	}
-	return CapturedInput{input: input.Stamp([]input.Event{mouse}, time.Now())[0], root: r, layout: layout}
+	return CapturedInput{input: input.Stamp(mouse, time.Now()), root: r, layout: layout}
 }
 
 func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSnapshot {

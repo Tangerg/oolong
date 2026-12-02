@@ -54,6 +54,7 @@ var internalAssertions = map[string]string{
 	"ui/base:requireStickyOrder":                   "Sticky.SetBlocks and Add document strict nonzero identity ordering and validate the entire batch before mutation",
 	"ui/base:Selection.setRange":                   "Selection.Begin and Set document invalid Affinity refusal; both endpoints are checked before anchors or gesture state change",
 	"ui/kit:Box.paint":                             "Box.Draw and Panel.Element document invalid title or footer alignment refusal before cells change",
+	"ui/base:choiceList.requireReplacement":        "Select.SetOptions and MultiSelect.SetOptions document refusal of non-empty options without Same and of an exhausted revision before any identity read",
 	"ui/base:subscriptions.add":                    "public Subscribe operations reject nil callbacks before entering the subscription owner",
 	"ui/kit:newPanel":                              "NewPanel documents invalid alignment, Box.Theme and competing palette refusal; Dialog supplies its own scope and a title source with an empty Box.Title",
 	"ui/base:requireNonNegative":                   "each constructor and setter that takes a count documents negative refusal; this guard words the one rule they share",
@@ -71,7 +72,7 @@ var internalAssertions = map[string]string{
 
 	"ui/core/program:program.frameReady":    "Runtime.SetFramePreparation documents that reentering rendering from its callback panics; the owner flag prevents a second readiness invocation before the first returns",
 	"ui/core/program:program.answerRepaint": "wait disables input while a repaint is claimed, and completeRepaint clears that claim before invoking its reply, so the owner cannot accept two pending requests",
-	"ui/core/program:inputPipe.read":        "only rethrows an existing reader panic on the Run owner after closing the input stream; FrameWriter.WrittenAt documents this cleanup-preserving transfer",
+	"ui/core/program:newInputPipe":          "only rethrows an existing reader panic on the Run owner after closing the input stream; FrameWriter.WrittenAt documents this cleanup-preserving transfer",
 
 	"ui/core/grid/testdata/inline-reflow:frameCursor.place": "the fixture consumes only literal cursor shapes and a seeded generator choosing block, underline or bar; it never parses caller-supplied shapes",
 

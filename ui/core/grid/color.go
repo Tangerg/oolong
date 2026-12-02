@@ -11,7 +11,11 @@ type RGB struct{ R, G, B uint8 }
 // Blend resolves opacity before output because terminal cells have no alpha
 // channel. Ordered opacity values clamp to [0,1]; NaN panics before drawing.
 func (c RGB) Blend(over RGB, opacity float64) RGB {
-	opacity = normalizedOpacity(opacity)
+	return c.mix(over, normalizedOpacity(opacity))
+}
+
+// mix takes an opacity its caller already normalized at the public boundary.
+func (c RGB) mix(over RGB, opacity float64) RGB {
 	lerp := func(a, b uint8) uint8 {
 		return uint8(math.Round(float64(a) + (float64(b)-float64(a))*opacity))
 	}
@@ -69,11 +73,14 @@ func (c Color) RGB() RGB {
 // when available; guessing a background could make text disappear.
 // NaN opacity panics even when an input color is unresolved.
 func (c Color) Blend(over Color, opacity float64) Color {
-	opacity = normalizedOpacity(opacity)
+	return c.mix(over, normalizedOpacity(opacity))
+}
+
+func (c Color) mix(over Color, opacity float64) Color {
 	if c.Default() || over.Default() {
 		return c
 	}
-	blended := c.RGB().Blend(over.RGB(), opacity)
+	blended := c.RGB().mix(over.RGB(), opacity)
 	return RGBColor(blended.R, blended.G, blended.B)
 }
 

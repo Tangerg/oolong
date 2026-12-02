@@ -152,8 +152,7 @@ func (s *Stream) settle(received []receivedEvent) []Event {
 				continue
 			}
 		}
-		events = append(events, item.event)
-		Stamp(events[len(events)-1:], item.started)
+		events = append(events, Stamp(item.event, item.started))
 	}
 	return events
 }

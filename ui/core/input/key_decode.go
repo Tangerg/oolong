@@ -332,8 +332,8 @@ func extendedKeyCode(num int) (Code, rune, bool) {
 		return code, 0, true
 	}
 	// Kitty numbers the function row and then the keypad consecutively.
-	if offset := num - kittyF1; offset >= 0 && offset <= int(KeypadBegin-F1) {
-		return F1 + Code(offset), 0, true
+	if num >= kittyF1 && num <= kittyKeypadBegin {
+		return F1 + Code(num-kittyF1), 0, true
 	}
 	// The private use area is where a terminal puts keys that are not characters,
 	// and this function has already taken the ones it knows about.
