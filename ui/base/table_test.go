@@ -102,7 +102,12 @@ func TestReplacingTheRowsKeepsTheOrder(t *testing.T) {
 	// there is no second way to set the rows that forgets.
 	tbl := table()
 	tbl.SortBy(0)
-	tbl.SetItems([]row{{"delta", 9}, {"charlie", 8}})
+	replacement := []row{{"delta", 9}, {"charlie", 8}}
+	tbl.SetItems(replacement)
+	if replacement[0].name != "delta" {
+		t.Fatalf("sorting changed caller rows: %v", replacement)
+	}
+	replacement[1].name = "caller edit"
 	if got := ordered(tbl); got != "charlie delta" {
 		t.Fatalf("the replaced rows are %q", got)
 	}
@@ -110,7 +115,9 @@ func TestReplacingTheRowsKeepsTheOrder(t *testing.T) {
 	// Until the order is given up, which is what a caller does when the rows arrive
 	// in an order that means something.
 	tbl.ClearSort()
-	tbl.SetItems([]row{{"delta", 9}, {"charlie", 8}})
+	replacement[1].name = "charlie"
+	tbl.SetItems(replacement)
+	replacement[0].name = "caller edit"
 	if got := ordered(tbl); got != "delta charlie" {
 		t.Fatalf("after giving up the order the rows are %q", got)
 	}
