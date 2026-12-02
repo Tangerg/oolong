@@ -72,14 +72,13 @@ func (e *Editor) prepareEdit(continuous bool) {
 }
 
 func (e *Editor) finishReplacement(at Caret, changed bool) {
-	if changed {
-		e.layout.stale = true
-	}
 	e.selection = editorSelectionNone
 	e.caret.Line = min(max(at.Line, 0), len(e.document().lines)-1)
 	e.caret.Byte = e.document().snapElement(e.caret.Line, at.Byte, text.Forward)
 	e.desiredColumn = editorColumn{}
-	e.revealCursor()
+	if !changed {
+		e.revealCursor()
+	}
 }
 
 func (e *Editor) restoreCaret(at Caret) {
@@ -97,7 +96,7 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 		e.anchor.Byte = e.document().snapElement(e.anchor.Line, e.anchor.Byte, text.Backward)
 		e.endTyping()
 	}
-	e.layout.stale = true
+	e.layout = editorLayout{}
 	e.desiredColumn = editorColumn{}
 	// A peer's edit moves this view's caret but not its reader. Only a reveal this
 	// view still owes its own cursor follows the caret to its new place; a reader
@@ -109,6 +108,6 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 
 func (e *Editor) policyChanged() {
 	e.endTyping()
-	e.layout.stale = true
+	e.layout = editorLayout{}
 	e.revealCursor()
 }

@@ -96,6 +96,7 @@ func NewEditor(config EditorConfig) *Editor {
 	if e.session == nil {
 		e.local.initialize(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
 		e.finishReplacement(e.local.end(), true)
+		e.revealCursor()
 	}
 	e.connect()
 	return e

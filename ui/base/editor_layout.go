@@ -12,12 +12,11 @@ type editorRow struct {
 type editorLayout struct {
 	rows       []editorRow
 	projection *text.Layout
-	width      int
-	stale      bool
 }
 
 func (l *editorLayout) rowsFor(lines []string, width int) []editorRow {
-	if !l.stale && l.width == width && l.rows != nil {
+	width = max(width, 0)
+	if l.projection != nil && l.projection.Width() == width {
 		return l.rows
 	}
 	content := make([]text.Line, len(lines))
@@ -29,7 +28,6 @@ func (l *editorLayout) rowsFor(lines []string, width int) []editorRow {
 	for i, row := range l.projection.Rows() {
 		l.rows[i] = editorRow{line: row.Line, start: row.From, end: row.To}
 	}
-	l.width, l.stale = width, false
 	return l.rows
 }
 

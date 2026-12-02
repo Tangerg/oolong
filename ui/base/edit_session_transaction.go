@@ -42,9 +42,6 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	}
 	value := s.canonicalText(replacement.text)
 	changed := replacement.mark != nil || s.replacementChanges(start, end, value)
-	if changed {
-		s.requireMutable()
-	}
 	if view != nil {
 		// Only a coalesced edit that changes text continues the interaction; a
 		// handled no-op ends it like every other no-op path.
@@ -143,9 +140,6 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 		return
 	}
 	entering := !s.oneLine() && (singleLine || mask != "")
-	if entering && len(s.lines) > 1 {
-		s.requireMutable()
-	}
 	s.singleLine, s.mask = singleLine, strings.Clone(mask)
 	if entering {
 		// Clearing history also prevents a later undo from restoring old line breaks.
