@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"cmp"
 	"image"
 	"time"
 
@@ -218,9 +219,7 @@ func (p *Prepared) Commit(sequence uint64) {
 	r := p.root
 	p.layout.hasOutput = sequence != 0
 	committed := r.committedSequence()
-	if sequence == 0 {
-		sequence = committed
-	}
+	sequence = cmp.Or(sequence, committed)
 	if sequence < committed {
 		panic("scene: writer sequence moved backwards")
 	}

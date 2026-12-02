@@ -1,6 +1,7 @@
 package program
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"runtime"
@@ -47,13 +48,8 @@ type inputPipe struct {
 }
 
 func newInputPipe(ctx context.Context, root *scene.Root, source EventSource, events <-chan input.Event, writtenAt func(time.Time) (uint64, bool), cfg Config) *inputPipe {
-	count, bytes := cfg.InputEvents, cfg.InputBytes
-	if count == 0 {
-		count = defaultInputEventCapacity
-	}
-	if bytes == 0 {
-		bytes = input.MaxDecodedEventBytes
-	}
+	count := cmp.Or(cfg.InputEvents, defaultInputEventCapacity)
+	bytes := cmp.Or(cfg.InputBytes, input.MaxDecodedEventBytes)
 	p := &inputPipe{
 		events: make(chan ownerInput, count), consumed: make(chan int, count+1),
 		pressure: make(chan chan<- bool), done: make(chan struct{}), byteLimit: bytes,

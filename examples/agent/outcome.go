@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -37,10 +38,7 @@ func (o sessionOutcome) label(theme kit.Theme, glyphs kit.Glyphs) kit.Label {
 	label := kit.Label{Style: theme.Muted, Ellipsis: glyphs.Ellipsis}
 	switch o.kind {
 	case outcomeNotice:
-		label.Text = o.detail
-		if label.Text == "" {
-			label.Text = "ready"
-		}
+		label.Text = cmp.Or(o.detail, "ready")
 	case outcomeCompleted:
 		label.Text, label.Style = "complete", theme.Success
 	case outcomeCancelled:

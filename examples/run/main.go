@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -250,10 +251,7 @@ func (r *runner) Handle(ev input.Event) bool {
 }
 
 func edit() error {
-	editor := os.Getenv("EDITOR")
-	if editor == "" {
-		editor = defaultEditor
-	}
+	editor := cmp.Or(os.Getenv("EDITOR"), defaultEditor)
 	file, err := os.CreateTemp("", "oolong-*.txt")
 	if err != nil {
 		return err

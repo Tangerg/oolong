@@ -4,6 +4,7 @@
 package publication
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -169,18 +170,10 @@ func (l Limits) normalized() (Limits, error) {
 	if l.MaxItems < 0 || l.MaxCells < 0 || l.MaxItemBytes < 0 || l.MaxPendingBytes < 0 {
 		return Limits{}, errors.New("publication: invalid configuration")
 	}
-	if l.MaxItems == 0 {
-		l.MaxItems = defaultMaxItems
-	}
-	if l.MaxCells == 0 {
-		l.MaxCells = defaultMaxCells
-	}
-	if l.MaxItemBytes == 0 {
-		l.MaxItemBytes = defaultMaxItemBytes
-	}
-	if l.MaxPendingBytes == 0 {
-		l.MaxPendingBytes = defaultMaxPendingBytes
-	}
+	l.MaxItems = cmp.Or(l.MaxItems, defaultMaxItems)
+	l.MaxCells = cmp.Or(l.MaxCells, defaultMaxCells)
+	l.MaxItemBytes = cmp.Or(l.MaxItemBytes, defaultMaxItemBytes)
+	l.MaxPendingBytes = cmp.Or(l.MaxPendingBytes, defaultMaxPendingBytes)
 	if l.MaxItemBytes > l.MaxPendingBytes {
 		return Limits{}, errors.New("publication: item budget exceeds pending budget")
 	}

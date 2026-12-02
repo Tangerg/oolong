@@ -5,6 +5,7 @@
 package latex
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -74,33 +75,19 @@ func (g Glyphs) normalized() Glyphs {
 	if g.Plain {
 		base = ASCII()
 	}
-	if g.Horizontal == "" {
-		g.Horizontal = base.Horizontal
-	}
-	if g.Radical == "" {
-		g.Radical = base.Radical
-	}
-	if g.Ellipsis == "" {
-		g.Ellipsis = base.Ellipsis
-	}
+	g.Horizontal = cmp.Or(g.Horizontal, base.Horizontal)
+	g.Radical = cmp.Or(g.Radical, base.Radical)
+	g.Ellipsis = cmp.Or(g.Ellipsis, base.Ellipsis)
 	g.Left = g.Left.normalized(base.Left)
 	g.Right = g.Right.normalized(base.Right)
 	return g
 }
 
 func (d Delimiter) normalized(base Delimiter) Delimiter {
-	if d.Single == "" {
-		d.Single = base.Single
-	}
-	if d.Top == "" {
-		d.Top = base.Top
-	}
-	if d.Middle == "" {
-		d.Middle = base.Middle
-	}
-	if d.Bottom == "" {
-		d.Bottom = base.Bottom
-	}
+	d.Single = cmp.Or(d.Single, base.Single)
+	d.Top = cmp.Or(d.Top, base.Top)
+	d.Middle = cmp.Or(d.Middle, base.Middle)
+	d.Bottom = cmp.Or(d.Bottom, base.Bottom)
 	return d
 }
 

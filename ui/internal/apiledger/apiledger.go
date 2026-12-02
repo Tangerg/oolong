@@ -3,6 +3,7 @@
 package apiledger
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -50,14 +51,8 @@ type checker struct {
 }
 
 func newChecker(cfg Config, runner runner) *checker {
-	root := cfg.Root
-	if root == "" {
-		root = "."
-	}
-	apidiff := cfg.APIDiff
-	if apidiff == "" {
-		apidiff = "apidiff"
-	}
+	root := cmp.Or(cfg.Root, ".")
+	apidiff := cmp.Or(cfg.APIDiff, "apidiff")
 	log := cfg.Log
 	if log == nil {
 		log = io.Discard

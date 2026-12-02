@@ -1,6 +1,7 @@
 package ptytest
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -531,10 +532,7 @@ func (s *Screen) eraseDisplay(mode int, raw string) error {
 
 func (s *Screen) setMargins(params ansi.Params, raw string) error {
 	top := defaultOne(params.At(0)) - 1
-	end := params.At(1)
-	if end == 0 {
-		end = s.size.Rows
-	}
+	end := cmp.Or(params.At(1), s.size.Rows)
 	if end > s.size.Rows || params.Len() > 0 && top+1 >= end {
 		return fmt.Errorf("%w: %q", ErrUnsupportedOutput, raw)
 	}

@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"cmp"
 	"fmt"
 	"sync/atomic"
 
@@ -64,14 +65,10 @@ func NewRoot(cfg RootConfig) (*Root, error) {
 	if cfg.InputHistory < 0 || cfg.MaxPendingFrames < 0 {
 		return nil, ErrInvalid
 	}
-	r := &Root{nodes: make(map[NodeID]*node), changes: make(chan struct{}), namespace: &namespace{}}
-	r.maxPendingFrames = cfg.MaxPendingFrames
-	if r.maxPendingFrames == 0 {
-		r.maxPendingFrames = defaultMaxPendingFrames
-	}
-	r.inputHistory = cfg.InputHistory
-	if r.inputHistory == 0 {
-		r.inputHistory = defaultInputHistory
+	r := &Root{
+		nodes: make(map[NodeID]*node), changes: make(chan struct{}), namespace: &namespace{},
+		maxPendingFrames: cmp.Or(cfg.MaxPendingFrames, defaultMaxPendingFrames),
+		inputHistory:     cmp.Or(cfg.InputHistory, defaultInputHistory),
 	}
 	// A focus predicate can observe a provisional attachment and then unwind
 	// the constructor. Revoke its lease without publishing lifecycle callbacks

@@ -1,6 +1,7 @@
 package grid
 
 import (
+	"cmp"
 	"image"
 	"slices"
 	"unicode"
@@ -123,10 +124,7 @@ func (p *painter) moveTo(x, y int) {
 
 // The cursor must already be positioned at this atom's head.
 func (p *painter) cell(c *Cell, width int) {
-	content := c.content
-	if content == "" {
-		content = " "
-	}
+	content := cmp.Or(c.content, " ")
 	if previous := p.wire.previous; previous != "" &&
 		(previous[len(previous)-1] >= utf8.RuneSelf || content[0] >= utf8.RuneSelf) && joinsAtoms(previous, content) {
 		p.out = append(p.out, atomBoundary...)

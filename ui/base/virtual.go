@@ -1,6 +1,7 @@
 package base
 
 import (
+	"cmp"
 	"errors"
 	"image"
 	"maps"
@@ -97,18 +98,10 @@ func NewVirtualWindow(cfg VirtualConfig) *VirtualWindow {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	if cfg.EstimatedHeight == 0 {
-		cfg.EstimatedHeight = 1
-	}
-	if cfg.MaxItems == 0 {
-		cfg.MaxItems = defaultVirtualItems
-	}
-	if cfg.MaxKeyBytes == 0 {
-		cfg.MaxKeyBytes = defaultVirtualKeyBytes
-	}
-	if cfg.MaxMeasurementsPerResolve == 0 {
-		cfg.MaxMeasurementsPerResolve = defaultVirtualMeasurementsPerResolve
-	}
+	cfg.EstimatedHeight = cmp.Or(cfg.EstimatedHeight, 1)
+	cfg.MaxItems = cmp.Or(cfg.MaxItems, defaultVirtualItems)
+	cfg.MaxKeyBytes = cmp.Or(cfg.MaxKeyBytes, defaultVirtualKeyBytes)
+	cfg.MaxMeasurementsPerResolve = cmp.Or(cfg.MaxMeasurementsPerResolve, defaultVirtualMeasurementsPerResolve)
 	v := &VirtualWindow{cfg: cfg, heights: make(map[ItemKey]int)}
 	v.group = scene.NewGroup(scene.GroupConfig{Layout: func(size image.Point, children []scene.Item) []image.Rectangle {
 		rects := make([]image.Rectangle, len(children))

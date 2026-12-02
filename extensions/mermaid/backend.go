@@ -1,6 +1,7 @@
 package mermaid
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -20,10 +21,7 @@ const (
 )
 
 func resolveBackend(cfg Config) (backend, error) {
-	executable := cfg.Executable
-	if executable == "" {
-		executable = cliCommand
-	}
+	executable := cmp.Or(cfg.Executable, cliCommand)
 	resolved, err := exec.LookPath(executable)
 	if err != nil {
 		return backend{}, fmt.Errorf("mermaid: locate installed CLI: %w", err)
@@ -36,10 +34,7 @@ func resolveBackend(cfg Config) (backend, error) {
 	if err != nil {
 		return backend{}, err
 	}
-	node := cfg.Node
-	if node == "" {
-		node = nodeCommand
-	}
+	node := cmp.Or(cfg.Node, nodeCommand)
 	node, err = exec.LookPath(node)
 	if err != nil {
 		return backend{}, fmt.Errorf("mermaid: locate Node.js: %w", err)

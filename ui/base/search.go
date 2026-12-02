@@ -1,6 +1,7 @@
 package base
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"iter"
@@ -60,10 +61,7 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	if config.Query == "" {
 		return result, nil
 	}
-	limit := config.MaxMatches
-	if limit == 0 {
-		limit = defaultSearchMatches
-	}
+	limit := cmp.Or(config.MaxMatches, defaultSearchMatches)
 	re, err := compile(config.Query, config.Regex)
 	if err != nil {
 		return result, err

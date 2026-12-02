@@ -1,6 +1,7 @@
 package base
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -75,10 +76,7 @@ func collectionReadAction[T, R any](list *rows[T], project func(T) R) scene.Acti
 		},
 		Run: func(_ context.Context, query CollectionQuery) (scene.ActionResult[CollectionPage[R]], error) {
 			page := CollectionPage[R]{ContentRevision: list.contentRevision, Start: query.Start, Total: list.Len(), Selected: list.Selected()}
-			limit := query.Limit
-			if limit == 0 {
-				limit = DefaultCollectionPageSize
-			}
+			limit := cmp.Or(query.Limit, DefaultCollectionPageSize)
 			count := min(limit, list.Len()-query.Start)
 			page.Items = make([]R, count)
 			list.element.ReadOnly(func() {

@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"iter"
 	"strings"
 
@@ -77,10 +78,7 @@ func (h Help) Draw(v grid.View) {
 	if w <= 0 || height <= 0 {
 		return
 	}
-	separator := h.Separator
-	if separator == "" {
-		separator = "  "
-	}
+	separator := cmp.Or(h.Separator, "  ")
 	gap := text.Of(separator, h.Theme.Subtle)
 
 	x := 0

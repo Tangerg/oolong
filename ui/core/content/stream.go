@@ -1,6 +1,7 @@
 package content
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -153,9 +154,7 @@ func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
 	if cfg.MaxSourceBytes < 0 {
 		return nil, errors.New("content: source byte budget cannot be negative")
 	}
-	if cfg.MaxSourceBytes == 0 {
-		cfg.MaxSourceBytes = defaultMaxSourceBytes
-	}
+	cfg.MaxSourceBytes = cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)
 	cfg.Format = format
 	return &StreamDocument{id: new(byte), cfg: cfg}, nil
 }

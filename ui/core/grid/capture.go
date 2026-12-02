@@ -1,6 +1,7 @@
 package grid
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -141,12 +142,8 @@ func (cfg CaptureConfig) normalized() (CaptureConfig, error) {
 	if cfg.Width <= 0 || cfg.MaxCells < 0 || cfg.MaxBytes < 0 {
 		return CaptureConfig{}, errors.New("grid: invalid capture configuration")
 	}
-	if cfg.MaxCells == 0 {
-		cfg.MaxCells = defaultCaptureCells
-	}
-	if cfg.MaxBytes == 0 {
-		cfg.MaxBytes = defaultCaptureBytes
-	}
+	cfg.MaxCells = cmp.Or(cfg.MaxCells, defaultCaptureCells)
+	cfg.MaxBytes = cmp.Or(cfg.MaxBytes, defaultCaptureBytes)
 	return cfg, nil
 }
 

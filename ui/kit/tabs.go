@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -45,9 +46,7 @@ func NewTabs(config TabsConfig) *Tabs {
 		t.rule = strings.Clone(config.Glyphs.Rule)
 	}
 	behavior := config.Behavior
-	if behavior.Gap == 0 {
-		behavior.Gap = defaultTabGap
-	}
+	behavior.Gap = cmp.Or(behavior.Gap, defaultTabGap)
 	behavior.StripRows = func() int {
 		if t.rule != "" {
 			return 2

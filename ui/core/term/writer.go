@@ -2,6 +2,7 @@ package term
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -154,18 +155,10 @@ func NewWriter(cfg WriterConfig) *Writer {
 	if cfg.MaxFrames < 0 || cfg.MaxFrameBytes < 0 || cfg.MaxPendingBytes < 0 || cfg.CompletionHistory < 0 {
 		panic("term: negative writer budget")
 	}
-	if cfg.MaxFrames == 0 {
-		cfg.MaxFrames = defaultMaxFrames
-	}
-	if cfg.MaxFrameBytes == 0 {
-		cfg.MaxFrameBytes = defaultMaxFrameBytes
-	}
-	if cfg.MaxPendingBytes == 0 {
-		cfg.MaxPendingBytes = defaultMaxPendingBytes
-	}
-	if cfg.CompletionHistory == 0 {
-		cfg.CompletionHistory = defaultCompletionHistory
-	}
+	cfg.MaxFrames = cmp.Or(cfg.MaxFrames, defaultMaxFrames)
+	cfg.MaxFrameBytes = cmp.Or(cfg.MaxFrameBytes, defaultMaxFrameBytes)
+	cfg.MaxPendingBytes = cmp.Or(cfg.MaxPendingBytes, defaultMaxPendingBytes)
+	cfg.CompletionHistory = cmp.Or(cfg.CompletionHistory, defaultCompletionHistory)
 	if cfg.MaxFrameBytes > cfg.MaxPendingBytes {
 		panic("term: frame limit exceeds pending byte limit")
 	}

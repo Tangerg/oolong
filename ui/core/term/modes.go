@@ -1,6 +1,7 @@
 package term
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -148,10 +149,7 @@ func (m Modes) Leave() string {
 			b.WriteString(mode.off)
 		}
 	}
-	restore := m.restoreCursor
-	if restore == "" {
-		restore = ansi.CursorReset.Sequence()
-	}
+	restore := cmp.Or(m.restoreCursor, ansi.CursorReset.Sequence())
 	b.WriteString(restore)
 	b.WriteString(ansi.ModeCursorVisible.Set())
 	return b.String()

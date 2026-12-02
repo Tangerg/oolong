@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"strconv"
 	"strings"
@@ -124,10 +125,7 @@ func (r *renderer) block(n ast.Node, in frame, stack *[]renderAction) {
 		r.listItem(node, in, stack)
 	case *ast.Blockquote:
 		inner := in
-		bar := r.look.Glyphs.Bar
-		if bar == "" {
-			bar = " "
-		}
+		bar := cmp.Or(r.look.Glyphs.Bar, " ")
 		rail := text.Span{Text: bar + " ", Style: r.look.Rail}
 		inner.rails = inner.place(rail)
 		inner.rails.next = in.rails

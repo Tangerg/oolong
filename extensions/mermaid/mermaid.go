@@ -9,6 +9,7 @@ package mermaid
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json/v2"
@@ -135,30 +136,14 @@ func absoluteBrowser(name string) (string, error) {
 }
 
 func (c *Config) applyDefaults() {
-	if c.Theme == "" {
-		c.Theme = ThemeDefault
-	}
-	if c.Timeout == 0 {
-		c.Timeout = defaultRenderTimeout
-	}
-	if c.MaxSourceBytes == 0 {
-		c.MaxSourceBytes = defaultMaxSourceBytes
-	}
-	if c.MaxOutputBytes == 0 {
-		c.MaxOutputBytes = defaultMaxOutputBytes
-	}
-	if c.MaxPixels == 0 {
-		c.MaxPixels = defaultMaxPixels
-	}
-	if c.MaxEdges == 0 {
-		c.MaxEdges = defaultMaxEdges
-	}
-	if c.Width == 0 {
-		c.Width = defaultViewportWidth
-	}
-	if c.Height == 0 {
-		c.Height = defaultViewportHeight
-	}
+	c.Theme = cmp.Or(c.Theme, ThemeDefault)
+	c.Timeout = cmp.Or(c.Timeout, defaultRenderTimeout)
+	c.MaxSourceBytes = cmp.Or(c.MaxSourceBytes, defaultMaxSourceBytes)
+	c.MaxOutputBytes = cmp.Or(c.MaxOutputBytes, defaultMaxOutputBytes)
+	c.MaxPixels = cmp.Or(c.MaxPixels, defaultMaxPixels)
+	c.MaxEdges = cmp.Or(c.MaxEdges, defaultMaxEdges)
+	c.Width = cmp.Or(c.Width, defaultViewportWidth)
+	c.Height = cmp.Or(c.Height, defaultViewportHeight)
 }
 
 // Validate after defaults so zero values retain their useful construction meaning.

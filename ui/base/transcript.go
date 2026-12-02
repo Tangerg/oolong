@@ -1,6 +1,7 @@
 package base
 
 import (
+	"cmp"
 	"errors"
 	"image"
 	"math"
@@ -154,9 +155,7 @@ func (t *Transcript) initializeAs(key string) {
 	}
 	t.initialized = true
 	t.namespace = new(byte)
-	if t.policy.maxItems == 0 {
-		t.policy.maxItems = defaultTranscriptItems
-	}
+	t.policy.maxItems = cmp.Or(t.policy.maxItems, defaultTranscriptItems)
 	t.next = 1
 	t.scroll.ToBottom()
 	t.element = scene.NewElement(scene.ElementConfig{
