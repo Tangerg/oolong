@@ -29,9 +29,9 @@ func preparedLayout(body grid.Drawable, width int) (grid.Drawable, bool) {
 	return body, true
 }
 
-// Ready is a frame dependency, not a scene geometry owner. Its width comes from
-// the compositor, and the caller enumerates the transcript's retained bodies.
-// While a worker changes retained layout caches, no frame reads those caches.
+// Ready checks retained bodies at the compositor's width. A shutdown frame can
+// use completed layouts after scope closure. A frame waits while a worker may
+// still change a retained layout cache.
 func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 	if q.closed || width <= 0 {
 		return false, program.ErrStopped
@@ -53,8 +53,10 @@ func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 	if q.layoutFailure.matches(transcript, width) {
 		return false, q.layoutFailure.err
 	}
-	if q.scope.Context().Err() != nil {
+	select {
+	case <-q.scope.Context().Done():
 		return false, nil
+	default:
 	}
 	if active := q.activeLayout(); active != nil && active.transcript == transcript && active.width == width && !q.active.discard {
 		return false, nil
