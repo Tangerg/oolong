@@ -175,7 +175,7 @@ func TestMaskedFillReceiptCannotExposeTheValue(t *testing.T) {
 		}
 	})
 	defer cancel()
-	field := new(base.Text)
+	field := base.NewText(base.TextConfig{})
 	field.SetMask("*")
 	for _, test := range []struct {
 		name    string

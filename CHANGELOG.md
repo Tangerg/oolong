@@ -29,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Changed
 
+- `base.Text` must be constructed with `base.NewText`, which builds its single-line editor with `base.NewEditor`. The zero value used to be forced back to one line on every edit, and the constructor repeated the editor's own validation.
 - Methods that used to accept a nil or zero receiver and quietly do nothing now require a constructed value: `core/scene.Root`, `core/scene.Group`, `core/scene.Prepared`, `core/scene.Action`, `core/publication.Publisher` and `core/publication.Receipt`, `core/content.StreamDocument` and `core/content.Registry`, `core/text.Layout` and `core/text.Block`, `core/grid.Surface`, `core/keymap.Matcher`, `core/anim.Timeline`, `core/program.Screen`, `core/program.Inline`, `core/program.Scope`, `core/program.ByteIngress`, the `Snapshot`, `Done` and `Settled` methods of `core/program.Task`, `uitest.Host`, `uitest/ptytest.Screen` and `automation.Driver`. A nil receiver there was always a caller bug that the silent default hid. Capability handles that a `core/program.Runtime` hands out keep a stopped zero value, a nil `core/program.Timer` still has nothing to stop, and a nil `core/program.Task` still reports that cancellation did not start.
 - `kit.NewEditor` builds its controller with `base.NewEditor(config.Behavior)`, like every other kit skin, instead of replaying the behavior through setters, so a behavior setting cannot be dropped by the skin.
 

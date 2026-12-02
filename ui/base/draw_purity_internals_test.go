@@ -123,7 +123,7 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	cases = append(cases, puritytest.Case{Receiver: "TranscriptLayout", Width: 24, Height: 2, Draw: func(v grid.View) { presented.Draw(v, 0) }})
 	field := NewText(TextConfig{Initial: "seed", Label: "name"})
 	field.editor.MoveLeft()
-	cases = append(cases, puritytest.Widget(scenes, "*Text", field, func() any { return meaningOfEditor(&field.editor) }))
+	cases = append(cases, puritytest.Widget(scenes, "*Text", field, func() any { return meaningOfEditor(field.editor) }))
 	one := NewSelect(SelectConfig[string]{Same: Equal[string], Options: Options("one", "two", "three"), Initial: "two"})
 	cases = append(cases, puritytest.Widget(scenes, "*Select", one, func() any {
 		return struct {

@@ -14,13 +14,14 @@ import (
 
 // Text owns a single-line edit session and validation of its current revision.
 // An application reads this owner when submitting; there is no mutable binding mirror.
-// Text must not be copied after first use; its collaborators share one live identity.
+// Construct a Text with [NewText]. It must not be copied after first use; its
+// collaborators share one live identity.
 type Text struct {
 	noCopy noCopy
 	field
 	label  string
 	check  func(string) error
-	editor Editor
+	editor *Editor
 }
 
 // TextConfig seeds one answer. Later changes go through the returned owner.
@@ -38,28 +39,21 @@ type TextConfig struct {
 	CursorStyle grid.CursorStyle
 }
 
-// NewText panics for an unknown cursor shape or an invisible or joining Mask;
-// one-line policy belongs to its edit session.
+// NewText panics for an unknown cursor shape or an invisible or joining Mask, as
+// [NewEditor] does for the single-line editor it builds.
 func NewText(config TextConfig) *Text {
-	t := &Text{label: strings.Clone(config.Label), check: config.Check}
-	t.editor.placeholder = strings.Clone(config.Placeholder)
-	t.editor.keys.current = config.Keys
-	t.editor.clipboard, t.editor.gutter = config.Clipboard, config.Gutter
-	if err := config.CursorStyle.Shape.Validate(); err != nil {
-		panic(err)
-	}
-	t.editor.cursorStyle = config.CursorStyle
+	t := &Text{label: strings.Clone(config.Label), check: config.Check, editor: NewEditor(EditorConfig{
+		Initial: config.Initial, Placeholder: config.Placeholder, SingleLine: true, Mask: config.Mask,
+		Keys: config.Keys, Clipboard: config.Clipboard, Gutter: config.Gutter, CursorStyle: config.CursorStyle,
+	})}
 	t.key = strings.Clone(config.Key)
-	t.editor.SetMask(config.Mask)
-	t.line().SetText(config.Initial)
-	t.editor.ForgetHistory()
 	return t
 }
 
 func (t *Text) Text() string { return t.editor.Text() }
 
 // SetText replaces the owned answer and records one document edit. It panics during presentation or observation.
-func (t *Text) SetText(value string) { t.line().SetText(value) }
+func (t *Text) SetText(value string) { t.editor.SetText(value) }
 
 // Cursor returns the caret's byte offset in the answer.
 func (t *Text) Cursor() int { return t.editor.Cursor().Byte }
@@ -90,24 +84,17 @@ func (t *Text) Handle(event input.Event) bool {
 	if mouse, ok := event.(input.Mouse); ok {
 		event = t.local(mouse)
 	}
-	return t.line().Handle(event)
+	return t.editor.Handle(event)
 }
 
 func (t *Text) Do(action keymap.Action) bool {
-	return t.line().Do(action)
+	return t.editor.Do(action)
 }
 
 // Paste uses the field's single-line edit owner and the same directed completion
 // contract as Editor.Paste, including attachment and cancellation checks.
 func (t *Text) Paste(ctx context.Context, complete func(error)) error {
-	return t.line().Paste(ctx, complete)
-}
-
-// line is the field's editor. Every entry that can change the editor reaches it
-// here, so the field is one line even when it was not built by NewText.
-func (t *Text) line() *Editor {
-	t.editor.SetSingleLine(true)
-	return &t.editor
+	return t.editor.Paste(ctx, complete)
 }
 
 // ClipboardError exposes keyboard clipboard feedback from the field's existing
@@ -179,7 +166,6 @@ func (t *Text) SetCursorStyle(value grid.CursorStyle) { t.editor.SetCursorStyle(
 
 func (t *Text) Element() scene.Element {
 	if t.element.IsZero() {
-		t.line()
 		t.element = scene.NewElement(scene.ElementConfig{
 			Key: t.key, Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
 			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, t.Handle, &t.geometry, &t.editor.geometry) }, Focusable: func() bool { return true }, FocusChanged: t.focusChanged,
@@ -187,9 +173,9 @@ func (t *Text) Element() scene.Element {
 				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: t.label, Value: t.editor.semanticValue(), Sensitive: t.Mask() != "", ContentRevision: t.Revision()}, t.feedbackError(t.ClipboardError()))
 			}, Actions: []scene.ActionBinding{t.editor.fillAction()},
 		})
+		t.editor.element = t.element
+		t.editor.scroll.element = t.element
+		t.editor.keys.attach(t.element, &t.editor.matcher)
 	}
-	t.editor.element = t.element
-	t.editor.scroll.element = t.element
-	t.editor.keys.attach(t.element, &t.editor.matcher)
 	return t.element
 }

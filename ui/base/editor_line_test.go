@@ -225,7 +225,7 @@ func TestDrawingTextDoesNotChangeItsEditorsHistory(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)
 
-	field := &base.Text{}
+	field := base.NewText(base.TextConfig{})
 	editor := field
 	editor.SetText("one")
 	editor.SetText("one\ntwo")
@@ -260,7 +260,7 @@ func TestTextRejectsAnInvalidMaskBeforeDrawing(t *testing.T) {
 					t.Fatalf("Editor.SetMask(%q) did not reject invalid configuration", mask)
 				}
 			}()
-			field := &base.Text{}
+			field := base.NewText(base.TextConfig{})
 			field.SetMask(mask)
 		})
 	}
