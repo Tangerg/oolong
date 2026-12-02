@@ -114,7 +114,7 @@ type TableLayout struct {
 	boxes []image.Rectangle
 }
 
-// Layout owns the column definitions it measured. It rejects invalid alignment
+// Layout owns the column definitions it measured. It panics on invalid alignment
 // before Cell or Sorted runs, including at zero width.
 func (t Table) Layout(width int) TableLayout {
 	if err := t.validate(); err != nil {
