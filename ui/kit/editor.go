@@ -15,8 +15,8 @@ import (
 )
 
 // EditorConfig carries the [base.EditorConfig] in Behavior and adds the prompt and
-// help appearance. The skin owns its edit session and draws the field with its
-// theme, so Behavior.Session and Behavior.Look must be left zero.
+// help appearance. The skin draws the field with its theme, so Behavior.Look must be
+// left zero.
 type EditorConfig struct {
 	Behavior base.EditorConfig
 	Scope    *ThemeScope
@@ -38,13 +38,11 @@ type Editor struct {
 	group      *scene.Group
 }
 
-// NewEditor panics for negative MaxRows, an invalid cursor style, or a Session or
-// Look in Behavior. Behavior.MaxRows
-// means what it means for a [base.Editor]: zero leaves the field unlimited, so an
-// editor that should stay short sets its cap.
+// NewEditor panics for a Behavior that [base.NewEditor] refuses or that sets Look.
+// Behavior.MaxRows means what it means for a [base.Editor]: zero leaves the field
+// unlimited, so an editor that should stay short sets its cap.
 func NewEditor(config EditorConfig) *Editor {
 	look := newAppearance(config.Scope)
-	requireSkinOwned("editor Behavior.Session", config.Behavior.Session == nil)
 	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == (base.Look{}))
 	c := &Editor{
 		appearance: look, glyphs: config.Glyphs.clone(), prompt: strings.Clone(config.Prompt), hints: slices.Clone(config.Hints),

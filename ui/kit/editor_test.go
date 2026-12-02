@@ -11,6 +11,17 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
+// A skinned editor is one more view of a document another editor may also show.
+func TestEditorSkinViewsASharedSession(t *testing.T) {
+	session := base.NewEditSession(base.EditSessionConfig{Initial: "shared"})
+	skinned := kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Session: session}}).Controller()
+	plain := base.NewEditor(base.EditorConfig{Session: session})
+	plain.SetText("edited elsewhere")
+	if skinned.Session() != session || skinned.Text() != "edited elsewhere" {
+		t.Fatalf("skinned view = %q, want the shared document", skinned.Text())
+	}
+}
+
 // The skin's controller is the one base.NewEditor builds from Behavior, so every
 // behavior setting, including ones added later, starts as it would without a skin.
 func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
