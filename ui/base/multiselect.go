@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -46,7 +45,7 @@ type MultiSelectConfig[T any] struct {
 	// It applies before Initial, which must respect it.
 	Limit int
 	Keys  *keymap.Map
-	Row   func(grid.View, Option[T], bool, bool, Look)
+	Row   ChoiceRow[T]
 }
 
 // NewMultiSelect panics for negative Rows or Limit, an Initial set larger than
@@ -59,10 +58,11 @@ func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
 	m.initialize(config.Label, config.Same, config.Rows, config.Keys, config.Row)
 	m.key = strings.Clone(config.Key)
 	m.SetOptions(config.Options)
-	if taken, _ := m.indices(m.list.items, config.Initial); !m.admits(len(taken)) {
+	taken, _ := m.indices(m.list.items, config.Initial)
+	if !m.admits(len(taken)) {
 		panic("base: multi-select Initial exceeds its Limit")
 	}
-	m.SetTaken(config.Initial)
+	m.store(taken)
 	return m
 }
 
@@ -75,27 +75,14 @@ func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
 // An abnormal exit during preparation preserves the previous field.
 // Exhausting the answer or collection revision panics before either changes.
 func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
-	requireMutable(m.element)
-	if len(options) > 0 && m.sameIdentity == nil {
-		panic("base: MultiSelect requires Same in its construction config")
-	}
+	m.requireReplacement(options)
 	before := m.Taken()
 	taken, _ := m.indices(options, before)
 	revision := m.revision
 	if len(before) != 0 {
 		revision = nextRevision(revision)
 	}
-	m.list.requireReplacement()
-	m.matcher.Reset(func() {
-		m.list.replaceItems(options, m.list.selected)
-		for i := range m.list.items {
-			m.list.items[i].Label = strings.Clone(m.list.items[i].Label)
-		}
-		m.taken = taken
-		m.revision = revision
-		m.invalidateValidation()
-		m.list.notifyChange()
-	})
+	m.replace(options, m.list.selected, revision, func() { m.taken = taken })
 }
 
 // SetLimit changes how many choices may be taken at once. Zero allows every option;

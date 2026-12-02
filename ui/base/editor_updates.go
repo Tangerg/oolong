@@ -1,5 +1,7 @@
 package base
 
+import "github.com/Tangerg/oolong/ui/core/text"
+
 // Nested commands publish only after cursor, selection and scroll agree. Document
 // commits reset this baseline after mapping every shared view, before observers run.
 type editorViewUpdates struct {
@@ -75,7 +77,7 @@ func (e *Editor) finishReplacement(at Caret, changed bool) {
 	}
 	e.selection = editorSelectionNone
 	e.caret.Line = min(max(at.Line, 0), len(e.document().lines)-1)
-	e.caret.Byte = e.document().snapElement(e.caret.Line, at.Byte, true)
+	e.caret.Byte = e.document().snapElement(e.caret.Line, at.Byte, text.Forward)
 	e.desiredColumn = editorColumn{}
 	e.revealCursor()
 }
@@ -90,9 +92,9 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 		cursor := change.Position(offsetInLines(before, e.caret))
 		anchor := change.Position(offsetInLines(before, e.anchor))
 		position := e.document().caretAt(cursor)
-		e.caret.Line, e.caret.Byte = position.Line, e.document().snapElement(position.Line, position.Byte, true)
+		e.caret.Line, e.caret.Byte = position.Line, e.document().snapElement(position.Line, position.Byte, text.Forward)
 		e.anchor = e.document().caretAt(anchor)
-		e.anchor.Byte = e.document().snapElement(e.anchor.Line, e.anchor.Byte, false)
+		e.anchor.Byte = e.document().snapElement(e.anchor.Line, e.anchor.Byte, text.Backward)
 		e.endTyping()
 	}
 	e.layout.stale = true

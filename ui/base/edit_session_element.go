@@ -64,10 +64,10 @@ func elementBody(body string) string {
 	return body[start:end]
 }
 
-// clusterPosition is the closest caret position in direction when at falls inside a
-// grapheme cluster. Editing can change segmentation across the insertion boundary,
+// clusterPosition is the closest caret position toward affinity when at falls
+// inside a grapheme cluster. Editing can change segmentation across the insertion boundary,
 // so start+len(inserted) is not by itself proof that a cursor can still sit there.
-func clusterPosition(line string, at int, forward bool) int {
+func clusterPosition(line string, at int, affinity text.Affinity) int {
 	at = min(max(at, 0), len(line))
 	if at == 0 || at == len(line) {
 		return at
@@ -84,7 +84,7 @@ func clusterPosition(line string, at int, forward bool) int {
 			return at
 		}
 		if at < after {
-			if forward {
+			if affinity == text.Forward {
 				return after
 			}
 			return start
@@ -129,26 +129,26 @@ func (s *EditSession) insideElement(line, byteOffset int) (Element, bool) {
 	return Element{}, false
 }
 
-func (s *EditSession) snapElement(line, byteOffset int, forward bool) int {
+func (s *EditSession) snapElement(line, byteOffset int, affinity text.Affinity) int {
 	// The zero document has a conceptual empty line without allocating during projection.
 	if len(s.lines) == 0 {
 		return 0
 	}
 	line = min(max(line, 0), len(s.lines)-1)
-	byteOffset = clusterPosition(s.lines[line], byteOffset, forward)
-	return s.snapElementBoundary(line, byteOffset, forward)
+	byteOffset = clusterPosition(s.lines[line], byteOffset, affinity)
+	return s.snapElementBoundary(line, byteOffset, affinity)
 }
 
-func (s *EditSession) snapElementBoundary(line, byteOffset int, forward bool) int {
+func (s *EditSession) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {
 	for {
 		el, inside := s.insideElement(line, byteOffset)
 		if !inside {
 			return byteOffset
 		}
-		if forward {
-			byteOffset = clusterPosition(s.lines[line], el.End, true)
+		if affinity == text.Forward {
+			byteOffset = clusterPosition(s.lines[line], el.End, text.Forward)
 		} else {
-			byteOffset = clusterPosition(s.lines[line], el.Start, false)
+			byteOffset = clusterPosition(s.lines[line], el.Start, text.Backward)
 		}
 	}
 }

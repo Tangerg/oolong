@@ -22,16 +22,21 @@ type choiceList[T any] struct {
 	// keys say which keystrokes move the cursor and, for a MultiSelect, take.
 	// Nil reads through the field's defaults.
 	keys keyBinding
-	// rowPainter optionally draws a one-row choice with its cursor and taken
-	// states. Nil uses Look's default choice row. Like Draw, it must be pure.
-	rowPainter   func(grid.View, Option[T], bool, bool, Look)
+	// rowPainter optionally draws a one-row choice. Nil uses Look's default
+	// choice row. Like Draw, it must be pure.
+	rowPainter   ChoiceRow[T]
 	list         rows[Option[T]]
 	matcher      keymap.Matcher
 	sameIdentity func(T, T) bool
 	revision     uint64
 }
 
-func (c *choiceList[T]) initialize(label string, same func(T, T) bool, rows int, keys *keymap.Map, row func(grid.View, Option[T], bool, bool, Look)) {
+// ChoiceRow draws one option of a Select or MultiSelect. Under marks the cursor's
+// row and taken whether the option is part of the answer; a MultiSelect reports
+// them independently, so either may hold without the other.
+type ChoiceRow[T any] func(view grid.View, option Option[T], under, taken bool, look Look)
+
+func (c *choiceList[T]) initialize(label string, same func(T, T) bool, rows int, keys *keymap.Map, row ChoiceRow[T]) {
 	c.label, c.sameIdentity, c.rowLimit = strings.Clone(label), same, rows
 	c.keys, c.rowPainter = keyBinding{current: keys}, row
 }
@@ -65,9 +70,9 @@ func (c *choiceList[T]) SetRows(value int) {
 	c.element.Invalidate()
 }
 
-func (c *choiceList[T]) Row() func(grid.View, Option[T], bool, bool, Look) { return c.rowPainter }
+func (c *choiceList[T]) Row() ChoiceRow[T] { return c.rowPainter }
 
-func (c *choiceList[T]) SetRow(value func(grid.View, Option[T], bool, bool, Look)) {
+func (c *choiceList[T]) SetRow(value ChoiceRow[T]) {
 	setting.Replace(c.element, &c.rowPainter, value)
 }
 
@@ -75,6 +80,34 @@ func (c *choiceList[T]) Keys() *keymap.Map { return c.keys.current }
 
 func (c *choiceList[T]) SetKeys(keys *keymap.Map) {
 	c.keys.set(c.element, &c.matcher, keys)
+}
+
+// requireReplacement admits options before any identity read, so a refused
+// replacement leaves the field whole.
+func (c *choiceList[T]) requireReplacement(options []Option[T]) {
+	requireMutable(c.element)
+	if len(options) > 0 && c.sameIdentity == nil {
+		panic("base: choice options require Same in the construction config")
+	}
+	c.list.requireReplacement()
+}
+
+// replace installs options, the cursor at, and the answer install restores, as
+// one transition: subscribers notified at its end observe all of them together
+// with the answer revision.
+func (c *choiceList[T]) replace(options []Option[T], at int, revision uint64, install func()) {
+	c.matcher.Reset(func() {
+		c.list.replaceItems(options, at)
+		for i := range c.list.items {
+			c.list.items[i].Label = strings.Clone(c.list.items[i].Label)
+		}
+		if install != nil {
+			install()
+		}
+		c.revision = revision
+		c.invalidateValidation()
+		c.list.notifyChange()
+	})
 }
 
 func (c *choiceList[T]) HeightForWidth(int) int {

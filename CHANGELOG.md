@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ## [Unreleased]
 
+- `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row` and the `Row`/`SetRow` methods of `base.Select` and `base.MultiSelect`. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.
 - `core/process.RunGroup` runs a Unix command as a process group leader and ends the whole group before reaping it. On cancellation it sends SIGINT and then, after a caller-chosen grace period, SIGKILL. It owns the signal-then-reap order that each caller of `SignalGroup` and `WaitExit` used to repeat.
 - `core/content.SourceSnapshot.Failed` settles a revision whose preparation ended with an error before producing a body, such as a refused or abandoned worker. It replaces a renderer that ignored its input to return that error, which also had to pick a context `Prepare` would read first.
 

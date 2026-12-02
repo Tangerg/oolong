@@ -52,7 +52,7 @@ func (e *Editor) at(x, y, width int) (Caret, bool) {
 	e.rows(width)
 	first := e.geometry.read(&e.presentation).firstRow(width)
 	position := e.layout.projection.Hit(image.Pt(x, layout.Sum(first, y)))
-	return Caret{Line: position.Line, Byte: e.document().snapElement(position.Line, position.Byte, true)}, true
+	return Caret{Line: position.Line, Byte: e.document().snapElement(position.Line, position.Byte, text.Forward)}, true
 }
 
 func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool {

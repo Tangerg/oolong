@@ -119,7 +119,7 @@ func (e *Editor) DeleteWordBack() {
 	start := end
 	if start.Byte > 0 {
 		at := wordStart(e.document().lines[e.caret.Line], e.caret.Byte)
-		start.Byte = e.document().snapElementBoundary(e.caret.Line, at, false)
+		start.Byte = e.document().snapElementBoundary(e.caret.Line, at, text.Backward)
 	} else if start.Line > 0 {
 		start.Line--
 		start.Byte = len(e.document().lines[start.Line])

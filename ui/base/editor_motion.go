@@ -28,7 +28,7 @@ func (e *Editor) MoveLeft() {
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
 	if e.caret.Byte > 0 {
-		e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, text.PrevCluster(e.document().lines[e.caret.Line], e.caret.Byte), false)
+		e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, text.PrevCluster(e.document().lines[e.caret.Line], e.caret.Byte), text.Backward)
 		return
 	}
 	if e.caret.Line > 0 {
@@ -45,7 +45,7 @@ func (e *Editor) MoveRight() {
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
 	if e.caret.Byte < len(e.document().lines[e.caret.Line]) {
-		e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, nextClusterBoundary(e.document().lines[e.caret.Line], e.caret.Byte), true)
+		e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, nextClusterBoundary(e.document().lines[e.caret.Line], e.caret.Byte), text.Forward)
 		return
 	}
 	if e.caret.Line < len(e.document().lines)-1 {
@@ -65,7 +65,7 @@ func (e *Editor) MoveWordLeft() {
 		e.MoveLeft()
 		return
 	}
-	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, wordStart(e.document().lines[e.caret.Line], e.caret.Byte), false)
+	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, wordStart(e.document().lines[e.caret.Line], e.caret.Byte), text.Backward)
 }
 
 func (e *Editor) MoveWordRight() {
@@ -79,7 +79,7 @@ func (e *Editor) MoveWordRight() {
 		e.MoveRight()
 		return
 	}
-	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, wordEnd(e.document().lines[e.caret.Line], e.caret.Byte), true)
+	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, wordEnd(e.document().lines[e.caret.Line], e.caret.Byte), text.Forward)
 }
 
 func (e *Editor) MoveLineStart() {
@@ -168,7 +168,10 @@ func (e *Editor) moveRow(delta int) {
 	e.endTyping()
 	width := e.geometry.read(&e.presentation).width
 	// Snapping toward the movement avoids returning to the same wrapped atomic row.
-	forward := delta > 0
+	affinity := text.Backward
+	if delta > 0 {
+		affinity = text.Forward
+	}
 	if width <= 0 {
 		// Nothing has been drawn yet, so there are no visual rows to move through.
 		// Logical lines are the best available answer, but the horizontal coordinate
@@ -181,7 +184,7 @@ func (e *Editor) moveRow(delta int) {
 			return
 		}
 		e.caret.Line = target
-		e.caret.Byte = e.document().snapElementBoundary(target, text.OffsetAt(e.document().lines[target], column), forward)
+		e.caret.Byte = e.document().snapElementBoundary(target, text.OffsetAt(e.document().lines[target], column), affinity)
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return
 	}
@@ -192,7 +195,7 @@ func (e *Editor) moveRow(delta int) {
 		return
 	}
 	e.caret.Line, e.caret.Byte = e.offsetIn(width, target, column)
-	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, e.caret.Byte, forward)
+	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, e.caret.Byte, affinity)
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 

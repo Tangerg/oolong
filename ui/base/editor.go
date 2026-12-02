@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -185,7 +186,7 @@ func (e *Editor) SetCursor(at Caret) {
 	e.endTyping()
 	e.caret.Line = min(max(at.Line, 0), len(e.document().lines)-1)
 	current := e.document().lines[e.caret.Line]
-	e.caret.Byte = e.document().snapElement(e.caret.Line, min(max(at.Byte, 0), len(current)), false)
+	e.caret.Byte = e.document().snapElement(e.caret.Line, min(max(at.Byte, 0), len(current)), text.Backward)
 	e.desiredColumn = editorColumn{}
 }
 

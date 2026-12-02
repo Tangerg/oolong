@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -61,7 +60,7 @@ type SelectConfig[T any] struct {
 	Check func(T) error
 	Rows  int
 	Keys  *keymap.Map
-	Row   func(grid.View, Option[T], bool, bool, Look)
+	Row   ChoiceRow[T]
 }
 
 // NewSelect panics for negative Rows or non-empty Options without Same.
@@ -86,33 +85,19 @@ func NewSelect[T any](config SelectConfig[T]) *Select[T] {
 // An abnormal exit during preparation preserves the previous field.
 // Exhausting the answer or collection revision panics before either changes.
 func (s *Select[T]) SetOptions(options []Option[T]) {
-	requireMutable(s.element)
-	if len(options) > 0 && s.sameIdentity == nil {
-		panic("base: Select requires Same in its construction config")
-	}
+	s.requireReplacement(options)
 	previous, exists := s.Chosen()
 	at := s.list.Selected()
-	replacesAnswer := exists || len(options) != 0
 	if exists && len(options) != 0 {
-		found, retained := s.indexOf(options, previous.Value)
-		if retained {
+		if found, retained := s.indexOf(options, previous.Value); retained {
 			at = found
 		}
 	}
 	revision := s.revision
-	if replacesAnswer {
+	if exists || len(options) != 0 {
 		revision = nextRevision(revision)
 	}
-	s.list.requireReplacement()
-	s.matcher.Reset(func() {
-		s.list.replaceItems(options, at)
-		for i := range s.list.items {
-			s.list.items[i].Label = strings.Clone(s.list.items[i].Label)
-		}
-		s.revision = revision
-		s.invalidateValidation()
-		s.list.notifyChange()
-	})
+	s.replace(options, at, revision, nil)
 }
 
 func (s *Select[T]) Chosen() (Option[T], bool) {
