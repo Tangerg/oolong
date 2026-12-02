@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"image"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -223,24 +222,6 @@ type transcriptHuge struct{ rows int }
 
 func (b transcriptHuge) HeightForWidth(int) int { return b.rows }
 func (transcriptHuge) Draw(grid.View)           {}
-func TestTranscriptOverflowCannotPublishPartialGeometry(t *testing.T) {
-	m := transcriptModel(t, base.TranscriptConfig{})
-	transcriptAdd(t, m, transcriptHuge{rows: 1})
-	r := transcriptScene(t, m)
-	transcriptCommit(t, r, 20, 1, 1)
-	transcriptAdd(t, m, transcriptHuge{rows: math.MaxInt})
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Fatal("overflow was accepted")
-			}
-		}()
-		_, _ = r.Prepare(grid.NewSurface(20, 1).View())
-	}()
-	if m.Layout().Height() != 1 || m.Len() != 2 {
-		t.Fatal("failed layout changed committed coordinates or source")
-	}
-}
 
 func TestTranscriptRejectsMutationBeforeChangingStateDuringPaint(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})

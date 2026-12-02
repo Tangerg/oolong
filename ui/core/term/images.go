@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
@@ -17,7 +17,6 @@ import (
 )
 
 var (
-	ErrImageNumbersExhausted  = errors.New("term: image request numbers exhausted")
 	ErrImageUploadCapacity    = errors.New("term: too many unanswered image uploads")
 	ErrImageResponseTimeout   = errors.New("term: image creation was not acknowledged")
 	ErrImageCleanupIncomplete = errors.New("term: image cleanup is incomplete")
@@ -32,15 +31,7 @@ const (
 
 // Request numbers correlate replies across successive sessions in this process.
 // They never claim uniqueness in the terminal's physical image namespace.
-var graphicsRequestNumbers atomicSequence
-
-func nextGraphicsRequestNumber() (uint32, error) {
-	value, ok := graphicsRequestNumbers.next(math.MaxUint32)
-	if !ok {
-		return 0, ErrImageNumbersExhausted
-	}
-	return uint32(value), nil //nolint:gosec // atomicSequence.next refuses values above the supplied 32-bit protocol bound.
-}
+var graphicsRequestNumbers atomic.Uint32
 
 // Result delivery and allocation ownership end independently: cancellation must
 // leave a reply correlation until the terminal's allocation can be released.
@@ -73,10 +64,7 @@ func (t *Terminal) Transmit(ctx context.Context, png []byte) (<-chan graphics.Up
 	if err := t.imageAdmission(len(png)); err != nil {
 		return nil, err
 	}
-	number, err := nextGraphicsRequestNumber()
-	if err != nil {
-		return nil, err
-	}
+	number := graphicsRequestNumbers.Add(1)
 	var payload bytes.Buffer
 	size, err := graphics.Upload(&payload, number, png)
 	if err != nil {

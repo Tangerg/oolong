@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -191,13 +190,6 @@ func TestTaskAdmissionRejectsBeforeLaunching(t *testing.T) {
 	defer scope.Close()
 	if _, err := rt.Start(scope, Work[int]{Run: func(context.Context) (int, error) { t.Error("rejected worker ran"); return 0, nil }}); !errors.Is(err, ErrCapacity) {
 		t.Fatalf("capacity = %v", err)
-	}
-	p.tasks.resourceCapacity = 2
-	p.nextTask = math.MaxUint64
-	for range 2 {
-		if _, err := rt.Start(scope, Work[int]{Run: func(context.Context) (int, error) { t.Error("exhausted identity launched"); return 0, nil }}); err == nil {
-			t.Fatal("task identity wrapped")
-		}
 	}
 }
 

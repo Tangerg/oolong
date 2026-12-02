@@ -36,14 +36,13 @@ var internalAssertions = map[string]string{
 
 	// Dimensions are validated in one place for both of a renderer's buffers. The
 	// exported callers, NewSurface and Surface.Resize, document the panic themselves.
-	"extensions/markdown:Snapshot.prepareLayout": "Doc and Snapshot measurement, drawing, row projection and Snapshot.PrepareWidth document refusal when combined block heights cannot fit an int",
-	"ui/core/grid:surfaceSize":                   "NewSurface and Surface.Resize document the overflow panic",
-	"ui/core/grid:normalizedOpacity":             "RGB.Blend, Color.Blend, View.Blend and View.Fade document NaN refusal before changing colors or cells",
-	"ui/core/grid:frameBuffer.setDepth":          "Screen.SetDepth and Inline.SetDepth document invalid Depth refusal; Depth.Validate runs before either canvas changes its encoding baseline",
-	"ui/core/grid:publication.requireIdle":       "Screen and Inline document that publication callbacks cannot reenter mutation or publication on the same canvas",
-	"ui/core/grid:viewScope.requireWritable":     "View, Screen.Frame and Inline.Frame document expired drawing and publication boundaries",
-	"ui/core/grid:CursorStyle.normalized":        "View.PlaceCursor documents invalid CursorShape refusal and normalizes before changing the frame cursor",
-	"ui/core/grid:CursorStyle.selector":          "CursorStyle.Sequence documents invalid Shape refusal; selector is its only encoding",
+	"ui/core/grid:surfaceSize":               "NewSurface and Surface.Resize document the overflow panic",
+	"ui/core/grid:normalizedOpacity":         "RGB.Blend, Color.Blend, View.Blend and View.Fade document NaN refusal before changing colors or cells",
+	"ui/core/grid:frameBuffer.setDepth":      "Screen.SetDepth and Inline.SetDepth document invalid Depth refusal; Depth.Validate runs before either canvas changes its encoding baseline",
+	"ui/core/grid:publication.requireIdle":   "Screen and Inline document that publication callbacks cannot reenter mutation or publication on the same canvas",
+	"ui/core/grid:viewScope.requireWritable": "View, Screen.Frame and Inline.Frame document expired drawing and publication boundaries",
+	"ui/core/grid:CursorStyle.normalized":    "View.PlaceCursor documents invalid CursorShape refusal and normalizes before changing the frame cursor",
+	"ui/core/grid:CursorStyle.selector":      "CursorStyle.Sequence documents invalid Shape refusal; selector is its only encoding",
 
 	// Collection checks run inside the exported operations that accept the collection,
 	// and those operations document the rule.
@@ -54,9 +53,9 @@ var internalAssertions = map[string]string{
 	"ui/base:requireStickyOrder":                   "Sticky.SetBlocks and Add document strict nonzero identity ordering and validate the entire batch before mutation",
 	"ui/base:Selection.setRange":                   "Selection.Begin and Set document invalid Affinity refusal; both endpoints are checked before anchors or gesture state change",
 	"ui/kit:Box.paint":                             "Box.Draw and Panel.Element document invalid title or footer alignment refusal before cells change",
-	"ui/base:choiceList.requireReplacement":        "Select.SetOptions and MultiSelect.SetOptions document refusal of non-empty options without Same and of an exhausted revision before any identity read",
+	"ui/base:choiceList.requireReplacement":        "Select.SetOptions and MultiSelect.SetOptions document refusal of non-empty options without Same before any identity read",
 	"ui/base:subscriptions.add":                    "public Subscribe operations reject nil callbacks before entering the subscription owner",
-	"ui/kit:newPanel":                              "NewPanel documents invalid alignment, Box.Theme and competing palette refusal; Dialog supplies its own scope and a title source with an empty Box.Title",
+	"ui/kit:newPanel":                              "NewPanel documents invalid alignment and Box.Theme refusal; Dialog supplies its own scope and a title source with an empty Box.Title",
 	"ui/base:requireNonNegative":                   "each constructor and setter that takes a count documents negative refusal; this guard words the one rule they share",
 	"ui/core/content:StreamDocument.assertMutable": "StreamDocument documents construction and prohibits reentrant source mutation from its synchronous change notification",
 	"ui/core/publication:Publisher.assertIdle":     "Publisher documents that capture callbacks cannot reenter publication mutation",
@@ -76,17 +75,7 @@ var internalAssertions = map[string]string{
 
 	"ui/core/grid/testdata/inline-reflow:frameCursor.place": "the fixture consumes only literal cursor shapes and a seeded generator choosing block, underline or bar; it never parses caller-supplied shapes",
 
-	// Identity counters. These are uint64 and are consumed once per operation, so
-	// exhausting one is not a state a caller can arrange within a session; the
-	// exported operations that can plausibly approach one say so anyway.
-	"ui/base:EditSession.requireRevision": "revisions are uint64 and consumed one per content change",
-	"ui/base:requireMaskable":             "Editor.SetMask, NewEditSession, NewEditor and NewText document that an invisible or joining mask panics before any document change",
-	"ui/base:EditSession.insertElement":   "Editor.InsertElement documents identity exhaustion before mutation",
-	"ui/base:Transcript.requireRevisions": "Transcript documents refusal to wrap its content revision and revive an old selection",
-	"ui/base:Transcript.headRows":         "Transcript documents refusal of unrepresentable retired row coordinates",
-	"ui/core/scene:next":                  "scene identity and revision counters never wrap because wrapping could revive stale handles or snapshots",
-	"ui/core/term:Writer.enqueue":         "Queue and QueueControl document sequence exhaustion; accepted frame identities may never wrap",
-	"ui/base:nextRevision":                "confirmation, choice and collection owners document revision exhaustion and reserve the next revision before mutation",
+	"ui/base:requireMaskable": "Editor.SetMask, NewEditSession, NewEditor and NewText document that an invisible or joining mask panics before any document change",
 
 	// Cycle detection during the ownership copy, which Tree.SetNodes documents.
 	"ui/base:treeCopy.copyNext": "Tree.SetNodes documents the cyclic-graph panic",

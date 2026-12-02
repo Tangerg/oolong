@@ -34,32 +34,6 @@ func TestLayoutCannotPublishAgainstReplacedBlocks(t *testing.T) {
 	}
 }
 
-func TestDocumentRejectsUnrepresentableCombinedHeight(t *testing.T) {
-	var appearance markdown.Look
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
-		return measuringChild(func(width int) int {
-			if width == 1 {
-				return math.MaxInt
-			}
-			return 1
-		}), nil
-	})
-	var doc markdown.Doc
-	doc.SetBlocks(mustRender(t, "~~~custom\nold\n~~~\n\nend", appearance))
-	want := doc.HeightForWidth(10)
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Fatal("accepted an overflowing document height")
-			}
-		}()
-		doc.HeightForWidth(1)
-	}()
-	if got := doc.HeightForWidth(10); got != want || got != 3 {
-		t.Fatalf("valid layout after refusal = %d, want 3", got)
-	}
-}
-
 func TestPreparedWidthsCanBeReadConcurrently(t *testing.T) {
 	body, err := markdown.NewRenderer(markdown.RendererConfig{})(t.Context(), "one two")
 	if err != nil {

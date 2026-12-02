@@ -73,14 +73,13 @@ func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
 // options; construct one with Same instead.
 // Required reads and identity comparisons finish before options or selection change.
 // An abnormal exit during preparation preserves the previous field.
-// Exhausting the answer or collection revision panics before either changes.
 func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
 	m.requireReplacement(options)
 	before := m.Taken()
 	taken, _ := m.indices(options, before)
 	revision := m.revision
 	if len(before) != 0 {
-		revision = nextRevision(revision)
+		revision++
 	}
 	m.replace(options, m.list.selected, revision, func() { m.taken = taken })
 }
@@ -89,20 +88,15 @@ func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
 // a negative limit is a programmer error and panics, because zero already means "no
 // limit" and there is no smaller quantity of choices for a negative one to name.
 // Lowering the limit keeps the earliest choices in option order.
-// Exhausting the answer revision panics before changing the limit or answer.
 func (m *MultiSelect[T]) SetLimit(limit int) {
 	requireMutable(m.element)
 	requireNonNegative("multi-select Limit", limit)
 	if m.limit == limit {
 		return
 	}
-	truncate := !limitAdmits(limit, len(m.taken))
-	if truncate {
-		_ = nextRevision(m.revision)
-	}
 	m.limit = limit
 	m.invalidateValidation()
-	if truncate {
+	if !limitAdmits(limit, len(m.taken)) {
 		m.store(m.taken[:limit])
 		return
 	}
@@ -150,7 +144,6 @@ func (m *MultiSelect[T]) indices(options []Option[T], values []T) ([]int, bool) 
 
 // Toggle takes the option under the cursor, or gives it back, and reports whether
 // anything changed. Nothing changes when the limit is reached.
-// Exhausting the answer revision panics before changing it.
 func (m *MultiSelect[T]) Toggle() bool {
 	requireMutable(m.element)
 	return m.toggle()
@@ -235,7 +228,6 @@ func (m *MultiSelect[T]) focusChanged(has bool) { m.choiceList.focusChanged(has,
 // SetTaken replaces the chosen set. Unavailable and duplicate values are discarded,
 // and beyond the limit the earliest choices in option order are kept, as when the
 // limit is lowered.
-// Exhausting the answer revision panics before changing it.
 func (m *MultiSelect[T]) SetTaken(values []T) {
 	requireMutable(m.element)
 	taken, _ := m.indices(m.list.items, values)
@@ -250,8 +242,8 @@ func (m *MultiSelect[T]) store(taken []int) {
 	if slices.Equal(m.taken, taken) {
 		return
 	}
-	revision := nextRevision(m.revision)
-	m.taken, m.revision = taken, revision
+	m.taken = taken
+	m.revision++
 	m.element.Invalidate()
 }
 

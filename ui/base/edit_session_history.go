@@ -133,7 +133,7 @@ func (s *EditSession) travel(view *Editor, available func() bool, step func(edit
 		view.endTyping()
 		return
 	}
-	s.requireRevision()
+	s.requireMutable()
 	view.endTyping()
 	restored, _ := step(s.snapshot(view))
 	s.restore(view, restored)

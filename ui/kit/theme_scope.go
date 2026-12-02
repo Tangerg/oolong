@@ -5,7 +5,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
@@ -44,14 +43,10 @@ func (o *ThemeOwner) Revision() uint64 { return o.revision }
 
 // Set changes the application palette and invalidates all live consumers. It
 // returns false for an identical palette. It panics before changing any state if
-// one of its consumers is being painted, observed, or has a pending scene frame,
-// or when its revision space is exhausted.
+// one of its consumers is being painted, observed, or has a pending scene frame.
 func (o *ThemeOwner) Set(palette Theme) bool {
 	if o.palette == palette {
 		return false
-	}
-	if _, ok := counter.Next(o.revision); !ok {
-		panic("kit: theme revision exhausted")
 	}
 	live := o.consumers.Live()
 	for _, consumer := range live {

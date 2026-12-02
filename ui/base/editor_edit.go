@@ -142,7 +142,6 @@ func (e *Editor) Redo() {
 // InsertElement inserts an atomic text unit and returns it. Line breaks become spaces
 // so its line-local range remains valid. An ordinary separator follows; a leading
 // separator prevents joining the preceding grapheme. Empty bodies insert nothing.
-// Identities are never reused; exhaustion panics before insertion.
 func (e *Editor) InsertElement(kind ElementKind, body string) Element {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()

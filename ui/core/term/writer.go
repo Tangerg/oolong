@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -97,7 +96,7 @@ type Writer struct {
 	advanceMu sync.Mutex
 	advanced  chan struct{}
 
-	queued     atomicSequence
+	queued     atomic.Uint64
 	completion writeHistory
 	processed  atomic.Uint64
 
@@ -200,12 +199,10 @@ func (w *Writer) Frames() FrameSink { return framePort{w} }
 // ownership and does not advance any watermark. Capacity refusal is recoverable;
 // it does not become Writer.Err. Success transfers data to the writer; the caller
 // must not mutate or reuse it until Written reaches the returned sequence.
-// It panics if the uint64 sequence space is exhausted.
 func (w *Writer) Queue(data []byte) (uint64, error) { return w.enqueue(data, false) }
 
 // QueueControl is the session owner's bounded teardown path through the same FIFO.
 // It remains available after CloseAdmission; it never overtakes accepted output.
-// Like Queue, it panics if the uint64 sequence space is exhausted.
 func (w *Writer) QueueControl(data []byte) (uint64, error) { return w.enqueue(data, true) }
 
 // admission is whether ordinary frames are accepted. A handover pauses it and
@@ -293,10 +290,7 @@ func (w *Writer) enqueue(data []byte, control bool) (uint64, error) {
 	if err := w.budget(control).admit(len(data)); err != nil {
 		return 0, err
 	}
-	seq, ok := w.queued.next(math.MaxUint64)
-	if !ok {
-		panic("term: writer exhausted frame sequences")
-	}
+	seq := w.queued.Add(1)
 	w.queue.Push(frame{seq: seq, data: data, control: control})
 	w.signal()
 	return seq, nil
@@ -322,7 +316,7 @@ func (w *Writer) signal() {
 func (w *Writer) Changes() <-chan struct{} { return w.changes }
 
 // Queued is the highest accepted sequence. Refused admission does not advance it.
-func (w *Writer) Queued() uint64 { return w.queued.current() }
+func (w *Writer) Queued() uint64 { return w.queued.Load() }
 
 // Written is the highest sequence in the unbroken run of frames that reached the
 // terminal. A refused or failed frame stops it there, whatever is written afterwards:
@@ -364,7 +358,7 @@ func (w *Writer) Err() error {
 // It takes nothing from [Writer.Changes]. Waiting here must not cost its consumer a
 // wake-up it is owed, which is what the broadcast channel is for.
 func (w *Writer) Drain(timeout time.Duration) error {
-	if !w.drain(w.queued.current(), timeout) {
+	if !w.drain(w.queued.Load(), timeout) {
 		return ErrDrainTimeout
 	}
 	return nil
@@ -411,7 +405,7 @@ func (w *Writer) Close() error {
 		// abandoned by a Close that still reports success.
 		w.queueMu.Lock()
 		w.closed = true
-		target := w.queued.current()
+		target := w.queued.Load()
 		w.queueMu.Unlock()
 		w.signal()
 
@@ -438,7 +432,7 @@ func (w *Writer) run() {
 			w.closed = true
 			w.queue.Clear()
 			w.ordinary.frames, w.ordinary.bytes, w.control.frames, w.control.bytes = 0, 0, 0, 0
-			w.finish(w.queued.current(), errWriteInterrupted, false)
+			w.finish(w.queued.Load(), errWriteInterrupted, false)
 			w.queueMu.Unlock()
 		}
 		// The goroutine is the only reader of dst. Releasing it before publishing

@@ -102,19 +102,15 @@ func (g *Group) At(index int) (Item, bool) {
 // compose several groups may preflight all relations before changing their model.
 // It does not reserve children; each subsequent Set validates its current state.
 func (g *Group) CheckSet(items ...Item) error {
-	_, err := g.checkSet(items, nil)
+	_, err := g.checkSet(items)
 	return err
 }
 
-func (g *Group) checkSet(items []Item, nextID *uint64) (map[*node]bool, error) {
+func (g *Group) checkSet(items []Item) (map[*node]bool, error) {
 	if g.element.IsZero() {
 		return nil, ErrInvalid
 	}
 	n := g.element.node
-	if nextID == nil && n.root != nil {
-		next := n.root.nextID
-		nextID = &next
-	}
 	if err := g.element.CheckMutation(); err != nil {
 		return nil, err
 	}
@@ -129,14 +125,14 @@ func (g *Group) checkSet(items []Item, nextID *uint64) (map[*node]bool, error) {
 			return nil, ErrDuplicate
 		}
 		children[child], keys[item.Key] = true, true
-		if err := checkChild(n, child, nextID); err != nil {
+		if err := checkChild(n, child); err != nil {
 			return nil, err
 		}
 	}
 	return children, nil
 }
 
-func checkChild(parent, child *node, nextID *uint64) error {
+func checkChild(parent, child *node) error {
 	if err := (Element{node: child}).CheckMutation(); err != nil {
 		return err
 	}
@@ -149,7 +145,7 @@ func checkChild(parent, child *node, nextID *uint64) error {
 		return ErrMounted
 	}
 	if parent.root != nil && child.root == nil {
-		return parent.root.checkAttachment(child, nextID)
+		return parent.root.checkAttachment(child)
 	}
 	return nil
 }
@@ -158,7 +154,7 @@ func checkChild(parent, child *node, nextID *uint64) error {
 // children keeps their attachment; removal immediately revokes its generation.
 // Attaching a child whose previous callbacks have not settled returns [ErrCleanupPending].
 func (g *Group) Set(items ...Item) error {
-	children, err := g.checkSet(items, nil)
+	children, err := g.checkSet(items)
 	if err != nil {
 		return err
 	}
@@ -232,10 +228,6 @@ func (g *Group) checkChildItems(updates []GroupItems) ([]map[*node]bool, error) 
 		return nil, err
 	}
 	parent := g.element.node
-	var nextID uint64
-	if parent.root != nil {
-		nextID = parent.root.nextID
-	}
 	groups := make(map[*Group]bool, len(updates))
 	claimed := make(map[*node]bool)
 	children := make([]map[*node]bool, len(updates))
@@ -248,7 +240,7 @@ func (g *Group) checkChildItems(updates []GroupItems) ([]map[*node]bool, error) 
 			return nil, ErrDuplicate
 		}
 		groups[target] = true
-		relation, err := target.checkSet(update.Items, &nextID)
+		relation, err := target.checkSet(update.Items)
 		if err != nil {
 			return nil, err
 		}

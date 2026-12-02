@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"sort"
 	"sync/atomic"
@@ -100,11 +99,9 @@ type documentLayout struct {
 type rowProjection struct{ values []text.Row }
 
 // HeightForWidth prepares missing geometry without materializing text rows.
-// Combined row-space overflow panics before publishing the new geometry.
 func (d *Snapshot) HeightForWidth(width int) int { return d.arrange(width).height }
 
 // Draw uses the view's logical width; clipping does not change the layout width.
-// Combined row-space overflow panics before publishing the new geometry.
 func (d *Snapshot) Draw(v grid.View) {
 	width, _ := v.Size()
 	d.arrange(width).Draw(v)
@@ -132,7 +129,6 @@ func (d *documentLayout) Draw(v grid.View) {
 }
 
 // Rows returns an owned slice. Memoized text remains immutable after caller edits.
-// Combined row-space overflow panics before publishing the new geometry.
 func (d *Snapshot) Rows(width int) []text.Row {
 	rows, _ := d.arrange(width).prepareRows(context.Background())
 	return text.CloneRows(rows.values)
@@ -151,7 +147,6 @@ func (d *Snapshot) arrange(width int) *documentLayout {
 // an embedded callback must return before its cancellation can be observed.
 // A nonpositive width prepares empty content. Concurrent preparation of another
 // width may replace this memo, so readiness must still be read with PreparedLayout.
-// Combined row-space overflow panics before publishing the new geometry.
 func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 	layout, err := d.prepareLayout(ctx, width)
 	if err != nil {
@@ -195,9 +190,6 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 		gap := 0
 		if block.blankBefore && result.height > 0 {
 			gap = 1
-		}
-		if placed.height > math.MaxInt-result.height-gap {
-			panic("markdown: document row space exhausted")
 		}
 		top := result.height + gap
 		result.places = append(result.places, placedBlock{top: top, layout: placed})

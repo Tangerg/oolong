@@ -2,7 +2,6 @@ package base
 
 import (
 	"errors"
-	"math"
 
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/publication"
@@ -15,14 +14,12 @@ import (
 // alone knows which content has settled. The reader keeps their place: rows leaving
 // the start leave the scroll offset with them, and a selection touching released
 // content ends. Released content of a publishing transcript is never published.
-// It panics if releasing could exhaust content revisions.
 func (t *Transcript) DiscardBefore(id BlockID) int {
 	t.assertMutable()
 	count := 0
 	for count < t.entries.Len() && t.entries.At(count).id < id {
 		count++
 	}
-	t.requireRevisions(count)
 	for range count {
 		t.retireHead(t.headRows())
 	}
@@ -31,7 +28,7 @@ func (t *Transcript) DiscardBefore(id BlockID) int {
 	return count
 }
 
-func (t *Transcript) publicationCount(extra *TranscriptItem) int {
+func (t *Transcript) publicationCount() int {
 	if t.closed || t.policy.retention != PublishCompleted || t.policy.publisher == nil {
 		return 0
 	}
@@ -40,9 +37,6 @@ func (t *Transcript) publicationCount(extra *TranscriptItem) int {
 		if !t.publishable(item) {
 			break
 		}
-		completed++
-	}
-	if extra != nil && completed == t.entries.Len() && t.publishable(extra) {
 		completed++
 	}
 	return max(completed-t.policy.keepCompleted, 0)
@@ -54,12 +48,11 @@ func (t *Transcript) publishable(item *TranscriptItem) bool {
 }
 
 func (t *Transcript) publish() {
-	count := t.publicationCount(nil)
+	count := t.publicationCount()
 	if count == 0 {
 		return
 	}
 	t.assertMutable()
-	t.requireRevisions(count)
 	for range count {
 		item := t.entries.At(0)
 		rows := t.headRows()
@@ -78,13 +71,9 @@ func (t *Transcript) publish() {
 	}
 }
 
-// headRows is the committed height of the oldest item, checked against the row
-// origin before anything about that item changes.
+// headRows is the committed height of the oldest item.
 func (t *Transcript) headRows() int {
 	_, rows, _ := t.geometry.Value().Extent(t.entries.At(0).id)
-	if rows > math.MaxInt-t.startRow {
-		panic("base: transcript row origin exhausted")
-	}
 	return rows
 }
 

@@ -91,13 +91,9 @@ func (p *probe) run() (got answers, err error) {
 		return got, deadlineErr
 	}
 	defer func() { err = errors.Join(err, p.out.SetWriteDeadline(time.Time{})) }()
-	// Query correlation shares the nonwrapping graphics sequence; a=q avoids
-	// retaining or replacing an image while testing the direct PNG path.
-	id, err := nextGraphicsRequestNumber()
-	if err != nil {
-		return got, err
-	}
-	p.graphicsQueryID = id
+	// Query correlation shares the graphics request numbers; a=q avoids retaining
+	// or replacing an image while testing the direct PNG path.
+	p.graphicsQueryID = graphicsRequestNumbers.Add(1)
 	var query strings.Builder
 	if queryErr := graphics.QueryPNG(&query, p.graphicsQueryID); queryErr != nil {
 		return got, queryErr

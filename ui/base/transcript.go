@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"image"
-	"math"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/content"
@@ -15,7 +14,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
-	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/fifo"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
@@ -196,21 +194,6 @@ func (t *Transcript) assertMutable() {
 	}
 }
 
-func (t *Transcript) requireRevisions(counts ...int) {
-	const exhausted = "base: transcript revisions exhausted"
-	remaining := math.MaxUint64 - t.revision
-	for _, count := range counts {
-		if count < 0 {
-			panic(exhausted)
-		}
-		required := uint64(count)
-		if required > remaining {
-			panic(exhausted)
-		}
-		remaining -= required
-	}
-}
-
 func (t *Transcript) changed() {
 	t.revision++
 	t.search = transcriptSearch{}
@@ -340,13 +323,7 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	if t.entries.Len() >= t.policy.maxItems {
 		return nil, ErrTranscriptCapacity
 	}
-	if _, ok := counter.Next(t.next); !ok {
-		return nil, errors.New("base: transcript identities exhausted")
-	}
 	item := &TranscriptItem{id: t.next, source: source}
-	// Admission may immediately retire the completed prefix. Reserve every
-	// possible publication before installing a reference or transferring content.
-	t.requireRevisions(1, t.publicationCount(item))
 	if subscribe != nil {
 		item.observed = source.Current().PreparedRevision
 		item.cancel = subscribe(func(change content.DocumentChange) { t.accept(item, change) })
@@ -361,8 +338,6 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 // Add takes passive content that is already final. The body must not change behind
 // the transcript's back: revise it with [Transcript.Replace], and give text that is still
 // arriving to AddDocument, whose document owns its revision and completion.
-// It panics before admission if adding and retiring the completed prefix could
-// exhaust content revisions; revision identities must never wrap.
 func (t *Transcript) Add(body Block) (*TranscriptItem, error) {
 	if grid.IsNilDrawable(body) {
 		return nil, errNilContent
@@ -374,8 +349,7 @@ func (t *Transcript) Add(body Block) (*TranscriptItem, error) {
 // opening or a result arriving. Its identity, its position and the reader's place in
 // the transcript all stay; a selection touching it ends, because the text it named is
 // gone. Content added with AddDocument belongs to its document and is refused. A retired
-// or never-issued identity returns [ErrNotRetained]. It panics like Add when the
-// change could exhaust content revisions.
+// or never-issued identity returns [ErrNotRetained].
 func (t *Transcript) Replace(id BlockID, body Block) error {
 	t.assertMutable()
 	if grid.IsNilDrawable(body) {
@@ -389,12 +363,7 @@ func (t *Transcript) Replace(id BlockID, body Block) error {
 	if !ok {
 		return errors.New("base: document content is revised by its document")
 	}
-	revision, ok := counter.Next(passive.revision)
-	if !ok {
-		return errors.New("base: transcript item revisions exhausted")
-	}
-	t.requireRevisions(1, t.publicationCount(nil))
-	item.source = passiveContent{body: body, revision: revision}
+	item.source = passiveContent{body: body, revision: passive.revision + 1}
 	t.accept(item, item.content())
 	return nil
 }
@@ -410,9 +379,6 @@ func (t *Transcript) retained(id BlockID) (*TranscriptItem, bool) {
 }
 
 // AddDocument subscribes once to source revisions, final preparation and automatic retention transitions.
-// It panics before admission if the addition and possible retirements could exhaust
-// revisions. Later source notifications refuse transcript changes on exhaustion;
-// they cannot undo changes already committed by the source document.
 func (t *Transcript) AddDocument(document *content.StreamDocument) (*TranscriptItem, error) {
 	if document == nil {
 		return nil, errors.New("base: transcript document is nil")
@@ -422,7 +388,6 @@ func (t *Transcript) AddDocument(document *content.StreamDocument) (*TranscriptI
 
 func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange) {
 	t.assertMutable()
-	t.requireRevisions(1, t.publicationCount(nil))
 	if item.observed != change.PreparedRevision {
 		t.selection.contentChanged(item.id, uint64(change.PreparedRevision))
 		item.observed = change.PreparedRevision
@@ -433,7 +398,6 @@ func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange)
 
 // Close disconnects subscriptions and releases retained references; it does not cancel accepted publications.
 // It panics if called during content capture, scene presentation or an uncommitted scene frame.
-// Revision exhaustion also panics before any retained reference is released.
 func (t *Transcript) Close() {
 	if t.closed {
 		return
@@ -442,7 +406,6 @@ func (t *Transcript) Close() {
 	if err := t.element.CheckMutation(); err != nil {
 		panic(err)
 	}
-	t.requireRevisions(1)
 	t.closed = true
 	if t.stopPublication != nil {
 		defer t.stopPublication()
@@ -530,9 +493,6 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	for item := range t.entries.Values() {
 		change := item.content()
 		rows := itemRows(change.Body, width)
-		if rows > math.MaxInt-top {
-			panic("base: transcript row coordinates exhausted")
-		}
 		var mapping *transcriptTextMap
 		if projector, ok := change.Body.(text.Projector); ok && rows > 0 {
 			projected := projector.Rows(width)

@@ -275,7 +275,7 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 	}
 	candidate := &layoutSnapshot{
 		model:    r.modelRevision,
-		revision: next(r.layoutRevision()),
+		revision: r.layoutRevision() + 1,
 		epoch:    r.geometryEpoch,
 		geometry: make([]geometry, 0, len(r.nodes)),
 		byNode:   make(map[NodeID]int, len(r.nodes)),

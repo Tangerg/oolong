@@ -12,7 +12,6 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"math"
 	"os"
 	"strings"
 	"testing"
@@ -25,33 +24,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 )
-
-func TestAtomicSequenceStopsBeforeReusingAValue(t *testing.T) {
-	var sequence atomicSequence
-	for want := uint64(1); want <= 2; want++ {
-		got, ok := sequence.next(2)
-		if !ok || got != want {
-			t.Fatalf("next = %d, %t; want %d, true", got, ok, want)
-		}
-	}
-	if got, ok := sequence.next(2); ok || got != 0 {
-		t.Fatalf("exhausted next = %d, %t; want 0, false", got, ok)
-	}
-	if got := sequence.current(); got != 2 {
-		t.Fatalf("current = %d, want 2", got)
-	}
-}
-
-func TestWriterPanicsBeforeItsSequenceCanWrap(t *testing.T) {
-	writer := Writer{ordinary: frameBudget{maxFrames: 1, maxFrameBytes: 1, limit: 1}}
-	writer.queued.last.Store(math.MaxUint64)
-	defer func() {
-		if got := recover(); got != "term: writer exhausted frame sequences" {
-			t.Fatalf("panic = %v, want the sequence-exhaustion contract", got)
-		}
-	}()
-	_, _ = writer.Queue(nil)
-}
 
 func TestWriterReleasesItsDestinationOnlyAfterTheWriteLoopEnds(t *testing.T) {
 	release := make(chan struct{})

@@ -56,7 +56,7 @@ type editorMeaning struct {
 	desiredColumn    editorColumn
 	rowEnd           *Caret
 	elements         []Element
-	elementIDs       identitySequence
+	lastElementID    uint64
 	matcherKeys      input.Keys
 	focused          bool
 	look             Look
@@ -80,7 +80,7 @@ func meaningOfEditor(editor *Editor) editorMeaning {
 		text: editor.Text(), revision: editor.Revision(), line: line, byteOffset: byteOffset,
 		selection: editor.Selected(), anchor: editor.anchor, selecting: editor.selection != editorSelectionNone,
 		desiredColumn: editor.desiredColumn, rowEnd: editor.rowEnd,
-		elements: editor.Elements(), elementIDs: editor.document().elementIDs,
+		elements: editor.Elements(), lastElementID: editor.document().lastElementID,
 		matcherKeys: editor.matcher.Keys(), focused: editor.element.Focused(),
 		look: editor.Look(), placeholder: editor.Placeholder(),
 		keys: editor.Keys(), clipboard: editor.Clipboard(),

@@ -10,7 +10,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
-	"github.com/Tangerg/oolong/ui/internal/counter"
 )
 
 var (
@@ -442,12 +441,4 @@ func (e Element) Measure(axis layout.Axis, across int) int {
 
 func (n *node) target() Target {
 	return Target{node: n.id, generation: n.generation, part: n.config.Part, root: n.root}
-}
-
-func next(value uint64) uint64 {
-	successor, ok := counter.Next(value)
-	if !ok {
-		panic("scene: identity or revision exhausted")
-	}
-	return successor
 }

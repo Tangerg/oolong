@@ -43,7 +43,7 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	value := s.canonicalText(replacement.text)
 	changed := replacement.mark != nil || s.replacementChanges(start, end, value)
 	if changed {
-		s.requireRevision()
+		s.requireMutable()
 	}
 	if view != nil {
 		// Only a coalesced edit that changes text continues the interaction; a
@@ -144,7 +144,7 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 	}
 	entering := !s.oneLine() && (singleLine || mask != "")
 	if entering && len(s.lines) > 1 {
-		s.requireRevision()
+		s.requireMutable()
 	}
 	s.singleLine, s.mask = singleLine, strings.Clone(mask)
 	if entering {
@@ -173,13 +173,11 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, kind Element
 	if body == "" {
 		return Element{}
 	}
-	s.requireRevision()
+	s.requireMutable()
 	s.ensure()
 	start, end = s.replacementBounds(start, end)
-	id, ok := s.elementIDs.next()
-	if !ok {
-		panic("base: editor exhausted element identities")
-	}
+	s.lastElementID++
+	id := s.lastElementID
 	if s.elementOwner == nil {
 		s.elementOwner = new(byte)
 	}

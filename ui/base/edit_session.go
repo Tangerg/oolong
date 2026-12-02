@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
@@ -34,18 +33,18 @@ func (c ChangeMap) Position(offset int) int {
 // the revision and one undo sequence. Editors own their caret, selection and scroll.
 // It is used on one UI owner sequence and must not be copied after first use.
 type EditSession struct {
-	changes      subscriptions[ChangeMap]
-	noCopy       noCopy
-	lines        []string
-	marks        []elementMark
-	elementIDs   identitySequence
-	elementOwner *byte
-	history      editHistory
-	revision     uint64
-	singleLine   bool
-	mask         string
-	views        weakset.Set[Editor]
-	lastChange   ChangeMap
+	changes       subscriptions[ChangeMap]
+	noCopy        noCopy
+	lines         []string
+	marks         []elementMark
+	lastElementID uint64
+	elementOwner  *byte
+	history       editHistory
+	revision      uint64
+	singleLine    bool
+	mask          string
+	views         weakset.Set[Editor]
+	lastChange    ChangeMap
 }
 
 // EditSessionConfig supplies the initial document and its single-line and masking
@@ -88,8 +87,6 @@ func (s *EditSession) Reset(value string) {
 	s.replace(nil, editReplacement{text: value, whole: true, history: discardEdits}, nil)
 }
 
-// commit runs only after requireRevision has refused an exhausted revision space,
-// so it has no refusal of its own to make after the change is applied.
 func (s *EditSession) commit(initiator *Editor, oldLines []string, change ChangeMap, extendHistory bool) {
 	change.Before, change.After = s.revision, s.revision+1
 	if extendHistory {
@@ -150,12 +147,3 @@ func (s *EditSession) end() Caret {
 }
 
 func (s *EditSession) oneLine() bool { return s.singleLine || s.mask != "" }
-
-// Refusal must precede every owned change, including history and element identity,
-// so recovering a panic cannot expose a partial transaction under an old revision.
-func (s *EditSession) requireRevision() {
-	s.requireMutable()
-	if _, ok := counter.Next(s.revision); !ok {
-		panic("base: edit session exhausted revisions")
-	}
-}

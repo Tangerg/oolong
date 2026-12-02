@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
 
@@ -215,12 +214,7 @@ func (r *Runtime) Start[T any](scope *Scope, work Work[T]) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, ok := counter.Next(p.nextTask)
-	if !ok {
-		slot.close()
-		return nil, errors.New("program: task identity exhausted")
-	}
-	p.nextTask = id
+	p.nextTask++
 	ctx, cancel := context.WithCancelCause(scope.ctx)
 	task := &Task{
 		status: TaskStatus{ID: p.nextTask}, cancel: cancel,

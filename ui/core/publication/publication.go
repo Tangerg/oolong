@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
 
@@ -204,9 +203,6 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.assertIdle()
 	if p.phase != accepting {
 		return Receipt{}, p.refusal
-	}
-	if _, ok := counter.Next(p.next); !ok {
-		return Receipt{}, errors.New("publication: identities exhausted")
 	}
 	p.preparing = true
 	defer func() { p.preparing = false }()

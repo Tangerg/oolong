@@ -16,7 +16,6 @@ import (
 // List owns one-row items, selection and scrolling. Moving the cursor keeps it
 // visible; Row supplies appearance. The zero value is ready. A List must not be
 // copied after first use.
-// Replacing items panics before mutation if the collection revision is exhausted.
 type List[T any] struct {
 	rows[T]
 	noCopy noCopy
@@ -138,7 +137,6 @@ func (l *rows[T]) Move(n int) {
 // routing waits for its next complete frame so old geometry cannot select new items.
 func (l *rows[T]) SetItems(items []T) {
 	requireMutable(l.element)
-	l.requireReplacement()
 	at := l.followed(items, l.selected)
 	l.matcher.Reset(func() {
 		l.replaceItems(items, at)
@@ -166,7 +164,7 @@ func (l *rows[T]) followed(items []T, fallback int) int {
 // control can complete its own state before publishing this one list change.
 func (l *rows[T]) replaceItems(items []T, selected int) {
 	requireMutable(l.element)
-	l.contentRevision = nextRevision(l.contentRevision)
+	l.contentRevision++
 	l.version = new(byte)
 	l.pointer.Left()
 	l.items = own(l.items, items)
@@ -178,8 +176,6 @@ func (l *rows[T]) replaceItems(items []T, selected int) {
 	}
 	l.selected = next
 }
-
-func (l *rows[T]) requireReplacement() { _ = nextRevision(l.contentRevision) }
 
 // Items returns a copy of the items in list order.
 func (l *rows[T]) Items() []T {

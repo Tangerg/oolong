@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"math"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -34,9 +32,6 @@ func (s *notificationSettings) Change(ctx context.Context, request base.ConfirmR
 	}
 	if request.Value == s.state.Value {
 		return scene.ActionResult[base.ConfirmSnapshot]{State: scene.Unchanged, Value: s.state}, nil
-	}
-	if s.state.Revision == math.MaxUint64 {
-		return scene.ActionResult[base.ConfirmSnapshot]{}, errors.New("notification revision exhausted")
 	}
 	s.state = base.ConfirmSnapshot{Value: request.Value, Revision: s.state.Revision + 1}
 	applied := s.state

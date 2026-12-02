@@ -83,7 +83,6 @@ func NewSelect[T any](config SelectConfig[T]) *Select[T] {
 // identity does not establish that the complete payload is unchanged.
 // Required reads and identity comparisons finish before options or selection change.
 // An abnormal exit during preparation preserves the previous field.
-// Exhausting the answer or collection revision panics before either changes.
 func (s *Select[T]) SetOptions(options []Option[T]) {
 	s.requireReplacement(options)
 	previous, exists := s.Chosen()
@@ -95,7 +94,7 @@ func (s *Select[T]) SetOptions(options []Option[T]) {
 	}
 	revision := s.revision
 	if exists || len(options) != 0 {
-		revision = nextRevision(revision)
+		revision++
 	}
 	s.replace(options, at, revision, nil)
 }
@@ -162,7 +161,6 @@ func (s *Select[T]) checkAnswer() error {
 func (s *Select[T]) focusChanged(has bool) { s.choiceList.focusChanged(has, s.Validate) }
 
 // Choose selects an available value using the configured identity rule.
-// Exhausting the answer revision panics before changing selection.
 func (s *Select[T]) Choose(value T) bool {
 	at, ok := s.indexOf(s.list.items, value)
 	if !ok {
@@ -175,7 +173,7 @@ func (s *Select[T]) Choose(value T) bool {
 func (s *Select[T]) selectAt(at int) {
 	requireMutable(s.element)
 	if s.list.clampIndex(at) != s.list.selected {
-		s.revision = nextRevision(s.revision)
+		s.revision++
 	}
 	s.list.Select(at)
 }

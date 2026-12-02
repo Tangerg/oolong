@@ -89,7 +89,6 @@ func (c *choiceList[T]) requireReplacement(options []Option[T]) {
 	if len(options) > 0 && c.sameIdentity == nil {
 		panic("base: choice options require Same in the construction config")
 	}
-	c.list.requireReplacement()
 }
 
 // replace installs options with the cursor at, lets install put the answer that

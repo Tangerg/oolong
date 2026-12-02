@@ -110,7 +110,7 @@ func (r *Root) setFocus(target Target, keyboard []Target) {
 			}
 		})
 	}
-	r.modelRevision = next(r.modelRevision)
+	r.modelRevision++
 	r.signal()
 }
 

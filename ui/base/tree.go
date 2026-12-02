@@ -50,7 +50,6 @@ func (r treeRow[T]) shown() Shown[T] {
 // The zero Tree shows nothing and answers nothing. A Tree must not be copied after
 // first use: its owned hierarchy, rows and matcher are one mutable
 // owner.
-// Rebuilding rows panics before mutation if the collection revision is exhausted.
 type Tree[T any] struct {
 	element scene.Element
 	noCopy  noCopy
@@ -97,7 +96,6 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 // storage rather than the goroutine stack.
 func (t *Tree[T]) SetNodes(nodes []Node[T]) {
 	requireMutable(t.element)
-	t.list.requireReplacement()
 	t.matcher.Reset(func() {
 		t.replaceNodes(nodes)
 		t.rebuild(nil)
@@ -207,7 +205,6 @@ func (t *Tree[T]) set(at int, open bool) bool {
 		}
 	}
 	selectedNode := rows[selected].node
-	t.list.requireReplacement()
 	t.matcher.Reset(func() {
 		rows[at].node.open = open
 		t.rebuild(selectedNode)

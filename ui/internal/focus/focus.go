@@ -4,7 +4,7 @@ package focus
 
 // State remembers only the last received notification and its callback identity.
 // A nested notification revokes validation work started by an older one. Turn
-// nil means no notification has been received; fresh identities cannot wrap.
+// nil means no notification has been received.
 type State struct {
 	focused bool
 	turn    *byte

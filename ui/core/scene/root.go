@@ -2,10 +2,8 @@ package scene
 
 import (
 	"cmp"
-	"fmt"
 	"sync/atomic"
 
-	"github.com/Tangerg/oolong/ui/internal/counter"
 	"github.com/Tangerg/oolong/ui/internal/fifo"
 )
 
@@ -122,7 +120,7 @@ func (r *Root) SetContent(element Element) error {
 		if element.node.parent != nil {
 			return ErrMounted
 		}
-		if err := r.canAttach(element.node); err != nil {
+		if err := r.checkAttachment(element.node); err != nil {
 			return err
 		}
 	}
@@ -138,12 +136,7 @@ func (r *Root) SetContent(element Element) error {
 	return nil
 }
 
-func (r *Root) canAttach(n *node) error {
-	nextID := r.nextID
-	return r.checkAttachment(n, &nextID)
-}
-
-func (r *Root) checkAttachment(n *node, nextID *uint64) error {
+func (r *Root) checkAttachment(n *node) error {
 	if err := (Element{node: n}).CheckMutation(); err != nil {
 		return err
 	}
@@ -153,18 +146,9 @@ func (r *Root) checkAttachment(n *node, nextID *uint64) error {
 	if n.lifecycle != 0 {
 		return ErrCleanupPending
 	}
-	if n.identityRoot != r.namespace {
-		successor, ok := counter.Next(*nextID)
-		if !ok {
-			return fmt.Errorf("%w: attachment identity exhausted", ErrInvalid)
-		}
-		*nextID = successor
-	} else if _, ok := counter.Next(n.generation); !ok {
-		return fmt.Errorf("%w: attachment identity exhausted", ErrInvalid)
-	}
 	if n.group != nil {
 		for _, item := range n.group.items {
-			if err := r.checkAttachment(item.Element.node, nextID); err != nil {
+			if err := r.checkAttachment(item.Element.node); err != nil {
 				return err
 			}
 		}
@@ -174,11 +158,11 @@ func (r *Root) checkAttachment(n *node, nextID *uint64) error {
 
 func (r *Root) attach(n *node) {
 	if n.identityRoot != r.namespace {
-		r.nextID = next(r.nextID)
+		r.nextID++
 		n.id, n.identityRoot = NodeID(r.nextID), r.namespace
 		n.generation = 0
 	}
-	n.generation = Generation(next(uint64(n.generation)))
+	n.generation++
 	n.root = r
 	n.done = make(chan struct{})
 	r.nodes[n.id] = n
@@ -319,7 +303,7 @@ func (r *Root) Changed() {
 	}
 	// Focus predicates can exit abnormally; the installed model must already
 	// have its new observation revision and wakeup before they run.
-	r.modelRevision = next(r.modelRevision)
+	r.modelRevision++
 	r.signal()
 	r.settleFocus()
 }

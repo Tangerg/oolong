@@ -67,7 +67,7 @@ func (l *localConfirm) Change(_ context.Context, request ConfirmRequest) (scene.
 	if request.Value == l.answer.Value {
 		return scene.ActionResult[ConfirmSnapshot]{State: scene.Unchanged, Value: l.Snapshot()}, nil
 	}
-	l.answer = ConfirmSnapshot{Value: request.Value, Revision: nextRevision(l.answer.Revision)}
+	l.answer = ConfirmSnapshot{Value: request.Value, Revision: l.answer.Revision + 1}
 	return scene.ActionResult[ConfirmSnapshot]{State: scene.Applied, Value: l.Snapshot()}, nil
 }
 
@@ -78,7 +78,6 @@ func (*localConfirm) Subscribe(func()) func() { return func() {} }
 // Request applies the same semantic change used by keys, pointer input and AX.
 // External owners may return Started while performing asynchronous work; the
 // displayed answer changes only when that owner publishes its next version.
-// Exhausting a locally owned answer's revision panics before changing it.
 func (c *Confirm) Request(ctx context.Context, request ConfirmRequest) (scene.ActionResult[ConfirmSnapshot], error) {
 	return c.request(ctx, request, false)
 }
