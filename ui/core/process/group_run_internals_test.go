@@ -1,6 +1,6 @@
-//go:build unix
+//go:build darwin || linux || dragonfly || freebsd || netbsd
 
-package mermaid
+package process
 
 import (
 	"errors"

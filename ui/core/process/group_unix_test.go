@@ -4,10 +4,12 @@ package process_test
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -76,4 +78,67 @@ func startProcessGroup(t *testing.T, command *exec.Cmd) *os.File {
 		t.Fatal(err)
 	}
 	return reader
+}
+
+func TestRunGroupReportsTheLeaderExit(t *testing.T) {
+	err := process.RunGroup(t.Context(), shell("exit 3"), 0)
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 3 {
+		t.Fatalf("exit = %v, want status 3", err)
+	}
+}
+
+// A descendant that inherited the output would keep Wait copying forever; the
+// group ends with its leader, so the run returns without any drain delay.
+func TestRunGroupEndsDescendantsThatHoldItsOutput(t *testing.T) {
+	var output strings.Builder
+	cmd := shell("sleep 60 & echo done")
+	cmd.Stdout = &output
+	if err := process.RunGroup(t.Context(), cmd, 0); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "done\n" {
+		t.Fatalf("output = %q", output.String())
+	}
+}
+
+func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		grace time.Duration
+		check func(*exec.ExitError) bool
+	}{
+		{"grace", processGroupTestTimeout, func(exit *exec.ExitError) bool { return exit.ExitCode() == 7 }},
+		{"no grace", 0, func(exit *exec.ExitError) bool {
+			status, ok := exit.Sys().(syscall.WaitStatus)
+			return ok && status.Signal() == syscall.SIGKILL
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = reader.Close() })
+			cmd := shell(`trap "exit 7" INT; echo ready; while :; do sleep 0.01; done`)
+			cmd.Stdout = writer
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() { done <- process.RunGroup(ctx, cmd, test.grace) }()
+			if ready, readErr := bufio.NewReader(reader).ReadString('\n'); readErr != nil || ready != "ready\n" {
+				t.Fatalf("startup = %q, %v", ready, readErr)
+			}
+			cancel()
+			err = <-done
+			_ = writer.Close()
+			if exit, ok := errors.AsType[*exec.ExitError](err); !ok || !test.check(exit) {
+				t.Fatalf("cancelled run = %v", err)
+			}
+		})
+	}
+}
+
+// shell leaves cancellation to RunGroup, which signals the whole group rather than
+// only the leader as CommandContext would.
+func shell(script string) *exec.Cmd {
+	return exec.Command("sh", "-c", script) //nolint:noctx,gosec // RunGroup owns cancellation; every script is a test constant.
 }
