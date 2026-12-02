@@ -183,7 +183,11 @@ func TestOutputLimitKeepsTheAcceptedPrefixUnderPublicationBackpressure(t *testin
 	}
 }
 
-const outputBudgetFixture = "--output-budget-fixture"
+const (
+	outputBudgetFixture = "--output-budget-fixture"
+	fixtureLineBytes    = 32
+	fixtureLineSpans    = 4
+)
 
 func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 	for _, mode := range []string{"bytes", "exit", "spans", "EOF"} {
@@ -195,7 +199,8 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 			go func() {
 				app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 					var buildErr error
-					r, buildErr = newRunner(runtime, []string{os.Args[0], "-test.run=^TestCommandOutputBudgetFixture$", "--", outputBudgetFixture, mode})
+					r, buildErr = newRunner(runtime, []string{os.Args[0], "-test.run=^TestCommandOutputBudgetFixture$", "--", outputBudgetFixture, mode},
+						text.DecoderConfig{MaxLineBytes: fixtureLineBytes, MaxLineSpans: fixtureLineSpans})
 					if buildErr != nil {
 						return scene.Element{}, buildErr
 					}
@@ -231,7 +236,7 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 					return fmt.Errorf("final outcome duplicated admission cause: %w", r.outcome.err)
 				}
 				line := r.out.Open()
-				if len(line.String()) > maxCommandLineBytes || len(line) > maxCommandLineSpans {
+				if len(line.String()) > fixtureLineBytes || len(line) > fixtureLineSpans {
 					return fmt.Errorf("retained %d bytes in %d spans", len(line.String()), len(line))
 				}
 				return nil
@@ -251,16 +256,16 @@ func TestCommandOutputBudgetFixture(_ *testing.T) {
 	fmt.Print("accepted-before-limit\nopen-prefix")
 	switch mode {
 	case "bytes", "exit":
-		fmt.Print(strings.Repeat("x", maxCommandLineBytes-len("open-prefix")+1))
+		fmt.Print(strings.Repeat("x", fixtureLineBytes-len("open-prefix")+1))
 		if mode == "exit" {
 			os.Exit(0)
 		}
 	case "spans":
-		for index := range maxCommandLineSpans {
+		for index := range fixtureLineSpans {
 			fmt.Printf("\x1b[%dmx", 31+index%2)
 		}
 	case "EOF":
-		fmt.Print(strings.Repeat("x", maxCommandLineBytes-len("open-prefix")-1) + "\xe2\x82")
+		fmt.Print(strings.Repeat("x", fixtureLineBytes-len("open-prefix")-1) + "\xe2\x82")
 		os.Exit(0)
 	}
 	// Finite output followed by a bounded wait distinguishes cancellation from

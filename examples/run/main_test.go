@@ -142,7 +142,7 @@ func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
 		app, err := program.NewInline(program.InlineConfig{
 			Host: host, Publication: publication.Limits{MaxItems: 1},
 			Build: func(rt *program.InlineRuntime) (scene.Element, error) {
-				runner, err := newRunner(rt, []string{os.Args[0], "-test.run=^TestCommandBurstHonorsPublicationCapacity$", "--", "burst-fixture"})
+				runner, err := newRunner(rt, []string{os.Args[0], "-test.run=^TestCommandBurstHonorsPublicationCapacity$", "--", "burst-fixture"}, text.DecoderConfig{})
 				if err != nil {
 					return scene.Element{}, err
 				}

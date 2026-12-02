@@ -43,7 +43,7 @@ func main() {
 		command = []string{"go", "version"}
 	}
 	app, err := program.NewInline(program.InlineConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-		runner, err := newRunner(runtime, command)
+		runner, err := newRunner(runtime, command, text.DecoderConfig{MaxLineBytes: maxCommandLineBytes, MaxLineSpans: maxCommandLineSpans})
 		if err != nil {
 			return scene.Element{}, err
 		}
@@ -83,11 +83,10 @@ func (o runOutcome) String() string {
 	return "done"
 }
 
-func newRunner(runtime *program.InlineRuntime, command []string) (*runner, error) {
+func newRunner(runtime *program.InlineRuntime, command []string, decoding text.DecoderConfig) (*runner, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
-	out, err := text.NewDecoder(text.DecoderConfig{
-		Base: theme.Text, MaxLineBytes: maxCommandLineBytes, MaxLineSpans: maxCommandLineSpans,
-	})
+	decoding.Base = theme.Text
+	out, err := text.NewDecoder(decoding)
 	if err != nil {
 		return nil, err
 	}
