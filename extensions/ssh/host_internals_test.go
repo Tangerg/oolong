@@ -31,7 +31,7 @@ func TestSourcePreservesReadTimesUnderBackpressure(t *testing.T) {
 					t.Error(err)
 				}
 			}()
-			source := newEventSource(t.Context().Done(), reader, nil, nil)
+			source := newEventSource(t.Context(), reader, nil, nil)
 			defer source.Close()
 			if _, err := writer.Write([]byte("x")); err != nil {
 				t.Fatal(err)
@@ -126,7 +126,7 @@ func TestEventSourceConsumesRequestedClipboardAnswersWithoutInput(t *testing.T) 
 		}()
 		<-ready
 		time.Sleep(time.Nanosecond)
-		source := newEventSource(t.Context().Done(), reader, nil, clip)
+		source := newEventSource(t.Context(), reader, nil, clip)
 		t.Cleanup(func() {
 			source.Close()
 			close(reader)
@@ -216,7 +216,7 @@ func TestEventSourceDecodesBytesThenReportsItsResult(t *testing.T) {
 	windows := make(chan charmssh.Window)
 	feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 	t.Cleanup(feed.stop)
-	source := newEventSource(t.Context().Done(), reader, feed, nil)
+	source := newEventSource(t.Context(), reader, feed, nil)
 	t.Cleanup(source.Close)
 
 	reader <- readResult{data: []byte("a")}
@@ -246,7 +246,7 @@ func TestResizeIntakeKeepsTheLatestWindow(t *testing.T) {
 	windows := make(chan charmssh.Window)
 	feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 	t.Cleanup(feed.stop)
-	source := newEventSource(t.Context().Done(), reader, feed, nil)
+	source := newEventSource(t.Context(), reader, feed, nil)
 	t.Cleanup(source.Close)
 
 	for width := 81; width <= 100; width++ {
@@ -267,39 +267,37 @@ func TestResizeIntakeKeepsTheLatestWindow(t *testing.T) {
 	}
 }
 
-// TestAClosedSourceStopsTakingTheSessionsBytes holds the boundary Close cannot
-// enforce by waiting.
-//
-// One read is already in flight when a source closes and there is no way to recall
-// it. Everything after that one is a choice, and offering the chunk in a select
-// beside the stop signal makes it the wrong one: with room in the buffer the runtime
-// may take either branch, so a closed source goes on consuming the caller's session.
-// Each attempt below is an independent coin toss under that behaviour, which is why
-// there are several.
-func TestAClosedSourceStopsTakingTheSessionsBytes(t *testing.T) {
-	for attempt := range 10 {
-		reader := make(chanReader)
-		source := newEventSource(t.Context().Done(), reader, nil, nil)
+// A stopped source leaves ownership of the in-flight read with the channel.
+func TestAStoppedSourceStopsTakingTheSessionsBytes(t *testing.T) {
+	for _, end := range []string{"close", "cancel"} {
+		t.Run(end, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				reader := make(chanReader)
+				source := newEventSource(ctx, reader, nil, nil)
+				defer source.Close()
+				reader <- readResult{data: []byte("a")}
+				receiveEvent(t, source.Events())
+				synctest.Wait()
 
-		// One byte through the whole source, so the reader is known to be running
-		// and waiting on the next read rather than on its first.
-		reader <- readResult{data: []byte("a")}
-		receiveEvent(t, source.Events())
-		source.Close()
-
-		// The read already in flight may still take this. Whether it does is the
-		// race Close cannot win, and either answer is allowed.
-		select {
-		case reader <- readResult{data: []byte("b")}:
-		case <-time.After(50 * time.Millisecond):
-		}
-		// Coming back for another is not a race. It is a closed source reading a
-		// session it no longer has any use for.
-		select {
-		case reader <- readResult{data: []byte("c")}:
-			t.Fatalf("attempt %d: the closed source came back for more of the session", attempt)
-		case <-time.After(50 * time.Millisecond):
-		}
+				if end == "cancel" {
+					cancel()
+					if _, open := <-source.Events(); open {
+						t.Fatal("parent cancellation left the source emitting events")
+					}
+				} else {
+					source.Close()
+				}
+				reader <- readResult{data: []byte("b")}
+				synctest.Wait()
+				select {
+				case reader <- readResult{data: []byte("c")}:
+					t.Fatal("the stopped source started another read")
+				default:
+				}
+			})
+		})
 	}
 }
 
@@ -339,7 +337,7 @@ func TestSourcePreservesInputEndTimeUnderBackpressure(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		source := newEventSource(t.Context().Done(), reader, nil, nil)
+		source := newEventSource(t.Context(), reader, nil, nil)
 		defer source.Close()
 		if _, err := writer.Write([]byte("x")); err != nil {
 			t.Fatal(err)
@@ -367,7 +365,7 @@ func TestWindowIntakeBelongsToTheChannelLifetime(t *testing.T) {
 		windows := make(chan charmssh.Window)
 		feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 		reader := make(chanReader)
-		source := newEventSource(t.Context().Done(), reader, feed, nil)
+		source := newEventSource(t.Context(), reader, feed, nil)
 		defer source.Close()
 		reader <- readResult{err: io.EOF}
 		for range source.Events() {
@@ -396,7 +394,7 @@ func TestResizeFailureFollowsTheLastAcceptedWindow(t *testing.T) {
 			windows := make(chan charmssh.Window)
 			feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 			defer feed.stop()
-			source := newEventSource(t.Context().Done(), reader, feed, nil)
+			source := newEventSource(t.Context(), reader, feed, nil)
 			defer source.Close()
 			if _, err := writer.Write([]byte("x")); err != nil {
 				t.Fatal(err)

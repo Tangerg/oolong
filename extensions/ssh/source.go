@@ -1,10 +1,10 @@
 package ssh
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
-	"sync"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/clipboard"
@@ -29,36 +29,36 @@ var errReadInterrupted = errors.New("ssh: input read interrupted; reader ended")
 // Window intake needs its own latest-value mailbox so a client resize cannot
 // block the SSH request loop behind slow frame output.
 type eventSource struct {
-	cancelled <-chan struct{}
-	in        io.Reader
+	in io.Reader
 
 	windows *windowFeed
 	clip    *clipboard.Channel
 
 	events chan input.Event
 	raw    chan readResult
-	stop   chan struct{}
+	stop   <-chan struct{}
+	cancel context.CancelFunc
 	done   chan struct{}
 
-	closeOnce sync.Once
-	err       error
+	err error
 }
 
 func newEventSource(
-	cancelled <-chan struct{},
+	parent context.Context,
 	in io.Reader,
 	windows *windowFeed,
 	clip *clipboard.Channel,
 ) *eventSource {
+	ctx, cancel := context.WithCancel(parent)
 	s := &eventSource{
-		cancelled: cancelled,
-		in:        in,
-		windows:   windows,
-		clip:      clip,
-		events:    make(chan input.Event),
-		raw:       make(chan readResult, queuedReadResults),
-		stop:      make(chan struct{}),
-		done:      make(chan struct{}),
+		in:      in,
+		windows: windows,
+		clip:    clip,
+		events:  make(chan input.Event),
+		raw:     make(chan readResult, queuedReadResults),
+		stop:    ctx.Done(),
+		cancel:  cancel,
+		done:    make(chan struct{}),
 	}
 	go s.readInput()
 	go s.run()
@@ -74,12 +74,8 @@ func (s *eventSource) Err() error { return s.err }
 // reader could therefore block forever; its in-flight read ends with the channel.
 // Terminal.Open requires exclusive input ownership for that remaining lifetime.
 func (s *eventSource) Close() {
-	s.stopIntake()
+	s.cancel()
 	<-s.done
-}
-
-func (s *eventSource) stopIntake() {
-	s.closeOnce.Do(func() { close(s.stop) })
 }
 
 // The caller-owned channel permits one in-flight read after decoding stops.
@@ -149,16 +145,13 @@ func (s *eventSource) offer(result readResult) bool {
 	case s.raw <- result:
 		return true
 	case <-s.stop:
-	case <-s.cancelled:
+		return false
 	}
-	return false
 }
 
 func (s *eventSource) ending() bool {
 	select {
 	case <-s.stop:
-		return true
-	case <-s.cancelled:
 		return true
 	default:
 		return false
@@ -170,7 +163,7 @@ func (s *eventSource) ending() bool {
 func (s *eventSource) run() {
 	defer close(s.done)
 	defer close(s.events)
-	defer s.stopIntake()
+	defer s.cancel()
 	var resized <-chan input.Resize
 	if s.windows != nil {
 		resized = s.windows.events
@@ -200,8 +193,6 @@ func (s *eventSource) run() {
 				return
 			}
 		case <-s.stop:
-			return
-		case <-s.cancelled:
 			return
 		}
 	}
@@ -238,8 +229,6 @@ func (s *eventSource) deliver(events []input.Event) bool {
 		select {
 		case s.events <- event:
 		case <-s.stop:
-			return false
-		case <-s.cancelled:
 			return false
 		}
 	}

@@ -43,12 +43,12 @@ var (
 
 // start enters the terminal modes before reading input, so a host whose modes
 // were never entered never sends their Leave.
-func (h *Host) start(cancelled <-chan struct{}, channel io.ReadWriter) error {
+func (h *Host) start(ctx context.Context, channel io.ReadWriter) error {
 	h.writer = term.NewWriter(term.WriterConfig{Destination: channel})
 	if _, err := h.writer.QueueControl([]byte(h.modes.Enter())); err != nil {
 		return errors.Join(fmt.Errorf("ssh: enter terminal modes: %w", err), h.writer.Close())
 	}
-	h.source = newEventSource(cancelled, channel, h.windows, h.clip)
+	h.source = newEventSource(ctx, channel, h.windows, h.clip)
 	return nil
 }
 

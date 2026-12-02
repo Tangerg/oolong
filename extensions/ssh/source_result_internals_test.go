@@ -35,7 +35,7 @@ func TestSourceKeepsReadFailureWhenDeliveryStopsMidBatch(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/cancelled=%t", test.name, cancelled), func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				source := newEventSource(ctx.Done(), terminatingReader{result: test.result}, nil, nil)
+				source := newEventSource(ctx, terminatingReader{result: test.result}, nil, nil)
 				defer source.Close()
 				event := <-source.Events()
 				if key, ok := event.(input.Key); !ok || !key.IsRune('a', 0) {

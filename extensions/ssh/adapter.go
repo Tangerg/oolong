@@ -157,7 +157,7 @@ func (t *terminalBinding) open(cfg term.Config) (*Host, error) {
 		wheel:   input.WheelFor(env.lookup),
 		windows: t.windows,
 	}
-	if err := host.start(t.session.Context().Done(), exactly(t.session)); err != nil {
+	if err := host.start(t.session.Context(), exactly(t.session)); err != nil {
 		return nil, err
 	}
 	return host, nil

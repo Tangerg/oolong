@@ -38,7 +38,7 @@ func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T)
 			reader, inputWriter := io.Pipe()
 			defer func() { _ = reader.Close(); _ = inputWriter.Close() }()
 			source := &repaintSSHSource{
-				eventSource: newEventSource(ctx.Done(), reader, nil, nil),
+				eventSource: newEventSource(ctx, reader, nil, nil),
 				requests:    make(chan func(int, int, error)),
 			}
 			defer source.Close()
