@@ -3,7 +3,6 @@ package scene
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -19,21 +18,18 @@ type Progress struct {
 
 // Cursor continues one root, model revision, subtree and depth. Its zero value
 // starts a traversal. Pass Observation.Next unchanged; page budgets may vary.
-type Cursor struct {
+type Cursor struct{ next *continuation }
+
+// The model revision pins child order. The path leads to the first omitted node
+// and records its semantic ancestors across groups that have no semantics.
+type continuation struct {
 	origin   Target
 	revision uint64
 	depth    int
-	next     *continuation
-}
-
-// The model revision pins child order. A bookmark stores just the path to
-// the first omitted node, so readers can replay a cursor without retaining
-// detached subtrees or reevaluating the callbacks for earlier siblings.
-type continuation struct {
-	path  []observationStep
-	modal Target
-	root  Target
-	key   string
+	path     []observationStep
+	modal    Target
+	root     Target
+	key      string
 }
 
 type observationStep struct {
@@ -190,51 +186,56 @@ func (r *Root) Observe(query Query) (Observation, error) {
 	}
 	r.observing = true
 	defer func() { r.observing = false }()
-	origin, cursor, err := r.traversal(query)
+	origin, err := r.traversal(query)
 	if err != nil {
 		return Observation{}, err
 	}
-	query.Cursor = cursor
 	builder := observationBuilder{
 		root: r, query: query, result: Observation{Progress: r.Progress()},
 		budget: observationBudget{bytes: query.ByteLimit, details: query.DetailLimit},
 	}
-	if cursor.next == nil {
+	if cursor := query.Cursor.next; cursor == nil {
 		builder.modal = r.modal()
 	} else {
-		builder.resume = cursor.next.path
-		builder.modal = r.resolve(cursor.next.modal)
+		builder.resume = cursor.path
+		builder.modal = r.resolve(cursor.modal)
 		builder.result.Truncated = true
 	}
 	builder.visit(origin, Target{}, 0)
 	if builder.err != nil {
 		return Observation{}, builder.err
 	}
+	if builder.path != nil {
+		next := &continuation{
+			origin: origin.target(), revision: r.modelRevision, depth: query.Depth,
+			root: query.Root, key: strings.Clone(query.RootKey), path: builder.path,
+		}
+		if builder.modal != nil {
+			next.modal = builder.modal.target()
+		}
+		builder.result.Next = Cursor{next: next}
+		builder.result.Truncated = true
+	}
 	return builder.result, nil
 }
 
-func (r *Root) traversal(q Query) (*node, Cursor, error) {
-	c := q.Cursor
-	if c.next != nil {
-		if c.origin.root != r || c.revision != r.modelRevision || c.depth != q.Depth {
-			return nil, Cursor{}, ErrObservationChanged
-		}
-		if q.Root == c.next.root && q.RootKey == c.next.key {
-			return r.resolve(c.origin), c, nil
-		}
+func (r *Root) traversal(q Query) (*node, error) {
+	c := q.Cursor.next
+	if c == nil {
+		return r.queryRoot(q)
+	}
+	if c.origin.root != r || c.revision != r.modelRevision || c.depth != q.Depth {
+		return nil, ErrObservationChanged
+	}
+	expected := r.resolve(c.origin)
+	if q.Root == c.root && q.RootKey == c.key {
+		return expected, nil
 	}
 	origin, err := r.queryRoot(q)
-	if err != nil {
-		return nil, Cursor{}, err
+	if err == nil && origin != expected {
+		return nil, ErrObservationChanged
 	}
-	cursor := Cursor{revision: r.modelRevision, depth: q.Depth, next: c.next}
-	if origin != nil {
-		cursor.origin = origin.target()
-	}
-	if c.next != nil && cursor.origin != c.origin {
-		return nil, Cursor{}, ErrObservationChanged
-	}
-	return origin, cursor, nil
+	return origin, err
 }
 
 func (r *Root) queryRoot(query Query) (*node, error) {
@@ -298,16 +299,20 @@ func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
 		var more bool
 		parent, more = b.project(n, parent)
 		if !more {
+			if b.err == nil {
+				b.path = make([]observationStep, depth)
+			}
 			return false
 		}
 	}
 	if n.group != nil {
 		for child := first; child < len(n.group.items); child++ {
-			b.path = append(b.path, observationStep{child: child, parent: parent})
 			if !b.visit(n.group.items[child].Element.node, parent, depth+1) {
+				if b.path != nil {
+					b.path[depth] = observationStep{child: child, parent: parent}
+				}
 				return false
 			}
-			b.path = b.path[:depth]
 		}
 	}
 	return true
@@ -326,7 +331,6 @@ func (b *observationBuilder) project(n *node, parent Target) (Target, bool) {
 		return parent, true
 	}
 	if len(b.result.Nodes) == b.query.Limit {
-		b.continueFromCurrent()
 		return parent, false
 	}
 	remaining := b.budget
@@ -334,24 +338,12 @@ func (b *observationBuilder) project(n *node, parent Target) (Target, bool) {
 	if remaining.err != nil {
 		if len(b.result.Nodes) == 0 {
 			b.err = remaining.err
-		} else {
-			b.continueFromCurrent()
 		}
 		return parent, false
 	}
 	b.budget = remaining
 	b.result.Nodes = append(b.result.Nodes, entry)
 	return n.target(), true
-}
-
-func (b *observationBuilder) continueFromCurrent() {
-	next := &continuation{path: slices.Clone(b.path), root: b.query.Root, key: strings.Clone(b.query.RootKey)}
-	if b.modal != nil {
-		next.modal = b.modal.target()
-	}
-	b.result.Truncated = true
-	b.result.Next = b.query.Cursor
-	b.result.Next.next = next
 }
 
 func (b *observationBuilder) semanticNode(n *node, parent Target, semantic Semantic, budget *observationBudget) SemanticNode {

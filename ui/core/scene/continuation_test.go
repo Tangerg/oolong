@@ -71,3 +71,37 @@ func TestContinuationResumesWithoutReplayingEarlierSiblings(t *testing.T) {
 		t.Fatalf("pagination projected %d siblings %d times", count, reads)
 	}
 }
+
+func TestNestedContinuationCanBeReplayedWithDifferentPageSizes(t *testing.T) {
+	group := func(key string, children ...scene.Element) scene.Element {
+		items := make([]scene.Item, len(children))
+		for i, child := range children {
+			items[i] = item(strconv.Itoa(i), child)
+		}
+		return scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Key: key}, Items: items}).Element()
+	}
+	a := group("a", group("", group("first"), group("second")))
+	r := root(t, group("root", a, group("", group("last"))))
+	first, err := r.Observe(scene.Query{Limit: 2})
+	if err != nil || first.Next == (scene.Cursor{}) {
+		t.Fatal(first, err)
+	}
+	one, err := r.Observe(scene.Query{Cursor: first.Next, Limit: 1})
+	if err != nil || len(one.Nodes) != 1 || one.Nodes[0].Key != "first" || one.Nodes[0].Parent != a.Target() {
+		t.Fatal(one, err)
+	}
+	rest, err := r.Observe(scene.Query{Cursor: one.Next, Limit: 2})
+	if err != nil || len(rest.Nodes) != 2 || rest.Nodes[0].Key != "second" || rest.Nodes[0].Parent != a.Target() ||
+		rest.Nodes[1].Key != "last" || rest.Nodes[1].Parent != first.Nodes[0].Target || rest.Next != (scene.Cursor{}) {
+		t.Fatal(rest, err)
+	}
+	replay, err := r.Observe(scene.Query{Cursor: first.Next, Limit: 3})
+	if err != nil || len(replay.Nodes) != 3 || replay.Next != (scene.Cursor{}) {
+		t.Fatal(replay, err)
+	}
+	for i, want := range append(one.Nodes, rest.Nodes...) {
+		if got := replay.Nodes[i]; got.Target != want.Target || got.Parent != want.Parent {
+			t.Fatalf("node %d = %+v, want %+v", i, got, want)
+		}
+	}
+}
