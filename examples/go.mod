@@ -8,7 +8,7 @@ require (
 	github.com/Tangerg/oolong/extensions/markdown v0.30.1-0.20261203103329-8d3aecc4041b
 	github.com/Tangerg/oolong/extensions/mermaid v0.29.1-0.20261203094831-d68283c1fab9
 	github.com/Tangerg/oolong/ui v0.31.2-0.20261203102435-9b0209a1cfef
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 )
 
 require (
