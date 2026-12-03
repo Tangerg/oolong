@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sync"
 
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/extensions/mermaid"
+	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -70,13 +70,10 @@ type diagramScreen struct {
 	open       func(context.Context, string) error
 	theme      kit.Theme
 	keys       *keymap.Map
-	images     *imageLedger
+	images     imageLedger
 	toolbar    scene.Snapshot[[]toolbarButton]
 	doc        *markdown.Snapshot
 	current    diagram
-	// workers counts every goroutine the screen started, so close returns only
-	// after each has finished and every accepted upload is in the ledger.
-	workers sync.WaitGroup
 }
 
 func newDiagramScreen(runtime *program.Runtime, images program.ImageHost) *diagramScreen {
@@ -87,7 +84,7 @@ func newDiagramScreen(runtime *program.Runtime, images program.ImageHost) *diagr
 		open:       openImage,
 		theme:      kit.Suited(runtime.Environment().Ground()),
 		keys:       diagramKeys(),
-		images:     &imageLedger{host: images},
+		images:     imageLedger{host: images, live: make(map[graphics.Resource]struct{})},
 	}
 	if runtime.Environment().Ground().Light() {
 		s.config.Theme = "flexoki"
@@ -192,7 +189,6 @@ func (s *diagramScreen) close() error {
 	if s.current.work != nil {
 		s.current.work.Close()
 	}
-	s.workers.Wait()
 	s.doc = nil
 	return s.images.releaseAll()
 }

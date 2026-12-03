@@ -252,28 +252,21 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	}
 }
 
-func TestRevokedUploadKeepsARefusedReleaseForLater(t *testing.T) {
-	host := &refusingImageHost{imageHost: &imageHost{protocol: graphics.Kitty}}
-	resource := host.images.Bind(graphics.Image{ID: 41, Size: image.Pt(80, 32)})
-	ledger := &imageLedger{host: host}
+func TestRevokedUploadReportsRefusalEvenWhenCloseReleasesIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := ledger.receive(ctx, resource, nil); !errors.Is(err, term.ErrQueueFull) || !errors.Is(err, context.Canceled) {
-		t.Fatalf("revoked release outcome = %v", err)
-	}
-	if !resource.Live() || len(ledger.live) != 1 {
-		t.Fatal("refused release discarded its resource owner")
-	}
-	if err := ledger.releaseAll(); err != nil {
-		t.Fatal(err)
-	}
-	if resource.Live() || len(ledger.live) != 0 {
-		t.Fatal("a later release did not retry the retained image")
+	defer cancel()
+	host := &refusingImageHost{cancellingImageHost: &cancellingImageHost{
+		imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 50, Height: 10})},
+		cancel:    cancel,
+	}}
+	err := runScreen(ctx, host, flowchart)
+	if !errors.Is(err, term.ErrQueueFull) || host.sent != 1 || host.released != 1 || host.images.Contains(1) {
+		t.Fatalf("run error %v, uploads %d, releases %d, image retained %t", err, host.sent, host.released, host.images.Contains(1))
 	}
 }
 
 type refusingImageHost struct {
-	*imageHost
+	*cancellingImageHost
 	refused bool
 }
 

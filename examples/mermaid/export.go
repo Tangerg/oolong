@@ -97,16 +97,21 @@ func writeExport(ext string, model *mermaid.Diagram, png []byte) (string, error)
 
 func (s *diagramScreen) openExported(path string) {
 	open := s.open
-	err := s.start(func(ctx context.Context) (struct{}, error) {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		return struct{}{}, open(ctx, path)
-	}, func(_ struct{}, err error) {
-		if err != nil {
-			s.current.notice = err.Error()
-		} else {
-			s.current.notice = "Opened image: " + path
-		}
+	_, err := s.runtime.Start(s.current.work, program.Work[struct{}]{
+		Run: func(ctx context.Context) (struct{}, error) {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			return struct{}{}, open(ctx, path)
+		},
+		Apply: func(_ struct{}, err error) {
+			if err != nil {
+				s.current.notice = err.Error()
+			} else {
+				s.current.notice = "Opened image: " + path
+			}
+		},
+		// Join the platform launcher before the session returns to the shell.
+		Discard: func(struct{}, error) error { return nil },
 	})
 	if err != nil {
 		s.current.notice = err.Error()

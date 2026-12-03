@@ -89,31 +89,36 @@ func (s *diagramScreen) drawPreview(want previewSize) {
 	}
 	d.requested, d.preparing, d.failure, d.notice = want, true, nil, ""
 	model, source, cached := d.model, d.source, d.png
-	err := s.start(func(ctx context.Context) (preview, error) {
-		return s.prepare(ctx, source, model, cached, want)
-	}, func(p preview, err error) {
-		d.preparing, d.model = false, p.model
-		d.png = p.png
-		if err != nil {
-			d.failure = err
-			return
-		}
-		if width, _ := s.runtime.Size(); s.size(width) != want {
-			return
-		}
-		if p.image.Live() {
-			d.failure = s.present(kit.Image{Of: p.image, Cell: want.cell, MaxRows: 16, Alt: "Mermaid diagram", Theme: s.theme})
-			return
-		}
-		if p.lines == nil {
-			d.notice = "Showing source for this locale. Open SVG to view the diagram."
-			return
-		}
-		lines := make([]text.Line, len(p.lines))
-		for i, line := range p.lines {
-			lines[i] = text.Of(line, s.theme.Text)
-		}
-		d.failure = s.present(text.NewBlock(text.BlockConfig{Lines: lines}))
+	_, err := s.runtime.Start(d.work, program.Work[preview]{
+		Run: func(ctx context.Context) (preview, error) {
+			return s.prepare(ctx, source, model, cached, want)
+		},
+		Apply: func(p preview, err error) {
+			s.images.keep(p.image)
+			d.preparing, d.model = false, p.model
+			d.png = p.png
+			if err != nil {
+				d.failure = err
+				return
+			}
+			if width, _ := s.runtime.Size(); s.size(width) != want {
+				return
+			}
+			if p.image.Live() {
+				d.failure = s.present(kit.Image{Of: p.image, Cell: want.cell, MaxRows: 16, Alt: "Mermaid diagram", Theme: s.theme})
+				return
+			}
+			if p.lines == nil {
+				d.notice = "Showing source for this locale. Open SVG to view the diagram."
+				return
+			}
+			lines := make([]text.Line, len(p.lines))
+			for i, line := range p.lines {
+				lines[i] = text.Of(line, s.theme.Text)
+			}
+			d.failure = s.present(text.NewBlock(text.BlockConfig{Lines: lines}))
+		},
+		Discard: s.images.discard,
 	})
 	if err != nil {
 		d.preparing, d.failure = false, err
@@ -130,8 +135,7 @@ func (s *diagramScreen) prepare(ctx context.Context, source string, model *merma
 	if err = context.Cause(ctx); err != nil {
 		return p, err
 	}
-	resource, err := s.runtime.Images().Transmit(ctx, p.png)
-	p.image, err = s.images.receive(ctx, resource, err)
+	p.image, err = s.runtime.Images().Transmit(ctx, p.png)
 	return p, err
 }
 
@@ -174,21 +178,6 @@ func (s *diagramScreen) withRenderSlot[T any](ctx context.Context, run func() (T
 		return value, err
 	}
 	return run()
-}
-
-func (s *diagramScreen) start[T any](run func(context.Context) (T, error), apply func(T, error)) error {
-	s.workers.Add(1)
-	_, err := s.runtime.Start(s.current.work, program.Work[T]{
-		Run: func(ctx context.Context) (T, error) {
-			defer s.workers.Done()
-			return run(ctx)
-		},
-		Apply: apply,
-	})
-	if err != nil {
-		s.workers.Done()
-	}
-	return err
 }
 
 func (s *diagramScreen) present(child grid.Drawable) error {
