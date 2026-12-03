@@ -39,9 +39,6 @@ func (h *editHistory) record(state editSnapshot) {
 // A typing run has one undo snapshot even though every keystroke publishes a
 // change. Retain the combined replaced interval, not an ever-growing edit log.
 func (h *editHistory) extend(change ChangeMap) {
-	if len(h.undo) == 0 {
-		return
-	}
 	span := &h.undo[len(h.undo)-1].change
 	if span.After == 0 {
 		*span = change
@@ -112,7 +109,7 @@ func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 		restored = view
 	}
 	if changed {
-		s.commit(restored, before, snapshot.change.inverse(), false)
+		s.commit(restored, before, current.change, false)
 	}
 }
 
@@ -122,23 +119,20 @@ func (s *EditSession) forgetHistory() {
 }
 
 func (s *EditSession) prepareHistory(view *Editor, policy editHistoryPolicy, changed bool) {
-	switch policy {
-	case discardEdits:
+	if policy == discardEdits {
 		s.history.clear()
-	case recordEdit:
-		if changed {
-			s.history.record(s.snapshot(view))
-		} else {
-			s.history.endTyping(view)
-		}
-	case coalesceEdit:
-		if !changed {
-			s.history.endTyping(view)
-			return
-		}
-		if s.history.typist.Value() != view {
-			s.history.record(s.snapshot(view))
-		}
-		s.history.typist = weak.Make(view)
+		return
+	}
+	if !changed {
+		s.history.endTyping(view)
+		return
+	}
+	if policy == coalesceEdit && s.history.typist.Value() == view {
+		return
+	}
+	state := s.snapshot(view)
+	s.history.record(state)
+	if policy == coalesceEdit {
+		s.history.typist = state.view
 	}
 }
