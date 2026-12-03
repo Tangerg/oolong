@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Theme, ThemeOverride, over and apply list the roles by hand. Every role must
-// appear in all four, or a scope would erase or ignore it without a compile error.
+// Theme, ThemeOverride and roles list the roles by hand. Every role must appear
+// in all three, or a scope would erase or ignore it without a compile error.
 func TestThemeOverrideCoversEveryRole(t *testing.T) {
 	themeType, overrideType := reflect.TypeFor[Theme](), reflect.TypeFor[ThemeOverride]()
 	if themeType.NumField() != overrideType.NumField() {
