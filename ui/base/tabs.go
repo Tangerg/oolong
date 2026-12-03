@@ -244,7 +244,7 @@ func (t *Tabs) Do(action keymap.Action) bool {
 }
 
 func (t *Tabs) handleEvent(event scene.Event) scene.EventResult {
-	return containerKey(event, t.Element(), &t.matcher, t.resolvedKeys(), t.Do)
+	return containerKey(event, t.Element(), &t.matcher, t.keys.resolve(tabsKeys), t.Do)
 }
 
 func (t *Tabs) HeightForWidth(width int) int {
@@ -254,8 +254,6 @@ func (t *Tabs) HeightForWidth(width int) int {
 	}
 	return rows
 }
-
-func (t *Tabs) resolvedKeys() *keymap.Map { return t.keys.resolve(tabsKeys) }
 
 func (t *Tabs) reconcileParts(items []Tab) []*tabPart {
 	parts := make([]*tabPart, len(items))

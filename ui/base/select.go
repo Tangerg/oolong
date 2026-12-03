@@ -124,14 +124,10 @@ func (s *Select[T]) indexOf(options []Option[T], value T) (int, bool) {
 
 func (s *Select[T]) Handle(ev input.Event) bool {
 	requireMutable(s.element)
-	if key, ok := ev.(input.Key); ok {
-		_, handled := s.matcher.Handle(s.keys.resolve(listKeys), key, keyboardReceipt(&s.element), s.Do)
-		return handled
-	}
 	if mouse, ok := ev.(input.Mouse); ok {
 		return s.list.mouse(s.local(mouse), s.selectAt)
 	}
-	return false
+	return s.keys.handle(ev, &s.element, &s.matcher, listKeys, s.Do)
 }
 
 func (s *Select[T]) Do(action keymap.Action) bool {

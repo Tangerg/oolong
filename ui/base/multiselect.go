@@ -189,15 +189,10 @@ func (m *MultiSelect[T]) isTaken(value T) bool {
 
 func (m *MultiSelect[T]) Handle(ev input.Event) bool {
 	requireMutable(m.element)
-	if key, ok := ev.(input.Key); ok {
-		_, handled := m.matcher.Handle(m.resolvedKeys(), key, keyboardReceipt(&m.element), m.Do)
-		return handled
+	if mouse, ok := ev.(input.Mouse); ok {
+		return m.list.Handle(m.local(mouse))
 	}
-	mouse, ok := ev.(input.Mouse)
-	if !ok {
-		return false
-	}
-	return m.list.Handle(m.local(mouse))
+	return m.keys.handle(ev, &m.element, &m.matcher, multiSelectKeys, m.Do)
 }
 
 func (m *MultiSelect[T]) Do(action keymap.Action) bool {
@@ -252,8 +247,6 @@ func (m *MultiSelect[T]) answerChanged() {
 	m.revision++
 	m.element.Invalidate()
 }
-
-func (m *MultiSelect[T]) resolvedKeys() *keymap.Map { return m.keys.resolve(multiSelectKeys) }
 
 // KeysFor is what the effective key map binds to action, defaults included.
 func (m *MultiSelect[T]) KeysFor(action keymap.Action) []input.Keys {

@@ -222,7 +222,7 @@ func (f *Form) fieldLayout(items []scene.Item) (layout.Flow, []layout.Slot, int)
 }
 
 func (f *Form) handleEvent(event scene.Event) scene.EventResult {
-	return containerKey(event, f.Element(), &f.matcher, f.resolvedKeys(), f.Do)
+	return containerKey(event, f.Element(), &f.matcher, f.keys.resolve(formKeys), f.Do)
 }
 
 // Do executes a named submit or cancel request through the same attempt owner.
@@ -246,8 +246,6 @@ func (f *Form) Do(action keymap.Action) bool {
 	}
 	return true
 }
-
-func (f *Form) resolvedKeys() *keymap.Map { return f.keys.resolve(formKeys) }
 
 // KeysFor returns the sequences bound to action in the map this form handles keys
 // with, including its defaults when no map is set, so help text can never describe

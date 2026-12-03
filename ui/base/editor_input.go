@@ -44,7 +44,7 @@ func (e *Editor) handleKey(key input.Key, do func(keymap.Action) bool, typed fun
 	}
 	e.ensure()
 
-	matched, handled := e.matcher.Handle(e.resolvedKeys(), key, keyboardReceipt(&e.element), do)
+	matched, handled := e.matcher.Handle(e.keys.resolve(editorKeys), key, keyboardReceipt(&e.element), do)
 	if !matched {
 		return typed(key)
 	}
@@ -83,8 +83,6 @@ func (e *Editor) typed(key input.Key) bool {
 	e.insert(text.Printable(typed), true)
 	return true
 }
-
-func (e *Editor) resolvedKeys() *keymap.Map { return e.keys.resolve(editorKeys) }
 
 // KeysFor returns the sequences bound to action in the map this editor handles
 // keys with, including its defaults when no map is set, so help text can never

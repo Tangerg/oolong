@@ -220,12 +220,7 @@ func (t *Tree[T]) Handle(ev input.Event) bool {
 	if _, ok := ev.(input.Mouse); ok {
 		return t.list.Handle(ev)
 	}
-	key, ok := ev.(input.Key)
-	if !ok {
-		return false
-	}
-	_, handled := t.matcher.Handle(t.resolvedKeys(), key, keyboardReceipt(&t.element), t.Do)
-	return handled
+	return t.keys.handle(ev, &t.element, &t.matcher, treeKeys, t.Do)
 }
 
 // Do leaves moving through the rows to the list, because that is what it is. What
@@ -423,8 +418,6 @@ func exportNodes[T any](nodes []treeNode[T]) []Node[T] {
 	}
 	return exported
 }
-
-func (t *Tree[T]) resolvedKeys() *keymap.Map { return t.keys.resolve(treeKeys) }
 
 // Subscribe observes the same completed visible collection and selection owned by List.
 func (t *Tree[T]) Subscribe(callback func()) func() { return t.list.Subscribe(callback) }

@@ -190,14 +190,10 @@ func (c *Completion) Handle(ev input.Event) bool {
 	if !c.Open() {
 		return false
 	}
-	key, ok := ev.(input.Key)
-	if !ok {
-		// The wheel over an open completion is the list's, and nothing else about a
-		// pointer is.
-		return c.list.Handle(ev)
+	if mouse, ok := ev.(input.Mouse); ok {
+		return c.list.Handle(mouse)
 	}
-	_, handled := c.matcher.Handle(c.resolvedKeys(), key, keyboardReceipt(&c.element), c.Do)
-	return handled
+	return c.keys.handle(ev, &c.element, &c.matcher, completionKeys, c.Do)
 }
 
 // Do runs the completion's actions and the list's.
@@ -348,8 +344,6 @@ func (c *Completion) rows() int {
 	}
 	return DefaultCompletionRows
 }
-
-func (c *Completion) resolvedKeys() *keymap.Map { return c.keys.resolve(completionKeys) }
 
 func (c *Completion) Look() Look { return c.look }
 

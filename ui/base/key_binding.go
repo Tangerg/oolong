@@ -22,6 +22,16 @@ func (b *keyBinding) resolve(defaults func() *keymap.Map) *keymap.Map {
 	return defaults()
 }
 
+// A control's bound actions run under the keyboard ownership captured at input.
+func (b *keyBinding) handle(event input.Event, owner *scene.Element, matcher *keymap.Matcher, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {
+	key, ok := event.(input.Key)
+	if !ok {
+		return false
+	}
+	_, handled := matcher.Handle(b.resolve(defaults), key, keyboardReceipt(owner), do)
+	return handled
+}
+
 // bound is what the effective map binds to action, defaults included, so help text
 // describes exactly the keys that work.
 func (b *keyBinding) bound(defaults func() *keymap.Map, action keymap.Action) []input.Keys {

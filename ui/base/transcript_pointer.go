@@ -23,13 +23,9 @@ func (t *Transcript) Handle(event input.Event) bool {
 
 func (t *Transcript) handleInput(event input.Event, presented transcriptPresentation, valid bool) bool {
 	t.assertMutable()
-	if key, ok := event.(input.Key); ok {
-		_, handled := t.matcher.Handle(t.keys.resolve(scrollKeys), key, keyboardReceipt(&t.element), t.Do)
-		return handled
-	}
 	mouse, ok := event.(input.Mouse)
 	if !ok {
-		return false
+		return t.keys.handle(event, &t.element, &t.matcher, scrollKeys, t.Do)
 	}
 	if t.scroll.Handle(mouse, nil) {
 		return true

@@ -147,12 +147,7 @@ func (c *Confirm) Handle(ev input.Event) bool {
 		c.Say(local.Pos.X < c.geometry.read(&c.split))
 		return true
 	}
-	key, ok := ev.(input.Key)
-	if !ok {
-		return false
-	}
-	_, handled := c.matcher.Handle(c.resolvedKeys(), key, keyboardReceipt(&c.element), c.Do)
-	return handled
+	return c.keys.handle(ev, &c.element, &c.matcher, confirmKeys, c.Do)
 }
 
 func (c *Confirm) Do(action keymap.Action) bool {
@@ -205,8 +200,6 @@ func (c *Confirm) word(yes bool) string {
 		return "no"
 	}
 }
-
-func (c *Confirm) resolvedKeys() *keymap.Map { return c.keys.resolve(confirmKeys) }
 
 func (c *Confirm) Ask() string {
 	return c.label + " (" + c.word(true) + "/" + c.word(false) + ")"

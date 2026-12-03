@@ -89,11 +89,7 @@ func (b *Button) handleEvent(event scene.Event) scene.EventResult {
 			return mouse.Action == input.MouseDown || mouse.Action == input.MouseDrag || mouse.Action == input.MouseUp
 		}, &b.pointer.geometry)
 	}
-	key, ok := event.Input().(input.Key)
-	if !ok {
-		return scene.EventResult{}
-	}
-	_, handled := b.matcher.Handle(b.keys.resolve(activationKeys), key, keyboardReceipt(&b.element), b.Do)
+	handled := b.keys.handle(event.Input(), &b.element, &b.matcher, activationKeys, b.Do)
 	return scene.EventResult{Consumed: handled}
 }
 

@@ -219,12 +219,7 @@ func (l *rows[T]) Handle(ev input.Event) bool {
 	if mouse, ok := ev.(input.Mouse); ok {
 		return l.mouse(mouse, l.Select)
 	}
-	key, ok := ev.(input.Key)
-	if !ok {
-		return false
-	}
-	_, handled := l.matcher.Handle(l.resolvedKeys(), key, keyboardReceipt(&l.element), l.Do)
-	return handled
+	return l.keys.handle(ev, &l.element, &l.matcher, listKeys, l.Do)
 }
 
 // Do handles list actions and reports whether the action was accepted. Activate is
@@ -340,8 +335,6 @@ func (l *rows[T]) release(ev input.Mouse) bool {
 	}
 	return true
 }
-
-func (l *rows[T]) resolvedKeys() *keymap.Map { return l.keys.resolve(listKeys) }
 
 func (l *rows[T]) HeightForWidth(int) int { return len(l.items) }
 

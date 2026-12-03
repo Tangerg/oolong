@@ -178,12 +178,7 @@ func (s *Slider) Handle(event input.Event) bool {
 	if mouse, ok := event.(input.Mouse); ok {
 		return s.mouse(mouse)
 	}
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	_, handled := s.matcher.Handle(s.resolvedKeys(), key, keyboardReceipt(&s.element), s.Do)
-	return handled
+	return s.keys.handle(event, &s.element, &s.matcher, sliderKeys, s.Do)
 }
 
 func (s *Slider) Do(action keymap.Action) bool {
@@ -234,8 +229,6 @@ func (s *Slider) focusChanged(has bool) {
 }
 
 func (s *Slider) Focused() bool { return s.element.Focused() }
-
-func (s *Slider) resolvedKeys() *keymap.Map { return s.keys.resolve(sliderKeys) }
 
 func (s *Slider) Keys() *keymap.Map { return s.keys.current }
 
