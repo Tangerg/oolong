@@ -115,7 +115,7 @@ func TestInlinePublicationLimitsUseHostGeometry(t *testing.T) {
 			}
 			return 1
 		}, draw: func(grid.View) { t.Error("over-budget content drawn") }})
-		if !errors.Is(err, publication.ErrTooLarge) {
+		if !errors.Is(err, grid.ErrCaptureLimit) {
 			t.Errorf("budget refusal=%v", err)
 		}
 		rt.Quit()

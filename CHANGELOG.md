@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `core/publication.ErrTooLarge` with `grid.ErrCaptureLimit` when a permanent capture exceeds its per-item cell or storage budget. Retrying the same refusal preserves its identity. A transcript clears the refusal once the item is only waiting for layout or transport capacity.
+
 - Replace `core/content.WidthPreparer`, `core/content.PrepareWidth` and `core/content.PreparedLayout` with their counterparts in `core/grid`. A permanent publisher reads the immutable projection at its current viewport width. On `publication.ErrLayoutNotReady`, prepare that width and retry. Pass `runtime.Publisher()` directly to a transcript and call `transcript.RetryPublication()` once the layout is ready.
 
 - Replace `base.(*Scroll).Handle` with `viewport.Handle(event)` for a focusable scrolling widget. A custom control owns its key matcher, routes scroll actions to `scroll.Do(action)`, and passes mouse reports to `scroll.HandleWheel(mouse)`.

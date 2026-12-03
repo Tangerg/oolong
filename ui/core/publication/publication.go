@@ -6,7 +6,6 @@ package publication
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"slices"
 	"sync"
 
@@ -19,7 +18,6 @@ import (
 var (
 	ErrLayoutNotReady = errors.New("publication: layout is not prepared at the viewport width")
 	ErrCapacity       = errors.New("publication: no pending capacity")
-	ErrTooLarge       = errors.New("publication: item exceeds its budget")
 	ErrClosed         = errors.New("publication: closed")
 )
 
@@ -44,6 +42,8 @@ type Limits struct {
 	MaxItemBytes    int64
 	MaxPendingBytes int64
 }
+
+var errNoCaptureWidth = errors.New("publication: capture requires a positive viewport width")
 
 const (
 	defaultMaxItems        = 128
@@ -197,7 +197,7 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	defer func() { p.preparing = false }()
 	width, _ := p.cfg.Viewport.Size()
 	if width <= 0 {
-		return Receipt{}, errors.New("publication: capture requires a positive viewport width")
+		return Receipt{}, errNoCaptureWidth
 	}
 	layout, ready := grid.PreparedLayout(body, width)
 	if !ready {
@@ -208,9 +208,6 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 		MaxCells: p.cfg.MaxCells, MaxBytes: p.cfg.MaxItemBytes,
 	})
 	if err != nil {
-		if errors.Is(err, grid.ErrCaptureLimit) {
-			return Receipt{}, fmt.Errorf("%w: %w", ErrTooLarge, err)
-		}
 		return Receipt{}, err
 	}
 	items, usedBytes := p.Pending()

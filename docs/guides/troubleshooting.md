@@ -22,7 +22,7 @@ A target names one attachment generation. Re-resolve intent with a locator after
 
 ## Publication is refused
 
-`ErrCapacity` retains the caller's content and can resume after writer progress. `ErrTooLarge` requires a deliberate size or representation decision. `errors.ErrUnsupported` may indicate a native painter or an atom wider than the target. `ErrClosed` preserves a known closing or transport cause. Blind retries after accepted partial transport can duplicate output.
+`ErrCapacity` retains the caller's content and can resume after writer progress. `publication.ErrLayoutNotReady` waits for preparation at the current viewport width. `grid.ErrCaptureLimit` requires a smaller capture or a larger item budget. `errors.ErrUnsupported` may indicate a native painter or an atom wider than the target. `ErrClosed` preserves a known closing or transport cause. Blind retries after accepted partial transport can duplicate output.
 
 ## Work remains busy after cancellation
 

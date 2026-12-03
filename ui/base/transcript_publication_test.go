@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 
@@ -454,4 +455,48 @@ func admitted(t *testing.T, item *base.TranscriptItem) publication.Status {
 		t.Fatal("transcript item was not admitted for publication")
 	}
 	return receipt.Snapshot()
+}
+
+func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
+	for _, width := range []int{0, 4} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			canvas := grid.NewSurface(width, 1)
+			publisher, err := publication.New(publication.Config{Viewport: canvas, MaxItems: 1, MaxCells: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
+			t.Cleanup(model.Close)
+			item := transcriptAdd(t, model, transcriptBody("x"))
+			root := transcriptScene(t, model)
+			transcriptCommit(t, root, 20, 4, 1)
+			if item.Err() == nil {
+				t.Fatal("invalid capture did not expose its refusal")
+			}
+			before := root.Progress().ModelRevision
+			model.RetryPublication()
+			if root.Progress().ModelRevision != before {
+				t.Error("retrying unchanged geometry published the same failure again")
+			}
+			canvas.Resize(1, 1)
+			if _, err := publisher.TryPublish(transcriptBody("a")); err != nil {
+				t.Fatal(err)
+			}
+			model.RetryPublication()
+			if item.Err() != nil || model.Len() != 1 {
+				t.Fatalf("content waiting for capacity retained the old failure: %v", item.Err())
+			}
+			before = root.Progress().ModelRevision
+			model.RetryPublication()
+			if root.Progress().ModelRevision != before {
+				t.Error("capacity wait repeatedly invalidated the retained content")
+			}
+			publisher.Commit(publisher.Prepare(), 1)
+			publisher.Written(1)
+			publisher.FlushNotifications()
+			if model.Len() != 0 || admitted(t, item).State != publication.Accepted {
+				t.Error("capacity recovery did not publish the retained item")
+			}
+		})
+	}
 }

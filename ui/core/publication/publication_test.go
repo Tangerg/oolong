@@ -133,7 +133,7 @@ func TestCapacityIncludesInflightOutput(t *testing.T) {
 
 func TestOversizeAndUnsupportedRefuseBeforeIdentityAndOwnership(t *testing.T) {
 	p := newPublisher(t, publication.Config{MaxCells: 12})
-	if _, err := p.TryPublish(&block{rows: 2}); !errors.Is(err, publication.ErrTooLarge) {
+	if _, err := p.TryPublish(&block{rows: 2}); !errors.Is(err, grid.ErrCaptureLimit) {
 		t.Fatalf("oversize=%v", err)
 	}
 	if items, _ := p.Pending(); items != 0 {

@@ -62,7 +62,10 @@ func (t *Transcript) RetryPublication() {
 		var err error
 		t.element.ReadOnly(func() { receipt, err = t.policy.publisher.TryPublish(item.content().Body) })
 		if err != nil {
-			if !errors.Is(err, publication.ErrCapacity) && !errors.Is(err, publication.ErrLayoutNotReady) && !errors.Is(item.err, err) {
+			if errors.Is(err, publication.ErrCapacity) || errors.Is(err, publication.ErrLayoutNotReady) {
+				err = nil
+			}
+			if !errors.Is(item.err, err) {
 				item.err = err
 				t.element.Invalidate()
 			}
