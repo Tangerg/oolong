@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Tangerg/oolong/extensions/mermaid"
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -29,13 +28,15 @@ func TestUploadRefusalDoesNotTransmitAnImage(t *testing.T) {
 	app, err := program.NewScreen(program.ScreenConfig{
 		Host: host, Resources: 1,
 		Build: func(rt *program.Runtime) (scene.Element, error) {
-			screen = newDiagramScreen(rt, host, nil)
+			screen = newDiagramScreen(rt, host)
 			work, err := rt.NewScope(program.ScopeConfig{})
 			if err != nil {
 				return scene.Element{}, err
 			}
 			screen.current = diagram{source: flowchart, work: work}
-			screen.rendered(new(mermaid.Image), nil)
+			if _, err = screen.prepareFrame(50, 10); err != nil {
+				return scene.Element{}, err
+			}
 			rt.Quit()
 			return screen.Element(), nil
 		},
@@ -49,8 +50,8 @@ func TestUploadRefusalDoesNotTransmitAnImage(t *testing.T) {
 	if err := screen.close(); err != nil {
 		t.Fatal(err)
 	}
-	if screen.current.phase != diagramFailed || !errors.Is(screen.current.failure, program.ErrCapacity) {
-		t.Fatalf("refused upload = %v, %v; want a capacity failure", screen.current.phase, screen.current.failure)
+	if !errors.Is(screen.current.failure, program.ErrCapacity) {
+		t.Fatalf("refused upload = %v, want a capacity failure", screen.current.failure)
 	}
 	host.mu.Lock()
 	defer host.mu.Unlock()
@@ -66,9 +67,7 @@ func TestUploadCancellationRetainsCleanupAfterAdmission(t *testing.T) {
 		imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 50, Height: 10})},
 		cancel:    cancel,
 	}
-	if err := runScreen(ctx, host, func(context.Context, string) (*mermaid.Image, error) {
-		return new(mermaid.Image), nil
-	}); err != nil {
+	if err := runScreen(ctx, host, flowchart); err != nil {
 		t.Fatal(err)
 	}
 	host.mu.Lock()

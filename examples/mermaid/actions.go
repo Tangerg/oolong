@@ -15,6 +15,8 @@ const (
 	copyDiagramPath      keymap.Action = "copy-image-path"
 	copyDiagramSource    keymap.Action = "copy-source"
 	replaceDiagramSource keymap.Action = "replace-source"
+	copyPNGPath          keymap.Action = "copy-png-path"
+	toggleText           keymap.Action = "toggle-text"
 	quitDiagram          keymap.Action = "quit"
 
 	toolbarGap = 2
@@ -24,6 +26,8 @@ func diagramKeys() *keymap.Map {
 	keys := new(keymap.Map)
 	keys.Bind(openDiagram, input.Chord{Rune: 'o'})
 	keys.Bind(copyDiagramPath, input.Chord{Rune: 'p'})
+	keys.Bind(copyPNGPath, input.Chord{Rune: 'n'})
+	keys.Bind(toggleText, input.Chord{Rune: 't'})
 	keys.Bind(copyDiagramSource, input.Chord{Rune: 'c'})
 	keys.Bind(replaceDiagramSource, input.Chord{Rune: 'r'})
 	keys.Bind(quitDiagram, input.Chord{Rune: 'q'})
@@ -35,9 +39,11 @@ var toolbarActions = [...]struct {
 	label  string
 	action keymap.Action
 }{
-	{"Open Image", openDiagram},
-	{"Copy Image Path", copyDiagramPath},
+	{"Open SVG", openDiagram},
+	{"SVG Path", copyDiagramPath},
 	{"Copy Source", copyDiagramSource},
+	{"PNG Path", copyPNGPath},
+	{"Text/Image", toggleText},
 }
 
 // toolbarButton is where one action was drawn in its frame.
@@ -48,10 +54,13 @@ type toolbarButton struct {
 
 // drawToolbar paints one button per action on the first row of view, each
 // hinting its current first binding, and returns where the buttons landed.
-func drawToolbar(view grid.View, keys *keymap.Map, style grid.Style) []toolbarButton {
+func drawToolbar(view grid.View, keys *keymap.Map, style grid.Style, pictures bool) []toolbarButton {
 	buttons := make([]toolbarButton, 0, len(toolbarActions))
 	x := 0
 	for _, entry := range toolbarActions {
+		if entry.action == toggleText && !pictures {
+			continue
+		}
 		label := entry.label
 		if bound := keys.Keys(entry.action); len(bound) != 0 {
 			label += " (" + bound[0].String() + ")"

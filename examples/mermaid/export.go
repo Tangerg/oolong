@@ -4,38 +4,101 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Tangerg/oolong/extensions/mermaid"
+	"github.com/Tangerg/oolong/ui/core/program"
 )
 
-const viewerTimeout = 5 * time.Second
-
-func (s *diagramScreen) export() (string, bool) {
+// Only explicit user actions create files. An accepted export survives replacing
+// the source and quitting, so its copied path still names the same diagram.
+func (s *diagramScreen) export(ext string, open bool) {
 	d := &s.current
-	if d.image == nil {
-		d.notice = "Image is not ready"
-		return "", false
-	}
-	if d.exported == "" {
-		path, err := exportPNG(d.image.PNG())
-		if err != nil {
-			d.notice = err.Error()
-			return "", false
+	use := func(path string) {
+		if open {
+			s.openExported(path)
+		} else {
+			s.copy(path, "Image path copied: "+path, "Clipboard unavailable: "+path)
 		}
-		d.exported = path
 	}
-	return d.exported, true
+	switch {
+	case d.exported[ext] != "":
+		use(d.exported[ext])
+		return
+	case d.model == nil:
+		d.notice = "Diagram is not ready"
+		return
+	case d.exporting:
+		return
+	}
+	model, png := d.model, d.png
+	d.exporting = true
+	d.notice = "Saving diagram…"
+	_, err := s.runtime.Start(d.work, program.Work[string]{
+		Run: func(ctx context.Context) (string, error) {
+			return s.withRenderSlot(ctx, func() (string, error) { return writeExport(ext, model, png) })
+		},
+		Apply: func(path string, err error) {
+			d.exporting = false
+			if err != nil {
+				d.notice = err.Error()
+				return
+			}
+			if d.exported == nil {
+				d.exported = make(map[string]string)
+			}
+			d.exported[ext] = path
+			use(path)
+		},
+		Discard: func(path string, _ error) error {
+			if path != "" {
+				return os.Remove(path)
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		d.exporting, d.notice = false, err.Error()
+	}
 }
 
-// openExported hands the file to the system viewer off the UI goroutine, so
-// drawing is not blocked while the viewer starts. The viewer runs in the
-// diagram's scope: a replacement revokes its notice, which would otherwise
-// describe a diagram no longer on screen.
+func writeExport(ext string, model *mermaid.Diagram, png []byte) (string, error) {
+	dir, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp(dir, "oolong-diagram-*"+ext)
+	if err != nil {
+		return "", err
+	}
+	switch ext {
+	case ".svg":
+		var svg string
+		if svg, err = model.SVG(); err == nil {
+			_, err = io.WriteString(file, svg)
+		}
+	case ".png":
+		if png == nil {
+			err = model.WritePNG(file)
+		} else {
+			_, err = file.Write(png)
+		}
+	default:
+		err = fmt.Errorf("unsupported export format %q", ext)
+	}
+	if err = errors.Join(err, file.Close()); err != nil {
+		return "", errors.Join(err, os.Remove(file.Name()))
+	}
+	return file.Name(), nil
+}
+
 func (s *diagramScreen) openExported(path string) {
 	open := s.open
 	err := s.start(func(ctx context.Context) (struct{}, error) {
-		ctx, cancel := context.WithTimeout(ctx, viewerTimeout)
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		return struct{}{}, open(ctx, path)
 	}, func(_ struct{}, err error) {
@@ -48,24 +111,4 @@ func (s *diagramScreen) openExported(path string) {
 	if err != nil {
 		s.current.notice = err.Error()
 	}
-}
-
-// Exports are created only for an explicit open/copy-path action. They survive
-// replacement and shutdown so a copied path continues to name the same image.
-func exportPNG(data []byte) (_ string, err error) {
-	file, err := os.CreateTemp("", "oolong-diagram-*.png")
-	if err != nil {
-		return "", err
-	}
-	path := file.Name()
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(path))
-		}
-	}()
-	_, writeErr := file.Write(data)
-	if err = errors.Join(writeErr, file.Close()); err != nil {
-		return "", fmt.Errorf("export diagram: %w", err)
-	}
-	return filepath.Abs(path)
 }
