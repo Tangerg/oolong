@@ -152,7 +152,7 @@ func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
 		return nil, errors.New("content: source byte budget cannot be negative")
 	}
 	cfg.MaxSourceBytes = cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)
-	cfg.Format = format
+	cfg.Format = Format(strings.Clone(format))
 	return &StreamDocument{version: sourceVersion{owner: new(byte)}, cfg: cfg}, nil
 }
 

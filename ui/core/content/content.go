@@ -32,7 +32,7 @@ type Config struct{ Bindings []Binding }
 // Registry owns an immutable dispatch table. Concurrent calls are safe only when
 // the configured renderers support them; returned content has its own ownership.
 // The zero Registry is empty.
-type Registry struct{ renderers map[Format]Renderer }
+type Registry struct{ renderers map[string]Renderer }
 
 // ErrUnknownFormat means that this instance has no implementation for a format.
 var ErrUnknownFormat = errors.New("content: unknown format")
@@ -43,7 +43,7 @@ var ErrInvalidResult = errors.New("content: renderer returned no content")
 // New validates and copies the bindings. Duplicate normalized names, invalid
 // names and nil renderers fail construction; configuration order never wins.
 func New(cfg Config) (*Registry, error) {
-	r := &Registry{renderers: make(map[Format]Renderer, len(cfg.Bindings))}
+	r := &Registry{renderers: make(map[string]Renderer, len(cfg.Bindings))}
 	for _, binding := range cfg.Bindings {
 		name, err := binding.Format.canonical()
 		if err != nil {
@@ -55,7 +55,7 @@ func New(cfg Config) (*Registry, error) {
 		if _, exists := r.renderers[name]; exists {
 			return nil, fmt.Errorf("content: duplicate format %q", name)
 		}
-		r.renderers[name] = binding.Render
+		r.renderers[strings.Clone(name)] = binding.Render
 	}
 	return r, nil
 }
@@ -84,7 +84,7 @@ func (r *Registry) Render(ctx context.Context, format Format, source string) (gr
 
 // canonical is f as one dispatch key: trimmed, lowercase, and refused when it
 // holds anything a label may not.
-func (f Format) canonical() (Format, error) {
+func (f Format) canonical() (string, error) {
 	name := strings.TrimSpace(string(f))
 	if name == "" {
 		return "", errors.New("content: empty format")
@@ -95,7 +95,7 @@ func (f Format) canonical() (Format, error) {
 			return "", fmt.Errorf("content: invalid format %q", f)
 		}
 	}
-	return Format(strings.Clone(strings.ToLower(name))), nil
+	return strings.ToLower(name), nil
 }
 
 // Typed nils are possible through either renderer entry point. A missing body
