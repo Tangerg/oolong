@@ -51,7 +51,7 @@ type conversationConfig struct {
 func newConversation(cfg conversationConfig) (*conversation, error) {
 	c := &conversation{
 		theme: cfg.Theme, glyphs: cfg.Glyphs, wheel: cfg.Wheel,
-		render: markdown.NewRenderer(markdown.RendererConfig{Look: agentMarkdownLook(cfg.Theme, cfg.Locale)}),
+		render: agentMarkdownLook(cfg.Theme, cfg.Locale).Renderer(),
 	}
 	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: func(err error) { c.prepareErr = errors.Join(c.prepareErr, err) }})
 	if cfg.Publisher != nil {

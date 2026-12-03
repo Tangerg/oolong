@@ -3,8 +3,6 @@ package markdown_test
 import (
 	"context"
 	"errors"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -14,57 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
-
-func TestLookUnknownExtensionsPanicWithoutChangingRenderers(t *testing.T) {
-	var appearance markdown.Look
-	var invoked []markdown.Extension
-	var invalidInvocations int
-	want := []markdown.Extension{markdown.FencedCode, markdown.DisplayMath}
-	for _, extension := range want {
-		appearance.SetRenderer(extension, func(string, string) (grid.Drawable, error) {
-			invoked = append(invoked, extension)
-			return nil, markdown.ErrUnhandled
-		})
-	}
-	for _, extension := range []markdown.Extension{0, markdown.DisplayMath + 1, 255} {
-		for _, operation := range []struct {
-			name     string
-			renderer markdown.ExtensionRenderer
-		}{
-			{name: "remove"},
-			{name: "register", renderer: func(string, string) (grid.Drawable, error) {
-				invalidInvocations++
-				return drawing{}, nil
-			}},
-		} {
-			t.Run(strconv.Itoa(int(extension))+"/"+operation.name, func(t *testing.T) {
-				invalidInvocations = 0
-				func() {
-					defer func() {
-						if recover() == nil {
-							t.Error("unrecognized extension was accepted")
-						}
-					}()
-					appearance.SetRenderer(extension, operation.renderer)
-				}()
-				if invalidInvocations != 0 {
-					t.Fatal("rejected renderer was invoked")
-				}
-				invoked = nil
-				_ = mustRender(t, "```custom\nsource\n```\n\n$$\nx\n$$", appearance)
-				if !slices.Equal(invoked, want) {
-					t.Fatalf("invalid registration changed the active renderers: %v", invoked)
-				}
-			})
-		}
-	}
-	appearance.SetRenderer(markdown.FencedCode, nil)
-	invoked = nil
-	_ = mustRender(t, "```custom\nsource\n```\n\n$$\nx\n$$", appearance)
-	if !slices.Equal(invoked, []markdown.Extension{markdown.DisplayMath}) {
-		t.Fatalf("valid removal changed the remaining renderer: %v", invoked)
-	}
-}
 
 type drawing struct{}
 
@@ -83,7 +30,7 @@ func (drawing) Draw(v grid.View) {
 func TestEmbeddedDrawableRetainsDrawingAndBlankTextRows(t *testing.T) {
 	appearance := look()
 	calls := 0
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { calls++; return drawing{}, nil })
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { calls++; return drawing{}, nil }
 	doc := mustRender(t, "> ```mermaid\n> graph TD\n> ```\n\nafter", appearance)
 	equal(t, rows(t, 12, doc), []string{"│ diagram", "│ second", "", "after"})
 	projected := doc.Rows(12)
@@ -117,10 +64,13 @@ func TestExtensionErrorsKeepReadableContentAndIdentity(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			appearance := look()
-			appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return tt.result, tt.err })
-			doc, err := markdown.Render("```custom\nsource\n```", appearance)
+			appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return tt.result, tt.err }
+			doc, err := markdown.Render(t.Context(), "```custom\nsource\n```", appearance)
 			if (err != nil) != tt.wantError {
 				t.Fatalf("error=%v", err)
+			}
+			if tt.wantError && tt.err == nil && !errors.Is(err, content.ErrInvalidResult) {
+				t.Fatalf("missing content diagnostic = %v", err)
 			}
 			if errors.Is(tt.err, failure) && !errors.Is(err, failure) {
 				t.Fatal("lost error identity")
@@ -140,8 +90,8 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 	failure := errors.New("broken extension")
 	calls := 0
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { calls++; return drawing{}, failure })
-	renderer := markdown.NewRenderer(markdown.RendererConfig{Look: appearance})
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { calls++; return drawing{}, failure }
+	renderer := appearance.Renderer()
 	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +128,7 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 
 func TestNestedListDrawableKeepsIndentationAndClipsAtNarrowWidths(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return drawing{}, nil })
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return drawing{}, nil }
 	doc := mustRender(t, "- outer\n  - inner\n\n    ```mermaid\n    graph TD\n    ```", appearance)
 	equal(t, rows(t, 20, doc), []string{"• outer", "  • inner", "", "    diagram", "    second"})
 	for _, width := range []int{1, 3, 4, 5} {
@@ -193,8 +143,10 @@ func TestNestedListDrawableKeepsIndentationAndClipsAtNarrowWidths(t *testing.T) 
 func TestDeclineJoinedWithFailureDoesNotHideDiagnostic(t *testing.T) {
 	failure := errors.New("failed after declining")
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return nil, errors.Join(markdown.ErrUnhandled, failure) })
-	doc, err := markdown.Render("```custom\nsource\n```", appearance)
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
+		return nil, errors.Join(markdown.ErrUnhandled, failure)
+	}
+	doc, err := markdown.Render(t.Context(), "```custom\nsource\n```", appearance)
 	if !errors.Is(err, failure) {
 		t.Fatal("joined failure was suppressed")
 	}
@@ -204,8 +156,8 @@ func TestDeclineJoinedWithFailureDoesNotHideDiagnostic(t *testing.T) {
 func TestExtensionFailuresKeepIdentityAndQuoteTerminalData(t *testing.T) {
 	failure := errors.New("adapter failed\x1b]52;c;ZA==\x07")
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return nil, failure })
-	_, err := markdown.Render("~~~lang\x1b[2J\nsource\n~~~", appearance)
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return nil, failure }
+	_, err := markdown.Render(t.Context(), "~~~lang\x1b[2J\nsource\n~~~", appearance)
 	if !errors.Is(err, failure) || strings.ContainsAny(err.Error(), "\x1b\x07") {
 		t.Fatalf("extension error = %q", err)
 	}
@@ -213,10 +165,10 @@ func TestExtensionFailuresKeepIdentityAndQuoteTerminalData(t *testing.T) {
 
 func TestNestedParserFailurePreservesOuterDocument(t *testing.T) {
 	var look markdown.Look
-	look.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+	look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return nil, markdown.ErrBlockNestingLimit
-	})
-	render := markdown.NewRenderer(markdown.RendererConfig{Look: look})
+	}
+	render := look.Renderer()
 	body, err := render(t.Context(), "before\n\n```custom\nsource\n```")
 	var located *markdown.ExtensionError
 	if !errors.As(err, &located) || located.Block != 1 || !errors.Is(err, markdown.ErrBlockNestingLimit) {
@@ -224,5 +176,29 @@ func TestNestedParserFailurePreservesOuterDocument(t *testing.T) {
 	}
 	if body == nil || body.HeightForWidth(20) != 3 {
 		t.Fatal("nested parse failure discarded readable outer content")
+	}
+}
+
+func TestCancelledRenderStopsBeforeTheNextPeer(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	stopped := errors.New("source replaced")
+	failure := errors.New("code renderer failed")
+	var appearance markdown.Look
+	appearance.RenderCode = func(peer context.Context, _, _ string) (grid.Drawable, error) {
+		cancel(stopped)
+		if !errors.Is(context.Cause(peer), stopped) {
+			t.Fatal("code renderer lost its caller cancellation")
+		}
+		return nil, failure
+	}
+	mathCalls := 0
+	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+		mathCalls++
+		return drawing{}, nil
+	}
+	body, err := appearance.Renderer()(ctx, "```go\nx\n```\n\n$$\ny\n$$")
+	if body != nil || mathCalls != 0 || !errors.Is(err, stopped) || !errors.Is(err, failure) {
+		t.Fatalf("body %T, math calls %d, error %v", body, mathCalls, err)
 	}
 }

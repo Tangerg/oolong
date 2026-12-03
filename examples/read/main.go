@@ -83,7 +83,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		spinner: kit.Spinner{Theme: theme, Glyphs: glyphs, Label: "writing"},
 	}
 	r.keys.Bind(leave, input.Ctrl.Rune('c'))
-	r.render = markdown.NewRenderer(markdown.RendererConfig{Look: documentLook(theme, runtime.Environment().Locale())})
+	r.render = documentLook(theme, runtime.Environment().Locale()).Renderer()
 	var err error
 	r.document, err = content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
@@ -218,13 +218,13 @@ func answer() string {
 func documentLook(theme kit.Theme, locale string) markdown.Look {
 	look := markdownlook.New(theme, locale)
 	formulaLook := latexlook.New(theme, locale)
-	look.SetRenderer(markdown.DisplayMath, func(_ string, source string) (grid.Drawable, error) {
+	look.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
 		formula := latex.Render(source, formulaLook)
 		return formula, formula.Err()
-	})
+	}
 	highlighter := highlight.New("github-dark")
-	look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
+	look.RenderCode = func(_ context.Context, info, source string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(info, source), Wrap: true}), nil
-	})
+	}
 	return look
 }

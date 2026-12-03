@@ -11,7 +11,6 @@ import (
 
 	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
-	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -139,7 +138,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},
 	})
-	c.render = markdown.NewRenderer(markdown.RendererConfig{Look: markdownlook.New(theme, runtime.Environment().Locale())})
+	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
 	status := scene.NewElement(scene.Passive(&c.status))
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Size: layout.Flex(1), Element: c.view.Element()},

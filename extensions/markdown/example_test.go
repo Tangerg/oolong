@@ -8,13 +8,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 )
 
-func ExampleNewRenderer() {
+func ExampleLook_Renderer() {
 	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	renderer := markdown.NewRenderer(markdown.RendererConfig{})
+	renderer := markdown.Look{}.Renderer()
 	for _, chunk := range []string{"[a link][target]\n\n", "[target]: https://example.test\n"} {
 		if err := document.Append([]byte(chunk)); err != nil {
 			fmt.Println(err)

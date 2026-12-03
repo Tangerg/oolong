@@ -16,7 +16,7 @@ contentType: How-to
 
 ## 准备完整快照
 
-`markdown.NewRenderer(markdown.RendererConfig{Look: look})` 固定外观并返回中性的 `content.Renderer`。`Look.Glyphs` 取自 `markdown.GlyphsFor(locale)`，locale 使用宿主报告的值，与公式使用的 `latex.GlyphsFor` 一致：明确的非 UTF locale 得到 ASCII 标记。每次准备都渲染完整源。结果文档可以绘制和重排，但不暴露会修订已接受结果的语义 setter。
+`look.Renderer()` 固定外观并返回中性的 `content.Renderer`。`Look.Glyphs` 取自 `markdown.GlyphsFor(locale)`，locale 使用宿主报告的值，与公式使用的 `latex.GlyphsFor` 一致：明确的非 UTF locale 得到 ASCII 标记。每次准备都渲染完整源。结果文档可以绘制和重排，但不暴露会修订已接受结果的语义 setter。
 
 `SourceSnapshot.Prepare` 可作为 `program.Work[content.Prepared]` 执行。`StreamDocument.Accept` 验证来源身份、修订与 EOF 状态，迟到的工作线程不能覆盖新内容。自定义渲染器必须移交只读语义结果；布局缓存不授予修改源的权限。
 
@@ -28,7 +28,7 @@ Markdown 链接只允许 `http`、`https` 和 `mailto` 目标。地址形式的�
 
 Markdown 表格在测量前，将单元格与配置的规则图案准备为独立文字字段。边缘结合字符与前置字符获得保留原样式和链接的空格基底，让补白与分隔符保有自己的列。每列除了可读下限，还为最宽的不可分割字素预留空间；这些下限无法同时容纳时，表格采用记录布局，不丢弃单元格内容。
 
-Markdown 扩展钩子接收 `markdown.ExtensionRenderer`：它是应用提供的被动函数，按信息串和源码绘制单个块；整份文档则由 `markdown.NewRenderer` 渲染。`Look.SetRenderer` 只接收 `markdown.FencedCode` 和 `markdown.DisplayMath`：语法识别归 Markdown 所有，未知标识属于程序配置错误，会在改变已有注册之前 panic。传入 nil renderer 会移除对应的有效钩子；渲染失败仍通过 renderer 的 error 结果返回。这样代码围栏可以使用高亮、数学使用 LaTeX，同时不要求 Markdown 模块导入其同级模块。
+给 `look.RenderCode` 赋值后，代码围栏会传入语言和源码。给 `look.RenderMath` 赋值后，块级公式会传入源码。两个回调都收到整份文档的 context。回调为 nil 或显式返回 `markdown.ErrUnhandled` 时显示源码。扩展错误会标明块的位置，并保留可读结果。块之间发生取消时会停止调用后续扩展并返回取消原因。[内容示例](https://github.com/Tangerg/oolong/tree/main/examples/content) 将同一 context 传给已配置的渲染器。
 
 `latex.Render` 接收有深度上限的表达式正文，不接受数学模式分隔符或文档命令。解析器统一拥有所支持命令的参数、上下标和分组规则，所有不支持输入的诊断都经 `Formula.Err` 返回，渲染不会写 stdout 或 stderr。`08`、`1e`、`0x` 和引号等普通数学文字按表达式语法处理，不采用 Go 字面量规则。文字原子保留完整显示字素，因此组合 emoji 和结合符号在布局与绘制时使用相同几何。数学模式忽略空白；文本样式参数保留普通空白。百分号注释在所有模式中连同行尾一起消费。这是面向终端的表达式子集，不是 TeX 文档引擎。
 
@@ -40,7 +40,7 @@ Markdown 扩展钩子接收 `markdown.ExtensionRenderer`：它是应用提供的
 
 终端原生图片仍是活动资源。复制其单元格矩形不构成永久图片发布协议：`grid.Capture` 对原生 painter 返回 `errors.ErrUnsupported`。应用可以显式选择文本最终表示。
 
-同步调用 `doc, err := markdown.Render(source, look)` 得到与注册渲染器相同类型的不可变快照。调用 `doc.Draw(view)` 即可绘制。
+同步调用 `doc, err := markdown.Render(ctx, source, look)` 得到与注册渲染器相同类型的不可变快照。调用 `doc.Draw(view)` 即可绘制。
 
 返回的每个列表项 `Block` 将子内容和标记保存在一起。高度为零的扩展不会消耗标记；标记会出现在当前宽度下第一个可见子块旁边。整项不可见时，仍保留一行标记。嵌套的 `ExtensionError.Block` 是外层块在 `doc.Blocks()` 中的下标。`Rows` 保留标记对应的列偏移，不把列表装饰加入可搜索或复制的正文。
 

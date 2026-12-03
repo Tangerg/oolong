@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"context"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,7 +14,7 @@ import (
 )
 
 func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
-	body, err := markdown.NewRenderer(markdown.RendererConfig{})(t.Context(), "alpha beta gamma")
+	body, err := markdown.Look{}.Renderer()(t.Context(), "alpha beta gamma")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
 }
 
 func TestPreparedRowsCanBeReadWhileAnotherWidthIsPrepared(t *testing.T) {
-	body, err := markdown.NewRenderer(markdown.RendererConfig{})(t.Context(), "alpha beta gamma")
+	body, err := markdown.Look{}.Renderer()(t.Context(), "alpha beta gamma")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestMeasurementKeepsReadyRowsAtTheSameWidth(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		entered := make(chan chan struct{})
 		var look markdown.Look
-		look.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+		look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 			return measuringChild(func(int) int {
 				resume := make(chan struct{})
 				entered <- resume
@@ -88,8 +89,8 @@ func TestMeasurementKeepsReadyRowsAtTheSameWidth(t *testing.T) {
 				}
 				return 1
 			}), nil
-		})
-		body, err := markdown.NewRenderer(markdown.RendererConfig{Look: look})(t.Context(), "~~~custom\ncontent\n~~~")
+		}
+		body, err := look.Renderer()(t.Context(), "~~~custom\ncontent\n~~~")
 		if err != nil {
 			t.Fatal(err)
 		}

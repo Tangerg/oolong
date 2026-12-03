@@ -183,14 +183,14 @@ func (s *diagramScreen) withRenderSlot[T any](ctx context.Context, run func() (T
 func (s *diagramScreen) present(child grid.Drawable) error {
 	look := markdownlook.New(s.theme, s.runtime.Environment().Locale())
 	if child != nil {
-		look.SetRenderer(markdown.FencedCode, func(info, _ string) (grid.Drawable, error) {
+		look.RenderCode = func(_ context.Context, info, _ string) (grid.Drawable, error) {
 			if info != "mermaid" {
 				return nil, markdown.ErrUnhandled
 			}
 			return child, nil
-		})
+		}
 	}
 	var err error
-	s.doc, err = markdown.Render("# Mermaid as embedded content\n\n```mermaid\n"+s.current.source+"\n```", look)
+	s.doc, err = markdown.Render(context.Background(), "# Mermaid as embedded content\n\n```mermaid\n"+s.current.source+"\n```", look)
 	return err
 }

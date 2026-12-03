@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"context"
 	"math"
 	"sync"
 	"testing"
@@ -45,7 +46,7 @@ func TestAbsentSnapshotIsAlreadyEmpty(t *testing.T) {
 func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.T) {
 	measured := 0
 	var appearance markdown.Look
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return measuringChild(func(width int) int {
 			measured++
 			if width == 1 {
@@ -53,7 +54,7 @@ func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.
 			}
 			return 1
 		}), nil
-	})
+	}
 	doc := mustRender(t, "~~~custom\nblock\n~~~\n\nend", appearance)
 	if height := doc.HeightForWidth(10); height != 3 {
 		t.Fatalf("wide layout height = %d, want 3", height)
@@ -72,7 +73,7 @@ func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.
 }
 
 func TestPreparedWidthsCanBeReadConcurrently(t *testing.T) {
-	body, err := markdown.NewRenderer(markdown.RendererConfig{})(t.Context(), "one two")
+	body, err := markdown.Look{}.Renderer()(t.Context(), "one two")
 	if err != nil {
 		t.Fatal(err)
 	}

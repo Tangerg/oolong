@@ -11,7 +11,7 @@ import (
 // The highlighter reaches Markdown through the real registration: a fenced Go
 // block comes back with keyword and identifier styled apart.
 func TestFencedCodeIsHighlightedThroughMarkdown(t *testing.T) {
-	doc, err := markdown.Render("```go\nvar x = 1\n```", documentLook(kit.Dark(), "en_US.UTF-8"))
+	doc, err := markdown.Render(t.Context(), "```go\nvar x = 1\n```", documentLook(kit.Dark(), "en_US.UTF-8"))
 	if err != nil {
 		t.Fatal(err)
 	}

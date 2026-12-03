@@ -14,7 +14,7 @@ import (
 func TestBlockNestingLimitIncludesTheLeaf(t *testing.T) {
 	for _, quotes := range []int{maxBlockNesting - 1, maxBlockNesting} {
 		t.Run(strconv.Itoa(quotes), func(t *testing.T) {
-			doc, err := Render(strings.Repeat("> ", quotes)+"leaf", Look{})
+			doc, err := Render(t.Context(), strings.Repeat("> ", quotes)+"leaf", Look{})
 			if quotes == maxBlockNesting {
 				if !errors.Is(err, ErrBlockNestingLimit) || doc != nil {
 					t.Fatalf("over-limit parse: blocks=%d error=%v", len(doc.Blocks()), err)
@@ -38,12 +38,12 @@ func TestBlockNestingLimitIncludesTheLeaf(t *testing.T) {
 
 func TestBlockNestingLimitDoesNotCountSiblingsOrCodeMarkers(t *testing.T) {
 	siblings := maxBlockNesting + 1
-	doc, err := Render(strings.Repeat("paragraph\n\n", siblings), Look{})
+	doc, err := Render(t.Context(), strings.Repeat("paragraph\n\n", siblings), Look{})
 	if err != nil || len(doc.Blocks()) != siblings {
 		t.Fatalf("sibling blocks=%d error=%v", len(doc.Blocks()), err)
 	}
 	literal := strings.Repeat("> ", maxBlockNesting*2) + "literal"
-	doc, err = Render("```\n"+literal+"\n```", Look{})
+	doc, err = Render(t.Context(), "```\n"+literal+"\n```", Look{})
 	if err != nil || len(doc.Blocks()) != 1 {
 		t.Fatalf("code block count=%d error=%v", len(doc.Blocks()), err)
 	}
@@ -113,7 +113,7 @@ func TestParsePropagatesUnexpectedPanics(t *testing.T) {
 
 func TestRendererMarksBlockNestingFailureAsFailed(t *testing.T) {
 	source := "before\n\n" + strings.Repeat("> ", maxBlockNesting) + "leaf"
-	renderer := NewRenderer(RendererConfig{})
+	renderer := Look{}.Renderer()
 	body, err := renderer(t.Context(), source)
 	if !errors.Is(err, ErrBlockNestingLimit) || body != nil {
 		t.Errorf("renderer body=%T error=%v", body, err)

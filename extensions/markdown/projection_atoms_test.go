@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -17,8 +18,8 @@ func TestEmbeddedRowsKeepAtomGeometryAndSnapshotOwnership(t *testing.T) {
 		Wrap:  true,
 	})
 	var look markdown.Look
-	look.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return body, nil })
-	doc, err := markdown.Render("```atoms\nsource\n```", look)
+	look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return body, nil }
+	doc, err := markdown.Render(t.Context(), "```atoms\nsource\n```", look)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package markdown
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	east "github.com/yuin/goldmark/extension/ast"
 	gparser "github.com/yuin/goldmark/parser"
 
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -20,14 +22,18 @@ import (
 // Render normalizes invalid UTF-8 and NUL before parsing so every syntax uses the
 // same characters and offsets. The snapshot can be measured, drawn or prepared
 // at a width. An empty source produces an empty snapshot. A parse failure
-// returns nil. Extension errors accompany a snapshot with readable content.
-func Render(source string, look Look) (*Snapshot, error) {
-	return render(source, cloneLook(look))
+// and cancellation return nil. Cancellation between blocks stops further peer
+// calls. Extension errors accompany a completed snapshot with readable content.
+func Render(ctx context.Context, source string, look Look) (*Snapshot, error) {
+	return render(ctx, source, cloneLook(look))
 }
 
-// render only reads look, so NewRenderer can share the copy it froze at
+// render only reads look, so a bound renderer can share the copy it froze at
 // construction across every snapshot instead of copying it again per call.
-func render(source string, look Look) (*Snapshot, error) {
+func render(ctx context.Context, source string, look Look) (*Snapshot, error) {
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
 	if source == "" {
 		return &Snapshot{}, nil
 	}
@@ -36,7 +42,13 @@ func render(source string, look Look) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.render(root, frame{body: look.Text})
+	r.render(ctx, root, frame{body: look.Text})
+	if cause := context.Cause(ctx); cause != nil {
+		if len(r.errors) == 0 {
+			return nil, cause
+		}
+		return nil, errors.Join(append(r.errors, cause)...)
+	}
 	return &Snapshot{blocks: r.blocks}, errors.Join(r.errors...)
 }
 
@@ -87,15 +99,15 @@ type renderAction struct {
 
 // Markdown nesting is untrusted input, so an explicit action stack bounds
 // goroutine stack usage independently of document depth.
-func (r *renderer) render(root ast.Node, in frame) {
+func (r *renderer) render(ctx context.Context, root ast.Node, in frame) {
 	in.blocks = &r.blocks
 	var stack []renderAction
 	r.scheduleChildren(&stack, root, in)
-	for len(stack) > 0 {
+	for len(stack) > 0 && ctx.Err() == nil {
 		last := len(stack) - 1
 		action := stack[last]
 		stack = stack[:last]
-		r.block(action.node, action.frame, &stack)
+		r.block(ctx, action.node, action.frame, &stack)
 	}
 }
 
@@ -112,7 +124,7 @@ func (r *renderer) scheduleChildren(stack *[]renderAction, n ast.Node, in frame)
 
 // Raw HTML is omitted because interpreting tags would add a second markup engine
 // and printing them verbatim would expose syntax as document content.
-func (r *renderer) block(n ast.Node, in frame, stack *[]renderAction) {
+func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]renderAction) {
 	switch node := n.(type) {
 	case *ast.Heading:
 		r.push(Block{body: textBody(r.inline(node, r.look.heading(node.Level)))}, in)
@@ -131,11 +143,11 @@ func (r *renderer) block(n ast.Node, in frame, stack *[]renderAction) {
 		inner.body = r.look.Quote
 		r.scheduleChildren(stack, node, inner)
 	case *ast.FencedCodeBlock:
-		r.code(node, r.fenceLanguage(node), in)
+		r.code(ctx, node, r.fenceLanguage(node), in)
 	case *ast.CodeBlock:
-		r.code(node, "", in)
+		r.code(ctx, node, "", in)
 	case *mathBlock:
-		r.math(node, in)
+		r.math(ctx, node, in)
 	case *ast.ThematicBreak:
 		r.push(Block{body: ruleBody{glyph: text.Span{Text: r.look.Glyphs.Divider, Style: r.look.Rule}}}, in)
 	case *east.Table:
@@ -212,31 +224,37 @@ func (r *renderer) fenceLanguage(node *ast.FencedCodeBlock) string {
 // mathFenceLanguage marks a fenced code block as display mathematics.
 const mathFenceLanguage = "math"
 
-func (r *renderer) code(n ast.Node, language string, in frame) {
-	source := r.sourceLines(n)
+func (r *renderer) code(ctx context.Context, n ast.Node, language string, in frame) {
 	if strings.EqualFold(language, mathFenceLanguage) {
-		r.extension(DisplayMath, "", strings.Join(source, "\n"), in)
+		r.math(ctx, n, in)
 		return
 	}
-	r.extension(FencedCode, language, strings.Join(source, "\n"), in)
-}
-
-func (r *renderer) math(n ast.Node, in frame) {
-	r.extension(DisplayMath, "", strings.Join(r.sourceLines(n), "\n"), in)
-}
-
-func (r *renderer) extension(kind Extension, info, source string, in frame) {
+	source := strings.Join(r.sourceLines(n), "\n")
 	var child grid.Drawable
-	var err error
-	if render := r.look.renderer(kind); render != nil {
-		child, err = render(info, source)
-		if err == ErrUnhandled { //nolint:errorlint // Only an explicit decline suppresses diagnostics; joined failures remain observable.
-			child, err = nil, nil
-		} else if grid.IsNilDrawable(child) {
-			child = nil
-			if err == nil {
-				err = errors.New("renderer returned nil content without an error")
-			}
+	err := ErrUnhandled
+	if render := r.look.RenderCode; render != nil {
+		child, err = render(ctx, language, source)
+	}
+	r.embed(FencedCode, language, source, in, child, err)
+}
+
+func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
+	source := strings.Join(r.sourceLines(n), "\n")
+	var child grid.Drawable
+	err := ErrUnhandled
+	if render := r.look.RenderMath; render != nil {
+		child, err = render(ctx, source)
+	}
+	r.embed(DisplayMath, "", source, in, child, err)
+}
+
+func (r *renderer) embed(kind Extension, info, source string, in frame, child grid.Drawable, err error) {
+	if err == ErrUnhandled { //nolint:errorlint // Only an explicit decline suppresses diagnostics; joined failures remain observable.
+		child, err = nil, nil
+	} else if grid.IsNilDrawable(child) {
+		child = nil
+		if err == nil {
+			err = content.ErrInvalidResult
 		}
 	}
 	if err != nil {

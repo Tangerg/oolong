@@ -31,7 +31,7 @@ func TestAnEmptyOpenProjectionReplacesTheVisibleTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	render := markdown.NewRenderer(markdown.RendererConfig{})
+	render := markdown.Look{}.Renderer()
 	for i, chunk := range []string{"<", "!-- hidden -->"} {
 		if err := document.Append([]byte(chunk)); err != nil {
 			t.Fatal(err)

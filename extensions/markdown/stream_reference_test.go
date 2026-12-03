@@ -36,7 +36,7 @@ func TestStreamingReferencesKeepTheirDocumentMeaning(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, chunk := range []int{1, 3, 17, len(tc.source)} {
 				t.Run(strconv.Itoa(chunk), func(t *testing.T) {
-					renderer := markdown.NewRenderer(markdown.RendererConfig{Look: markdown.Look{Link: grid.Style{Attr: grid.Underline}}})
+					renderer := markdown.Look{Link: grid.Style{Attr: grid.Underline}}.Renderer()
 					body := preparedStream(t, tc.source, chunk, renderer)
 					var linked strings.Builder
 					for _, row := range captured(t, body, 60) {

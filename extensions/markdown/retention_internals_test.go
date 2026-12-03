@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"unsafe"
@@ -22,9 +23,9 @@ func TestRenderOwnsLookGlyphsAndHighlighterResults(t *testing.T) {
 	glyph := source[len(source)-len("kept"):]
 	provided := []text.Line{text.Of(glyph, grid.Style{})}
 	look := Look{Glyphs: Glyphs{Divider: glyph}}
-	look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) {
+	look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: provided}), nil
-	})
+	}
 
 	rule := mustRender(t, "---", look).blocks[0].rule()
 	code := mustRender(t, "```go\nx\n```", look)

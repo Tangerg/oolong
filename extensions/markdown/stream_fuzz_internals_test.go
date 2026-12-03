@@ -29,8 +29,8 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 		if len(source) > 8<<10 {
 			t.Skip()
 		}
-		renderer := NewRenderer(RendererConfig{})
-		whole, parseErr := Render(source, Look{})
+		renderer := Look{}.Renderer()
+		whole, parseErr := Render(t.Context(), source, Look{})
 		if parseErr != nil && !errors.Is(parseErr, ErrBlockNestingLimit) {
 			t.Fatal(parseErr)
 		}

@@ -48,7 +48,7 @@ func newMarkdown(runtime *program.Runtime) *markdownScreen {
 	screen.element = drawn.Element("markdown", screen)
 	screen.keys.Bind(quitMarkdown, input.Chord{Rune: 'q'})
 	screen.keys.Bind(quitMarkdown, input.Ctrl.Rune('c'))
-	screen.doc, screen.renderErr = markdown.Render(markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
+	screen.doc, screen.renderErr = markdown.Render(context.Background(), markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
 	return screen
 }
 

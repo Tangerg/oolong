@@ -16,7 +16,7 @@ A renderer consumes context and a complete source string, returning a passive `g
 
 ## Prepare complete snapshots
 
-`markdown.NewRenderer(markdown.RendererConfig{Look: look})` captures its appearance and returns a neutral `content.Renderer`. Set `Look.Glyphs` from `markdown.GlyphsFor(locale)` with the locale the host reports, as `latex.GlyphsFor` does for formulas: an explicit non-UTF locale receives ASCII marks. Each preparation renders the whole source. The returned document view can be drawn and reflowed, but it does not expose semantic setters that could revise an accepted result.
+`look.Renderer()` captures its appearance and returns a neutral `content.Renderer`. Set `Look.Glyphs` from `markdown.GlyphsFor(locale)` with the locale the host reports, as `latex.GlyphsFor` does for formulas: an explicit non-UTF locale receives ASCII marks. Each preparation renders the whole source. The returned document view can be drawn and reflowed, but it does not expose semantic setters that could revise an accepted result.
 
 `SourceSnapshot.Prepare` may run as `program.Work[content.Prepared]`. `StreamDocument.Accept` validates the originating identity, revision and EOF state. A late worker cannot replace newer content. Custom renderers must transfer read-only semantic results; layout caches do not authorize source mutation.
 
@@ -28,7 +28,7 @@ Markdown links admit only `http`, `https` and `mailto` destinations. Address-lik
 
 Markdown tables prepare cells and configured rule patterns as independent text fields before measuring them. Edge combining and prepend characters receive a space base that retains their style and link, so padding and separators keep their own columns. Column allocation reserves the widest indivisible grapheme as well as the readable floor; when those minimums cannot fit together, the table uses its record layout without discarding cell content.
 
-Markdown extension hooks accept a `markdown.ExtensionRenderer`, a passive function that draws one block from its info string and source, while `markdown.NewRenderer` renders whole documents. Register only `markdown.FencedCode` or `markdown.DisplayMath` with `Look.SetRenderer`: Markdown owns recognition of these syntax kinds, so an unknown identity is a programming error and panics before changing existing registrations. A nil renderer removes a supported hook. Rendering failures still return through the renderer's error result. This lets code fences use highlighting and mathematics use LaTeX without making the Markdown module import its peers.
+Assign `look.RenderCode` to render a fence from its language and source. Assign `look.RenderMath` to render display math from its source. Both callbacks receive the document's context. A nil callback or an explicit `markdown.ErrUnhandled` displays the source. A peer error carries the block location and any readable result. Cancellation between blocks stops further callbacks and returns the cause. The [content example](https://github.com/Tangerg/oolong/tree/main/examples/content) passes that context to its configured peer registry.
 
 `latex.Render` accepts a bounded expression body, without math delimiters or document commands. Its parser owns the supported command arguments, scripts and grouping, and returns every unsupported-input diagnostic through `Formula.Err`. Rendering writes neither stdout nor stderr. Ordinary mathematical text such as `08`, `1e`, `0x` and quote characters follows the expression grammar, without Go literal interpretation. Literal atoms retain display graphemes, so joined emoji and combining marks have the same geometry during layout and drawing. Math whitespace is ignored; text-style arguments preserve ordinary whitespace. A percent comment consumes its line ending in every mode. This is a terminal expression subset, not a TeX document engine.
 
@@ -40,7 +40,7 @@ Mathematical syntax atoms keep their independent cell placement through explicit
 
 Native terminal images remain live resources. Capturing their cell rectangle is not a permanent image publication protocol: `grid.Capture` refuses native painters with `errors.ErrUnsupported`. Applications may select a textual final representation explicitly.
 
-For synchronous rendering, `doc, err := markdown.Render(source, look)` returns the same immutable snapshot type as the registered renderer. Call `doc.Draw(view)` to paint it.
+For synchronous rendering, `doc, err := markdown.Render(ctx, source, look)` returns the same immutable snapshot type as the registered renderer. Call `doc.Draw(view)` to paint it.
 
 Each returned list-item `Block` retains its children and marker together. A zero-height extension does not consume the marker; it appears beside the first visible child at the current width. An entirely invisible item still occupies one marker row. A nested `ExtensionError.Block` indexes the containing block in `doc.Blocks()`. `Rows` preserves the marker's column offset without adding list furniture to searchable or copied text.
 

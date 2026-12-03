@@ -79,15 +79,15 @@ func newContent(runtime *program.Runtime) (*contentScreen, error) {
 	screen.keys.Bind(showFormula, input.Chord{Rune: '3'})
 	screen.keys.Bind(quitContent, input.Chord{Rune: 'q'})
 	screen.keys.Bind(quitContent, input.Ctrl.Rune('c'))
-	look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
+	look.RenderCode = func(ctx context.Context, info, source string) (grid.Drawable, error) {
 		if content.Format(info) != goFormat {
 			return nil, markdown.ErrUnhandled
 		}
-		return screen.registry.Render(context.Background(), goFormat, source)
-	})
-	look.SetRenderer(markdown.DisplayMath, func(_ string, source string) (grid.Drawable, error) {
-		return screen.registry.Render(context.Background(), latexFormat, source)
-	})
+		return screen.registry.Render(ctx, goFormat, source)
+	}
+	look.RenderMath = func(ctx context.Context, source string) (grid.Drawable, error) {
+		return screen.registry.Render(ctx, latexFormat, source)
+	}
 	registry, err := content.New(content.Config{Bindings: []content.Binding{
 		{Format: goFormat, Render: func(_ context.Context, source string) (grid.Drawable, error) {
 			return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(string(goFormat), source), Wrap: true}), nil
@@ -96,7 +96,7 @@ func newContent(runtime *program.Runtime) (*contentScreen, error) {
 			formula := latex.Render(source, formulaLook)
 			return formula, formula.Err()
 		}},
-		{Format: markdownFormat, Render: markdown.NewRenderer(markdown.RendererConfig{Look: look})},
+		{Format: markdownFormat, Render: look.Renderer()},
 	}})
 	if err != nil {
 		return nil, err
