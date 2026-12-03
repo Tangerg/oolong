@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -43,7 +44,7 @@ func TestReleaseChecksTheTaggedCommit(t *testing.T) {
 			command.Dir = fixture.root
 			command.Env = append(os.Environ(),
 				"PATH="+fixture.bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"GOWORK=off", "FIXTURE_GO="+fixture.goBin,
+				"GOWORK=off", "GOOS="+runtime.GOOS, "FIXTURE_GO="+fixture.goBin,
 				"FIXTURE_EDIT_PATH="+editPath, "FIXTURE_EDIT_SOURCE="+edited,
 				"FIXTURE_COMMIT_EDIT="+strconv.FormatBool(test.edit == candidateCommit),
 				"FIXTURE_EDIT_MARKER="+filepath.Join(fixture.bin, "edited"))
@@ -128,7 +129,6 @@ func TestValid(t *testing.T) {
 	writeReleaseFixture(t, filepath.Join(fixture.bin, "go"), `#!/bin/sh
 set -eu
 if [ "${1-} ${2-}" = 'version -m' ]; then cat "$3.buildinfo"; exit; fi
-if [ -n "${GOOS-}" ] || [ "${1-}" = fix ]; then exit 0; fi
 if [ "${1-}" = -C ] && [ "${3-}" = run ]; then exit 0; fi
 if [ "${1-}" = -C ] && [ "${3-}" = build ] && [ ! -e "$FIXTURE_EDIT_MARKER" ]; then
  printf '%s' "$FIXTURE_EDIT_SOURCE" > "$FIXTURE_EDIT_PATH"
