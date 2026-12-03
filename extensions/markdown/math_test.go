@@ -20,12 +20,12 @@ func TestDisplayMathUsesTheConsumerRenderer(t *testing.T) {
 			text.Of("denominator", grid.Style{}),
 		}}), nil
 	})
-	blocks := mustRender(t, "before\n\n$$\n\\frac{a}{b}\n$$\n\nafter", appearance)
+	doc := mustRender(t, "before\n\n$$\n\\frac{a}{b}\n$$\n\nafter", appearance)
 
 	if source != `\frac{a}{b}` {
 		t.Fatalf("math source = %q", source)
 	}
-	equal(t, rows(t, 20, blocks), []string{
+	equal(t, rows(t, 20, doc), []string{
 		"before", "", "numerator", "─────────", "denominator", "", "after",
 	})
 }
@@ -37,12 +37,12 @@ func TestMathFenceUsesTheSameRenderer(t *testing.T) {
 		calls = append(calls, source)
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("formula", grid.Style{})}}), nil
 	})
-	blocks := mustRender(t, "```math\nx^2\n```\n\n$$\ny^2\n$$", appearance)
+	doc := mustRender(t, "```math\nx^2\n```\n\n$$\ny^2\n$$", appearance)
 
 	if !slices.Equal(calls, []string{"x^2", "y^2"}) {
 		t.Fatalf("math calls = %q", calls)
 	}
-	equal(t, rows(t, 20, blocks), []string{"formula", "", "formula"})
+	equal(t, rows(t, 20, doc), []string{"formula", "", "formula"})
 }
 
 func TestMathWithoutARendererShowsItsSource(t *testing.T) {
@@ -54,8 +54,9 @@ func TestEmptyMathRenderingIsDifferentFromDeclining(t *testing.T) {
 	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{}}), nil
 	})
-	blocks := mustRender(t, "$$\nx^2 + y^2\n$$", appearance)
+	doc := mustRender(t, "$$\nx^2 + y^2\n$$", appearance)
 
+	blocks := doc.Blocks()
 	if len(blocks) != 1 {
 		t.Fatalf("blocks = %d, want 1", len(blocks))
 	}
@@ -83,12 +84,12 @@ func TestMathLayoutIsClippedRatherThanReflowed(t *testing.T) {
 	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("abcdef", grid.Style{})}}), nil
 	})
-	blocks := mustRender(t, "$$\nx\n$$", appearance)
+	doc := mustRender(t, "$$\nx\n$$", appearance)
 
-	if got := blocks[0].HeightForWidth(3); got != 1 {
+	if got := doc.HeightForWidth(3); got != 1 {
 		t.Fatalf("HeightForWidth(3) = %d, want one fixed row", got)
 	}
-	equal(t, rows(t, 3, blocks), []string{"abc"})
+	equal(t, rows(t, 3, doc), []string{"abc"})
 }
 
 func TestMathRendererOutputIsOwned(t *testing.T) {
@@ -97,10 +98,10 @@ func TestMathRendererOutputIsOwned(t *testing.T) {
 	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{line}}), nil
 	})
-	blocks := mustRender(t, "$$\nx\n$$", appearance)
+	doc := mustRender(t, "$$\nx\n$$", appearance)
 	line[0].Text = "changed"
 
-	equal(t, rows(t, 20, blocks), []string{"formula"})
+	equal(t, rows(t, 20, doc), []string{"formula"})
 }
 
 func TestDisplayMathChecksEachFenceAtItsOwnIndent(t *testing.T) {
@@ -115,7 +116,8 @@ func TestDisplayMathChecksEachFenceAtItsOwnIndent(t *testing.T) {
 			body = source
 			return nil, markdown.ErrUnhandled
 		})
-		blocks := mustRender(t, tc.source, look)
+		doc := mustRender(t, tc.source, look)
+		blocks := doc.Blocks()
 		if len(blocks) != 2 || body != tc.body {
 			t.Fatalf("%q: %d blocks, math body %q, want %q followed by prose", tc.source, len(blocks), body, tc.body)
 		}

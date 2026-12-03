@@ -43,34 +43,24 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 		{"nested", "- outer\n  1. nested\n     - ```custom\n       x\n       ```\n"},
 		{"quoted", "> - ```custom\n>   x\n>   ```\n"},
 	} {
-		for _, sharing := range []struct {
-			name             string
-			separateSnapshot bool
-		}{
-			{name: "same snapshot"},
-			{name: "shared blocks", separateSnapshot: true},
-		} {
-			t.Run(source.name+"/"+sharing.name, func(t *testing.T) {
+		for _, reader := range []string{"snapshot", "retained block"} {
+			t.Run(source.name+"/"+reader, func(t *testing.T) {
 				child := &listPreparationChild{}
 				look := Look{Glyphs: Glyphs{Bullet: "•", Bar: "│"}}
 				look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
-				var first, second Doc
-				first.SetBlocks(mustRender(t, source.text, look))
-				other := first.view
-				if sharing.separateSnapshot {
-					second.SetBlocks(first.Blocks())
-					other = second.view
-				}
-				if err := first.view.PrepareWidth(t.Context(), 20); err != nil {
+				first := mustRender(t, source.text, look)
+				if err := first.PrepareWidth(t.Context(), 20); err != nil {
 					t.Fatal(err)
 				}
-				prepared, ready := first.view.PreparedLayout(20)
+				prepared, ready := first.PreparedLayout(20)
 				if !ready {
 					t.Fatal("prepared list is unavailable")
 				}
 				height := prepared.HeightForWidth(20)
 				before := captureDraw(t, 20, height, prepared.Draw)
-				if err := other.PrepareWidth(t.Context(), 10); err != nil {
+				if reader == "retained block" {
+					first.Blocks()[0].Rows(10)
+				} else if err := first.PrepareWidth(t.Context(), 10); err != nil {
 					t.Fatal(err)
 				}
 				if child.heightCalls.Load() != 2 || child.rowCalls.Load() != 2 {
@@ -105,12 +95,11 @@ func TestListPreparationObservesCancellationBetweenChildren(t *testing.T) {
 			}
 			var look Look
 			look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
-			var doc Doc
-			doc.SetBlocks(mustRender(t, "- outer\n\n  1. ```custom\n     first\n     ```\n\n     ```custom\n     second\n     ```\n", look))
-			if err := doc.view.PrepareWidth(ctx, 20); !errors.Is(err, cause) {
+			doc := mustRender(t, "- outer\n\n  1. ```custom\n     first\n     ```\n\n     ```custom\n     second\n     ```\n", look)
+			if err := doc.PrepareWidth(ctx, 20); !errors.Is(err, cause) {
 				t.Fatalf("preparation lost cancellation: %v", err)
 			}
-			if _, ready := doc.view.PreparedLayout(20); ready {
+			if _, ready := doc.PreparedLayout(20); ready {
 				t.Fatal("cancelled list preparation published a ready tree")
 			}
 			if phase == "geometry" {
@@ -121,10 +110,10 @@ func TestListPreparationObservesCancellationBetweenChildren(t *testing.T) {
 				t.Fatalf("cancelled projection continued: height=%d rows=%d", child.heightCalls.Load(), child.rowCalls.Load())
 			}
 			child.onHeight, child.onRows = nil, nil
-			if err := doc.view.PrepareWidth(t.Context(), 20); err != nil {
+			if err := doc.PrepareWidth(t.Context(), 20); err != nil {
 				t.Fatal(err)
 			}
-			if _, ready := doc.view.PreparedLayout(20); !ready {
+			if _, ready := doc.PreparedLayout(20); !ready {
 				t.Fatal("cancelled preparation poisoned a later request")
 			}
 		})
@@ -135,8 +124,7 @@ func TestListMeasurementDoesNotMaterializeItsTextExtent(t *testing.T) {
 	child := &layoutPreparationChild{height: 1 << 18}
 	var look Look
 	look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
-	var doc Doc
-	doc.SetBlocks(mustRender(t, "- ```custom\n  x\n  ```\n", look))
+	doc := mustRender(t, "- ```custom\n  x\n  ```\n", look)
 	if got := doc.HeightForWidth(20); got != child.height {
 		t.Fatalf("height=%d, want %d", got, child.height)
 	}
@@ -150,23 +138,22 @@ func TestPreparedListCanBeDrawnWhileAnotherWidthIsPrepared(t *testing.T) {
 	child := &listPreparationChild{}
 	var look Look
 	look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
-	var doc Doc
-	doc.SetBlocks(mustRender(t, "- ```custom\n  x\n  ```\n", look))
-	if err := doc.view.PrepareWidth(t.Context(), 20); err != nil {
+	doc := mustRender(t, "- ```custom\n  x\n  ```\n", look)
+	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
 		t.Fatal(err)
 	}
-	prepared, ready := doc.view.PreparedLayout(20)
+	prepared, ready := doc.PreparedLayout(20)
 	if !ready {
 		t.Fatal("prepared list is unavailable")
 	}
 	want := captureDraw(t, 20, prepared.HeightForWidth(20), prepared.Draw)
-	if err := doc.view.PrepareWidth(t.Context(), 10); err != nil {
+	if err := doc.PrepareWidth(t.Context(), 10); err != nil {
 		t.Fatal(err)
 	}
 	var workers sync.WaitGroup
 	workers.Go(func() {
 		for range 20 {
-			if err := doc.view.PrepareWidth(t.Context(), 10); err != nil {
+			if err := doc.PrepareWidth(t.Context(), 10); err != nil {
 				t.Error(err)
 				return
 			}

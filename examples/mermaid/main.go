@@ -75,7 +75,7 @@ type diagramScreen struct {
 	keys    *keymap.Map
 	images  *imageLedger
 	toolbar scene.Snapshot[[]toolbarButton]
-	doc     markdown.Doc
+	doc     *markdown.Snapshot
 	current diagram
 	// workers counts every goroutine the screen started, so close returns only
 	// after each has finished and every accepted upload is in the ledger.
@@ -189,6 +189,6 @@ func (s *diagramScreen) close() error {
 		s.current.work.Close()
 	}
 	s.workers.Wait()
-	s.doc.SetBlocks(nil)
+	s.doc = nil
 	return s.images.releaseAll()
 }

@@ -6,11 +6,11 @@ import (
 	"github.com/Tangerg/oolong/extensions/markdown"
 )
 
-func mustRender(tb testing.TB, source string, look markdown.Look) []markdown.Block {
+func mustRender(tb testing.TB, source string, look markdown.Look) *markdown.Snapshot {
 	tb.Helper()
-	blocks, err := markdown.Render(source, look)
+	doc, err := markdown.Render(source, look)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return blocks
+	return doc
 }

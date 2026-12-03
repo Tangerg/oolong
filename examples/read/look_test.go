@@ -11,11 +11,11 @@ import (
 // The highlighter reaches Markdown through the real registration: a fenced Go
 // block comes back with keyword and identifier styled apart.
 func TestFencedCodeIsHighlightedThroughMarkdown(t *testing.T) {
-	blocks, err := markdown.Render("```go\nvar x = 1\n```", documentLook(kit.Dark(), "en_US.UTF-8"))
-	if err != nil || len(blocks) != 1 {
-		t.Fatalf("render = %d blocks, %v", len(blocks), err)
+	doc, err := markdown.Render("```go\nvar x = 1\n```", documentLook(kit.Dark(), "en_US.UTF-8"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	rows := blocks[0].Rows(40)
+	rows := doc.Rows(40)
 	if len(rows) != 1 || rows[0].Content.String() != "var x = 1" {
 		t.Fatalf("code rows = %+v", rows)
 	}

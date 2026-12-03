@@ -100,8 +100,7 @@ func TestLinkedImageKeepsItsLabelAndOuterDestination(t *testing.T) {
 		{"![<ada@example.test>](https://example.test/badge.png)", "[ada@example.test] (https://example.test/badge.png)", ""},
 		{"[![<ada@example.test>](https://example.test/badge.png)]()", "[ada@example.test]", ""},
 	} {
-		var doc markdown.Doc
-		doc.SetBlocks(mustRender(t, tc.source, markdown.Look{}))
+		doc := mustRender(t, tc.source, markdown.Look{})
 		rows := doc.Rows(120)
 		if len(rows) != 1 || rows[0].Content.String() != tc.shown {
 			t.Fatalf("image label: %+v", rows)

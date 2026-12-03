@@ -9,7 +9,7 @@ import (
 
 // The marker belongs to the item, not its first parsed child: an extension may
 // produce no rows at one width and visible content at another. Keeping the children
-// together also gives a retained Block the same semantics outside its original Doc.
+// together also gives a retained Block the same semantics outside its original snapshot.
 type listItem struct {
 	body   Snapshot
 	prefix blockPrefix

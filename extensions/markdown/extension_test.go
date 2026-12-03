@@ -84,10 +84,8 @@ func TestEmbeddedDrawableRetainsDrawingAndBlankTextRows(t *testing.T) {
 	appearance := look()
 	calls := 0
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { calls++; return drawing{}, nil })
-	blocks := mustRender(t, "> ```mermaid\n> graph TD\n> ```\n\nafter", appearance)
-	equal(t, rows(t, 12, blocks), []string{"│ diagram", "│ second", "", "after"})
-	doc := new(markdown.Doc)
-	doc.SetBlocks(blocks)
+	doc := mustRender(t, "> ```mermaid\n> graph TD\n> ```\n\nafter", appearance)
+	equal(t, rows(t, 12, doc), []string{"│ diagram", "│ second", "", "after"})
 	projected := doc.Rows(12)
 	if len(projected) != doc.HeightForWidth(12) || projected[0].Content.String() != "" || projected[0].Offset != 2 {
 		t.Fatalf("projection=%+v", projected)
@@ -120,7 +118,7 @@ func TestExtensionErrorsKeepReadableContentAndIdentity(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			appearance := look()
 			appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return tt.result, tt.err })
-			blocks, err := markdown.Render("```custom\nsource\n```", appearance)
+			doc, err := markdown.Render("```custom\nsource\n```", appearance)
 			if (err != nil) != tt.wantError {
 				t.Fatalf("error=%v", err)
 			}
@@ -133,7 +131,7 @@ func TestExtensionErrorsKeepReadableContentAndIdentity(t *testing.T) {
 					t.Fatalf("location=%+v", extension)
 				}
 			}
-			equal(t, rows(t, 20, blocks), []string{tt.want})
+			equal(t, rows(t, 20, doc), []string{tt.want})
 		})
 	}
 }
@@ -181,10 +179,8 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 func TestNestedListDrawableKeepsIndentationAndClipsAtNarrowWidths(t *testing.T) {
 	appearance := look()
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return drawing{}, nil })
-	blocks := mustRender(t, "- outer\n  - inner\n\n    ```mermaid\n    graph TD\n    ```", appearance)
-	equal(t, rows(t, 20, blocks), []string{"• outer", "  • inner", "", "    diagram", "    second"})
-	doc := new(markdown.Doc)
-	doc.SetBlocks(blocks)
+	doc := mustRender(t, "- outer\n  - inner\n\n    ```mermaid\n    graph TD\n    ```", appearance)
+	equal(t, rows(t, 20, doc), []string{"• outer", "  • inner", "", "    diagram", "    second"})
 	for _, width := range []int{1, 3, 4, 5} {
 		surface := grid.NewSurface(width, doc.HeightForWidth(width))
 		doc.Draw(surface.View())
@@ -198,11 +194,11 @@ func TestDeclineJoinedWithFailureDoesNotHideDiagnostic(t *testing.T) {
 	failure := errors.New("failed after declining")
 	appearance := look()
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return nil, errors.Join(markdown.ErrUnhandled, failure) })
-	blocks, err := markdown.Render("```custom\nsource\n```", appearance)
+	doc, err := markdown.Render("```custom\nsource\n```", appearance)
 	if !errors.Is(err, failure) {
 		t.Fatal("joined failure was suppressed")
 	}
-	equal(t, rows(t, 20, blocks), []string{"source"})
+	equal(t, rows(t, 20, doc), []string{"source"})
 }
 
 func TestExtensionFailuresKeepIdentityAndQuoteTerminalData(t *testing.T) {
@@ -212,5 +208,21 @@ func TestExtensionFailuresKeepIdentityAndQuoteTerminalData(t *testing.T) {
 	_, err := markdown.Render("~~~lang\x1b[2J\nsource\n~~~", appearance)
 	if !errors.Is(err, failure) || strings.ContainsAny(err.Error(), "\x1b\x07") {
 		t.Fatalf("extension error = %q", err)
+	}
+}
+
+func TestNestedParserFailurePreservesOuterDocument(t *testing.T) {
+	var look markdown.Look
+	look.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+		return nil, markdown.ErrBlockNestingLimit
+	})
+	render := markdown.NewRenderer(markdown.RendererConfig{Look: look})
+	body, err := render(t.Context(), "before\n\n```custom\nsource\n```")
+	var located *markdown.ExtensionError
+	if !errors.As(err, &located) || located.Block != 1 || !errors.Is(err, markdown.ErrBlockNestingLimit) {
+		t.Fatalf("extension diagnostic = %v", err)
+	}
+	if body == nil || body.HeightForWidth(20) != 3 {
+		t.Fatal("nested parse failure discarded readable outer content")
 	}
 }

@@ -10,8 +10,7 @@ import (
 
 func linkedText(t *testing.T, source string, look markdown.Look) (shown string, links map[string]string) {
 	t.Helper()
-	var doc markdown.Doc
-	doc.SetBlocks(mustRender(t, source, look))
+	doc := mustRender(t, source, look)
 	const width = 120
 	surface := grid.NewSurface(width, doc.HeightForWidth(width))
 	doc.Draw(surface.View())

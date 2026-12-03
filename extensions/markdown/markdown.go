@@ -18,72 +18,24 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Doc owns a replaceable sequence of immutable blocks. A copy initially reads
-// the same sequence; subsequent replacements and appends affect only the receiver.
-// A projection finishes against the sequence captured when it started, even if
-// an embedded drawable replaces the document during a layout callback.
-type Doc struct{ view *Snapshot }
-
-// Snapshot retains one immutable block sequence and a bounded single-width layout
-// memo. A delayed preparation can populate only its own version, never a later
-// Doc replacement. The zero value and a nil Snapshot are empty, so a zero Doc
-// projects nothing. A Snapshot must not be copied after use.
-// Concurrent projections may replace the width memo but cannot alter an already
-// returned layout. Embedded drawables must also support concurrent reads when used
-// this way, and retain the immutable-content contract of Block.
+// Snapshot owns the immutable blocks produced by one render and caches layout
+// at one width. Its zero value and a nil pointer both project an empty document.
+// Concurrent projections keep their own layout even when another width replaces
+// the memo. Embedded drawables must support concurrent reads when used this way.
+// A Snapshot must not be copied after first use.
 type Snapshot struct {
 	blocks []Block
 	layout atomic.Pointer[documentLayout]
-	// One append may use the spare tail. Other copies deriving from this exact
-	// sequence must detach; readers only access the immutable prefix.
-	extended atomic.Bool
 }
 
-// SetBlocks copies the slice to prevent caller edits from replacing retained blocks.
-func (d *Doc) SetBlocks(blocks []Block) {
-	d.view = &Snapshot{blocks: slices.Clone(blocks)}
-}
-
-// Append lets copies advance independently; only one descendant can claim shared spare
-// capacity without changing another copy's sequence.
-func (d *Doc) Append(blocks ...Block) {
-	if len(blocks) == 0 {
-		return
-	}
-	var prefix []Block
-	if previous := d.view; previous != nil {
-		prefix = previous.blocks
-		if !previous.extended.CompareAndSwap(false, true) {
-			prefix = slices.Clip(prefix)
-		}
-	}
-	d.view = &Snapshot{blocks: append(prefix, blocks...)}
-}
-
-func (d *Doc) Len() int {
-	if d.view == nil {
-		return 0
-	}
-	return len(d.view.blocks)
-}
-
-// Blocks detaches its slice so callers can reorder their copy without changing the document.
-func (d *Doc) Blocks() []Block {
-	if d.view == nil {
+// Blocks returns the top-level blocks in source order. Editing the returned
+// slice cannot change this snapshot. A list item retains its marker and children.
+func (d *Snapshot) Blocks() []Block {
+	if d == nil {
 		return nil
 	}
-	return slices.Clone(d.view.blocks)
+	return slices.Clone(d.blocks)
 }
-
-// HeightForWidth panics on unrepresentable row space to prevent composed geometry overflow.
-func (d *Doc) HeightForWidth(width int) int { return d.view.HeightForWidth(width) }
-
-// Draw panics on unrepresentable row space to prevent addressing unrelated rows.
-func (d *Doc) Draw(v grid.View) { d.view.Draw(v) }
-
-// Rows preserves blank placements for children without text rows so selection
-// matches drawing. Unrepresentable row space panics.
-func (d *Doc) Rows(width int) []text.Row { return d.view.Rows(width) }
 
 type placedBlock struct {
 	top    int
@@ -402,5 +354,3 @@ func (l *Look) heading(level int) grid.Style {
 	}
 	return l.Headings[min(max(level, 1), len(l.Headings))-1]
 }
-
-var _ grid.Drawable = (*Doc)(nil)

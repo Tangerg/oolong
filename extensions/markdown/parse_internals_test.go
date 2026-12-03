@@ -14,17 +14,17 @@ import (
 func TestBlockNestingLimitIncludesTheLeaf(t *testing.T) {
 	for _, quotes := range []int{maxBlockNesting - 1, maxBlockNesting} {
 		t.Run(strconv.Itoa(quotes), func(t *testing.T) {
-			blocks, err := Render(strings.Repeat("> ", quotes)+"leaf", Look{})
+			doc, err := Render(strings.Repeat("> ", quotes)+"leaf", Look{})
 			if quotes == maxBlockNesting {
-				if !errors.Is(err, ErrBlockNestingLimit) || blocks != nil {
-					t.Fatalf("over-limit parse: blocks=%d error=%v", len(blocks), err)
+				if !errors.Is(err, ErrBlockNestingLimit) || doc != nil {
+					t.Fatalf("over-limit parse: blocks=%d error=%v", len(doc.Blocks()), err)
 				}
 				return
 			}
-			if err != nil || len(blocks) != 1 {
-				t.Fatalf("boundary parse: blocks=%d error=%v", len(blocks), err)
+			if err != nil || len(doc.Blocks()) != 1 {
+				t.Fatalf("boundary parse: blocks=%d error=%v", len(doc.Blocks()), err)
 			}
-			rows := blocks[0].Rows(40)
+			rows := doc.Rows(40)
 			var value strings.Builder
 			for _, row := range rows {
 				value.WriteString(row.Content.String())
@@ -38,16 +38,16 @@ func TestBlockNestingLimitIncludesTheLeaf(t *testing.T) {
 
 func TestBlockNestingLimitDoesNotCountSiblingsOrCodeMarkers(t *testing.T) {
 	siblings := maxBlockNesting + 1
-	blocks, err := Render(strings.Repeat("paragraph\n\n", siblings), Look{})
-	if err != nil || len(blocks) != siblings {
-		t.Fatalf("sibling blocks=%d error=%v", len(blocks), err)
+	doc, err := Render(strings.Repeat("paragraph\n\n", siblings), Look{})
+	if err != nil || len(doc.Blocks()) != siblings {
+		t.Fatalf("sibling blocks=%d error=%v", len(doc.Blocks()), err)
 	}
 	literal := strings.Repeat("> ", maxBlockNesting*2) + "literal"
-	blocks, err = Render("```\n"+literal+"\n```", Look{})
-	if err != nil || len(blocks) != 1 {
-		t.Fatalf("code block count=%d error=%v", len(blocks), err)
+	doc, err = Render("```\n"+literal+"\n```", Look{})
+	if err != nil || len(doc.Blocks()) != 1 {
+		t.Fatalf("code block count=%d error=%v", len(doc.Blocks()), err)
 	}
-	rows := blocks[0].Rows(len(literal) + 1)
+	rows := doc.Rows(len(literal) + 1)
 	if len(rows) != 1 || rows[0].Content.String() != literal {
 		t.Fatalf("code contents = %+v", rows)
 	}

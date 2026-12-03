@@ -29,10 +29,8 @@ func TestListMarkersSurviveInvisibleChildren(t *testing.T) {
 		{"nested empty item", "1. - ```empty\n     ```", []string{"1. •"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			blocks := mustRender(t, test.source, appearance)
-			equal(t, rows(t, 30, blocks), test.want)
-			var doc markdown.Doc
-			doc.SetBlocks(blocks)
+			doc := mustRender(t, test.source, appearance)
+			equal(t, rows(t, 30, doc), test.want)
 			projected := doc.Rows(30)
 			if len(projected) != len(test.want) {
 				t.Fatalf("projected %d rows for %d drawn rows", len(projected), len(test.want))
@@ -74,9 +72,7 @@ func TestListMarkerPlacementFollowsTheCurrentWidth(t *testing.T) {
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
 		return widthDependentContent{minimum: 4}, nil
 	})
-	blocks := mustRender(t, "1. ```custom\n   ```\n\n   end", appearance)
-	var doc markdown.Doc
-	doc.SetBlocks(blocks)
+	doc := mustRender(t, "1. ```custom\n   ```\n\n   end", appearance)
 	for _, width := range []int{7, 6, 9, 6, 0, 1, 7} {
 		var want []string
 		var projected []text.Row
@@ -92,7 +88,7 @@ func TestListMarkerPlacementFollowsTheCurrentWidth(t *testing.T) {
 			want = []string{"1. wide", "", "   end"}
 			projected = []text.Row{{Content: text.Of("wide", grid.Style{}), Offset: 3}, {}, {Content: text.Of("end", grid.Style{}), Offset: 3}}
 		}
-		equal(t, rows(t, width, blocks), want)
+		equal(t, rows(t, width, doc), want)
 		if got := doc.Rows(width); !sameTextRows(got, projected) {
 			t.Fatalf("width %d: projection %+v, want %+v", width, got, projected)
 		}
@@ -107,9 +103,9 @@ func TestAnEntirelyInvisibleItemProjectsOnlyItsBlankContentColumn(t *testing.T) 
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
 		return widthDependentContent{minimum: 10}, nil
 	})
-	blocks := mustRender(t, "> 1. ```custom\n>    ```", appearance)
+	doc := mustRender(t, "> 1. ```custom\n>    ```", appearance)
+	block := doc.Blocks()[0]
 	for _, width := range []int{8, 15, 8, 1, 0} {
-		block := blocks[0]
 		projected := block.Rows(width)
 		if width == 0 {
 			if len(projected) != 0 || block.HeightForWidth(width) != 0 {
@@ -127,18 +123,16 @@ func TestAnEntirelyInvisibleItemProjectsOnlyItsBlankContentColumn(t *testing.T) 
 	}
 }
 
-func TestRetainedListItemKeepsItsChildrenAfterDocumentReplacement(t *testing.T) {
-	blocks := mustRender(t, "1. first\n\n   second\n\n2. other", look())
+func TestRetainedListItemDrawsItsOwnChildren(t *testing.T) {
+	doc := mustRender(t, "1. first\n\n   second\n\n2. other", look())
+	blocks := doc.Blocks()
 	if len(blocks) != 2 {
 		t.Fatalf("list yielded %d blocks, want two complete items", len(blocks))
 	}
 	retained := blocks[0]
-	var original markdown.Doc
-	original.SetBlocks(blocks)
-	original.SetBlocks(mustRender(t, "replacement", look()))
 	blocks[0] = blocks[1]
 	want := []string{"1. first", "", "   second"}
-	equal(t, rows(t, 20, []markdown.Block{retained}), want)
+	equal(t, rows(t, 20, retained), want)
 	surface := grid.NewSurface(20, retained.HeightForWidth(20))
 	retained.Draw(surface.View())
 	if cellAt(surface, 0, 0).Content() != "1" || cellAt(surface, 3, 2).Content() != "s" {
@@ -161,13 +155,13 @@ func TestNestedExtensionErrorsIdentifyTheContainingResultBlock(t *testing.T) {
 		{"1. first\n2. ```custom\n   source\n   ```", 1},
 		{"1. first\n2. second\n\n```custom\nsource\n```", 2},
 	} {
-		blocks, err := markdown.Render(test.source, appearance)
+		doc, err := markdown.Render(test.source, appearance)
 		var located *markdown.ExtensionError
 		if !errors.Is(err, failure) || !errors.As(err, &located) || located.Block != test.index {
 			t.Fatalf("source %q: diagnostic %+v, want result block %d", test.source, located, test.index)
 		}
 		var content strings.Builder
-		for _, row := range blocks[located.Block].Rows(30) {
+		for _, row := range doc.Blocks()[located.Block].Rows(30) {
 			content.WriteString(row.Content.String())
 		}
 		if !strings.Contains(content.String(), "partial") {

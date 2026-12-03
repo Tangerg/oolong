@@ -18,19 +18,18 @@ import (
 )
 
 // Render normalizes invalid UTF-8 and NUL before parsing so every syntax uses the
-// same characters and offsets. Extension failures retain readable blocks alongside
-// errors. Live and final snapshots share parsing; source revision and finalization
-// belong to the stream document. ErrBlockNestingLimit returns no blocks because
-// the parse was stopped before rendering.
-func Render(source string, look Look) ([]Block, error) {
+// same characters and offsets. The snapshot can be measured, drawn or prepared
+// at a width. An empty source produces an empty snapshot. A parse failure
+// returns nil. Extension errors accompany a snapshot with readable content.
+func Render(source string, look Look) (*Snapshot, error) {
 	return render(source, cloneLook(look))
 }
 
 // render only reads look, so NewRenderer can share the copy it froze at
 // construction across every snapshot instead of copying it again per call.
-func render(source string, look Look) ([]Block, error) {
+func render(source string, look Look) (*Snapshot, error) {
 	if source == "" {
-		return nil, nil
+		return &Snapshot{}, nil
 	}
 	r := &renderer{look: look, source: []byte(normalizeSource(source))}
 	root, err := parse(r.source, gparser.NewContext())
@@ -38,7 +37,7 @@ func render(source string, look Look) ([]Block, error) {
 		return nil, err
 	}
 	r.render(root, frame{body: look.Text})
-	return r.blocks, errors.Join(r.errors...)
+	return &Snapshot{blocks: r.blocks}, errors.Join(r.errors...)
 }
 
 type frame struct {

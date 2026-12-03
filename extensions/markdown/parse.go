@@ -18,8 +18,7 @@ const (
 	mathBlockPriority = 650
 )
 
-// ErrBlockNestingLimit rejects excessive active block nesting before rendering
-// or invoking extensions, so it never accompanies partial blocks.
+// ErrBlockNestingLimit reports excessive block nesting in the source being parsed.
 var ErrBlockNestingLimit = fmt.Errorf("markdown: more than %d simultaneously open blocks", maxBlockNesting)
 
 type blockNestingExceeded struct{}

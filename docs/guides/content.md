@@ -44,10 +44,12 @@ Mermaid's Unix adapter keeps its launcher waitable until group cancellation and 
 
 On Windows, Mermaid and the command example compose `process.Job`. That capability owns job membership at process creation, process-handle observation, termination and cleanup. Each consumer owns its prepared standard files, output copying and cancellation policy; it reaps the returned launcher and closes the job. Publish an updated UI module before resolving and releasing an adapter that consumes this new process capability.
 
-Each returned list-item `Block` retains its children and marker together. A zero-height extension does not consume the marker; it appears beside the first visible child at the current width. An entirely invisible item still occupies one marker row. `Doc.Len` counts these retained blocks, and a nested `ExtensionError.Block` identifies the containing block in the returned sequence. `Rows` preserves the marker's column offset without adding list furniture to searchable or copied text.
+For synchronous rendering, `doc, err := markdown.Render(source, look)` returns the same immutable snapshot type as the registered renderer. Call `doc.Draw(view)` to paint it.
+
+Each returned list-item `Block` retains its children and marker together. A zero-height extension does not consume the marker; it appears beside the first visible child at the current width. An entirely invisible item still occupies one marker row. A nested `ExtensionError.Block` indexes the containing block in `doc.Blocks()`. `Rows` preserves the marker's column offset without adding list furniture to searchable or copied text.
 
 ## Keep copying honest
 
 Rendered rows supply their `text.Line` projection through `text.Row.Content`, alongside soft-wrap metadata and an optional one-based `SourceLine`. Explicit grapheme boundaries survive wrapping, copying a row snapshot, selection and search geometry. `Line.String()` supplies copy or match bytes without claiming to serialize those boundaries. This supports logical copying and reflow without claiming a general Markdown source map. Format diagnostics belong to preparation, and no parser, network operation or external renderer runs from `Paint` or `HeightForWidth`.
 
-Each Markdown block sequence owns its width cache. A reader that began before `Doc.SetBlocks` finishes against its original sequence; later readers see the replacement. A layout whose combined child heights and separator rows cannot fit in an int is refused before it can replace a valid cached layout. Embedded content retains its own concurrency contract.
+Each snapshot owns its width cache. Assigning a newly rendered snapshot lets readers finish with the one they already hold. A layout whose combined child heights and separator rows cannot fit in an int is refused before it can replace a valid cached layout. Embedded content retains its own concurrency contract.

@@ -18,12 +18,10 @@ func TestEmbeddedRowsKeepAtomGeometryAndSnapshotOwnership(t *testing.T) {
 	})
 	var look markdown.Look
 	look.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { return body, nil })
-	blocks, err := markdown.Render("```atoms\nsource\n```", look)
+	doc, err := markdown.Render("```atoms\nsource\n```", look)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc markdown.Doc
-	doc.SetBlocks(blocks)
 	const width = 5
 	rows := doc.Rows(width)
 	surface := grid.NewSurface(width, len(rows))

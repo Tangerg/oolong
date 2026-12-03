@@ -15,7 +15,7 @@ func (child measuringChild) HeightForWidth(width int) int { return child(width) 
 func (measuringChild) Draw(grid.View)                     {}
 
 func TestEmptyDocumentProjectsNothing(t *testing.T) {
-	var doc markdown.Doc
+	var doc markdown.Snapshot
 	if got := doc.HeightForWidth(80); got != 0 {
 		t.Fatalf("empty document height = %d, want 0", got)
 	}
@@ -42,26 +42,6 @@ func TestAbsentSnapshotIsAlreadyEmpty(t *testing.T) {
 	}
 }
 
-func TestLayoutCannotPublishAgainstReplacedBlocks(t *testing.T) {
-	var doc markdown.Doc
-	replacement := mustRender(t, "replacement\n\nnext", markdown.Look{})
-	var appearance markdown.Look
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
-		return measuringChild(func(int) int {
-			doc.SetBlocks(replacement)
-			return 2
-		}), nil
-	})
-	doc.SetBlocks(mustRender(t, "~~~custom\nold\n~~~", appearance))
-	if height := doc.HeightForWidth(20); height != 2 {
-		t.Fatal("measurement did not finish against its original block sequence")
-	}
-	rows := doc.Rows(20)
-	if doc.Len() != 2 || len(rows) != 3 || rows[0].Content.String() != "replacement" || rows[2].Content.String() != "next" {
-		t.Fatalf("after replacement: %d logical blocks, rows %+v", doc.Len(), rows)
-	}
-}
-
 func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.T) {
 	measured := 0
 	var appearance markdown.Look
@@ -74,8 +54,7 @@ func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.
 			return 1
 		}), nil
 	})
-	var doc markdown.Doc
-	doc.SetBlocks(mustRender(t, "~~~custom\nblock\n~~~\n\nend", appearance))
+	doc := mustRender(t, "~~~custom\nblock\n~~~\n\nend", appearance)
 	if height := doc.HeightForWidth(10); height != 3 {
 		t.Fatalf("wide layout height = %d, want 3", height)
 	}
@@ -123,8 +102,7 @@ func TestPreparedWidthsCanBeReadConcurrently(t *testing.T) {
 
 func TestThematicBreakProjectsDecorationWithinTheVisibleClip(t *testing.T) {
 	for _, glyph := range []string{"-", "ab", "界"} {
-		var doc markdown.Doc
-		doc.SetBlocks(mustRender(t, "---", markdown.Look{Glyphs: markdown.Glyphs{Divider: glyph}}))
+		doc := mustRender(t, "---", markdown.Look{Glyphs: markdown.Glyphs{Divider: glyph}})
 		if got := doc.HeightForWidth(math.MaxInt); got != 1 {
 			t.Fatalf("height = %d", got)
 		}
@@ -145,8 +123,7 @@ func TestNarrowPrefixLeavesRoomForTheBody(t *testing.T) {
 	for _, tc := range []struct{ source, first string }{
 		{"> > word", "w"}, {"- code", "c"}, {"> ```\n> code\n> ```", "c"}, {"> ---", "="},
 	} {
-		var doc markdown.Doc
-		doc.SetBlocks(mustRender(t, tc.source, look))
+		doc := mustRender(t, tc.source, look)
 		surface := grid.NewSurface(1, 1)
 		doc.Draw(surface.View())
 		if first := cellAt(surface, 0, 0).Content(); first != tc.first {
@@ -160,8 +137,7 @@ func TestNarrowPrefixLeavesRoomForTheBody(t *testing.T) {
 }
 
 func TestEmptyTableStillBudgetsItsSeparators(t *testing.T) {
-	var doc markdown.Doc
-	doc.SetBlocks(mustRender(t, "|||\n|-|-|\n|||", markdown.Look{Glyphs: markdown.Glyphs{Bar: "|"}}))
+	doc := mustRender(t, "|||\n|-|-|\n|||", markdown.Look{Glyphs: markdown.Glyphs{Bar: "|"}})
 	for _, row := range doc.Rows(1) {
 		if row.Content.String() != "" {
 			t.Fatalf("empty cells at width one project decoration past the edge: %q", row.Content.String())

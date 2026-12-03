@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### extensions/markdown
 
+- `markdown.Render` returns a `*markdown.Snapshot`. Replace `markdown.Doc` and its `SetBlocks` call with `doc, err := markdown.Render(source, look)`. Assign the returned pointer on replacement. For incremental input, append bytes to a `content.StreamDocument` and prepare its complete source. Use `doc.Blocks()` when a caller needs individual blocks.
+
 - `markdown.Renderer` is renamed `markdown.ExtensionRenderer`. It draws one fenced code or display math block, while `markdown.NewRenderer` renders whole documents; the shared name made the two easy to confuse. `Look.SetRenderer` keeps its name and takes the renamed type.
 
 ### Added

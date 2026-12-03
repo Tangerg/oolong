@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -33,11 +32,11 @@ func NewRenderer(cfg RendererConfig) content.Renderer {
 		if err := context.Cause(ctx); err != nil {
 			return nil, err
 		}
-		blocks, err := render(source, look)
-		if errors.Is(err, ErrBlockNestingLimit) {
+		snapshot, err := render(source, look)
+		if snapshot == nil {
 			return nil, err
 		}
-		return &Snapshot{blocks: blocks}, err
+		return snapshot, err
 	}
 }
 

@@ -18,10 +18,11 @@ func TestTableCellsKeepColumnsAcrossGraphemeBoundaries(t *testing.T) {
 					rail := grid.Style{Attr: grid.Underline}
 					look := markdown.Look{Rail: rail, Glyphs: markdown.Glyphs{Bar: bar, Divider: "─"}}
 					source := "| head | z |\n| " + alignment + " | --- |\n| " + value + " | z |\n"
-					blocks, err := markdown.Render(source, look)
+					doc, err := markdown.Render(source, look)
 					if err != nil {
 						t.Fatal(err)
 					}
+					blocks := doc.Blocks()
 					if len(blocks) != 1 {
 						t.Fatalf("got %d blocks, want one table", len(blocks))
 					}
@@ -71,12 +72,13 @@ func TestTableCellsKeepColumnsAcrossGraphemeBoundaries(t *testing.T) {
 func TestTableColumnsKeepIndivisibleGraphemesWhole(t *testing.T) {
 	cluster := "ｶ" + strings.Repeat("ﾞ", 11)
 	source := "| symbol | other |\n| --- | --- |\n| " + cluster + " | abcdefghijabcdefghijabcdefghij |\n"
-	blocks, err := markdown.Render(source, look())
+	doc, err := markdown.Render(source, look())
 	if err != nil {
 		t.Fatal(err)
 	}
+	block := doc.Blocks()[0]
 	for _, width := range []int{20, 18} {
-		rows := blocks[0].Rows(width)
+		rows := block.Rows(width)
 		found := false
 		for _, row := range rows {
 			if got := row.Content.Width(); got > width {

@@ -37,8 +37,7 @@ func TestEntityDecodingPreservesSyntaxAndLinkIdentity(t *testing.T) {
 		}
 	}
 
-	var document markdown.Doc
-	document.SetBlocks(mustRender(t, "[a&NewLine;**b**](https://example.test/O&#39;Brien)", markdown.Look{}))
+	document := mustRender(t, "[a&NewLine;**b**](https://example.test/O&#39;Brien)", markdown.Look{})
 	surface := grid.NewSurface(40, 1)
 	document.Draw(surface.View())
 	if got := cellAt(surface, 0, 0).Link; got != "https://example.test/O'Brien" {

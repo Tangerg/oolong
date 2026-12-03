@@ -35,7 +35,7 @@ type markdownScreen struct {
 	element   scene.Element
 	runtime   *program.Runtime
 	theme     kit.Theme
-	doc       markdown.Doc
+	doc       *markdown.Snapshot
 	renderErr error
 	keys      keymap.Map
 }
@@ -48,9 +48,7 @@ func newMarkdown(runtime *program.Runtime) *markdownScreen {
 	screen.element = drawn.Element("markdown", screen)
 	screen.keys.Bind(quitMarkdown, input.Chord{Rune: 'q'})
 	screen.keys.Bind(quitMarkdown, input.Ctrl.Rune('c'))
-	blocks, err := markdown.Render(markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
-	screen.renderErr = err
-	screen.doc.SetBlocks(blocks)
+	screen.doc, screen.renderErr = markdown.Render(markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
 	return screen
 }
 

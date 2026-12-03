@@ -160,8 +160,8 @@ func (s *diagramScreen) present(child grid.Drawable) {
 		}
 		return child, nil
 	})
-	blocks, err := markdown.Render("# Mermaid as embedded content\n\n```"+diagramLanguage+"\n"+source+"\n```", look)
-	s.doc.SetBlocks(blocks)
+	doc, err := markdown.Render("# Mermaid as embedded content\n\n```"+diagramLanguage+"\n"+source+"\n```", look)
+	s.doc = doc
 	if err != nil {
 		s.fail(err)
 	}

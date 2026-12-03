@@ -36,12 +36,8 @@ func look() markdown.Look {
 
 // rows draws a document and returns what it came to, one string per row, with
 // trailing blanks cut so a test can state the shape rather than the padding.
-func rows(t *testing.T, width int, blocks []markdown.Block) []string {
+func rows(t *testing.T, width int, doc grid.Drawable) []string {
 	t.Helper()
-	// Through SetBlocks rather than the field, because the wrap is remembered and a
-	// document given new blocks under it would draw what it used to say.
-	doc := &markdown.Doc{}
-	doc.SetBlocks(blocks)
 	height := doc.HeightForWidth(width)
 	surface := grid.NewSurface(width, height)
 	doc.Draw(surface.View())
@@ -91,8 +87,7 @@ func TestProseIsWrappedAtTheWidthItIsDrawnIn(t *testing.T) {
 }
 
 func TestDocumentRowsSeparateMeaningfulTextFromItsRenderedOffset(t *testing.T) {
-	doc := &markdown.Doc{}
-	doc.SetBlocks(mustRender(t, "- one two", look()))
+	doc := mustRender(t, "- one two", look())
 	got := doc.Rows(6)
 	if len(got) != 2 {
 		t.Fatalf("rows = %+v, want two wrapped rows", got)
@@ -105,26 +100,12 @@ func TestDocumentRowsSeparateMeaningfulTextFromItsRenderedOffset(t *testing.T) {
 	}
 }
 
-func TestDocumentOwnsItsBlocksAndReturnsSnapshots(t *testing.T) {
-	input := mustRender(t, "original", look())
-	var doc markdown.Doc
-	doc.SetBlocks(input)
-
-	input[0] = mustRender(t, "changed input", look())[0]
-	if got := doc.Rows(40)[0].Content.String(); got != "original" {
-		t.Fatalf("document text = %q after input slice mutation", got)
-	}
-	first := doc.Blocks()
-	first[0] = mustRender(t, "changed snapshot", look())[0]
+func TestSnapshotOwnsItsBlocks(t *testing.T) {
+	doc := mustRender(t, "original", look())
+	blocks := doc.Blocks()
+	blocks[0] = markdown.Block{}
 	if got := doc.Blocks()[0].Rows(40)[0].Content.String(); got != "original" {
-		t.Fatalf("document text = %q after snapshot mutation", got)
-	}
-
-	appended := mustRender(t, "appended", look())
-	doc.Append(appended...)
-	appended[0] = mustRender(t, "changed append input", look())[0]
-	if got := doc.Blocks()[1].Rows(40)[0].Content.String(); got != "appended" {
-		t.Fatalf("appended text = %q after caller mutation", got)
+		t.Fatalf("mutating returned blocks changed the snapshot to %q", got)
 	}
 }
 
@@ -211,9 +192,7 @@ func TestATableBecomesLabeledRecordsWhenColumnsStopReading(t *testing.T) {
 
 func TestATableWrapsCellsInsideAllocatedColumnsWithoutLosingLinks(t *testing.T) {
 	source := "| label | target |\n| --- | --- |\n| row | [documentation](https://example.test) |"
-	blocks := mustRender(t, source, look())
-	doc := &markdown.Doc{}
-	doc.SetBlocks(blocks)
+	doc := mustRender(t, source, look())
 	const width = 16
 	height := doc.HeightForWidth(width)
 	surface := grid.NewSurface(width, height)
@@ -243,9 +222,7 @@ func TestATableLayoutStaysInsideEveryUsableWidth(t *testing.T) {
 		"| :--- | :---: | ---: |\n" +
 		"| 名称 | 東京 and a considerably longer value | ✅ |\n" +
 		"| emoji | 👩🏽‍💻 handles grapheme clusters | ready |"
-	blocks := mustRender(t, source, look())
-	doc := &markdown.Doc{}
-	doc.SetBlocks(blocks)
+	doc := mustRender(t, source, look())
 	for width := 2; width <= 64; width++ {
 		for rowIndex, row := range doc.Rows(width) {
 			if end := row.Offset + row.Content.Width(); end > width {
@@ -260,9 +237,7 @@ func TestATableLayoutStaysInsideEveryUsableWidth(t *testing.T) {
 func TestTheWordsCarryWhereTheyPoint(t *testing.T) {
 	// A hyperlink survives the wrap and reaches the cells, which is what a terminal
 	// is told and what makes the words themselves clickable.
-	blocks := mustRender(t, "see [the docs](http://x/y) for more", look())
-	doc := &markdown.Doc{}
-	doc.SetBlocks(blocks)
+	doc := mustRender(t, "see [the docs](http://x/y) for more", look())
 	s := grid.NewSurface(40, doc.HeightForWidth(40))
 	doc.Draw(s.View())
 	if got := cellAt(s, 4, 0).Link; got != "http://x/y" {
@@ -373,8 +348,7 @@ func TestAnAutolinkShowsWhatWasWrittenAndPointsWhereItGoes(t *testing.T) {
 		{source: "<https://example.test/a>", shown: "https://example.test/a", target: "https://example.test/a"},
 		{source: "<ada@example.test>", shown: "ada@example.test", target: "mailto:ada@example.test"},
 	} {
-		doc := &markdown.Doc{}
-		doc.SetBlocks(mustRender(t, tc.source, look()))
+		doc := mustRender(t, tc.source, look())
 		s := grid.NewSurface(60, doc.HeightForWidth(60))
 		doc.Draw(s.View())
 

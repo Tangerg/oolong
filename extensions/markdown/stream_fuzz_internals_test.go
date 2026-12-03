@@ -30,7 +30,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 			t.Skip()
 		}
 		renderer := NewRenderer(RendererConfig{})
-		whole, parseErr := renderer(context.Background(), source)
+		whole, parseErr := Render(source, Look{})
 		if parseErr != nil && !errors.Is(parseErr, ErrBlockNestingLimit) {
 			t.Fatal(parseErr)
 		}

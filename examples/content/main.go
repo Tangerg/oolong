@@ -79,34 +79,31 @@ func newContent(runtime *program.Runtime) (*contentScreen, error) {
 	screen.keys.Bind(showFormula, input.Chord{Rune: '3'})
 	screen.keys.Bind(quitContent, input.Chord{Rune: 'q'})
 	screen.keys.Bind(quitContent, input.Ctrl.Rune('c'))
+	renderCode := func(_ context.Context, source string) (grid.Drawable, error) {
+		return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(string(goFormat), source), Wrap: true}), nil
+	}
+	renderFormula := func(_ context.Context, source string) (grid.Drawable, error) {
+		formula := latex.Render(source, formulaLook)
+		return formula, formula.Err()
+	}
+	look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
+		if content.Format(info) != goFormat {
+			return nil, markdown.ErrUnhandled
+		}
+		return renderCode(context.Background(), source)
+	})
+	look.SetRenderer(markdown.DisplayMath, func(_ string, source string) (grid.Drawable, error) {
+		return renderFormula(context.Background(), source)
+	})
 	registry, err := content.New(content.Config{Bindings: []content.Binding{
-		{Format: goFormat, Render: func(_ context.Context, source string) (grid.Drawable, error) {
-			return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(string(goFormat), source), Wrap: true}), nil
-		}},
-		{Format: latexFormat, Render: func(_ context.Context, source string) (grid.Drawable, error) {
-			formula := latex.Render(source, formulaLook)
-			return formula, formula.Err()
-		}},
-		{Format: markdownFormat, Render: func(_ context.Context, source string) (grid.Drawable, error) {
-			blocks, err := markdown.Render(source, look)
-			doc := new(markdown.Doc)
-			doc.SetBlocks(blocks)
-			return doc, err
-		}},
+		{Format: goFormat, Render: renderCode},
+		{Format: latexFormat, Render: renderFormula},
+		{Format: markdownFormat, Render: markdown.NewRenderer(markdown.RendererConfig{Look: look})},
 	}})
 	if err != nil {
 		return nil, err
 	}
 	screen.registry = registry
-	look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
-		if content.Format(info) != goFormat {
-			return nil, markdown.ErrUnhandled
-		}
-		return registry.Render(context.Background(), content.Format(info), source)
-	})
-	look.SetRenderer(markdown.DisplayMath, func(_ string, source string) (grid.Drawable, error) {
-		return registry.Render(context.Background(), latexFormat, source)
-	})
 	screen.show(markdownFormat, contentSource)
 	return screen, nil
 }

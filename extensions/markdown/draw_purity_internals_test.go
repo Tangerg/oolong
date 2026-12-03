@@ -179,10 +179,10 @@ type docMeaning struct{ blocks []blockMeaning }
 
 // meaningOfDoc projects a document's semantic state into values of its own.
 //
-// A slice taken out of [Doc] would share the backing array, so a Draw that changed a
+// A shallow copy would share child storage, so a Draw that changed a
 // block in place would compare equal to itself and prove nothing. Rendering the
 // meaning into fresh strings removes that possibility.
-func meaningOfDoc(doc *Doc) docMeaning {
+func meaningOfDoc(doc *Snapshot) docMeaning {
 	meaning := docMeaning{}
 	for _, block := range doc.Blocks() {
 		var body strings.Builder
@@ -216,7 +216,7 @@ func meaningOfDoc(doc *Doc) docMeaning {
 			value.marker = markText(item.marker)
 			value.rail = markText(item.prefix.rails)
 			value.indent = item.prefix.indent
-			value.children = meaningOfDoc(&Doc{view: &item.body}).blocks
+			value.children = meaningOfDoc(&item.body).blocks
 		}
 		meaning.blocks = append(meaning.blocks, value)
 	}
@@ -244,7 +244,6 @@ func markdownDrawPurityCases() []drawPurityCase {
 	// the room it is drawn in. The view is shorter than the wrapped rows, so drawing
 	// also stops part way through — the path that would tempt an implementation to
 	// trim the memo it just built.
-	doc := &Doc{}
 	item := &listItem{
 		body: Snapshot{blocks: []Block{{
 			body:   textBody{plain("an item long enough to wrap twice over")},
@@ -253,7 +252,7 @@ func markdownDrawPurityCases() []drawPurityCase {
 		prefix: blockPrefix{indent: 2},
 		marker: &prefixMark{span: text.Span{Text: "- "}},
 	}
-	doc.SetBlocks([]Block{
+	prepared := &Snapshot{blocks: []Block{
 		{body: textBody{plain("a heading")}},
 		{body: item, blankBefore: true},
 		{
@@ -272,17 +271,12 @@ func markdownDrawPurityCases() []drawPurityCase {
 			blankBefore: true,
 		},
 		{body: textBody{plain("after the rule")}, blankBefore: true},
-	})
-	prepared := &Snapshot{blocks: doc.Blocks()}
+	}}
 	projection := prepared.arrange(14)
 	return append(cases, drawPurityCase{
-		name: "*Doc", width: 14, height: 6,
-		draw: doc.Draw, measure: doc.HeightForWidth,
-		state: func() any { return meaningOfDoc(doc) },
-	}, drawPurityCase{
 		name: "*Snapshot", width: 14, height: 6,
 		draw: prepared.Draw, measure: prepared.HeightForWidth,
-		state: func() any { return meaningOfDoc(&Doc{view: prepared}) },
+		state: func() any { return meaningOfDoc(prepared) },
 	}, drawPurityCase{
 		name: "*documentLayout", width: 14, height: 6,
 		draw: projection.Draw, measure: projection.HeightForWidth,
@@ -290,7 +284,7 @@ func markdownDrawPurityCases() []drawPurityCase {
 			return struct {
 				meaning       docMeaning
 				width, height int
-			}{meaningOfDoc(doc), projection.width, projection.height}
+			}{meaningOfDoc(prepared), projection.width, projection.height}
 		},
 	})
 }
