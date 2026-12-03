@@ -15,8 +15,7 @@ type Screen struct {
 
 	cursor screenCursor
 
-	// frame and scratch are reused across flushes. scratch measures a scroll
-	// candidate before committing to it.
+	// The two buffers let a scroll compete with a plain repaint using their wire bytes.
 	frame   painter
 	scratch painter
 
@@ -49,12 +48,9 @@ func (s *Screen) Resize(w, h int) {
 // because every cell the terminal is holding was encoded at the old depth.
 // An invalid depth is a programmer error and panics before changing the canvas.
 func (s *Screen) SetDepth(d Depth) {
-	if !s.setDepth(d) {
-		return
+	if s.setDepth(d) {
+		s.invalidate()
 	}
-	s.frame.adoptDepth(d)
-	s.scratch.adoptDepth(d)
-	s.invalidate()
 }
 
 // Invalidate forgets what the terminal is showing, so the next flush repaints in
@@ -81,14 +77,13 @@ func (s *Screen) encode() ([]byte, func(), error) {
 		return nil, nil, err
 	}
 	full := s.full || s.regionsNeedRepaint()
-	s.frame.restart()
+	s.frame.restart(s.depth)
 	if full {
 		if err := eraseRegions(s.target, &s.frame.out, s.front.regions()); err != nil {
 			return nil, nil, err
 		}
 	}
 	s.paintCells(full)
-	s.frame.end()
 	if full {
 		if err := s.paintRegions(); err != nil {
 			return nil, nil, err
@@ -122,52 +117,41 @@ func (s *Screen) paintRegions() error {
 }
 
 func (s *Screen) paintCells(full bool) {
-	if full {
-		s.frame.paint(s.back, 0, s.back.h, everything)
-		return
+	dirty := everything
+	if !full {
+		if shifts := detectShifts(s.front, s.back); len(shifts) > 0 {
+			s.paintShiftOrDiff(shifts)
+			return
+		}
+		dirty = changedAgainst(s.front, s.back)
 	}
-	if s.paintScroll() {
-		return
-	}
-	s.frame.paint(s.back, 0, s.back.h, changedAgainst(s.front, s.back))
+	s.frame.paint(s.back, 0, s.back.h, dirty)
+	s.frame.end()
 }
 
-// Compare scroll candidates against a lower bound on ordinary diff cost.
-// A winning candidate is shorter without encoding the rejected diff twice.
-func (s *Screen) paintScroll() bool {
-	// Terminal scrolling moves placements too; use ordinary diff while images exist.
-	if len(s.front.paints) > 0 || len(s.back.paints) > 0 {
-		return false
-	}
-	shifts := detectShifts(s.front, s.back)
-	if len(shifts) == 0 {
-		return false
-	}
-	floor := diffCostFloor(s.front, s.back)
-	if floor == 0 {
-		return false
-	}
-
-	best := -1
-	bestLen := 0
-	for i, shift := range shifts {
-		s.scratch.restart()
+func (s *Screen) paintShiftOrDiff(shifts []verticalShift) {
+	for _, shift := range shifts {
+		s.scratch.restart(s.depth)
 		s.scratch.scroll(s.back, shift)
-		n := len(s.scratch.out)
-		if n < floor && (best < 0 || n < bestLen) {
-			best, bestLen = i, n
+		s.scratch.end()
+		if len(s.frame.out) == 0 || len(s.scratch.out) < len(s.frame.out) {
+			s.frame, s.scratch = s.scratch, s.frame
 		}
 	}
-	if best < 0 {
-		return false
+
+	// Past this length the plain diff cannot win, even before closing its last link.
+	s.scratch.restart(s.depth)
+	dirty := changedAgainst(s.front, s.back)
+	for row := range s.back.h {
+		s.scratch.paint(s.back, row, row+1, dirty)
+		if len(s.scratch.out) >= len(s.frame.out) {
+			return
+		}
 	}
-	s.scratch.restart()
-	s.scratch.scroll(s.back, shifts[best])
-	s.frame.out = append(s.frame.out, s.scratch.out...)
-	// The scratch painter established the style and cursor state that the frame
-	// painter must now continue from.
-	s.frame.adopt(&s.scratch)
-	return true
+	s.scratch.end()
+	if len(s.scratch.out) <= len(s.frame.out) {
+		s.frame, s.scratch = s.scratch, s.frame
+	}
 }
 
 // screenCursor adds the absolute position that a Screen re-anchors against.

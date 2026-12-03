@@ -871,24 +871,35 @@ func TestScrollUsesTheTerminalsOwnShift(t *testing.T) {
 }
 
 func TestScrollIsRefusedWhenItWouldCostMore(t *testing.T) {
-	// Two rows of content and a one-row change: a shift would move as much as it
-	// saves, so the plain diff has to win.
-	s := grid.NewScreen(20, 3)
-	flush(t, s, grid.Cursor{}, func(v grid.View) {
-		v.Text(0, 0, "one", grid.Style{})
-		v.Text(0, 1, "two", grid.Style{})
-		v.Text(0, 2, "three", grid.Style{})
-	})
-	out := flush(t, s, grid.Cursor{}, func(v grid.View) {
-		v.Text(0, 0, "one", grid.Style{})
-		v.Text(0, 1, "TWO", grid.Style{})
-		v.Text(0, 2, "three", grid.Style{})
-	})
-	if strings.Contains(out, "S") && strings.Contains(out, "\x1b[") && strings.Contains(out, "\x1b[1S") {
-		t.Fatalf("frame = %q, want the plain diff for a single-row edit", out)
+	s := grid.NewScreen(64, 3)
+	prefix := strings.Repeat("x", 55)
+	draw := func(v grid.View, labels string) {
+		for row, label := range labels {
+			v.Text(0, row, prefix+string(label), grid.Style{})
+		}
 	}
-	if !strings.Contains(out, "TWO") {
-		t.Fatalf("frame = %q, want the edit painted", out)
+	flush(t, s, grid.Cursor{}, func(v grid.View) { draw(v, "abc") })
+	out := flush(t, s, grid.Cursor{}, func(v grid.View) { draw(v, "bcd") })
+	if strings.Contains(out, "\x1b[1S") || strings.Contains(out, prefix) ||
+		!strings.Contains(out, "b") || !strings.Contains(out, "c") || !strings.Contains(out, "d") {
+		t.Fatalf("frame = %q, want only the three changed suffixes repainted", out)
+	}
+}
+
+func TestScrollCarriesHyperlinksWithoutResendingTheirTargets(t *testing.T) {
+	s := grid.NewScreen(12, 3)
+	s.SetDepth(grid.NoColor)
+	draw := func(v grid.View, labels string) {
+		for row, label := range labels {
+			v.Text(0, row, string(label), grid.Style{FG: grid.RGBColor(12, 34, 56)})
+			v.Link(0, row, 1, "https://example.test/documents/"+string(label))
+		}
+	}
+	flush(t, s, grid.Cursor{}, func(v grid.View) { draw(v, "abc") })
+	out := flush(t, s, grid.Cursor{}, func(v grid.View) { draw(v, "bcd") })
+	if !strings.Contains(out, "\x1b[1S") || !strings.Contains(out, "/documents/d") ||
+		strings.Contains(out, "/documents/b") || strings.Contains(out, "/documents/c") || strings.Contains(out, "38;2") {
+		t.Fatalf("unexpected output for scrolling links on a monochrome screen: %q", out)
 	}
 }
 

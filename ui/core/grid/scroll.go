@@ -1,11 +1,6 @@
 package grid
 
-import (
-	"image"
-	"slices"
-
-	"github.com/Tangerg/oolong/ui/core/ansi"
-)
+import "slices"
 
 // minShiftOverlap is how many rows a shift must carry over for it to be worth
 // asking the terminal to move them. Below that there is nothing to save.
@@ -28,6 +23,10 @@ type verticalShift struct {
 // carries the most rows over and exposes the fewest.
 func detectShifts(prev, next *Surface) []verticalShift {
 	if !diffable(prev, next) || prev.h <= minShiftOverlap {
+		return nil
+	}
+	// Scrolling would also move terminal-native placements.
+	if len(prev.paints) > 0 || len(next.paints) > 0 {
 		return nil
 	}
 
@@ -90,57 +89,6 @@ func (v verticalShift) exposed() (y0, y1 int) {
 		return v.bottom - v.delta, v.bottom
 	}
 	return v.top, v.top - v.delta
-}
-
-// diffCostFloor is a guaranteed lower bound on what the plain cell diff between
-// prev and next will cost in bytes.
-//
-// It omits style transitions and atom boundaries, which can only add bytes to
-// the stream. A shift that beats this floor therefore beats the diff without
-// building the complete diff just to throw it away.
-func diffCostFloor(prev, next *Surface) int {
-	if !diffable(prev, next) {
-		return 0
-	}
-	dirty := changedAgainst(prev, next)
-	cost := 0
-	var at image.Point
-	known := false
-	for y := range next.h {
-		for x := 0; x < next.w; {
-			i := y*next.w + x
-			unit := paintUnitAt(next.cells, i, next.w-x)
-			if !dirty(i, unit.width) {
-				x += unit.width
-				continue
-			}
-			if cost == 0 {
-				cost = 2 * len(sgrReset)
-			}
-			if !known || at.X != x || at.Y != y {
-				cost += cupCost(x, y)
-			}
-			cost += unit.byteCost()
-			at, known = image.Pt(x+unit.width, y), true
-			x += unit.width
-		}
-	}
-	return cost
-}
-
-// cupCost mirrors painter.moveTo: CSI row ; column CUP.
-func cupCost(x, y int) int {
-	const framing = len(ansi.CSI) + len(";") + len(string(ansi.CUP))
-	return framing + digits(y+1) + digits(x+1)
-}
-
-func digits(n int) int {
-	d := 1
-	for n >= 10 {
-		n /= 10
-		d++
-	}
-	return d
 }
 
 func diffable(a, b *Surface) bool {

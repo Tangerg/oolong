@@ -70,12 +70,9 @@ type wireState struct {
 	begun    bool
 }
 
-func (p *painter) restart() {
-	p.out = p.out[:0]
-	p.wire = wireState{}
+func (p *painter) restart(depth Depth) {
+	*p = painter{out: p.out[:0], depth: depth}
 }
-
-func (p *painter) adoptDepth(depth Depth) { p.depth = depth }
 
 // Other programs may change terminal style between frames; establish the baseline before emitting cells.
 func (p *painter) begin() {
@@ -97,12 +94,6 @@ func (p *painter) end() {
 	p.out = append(p.out, sgrReset...)
 	p.wire.sourceStyle = Style{}
 	p.wire.style = wireStyle{}
-}
-
-func (p *painter) adopt(other *painter) {
-	begun := p.wire.begun || other.wire.begun
-	p.wire = other.wire
-	p.wire.begun = begun
 }
 
 // forcePos makes the next moveTo emit even if it targets where the cursor is
@@ -365,13 +356,6 @@ func (u paintUnit) paint(p *painter) {
 	}
 	blank := Cell{Style: u.cell.Style}
 	p.cell(&blank, u.width)
-}
-
-func (u paintUnit) byteCost() int {
-	if u.complete() && u.cell.content != "" {
-		return len(u.cell.content)
-	}
-	return u.width
 }
 
 func everything(int, int) bool { return true }
