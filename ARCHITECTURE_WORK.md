@@ -135,7 +135,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Done | Each terminal parameter group allocated separate numeric storage and readers reinterpreted missing fields. | ANSI owns one field sequence and the group ends. Keyboard, mouse and rendition consumers use its defaults. Mixed valid and malformed subfields have external contract coverage. |
 | Done | Semantic observation maintained a path at every visited child, including complete traversals. | A cursor owns its revision and subtree with the path to the first omitted node. Only pagination records the ancestor steps. Tests resume and replay across transparent groups with different budgets. |
 | Done | Edits before the first frame shaped the complete document at a provisional width of zero to reveal a logical row. | The view already has the logical caret and line count. The first frame resolves the pending reveal at its actual wrap width, including after measurement at another width. |
-| Done | Transcript admission repeated the text row ownership rule, and reading a window allocated a temporary slice per block. | `text.Row.Clone` owns content and gap detachment. Snapshots and physical windows clone rows directly into their destination. Tests mutate a returned window across nontext slots and read the committed rows again. |
+| Done | Transcript admission repeated the text row ownership rule, and reading a window allocated a temporary slice per block. | `text.Row.Clone` owns content and gap detachment. Snapshots and physical windows clone rows directly into their destination. Tests mutate a returned window across slots without text and read the committed rows again. |
 | Requires coordinated release | Windows process launchers in the run example and Mermaid repeat job termination and pipe settlement. | Unix already shares this guarantee in `core/process`. The Windows migration needs a published lower-module revision to keep both consumers standalone and a Windows runtime to verify job and pipe settlement. |
 | Requires product decision | A renderer may describe a representable extent larger than applications can afford to project eagerly. | A new allocation limit changes which documents a caller can prepare. Revisit with a concrete workload and a defined refusal contract. |
 | Defer until a storage workload exists | Persistent archives and indexed large-history navigation. | Keep the current owners for source, live references and terminal history. The storage and migration criteria are in the [roadmap](ROADMAP.md). |
@@ -200,3 +200,34 @@ The seven modules passed macOS vet and race tests, standalone tests with their p
 The vulnerability scan reported zero reachable findings. It reported the standard library advisory `GO-2026-6859` at the module level for the Go 1.27.3 test toolchain. Its reported fix is Go 1.27.4.
 
 All seven modules passed lint and callable reachability on Linux, macOS and Windows source sets. Go 1.27.0 passed native tests and compiled the Windows and macOS tests with the workspace disabled. The public panic documentation check caught a missing failure description on `Table.Layout`. Its restored contract passed the full architecture suite. The documentation gate passed its dependency audit, spelling, Markdown, diagram and site build checks.
+
+### Ninth pass
+
+The baseline is `8764755`. The working map and task pool above cover the library, its optional modules and the example applications. This pass followed editor transactions into history, row projection and scroll requests. It also followed terminal parameters into input and rendering, semantic observation into pagination, and transcript projections into caller-owned row windows.
+
+Extending the editor's row cache would still require copying wrap boundaries on each layout change. The editor now reads row intervals from the text layout. A transcript uses the same row copy operation at admission and export. The two added public operations are `text.Layout.RowRange` and `text.Row.Clone`. All consuming changes are in the UI module.
+
+| Workload on Apple M4 with Go 1.27.3 | Baseline allocations per operation | Ninth-pass allocations per operation |
+| --- | ---: | ---: |
+| Undo and redo in 1,025 logical lines before the first frame | 12,344 | 12 |
+| Undo and redo in the same editor after an 80-column frame | 12,348 | 8,242 |
+| Parse and validate a mouse report | 8 | 2 |
+| Parse and validate a keyboard report with colon-separated fields | 8 | 2 |
+| Parse and validate a sequence of color attributes | 12 | 2 |
+| Read 32 transcript rows from 32 separate blocks | 97 | 65 |
+
+Each figure is the median of three or four runs. The pre-frame result measures edit and reveal requests before a wrap width exists. A presented editor prepares a new layout at its known width when its document changes. An incremental layout cache would add state for edits, widths and multiple views. An application latency profile and a memory budget would justify reopening that choice.
+
+Independent runs against the baseline matched 7,680 shared-editor transitions, 2,268 pointer scenarios across clicks and resizes, 20,000 terminal reports, 6,868 scene observations with varied page budgets and 1,280 transcript windows across different widths and block types. The editor comparison covered both views' cursors and selections, text, element identities, undo branches, revisions and change maps. The terminal comparison included decoded events and rendition. The observation comparison included semantic parents, pagination and errors.
+
+The Go syntax scan found 3,596 function bodies in 384 production files. Its seven repeated three-statement windows are the previously classified example setup, input handling and Windows process operations. The import graphs and their union match the existing graph of 71 packages and 333 internal edges. Each target and the union are acyclic. The six public module comparisons found the two compatible additions above.
+
+The terminal emulator passed all 24 cases. The 13,846,399-byte frame fixture matched the baseline byte for byte. The installed official Mermaid CLI 11.17.1 passed its native rendering, cancellation and process tests with Chrome on macOS.
+
+The dependency scan found zero reachable vulnerable symbols. It reported the Go 1.27.3 standard library advisory `GO-2026-6859` at module level and the unused OpenPGP package advisory `GO-2026-5932` through the SSH module's crypto dependency.
+
+All seven modules on macOS passed builds, vet and race tests on Go 1.27.3. The six cross targets passed vet and builds. The Go 1.27.0 floor passed native tests with the workspace disabled and compiled the Windows and macOS tests. Windows runtime process behavior still needs a native Windows run.
+
+All seven modules passed tests against published dependencies and against disposable local replacements. The local replacements passed tidy and workspace sync produced an identical tree. All 32 native fuzz targets passed with 30 seconds per target on the final source snapshot.
+
+All seven modules passed lint and callable reachability on the Linux, macOS and Windows source sets. The pinned tool checks, formatting, shell formatting, workspace consistency and published API migration ledger passed. Documentation passed its dependency audit, spelling, lint for 58 Markdown files, diagram consistency and the bilingual site build. The task pool records the conditions for the remaining work.

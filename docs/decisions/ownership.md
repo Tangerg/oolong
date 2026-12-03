@@ -77,3 +77,13 @@ A key map owns the order of its bindings. Adding one binding inserts its sequenc
 Collection controls copy borrowed input at admission and transfer privately prepared rows into the row store. A sorted table, a filter and an expanded tree can therefore publish the data they just prepared. A retained table layout owns its column definitions. Direct painting borrows those definitions for the duration of its projection.
 
 The text wrapper records the gap consumed before each continuation. Code and paragraph projections carry that record even when the preceding row is outside the view. The code gutter consumes up to the available width, which fixes the source origin for both painting and selection.
+
+An edit publishes a new line table. History shares that version with the session's caret mapping. A changed line owns its surviving bytes, allowing the original allocation to be released when history drops the old version. Element marks shift in place, so recording an edit copies them once. Undo and redo transfer the saved marks and use one inverse change for history and peer views.
+
+A text layout owns the byte intervals and hit affinity of its visual rows. An editor can query those intervals while keeping its selection policy for hard newlines and masked text. Before a frame supplies a wrap width, the editor uses the logical caret line to request a reveal. The first frame refines that request at its own width.
+
+ANSI parameter syntax has one parsed field sequence with group boundaries. Missing numeric fields have the protocol default of zero. Validity is derived directly from the stored values. Malformed fields remain visible to readers so keyboard reports can reject the whole sequence and independent rendition or capability claims can be interpreted individually.
+
+An observation that needs another page creates a bookmark for the first omitted node. It captures the path and semantic parents while returning through the tree. The bookmark also owns the model revision, origin, requested depth and modal target. Independent readers can replay it with a different page budget.
+
+A text row owns the rule for detaching its styled spans and wrap gap. A transcript applies that rule when accepting a rendered row and when returning a caller-owned window. Blocks without text still occupy their physical row slots.
