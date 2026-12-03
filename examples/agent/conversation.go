@@ -54,9 +54,7 @@ func newConversation(cfg conversationConfig) (*conversation, error) {
 		render: agentMarkdownLook(cfg.Theme, cfg.Locale).Renderer(),
 	}
 	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: func(err error) { c.prepareErr = errors.Join(c.prepareErr, err) }})
-	if cfg.Publisher != nil {
-		c.publisher = c.prepare.Publisher(cfg.Publisher)
-	}
+	c.publisher = c.prepare.Publisher(cfg.Publisher)
 	c.group = scene.NewGroup(scene.GroupConfig{Overlay: true})
 	if err := c.resetView(); err != nil {
 		c.prepare.Close()

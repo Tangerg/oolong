@@ -36,7 +36,6 @@ type Queue struct {
 	layout        *layoutRequest
 	layoutFailure *layoutFailure
 	after         []func()
-	publisher     *Publisher
 	failed        func(error)
 	closed        bool
 	pumping       bool
@@ -161,24 +160,20 @@ func (q *Queue) take() request {
 	return next
 }
 
-func (q *Queue) launch[T any](active *execution, run func(context.Context) (T, error), apply func(T, error) bool) (*program.Task, error) {
+func (q *Queue) launch[T any](active *execution, run func(context.Context) (T, error), apply func(T, error)) (*program.Task, error) {
 	return q.scope.Start(program.Work[T]{
 		Run: run,
 		Apply: func(result T, err error) {
-			notify := false
-			if !q.closed && !active.discard {
-				notify = apply(result, err)
-			}
-			q.active = nil
-			active.request.release()
+			func() {
+				defer func() {
+					q.active = nil
+					active.request.release()
+				}()
+				if !q.closed && !active.discard {
+					apply(result, err)
+				}
+			}()
 			q.start()
-			if q.closed {
-				return
-			}
-			if notify && q.activeLayout() == nil && q.publisher != nil {
-				q.publisher.notify()
-			}
-			q.runtime.Refresh()
 		},
 	})
 }
@@ -234,9 +229,6 @@ func (q *Queue) Close() {
 	}
 	q.closed = true
 	q.Clear()
-	if q.publisher != nil {
-		q.publisher.close()
-	}
-	q.active, q.layoutFailure, q.publisher = nil, nil, nil
+	q.active, q.layoutFailure = nil, nil
 	q.runtime, q.scope, q.failed = nil, nil, nil
 }

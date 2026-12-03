@@ -107,6 +107,48 @@ func TestWarmCompletionRetriesColdPublicationAfterReleasingTheWorker(t *testing.
 	})
 }
 
+func TestAnUnrelatedLayoutCannotBlockReadyOutput(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newQueueFixture(t, 0)
+		gate, release := newGate(t)
+		defer release()
+		body := &widthBody{gate: gate, started: make(chan int, 1)}
+		source := &capturePublisher{}
+		var cold *base.Transcript
+		var publisher base.TranscriptPublisher
+		fixture.apply(t, func() error {
+			publisher = fixture.queue.Publisher(source)
+			cold = base.NewTranscript(base.TranscriptConfig{Publisher: publisher})
+			if _, err := cold.Add(body); err != nil {
+				return err
+			}
+			frameReady(t, fixture.queue, 40, cold)
+			return nil
+		})
+		<-body.started
+		fixture.apply(t, func() error {
+			ready := base.NewTranscript(base.TranscriptConfig{Publisher: publisher})
+			defer ready.Close()
+			if _, err := ready.Add(frozenWidth(7)); err != nil {
+				return err
+			}
+			if ready.Len() != 0 || len(source.captured) != 1 || source.captured[0] != frozenWidth(7) {
+				t.Error("an already prepared item waited for another transcript's worker")
+			}
+			return nil
+		})
+		release()
+		synctest.Wait()
+		fixture.apply(t, func() error {
+			defer cold.Close()
+			if cold.Len() != 0 || len(source.captured) != 2 || source.captured[1] != frozenWidth(40) {
+				t.Error("the newly prepared transcript did not resume its own publication")
+			}
+			return nil
+		})
+	})
+}
+
 func TestResizePreparesLatestWidthAndIdleFramesStartNoWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newQueueFixture(t, 0)

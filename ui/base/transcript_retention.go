@@ -23,7 +23,7 @@ func (t *Transcript) DiscardBefore(id BlockID) int {
 		t.retireHead(t.headRows())
 	}
 	// Releasing unfinished content can leave completed content at the front.
-	t.publish()
+	t.RetryPublication()
 	return count
 }
 
@@ -46,7 +46,10 @@ func (t *Transcript) publishable(item *TranscriptItem) bool {
 	return state == content.Final || t.policy.publishPartial && state.Settled()
 }
 
-func (t *Transcript) publish() {
+// RetryPublication offers the completed prefix again after a content-side
+// prerequisite, such as width-specific layout, becomes ready. The publisher
+// subscription already retries transport capacity. Call this on the UI owner.
+func (t *Transcript) RetryPublication() {
 	count := t.publicationCount()
 	if count == 0 {
 		return

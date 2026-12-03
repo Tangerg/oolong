@@ -10,7 +10,7 @@ Language: English | [简体中文](../zh/guides/streaming.md)
 
 ## Follow the complete vertical slice
 
-Run `go run ./examples/streaming` and read the tested [streaming example](https://github.com/Tangerg/oolong/tree/main/examples/streaming). Construct `program.NewInline`, compose its publisher with the example's preparation queue, create a Transcript whose `Publisher` is that adapter, and attach its stable element. The queue's publisher adapter refuses a cold width before permanent capture and resumes retention when preparation settles.
+Run `go run ./examples/streaming` and read the tested [streaming example](https://github.com/Tangerg/oolong/tree/main/examples/streaming). Construct `program.NewInline`, compose its publisher with the example's preparation queue, create a Transcript whose `Publisher` is that adapter, and attach its stable element. Capture uses an immutable layout for the current width. When layout completes, the queue calls `transcript.RetryPublication()` on that transcript. Transport capacity wakes its subscribers independently.
 
 Create a `content.StreamDocument` with its source byte budget, then call `Transcript.AddDocument` once. Owner-side ingestion calls `Append`; source completion calls `End(cause)`. Schedule `document.Snapshot().Prepare(ctx, renderer)` explicitly, and return its typed result through `Scope.Start` to `document.Accept`.
 
@@ -34,7 +34,7 @@ Transport chunks are arbitrary byte partitions. A chunk can split UTF-8, a fence
 
 A Transcript with a `Publisher` subscribes to document changes and the publisher's deferred progress notifications. Without one it keeps every item interactive and refuses `PublishPartial` and `KeepCompleted`, which would have no effect. A publishing transcript publishes only a leading complete run, preserving order. `KeepCompleted` retains the newest configured number within that run; zero publishes every eligible item. The configured recent count must be smaller than `MaxItems`, leaving room for another source. On acceptance it releases body and source subscriptions and retains the receipt. Capacity refusal keeps the reference live and resumes when capacity changes. Partial and failed results are retained unless `PublishPartial` explicitly permits publication. A failed preparation with no body then receives an empty, immediately written capture in the same order; it emits no bytes and keeps its original error, so later diagnostics are not stranded behind it.
 
-Use the receipt to distinguish responsibility transfer from physical writing. Do not append a compensating duplicate after a writer failure or `UnknownPartial`; accepted bytes may already be present. Applications do not manually call Changed, Finish, Commit, or a publication-resume callback.
+Use the receipt to distinguish responsibility transfer from physical writing. Do not append a compensating duplicate after a writer failure or `UnknownPartial`; accepted bytes may already be present. The receipt and the transcript advance as their owners accept and write the capture.
 
 ## Bound each stage
 

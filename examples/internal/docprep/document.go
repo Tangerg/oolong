@@ -31,9 +31,8 @@ func (request *documentRequest) start(q *Queue, active *execution) (*program.Tas
 	}
 	return q.launch(active, func(ctx context.Context) (content.Prepared, error) {
 		return source.Prepare(ctx, prepare), nil
-	}, func(prepared content.Prepared, err error) bool {
+	}, func(prepared content.Prepared, err error) {
 		request.accept(q, prepared, err)
-		return false
 	})
 }
 

@@ -180,7 +180,7 @@ func (t *Transcript) initializeAs(key string) {
 	t.sticky.element = t.element
 	t.keys.attach(t.element, &t.matcher)
 	if t.policy.publisher != nil {
-		t.stopPublication = t.policy.publisher.Subscribe(func() { t.publish() })
+		t.stopPublication = t.policy.publisher.Subscribe(t.RetryPublication)
 	}
 }
 
@@ -331,7 +331,7 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	t.next++
 	t.entries.Push(item)
 	t.changed()
-	t.publish()
+	t.RetryPublication()
 	return item, nil
 }
 
@@ -393,7 +393,7 @@ func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange)
 		item.observed = change.PreparedRevision
 	}
 	t.changed()
-	t.publish()
+	t.RetryPublication()
 }
 
 // Close disconnects subscriptions and releases retained references; it does not cancel accepted publications.

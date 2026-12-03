@@ -86,12 +86,12 @@ func (request *layoutRequest) start(q *Queue, active *execution) (*program.Task,
 			}
 		}
 		return struct{}{}, nil
-	}, func(_ struct{}, err error) bool {
+	}, func(_ struct{}, err error) {
 		if err != nil {
 			request.reject(q, err)
-			return false
+			return
 		}
-		return true
+		request.transcript.RetryPublication()
 	})
 }
 
