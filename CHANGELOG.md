@@ -26,6 +26,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - `markdown.Render` returns a `*markdown.Snapshot`. Replace `markdown.Doc` and its `SetBlocks` call with `doc, err := markdown.Render(source, look)`. Assign the returned pointer on replacement. For incremental input, append bytes to a `content.StreamDocument` and prepare its complete source. Use `doc.Blocks()` when a caller needs individual blocks. A failed embedded renderer can return a diagnostic alongside a readable outer document. Both rendering entry points preserve that result.
 - `markdown.Renderer` is renamed `markdown.ExtensionRenderer`. It draws one fenced code or display math block, while `markdown.NewRenderer` renders whole documents; the shared name made the two easy to confuse. `Look.SetRenderer` keeps its name and takes the renamed type.
 
+#### extensions/mermaid
+
+- Replace `mermaid.New`, `mermaid.Renderer` and `mermaid.(*Renderer).Render` with `mermaid.Parse(source, config)`. Its `Diagram` draws Unicode text at a column width, returns SVG and writes PNG to an `io.Writer`. Replace `mermaid.Image`, `mermaid.(*Image).PNG` and `mermaid.(*Image).Size` with the chosen output. Calls are synchronous. Scope revocation discards obsolete results and a running Sketch call finishes on its worker.
+- `mermaid.Config.Theme` takes a Sketch theme name. `mermaid.Theme`, `mermaid.ThemeBase`, `mermaid.ThemeDark`, `mermaid.ThemeDefault`, `mermaid.ThemeForest` and `mermaid.ThemeNeutral` are removed. Empty selects the default palette.
+- Remove `mermaid.Config.Executable`, `mermaid.Config.Node`, `mermaid.Config.Browser`, `mermaid.Config.Timeout`, `mermaid.Config.Width`, `mermaid.Config.Height`, `mermaid.Config.MaxEdges`, `mermaid.Config.MaxOutputBytes`, `mermaid.Config.MaxPixels` and `mermaid.Config.MaxSourceBytes`. Sketch and the extension enforce input and drawing limits in process. Parse failures carry Sketch error codes in place of `mermaid.ErrLimit`. Syntax follows Pele 1.13.0.
+
 ### Added
 
 - `ui/uitest/drawtest` checks repeated measurement, drawing and semantic state for components and renderer extensions. `drawtest.Capture` also records a frame for comparisons across widths or worker operations.

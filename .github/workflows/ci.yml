@@ -88,56 +88,6 @@ jobs:
           npm ci
           npm test
 
-  mermaid-backend:
-    name: Mermaid native backend
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.0.0
-        with:
-          go-version: "1.27.x"
-          cache-dependency-path: "**/go.sum"
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: "22"
-      - name: Install the official CLI and browser
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/mermaid" --no-audit --no-fund --save-exact @mermaid-js/mermaid-cli@11.17.1
-          cli="$RUNNER_TEMP/mermaid/node_modules/.bin/mmdc"
-          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.cmd"; fi
-          echo "OOLONG_MERMAID_CLI=$cli" >> "$GITHUB_ENV"
-      - name: Configure the installed browser's sandbox on Linux
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          browser=$(node extensions/mermaid/backend.mjs "$(readlink -f -- "$OOLONG_MERMAID_CLI")" --browser-path)
-          browser=$(readlink -f -- "$browser")
-          if [[ "$browser" != /* || ! -x "$browser" ]]; then
-            echo "The installed Mermaid browser is not executable: $browser" >&2
-            exit 1
-          fi
-          # Ubuntu restricts downloaded browsers' user namespaces. Permit only
-          # this executable so Chromium can keep its namespace sandbox enabled.
-          sudo tee /etc/apparmor.d/oolong-mermaid >/dev/null <<EOF
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile oolong-mermaid "$browser" flags=(unconfined) {
-            userns,
-          }
-          EOF
-          sudo apparmor_parser --replace /etc/apparmor.d/oolong-mermaid
-          echo "OOLONG_MERMAID_BROWSER=$browser" >> "$GITHUB_ENV"
-      - name: Test rendering, cancellation and process ownership
-        shell: bash
-        run: go -C extensions/mermaid test -race -v -count=1 ./...
-
   standalone:
     name: modules without workspace
     runs-on: ubuntu-latest
