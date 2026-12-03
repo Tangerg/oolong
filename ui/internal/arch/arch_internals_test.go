@@ -73,7 +73,6 @@ var rings = []struct {
 	{"ui/internal/childslot/", "base"},
 	{"ui/kit/", "kit"},
 	{"ui/internal/identity/", "identity"},
-	{"ui/internal/focus/", "componentbase"},
 	{"ui/internal/setting/", "componentbase"},
 	{"ui/internal/enum/", "foundation"},
 	{"ui/internal/fifo/", "foundation"},

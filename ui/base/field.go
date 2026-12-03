@@ -9,7 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
-	"github.com/Tangerg/oolong/ui/internal/focus"
 )
 
 // ErrValidationSuperseded reports a Validate or Reply whose callback started a
@@ -118,9 +117,11 @@ type field struct {
 	element    scene.Element
 	checked    fieldCheck
 	validation *byte
-	// keyboard receives the parent's focus before answer or resolver callbacks.
-	// Answer operations cannot refuse that notification or revoke its lifetime.
-	keyboard focus.State
+	// focused is scene's last focus notification and focusTurn its identity; nil
+	// means none has arrived. They are recorded before answer or resolver callbacks,
+	// which can neither refuse the notification nor revoke its lifetime.
+	focused   bool
+	focusTurn *byte
 	// presentation is the label offset and visible answer area from the complete root
 	// frame. Field drawing stages it; pointer handling never observes a partial tree.
 	presentation scene.Snapshot[fieldPresentation]
@@ -241,15 +242,20 @@ func (f *field) validate(prepare func() error, revision func() uint64, check fun
 	return checked.err
 }
 
+// focus validates the answer when the field loses the keyboard. A nested
+// notification from a callback supersedes that validation. An implicit standalone
+// initial focus is not a notification, so it never requires blur validation.
 func (f *field) focus(has bool, forward func(bool), validate func() error) {
-	turn, leaving := f.keyboard.Receive(has)
+	leaving := false
+	if f.focusTurn == nil || f.focused != has {
+		leaving = f.focusTurn != nil && f.focused && !has
+		f.focused, f.focusTurn = has, new(byte)
+	}
+	turn := f.focusTurn
 	if forward != nil {
 		forward(has)
 	}
-	if f.keyboard.Superseded(turn) {
-		return
-	}
-	if leaving {
+	if leaving && turn == f.focusTurn {
 		_ = validate()
 	}
 }
