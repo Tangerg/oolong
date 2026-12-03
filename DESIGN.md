@@ -12,18 +12,44 @@ The design has one rule that applies at every level: every fact has one owner th
 
 | Fact | Advancing owner | Read-only or bounded projections |
 | --- | --- | --- |
-| Attached identity, focus, modal eligibility and pointer capture | `scene.Root` | Elements, targets, semantic observations and written frame history |
-| Editable text, revision and undo history | `base.EditSession` | Editor layouts, selections, rendered cells and change maps |
-| Streamed source, EOF and accepted preparation | `content.StreamDocument` | Immutable source snapshots and renderer results |
-| Retained content references, their passive revisions and reading policy | `base.Transcript` | Transcript layout, logical reading anchor, selection rectangles and skin |
-| Publication admission and pending responsibilities | `publication.Publisher` | Frozen content, batches and read-only receipts |
-| Encoded output admission and writer completion | `term.Writer` | Queued and written sequence watermarks |
-| Live host capabilities, work delivery and attachment lifetime | `program.Runtime` binds host services. Scopes borrow attachment lifetimes from `scene.Root`. | Owner actions, worker image operations, worker result and settlement observations |
-| Application theme palette | `kit.ThemeOwner` | Immutable scopes, instance overrides and resolved palette snapshots |
-| Terminal identity read from a session environment or a reported name | `termenv.Lookup.Terminal` and `termenv.Recognize` | Wheel batching, image protocol and keyboard compatibility policies |
 | Control sequences, OSC command numbers and session requests | `core/ansi` | Terminal encoders, input decoders and the PTY screen model |
-| Whether a reported terminal background is light | `grid.Ground.Light` | Default themes and application syntax or diagram themes |
+| Escape ambiguity and its deadline | `input.Parser` owns ambiguity, and `input.Stream` times it. | Local terminal input and the SSH adapter |
 | Text a keystroke enters | `input.Key.Typed` | Editor insertion and application routing of typed text |
+| Terminal identity read from a session environment or a reported name | `termenv.Lookup.Terminal` and `termenv.Recognize` | Wheel batching, image protocol and keyboard compatibility policies |
+| Whether a reported terminal background is light | `grid.Ground.Light` | Default themes and application syntax or diagram themes |
+| Clipboard wire slot and reply delivery | `clipboard.Channel` owns the outstanding wire query and its independently revocable delivery. | Input decoders and the caller awaiting the result |
+| In-flight image requests and allocated images | `term.Terminal` owns request lifetime and allocates physical image IDs. | Unmatched replies, upload results and ordered deletion |
+| Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
+| Drawing lease, requested cursor and accepted cells | The grid frame buffer reserves the candidate. `grid.Output` transfers admission or abort back to that canvas. | Screen and inline encoders, committed cell differences and the borrowed view |
+| Frozen terminal cells | `grid.Frozen` owns captured cells and their reflow. The inline encoder borrows rows during preparation. | Detached public row snapshots and encoded terminal bytes |
+| Attachment, mount generation, focus, modal eligibility, pointer capture and semantic targets | `scene.Root` owns attachment and revision. A pagination cursor identifies an omitted node in that revision. | `Element`, `Attachment` and `Target` handles, automation, semantic observations and written frame history |
+| Single-child content and focus transfer | The scene group owns the installed child. Panel and viewport use the same internal operation to replace it and to transfer focus from the old subtree. | Panel and viewport content, layout and focus requests |
+| Staged geometry and its revision | The scene frame candidate enlists projections and holds the previous input history during admission. It restores that history on abort and publishes the new revision on commit. | Controller snapshots, hit geometry and routed input |
+| Shortcuts and their registration order | `keymap.Map` owns ordered bindings and advances one revision after an admitted change. | The prefix index, matchers, help and subscribers |
+| Editor geometry and cursor reveal | `text.Layout` resolves wrapping and coordinates. The editor view requests its logical row before the first frame and its visual row once width is known. | Caret placement, selection painting, hit testing and scroll intent |
+| Paragraph link positions | `core/link` detects logical byte ranges. `kit.Paragraph` maps the overlapping ranges to columns using the paragraph's wrapped rows. | Painted hyperlinks and pointer lookup |
+| Streamed source, EOF and accepted preparation | `content.StreamDocument` advances the source version on EOF and keeps the complete last accepted preparation with its own source identity. | Immutable source snapshots, renderer results, the transcript and status display |
+| Publication admission and pending responsibilities | `publication.Publisher` owns admission and reserves capacity until settlement. After writer admission its ledger holds the receipt and byte charge. | Frozen content, batches, read-only receipts, program pacing and terminal history |
+| Encoded output admission and writer completion | `term.Writer` owns the accepted and written sequence watermarks. | Publication and scene written-watermark projections |
+| Live host capabilities | `program.Runtime` publishes an immutable host binding and revokes it at shutdown. | Owner actions, worker image calls and the detached startup environment |
+| Scoped work eligibility | `scene.Root` owns each mount lifetime. The runtime checks session ownership when creating a scope. | Scope cancellation, timer admission and owner result delivery |
+| Worker result, delivery and cleanup | `program.Task` advances delivery when it claims or revokes `Apply`. | Owner callbacks, cancellation and settlement observations |
+| Byte ingress | The dispatcher owns delivery admission. `program.ByteIngress` owns the byte budget and final batch. | Background producers and the owner-side consumer |
+| Field values | The concrete base controller or explicit domain control | Form output, semantic values and kit paint |
+| Editable text, revision and undo history | `base.EditSession` publishes immutable line tables, accepts caret boundaries and owns element marks and history. The last change supplies the committed revision. | Form, plain or skinned editors, text layouts, selections, change maps and automation |
+| Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots, field feedback and semantic actions |
+| Chosen option identity | `base.MultiSelect` owns canonical option indices. | Painted marks, validation and semantic rows |
+| Installed collection rows | The base control admits the replacement. Its row store owns the installed slice, cursor and routing revision. | Sorting, filtering and tree expansion prepare the rows. Public collection views return detached slices. |
+| Table ordering, rows and cursor | `base.Table` owns sort policy. Its shared rows implementation installs the collection and cursor. | Sort comparators, detached `Items` snapshots and table appearance |
+| Command identity and ranking | `base.Commands` owns registered text, spellings and recent use. Its stable query ranks matching registrations. | Palette rows, lookup results and caller-owned alias slices |
+| Virtual item heights and row prefixes | `base.VirtualWindow` owns measured heights for a source revision and width. One resolution builds its ordered row prefixes. | Estimated extent, visible items, materialized scene children and exactness |
+| Retained content references, their passive revisions, retention and reading intent | `base.Transcript` and its scroll and selection state. Its committed text rows supply cell coordinates. | Transcript layout, logical copy text, search matches, selection rectangles and the transcript skin |
+| Application palette and appearance | `kit.ThemeOwner` | Immutable scopes, instance overrides, resolved palette snapshots and live skins |
+| Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
+| Markdown width and text readiness | A `markdown.Snapshot` memoizes one width. Its measured layout owns the row projection for that geometry. | Clipped drawing, width preparation and selectable rows |
+| SSH input lifetime | The SSH source derives intake and delivery cancellation from its session and explicit close. The caller owns the channel and any read already in flight. | Decoder, reader, events and terminal teardown |
+| Pending viewport layout demand | The examples' preparation queue derives its pending request from the latest viewport observation. | Retained body caches, frames and permanent output |
+| Configuration and source files | Constructors validate explicit `Config` values. Adapters own environment lookups. Example commands own local files and subprocesses. | Terminal capability snapshots, adapters and demo output |
 
 An owner boundary is justified by its guarantee, not by how many implementations currently exist. No compatibility layer copies an old model alongside the new owner.
 

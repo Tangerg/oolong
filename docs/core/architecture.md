@@ -28,18 +28,7 @@ The package graph is checked from Go import facts. Mentioning an upper-layer con
 
 ## One fact has one advancing owner
 
-| Fact | Owner | Read-only or derived representations |
-| --- | --- | --- |
-| Actual attachment and mount generation | `scene.Root` and its scene nodes | `Element`, `Attachment`, `Target` handles |
-| Keyboard focus and pointer capture | `scene.Root` | Semantic focus flags and event targets |
-| Field value | The concrete base controller or explicit domain Control | Form output, semantic value, kit paint |
-| Logical editable text and revision | `base.EditSession` | Editor layout, carets and selections mapped through changes |
-| Stream source and finalization | `content.StreamDocument` | Immutable source snapshots and prepared results |
-| Retained transcript content references | `base.Transcript` | Transcript layout and reading anchors |
-| Permanent-output responsibility | `publication.Publisher` | Immutable batches and concurrency-safe receipts |
-| Worker outcome | `program.Task` | Task status; cancellation and delivery are separate fields |
-| Written terminal progress | The frame writer | Publication and scene written-watermark projections |
-| Application palette | `kit.ThemeOwner` | Immutable theme scopes and resolved instance palettes |
+The [ownership map](https://github.com/Tangerg/oolong/blob/main/DESIGN.md#ownership-map) is the one list of facts, the owner that advances each of them and the representations that only read or derive them.
 
 An accessor that reads application state and also keeps an independently writable local value is not a controlled component contract. Owned fields expose one controller and typed domain operations. Explicit controlled protocols such as `ConfirmControl` instead delegate Snapshot, revision-checked Change and Subscribe to the domain owner and do not retain a second writable answer. Skins receive their controller; they do not copy its value, selection, focus, or routing policy.
 

@@ -29,40 +29,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 ## State and data ownership
 
-| State or contract | Advancing owner | Consumers and projections |
-| --- | --- | --- |
-| Attachment, focus, pointer capture and semantic targets | `scene.Root` owns attachment and revision. A pagination cursor identifies an omitted node in that revision. | Elements, automation and committed frame geometry |
-| Single-child content and focus transfer | The scene group owns the installed child. Panel and viewport use the same internal operation to replace it and to transfer focus from the old subtree. | Panel and viewport content, layout and focus requests |
-| Shortcuts and their registration order | `keymap.Map` owns ordered bindings and advances one revision after an admitted change. | The prefix index, matchers, help and subscribers |
-| Installed collection rows | The base control admits the replacement. Its row store owns the installed slice, cursor and routing revision. | Sorting, filtering and tree expansion prepare the rows. Public collection views return detached slices. |
-| Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
-| Staged geometry and its revision | The scene frame candidate enlists projections and holds the previous input history during admission. It restores that history on abort and publishes the new revision on commit. | Controller snapshots, hit geometry and routed input |
-| Field values and editable text | The base controller or explicit domain control. `base.EditSession` publishes immutable line tables, accepts caret boundaries and owns element marks and history. The last change supplies the committed revision. | Form, plain or skinned editors, text layout and automation |
-| Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots, field feedback and semantic actions |
-| Chosen option identity | `base.MultiSelect` owns canonical option indices. | Painted marks, validation, semantic rows and spoken replies |
-| Editor geometry and cursor reveal | `text.Layout` resolves wrapping and coordinates. The editor view requests its logical row before the first frame and its visual row once width is known. | Caret placement, selection painting, hit testing and scroll intent |
-| Application palette and appearance | `kit.ThemeOwner` | Immutable scopes, overrides and live skins |
-| Command identity and ranking | `base.Commands` owns registered text, spellings and recent use. Its stable query ranks matching registrations. | Palette rows, lookup results and caller-owned alias slices |
-| Paragraph link positions | `core/link` detects logical byte ranges. `kit.Paragraph` maps the overlapping ranges to columns using the paragraph's wrapped rows. | Painted hyperlinks and pointer lookup |
-| Source revision, EOF and prepared result | `content.StreamDocument` advances the source version on EOF and keeps the complete last accepted preparation with its own source identity. | Source snapshots, prepared result versions, the transcript and status display |
-| Retained items, retention and reading intent | `base.Transcript` and its scroll and selection state. Its committed text rows supply cell coordinates. | Logical copy text, search matches, selection and the transcript skin |
-| Markdown width and text readiness | A snapshot memoizes one width. Its measured layout owns the row projection for that geometry. | Clipped drawing, width preparation and selectable rows |
-| Pending viewport layout demand | The example preparation queue derives its pending request from the latest viewport observation. | Retained body caches, frames and permanent output |
-| Escape ambiguity and deadline | `input.Parser` owns ambiguity, and `input.Stream` times it. | Local terminal input and the SSH adapter |
-| Clipboard wire slot and reply delivery | `clipboard.Channel` owns the outstanding wire query and its independently revocable delivery. | Input decoders and the caller awaiting the result |
-| Table ordering, rows and cursor | `base.Table` owns sort policy. Its shared rows implementation installs the collection and cursor. | Sort comparators, detached `Items` snapshots and table appearance |
-| Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
-| Virtual item heights and row prefixes | `base.VirtualWindow` owns measured heights for a source revision and width. One resolution builds its ordered row prefixes. | Estimated extent, visible items, materialized scene children and exactness |
-| Permanent output and its completion | `publication.Publisher` owns admission and reserves capacity until settlement. After writer admission its ledger holds the receipt and byte charge. The writer owns accepted and written watermarks. | Receipts, program pacing and terminal history |
-| Frozen terminal cells | `grid.Frozen` owns captured cells and their reflow. The inline encoder borrows rows during preparation. | Detached public row snapshots and encoded terminal bytes |
-| Drawing lease, requested cursor and accepted cells | The grid frame buffer reserves the candidate. `grid.Output` transfers admission or abort back to that canvas. | Screen and inline encoders, committed cell differences and the borrowed view |
-| Scoped task eligibility | `scene.Root` owns each mount lifetime. The runtime checks session ownership when creating a scope. | Scope cancellation, timer admission and owner result delivery |
-| Live host capabilities | The runtime publishes an immutable host binding and revokes it at shutdown. | Owner actions, worker image calls and the detached startup environment |
-| Task result, delivery and cleanup | `program.Task` advances delivery when it claims or revokes `Apply`. | Owner callbacks, cancellation and settlement observations |
-| Byte ingress | The dispatcher owns delivery admission. `program.ByteIngress` owns the byte budget and final batch. | Background producers and the owner-side consumer |
-| SSH input lifetime | The SSH source derives intake and delivery cancellation from its session and explicit close. The caller owns the channel and any read already in flight. | Decoder, reader, events and terminal teardown |
-| In-flight image requests and allocated images | `term.Terminal` owns request lifetime. The terminal allocates physical image IDs. | Unmatched replies, upload results and ordered deletion |
-| Configuration and source files | Constructors validate explicit `Config` values. Adapters own environment lookups. Example commands own local files and subprocesses. | Terminal capability snapshots, adapters and demo output |
+[DESIGN.md](DESIGN.md#ownership-map) keeps the one ownership map. This record does not copy it; a change that moves an owner updates that table in the same commit.
 
 ## Technology inventory
 

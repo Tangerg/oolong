@@ -28,18 +28,7 @@ contentType: Conceptual
 
 ## 每个事实只有一个可推进所有者
 
-| 事实 | 所有者 | 只读或派生表示 |
-| --- | --- | --- |
-| 实际挂载与挂载代次 | `scene.Root` 及场景节点 | `Element`、`Attachment`、`Target` 句柄 |
-| 键盘焦点与指针捕获 | `scene.Root` | 语义焦点标记和事件目标 |
-| 字段值 | 具体 base 控制器或显式领域 Control | 表单输出、语义值、kit 绘制 |
-| 可编辑逻辑文本与修订 | `base.EditSession` | 编辑器布局，以及通过变更映射的光标和选区 |
-| 流式源与最终化 | `content.StreamDocument` | 不可变源快照与准备结果 |
-| 保留的 Transcript 内容引用 | `base.Transcript` | Transcript 布局与阅读锚点 |
-| 永久输出责任 | `publication.Publisher` | 不可变批次和并发安全回执 |
-| 工作线程结果 | `program.Task` | 任务状态；取消请求和结果交付是独立字段 |
-| 终端实际写入进度 | 帧写入器 | 发布与场景的 written 水位投影 |
-| 应用调色板 | `kit.ThemeOwner` | 不可变主题 scope 和解析后的实例调色板 |
+[所有权表](https://github.com/Tangerg/oolong/blob/main/DESIGN.md#ownership-map)是唯一的事实清单：每个事实、推进它的所有者，以及只读取或派生它的表示。
 
 既读取应用状态、又持有独立可写本地值的访问器，不是受控组件合同。自有字段通过唯一控制器和类型化领域操作推进。`ConfirmControl` 这类显式受控协议将 Snapshot、带预期版本的 Change 与 Subscribe 委托给领域所有者，不保留第二份可写答案。皮肤持有控制器，不复制值、选区、焦点或路由策略。
 
