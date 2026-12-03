@@ -153,7 +153,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 
 ## Regression gates
 
-Go builds and the architecture tests check dependency direction, layer membership, alias methods, render purity and non-copyable owners. Behavior tests check observable publication, cancellation, parsing and layout contracts. The migration ledger compares public package APIs against released modules. Standalone tests with `GOWORK=off` expose undeclared or stale module dependencies. See [contributing](CONTRIBUTING.md) for the complete local verification commands.
+Go builds and the architecture tests check dependency direction, layer membership, kit controller boundaries, render purity and non-copyable owners. Behavior tests check observable publication, cancellation, parsing and layout contracts. The migration ledger compares public package APIs against released modules. Standalone tests with `GOWORK=off` expose undeclared or stale module dependencies. See [contributing](CONTRIBUTING.md) for the complete local verification commands.
 
 The second pass checked all seven modules with the race detector and against their declared published dependencies. Tests, tidy and workspace sync also passed with local replacements in a disposable checkout. The six CI cross targets built and passed vet. The export comparison against `c97fbdc` found no API changes in the six public modules. The terminal emulator passed all 24 reflow cases. An import graph derived from the six target source sets contained 71 repository packages and 333 direct internal imports, with no cycles.
 
