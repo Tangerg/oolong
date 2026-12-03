@@ -36,7 +36,7 @@ An external drawable can supply a logical height in one call. Transcript and Mar
 
 Screen and inline canvas operations share drawing leases, the requested cursor and publication admission in the frame buffer. The screen encoder owns its absolute output position. The inline encoder owns its relative anchor and the transition that leaves the live block in terminal history.
 
-The document is the authority on whether a prepared result belongs to its current source. Scheduling handles an obsolete delivery using the refusal from the document. Acceptance compares the document identity and revision carried by the result. Ending the source creates a new revision, even with the same bytes.
+The document checks source identity and revision before accepting a prepared result. The scheduler discards a result when the document rejects it as stale. The document retains the complete result, so the displayed body and any preparation error belong to the same revision while newer work is pending. The source identity distinguishes an initial revision of zero from a missing result. Ending the source creates a new revision, even with the same bytes.
 
 A scope validates its attachment against the session once and observes that mount generation's end signal. The scene retains sole control of the generation. Runtime shutdown cancels scopes before stopping the delivery queue. A task records `Delivered` when it claims `Apply` and uses a settlement signal for callback unwind and disposition.
 
@@ -72,7 +72,7 @@ Command registration owns compact, immutable strings. Readers can share those st
 
 A grid view intersects its assigned clip with current surface storage before accessing cells. The boundary moves when a retained surface shrinks. Appearance operations then visit each display atom whose head falls inside the clipped region, including the rest of a wide atom.
 
-A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers.
+A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers. A control's binding selects its effective map and captures keyboard ownership when dispatching an action. A help row reads that map when painting.
 
 Collection controls copy borrowed input at admission and transfer privately prepared rows into the row store. A sorted table, a filter and an expanded tree can therefore publish the data they just prepared. A retained table layout owns its column definitions. Direct painting borrows those definitions for the duration of its projection.
 
@@ -80,7 +80,11 @@ The text wrapper records the gap consumed before each continuation. Code and par
 
 An edit publishes a new line table. History shares that version with the session's caret mapping. A changed line owns its surviving bytes, allowing the original allocation to be released when history drops the old version. Element marks shift in place, so recording an edit copies them once. Undo and redo transfer the saved marks and use one inverse change for history and peer views.
 
-A text layout owns the byte intervals and hit affinity of its visual rows. An editor can query those intervals while keeping its selection policy for hard newlines and masked text. Before a frame supplies a wrap width, the editor uses the logical caret line to request a reveal. The first frame refines that request at its own width.
+A text layout owns the ordered byte intervals and hit affinity of its visual rows. A hit is a grapheme boundary. Logical caret and selection queries search these intervals. At a soft break the earlier and later row share a byte, so caret placement also reads affinity and the reserved insertion cell. The editor owns selection across hard newlines and masked text. It uses the logical line for a reveal until the first frame supplies the wrap width.
+
+The edit session admits a caret against its current lines and disjoint whole-grapheme elements. Navigation and deletion share the same step across a grapheme, word, element or hard newline. The last committed change supplies the revision seen by every attached editor.
+
+A viewport and a panel each hold at most one scene child. Both replace that relation through the same operation and request focus in the new child when the old subtree held it. Reading an uninitialized slot returns an empty element. The scene group is the sole record of an installed child. The replacement operation stays internal to these containers. A dialog owns a parked child while closed, and layers retain their overlay order.
 
 ANSI parameter syntax has one parsed field sequence with group boundaries. Missing numeric fields have the protocol default of zero. Validity is derived directly from the stored values. Malformed fields remain visible to readers so keyboard reports can reject the whole sequence and independent rendition or capability claims can be interpreted individually.
 

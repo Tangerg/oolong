@@ -1,6 +1,6 @@
 # Architecture work
 
-This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The ninth pass starts at `8764755`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The ninth and tenth passes started at `8764755` and `7e0b04d`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
 
 ## Architecture and dependency map
 
@@ -32,18 +32,19 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | State or contract | Advancing owner | Consumers and projections |
 | --- | --- | --- |
 | Attachment, focus, pointer capture and semantic targets | `scene.Root` owns attachment and revision. A pagination cursor identifies an omitted node in that revision. | Elements, automation and committed frame geometry |
+| Single-child content and focus transfer | The scene group owns the installed child. Panel and viewport use the same internal operation to replace it and to transfer focus from the old subtree. | Panel and viewport content, layout and focus requests |
 | Shortcuts and their registration order | `keymap.Map` owns ordered bindings and advances one revision after an admitted change. | The prefix index, matchers, help and subscribers |
 | Installed collection rows | The base control admits the replacement. Its row store owns the installed slice, cursor and routing revision. | Sorting, filtering and tree expansion prepare the rows. Public collection views return detached slices. |
 | Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
 | Staged geometry and its revision | The scene frame candidate enlists projections and holds the previous input history during admission. It restores that history on abort and publishes the new revision on commit. | Controller snapshots, hit geometry and routed input |
-| Field values and editable text | The base controller or explicit domain control. `base.EditSession` publishes immutable line tables and owns element marks and history. | Form, plain or skinned editors, text layout and automation |
+| Field values and editable text | The base controller or explicit domain control. `base.EditSession` publishes immutable line tables, accepts caret boundaries and owns element marks and history. The last change supplies the committed revision. | Form, plain or skinned editors, text layout and automation |
 | Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots, field feedback and semantic actions |
 | Chosen option identity | `base.MultiSelect` owns canonical option indices. | Painted marks, validation, semantic rows and spoken replies |
 | Editor geometry and cursor reveal | `text.Layout` resolves wrapping and coordinates. The editor view requests its logical row before the first frame and its visual row once width is known. | Caret placement, selection painting, hit testing and scroll intent |
 | Application palette and appearance | `kit.ThemeOwner` | Immutable scopes, overrides and live skins |
 | Command identity and ranking | `base.Commands` owns registered text, spellings and recent use. Its stable query ranks matching registrations. | Palette rows, lookup results and caller-owned alias slices |
 | Paragraph link positions | `core/link` detects logical byte ranges. `kit.Paragraph` maps the overlapping ranges to columns using the paragraph's wrapped rows. | Painted hyperlinks and pointer lookup |
-| Source revision, EOF and prepared result | `content.StreamDocument` accepts preparation against its version. EOF advances that version. | Source snapshots, prepared result versions, the transcript and status display |
+| Source revision, EOF and prepared result | `content.StreamDocument` advances the source version on EOF and keeps the complete last accepted preparation with its own source identity. | Source snapshots, prepared result versions, the transcript and status display |
 | Retained items, retention and reading intent | `base.Transcript` and its scroll and selection state. Its committed text rows supply cell coordinates. | Logical copy text, search matches, selection and the transcript skin |
 | Markdown width and text readiness | A snapshot memoizes one width. Its measured layout owns the row projection for that geometry. | Clipped drawing, width preparation and selectable rows |
 | Pending viewport layout demand | The example preparation queue derives its pending request from the latest viewport observation. | Retained body caches, frames and permanent output |
@@ -137,7 +138,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Done | Edits before the first frame shaped the complete document at a provisional width of zero to reveal a logical row. | The view already has the logical caret and line count. The first frame resolves the pending reveal at its actual wrap width, including after measurement at another width. |
 | Done | Transcript admission repeated the text row ownership rule, and reading a window allocated a temporary slice per block. | `text.Row.Clone` owns content and gap detachment. Snapshots and physical windows clone rows directly into their destination. Tests mutate a returned window across slots without text and read the committed rows again. |
 | Done | Stream acceptance unpacked the result into a separate revision indicator, body and error. | The document keeps the accepted `Prepared` value. Its source identity distinguishes the initial revision from a missing result. A contract test follows a partial preview through a source change and its replacement. |
-| Done | A click and a logical caret resegmented the wrapped line, and selection walked unrelated rows. | The layout searches its existing ordered row intervals and resolves offsets within that row. The editor accepts the hit boundary and applies its own atomic-element policy. External comparisons cover 64,640 geometry queries and 7,680 shared editor transitions. |
+| Done | Hit testing and caret placement repeated grapheme segmentation of the wrapped line, and selection walked unrelated rows. | The layout searches its existing ordered row intervals and resolves offsets within that row. The editor accepts the hit boundary and applies its own atomic-element policy. External comparisons cover 64,640 geometry queries and 7,680 shared editor transitions. |
 | Done | Word selection built a span table for the whole line and then searched it backwards and forwards. | Selection follows the current script run during grapheme iteration and stops at its end. A contract test covers gaps in the original bytes. All 37,330 compared selections matched the baseline. |
 | Done | Edit commits stored the latest revision beside the same revision in the published change. | The last committed change supplies the revision to the session, all attached views and clipboard admission. The shared-session replay test checks that every observer sees the same revision. |
 | Done | Movement and deletion each walked graphemes, elements and line separators. Snapping then checked committed element boundaries again. | A session step resolves the next legal caret for both operations. Element admission and edit settlement guarantee disjoint whole-grapheme marks. Forward delete no longer copies an element body. The extended comparison covers 19,200 public transitions. |
@@ -241,3 +242,30 @@ All seven modules on macOS passed builds, vet and race tests on Go 1.27.3. The s
 All seven modules passed tests against published dependencies and against disposable local replacements. The local replacements passed tidy and workspace sync produced an identical tree. All 32 native fuzz targets passed with 30 seconds per target on the final source snapshot.
 
 All seven modules passed lint and callable reachability on the Linux, macOS and Windows source sets. The pinned tool checks, formatting, shell formatting, workspace consistency and published API migration ledger passed. Documentation passed its dependency audit, spelling, lint for 58 Markdown files, diagram consistency and the bilingual site build. The task pool records the conditions for the remaining work.
+
+### Tenth pass
+
+The baseline is `7e0b04d`. The last implementation commit is `c95b06f`. A zero-value viewport panicked on its first content query. The pre-mount regression failed on the baseline and passed through the public viewport API after the repair. Existing panel and viewport tests also cover same-child replacement, focus transfer, callback reentry and refused relations.
+
+| Workload | Baseline | Tenth pass |
+| --- | ---: | ---: |
+| Hit near the end of an 8 KiB mixed-script line wrapped at 32 columns | 270.3 µs | 1.86 µs |
+| Place the caret at that hit | 1.34 ms | 2.55 µs |
+| Select the word near the start of that line | About 420 KiB and 15 allocations | 0 bytes and 0 allocations |
+| Dispatch a renderer for a lowercase format already in the registry | 1 allocation | 0 allocations |
+
+Each revision ran the same benchmarks three times in alternating order on an Apple M4 with Go 1.27.3, with 250 ms per sample. The table reports medians. Other jobs shared the machine and absolute times varied. Layout preparation is outside the timed lookup. Run the retained workloads from the repository root with `go -C ui test -run '^$' -bench 'BenchmarkWrappedLineQueries|BenchmarkFormatDispatch' ./core/text ./core/content`. The row table already orders intervals by line and byte. Searching it avoids a second index and lets hits, carets and selections reuse the same wrapping decisions.
+
+The baseline and final snapshots agreed on 64,640 geometry queries, 37,330 word selections and 19,200 shared editor transitions. The editor comparison includes graphemes, atomic elements, selection, history replay, masking and cross-line motion. All 2,304 compared form and editor frames agreed on cell content, width, style and links across sizes and hint sets.
+
+The source scan covered 385 production Go files and 3,593 function bodies. After normalizing local variable names, the scan found 21 repeated three-statement windows on the baseline and 15 on the final snapshot. Overlapping windows count separately. The seven exact windows cover example setup, event handling and Windows child-process operations. The remaining normalized matches in production use shared owners for edit transactions, choice initialization, request feedback and grid paint units. Request invocation and invalidation still belong to the individual control.
+
+Across the six target environments, the union has 72 packages and 336 internal import edges. Every target and the union are acyclic. The four added edges connect the two single-child containers with their private helper and its scene and layout dependencies. Stream acceptance removed one dependency on optional-value storage. The public module comparison and release ledger verify the external API.
+
+All seven modules passed native macOS builds, vet and race tests on Go 1.27.3. Vet and builds also passed for six cross targets. All 32 native fuzz targets passed 30 seconds each. The terminal reflow suite passed its 24 cases, and the official Mermaid CLI passed its native browser integration tests. The Go vulnerability scan found no reachable advisories in the seven modules.
+
+With the workspace disabled, all seven modules passed their tests against their published dependencies and against local replacements in an isolated copy. Module tidy and workspace sync agreed with the checked-in manifests. The six public modules had no API differences from the ninth-pass baseline.
+
+Go 1.27.0 passed native tests and compiled the test suites for Windows and macOS. The Linux, macOS and Windows source sets passed lint and callable reachability. The tool versions, source formatting, shell formatting, workspace consistency and public API migration ledger passed their checks. Documentation passed its dependency audit, spelling, lint across 58 Markdown files, architecture diagram check and bilingual site build.
+
+The Windows launcher still needs a coordinated release and native process verification. A refusal limit for large render extents still needs a product policy. Persistent archive work still needs a storage workload. These three items retain their triggers in the task pool.
