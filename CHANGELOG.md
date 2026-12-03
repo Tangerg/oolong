@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Added
 
+- `ui/uitest/drawtest` checks repeated measurement, drawing and semantic state for components and renderer extensions. `drawtest.Capture` also records a frame for comparisons across widths or worker operations.
+
 - `core/content.WidthPreparer` names the contract between a rendered body whose layout at a width can be completed on a worker and the scheduler that does so. `core/content.PrepareWidth` and `core/content.PreparedLayout` apply it to any body, treating one without width preparation as its own projection at every width. A scheduler used to restate the interface privately and found out only at run time when an implementation no longer matched it; `markdown.Snapshot` now declares that it satisfies the interface.
 - `core/content.SourceSnapshot.Failed` settles a revision whose preparation ended with an error before producing a body, such as a refused or abandoned worker. It replaces a renderer that ignored its input to return that error, which also had to pick a context `Prepare` would read first.
 - `core/process.RunGroup` runs a Unix command as a process group leader and ends the whole group before reaping it. On cancellation it sends SIGINT and then, after a caller-chosen grace period, SIGKILL. It owns the signal-then-reap order that each caller of `SignalGroup` and `WaitExit` used to repeat.

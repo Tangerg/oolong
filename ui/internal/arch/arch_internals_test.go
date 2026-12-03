@@ -56,6 +56,7 @@ var rings = []struct {
 	name   string
 }{
 	{"ui/uitest/ptytest/", "harness"},
+	{"ui/uitest/drawtest/", "drawtest"},
 	{"ui/uitest/", "testharness"},
 	{"ui/core/program/", "runtime"},
 	{"ui/core/scene/", "scene"},
@@ -80,7 +81,6 @@ var rings = []struct {
 	{"ui/internal/retention/", "foundation"},
 	{"ui/internal/weakset/", "foundation"},
 	{"ui/internal/scenetest/", "scenetest"},
-	{"ui/internal/puritytest/", "scenetest"},
 	{"extensions/markdown/", "extensions/markdown"},
 	{"extensions/mermaid/", "extensions/mermaid"},
 	{"extensions/highlight/", "extensions/highlight"},
@@ -125,7 +125,8 @@ var dependencies = map[string][]string{
 	// no path back to it, while the harness may use the standard terminal writer as
 	// the transport implementation hidden behind program's consumer interface.
 	"testharness": {"runtime"},
-	"scenetest":   {"scene"},
+	"scenetest":   {"scene", "drawtest"},
+	"drawtest":    {"foundation"},
 
 	// Headless components combine interaction policy with derived text. Kit adds one
 	// appearance and nothing about the host that eventually runs it.

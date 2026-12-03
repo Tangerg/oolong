@@ -1,5 +1,5 @@
-// Package puritytest checks how repeated measurement and painting affect a component's state and output.
-package puritytest
+// Package drawtest checks that repeated measurement and painting preserve semantic state and terminal output.
+package drawtest
 
 import (
 	"bytes"
@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 // Case exercises one receiver. Presentation snapshots and layout caches stay out
@@ -19,17 +18,8 @@ type Case struct {
 	Draw          func(grid.View)
 	// Measure is optional for components that only draw.
 	Measure func(int) int
-	State   func() any
-}
-
-// Widget mounts widget and measures it through HeightForWidth when it has one.
-func Widget(scenes *scenetest.Scope, name string, widget any, state func() any) Case {
-	root := scenes.Mount(widget)
-	var measure func(int) int
-	if sized, ok := widget.(interface{ HeightForWidth(width int) int }); ok {
-		measure = sized.HeightForWidth
-	}
-	return Case{Name: name, Width: 24, Height: 6, Draw: root.Draw, Measure: measure, State: state}
+	// State returns an owned snapshot of semantic state. Omit it for output-only checks.
+	State func() any
 }
 
 // Run measures and draws each component twice from the same state.
@@ -42,9 +32,15 @@ func Run(t *testing.T, cases []Case) {
 
 func (tc Case) check(t *testing.T) {
 	t.Helper()
-	before := tc.State()
+	var before any
+	if tc.State != nil {
+		before = tc.State()
+	}
 	unchanged := func(phase string) {
 		t.Helper()
+		if tc.State == nil {
+			return
+		}
 		if after := tc.State(); !reflect.DeepEqual(after, before) {
 			t.Fatalf("%s changed semantic state\n before: %#v\n  after: %#v", phase, before, after)
 		}
@@ -57,27 +53,29 @@ func (tc Case) check(t *testing.T) {
 		}
 		unchanged("second HeightForWidth")
 	}
-	first := capture(t, tc.Width, tc.Height, tc.Draw)
+	first := Capture(t, tc.Width, tc.Height, tc.Draw)
 	unchanged("first Draw")
-	second := capture(t, tc.Width, tc.Height, tc.Draw)
+	second := Capture(t, tc.Width, tc.Height, tc.Draw)
 	unchanged("second Draw")
 	if first != second {
 		t.Fatal("two Draw calls from the same state produced different frames")
 	}
 }
 
-type frame struct {
-	bytes  string
-	cursor grid.Cursor
+// Frame records both the flushed bytes and the requested cursor. Frames are comparable.
+type Frame struct {
+	Output string
+	Cursor grid.Cursor
 }
 
-func capture(t *testing.T, width, height int, draw func(grid.View)) frame {
-	t.Helper()
+// Capture paints a fresh screen at the given size and flushes it to memory.
+func Capture(tb testing.TB, width, height int, draw func(grid.View)) Frame {
+	tb.Helper()
 	screen := grid.NewScreen(width, height)
 	draw(screen.Frame())
 	var output bytes.Buffer
 	if err := screen.Flush(&output); err != nil {
-		t.Fatalf("flush captured frame: %v", err)
+		tb.Fatalf("flush captured frame: %v", err)
 	}
-	return frame{bytes: output.String(), cursor: screen.Cursor()}
+	return Frame{Output: output.String(), Cursor: screen.Cursor()}
 }

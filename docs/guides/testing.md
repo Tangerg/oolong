@@ -39,6 +39,8 @@ Prepare a frame, inspect that committed geometry has not advanced, then abort. V
 
 Inject capacity refusal, worker completion after detach, invalid action parameters, partial writes and native-paint refusal. Stream tests compare final cells against whole-source rendering across arbitrary chunk boundaries, including forward references and split UTF-8.
 
+For a drawable, pass its draw and measure methods to `drawtest.Run` from `ui/uitest/drawtest`. A case can return a detached semantic snapshot from `State`. The check measures twice, paints twice, and compares the encoded frames and cursors. Use `drawtest.RunPackage` when every drawing receiver in the package should have a named case.
+
 ## Bound repository fixture lifetimes
 
 Tests inside the `ui` module share `ui/internal/scenetest` for component adapters and complete scene frames. Call `scenetest.New()` within each test or fuzz callback, and register the returned scope's `Close` with `t.Cleanup`. Helpers receive that scope explicitly so repeated draws and focus changes use the same component identity and frame sequence. Examples without a test handle use `defer scope.Close()`.

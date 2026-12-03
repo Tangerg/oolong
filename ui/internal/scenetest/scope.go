@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
 
 type noCopy struct{}
@@ -174,4 +175,14 @@ func (r *Scene) Close() {
 	root := r.Root
 	r.Root, r.scope = nil, nil
 	root.Close()
+}
+
+// DrawCase exercises a mounted widget through complete scene frames.
+func (s *Scope) DrawCase(name string, widget any, state func() any) drawtest.Case {
+	root := s.Mount(widget)
+	var measure func(int) int
+	if sized, ok := widget.(interface{ HeightForWidth(width int) int }); ok {
+		measure = sized.HeightForWidth
+	}
+	return drawtest.Case{Name: name, Width: 24, Height: 6, Draw: root.Draw, Measure: measure, State: state}
 }

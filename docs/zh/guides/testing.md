@@ -39,6 +39,8 @@ contentType: How-to
 
 注入容量拒绝、卸载后的工作完成、无效动作参数、部分写入和原生 painter 拒绝。流式测试跨任意 chunk 边界比较最终单元格与整源渲染，包括前向引用和拆分 UTF-8。
 
+测试一个 drawable 时，将绘制和测量方法传给 `ui/uitest/drawtest` 的 `drawtest.Run`。`State` 可以返回独立的语义快照。检查会测量两次、绘制两次，并比较编码后的帧和光标。需要覆盖包内所有绘制类型时，使用 `drawtest.RunPackage`。
+
 ## 限定仓库夹具的生命周期
 
 `ui` 模块内的测试通过 `ui/internal/scenetest` 共享组件适配和完整场景帧的实现。在每个测试或 fuzz 回调内调用 `scenetest.New()`，并用 `t.Cleanup` 注册所返回作用域的 `Close`。辅助函数显式接收该作用域，让连续绘制和焦点变化使用同一组件身份与帧序列。没有测试句柄的示例使用 `defer scope.Close()`。

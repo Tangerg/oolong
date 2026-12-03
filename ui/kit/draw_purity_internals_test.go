@@ -11,14 +11,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
-	"github.com/Tangerg/oolong/ui/internal/puritytest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
 
 func TestLayoutAndDrawAreObservationallyPure(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)
-	puritytest.Run(t, kitDrawPurityCases(scenes))
+	drawtest.Run(t, kitDrawPurityCases(scenes))
 }
 
 type purityBlock struct {
@@ -56,15 +56,15 @@ func meaningOfEditor(editor *base.Editor) editorMeaning {
 	}
 }
 
-func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
-	var cases []puritytest.Case
+func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
+	var cases []drawtest.Case
 
 	diffView := NewDiff(DiffConfig{Theme: Dark(), Glyphs: Unicode(), Hunks: []diff.Hunk{{
 		Lines: diff.Script{{Kind: diff.Added, Text: "one two three"}},
 	}}})
 
 	diffView.SetNumbers(true)
-	cases = append(cases, puritytest.Case{
+	cases = append(cases, drawtest.Case{
 		Name: "Diff", Width: 10, Height: 3,
 		Draw: diffView.Draw, Measure: diffView.HeightForWidth,
 		State: func() any { return diffView.Hunks() },
@@ -77,7 +77,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	panelBox := panel.Box()
 	panelBox.Title = "panel"
 	panel.SetBox(panelBox)
-	cases = append(cases, puritytest.Widget(scenes, "Panel", panel, func() any {
+	cases = append(cases, scenes.DrawCase("Panel", panel, func() any {
 		return meaningOfEditor(panelBody)
 	}))
 
@@ -91,7 +91,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	}}, Glyphs: Unicode()})
 	tabs.Controller().Select(1)
 	scenes.Focus(tabs, true)
-	cases = append(cases, puritytest.Widget(scenes, "Tabs", tabs, func() any {
+	cases = append(cases, scenes.DrawCase("Tabs", tabs, func() any {
 		return struct {
 			selected int
 			first    editorMeaning
@@ -100,7 +100,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	}))
 
 	input := NewInput(InputConfig{Behavior: base.TextConfig{Label: "name", Initial: "你好"}})
-	cases = append(cases, puritytest.Widget(scenes, "Input", input, func() any {
+	cases = append(cases, scenes.DrawCase("Input", input, func() any {
 		return struct {
 			text     string
 			revision uint64
@@ -108,12 +108,12 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	}))
 
 	button := NewButton(ButtonConfig{Behavior: base.ButtonConfig{Label: "save"}})
-	cases = append(cases, puritytest.Widget(scenes, "Button", button, func() any { return button.Controller().Label() }))
+	cases = append(cases, scenes.DrawCase("Button", button, func() any { return button.Controller().Label() }))
 
 	slider := NewSlider(SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Glyphs: Unicode()})
 	slider.Controller().Set(4)
 	scenes.Focus(slider, true)
-	cases = append(cases, puritytest.Widget(scenes, "Slider", slider, func() any {
+	cases = append(cases, scenes.DrawCase("Slider", slider, func() any {
 		return slider.Controller().Value()
 	}))
 
@@ -128,7 +128,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 		Value: func(index int) string { return settingValues[index] },
 	})
 	settings.Controller().Select(1)
-	cases = append(cases, puritytest.Widget(scenes, "Settings", settings, func() any {
+	cases = append(cases, scenes.DrawCase("Settings", settings, func() any {
 		return struct {
 			selected int
 			values   []string
@@ -140,7 +140,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	content := transcript.Controller()
 	_, _ = content.Add(&purityBlock{text: "retained", height: 2})
 	scenes.Mount(transcript).Draw(grid.NewSurface(24, 6).View())
-	cases = append(cases, puritytest.Widget(scenes, "Transcript", transcript, func() any {
+	cases = append(cases, scenes.DrawCase("Transcript", transcript, func() any {
 		return struct {
 			length int
 			offset int
@@ -148,7 +148,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	}))
 
 	spinner := &Spinner{Glyphs: Glyphs{Spinner: []string{"a", "b"}}, Label: "working", frame: 1}
-	cases = append(cases, puritytest.Case{
+	cases = append(cases, drawtest.Case{
 		Name: "Spinner", Width: 24, Height: 1,
 		Draw: func(view grid.View) { spinner.Draw(view) }, Measure: spinner.HeightForWidth,
 		State: func() any {
@@ -165,13 +165,13 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	editor.Controller().SetText("hello")
 	editor.Controller().MoveLeft()
 	scenes.Focus(editor, true)
-	cases = append(cases, puritytest.Widget(scenes, "Editor", editor, func() any {
+	cases = append(cases, scenes.DrawCase("Editor", editor, func() any {
 		return meaningOfEditor(editor.Controller())
 	}))
 
 	paragraph := NewParagraph("one two three four", grid.Style{})
 	paragraph.Indent = 1
-	cases = append(cases, puritytest.Case{
+	cases = append(cases, drawtest.Case{
 		Name: "Paragraph", Width: 10, Height: 3,
 		Draw: func(view grid.View) { paragraph.Draw(view) }, Measure: paragraph.HeightForWidth,
 		State: func() any {
@@ -188,7 +188,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 		text.Of("func main() {}", grid.Style{}),
 	})
 	code.Gutter = LineNumbers{}
-	cases = append(cases, puritytest.Case{
+	cases = append(cases, drawtest.Case{
 		Name: "Code", Width: 18, Height: 3,
 		Draw: code.Draw, Measure: code.HeightForWidth,
 		State: func() any {
@@ -198,7 +198,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 
 	formField := base.NewText(base.TextConfig{Label: "field", Initial: "answer"})
 	form := NewForm(FormConfig{Behavior: base.FormConfig{Fields: []base.Field{formField}, Title: "form"}})
-	cases = append(cases, puritytest.Widget(scenes, "Form", form, func() any {
+	cases = append(cases, scenes.DrawCase("Form", form, func() any {
 		return struct {
 			value      string
 			revision   uint64
@@ -208,7 +208,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 
 	status := &Status{Glyphs: ASCII(), Label: "working", Elapsed: "2s"}
 	status.Tick()
-	cases = append(cases, puritytest.Case{
+	cases = append(cases, drawtest.Case{
 		Name: "Status", Width: 24, Height: 1,
 		Draw: func(view grid.View) { status.Draw(view) }, Measure: status.HeightForWidth,
 		State: func() any {
@@ -223,7 +223,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []puritytest.Case {
 	tree := NewTree(TreeConfig[string]{Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root", Children: []base.Node[string]{{Item: "leaf"}}}}}, Text: func(item string) string { return item }, Indent: 2})
 	tree.Controller().Open(0)
 	tree.Controller().Select(1)
-	cases = append(cases, puritytest.Widget(scenes, "Tree", tree, func() any {
+	cases = append(cases, scenes.DrawCase("Tree", tree, func() any {
 		return struct {
 			selected int
 			rows     []base.Shown[string]
