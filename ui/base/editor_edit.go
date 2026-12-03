@@ -66,24 +66,16 @@ func (e *Editor) DeleteBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	if e.caret.Byte > 0 {
-		at := text.PrevCluster(e.document().lines[e.caret.Line], e.caret.Byte)
-		if element, inside := e.document().insideElement(e.caret.Line, at); inside {
-			at = element.Start
-		}
-		e.document().replace(e, editReplacement{
-			start: Caret{Line: e.caret.Line, Byte: at}, end: e.caret, history: coalesceEdit,
-		}, e.finishReplacement)
-		return
-	}
-	if e.caret.Line == 0 {
+	start := e.document().stepCaret(e.caret, text.Backward, text.PrevCluster)
+	if start == e.caret {
 		e.endTyping()
 		return
 	}
-	above := e.document().lines[e.caret.Line-1]
-	e.document().replace(e, editReplacement{
-		start: Caret{Line: e.caret.Line - 1, Byte: len(above)}, end: Caret{Line: e.caret.Line},
-	}, e.finishReplacement)
+	history := recordEdit
+	if start.Line == e.caret.Line {
+		history = coalesceEdit
+	}
+	e.document().replace(e, editReplacement{start: start, end: e.caret, history: history}, e.finishReplacement)
 }
 
 // DeleteForward removes the cluster after the cursor, or joins the line below.
@@ -91,40 +83,20 @@ func (e *Editor) DeleteForward() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	current := e.document().lines[e.caret.Line]
-	if e.caret.Byte < len(current) {
-		at := nextClusterBoundary(current, e.caret.Byte)
-		if element, inside := e.ElementAt(e.caret); inside {
-			at = element.End
-		}
-		e.document().replace(e, editReplacement{
-			start: e.caret, end: Caret{Line: e.caret.Line, Byte: at},
-		}, e.finishReplacement)
-		return
-	}
-	if e.caret.Line == len(e.document().lines)-1 {
+	end := e.document().stepCaret(e.caret, text.Forward, nextClusterBoundary)
+	if end == e.caret {
 		e.endTyping()
 		return
 	}
-	e.document().replace(e, editReplacement{
-		start: Caret{Line: e.caret.Line, Byte: len(current)}, end: Caret{Line: e.caret.Line + 1},
-	}, e.finishReplacement)
+	e.document().replace(e, editReplacement{start: e.caret, end: end}, e.finishReplacement)
 }
 
 func (e *Editor) DeleteWordBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	end := e.caret
-	start := end
-	if start.Byte > 0 {
-		at := wordStart(e.document().lines[e.caret.Line], e.caret.Byte)
-		start.Byte = e.document().snapElementBoundary(e.caret.Line, at, text.Backward)
-	} else if start.Line > 0 {
-		start.Line--
-		start.Byte = len(e.document().lines[start.Line])
-	}
-	e.killRange(start, end, true)
+	start := e.document().stepCaret(e.caret, text.Backward, wordStart)
+	e.killRange(start, e.caret, true)
 }
 
 func (e *Editor) Undo() {

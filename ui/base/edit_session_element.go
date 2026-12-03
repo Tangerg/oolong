@@ -119,16 +119,6 @@ func (s *EditSession) joinsWhatPrecedes(at Caret, body string) bool {
 	return !text.IsClusterBoundary(before+body, len(before))
 }
 
-func (s *EditSession) insideElement(line, byteOffset int) (Element, bool) {
-	at := s.offsetOf(Caret{Line: line, Byte: byteOffset})
-	for _, m := range s.marks {
-		if m.Within(at) {
-			return s.elementRange(m), true
-		}
-	}
-	return Element{}, false
-}
-
 func (s *EditSession) snapElement(line, byteOffset int, affinity text.Affinity) int {
 	// The zero document has a conceptual empty line without allocating during projection.
 	if len(s.lines) == 0 {
@@ -140,17 +130,20 @@ func (s *EditSession) snapElement(line, byteOffset int, affinity text.Affinity) 
 }
 
 func (s *EditSession) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {
-	for {
-		el, inside := s.insideElement(line, byteOffset)
-		if !inside {
-			return byteOffset
-		}
-		if affinity == text.Forward {
-			byteOffset = clusterPosition(s.lines[line], el.End, text.Forward)
-		} else {
-			byteOffset = clusterPosition(s.lines[line], el.Start, text.Backward)
+	if len(s.marks) == 0 {
+		return byteOffset
+	}
+	lineStart := s.offsetOf(Caret{Line: line})
+	for _, mark := range s.marks {
+		if mark.Within(lineStart + byteOffset) {
+			// Committed elements are disjoint and end on grapheme boundaries.
+			if affinity == text.Forward {
+				return mark.End - lineStart
+			}
+			return mark.Start - lineStart
 		}
 	}
+	return byteOffset
 }
 
 func (s *EditSession) settleMarks() {

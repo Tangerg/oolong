@@ -20,66 +20,40 @@ func (c editorColumn) resolve(current int) int {
 	return current
 }
 
-func (e *Editor) MoveLeft() {
+func (e *Editor) MoveLeft()  { e.moveHorizontal(text.Backward, text.PrevCluster) }
+func (e *Editor) MoveRight() { e.moveHorizontal(text.Forward, nextClusterBoundary) }
+
+func (e *Editor) MoveWordLeft()  { e.moveHorizontal(text.Backward, wordStart) }
+func (e *Editor) MoveWordRight() { e.moveHorizontal(text.Forward, wordEnd) }
+
+func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, int) int) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	if e.caret.Byte > 0 {
-		e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, text.PrevCluster(e.document().lines[e.caret.Line], e.caret.Byte), text.Backward)
-		return
-	}
-	if e.caret.Line > 0 {
-		e.caret.Line--
-		e.caret.Byte = len(e.document().lines[e.caret.Line])
-	}
+	e.caret = e.document().stepCaret(e.caret, direction, boundary)
 }
 
-func (e *Editor) MoveRight() {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
-	defer e.revealCursor()
-	e.ensure()
-	e.endTyping()
-	e.desiredColumn = editorColumn{}
-	if e.caret.Byte < len(e.document().lines[e.caret.Line]) {
-		e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, nextClusterBoundary(e.document().lines[e.caret.Line], e.caret.Byte), text.Forward)
-		return
+// Movement and deletion cross the same grapheme, word, element or hard newline.
+func (s *EditSession) stepCaret(at Caret, direction text.Affinity, boundary func(string, int) int) Caret {
+	line := s.lines[at.Line]
+	switch {
+	case direction == text.Backward && at.Byte == 0:
+		if at.Line > 0 {
+			at.Line--
+			at.Byte = len(s.lines[at.Line])
+		}
+	case direction == text.Forward && at.Byte == len(line):
+		if at.Line+1 < len(s.lines) {
+			at.Line++
+			at.Byte = 0
+		}
+	default:
+		at.Byte = s.snapElementBoundary(at.Line, boundary(line, at.Byte), direction)
 	}
-	if e.caret.Line < len(e.document().lines)-1 {
-		e.caret.Line++
-		e.caret.Byte = 0
-	}
-}
-
-func (e *Editor) MoveWordLeft() {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
-	defer e.revealCursor()
-	e.ensure()
-	e.endTyping()
-	e.desiredColumn = editorColumn{}
-	if e.caret.Byte == 0 {
-		e.MoveLeft()
-		return
-	}
-	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, wordStart(e.document().lines[e.caret.Line], e.caret.Byte), text.Backward)
-}
-
-func (e *Editor) MoveWordRight() {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
-	defer e.revealCursor()
-	e.ensure()
-	e.endTyping()
-	e.desiredColumn = editorColumn{}
-	if e.caret.Byte == len(e.document().lines[e.caret.Line]) {
-		e.MoveRight()
-		return
-	}
-	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, wordEnd(e.document().lines[e.caret.Line], e.caret.Byte), text.Forward)
+	return at
 }
 
 func (e *Editor) MoveLineStart() {
@@ -129,13 +103,7 @@ func wordEnd(s string, i int) int {
 
 // Known grapheme boundaries allow segmentation to resume here without rescanning the prefix.
 func nextClusterBoundary(s string, at int) int {
-	if at >= len(s) {
-		return len(s)
-	}
-	for _, cluster := range text.Clusters(s[at:]) {
-		return at + len(cluster)
-	}
-	return at
+	return at + text.NextCluster(s[at:], 0)
 }
 
 // A soft break has two visual positions at one byte offset; pointer affinity chooses the earlier row.

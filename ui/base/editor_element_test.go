@@ -162,6 +162,34 @@ func TestDeleteForwardTakesAWholeElement(t *testing.T) {
 	}
 }
 
+func TestMovingAndDeletingAtAdjacentElementBoundaries(t *testing.T) {
+	e := editorWith("字\n")
+	first := e.InsertElement(fileChip, "ab")
+	e.SetCursor(base.Caret{Line: first.Line, Byte: first.End})
+	second := e.InsertElement(fileChip, "界👩‍💻")
+	start := base.Caret{Line: first.Line, Byte: first.Start}
+	shared := base.Caret{Line: second.Line, Byte: second.Start}
+	end := base.Caret{Line: second.Line, Byte: second.End}
+	e.SetCursor(start)
+	e.MoveRight()
+	if e.Cursor() != shared {
+		t.Fatalf("right of first element: %v, want %v", e.Cursor(), shared)
+	}
+	e.SetCursor(end)
+	e.MoveLeft()
+	if e.Cursor() != shared {
+		t.Fatalf("left of second element: %v, want %v", e.Cursor(), shared)
+	}
+	e.DeleteForward()
+	if got := e.Elements(); len(got) != 1 || got[0].ID != first.ID || e.Cursor() != shared {
+		t.Fatalf("forward deletion left %+v at %v", got, e.Cursor())
+	}
+	e.DeleteBack()
+	if got := e.Elements(); len(got) != 0 || e.Cursor() != start {
+		t.Fatalf("backward deletion left %+v at %v", got, e.Cursor())
+	}
+}
+
 // TestEditingAroundAnElementMovesIt. Its identity is what a program keys its own
 // record by, so it has to survive the text around it changing.
 func TestEditingAroundAnElementMovesIt(t *testing.T) {
