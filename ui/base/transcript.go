@@ -44,6 +44,8 @@ type TranscriptPublisher interface {
 const defaultTranscriptItems = 64
 
 // TranscriptConfig combines reading policy, bounded retention and an optional publication owner.
+// Publisher, PublishPartial and KeepCompleted configure publication, so each
+// requires PublishCompleted retention; [Retain] keeps every item interactive.
 type TranscriptConfig struct {
 	Key       string
 	Name      string
@@ -91,11 +93,11 @@ type Transcript struct {
 }
 
 // transcriptPolicy is the configuration a transcript keeps. Its key belongs to
-// the element and its key map to the binding, so neither is retained here.
+// the element and its key map to the binding, so neither is retained here. A
+// publisher is present exactly when the transcript publishes completed items.
 type transcriptPolicy struct {
 	name           string
 	publisher      TranscriptPublisher
-	retention      Retention
 	publishPartial bool
 	keepCompleted  int
 	maxItems       int
@@ -110,11 +112,17 @@ func (c TranscriptConfig) Validate() error {
 	if c.MaxItems < 0 || c.KeepCompleted < 0 || c.Retention > PublishCompleted {
 		return errors.New("base: invalid transcript configuration")
 	}
-	if c.Retention == PublishCompleted && identity.IsNil(c.Publisher) {
+	if c.Retention != PublishCompleted {
+		if c.Publisher != nil || c.PublishPartial || c.KeepCompleted > 0 {
+			return errors.New("base: publication settings require PublishCompleted retention")
+		}
+		return nil
+	}
+	if identity.IsNil(c.Publisher) {
 		return errors.New("base: publishing transcript requires a publisher")
 	}
-	if c.KeepCompleted >= itemBudget(c.MaxItems) || c.KeepCompleted > 0 && c.Retention != PublishCompleted {
-		return errors.New("base: recent completion retention requires publication and space for new content")
+	if c.KeepCompleted >= itemBudget(c.MaxItems) {
+		return errors.New("base: recent completion retention requires space for new content")
 	}
 	return nil
 }
@@ -125,12 +133,9 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	if identity.IsNil(cfg.Publisher) {
-		cfg.Publisher = nil
-	}
 	t := &Transcript{
 		policy: transcriptPolicy{
-			name: strings.Clone(cfg.Name), publisher: cfg.Publisher, retention: cfg.Retention,
+			name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
 			publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.MaxItems,
 		},
 		keys: keyBinding{current: cfg.Keys},

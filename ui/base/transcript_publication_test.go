@@ -262,6 +262,27 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 	}
 }
 
+// A publication setting under Retain would be stored and never read, so the
+// transcript refuses it instead of silently keeping every item interactive.
+func TestTranscriptPublicationSettingsRequirePublication(t *testing.T) {
+	publisher, err := publication.New(publication.Config{Width: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var absent *publication.Publisher
+	for _, cfg := range []base.TranscriptConfig{
+		{Publisher: publisher},
+		{Publisher: absent},
+		{PublishPartial: true},
+		{KeepCompleted: 1},
+	} {
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("accepted publication settings without publication: %+v", cfg)
+		}
+		mustPanic(t, func() { base.NewTranscript(cfg) })
+	}
+}
+
 func TestTranscriptRejectsATypedNilPublisher(t *testing.T) {
 	var publisher *publication.Publisher
 	cfg := base.TranscriptConfig{Retention: base.PublishCompleted, Publisher: publisher}

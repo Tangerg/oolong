@@ -28,7 +28,7 @@ func (t *Transcript) DiscardBefore(id BlockID) int {
 }
 
 func (t *Transcript) publicationCount() int {
-	if t.closed || t.policy.retention != PublishCompleted || t.policy.publisher == nil {
+	if t.closed || t.policy.publisher == nil {
 		return 0
 	}
 	completed := 0

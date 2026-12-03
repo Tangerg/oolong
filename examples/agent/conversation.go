@@ -72,11 +72,11 @@ func newConversation(cfg conversationConfig) (*conversation, error) {
 // resetView installs a fresh transcript. The previous one stays installed when
 // construction fails, so a refused reset leaves the conversation usable.
 func (c *conversation) resetView() error {
-	retention, keep := base.Retain, 0
+	var behavior base.TranscriptConfig
 	if c.publisher != nil {
-		retention, keep = base.PublishCompleted, retainedCompletedItems
+		behavior = base.TranscriptConfig{Publisher: c.publisher, Retention: base.PublishCompleted, PublishPartial: true, KeepCompleted: retainedCompletedItems}
 	}
-	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: c.publisher, Retention: retention, PublishPartial: true, KeepCompleted: keep}, Scope: c.theme.Scope(), Glyphs: c.glyphs})
+	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: behavior, Scope: c.theme.Scope(), Glyphs: c.glyphs})
 	transcript := view.Controller()
 	transcript.Scroll().SetWheel(c.wheel)
 	transcript.Sticky().SetMinHeight(stickyMinRows)

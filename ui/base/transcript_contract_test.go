@@ -483,7 +483,6 @@ func TestTranscriptRecentRetentionLeavesRoomForNewSources(t *testing.T) {
 	}
 	for _, cfg := range []base.TranscriptConfig{
 		{KeepCompleted: -1},
-		{KeepCompleted: 1},
 		{Publisher: publisher, Retention: base.PublishCompleted, MaxItems: 2, KeepCompleted: 2},
 	} {
 		if err := cfg.Validate(); err == nil {
