@@ -9,7 +9,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/enum"
-	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
 // Source and preparation errors preserve the failed stage without advancing it.
@@ -132,12 +131,9 @@ type StreamDocument struct {
 	version   sourceVersion
 	ended     bool
 	sourceErr error
-	// prepared is the revision body and prepareErr belong to, once any is accepted.
-	prepared   known.Value[Revision]
-	body       grid.Drawable
-	prepareErr error
-	notifying  bool
-	listeners  []*documentListener
+	prepared  Prepared
+	notifying bool
+	listeners []*documentListener
 }
 
 type noCopy struct{}
@@ -212,25 +208,24 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 	if prepared.version != d.version {
 		return ErrStalePreparation
 	}
-	if known.Is(d.prepared, d.version.revision) {
+	if d.prepared.version == d.version {
 		return ErrAlreadyPrepared
 	}
-	d.body, d.prepareErr, d.prepared = prepared.body, prepared.err, known.Of(d.version.revision)
+	d.prepared = prepared
 	d.notify()
 	return nil
 }
 
 // Current returns the settled source and prepared-result projection without triggering work.
 func (d *StreamDocument) Current() DocumentChange {
-	prepared, _ := d.prepared.Get()
 	return DocumentChange{
-		Revision: d.version.revision, PreparedRevision: prepared, State: d.state(),
-		Body: d.body, SourceError: d.sourceErr, PrepareError: d.prepareErr,
+		Revision: d.version.revision, PreparedRevision: d.prepared.version.revision, State: d.state(),
+		Body: d.prepared.body, SourceError: d.sourceErr, PrepareError: d.prepared.err,
 	}
 }
 
 func (d *StreamDocument) state() DocumentState {
-	if !known.Is(d.prepared, d.version.revision) {
+	if d.prepared.version != d.version {
 		switch {
 		case d.ended:
 			return Finalizing
@@ -243,9 +238,9 @@ func (d *StreamDocument) state() DocumentState {
 	switch {
 	case !d.ended:
 		return Receiving
-	case d.body == nil:
+	case d.prepared.body == nil:
 		return Failed
-	case d.sourceErr != nil || d.prepareErr != nil:
+	case d.sourceErr != nil || d.prepared.err != nil:
 		return Partial
 	default:
 		return Final

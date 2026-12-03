@@ -84,6 +84,32 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 	}
 }
 
+func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
+	d := newStream(t, 0)
+	body, cause := new(text.Block), errors.New("partial preview")
+	initial := d.Snapshot().Prepare(t.Context(), func(context.Context, string) (grid.Drawable, error) {
+		return body, cause
+	})
+	if err := d.Accept(initial); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Accept(initial); !errors.Is(err, content.ErrAlreadyPrepared) {
+		t.Fatalf("duplicate initial result: %v", err)
+	}
+	if err := d.Append([]byte("next")); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Current(); got.State != content.Preparing || got.Revision != 1 || got.PreparedRevision != 0 || got.Body != body || got.PrepareError != cause {
+		t.Fatalf("pending result: %+v", got)
+	}
+	if err := d.Accept(d.Snapshot().Prepare(t.Context(), plainRenderer)); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Current(); got.State != content.Receiving || got.PreparedRevision != 1 || got.Body == nil || got.Body == body || got.PrepareError != nil {
+		t.Fatalf("replacement result: %+v", got)
+	}
+}
+
 func TestRefusalAndSnapshotsPreserveAcceptedSource(t *testing.T) {
 	d := newStream(t, 4)
 	bytes := []byte("abc")
