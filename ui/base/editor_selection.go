@@ -117,12 +117,12 @@ func (e *Editor) Cut() error {
 	if !selected {
 		return nil
 	}
-	revision := e.document().revision
+	revision := e.Revision()
 	if copied, err := e.copyRange(start, end); !copied {
 		return err
 	}
 	currentStart, currentEnd, current := e.Selection()
-	if e.document().revision == revision && current && currentStart == start && currentEnd == end {
+	if e.Revision() == revision && current && currentStart == start && currentEnd == end {
 		e.DeleteSelection()
 	}
 	return nil

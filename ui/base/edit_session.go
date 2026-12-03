@@ -40,7 +40,6 @@ type EditSession struct {
 	lastElementID uint64
 	elementOwner  *byte
 	history       editHistory
-	revision      uint64
 	singleLine    bool
 	mask          string
 	views         weakset.Set[Editor]
@@ -73,7 +72,7 @@ func (s *EditSession) Text() string {
 
 // Revision identifies one committed document state; caret and scroll changes do not advance it.
 func (s *EditSession) Revision() uint64 {
-	return s.revision
+	return s.lastChange.After
 }
 
 // LastChange returns the mapping for the most recent committed text transaction.
@@ -88,7 +87,8 @@ func (s *EditSession) Reset(value string) {
 }
 
 func (s *EditSession) commit(initiator *Editor, oldLines []string, change ChangeMap, extendHistory bool) {
-	change.Before, change.After = s.revision, s.revision+1
+	change.Before = s.Revision()
+	change.After = change.Before + 1
 	if extendHistory {
 		s.history.extend(change)
 	}
@@ -97,7 +97,6 @@ func (s *EditSession) commit(initiator *Editor, oldLines []string, change Change
 		view.documentChanged(oldLines, change, view == initiator)
 	}
 	s.lastChange = change
-	s.revision = change.After
 	s.changes.publish(change, func() { invalidateViews(views) })
 }
 

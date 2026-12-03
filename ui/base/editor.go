@@ -125,7 +125,7 @@ func (e *Editor) Text() string { return e.document().Text() }
 // Revision advances once per semantic text or element change, including undo and redo.
 // Cursor, selection, scrolling and no-op edits leave it unchanged.
 // Compare tokens only within this editor; they have no persisted or numeric meaning.
-func (e *Editor) Revision() uint64 { return e.document().revision }
+func (e *Editor) Revision() uint64 { return e.document().Revision() }
 
 // SingleLine reports whether this field was explicitly configured to hold one line.
 // A non-empty [Editor.Mask] also makes the effective field one-line.
