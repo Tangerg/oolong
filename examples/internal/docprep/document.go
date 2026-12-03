@@ -19,18 +19,15 @@ type documentRequest struct {
 func (request *documentRequest) start(q *Queue, active *execution) (*program.Task, error) {
 	source, render := request.source, request.render
 	width, _ := q.runtime.Size()
-	var prepare content.Renderer
-	if render != nil {
-		prepare = func(ctx context.Context, sourceText string) (grid.Drawable, error) {
-			body, err := render(ctx, sourceText)
-			if grid.IsNilDrawable(body) {
-				return body, err
-			}
-			if layoutErr := prepareWidth(ctx, body, width); layoutErr != nil {
-				return nil, errors.Join(err, layoutErr)
-			}
+	prepare := func(ctx context.Context, sourceText string) (grid.Drawable, error) {
+		body, err := render(ctx, sourceText)
+		if grid.IsNilDrawable(body) {
 			return body, err
 		}
+		if layoutErr := prepareWidth(ctx, body, width); layoutErr != nil {
+			return nil, errors.Join(err, layoutErr)
+		}
+		return body, err
 	}
 	return q.launch(active, func(ctx context.Context) (content.Prepared, error) {
 		return source.Prepare(ctx, prepare), nil

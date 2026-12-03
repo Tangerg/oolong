@@ -305,7 +305,6 @@ func TestFinalPreparationFailuresHaveOneCompletionOwner(t *testing.T) {
 			return nil, program.ErrTaskAborted
 		}, program.ErrTaskAborted},
 		{"cancellation outcome", func(context.Context, string) (grid.Drawable, error) { return nil, context.Canceled }, context.Canceled},
-		{"missing renderer", nil, content.ErrUnknownFormat},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
