@@ -157,7 +157,7 @@ jobs:
               go test -count=1 ./...
               for os in windows darwin; do
                 GOOS="$os" CGO_ENABLED=0 \
-                  go test -run '^$' -exec /usr/bin/true ./...
+                  "$GITHUB_WORKSPACE/scripts/build-module.sh" --tests .
               done
             )
           done

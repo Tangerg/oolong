@@ -89,6 +89,8 @@ for its declared Oolong dependencies, running both tests and `go mod tidy -diff`
 Those replacements are never committed: they let a coordinated change be checked before the lower module has a
 tag, while a missing `require` still fails.
 
+To compile a module's tests for another platform, run `GOOS=windows CGO_ENABLED=0 scripts/build-module.sh --tests ui`. Go checks the target's test packages and discards the binaries.
+
 Fuzz targets run in CI on every push. Run one locally with:
 
 ```sh

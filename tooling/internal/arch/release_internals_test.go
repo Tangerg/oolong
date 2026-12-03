@@ -326,6 +326,27 @@ func TestModuleBuildChecksLibrariesAndCommandsWithoutOutputCollisions(t *testing
 	}
 }
 
+func TestModuleBuildCompilesTestsWithoutRunningThem(t *testing.T) {
+	dir := t.TempDir()
+	writeReleaseFixture(t, filepath.Join(dir, "go.mod"), "module example.invalid/compile\n\ngo 1.27.0\n")
+	for _, parent := range []string{"first", "second"} {
+		writeReleaseFixture(t, filepath.Join(dir, parent, "view", "view_test.go"),
+			"package view\nimport \"testing\"\nfunc TestMain(*testing.M) { panic(\"executed a compile-only target\") }\n")
+	}
+	compile := func() ([]byte, error) {
+		command := exec.CommandContext(t.Context(), "bash", filepath.Join(repoRoot(t), "scripts", "build-module.sh"), "--tests", dir) //nolint:gosec // Only the isolated test modules are compiled.
+		command.Env = append(os.Environ(), "GOWORK=off")
+		return command.CombinedOutput()
+	}
+	if output, err := compile(); err != nil {
+		t.Fatalf("compile two test packages named view: %v\n%s", err, output)
+	}
+	writeReleaseFixture(t, filepath.Join(dir, "second", "view", "broken_test.go"), "package view\nvar _ = missingSymbol\n")
+	if output, err := compile(); err == nil || !strings.Contains(string(output), "missingSymbol") {
+		t.Fatalf("invalid test source: %v\n%s", err, output)
+	}
+}
+
 func TestReleasePublishesExactlyOneImmutableTag(t *testing.T) {
 	release := sourceScript(t, "release.sh")
 	for _, failure := range []string{"none", "tag", "push", "verify", "wrong-commit"} {

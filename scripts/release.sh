@@ -185,7 +185,7 @@ main() {
 	# This is where a platform-specific file quietly raises a module's declared minimum.
 	for goos in windows darwin linux; do
 		for directory in "${ALL_MODULES[@]}"; do
-			(cd "$directory" && GOOS="$goos" CGO_ENABLED=0 quietly go test -run '^$' -exec /usr/bin/true ./...) ||
+			GOOS="$goos" CGO_ENABLED=0 quietly scripts/build-module.sh --tests "$directory" ||
 				die "$directory does not build for $goos, sources and tests included."
 		done
 	done
