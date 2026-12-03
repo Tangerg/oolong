@@ -47,9 +47,7 @@ func (ps params) deviceAttributes() DeviceAttributes {
 	class := max(ps.At(0), 0)
 	features := make([]int, 0, max(ps.Len()-1, 0))
 	for i := 1; i < ps.Len(); i++ {
-		if group := ps.Group(i); group.Len() > 0 {
-			features = append(features, group.At(0))
-		}
+		features = append(features, ps.At(i))
 	}
 	return Attributes(class, features...)
 }
@@ -58,19 +56,13 @@ func (ps params) deviceAttributes() DeviceAttributes {
 // values may identify unrelated replies and must not become keystrokes.
 func (ps params) namesNoKey() bool {
 	group := ps.Group(keyField)
-	if group.Len() == 0 {
-		return true
-	}
-	return group.Len() == 1 && group.At(0) <= 1
+	return group.Len() <= 1 && group.At(0) <= 1
 }
 
 // keyMeta rejects malformed metadata because guessed modifiers could execute
 // a binding the user did not press.
 func (ps params) keyMeta(dialect KeyboardDialect) (Mods, Transition, bool) {
 	group := ps.Group(modifierField)
-	if group.Len() == 0 {
-		return 0, Press, true
-	}
 	if group.Len() > modifierValues {
 		return 0, Press, false
 	}
@@ -89,9 +81,6 @@ func (ps params) keyMeta(dialect KeyboardDialect) (Mods, Transition, bool) {
 		if !ok {
 			return 0, Press, false
 		}
-	}
-	if group.Len() <= eventType {
-		return mods, Press, true
 	}
 	switch group.At(eventType) {
 	case kittyEventDefault, kittyEventPress:
@@ -190,11 +179,11 @@ func primaryKey(group ansi.Parameter, mods Mods) (Key, bool) {
 }
 
 func (ps params) scalars(count int) bool {
-	if ps.Len() != count {
+	if ps.Len() != count || !ps.Valid() {
 		return false
 	}
 	for i := range count {
-		if group := ps.Group(i); group.Len() != 1 || group.At(0) < 0 {
+		if ps.Group(i).Len() != 1 {
 			return false
 		}
 	}

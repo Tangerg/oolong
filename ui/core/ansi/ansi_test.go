@@ -1,6 +1,7 @@
 package ansi_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
@@ -180,6 +181,20 @@ func TestTheParametersAreReadOnceAndTheSameWayForEveryone(t *testing.T) {
 	}
 }
 
+func TestParameterGroupsPreserveTheirOwnDefaultsAndErrors(t *testing.T) {
+	ps := ansi.Parse("?;12::3;4:x;")
+	want := [][]int{{0}, {12, 0, 3}, {4, -1}, {0}}
+	if ps.Marker() != '?' || ps.Valid() || ps.Len() != len(want) {
+		t.Fatalf("marker = %q, valid = %t, groups = %d", ps.Marker(), ps.Valid(), ps.Len())
+	}
+	for i, values := range want {
+		g := ps.Group(i)
+		if !slices.Equal(slices.Collect(g.Values()), values) || g.At(len(values)) != 0 || ps.At(i) != values[0] {
+			t.Errorf("group %d = %v, want %v", i, slices.Collect(g.Values()), values)
+		}
+	}
+}
+
 func TestTheBytesOfASequenceAreOneDefinition(t *testing.T) {
 	// Everything that reads a sequence asks these, so a disagreement about them is
 	// a disagreement between packages.
@@ -194,5 +209,23 @@ func TestTheBytesOfASequenceAreOneDefinition(t *testing.T) {
 	}
 	if !ansi.Body('(') || !ansi.Body(':') {
 		t.Error("an intermediate byte or a subparameter separator was not part of a body")
+	}
+}
+
+func BenchmarkParseTerminalParameters(b *testing.B) {
+	for _, sample := range []struct{ name, body string }{
+		{"mouse", "<35;10;20"},
+		{"keyboard", "97:65:97;5:2;97"},
+		{"color", "1;38:2::198:120:45;48;5;236"},
+	} {
+		b.Run(sample.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				parameters := ansi.Parse(sample.body)
+				if !parameters.Valid() || parameters.Group(0).Len() == 0 {
+					b.Fatal("invalid terminal parameters")
+				}
+			}
+		})
 	}
 }

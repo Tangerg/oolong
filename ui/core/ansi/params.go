@@ -10,7 +10,8 @@ import (
 // malformed, or out-of-range fields.
 type Params struct {
 	marker byte
-	groups []Parameter
+	values []int
+	ends   []int // exclusive field offsets, one per semicolon-separated group
 }
 
 // Parameter is one semicolon-separated parameter and its colon-separated
@@ -36,15 +37,14 @@ func Parse(body string) Params {
 	if body == "" {
 		return ps
 	}
-	fields := strings.Split(body, ";")
-	ps.groups = make([]Parameter, 0, len(fields))
-	for _, field := range fields {
-		subs := strings.Split(field, ":")
-		group := make([]int, 0, len(subs))
-		for _, sub := range subs {
-			group = append(group, parseParam(sub))
+	groups := strings.Count(body, ";") + 1
+	ps.ends = make([]int, 0, groups)
+	ps.values = make([]int, 0, groups+strings.Count(body, ":"))
+	for field := range strings.SplitSeq(body, ";") {
+		for sub := range strings.SplitSeq(field, ":") {
+			ps.values = append(ps.values, parseParam(sub))
 		}
-		ps.groups = append(ps.groups, Parameter{values: group})
+		ps.ends = append(ps.ends, len(ps.values))
 	}
 	return ps
 }
@@ -74,16 +74,7 @@ func (ps Params) Marker() byte { return ps.marker }
 // Valid reports whether every parameter field was numeric and within [Limit]. Empty
 // fields are valid protocol defaults; malformed and excessive fields are represented
 // by a negative value and make the complete parameter section invalid.
-func (ps Params) Valid() bool {
-	for _, group := range ps.groups {
-		for value := range group.Values() {
-			if value < 0 {
-				return false
-			}
-		}
-	}
-	return true
-}
+func (ps Params) Valid() bool { return !slices.Contains(ps.values, -1) }
 
 // At is the leading value of group i, or zero when the group is absent.
 func (ps Params) At(i int) int {
@@ -94,13 +85,17 @@ func (ps Params) At(i int) int {
 // Group is parameter i and its subparameters, or an empty parameter when i is
 // outside the sequence.
 func (ps Params) Group(i int) Parameter {
-	if i < 0 || i >= len(ps.groups) {
+	if i < 0 || i >= len(ps.ends) {
 		return Parameter{}
 	}
-	return ps.groups[i]
+	start := 0
+	if i > 0 {
+		start = ps.ends[i-1]
+	}
+	return Parameter{values: ps.values[start:ps.ends[i]]}
 }
 
-func (ps Params) Len() int { return len(ps.groups) }
+func (ps Params) Len() int { return len(ps.ends) }
 
 func (p Parameter) Len() int { return len(p.values) }
 
