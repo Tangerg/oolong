@@ -99,7 +99,7 @@ func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
 	if err := d.Append([]byte("next")); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.Current(); got.State != content.Preparing || got.Revision != 1 || got.PreparedRevision != 0 || got.Body != body || got.PrepareError != cause {
+	if got := d.Current(); got.State != content.Preparing || got.Revision != 1 || got.PreparedRevision != 0 || got.Body != body || !errors.Is(got.PrepareError, cause) {
 		t.Fatalf("pending result: %+v", got)
 	}
 	if err := d.Accept(d.Snapshot().Prepare(t.Context(), plainRenderer)); err != nil {
