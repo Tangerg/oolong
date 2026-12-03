@@ -320,7 +320,7 @@ func (p *program) wait(ctx context.Context, due *deadline.Timer) (last bool, err
 			return true, nil
 		}
 		select {
-		case p.inputPipe.consumed <- item.bytes:
+		case p.inputPipe.consumed <- item.byteSize():
 		case <-p.inputPipe.done:
 			// EOF can leave buffered input. Its reader has released its budget,
 			// so draining the accepted events needs no further credit delivery.

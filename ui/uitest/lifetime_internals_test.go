@@ -108,15 +108,26 @@ func TestSentResizeUsesTheHostSizeOwner(t *testing.T) {
 	}
 }
 
-func TestHostRejectsMutableOrEmptyInputBeforeQueueing(t *testing.T) {
+func TestHostRejectsInvalidInputBeforeQueueing(t *testing.T) {
 	h := New(t, Config{Width: 8, Height: 3})
-	for _, event := range []input.Event{(*input.Key)(nil), &input.Resize{Width: 20, Height: 10}, nil} {
+	for _, event := range []input.Event{
+		(*input.Key)(nil), &input.Resize{Width: 20, Height: 10}, nil,
+		input.Key{Transition: 255},
+		input.Paste{Text: "\xff"},
+	} {
 		if h.Send(event) {
 			t.Errorf("accepted %T", event)
 		}
 	}
 	if w, h, err := h.Size(); err != nil || w != 8 || h != 3 {
 		t.Fatalf("invalid event changed reported size: %d,%d %v", w, h, err)
+	}
+	key := input.Key{Rune: 'x'}
+	if !h.Send(key) {
+		t.Fatal("refused valid input after a rejection")
+	}
+	if got, ok := (<-h.Events()).(input.Key); !ok || got.Rune != key.Rune {
+		t.Fatalf("invalid event reached the queue before the next key: %#v", got)
 	}
 }
 

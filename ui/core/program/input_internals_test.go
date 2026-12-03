@@ -33,13 +33,13 @@ func TestNormalizedInputBudgetPreservesEdges(t *testing.T) {
 	if key := first.event.Input().(input.Key); key.Text != "a" {
 		t.Fatalf("first key = %+v", key)
 	}
-	pipe.consumed <- first.bytes
+	pipe.consumed <- first.byteSize()
 	select {
 	case next := <-pipe.events:
 		if key := next.event.Input().(input.Key); key.Transition != input.Release {
 			t.Fatalf("release lost: %+v", key)
 		}
-		pipe.consumed <- next.bytes
+		pipe.consumed <- next.byteSize()
 	case <-time.After(5 * time.Second):
 		t.Fatal("budget was not returned to the reader")
 	}
@@ -73,7 +73,7 @@ func TestNormalizedInputCannotBypassTheBudgetThroughItsShape(t *testing.T) {
 		close(source.events)
 		pipe := newInputPipe(t.Context(), nil, source, source.Events(), nil, Config{InputBytes: 2})
 		if item, open := <-pipe.events; open {
-			t.Errorf("%T bypassed budget with a charge of %d", tc.event, item.bytes)
+			t.Errorf("%T bypassed budget with a charge of %d", tc.event, item.byteSize())
 		}
 		<-pipe.done
 		if err := pipe.takeResult(); !errors.Is(err, tc.want) {
@@ -136,7 +136,7 @@ func TestDefaultInputBudgetDeliversALargeBracketedPaste(t *testing.T) {
 			t.Fatalf("paste became %T", item.event.Input())
 		}
 		delivered.WriteString(paste.Text)
-		pipe.consumed <- item.bytes
+		pipe.consumed <- item.byteSize()
 	}
 	if err := pipe.takeResult(); err != nil || delivered.String() != strings.ToValidUTF8(text, "�") {
 		t.Fatalf("delivered %d bytes; input ended with %v", delivered.Len(), err)

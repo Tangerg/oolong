@@ -86,12 +86,12 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 		if key, ok := first.event.Input().(input.Key); !ok || key.Rune != 'a' {
 			t.Fatalf("input before pointer = %v", first.event.Input())
 		}
-		pipe.consumed <- first.bytes
+		pipe.consumed <- first.byteSize()
 		pointer := <-pipe.events
 		if !root.HandleInput(pointer.event) || activated != "A" {
 			t.Fatalf("buffered pointer activated %q, want admission frame's A", activated)
 		}
-		pipe.consumed <- pointer.bytes
+		pipe.consumed <- pointer.byteSize()
 		close(pointers)
 		source.events <- input.Key{Rune: 'b'}
 		close(source.events)

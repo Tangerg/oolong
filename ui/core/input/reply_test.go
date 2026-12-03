@@ -187,7 +187,7 @@ func TestGraphicsReplyIsOneEventAcrossReadBoundaries(t *testing.T) {
 			if !slices.Equal(events, []input.Event{input.APC{Body: body}}) || p.Pending() {
 				t.Fatalf("%q split %d: %#v", body, split, events)
 			}
-			if input.ByteSize(events[0]) <= len(body) {
+			if size, err := input.Validate(events[0]); err != nil || size != 1+len(body) {
 				t.Fatal("graphics reply payload was not charged")
 			}
 		}

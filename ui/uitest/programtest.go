@@ -110,7 +110,7 @@ func (h *Host) Size() (width, height int, err error) {
 // admission remain one transition. Pointer intent based on completed output uses
 // [Host.Pointer]; a physical timestamp cannot order events within one clock tick.
 func (h *Host) Send(event input.Event) bool {
-	if input.ByteSize(event) == 0 {
+	if _, err := input.Validate(event); err != nil {
 		return false
 	}
 	if resized, ok := event.(input.Resize); ok {

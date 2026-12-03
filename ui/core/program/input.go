@@ -28,7 +28,13 @@ const repaintRequestBytes = 1
 type ownerInput struct {
 	event   scene.CapturedInput
 	repaint *repaintRequest
-	bytes   int
+}
+
+func (i ownerInput) byteSize() int {
+	if i.repaint != nil {
+		return repaintRequestBytes
+	}
+	return i.event.ByteSize()
 }
 
 // The reader captures the written layout before waiting for the UI owner. The
@@ -102,26 +108,26 @@ func (p *inputPipe) receive(ctx context.Context, root *scene.Root, source EventS
 				repaints = nil
 				continue
 			}
-			item = ownerInput{repaint: &repaintRequest{reply: reply}, bytes: repaintRequestBytes}
+			item = ownerInput{repaint: &repaintRequest{reply: reply}}
 		case captured, ok := <-pointers:
 			if !ok {
 				pointers = nil
 				continue
 			}
-			item = ownerInput{event: captured, bytes: input.ByteSize(captured.Input())}
+			item = ownerInput{event: captured}
 		case event, ok := <-events:
 			if !ok {
 				p.result = source.Err
 				return
 			}
 			captured := root.CaptureInput(event, writtenAt)
-			item = ownerInput{event: captured, bytes: input.ByteSize(captured.Input())}
+			item = ownerInput{event: captured}
 		}
-		switch {
-		case item.bytes == 0:
+		switch size := item.byteSize(); {
+		case size == 0:
 			p.result = func() error { return ErrInvalidInput }
 			return
-		case item.bytes > p.byteLimit:
+		case size > p.byteLimit:
 			p.result = func() error { return ErrInputTooLarge }
 			return
 		}
@@ -155,12 +161,12 @@ func (p *inputPipe) deliver(ctx context.Context, item ownerInput) bool {
 			reply <- blocked
 		}
 	}
-	p.pendingBytes += item.bytes
+	p.pendingBytes += item.byteSize()
 	return true
 }
 
 func (p *inputPipe) outputFor(item ownerInput) chan<- ownerInput {
-	if item.bytes > p.byteLimit-p.pendingBytes {
+	if item.byteSize() > p.byteLimit-p.pendingBytes {
 		return nil
 	}
 	return p.events

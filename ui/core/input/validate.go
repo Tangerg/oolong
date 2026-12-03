@@ -9,41 +9,47 @@ import (
 
 var ErrInvalidEvent = errors.New("input: invalid event")
 
-// Validate admits immutable terminal values from byte decoders and synthetic
-// producers under one semantic contract. Query payload meaning and terminal size
-// policy remain with their respective owners. Unknown nonnegative keyboard
-// feature bits remain valid evidence from future terminals.
-func Validate(event Event) error {
-	if ByteSize(event) == 0 {
-		return fmt.Errorf("%w: noncanonical value %T", ErrInvalidEvent, event)
-	}
+// Validate checks an immutable terminal report and returns its queue charge:
+// one unit plus its variable payload bytes. Invalid reports have zero charge.
+// Terminal size policy and the meaning of query payloads belong to their owners.
+// Unknown nonnegative keyboard feature bits remain valid.
+func Validate(event Event) (int, error) {
+	var payload int
+	var err error
 	switch e := event.(type) {
 	case Key:
-		return e.validate()
+		payload, err = len(e.Text), e.validate()
 	case Mouse:
-		return e.validate()
+		err = e.validate()
 	case Paste:
-		return validateText(e.Text)
+		payload, err = len(e.Text), validateText(e.Text)
 	case OSC:
-		return validateOSC(e.Command, e.Params)
+		payload, err = len(e.Params), validateOSC(e.Command, e.Params)
 	case OSCRejection:
-		return validateOSC(e.Command, e.Prefix)
+		payload, err = len(e.Prefix), validateOSC(e.Command, e.Prefix)
 	case DCS:
-		return validateText(e.Body)
+		payload, err = len(e.Body), validateText(e.Body)
 	case APC:
-		return validateText(e.Body)
+		payload, err = len(e.Body), validateText(e.Body)
 	case KeyboardFlags:
 		if e.Features < 0 {
-			return fmt.Errorf("%w: negative keyboard features", ErrInvalidEvent)
+			err = fmt.Errorf("%w: negative keyboard features", ErrInvalidEvent)
 		}
 	case DeviceVersion:
-		return e.validate()
+		err = e.validate()
 	case DeviceAttributes:
+		payload = len(e.claims)
 		if e.Class < 0 {
-			return fmt.Errorf("%w: negative device class", ErrInvalidEvent)
+			err = fmt.Errorf("%w: negative device class", ErrInvalidEvent)
 		}
+	case Resize, FocusIn, FocusOut:
+	default:
+		err = fmt.Errorf("%w: noncanonical value %T", ErrInvalidEvent, event)
 	}
-	return nil
+	if err != nil {
+		return 0, err
+	}
+	return eventOverhead + payload, nil
 }
 
 func (k Key) validate() error {

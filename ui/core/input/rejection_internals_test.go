@@ -41,7 +41,8 @@ func TestOSCRejectionRetainsOnlyTheCompleteBoundedHeader(t *testing.T) {
 		if len(events) != 1 || events[0] != want {
 			t.Fatalf("header of %d bytes produced %T, want bounded rejection", len(tc.header), events)
 		}
-		if !utf8.ValidString(events[0].(OSCRejection).Prefix) || ByteSize(events[0]) != eventOverhead+len(tc.want) || ByteSize(events[0]) > MaxDecodedEventBytes {
+		size, err := Validate(events[0])
+		if err != nil || !utf8.ValidString(events[0].(OSCRejection).Prefix) || size != eventOverhead+len(tc.want) || size > MaxDecodedEventBytes {
 			t.Fatal("rejection escaped the immutable decoded-event contract")
 		}
 		if parser.str.body != nil || parser.Pending() {

@@ -24,32 +24,6 @@ const MaxDecodedEventBytes = 4 << 20
 
 const eventOverhead = 1
 
-// ByteSize charges one queue unit plus variable payload bytes for a normalized
-// terminal event. Zero rejects a non-event or a mutable/noncanonical representation.
-// Admission must also call [Validate]; a byte charge does not establish semantics.
-func ByteSize(event Event) int {
-	switch e := event.(type) {
-	case Key:
-		return eventOverhead + len(e.Text)
-	case Paste:
-		return eventOverhead + len(e.Text)
-	case OSC:
-		return eventOverhead + len(e.Params)
-	case OSCRejection:
-		return eventOverhead + len(e.Prefix)
-	case DCS:
-		return eventOverhead + len(e.Body)
-	case APC:
-		return eventOverhead + len(e.Body)
-	case DeviceAttributes:
-		return eventOverhead + len(e.claims)
-	case Mouse, KeyboardFlags, DeviceVersion, Resize, FocusIn, FocusOut:
-		return eventOverhead
-	default:
-		return 0
-	}
-}
-
 // Stamp gives a timed event its transport arrival time, preserved across queueing
 // so key sequences, clicks and wheel gestures use one clock. A nonzero timestamp
 // keeps its producer's clock, and an event without one is returned unchanged.

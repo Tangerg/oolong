@@ -14,6 +14,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | --- | --- | --- |
 | Control sequences, OSC command numbers and session requests | `core/ansi` | Terminal encoders, input decoders and the PTY screen model |
 | Escape ambiguity and its deadline | `input.Parser` owns ambiguity, and `input.Stream` times it. | Local terminal input and the SSH adapter |
+| Terminal event admission and queue charge | `input.Validate` admits each concrete report and computes its charge in the same decision. | The test host, the immutable scene capture and the runtime input queue |
 | Text a keystroke enters | `input.Key.Typed` | Editor insertion and application routing of typed text |
 | Terminal identity read from a session environment or a reported name | `termenv.Lookup.Terminal` and `termenv.Recognize` | Wheel batching, image protocol and keyboard compatibility policies |
 | Whether a reported terminal background is light | `grid.Ground.Light` | Default themes and application syntax or diagram themes |

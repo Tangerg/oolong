@@ -45,8 +45,8 @@ func TestEventValidationRejectsInvalidValues(t *testing.T) {
 		{"negative device class", input.Attributes(-1)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if err := input.Validate(test.event); !errors.Is(err, input.ErrInvalidEvent) {
-				t.Fatalf("Validate(%#v) = %v", test.event, err)
+			if size, err := input.Validate(test.event); size != 0 || !errors.Is(err, input.ErrInvalidEvent) {
+				t.Fatalf("Validate(%#v) = %d, %v", test.event, size, err)
 			}
 		})
 	}
@@ -79,7 +79,7 @@ func TestEventValidationPreservesProtocolAndSyntheticContracts(t *testing.T) {
 		input.FocusIn{},
 		input.FocusOut{},
 	} {
-		if err := input.Validate(event); err != nil {
+		if _, err := input.Validate(event); err != nil {
 			t.Errorf("valid event %#v refused: %v", event, err)
 		}
 	}
@@ -93,7 +93,7 @@ func FuzzParserEmitsValidEvents(f *testing.F) {
 		for _, dialect := range []input.KeyboardDialect{input.XTermKeyboard, input.KittyKeyboard} {
 			parser := input.NewParser(input.ParserConfig{Keyboard: dialect})
 			for _, event := range append(parser.Feed(wire), parser.Flush()...) {
-				if err := input.Validate(event); err != nil {
+				if _, err := input.Validate(event); err != nil {
 					t.Fatalf("dialect %v emitted invalid %#v from %q: %v", dialect, event, wire, err)
 				}
 			}

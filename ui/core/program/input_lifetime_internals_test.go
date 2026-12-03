@@ -92,7 +92,7 @@ func TestInputEOFDoesNotWaitForAnAbsentCreditReader(t *testing.T) {
 		}
 		defer root.Close()
 		pipe := &inputPipe{events: make(chan ownerInput, 1), consumed: make(chan int, 2), done: make(chan struct{})}
-		pipe.events <- ownerInput{event: root.CaptureInput(input.Key{Rune: 'x'}, nil), bytes: 1}
+		pipe.events <- ownerInput{event: root.CaptureInput(input.Key{Rune: 'x'}, nil)}
 		pipe.consumed <- 1
 		pipe.consumed <- 1
 		close(pipe.events)

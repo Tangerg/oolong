@@ -69,7 +69,7 @@ func TestClaimedRepaintWaitsForPreparationAndPreservesInputOrder(t *testing.T) {
 	if replies != 0 || p.pendingRepaint == nil {
 		t.Fatal("unprepared repaint reported completion")
 	}
-	p.inputPipe.events <- ownerInput{event: p.root.CaptureInput(input.Key{Rune: 'x'}, nil), bytes: 1}
+	p.inputPipe.events <- ownerInput{event: p.root.CaptureInput(input.Key{Rune: 'x'}, nil)}
 	if err := p.tasks.post(func() { ready = true }); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestInputEOFFailsPendingRepaintBeforeDrainingAcceptedInput(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	p.inputPipe.events <- ownerInput{event: p.root.CaptureInput(input.Key{Rune: 'x'}, nil), bytes: 1}
+	p.inputPipe.events <- ownerInput{event: p.root.CaptureInput(input.Key{Rune: 'x'}, nil)}
 	close(p.inputPipe.events)
 	p.cancel()
 	due := deadline.NewTimer()

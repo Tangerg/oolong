@@ -101,7 +101,7 @@ func TestPressureQueryReturnsCreditsBeforeRefusingAdmission(t *testing.T) {
 		first := <-pipe.events
 		source.events <- input.Key{Rune: 'b'}
 		synctest.Wait()
-		pipe.consumed <- first.bytes
+		pipe.consumed <- first.byteSize()
 		answer := make(chan bool, 1)
 		select {
 		case pipe.pressure <- answer:
