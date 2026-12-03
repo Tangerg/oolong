@@ -77,17 +77,11 @@ type Prepared struct {
 
 // Prepare renders this complete snapshot and may run on a worker; it changes no document state.
 func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
-	result := Prepared{version: s.version}
 	if err := context.Cause(ctx); err != nil {
-		result.err = err
-		return result
+		return Prepared{version: s.version, err: err}
 	}
-	if render == nil {
-		result.err = ErrUnknownFormat
-		return result
-	}
-	result.body, result.err = checkedResult(render(ctx, s.source))
-	return result
+	body, err := checkedResult(render(ctx, s.source))
+	return Prepared{version: s.version, body: body, err: err}
 }
 
 // Failed records a preparation that ended with err before producing a body, such
