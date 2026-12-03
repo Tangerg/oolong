@@ -3,6 +3,8 @@ package grid
 import (
 	"image"
 	"io"
+
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Screen owns double-buffered cells and the terminal publication model. Unchanged
@@ -10,7 +12,7 @@ import (
 // after first use and belongs to one goroutine. Flush callbacks may read the canvas
 // but cannot mutate it or retained frame views; reentrant mutations panic.
 type Screen struct {
-	noCopy noCopy
+	_ identity.NoCopy
 	frameBuffer
 
 	cursor screenCursor

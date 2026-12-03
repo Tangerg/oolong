@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -23,7 +24,7 @@ type TabsConfig struct {
 // Tabs dresses one base.Tabs controller with a measured strip and optional rule. Its controller alone owns selected-pane state.
 // Tabs must not be copied after first use: its controller retains this appearance.
 type Tabs struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	rule       string
 	controller *base.Tabs

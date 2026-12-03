@@ -17,7 +17,6 @@ import (
 // Construct a Text with [NewText]. It must not be copied after first use; its
 // collaborators share one live identity.
 type Text struct {
-	noCopy noCopy
 	field
 	label  string
 	check  func(string) error

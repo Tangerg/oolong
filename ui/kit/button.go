@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // ButtonConfig supplies one action and its finished appearance. Scope is the
@@ -21,7 +22,7 @@ type ButtonConfig struct {
 // Button dresses one base.Button. Its controller owns its action, pointer gesture,
 // semantic identity, label and availability. A Button must not be copied after use.
 type Button struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	controller *base.Button
 	appearance appearance
 	ellipsis   string

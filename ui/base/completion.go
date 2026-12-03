@@ -50,7 +50,6 @@ func (c Candidate) shown() string {
 // its candidates, matcher and acceptance lifecycle are one mutable owner.
 type Completion struct {
 	element scene.Element
-	noCopy  noCopy
 
 	look         Look
 	currentToken func() (Token, bool)

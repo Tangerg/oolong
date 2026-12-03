@@ -17,7 +17,6 @@ import (
 type Editor struct {
 	element  scene.Element
 	geometry eventGeometry
-	noCopy   noCopy
 
 	placeholder string
 	look        Look

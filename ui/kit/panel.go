@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/childslot"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 var errPanelBoxTheme = errors.New("kit: a panel's palette comes from its Scope, not Box.Theme")
@@ -25,7 +26,7 @@ type PanelConfig struct {
 // performs every coordinate transform, focus change and pointer route.
 // Panel must not be copied after first use; its collaborators share one live identity.
 type Panel struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	box        Box
 	// title, when set, projects a title owned by another controller. The box then

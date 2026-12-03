@@ -52,8 +52,6 @@ type screenCell struct {
 // wrap, overwrite, erasure and scrolling. Width fixtures, not this model, are the
 // estimator's oracle.
 type Screen struct {
-	noCopy noCopy
-
 	size        Size
 	cells       []screenCell
 	at          image.Point
@@ -63,13 +61,6 @@ type Screen struct {
 	scan        ansi.Scanner
 	grapheme    string
 }
-
-// noCopy makes the assertion model's single-owner contract visible to go vet. Its
-// methods are never called.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 // NewScreen returns a blank screen-state assertion model. Like the program it
 // models, it refuses allocations exceeding [grid.ValidateTerminalSize].

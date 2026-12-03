@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // ErrSequenceTooLong bounds retained escape syntax. The bound applies to whole
@@ -19,7 +21,7 @@ const maxSequenceBytes = 1 << 16
 // and must not be copied after first use. Visitors may read Pending; reentering
 // Feed or Reset panics.
 type Scanner struct {
-	noCopy        noCopy
+	_             identity.NoCopy
 	active        bool
 	held          strings.Builder
 	scanned       int
@@ -28,13 +30,6 @@ type Scanner struct {
 	// would expose the remaining control-string body as ordinary text.
 	refusing bool
 }
-
-// noCopy makes the scanner's single-owner contract visible to go vet. Its methods
-// are never called.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 // Feed visits complete pieces in order. Visitor errors stop scanning; panics
 // propagate. Both discard the remainder because a rejected chunk cannot resume

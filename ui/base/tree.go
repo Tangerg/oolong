@@ -52,7 +52,6 @@ func (r treeRow[T]) shown() Shown[T] {
 // owner.
 type Tree[T any] struct {
 	element scene.Element
-	noCopy  noCopy
 
 	nodes []treeNode[T]
 	// Row draws one row. at is where it sits among the rows on screen and selected

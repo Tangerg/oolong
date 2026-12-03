@@ -32,8 +32,6 @@ var ErrLineLimit = errors.New("text: decoded line limit exceeded")
 // so output cannot issue commands when repainted. Named and indexed colors stay
 // palette entries ([grid.PaletteColor]), so they keep the colours of the user's theme.
 type Decoder struct {
-	noCopy noCopy
-
 	// Base supplies defaults for attributes and colors not explicitly overridden by
 	// SGR. Changes affect subsequent text; existing spans keep their resolved style.
 	Base grid.Style
@@ -51,12 +49,6 @@ type Decoder struct {
 	lineBytes    int
 	failure      error
 }
-
-// Make the single-owner constraint visible to go vet.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 // Private mutable runs can extend without rebuilding a public immutable string.
 type decodedRun struct {

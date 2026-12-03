@@ -30,7 +30,6 @@ type DialogConfig struct {
 // relation; scene owns capture, focus trapping and restoration of valid targets.
 // Dialog must not be copied after first use; its collaborators share one live identity.
 type Dialog struct {
-	noCopy         noCopy
 	title, detail  string
 	parked         scene.Element
 	place          func(image.Point) image.Rectangle

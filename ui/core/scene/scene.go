@@ -27,11 +27,6 @@ var (
 	ErrInvalid        = errors.New("scene: invalid configuration")
 )
 
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
-
 // NodeID identifies a retained node within one scene namespace.
 type (
 	NodeID uint64

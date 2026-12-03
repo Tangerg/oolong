@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -18,7 +19,7 @@ import (
 // so pointer routing and appearance cannot disagree.
 // A Slider must not be copied after first use: its controller retains this appearance.
 type Slider struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	glyphs     Glyphs
 	format     func(int) string

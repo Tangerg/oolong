@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -18,7 +19,7 @@ const treeIndent = 2
 // marked open or closed, and the cursor row as a selection.
 // A Tree must not be copied after first use: its controller retains this appearance.
 type Tree[T any] struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	text       func(item T) string
 	appearance appearance
 	glyphs     Glyphs

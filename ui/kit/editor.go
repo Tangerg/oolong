@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -29,7 +30,7 @@ type EditorConfig struct {
 // transform, so this component has no private pointer or keyboard forwarding path.
 // Editor must not be copied after first use; its collaborators share one live identity.
 type Editor struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	glyphs     Glyphs
 	prompt     string

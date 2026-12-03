@@ -3,6 +3,8 @@ package keymap
 import (
 	"errors"
 	"slices"
+
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 var (
@@ -38,7 +40,7 @@ type SubscriptionConfig struct {
 // long-lived map cannot retain abandoned consumers. Calls use the map's owner
 // goroutine; a subscription must not be copied after first use.
 type Subscription struct {
-	noCopy noCopy
+	_      identity.NoCopy
 	config SubscriptionConfig
 }
 

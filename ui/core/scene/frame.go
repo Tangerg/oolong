@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Frame borrows the candidate drawing space. Derived presentation state staged
@@ -32,7 +33,7 @@ func (f Frame) Subs(areas []image.Rectangle) []Frame {
 // value or own immutable backing storage: Value does not deep-copy arbitrary T.
 // A Snapshot must not be copied after first use.
 type Snapshot[T any] struct {
-	noCopy   noCopy
+	_        identity.NoCopy
 	current  T
 	pending  T
 	staged   bool
@@ -186,7 +187,7 @@ func (s *layoutSnapshot) lookup(target Target) (geometry, bool) {
 // it performs no user callbacks and cannot reject already-admitted output.
 // A Prepared must not be copied after first use.
 type Prepared struct {
-	noCopy   noCopy
+	_        identity.NoCopy
 	root     *Root
 	tx       *transaction
 	layout   *layoutSnapshot

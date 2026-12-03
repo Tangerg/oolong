@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -23,7 +24,7 @@ type TranscriptConfig struct {
 // supplies a different skin for its element.
 // A Transcript must not be copied after first use: its controller retains this appearance.
 type Transcript struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	controller *base.Transcript
 	appearance appearance
 	glyphs     Glyphs

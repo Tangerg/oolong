@@ -10,18 +10,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
-
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 // Scope bounds adapter identity and scene lifetime to one test or fuzz sample.
 // It must not be copied or used concurrently. Close it before the next sample.
 type Scope struct {
-	noCopy   noCopy
+	_        identity.NoCopy
 	elements map[any]scene.Element
 	roots    []*Scene
 	closed   bool
@@ -147,7 +143,7 @@ func (s *Scope) Focus(value any, has bool) {
 // Scene must not be copied; its admission sequence belongs to one root.
 type Scene struct {
 	*scene.Root
-	noCopy   noCopy
+	_        identity.NoCopy
 	scope    *Scope
 	sequence uint64
 }

@@ -21,7 +21,6 @@ type ViewportConfig struct {
 // transforms the child route; the viewport does not forward input or focus itself.
 // Viewport must not be copied after first use; its collaborators share one live identity.
 type Viewport struct {
-	noCopy noCopy
 	keys   keyBinding
 	scroll Scroll
 	group  *scene.Group

@@ -19,7 +19,6 @@ import (
 // copied after first use.
 type List[T any] struct {
 	rows[T]
-	noCopy noCopy
 }
 
 // rows is what every list-shaped controller shares: owned items, the cursor,

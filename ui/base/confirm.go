@@ -22,8 +22,6 @@ import (
 // use: its answer, matcher and committed pointer split are one mutable field.
 // All input shares one revision-checked request path to the answer's owner.
 type Confirm struct {
-	noCopy noCopy
-
 	field
 	label string
 	// Yes and No are the two answers as they are shown. Empty uses "yes" and "no".

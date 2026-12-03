@@ -24,7 +24,6 @@ import (
 // gesture, matcher and committed track are one mutable owner.
 type Slider struct {
 	element scene.Element
-	noCopy  noCopy
 
 	minimum, maximum int
 	step             int

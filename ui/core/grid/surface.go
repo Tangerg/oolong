@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -15,7 +16,7 @@ import (
 // [View] it hands out, so no caller carries a clip rectangle beside the buffer it is
 // clipping. A Surface must not be copied after first use.
 type Surface struct {
-	noCopy  noCopy
+	_       identity.NoCopy
 	drawing *viewScope
 	capture *captureStorage
 
@@ -27,12 +28,6 @@ type Surface struct {
 	// Painter regions belong to one frame and expire when its cells reset.
 	paints []painted
 }
-
-// noCopy makes mutable grid ownership visible to go vet. Its methods are never called.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 // NewSurface returns a blank surface. Negative dimensions collapse to zero, and a
 // product too large for int panics.

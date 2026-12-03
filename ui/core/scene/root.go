@@ -28,7 +28,6 @@ type RootConfig struct {
 // Except CaptureInput and CapturePresentedInput, its operations run on the UI owner sequence.
 // A Root must not be copied after first use.
 type Root struct {
-	noCopy                noCopy
 	content               Element
 	nodes                 map[NodeID]*node
 	nextID                uint64

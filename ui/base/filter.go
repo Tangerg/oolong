@@ -34,7 +34,6 @@ import (
 // panic leaves the previous state intact; projections cannot reenter either setter.
 type Filter[T any] struct {
 	element scene.Element
-	noCopy  noCopy
 
 	// items are private because replacing them must invalidate the ranked matches.
 	// A public slice let the source change while the filter kept results from its old

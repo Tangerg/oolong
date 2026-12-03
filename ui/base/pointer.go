@@ -12,7 +12,6 @@ import (
 // that disappeared. The zero value declines input until Stage commits. A Pointer
 // must not be copied after first use.
 type Pointer struct {
-	noCopy   noCopy
 	geometry eventGeometry
 
 	presentation scene.Snapshot[pointerFrame]

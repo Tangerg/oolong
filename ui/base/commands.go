@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/fuzzy"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
@@ -45,7 +46,7 @@ func (c Command) hasSpelling(spelling string) bool {
 // The zero value is an empty registry. A Commands value must not be copied after
 // first use; registration and recency are one mutable index.
 type Commands[T any] struct {
-	noCopy noCopy
+	_ identity.NoCopy
 
 	list []registeredCommand[T]
 	used []string

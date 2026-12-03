@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Layers is content with an ordered stack of overlays above it: dialogs, popups,
@@ -16,8 +17,8 @@ import (
 // The zero value has no content and no overlays. Layers must not be copied after
 // first use; its group is the one relation its overlays are attached through.
 type Layers struct {
-	noCopy noCopy
-	group  *scene.Group
+	_     identity.NoCopy
+	group *scene.Group
 }
 
 // LayersConfig supplies the content beneath every overlay.

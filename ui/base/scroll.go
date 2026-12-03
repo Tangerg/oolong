@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 const ActionScroll scene.ActionID = "scroll"
@@ -46,7 +47,6 @@ func (s *Scroll) action(label string, availability func(ScrollRequest) scene.Ava
 // wheel remainder and key sequence are one mutable owner.
 type Scroll struct {
 	element scene.Element
-	noCopy  noCopy
 
 	// Frames may refine geometry, but only commands may change reading intent.
 	current      scrollGeometry
@@ -350,7 +350,7 @@ type scrollProjection struct {
 // callback. It must not be copied after first use. Its operations panic after Prepare
 // returns; read Scroll.Offset for the current controller position.
 type ScrollLayout struct {
-	noCopy noCopy
+	_      identity.NoCopy
 	scroll *Scroll
 	staged *scene.Staged[scrollProjection]
 	reveal *scrollRange

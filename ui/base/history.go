@@ -3,6 +3,7 @@ package base
 import (
 	"github.com/Tangerg/oolong/ui/core/fuzzy"
 	"github.com/Tangerg/oolong/ui/internal/fifo"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // History owns a bounded sequence and a walk that restores its starting draft.
@@ -14,7 +15,7 @@ import (
 // State changes are published only after copying and equality return successfully.
 // A callback's abnormal exit preserves the entries, walk and saved draft.
 type History[T any] struct {
-	noCopy noCopy
+	_ identity.NoCopy
 
 	entries fifo.Queue[T]
 	// at counts from the end: zero is the draft, one the newest entry. Shrinking

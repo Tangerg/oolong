@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/clipboard"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Stream owns parser ambiguity, event timing and clipboard reply settlement together
@@ -16,7 +17,7 @@ import (
 // value uses a fresh parser, [DefaultEscapeTimeout] and no clipboard. A Stream belongs
 // to one decoder goroutine and must not be copied after first use.
 type Stream struct {
-	noCopy noCopy
+	_ identity.NoCopy
 
 	parser    *Parser
 	grace     time.Duration

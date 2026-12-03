@@ -39,7 +39,6 @@ type FormConfig struct {
 // keyboard target and pointer route; a form stores no parallel focus ring.
 // Form must not be copied after first use; its collaborators share one live identity.
 type Form struct {
-	noCopy         noCopy
 	key, title     string
 	fields         []Field
 	keys           keyBinding

@@ -22,8 +22,6 @@ import (
 // one choice. Its first option supplies the value and position in Taken, and
 // selecting any alias applies to all of them.
 type MultiSelect[T any] struct {
-	noCopy noCopy
-
 	choiceList[T]
 	// Each selected value is represented by its first equivalent option index.
 	taken []int

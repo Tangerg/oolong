@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -27,7 +28,7 @@ type FormConfig struct {
 // Form composes one base.Form with a title, help and field appearance. It does not own a second field collection, validation state or submission attempt.
 // A Form must not be copied after first use: its controller and group retain this appearance.
 type Form struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	glyphs     Glyphs
 	hints      []keymap.Action

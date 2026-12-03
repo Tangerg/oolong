@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // DefaultEscapeTimeout belongs to the protocol boundary so local and remote
@@ -93,7 +94,7 @@ const (
 // reports it and Flush ends the wait. A Parser belongs to one reader goroutine,
 // must not be copied after first use, and is not safe for concurrent use.
 type Parser struct {
-	noCopy   noCopy
+	_        identity.NoCopy
 	keyboard KeyboardDialect
 
 	buf       []byte
@@ -105,13 +106,6 @@ type Parser struct {
 	origin    arrival
 	hasOrigin bool
 }
-
-// noCopy makes the parser's single-owner contract visible to go vet. Its methods
-// are never called.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 func (p *Parser) Feed(b []byte) []Event {
 	return eventsOnly(p.feed(b, time.Time{}))

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Matcher reads one [Map] for one event owner.
@@ -14,7 +15,7 @@ import (
 // copied after first use. Changing bindings or switching maps abandons pending
 // sequences; a delayed resolver cannot execute a binding from an older map version.
 type Matcher struct {
-	noCopy noCopy
+	_ identity.NoCopy
 
 	pending *sequence
 	// A fresh identity on abandonment makes a late resolver inert without a

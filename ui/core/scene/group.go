@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 type Item struct {
@@ -50,7 +51,7 @@ func (cfg GroupConfig) validateArrangement() error {
 
 // Group owns one ordered child relation. A Group must not be copied after first use.
 type Group struct {
-	noCopy  noCopy
+	_       identity.NoCopy
 	element Element
 	arrange arrangement
 	items   []Item

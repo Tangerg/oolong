@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/retention"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
@@ -59,7 +60,7 @@ func (b Binding) String() string { return b.Keys.String() + " " + b.Action.Strin
 // state before any Changed notification runs. Mutating or subscribing during
 // checks panics with ErrChecking; during publication it panics with ErrPublishing.
 type Map struct {
-	noCopy noCopy
+	_ identity.NoCopy
 
 	sequenceTimeout time.Duration
 	resolver        Resolver
@@ -69,13 +70,6 @@ type Map struct {
 	subscribers     weakset.Set[Subscription]
 	phase           mapPhase
 }
-
-// noCopy makes the ownership contract above visible to go vet. Its methods are
-// never called.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 // Bind associates keys with action, replacing an existing binding for the same
 // sequence. An empty sequence and a binding the map already holds change nothing,

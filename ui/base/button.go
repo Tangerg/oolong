@@ -24,7 +24,6 @@ type ButtonConfig struct {
 // independent enabled flag: appearance and activation query the same policy.
 // Button must not be copied after first use; its collaborators share one live identity.
 type Button struct {
-	noCopy   noCopy
 	label    string
 	element  scene.Element
 	action   *scene.Action[struct{}, struct{}]

@@ -117,7 +117,7 @@ type admitted struct {
 // FlushNotifications after the compositor has settled all owners.
 // A Publisher must not be copied after first use.
 type Publisher struct {
-	noCopy    noCopy
+	_         identity.NoCopy
 	cfg       Config
 	next      ID
 	bytes     int64
@@ -149,11 +149,6 @@ const (
 	draining
 	closed
 )
-
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 func New(cfg Config) (*Publisher, error) {
 	if identity.IsNil(cfg.Viewport) {

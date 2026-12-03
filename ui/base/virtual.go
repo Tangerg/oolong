@@ -74,7 +74,7 @@ type VirtualRange struct {
 // operation and must run before painting; it never runs from Paint or Measure.
 // A VirtualWindow must not be copied after first use.
 type VirtualWindow struct {
-	noCopy    noCopy
+	_         identity.NoCopy
 	cfg       VirtualConfig
 	width     int
 	keys      []ItemKey

@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/fifo"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -25,7 +26,7 @@ import (
 // The zero value has no pinnable blocks. A Sticky must not be copied after first
 // use; its ordered identity set has one mutable owner.
 type Sticky struct {
-	noCopy  noCopy
+	_       identity.NoCopy
 	element scene.Element
 
 	// blocks are the identities of the blocks that can be pinned, in order. They are

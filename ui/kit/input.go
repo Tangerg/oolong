@@ -3,6 +3,7 @@ package kit
 import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // InputConfig carries the base text field configuration in Behavior and adds its
@@ -18,7 +19,7 @@ type InputConfig struct {
 // its text, history, validation, semantic identity and interaction state.
 // An Input must not be copied after first use.
 type Input struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	controller *base.Text
 	appearance appearance
 	glyphs     Glyphs

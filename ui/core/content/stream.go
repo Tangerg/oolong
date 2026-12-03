@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/enum"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Source and preparation errors preserve the failed stage without advancing it.
@@ -116,7 +117,7 @@ func (c DocumentChange) Err() error {
 // Construct it with NewStreamDocument; the zero value is not usable.
 // A StreamDocument must not be copied after first use.
 type StreamDocument struct {
-	noCopy    noCopy
+	_         identity.NoCopy
 	limit     int
 	source    strings.Builder
 	version   sourceVersion
@@ -126,11 +127,6 @@ type StreamDocument struct {
 	notifying bool
 	listeners []*documentListener
 }
-
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
 
 type documentListener struct{ fn func(DocumentChange) }
 

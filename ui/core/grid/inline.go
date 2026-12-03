@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 const eraseLine = ansi.CSI + string(ansi.EL)
@@ -21,7 +22,7 @@ const eraseLine = ansi.CSI + string(ansi.EL)
 // Prepare and synchronous publication callbacks may read the canvas but cannot
 // mutate retained frame views or reenter mutating Inline methods; violations panic.
 type Inline struct {
-	noCopy noCopy
+	_ identity.NoCopy
 	frameBuffer
 
 	// anchor changes only as one value: Prepare encodes against it and Commit

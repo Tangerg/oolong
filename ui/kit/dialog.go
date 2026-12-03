@@ -6,6 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -30,7 +31,7 @@ type DialogConfig struct {
 // second dialog-specific body route, open flag or focus owner in this layer.
 // A Dialog must not be copied after first use: its controller retains this appearance.
 type Dialog struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	where      layout.Placement
 	fit        bool

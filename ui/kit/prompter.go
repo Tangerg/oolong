@@ -32,7 +32,7 @@ type PrompterConfig struct {
 // callbacks cannot start another form before Ask returns.
 // The caller retains responsibility for closing the input and output.
 type Prompter struct {
-	noCopy         noCopy
+	_              identity.NoCopy
 	input          *bufio.Reader
 	output         io.Writer
 	maxAnswerBytes int

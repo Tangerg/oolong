@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
@@ -21,7 +22,7 @@ type ThemeSnapshot struct {
 // turn, wake every attached consumer, and are rejected during scene presentation.
 // A ThemeOwner must not be copied after first use.
 type ThemeOwner struct {
-	noCopy    noCopy
+	_         identity.NoCopy
 	palette   Theme
 	revision  uint64
 	consumers weakset.Set[themeConsumer]

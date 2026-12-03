@@ -5,6 +5,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -16,7 +17,7 @@ import (
 // column is fitted to its widest cell and the label receives the remaining width.
 // Settings must not be copied after first use: its controller retains this appearance.
 type Settings[T any] struct {
-	noCopy     noCopy
+	_          identity.NoCopy
 	appearance appearance
 	glyphs     Glyphs
 	label      func(T) string

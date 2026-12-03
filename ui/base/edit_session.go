@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
@@ -34,7 +35,7 @@ func (c ChangeMap) Position(offset int) int {
 // It is used on one UI owner sequence and must not be copied after first use.
 type EditSession struct {
 	changes       subscriptions[ChangeMap]
-	noCopy        noCopy
+	_             identity.NoCopy
 	lines         []string
 	marks         []elementMark
 	lastElementID uint64

@@ -16,7 +16,6 @@ import (
 // ordering mutations panic and failed comparisons preserve the previous state.
 type Table[T any] struct {
 	rows[T]
-	noCopy noCopy
 
 	sortColumns func(column int) func(a, b T) int
 

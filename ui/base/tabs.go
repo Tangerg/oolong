@@ -44,7 +44,6 @@ type TabsConfig struct {
 // their children receive focus and input from the one scene router.
 // Tabs must not be copied after first use; its collaborators share one live identity.
 type Tabs struct {
-	noCopy              noCopy
 	parts               []*tabPart
 	selected            int
 	keys                keyBinding

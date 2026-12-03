@@ -23,7 +23,6 @@ import (
 // first use. Its row selection and pending key sequence belong to the same control.
 type Settings[T any] struct {
 	rows[T]
-	noCopy noCopy
 
 	// Value reports input acceptance; State reports the domain owner's outcome.
 	// Acceptance alone cannot tell semantic callers whether a value changed.

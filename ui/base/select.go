@@ -41,8 +41,6 @@ func Options[T ~string](values ...T) []Option[T] {
 // are one mutable field.
 // Initial selects an available option; later transitions use Choose.
 type Select[T any] struct {
-	noCopy noCopy
-
 	choiceList[T]
 	check func(T) error
 }

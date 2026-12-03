@@ -70,7 +70,6 @@ type TranscriptConfig struct {
 type Transcript struct {
 	namespace       *byte // Does not retain content when an endpoint outlives the transcript.
 	search          transcriptSearch
-	noCopy          noCopy
 	policy          transcriptPolicy
 	keys            keyBinding
 	initialized     bool
