@@ -55,15 +55,10 @@ func NewForm(config FormConfig) *Form {
 		Element: scene.ElementConfig{
 			Measure: layout.MeasureRows(f.HeightForWidth),
 			Paint: func(frame scene.Frame) {
-				w, h := frame.Size()
 				if f.controller.Title() != "" {
 					Label{Text: f.controller.Title(), Style: f.appearance.palette().Heading, Ellipsis: f.glyphs.Ellipsis}.Draw(frame.View)
 				}
-				help := f.help()
-				rows := help.HeightForWidth(w)
-				if rows > 0 {
-					help.Draw(frame.Sub(grid.Area(0, layout.Remaining(h, rows), w, rows)).View)
-				}
+				f.help().drawFooter(frame.View)
 			},
 		}, Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
 			top := f.titleRows()

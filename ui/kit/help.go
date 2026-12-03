@@ -54,6 +54,13 @@ func (h Help) HeightForWidth(int) int {
 	return 0
 }
 
+func (h Help) drawFooter(view grid.View) {
+	width, height := view.Size()
+	if height > 0 {
+		h.Draw(view.Sub(grid.Area(0, height-1, width, 1)))
+	}
+}
+
 func (h Help) hints() iter.Seq2[keymap.Action, input.Keys] {
 	return func(yield func(keymap.Action, input.Keys) bool) {
 		if h.Keys == nil {

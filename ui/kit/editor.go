@@ -52,15 +52,10 @@ func NewEditor(config EditorConfig) *Editor {
 	c.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: c.editor.Element(), Size: layout.Flex(1)}},
 		Element: scene.ElementConfig{Measure: layout.MeasureRows(c.HeightForWidth), Paint: func(frame scene.Frame) {
-			width, height := frame.Size()
 			if c.prompt != "" {
 				text.Of(c.prompt, c.appearance.palette().Accent).Draw(frame.View, 0, 0)
 			}
-			help := c.help()
-			rows := help.HeightForWidth(width)
-			if rows > 0 {
-				help.Draw(frame.Sub(grid.Area(0, layout.Remaining(height, rows), width, rows)).View)
-			}
+			c.help().drawFooter(frame.View)
 		}},
 		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
 			marker := c.markerWidth()
