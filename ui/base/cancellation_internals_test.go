@@ -178,14 +178,14 @@ func TestSettingsContextCancellationCannotContinueANewerSequence(t *testing.T) {
 	keys.Bind("prefix", input.Chord{Rune: 'g'})
 	keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 	keys.Bind("other", input.Chord{Rune: 'h'}, input.Chord{Rune: 'h'})
-	settings.SetEditKeys(&keys)
+	settings.SetKeys(&keys)
 	keys.SetResolver(func(time.Duration, func()) func() {
 		return func() { settings.Handle(input.Key{Rune: 'h'}) }
 	})
 	settings.Handle(input.Key{Rune: 'g'})
 	settings.Select(1)
 	settings.Handle(input.Key{Rune: 'x'})
-	if got := settings.editMatcher.Keys().String(); got != "h" {
+	if got := settings.matcher.Keys().String(); got != "h" {
 		t.Fatalf("interrupted key replaced cancellation's sequence: %q", got)
 	}
 }

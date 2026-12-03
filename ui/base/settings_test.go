@@ -13,7 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-func TestSettingsRoutesNavigationAndValueActionsSeparately(t *testing.T) {
+func TestSettingsRoutesNavigationAndValueActions(t *testing.T) {
 	settings := &base.Settings[string]{}
 	settings.SetItems([]string{"theme", "wrap"})
 	var index int
@@ -30,6 +30,9 @@ func TestSettingsRoutesNavigationAndValueActionsSeparately(t *testing.T) {
 	if !settings.Handle(input.Key{Code: input.Right}) {
 		t.Fatal("right did not reach the selected setting")
 	}
+	if keys := settings.KeysFor(base.Increase); len(keys) != 1 || keys[0].String() != "right" {
+		t.Errorf("help for the working increase key = %v", keys)
+	}
 	if index != 1 || item != "wrap" || action != base.Increase {
 		t.Fatalf("change = (%d, %q, %q), want selected row and increase", index, item, action)
 	}
@@ -38,6 +41,31 @@ func TestSettingsRoutesNavigationAndValueActionsSeparately(t *testing.T) {
 	}
 	if settings.Handle(input.Key{Code: input.Esc}) {
 		t.Fatal("an unbound key was consumed")
+	}
+}
+
+func TestSettingsNavigationAndEditsCanShareAKeyPrefix(t *testing.T) {
+	var keys keymap.Map
+	g := input.Chord{Rune: 'g'}
+	keys.Bind(base.SelectNext, g)
+	keys.Bind(base.Increase, g, g)
+	edited := -1
+	settings := base.NewSettings(base.SettingsConfig[string]{
+		Items: []string{"volume", "speed"}, Keys: &keys,
+		Change: func(_ context.Context, at int, _ string, action keymap.Action) (scene.ActionResult[bool], error) {
+			if action != base.Increase {
+				t.Fatalf("unexpected action %v", action)
+			}
+			edited = at
+			return scene.ActionResult[bool]{State: scene.Applied, Value: true}, nil
+		},
+	})
+	root := semanticOwner(t, settings.Element())
+	if !root.Handle(input.Key{Rune: 'g'}) || settings.Selected() != 0 || edited != -1 {
+		t.Fatal("first chord committed the shorter navigation action")
+	}
+	if !root.Handle(input.Key{Rune: 'g'}) || settings.Selected() != 0 || edited != 0 {
+		t.Fatalf("second chord selected %d and edited %d, want row zero edited", settings.Selected(), edited)
 	}
 }
 

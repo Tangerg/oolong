@@ -20,7 +20,7 @@ import (
 // remain the caller's domain; this controller only routes an action to it.
 //
 // The zero value is an empty read-only list. A Settings value must not be copied after
-// first use: its list navigation and value-action matcher are one mutable owner.
+// first use. Its row selection and pending key sequence belong to the same control.
 type Settings[T any] struct {
 	rows[T]
 	noCopy noCopy
@@ -28,64 +28,43 @@ type Settings[T any] struct {
 	// Value reports input acceptance; State reports the domain owner's outcome.
 	// Acceptance alone cannot tell semantic callers whether a value changed.
 	changeValue func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)
-	// EditKeys binds value actions. Nil reads through [DefaultSettingsKeys]. Keys
-	// independently controls navigation, so rebinding a value never replaces how the
-	// list is browsed.
-	editBindings keyBinding
-
-	editMatcher keymap.Matcher
-	editVersion *byte
 	feedback    requestFeedback
 }
 
-// SettingsConfig is the complete construction state of [Settings]. Keys browse the
-// list and EditKeys change the selected value, so rebinding one never replaces the
-// other.
+// SettingsConfig is the complete construction state of [Settings].
 type SettingsConfig[T any] struct {
 	// Items are copied; item payloads keep their domain ownership.
 	Items []T
 	// Accepted effects and failures are independent; Applied or Started survives
 	// an accompanying error. Value alone only reports input consumption.
 	Change func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)
-	// Keys of nil uses [DefaultListKeys]; EditKeys of nil uses [DefaultSettingsKeys].
-	Keys     *keymap.Map
-	EditKeys *keymap.Map
-	Wrap     bool
+	// Keys binds navigation and value actions. Nil uses [DefaultSettingsKeys].
+	Keys *keymap.Map
+	Wrap bool
 }
 
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
-	s := &Settings[T]{changeValue: config.Change, editBindings: keyBinding{current: config.EditKeys}}
+	s := &Settings[T]{changeValue: config.Change}
 	s.configure(ListConfig[T]{Keys: config.Keys, Wrap: config.Wrap}, s.Element)
 	s.SetItems(config.Items)
 	return s
 }
 
-func (s *Settings[T]) focusChanged(has bool) {
-	focusChange(&s.editMatcher, has, func() { s.rows.focusChanged(has) })
-}
-
 func (s *Settings[T]) Handle(event input.Event) bool {
 	requireMutable(s.element)
-	if s.rows.Handle(event) {
-		return true
+	if mouse, ok := event.(input.Mouse); ok {
+		return s.mouse(mouse, s.Select)
 	}
 	key, ok := event.(input.Key)
-	if !ok || !key.Down() {
+	if !ok {
 		return false
 	}
+	// A delayed sequence belongs to the selected row and its keyboard route.
 	version := s.version
-	if s.editVersion != version {
-		if !s.editMatcher.Reset(func() { s.editVersion = version }) {
-			return true
-		}
-	}
-	if s.version != version {
-		return true
-	}
-	_, handled := s.editMatcher.Handle(s.editBindings.resolve(settingsKeys), key, keyboardReceipt(&s.element), func(action keymap.Action) bool {
-		// A delayed value action belongs to the row where its sequence began.
-		return s.version == version && s.Do(action)
-	})
+	keyboard := keyboardReceipt(&s.element)
+	_, handled := s.matcher.Handle(s.keys.resolve(settingsKeys), key, func() bool {
+		return s.version == version && keyboard()
+	}, s.Do)
 	return handled
 }
 
@@ -193,16 +172,15 @@ func (s *Settings[T]) Change() func(context.Context, int, T, keymap.Action) (sce
 
 func (s *Settings[T]) SetChange(value func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)) {
 	requireMutable(s.element)
-	s.editMatcher.Reset(func() {
+	s.matcher.Reset(func() {
 		s.changeValue = value
 		s.element.Invalidate()
 	})
 }
 
-func (s *Settings[T]) EditKeys() *keymap.Map { return s.editBindings.current }
-
-func (s *Settings[T]) SetEditKeys(keys *keymap.Map) {
-	s.editBindings.set(s.element, &s.editMatcher, keys)
+// KeysFor returns the sequences that navigate or change the current setting.
+func (s *Settings[T]) KeysFor(action keymap.Action) []input.Keys {
+	return s.keys.bound(settingsKeys, action)
 }
 
 func (s *Settings[T]) Element() scene.Element {
@@ -217,7 +195,6 @@ func (s *Settings[T]) Element() scene.Element {
 			}, Actions: append(collectionActions(&s.rows, unchangedItem[T]), s.valueActions()...),
 		})
 		s.adopt(s.element)
-		s.editBindings.attach(s.element, &s.editMatcher)
 	}
 	return s.element
 }

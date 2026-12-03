@@ -225,7 +225,7 @@ func TestDeferredSettingActionCannotEditAnotherRow(t *testing.T) {
 		keys.Bind(base.Decrease, g, g)
 		changes := 0
 		settings := base.NewSettings(base.SettingsConfig[string]{
-			EditKeys: keys,
+			Keys: keys,
 			Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
 				changes++
 				return scene.ActionResult[bool]{State: scene.Applied, Value: true}, nil

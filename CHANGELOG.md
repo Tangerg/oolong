@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `base.SettingsConfig[T].EditKeys`, `base.(*Settings[T]).EditKeys` and `base.(*Settings[T]).SetEditKeys` with one `Keys` map for navigation and value actions. Start with `keys := base.DefaultSettingsKeys()`, change bindings, and call `settings.SetKeys(keys)`. `settings.KeysFor(action)` reports both kinds of binding.
+
 - Replace `core/publication.Batch.Items` and `core/publication.Contribution` with `batch.Contents()`. Pass the captures to `canvas.Prepare(batch.Contents()...)`. The receipt returned by `TryPublish` supplies the publication ID through `receipt.Snapshot().ID`.
 
 - Remove `core/content.StreamConfig.Format` from stream construction. Pass the renderer to `document.Snapshot().Prepare(ctx, render)`. This replaces `core/content.(*Registry).Prepare` and `core/content.SourceSnapshot.Format`. For named dispatch, the application supplies a renderer that calls `registry.Render(ctx, format, source)` with its chosen format.

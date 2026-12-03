@@ -266,11 +266,10 @@ func DefaultSliderKeys() *keymap.Map {
 	return m
 }
 
-// DefaultSettingsKeys are the value actions in a settings row. Up and down remain
-// the embedded list's navigation; left and right adjust the current value, and the
-// conventional activation keys invoke values that open or toggle.
+// DefaultSettingsKeys extends list navigation with adjustments and space activation.
 func DefaultSettingsKeys() *keymap.Map {
-	m := DefaultActivationKeys()
+	m := DefaultListKeys()
+	m.Bind(Activate, input.Chord{Rune: ' '})
 	m.Bind(Decrease, input.Chord{Code: input.Left})
 	m.Bind(Increase, input.Chord{Code: input.Right})
 	return m

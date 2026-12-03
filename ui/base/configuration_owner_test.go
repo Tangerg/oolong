@@ -95,7 +95,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 				return scene.ActionResult[bool]{}, nil
 			})
 		}, func() any { return settings.Change() != nil }, true},
-		{"settings keys", settings.Element(), func() { settings.SetEditKeys(&keys) }, func() any { return settings.EditKeys() }, &keys},
+		{"settings keys", settings.Element(), func() { settings.SetKeys(&keys) }, func() any { return settings.Keys() }, &keys},
 		{"slider keys", slider.Element(), func() { slider.SetKeys(&keys) }, func() any { return slider.Keys() }, &keys},
 		{"tabs wrap", tabs.Element(), func() { tabs.SetNoWrap(true) }, func() any { return tabs.NoWrap() }, true},
 		{"tabs keys", tabs.Element(), func() { tabs.SetKeys(&keys) }, func() any { return tabs.Keys() }, &keys},
