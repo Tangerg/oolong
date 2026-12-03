@@ -16,6 +16,11 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
+func (p *program) runFixtureLoop(ctx context.Context) (err error) {
+	defer p.endSession(&err)
+	return p.loop(ctx)
+}
+
 func preparationOwner(t *testing.T, element scene.Element) (*program, *Runtime, *drainingWriter) {
 	t.Helper()
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
@@ -30,7 +35,7 @@ func preparationOwner(t *testing.T, element scene.Element) (*program, *Runtime, 
 		cancel: func() { stopInput.Do(func() { close(pipe.done) }) },
 	}
 	p.host.Store(&hostServices{})
-	t.Cleanup(p.stop)
+	t.Cleanup(p.stopFixture)
 	return p, &Runtime{p: p}, writer
 }
 
@@ -103,7 +108,7 @@ func TestCancellationSettlesAPreparationBlockedRepaint(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := p.run(ctx); err != nil {
+	if err := p.runFixtureLoop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if replies != 1 || paints != 0 || p.pendingRepaint != nil {
@@ -287,8 +292,8 @@ func TestResumedRepaintFailureEndsTheSessionAfterItsErrorReply(t *testing.T) {
 		ready = true
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if err := p.run(ctx); !errors.Is(err, term.ErrQueueFull) || replies != 1 || p.pendingRepaint != nil {
-			t.Fatalf("preparation failure=%t replies=%d pending=%t err=%v", preparationFailure, replies, p.pendingRepaint != nil, err)
+		if runErr := p.runFixtureLoop(ctx); !errors.Is(runErr, term.ErrQueueFull) || replies != 1 || p.pendingRepaint != nil {
+			t.Fatalf("preparation failure=%t replies=%d pending=%t err=%v", preparationFailure, replies, p.pendingRepaint != nil, runErr)
 		}
 	}
 }

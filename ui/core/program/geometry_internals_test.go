@@ -35,7 +35,7 @@ func geometryOwner(t *testing.T) (*program, *int, *int) {
 		t.Fatal(err)
 	}
 	p := &program{root: root, screen: grid.NewScreen(12, 3), writer: &admissionWriter{changes: make(chan struct{})}, tasks: newTaskQueue(0, 0)}
-	t.Cleanup(p.stop)
+	t.Cleanup(p.stopFixture)
 	if _, err := p.compose(true); err != nil {
 		t.Fatal(err)
 	}

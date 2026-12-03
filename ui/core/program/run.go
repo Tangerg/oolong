@@ -35,12 +35,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	// while using it: a terminal left in raw mode is one the user has to close.
 	defer func() { err = errors.Join(err, session.close()) }()
 
-	p, buildErr := newProgram(ctx, cfg, session.Host)
-	if buildErr != nil {
-		return buildErr
-	}
-	defer p.endSession(&err)
-	return p.run(ctx)
+	return runOnHost(ctx, cfg, session.Host)
 }
 
 // hostSession is a transport and the ownership Run acquired with it. A supplied
@@ -57,34 +52,32 @@ func (s hostSession) close() error {
 	return s.release()
 }
 
-// newProgram binds a validated transport before invoking application code. That
-// order keeps malformed hosts from partially constructing an interface and gives a
-// component builder only resources that are ready for use.
-func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, constructionErr error) {
+// runOnHost owns the session from transport validation through final output.
+func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 	// The size is asked for once rather than waited for. A program draws before it
 	// selects, and a first frame drawn onto a screen of no size is a blank terminal.
 	width, height, err := host.Size()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := grid.ValidateTerminalSize(width, height); err != nil {
-		return nil, err
+	if err = grid.ValidateTerminalSize(width, height); err != nil {
+		return err
 	}
 	frames := host.Writer()
 	if identity.IsNil(frames) {
-		return nil, errors.New("program: host returned no frame writer")
+		return errors.New("program: host returned no frame writer")
 	}
 	changes := frames.Changes()
 	if changes == nil {
-		return nil, errors.New("program: frame writer returned no changes channel")
+		return errors.New("program: frame writer returned no changes channel")
 	}
 	source := host.Input()
 	if identity.IsNil(source) {
-		return nil, errors.New("program: host returned no input source")
+		return errors.New("program: host returned no input source")
 	}
 	events := source.Events()
 	if events == nil {
-		return nil, errors.New("program: host returned an input source with no event channel")
+		return errors.New("program: host returned an input source with no event channel")
 	}
 	p := &program{
 		writer:        frames,
@@ -94,29 +87,30 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 	}
 	services := hostServicesFor(host)
 	p.host.Store(&services)
-	built := false
-	defer func() {
-		if !built {
-			defer p.endSession(&constructionErr)
-			constructionErr = errors.Join(constructionErr, p.takeFailure())
-		}
-	}()
+	defer p.endSession(&err)
 	sessionContext, cancel := context.WithCancel(ctx)
 	p.ctx, p.cancel = sessionContext, cancel
 	p.environment = environmentFor(services)
-	if err := p.environment.Color().Validate(); err != nil {
-		return nil, fmt.Errorf("program: host color: %w", err)
+	if err = p.environment.Color().Validate(); err != nil {
+		return fmt.Errorf("program: host color: %w", err)
 	}
 	depth := cfg.Color
 	if depth == grid.Auto {
 		depth = p.environment.Color()
 	}
-	if err := p.buildInterface(cfg, width, height, depth); err != nil {
-		return nil, err
+	if err = p.buildInterface(cfg, width, height, depth); err != nil {
+		return err
 	}
 	p.inputPipe = newInputPipe(sessionContext, p.root, source, events, frames.WrittenAt, cfg.Config)
-	built = true
-	return p, nil
+	returned := false
+	defer func() {
+		if !returned {
+			p.frameFailed = true
+		}
+	}()
+	err = p.loop(ctx)
+	returned = true
+	return err
 }
 
 func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.Depth) error {
@@ -218,37 +212,11 @@ func (p *program) fail(err error) error {
 }
 
 // takeFailure consumes the recorded failure. The loop takes it on the next turn
-// when there is one, and run takes it when Quit or cancellation means there is not.
+// when there is one, and endSession takes it when Quit or cancellation ends the loop.
 // Taking clears it, so the two paths cannot report the same failure twice.
 func (p *program) takeFailure() error {
 	err := p.failure
 	p.failure = nil
-	return err
-}
-
-func (p *program) run(ctx context.Context) (err error) {
-	completed := false
-	defer func() {
-		if !completed {
-			p.frameFailed = true
-		}
-		p.stopWork()
-		if p.inline != nil {
-			p.inline.publisher.CloseAdmission(ErrStopped)
-		}
-		defer func() { err = errors.Join(err, p.finish()) }()
-		p.completeRepaint(ErrStopped)
-		if p.inputPipe != nil {
-			// Transport callbacks settle after the loop so their unwind cannot
-			// classify an intact model as a failed frame and skip its final paint.
-			err = errors.Join(err, p.inputPipe.takeResult())
-		}
-	}()
-	// Taking the record here is what makes its consumption unconditional. A component
-	// that stops the program in the same turn it was handed a failure — the ordinary
-	// reaction to one — leaves no next turn for draw to take it in.
-	err = errors.Join(p.loop(ctx), p.takeFailure())
-	completed = true
 	return err
 }
 
@@ -442,26 +410,38 @@ func (p *program) flushNotifications() {
 	}
 }
 
-// Shutdown joins outstanding disposals before releasing the terminal. A retained
-// scope or dispatcher must not keep their diagnostics after the session ends.
+// A bound input pipe marks successful construction. Only a running session
+// owes a final frame; both construction and run failures must settle workers.
 func (p *program) endSession(result *error) {
-	defer func() {
-		*result = errors.Join(*result, p.tasks.disposalErr)
-		p.tasks.disposalErr = nil
-	}()
-	p.stop()
+	defer p.detach(result)
+	*result = errors.Join(*result, p.takeFailure())
+	p.stopWork()
+	if p.inputPipe == nil {
+		return
+	}
+	if p.inline != nil {
+		p.inline.publisher.CloseAdmission(ErrStopped)
+	}
+	defer func() { *result = errors.Join(*result, p.finish()) }()
+	p.completeRepaint(ErrStopped)
+	// Input callbacks unwind after the loop so they cannot classify an intact
+	// model as a failed frame and suppress its final paint.
+	*result = errors.Join(*result, p.inputPipe.takeResult())
 }
 
-func (p *program) stop() {
+func (p *program) detach(result *error) {
 	// A retained Runtime still exposes its startup environment. Once cleanup
 	// unwinds it must not keep the host, frame buffers or queued input reachable.
 	defer func() {
+		if p.tasks != nil && p.tasks.disposalErr != nil {
+			*result = errors.Join(*result, p.tasks.disposalErr)
+			p.tasks.disposalErr = nil
+		}
 		p.root, p.screen, p.inline = nil, nil, nil
 		p.writer, p.changes, p.inputPipe = nil, nil, nil
 		p.ctx, p.cancel = nil, nil
 		p.framePreparation, p.pendingRepaint = nil, nil
 	}()
-	p.stopWork()
 	if p.inline != nil {
 		p.inline.publisher.Close(ErrStopped)
 		defer p.flushClosedPublisher()

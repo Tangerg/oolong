@@ -12,6 +12,12 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
+// Partial fixtures exercise individual owner operations without running a frame loop.
+func (p *program) stopFixture() {
+	p.stopWork()
+	p.detach(new(error))
+}
+
 func taskOwner(t *testing.T) (*program, *Runtime) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -22,7 +28,7 @@ func taskOwner(t *testing.T) (*program, *Runtime) {
 		t.Fatal(err)
 	}
 	p.root = root
-	t.Cleanup(p.stop)
+	t.Cleanup(p.stopFixture)
 	return p, &Runtime{p: p}
 }
 

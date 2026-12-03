@@ -34,11 +34,12 @@ func TestRunSettlesTheSourceResultOnceAcrossEOFAndShutdown(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := owner.run(ctx)
+			pipe := owner.inputPipe
+			err := owner.runFixtureLoop(ctx)
 			if queries != 1 || !errors.Is(err, sourceErr) || ending == "frame failure" && !errors.Is(err, frameErr) {
 				t.Fatalf("Run=%v source result queried %d times", err, queries)
 			}
-			if err := owner.inputPipe.takeResult(); err != nil || queries != 1 {
+			if err := pipe.takeResult(); err != nil || queries != 1 {
 				t.Fatalf("settled source result replayed: err=%v queries=%d", err, queries)
 			}
 		})

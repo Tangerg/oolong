@@ -52,7 +52,7 @@ func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing
 						framePreparation: func(int, int) (bool, error) { return false, nil },
 					}
 					owner.inputPipe = newInputPipe(ctx, root, source, source.Events(), nil, Config{InputEvents: capacity.events, InputBytes: capacity.bytes})
-					defer owner.stop()
+					defer owner.stopFixture()
 					if err := owner.answerRepaint(&repaintRequest{reply: func(width, height int, err error) {
 						replies++
 						if width != 0 || height != 0 || !errors.Is(err, capacity.reply) {
@@ -65,7 +65,7 @@ func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing
 					source.events <- input.Key{Rune: 'b'}
 					close(source.events)
 					finished := make(chan error, 1)
-					go func() { finished <- owner.run(ctx) }()
+					go func() { finished <- owner.runFixtureLoop(ctx) }()
 					synctest.Wait()
 					select {
 					case err := <-finished:

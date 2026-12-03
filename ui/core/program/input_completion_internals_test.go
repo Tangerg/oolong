@@ -51,7 +51,7 @@ func TestModalInputUsesCompletedWriteBeforeOwnerNotification(t *testing.T) {
 		source := &pipeSource{events: make(chan input.Event, 1)}
 		p.inputPipe = newInputPipe(ctx, root, source, source.events, writer.WrittenAt, Config{})
 		t.Cleanup(func() {
-			p.stop()
+			p.stopFixture()
 			close(output.release)
 			if err := writer.Close(); err != nil {
 				t.Error(err)
@@ -141,7 +141,7 @@ func TestPhysicalInputUsesCompletionEvidenceBeforeOwnerNotification(t *testing.T
 					source := &pipeSource{events: make(chan input.Event, 1)}
 					p.inputPipe = newInputPipe(ctx, root, source, source.events, writer.WrittenAt, Config{})
 					t.Cleanup(func() {
-						p.stop()
+						p.stopFixture()
 						close(output.release)
 						if err := writer.Close(); err != nil {
 							t.Error(err)

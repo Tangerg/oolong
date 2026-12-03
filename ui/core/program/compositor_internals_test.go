@@ -81,7 +81,7 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 			}
 			writer := &admissionWriter{refuse: test.refuse, changes: make(chan struct{})}
 			p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer, tasks: newTaskQueue(0, 0)}
-			t.Cleanup(p.stop)
+			t.Cleanup(p.stopFixture)
 			if _, err := p.compose(false); !errors.Is(err, test.cause) {
 				t.Fatalf("admission = %v", err)
 			}
@@ -181,7 +181,7 @@ func TestInlineShutdownDrainsItsLastFrameBeforeCleanup(t *testing.T) {
 	}
 	writer := &drainingWriter{changes: make(chan struct{}, 1)}
 	p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer, tasks: newTaskQueue(0, 0)}
-	t.Cleanup(p.stop)
+	t.Cleanup(p.stopFixture)
 	if err := p.finish(); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
 	}
 	writer := &drainingWriter{queued: 2, written: 1, pending: []byte("second"), drainErr: term.ErrDrainTimeout, changes: make(chan struct{}, 1)}
 	p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer}
-	t.Cleanup(p.stop)
+	t.Cleanup(p.stopFixture)
 
 	var receipts []publication.Receipt
 	for _, sequence := range []uint64{1, 2} {
@@ -368,7 +368,7 @@ func TestStopSettlesEveryPublisherWhenUserCleanupUnwinds(t *testing.T) {
 						}
 					}()
 					p := program{root: root, inline: &inlineBlock{publisher: pub}}
-					p.stop()
+					p.stopFixture()
 					t.Error("cleanup swallowed the interruption")
 				}()
 				<-finished

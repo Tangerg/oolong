@@ -21,7 +21,7 @@ func TestRepaintReplyMutationUsesTheNormalFrameSchedule(t *testing.T) {
 			}
 			writer := &admissionWriter{changes: make(chan struct{}, 1)}
 			p := &program{root: root, screen: grid.NewScreen(10, 1), writer: writer, tasks: newTaskQueue(0, 0), frameInterval: time.Second}
-			t.Cleanup(p.stop)
+			t.Cleanup(p.stopFixture)
 			if err := p.answerRepaint(&repaintRequest{reply: func(_, _ int, repaintErr error) {
 				if repaintErr != nil {
 					t.Fatal(repaintErr)
