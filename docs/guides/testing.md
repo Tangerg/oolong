@@ -49,6 +49,6 @@ Create a benchmark scope within `b.Run` when its component is reused across iter
 
 ## Run repository gates
 
-From the checkout, `go -C ui test ./...` covers the public module and its internal architecture tools. `scripts/modules.sh` derives all workspace modules; run each module's tests and `go test -race` when validating a cross-module change. `scripts/sync-workspace.sh --check` checks the derived workspace without editing it.
+Run `go -C ui test ./...` for the UI and `go -C tooling test ./internal/arch` for repository architecture checks. For a cross-module change, run `go test -race ./...` in each module listed by `scripts/modules.sh`. Use `scripts/sync-workspace.sh --check` to verify the derived workspace.
 
 Documentation tests compile the complete bilingual getting-started program, verify paired pages and validate repository links. `npm run docs:lint` checks Markdown, and `npm run docs:build` checks the published documentation graph. Follow [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md) for the complete pinned release gate.

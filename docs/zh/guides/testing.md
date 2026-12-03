@@ -49,6 +49,6 @@ contentType: How-to
 
 ## 运行仓库门禁
 
-在检出目录使用 `go -C ui test ./...` 覆盖公开模块及内部架构工具。`scripts/modules.sh` 推导工作区模块；跨模块变更应逐模块运行测试和 `go test -race`。`scripts/sync-workspace.sh --check` 只检查派生工作区，不修改文件。
+用 `go -C ui test ./...` 测试 UI，用 `go -C tooling test ./internal/arch` 运行仓库架构检查。验证跨模块变更时，在 `scripts/modules.sh` 列出的每个模块中运行 `go test -race ./...`。用 `scripts/sync-workspace.sh --check` 核对派生的工作区配置。
 
 文档测试编译完整双语入门程序、验证配对页面与仓库链接。`npm run docs:lint` 检查 Markdown，`npm run docs:build` 检查发布文档图。完整固定版本门禁见 [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md)。
