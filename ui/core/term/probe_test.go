@@ -215,27 +215,25 @@ func TestAKeyTypedDuringTheProbeStillKnowsWhenItArrived(t *testing.T) {
 	}
 }
 
-// TestProbeHandsOverASequenceItSplit is the reason the decoder is handed over and
-// not just the events it produced. A sequence that straddles the moment the pump
-// takes over still has to decode as one.
-func TestProbeHandsOverASequenceItSplit(t *testing.T) {
-	// The escape and bracket arrive with the answers; the rest comes afterwards.
-	tty, primary := answered(t, "\x1b]11;rgb:0/0/0\x07\x1b[?62c\x1b[")
-	if _, err := primary.WriteString("B"); err != nil {
-		t.Fatalf("writing the rest of the sequence: %v", err)
+func TestProbeHandsAnUnfinishedPasteToTheSession(t *testing.T) {
+	// An open paste must survive the handover regardless of when the next PTY read arrives.
+	tty, primary := answered(t, "\x1b[?62c\x1b[200~first ")
+	if _, err := primary.WriteString("second\x1b[201~"); err != nil {
+		t.Fatalf("finishing the paste: %v", err)
 	}
 
 	for {
 		ev, ok := next(t, tty)
 		if !ok {
-			t.Fatal("the sequence split across the handover never arrived")
+			t.Fatal("the paste split across the handover never arrived")
 		}
-		if key, ok := ev.(input.Key); ok {
-			if key.Code != input.Down {
-				t.Fatalf("got %+v, want the Down key — the handover broke the sequence", key)
-			}
-			return
+		if _, resize := ev.(input.Resize); resize {
+			continue
 		}
+		if paste, ok := ev.(input.Paste); !ok || paste.Text != "first second" {
+			t.Fatalf("split paste = %#v, want one paste containing both parts", ev)
+		}
+		return
 	}
 }
 
