@@ -38,7 +38,6 @@ const defaultMaxSourceBytes = 4 << 20
 // StreamConfig bounds source retention independently of renderer preparation.
 // A zero MaxSourceBytes selects the package default.
 type StreamConfig struct {
-	Format         Format
 	MaxSourceBytes int
 }
 
@@ -51,14 +50,11 @@ type sourceVersion struct {
 // prevents an equal revision from another document being accepted accidentally.
 type SourceSnapshot struct {
 	version sourceVersion
-	format  Format
 	source  string
 	final   bool
 }
 
 func (s SourceSnapshot) Revision() Revision { return s.version.revision }
-
-func (s SourceSnapshot) Format() Format { return s.format }
 
 // Text returns immutable complete source bytes, including any incomplete final UTF-8 sequence.
 func (s SourceSnapshot) Text() string { return s.source }
@@ -91,12 +87,6 @@ func (s SourceSnapshot) Failed(err error) Prepared {
 	return Prepared{version: s.version, err: err}
 }
 
-// Prepare selects the registered renderer and binds its result to this exact document revision.
-func (r *Registry) Prepare(ctx context.Context, source SourceSnapshot) Prepared {
-	body, err := r.Render(ctx, source.format, source.source)
-	return Prepared{version: source.version, body: body, err: err}
-}
-
 // DocumentChange describes one settled document version. Body is a read-only
 // passive projection; it may not be mutated by subscribers or retained renderers.
 type DocumentChange struct {
@@ -115,7 +105,7 @@ type DocumentChange struct {
 // A StreamDocument must not be copied after first use.
 type StreamDocument struct {
 	noCopy    noCopy
-	cfg       StreamConfig
+	limit     int
 	source    strings.Builder
 	version   sourceVersion
 	ended     bool
@@ -133,16 +123,10 @@ func (*noCopy) Unlock() {}
 type documentListener struct{ fn func(DocumentChange) }
 
 func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
-	format, err := cfg.Format.canonical()
-	if err != nil {
-		return nil, err
-	}
 	if cfg.MaxSourceBytes < 0 {
 		return nil, errors.New("content: source byte budget cannot be negative")
 	}
-	cfg.MaxSourceBytes = cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)
-	cfg.Format = Format(strings.Clone(format))
-	return &StreamDocument{version: sourceVersion{owner: new(byte)}, cfg: cfg}, nil
+	return &StreamDocument{version: sourceVersion{owner: new(byte)}, limit: cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)}, nil
 }
 
 func (d *StreamDocument) assertMutable() {
@@ -161,7 +145,7 @@ func (d *StreamDocument) Append(batch []byte) error {
 	if len(batch) == 0 {
 		return nil
 	}
-	if len(batch) > d.cfg.MaxSourceBytes-d.source.Len() {
+	if len(batch) > d.limit-d.source.Len() {
 		return ErrSourceLimit
 	}
 	_, _ = d.source.Write(batch)
@@ -187,7 +171,7 @@ func (d *StreamDocument) End(cause error) error {
 // Snapshot shares an immutable prefix of the append-only source. New bytes
 // extend the builder beyond this string, even when its backing allocation is reused.
 func (d *StreamDocument) Snapshot() SourceSnapshot {
-	return SourceSnapshot{version: d.version, format: d.cfg.Format, source: d.source.String(), final: d.ended}
+	return SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended}
 }
 
 // Accept transfers a result prepared for the current version of this document.

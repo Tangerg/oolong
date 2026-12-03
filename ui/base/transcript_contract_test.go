@@ -67,7 +67,7 @@ func transcriptCommit(tb testing.TB, r *scene.Root, width, height int, sequence 
 
 func transcriptDocument(tb testing.TB) *content.StreamDocument {
 	tb.Helper()
-	d, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
+	d, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		tb.Fatal(err)
 	}

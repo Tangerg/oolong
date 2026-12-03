@@ -264,7 +264,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 	theme := kit.Dark()
 	skin, r := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()})
 	m := skin.Controller()
-	d, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
+	d, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
