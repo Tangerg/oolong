@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/uitest/drawtest"
+	"github.com/Tangerg/oolong/ui/uitest/drawtest/testdata/card"
 )
 
 func TestCaptureKeepsTerminalOutputAndCursor(t *testing.T) {
@@ -18,4 +19,12 @@ func TestCaptureKeepsTerminalOutputAndCursor(t *testing.T) {
 	if !strings.Contains(plain.Output, "row") || plain.Cursor == withCursor.Cursor || withCursor.Cursor.Style.Shape != grid.CursorBar {
 		t.Fatalf("frames with and without a requested cursor: %+v, %+v", withCursor, plain)
 	}
+}
+
+func TestPackageChecksOneCaseForAGenericReceiver(t *testing.T) {
+	t.Chdir("testdata/card")
+	c := &card.Card[int]{Label: "card"}
+	drawtest.RunPackage(t, []drawtest.Case{{
+		Name: "Card", Width: 8, Height: 1, Draw: c.Draw, Measure: c.HeightForWidth,
+	}})
 }

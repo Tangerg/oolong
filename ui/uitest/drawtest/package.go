@@ -12,20 +12,21 @@ import (
 
 // RunPackage also checks that every receiver with a Draw method (including
 // Draw variants) or HeightForWidth in the current package has an executable
-// case. Name each case for its Go receiver, including the pointer when present.
+// case. Use the declared type name, optionally prefixed by a pointer star.
 // All non-test Go files in the working directory participate across build tags.
 func RunPackage(t *testing.T, cases []Case) {
 	t.Helper()
 	receivers := drawingReceivers(t)
 	for _, tc := range cases {
-		methods := receivers[tc.Name]
+		name := strings.TrimPrefix(tc.Name, "*")
+		methods := receivers[name]
 		if !methods.draw {
 			t.Errorf("missing draw method or repeated case for %s", tc.Name)
 		}
 		if methods.measure && tc.Measure == nil {
 			t.Errorf("%s.HeightForWidth has no measurement in its case", tc.Name)
 		}
-		delete(receivers, tc.Name)
+		delete(receivers, name)
 	}
 	for receiver := range receivers {
 		t.Errorf("%s has no draw case", receiver)
@@ -57,7 +58,7 @@ func drawingReceivers(t *testing.T) map[string]methods {
 			if !ok || fn.Recv == nil {
 				continue
 			}
-			receiver := types.ExprString(fn.Recv.List[0].Type)
+			receiver := receiverName(fn.Recv.List[0].Type)
 			entry := receivers[receiver]
 			switch {
 			case strings.HasPrefix(fn.Name.Name, "Draw"):
@@ -71,4 +72,18 @@ func drawingReceivers(t *testing.T) map[string]methods {
 		}
 	}
 	return receivers
+}
+
+// Both receiver forms and different type parameter names belong to the same type.
+func receiverName(expr ast.Expr) string {
+	switch e := ast.Unparen(expr).(type) {
+	case *ast.StarExpr:
+		return receiverName(e.X)
+	case *ast.IndexExpr:
+		return receiverName(e.X)
+	case *ast.IndexListExpr:
+		return receiverName(e.X)
+	default:
+		return types.ExprString(e)
+	}
 }
