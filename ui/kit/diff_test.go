@@ -1,6 +1,7 @@
 package kit_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -159,8 +160,41 @@ func TestADiffOwnsItsHunksAndInvalidatesLayoutThroughSetHunks(t *testing.T) {
 		t.Fatalf("draw after caller and snapshot mutation = %q, want owned text", got)
 	}
 
+	copied := *d
 	d.SetHunks([]diff.Hunk{{Lines: diff.Script{{Kind: diff.Added, Text: "after wrapping"}}}})
 	if got := d.HeightForWidth(8); got != 2 {
 		t.Fatalf("HeightForWidth(8) after SetHunks = %d, want invalidated two-row layout", got)
+	}
+	if got := strings.Join(paint(10, 1, copied.Draw), ""); !strings.Contains(got, "before") {
+		t.Fatalf("copy after changing its source = %q", got)
+	}
+}
+
+func TestMeasuringAPreparedDiffReusesItsRows(t *testing.T) {
+	view := kit.NewDiff(kit.DiffConfig{Hunks: changed("old", strings.Repeat("word ", 80))})
+	width := 12
+	view.HeightForWidth(width)
+	if allocs := testing.AllocsPerRun(20, func() { view.HeightForWidth(width) }); allocs != 0 {
+		t.Fatalf("measuring the same wrapped diff allocated %g times", allocs)
+	}
+}
+
+func TestRejectedHunksKeepThePreviousChangeVisible(t *testing.T) {
+	view := kit.NewDiff(kit.DiffConfig{Hunks: []diff.Hunk{{Lines: diff.Script{{Kind: diff.Added, Text: "kept"}}}}})
+	view.HeightForWidth(12)
+	t.Run("reject a later hunk", func(t *testing.T) {
+		defer func() {
+			err, _ := recover().(error)
+			if !errors.Is(err, diff.ErrInvalidKind) {
+				t.Fatalf("panic = %v, want invalid line kind", err)
+			}
+		}()
+		view.SetHunks([]diff.Hunk{
+			{Lines: diff.Script{{Kind: diff.Removed, Text: "other"}}},
+			{Lines: diff.Script{{Kind: diff.Kind(255)}}},
+		})
+	})
+	if got := paint(12, view.HeightForWidth(12), view.Draw); len(got) != 1 || !strings.Contains(got[0], "+kept") {
+		t.Fatalf("visible change after rejection = %q", got)
 	}
 }

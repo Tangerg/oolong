@@ -43,19 +43,6 @@ func TestInvalidatingTextLayoutsReleasesStaleRowsImmediately(t *testing.T) {
 	})
 }
 
-func TestDiffReusesTheLayoutMeasuredForItsFrame(t *testing.T) {
-	view := NewDiff(DiffConfig{Theme: Dark(), Glyphs: Unicode(), Hunks: []diff.Hunk{{Lines: diff.Script{{
-		Kind: diff.Added,
-		Text: "one two three four",
-	}}}}})
-
-	measured := view.layout(8)
-	drawn := view.layout(8)
-	if len(measured) == 0 || len(drawn) == 0 || &measured[0] != &drawn[0] {
-		t.Fatal("a second layout at one width did not reuse the measured rows")
-	}
-}
-
 func TestParagraphCopyDetachesItsWrap(t *testing.T) {
 	original := NewParagraph("original words", grid.Style{})
 	want := original.Rows(8)
@@ -66,23 +53,5 @@ func TestParagraphCopyDetachesItsWrap(t *testing.T) {
 
 	if got := original.Rows(8); !reflect.DeepEqual(got, want) {
 		t.Fatalf("original rows after changing copy = %+v, want %+v", got, want)
-	}
-}
-
-func TestDiffCopyDetachesItsLayout(t *testing.T) {
-	original := NewDiff(DiffConfig{Theme: Theme{}, Glyphs: Glyphs{}, Hunks: []diff.Hunk{{Lines: diff.Script{
-		{Kind: diff.Added, Text: "original words"},
-	}}}})
-
-	want := append([]diffRow(nil), original.layout(8)...)
-
-	copied := *original
-	copied.SetHunks([]diff.Hunk{{Lines: diff.Script{
-		{Kind: diff.Removed, Text: "replacement"},
-	}}})
-	_ = copied.layout(8)
-
-	if got := original.layout(8); !reflect.DeepEqual(got, want) {
-		t.Fatalf("original layout after changing copy = %+v, want %+v", got, want)
 	}
 }

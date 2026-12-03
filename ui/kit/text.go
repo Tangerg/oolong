@@ -322,7 +322,7 @@ func (p *Paragraph) rows(width int) []row {
 	// so text follows the same rule here as Entry, Diff and Markdown: lay it out at
 	// one column even when the eventual view has no drawable interior.
 	room := max(layout.Remaining(width, p.Indent), 1)
-	return *p.wrap.get(wrapLayout{room: room, maxRows: p.MaxRows, ellipsis: p.Ellipsis}, func() []row { return p.wrapAt(room) })
+	return p.wrap.get(wrapLayout{room: room, maxRows: p.MaxRows, ellipsis: p.Ellipsis}, func() []row { return p.wrapAt(room) })
 }
 
 func (p *Paragraph) wrapAt(room int) []row {

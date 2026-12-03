@@ -2,6 +2,7 @@ package kit
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -9,7 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
-	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
 // Diff draws a change to a text.
@@ -26,11 +26,12 @@ import (
 // representation measured and drawn in one frame cannot describe different inputs.
 // Copies detach their private layout on the next layout or mutation.
 type Diff struct {
-	hunks   []diff.Hunk
-	theme   Theme
-	glyphs  Glyphs
-	numbers bool
-	wrapped memo[int, []diffRow]
+	hunks        []diff.Hunk
+	theme        Theme
+	ellipsis     string
+	continuation CellGlyph
+	numbers      bool
+	wrapped      memo[int, []diffRow]
 }
 
 var _ base.Block = (*Diff)(nil)
@@ -50,9 +51,9 @@ type DiffConfig struct {
 func NewDiff(config DiffConfig) *Diff {
 	d := &Diff{
 		theme:   config.Theme,
-		glyphs:  config.Glyphs.clone(),
 		numbers: config.Numbers,
 	}
+	d.SetGlyphs(config.Glyphs)
 	d.SetHunks(config.Hunks)
 	return d
 }
@@ -61,18 +62,29 @@ func NewDiff(config DiffConfig) *Diff {
 // copied, so changing or releasing the source cannot change or retain the component.
 // Invalid line kinds panic before replacing the retained hunks or their layout.
 func (d *Diff) SetHunks(hunks []diff.Hunk) {
+	owned := slices.Clone(hunks)
 	for i, hunk := range hunks {
 		if err := hunk.Lines.Validate(); err != nil {
 			panic(fmt.Errorf("kit: hunk %d: %w", i, err))
 		}
+		lines := make(diff.Script, len(hunk.Lines))
+		for j, line := range hunk.Lines {
+			line.Text = strings.Clone(line.Text)
+			lines[j] = line
+		}
+		owned[i].Lines = lines
 	}
-	d.hunks = cloneHunks(hunks)
+	d.hunks = owned
 	d.invalidate()
 }
 
-// Hunks returns a copy of the parts of the change being shown.
+// Hunks returns independent slices. Their immutable text is already owned.
 func (d *Diff) Hunks() []diff.Hunk {
-	return cloneHunks(d.hunks)
+	hunks := slices.Clone(d.hunks)
+	for i := range hunks {
+		hunks[i].Lines = slices.Clone(hunks[i].Lines)
+	}
+	return hunks
 }
 
 // SetTheme changes the look. A diff is the one place in an interface where colour
@@ -84,7 +96,8 @@ func (d *Diff) SetTheme(theme Theme) {
 }
 
 func (d *Diff) SetGlyphs(glyphs Glyphs) {
-	d.glyphs = glyphs.clone()
+	d.ellipsis = glyphs.Ellipsis
+	d.continuation = glyphs.Vertical
 	d.invalidate()
 }
 
@@ -113,7 +126,7 @@ func (d *Diff) Draw(v grid.View) {
 	for y := visible.Min.Y; y < min(visible.Max.Y, len(rows)); y++ {
 		row := rows[y]
 		if row.gap {
-			text.Of(d.glyphs.Ellipsis, d.theme.Subtle).Tile(v, y)
+			text.Of(d.ellipsis, d.theme.Subtle).Tile(v, y)
 			continue
 		}
 		d.line(v, y, width, row)
@@ -132,7 +145,7 @@ func (d *Diff) layout(width int) []diffRow {
 	// cannot paint a zero-width view, but pretending the content has no rows would
 	// make a parent collapse it permanently.
 	width = max(width, 1)
-	return *d.wrapped.get(width, func() []diffRow { return d.rowsAt(width) })
+	return d.wrapped.get(width, func() []diffRow { return d.rowsAt(width) })
 }
 
 // rowsAt is one width's complete physical representation.
@@ -160,11 +173,6 @@ func (d *Diff) rowsAt(width int) []diffRow {
 				rows = append(rows, row)
 			}
 		}
-	}
-	if len(rows) == 0 {
-		rows = nil
-	} else if retention.ShouldCompact(cap(rows), len(rows)) {
-		rows = append([]diffRow(nil), rows...)
 	}
 	return rows
 }
@@ -234,7 +242,7 @@ func (d *Diff) gutter(width int) diffGutter {
 	gutter := diffGutter{}
 	if width > 1 {
 		gutter.showMark = true
-		gutter.continuation = right(d.glyphs.Vertical.value, 1)
+		gutter.continuation = right(d.continuation.value, 1)
 	}
 	if numbers := d.margin(); d.numbers && width >= numbers.width()+1+diffContentFloor {
 		gutter.margin = numbers
@@ -266,19 +274,4 @@ func (d *Diff) style(kind diff.Kind) grid.Style {
 	default:
 		return d.theme.Context
 	}
-}
-
-func cloneHunks(hunks []diff.Hunk) []diff.Hunk {
-	if hunks == nil {
-		return nil
-	}
-	out := make([]diff.Hunk, len(hunks))
-	for i, hunk := range hunks {
-		out[i] = diff.Hunk{Old: hunk.Old, New: hunk.New, Lines: make(diff.Script, len(hunk.Lines))}
-		for j, line := range hunk.Lines {
-			line.Text = strings.Clone(line.Text)
-			out[i].Lines[j] = line
-		}
-	}
-	return out
 }
