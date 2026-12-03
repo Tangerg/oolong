@@ -1068,6 +1068,20 @@ func TestWordAtLandsOnAClusterBoundary(t *testing.T) {
 	}
 }
 
+func TestWordAtDistinguishesAFilteredGapFromAGapInsideACluster(t *testing.T) {
+	line := text.Line{{Text: "a\x00"}, {Text: "b"}}
+	if start, end, ok := line.WordAt(1); ok || start != 0 || end != 0 {
+		t.Fatalf("filtered gap: %d..%d %v", start, end, ok)
+	}
+	if start, end, ok := line.WordAt(2); !ok || start != 0 || end != 3 {
+		t.Fatalf("word crossing the gap: %d..%d %v", start, end, ok)
+	}
+	line = text.Line{{Text: "🇯\x00"}, {Text: "🇵"}}
+	if start, end, ok := line.WordAt(len("🇯")); !ok || start != 0 || end != line.ByteLen() {
+		t.Fatalf("gap inside a joined cluster: %d..%d %v", start, end, ok)
+	}
+}
+
 // TestRejoiningWrappedRowsCannotRebuildWhatWasNeverDrawn.
 //
 // A copy of wrapped text is its rows and the gaps between them put back together. A

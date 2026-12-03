@@ -105,34 +105,30 @@ func (l Line) WordAt(at int) (start, end int, ok bool) {
 	if at < 0 || at >= l.ByteLen() {
 		return 0, 0, false
 	}
-	type wordSpan struct {
-		from, to int
-		class    Class
-	}
-	var spans []wordSpan
-	hit := -1
+	var run Class
+	var runStart int
 	for cluster := range l.Clusters() {
-		if at >= cluster.From && at < cluster.To {
-			hit = len(spans)
+		class := ClassOf(cluster.Text)
+		if cluster.From > at {
+			if !ok || class != run {
+				break
+			}
+			end = cluster.To
+			continue
 		}
-		spans = append(spans, wordSpan{from: cluster.From, to: cluster.To, class: ClassOf(cluster.Text)})
-	}
-	if hit < 0 {
-		return 0, 0, false
-	}
-	switch class := spans[hit].class; class {
-	case Space:
-		return 0, 0, false
-	case Punct:
-		return spans[hit].from, spans[hit].to, true
-	default:
-		first, last := hit, hit
-		for first > 0 && spans[first-1].class == class {
-			first--
+		if class != run {
+			run, runStart = class, cluster.From
 		}
-		for last+1 < len(spans) && spans[last+1].class == class {
-			last++
+		if at < cluster.To {
+			switch class {
+			case Space:
+				return 0, 0, false
+			case Punct:
+				return cluster.From, cluster.To, true
+			default:
+				start, end, ok = runStart, cluster.To, true
+			}
 		}
-		return spans[first].from, spans[last].to, true
 	}
+	return start, end, ok
 }
