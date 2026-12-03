@@ -95,7 +95,7 @@ Each release names exactly one public module, with independently resolvable depe
 
 ## Contribute and report problems
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before changing behavior or exported contracts. Report security issues through [SECURITY.md](SECURITY.md). Historical reports under `docs/report` describe the revision they examined; their API statements are historical evidence, not current instructions.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before changing behavior or exported contracts. Report security issues through [SECURITY.md](SECURITY.md).
 
 ## License
 

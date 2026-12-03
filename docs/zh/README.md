@@ -33,4 +33,4 @@ contentType: Landing
 
 [测试](guides/testing.md)、[排错](guides/troubleshooting.md)、[模块](guides/modules.md)和[独立发布](guides/releasing.md)定义操作合同。[所有权决策](decisions/ownership.md)、[相关项目](decisions/prior-art.md)与[品牌](decisions/brand.md)记录其理由和语言。
 
-公开模块是 `github.com/Tangerg/oolong/ui`，可选依赖边界位于 `extensions/`。包注释与可执行 Go 示例是 API 参考。`docs/report` 中历史报告保留其分析版本。
+公开模块是 `github.com/Tangerg/oolong/ui`，可选依赖边界位于 `extensions/`。包注释与可执行 Go 示例是 API 参考。

@@ -33,4 +33,4 @@ Language: English | [简体中文](/zh/)
 
 [Testing](guides/testing.md), [troubleshooting](guides/troubleshooting.md), [modules](guides/modules.md), and [independent releases](guides/releasing.md) cover the operational contracts. [Ownership decisions](decisions/ownership.md), [prior art](decisions/prior-art.md) and [brand](decisions/brand.md) record the reasoning and language behind them.
 
-The public module is `github.com/Tangerg/oolong/ui`; optional dependency boundaries live in `extensions/`. Package contracts and executable Go examples are the API reference. Historical reports under `docs/report` preserve the versions they analyzed.
+The public module is `github.com/Tangerg/oolong/ui`; optional dependency boundaries live in `extensions/`. Package contracts and executable Go examples are the API reference.
