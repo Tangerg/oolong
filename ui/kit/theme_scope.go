@@ -1,6 +1,8 @@
 package kit
 
 import (
+	"maps"
+	"reflect"
 	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -72,20 +74,37 @@ func (o *ThemeOwner) Set(palette Theme) bool {
 // A nil scope in a skin configuration selects terminal defaults. A non-nil
 // scope without an owner, such as &ThemeScope{}, causes the constructor to panic.
 type ThemeScope struct {
-	owner    *ThemeOwner
-	override ThemeOverride
+	owner  *ThemeOwner
+	tokens map[int]reflect.Value
 }
 
 // With creates a child scope. Explicit zero styles are retained, so an override
 // can deliberately restore terminal defaults. The caller's pointers are copied.
 func (s *ThemeScope) With(override ThemeOverride) *ThemeScope {
-	return &ThemeScope{owner: s.owner, override: override.over(s.override)}
+	tokens := make(map[int]reflect.Value, len(s.tokens))
+	maps.Copy(tokens, s.tokens)
+	fields := reflect.ValueOf(override)
+	for i := range fields.NumField() {
+		if token := fields.Field(i); !token.IsNil() {
+			// Both types instantiate ThemeRoles in the same field order. Boxing
+			// the value detaches it from the caller's settings before storage.
+			tokens[i] = reflect.ValueOf(token.Elem().Interface())
+		}
+	}
+	return &ThemeScope{owner: s.owner, tokens: tokens}
 }
 
 // Snapshot resolves the current application palette through this branch in
 // application, parent scope, then child scope order. It has no side effects.
 func (s *ThemeScope) Snapshot() ThemeSnapshot {
-	return ThemeSnapshot{Palette: s.override.apply(s.owner.palette), Revision: s.owner.revision}
+	snapshot := ThemeSnapshot{Palette: s.owner.palette, Revision: s.owner.revision}
+	if len(s.tokens) > 0 {
+		palette := reflect.ValueOf(&snapshot.Palette).Elem()
+		for role, value := range s.tokens {
+			palette.Field(role).Set(value)
+		}
+	}
+	return snapshot
 }
 
 type themeConsumer struct{ element scene.Element }

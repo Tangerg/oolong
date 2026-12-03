@@ -75,6 +75,25 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	}
 }
 
+func TestScopeInheritsAndOwnsScrimIndependentlyOfStyles(t *testing.T) {
+	owner := kit.NewThemeOwner(kit.Dark())
+	scrim := kit.Scrim{Color: grid.RGBColor(3, 2, 1), Opacity: 0.25}
+	parent := owner.Scope().With(kit.ThemeOverride{Scrim: &scrim})
+	transparent := kit.Scrim{}
+	style := grid.Style{Attr: grid.Bold}
+	child := parent.With(kit.ThemeOverride{Scrim: &transparent, Strong: &style})
+	sibling := parent.With(kit.ThemeOverride{Strong: &style})
+	want := scrim
+	scrim, transparent = kit.Scrim{}, want
+	owner.Set(kit.Light())
+	if p := child.Snapshot().Palette; p.Scrim != (kit.Scrim{}) || p.Strong != style || p.Text != kit.Light().Text {
+		t.Fatal("the local scrim, style and inherited text did not resolve independently")
+	}
+	if parent.Snapshot().Palette.Scrim != want || sibling.Snapshot().Palette.Scrim != want {
+		t.Fatal("editing a token or deriving a sibling changed an inherited scrim")
+	}
+}
+
 func TestThemeUpdateDuringPaintIsRejectedBeforeVersionOrPaletteChanges(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)

@@ -5,33 +5,30 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Theme is the palette an interface is drawn with.
-//
-// The fields are styles rather than colours because a role often carries more than
-// a colour: muted text is dim as well as grey, and a heading is bold. A widget that
-// had to remember to add the dimming would be a widget that sometimes forgot.
-type Theme struct {
-	Text    grid.Style
-	Muted   grid.Style
-	Subtle  grid.Style
-	Strong  grid.Style
-	Heading grid.Style
+// ThemeRoles names the palette roles shared by [Theme] and [ThemeOverride].
+// Style represents a text or surface style. Overlay represents the scrim.
+type ThemeRoles[Style, Overlay any] struct {
+	Text    Style
+	Muted   Style
+	Subtle  Style
+	Strong  Style
+	Heading Style
 
-	Accent  grid.Style
-	Success grid.Style
-	Warning grid.Style
-	Danger  grid.Style
-	Info    grid.Style
+	Accent  Style
+	Success Style
+	Warning Style
+	Danger  Style
+	Info    Style
 
-	Border    grid.Style
-	Divider   grid.Style
-	Selection grid.Style
-	Surface   grid.Style
-	Sunken    grid.Style
+	Border    Style
+	Divider   Style
+	Selection Style
+	Surface   Style
+	Sunken    Style
 
-	Added   grid.Style
-	Removed grid.Style
-	Context grid.Style
+	Added   Style
+	Removed Style
+	Context Style
 
 	// Scrim is what a layer paints over what it covers, so the eye goes to the layer
 	// and it is obvious that what is behind it is not the thing to act on.
@@ -40,8 +37,16 @@ type Theme struct {
 	// is mixing with whatever is already there. A style could only have set one
 	// colour over everything, which erases the interface underneath instead of
 	// dimming it.
-	Scrim Scrim
+	Scrim Overlay
 }
+
+// Theme is the palette an interface is drawn with. Each style carries colour
+// and attributes together, so a heading can specify bold as part of its role.
+type Theme ThemeRoles[grid.Style, Scrim]
+
+// ThemeOverride selects the roles a scope replaces. A pointer to a zero style
+// selects terminal defaults. [ThemeScope.With] copies each supplied value.
+type ThemeOverride ThemeRoles[*grid.Style, *Scrim]
 
 // Scrim is a translucent sheet of colour, painted over a region to make it recede.
 //
