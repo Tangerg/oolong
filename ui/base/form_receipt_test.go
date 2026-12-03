@@ -32,7 +32,7 @@ func TestSpokenConfirmValidatesOnlyAnAcceptedAnswer(t *testing.T) {
 					t.Fatalf("pending reply = %v", err)
 				}
 				domain.publish(true)
-				if err := field.Reply("yes"); err != nil || checks != 1 || domain.requests != 1 {
+				if err := field.Reply("yes"); err != nil || checks != 1 || domain.requests != 2 {
 					t.Fatalf("published yes: err=%v checks=%d requests=%d", err, checks, domain.requests)
 				}
 			}

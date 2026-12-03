@@ -29,7 +29,9 @@ type ConfirmRequest struct {
 
 // ConfirmControl is the narrow protocol for a domain-owned live yes/no value.
 // Snapshot returns one immutable version; it must not normalize or mutate. Change
-// atomically verifies ExpectedRevision and returns ErrConfirmStale on conflict.
+// receives every live request, including one for the published value while a
+// different answer is pending. It atomically verifies ExpectedRevision and
+// returns ErrConfirmStale on conflict.
 // Subscribe delivers completed domain changes on the UI owner turn and returns an
 // idempotent unsubscribe function. It must not invoke the callback while subscribing.
 // Background work must deliver through the runtime before invoking subscribers.
@@ -109,13 +111,6 @@ func (c *Confirm) applyRequest(ctx context.Context, request ConfirmRequest) (sce
 	}
 	if err := context.Cause(ctx); err != nil {
 		return scene.ActionResult[ConfirmSnapshot]{}, err
-	}
-	before := c.Snapshot()
-	if request.ExpectedRevision != before.Revision {
-		return scene.ActionResult[ConfirmSnapshot]{}, ErrConfirmStale
-	}
-	if request.Value == before.Value {
-		return scene.ActionResult[ConfirmSnapshot]{State: scene.Unchanged, Value: before}, nil
 	}
 	result, err := c.owner().Change(ctx, request)
 	if stateErr := result.State.Validate(); stateErr != nil {

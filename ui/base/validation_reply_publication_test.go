@@ -16,7 +16,10 @@ type rejectingReplyControl struct {
 
 func (*rejectingReplyControl) Snapshot() base.ConfirmSnapshot { return base.ConfirmSnapshot{} }
 func (*rejectingReplyControl) Subscribe(func()) func()        { return func() {} }
-func (c *rejectingReplyControl) Change(context.Context, base.ConfirmRequest) (scene.ActionResult[base.ConfirmSnapshot], error) {
+func (c *rejectingReplyControl) Change(_ context.Context, req base.ConfirmRequest) (scene.ActionResult[base.ConfirmSnapshot], error) {
+	if req.Value == c.Snapshot().Value {
+		return scene.ActionResult[base.ConfirmSnapshot]{Value: c.Snapshot()}, nil
+	}
 	if c.beforeReject != nil {
 		c.beforeReject()
 	}

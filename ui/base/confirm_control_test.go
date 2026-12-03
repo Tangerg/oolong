@@ -29,6 +29,9 @@ func (d *confirmDomain) Change(_ context.Context, request base.ConfirmRequest) (
 	if request.ExpectedRevision != d.snapshot.Revision {
 		return scene.ActionResult[base.ConfirmSnapshot]{}, base.ErrConfirmStale
 	}
+	if request.Value == d.snapshot.Value && d.pending == nil {
+		return scene.ActionResult[base.ConfirmSnapshot]{State: scene.Unchanged, Value: d.snapshot}, nil
+	}
 	if d.reject {
 		return scene.ActionResult[base.ConfirmSnapshot]{}, d.problem
 	}
@@ -46,6 +49,7 @@ func (d *confirmDomain) Subscribe(notify func()) func() {
 }
 
 func (d *confirmDomain) publish(value bool) {
+	d.pending = nil
 	d.snapshot = base.ConfirmSnapshot{Value: value, Revision: d.snapshot.Revision + 1}
 	if d.notify != nil {
 		d.notify()
@@ -76,15 +80,15 @@ func TestConfirmControlPublishesVersionsWithoutALocalMirror(t *testing.T) {
 		t.Fatalf("semantic snapshot=%v err=%v", observation, err)
 	}
 	result, err := field.Request(context.Background(), base.ConfirmRequest{ExpectedRevision: 10, Value: false})
-	if !errors.Is(err, base.ErrConfirmStale) || result.State != scene.Unchanged || domain.requests != 0 || !field.Answer() {
-		t.Fatal("stale request reached domain or overwrote value")
+	if !errors.Is(err, base.ErrConfirmStale) || result.State != scene.Unchanged || domain.requests != 1 || !field.Answer() {
+		t.Fatal("the owner did not reject the stale request with its value intact")
 	}
 	root.Handle(input.Key{Rune: ' '})
-	if field.Answer() || domain.snapshot.Value || domain.requests != 1 {
+	if field.Answer() || domain.snapshot.Value || domain.requests != 2 {
 		t.Fatal("keyboard wrote a local mirror instead of the domain")
 	}
 	invoked, err := root.Invoke(context.Background(), field.Element().Target(), scene.ActionSetValue, true)
-	if err != nil || invoked.State != scene.Applied || !field.Answer() || domain.requests != 2 {
+	if err != nil || invoked.State != scene.Applied || !field.Answer() || domain.requests != 3 {
 		t.Fatalf("AX request=%v err=%v", invoked, err)
 	}
 }
@@ -108,6 +112,27 @@ func TestConfirmControlStartedWaitsForDomainPublication(t *testing.T) {
 	_, err = field.Request(context.Background(), base.ConfirmRequest{ExpectedRevision: 2, Value: false})
 	if !errors.Is(err, scene.ErrClosed) {
 		t.Fatalf("closed controller accepted request: %v", err)
+	}
+}
+
+func TestConfirmCanWithdrawAnUnpublishedAnswer(t *testing.T) {
+	domain := &confirmDomain{asynchronous: true}
+	field := base.NewConfirm(base.ConfirmConfig{Control: domain})
+	t.Cleanup(field.Close)
+	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(root.Close)
+	for _, value := range []bool{true, false} {
+		result, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, value)
+		if err != nil || result.State != scene.Started || domain.pending == nil || domain.pending.Value != value {
+			t.Fatalf("set %v with an unpublished answer: result=%v, err=%v, pending=%v", value, result, err, domain.pending)
+		}
+	}
+	domain.publish(domain.pending.Value)
+	if field.Answer() {
+		t.Fatal("the superseded answer became visible")
 	}
 }
 
