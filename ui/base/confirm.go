@@ -38,7 +38,7 @@ type Confirm struct {
 	feedback      requestFeedback
 	requestDepth  int
 	pendingChange bool
-	matcher       keymap.Matcher
+
 	// split is the committed column where the second answer begins.
 	split scene.Snapshot[int]
 }
@@ -145,7 +145,7 @@ func (c *Confirm) Handle(ev input.Event) bool {
 		c.Say(local.Pos.X < c.geometry.read(&c.split))
 		return true
 	}
-	return c.keys.handle(ev, &c.element, &c.matcher, confirmKeys, c.Do)
+	return c.keys.handle(ev, &c.element, confirmKeys, c.Do)
 }
 
 func (c *Confirm) Do(action keymap.Action) bool {
@@ -183,7 +183,7 @@ func (c *Confirm) checkAnswer() error {
 }
 
 func (c *Confirm) focusChanged(has bool) {
-	focusChange(&c.matcher, has, func() { c.focus(has, nil, c.Validate) })
+	c.keys.focusChange(has, func() { c.focus(has, nil, c.Validate) })
 }
 
 func (c *Confirm) word(yes bool) string {
@@ -256,7 +256,7 @@ func (c *Confirm) KeysFor(action keymap.Action) []input.Keys {
 }
 
 func (c *Confirm) SetKeys(keys *keymap.Map) {
-	c.keys.set(c.element, &c.matcher, keys)
+	c.keys.set(c.element, keys)
 }
 
 func (c *Confirm) Element() scene.Element {
@@ -279,7 +279,7 @@ func (c *Confirm) Element() scene.Element {
 				return withFeedback(semantic, c.feedbackError(c.ChangeError()))
 			}, Actions: []scene.ActionBinding{set.Binding()},
 		})
-		c.keys.attach(c.element, &c.matcher)
+		c.keys.attach(c.element)
 	}
 	return c.element
 }

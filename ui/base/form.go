@@ -53,7 +53,6 @@ type Form struct {
 	cancelFeedback requestFeedback
 	attempt        Submission
 	submitted      []fieldVersion
-	matcher        keymap.Matcher
 }
 
 // NewForm panics for negative Gap, nil or duplicate fields, or fields already
@@ -107,7 +106,7 @@ func (f *Form) ensure() {
 			return append(rects, grid.Area(0, layout.Remaining(space.Y, extra), space.X, extra))
 		},
 	})
-	f.keys.attach(f.group.Element(), &f.matcher)
+	f.keys.attach(f.group.Element())
 }
 
 // Set preflights the entire field relation before replacing it. Input begun for
@@ -132,7 +131,7 @@ func (f *Form) Set(fields ...Field) {
 		panic(err)
 	}
 	f.supersede(func() {
-		f.matcher.Reset(func() {
+		f.keys.Reset(func() {
 			f.fields = own(f.fields, fields)
 			f.attempt = Submission{}
 			f.submitted = nil
@@ -221,7 +220,7 @@ func (f *Form) fieldLayout(items []scene.Item) (layout.Flow, []layout.Slot, int)
 }
 
 func (f *Form) handleEvent(event scene.Event) scene.EventResult {
-	return containerKey(event, f.Element(), &f.matcher, f.keys.resolve(formKeys), f.Do)
+	return f.keys.containerKey(event, f.Element(), formKeys, f.Do)
 }
 
 // Do executes a named submit or cancel request through the same attempt owner.
@@ -270,5 +269,5 @@ func (f *Form) SetGap(value int) {
 func (f *Form) Keys() *keymap.Map { return f.keys.current }
 
 func (f *Form) SetKeys(keys *keymap.Map) {
-	f.keys.set(f.Element(), &f.matcher, keys)
+	f.keys.set(f.Element(), keys)
 }

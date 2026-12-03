@@ -111,7 +111,7 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 		c.Dismiss()
 		return
 	}
-	c.list.matcher.Reset(func() {
+	c.list.keys.Reset(func() {
 		c.token = t.clone()
 		c.list.installItems(own(c.list.items, candidates), 0)
 		for i := range c.list.items {
@@ -126,7 +126,7 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 // ownership through resolver cancellation. A newer Offer or Dismiss revokes it.
 func (c *Completion) Dismiss() bool {
 	requireMutable(c.element)
-	return c.list.matcher.Reset(func() {
+	return c.list.keys.Reset(func() {
 		c.token = Token{}
 		c.list.installItems(nil, 0)
 		c.list.notifyChange()
@@ -363,7 +363,7 @@ func (c *Completion) CurrentToken() (Token, bool) {
 func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	element := c.element
 	requireMutable(element)
-	c.list.matcher.Reset(func() {
+	c.list.keys.Reset(func() {
 		c.currentToken = value
 		element.Invalidate()
 	})
@@ -388,7 +388,7 @@ func (c *Completion) Accept() func(Candidate, Token) { return c.accept }
 func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	element := c.element
 	requireMutable(element)
-	c.list.matcher.Reset(func() {
+	c.list.keys.Reset(func() {
 		c.accept = value
 		element.Invalidate()
 	})

@@ -90,7 +90,7 @@ func (c *choiceList[T]) requireReplacement(options []Option[T]) {
 // follows them in place, and commits both with the answer revision as one
 // transition, so its notification observes them together.
 func (c *choiceList[T]) replace(options []Option[T], at int, revision uint64, install func()) {
-	c.list.matcher.Reset(func() {
+	c.list.keys.Reset(func() {
 		c.list.installItems(own(c.list.items, options), at)
 		for i := range c.list.items {
 			c.list.items[i].Label = strings.Clone(c.list.items[i].Label)
@@ -129,7 +129,7 @@ func (c *choiceList[T]) focusChanged(has bool, validate func() error) {
 	if !has {
 		c.list.pointer.Left()
 	}
-	focusChange(&c.list.matcher, has, func() { c.focus(has, nil, validate) })
+	c.list.keys.focusChange(has, func() { c.focus(has, nil, validate) })
 }
 
 // Revision identifies the answer snapshot. A different answer or a replacement

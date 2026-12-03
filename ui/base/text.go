@@ -174,7 +174,7 @@ func (t *Text) Element() scene.Element {
 		})
 		t.editor.element = t.element
 		t.editor.scroll.element = t.element
-		t.editor.keys.attach(t.element, &t.editor.matcher)
+		t.editor.keys.attach(t.element)
 	}
 	return t.element
 }

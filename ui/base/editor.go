@@ -46,7 +46,6 @@ type Editor struct {
 	kills        editorKillRing
 	continuation editorContinuation
 
-	matcher           keymap.Matcher
 	clipboardFeedback requestFeedback
 
 	scroll Scroll
@@ -253,7 +252,7 @@ func (e *Editor) SetCursorStyle(value grid.CursorStyle) {
 func (e *Editor) Keys() *keymap.Map { return e.keys.current }
 
 func (e *Editor) SetKeys(keys *keymap.Map) {
-	e.keys.set(e.element, &e.matcher, keys)
+	e.keys.set(e.element, keys)
 }
 
 // Caret is a position in an editor's text: a logical line, and a byte offset into it.
@@ -279,7 +278,7 @@ func (e *Editor) Element() scene.Element {
 			}, Actions: []scene.ActionBinding{e.fillAction()},
 		})
 		e.scroll.element = e.element
-		e.keys.attach(e.element, &e.matcher)
+		e.keys.attach(e.element)
 	}
 	return e.element
 }

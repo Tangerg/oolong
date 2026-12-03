@@ -91,7 +91,7 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 // storage rather than the goroutine stack.
 func (t *Tree[T]) SetNodes(nodes []Node[T]) {
 	requireMutable(t.element)
-	t.list.matcher.Reset(func() {
+	t.list.keys.Reset(func() {
 		t.replaceNodes(nodes)
 		t.rebuild(nil)
 	})
@@ -199,7 +199,7 @@ func (t *Tree[T]) set(at int, open bool) bool {
 		}
 	}
 	selectedNode := rows[selected].node
-	t.list.matcher.Reset(func() {
+	t.list.keys.Reset(func() {
 		rows[at].node.open = open
 		t.rebuild(selectedNode)
 	})

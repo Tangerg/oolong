@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
@@ -1210,40 +1211,44 @@ func TestScrollPagesKeepOneRowOfOverlap(t *testing.T) {
 	}
 }
 
-func TestScrollHandlesKeysAndTheWheel(t *testing.T) {
+func TestViewportHandlesKeysAndTheWheel(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)
 
-	keys := base.DefaultScrollKeys()
-	var s base.Scroll
-	stageScroll(scenes, &s, 100, 10)
+	content := scene.NewElement(scene.ElementConfig{Measure: func(layout.Axis, int) int { return 100 }})
+	viewport := base.NewViewport(base.ViewportConfig{Content: content})
+	fixture := scenes.Mount(viewport.Element())
+	t.Cleanup(fixture.Root.Close)
+	fixture.Draw(grid.NewSurface(20, 10).View())
+	focusElement(t, viewport.Element())
+	s := viewport.Scroll()
 	s.ToTop()
 
-	if !s.Handle(key(input.Down), keys) || s.Offset() != 1 {
+	if !fixture.Handle(key(input.Down)) || s.Offset() != 1 {
 		t.Fatalf("offset after one down = %d", s.Offset())
 	}
 	// One report, not one notch. By default a terminal is assumed to send three
 	// reports to a notch worth three rows, so a report is worth one — and a whole
 	// notch is three, which is what every other program moves.
-	if !s.Handle(wheel(input.WheelDown), keys) || s.Offset() != 1+1 {
+	if !fixture.Handle(wheel(input.WheelDown)) || s.Offset() != 1+1 {
 		t.Fatalf("offset after one wheel report = %d", s.Offset())
 	}
-	s.Handle(wheel(input.WheelDown), keys)
-	s.Handle(wheel(input.WheelDown), keys)
+	fixture.Handle(wheel(input.WheelDown))
+	fixture.Handle(wheel(input.WheelDown))
 	if s.Offset() != 1+3 {
 		t.Fatalf("offset after a whole notch = %d, want three rows on from where it began", s.Offset())
 	}
-	if !s.Handle(key(input.End), keys) || !s.FollowingEnd() {
+	if !fixture.Handle(key(input.End)) || !s.FollowingEnd() {
 		t.Fatal("End did not go to the end")
 	}
-	if !s.Handle(key(input.Home), keys) || s.Offset() != 0 {
+	if !fixture.Handle(key(input.Home)) || s.Offset() != 0 {
 		t.Fatal("Home did not go to the start")
 	}
 	// An event it has no use for carries on to whoever else might want it.
-	if s.Handle(key(input.Enter), keys) {
+	if fixture.Handle(key(input.Enter)) {
 		t.Fatal("the scroll swallowed a key it does nothing with")
 	}
-	if s.Handle(input.Mouse{Action: input.MouseDown}, keys) {
+	if fixture.Handle(input.Mouse{Action: input.MouseDown}) {
 		t.Fatal("the scroll swallowed a click")
 	}
 }

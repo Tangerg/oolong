@@ -44,7 +44,7 @@ func (e *Editor) handleKey(key input.Key, do func(keymap.Action) bool, typed fun
 	}
 	e.ensure()
 
-	matched, handled := e.matcher.Handle(e.keys.resolve(editorKeys), key, keyboardReceipt(&e.element), do)
+	matched, handled := e.keys.match(editorKeys, key, keyboardReceipt(&e.element), do)
 	if !matched {
 		return typed(key)
 	}
@@ -93,7 +93,7 @@ func (e *Editor) KeysFor(action keymap.Action) []input.Keys { return e.keys.boun
 func (e *Editor) focusChanged(has bool) {
 	if !has {
 		e.endTyping()
-		e.matcher.Clear()
+		e.keys.Clear()
 	}
 }
 

@@ -52,7 +52,6 @@ type Tabs struct {
 	stripRows           func() int
 	paintTab            func(scene.Frame, Tab, bool)
 	strip, panel, group *scene.Group
-	matcher             keymap.Matcher
 }
 
 // NewTabs constructs one selection owner. It panics for duplicate nonempty keys or an invalid initially selected content relation.
@@ -82,7 +81,7 @@ func (t *Tabs) ensure() {
 		flow, slots := t.flow()
 		return flow.Rects(size, slots)
 	}})
-	t.keys.attach(t.group.Element(), &t.matcher)
+	t.keys.attach(t.group.Element())
 }
 
 func (t *Tabs) flow() (layout.Flow, []layout.Slot) {
@@ -136,7 +135,7 @@ func (t *Tabs) Set(items ...Tab) {
 		panic(err)
 	}
 	focused := t.Panel().FocusedWithin()
-	t.matcher.Reset(func() {
+	t.keys.Reset(func() {
 		for i, part := range parts {
 			item := items[i]
 			item.Key, item.Title = strings.Clone(item.Key), strings.Clone(item.Title)
@@ -243,7 +242,7 @@ func (t *Tabs) Do(action keymap.Action) bool {
 }
 
 func (t *Tabs) handleEvent(event scene.Event) scene.EventResult {
-	return containerKey(event, t.Element(), &t.matcher, t.keys.resolve(tabsKeys), t.Do)
+	return t.keys.containerKey(event, t.Element(), tabsKeys, t.Do)
 }
 
 func (t *Tabs) HeightForWidth(width int) int {
@@ -366,5 +365,5 @@ func (t *Tabs) Keys() *keymap.Map { return t.keys.current }
 func (t *Tabs) KeysFor(action keymap.Action) []input.Keys { return t.keys.bound(tabsKeys, action) }
 
 func (t *Tabs) SetKeys(keys *keymap.Map) {
-	t.keys.set(t.Element(), &t.matcher, keys)
+	t.keys.set(t.Element(), keys)
 }

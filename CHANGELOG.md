@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `base.(*Scroll).Handle` with `viewport.Handle(event)` for a focusable scrolling widget. A custom control owns its key matcher, routes scroll actions to `scroll.Do(action)`, and passes mouse reports to `scroll.HandleWheel(mouse)`.
+
 - `base.NewTable` takes `base.ListConfig[T]` directly. Remove the `base.TableConfig` wrapper and its embedded `base.TableConfig.ListConfig` field. Replace `base.TableConfig[T]{Items: items}` with `base.ListConfig[T]{Items: items}`. Configure sortable columns with `table.SetSortColumns`.
 
 - Replace `core/program.(*Runtime).Start`, `core/program.(*Runtime).After` and `core/program.(*Runtime).Every` with `scope.Start(work)`, `scope.After(delay, fn)` and `scope.Every(interval, fn)`. Each scope schedules on its creating session. Remove handling for `core/program.ErrForeignScope`. A zero or ended scope refuses work with `program.ErrScopeClosed`.

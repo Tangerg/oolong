@@ -34,7 +34,6 @@ type Slider struct {
 	keys keyBinding
 
 	pointer Pointer
-	matcher keymap.Matcher
 }
 
 // SliderConfig is the complete construction state of [Slider].
@@ -177,7 +176,7 @@ func (s *Slider) Handle(event input.Event) bool {
 	if mouse, ok := event.(input.Mouse); ok {
 		return s.mouse(mouse)
 	}
-	return s.keys.handle(event, &s.element, &s.matcher, sliderKeys, s.Do)
+	return s.keys.handle(event, &s.element, sliderKeys, s.Do)
 }
 
 func (s *Slider) Do(action keymap.Action) bool {
@@ -223,7 +222,7 @@ func (s *Slider) setAt(x int, track image.Rectangle) {
 func (s *Slider) focusChanged(has bool) {
 	if !has {
 		s.pointer.Left()
-		s.matcher.Clear()
+		s.keys.Clear()
 	}
 }
 
@@ -235,7 +234,7 @@ func (s *Slider) Keys() *keymap.Map { return s.keys.current }
 func (s *Slider) KeysFor(action keymap.Action) []input.Keys { return s.keys.bound(sliderKeys, action) }
 
 func (s *Slider) SetKeys(keys *keymap.Map) {
-	s.keys.set(s.element, &s.matcher, keys)
+	s.keys.set(s.element, keys)
 }
 
 func (s *Slider) Element() scene.Element {
@@ -261,7 +260,7 @@ func (s *Slider) Element() scene.Element {
 				return scene.Semantic{Role: scene.RoleSlider, Name: s.Label(), Value: strconv.Itoa(s.Value())}
 			}, Actions: []scene.ActionBinding{set.Binding()},
 		})
-		s.keys.attach(s.element, &s.matcher)
+		s.keys.attach(s.element)
 	}
 	return s.element
 }

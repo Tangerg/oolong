@@ -25,9 +25,9 @@ func (t *Transcript) handleInput(event input.Event, presented transcriptPresenta
 	t.assertMutable()
 	mouse, ok := event.(input.Mouse)
 	if !ok {
-		return t.keys.handle(event, &t.element, &t.matcher, scrollKeys, t.Do)
+		return t.keys.handle(event, &t.element, scrollKeys, t.Do)
 	}
-	if t.scroll.Handle(mouse, nil) {
+	if t.scroll.HandleWheel(mouse) {
 		return true
 	}
 	switch mouse.Action {

@@ -37,9 +37,9 @@ type Dialog struct {
 	dismissOutside bool
 	dismissed      func()
 	keys           keyBinding
-	matcher        keymap.Matcher
-	group          *scene.Group
-	presentation   scene.Snapshot[image.Rectangle]
+
+	group        *scene.Group
+	presentation scene.Snapshot[image.Rectangle]
 }
 
 // errNoDialogContent refuses a dialog with nothing to show: a modal that hides the
@@ -99,7 +99,7 @@ func (d *Dialog) ensure() {
 			return []image.Rectangle{d.placement(space)}
 		},
 	})
-	d.keys.attach(d.group.Element(), &d.matcher)
+	d.keys.attach(d.group.Element())
 }
 
 func (d *Dialog) placement(space image.Point) image.Rectangle {
@@ -150,7 +150,7 @@ func (d *Dialog) Dismiss() bool {
 		return false
 	}
 	requireMutable(d.Element())
-	d.matcher.Reset(func() {
+	d.keys.Reset(func() {
 		d.parked = d.Content()
 		// Focus settlement can unwind after the child relation has been removed.
 		// The domain waiting for this dismissal must still be released in that case.
@@ -225,7 +225,7 @@ func (d *Dialog) handleEvent(event scene.Event) scene.EventResult {
 		}
 		return scene.EventResult{}
 	}
-	return containerKey(event, d.Element(), &d.matcher, d.keys.resolve(dialogKeys), func(action keymap.Action) bool {
+	return d.keys.containerKey(event, d.Element(), dialogKeys, func(action keymap.Action) bool {
 		return action == Close && d.Dismiss()
 	})
 }

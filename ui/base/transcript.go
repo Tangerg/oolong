@@ -84,8 +84,8 @@ type Transcript struct {
 	selection       Selection
 	// current is the item the reader acts on. Retention can retire it; Current reads
 	// the oldest retained item in its place, so retirement needs no second update.
-	current      BlockID
-	matcher      keymap.Matcher
+	current BlockID
+
 	sticky       Sticky
 	geometry     scene.Snapshot[TranscriptLayout]
 	presentation scene.Snapshot[transcriptPresentation]
@@ -177,7 +177,7 @@ func (t *Transcript) initializeAs(key string) {
 	t.scroll.element = t.element
 	t.selection.element = t.element
 	t.sticky.element = t.element
-	t.keys.attach(t.element, &t.matcher)
+	t.keys.attach(t.element)
 	if t.policy.publisher != nil {
 		t.stopPublication = t.policy.publisher.Subscribe(t.RetryPublication)
 	}
@@ -415,7 +415,7 @@ func (t *Transcript) Close() {
 	}
 	t.entries.Clear()
 	t.current = 0
-	t.matcher.Clear()
+	t.keys.Clear()
 	t.selection.clear()
 	t.sticky.setBlocks(nil)
 	// Close must release its projections even if no later frame is painted.

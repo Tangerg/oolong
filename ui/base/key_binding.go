@@ -6,9 +6,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// The map owns bindings; this lease only connects its mutations to the consumer's
-// scene phase and invalidation. Default maps stay private and immutable.
+// Each control matches, rebinds and cancels one keyboard sequence. A custom map
+// publishes binding changes to every attached control that uses it.
 type keyBinding struct {
+	keymap.Matcher
 	current      *keymap.Map
 	subscription *keymap.Subscription
 }
@@ -23,13 +24,38 @@ func (b *keyBinding) resolve(defaults func() *keymap.Map) *keymap.Map {
 }
 
 // A control's bound actions run under the keyboard ownership captured at input.
-func (b *keyBinding) handle(event input.Event, owner *scene.Element, matcher *keymap.Matcher, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {
+func (b *keyBinding) handle(event input.Event, owner *scene.Element, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {
 	key, ok := event.(input.Key)
 	if !ok {
 		return false
 	}
-	_, handled := matcher.Handle(b.resolve(defaults), key, keyboardReceipt(owner), do)
+	_, handled := b.match(defaults, key, keyboardReceipt(owner), do)
 	return handled
+}
+
+func (b *keyBinding) match(defaults func() *keymap.Map, key input.Key, current func() bool, do func(keymap.Action) bool) (bool, bool) {
+	return b.Matcher.Handle(b.resolve(defaults), key, current, do)
+}
+
+// containerKey answers a key that reached a container: focus traversal first,
+// under the container's keyboard lease, then the container's own actions.
+func (b *keyBinding) containerKey(event scene.Event, element scene.Element, defaults func() *keymap.Map, do func(keymap.Action) bool) scene.EventResult {
+	key, ok := event.Input().(input.Key)
+	if !ok {
+		return scene.EventResult{}
+	}
+	lease := element.KeyboardLease()
+	_, handled := b.match(defaults, key, lease.Valid, func(action keymap.Action) bool {
+		switch action {
+		case FocusNext:
+			return lease.FocusNext()
+		case FocusPrev:
+			return lease.FocusPrev()
+		default:
+			return do(action)
+		}
+	})
+	return scene.EventResult{Consumed: handled}
 }
 
 // bound is what the effective map binds to action, defaults included, so help text
@@ -38,7 +64,7 @@ func (b *keyBinding) bound(defaults func() *keymap.Map, action keymap.Action) []
 	return b.resolve(defaults).Keys(action)
 }
 
-func (b *keyBinding) attach(element scene.Element, matcher *keymap.Matcher) {
+func (b *keyBinding) attach(element scene.Element) {
 	if b.current == nil || b.subscription != nil || element.IsZero() {
 		return
 	}
@@ -55,7 +81,7 @@ func (b *keyBinding) attach(element scene.Element, matcher *keymap.Matcher) {
 			if b.subscription != subscription {
 				return
 			}
-			matcher.ResetStale(nil)
+			b.ResetStale(nil)
 		},
 	})
 	b.subscription = subscription
@@ -63,26 +89,26 @@ func (b *keyBinding) attach(element scene.Element, matcher *keymap.Matcher) {
 
 // focusChange applies a focus notification. Losing focus abandons a partially
 // typed key sequence, around the owner's own change so its cancellation observes it.
-func focusChange(matcher *keymap.Matcher, has bool, change func()) {
+func (b *keyBinding) focusChange(has bool, change func()) {
 	if has {
 		change()
 		return
 	}
-	matcher.Reset(change)
+	b.Reset(change)
 }
 
-func (b *keyBinding) set(element scene.Element, matcher *keymap.Matcher, next *keymap.Map) {
+func (b *keyBinding) set(element scene.Element, next *keymap.Map) {
 	requireMutable(element)
 	if b.current == next {
 		return
 	}
-	matcher.Reset(func() {
+	b.Reset(func() {
 		if b.subscription != nil {
 			b.subscription.Close()
 			b.subscription = nil
 		}
 		b.current = next
-		b.attach(element, matcher)
+		b.attach(element)
 		element.Invalidate()
 	})
 }

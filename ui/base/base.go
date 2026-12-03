@@ -12,7 +12,6 @@ package base
 import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
-	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
@@ -74,27 +73,6 @@ func keyboardReceipt(owner *scene.Element) func() bool {
 	return func() bool {
 		return *owner == element && (element.IsZero() || lease.Valid())
 	}
-}
-
-// containerKey answers a key that reached a container: focus traversal first,
-// under the container's keyboard lease, then the container's own actions.
-func containerKey(event scene.Event, element scene.Element, matcher *keymap.Matcher, keys *keymap.Map, do func(keymap.Action) bool) scene.EventResult {
-	key, ok := event.Input().(input.Key)
-	if !ok {
-		return scene.EventResult{}
-	}
-	lease := element.KeyboardLease()
-	_, handled := matcher.Handle(keys, key, lease.Valid, func(action keymap.Action) bool {
-		switch action {
-		case FocusNext:
-			return lease.FocusNext()
-		case FocusPrev:
-			return lease.FocusPrev()
-		default:
-			return do(action)
-		}
-	})
-	return scene.EventResult{Consumed: handled}
 }
 
 func partEvent(event scene.Event, handle func(input.Event) bool, projections ...*eventGeometry) scene.EventResult {

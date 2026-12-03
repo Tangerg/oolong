@@ -56,7 +56,6 @@ type rows[T any] struct {
 	// geometry: a page and a press must refer to the same complete frame.
 	presentation scene.Snapshot[listPresentation]
 	pointer      Pointer
-	matcher      keymap.Matcher
 }
 
 type ListConfig[T any] struct {
@@ -99,7 +98,7 @@ func (l *rows[T]) configure(config ListConfig[T], owner func() scene.Element) {
 func (l *rows[T]) adopt(element scene.Element) {
 	l.element = element
 	l.scroll.element = element
-	l.keys.attach(element, &l.matcher)
+	l.keys.attach(element)
 }
 
 // Selected is the index under the cursor, or -1 for an empty list.
@@ -145,7 +144,7 @@ func (l *rows[T]) Move(n int) {
 func (l *rows[T]) SetItems(items []T) {
 	requireMutable(l.element)
 	at := l.followed(items, l.selected)
-	l.matcher.Reset(func() {
+	l.keys.Reset(func() {
 		l.installItems(own(l.items, items), at)
 		l.notifyChange()
 	})
@@ -223,7 +222,7 @@ func (l *rows[T]) Handle(ev input.Event) bool {
 }
 
 func (l *rows[T]) handleKey(ev input.Event, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {
-	return l.keys.handle(ev, &l.element, &l.matcher, defaults, do)
+	return l.keys.handle(ev, &l.element, defaults, do)
 }
 
 // Do handles list actions and reports whether the action was accepted. Activate is
@@ -293,7 +292,7 @@ func (l *rows[T]) mouse(ev input.Mouse, choose func(int)) bool {
 		if !ev.Pos.In(l.geometry.read(&l.presentation).visible) {
 			return false
 		}
-		return l.scroll.Handle(ev, nil)
+		return l.scroll.HandleWheel(ev)
 	case input.MouseDown:
 		l.pointer.Left()
 		if ev.Button != input.ButtonLeft {
@@ -346,7 +345,7 @@ func (l *rows[T]) HeightForWidth(int) int { return len(l.items) }
 func (l *rows[T]) focusChanged(has bool) {
 	if !has {
 		l.pointer.Left()
-		l.matcher.Clear()
+		l.keys.Clear()
 	}
 }
 
@@ -436,7 +435,7 @@ func (l *rows[T]) Keys() *keymap.Map { return l.keys.current }
 func (l *rows[T]) KeysFor(action keymap.Action) []input.Keys { return l.keys.bound(listKeys, action) }
 
 func (l *rows[T]) SetKeys(keys *keymap.Map) {
-	l.keys.set(l.element, &l.matcher, keys)
+	l.keys.set(l.element, keys)
 }
 
 func (l *List[T]) Element() scene.Element {

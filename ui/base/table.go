@@ -57,7 +57,7 @@ func (t *Table[T]) SetSortColumns(columns func(column int) func(a, b T) int) {
 		return
 	}
 	items, selected := t.sortRows(t.items, t.Selected(), compare, *t.order)
-	t.matcher.Reset(func() {
+	t.keys.Reset(func() {
 		t.sortColumns = columns
 		t.replaceRows(items, selected)
 	})
@@ -86,7 +86,7 @@ func (t *Table[T]) SetSort(order SortOrder) bool {
 		return false
 	}
 	items, selected := t.sortRows(t.items, t.Selected(), compare, order)
-	t.matcher.Reset(func() {
+	t.keys.Reset(func() {
 		t.order = &order
 		t.replaceRows(items, selected)
 	})
@@ -138,7 +138,7 @@ func (t *Table[T]) SetItems(items []T) {
 		panic("base: sort columns changed without SetSortColumns")
 	}
 	items, selected = t.sortRows(items, selected, compare, *t.order)
-	t.matcher.Reset(func() {
+	t.keys.Reset(func() {
 		t.replaceRows(items, selected)
 	})
 }

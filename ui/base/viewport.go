@@ -60,7 +60,7 @@ func (p *Viewport) ensure() {
 		return []image.Rectangle{grid.Area(0, -offset, space.X, total)}
 	}})
 	p.scroll.element = p.group.Element()
-	p.keys.attach(p.scroll.element, &p.scroll.matcher)
+	p.keys.attach(p.scroll.element)
 }
 
 func (p *Viewport) Element() scene.Element {
@@ -85,7 +85,14 @@ func (p *Viewport) HeightForWidth(width int) int { return p.Content().Measure(la
 // it consumed the event. A composition that keeps keyboard focus elsewhere, such as
 // on a form beside the document it concerns, forwards input here.
 func (p *Viewport) Handle(event input.Event) bool {
-	return !p.Content().IsZero() && p.scroll.Handle(event, p.keys.current)
+	if p.Content().IsZero() {
+		return false
+	}
+	if mouse, ok := event.(input.Mouse); ok {
+		return p.scroll.HandleWheel(mouse)
+	}
+	requireMutable(p.scroll.element)
+	return p.keys.handle(event, &p.scroll.element, scrollKeys, p.Do)
 }
 
 func (p *Viewport) Do(action keymap.Action) bool {
@@ -100,5 +107,5 @@ func (p *Viewport) KeysFor(action keymap.Action) []input.Keys {
 }
 
 func (p *Viewport) SetKeys(keys *keymap.Map) {
-	p.keys.set(p.Element(), &p.scroll.matcher, keys)
+	p.keys.set(p.Element(), keys)
 }

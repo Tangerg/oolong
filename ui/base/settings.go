@@ -61,7 +61,7 @@ func (s *Settings[T]) Handle(event input.Event) bool {
 	// A delayed sequence belongs to the selected row and its keyboard route.
 	version := s.version
 	keyboard := keyboardReceipt(&s.element)
-	_, handled := s.matcher.Handle(s.keys.resolve(settingsKeys), key, func() bool {
+	_, handled := s.keys.match(settingsKeys, key, func() bool {
 		return s.version == version && keyboard()
 	}, s.Do)
 	return handled
@@ -171,7 +171,7 @@ func (s *Settings[T]) Change() func(context.Context, int, T, keymap.Action) (sce
 
 func (s *Settings[T]) SetChange(value func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)) {
 	requireMutable(s.element)
-	s.matcher.Reset(func() {
+	s.keys.Reset(func() {
 		s.changeValue = value
 		s.element.Invalidate()
 	})

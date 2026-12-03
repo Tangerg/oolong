@@ -43,8 +43,8 @@ func (s *Scroll) action(label string, availability func(ScrollRequest) scene.Ava
 // The zero value shows the start and does not follow, which is what a list of items
 // wants. A transcript asks to follow, once, with [Scroll.ToBottom].
 //
-// A Scroll must not be copied after first use: its committed and staged positions,
-// wheel remainder and key sequence are one mutable owner.
+// A Scroll must not be copied after first use: its committed and staged positions
+// and wheel remainder are one mutable owner.
 type Scroll struct {
 	element scene.Element
 
@@ -56,8 +56,7 @@ type Scroll struct {
 	presentation scene.Snapshot[scrollProjection]
 	// wheel turns the terminal's reports into rows, keeping the part of a row a
 	// report was worth but did not fill.
-	wheel   input.WheelAccumulator
-	matcher keymap.Matcher
+	wheel input.WheelAccumulator
 }
 
 // SetWheel says what the terminal's wheel reports are worth, which is not a constant:
@@ -199,36 +198,19 @@ func (s *Scroll) Pages(n int) {
 	}
 }
 
-// Handle scrolls in response to keys and the mouse wheel, reporting whether it
-// consumed the event.
-//
-// The map is a parameter rather than a field because a scroll is a part rather than a
-// widget: it is what a transcript, a list and a viewport each keep inside themselves,
-// and each of them already has a map of its own to read through. Nil reads through
-// [DefaultScrollKeys].
-func (s *Scroll) Handle(ev input.Event, keys *keymap.Map) bool {
+// HandleWheel consumes vertical wheel reports using the terminal's configured
+// reports per notch. Other mouse actions pass through to the caller.
+func (s *Scroll) HandleWheel(mouse input.Mouse) bool {
 	requireMutable(s.element)
-	if mouse, ok := ev.(input.Mouse); ok {
-		switch mouse.Action {
-		case input.WheelUp:
-			s.By(s.wheel.Accumulate(mouse.At, -1))
-			return true
-		case input.WheelDown:
-			s.By(s.wheel.Accumulate(mouse.At, 1))
-			return true
-		default:
-			return false
-		}
-	}
-	key, ok := ev.(input.Key)
-	if !ok {
+	switch mouse.Action {
+	case input.WheelUp:
+		s.By(s.wheel.Accumulate(mouse.At, -1))
+	case input.WheelDown:
+		s.By(s.wheel.Accumulate(mouse.At, 1))
+	default:
 		return false
 	}
-	if keys == nil {
-		keys = scrollKeys()
-	}
-	_, handled := s.matcher.Handle(keys, key, keyboardReceipt(&s.element), s.Do)
-	return handled
+	return true
 }
 
 func (s *Scroll) Do(action keymap.Action) bool {

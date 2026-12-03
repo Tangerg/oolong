@@ -30,7 +30,6 @@ type Button struct {
 	pointer  Pointer
 	feedback requestFeedback
 	keys     keyBinding
-	matcher  keymap.Matcher
 }
 
 // NewButton constructs one action owner. Nil Activate creates a disabled button with an explanatory availability reason.
@@ -64,14 +63,14 @@ func NewButton(config ButtonConfig) *Button {
 		FocusChanged: func(has bool) {
 			if !has {
 				b.pointer.Left()
-				b.matcher.Clear()
+				b.keys.Clear()
 			}
 		},
 		Handle: b.handleEvent, Semantics: func() scene.Semantic {
 			return withFeedback(scene.Semantic{Role: scene.RoleButton, Name: b.label}, b.Error())
 		}, Actions: []scene.ActionBinding{b.action.Binding()},
 	})
-	b.keys.attach(b.element, &b.matcher)
+	b.keys.attach(b.element)
 	return b
 }
 
@@ -88,7 +87,7 @@ func (b *Button) handleEvent(event scene.Event) scene.EventResult {
 			return mouse.Action == input.MouseDown || mouse.Action == input.MouseDrag || mouse.Action == input.MouseUp
 		}, &b.pointer.geometry)
 	}
-	handled := b.keys.handle(event.Input(), &b.element, &b.matcher, activationKeys, b.Do)
+	handled := b.keys.handle(event.Input(), &b.element, activationKeys, b.Do)
 	return scene.EventResult{Consumed: handled}
 }
 
