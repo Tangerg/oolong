@@ -204,5 +204,5 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 
 func (e *Editor) caretAtColumn(x int) Caret {
 	byteOffset := e.sourceByteOf(text.OffsetAt(e.shown(), layout.Translate(x, e.geometry.read(&e.presentation).left)))
-	return Caret{Byte: e.document().snapElement(0, byteOffset, text.Forward)}
+	return Caret{Byte: e.document().snapElementBoundary(0, byteOffset, text.Forward)}
 }

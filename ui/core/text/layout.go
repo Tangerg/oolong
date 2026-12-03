@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -194,6 +195,15 @@ func (l *Layout) wrapLine(index int, policy WrapMode) {
 	l.appendRow(index, start, line.ByteLen())
 }
 
+// A soft break belongs to both rows. Start with the earlier row so the caller
+// can choose the side by affinity. The position must be within the document.
+func (l *Layout) firstRowAt(position Position) int {
+	return sort.Search(len(l.rows), func(i int) bool {
+		row := &l.rows[i]
+		return row.Line > position.Line || row.Line == position.Line && row.To >= position.Byte
+	})
+}
+
 // Normalize clamps a logical position to a valid line and grapheme boundary.
 // An unknown affinity panics before clamping, so it cannot acquire a visual interpretation.
 func (l *Layout) Normalize(position Position) Position {
@@ -209,18 +219,20 @@ func (l *Layout) Normalize(position Position) Position {
 	if position.Line >= len(l.lines) {
 		return Position{Line: len(l.lines) - 1, Byte: l.lines[len(l.lines)-1].ByteLen(), Affinity: position.Affinity}
 	}
-	line := l.lines[position.Line]
-	position.Byte = min(max(0, position.Byte), line.ByteLen())
-	for cluster := range line.Clusters() {
-		at := cluster.From
-		end := cluster.To
-		if position.Byte == at || position.Byte == end {
+	position.Byte = min(max(0, position.Byte), l.lines[position.Line].ByteLen())
+	row := &l.rows[l.firstRowAt(position)]
+	if position.Byte == row.From || position.Byte == row.To {
+		return position
+	}
+	at := position.Byte - row.From
+	for cluster := range row.Content.Clusters() {
+		if at == cluster.From || at == cluster.To {
 			return position
 		}
-		if position.Byte < end {
-			position.Byte = at
-			if position.Affinity != Backward {
-				position.Byte = end
+		if at < cluster.To {
+			position.Byte = row.From + cluster.From
+			if position.Affinity == Forward {
+				position.Byte = row.From + cluster.To
 			}
 			return position
 		}
@@ -235,21 +247,14 @@ func (l *Layout) Caret(position Position) image.Point {
 	if len(l.rows) == 0 {
 		return image.Point{}
 	}
-	for i, row := range l.rows {
-		if row.Line != position.Line {
-			continue
-		}
-		last := i == len(l.rows)-1 || l.rows[i+1].Line != row.Line
-		atEnd := position.Byte == row.To && (position.Affinity == Backward || last)
-		if l.reserveCaret && row.Width() >= l.width && !last {
-			atEnd = false
-		}
-		if position.Byte < row.To || atEnd {
-			return image.Pt(row.Content.ColumnOf(position.Byte-row.From), i)
+	i := l.firstRowAt(position)
+	row := &l.rows[i]
+	if position.Byte == row.To && i+1 < len(l.rows) && l.rows[i+1].Line == row.Line {
+		if position.Affinity == Forward || l.reserveCaret && row.Width() >= l.width {
+			return image.Pt(0, i+1)
 		}
 	}
-	last := l.rows[len(l.rows)-1]
-	return image.Pt(last.Width(), len(l.rows)-1)
+	return image.Pt(row.Content.ColumnOf(position.Byte-row.From), i)
 }
 
 // Hit maps visual cell coordinates to a grapheme-aligned logical position.
@@ -267,7 +272,7 @@ func (l *Layout) Hit(point image.Point) Position {
 	if position.Byte == row.To && index+1 < len(l.rows) && l.rows[index+1].Line == row.Line {
 		position.Affinity = Backward
 	}
-	return l.Normalize(position)
+	return position
 }
 
 func before(a, b Position) bool { return a.Line < b.Line || a.Line == b.Line && a.Byte < b.Byte }
@@ -289,10 +294,9 @@ func (l *Layout) Rects(selected Range) []image.Rectangle {
 		return nil
 	}
 	var rectangles []image.Rectangle
-	for i, row := range l.rows {
-		if row.Line < selected.Start.Line || row.Line > selected.End.Line {
-			continue
-		}
+	first, lastRow := l.firstRowAt(selected.Start), l.firstRowAt(selected.End)
+	for i := first; i <= lastRow; i++ {
+		row := &l.rows[i]
 		from, to := row.From, row.To
 		if row.Line == selected.Start.Line {
 			from = max(from, selected.Start.Byte)

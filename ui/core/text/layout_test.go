@@ -64,6 +64,30 @@ func TestRowRangeReportsTheLogicalIntervalAtEachSoftBreak(t *testing.T) {
 	}
 }
 
+func TestCaretInsideAWrappedGraphemeResolvesAtItsLogicalBoundary(t *testing.T) {
+	// The flag crosses a style boundary and fills the entire second row.
+	line := text.Line{{Text: "ab🇯"}, {Text: "🇵", Style: grid.Style{Attr: grid.Bold}}}
+	for _, reserve := range []bool{false, true} {
+		l := text.NewLayout(text.LayoutConfig{Lines: []text.Line{nil, line, nil}, Width: 2, ReserveCaret: reserve})
+		start, end := text.Position{Line: 1, Byte: 2, Affinity: text.Backward}, text.Position{Line: 1, Byte: line.ByteLen()}
+		back, forward := image.Pt(2, 1), image.Pt(2, 2)
+		if reserve {
+			back, forward = image.Pt(0, 2), image.Pt(0, 3)
+		}
+		for at := start.Byte + 1; at < end.Byte; at++ {
+			for _, want := range []struct {
+				position text.Position
+				point    image.Point
+			}{{start, back}, {end, forward}} {
+				p := text.Position{Line: 1, Byte: at, Affinity: want.position.Affinity}
+				if l.Normalize(p) != want.position || l.Caret(p) != want.point {
+					t.Fatalf("reserve=%v position=%+v: normalized=%+v caret=%v", reserve, p, l.Normalize(p), l.Caret(p))
+				}
+			}
+		}
+	}
+}
+
 func TestLayoutNormalizesClustersAndPreservesHardNewlines(t *testing.T) {
 	l := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("e\u0301👨‍👩‍👧‍👦", grid.Style{}), text.Of("tail", grid.Style{})}, Width: 2})
 	if position := l.Normalize(text.Position{Byte: 1, Affinity: text.Backward}); position.Byte != 0 {
