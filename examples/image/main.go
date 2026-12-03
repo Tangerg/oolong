@@ -1,6 +1,5 @@
-// Command image shows one PNG. The terminal the program opens releases its images
-// when it closes; an injected host outlives Run, so the command releases the image
-// on that host itself after Run returns, and teardown cannot orphan a transmission.
+// Command image shows one PNG. An injected host outlives Run and needs an
+// explicit release. A terminal opened by the program frees its images on close.
 package main
 
 import (
@@ -10,7 +9,6 @@ import (
 	"image"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -45,18 +43,15 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 	if err != nil {
 		return err
 	}
-	var resource graphics.Resource
-	var scope *program.Scope
-	var workers sync.WaitGroup
-	defer func() {
-		if scope != nil {
-			scope.Close()
+	external, _ := host.(program.ImageHost)
+	release := func(resource graphics.Resource) error {
+		if external != nil && resource.Live() {
+			return external.ReleaseImage(resource)
 		}
-		workers.Wait()
-		if images, ok := host.(program.ImageHost); ok && resource.Live() {
-			err = errors.Join(err, images.ReleaseImage(resource))
-		}
-	}()
+		return nil
+	}
+	var retained graphics.Resource
+	defer func() { err = errors.Join(err, release(retained)) }()
 	app, err := program.NewScreen(program.ScreenConfig{
 		Host: host, Terminal: term.Features{Probe: true, Keyboard: term.KeyboardCompatible},
 		Build: func(runtime *program.Runtime) (scene.Element, error) {
@@ -67,20 +62,16 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 			if !known || !images.Protocol().Supports(graphics.Live) {
 				return element, nil
 			}
-			var scopeErr error
-			scope, scopeErr = runtime.NewScope(program.ScopeConfig{Context: ctx}) //nolint:contextcheck // The scope owns the upload's explicit parent lifetime.
+			scope, scopeErr := runtime.NewScope(program.ScopeConfig{Context: ctx}) //nolint:contextcheck // The scope owns the upload's explicit parent lifetime.
 			if scopeErr != nil {
 				return scene.Element{}, scopeErr
 			}
-			workers.Add(1)
 			_, startErr := runtime.Start(scope, program.Work[graphics.Resource]{
 				Run: func(ctx context.Context) (graphics.Resource, error) {
-					defer workers.Done()
-					uploaded, uploadErr := images.Transmit(ctx, data)
-					resource = uploaded
-					return uploaded, uploadErr
+					return images.Transmit(ctx, data)
 				},
 				Apply: func(uploaded graphics.Resource, uploadErr error) {
+					retained = uploaded
 					if uploadErr != nil {
 						picture.Alt = "PNG upload failed: " + uploadErr.Error()
 					} else {
@@ -88,12 +79,9 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 					}
 					element.Invalidate()
 				},
+				Discard: func(uploaded graphics.Resource, _ error) error { return release(uploaded) },
 			})
-			if startErr != nil {
-				workers.Done()
-				return scene.Element{}, startErr
-			}
-			return element, nil
+			return element, startErr
 		},
 	})
 	if err != nil {

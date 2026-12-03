@@ -19,7 +19,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Terminal identity read from a session environment or a reported name | `termenv.Lookup.Terminal` and `termenv.Recognize` | Wheel batching, image protocol and keyboard compatibility policies |
 | Whether a reported terminal background is light | `grid.Ground.Light` | Default themes and application syntax or diagram themes |
 | Clipboard wire slot and reply delivery | `clipboard.Channel` owns the outstanding wire query and its independently revocable delivery. | Input decoders and the caller awaiting the result |
-| In-flight image requests and allocated images | `term.Terminal` owns request lifetime and allocates physical image IDs. | Worker calls awaiting confirmation, acknowledged resource handles and ordered deletion |
+| In-flight image requests and allocated images | `term.Terminal` correlates request numbers with the image IDs assigned by the terminal emulator. | Worker calls awaiting confirmation, acknowledged resource handles and ordered deletion |
 | Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
 | Drawing lease, requested cursor and accepted cells | The grid frame buffer reserves the candidate. `grid.Output` transfers admission or abort back to that canvas. | Screen and inline encoders, committed cell differences and the borrowed view |
 | Frozen terminal cells | `grid.Frozen` owns captured cells and their reflow. The inline encoder borrows rows during preparation. | Detached public row snapshots and encoded terminal bytes |
@@ -35,7 +35,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Encoded output admission and writer completion | `term.Writer` owns the accepted and written sequence watermarks. | Publication and scene written-watermark projections |
 | Live host capabilities | `program.Runtime` publishes an immutable host binding and revokes it at shutdown. | Owner actions, worker image calls and the detached startup environment |
 | Scoped work eligibility | `scene.Root` owns each mount lifetime. The runtime checks session ownership when creating a scope. | Scope cancellation, timer admission and owner result delivery |
-| Worker result, delivery and cleanup | `program.Task` advances delivery when it claims or revokes `Apply`. | Owner callbacks, cancellation and settlement observations |
+| Worker result, delivery and cleanup | `program.Task` claims or revokes `Apply`. On revocation the runtime joins the worker's `Discard` before returning the host. | Installed results, release errors and settlement observations |
 | Byte ingress | The dispatcher owns delivery admission. `program.ByteIngress` owns the byte budget and final batch. | Background producers and the owner-side consumer |
 | Field values | The concrete base controller or explicit domain control. A `base.ConfirmControl` decides whether an answer supersedes pending work and whether its expected revision is current. | Form output, semantic values and kit paint |
 | Editable text, revision and undo history | `base.EditSession` publishes immutable line tables, accepts caret boundaries and owns element marks and history. The last change supplies the committed revision. | Form, plain or skinned editors, text layouts, selections, change maps and automation |
