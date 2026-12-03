@@ -405,7 +405,7 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 		previous := c.document
 		cause := errors.New("local preparation failed")
 		c.setOutcome(cause)
-		if state := previous.Current(); state.State != content.Failed || !errors.Is(state.SourceError, cause) {
+		if state := previous.Current(); state.State != content.Failed || state.SourceError != nil || !errors.Is(state.PrepareError, cause) {
 			t.Errorf("retired source still needs an owner: %+v", state)
 		}
 		c.startReply("second")

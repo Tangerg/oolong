@@ -72,7 +72,7 @@ func (c *chat) prepare() {
 			c.setOutcome(err)
 		}
 	}); err != nil {
-		c.setOutcome(errors.Join(document.Current().SourceError, err))
+		c.setOutcome(err)
 	}
 }
 
@@ -94,19 +94,8 @@ func (c *chat) setOutcome(err error) {
 	c.preparation.Clear()
 	c.producer.Cancel()
 	c.producer = nil
-	if document != nil && err != nil {
-		// A local preparation failure can finish this reply before its source returns.
-		// Settle the original document too: no later task will prepare that revision.
-		if state := document.Current().State; state == content.Receiving || state == content.Preparing {
-			if endErr := document.End(err); endErr != nil {
-				err = errors.Join(err, endErr)
-			}
-		}
-		if document.Current().State == content.Finalizing {
-			if acceptErr := document.Accept(document.Snapshot().Failed(err)); acceptErr != nil {
-				err = errors.Join(err, acceptErr)
-			}
-		}
+	if document != nil && err != nil && !document.Current().State.Settled() {
+		err = document.Abort(err).Err()
 	}
 
 	switch {

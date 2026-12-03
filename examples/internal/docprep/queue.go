@@ -56,43 +56,41 @@ func New(cfg Config) *Queue {
 	return &Queue{runtime: cfg.Runtime, scope: cfg.Scope, failed: cfg.Failed}
 }
 
+// Prepare coalesces source work. Immediate refusal leaves a preview retryable
+// and settles an ended source with the refusal. In that case the returned error
+// carries the document outcome and finished is not called.
 func (q *Queue) Prepare(document *content.StreamDocument, render content.Renderer, finished func(error)) error {
 	if document == nil {
 		return errors.New("docprep: document is nil")
 	}
-	if err := q.openError(); err != nil {
-		return err
-	}
-	switch current := document.Current(); current.State {
-	case content.Receiving:
-		return nil
-	case content.Final, content.Partial, content.Failed:
-		if finished != nil {
-			finished(finalError(current))
+	current := document.Current()
+	err := q.openError()
+	if err == nil {
+		switch {
+		case current.State == content.Receiving:
+			return nil
+		case current.State.Settled():
+			if finished != nil {
+				finished(current.Err())
+			}
+			return nil
 		}
-		return nil
-	case content.Preparing, content.Finalizing:
+		err = q.enqueue(&documentRequest{document: document, source: document.Snapshot(), render: render, finished: finished})
 	}
-	next := &documentRequest{document: document, source: document.Snapshot(), render: render, finished: finished}
-	if q.coalesce(next) {
-		return nil
+	if err != nil && current.State == content.Finalizing {
+		return document.Abort(err).Err()
 	}
-	if len(q.documents) == maxPendingDocuments {
-		return ErrCapacity
-	}
-	q.documents = append(q.documents, next)
-	q.start()
-	return nil
+	return err
 }
 
-func (q *Queue) coalesce(next *documentRequest) bool {
+func (q *Queue) enqueue(next *documentRequest) error {
 	if active := q.active; active != nil && !active.discard {
 		if request, ok := active.request.(*documentRequest); ok && request.document == next.document {
 			if request.source.Revision() == next.source.Revision() {
 				if next.finished != nil {
 					request.finished = next.finished
 				}
-				return true
+				return nil
 			}
 			active.task.Cancel()
 		}
@@ -103,10 +101,15 @@ func (q *Queue) coalesce(next *documentRequest) bool {
 				next.finished = pending.finished
 			}
 			q.documents[index] = next
-			return true
+			return nil
 		}
 	}
-	return false
+	if len(q.documents) == maxPendingDocuments {
+		return ErrCapacity
+	}
+	q.documents = append(q.documents, next)
+	q.start()
+	return nil
 }
 
 func (q *Queue) openError() error {

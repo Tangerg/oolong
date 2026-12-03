@@ -49,6 +49,8 @@ Use the receipt to distinguish responsibility transfer from physical writing. Do
 | Pending plus inflight responsibility | Publisher item and total-byte budget, released by writer completion |
 | Encoded terminal frames | Exact encoded-payload admission at the runtime/writer boundary |
 
+If final preparation cannot run, `document.Abort(cause)` settles the document in one notification. A previous source error stays in `SourceError` and the refusal is recorded in `PrepareError`. Read `document.Current().Err()` for the combined outcome.
+
 A source-limit error does not silently switch Markdown into plain text or declare a syntactically incomplete prefix final. An application may report the limit, end with an explicit partial cause, or choose an explicitly different product representation.
 
 ## Preserve reading intent

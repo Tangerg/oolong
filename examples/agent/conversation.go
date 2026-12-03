@@ -156,17 +156,11 @@ func (c *conversation) FinishMarkdown(ctx context.Context, cause error) error {
 	if err := doc.End(cause); err != nil {
 		return errors.Join(cause, err)
 	}
-	prepareErr := c.prepare.Prepare(doc, c.render, func(error) { //nolint:contextcheck // Once EOF is admitted, final preparation belongs to the conversation scope.
+	return c.prepare.Prepare(doc, c.render, func(error) { //nolint:contextcheck // Once EOF is admitted, final preparation belongs to the conversation scope.
 		if err := doc.Current().PrepareError; err != nil {
 			c.prepareErr = errors.Join(c.prepareErr, err)
 		}
 	})
-	if prepareErr == nil {
-		return nil
-	}
-	// Refusal transfers no work to the queue. The admitted EOF still needs its
-	// own final result, even when the caller's lifetime has already ended.
-	return errors.Join(prepareErr, doc.Accept(doc.Snapshot().Failed(prepareErr)))
 }
 
 func (c *conversation) Settled(receive func(error)) error {

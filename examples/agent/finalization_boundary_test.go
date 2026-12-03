@@ -63,7 +63,7 @@ func TestFinalPreparationRefusalSettlesItsDocument(t *testing.T) {
 			if err := refused.Append([]byte("rejected final answer")); err != nil {
 				return err
 			}
-			if err := c.FinishMarkdown(t.Context(), sourceErr); !errors.Is(err, docprep.ErrCapacity) {
+			if err := c.FinishMarkdown(t.Context(), sourceErr); !errors.Is(err, docprep.ErrCapacity) || !errors.Is(err, sourceErr) {
 				t.Errorf("final admission = %v, want capacity refusal", err)
 			}
 			change := refused.Current()

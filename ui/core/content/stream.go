@@ -98,6 +98,18 @@ type DocumentChange struct {
 	PrepareError     error
 }
 
+// Err reports both stages of this revision. A single cause is returned unchanged
+// so callers can distinguish a bare cancellation from a failure that includes it.
+func (c DocumentChange) Err() error {
+	if c.SourceError == nil {
+		return c.PrepareError
+	}
+	if c.PrepareError == nil {
+		return c.SourceError
+	}
+	return errors.Join(c.SourceError, c.PrepareError)
+}
+
 // StreamDocument owns source, source revision, prepared content and finalization.
 // It starts no goroutine. All methods other than SourceSnapshot.Prepare belong
 // to one owner sequence; notifications may read, but cannot mutate the document.
@@ -162,10 +174,30 @@ func (d *StreamDocument) End(cause error) error {
 	if d.ended {
 		return ErrSourceClosed
 	}
-	d.ended, d.sourceErr = true, cause
-	d.version.revision++
+	d.end(cause)
 	d.notify()
 	return nil
+}
+
+func (d *StreamDocument) end(cause error) {
+	d.ended, d.sourceErr = true, cause
+	d.version.revision++
+}
+
+// Abort settles a document that cannot complete final preparation. It closes an
+// open source, records cause as the preparation failure, and publishes one final
+// change with no body. An earlier End keeps its source cause. A nil cause means
+// ErrInvalidResult. Repeated calls return the original settled outcome.
+func (d *StreamDocument) Abort(cause error) DocumentChange {
+	d.assertMutable()
+	if !d.state().Settled() {
+		if !d.ended {
+			d.end(nil)
+		}
+		d.prepared = d.Snapshot().Failed(cause)
+		d.notify()
+	}
+	return d.Current()
 }
 
 // Snapshot shares an immutable prefix of the append-only source. New bytes

@@ -81,11 +81,14 @@ func (i *TranscriptItem) Err() error {
 	if i.source == nil {
 		return i.err
 	}
-	state := i.source.Current()
-	if state.SourceError == nil && state.PrepareError == nil {
+	err := i.source.Current().Err()
+	if i.err == nil {
+		return err
+	}
+	if err == nil {
 		return i.err
 	}
-	return errors.Join(state.SourceError, state.PrepareError, i.err)
+	return errors.Join(err, i.err)
 }
 
 func (i *TranscriptItem) content() content.DocumentChange { return i.source.Current() }

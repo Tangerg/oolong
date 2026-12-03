@@ -148,7 +148,7 @@ func (r *reader) finish(cause error) {
 }
 
 func (r *reader) problem(change content.DocumentChange) error {
-	return errors.Join(r.stepErr, change.SourceError, change.PrepareError)
+	return errors.Join(r.stepErr, change.Err())
 }
 
 func (r *reader) paintStatus(frame scene.Frame) {

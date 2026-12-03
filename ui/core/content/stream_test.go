@@ -291,3 +291,40 @@ func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 		t.Fatalf("an empty failure settled as %v", other.Current().PrepareError)
 	}
 }
+
+func TestAbortPublishesOneFinalRevisionAndPreservesStageIdentity(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		d := newStream(t, 0)
+		if err := d.Append([]byte("unfinished")); err != nil {
+			t.Fatal(err)
+		}
+		var sourceErr error
+		if ended {
+			sourceErr = errors.New("source disconnected")
+			if err := d.End(sourceErr); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stale := d.Snapshot().Prepare(t.Context(), plainRenderer)
+		var changes []content.DocumentChange
+		d.Subscribe(func(change content.DocumentChange) { changes = append(changes, change) })
+		result := d.Abort(context.Canceled)
+		if result.State != content.Failed || result.Body != nil || result.PrepareError != context.Canceled || result.SourceError != sourceErr { //nolint:errorlint // The sole cause is retained verbatim.
+			t.Fatalf("abort after EOF=%t: %+v", ended, result)
+		}
+		if ended {
+			if !errors.Is(result.Err(), sourceErr) || !errors.Is(result.Err(), context.Canceled) {
+				t.Errorf("lost a stage: %v", result.Err())
+			}
+		} else if result.Err() != context.Canceled { //nolint:errorlint // A single cancellation is distinguished from a joined failure.
+			t.Errorf("single cancellation changed identity: %v", result.Err())
+		}
+		again := d.Abort(errors.New("late failure"))
+		if len(changes) != 1 || changes[0].State != content.Failed || again.Revision != result.Revision || again.PrepareError != result.PrepareError {
+			t.Fatalf("terminal notifications=%+v repeated abort=%+v", changes, again)
+		}
+		if err := d.Accept(stale); err == nil {
+			t.Fatal("a worker overwrote an aborted document")
+		}
+	}
+}

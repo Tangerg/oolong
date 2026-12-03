@@ -57,7 +57,7 @@ func (request *documentRequest) accept(q *Queue, prepared content.Prepared, work
 		return true
 	}
 	if request.source.Final() && request.finished != nil {
-		request.finished(finalError(request.document.Current()))
+		request.finished(request.document.Current().Err())
 		return true
 	}
 	return false
@@ -66,12 +66,4 @@ func (request *documentRequest) accept(q *Queue, prepared content.Prepared, work
 func (request *documentRequest) release() {
 	request.document, request.finished = nil, nil
 	request.source, request.render = content.SourceSnapshot{}, nil
-}
-
-func finalError(change content.DocumentChange) error {
-	err := change.SourceError
-	if change.PrepareError != nil {
-		err = errors.Join(err, change.PrepareError)
-	}
-	return err
 }
