@@ -7,7 +7,7 @@
     "docs:build": "npm run docs:diagram && vitepress build docs",
     "docs:preview": "vitepress preview docs",
     "docs:lint": "node scripts/lint-markdown.mjs",
-    "spell": "cspell --no-progress --no-summary",
+    "spell": "cspell --no-progress --no-summary && node scripts/check-spelling-words.mjs",
     "docs:check": "npm audit --audit-level=moderate && npm run spell && npm run docs:lint && npm run docs:build",
     "docs:diagram": "node scripts/render-architecture.mjs --check"
   },

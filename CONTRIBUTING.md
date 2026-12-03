@@ -25,7 +25,8 @@ that understands Go 1.27 methods with type parameters; keep it exact until that 
 The VitePress preview pin is held because the current stable line still resolves to dependencies with
 published advisories above our audit threshold. Re-evaluate the pin rather than suppressing the audit.
 Markdown checks call the pinned `markdownlint` API and Node's native file glob with the rules in
-`.markdownlint.json`. The scoped KaTeX resolution in `package.json` selects the
+`.markdownlint.json`. The spelling check also fails when a word in `cspell.json` no longer occurs in a
+checked file, so deleting a page removes the words only it needed. The scoped KaTeX resolution in `package.json` selects the
 upstream security release while the math extension still requests the older series.
 Remove that constraint when the extension accepts the fixed series itself.
 
