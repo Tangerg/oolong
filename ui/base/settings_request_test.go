@@ -82,17 +82,21 @@ func TestSettingsRequestRejectsInvalidBoundariesBeforeCallingTheDomain(t *testin
 
 func TestSettingsKeepsFeedbackFromTheNewestReentrantPhysicalRequest(t *testing.T) {
 	older, newer := errors.New("older request failed"), errors.New("newer request failed")
+	key := input.Key{Code: input.Right}
 	for _, exit := range []string{"return", "panic", "Goexit"} {
 		for _, latest := range []error{nil, newer} {
-			var settings *base.Settings[string]
-			nested := false
-			settings = base.NewSettings(base.SettingsConfig[string]{
+			var root *scene.Root
+			calls := 0
+			settings := base.NewSettings(base.SettingsConfig[string]{
+				Items: []string{"volume"},
 				Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
-					if nested {
+					calls++
+					if calls > 1 {
 						return scene.ActionResult[bool]{Value: true}, latest
 					}
-					nested = true
-					settings.Do(base.Increase)
+					if !root.Handle(key) {
+						t.Fatal("reentrant right arrow was declined")
+					}
 					if exit == "Goexit" {
 						runtime.Goexit()
 					}
@@ -102,14 +106,14 @@ func TestSettingsKeepsFeedbackFromTheNewestReentrantPhysicalRequest(t *testing.T
 					return scene.ActionResult[bool]{Value: true}, older
 				},
 			})
-			settings.SetItems([]string{"volume"})
+			root = semanticOwner(t, settings.Element())
 			if exit == "return" {
-				settings.Do(base.Increase)
+				root.Handle(key)
 			} else {
-				runInterruptedCallback(t, exit, func() { settings.Do(base.Increase) })
+				runInterruptedCallback(t, exit, func() { root.Handle(key) })
 			}
-			if !nested || !errors.Is(settings.ChangeError(), latest) {
-				t.Fatalf("%s: older request replaced feedback: got %v, want %v", exit, settings.ChangeError(), latest)
+			if calls != 2 || !errors.Is(settings.ChangeError(), latest) {
+				t.Fatalf("%s: %d requests, feedback %v, want two requests and %v", exit, calls, settings.ChangeError(), latest)
 			}
 		}
 	}
