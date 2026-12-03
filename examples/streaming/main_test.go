@@ -386,9 +386,9 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	started := make(chan *program.ByteIngress, 2)
+	started := make(chan io.Writer, 2)
 	c, stop := runSource(t, h, func(ctx context.Context, _ string, dst io.Writer) error {
-		started <- dst.(*program.ByteIngress)
+		started <- dst
 		<-ctx.Done()
 		return context.Cause(ctx)
 	})
@@ -398,11 +398,13 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := <-started
+	var previousTask *program.Task
 	if err := owner.Invoke(t.Context(), func() error {
 		if _, err := first.Write([]byte("late first reply")); err != nil {
 			return err
 		}
 		previous := c.document
+		previousTask = c.producer
 		cause := errors.New("local preparation failed")
 		c.setOutcome(cause)
 		if state := previous.Current(); state.State != content.Failed || state.SourceError != nil || !errors.Is(state.PrepareError, cause) {
@@ -414,7 +416,7 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-started
-	<-first.Done()
+	<-previousTask.Settled()
 	if err := owner.Dispatch(t.Context(), func() error {
 		if c.document == nil || c.document.Snapshot().Final() || c.document.Snapshot().Text() != "" || !strings.Contains(c.status.Label, "receiving") {
 			t.Errorf("old bytes or EOF changed next reply: %s", c.status.Label)

@@ -14,6 +14,8 @@ contentType: How-to
 
 按源字节预算创建 `content.StreamDocument`，只调用一次 `Transcript.AddDocument`。所有者侧接收调用 `Append`，源结束调用 `End(cause)`。显式调度 `document.Snapshot().Prepare(ctx, renderer)`，通过 `Scope.Start` 将类型化结果带回 `document.Accept`。
 
+`scope.StartStream(program.StreamWork{Limit: limit, Produce: produce, Consume: consume})` 启动字节生产任务。生产者向传入的 `io.Writer` 写入，再返回源错误。作用域存续期间，UI 按序接收字节和唯一的结束批次。关闭作用域会唤醒阻塞写入并撤销待交付批次。生产者和它的缓冲区各占一个资源名额。
+
 共享的 `examples/internal/docprep` 组合最多准入一个实际执行中的准备任务，每个文档只保留最新待处理快照。`Task.Cancel` 请求取消，不能证明已进入的解析器已经退出。只有前一个 `Run` 真正返回并交付所有者侧完成回调，才启动下一个准备。关闭作用域会撤销交付，不能用每个 chunk 都关闭并重建作用域的方式代替执行准入。
 
 ## 绘制前准备目标宽度

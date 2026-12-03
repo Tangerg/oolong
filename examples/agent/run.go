@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
-	"github.com/Tangerg/oolong/examples/internal/streamtask"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/term"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -62,18 +62,18 @@ func (a *agent) startRun(prompt string) {
 		a.finishRun(err)
 		return
 	}
-	ingress, err := program.NewByteIngress(program.ByteIngressConfig{
-		Dispatcher: a.runtime.Dispatcher(), Limit: ingressSize,
+	dispatch := a.runtime.Dispatcher()
+	backend := a.backend
+	run.task, err = a.scope.StartStream(program.StreamWork{
+		Limit: ingressSize,
+		Produce: func(ctx context.Context, dst io.Writer) error {
+			return backend.Run(ctx, request, &agentBridge{Writer: dst, dispatch: dispatch, owner: a, run: run})
+		},
 		Consume: func(batch program.ByteBatch) { a.accept(run, batch) },
 	})
 	if err != nil {
 		a.finishRun(err)
-		return
 	}
-	output := &agentBridge{ingress: ingress, dispatch: a.runtime.Dispatcher(), owner: a, run: run}
-	run.task = streamtask.Start(a.scope, ingress, func(ctx context.Context) error {
-		return a.backend.Run(ctx, request, output)
-	})
 }
 
 // accept ignores batches from any run but the streaming one: closing an ingress

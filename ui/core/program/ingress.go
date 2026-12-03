@@ -59,11 +59,8 @@ type ByteIngressConfig struct {
 // NewByteIngress refuses a stopped or zero dispatcher because it has no owner
 // on which to invoke config.Consume.
 func NewByteIngress(config ByteIngressConfig) (*ByteIngress, error) {
-	if config.Limit <= 0 {
-		return nil, errors.New("program: byte ingress limit must be positive")
-	}
-	if config.Consume == nil {
-		return nil, errors.New("program: byte ingress requires a consumer")
+	if err := validateByteSink(config.Limit, config.Consume); err != nil {
+		return nil, err
 	}
 	queue := config.Dispatcher.tasks
 	if queue == nil {
@@ -74,14 +71,28 @@ func NewByteIngress(config ByteIngressConfig) (*ByteIngress, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newByteIngress(slot, config.Limit, config.Consume, queue.done), nil
+}
+
+func validateByteSink(limit int, consume func(ByteBatch)) error {
+	if limit <= 0 {
+		return errors.New("program: byte ingress limit must be positive")
+	}
+	if consume == nil {
+		return errors.New("program: byte ingress requires a consumer")
+	}
+	return nil
+}
+
+func newByteIngress(slot *reservation, limit int, consume func(ByteBatch), ownerDone <-chan struct{}) *ByteIngress {
 	i := &ByteIngress{
 		slot:    slot,
-		limit:   config.Limit,
-		consume: config.Consume,
+		limit:   limit,
+		consume: consume,
 		done:    make(chan struct{}),
 	}
-	go i.waitForOwner(queue.done)
-	return i, nil
+	go i.waitForOwner(ownerDone)
+	return i
 }
 
 // Write accepts p in order, blocking while limit bytes are pending. It copies p; the
@@ -131,10 +142,17 @@ func (i *ByteIngress) Close() error { return i.CloseWithError(nil) }
 // delivered. The first close wins. Bare [io.EOF] is normalized to successful
 // completion; wrapped or joined errors are preserved as failures.
 func (i *ByteIngress) CloseWithError(err error) error {
-	if err == io.EOF { //nolint:errorlint // Only bare EOF ends a reader successfully; wrapped or joined failures must survive.
-		err = nil
-	}
+	return i.close(streamResult(err))
+}
 
+func streamResult(err error) error {
+	if err == io.EOF { //nolint:errorlint // Only bare EOF ends a reader successfully.
+		return nil
+	}
+	return err
+}
+
+func (i *ByteIngress) close(err error) error {
 	i.mu.Lock()
 	if i.closed {
 		i.mu.Unlock()

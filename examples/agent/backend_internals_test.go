@@ -153,7 +153,7 @@ func TestLateIngressCannotFinishTheNextAgentRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := <-started
-	<-first.ingress.Done()
+	<-first.run.task.Settled()
 	if err := second.dispatch.Dispatch(t.Context(), func() error {
 		if second.owner.run != second.run || second.owner.conversation.document != nil || !strings.Contains(second.run.status.Label, "planning") {
 			t.Errorf("old bytes or EOF changed the next run: %s", second.run.status.Label)

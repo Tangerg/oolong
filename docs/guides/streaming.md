@@ -14,6 +14,8 @@ Run `go run ./examples/streaming` and read the tested [streaming example](https:
 
 Create a `content.StreamDocument` with its source byte budget, then call `Transcript.AddDocument` once. Owner-side ingestion calls `Append`; source completion calls `End(cause)`. Schedule `document.Snapshot().Prepare(ctx, renderer)` explicitly, and return its typed result through `Scope.Start` to `document.Accept`.
 
+Start a byte-producing worker with `scope.StartStream(program.StreamWork{Limit: limit, Produce: produce, Consume: consume})`. Write to the supplied `io.Writer` and return the source error. The owner receives the bytes in order and one final batch while its scope is live. Closing the scope releases blocked writes and revokes pending delivery. The worker and its buffer each reserve one resource.
+
 The shared `examples/internal/docprep` composition admits one executing preparation and retains only the newest pending snapshot for each document. `Task.Cancel` requests cancellation; it does not prove an entered parser has exited. The next preparation starts only when the preceding `Run` actually returns and its owner-side completion is delivered. Closing a scope revokes delivery, so an application must not close and replace scopes on every source chunk as a substitute for execution admission.
 
 ## Prepare the target width before painting

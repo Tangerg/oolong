@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 
 	"github.com/Tangerg/oolong/ui/core/program"
 )
@@ -10,13 +11,11 @@ import (
 // ownership channels. Bytes use bounded ingress. Sparse transitions use Dispatcher
 // and wait for the owner, preserving their order relative to earlier byte drains.
 type agentBridge struct {
-	ingress  *program.ByteIngress
+	io.Writer
 	dispatch program.Dispatcher
 	owner    *agent
 	run      *agentRun
 }
-
-func (b *agentBridge) Write(p []byte) (int, error) { return b.ingress.Write(p) }
 
 func (b *agentBridge) Step(ctx context.Context, update stepUpdate) error {
 	return b.post(ctx, func() error { return b.owner.workflow.Apply(update) })

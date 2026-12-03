@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 
-	"github.com/Tangerg/oolong/examples/internal/streamtask"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -32,14 +32,18 @@ func (c *chat) startReply(prompt string) {
 	c.status.Label = "receiving"
 	_ = c.runtime.Session().SetTitle("receiving")
 	document := c.document
-	ingress, err := program.NewByteIngress(program.ByteIngressConfig{Dispatcher: c.runtime.Dispatcher(), Limit: ingressLimit, Consume: func(batch program.ByteBatch) { c.accept(document, batch) }})
+	source := c.source
+	c.producer, err = c.scope.StartStream(program.StreamWork{
+		Limit: ingressLimit,
+		Produce: func(ctx context.Context, dst io.Writer) error {
+			return source(ctx, prompt, dst)
+		},
+		Consume: func(batch program.ByteBatch) { c.accept(document, batch) },
+	})
 	if err != nil {
 		c.finishReply(err)
 		return
 	}
-	c.producer = streamtask.Start(c.scope, ingress, func(ctx context.Context) error {
-		return c.source(ctx, prompt, ingress)
-	})
 	c.element.Invalidate()
 }
 

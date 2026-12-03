@@ -55,6 +55,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Added
 
+- `core/program.Scope.StartStream` runs a producer with an ordered, bounded writer and delivers its final outcome to the scope's owner. The returned task reports worker completion and delivery separately.
+
 - `core/content.StreamDocument.Abort` closes an unfinished source and settles failed final preparation in one notification. `DocumentChange.Err()` preserves a sole cause unchanged and combines both causes when source and preparation fail independently.
 - `base.Transcript.RetryPublication` retries a completed prefix when its content becomes ready. The streaming examples use it after width-specific layout completes. Another transcript with a prepared body can publish immediately.
 

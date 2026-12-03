@@ -19,7 +19,7 @@ var (
 
 // Scope owns cancellation and delivery eligibility, not the worker's outcome.
 // Closing a scope requests cooperative cancellation and revokes UI delivery.
-// Start, After and Every belong to the UI owner that created the scope.
+// Start, StartStream, After and Every belong to the UI owner that created the scope.
 // A nil or zero Scope refuses admission with ErrScopeClosed.
 // A Scope must not be copied after construction.
 type Scope struct {
@@ -146,7 +146,7 @@ const (
 type DeliveryState uint8
 
 // Delivery has its own terminal state because successful work can outlive a view.
-// Delivered means Apply was entered, even if it exited by panic or runtime.Goexit.
+// Delivered means Apply or a stream's final Consume was entered, including panic or runtime.Goexit.
 const (
 	DeliveryPending DeliveryState = iota
 	DeliveryDelivered
@@ -199,7 +199,14 @@ func (s *Scope) Start[T any](work Work[T]) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := slot.queue
+	task, ctx := s.newTask(slot.queue, work.Discard != nil)
+	go task.run(ctx, work.Run, func(value T, err error) {
+		task.deliver(s, slot, work, value, err)
+	})
+	return task, nil
+}
+
+func (s *Scope) newTask(q *taskQueue, discard bool) (*Task, context.Context) {
 	q.nextTask++
 	ctx, cancel := context.WithCancelCause(s.ctx)
 	task := &Task{
@@ -207,7 +214,7 @@ func (s *Scope) Start[T any](work Work[T]) (*Task, error) {
 		done: make(chan struct{}), settled: make(chan struct{}),
 	}
 	task.delivery = task.settled
-	if work.Discard != nil {
+	if discard {
 		task.delivery = make(chan struct{})
 		q.disposals.Add(1)
 	}
@@ -215,14 +222,28 @@ func (s *Scope) Start[T any](work Work[T]) (*Task, error) {
 	task.mu.Lock()
 	task.stopDelivery = context.AfterFunc(s.ctx, task.revoke)
 	task.mu.Unlock()
-	go task.run(ctx, s, slot, work)
-	return task, nil
+	return task, ctx
 }
 
-func (t *Task) run[T any](ctx context.Context, scope *Scope, slot *reservation, work Work[T]) {
+func (t *Task) run[T any](ctx context.Context, run func(context.Context) (T, error), finished func(T, error)) {
 	stopCancellation := context.AfterFunc(ctx, t.noteCancellation)
 	var value T
 	err := ErrTaskAborted
+	// Formatting a recovered value can itself exit. Its diagnostics cannot
+	// share the defer that must settle the already accepted task.
+	defer func() {
+		stopCancellation()
+		if ctx.Err() != nil {
+			t.noteCancellation()
+		}
+		t.complete(err)
+		finished(value, err)
+	}()
+	defer catchWorkerPanic(&err)
+	value, err = run(ctx)
+}
+
+func (t *Task) deliver[T any](scope *Scope, slot *reservation, work Work[T], value T, err error) {
 	if work.Discard != nil {
 		defer slot.queue.disposals.Done()
 		defer func() {
@@ -236,43 +257,36 @@ func (t *Task) run[T any](ctx context.Context, scope *Scope, slot *reservation, 
 			}
 		}()
 	}
-	// Formatting a recovered value can itself exit. Its diagnostics cannot
-	// share the defer that must settle the already accepted task.
-	defer func() {
-		stopCancellation()
-		if ctx.Err() != nil {
-			t.noteCancellation()
-		}
-		t.complete(err)
-		if work.Apply == nil || t.Snapshot().Delivery != DeliveryPending {
-			slot.close()
-			t.revoke()
-			return
-		}
-		if !slot.post(func() bool {
-			defer slot.close()
-			if !scope.eligible() {
-				t.revoke()
-				return false
-			}
-			if !t.claimDelivery() {
-				return false
-			}
-			defer t.finishApply()
-			work.Apply(value, err)
-			return true
-		}) {
-			slot.close()
-			t.revoke()
-			return
-		}
-		// Shutdown cancels the scope. Revocation can release the queued
-		// completion's captures even when there is no later owner turn.
-		<-t.delivery
+	if work.Apply == nil || t.Snapshot().Delivery != DeliveryPending {
 		slot.close()
-	}()
-	defer catchWorkerPanic(&err)
-	value, err = work.Run(ctx)
+		t.revoke()
+		return
+	}
+	if !slot.post(func() bool {
+		defer slot.close()
+		return t.apply(scope, func() { work.Apply(value, err) })
+	}) {
+		slot.close()
+		t.revoke()
+		return
+	}
+	// Shutdown cancels the scope. Revocation can release the queued
+	// completion's captures even when there is no later owner turn.
+	<-t.delivery
+	slot.close()
+}
+
+func (t *Task) apply(scope *Scope, fn func()) bool {
+	if !scope.eligible() {
+		t.revoke()
+		return false
+	}
+	if !t.claimDelivery() {
+		return false
+	}
+	defer t.finishApply()
+	fn()
+	return true
 }
 
 func catchWorkerPanic(err *error) {
@@ -322,7 +336,7 @@ func (t *Task) noteCancellation() {
 // Done closes on the worker outcome, before application or frame publication.
 func (t *Task) Done() <-chan struct{} { return t.done }
 
-// Settled closes after Apply unwinds or revoked delivery settles. With Discard,
+// Settled closes after Apply or a stream's final Consume unwinds, or on revocation. With Discard,
 // it includes completion of the disposition. Otherwise a revoked worker may still be running. DeliveryDelivered records entry into Apply, not successful
 // completion of application effects or publication of a resulting frame.
 func (t *Task) Settled() <-chan struct{} { return t.settled }

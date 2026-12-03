@@ -60,7 +60,7 @@ const (
 
 // chat owns the product state and composes the lower-level state machines. Each
 // mutable value has one owner: only the program goroutine calls its methods; the
-// source goroutine can communicate solely through ByteIngress.
+// source writes through the bounded writer supplied by its scope.
 type chat struct {
 	scope   *program.Scope
 	runtime *program.InlineRuntime
