@@ -3,6 +3,9 @@ package base
 import (
 	"strings"
 	"testing"
+
+	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 func BenchmarkEditorInsertAndBackspace(b *testing.B) {
@@ -26,13 +29,22 @@ func BenchmarkEditorCursorOnLongLine(b *testing.B) {
 }
 
 func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
-	var editor Editor
-	editor.SetText(strings.Repeat("a line of text\n", 1024))
-	editor.SetCursor(Caret{Line: 512, Byte: 2})
-	editor.InsertElement(1, "notes.md")
-	b.ReportAllocs()
-	for b.Loop() {
-		editor.Undo()
-		editor.Redo()
+	for _, name := range []string{"before-frame", "presented"} {
+		b.Run(name, func(b *testing.B) {
+			var editor Editor
+			editor.SetText(strings.Repeat("a line of text\n", 1024))
+			editor.SetCursor(Caret{Line: 512, Byte: 2})
+			editor.InsertElement(1, "notes.md")
+			if name == "presented" {
+				scenes := scenetest.New()
+				b.Cleanup(scenes.Close)
+				scenes.Mount(&editor).Draw(grid.NewSurface(80, 24).View())
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				editor.Undo()
+				editor.Redo()
+			}
+		})
 	}
 }

@@ -153,6 +153,19 @@ func TestFilterResetReturnsToTheFirstResult(t *testing.T) {
 	}
 }
 
+func TestFirstFrameResolvesTheLogicalCursorAtItsOwnWidth(t *testing.T) {
+	scenes := scenetest.New()
+	t.Cleanup(scenes.Close)
+	var editor base.Editor
+	editor.SetText("abcdefghij\nend\nnext")
+	editor.HeightForWidth(2)
+	editor.SetCursor(base.Caret{Line: 1, Byte: 1})
+	rows := paintWidget(scenes, 4, 2, &editor)
+	if editor.Scroll().Offset() != 2 || !strings.Contains(rows[1], "end") {
+		t.Fatalf("first frame offset = %d, rows = %q", editor.Scroll().Offset(), rows)
+	}
+}
+
 func TestEditorNavigationUsesTheLeastScrollAfterWidening(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)

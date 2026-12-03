@@ -140,10 +140,13 @@ func (e *Editor) revealCursor() {
 		return
 	}
 	e.ensure()
-	width := e.geometry.read(&e.presentation).width
-	projection := e.layoutFor(width)
-	row := e.cursorPoint(projection).Y
-	e.scroll.revealContent(projection.Len(), row, row)
+	// Until a frame supplies a wrap width, each logical line occupies one row.
+	total, row := len(e.document().lines), e.caret.Line
+	if width := e.geometry.read(&e.presentation).width; width > 0 {
+		projection := e.layoutFor(width)
+		total, row = projection.Len(), e.cursorPoint(projection).Y
+	}
+	e.scroll.revealContent(total, row, row)
 	e.cursorReveal = e.scroll.reveal
 }
 
