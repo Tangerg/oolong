@@ -70,6 +70,7 @@ var rings = []struct {
 	{"ui/core/present/", "coordination"},
 	{"ui/core/", "foundation"},
 	{"ui/base/", "base"},
+	{"ui/internal/childslot/", "base"},
 	{"ui/kit/", "kit"},
 	{"ui/internal/identity/", "identity"},
 	{"ui/internal/focus/", "componentbase"},

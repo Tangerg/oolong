@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/childslot"
 )
 
 // ViewportConfig supplies one scene child and a scroll key map.
@@ -59,36 +60,21 @@ func (p *Viewport) ensure() {
 		offset := p.scroll.Resolve(total, space.Y)
 		return []image.Rectangle{grid.Area(0, -offset, space.X, total)}
 	}})
+	p.scroll.element = p.group.Element()
+	p.keys.attach(p.scroll.element, &p.scroll.matcher)
 }
 
 func (p *Viewport) Element() scene.Element {
 	p.ensure()
-	p.scroll.element = p.group.Element()
-	p.keys.attach(p.group.Element(), &p.scroll.matcher)
 	return p.group.Element()
 }
 
-func (p *Viewport) Content() scene.Element { item, _ := p.group.At(0); return item.Element }
+func (p *Viewport) Content() scene.Element { return childslot.Content(p.group) }
 
 // SetContent replaces the child and requests focus transfer when appropriate. It panics for an invalid scene relation or mutation during presentation or observation.
 func (p *Viewport) SetContent(content scene.Element) {
 	p.ensure()
-	requireMutable(p.Element())
-	previous := p.Content()
-	if previous == content {
-		return
-	}
-	transfer := previous.FocusedWithin()
-	var items []scene.Item
-	if !content.IsZero() {
-		items = []scene.Item{{Element: content, Size: layout.Flex(1)}}
-	}
-	if err := p.group.Set(items...); err != nil {
-		panic(err)
-	}
-	if transfer {
-		_ = content.RequestFocusFirst()
-	}
+	childslot.Set(p.group, content)
 }
 
 // Scroll returns the sole scrolling intention owner used by this viewport.

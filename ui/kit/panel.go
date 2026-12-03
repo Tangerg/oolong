@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/childslot"
 )
 
 var errPanelBoxTheme = errors.New("kit: a panel's palette comes from its Scope, not Box.Theme")
@@ -90,28 +91,11 @@ func (p *Panel) presented() Box {
 
 func (p *Panel) Element() scene.Element { return p.group.Element() }
 
-func (p *Panel) Content() scene.Element { item, _ := p.group.At(0); return item.Element }
+func (p *Panel) Content() scene.Element { return childslot.Content(p.group) }
 
 // SetContent replaces the child and requests focus transfer from the old content. It panics for an invalid scene relation or mutation during presentation or observation.
 func (p *Panel) SetContent(child scene.Element) {
-	if err := p.Element().CheckMutation(); err != nil {
-		panic(err)
-	}
-	previous := p.Content()
-	if child == previous {
-		return
-	}
-	transfer := previous.FocusedWithin()
-	var items []scene.Item
-	if !child.IsZero() {
-		items = []scene.Item{{Element: child, Size: layout.Flex(1)}}
-	}
-	if err := p.group.Set(items...); err != nil {
-		panic(err)
-	}
-	if transfer {
-		_ = child.RequestFocusFirst()
-	}
+	childslot.Set(p.group, child)
 }
 
 func (p *Panel) HeightForWidth(width int) int {

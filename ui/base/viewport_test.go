@@ -191,10 +191,10 @@ func TestAnEmptyWindowDrawsNothingAndAnswersNothing(t *testing.T) {
 	t.Cleanup(scenes.Close)
 
 	p := &base.Viewport{}
-	paintWidget(scenes, 6, 3, p) // must not panic
-	if p.HeightForWidth(6) != 0 {
-		t.Fatal("a window with nothing in it asked for room")
+	if !p.Content().IsZero() || p.HeightForWidth(6) != 0 || p.Handle(input.Key{Code: input.Down}) {
+		t.Fatal("an empty viewport reported content or consumed input before mounting")
 	}
+	paintWidget(scenes, 6, 3, p)
 	if scenes.Mount(p).Handle(input.Key{Code: input.Down}) {
 		t.Fatal("a window with nothing in it scrolled")
 	}
