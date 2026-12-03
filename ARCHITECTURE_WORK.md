@@ -1,6 +1,6 @@
 # Architecture work
 
-This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The ninth pass starts at `8764755`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
 
 ## Architecture and dependency map
 
@@ -130,6 +130,7 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Done | A timed-out writer wait left already written scene and publication progress unreported. | The compositor observes the confirmed prefix after every wait result. The regression checks scene and publication progress before retrying the unwritten suffix. Producer refusal also settles confirmed publication receipts while the scene is borrowed read-only. |
 | Done | LaTeX drawing and selection each calculated the horizontal row placement. | The formula uses a single row projection for clipping and alignment. Alignment, selection and purity tests exercise the public entry points. |
 | Done | A session revalidated its construction settings when it claimed the stored configuration. | The constructors validate the configuration before storing it for the one-shot launch. Existing tests cover invalid configuration, cancelled startup and a second run. |
+| Done | Editing and history replay repeatedly copied the same document line table. | The session publishes immutable line tables and transfers mutable marks on replay. A shared-session branch test covers multiline text and element identities after undo, a new edit and redo. |
 | Requires coordinated release | Windows process launchers in the run example and Mermaid repeat job termination and pipe settlement. | Unix already shares this guarantee in `core/process`. The Windows migration needs a published lower-module revision to keep both consumers standalone and a Windows runtime to verify job and pipe settlement. |
 | Requires product decision | A renderer may describe a representable extent larger than applications can afford to project eagerly. | A new allocation limit changes which documents a caller can prepare. Revisit with a concrete workload and a defined refusal contract. |
 | Defer until a storage workload exists | Persistent archives and indexed large-history navigation. | Keep the current owners for source, live references and terminal history. The storage and migration criteria are in the [roadmap](ROADMAP.md). |

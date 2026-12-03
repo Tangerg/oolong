@@ -24,3 +24,15 @@ func BenchmarkEditorCursorOnLongLine(b *testing.B) {
 		editor.MoveRight()
 	}
 }
+
+func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
+	var editor Editor
+	editor.SetText(strings.Repeat("a line of text\n", 1024))
+	editor.SetCursor(Caret{Line: 512, Byte: 2})
+	editor.InsertElement(1, "notes.md")
+	b.ReportAllocs()
+	for b.Loop() {
+		editor.Undo()
+		editor.Redo()
+	}
+}

@@ -202,7 +202,7 @@ func (e *Editor) ensure() {
 
 // Movement and editing share this boundary so typing, drag and soft-break affinity cannot drift.
 func (e *Editor) endTyping() {
-	e.document().endTyping(e)
+	e.document().history.endTyping(e)
 	e.prepareEdit(false)
 }
 

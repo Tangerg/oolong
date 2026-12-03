@@ -34,18 +34,21 @@ func TestEditorUndoHistoryIsBounded(t *testing.T) {
 }
 
 func TestEditorHistoryClearsPoppedSnapshots(t *testing.T) {
-	history := editHistory{}
-	history.record(editSnapshot{lines: []string{"before"}, marks: []elementMark{{ID: 1}}})
-	if _, ok := history.back(editSnapshot{lines: []string{"after"}}); !ok {
-		t.Fatal("undo stack reported empty")
+	var editor Editor
+	editor.InsertElement(1, "file")
+	history := &editor.document().history
+	editor.Undo()
+	if editor.Text() != "" {
+		t.Fatal("undo did not restore the empty document")
 	}
 	for i, state := range history.undo[:cap(history.undo)] {
 		if state.lines != nil || state.marks != nil {
 			t.Fatalf("popped undo slot %d retained %+v", i, state)
 		}
 	}
-	if _, ok := history.forward(editSnapshot{lines: []string{"current"}}); !ok {
-		t.Fatal("redo stack reported empty")
+	editor.Redo()
+	if len(editor.Elements()) != 1 {
+		t.Fatal("redo did not restore the element")
 	}
 	for i, state := range history.redo[:cap(history.redo)] {
 		if state.lines != nil || state.marks != nil {

@@ -25,20 +25,14 @@ type editHistory struct {
 }
 
 func (h *editHistory) clear() {
-	h.typist = weak.Pointer[Editor]{}
-	clear(h.undo)
-	clear(h.redo)
-	h.undo = nil
-	h.redo = nil
+	*h = editHistory{}
 }
-
-func (h *editHistory) canBack() bool    { return len(h.undo) > 0 }
-func (h *editHistory) canForward() bool { return len(h.redo) > 0 }
 
 func (h *editHistory) record(state editSnapshot) {
 	h.typist = weak.Pointer[Editor]{}
+	// The session shifts marks in place on its next edit. Published lines are immutable.
+	state.marks = slices.Clone(state.marks)
 	h.undo = pushEditSnapshot(h.undo, state)
-	clear(h.redo)
 	h.redo = nil
 }
 
@@ -63,50 +57,12 @@ func (c ChangeMap) inverse() ChangeMap {
 	return ChangeMap{Start: c.Start, OldEnd: c.NewEnd, NewEnd: c.OldEnd}
 }
 
-func (h *editHistory) back(current editSnapshot) (editSnapshot, bool) {
-	return h.transfer(&h.undo, &h.redo, current)
-}
-
-func (h *editHistory) forward(current editSnapshot) (editSnapshot, bool) {
-	return h.transfer(&h.redo, &h.undo, current)
-}
-
-func (h *editHistory) transfer(from, to *[]editSnapshot, current editSnapshot) (editSnapshot, bool) {
-	h.typist = weak.Pointer[Editor]{}
-	saved, ok := popEditSnapshot(from)
-	if !ok {
-		return editSnapshot{}, false
-	}
-	// Replaying another view's edit maps every caret through the document change.
-	// Its inverse must not acquire the replaying view's unrelated caret.
-	if current.view != saved.view {
-		current.view = weak.Pointer[Editor]{}
-	}
-	current.change = saved.change.inverse()
-	*to = pushEditSnapshot(*to, current)
-	return saved, true
-}
-
 func pushEditSnapshot(stack []editSnapshot, state editSnapshot) []editSnapshot {
 	stack = append(stack, state)
 	if len(stack) <= maxUndo {
 		return stack
 	}
-	drop := len(stack) - maxUndo
-	copy(stack, stack[drop:])
-	clear(stack[len(stack)-drop:])
-	return stack[:maxUndo]
-}
-
-func popEditSnapshot(stack *[]editSnapshot) (editSnapshot, bool) {
-	if len(*stack) == 0 {
-		return editSnapshot{}, false
-	}
-	last := len(*stack) - 1
-	state := (*stack)[last]
-	(*stack)[last] = editSnapshot{}
-	*stack = (*stack)[:last]
-	return state, true
+	return slices.Delete(stack, 0, len(stack)-maxUndo)
 }
 
 func (h *editHistory) endTyping(view *Editor) {
@@ -117,32 +73,39 @@ func (h *editHistory) endTyping(view *Editor) {
 
 func (s *EditSession) snapshot(view *Editor) editSnapshot {
 	return editSnapshot{
-		view: weak.Make(view), lines: slices.Clone(s.lines), marks: slices.Clone(s.marks),
+		view: weak.Make(view), lines: s.lines, marks: s.marks,
 		caret: view.caret,
 	}
 }
 
-func (s *EditSession) undo(view *Editor) { s.travel(view, s.history.canBack, s.history.back) }
+func (s *EditSession) undo(view *Editor) { s.travel(view, &s.history.undo, &s.history.redo) }
 
-func (s *EditSession) redo(view *Editor) { s.travel(view, s.history.canForward, s.history.forward) }
+func (s *EditSession) redo(view *Editor) { s.travel(view, &s.history.redo, &s.history.undo) }
 
-// travel ends typing either way, but claims a revision only when there is
-// history to restore.
-func (s *EditSession) travel(view *Editor, available func() bool, step func(editSnapshot) (editSnapshot, bool)) {
-	if !available() {
+// travel ends typing even when the requested stack is empty. Moving its top
+// snapshot swaps ownership of marks with the session.
+func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
+	if len(*from) == 0 {
 		view.endTyping()
 		return
 	}
 	s.requireMutable()
 	view.endTyping()
-	restored, _ := step(s.snapshot(view))
-	s.restore(view, restored)
-}
+	s.history.typist = weak.Pointer[Editor]{}
+	last := len(*from) - 1
+	snapshot := (*from)[last]
+	*from = slices.Delete(*from, last, last+1)
+	current := s.snapshot(view)
+	// A peer replays the document change without adopting the initiating view's caret.
+	if current.view != snapshot.view {
+		current.view = weak.Pointer[Editor]{}
+	}
+	current.change = snapshot.change.inverse()
+	*to = pushEditSnapshot(*to, current)
 
-func (s *EditSession) restore(view *Editor, snapshot editSnapshot) {
 	changed := !slices.Equal(s.lines, snapshot.lines) || !slices.Equal(s.marks, snapshot.marks)
 	before := s.lines
-	s.lines, s.marks = slices.Clone(snapshot.lines), slices.Clone(snapshot.marks)
+	s.lines, s.marks = snapshot.lines, snapshot.marks
 	var restored *Editor
 	if snapshot.view.Value() == view {
 		view.restoreCaret(snapshot.caret)
@@ -151,10 +114,6 @@ func (s *EditSession) restore(view *Editor, snapshot editSnapshot) {
 	if changed {
 		s.commit(restored, before, snapshot.change.inverse(), false)
 	}
-}
-
-func (s *EditSession) endTyping(view *Editor) {
-	s.history.endTyping(view)
 }
 
 func (s *EditSession) forgetHistory() {

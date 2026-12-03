@@ -220,3 +220,36 @@ func TestPeerUndoRedoPreservesItsOwnSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestEditingAfterUndoKeepsEarlierTextAndElementPositions(t *testing.T) {
+	s := base.NewEditSession(base.EditSessionConfig{Initial: "tail"})
+	writer := base.NewEditor(base.EditorConfig{Session: s})
+	peer := base.NewEditor(base.EditorConfig{Session: s})
+	chip := writer.InsertElement(fileChip, "chip")
+	insertAtStart := func(value string) {
+		peer.SetCursor(base.Caret{})
+		peer.Insert(value)
+	}
+	check := func(want string, line int) {
+		t.Helper()
+		marks := writer.Elements()
+		if s.Text() != want || len(marks) != 1 || marks[0].ID != chip.ID || marks[0].Line != line || marks[0].Start != 0 {
+			t.Fatalf("document = %q, elements = %+v; want %q with original chip on line %d", s.Text(), marks, want, line)
+		}
+	}
+
+	insertAtStart("first\n")
+	check("first\nchip tail", 1)
+	insertAtStart("old\n")
+	writer.Undo()
+	check("first\nchip tail", 1)
+	insertAtStart("new\n")
+	writer.Redo()
+	check("new\nfirst\nchip tail", 2)
+	peer.Undo()
+	writer.Undo()
+	check("chip tail", 0)
+	writer.Redo()
+	peer.Redo()
+	check("new\nfirst\nchip tail", 2)
+}

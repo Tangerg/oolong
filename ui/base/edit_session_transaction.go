@@ -108,27 +108,30 @@ func (s *EditSession) replacementChanges(start, end Caret, value string) bool {
 }
 
 func (s *EditSession) applyRange(start, end Caret, value string) ([]string, ChangeMap, Caret) {
-	before := slices.Clone(s.lines)
+	before := s.lines
 	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
 	s.marks = edit.Shift(s.marks, s.byteLength())
 	change := ChangeMap{Start: edit.Start, OldEnd: edit.End, NewEnd: edit.Start + len(value)}
-	head := s.lines[start.Line][:start.Byte]
-	tail := s.lines[end.Line][end.Byte:]
-	caret := Caret{Line: start.Line, Byte: start.Byte + len(value)}
-	if !strings.Contains(value, "\n") {
-		s.lines = slices.Replace(s.lines, start.Line, end.Line+1, ownedEditLine(head, value, tail))
-	} else {
-		parts := strings.Split(value, "\n")
-		inserted := make([]string, len(parts))
-		inserted[0] = ownedEditLine(head, parts[0])
-		for i := 1; i < len(parts); i++ {
-			inserted[i] = strings.Clone(parts[i])
+
+	last := start.Line + strings.Count(value, "\n")
+	lines := make([]string, len(before)+last-end.Line)
+	copy(lines, before[:start.Line])
+	tail := before[end.Line][end.Byte:]
+	line := start.Line
+	for part := range strings.SplitSeq(value, "\n") {
+		var prefix, suffix string
+		if line == start.Line {
+			prefix = before[start.Line][:start.Byte]
 		}
-		last := len(inserted) - 1
-		caret = Caret{Line: start.Line + last, Byte: len(inserted[last])}
-		inserted[last] = ownedEditLine(inserted[last], tail)
-		s.lines = slices.Replace(s.lines, start.Line, end.Line+1, inserted...)
+		if line == last {
+			suffix = tail
+		}
+		lines[line] = ownedEditLine(prefix, part, suffix)
+		line++
 	}
+	copy(lines[last+1:], before[end.Line+1:])
+	s.lines = lines
+	caret := Caret{Line: last, Byte: len(lines[last]) - len(tail)}
 	s.settleMarks()
 	return before, change, caret
 }
