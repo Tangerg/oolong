@@ -17,7 +17,7 @@ func TestFailedPreparationDoesNotStrandAnAllowedPublicationPrefix(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		transcript := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted, PublishPartial: publishPartial})
+		transcript := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, PublishPartial: publishPartial})
 		document := transcriptDocument(t)
 		item, addErr := transcript.AddDocument(document)
 		if addErr != nil {

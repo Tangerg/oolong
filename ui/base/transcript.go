@@ -44,13 +44,13 @@ type TranscriptPublisher interface {
 const defaultTranscriptItems = 64
 
 // TranscriptConfig combines reading policy, bounded retention and an optional publication owner.
-// Publisher, PublishPartial and KeepCompleted configure publication, so each
-// requires PublishCompleted retention; [Retain] keeps every item interactive.
+// A Publisher transfers completed items to permanent output; without one every
+// item stays interactive. PublishPartial and KeepCompleted configure that
+// transfer, so each requires a Publisher.
 type TranscriptConfig struct {
 	Key       string
 	Name      string
 	Publisher TranscriptPublisher
-	Retention Retention
 	// PublishPartial permits terminal failures too. A failed document with no
 	// body transfers an empty capture while its item retains the failure cause.
 	PublishPartial bool
@@ -109,17 +109,17 @@ func itemBudget(configured int) int { return cmp.Or(configured, defaultTranscrip
 // Validate reports whether the retention settings depend on each other
 // consistently, for settings that come from outside the program.
 func (c TranscriptConfig) Validate() error {
-	if c.MaxItems < 0 || c.KeepCompleted < 0 || c.Retention > PublishCompleted {
+	if c.MaxItems < 0 || c.KeepCompleted < 0 {
 		return errors.New("base: invalid transcript configuration")
 	}
-	if c.Retention != PublishCompleted {
-		if c.Publisher != nil || c.PublishPartial || c.KeepCompleted > 0 {
-			return errors.New("base: publication settings require PublishCompleted retention")
+	if c.Publisher == nil {
+		if c.PublishPartial || c.KeepCompleted > 0 {
+			return errors.New("base: publication settings require a publisher")
 		}
 		return nil
 	}
 	if identity.IsNil(c.Publisher) {
-		return errors.New("base: publishing transcript requires a publisher")
+		return errors.New("base: transcript publisher is a nil implementation")
 	}
 	if c.KeepCompleted >= itemBudget(c.MaxItems) {
 		return errors.New("base: recent completion retention requires space for new content")

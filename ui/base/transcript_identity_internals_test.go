@@ -27,7 +27,7 @@ func TestTranscriptReleasesTheFullAllocationAfterPrefixRetires(t *testing.T) {
 	if _, err := p.TryPublish(identityBlock{}); err != nil {
 		t.Fatal(err)
 	}
-	transcript := NewTranscript(TranscriptConfig{Publisher: p, Retention: PublishCompleted, MaxItems: 2000})
+	transcript := NewTranscript(TranscriptConfig{Publisher: p, MaxItems: 2000})
 	for range 2000 {
 		if _, err := transcript.Add(identityBlock{}); err != nil {
 			t.Fatal(err)

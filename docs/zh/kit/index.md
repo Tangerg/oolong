@@ -44,7 +44,7 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 ## Transcript 示例
 
-`kit.NewTranscript(TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted}})` 返回皮肤；`base.TranscriptConfig.Validate` 拒绝的配置会令其 panic，来自程序外部的设置应先校验。通过 `skin.Controller().AddDocument(document)` 添加源文档，再挂载 `skin.Element()`。控制器拥有阅读、选择、固定标题与保留策略；kit 根据同一份候选布局绘制选区、匹配标记与固定标题。需要装饰 Transcript 的绘制槽调用 `skin.Draw(frame)`，在其返回的窗口上继续绘制。
+`kit.NewTranscript(TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: publisher}})` 返回皮肤；`base.TranscriptConfig.Validate` 拒绝的配置会令其 panic，来自程序外部的设置应先校验。通过 `skin.Controller().AddDocument(document)` 添加源文档，再挂载 `skin.Element()`。控制器拥有阅读、选择、固定标题与保留策略；kit 根据同一份候选布局绘制选区、匹配标记与固定标题。需要装饰 Transcript 的绘制槽调用 `skin.Draw(frame)`，在其返回的窗口上继续绘制。
 
 设置 `DialogConfig.Fit` 的对话框按放置宽度测量内容来决定面板高度，上限为 `Where.Height` 或可用空间，并随内容增减而伸缩，表单无需为可能出现的验证消息预留行。内容持有键盘焦点的面板用调色板的 `Accent` 绘制边框，接收按键的区域因此一目了然。被动内容通过 `scene.NewElement(scene.Passive(content))` 放入场景；需要被自动化定位时，在配置上补充 `Key`。
 

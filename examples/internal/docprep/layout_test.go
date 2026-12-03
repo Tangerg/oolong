@@ -76,7 +76,7 @@ func TestWarmCompletionRetriesColdPublicationAfterReleasingTheWorker(t *testing.
 		var transcript *base.Transcript
 		fixture.apply(t, func() error {
 			publisher := fixture.queue.Publisher(source)
-			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: publisher})
 			if _, err := transcript.Add(body); err != nil {
 				return err
 			}
@@ -258,7 +258,7 @@ func TestQueuedResizePublishesOnlyTheLatestImmutableWidth(t *testing.T) {
 		source := &capturePublisher{}
 		var transcript *base.Transcript
 		fixture.apply(t, func() error {
-			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: fixture.queue.Publisher(source), Retention: base.PublishCompleted})
+			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: fixture.queue.Publisher(source)})
 			if _, err := transcript.Add(body); err != nil {
 				return err
 			}

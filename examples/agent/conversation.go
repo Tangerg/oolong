@@ -74,7 +74,7 @@ func newConversation(cfg conversationConfig) (*conversation, error) {
 func (c *conversation) resetView() error {
 	var behavior base.TranscriptConfig
 	if c.publisher != nil {
-		behavior = base.TranscriptConfig{Publisher: c.publisher, Retention: base.PublishCompleted, PublishPartial: true, KeepCompleted: retainedCompletedItems}
+		behavior = base.TranscriptConfig{Publisher: c.publisher, PublishPartial: true, KeepCompleted: retainedCompletedItems}
 	}
 	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: behavior, Scope: c.theme.Scope(), Glyphs: c.glyphs})
 	transcript := view.Controller()

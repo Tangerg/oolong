@@ -94,7 +94,7 @@ An observation that needs another page creates a bookmark for the first omitted 
 
 A text row owns the rule for detaching its styled spans and wrap gap. A transcript applies that rule when accepting a rendered row and when returning a caller-owned window. Blocks without text still occupy their physical row slots.
 
-A stream document owns whether its final revision has been prepared, which `DocumentState.Settled` reports. Whether settled content may leave the live view is a publication policy, and the transcript owns it: a final result is published, and a partial or failed one only under `PublishPartial`. The publisher, `PublishPartial` and `KeepCompleted` exist only together with `PublishCompleted` retention. A transcript that keeps every item therefore cannot hold a publisher it never uses.
+A stream document owns whether its final revision has been prepared, which `DocumentState.Settled` reports. Whether settled content may leave the live view is a publication policy, and the transcript owns it: a final result is published, and a partial or failed one only under `PublishPartial`. The presence of a publisher is the publication policy, so no separate retention mode can disagree with it: `PublishPartial` and `KeepCompleted` require a publisher, and a transcript without one keeps every item.
 
 A field records the scene's last focus notification and the turn that delivered it. Blur validation compares that turn after its callbacks return, so a nested notification supersedes it. No helper outside the field keeps a second copy of the focus state.
 

@@ -89,7 +89,7 @@ func TestATranscriptAnswersEveryQuestionFromOneNumbering(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		transcript := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+		transcript := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 		root := transcriptScene(t, transcript)
 		width := 1 + random.IntN(40)
 		var documents []*content.StreamDocument

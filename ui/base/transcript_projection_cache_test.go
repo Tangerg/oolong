@@ -117,7 +117,7 @@ func TestTranscriptRetirementRemovesReusableProjection(t *testing.T) {
 	if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
 		t.Fatal(err)
 	}
-	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
 	item := transcriptAdd(t, model, transcriptBody("retained"))
 	root := transcriptScene(t, model)

@@ -94,7 +94,7 @@ ANSI 解析器用一组数值及其分组边界表示参数。缺省数值按协
 
 文本行负责复制带样式的片段和换行处的空白。Transcript 接收渲染行和返回行窗口时都使用这条规则。没有文本的内容块仍占据对应的物理行。
 
-流式文档负责判断最终修订是否已经完成准备，由 `DocumentState.Settled` 报告。已结束的内容能否离开实时视图属于发布策略，由 Transcript 负责：最终结果会发布，部分结果或失败结果只在 `PublishPartial` 下发布。发布器、`PublishPartial` 和 `KeepCompleted` 只能与 `PublishCompleted` 保留策略同时出现，因此保留全部条目的 Transcript 不会持有一个永远不用的发布器。
+流式文档负责判断最终修订是否已经完成准备，由 `DocumentState.Settled` 报告。已结束的内容能否离开实时视图属于发布策略，由 Transcript 负责：最终结果会发布，部分结果或失败结果只在 `PublishPartial` 下发布。是否配置发布器本身就是发布策略，因此不存在会与之矛盾的独立保留模式：`PublishPartial` 和 `KeepCompleted` 需要发布器，没有发布器的 Transcript 保留全部条目。
 
 字段记录场景最后一次焦点通知以及传递该通知的轮次。失焦校验在回调返回后比较这个轮次，嵌套通知会取代它。字段之外没有辅助对象再保存一份焦点状态。
 

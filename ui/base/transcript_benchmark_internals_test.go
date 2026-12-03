@@ -22,7 +22,7 @@ func (benchmarkBlock) Draw(grid.View) {}
 
 func BenchmarkTranscriptCommittedStream(b *testing.B) {
 	p := transcriptPublisher(b)
-	transcript := NewTranscript(TranscriptConfig{Publisher: p, Retention: PublishCompleted})
+	transcript := NewTranscript(TranscriptConfig{Publisher: p})
 	block := benchmarkBlock{bytes: 4 << 10}
 	sequence := uint64(0)
 	b.ReportAllocs()

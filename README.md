@@ -60,7 +60,7 @@ The runtime owns model mutation. Background work uses `Runtime.NewScope` and typ
 
 Create a `content.StreamDocument`, add it once to a Transcript, and append source bytes. End the source explicitly; schedule immutable snapshot preparation and return the result to `Accept`. The Markdown renderer prepares complete source snapshots, allowing later definitions and incomplete syntax to revise the preview. Final output is equivalent to whole-source rendering for every transport partition.
 
-A Transcript combines document subscriptions, reading state and retention. `PublishCompleted` transfers only an eligible complete prefix to its configured publisher. `KeepCompleted` can retain a bounded recent context on the interactive surface; the default is zero. Publication refusal retains the original content and automatically retries when capacity changes.
+A Transcript combines document subscriptions, reading state and retention. A configured `Publisher` receives only an eligible complete prefix. `KeepCompleted` can retain a bounded recent context on the interactive surface; the default is zero. Publication refusal retains the original content and automatically retries when capacity changes.
 
 `InlineRuntime.Publisher().TryPublish` returns a `publication.Receipt`. `Accepted` means immutable content and output responsibility have transferred; `Written` means the terminal writer completed the associated bytes. `Failed` and `UnknownPartial` preserve failure information. Publication and writer budgets are checked at their respective owners. No application-side sequence of Changed, Finish and Commit calls is required.
 

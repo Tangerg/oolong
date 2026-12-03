@@ -189,7 +189,7 @@ func TestDiscardBeforePublishesFinishedContentItExposes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
 	live, err := model.AddDocument(transcriptDocument(t))
 	if err != nil {

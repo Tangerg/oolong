@@ -32,7 +32,7 @@ func TestTranscriptCaptureRejectsEveryOwnedReadingMutation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+				model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 				t.Cleanup(model.Close)
 				if attachment == "mounted" {
 					transcriptScene(t, model)
@@ -134,7 +134,7 @@ func TestTranscriptCaptureCannotReplaceItsCommittedReadingProjection(t *testing.
 	if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
 		t.Fatal(err)
 	}
-	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
 	body := &reflowedCaptureBlock{}
 	first := transcriptAdd(t, model, body)
@@ -194,7 +194,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted})
+			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 			t.Cleanup(model.Close)
 			first := transcriptAdd(t, model, transcriptBody("first\nsecond"))
 			fail := false
@@ -262,17 +262,10 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 	}
 }
 
-// A publication setting under Retain would be stored and never read, so the
-// transcript refuses it instead of silently keeping every item interactive.
+// Publication settings without a publisher would be stored and never read, so
+// the transcript refuses them instead of silently keeping every item interactive.
 func TestTranscriptPublicationSettingsRequirePublication(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var absent *publication.Publisher
 	for _, cfg := range []base.TranscriptConfig{
-		{Publisher: publisher},
-		{Publisher: absent},
 		{PublishPartial: true},
 		{KeepCompleted: 1},
 	} {
@@ -285,7 +278,7 @@ func TestTranscriptPublicationSettingsRequirePublication(t *testing.T) {
 
 func TestTranscriptRejectsATypedNilPublisher(t *testing.T) {
 	var publisher *publication.Publisher
-	cfg := base.TranscriptConfig{Retention: base.PublishCompleted, Publisher: publisher}
+	cfg := base.TranscriptConfig{Publisher: publisher}
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("accepted a missing publication dependency")
 	}
@@ -300,7 +293,7 @@ func TestTranscriptPublicationFailureWakesSceneWithoutChangingContent(t *testing
 	if _, err = publisher.TryPublish(transcriptBody("occupied")); err != nil {
 		t.Fatal(err)
 	}
-	model := transcriptModel(t, base.TranscriptConfig{Retention: base.PublishCompleted, Publisher: publisher})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
 	item := transcriptAdd(t, model, transcriptBody("waiting"))
 	root := transcriptScene(t, model)
@@ -373,7 +366,7 @@ func (e transcriptPublicationError) Error() string { return string(e) }
 
 func TestTranscriptOnlyPublishesChangedRefusals(t *testing.T) {
 	publisher := &transcriptRefusalPublisher{err: publication.ErrCapacity}
-	model := transcriptModel(t, base.TranscriptConfig{Retention: base.PublishCompleted, Publisher: publisher})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
 	item := transcriptAdd(t, model, transcriptBody("waiting"))
 	root := transcriptScene(t, model)
@@ -430,7 +423,7 @@ func TestTranscriptDoesNotRepublishUncomparableClosedRefusal(t *testing.T) {
 				t.Fatal(err)
 			}
 			tc.close(publisher, transcriptClosedError("output closed"))
-			model := transcriptModel(t, base.TranscriptConfig{Retention: base.PublishCompleted, Publisher: publisher})
+			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 			t.Cleanup(model.Close)
 			item := transcriptAdd(t, model, transcriptBody("waiting"))
 			if !errors.Is(item.Err(), publication.ErrClosed) {

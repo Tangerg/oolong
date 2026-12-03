@@ -152,7 +152,7 @@ func TestTranscriptAutomaticallySubscribesFinalizesAndRetiresAfterAdmission(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := transcriptModel(t, base.TranscriptConfig{Publisher: p, Retention: base.PublishCompleted})
+	m := transcriptModel(t, base.TranscriptConfig{Publisher: p})
 	d := transcriptDocument(t)
 	item, err := m.AddDocument(d)
 	if err != nil {
@@ -197,7 +197,7 @@ func TestTranscriptRetainsPartialUntilPolicyExplicitlyPermitsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := transcriptModel(t, base.TranscriptConfig{Publisher: p, Retention: base.PublishCompleted, PublishPartial: publishPartial})
+		m := transcriptModel(t, base.TranscriptConfig{Publisher: p, PublishPartial: publishPartial})
 		d := transcriptDocument(t)
 		item, err := m.AddDocument(d)
 		if err != nil {
@@ -424,7 +424,7 @@ func TestTranscriptKeepsRecentCompletedContentAndResumesOlderPrefix(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted, KeepCompleted: 2, MaxItems: 5})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, KeepCompleted: 2, MaxItems: 5})
 	t.Cleanup(model.Close)
 	first := transcriptAdd(t, model, transcriptBody("first"))
 	second := transcriptAdd(t, model, transcriptBody("second"))
@@ -452,7 +452,7 @@ func TestTranscriptRecentRetentionNeverPublishesPastAnIncompletePrefix(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, Retention: base.PublishCompleted, KeepCompleted: 1})
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, KeepCompleted: 1})
 	t.Cleanup(model.Close)
 	document := transcriptDocument(t)
 	first, err := model.AddDocument(document)
@@ -483,7 +483,7 @@ func TestTranscriptRecentRetentionLeavesRoomForNewSources(t *testing.T) {
 	}
 	for _, cfg := range []base.TranscriptConfig{
 		{KeepCompleted: -1},
-		{Publisher: publisher, Retention: base.PublishCompleted, MaxItems: 2, KeepCompleted: 2},
+		{Publisher: publisher, MaxItems: 2, KeepCompleted: 2},
 	} {
 		if err := cfg.Validate(); err == nil {
 			t.Fatalf("accepted impossible retention policy: %+v", cfg)
@@ -537,7 +537,7 @@ func (interruptingPublisher) Subscribe(func()) func() {
 }
 
 func TestTranscriptCloseRetiresContentEvenWhenUnsubscribePanics(t *testing.T) {
-	m := transcriptModel(t, base.TranscriptConfig{Publisher: interruptingPublisher{}, Retention: base.PublishCompleted})
+	m := transcriptModel(t, base.TranscriptConfig{Publisher: interruptingPublisher{}})
 	doc := transcriptDocument(t)
 	item, err := m.AddDocument(doc)
 	if err != nil {

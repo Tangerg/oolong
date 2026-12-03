@@ -10,7 +10,7 @@ contentType: How-to
 
 ## 跟随完整纵向实现
 
-运行 `go run ./examples/streaming`，阅读带测试的[流式示例](https://github.com/Tangerg/oolong/tree/main/examples/streaming)。创建 `program.NewInline`，将它的 publisher 与示例的准备队列组合，为 Transcript 配置 `Retention: base.PublishCompleted`，再挂载其稳定元素。队列的发布适配器在永久捕获前拒绝尚未准备的宽度，准备结算后再通知保留控制器重试。
+运行 `go run ./examples/streaming`，阅读带测试的[流式示例](https://github.com/Tangerg/oolong/tree/main/examples/streaming)。创建 `program.NewInline`，将它的 publisher 与示例的准备队列组合，将该适配器配置为 Transcript 的 `Publisher`，再挂载其稳定元素。队列的发布适配器在永久捕获前拒绝尚未准备的宽度，准备结算后再通知保留控制器重试。
 
 以显式格式创建 `content.StreamDocument`，只调用一次 `Transcript.AddDocument`。所有者侧接收调用 `Append`，源结束调用 `End(cause)`。显式调度 `document.Snapshot().Prepare(ctx, renderer)`，通过 `Runtime.Start` 将类型化结果带回 `document.Accept`。
 
@@ -34,7 +34,7 @@ contentType: How-to
 
 `KeepCompleted` 保留完整领先序列中最近的指定数量；默认零会发布所有符合条件的条目。它必须小于 `MaxItems`，为下一个源保留位置。发布容量不足时仍保留原引用，由同一个控制器在进度通知后重试。
 
-使用 `PublishCompleted` 保留策略时，Transcript 订阅文档变更和发布器延迟的进度通知。`Retain` 让所有条目保持可交互，并拒绝 `Publisher`、`PublishPartial` 和 `KeepCompleted`，因为这些设置在该策略下不起作用。发布型 Transcript 只发布连续、已完成的头部，保持顺序。接受后释放正文与源订阅，保留回执；容量拒绝保留引用，并在容量变化后恢复。部分结果与失败结果默认保留，只有显式 `PublishPartial` 才允许发布。没有正文的准备失败会按同一顺序获得空捕获及立即写出的回执，不输出字节，并保留原错误，避免后续诊断被失败前缀永久堵住。
+配置了 `Publisher` 的 Transcript 订阅文档变更和发布器延迟的进度通知。没有发布器时，所有条目保持可交互，并拒绝 `PublishPartial` 和 `KeepCompleted`，因为这些设置不会起作用。发布型 Transcript 只发布连续、已完成的头部，保持顺序。接受后释放正文与源订阅，保留回执；容量拒绝保留引用，并在容量变化后恢复。部分结果与失败结果默认保留，只有显式 `PublishPartial` 才允许发布。没有正文的准备失败会按同一顺序获得空捕获及立即写出的回执，不输出字节，并保留原错误，避免后续诊断被失败前缀永久堵住。
 
 使用回执区分责任移交与物理写入。发生写入失败或 `UnknownPartial` 后，不要追加补偿性重复内容，因为已接受字节可能已经显示。应用无需手动调用 Changed、Finish、Commit 或恢复发布回调。
 

@@ -9,15 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
-// Retention determines whether finalized content stays interactive or transfers to a publisher.
-type Retention uint8
-
-// Retention policies require an explicit publisher before permanent output is enabled.
-const (
-	Retain Retention = iota
-	PublishCompleted
-)
-
 // ContentState describes a transcript reference, independently of source and writer progress.
 type ContentState uint8
 
