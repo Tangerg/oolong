@@ -2,19 +2,23 @@
 // burst does not become permanent storage.
 package retention
 
-const (
-	capacityMultiple = 2
-	allocationSlack  = 16
-)
+import "slices"
 
-// ShouldCompact bounds retained peaks while allowing small spare allocations to
-// avoid churn. Division keeps the threshold safe at integer limits.
+// ShouldCompact reports whether a nonempty collection has more spare slots than
+// live slots plus the slack allowed for ordinary growth. live must fit in capacity.
 func ShouldCompact(capacity, live int) bool {
-	if live <= 0 {
-		return capacity > 0
+	const slack = 16
+	spare := capacity - live
+	return spare-slack > live
+}
+
+// Trim releases an emptied collection and detaches a small remainder from its peak.
+func Trim[T any](items []T) []T {
+	if len(items) == 0 {
+		return nil
 	}
-	if capacity <= allocationSlack {
-		return false
+	if ShouldCompact(cap(items), len(items)) {
+		return slices.Clone(items)
 	}
-	return (capacity-allocationSlack-1)/capacityMultiple >= live
+	return items
 }

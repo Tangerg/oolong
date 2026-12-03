@@ -3,7 +3,6 @@
 package weakset
 
 import (
-	"slices"
 	"weak"
 
 	"github.com/Tangerg/oolong/ui/internal/retention"
@@ -32,14 +31,7 @@ func (s *Set[T]) Prune(keep func(*T) bool) {
 		}
 	}
 	clear(s.members[len(live):])
-	switch {
-	case len(live) == 0:
-		s.members = nil
-	case retention.ShouldCompact(cap(live), len(live)):
-		s.members = slices.Clone(live)
-	default:
-		s.members = live
-	}
+	s.members = retention.Trim(live)
 }
 
 // Live prunes collected registrations and returns a strong snapshot in

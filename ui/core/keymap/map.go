@@ -114,8 +114,7 @@ func (m *Map) Unbind(keys ...input.Chord) bool {
 		return false
 	}
 	subscribers := m.checkSubscribers()
-	m.bound = slices.Delete(m.bound, index, index+1)
-	m.trim()
+	m.bound = retention.Trim(slices.Delete(m.bound, index, index+1))
 	m.rebuild()
 	m.publishChange(subscribers)
 	return true
@@ -150,23 +149,9 @@ func (m *Map) Rebind(action Action, sequences ...input.Keys) {
 		return
 	}
 	subscribers := m.checkSubscribers()
-	m.bound = bound
-	m.trim()
+	m.bound = retention.Trim(bound)
 	m.rebuild()
 	m.publishChange(subscribers)
-}
-
-// trim releases a registry high-water mark once it is no longer useful. The slack
-// keeps ordinary bind/unbind edits amortized while a map reduced far below an old
-// peak stops carrying the peak for its complete lifetime.
-func (m *Map) trim() {
-	if len(m.bound) == 0 {
-		m.bound = nil
-		return
-	}
-	if retention.ShouldCompact(cap(m.bound), len(m.bound)) {
-		m.bound = slices.Clone(m.bound)
-	}
 }
 
 // Keys returns copies of the sequences bound to action, in binding order.

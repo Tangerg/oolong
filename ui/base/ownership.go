@@ -24,24 +24,10 @@ func own[T any](dst, src []T) []T {
 	if cap(dst) < len(src) || retention.ShouldCompact(cap(dst), len(src)) {
 		return slices.Clone(src)
 	}
-	old := len(dst)
-	dst = dst[:max(old, len(src))]
-	copy(dst, src)
-	if old > len(src) {
-		clear(dst[len(src):old])
+	owned := dst[:len(src)]
+	copy(owned, src)
+	if len(dst) > len(owned) {
+		clear(dst[len(owned):])
 	}
-	return dst[:len(src)]
-}
-
-// trim releases storage that is far larger than the live collection. It is for
-// models that rebuild directly into their own buffer and therefore have no source
-// slice to pass through own.
-func trim[T any](items []T) []T {
-	if len(items) == 0 {
-		return nil
-	}
-	if retention.ShouldCompact(cap(items), len(items)) {
-		return slices.Clone(items)
-	}
-	return items
+	return owned
 }

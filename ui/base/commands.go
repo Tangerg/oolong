@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/fuzzy"
+	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
 // Command is the searchable description of one thing a user can ask for by name.
@@ -88,7 +89,7 @@ func (c *Commands[T]) Remove(name string) bool {
 		if c.list[i].command.Name != name {
 			continue
 		}
-		c.list = trim(slices.Delete(c.list, i, i+1))
+		c.list = retention.Trim(slices.Delete(c.list, i, i+1))
 		c.used = slices.DeleteFunc(c.used, func(s string) bool { return s == name })
 		return true
 	}

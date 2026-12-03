@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/retention"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -169,7 +170,7 @@ func (l *rows[T]) installItems(items []T, selected int) {
 	l.contentRevision++
 	l.version = new(byte)
 	l.pointer.Left()
-	l.items = trim(items)
+	l.items = retention.Trim(items)
 	next := l.clampIndex(selected)
 	if len(l.items) == 0 {
 		l.scroll.toTop()
