@@ -16,3 +16,5 @@ for this repository, and each one resolves a question `AGENTS.md` deliberately l
 - **The import graph owns the layering, and inventories are derived.** `ui/internal/arch` reads Go's package
   facts directly rather than consulting a maintained list, and `scripts/modules.sh` is the executable module
   inventory. Never add a second hand-maintained count, catalog, or exclusion list beside a derived one.
+- **Select tests by the failure they expose.** Follow the [testing guide](docs/guides/testing.md) when adding,
+  reviewing or retiring a test.

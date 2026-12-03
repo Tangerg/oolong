@@ -170,12 +170,8 @@ Temporary local replacements are allowed only in disposable verification graphs.
 
 ## Tests
 
-State behaviour, not implementation: what an idle frame must not write, what a release away from a button must
-not do, what a resize must repaint. A test whose expectation is read out of the code under test passes however
-that code changes, so constants are spelled out rather than imported.
-
-A guard nobody has seen fail is a guard nobody knows is wired up. Where a test exists to catch a specific
-mistake, make the mistake once and check that it fails.
+Use the [testing guide](docs/guides/testing.md) to choose the owner and decide which tests to keep.
+For a regression, reproduce the original failure with the test and verify the repair through the same entry point.
 
 ## Pull requests
 

@@ -8,6 +8,15 @@ contentType: How-to
 
 Language: English | [简体中文](../zh/guides/testing.md)
 
+## Decide which tests to keep
+
+Name the failure a caller would observe. A test earns its place by protecting a documented requirement, a failure seen in use, or a fault reproduced during development. A misplaced caret, a publication acknowledged before its bytes were written, and a module that builds only inside the workspace each have a concrete consequence.
+
+- Exercise the real owner through its public interface. For an editing rule, drive the editor and read its text, selection or next undo. For an ordering guarantee between the program and its writer, run the session. Use a PTY for terminal modes and a terminal emulator for the effect of escape sequences on cells.
+- Control only the external input, clock or failing boundary needed to expose the fault. Subscribe before triggering the action and wait for its receipt, event or teardown. A deadline should identify the phase that stalled. Keep the default suite offline and independent of credentials.
+- Keep the clearest proof of each guarantee. When a component test already demonstrates a public outcome, remove duplicates that only exercise its helper, repeat its validation predicate, inspect a private cache address or compare a fake with itself. A second test belongs when it exercises a distinct failure or integration.
+- Use visual review for appearance choices. Assert particular cells, cursor positions or terminal bytes when they are part of the contract. Keep compilation, module direction, documented API and distribution checks. A method count or a source spelling alone does not demonstrate behavior.
+
 ## Choose the boundary
 
 Use direct controller tests for value and interaction policy. Use `scene.Root` candidates for attachment, focus, semantic actions, geometry and abort behavior. Use `ui/automation` for the same queries and actions a remote agent uses. Use `uitest.New` as the host in `program.ScreenConfig` or `program.InlineConfig` to run sessions in process, and `uitest/ptytest` for terminal-screen or real-PTY conformance.
