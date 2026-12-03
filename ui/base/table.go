@@ -27,14 +27,9 @@ type SortOrder struct {
 	Descending bool
 }
 
-// TableConfig is a [ListConfig]: a table's rows take the same settings as a list's.
-type TableConfig[T any] struct {
-	ListConfig[T]
-}
-
-func NewTable[T any](config TableConfig[T]) *Table[T] {
+func NewTable[T any](config ListConfig[T]) *Table[T] {
 	t := &Table[T]{}
-	t.configure(config.ListConfig, t.Element)
+	t.configure(config, t.Element)
 	t.SetItems(config.Items)
 	return t
 }

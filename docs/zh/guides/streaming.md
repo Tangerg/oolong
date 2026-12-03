@@ -52,6 +52,7 @@ contentType: How-to
 | 编码后的终端帧 | 运行时和写入器边界验证实际编码载荷 |
 
 源上限错误不会静默将 Markdown 降级为纯文本，也不会把语法未完成的前缀声明为最终内容。应用可以报告上限、携带明确的部分失败原因结束，或显式选择其他产品表示。
+
 最终准备无法执行时，`document.Abort(cause)` 在一次通知内结束文档。已有源错误保存在 `SourceError`，准备失败记录在 `PrepareError`。用 `document.Current().Err()` 读取完整结果。
 
 ## 保留阅读意图

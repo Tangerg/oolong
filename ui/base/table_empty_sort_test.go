@@ -9,7 +9,7 @@ import (
 )
 
 func TestTableOwnsRowsAcrossSortAndReplacement(t *testing.T) {
-	table := base.NewTable(base.TableConfig[int]{})
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetSortColumns(func(int) func(int, int) int { return cmp.Compare[int] })
 	for _, sorted := range []bool{false, true} {
 		if sorted {
@@ -35,7 +35,7 @@ func TestTableOwnsRowsAcrossSortAndReplacement(t *testing.T) {
 // A sort chosen before rows arrive used to be dropped, although an order that
 // survives emptying the table already applied to later rows.
 func TestAnEmptyTableKeepsTheSortItIsGiven(t *testing.T) {
-	table := base.NewTable(base.TableConfig[int]{})
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetSortColumns(func(int) func(a, b int) int { return cmp.Compare[int] })
 	if !table.SetSort(base.SortOrder{Descending: true}) {
 		t.Fatal("an empty table refused a sort")

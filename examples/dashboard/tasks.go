@@ -78,10 +78,9 @@ type queue struct {
 
 func newQueue(theme kit.Theme, glyphs kit.Glyphs) *queue {
 	q := &queue{theme: theme}
-	q.rows = new(base.Table[task])
+	q.rows = base.NewTable(base.ListConfig[task]{Items: tasks()})
 	q.definitions = q.taskColumns()
 	q.rows.SetSortColumns(q.sortColumn)
-	q.rows.SetItems(tasks())
 	headers := make([]kit.Column, len(q.definitions))
 	for i, column := range q.definitions {
 		headers[i] = column.header

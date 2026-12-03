@@ -31,7 +31,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 	list := base.NewList(base.ListConfig[int]{})
 	filter := base.NewFilter(base.FilterConfig[int]{})
 	var tree base.Tree[int]
-	table := base.NewTable(base.TableConfig[int]{})
+	table := base.NewTable(base.ListConfig[int]{})
 	settings := base.NewSettings(base.SettingsConfig[int]{})
 	slider := base.NewSlider(base.SliderConfig{})
 	tabs := base.NewTabs(base.TabsConfig{})

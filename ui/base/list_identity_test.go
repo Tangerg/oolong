@@ -29,7 +29,7 @@ func TestDetachedCollectionIdentityReadsCannotChangeSelection(t *testing.T) {
 				list := base.NewList(base.ListConfig[string]{Items: original, Same: same})
 				control, replace = list, list.SetItems
 			case "table":
-				table := base.NewTable(base.TableConfig[string]{Items: original, Same: same})
+				table := base.NewTable(base.ListConfig[string]{Items: original, Same: same})
 				control, replace = table, table.SetItems
 			case "filter":
 				filter := base.NewFilter(base.FilterConfig[string]{Same: same})
@@ -85,7 +85,7 @@ func TestAFilterFollowsItsItemAcrossASourceRefreshButNotANewPattern(t *testing.T
 }
 
 func TestATableFollowsItsItemThroughItsSort(t *testing.T) {
-	table := base.NewTable(base.TableConfig[int]{Items: []int{3, 1, 2}, Same: base.Equal[int]})
+	table := base.NewTable(base.ListConfig[int]{Items: []int{3, 1, 2}, Same: base.Equal[int]})
 	table.SetSortColumns(func(int) func(a, b int) int { return cmp.Compare[int] })
 	table.SortBy(0)
 	table.Select(2)
