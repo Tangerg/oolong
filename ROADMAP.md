@@ -21,7 +21,7 @@ This document separates implemented contracts from further product choices. [DES
 
 ## Next capabilities require concrete product contracts
 
-### Persistent conversation archives
+### Persistent history archives
 
 An archive needs one authoritative record schema, stable content identities, retention and deletion policy, storage failure semantics, and loading budgets. It must not become another mutable source behind StreamDocument or Transcript. Acceptance requires restart and migration tests, a measured long-session workload, and explicit behavior when older content cannot be loaded.
 

@@ -5,7 +5,7 @@
 [![go reference](https://pkg.go.dev/badge/github.com/Tangerg/oolong/ui.svg)](https://pkg.go.dev/github.com/Tangerg/oolong/ui)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Oolong is a terminal interface library for Go. Its core supplies terminal, text and scene primitives; base supplies reusable behavior; kit supplies appearance. Applications compose these layers for full-screen interfaces, streaming conversations and tools that remain part of a shell session.
+Oolong is a terminal interface library for Go. Its core supplies terminal, text and scene primitives; base supplies reusable behavior; kit supplies appearance. Applications compose these layers for full-screen interfaces, streaming documents and tools that remain part of a shell session.
 
 Human input and typed automation actions use the same attached elements and controllers. Streamed content remains revisable until its source ends. Permanent output has an explicit admission receipt and physical writer progress, so reading state and source lifetime do not depend on guesses about what reached the terminal.
 

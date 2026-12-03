@@ -15,7 +15,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Attached identity, focus, modal eligibility and pointer capture | `scene.Root` | Elements, targets, semantic observations and written frame history |
 | Editable text, revision and undo history | `base.EditSession` | Editor layouts, selections, rendered cells and change maps |
 | Streamed source, EOF and accepted preparation | `content.StreamDocument` | Immutable source snapshots and renderer results |
-| Retained conversation references, their passive revisions and reading policy | `base.Transcript` | Transcript layout, logical reading anchor, selection rectangles and skin |
+| Retained content references, their passive revisions and reading policy | `base.Transcript` | Transcript layout, logical reading anchor, selection rectangles and skin |
 | Publication admission and pending responsibilities | `publication.Publisher` | Frozen content, batches and read-only receipts |
 | Encoded output admission and writer completion | `term.Writer` | Queued and written sequence watermarks |
 | Live host capabilities, work delivery and attachment lifetime | `program.Runtime` binds host services. Scopes borrow attachment lifetimes from `scene.Root`. | Owner actions, worker image operations, worker result and settlement observations |
@@ -87,4 +87,4 @@ Tests cover scene atomicity, stale input, logical text mapping, model reentry, s
 
 The [architecture work record](ARCHITECTURE_WORK.md) links the dependency map to verified migrations and open work.
 
-This version supplies composition primitives rather than a persistent conversation database, a universal rich-format source map or automatic materialization of every offscreen automation target. Those features require a concrete data owner, storage and loading policy, and useful workload evidence. [ROADMAP.md](ROADMAP.md) describes their acceptance criteria.
+This version supplies composition primitives rather than a persistent history database, a universal rich-format source map or automatic materialization of every offscreen automation target. Those features require a concrete data owner, storage and loading policy, and useful workload evidence. [ROADMAP.md](ROADMAP.md) describes their acceptance criteria.
