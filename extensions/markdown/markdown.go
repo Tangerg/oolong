@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"sort"
 	"sync/atomic"
@@ -237,13 +236,15 @@ type Look struct {
 	// glyphs separately from its palette.
 	Glyphs Glyphs
 
-	// Peer renderers receive core values instead of parser nodes so their dependencies
-	// and policies remain independent of Markdown. Missing renderers leave source readable.
-	extensions map[Extension]ExtensionRenderer
+	// RenderCode receives the fence language (empty for indented code) and source.
+	// RenderMath receives the source of a display formula or math fence. Both
+	// run during preparation and can return readable content with a diagnostic.
+	// A nil callback or ErrUnhandled keeps the source visible.
+	RenderCode func(ctx context.Context, language, source string) (grid.Drawable, error)
+	RenderMath content.Renderer
 }
 
-// Extension permits replacement of semantic block rendering while Markdown
-// retains ownership of recognition and parse correctness.
+// Extension identifies the syntax that produced an ExtensionError.
 type Extension uint8
 
 const (
@@ -262,15 +263,6 @@ func (e Extension) String() string {
 		return fmt.Sprintf("extension %d", uint8(e))
 	}
 }
-
-// ExtensionRenderer draws one extension block, such as a fenced code block or
-// display math, from its info string and source; [NewRenderer] renders a whole
-// document. Results may outlive preparation, so a returned drawable must retain
-// stable semantics until every block releases it. Preparation is synchronous and
-// never runs during drawing or measurement; expensive backends supply prepared
-// snapshots. Content and error may coexist. ErrUnhandled requests source text;
-// nil content without an error violates the contract.
-type ExtensionRenderer func(info, source string) (grid.Drawable, error)
 
 // ErrUnhandled distinguishes a deliberate decline from backend failure so source
 // fallback does not conceal diagnostics.
@@ -291,32 +283,6 @@ func (e *ExtensionError) Error() string {
 }
 
 func (e *ExtensionError) Unwrap() error { return e.Err }
-
-// SetRenderer copies the registry before mutation to keep copied Looks independent.
-// A nil renderer removes that extension; the zero Look is ready for registration.
-// It panics before mutation unless extension is FencedCode or DisplayMath, because
-// only Markdown's parser can define a semantic hook that rendering will invoke.
-func (l *Look) SetRenderer(extension Extension, renderer ExtensionRenderer) {
-	switch extension {
-	case FencedCode, DisplayMath:
-	default:
-		panic(fmt.Sprintf("markdown: invalid %v", extension))
-	}
-	l.extensions = maps.Clone(l.extensions)
-	if renderer == nil {
-		delete(l.extensions, extension)
-		if len(l.extensions) == 0 {
-			l.extensions = nil
-		}
-		return
-	}
-	if l.extensions == nil {
-		l.extensions = make(map[Extension]ExtensionRenderer)
-	}
-	l.extensions[extension] = renderer
-}
-
-func (l *Look) renderer(extension Extension) ExtensionRenderer { return l.extensions[extension] }
 
 // Glyphs keeps structural spacing at its zero value without assuming the terminal can
 // draw decorative characters. [GlyphsFor] makes that capability decision from the
@@ -348,7 +314,7 @@ func GlyphsFor(locale string) Glyphs {
 	return ASCII()
 }
 
-func (l *Look) heading(level int) grid.Style {
+func (l Look) heading(level int) grid.Style {
 	if len(l.Headings) == 0 {
 		return l.Text
 	}

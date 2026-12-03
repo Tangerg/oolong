@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -12,14 +13,14 @@ import (
 func TestDisplayMathUsesTheConsumerRenderer(t *testing.T) {
 	var source string
 	appearance := look()
-	appearance.SetRenderer(markdown.DisplayMath, func(_, got string) (grid.Drawable, error) {
+	appearance.RenderMath = func(_ context.Context, got string) (grid.Drawable, error) {
 		source = got
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{
 			text.Of("numerator", grid.Style{}),
 			text.Of("─────────", grid.Style{}),
 			text.Of("denominator", grid.Style{}),
 		}}), nil
-	})
+	}
 	doc := mustRender(t, "before\n\n$$\n\\frac{a}{b}\n$$\n\nafter", appearance)
 
 	if source != `\frac{a}{b}` {
@@ -33,10 +34,10 @@ func TestDisplayMathUsesTheConsumerRenderer(t *testing.T) {
 func TestMathFenceUsesTheSameRenderer(t *testing.T) {
 	var calls []string
 	appearance := look()
-	appearance.SetRenderer(markdown.DisplayMath, func(_, source string) (grid.Drawable, error) {
+	appearance.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
 		calls = append(calls, source)
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("formula", grid.Style{})}}), nil
-	})
+	}
 	doc := mustRender(t, "```math\nx^2\n```\n\n$$\ny^2\n$$", appearance)
 
 	if !slices.Equal(calls, []string{"x^2", "y^2"}) {
@@ -51,9 +52,9 @@ func TestMathWithoutARendererShowsItsSource(t *testing.T) {
 
 func TestEmptyMathRenderingIsDifferentFromDeclining(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{}}), nil
-	})
+	}
 	doc := mustRender(t, "$$\nx^2 + y^2\n$$", appearance)
 
 	blocks := doc.Blocks()
@@ -70,9 +71,9 @@ func TestEmptyMathRenderingIsDifferentFromDeclining(t *testing.T) {
 
 func TestDisplayMathDelimitersOccupyTheirOwnLines(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("formula", grid.Style{})}}), nil
-	})
+	}
 	// Inline dollars and four-space indentation remain ordinary Markdown. Treating
 	// either as a display extension would make prose or indented code disappear.
 	equal(t, rows(t, 30, mustRender(t, "before $$ x $$ after", appearance)), []string{"before $$ x $$ after"})
@@ -81,9 +82,9 @@ func TestDisplayMathDelimitersOccupyTheirOwnLines(t *testing.T) {
 
 func TestMathLayoutIsClippedRatherThanReflowed(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("abcdef", grid.Style{})}}), nil
-	})
+	}
 	doc := mustRender(t, "$$\nx\n$$", appearance)
 
 	if got := doc.HeightForWidth(3); got != 1 {
@@ -95,9 +96,9 @@ func TestMathLayoutIsClippedRatherThanReflowed(t *testing.T) {
 func TestMathRendererOutputIsOwned(t *testing.T) {
 	line := text.Of("formula", grid.Style{})
 	appearance := look()
-	appearance.SetRenderer(markdown.DisplayMath, func(string, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{line}}), nil
-	})
+	}
 	doc := mustRender(t, "$$\nx\n$$", appearance)
 	line[0].Text = "changed"
 
@@ -112,10 +113,10 @@ func TestDisplayMathChecksEachFenceAtItsOwnIndent(t *testing.T) {
 	} {
 		var body string
 		var look markdown.Look
-		look.SetRenderer(markdown.DisplayMath, func(_, source string) (grid.Drawable, error) {
+		look.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
 			body = source
 			return nil, markdown.ErrUnhandled
-		})
+		}
 		doc := mustRender(t, tc.source, look)
 		blocks := doc.Blocks()
 		if len(blocks) != 2 || body != tc.body {

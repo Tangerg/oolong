@@ -48,7 +48,7 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 			t.Run(source.name+"/"+reader, func(t *testing.T) {
 				child := &listPreparationChild{}
 				look := Look{Glyphs: Glyphs{Bullet: "•", Bar: "│"}}
-				look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
+				look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return child, nil }
 				first := mustRender(t, source.text, look)
 				if err := first.PrepareWidth(t.Context(), 20); err != nil {
 					t.Fatal(err)
@@ -95,7 +95,7 @@ func TestListPreparationObservesCancellationBetweenChildren(t *testing.T) {
 				child.onRows = cancelPreparation
 			}
 			var look Look
-			look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
+			look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return child, nil }
 			doc := mustRender(t, "- outer\n\n  1. ```custom\n     first\n     ```\n\n     ```custom\n     second\n     ```\n", look)
 			if err := doc.PrepareWidth(ctx, 20); !errors.Is(err, cause) {
 				t.Fatalf("preparation lost cancellation: %v", err)
@@ -124,7 +124,7 @@ func TestListPreparationObservesCancellationBetweenChildren(t *testing.T) {
 func TestListMeasurementDoesNotMaterializeItsTextExtent(t *testing.T) {
 	child := &layoutPreparationChild{height: 1 << 18}
 	var look Look
-	look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
+	look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return child, nil }
 	doc := mustRender(t, "- ```custom\n  x\n  ```\n", look)
 	if got := doc.HeightForWidth(20); got != child.height {
 		t.Fatalf("height=%d, want %d", got, child.height)
@@ -138,7 +138,7 @@ func TestListMeasurementDoesNotMaterializeItsTextExtent(t *testing.T) {
 func TestPreparedListCanBeDrawnWhileAnotherWidthIsPrepared(t *testing.T) {
 	child := &listPreparationChild{}
 	var look Look
-	look.SetRenderer(FencedCode, func(string, string) (grid.Drawable, error) { return child, nil })
+	look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return child, nil }
 	doc := mustRender(t, "- ```custom\n  x\n  ```\n", look)
 	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
 		t.Fatal(err)

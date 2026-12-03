@@ -18,7 +18,7 @@ func TestTableCellsKeepColumnsAcrossGraphemeBoundaries(t *testing.T) {
 					rail := grid.Style{Attr: grid.Underline}
 					look := markdown.Look{Rail: rail, Glyphs: markdown.Glyphs{Bar: bar, Divider: "─"}}
 					source := "| head | z |\n| " + alignment + " | --- |\n| " + value + " | z |\n"
-					doc, err := markdown.Render(source, look)
+					doc, err := markdown.Render(t.Context(), source, look)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -72,7 +72,7 @@ func TestTableCellsKeepColumnsAcrossGraphemeBoundaries(t *testing.T) {
 func TestTableColumnsKeepIndivisibleGraphemesWhole(t *testing.T) {
 	cluster := "ｶ" + strings.Repeat("ﾞ", 11)
 	source := "| symbol | other |\n| --- | --- |\n| " + cluster + " | abcdefghijabcdefghijabcdefghij |\n"
-	doc, err := markdown.Render(source, look())
+	doc, err := markdown.Render(t.Context(), source, look())
 	if err != nil {
 		t.Fatal(err)
 	}

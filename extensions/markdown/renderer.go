@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 
@@ -10,27 +9,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Format is the label a content.Registry binds to NewRenderer.
+// Format is the label a content.Registry binds to a Markdown renderer.
 const Format content.Format = "markdown"
 
-// RendererConfig is snapshotted so later caller edits cannot change retained
-// source projections.
-type RendererConfig struct{ Look Look }
-
-// NewRenderer renders whole Markdown documents for a content.Registry or a
-// StreamDocument; an [ExtensionRenderer] draws one block inside them. It requires
-// complete snapshots to keep parse semantics independent of chunk boundaries.
-// StreamDocument owns revision and finalization. Every non-nil result is a
-// *Snapshot with immutable blocks and its own bounded width memo. Parsing alone
-// leaves layout cold; callers can prepare a width off the UI owner with
-// Snapshot.PrepareWidth and obtain its ready projection with Snapshot.PreparedLayout.
-func NewRenderer(cfg RendererConfig) content.Renderer {
-	look := cloneLook(cfg.Look)
+// Renderer captures this look for repeated whole-document preparation.
+// Each result owns its immutable blocks and width cache. Blocks are rendered
+// on the caller's goroutine and can be laid out later with Snapshot.PrepareWidth.
+func (look Look) Renderer() content.Renderer {
+	look = cloneLook(look)
 	return func(ctx context.Context, source string) (grid.Drawable, error) {
-		if err := context.Cause(ctx); err != nil {
-			return nil, err
-		}
-		snapshot, err := render(source, look)
+		snapshot, err := render(ctx, source, look)
 		if snapshot == nil {
 			return nil, err
 		}
@@ -40,7 +28,6 @@ func NewRenderer(cfg RendererConfig) content.Renderer {
 
 func cloneLook(look Look) Look {
 	look.Headings = slices.Clone(look.Headings)
-	look.extensions = maps.Clone(look.extensions)
 	look.Glyphs.Bullet = strings.Clone(look.Glyphs.Bullet)
 	look.Glyphs.Bar = strings.Clone(look.Glyphs.Bar)
 	look.Glyphs.Divider = strings.Clone(look.Glyphs.Divider)

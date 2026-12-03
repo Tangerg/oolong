@@ -82,7 +82,7 @@ func TestStreamingFinalSemanticsEqualWholeSource(t *testing.T) {
 		"```a`b\n\nparagraph\n\nnext\n", "<!--\n```\n-->\n\nparagraph\n",
 		"中👩‍💻文\xe2\x80", "first\r\n\r\nsecond\r\n", "first\r\rsecond\r",
 	}
-	renderer := markdown.NewRenderer(markdown.RendererConfig{Look: look()})
+	renderer := look().Renderer()
 	for _, source := range sources {
 		whole, err := renderer(context.Background(), source)
 		if err != nil {
@@ -103,7 +103,7 @@ func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renderer := markdown.NewRenderer(markdown.RendererConfig{})
+	renderer := markdown.Look{}.Renderer()
 	if err := doc.Append([]byte("[label][target]\n\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
 func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 	headings := []grid.Style{{Attr: grid.Bold}}
 	appearance := markdown.Look{Headings: headings}
-	renderer := markdown.NewRenderer(markdown.RendererConfig{Look: appearance})
+	renderer := appearance.Renderer()
 	headings[0] = grid.Style{Attr: grid.Italic}
 	first, err := renderer(context.Background(), "# first\n\n[ref]: /previous\n")
 	if err != nil {

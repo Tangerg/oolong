@@ -20,7 +20,7 @@ func BenchmarkMarkdownSnapshotParsing(b *testing.B) {
 	for _, size := range []int{256, 4 << 10, 64 << 10} {
 		b.Run(fmt.Sprintf("source=%d", size), func(b *testing.B) {
 			source := "```text\n" + strings.Repeat("streaming text ", size/15)
-			renderer := NewRenderer(RendererConfig{})
+			renderer := Look{}.Renderer()
 			b.SetBytes(int64(len(source)))
 			b.ReportAllocs()
 			for b.Loop() {
@@ -39,7 +39,7 @@ func BenchmarkMarkdownPreparationPhases(b *testing.B) {
 	for _, size := range []int{4 << 10, 16 << 10, 64 << 10, 256 << 10} {
 		source := benchmarkMixedSource(size)
 		b.Run(fmt.Sprintf("bytes=%d", len(source)), func(b *testing.B) {
-			render := NewRenderer(RendererConfig{})
+			render := Look{}.Renderer()
 			parse := func(b *testing.B) *Snapshot {
 				b.Helper()
 				body, err := render(b.Context(), source)

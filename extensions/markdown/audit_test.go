@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -46,28 +47,20 @@ func TestSourceNormalizationPrecedesEveryMarkdownSyntax(t *testing.T) {
 }
 
 func TestExtensionPreparationReceivesTheNormalizedSource(t *testing.T) {
-	for _, test := range []struct {
-		name, source, info string
-		kind               markdown.Extension
-	}{
-		{"code", "```a\x00b\r\nbefore\x00after\r\n```", "a�b", markdown.FencedCode},
-		{"math", "$$\r\nbefore\x00after\r\n$$", "", markdown.DisplayMath},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			var appearance markdown.Look
-			calls := 0
-			appearance.SetRenderer(test.kind, func(info, source string) (grid.Drawable, error) {
-				calls++
-				if info != test.info || source != "before�after" {
-					t.Errorf("extension info=%q source=%q", info, source)
-				}
-				return nil, markdown.ErrUnhandled
-			})
-			_ = mustRender(t, test.source, appearance)
-			if calls != 1 {
-				t.Fatalf("extension calls = %d, want 1", calls)
-			}
-		})
+	var language, code, formula string
+	look := markdown.Look{
+		RenderCode: func(_ context.Context, info, source string) (grid.Drawable, error) {
+			language, code = info, source
+			return nil, markdown.ErrUnhandled
+		},
+		RenderMath: func(_ context.Context, source string) (grid.Drawable, error) {
+			formula = source
+			return nil, markdown.ErrUnhandled
+		},
+	}
+	_ = mustRender(t, "```a\x00b\r\nbefore\x00after\r\n```\n\n$$\r\nbefore\x00after\r\n$$", look)
+	if language != "a�b" || code != "before�after" || formula != code {
+		t.Fatalf("language %q, code %q, formula %q", language, code, formula)
 	}
 }
 
@@ -75,11 +68,11 @@ func TestFenceInfoHasSemanticTextButCodeKeepsItsSource(t *testing.T) {
 	for _, info := range []string{"go&#108;ang", `go\+\+`} {
 		look := look()
 		var gotInfo, gotSource string
-		look.SetRenderer(markdown.FencedCode, func(info, source string) (grid.Drawable, error) {
+		look.RenderCode = func(_ context.Context, info, source string) (grid.Drawable, error) {
 			gotInfo, gotSource = info, source
 			return text.NewBlock(text.BlockConfig{}), nil
-		})
-		if _, err := markdown.Render("```"+info+"\n&amp; \\x\n```", look); err != nil {
+		}
+		if _, err := markdown.Render(t.Context(), "```"+info+"\n&amp; \\x\n```", look); err != nil {
 			t.Fatal(err)
 		}
 		want := "golang"
@@ -122,11 +115,13 @@ func TestFenceInfoDispatchesOnTheFirstWord(t *testing.T) {
 	for _, sep := range []string{" ", "\t"} {
 		var calls []call
 		var appearance markdown.Look
-		for _, kind := range []markdown.Extension{markdown.FencedCode, markdown.DisplayMath} {
-			appearance.SetRenderer(kind, func(info, _ string) (grid.Drawable, error) {
-				calls = append(calls, call{kind, info})
-				return nil, markdown.ErrUnhandled
-			})
+		appearance.RenderCode = func(_ context.Context, info, _ string) (grid.Drawable, error) {
+			calls = append(calls, call{markdown.FencedCode, info})
+			return nil, markdown.ErrUnhandled
+		}
+		appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+			calls = append(calls, call{kind: markdown.DisplayMath})
+			return nil, markdown.ErrUnhandled
 		}
 		_ = mustRender(t, "~~~go"+sep+"example\nx\n~~~\n\n~~~math"+sep+"display\ny\n~~~", appearance)
 		if !slices.Equal(calls, want) {

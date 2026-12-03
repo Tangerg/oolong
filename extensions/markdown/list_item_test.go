@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -13,9 +14,9 @@ import (
 
 func TestListMarkersSurviveInvisibleChildren(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{}), nil
-	})
+	}
 	for _, test := range []struct {
 		name, source string
 		want         []string
@@ -69,9 +70,9 @@ func (content widthDependentContent) Rows(width int) []text.Row {
 
 func TestListMarkerPlacementFollowsTheCurrentWidth(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return widthDependentContent{minimum: 4}, nil
-	})
+	}
 	doc := mustRender(t, "1. ```custom\n   ```\n\n   end", appearance)
 	for _, width := range []int{7, 6, 9, 6, 0, 1, 7} {
 		var want []string
@@ -100,9 +101,9 @@ func TestListMarkerPlacementFollowsTheCurrentWidth(t *testing.T) {
 
 func TestAnEntirelyInvisibleItemProjectsOnlyItsBlankContentColumn(t *testing.T) {
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return widthDependentContent{minimum: 10}, nil
-	})
+	}
 	doc := mustRender(t, "> 1. ```custom\n>    ```", appearance)
 	block := doc.Blocks()[0]
 	for _, width := range []int{8, 15, 8, 1, 0} {
@@ -143,9 +144,9 @@ func TestRetainedListItemDrawsItsOwnChildren(t *testing.T) {
 func TestNestedExtensionErrorsIdentifyTheContainingResultBlock(t *testing.T) {
 	failure := errors.New("partial extension")
 	appearance := look()
-	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) {
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("partial", grid.Style{})}}), failure
-	})
+	}
 	for _, test := range []struct {
 		source string
 		index  int
@@ -155,7 +156,7 @@ func TestNestedExtensionErrorsIdentifyTheContainingResultBlock(t *testing.T) {
 		{"1. first\n2. ```custom\n   source\n   ```", 1},
 		{"1. first\n2. second\n\n```custom\nsource\n```", 2},
 	} {
-		doc, err := markdown.Render(test.source, appearance)
+		doc, err := markdown.Render(t.Context(), test.source, appearance)
 		var located *markdown.ExtensionError
 		if !errors.Is(err, failure) || !errors.As(err, &located) || located.Block != test.index {
 			t.Fatalf("source %q: diagnostic %+v, want result block %d", test.source, located, test.index)

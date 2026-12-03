@@ -23,7 +23,7 @@ func TestRendererDepthUsesAnExplicitStackAndPersistentRails(t *testing.T) {
 	paragraph.AppendChild(paragraph, sourceText(0, len("deep")))
 
 	rendered := renderer{source: []byte("deep"), look: Look{Glyphs: Glyphs{Bar: "|"}}}
-	rendered.render(root, frame{})
+	rendered.render(t.Context(), root, frame{})
 	if len(rendered.blocks) != 1 {
 		t.Fatalf("blocks = %d, want 1", len(rendered.blocks))
 	}
