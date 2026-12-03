@@ -34,7 +34,7 @@ func (b *keyBinding) handle(event input.Event, owner *scene.Element, defaults fu
 }
 
 func (b *keyBinding) match(defaults func() *keymap.Map, key input.Key, current func() bool, do func(keymap.Action) bool) (bool, bool) {
-	return b.Matcher.Handle(b.resolve(defaults), key, current, do)
+	return b.Handle(b.resolve(defaults), key, current, do)
 }
 
 // containerKey answers a key that reached a container: focus traversal first,

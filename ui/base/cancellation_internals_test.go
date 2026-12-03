@@ -96,7 +96,7 @@ func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
 	keys.SetResolver(func(time.Duration, func()) func() {
 		return func() { observed = many.Taken() }
 	})
-	many.list.keys.Matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+	many.list.keys.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
 	many.SetOptions(Options("b", "a"))
 	if !slices.Equal(observed, []string{"a"}) || !slices.Equal(many.Taken(), observed) {
 		t.Fatalf("cancellation saw an unfinished selection: observed=%v current=%v", observed, many.Taken())
@@ -112,7 +112,7 @@ func TestCompletionDismissCancellationMayReopen(t *testing.T) {
 	keys.SetResolver(func(time.Duration, func()) func() {
 		return func() { completion.Offer(Token{Query: "new"}, []Candidate{{Text: "new"}}) }
 	})
-	completion.list.keys.Matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+	completion.list.keys.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
 	if completion.Dismiss() {
 		t.Fatal("superseded dismissal retained acceptance ownership")
 	}
@@ -185,7 +185,7 @@ func TestSettingsContextCancellationCannotContinueANewerSequence(t *testing.T) {
 	settings.Handle(input.Key{Rune: 'g'})
 	settings.Select(1)
 	settings.Handle(input.Key{Rune: 'x'})
-	if got := settings.keys.Matcher.Keys().String(); got != "h" {
+	if got := settings.keys.Keys().String(); got != "h" {
 		t.Fatalf("interrupted key replaced cancellation's sequence: %q", got)
 	}
 }
