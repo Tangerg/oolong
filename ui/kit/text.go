@@ -3,6 +3,7 @@ package kit
 import (
 	"iter"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -162,9 +163,14 @@ func (p *Paragraph) SetLinks(config LinkConfig) {
 	p.linkConfig, p.links = config, links
 }
 
-// Lines returns a deep copy of the paragraph's logical lines.
+// Lines returns independently editable lines and spans. Their immutable strings
+// already belong to the paragraph and can be shared with the caller.
 func (p *Paragraph) Lines() []text.Line {
-	return text.CloneLines(p.lines)
+	lines := slices.Clone(p.lines)
+	for i, line := range lines {
+		lines[i] = slices.Clone(line)
+	}
+	return lines
 }
 
 // HeightForWidth is how many rows the paragraph needs at this width. A width no larger
