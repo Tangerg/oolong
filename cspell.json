@@ -65,6 +65,7 @@
     "programtest",
     "proxyproto",
     "ptytest",
+    "puritytest",
     "ratatui",
     "Rects",
     "runewidth",

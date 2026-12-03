@@ -98,4 +98,8 @@ A stream document owns whether its final revision has been prepared, which `Docu
 
 A field records the scene's last focus notification and the turn that delivered it. Blur validation compares that turn after its callbacks return, so a nested notification supersedes it. No helper outside the field keeps a second copy of the focus state.
 
+A rendered body that can complete its layout at a width off the UI owner implements `content.WidthPreparer`. The content package owns that contract and the rule that any other body is its own projection at every width, so a scheduler and a renderer cannot disagree about it without a compile error.
+
+The local terminal and the SSH host each own their input loop. Decoding, escape deadlines and clipboard replies belong to `input.Stream` and `clipboard.Channel`; what remains is transport lifetime, and the terminal's handover, probe continuation and console records have no SSH counterpart. A shared loop would need a hook for each of them.
+
 [DESIGN.md](https://github.com/Tangerg/oolong/blob/main/DESIGN.md#ownership-map) keeps the one ownership map. The architecture page and the architecture work record link to it rather than copying its rows.
