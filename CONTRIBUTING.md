@@ -76,9 +76,12 @@ npm run docs:check
 ```
 
 Every module must also pass with `go.work` off and its declared published dependencies, without local replacements.
-For an unreleased lower-module API, first push that implementation and let `GOWORK=off go get <module>@<commit>`
-resolve its canonical pseudo-version in each consumer that needs it. Keep the resulting checksums and regenerate
-workspace replacements with `scripts/sync-workspace.sh`.
+For an unreleased lower-module API, commit that implementation and pin each consumer that needs it with
+`scripts/local-revisions.sh go -C <consumer> get <module>@<commit>`. The script resolves this repository from the
+local object store, so the commit gets the canonical pseudo-version and checksum it will have once pushed. Keep the
+resulting checksums, regenerate workspace replacements with `scripts/sync-workspace.sh`, and run the published
+dependency check above through the same script before pushing. Push the lower commit and its consumers together
+without rewriting them, because the consumers name the commit by its hash.
 
 CI additionally copies the repository, turns `go.work` off, and checks every module with local replacements
 for its declared Oolong dependencies, running both tests and `go mod tidy -diff` in that disposable graph.
