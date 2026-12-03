@@ -68,7 +68,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 			}
 			change := doc.Current()
 			if parseErr != nil {
-				if change.State != content.Failed || change.Body != nil || !errors.Is(change.PrepareError, ErrBlockNestingLimit) || change.Publishable() {
+				if change.State != content.Failed || change.Body != nil || !errors.Is(change.PrepareError, ErrBlockNestingLimit) {
 					t.Fatalf("chunk %d changed rejected parse result: %+v", chunk, change)
 				}
 				continue

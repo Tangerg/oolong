@@ -114,11 +114,6 @@ type DocumentChange struct {
 	PrepareError     error
 }
 
-// Publishable reports a final result; publishing Partial still requires an explicit retention policy.
-func (c DocumentChange) Publishable() bool {
-	return c.State == Final || c.State == Partial
-}
-
 // StreamDocument owns source, source revision, prepared content and finalization.
 // It starts no goroutine. All methods other than SourceSnapshot.Prepare belong
 // to one owner sequence; notifications may read, but cannot mutate the document.
@@ -291,6 +286,12 @@ func (d *StreamDocument) notify() {
 var documentStateNames = [...]string{
 	Receiving: "receiving", Preparing: "preparing", Finalizing: "finalizing",
 	Final: "final", Partial: "partial", Failed: "failed",
+}
+
+// Settled reports that the final source revision has been prepared. A settled
+// document refuses every later Append, End and Accept, so its state never changes again.
+func (s DocumentState) Settled() bool {
+	return s == Final || s == Partial || s == Failed
 }
 
 func (s DocumentState) String() string { return enum.Name(documentStateNames[:], s, "DocumentState") }

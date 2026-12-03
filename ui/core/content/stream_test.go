@@ -67,7 +67,7 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 	if err := d.End(cause); err != nil {
 		t.Fatal(err)
 	}
-	if d.Current().State != content.Finalizing || d.Current().Publishable() {
+	if d.Current().State != content.Finalizing || d.Current().State.Settled() {
 		t.Fatal("EOF reused provisional parse")
 	}
 	if err := d.Accept(preview); !errors.Is(err, content.ErrStalePreparation) {
@@ -76,7 +76,7 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 	if err := d.Accept(d.Snapshot().Prepare(context.Background(), plainRenderer)); err != nil {
 		t.Fatal(err)
 	}
-	if d.Current().State != content.Partial || !errors.Is(d.Current().SourceError, cause) {
+	if d.Current().State != content.Partial || !d.Current().State.Settled() || !errors.Is(d.Current().SourceError, cause) {
 		t.Fatalf("partial=%+v", d.Current())
 	}
 	if err := d.Append([]byte("late")); !errors.Is(err, content.ErrSourceClosed) {
@@ -276,7 +276,7 @@ func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := d.Current()
-	if current.State != content.Failed || !errors.Is(current.SourceError, cause) || !errors.Is(current.PrepareError, refused) {
+	if current.State != content.Failed || !current.State.Settled() || !errors.Is(current.SourceError, cause) || !errors.Is(current.PrepareError, refused) {
 		t.Fatalf("failed preparation settled as %+v", current)
 	}
 	other := newStream(t, 0)

@@ -42,8 +42,8 @@ func (t *Transcript) publicationCount() int {
 }
 
 func (t *Transcript) publishable(item *TranscriptItem) bool {
-	change := item.content()
-	return change.State == content.Final || t.policy.publishPartial && (change.State == content.Partial || change.State == content.Failed)
+	state := item.content().State
+	return state == content.Final || t.policy.publishPartial && state.Settled()
 }
 
 func (t *Transcript) publish() {

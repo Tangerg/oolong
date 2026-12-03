@@ -132,7 +132,7 @@ func TestRendererMarksBlockNestingFailureAsFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	change := document.Current()
-	if change.State != content.Failed || change.Body != nil || !errors.Is(change.PrepareError, ErrBlockNestingLimit) || change.Publishable() {
+	if change.State != content.Failed || change.Body != nil || !errors.Is(change.PrepareError, ErrBlockNestingLimit) {
 		t.Fatalf("failed parse state = %+v", change)
 	}
 }

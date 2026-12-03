@@ -73,8 +73,7 @@ func (i *TranscriptItem) State() ContentState {
 	if i.source == nil {
 		return ContentRetired
 	}
-	state := i.content()
-	if state.Publishable() || state.State == content.Failed {
+	if i.content().State.Settled() {
 		return ContentRetained
 	}
 	return ContentLive

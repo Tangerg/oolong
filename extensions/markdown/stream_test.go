@@ -25,20 +25,20 @@ func preparedStream(tb testing.TB, source string, chunk int, renderer content.Re
 		if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
 			tb.Fatal(err)
 		}
-		if doc.Current().Publishable() {
+		if doc.Current().State != content.Receiving {
 			tb.Fatal("provisional source became permanent")
 		}
 	}
 	if err := doc.End(nil); err != nil {
 		tb.Fatal(err)
 	}
-	if doc.Current().Publishable() {
+	if doc.Current().State != content.Finalizing {
 		tb.Fatal("source completion reused a provisional parse")
 	}
 	if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
 		tb.Fatal(err)
 	}
-	if !doc.Current().Publishable() || doc.Current().State != content.Final {
+	if doc.Current().State != content.Final {
 		tb.Fatalf("final state = %+v", doc.Current())
 	}
 	return doc.Current().Body
@@ -111,7 +111,7 @@ func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	preview := captured(t, doc.Current().Body, 40)
-	if preview[0][0].Link != "" || doc.Current().Publishable() {
+	if preview[0][0].Link != "" || doc.Current().State != content.Receiving {
 		t.Fatal("preview invented a permanent link")
 	}
 	if err := doc.Append([]byte("[target]: https://example.test/late\n")); err != nil {
@@ -124,7 +124,7 @@ func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	final := captured(t, doc.Current().Body, 40)
-	if final[0][0].Link != "https://example.test/late" || !doc.Current().Publishable() {
+	if final[0][0].Link != "https://example.test/late" || doc.Current().State != content.Final {
 		t.Fatal("final parse lost late reference")
 	}
 }

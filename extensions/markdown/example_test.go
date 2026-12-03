@@ -24,7 +24,7 @@ func ExampleNewRenderer() {
 			fmt.Println(err)
 			return
 		}
-		fmt.Println("publishable:", document.Current().Publishable())
+		fmt.Println("state:", document.Current().State)
 	}
 	if err := document.End(nil); err != nil {
 		fmt.Println(err)
@@ -34,9 +34,9 @@ func ExampleNewRenderer() {
 		fmt.Println(err)
 		return
 	}
-	fmt.Println("publishable:", document.Current().Publishable())
+	fmt.Println("state:", document.Current().State)
 	// Output:
-	// publishable: false
-	// publishable: false
-	// publishable: true
+	// state: receiving
+	// state: receiving
+	// state: final
 }
