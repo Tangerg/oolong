@@ -24,7 +24,7 @@ func (request *documentRequest) start(q *Queue, active *execution) (*program.Tas
 		if grid.IsNilDrawable(body) {
 			return body, err
 		}
-		if layoutErr := prepareWidth(ctx, body, width); layoutErr != nil {
+		if layoutErr := content.PrepareWidth(ctx, body, width); layoutErr != nil {
 			return nil, errors.Join(err, layoutErr)
 		}
 		return body, err

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/publication"
@@ -40,7 +41,9 @@ func (p *Publisher) TryPublish(body grid.Drawable) (publication.Receipt, error) 
 	if width == 0 {
 		return publication.Receipt{}, program.ErrStopped
 	}
-	layout, ready := preparedLayout(body, width)
+	// The immutable projection pins one width while publication captures it. A
+	// concurrent cache replacement cannot turn a ready check into UI-side layout.
+	layout, ready := content.PreparedLayout(body, width)
 	if !ready {
 		return publication.Receipt{}, publication.ErrCapacity
 	}

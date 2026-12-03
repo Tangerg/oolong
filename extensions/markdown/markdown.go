@@ -12,6 +12,7 @@ import (
 	"sort"
 	"sync/atomic"
 
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -142,6 +143,8 @@ func (d *Snapshot) arrange(width int) *documentLayout {
 	result, _ := d.prepareLayout(context.Background(), width)
 	return result
 }
+
+var _ content.WidthPreparer = (*Snapshot)(nil)
 
 // PrepareWidth completes both wrapping and text projection before a UI owner
 // accepts this result. Cancellation is checked between blocks and projections;

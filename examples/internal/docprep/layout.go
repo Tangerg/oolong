@@ -4,30 +4,10 @@ import (
 	"context"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 )
-
-// The immutable projection pins one width while publication captures it. A
-// concurrent cache replacement cannot turn a ready check into UI-side layout.
-type widthPreparer interface {
-	PrepareWidth(ctx context.Context, width int) error
-	PreparedLayout(width int) (grid.Drawable, bool)
-}
-
-func prepareWidth(ctx context.Context, body grid.Drawable, width int) error {
-	if preparer, ok := body.(widthPreparer); ok {
-		return preparer.PrepareWidth(ctx, width)
-	}
-	return context.Cause(ctx)
-}
-
-func preparedLayout(body grid.Drawable, width int) (grid.Drawable, bool) {
-	if preparer, ok := body.(widthPreparer); ok {
-		return preparer.PreparedLayout(width)
-	}
-	return body, true
-}
 
 // Ready checks retained bodies at the compositor's width. A shutdown frame can
 // use completed layouts after scope closure. A frame waits while a worker may
@@ -40,7 +20,7 @@ func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 	var pending []grid.Drawable
 	for offset := range transcript.Len() {
 		body := transcript.Block(transcript.FirstBlock() + base.BlockID(offset))
-		if _, ready := preparedLayout(body, width); !ready {
+		if _, ready := content.PreparedLayout(body, width); !ready {
 			pending = append(pending, body)
 		}
 	}
@@ -101,7 +81,7 @@ func (request *layoutRequest) start(q *Queue, active *execution) (*program.Task,
 	bodies, width := request.bodies, request.width
 	return q.launch(active, func(ctx context.Context) (struct{}, error) {
 		for _, body := range bodies {
-			if err := prepareWidth(ctx, body, width); err != nil {
+			if err := content.PrepareWidth(ctx, body, width); err != nil {
 				return struct{}{}, err
 			}
 		}

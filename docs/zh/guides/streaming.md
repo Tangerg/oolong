@@ -18,7 +18,7 @@ contentType: How-to
 
 ## 绘制前准备目标宽度
 
-`markdown.NewRenderer` 返回被动的 `markdown.Snapshot`。解析本身不代表宽度相关工作已经完成。在 worker 中调用 `Snapshot.PrepareWidth(ctx, width)`，预先完成换行和文本行投影。`PreparedLayout(width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。
+`markdown.NewRenderer` 返回被动的 `markdown.Snapshot`，它实现了 `content.WidthPreparer`。解析本身不代表宽度相关工作已经完成。在 worker 中调用 `content.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`content.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此同一个调度器适用于所有渲染器。
 
 安装一个签名为 `func(width, height int) (bool, error)` 的 `Runtime.SetFramePreparation` 检查，使用 compositor 提供的尺寸检查 Transcript 保留的正文。宽度变化时调度后台准备并返回 `(false, nil)`，由任务交付或 `Refresh` 唤醒所有者再试。就绪时返回 `(true, nil)`；不可恢复的准备失败返回 error，让 `Run` 结束并报告原因。检查不能阻塞，只负责就绪条件：scene 仍拥有候选几何和帧的原子准入，`StreamDocument` 仍拥有源修订与 EOF。旧宽度结果可以保留已解析语法，由队列准备请求的宽度，无需制造新的源修订或重新解析。
 

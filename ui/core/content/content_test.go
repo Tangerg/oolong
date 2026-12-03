@@ -96,3 +96,54 @@ func TestRegistryPreservesPartialResultsAndRejectsTypedNil(t *testing.T) {
 		})
 	}
 }
+
+// coldBody becomes ready at one width only after PrepareWidth completes it.
+type coldBody struct {
+	text.Block
+	prepared int
+}
+
+func (b *coldBody) PrepareWidth(ctx context.Context, width int) error {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	b.prepared = width
+	return nil
+}
+
+func (b *coldBody) PreparedLayout(width int) (grid.Drawable, bool) {
+	if width != b.prepared {
+		return nil, false
+	}
+	return &b.Block, true
+}
+
+func TestWidthPreparationReachesOnlyBodiesThatHaveIt(t *testing.T) {
+	cold := new(coldBody)
+	if _, ready := content.PreparedLayout(cold, 40); ready {
+		t.Fatal("an unprepared width read as ready")
+	}
+	if err := content.PrepareWidth(t.Context(), cold, 40); err != nil {
+		t.Fatal(err)
+	}
+	if layout, ready := content.PreparedLayout(cold, 40); !ready || layout != &cold.Block {
+		t.Fatalf("prepared width = %v, %v", layout, ready)
+	}
+	if _, ready := content.PreparedLayout(cold, 41); ready {
+		t.Fatal("preparing one width readied another")
+	}
+
+	plain := new(text.Block)
+	if layout, ready := content.PreparedLayout(plain, 40); !ready || layout != plain {
+		t.Fatal("a body without width preparation is not its own projection")
+	}
+	cancelled, cancel := context.WithCancelCause(t.Context())
+	failure := errors.New("stopped")
+	cancel(failure)
+	if err := content.PrepareWidth(cancelled, plain, 40); !errors.Is(err, failure) {
+		t.Fatalf("cancelled preparation of a plain body = %v", err)
+	}
+	if err := content.PrepareWidth(cancelled, cold, 41); !errors.Is(err, failure) || cold.prepared != 40 {
+		t.Fatalf("cancelled preparation = %v, prepared width %d", err, cold.prepared)
+	}
+}
