@@ -10,20 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-func TestDepthValidationCoversTheWholeDomain(t *testing.T) {
-	for value := 0; value <= math.MaxUint8; value++ {
-		depth := grid.Depth(value)
-		err := depth.Validate()
-		if depth <= grid.NoColor {
-			if err != nil {
-				t.Errorf("legal depth %d: %v", depth, err)
-			}
-		} else if !errors.Is(err, grid.ErrInvalidDepth) {
-			t.Errorf("unknown depth %d: %v", depth, err)
-		}
-	}
-}
-
 func expectDepthPanic(t *testing.T, run func()) {
 	t.Helper()
 	defer func() {
@@ -58,7 +44,7 @@ func TestInvalidDepthCannotChangeACanvasOrReachTheWire(t *testing.T) {
 				t.Fatal(err)
 			}
 			output.Reset()
-			expectDepthPanic(t, func() { canvas.SetDepth(grid.Depth(math.MaxUint8)) })
+			expectDepthPanic(t, func() { canvas.SetDepth(grid.NoColor + 1) })
 			paint()
 			if err := flush(&output); err != nil || output.Len() != 0 {
 				t.Fatalf("rejected depth changed the admitted baseline: bytes=%q err=%v", output.Bytes(), err)

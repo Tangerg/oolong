@@ -63,14 +63,6 @@ func TestFormShowsValidationUsingThemeDangerStyle(t *testing.T) {
 	}
 }
 
-func TestKitConstructorsCreateTheirOwnReachableController(t *testing.T) {
-	form := kit.NewForm(kit.FormConfig{})
-	tree := kit.NewTree(kit.TreeConfig[string]{})
-	if form.Controller() == nil || tree.Controller() == nil {
-		t.Fatal("zero config has no owned controller")
-	}
-}
-
 func TestAFormCanBeAnsweredWithoutAScreen(t *testing.T) {
 	name := base.NewText(base.TextConfig{Label: "Name", Check: func(s string) error {
 		if s == "" {

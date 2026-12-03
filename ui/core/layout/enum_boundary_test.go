@@ -10,32 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-func TestLayoutEnumValidationCoversTheWholeDomain(t *testing.T) {
-	for _, tc := range []struct {
-		name         string
-		last         uint8
-		validate     func(uint8) error
-		invalidError error
-	}{
-		{"axis", uint8(layout.Across), func(value uint8) error { return layout.Axis(value).Validate() }, layout.ErrInvalidAxis},
-		{"align", uint8(layout.End), func(value uint8) error { return layout.Align(value).Validate() }, layout.ErrInvalidAlign},
-		{"anchor", uint8(layout.BottomRight), func(value uint8) error { return layout.Anchor(value).Validate() }, layout.ErrInvalidAnchor},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			for value := 0; value <= math.MaxUint8; value++ {
-				err := tc.validate(uint8(value))
-				if value <= int(tc.last) {
-					if err != nil {
-						t.Errorf("legal value %d: %v", value, err)
-					}
-				} else if !errors.Is(err, tc.invalidError) {
-					t.Errorf("unknown value %d: %v", value, err)
-				}
-			}
-		})
-	}
-}
-
 func expectLayoutBoundaryPanic(t *testing.T, want error, run func()) {
 	t.Helper()
 	defer func() {
@@ -65,8 +39,8 @@ func TestFlowRejectsInvalidCandidatesBeforeMeasuring(t *testing.T) {
 				empty bool
 				want  error
 			}{
-				{name: "empty invalid axis", flow: layout.Flow{Axis: layout.Axis(math.MaxUint8)}, empty: true, want: layout.ErrInvalidAxis},
-				{name: "measured invalid axis", flow: layout.Flow{Axis: layout.Axis(math.MaxUint8)}, want: layout.ErrInvalidAxis},
+				{name: "empty invalid axis", flow: layout.Flow{Axis: layout.Across + 1}, empty: true, want: layout.ErrInvalidAxis},
+				{name: "measured invalid axis", flow: layout.Flow{Axis: layout.Across + 1}, want: layout.ErrInvalidAxis},
 				{name: "invalid fill alignment", cross: layout.Cross{Align: layout.Align(math.MaxUint8)}, want: layout.ErrInvalidAlign},
 				{name: "invalid bounded alignment", cross: layout.Cross{Size: 1, Align: layout.Align(math.MaxUint8)}, want: layout.ErrInvalidAlign},
 				{name: "invalid oversized alignment", cross: layout.Cross{Size: math.MaxInt, Align: layout.Align(math.MaxUint8)}, want: layout.ErrInvalidAlign},

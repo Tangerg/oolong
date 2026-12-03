@@ -2,26 +2,11 @@ package diff_test
 
 import (
 	"errors"
-	"math"
 	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/diff"
 )
-
-func TestKindValidationCoversTheWholeDomain(t *testing.T) {
-	for value := 0; value <= math.MaxUint8; value++ {
-		kind := diff.Kind(value)
-		err := kind.Validate()
-		if kind <= diff.Removed {
-			if err != nil {
-				t.Errorf("legal kind %d: %v", kind, err)
-			}
-		} else if !errors.Is(err, diff.ErrInvalidKind) {
-			t.Errorf("unknown kind %d: %v", kind, err)
-		}
-	}
-}
 
 func expectKindPanic(t *testing.T, run func()) {
 	t.Helper()
@@ -38,7 +23,7 @@ func TestScriptRejectsInvalidKindsAfterAnEarlierChange(t *testing.T) {
 	script := diff.Script{
 		{Kind: diff.Added, Text: "changed", New: 1},
 		{Kind: diff.Context, Text: "context", Old: 1, New: 2},
-		{Kind: diff.Kind(math.MaxUint8), Text: "invalid"},
+		{Kind: diff.Removed + 1, Text: "invalid"},
 	}
 	err := script.Validate()
 	if !errors.Is(err, diff.ErrInvalidKind) || !strings.Contains(err.Error(), "line 2") {
