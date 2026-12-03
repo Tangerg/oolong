@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 #### ui
 
 - `base.ConfirmControl.Change` now receives every live `base.Confirm.Request`, including stale revisions and requests for the currently displayed value. Check the revision in the owner. For a matching value, the owner can return `scene.Unchanged` or supersede an outstanding change.
-
+- `kit.ThemeScope` stores a set of frozen role overrides. It and the skin values that contain it, `kit.Button`, `kit.Dialog` and `kit.Tabs`, can no longer be compared with `==` or used as map keys. Use the pointers returned by their constructors or scope methods for identity. Compare `scope.Snapshot().Palette` to check palette equality.
 - `core/input.Stamp` takes and returns one event instead of a slice. Every caller stamped a single event at its arrival. Replace `input.Stamp([]input.Event{event}, at)[0]` with `input.Stamp(event, at)`.
 - `base.ChoiceRow[T]` names the row painter shared by `base.SelectConfig.Row`, `base.MultiSelectConfig.Row`, and `base.(*choiceList[T]).Row` and `base.(*choiceList[T]).SetRow`, which `base.Select` and `base.MultiSelect` promote. Its parameters say which flag is the cursor's row and which marks an option that is part of the answer. Function literals still convert implicitly; a variable declared with the old unnamed function type must be converted.
 - `base.(*TranscriptItem).Receipt` also reports whether the publisher admitted the item. Before admission, and for an item retired without publication, there is no receipt; the zero `core/publication.Receipt` it used to return read as a failed publication. Replace `item.Receipt()` with `receipt, ok := item.Receipt()`.
@@ -23,8 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### extensions/markdown
 
-- `markdown.Render` returns a `*markdown.Snapshot`. Replace `markdown.Doc` and its `SetBlocks` call with `doc, err := markdown.Render(source, look)`. Assign the returned pointer on replacement. For incremental input, append bytes to a `content.StreamDocument` and prepare its complete source. Use `doc.Blocks()` when a caller needs individual blocks.
-
+- `markdown.Render` returns a `*markdown.Snapshot`. Replace `markdown.Doc` and its `SetBlocks` call with `doc, err := markdown.Render(source, look)`. Assign the returned pointer on replacement. For incremental input, append bytes to a `content.StreamDocument` and prepare its complete source. Use `doc.Blocks()` when a caller needs individual blocks. A failed embedded renderer can return a diagnostic alongside a readable outer document. Both rendering entry points preserve that result.
 - `markdown.Renderer` is renamed `markdown.ExtensionRenderer`. It draws one fenced code or display math block, while `markdown.NewRenderer` renders whole documents; the shared name made the two easy to confuse. `Look.SetRenderer` keeps its name and takes the renamed type.
 
 ### Added

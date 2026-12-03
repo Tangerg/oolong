@@ -36,7 +36,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Scoped work eligibility | `scene.Root` owns each mount lifetime. The runtime checks session ownership when creating a scope. | Scope cancellation, timer admission and owner result delivery |
 | Worker result, delivery and cleanup | `program.Task` advances delivery when it claims or revokes `Apply`. | Owner callbacks, cancellation and settlement observations |
 | Byte ingress | The dispatcher owns delivery admission. `program.ByteIngress` owns the byte budget and final batch. | Background producers and the owner-side consumer |
-| Field values | The concrete base controller or explicit domain control | Form output, semantic values and kit paint |
+| Field values | The concrete base controller or explicit domain control. A `base.ConfirmControl` decides whether an answer supersedes pending work and whether its expected revision is current. | Form output, semantic values and kit paint |
 | Editable text, revision and undo history | `base.EditSession` publishes immutable line tables, accepts caret boundaries and owns element marks and history. The last change supplies the committed revision. | Form, plain or skinned editors, text layouts, selections, change maps and automation |
 | Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots, field feedback and semantic actions |
 | Chosen option identity | `base.MultiSelect` owns canonical option indices. | Painted marks, validation and semantic rows |
@@ -47,7 +47,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Retained content references, their passive revisions, retention and reading intent | `base.Transcript` and its scroll and selection state. Its committed text rows supply cell coordinates. | Transcript layout, logical copy text, search matches, selection rectangles and the transcript skin |
 | Application palette and appearance | `kit.ThemeRoles` defines the roles. `kit.ThemeOwner` advances the palette. | Immutable scopes, instance overrides, resolved palette snapshots and live skins |
 | Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
-| Markdown width and text readiness | A `markdown.Snapshot` memoizes one width. Its measured layout owns the row projection for that geometry. | Clipped drawing, width preparation and selectable rows |
+| Markdown content and layout | `markdown.Render` and the registered whole-document renderer produce the same immutable `markdown.Snapshot`. It memoizes one width. Its measured layout owns the row projection for that geometry. | Individual blocks, clipped drawing, width preparation and selectable rows |
 | SSH input lifetime | The SSH source derives intake and delivery cancellation from its session and explicit close. The caller owns the channel and any read already in flight. | Decoder, reader, events and terminal teardown |
 | Pending viewport layout demand | The examples' preparation queue derives its pending request from the latest viewport observation. | Retained body caches, frames and permanent output |
 | Configuration and source files | Constructors validate explicit `Config` values. Adapters own environment lookups. Example commands own local files and subprocesses. | Terminal capability snapshots, adapters and demo output |
