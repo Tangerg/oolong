@@ -1,5 +1,5 @@
-github.com/Tangerg/oolong/ui v0.31.2-0.20261203060315-7698e3eea1b0 h1:DHke/cJOl8EpkCTh0TeA6Y18IytSdx1hofkHqP9zBKM=
-github.com/Tangerg/oolong/ui v0.31.2-0.20261203060315-7698e3eea1b0/go.mod h1:FJu71l8ji9ykCrdMqVrsYGZXvN+0VffoN7W2K/+BdVY=
+github.com/Tangerg/oolong/ui v0.31.2-0.20261203072324-019929cee333 h1:Mnf5gTpqh+17I6QHxPLVjVxrZRl+lI5pRIr53gpZ2lI=
+github.com/Tangerg/oolong/ui v0.31.2-0.20261203072324-019929cee333/go.mod h1:FJu71l8ji9ykCrdMqVrsYGZXvN+0VffoN7W2K/+BdVY=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/mattn/go-runewidth v0.0.30 h1:+KUuiDA4fF0R1p5FeueHefjDm+GIM+kWfFnDjybOPgk=

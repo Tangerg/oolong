@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
 
 type listPreparationChild struct {
@@ -57,7 +58,7 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 					t.Fatal("prepared list is unavailable")
 				}
 				height := prepared.HeightForWidth(20)
-				before := captureDraw(t, 20, height, prepared.Draw)
+				before := drawtest.Capture(t, 20, height, prepared.Draw)
 				if reader == "retained block" {
 					first.Blocks()[0].Rows(10)
 				} else if err := first.PrepareWidth(t.Context(), 10); err != nil {
@@ -66,7 +67,7 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 				if child.heightCalls.Load() != 2 || child.rowCalls.Load() != 2 {
 					t.Fatalf("two widths prepared height %d times and rows %d times", child.heightCalls.Load(), child.rowCalls.Load())
 				}
-				if after := captureDraw(t, 20, height, prepared.Draw); after != before {
+				if after := drawtest.Capture(t, 20, height, prepared.Draw); after != before {
 					t.Fatal("another width changed the retained drawing")
 				}
 				if _, err := grid.Capture(grid.CaptureConfig{Content: prepared, Width: 20}); err != nil {
@@ -146,7 +147,7 @@ func TestPreparedListCanBeDrawnWhileAnotherWidthIsPrepared(t *testing.T) {
 	if !ready {
 		t.Fatal("prepared list is unavailable")
 	}
-	want := captureDraw(t, 20, prepared.HeightForWidth(20), prepared.Draw)
+	want := drawtest.Capture(t, 20, prepared.HeightForWidth(20), prepared.Draw)
 	if err := doc.PrepareWidth(t.Context(), 10); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestPreparedListCanBeDrawnWhileAnotherWidthIsPrepared(t *testing.T) {
 	})
 	workers.Go(func() {
 		for range 20 {
-			if got := captureDraw(t, 20, prepared.HeightForWidth(20), prepared.Draw); got != want {
+			if got := drawtest.Capture(t, 20, prepared.HeightForWidth(20), prepared.Draw); got != want {
 				t.Error("concurrent preparation changed retained drawing")
 				return
 			}
