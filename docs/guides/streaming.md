@@ -12,7 +12,7 @@ Language: English | [简体中文](../zh/guides/streaming.md)
 
 Run `go run ./examples/streaming` and read the tested [streaming example](https://github.com/Tangerg/oolong/tree/main/examples/streaming). Construct `program.NewInline`, compose its publisher with the example's preparation queue, create a Transcript whose `Publisher` is that adapter, and attach its stable element. The queue's publisher adapter refuses a cold width before permanent capture and resumes retention when preparation settles.
 
-Create a `content.StreamDocument` with its source byte budget, then call `Transcript.AddDocument` once. Owner-side ingestion calls `Append`; source completion calls `End(cause)`. Schedule `document.Snapshot().Prepare(ctx, renderer)` explicitly, and return its typed result through `Runtime.Start` to `document.Accept`.
+Create a `content.StreamDocument` with its source byte budget, then call `Transcript.AddDocument` once. Owner-side ingestion calls `Append`; source completion calls `End(cause)`. Schedule `document.Snapshot().Prepare(ctx, renderer)` explicitly, and return its typed result through `Scope.Start` to `document.Accept`.
 
 The shared `examples/internal/docprep` composition admits one executing preparation and retains only the newest pending snapshot for each document. `Task.Cancel` requests cancellation; it does not prove an entered parser has exited. The next preparation starts only when the preceding `Run` actually returns and its owner-side completion is delivered. Closing a scope revokes delivery, so an application must not close and replace scopes on every source chunk as a substitute for execution admission.
 

@@ -44,7 +44,7 @@ func TestFramePreparationKeepsTheOwnerResponsiveUntilTaskDelivery(t *testing.T) 
 				if scopeErr != nil {
 					return scene.Element{}, scopeErr
 				}
-				_, startErr := owner.Start(scope, program.Work[string]{
+				_, startErr := scope.Start(program.Work[string]{
 					Run: func(ctx context.Context) (string, error) {
 						select {
 						case <-release:

@@ -66,7 +66,7 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 			if scopeErr != nil {
 				return scene.Element{}, scopeErr
 			}
-			_, startErr := runtime.Start(scope, program.Work[graphics.Resource]{
+			_, startErr := scope.Start(program.Work[graphics.Resource]{
 				Run: func(ctx context.Context) (graphics.Resource, error) {
 					return images.Transmit(ctx, data)
 				},

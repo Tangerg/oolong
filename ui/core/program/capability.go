@@ -89,7 +89,7 @@ func (c Clipboard) Read(ctx context.Context, receive func(string, error)) error 
 	if err != nil {
 		return err
 	}
-	_, err = c.runtime.Start(scope, Work[string]{
+	_, err = scope.Start(Work[string]{
 		Run: reader.ReadClipboard,
 		Apply: func(value string, readErr error) {
 			defer scope.Close()

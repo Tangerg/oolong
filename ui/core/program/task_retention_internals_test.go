@@ -19,7 +19,7 @@ func TestRevokedTaskReleasesItsQueuedResultWithoutAnOwnerTurn(t *testing.T) {
 		task, result := func() (*Task, weak.Pointer[[64]byte]) {
 			value := new([64]byte)
 			reference := weak.Make(value)
-			task, startErr := rt.Start(scope, Work[*[64]byte]{
+			task, startErr := scope.Start(Work[*[64]byte]{
 				Run: func(context.Context) (*[64]byte, error) { return value, nil },
 				Apply: func(*[64]byte, error) {
 					t.Error("revoked task delivered its result")

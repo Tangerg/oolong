@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `core/program.(*Runtime).Start`, `core/program.(*Runtime).After` and `core/program.(*Runtime).Every` with `scope.Start(work)`, `scope.After(delay, fn)` and `scope.Every(interval, fn)`. Each scope schedules on its creating session. Remove handling for `core/program.ErrForeignScope`. A zero or ended scope refuses work with `program.ErrScopeClosed`.
+
 - Replace `core/publication.Config.Width`, `core/publication.Config.Ground` and `core/publication.(*Publisher).SetGeometry` with `publication.Config{Viewport: canvas}`. Resize the canvas or call its `SetGround`. Each new capture reads the current values. A zero-width viewport refuses capture until it has width again.
 
 - Replace `base.SettingsConfig.EditKeys`, `base.(*Settings[T]).EditKeys` and `base.(*Settings[T]).SetEditKeys` with one `Keys` map for navigation and value actions. Start with `keys := base.DefaultSettingsKeys()`, change bindings, and call `settings.SetKeys(keys)`. `settings.KeysFor(action)` reports both kinds of binding.

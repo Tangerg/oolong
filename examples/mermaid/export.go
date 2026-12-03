@@ -37,7 +37,7 @@ func (s *diagramScreen) export(ext string, open bool) {
 	model, png := d.model, d.png
 	d.exporting = true
 	d.notice = "Saving diagram…"
-	_, err := s.runtime.Start(d.work, program.Work[string]{
+	_, err := d.work.Start(program.Work[string]{
 		Run: func(ctx context.Context) (string, error) {
 			return s.withRenderSlot(ctx, func() (string, error) { return writeExport(ext, model, png) })
 		},
@@ -97,7 +97,7 @@ func writeExport(ext string, model *mermaid.Diagram, png []byte) (string, error)
 
 func (s *diagramScreen) openExported(path string) {
 	open := s.open
-	_, err := s.runtime.Start(s.current.work, program.Work[struct{}]{
+	_, err := s.current.work.Start(program.Work[struct{}]{
 		Run: func(ctx context.Context) (struct{}, error) {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()

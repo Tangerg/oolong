@@ -10,7 +10,7 @@ contentType: Reference
 
 ## 作用域工作
 
-UI 所有者通过 `Runtime.NewScope` 创建 `Scope`。`ScopeConfig.Attachment` 可将交付资格绑定到一个挂载代次，`Context` 增加外部生命周期。`Runtime.Start(scope, Work[T]{Run, Apply})` 在启动 `Run` 前预留完成容量。工作线程返回类型化结果；只有作用域仍具资格时，`Apply` 才在 UI 所有者上执行。
+UI 所有者通过 `Runtime.NewScope` 创建 `Scope`。`ScopeConfig.Attachment` 可将交付资格绑定到一个挂载代次，`Context` 增加外部生命周期。`scope.Start(Work[T]{Run, Apply})` 在启动 `Run` 前预留完成容量。工作线程返回类型化结果；只有作用域仍具资格时，`Apply` 才在 UI 所有者上执行。
 
 `Attachment` 为 nil 时，作用域跟随会话，在 `Build` 阶段也可创建。要将任务绑定到已挂载的元素，先取 `lease := element.Attachment()`，再传入 `ScopeConfig{Attachment: &lease}`。作用域观察该挂载代次的结束信号。空租约、已卸载租约和其他会话的租约都会返回 `ErrScopeClosed`。替换变量或重新挂载元素后，作用域仍绑定原先的生命周期。
 

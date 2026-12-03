@@ -69,7 +69,7 @@ func TestScopeAttachmentSeparatesTheSessionFromAnExplicitMount(t *testing.T) {
 				return err
 			}
 			lease = scene.Attachment{}
-			mountedTask, err = runtime.Start(mounted, program.Work[bool]{
+			mountedTask, err = mounted.Start(program.Work[bool]{
 				Run:   func(context.Context) (bool, error) { return true, nil },
 				Apply: func(bool, error) { mountedApplied = true },
 			})
@@ -79,11 +79,11 @@ func TestScopeAttachmentSeparatesTheSessionFromAnExplicitMount(t *testing.T) {
 			if err = group.Set(); err != nil {
 				return err
 			}
-			_, err = runtime.Start(mounted, program.Work[bool]{Run: func(context.Context) (bool, error) { return true, nil }})
+			_, err = mounted.Start(program.Work[bool]{Run: func(context.Context) (bool, error) { return true, nil }})
 			if !errors.Is(err, program.ErrScopeClosed) {
 				return errors.Join(errors.New("start after detachment must return ErrScopeClosed"), err)
 			}
-			sessionTask, err = runtime.Start(session, program.Work[bool]{
+			sessionTask, err = session.Start(program.Work[bool]{
 				Run:   func(context.Context) (bool, error) { return true, nil },
 				Apply: func(value bool, workErr error) { sessionApplied = value && workErr == nil },
 			})

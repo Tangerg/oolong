@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -40,7 +39,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	if buildErr != nil {
 		return buildErr
 	}
-	defer func() { p.stop(); err = errors.Join(err, p.disposalErr) }()
+	defer p.endSession(&err)
 	return p.run(ctx)
 }
 
@@ -98,7 +97,7 @@ func newProgram(ctx context.Context, cfg runConfig, host Host) (_ *program, cons
 	built := false
 	defer func() {
 		if !built {
-			defer func() { p.stop(); constructionErr = errors.Join(constructionErr, p.disposalErr) }()
+			defer p.endSession(&constructionErr)
 			constructionErr = errors.Join(constructionErr, p.takeFailure())
 		}
 	}()
@@ -167,7 +166,6 @@ type program struct {
 	root        *scene.Root
 	ctx         context.Context //nolint:containedctx // The runtime owns the session lifetime through final output settlement.
 	cancel      context.CancelFunc
-	nextTask    uint64
 	// A bound host admits runtime operations. Workers may hold the immutable
 	// binding through a call while the owner revokes access during shutdown.
 	host      atomic.Pointer[hostServices]
@@ -193,10 +191,7 @@ type program struct {
 
 	// tasks separates finite ordinary action capacity from reserved completion
 	// slots. Neither admission path waits for work only this owner can consume.
-	tasks       *taskQueue
-	disposals   sync.WaitGroup
-	disposalMu  sync.Mutex
-	disposalErr error
+	tasks *taskQueue
 
 	quit atomic.Bool
 
@@ -427,8 +422,8 @@ func (p *program) stopWork() {
 	}
 	if p.tasks != nil {
 		p.tasks.stop()
+		p.tasks.disposals.Wait()
 	}
-	p.disposals.Wait()
 	if p.inputPipe != nil {
 		<-p.inputPipe.done
 	}
@@ -445,6 +440,16 @@ func (p *program) flushNotifications() {
 		p.present.RequestBy(time.Now(), p.frameInterval)
 		p.tasks.requestFrame()
 	}
+}
+
+// Shutdown joins outstanding disposals before releasing the terminal. A retained
+// scope or dispatcher must not keep their diagnostics after the session ends.
+func (p *program) endSession(result *error) {
+	defer func() {
+		*result = errors.Join(*result, p.tasks.disposalErr)
+		p.tasks.disposalErr = nil
+	}()
+	p.stop()
 }
 
 func (p *program) stop() {

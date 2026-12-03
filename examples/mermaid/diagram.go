@@ -89,7 +89,7 @@ func (s *diagramScreen) drawPreview(want previewSize) {
 	}
 	d.requested, d.preparing, d.failure, d.notice = want, true, nil, ""
 	model, source, cached := d.model, d.source, d.png
-	_, err := s.runtime.Start(d.work, program.Work[preview]{
+	_, err := d.work.Start(program.Work[preview]{
 		Run: func(ctx context.Context) (preview, error) {
 			return s.prepare(ctx, source, model, cached, want)
 		},

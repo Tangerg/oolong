@@ -20,7 +20,7 @@ func ExampleNewScreen() {
 		if err != nil {
 			return scene.Element{}, err
 		}
-		if _, err := runtime.Every(scope, time.Second, func() { now = time.Now() }); err != nil {
+		if _, err := scope.Every(time.Second, func() { now = time.Now() }); err != nil {
 			return scene.Element{}, err
 		}
 		return scene.NewElement(scene.ElementConfig{
@@ -46,10 +46,10 @@ func ExampleNewInline() {
 	// Output: <nil>
 }
 
-func ExampleRuntime_Start() {
+func ExampleScope_Start() {
 	type result struct{ count int }
-	load := func(runtime *program.Runtime, scope *program.Scope, apply func(result, error)) (*program.Task, error) {
-		return runtime.Start(scope, program.Work[result]{
+	load := func(scope *program.Scope, apply func(result, error)) (*program.Task, error) {
+		return scope.Start(program.Work[result]{
 			Run: func(ctx context.Context) (result, error) {
 				if err := ctx.Err(); err != nil {
 					return result{}, context.Cause(ctx)

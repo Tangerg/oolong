@@ -56,7 +56,7 @@ The relationship is similar to platform primitives → unstyled behavior → sty
 
 Both configurations receive a `Build` function that returns one `scene.Element`, and both return a program whose `Run(ctx)` owns execution. `scene.Root` alone owns attachment, focus, capture, modal eligibility, layout identity and semantic observations. Root candidates publish geometry only when the compositor accepts the complete frame.
 
-The runtime owns model mutation. Background work uses `Runtime.NewScope` and typed `Runtime.Start` work, returning results through owner-side delivery. Cancellation, worker completion, stale-result refusal and owner application remain distinct outcomes. Ordered byte sources can use bounded `program.ByteIngress`. [Lifetimes](docs/core/lifetimes.md) explains the contracts.
+The runtime owns model mutation. Background work uses `Runtime.NewScope` and typed `Scope.Start` work, returning results through owner-side delivery. Cancellation, worker completion, stale-result refusal and owner application remain distinct outcomes. Ordered byte sources can use bounded `program.ByteIngress`. [Lifetimes](docs/core/lifetimes.md) explains the contracts.
 
 ## Stream without chunk-dependent semantics
 

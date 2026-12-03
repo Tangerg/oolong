@@ -67,7 +67,7 @@ func newKeys(runtime *program.Runtime) (scene.Element, error) {
 	bindings := k.bindings
 	bindings.SetTimeout(sequenceTimeout)
 	bindings.SetResolver(func(delay time.Duration, resolve func()) func() {
-		timer, err := runtime.After(scope, delay, resolve)
+		timer, err := scope.After(delay, resolve)
 		if err != nil {
 			k.last = err.Error()
 			return func() {}

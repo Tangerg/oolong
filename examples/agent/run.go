@@ -58,7 +58,7 @@ func (a *agent) startRun(prompt string) {
 	a.setProgress(term.Progress{State: term.ProgressIndeterminate})
 
 	var err error
-	if run.clock, err = a.runtime.Every(a.scope, statusTickInterval, run.tick); err != nil {
+	if run.clock, err = a.scope.Every(statusTickInterval, run.tick); err != nil {
 		a.finishRun(err)
 		return
 	}
@@ -71,7 +71,7 @@ func (a *agent) startRun(prompt string) {
 		return
 	}
 	output := &agentBridge{ingress: ingress, dispatch: a.runtime.Dispatcher(), owner: a, run: run}
-	run.task = streamtask.Start(a.runtime.Runtime, a.scope, ingress, func(ctx context.Context) error {
+	run.task = streamtask.Start(a.scope, ingress, func(ctx context.Context) error {
 		return a.backend.Run(ctx, request, output)
 	})
 }
@@ -160,7 +160,7 @@ func (a *agent) setProgress(progress term.Progress) {
 // session does not keep advertising a finished run.
 func (a *agent) settledProgress(progress term.Progress) error {
 	a.setProgress(progress)
-	timer, err := a.runtime.After(a.scope, settledProgressDuration, func() {
+	timer, err := a.scope.After(settledProgressDuration, func() {
 		a.progressReset = nil
 		_ = a.runtime.Session().SetProgress(term.Progress{})
 	})

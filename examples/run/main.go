@@ -103,7 +103,7 @@ func newRunner(runtime *program.InlineRuntime, command []string, decoding text.D
 		r.finish(err)
 		return r, nil
 	}
-	if _, err := runtime.Every(scope, spinnerTickInterval, r.spinner.Tick); err != nil {
+	if _, err := scope.Every(spinnerTickInterval, r.spinner.Tick); err != nil {
 		scope.Close()
 		r.finish(err)
 		return r, nil
@@ -139,7 +139,7 @@ func (r *runner) start(scope *program.Scope) (*program.Task, error) {
 		}
 	})
 	pump := r.pump(progress)
-	task, err := r.runtime.Start(scope, program.Work[struct{}]{
+	task, err := scope.Start(program.Work[struct{}]{
 		Run: func(ctx context.Context) (struct{}, error) { return struct{}{}, pump.run(ctx) },
 		Apply: func(_ struct{}, err error) {
 			unsubscribe()

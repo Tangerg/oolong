@@ -10,8 +10,8 @@ import (
 
 // Start closes ingress from task completion because UI delivery may already be
 // revoked; the producer's outcome must still follow every accepted byte.
-func Start(runtime *program.Runtime, scope *program.Scope, ingress *program.ByteIngress, produce func(context.Context) error) *program.Task {
-	task, err := runtime.Start(scope, program.Work[struct{}]{
+func Start(scope *program.Scope, ingress *program.ByteIngress, produce func(context.Context) error) *program.Task {
+	task, err := scope.Start(program.Work[struct{}]{
 		Run: func(ctx context.Context) (struct{}, error) { return struct{}{}, produce(ctx) },
 	})
 	if err != nil {

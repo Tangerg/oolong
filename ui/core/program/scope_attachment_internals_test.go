@@ -51,7 +51,7 @@ func TestScopeWithoutAttachmentFollowsTheRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	var applied bool
-	task, err := runtime.Start(scope, Work[int]{
+	task, err := scope.Start(Work[int]{
 		Run:   func(context.Context) (int, error) { return 42, nil },
 		Apply: func(int, error) { applied = true },
 	})
@@ -75,7 +75,7 @@ func TestScopeRetainsItsMountLeaseAfterTheCallerChangesItsCopy(t *testing.T) {
 		defer scope.Close()
 		lease = scene.Attachment{}
 		var applied bool
-		task, err := runtime.Start(scope, Work[int]{
+		task, err := scope.Start(Work[int]{
 			Run:   func(context.Context) (int, error) { return 42, nil },
 			Apply: func(int, error) { applied = true },
 		})
@@ -95,7 +95,7 @@ func TestScopeRetainsItsMountLeaseAfterTheCallerChangesItsCopy(t *testing.T) {
 		if !errors.Is(context.Cause(scope.Context()), ErrScopeClosed) {
 			t.Fatalf("scope cancellation = %v, want ErrScopeClosed", context.Cause(scope.Context()))
 		}
-		if _, err := runtime.Start(scope, Work[int]{Run: func(context.Context) (int, error) { return 1, nil }}); !errors.Is(err, ErrScopeClosed) {
+		if _, err := scope.Start(Work[int]{Run: func(context.Context) (int, error) { return 1, nil }}); !errors.Is(err, ErrScopeClosed) {
 			t.Fatalf("start after detachment = %v, want ErrScopeClosed", err)
 		}
 	})

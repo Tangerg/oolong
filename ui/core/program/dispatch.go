@@ -38,6 +38,9 @@ type taskQueue struct {
 	refresh, stopped           bool
 	ordinary, resources        int
 	capacity, resourceCapacity int
+	nextTask                   uint64 // assigned on the UI owner
+	disposals                  sync.WaitGroup
+	disposalErr                error
 }
 
 // A zero capacity selects its finite default.

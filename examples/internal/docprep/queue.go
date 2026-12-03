@@ -162,7 +162,7 @@ func (q *Queue) take() request {
 }
 
 func (q *Queue) launch[T any](active *execution, run func(context.Context) (T, error), apply func(T, error) bool) (*program.Task, error) {
-	return q.runtime.Start(q.scope, program.Work[T]{
+	return q.scope.Start(program.Work[T]{
 		Run: run,
 		Apply: func(result T, err error) {
 			notify := false

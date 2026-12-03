@@ -25,7 +25,7 @@ func TestTaskReceiptSurvivesApplyInterruption(t *testing.T) {
 						if err != nil {
 							return scene.Element{}, err
 						}
-						task, err = rt.Start(scope, program.Work[bool]{
+						task, err = scope.Start(program.Work[bool]{
 							Run: func(context.Context) (bool, error) { return true, nil },
 							Apply: func(value bool, _ error) {
 								defer scope.Close()

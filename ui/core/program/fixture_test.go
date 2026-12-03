@@ -62,7 +62,7 @@ func after(t *testing.T, runtime *program.Runtime, delay time.Duration, fn func(
 		t.Error(err)
 		return func() {}
 	}
-	timer, err := runtime.After(scope, delay, func() { defer scope.Close(); fn() })
+	timer, err := scope.After(delay, func() { defer scope.Close(); fn() })
 	if err != nil {
 		scope.Close()
 		t.Error(err)
@@ -78,7 +78,7 @@ func every(t *testing.T, runtime *program.Runtime, interval time.Duration, fn fu
 		t.Error(err)
 		return func() {}
 	}
-	timer, err := runtime.Every(scope, interval, fn)
+	timer, err := scope.Every(interval, fn)
 	if err != nil {
 		scope.Close()
 		t.Error(err)

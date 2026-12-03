@@ -91,7 +91,7 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.timer, err = runtime.Every(d.scope, dashboardTickInterval, d.advance)
+	d.timer, err = d.scope.Every(dashboardTickInterval, d.advance)
 	if err != nil {
 		d.scope.Close()
 		return nil, err

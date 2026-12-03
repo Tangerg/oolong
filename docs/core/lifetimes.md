@@ -10,7 +10,7 @@ Language: English | [简体中文](../zh/core/lifetimes.md)
 
 ## Scoped work
 
-The UI owner creates `Scope` with `Runtime.NewScope`. `ScopeConfig.Attachment` can tie delivery eligibility to one mount generation; `Context` adds an external lifetime. `Runtime.Start(scope, Work[T]{Run, Apply})` reserves completion capacity before launching `Run`. The worker returns a typed result, and `Apply` runs on the UI owner only while the scope remains eligible.
+The UI owner creates `Scope` with `Runtime.NewScope`. `ScopeConfig.Attachment` can tie delivery eligibility to one mount generation; `Context` adds an external lifetime. `scope.Start(Work[T]{Run, Apply})` reserves completion capacity before launching `Run`. The worker returns a typed result, and `Apply` runs on the UI owner only while the scope remains eligible.
 
 Leave `Attachment` nil for a session-bound scope, including during `Build`. To bind work to a mounted element, obtain `lease := element.Attachment()` and pass `ScopeConfig{Attachment: &lease}`. The scope observes that mount generation's end signal. An empty, detached, or foreign lease returns `ErrScopeClosed`. Replacing the variable or remounting the element leaves the scope bound to its original lifetime.
 

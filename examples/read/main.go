@@ -106,7 +106,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		r.view.Controller().Close()
 		return nil, err
 	}
-	if _, err = runtime.Every(r.scope, every, r.advance); err != nil {
+	if _, err = r.scope.Every(every, r.advance); err != nil {
 		r.scope.Close()
 		r.view.Controller().Close()
 		return nil, err

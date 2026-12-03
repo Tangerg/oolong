@@ -37,7 +37,7 @@ func (c *chat) startReply(prompt string) {
 		c.finishReply(err)
 		return
 	}
-	c.producer = streamtask.Start(c.runtime.Runtime, c.scope, ingress, func(ctx context.Context) error {
+	c.producer = streamtask.Start(c.scope, ingress, func(ctx context.Context) error {
 		return c.source(ctx, prompt, ingress)
 	})
 	c.element.Invalidate()

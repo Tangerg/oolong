@@ -35,34 +35,30 @@ func (t *Timer) stopped() bool {
 
 // After reserves one delivery before starting the clock. A nonpositive delay
 // schedules the next owner turn; closing scope revokes that delivery.
-func (r *Runtime) After(scope *Scope, delay time.Duration, fn func()) (*Timer, error) {
-	return r.schedule(scope, delay, false, fn)
+func (s *Scope) After(delay time.Duration, fn func()) (*Timer, error) {
+	return s.schedule(delay, false, fn)
 }
 
 // Every coalesces missed ticks into one reserved callback rather than replaying
 // a backlog. The interval must be positive and the callback must not block.
-func (r *Runtime) Every(scope *Scope, interval time.Duration, fn func()) (*Timer, error) {
+func (s *Scope) Every(interval time.Duration, fn func()) (*Timer, error) {
 	if interval <= 0 {
 		return nil, errors.New("program: repeating interval must be positive")
 	}
-	return r.schedule(scope, interval, true, fn)
+	return s.schedule(interval, true, fn)
 }
 
-func (r *Runtime) schedule(scope *Scope, delay time.Duration, repeat bool, fn func()) (*Timer, error) {
-	p, err := r.admit(scope)
-	if err != nil {
-		return nil, err
-	}
+func (s *Scope) schedule(delay time.Duration, repeat bool, fn func()) (*Timer, error) {
 	if fn == nil {
 		return nil, errors.New("program: timer requires callback")
 	}
-	slot, err := p.tasks.reserve()
+	slot, err := s.reserve()
 	if err != nil {
 		return nil, err
 	}
 	timer := &Timer{done: make(chan struct{}), slot: slot}
 	deliver := func() bool {
-		if timer.stopped() || !scope.eligible() {
+		if timer.stopped() || !s.eligible() {
 			return false
 		}
 		if !repeat {
@@ -71,7 +67,7 @@ func (r *Runtime) schedule(scope *Scope, delay time.Duration, repeat bool, fn fu
 		fn()
 		return true
 	}
-	go timer.run(scope, delay, repeat, deliver)
+	go timer.run(s, delay, repeat, deliver)
 	return timer, nil
 }
 

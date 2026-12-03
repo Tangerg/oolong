@@ -122,7 +122,7 @@ func (a *agent) openReview(request *reviewRequest) error {
 	}
 	// Reserve withdrawal delivery before presentation so a full ordinary dispatch
 	// queue cannot leave an expired proposal visible or its backend waiting.
-	if _, err := a.runtime.Start(a.scope, program.Work[struct{}]{
+	if _, err := a.scope.Start(program.Work[struct{}]{
 		Run: func(ctx context.Context) (struct{}, error) {
 			select {
 			case <-request.done:

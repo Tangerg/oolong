@@ -1105,10 +1105,10 @@ func TestAnIntervalOfNothingIsNotAClock(t *testing.T) {
 			return
 		}
 		defer scope.Close()
-		if _, err := r.root.runtime.Every(scope, 0, func() { t.Error("invalid clock ran") }); err == nil {
+		if _, err := scope.Every(0, func() { t.Error("invalid clock ran") }); err == nil {
 			t.Error("zero interval accepted")
 		}
-		if _, err := r.root.runtime.Every(scope, time.Millisecond, nil); err == nil {
+		if _, err := scope.Every(time.Millisecond, nil); err == nil {
 			t.Error("nil callback accepted")
 		}
 	})
@@ -1646,10 +1646,17 @@ func TestZeroRuntimesAreInert(t *testing.T) {
 	if _, err := runtime.NewScope(program.ScopeConfig{}); !errors.Is(err, program.ErrStopped) {
 		t.Fatal(err)
 	}
-	if _, err := runtime.After(nil, time.Nanosecond, func() { t.Error("zero timer ran") }); !errors.Is(err, program.ErrStopped) {
+	var scope program.Scope
+	if _, err := scope.Start(program.Work[int]{Run: func(context.Context) (int, error) {
+		t.Error("zero scope started a worker")
+		return 0, nil
+	}}); !errors.Is(err, program.ErrScopeClosed) {
 		t.Fatal(err)
 	}
-	if _, err := runtime.Every(nil, time.Nanosecond, func() { t.Error("zero timer ran") }); !errors.Is(err, program.ErrStopped) {
+	if _, err := scope.After(time.Nanosecond, func() { t.Error("zero timer ran") }); !errors.Is(err, program.ErrScopeClosed) {
+		t.Fatal(err)
+	}
+	if _, err := scope.Every(time.Nanosecond, func() { t.Error("zero timer ran") }); !errors.Is(err, program.ErrScopeClosed) {
 		t.Fatal(err)
 	}
 	var inline program.InlineRuntime

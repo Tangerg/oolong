@@ -13,14 +13,14 @@ import (
 var (
 	// ErrScopeClosed revokes new work and application of later results.
 	ErrScopeClosed = errors.New("program: task scope is closed")
-	// ErrForeignScope prevents resources crossing runtime ownership boundaries.
-	ErrForeignScope = errors.New("program: task scope belongs to another session")
 	// ErrTaskAborted settles a worker that exited without returning an outcome.
 	ErrTaskAborted = errors.New("program: worker exited without returning")
 )
 
 // Scope owns cancellation and delivery eligibility, not the worker's outcome.
 // Closing a scope requests cooperative cancellation and revokes UI delivery.
+// Start, After and Every belong to the UI owner that created the scope.
+// A nil or zero Scope refuses admission with ErrScopeClosed.
 // A Scope must not be copied after construction.
 type Scope struct {
 	ctx context.Context //nolint:containedctx // The scope owns cancellation for all resources attached to its lifetime.
@@ -28,7 +28,6 @@ type Scope struct {
 	externalDone   <-chan struct{}
 	attachmentDone <-chan struct{}
 	cancel         context.CancelCauseFunc
-	queue          *taskQueue
 	slot           *reservation
 	closeOnce      sync.Once
 	stopParent     func() bool
@@ -66,7 +65,7 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	}
 	ctx, cancel := context.WithCancelCause(p.ctx)
 	external := cfg.Context
-	scope := &Scope{ctx: ctx, cancel: cancel, queue: p.tasks, slot: slot, attachmentDone: attachmentDone}
+	scope := &Scope{ctx: ctx, cancel: cancel, slot: slot, attachmentDone: attachmentDone}
 	constructed := false
 	// External context observation can exit before the scope is returned.
 	defer func() {
@@ -108,20 +107,13 @@ func (s *Scope) Close() {
 	}
 }
 
-// admit is the one admission rule for work started under a scope: a live
-// owner, a scope from this session, and a lifetime that has not ended.
-func (r *Runtime) admit(scope *Scope) (*program, error) {
-	p := r.owner()
-	if p == nil {
-		return nil, ErrStopped
-	}
-	if scope == nil || scope.queue != p.tasks {
-		return nil, ErrForeignScope
-	}
-	if !scope.eligible() {
+// reserve charges the same session that admitted the scope. The reservation
+// carries no reference back to the terminal, canvas or application tree.
+func (s *Scope) reserve() (*reservation, error) {
+	if s == nil || s.slot == nil || !s.eligible() {
 		return nil, ErrScopeClosed
 	}
-	return p, nil
+	return s.slot.queue.reserve()
 }
 
 func (s *Scope) eligible() bool {
@@ -199,46 +191,43 @@ type Work[T any] struct {
 
 // Start reserves completion capacity before launching work. Ordinary Post
 // saturation cannot lose the result or leave an accepted task permanently busy.
-func (r *Runtime) Start[T any](scope *Scope, work Work[T]) (*Task, error) {
-	p, err := r.admit(scope)
-	if err != nil {
-		return nil, err
-	}
+func (s *Scope) Start[T any](work Work[T]) (*Task, error) {
 	if work.Run == nil {
 		return nil, errors.New("program: work requires Run")
 	}
-	slot, err := p.tasks.reserve()
+	slot, err := s.reserve()
 	if err != nil {
 		return nil, err
 	}
-	p.nextTask++
-	ctx, cancel := context.WithCancelCause(scope.ctx)
+	q := slot.queue
+	q.nextTask++
+	ctx, cancel := context.WithCancelCause(s.ctx)
 	task := &Task{
-		status: TaskStatus{ID: p.nextTask}, cancel: cancel,
+		status: TaskStatus{ID: q.nextTask}, cancel: cancel,
 		done: make(chan struct{}), settled: make(chan struct{}),
 	}
 	task.delivery = task.settled
 	if work.Discard != nil {
 		task.delivery = make(chan struct{})
-		p.disposals.Add(1)
+		q.disposals.Add(1)
 	}
 	// A scope may already be cancelling while AfterFunc installs its callback.
 	task.mu.Lock()
-	task.stopDelivery = context.AfterFunc(scope.ctx, task.revoke)
+	task.stopDelivery = context.AfterFunc(s.ctx, task.revoke)
 	task.mu.Unlock()
-	go task.run(ctx, scope, p, slot, work)
+	go task.run(ctx, s, slot, work)
 	return task, nil
 }
 
-func (t *Task) run[T any](ctx context.Context, scope *Scope, p *program, slot *reservation, work Work[T]) {
+func (t *Task) run[T any](ctx context.Context, scope *Scope, slot *reservation, work Work[T]) {
 	stopCancellation := context.AfterFunc(ctx, t.noteCancellation)
 	var value T
 	err := ErrTaskAborted
 	if work.Discard != nil {
-		defer p.disposals.Done()
+		defer slot.queue.disposals.Done()
 		defer func() {
 			discardErr := ErrTaskAborted
-			defer func() { t.finishDisposition(p, discardErr) }()
+			defer func() { t.finishDisposition(slot.queue, discardErr) }()
 			defer catchWorkerPanic(&discardErr)
 			if t.Snapshot().Delivery == DeliveryRevoked {
 				discardErr = work.Discard(value, err)
@@ -390,15 +379,15 @@ func (t *Task) finishDelivery() {
 	close(t.delivery)
 }
 
-func (t *Task) finishDisposition(p *program, err error) {
+func (t *Task) finishDisposition(q *taskQueue, err error) {
 	t.mu.Lock()
 	t.status.DiscardErr = err
 	close(t.settled)
 	t.mu.Unlock()
 	if err != nil {
-		p.disposalMu.Lock()
-		p.disposalErr = errors.Join(p.disposalErr, err)
-		p.disposalMu.Unlock()
+		q.mu.Lock()
+		q.disposalErr = errors.Join(q.disposalErr, err)
+		q.mu.Unlock()
 	}
 }
 

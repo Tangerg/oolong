@@ -42,7 +42,7 @@ func TestWorkerReceiptSurvivesPanicFormattingExit(t *testing.T) {
 						}
 					}
 				}
-				task, err := owner.Start(scope, work)
+				task, err := scope.Start(work)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -67,7 +67,7 @@ func TestWorkerReceiptSurvivesPanicFormattingExit(t *testing.T) {
 				if status.State != TaskFailed || status.Delivery != wantDelivery || !errors.Is(status.Err, ErrTaskAborted) || applied != delivery.apply {
 					t.Errorf("interrupted worker outcome=%+v applied=%v", status, applied)
 				}
-				if _, err := owner.Start(scope, Work[int]{Run: func(context.Context) (int, error) { return 0, nil }}); err != nil {
+				if _, err := scope.Start(Work[int]{Run: func(context.Context) (int, error) { return 0, nil }}); err != nil {
 					t.Errorf("exited worker retained its reserved capacity: %v", err)
 				}
 				synctest.Wait()

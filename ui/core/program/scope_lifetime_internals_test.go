@@ -77,7 +77,7 @@ func TestScopeStartChecksExternalCancellationBeforeItsNotificationRuns(t *testin
 	if scope.Context().Err() != nil {
 		t.Fatal("test did not hold the asynchronous cancellation notification")
 	}
-	_, err = runtime.Start(scope, Work[int]{Run: func(context.Context) (int, error) { return 1, nil }})
+	_, err = scope.Start(Work[int]{Run: func(context.Context) (int, error) { return 1, nil }})
 	if !errors.Is(err, ErrScopeClosed) {
 		t.Fatalf("start crossed an ended external lifetime: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestScopeQueuedCompletionChecksTheExternalLifetimeAtDelivery(t *testing.T) 
 	defer scope.Close()
 	defer external.flush()
 	applied := false
-	task, err := runtime.Start(scope, Work[int]{
+	task, err := scope.Start(Work[int]{
 		Run:   func(context.Context) (int, error) { return 42, nil },
 		Apply: func(int, error) { applied = true },
 	})

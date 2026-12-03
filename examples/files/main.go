@@ -166,7 +166,7 @@ func (b *browser) show() {
 		return
 	}
 	b.previewScope = scope
-	_, err = b.runtime.Start(scope, program.Work[[]text.Line]{
+	_, err = scope.Start(program.Work[[]text.Line]{
 		Run: func(ctx context.Context) ([]text.Line, error) {
 			if contextErr := context.Cause(ctx); contextErr != nil {
 				return nil, contextErr
