@@ -185,9 +185,7 @@ func (e *Editor) SetCursor(at Caret) {
 	defer e.revealCursor()
 	e.ensure()
 	e.endTyping()
-	e.caret.Line = min(max(at.Line, 0), len(e.document().lines)-1)
-	current := e.document().lines[e.caret.Line]
-	e.caret.Byte = e.document().snapElement(e.caret.Line, min(max(at.Byte, 0), len(current)), text.Backward)
+	e.caret = e.document().normalizeCaret(at, text.Backward)
 	e.desiredColumn = editorColumn{}
 }
 
@@ -196,8 +194,6 @@ func (e *Editor) oneLine() bool { return e.document().oneLine() }
 func (e *Editor) ensure() {
 	e.connect()
 	e.document().ensure()
-	e.caret.Line = min(max(e.caret.Line, 0), len(e.document().lines)-1)
-	e.caret.Byte = min(max(e.caret.Byte, 0), len(e.document().lines[e.caret.Line]))
 }
 
 // Movement and editing share this boundary so typing, drag and soft-break affinity cannot drift.

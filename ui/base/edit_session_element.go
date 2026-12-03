@@ -119,14 +119,11 @@ func (s *EditSession) joinsWhatPrecedes(at Caret, body string) bool {
 	return !text.IsClusterBoundary(before+body, len(before))
 }
 
-func (s *EditSession) snapElement(line, byteOffset int, affinity text.Affinity) int {
-	// The zero document has a conceptual empty line without allocating during projection.
-	if len(s.lines) == 0 {
-		return 0
-	}
-	line = min(max(line, 0), len(s.lines)-1)
-	byteOffset = clusterPosition(s.lines[line], byteOffset, affinity)
-	return s.snapElementBoundary(line, byteOffset, affinity)
+func (s *EditSession) normalizeCaret(at Caret, affinity text.Affinity) Caret {
+	at.Line = min(max(at.Line, 0), len(s.lines)-1)
+	at.Byte = clusterPosition(s.lines[at.Line], at.Byte, affinity)
+	at.Byte = s.snapElementBoundary(at.Line, at.Byte, affinity)
+	return at
 }
 
 func (s *EditSession) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {

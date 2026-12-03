@@ -9,6 +9,34 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
+func TestCursorBoundsAreSettledAtAssignmentAndPeerEdits(t *testing.T) {
+	var e base.Editor
+	e.SetCursor(base.Caret{Line: 10, Byte: 30})
+	if got := e.Cursor(); got != (base.Caret{}) {
+		t.Fatalf("empty document cursor = %v", got)
+	}
+	peer := base.NewEditor(base.EditorConfig{Session: e.Session()})
+	peer.SetText("a\n界z")
+	for _, tc := range []struct{ input, want base.Caret }{
+		{base.Caret{Line: -1, Byte: 20}, base.Caret{Byte: 1}},
+		{base.Caret{Line: 10, Byte: 2}, base.Caret{Line: 1}},
+		{base.Caret{Line: 10, Byte: 20}, base.Caret{Line: 1, Byte: 4}},
+	} {
+		e.SetCursor(tc.input)
+		if got := e.Cursor(); got != tc.want {
+			t.Fatalf("SetCursor(%v) = %v, want %v", tc.input, got, tc.want)
+		}
+	}
+	peer.SetText("x")
+	if got := e.Cursor(); got != (base.Caret{Byte: 1}) {
+		t.Fatalf("cursor after peer edit = %v", got)
+	}
+	e.DeleteBack()
+	if e.Text() != "" || e.Cursor() != (base.Caret{}) {
+		t.Fatalf("delete after peer edit: %q at %v", e.Text(), e.Cursor())
+	}
+}
+
 func TestEditorFullRowsKeepTheInsertionCaretVisible(t *testing.T) {
 	scenes := scenetest.New()
 	t.Cleanup(scenes.Close)

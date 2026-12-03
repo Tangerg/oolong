@@ -73,8 +73,7 @@ func (e *Editor) prepareEdit(continuous bool) {
 
 func (e *Editor) finishReplacement(at Caret, changed bool) {
 	e.selection = editorSelectionNone
-	e.caret.Line = min(max(at.Line, 0), len(e.document().lines)-1)
-	e.caret.Byte = e.document().snapElement(e.caret.Line, at.Byte, text.Forward)
+	e.caret = e.document().normalizeCaret(at, text.Forward)
 	e.desiredColumn = editorColumn{}
 	if !changed {
 		e.revealCursor()
@@ -90,10 +89,9 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 	if !initiator {
 		cursor := change.Position(offsetInLines(before, e.caret))
 		anchor := change.Position(offsetInLines(before, e.anchor))
-		position := e.document().caretAt(cursor)
-		e.caret.Line, e.caret.Byte = position.Line, e.document().snapElement(position.Line, position.Byte, text.Forward)
-		e.anchor = e.document().caretAt(anchor)
-		e.anchor.Byte = e.document().snapElement(e.anchor.Line, e.anchor.Byte, text.Backward)
+		doc := e.document()
+		e.caret = doc.normalizeCaret(doc.caretAt(cursor), text.Forward)
+		e.anchor = doc.normalizeCaret(doc.caretAt(anchor), text.Backward)
 		e.endTyping()
 	}
 	e.layout = nil
