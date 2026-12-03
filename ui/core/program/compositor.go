@@ -90,7 +90,7 @@ func (p *program) compose(full bool) (uint64, error) {
 	var batch publication.Batch
 	if p.inline != nil {
 		batch = p.inline.publisher.Prepare()
-		output, err = p.prepareInline(batch)
+		output, err = p.inline.Prepare(batch.Contents()...)
 	} else {
 		output, err = p.screen.Prepare()
 	}
@@ -122,15 +122,6 @@ func (p *program) wrote(sequence uint64) {
 	if p.inline != nil {
 		p.inline.publisher.Written(sequence)
 	}
-}
-
-func (p *program) prepareInline(batch publication.Batch) (*grid.Output, error) {
-	items := batch.Items()
-	contents := make([]grid.Frozen, len(items))
-	for at, item := range items {
-		contents[at] = item.Content
-	}
-	return p.inline.Prepare(contents...)
 }
 
 // queue owns frame admission for both painting and inline settlement.
@@ -240,7 +231,7 @@ func (p *program) finishPreparedOutput() error {
 		return err
 	}
 	p.inline.Frame()
-	output, err := p.prepareInline(batch)
+	output, err := p.inline.Prepare(batch.Contents()...)
 	if err != nil {
 		return err
 	}

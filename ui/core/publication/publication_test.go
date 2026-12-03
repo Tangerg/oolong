@@ -50,7 +50,8 @@ func TestAdmissionFreezesContentAndWaitsForActualWrite(t *testing.T) {
 	}
 	b.text = "changed"
 	batch := p.Prepare()
-	rows, err := batch.Items()[0].Content.Rows(12)
+	contents := batch.Contents()
+	rows, err := contents[0].Rows(12)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,8 @@ func TestAdmissionFreezesContentAndWaitsForActualWrite(t *testing.T) {
 		t.Fatal("accepted content was mutable")
 	}
 	rows[0][0].Link = "caller mutation"
-	rows, err = batch.Items()[0].Content.Rows(12)
+	contents[0] = grid.Frozen{}
+	rows, err = batch.Contents()[0].Rows(12)
 	if err != nil {
 		t.Fatal(err)
 	}

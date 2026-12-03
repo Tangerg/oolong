@@ -92,15 +92,9 @@ func (r *record) settle(state State, err error) {
 	r.mu.Unlock()
 }
 
-// Contribution is immutable complete content waiting for the session compositor.
-type Contribution struct {
-	ID      ID
-	Content grid.Frozen
-}
-
 type entry struct {
-	contribution Contribution
-	receipt      *record
+	content grid.Frozen
+	receipt *record
 }
 
 type admitted struct {
@@ -228,7 +222,7 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 		r.status.State = Written
 		return Receipt{record: r}, nil
 	}
-	p.pending = append(p.pending, &entry{contribution: Contribution{ID: p.next, Content: frozen}, receipt: r})
+	p.pending = append(p.pending, &entry{content: frozen, receipt: r})
 	p.bytes += frozen.StoredBytes()
 	p.dirty = true
 	return Receipt{record: r}, nil
@@ -270,11 +264,11 @@ func (p *Publisher) Prepare() Batch {
 	return Batch{entries: slices.Clone(p.pending)}
 }
 
-// Items returns a detached list whose content values share immutable cell storage.
-func (b Batch) Items() []Contribution {
-	out := make([]Contribution, len(b.entries))
+// Contents returns the frozen captures in publication order, in a caller-owned slice.
+func (b Batch) Contents() []grid.Frozen {
+	out := make([]grid.Frozen, len(b.entries))
 	for i, e := range b.entries {
-		out[i] = e.contribution
+		out[i] = e.content
 	}
 	return out
 }
@@ -295,7 +289,7 @@ func (p *Publisher) Commit(b Batch, sequence uint64) {
 	p.inflight = slices.Grow(p.inflight, len(b.entries))
 	for _, e := range b.entries {
 		e.receipt.admit(sequence)
-		p.inflight = append(p.inflight, admitted{receipt: e.receipt, bytes: e.contribution.Content.StoredBytes()})
+		p.inflight = append(p.inflight, admitted{receipt: e.receipt, bytes: e.content.StoredBytes()})
 	}
 	clear(p.pending[:len(b.entries)])
 	p.pending = p.pending[len(b.entries):]

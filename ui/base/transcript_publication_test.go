@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"bytes"
 	"errors"
 	"runtime"
 	"testing"
@@ -254,9 +255,15 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 				second.State() != base.ContentRetired || third.State() != base.ContentRetired {
 				t.Fatal("safe pre-admission failure could not resume the remaining suffix")
 			}
-			pending := publisher.Prepare().Items()
-			if len(pending) != 2 || pending[0].ID != admitted(t, second).ID || pending[1].ID != admitted(t, third).ID {
-				t.Fatal("retry duplicated or reordered the accepted prefix")
+			pending := publisher.Prepare()
+			var output bytes.Buffer
+			if err := grid.NewInline(20, 4).Flush(&output, pending.Contents()...); err != nil {
+				t.Fatal(err)
+			}
+			content := bytes.Index(output.Bytes(), []byte("content"))
+			last := bytes.Index(output.Bytes(), []byte("last"))
+			if pending.Len() != 2 || content < 0 || last <= content || admitted(t, second).ID >= admitted(t, third).ID {
+				t.Fatalf("retry duplicated or reordered content: %q", output.Bytes())
 			}
 		})
 	}

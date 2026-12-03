@@ -24,11 +24,11 @@ func TestBatchRetainsItsContentWithoutRetainingThePublisher(t *testing.T) {
 	if owner.Value() != nil {
 		t.Error("retaining a prepared batch kept its publisher alive")
 	}
-	items := batch.Items()
-	if len(items) != 1 || items[0].ID != 1 {
-		t.Fatalf("retained batch = %v", items)
+	contents := batch.Contents()
+	if len(contents) != 1 {
+		t.Fatalf("retained captures = %d", len(contents))
 	}
-	rows, err := items[0].Content.Rows(8)
+	rows, err := contents[0].Rows(8)
 	if err != nil || len(rows) != 1 || len(rows[0]) != 5 {
 		t.Fatalf("retained rows = %v, %v", rows, err)
 	}
@@ -44,7 +44,7 @@ func TestWriterAdmissionReleasesTheCaptureAndKeepsItsBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	captured := func() weak.Pointer[byte] {
-		rows, rowErr := p.Prepare().Items()[0].Content.Rows(8)
+		rows, rowErr := p.Prepare().Contents()[0].Rows(8)
 		if rowErr != nil || len(rows) != 1 || len(rows[0]) == 0 || rows[0][0].Link != target {
 			t.Fatalf("captured link = %v, %v", rows, rowErr)
 		}
