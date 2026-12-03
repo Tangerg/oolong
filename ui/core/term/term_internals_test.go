@@ -509,7 +509,7 @@ func TestTerminalCommandsReportRefusedAdmission(t *testing.T) {
 	if err := terminal.ReportDirectory(t.TempDir()); !errors.Is(err, ErrClosed) {
 		t.Errorf("ReportDirectory = %v, want ErrClosed", err)
 	}
-	if img, err := terminal.Transmit(t.Context(), data.Bytes()); !errors.Is(err, ErrClosed) || img != nil {
+	if img, err := terminal.Transmit(t.Context(), data.Bytes()); !errors.Is(err, ErrClosed) || img != (graphics.Resource{}) {
 		t.Errorf("Transmit = %+v, %v; want no handle and ErrClosed", img, err)
 	}
 	if err := terminal.ReleaseImage(terminal.imageOwner.Bind(graphics.Image{ID: 9})); !errors.Is(err, ErrClosed) {
@@ -643,18 +643,11 @@ func TestUnparkedReaderRefusesHandoverAndReopensOutput(t *testing.T) {
 
 func acknowledgedImage(t *testing.T, terminal *Terminal, png []byte, id uint32) graphics.Resource {
 	t.Helper()
-	result, err := terminal.Transmit(t.Context(), png)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := beginUpload(t.Context(), t, terminal, png)
 	if consumed, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=%d,I=%d;OK", id, pendingImageNumber(t, terminal))}); !consumed || err != nil {
 		t.Fatal("upload acknowledgement was not consumed")
 	}
-	outcome := <-result
-	if outcome.Err != nil {
-		t.Fatal(outcome.Err)
-	}
-	return outcome.Resource
+	return uploadOutcome(t, result, nil)
 }
 
 func TestClipboardTransportIsChosenIndependentlyOfEnvironment(t *testing.T) {

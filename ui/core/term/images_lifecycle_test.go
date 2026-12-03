@@ -2,6 +2,7 @@ package term_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"image"
@@ -20,20 +21,23 @@ import (
 	"github.com/Tangerg/oolong/ui/core/term"
 )
 
-func pendingUpload(t *testing.T, tty *term.Terminal, primary *os.File) (<-chan graphics.UploadResult, string) {
+type terminalUpload struct {
+	resource graphics.Resource
+	err      error
+}
+
+func pendingUpload(t *testing.T, tty *term.Terminal, primary *os.File) (<-chan terminalUpload, string) {
 	t.Helper()
 	var data bytes.Buffer
 	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatal(err)
 	}
-	result, err := tty.Transmit(t.Context(), data.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if drainErr := tty.Writer().Drain(time.Second); drainErr != nil {
-		t.Fatal(drainErr)
-	}
-	upload := read(t, primary, 50*time.Millisecond)
+	result := make(chan terminalUpload, 1)
+	go func() {
+		resource, err := tty.Transmit(t.Context(), data.Bytes())
+		result <- terminalUpload{resource, err}
+	}()
+	upload := awaitOutput(t, primary, base64.StdEncoding.EncodeToString(data.Bytes())+"\x1b\\")
 	_, tail, found := strings.Cut(upload, "a=t,f=100,I=")
 	number, _, separated := strings.Cut(tail, ",")
 	if !found || !separated {
@@ -71,7 +75,7 @@ func TestPendingImageRefusesHandoverWithoutLosingTerminalOwnership(t *testing.T)
 	}
 	acknowledgeUpload(t, primary, number, 77)
 	outcome := <-result
-	if outcome.Err != nil || !outcome.Resource.Live() {
+	if outcome.err != nil || !outcome.resource.Live() {
 		t.Fatalf("remaining reader did not settle the allocation: %+v", outcome)
 	}
 	if handErr := tty.Hand(nil, func() error {
@@ -84,7 +88,7 @@ func TestPendingImageRefusesHandoverWithoutLosingTerminalOwnership(t *testing.T)
 	}); handErr != nil {
 		t.Fatal(handErr)
 	}
-	if outcome.Resource.Live() {
+	if outcome.resource.Live() {
 		t.Fatal("handed-over allocation remained live")
 	}
 }
@@ -95,7 +99,7 @@ func TestCloseDeletesAnImageAcknowledgedDuringShutdown(t *testing.T) {
 	result, number := pendingUpload(t, tty, primary)
 	closed := make(chan error, 1)
 	go func() { closed <- tty.Close() }()
-	if outcome := <-result; !errors.Is(outcome.Err, term.ErrClosed) {
+	if outcome := <-result; !errors.Is(outcome.err, term.ErrClosed) {
 		t.Fatalf("shutdown did not cancel the upload result: %+v", outcome)
 	}
 	acknowledgeUpload(t, primary, number, 77)
@@ -125,8 +129,8 @@ func TestCloseDrainsImageRepliesAfterInputBackpressure(t *testing.T) {
 	}
 	closed := make(chan error, 1)
 	go func() { closed <- tty.Close() }()
-	if outcome := <-result; !errors.Is(outcome.Err, term.ErrClosed) {
-		t.Fatalf("shutdown cancellation = %v", outcome.Err)
+	if outcome := <-result; !errors.Is(outcome.err, term.ErrClosed) {
+		t.Fatalf("shutdown cancellation = %v", outcome.err)
 	}
 	acknowledgeUpload(t, primary, number, imageID)
 	if err := <-closed; err != nil {
@@ -147,7 +151,7 @@ func TestNumberOnlyImageRejectionSettlesWithoutUserInput(t *testing.T) {
 	}
 	select {
 	case outcome := <-result:
-		if !errors.Is(outcome.Err, graphics.ErrRejected) || outcome.Resource.Live() {
+		if !errors.Is(outcome.err, graphics.ErrRejected) || outcome.resource.Live() {
 			t.Fatalf("image rejection = %+v", outcome)
 		}
 	case <-time.After(time.Second):
@@ -184,8 +188,8 @@ func TestUnconfirmedImageCleanupStillRestoresTerminalOnClose(t *testing.T) {
 	if !errors.Is(closeErr, term.ErrImageCleanupIncomplete) {
 		t.Fatalf("unconfirmed cleanup was reported as complete: %v", closeErr)
 	}
-	if outcome := <-result; !errors.Is(outcome.Err, term.ErrClosed) {
-		t.Fatal(outcome.Err)
+	if outcome := <-result; !errors.Is(outcome.err, term.ErrClosed) {
+		t.Fatal(outcome.err)
 	}
 	state, err := xterm.GetState(fd)
 	if err != nil || !reflect.DeepEqual(state, original) {
@@ -212,8 +216,8 @@ func TestCloseSupersedesAHandoverWaitingForAnImage(t *testing.T) {
 	<-prepared
 	closed := make(chan error, 1)
 	go func() { closed <- tty.Close() }()
-	if outcome := <-result; !errors.Is(outcome.Err, term.ErrClosed) {
-		t.Fatal(outcome.Err)
+	if outcome := <-result; !errors.Is(outcome.err, term.ErrClosed) {
+		t.Fatal(outcome.err)
 	}
 	acknowledgeUpload(t, primary, number, 77)
 	if closeErr := <-closed; closeErr != nil {

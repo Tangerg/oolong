@@ -414,8 +414,8 @@ func (h *host) CellSize() (image.Point, bool) { return image.Point{}, false }
 
 func (h *host) NativeTarget() grid.NativeTarget { return h.imageOwner.NativeTarget() }
 
-func (h *host) Transmit(context.Context, []byte) (<-chan graphics.UploadResult, error) {
-	return nil, errors.ErrUnsupported
+func (h *host) Transmit(context.Context, []byte) (graphics.Resource, error) {
+	return graphics.Resource{}, errors.ErrUnsupported
 }
 
 func (h *host) timesHanded() int {

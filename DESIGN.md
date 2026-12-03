@@ -19,7 +19,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Terminal identity read from a session environment or a reported name | `termenv.Lookup.Terminal` and `termenv.Recognize` | Wheel batching, image protocol and keyboard compatibility policies |
 | Whether a reported terminal background is light | `grid.Ground.Light` | Default themes and application syntax or diagram themes |
 | Clipboard wire slot and reply delivery | `clipboard.Channel` owns the outstanding wire query and its independently revocable delivery. | Input decoders and the caller awaiting the result |
-| In-flight image requests and allocated images | `term.Terminal` owns request lifetime and allocates physical image IDs. | Unmatched replies, upload results and ordered deletion |
+| In-flight image requests and allocated images | `term.Terminal` owns request lifetime and allocates physical image IDs. | Worker calls awaiting confirmation, acknowledged resource handles and ordered deletion |
 | Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
 | Drawing lease, requested cursor and accepted cells | The grid frame buffer reserves the candidate. `grid.Output` transfers admission or abort back to that canvas. | Screen and inline encoders, committed cell differences and the borrowed view |
 | Frozen terminal cells | `grid.Frozen` owns captured cells and their reflow. The inline encoder borrows rows during preparation. | Detached public row snapshots and encoded terminal bytes |

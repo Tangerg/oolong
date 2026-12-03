@@ -173,12 +173,9 @@ func TestInlineStartupPublicationUsesTheSelectedColorDepth(t *testing.T) {
 	}
 }
 
-func (h *imageLifetimeHost) Transmit(context.Context, []byte) (<-chan graphics.UploadResult, error) {
+func (h *imageLifetimeHost) Transmit(context.Context, []byte) (graphics.Resource, error) {
 	h.transmitted++
-	result := make(chan graphics.UploadResult, 1)
-	result <- graphics.UploadResult{Resource: h.imageOwner.Bind(graphics.Image{ID: 1})}
-	close(result)
-	return result, nil
+	return h.imageOwner.Bind(graphics.Image{ID: 1}), nil
 }
 
 func (h *imageLifetimeHost) ReleaseImage(graphics.Resource) error { h.released++; return nil }

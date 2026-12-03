@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- `core/term.(*Terminal).Transmit`, `core/program.ImageHost.Transmit` and `core/program.Images.Transmit` return `(graphics.Resource, error)` after terminal acknowledgement. Call `resource, err := images.Transmit(ctx, png)` on a worker and install the resource on the UI owner. Hosts return their result directly. The single-result channel and `core/graphics.UploadResult` are removed.
+
 - `core/input.Validate` returns `(int, error)`. The integer is the admitted event's queue charge, or zero on rejection. Replace `core/input.ByteSize` and any separate validation with `size, err := input.Validate(event)`. A `scene.CapturedInput` carries its admitted charge in `ByteSize()`. `uitest.Host.Send` now refuses malformed values before queueing them.
 
 - `base.ConfirmControl.Change` now receives every live `base.Confirm.Request`, including stale revisions and requests for the currently displayed value. Check the revision in the owner. For a matching value, the owner can return `scene.Unchanged` or supersede an outstanding change.

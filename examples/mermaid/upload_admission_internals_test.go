@@ -17,7 +17,7 @@ type cancellingImageHost struct {
 	cancel context.CancelFunc
 }
 
-func (h *cancellingImageHost) Transmit(ctx context.Context, data []byte) (<-chan graphics.UploadResult, error) {
+func (h *cancellingImageHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
 	result, err := h.imageHost.Transmit(ctx, data)
 	h.cancel()
 	return result, err

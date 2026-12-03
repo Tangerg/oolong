@@ -24,16 +24,13 @@ func (h *imageHost) NativeTarget() grid.NativeTarget { return h.resources.Native
 func (*imageHost) Graphics() graphics.Protocol       { return graphics.Kitty }
 func (*imageHost) CellSize() (image.Point, bool)     { return image.Pt(8, 16), true }
 
-func (h *imageHost) Transmit(_ context.Context, data []byte) (<-chan graphics.UploadResult, error) {
+func (h *imageHost) Transmit(_ context.Context, data []byte) (graphics.Resource, error) {
 	wire, err := graphics.Transmit(io.Discard, 1, data)
 	if err != nil {
-		return nil, err
+		return graphics.Resource{}, err
 	}
 	h.image = h.resources.Bind(wire)
-	result := make(chan graphics.UploadResult, 1)
-	result <- graphics.UploadResult{Resource: h.image}
-	close(result)
-	return result, nil
+	return h.image, nil
 }
 
 func (h *imageHost) ReleaseImage(resource graphics.Resource) error {

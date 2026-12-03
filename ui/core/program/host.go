@@ -161,17 +161,15 @@ type BellHost interface{ Bell() error }
 
 type NotifyHost interface{ Notify(text string) error }
 
-// ImageHost transmits images and reports the protocol geometry needed to place
-// them. These methods form one capability: a handle from Transmit cannot be placed
-// without the protocol and cell geometry that interpret it. ReleaseImage ends the
-// transmitted resource lifetime and removes its placements. NativeTarget must
-// identify the same stable destination as Transmit and ReleaseImage. Every method
-// must be safe for concurrent use, because [Images] may be used from workers.
+// ImageHost transmits images and reports the protocol and cell geometry for placement.
+// Transmit waits for a confirmed resource. ReleaseImage ends its lifetime and removes
+// its placements. NativeTarget identifies the same stable destination as both operations.
+// Workers can call these methods concurrently.
 type ImageHost interface {
 	NativeTarget() grid.NativeTarget
 	Graphics() graphics.Protocol
 	CellSize() (image.Point, bool)
-	Transmit(ctx context.Context, png []byte) (<-chan graphics.UploadResult, error)
+	Transmit(ctx context.Context, png []byte) (graphics.Resource, error)
 	ReleaseImage(img graphics.Resource) error
 }
 
@@ -308,9 +306,9 @@ func (s hostServices) cellSize() (image.Point, bool) {
 	return s.images.CellSize()
 }
 
-func (s hostServices) transmit(ctx context.Context, png []byte) (<-chan graphics.UploadResult, error) {
+func (s hostServices) transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
 	if s.images == nil {
-		return nil, errors.ErrUnsupported
+		return graphics.Resource{}, errors.ErrUnsupported
 	}
 	return s.images.Transmit(ctx, png)
 }

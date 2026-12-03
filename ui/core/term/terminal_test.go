@@ -1,10 +1,7 @@
 package term_test
 
 import (
-	"bytes"
 	"errors"
-	"image"
-	"image/png"
 	"os"
 	"reflect"
 	"strings"
@@ -280,7 +277,7 @@ func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 }
 
 // awaitOutput reads the far end until want has been written to it.
-func awaitOutput(t *testing.T, f *os.File, want string) {
+func awaitOutput(t *testing.T, f *os.File, want string) string {
 	t.Helper()
 	if err := f.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -294,6 +291,7 @@ func awaitOutput(t *testing.T, f *os.File, want string) {
 			t.Fatalf("waiting for %q after %q: %v", want, seen.String(), err)
 		}
 	}
+	return seen.String()
 }
 
 func read(t *testing.T, f *os.File, within time.Duration) string {
@@ -801,27 +799,13 @@ func TestOpenResolvesEnvironmentOnceBeforeTakingTheTerminal(t *testing.T) {
 func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) {
 	t.Setenv("KITTY_WINDOW_ID", "1")
 	tty, primary := open(t, term.Config{})
-	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
-	result, err := tty.Transmit(t.Context(), data.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, identity, found := strings.Cut(read(t, primary, 100*time.Millisecond), "I=")
-	number, _, separated := strings.Cut(identity, ",")
-	if !found || !separated {
-		t.Fatal("upload did not request terminal allocation")
-	}
-	if _, err := primary.WriteString("\x1b_Gi=99,I=" + number + ";OK\x1b\\"); err != nil {
-		t.Fatal(err)
-	}
+	result, number := pendingUpload(t, tty, primary)
+	acknowledgeUpload(t, primary, number, 99)
 	outcome := <-result
-	if outcome.Err != nil {
-		t.Fatal(outcome.Err)
+	if outcome.err != nil {
+		t.Fatal(outcome.err)
 	}
-	resource := outcome.Resource
+	resource := outcome.resource
 	clipboardResult := beginTerminalClipboardRead(t, tty, primary)
 	// The key and open paste are decoded in the same read. Observing the key
 	// proves the parser entered paste mode before the foreground changes.

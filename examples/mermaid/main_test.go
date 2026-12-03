@@ -35,14 +35,11 @@ func (h *imageHost) NativeTarget() grid.NativeTarget { return h.images.NativeTar
 
 func (h *imageHost) Graphics() graphics.Protocol   { return h.protocol }
 func (h *imageHost) CellSize() (image.Point, bool) { return image.Pt(8, 16), !h.unknownCell }
-func (h *imageHost) Transmit(context.Context, []byte) (<-chan graphics.UploadResult, error) {
+func (h *imageHost) Transmit(context.Context, []byte) (graphics.Resource, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sent++
-	result := make(chan graphics.UploadResult, 1)
-	result <- graphics.UploadResult{Resource: h.images.Bind(graphics.Image{ID: h.sent, Size: image.Pt(80, 32)})}
-	close(result)
-	return result, nil
+	return h.images.Bind(graphics.Image{ID: h.sent, Size: image.Pt(80, 32)}), nil
 }
 
 func (h *imageHost) ReleaseImage(resource graphics.Resource) error {
@@ -298,13 +295,10 @@ func TestToolbarHintsAndClicksFollowReboundKeys(t *testing.T) {
 func TestRevokedUploadKeepsARefusedReleaseForLater(t *testing.T) {
 	host := &refusingImageHost{imageHost: &imageHost{protocol: graphics.Kitty}}
 	resource := host.images.Bind(graphics.Image{ID: 41, Size: image.Pt(80, 32)})
-	result := make(chan graphics.UploadResult, 1)
-	result <- graphics.UploadResult{Resource: resource}
-	close(result)
 	ledger := &imageLedger{host: host}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := ledger.receive(ctx, result); !errors.Is(err, term.ErrQueueFull) || !errors.Is(err, context.Canceled) {
+	if _, err := ledger.receive(ctx, resource, nil); !errors.Is(err, term.ErrQueueFull) || !errors.Is(err, context.Canceled) {
 		t.Fatalf("revoked release outcome = %v", err)
 	}
 	if !resource.Live() || len(ledger.live) != 1 {

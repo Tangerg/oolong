@@ -49,12 +49,6 @@ const (
 // Copies share its lifetime. The zero value is not a live image.
 type Resource struct{ record *imageRecord }
 
-// UploadResult is settled once. Writer admission alone cannot create a Resource.
-type UploadResult struct {
-	Resource Resource
-	Err      error
-}
-
 // NativeTarget identifies the canvas on which this owner's resources may be
 // placed. It cannot release images or change their wire identity.
 func (o *ImageOwner) NativeTarget() grid.NativeTarget {

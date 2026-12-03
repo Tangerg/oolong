@@ -53,21 +53,33 @@ func (s *graphicsRequestSequence) next() (uint32, error) {
 // Result delivery and allocation ownership end independently: cancellation must
 // leave a reply correlation until the terminal's allocation can be released.
 type imageUpload struct {
-	ctx     context.Context //nolint:containedctx // The request owns cancellation eligibility until its asynchronous terminal reply settles.
-	until   time.Time
-	size    image.Point
-	result  chan graphics.UploadResult
-	settled chan struct{}
-	done    chan struct{}
-	image   graphics.Image
+	ctx    context.Context //nolint:containedctx // The request owns cancellation eligibility until its asynchronous terminal reply settles.
+	until  time.Time
+	size   image.Point
+	result chan uploadResult
+	done   chan struct{}
+	image  graphics.Image
 }
 
-// Transmit admits a PNG upload without waiting on the UI event consumer. Its
-// buffered result channel settles once, then closes. Only a successful terminal
-// acknowledgement creates a Resource; context cancellation ends the unfinished
-// request, not a resource already returned. Read the result off the UI owner.
+type uploadResult struct {
+	resource graphics.Resource
+	err      error
+}
+
+// Transmit waits for the terminal to acknowledge a PNG and returns its live resource.
+// Call it from a worker so the UI owner can consume input while the terminal replies.
+// Cancellation ends an unfinished request. A late allocation is still deleted.
 // Exhausting the nonzero request numbers returns [ErrImageNumbersExhausted].
-func (t *Terminal) Transmit(ctx context.Context, png []byte) (<-chan graphics.UploadResult, error) {
+func (t *Terminal) Transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
+	upload, err := t.startUpload(ctx, png)
+	if err != nil {
+		return graphics.Resource{}, err
+	}
+	result := t.waitUpload(ctx, upload)
+	return result.resource, result.err
+}
+
+func (t *Terminal) startUpload(ctx context.Context, png []byte) (*imageUpload, error) {
 	if ctx == nil {
 		return nil, errors.New("term: image upload context is required")
 	}
@@ -99,11 +111,10 @@ func (t *Terminal) Transmit(ctx context.Context, png []byte) (<-chan graphics.Up
 	}
 	upload := &imageUpload{
 		ctx: ctx, until: time.Now().Add(imageResponseTimeout), size: size,
-		result: make(chan graphics.UploadResult, 1), settled: make(chan struct{}), done: make(chan struct{}),
+		result: make(chan uploadResult, 1), done: make(chan struct{}),
 	}
 	t.uploads[number] = upload
-	go t.watchUpload(ctx, number, upload.until, upload.settled)
-	return upload.result, nil
+	return upload, nil
 }
 
 func (t *Terminal) imageAdmission(sourceBytes int) error {
@@ -126,37 +137,37 @@ func (t *Terminal) imageAdmission(sourceBytes int) error {
 	return nil
 }
 
-func (t *Terminal) watchUpload(ctx context.Context, number uint32, until time.Time, settled <-chan struct{}) {
-	timer := time.NewTimer(time.Until(until))
+func (t *Terminal) waitUpload(ctx context.Context, upload *imageUpload) uploadResult {
+	timer := time.NewTimer(time.Until(upload.until))
 	defer timer.Stop()
-	for {
+	var cause error
+	for cause == nil {
 		advanced := t.writer.advanceSignal()
-		if err := t.writer.Err(); err != nil {
-			t.cancelUpload(number, err)
-			return
+		if cause = t.writer.Err(); cause != nil {
+			break
 		}
 		select {
-		case <-settled:
-			return
+		case result := <-upload.result:
+			return result
 		case <-ctx.Done():
-			t.cancelUpload(number, context.Cause(ctx))
-			return
+			cause = context.Cause(ctx)
 		case <-timer.C:
-			t.cancelUpload(number, ErrImageResponseTimeout)
-			return
+			cause = ErrImageResponseTimeout
 		case <-advanced:
 		}
 	}
+	// A reply may have won before cancellation acquired the lock.
+	t.modeMu.Lock()
+	upload.settle(graphics.Resource{}, cause)
+	t.modeMu.Unlock()
+	return <-upload.result
 }
 
-func (u *imageUpload) settle(result graphics.UploadResult) {
-	if u.result == nil {
-		return
+func (u *imageUpload) settle(resource graphics.Resource, err error) {
+	if u.ctx != nil {
+		u.ctx = nil
+		u.result <- uploadResult{resource: resource, err: err}
 	}
-	u.result <- result
-	close(u.result)
-	u.result, u.ctx = nil, nil
-	close(u.settled)
 }
 
 func (u *imageUpload) expire() {
@@ -164,17 +175,9 @@ func (u *imageUpload) expire() {
 		return
 	}
 	if u.ctx.Err() != nil {
-		u.settle(graphics.UploadResult{Err: context.Cause(u.ctx)})
+		u.settle(graphics.Resource{}, context.Cause(u.ctx))
 	} else if !time.Now().Before(u.until) {
-		u.settle(graphics.UploadResult{Err: ErrImageResponseTimeout})
-	}
-}
-
-func (t *Terminal) cancelUpload(number uint32, cause error) {
-	t.modeMu.Lock()
-	defer t.modeMu.Unlock()
-	if upload := t.uploads[number]; upload != nil {
-		upload.settle(graphics.UploadResult{Err: cause})
+		u.settle(graphics.Resource{}, ErrImageResponseTimeout)
 	}
 }
 
@@ -187,7 +190,7 @@ func (t *Terminal) cancelUploads(cause error) {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	for _, upload := range t.uploads {
-		upload.settle(graphics.UploadResult{Err: cause})
+		upload.settle(graphics.Resource{}, cause)
 	}
 }
 
@@ -256,11 +259,11 @@ func (t *Terminal) takeImageReply(event input.Event) (bool, error) {
 	}
 	upload.expire()
 	if parseErr != nil || reply.Placement != 0 {
-		upload.settle(graphics.UploadResult{Err: graphics.ErrMalformedReply})
+		upload.settle(graphics.Resource{}, graphics.ErrMalformedReply)
 		return true, nil
 	}
 	if err := reply.Err(); err != nil {
-		upload.settle(graphics.UploadResult{Err: err})
+		upload.settle(graphics.Resource{}, err)
 		t.retireUpload(reply.Number)
 		return true, nil
 	}
@@ -269,12 +272,12 @@ func (t *Terminal) takeImageReply(event input.Event) (bool, error) {
 
 func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error {
 	if t.imageOwner.Contains(reply.ID) || t.deletingImage(reply.ID) {
-		upload.settle(graphics.UploadResult{Err: graphics.ErrMalformedReply})
+		upload.settle(graphics.Resource{}, graphics.ErrMalformedReply)
 		return nil
 	}
 	wire := graphics.Image{ID: reply.ID, Size: upload.size}
-	if upload.result != nil {
-		upload.settle(graphics.UploadResult{Resource: t.imageOwner.Bind(wire)})
+	if upload.ctx != nil {
+		upload.settle(t.imageOwner.Bind(wire), nil)
 		t.retireUpload(reply.Number)
 		return nil
 	}

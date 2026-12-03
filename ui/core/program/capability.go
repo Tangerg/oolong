@@ -216,20 +216,19 @@ func (s Session) Notify(text string) error {
 // Images is the host's image transport. Its zero value, like one whose program has
 // ended, reports no protocol and refuses transmission and release with [ErrStopped].
 //
-// Unlike Session, its methods may be called from any goroutine: an upload waits on
-// the terminal's answer, so a worker transmits, waits on the returned channel and
-// hands the resource to the UI owner itself, without a detour through the owner to
-// start the upload. A call uses the host binding it acquired on entry.
+// Its methods may run on any goroutine. Transmit waits for terminal confirmation,
+// so a worker calls it and delivers the live resource to the UI owner. Each call
+// uses the host binding it acquired on entry.
 type Images struct{ runtime *Runtime }
 
 func (i Images) Protocol() graphics.Protocol { return i.runtime.services().graphics() }
 
 func (i Images) CellSize() (image.Point, bool) { return i.runtime.services().cellSize() }
 
-func (i Images) Transmit(ctx context.Context, png []byte) (<-chan graphics.UploadResult, error) {
+func (i Images) Transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
 	host, err := i.runtime.live()
 	if err != nil {
-		return nil, err
+		return graphics.Resource{}, err
 	}
 	return host.transmit(ctx, png)
 }

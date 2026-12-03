@@ -19,22 +19,21 @@ type imageLedger struct {
 	live map[graphics.Resource]struct{}
 }
 
-// receive waits for one upload and records its resource. A cancelled receiver
+// receive records the resource returned by a completed upload. A cancelled receiver
 // releases the resource itself: its revoked delivery was the only other owner.
-func (l *imageLedger) receive(ctx context.Context, upload <-chan graphics.UploadResult) (graphics.Resource, error) {
-	outcome := <-upload
+func (l *imageLedger) receive(ctx context.Context, resource graphics.Resource, err error) (graphics.Resource, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if outcome.Resource.Live() {
+	if resource.Live() {
 		if l.live == nil {
 			l.live = make(map[graphics.Resource]struct{})
 		}
-		l.live[outcome.Resource] = struct{}{}
+		l.live[resource] = struct{}{}
 	}
 	if ctx.Err() != nil {
-		return graphics.Resource{}, errors.Join(context.Cause(ctx), l.release(outcome.Resource))
+		return graphics.Resource{}, errors.Join(err, context.Cause(ctx), l.release(resource))
 	}
-	return outcome.Resource, outcome.Err
+	return resource, err
 }
 
 func (l *imageLedger) releaseAll() error {

@@ -76,7 +76,7 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 			_, startErr := runtime.Start(scope, program.Work[graphics.Resource]{
 				Run: func(ctx context.Context) (graphics.Resource, error) {
 					defer workers.Done()
-					uploaded, uploadErr := transmitImage(ctx, images, data)
+					uploaded, uploadErr := images.Transmit(ctx, data)
 					resource = uploaded
 					return uploaded, uploadErr
 				},
@@ -100,15 +100,6 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 		return err
 	}
 	return app.Run(ctx)
-}
-
-func transmitImage(ctx context.Context, images program.Images, data []byte) (graphics.Resource, error) {
-	result, err := images.Transmit(ctx, data)
-	if err != nil {
-		return graphics.Resource{}, err
-	}
-	outcome := <-result
-	return outcome.Resource, outcome.Err
 }
 
 func viewer(picture *kit.Image, quit func()) scene.Element {

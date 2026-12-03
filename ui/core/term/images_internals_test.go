@@ -42,16 +42,25 @@ func uploadTerminal(t *testing.T, destination io.Writer) *Terminal {
 	return terminal
 }
 
-func uploadOutcome(t *testing.T, result <-chan graphics.UploadResult, want error) graphics.Resource {
+// Admit synchronously so a fixture can inject a reply for this exact request.
+func beginUpload(ctx context.Context, t *testing.T, terminal *Terminal, png []byte) <-chan uploadResult {
 	t.Helper()
-	outcome, ok := <-result
-	if !ok || !errors.Is(outcome.Err, want) {
-		t.Fatalf("outcome = %+v, open = %t; want %v", outcome, ok, want)
+	upload, err := terminal.startUpload(ctx, png)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, open := <-result; open {
-		t.Fatal("upload settled more than once")
+	result := make(chan uploadResult, 1)
+	go func() { result <- terminal.waitUpload(ctx, upload) }()
+	return result
+}
+
+func uploadOutcome(t *testing.T, result <-chan uploadResult, want error) graphics.Resource {
+	t.Helper()
+	outcome := <-result
+	if !errors.Is(outcome.err, want) {
+		t.Fatalf("upload error = %v, want %v", outcome.err, want)
 	}
-	return outcome.Resource
+	return outcome.resource
 }
 
 func TestGraphicsRequestSequenceNeverReusesANumber(t *testing.T) {
@@ -94,10 +103,7 @@ func TestInlineUploadRequestsAFreePhysicalIdentity(t *testing.T) {
 	}
 	prior := wire.Len()
 	terminal := uploadTerminal(t, &wire)
-	result, err := terminal.Transmit(t.Context(), data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := beginUpload(t.Context(), t, terminal, data)
 	if err := terminal.writer.Drain(time.Second); err != nil {
 		t.Fatal(err)
 	}
@@ -140,10 +146,7 @@ func TestImageCreationAdmissionCannotWaitForAnInputConsumer(t *testing.T) {
 		defer func() { close(stop); <-pumpDone }()
 		raw <- readResult{data: []byte("x"), at: time.Now()}
 		synctest.Wait()
-		result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 		raw <- readResult{data: []byte(fmt.Sprintf("\x1b_Gi=42,I=%d;OK\x1b\\", pendingImageNumber(t, terminal))), at: time.Now()}
 		<-out
 		if resource := uploadOutcome(t, result, nil); resource.ID() != 42 {
@@ -165,10 +168,7 @@ func TestImageRequestsFailExplicitlyAndRetainNoInventedResource(t *testing.T) {
 	} {
 		t.Run(test.body, func(t *testing.T) {
 			terminal := uploadTerminal(t, io.Discard)
-			result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 			if _, err := terminal.takeImageReply(input.APC{Body: strings.Replace(test.body, "I=1", fmt.Sprintf("I=%d", pendingImageNumber(t, terminal)), 1)}); err != nil {
 				t.Fatal(err)
 			}
@@ -187,10 +187,7 @@ func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 		var firstNumber uint32
 		for range maxImageUploads {
 			ctx, cancel := context.WithCancel(t.Context())
-			result, err := terminal.Transmit(ctx, data)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := beginUpload(ctx, t, terminal, data)
 			if firstNumber == 0 {
 				firstNumber = pendingImageNumber(t, terminal)
 			}
@@ -212,10 +209,7 @@ func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 		if !strings.Contains(wire.String(), "a=d,d=I,i=77,") || terminal.imageOwner.Contains(77) {
 			t.Fatal("cancelled image was not deleted by its acknowledged physical ID")
 		}
-		result, err := terminal.Transmit(t.Context(), data)
-		if err != nil {
-			t.Fatal("settled correlation did not release capacity:", err)
-		}
+		result := beginUpload(t.Context(), t, terminal, data)
 		terminal.cancelUploads(ErrClosed)
 		uploadOutcome(t, result, ErrClosed)
 	})
@@ -224,10 +218,7 @@ func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 func TestSilentImageRequestsTimeOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		terminal := uploadTerminal(t, io.Discard)
-		result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 		uploadOutcome(t, result, ErrImageResponseTimeout)
 	})
 }
@@ -238,10 +229,7 @@ func TestImageCleanupContinuesAfterApplicationDeliveryStops(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var wire bytes.Buffer
 				terminal := uploadTerminal(t, &wire)
-				result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 				number := pendingImageNumber(t, terminal)
 				ack := fmt.Sprintf("\x1b_Gi=77,I=%d;OK\x1b\\", number)
 				raw := make(chan readResult, 2)
@@ -291,10 +279,7 @@ func TestCancelledImageRetainsItsCleanupObligation(t *testing.T) {
 		for _, malformed := range []bool{false, true} {
 			var wire bytes.Buffer
 			terminal := uploadTerminal(t, &wire)
-			result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 			number := pendingImageNumber(t, terminal)
 			cause := ErrClosed
 			if malformed {
@@ -333,10 +318,7 @@ func TestImageCleanupWaitsForAnAllocationWhileInputRemainsOwned(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var wire bytes.Buffer
 		terminal := uploadTerminal(t, &wire)
-		result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 		number := pendingImageNumber(t, terminal)
 		terminal.writer.CloseAdmission()
 		terminal.cancelUploads(ErrClosed)
@@ -370,10 +352,7 @@ func TestImageCleanupWaitsForAnAllocationWhileInputRemainsOwned(t *testing.T) {
 func TestImageWaitersObserveWriterFailure(t *testing.T) {
 	failure := errors.New("output disconnected")
 	terminal := uploadTerminal(t, imageFailureWriter{failure})
-	result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 	uploadOutcome(t, result, failure)
 }
 
@@ -383,10 +362,7 @@ func (w imageFailureWriter) Write([]byte) (int, error) { return 0, w.err }
 
 func TestImageRequestNumberDoesNotOwnAnotherRequestsReply(t *testing.T) {
 	terminal := uploadTerminal(t, io.Discard)
-	result, err := terminal.Transmit(t.Context(), uploadPNG(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := beginUpload(t.Context(), t, terminal, uploadPNG(t))
 	if consumed, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=99,I=%d;OK", pendingImageNumber(t, terminal)+1)}); consumed || err != nil {
 		t.Fatal("foreign request claimed an upload")
 	}
@@ -400,10 +376,7 @@ func TestNewTerminalCannotClaimThePreviousInstancesLateReply(t *testing.T) {
 	var wire bytes.Buffer
 	first := uploadTerminal(t, &wire)
 	data := uploadPNG(t)
-	oldResult, err := first.Transmit(t.Context(), data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	oldResult := beginUpload(t.Context(), t, first, data)
 	oldNumber := pendingImageNumber(t, first)
 	first.cancelUploads(ErrClosed)
 	uploadOutcome(t, oldResult, ErrClosed)
@@ -411,10 +384,7 @@ func TestNewTerminalCannotClaimThePreviousInstancesLateReply(t *testing.T) {
 		t.Fatal(closeErr)
 	}
 	second := uploadTerminal(t, &wire)
-	newResult, err := second.Transmit(t.Context(), data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	newResult := beginUpload(t.Context(), t, second, data)
 	newNumber := pendingImageNumber(t, second)
 	if oldNumber == newNumber {
 		t.Fatal("new terminal reused an earlier request number")
@@ -440,10 +410,7 @@ func TestCancelledImageChecksItsLifetimeBeforeTheWatcherRuns(t *testing.T) {
 	var wire bytes.Buffer
 	terminal := uploadTerminal(t, &wire)
 	ctx := &delayedImageCancellation{done: make(chan struct{})}
-	result, err := terminal.Transmit(ctx, uploadPNG(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := beginUpload(ctx, t, terminal, uploadPNG(t))
 	number := pendingImageNumber(t, terminal)
 	ctx.cancelled.Store(true)
 	defer close(ctx.done)
@@ -491,10 +458,7 @@ func TestCancelledImageDeletionRetriesBoundedOutputBackpressure(t *testing.T) {
 		const count = 8
 		for index := range count {
 			ctx, cancel := context.WithCancel(t.Context())
-			result, err := terminal.Transmit(ctx, data)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := beginUpload(ctx, t, terminal, data)
 			number := pendingImageNumber(t, terminal)
 			cancel()
 			uploadOutcome(t, result, context.Canceled)
