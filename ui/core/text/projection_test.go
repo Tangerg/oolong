@@ -219,6 +219,19 @@ func FuzzFilteredCoordinatesFollowDisplay(f *testing.F) {
 	})
 }
 
+func TestRowCloneOwnsSpansAndPreservesItsSourceCoordinates(t *testing.T) {
+	source := text.Row{
+		Content:    text.Line{{Text: "label", Link: "link", BreakBefore: true}},
+		SourceLine: 3, Offset: 2, Joined: true, Gap: " ",
+	}
+	row := source.Clone()
+	source.Content[0] = text.Span{Text: "changed"}
+	if row.Content[0] != (text.Span{Text: "label", Link: "link", BreakBefore: true}) ||
+		row.SourceLine != 3 || row.Offset != 2 || !row.Joined || row.Gap != " " {
+		t.Fatalf("clone = %+v", row)
+	}
+}
+
 type overprojecting []text.Row
 
 func (overprojecting) HeightForWidth(int) int { return 1 }

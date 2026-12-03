@@ -409,6 +409,11 @@ func TestTranscriptRowsPreserveSlotsForNontextContent(t *testing.T) {
 	if got, want := rowTexts(model.Layout().Rows(0, 4)), []string{"before", "", "", "after"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("text projection=%q want=%q", got, want)
 	}
+	window := model.Layout().Rows(1, 3)
+	window[2].Content[0].Text = "edited"
+	if got := rowTexts(model.Layout().Rows(1, 3)); !reflect.DeepEqual(got, []string{"", "", "after"}) {
+		t.Fatalf("changing the returned window altered the committed rows: %q", got)
+	}
 	if rowText(surface.View(), 3) != "after" {
 		t.Fatal("nontext content changed following row coordinates")
 	}

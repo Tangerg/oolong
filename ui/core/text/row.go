@@ -26,7 +26,8 @@ type Row struct {
 	Gap        string
 }
 
-func (r Row) clone() Row {
+// Clone returns the row with independently owned content and gap text.
+func (r Row) Clone() Row {
 	r.Content = r.Content.Clone()
 	r.Gap = strings.Clone(r.Gap)
 	return r
@@ -38,7 +39,7 @@ func CloneRows(rows []Row) []Row {
 	}
 	out := make([]Row, len(rows))
 	for i, row := range rows {
-		out[i] = row.clone()
+		out[i] = row.Clone()
 	}
 	return out
 }
@@ -88,7 +89,7 @@ func ProjectedRows(d grid.Drawable, width, height int) []Row {
 	if projector, ok := d.(Projector); ok {
 		projected := projector.Rows(width)
 		for i, row := range projected[:min(len(projected), height)] {
-			rows[i] = row.clone()
+			rows[i] = row.Clone()
 		}
 	}
 	return rows

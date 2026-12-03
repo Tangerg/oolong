@@ -28,8 +28,7 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 	var lines []text.Line
 	lineBytes := 0
 	for i, row := range rows {
-		row = row.Display()
-		row.Content, row.Gap = row.Content.Clone(), strings.Clone(row.Gap)
+		row = row.Display().Clone()
 		m.rows[i] = row
 		if i == 0 || !row.Joined {
 			lines = append(lines, nil)

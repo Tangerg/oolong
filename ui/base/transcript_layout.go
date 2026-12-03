@@ -123,7 +123,9 @@ func (l TranscriptLayout) Rows(from, count int) []text.Row {
 		source := min(max(from-b.top, 0), len(b.mapping.rows))
 		destination := max(b.top-from, 0)
 		n := min(len(out)-destination, len(b.mapping.rows)-source)
-		copy(out[destination:], text.CloneRows(b.mapping.rows[source:source+n]))
+		for i, row := range b.mapping.rows[source : source+n] {
+			out[destination+i] = row.Clone()
+		}
 	}
 	return out
 }
