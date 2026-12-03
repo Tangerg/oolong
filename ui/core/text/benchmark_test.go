@@ -1,6 +1,7 @@
 package text_test
 
 import (
+	"image"
 	"strings"
 	"testing"
 
@@ -9,6 +10,31 @@ import (
 )
 
 var benchmarkCoordinate int
+
+func BenchmarkWrappedLineQueries(b *testing.B) {
+	line := text.Of(strings.Repeat("file 界面 e\u0301 ", 512), grid.Style{})
+	prepared := text.NewLayout(text.LayoutConfig{Lines: []text.Line{line}, Width: 32, ReserveCaret: true})
+	point := image.Pt(12, prepared.Len()-4)
+	at := prepared.Hit(point)
+	b.Run("Hit", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			prepared.Hit(point)
+		}
+	})
+	b.Run("Caret", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			prepared.Caret(at)
+		}
+	})
+	b.Run("WordAt", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			line.WordAt(6)
+		}
+	})
+}
 
 func BenchmarkWrap(b *testing.B) {
 	// What a transcript pays every time it is laid out at a new width.

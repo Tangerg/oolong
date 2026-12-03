@@ -10,6 +10,21 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
+func BenchmarkFormatDispatch(b *testing.B) {
+	body := new(text.Block)
+	render := func(context.Context, string) (grid.Drawable, error) { return body, nil }
+	registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "text", Render: render}}})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := registry.Render(b.Context(), "text", ""); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestRegistryOwnsBindingsAndDispatchesExactlyOnce(t *testing.T) {
 	calls := 0
 	renderer := func(_ context.Context, source string) (grid.Drawable, error) {
