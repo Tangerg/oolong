@@ -175,7 +175,7 @@ func TestWaitPreservesTheContextsCause(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 
-	want := errors.New("test stopped the conversation")
+	want := errors.New("test stopped the session")
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cancel(want)
 	if err := s.Wait(ctx); !errors.Is(err, want) {
