@@ -56,12 +56,10 @@ type Completion struct {
 	currentToken func() (Token, bool)
 	renderer     CompletionRenderer
 	maxRows      int
-	keys         keyBinding
 	accept       func(c Candidate, t Token)
 
-	list    rows[Candidate]
-	token   Token
-	matcher keymap.Matcher
+	list  rows[Candidate]
+	token Token
 }
 
 // DefaultCompletionRows is how many candidates are shown at once when nothing says
@@ -93,10 +91,12 @@ type CompletionConfig struct {
 // NewCompletion panics for negative MaxRows; zero selects DefaultCompletionRows.
 func NewCompletion(config CompletionConfig) *Completion {
 	requireNonNegative("completion MaxRows", config.MaxRows)
-	return &Completion{
+	c := &Completion{
 		look: config.Look, currentToken: config.CurrentToken, renderer: config.Renderer,
-		maxRows: config.MaxRows, keys: keyBinding{current: config.Keys}, accept: config.Accept,
+		maxRows: config.MaxRows, accept: config.Accept,
 	}
+	c.list.keys.current = config.Keys
+	return c
 }
 
 // Offer opens the completion on a token, or closes it when there is nothing to offer.
@@ -112,7 +112,7 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 		c.Dismiss()
 		return
 	}
-	c.matcher.Reset(func() {
+	c.list.matcher.Reset(func() {
 		c.token = t.clone()
 		c.list.installItems(own(c.list.items, candidates), 0)
 		for i := range c.list.items {
@@ -127,7 +127,7 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 // ownership through resolver cancellation. A newer Offer or Dismiss revokes it.
 func (c *Completion) Dismiss() bool {
 	requireMutable(c.element)
-	return c.matcher.Reset(func() {
+	return c.list.matcher.Reset(func() {
 		c.token = Token{}
 		c.list.installItems(nil, 0)
 		c.list.notifyChange()
@@ -193,7 +193,7 @@ func (c *Completion) Handle(ev input.Event) bool {
 	if mouse, ok := ev.(input.Mouse); ok {
 		return c.list.Handle(mouse)
 	}
-	return c.keys.handle(ev, &c.element, &c.matcher, completionKeys, c.Do)
+	return c.list.handleKey(ev, completionKeys, c.Do)
 }
 
 // Do runs the completion's actions and the list's.
@@ -364,7 +364,7 @@ func (c *Completion) CurrentToken() (Token, bool) {
 func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	element := c.element
 	requireMutable(element)
-	c.matcher.Reset(func() {
+	c.list.matcher.Reset(func() {
 		c.currentToken = value
 		element.Invalidate()
 	})
@@ -389,21 +389,21 @@ func (c *Completion) Accept() func(Candidate, Token) { return c.accept }
 func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	element := c.element
 	requireMutable(element)
-	c.matcher.Reset(func() {
+	c.list.matcher.Reset(func() {
 		c.accept = value
 		element.Invalidate()
 	})
 }
 
-func (c *Completion) Keys() *keymap.Map { return c.keys.current }
+func (c *Completion) Keys() *keymap.Map { return c.list.Keys() }
 
 // KeysFor is what the effective key map binds to action, defaults included.
 func (c *Completion) KeysFor(action keymap.Action) []input.Keys {
-	return c.keys.bound(completionKeys, action)
+	return c.list.keys.bound(completionKeys, action)
 }
 
 func (c *Completion) SetKeys(keys *keymap.Map) {
-	c.keys.set(c.element, &c.matcher, keys)
+	c.list.SetKeys(keys)
 }
 
 // Element is the completion's one candidate-list identity. It receives pointer
@@ -429,7 +429,6 @@ func (c *Completion) Element() scene.Element {
 			return scene.Semantic{Role: scene.RoleList, ContentRevision: c.list.contentRevision, Value: strconv.Itoa(c.list.Selected())}
 		}, Actions: append([]scene.ActionBinding{accept.Binding(), dismiss.Binding()}, collectionActions(&c.list, Candidate.snapshot)...)})
 		c.list.adopt(c.element)
-		c.keys.attach(c.element, &c.matcher)
 	}
 	return c.element
 }

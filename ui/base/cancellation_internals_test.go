@@ -57,7 +57,7 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 		element scene.Element
 		matcher *keymap.Matcher
 	}{
-		{"list", list.Element(), &list.matcher}, {"text", text.Element(), &text.editor.matcher}, {"select", one.Element(), &one.matcher}, {"multi", many.Element(), &many.matcher}, {"confirm", confirm.Element(), &confirm.matcher},
+		{"list", list.Element(), &list.matcher}, {"text", text.Element(), &text.editor.matcher}, {"select", one.Element(), &one.list.matcher}, {"multi", many.Element(), &many.list.matcher}, {"confirm", confirm.Element(), &confirm.matcher},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			other := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
@@ -96,7 +96,7 @@ func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
 	keys.SetResolver(func(time.Duration, func()) func() {
 		return func() { observed = many.Taken() }
 	})
-	many.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+	many.list.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
 	many.SetOptions(Options("b", "a"))
 	if !slices.Equal(observed, []string{"a"}) || !slices.Equal(many.Taken(), observed) {
 		t.Fatalf("cancellation saw an unfinished selection: observed=%v current=%v", observed, many.Taken())
@@ -112,7 +112,7 @@ func TestCompletionDismissCancellationMayReopen(t *testing.T) {
 	keys.SetResolver(func(time.Duration, func()) func() {
 		return func() { completion.Offer(Token{Query: "new"}, []Candidate{{Text: "new"}}) }
 	})
-	completion.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+	completion.list.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
 	if completion.Dismiss() {
 		t.Fatal("superseded dismissal retained acceptance ownership")
 	}
@@ -205,10 +205,10 @@ func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
 	}{
 		{"list", func(value string) { list.SetItems([]string{value}) }, func() string { return list.items[0] }, &list.matcher},
 		{"tabs", func(value string) { tabs.Set(Tab{Title: value}) }, func() string { return tabs.Items()[0].Title }, &tabs.matcher},
-		{"completion", func(value string) { completion.Offer(Token{}, []Candidate{{Label: value}}) }, func() string { return completion.list.items[0].Label }, &completion.matcher},
-		{"select", func(value string) { one.SetOptions(Options(value)) }, func() string { return one.list.items[0].Label }, &one.matcher},
-		{"multi", func(value string) { many.SetOptions(Options(value)) }, func() string { return many.list.items[0].Label }, &many.matcher},
-		{"tree", func(value string) { tree.SetNodes([]Node[string]{{Item: value}}) }, func() string { return tree.nodes[0].item }, &tree.matcher},
+		{"completion", func(value string) { completion.Offer(Token{}, []Candidate{{Label: value}}) }, func() string { return completion.list.items[0].Label }, &completion.list.matcher},
+		{"select", func(value string) { one.SetOptions(Options(value)) }, func() string { return one.list.items[0].Label }, &one.list.matcher},
+		{"multi", func(value string) { many.SetOptions(Options(value)) }, func() string { return many.list.items[0].Label }, &many.list.matcher},
+		{"tree", func(value string) { tree.SetNodes([]Node[string]{{Item: value}}) }, func() string { return tree.nodes[0].item }, &tree.list.matcher},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.set("initial")

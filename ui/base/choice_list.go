@@ -19,14 +19,10 @@ type choiceList[T any] struct {
 	label string
 	// rowLimit caps how many options are shown at once. Zero shows them all.
 	rowLimit int
-	// keys say which keystrokes move the cursor and, for a MultiSelect, take.
-	// Nil reads through the field's defaults.
-	keys keyBinding
 	// rowPainter optionally draws a one-row choice. Nil uses Look's default
 	// choice row. Like Draw, it must be pure.
 	rowPainter   ChoiceRow[T]
 	list         rows[Option[T]]
-	matcher      keymap.Matcher
 	sameIdentity func(T, T) bool
 	revision     uint64
 }
@@ -38,14 +34,13 @@ type ChoiceRow[T any] func(view grid.View, option Option[T], under, taken bool, 
 
 func (c *choiceList[T]) initialize(label string, same func(T, T) bool, rows int, keys *keymap.Map, row ChoiceRow[T]) {
 	c.label, c.sameIdentity, c.rowLimit = strings.Clone(label), same, rows
-	c.keys, c.rowPainter = keyBinding{current: keys}, row
+	c.list.keys.current, c.rowPainter = keys, row
 }
 
 // adopt makes element the identity of the field and of the list it draws with.
 func (c *choiceList[T]) adopt(element scene.Element) {
 	c.element = element
 	c.list.adopt(element)
-	c.keys.attach(element, &c.matcher)
 }
 
 func (c *choiceList[T]) Label() string { return c.label }
@@ -76,10 +71,10 @@ func (c *choiceList[T]) SetRow(value ChoiceRow[T]) {
 	setting.Replace(c.element, &c.rowPainter, value)
 }
 
-func (c *choiceList[T]) Keys() *keymap.Map { return c.keys.current }
+func (c *choiceList[T]) Keys() *keymap.Map { return c.list.Keys() }
 
 func (c *choiceList[T]) SetKeys(keys *keymap.Map) {
-	c.keys.set(c.element, &c.matcher, keys)
+	c.list.SetKeys(keys)
 }
 
 // requireReplacement admits options before any identity read, so a refused
@@ -95,7 +90,7 @@ func (c *choiceList[T]) requireReplacement(options []Option[T]) {
 // follows them in place, and commits both with the answer revision as one
 // transition, so its notification observes them together.
 func (c *choiceList[T]) replace(options []Option[T], at int, revision uint64, install func()) {
-	c.matcher.Reset(func() {
+	c.list.matcher.Reset(func() {
 		c.list.installItems(own(c.list.items, options), at)
 		for i := range c.list.items {
 			c.list.items[i].Label = strings.Clone(c.list.items[i].Label)
@@ -131,7 +126,10 @@ func (c *choiceList[T]) drawRows(v scene.Frame, look Look, taken func(option Opt
 }
 
 func (c *choiceList[T]) focusChanged(has bool, validate func() error) {
-	focusChange(&c.matcher, has, func() { c.focus(has, c.list.focusChanged, validate) })
+	if !has {
+		c.list.pointer.Left()
+	}
+	focusChange(&c.list.matcher, has, func() { c.focus(has, nil, validate) })
 }
 
 // Revision identifies the answer snapshot. A different answer or a replacement

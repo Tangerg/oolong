@@ -127,7 +127,7 @@ func (s *Select[T]) Handle(ev input.Event) bool {
 	if mouse, ok := ev.(input.Mouse); ok {
 		return s.list.mouse(s.local(mouse), s.selectAt)
 	}
-	return s.keys.handle(ev, &s.element, &s.matcher, listKeys, s.Do)
+	return s.list.handleKey(ev, listKeys, s.Do)
 }
 
 func (s *Select[T]) Do(action keymap.Action) bool {
@@ -175,7 +175,9 @@ func (s *Select[T]) selectAt(at int) {
 }
 
 // KeysFor is what the effective key map binds to action, defaults included.
-func (s *Select[T]) KeysFor(action keymap.Action) []input.Keys { return s.keys.bound(listKeys, action) }
+func (s *Select[T]) KeysFor(action keymap.Action) []input.Keys {
+	return s.list.keys.bound(listKeys, action)
+}
 
 func (s *Select[T]) Element() scene.Element {
 	if s.element.IsZero() {

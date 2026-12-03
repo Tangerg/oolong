@@ -220,7 +220,11 @@ func (l *rows[T]) Handle(ev input.Event) bool {
 	if mouse, ok := ev.(input.Mouse); ok {
 		return l.mouse(mouse, l.Select)
 	}
-	return l.keys.handle(ev, &l.element, &l.matcher, listKeys, l.Do)
+	return l.handleKey(ev, listKeys, l.Do)
+}
+
+func (l *rows[T]) handleKey(ev input.Event, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {
+	return l.keys.handle(ev, &l.element, &l.matcher, defaults, do)
 }
 
 // Do handles list actions and reports whether the action was accepted. Activate is

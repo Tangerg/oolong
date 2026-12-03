@@ -192,7 +192,7 @@ func (m *MultiSelect[T]) Handle(ev input.Event) bool {
 	if mouse, ok := ev.(input.Mouse); ok {
 		return m.list.Handle(m.local(mouse))
 	}
-	return m.keys.handle(ev, &m.element, &m.matcher, multiSelectKeys, m.Do)
+	return m.list.handleKey(ev, multiSelectKeys, m.Do)
 }
 
 func (m *MultiSelect[T]) Do(action keymap.Action) bool {
@@ -250,7 +250,7 @@ func (m *MultiSelect[T]) answerChanged() {
 
 // KeysFor is what the effective key map binds to action, defaults included.
 func (m *MultiSelect[T]) KeysFor(action keymap.Action) []input.Keys {
-	return m.keys.bound(multiSelectKeys, action)
+	return m.list.keys.bound(multiSelectKeys, action)
 }
 
 func (m *MultiSelect[T]) Element() scene.Element {

@@ -59,12 +59,7 @@ type Tree[T any] struct {
 	// says whether it is the one under the cursor. It runs during drawing and must be
 	// an observationally pure projection; state changes belong in event handlers.
 	rowPainter func(v grid.View, at int, row Shown[T], selected bool)
-	// Keys say which keystrokes produce which of the actions the tree answers to —
-	// see [Tree.Do]. Nil reads through [DefaultTreeKeys].
-	keys keyBinding
-
-	list    rows[treeRow[T]]
-	matcher keymap.Matcher
+	list       rows[treeRow[T]]
 }
 
 // TreeConfig fixes a tree's initial hierarchy, row appearance and key map.
@@ -80,7 +75,8 @@ type TreeConfig[T any] struct {
 
 // NewTree panics for a cyclic node collection, like [Tree.SetNodes].
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
-	t := &Tree[T]{rowPainter: config.Row, keys: keyBinding{current: config.Keys}}
+	t := &Tree[T]{rowPainter: config.Row}
+	t.list.keys.current = config.Keys
 	t.SetNodes(config.Nodes)
 	return t
 }
@@ -96,7 +92,7 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 // storage rather than the goroutine stack.
 func (t *Tree[T]) SetNodes(nodes []Node[T]) {
 	requireMutable(t.element)
-	t.matcher.Reset(func() {
+	t.list.matcher.Reset(func() {
 		t.replaceNodes(nodes)
 		t.rebuild(nil)
 	})
@@ -153,8 +149,6 @@ func (t *Tree[T]) rebuild(selectedNode *treeNode[T]) {
 			stack = append(stack, pending{node: &node.children[i], depth: current.depth + 1})
 		}
 	}
-	// The tree routes keys through its own matcher, which every caller resets
-	// around a rebuild; the inner list never matches keys.
 	clear(rows[len(rows):cap(rows)])
 	t.list.installItems(rows, selected)
 	t.list.notifyChange()
@@ -206,7 +200,7 @@ func (t *Tree[T]) set(at int, open bool) bool {
 		}
 	}
 	selectedNode := rows[selected].node
-	t.matcher.Reset(func() {
+	t.list.matcher.Reset(func() {
 		rows[at].node.open = open
 		t.rebuild(selectedNode)
 	})
@@ -220,7 +214,7 @@ func (t *Tree[T]) Handle(ev input.Event) bool {
 	if _, ok := ev.(input.Mouse); ok {
 		return t.list.Handle(ev)
 	}
-	return t.keys.handle(ev, &t.element, &t.matcher, treeKeys, t.Do)
+	return t.list.handleKey(ev, treeKeys, t.Do)
 }
 
 // Do leaves moving through the rows to the list, because that is what it is. What
@@ -271,10 +265,6 @@ func (t *Tree[T]) upToParent(at int) bool {
 		}
 	}
 	return false
-}
-
-func (t *Tree[T]) focusChanged(has bool) {
-	focusChange(&t.matcher, has, func() { t.list.focusChanged(has) })
 }
 
 func (t *Tree[T]) Focused() bool { return t.list.Focused() }
@@ -428,13 +418,15 @@ func (t *Tree[T]) SetRow(value func(grid.View, int, Shown[T], bool)) {
 	setting.Replace(t.element, &t.rowPainter, value)
 }
 
-func (t *Tree[T]) Keys() *keymap.Map { return t.keys.current }
+func (t *Tree[T]) Keys() *keymap.Map { return t.list.Keys() }
 
 // KeysFor is what the effective key map binds to action, defaults included.
-func (t *Tree[T]) KeysFor(action keymap.Action) []input.Keys { return t.keys.bound(treeKeys, action) }
+func (t *Tree[T]) KeysFor(action keymap.Action) []input.Keys {
+	return t.list.keys.bound(treeKeys, action)
+}
 
 func (t *Tree[T]) SetKeys(keys *keymap.Map) {
-	t.keys.set(t.element, &t.matcher, keys)
+	t.list.SetKeys(keys)
 }
 
 func (t *Tree[T]) Element() scene.Element {
@@ -444,13 +436,12 @@ func (t *Tree[T]) Element() scene.Element {
 			Handle: func(event scene.Event) scene.EventResult {
 				return partEvent(event, t.Handle, &t.list.geometry, &t.list.pointer.geometry)
 			},
-			Focusable: func() bool { return true }, FocusChanged: t.focusChanged,
+			Focusable: func() bool { return true }, FocusChanged: t.list.focusChanged,
 			Semantics: func() scene.Semantic {
 				return scene.Semantic{Role: scene.RoleTree, ContentRevision: t.list.contentRevision, Value: strconv.Itoa(t.Selected())}
 			}, Actions: append(collectionActions(&t.list, treeRow[T].shown), t.branchAction(true), t.branchAction(false)),
 		})
 		t.list.adopt(t.element)
-		t.keys.attach(t.element, &t.matcher)
 	}
 	return t.element
 }
