@@ -385,15 +385,17 @@ func (p *program) handleInput(ev scene.CapturedInput) error {
 
 func (p *program) stopWork() {
 	p.host.Store(nil)
-	if p.cancel != nil {
-		p.cancel()
+	if pipe := p.inputPipe; pipe != nil {
+		defer func() { <-pipe.done }()
 	}
 	if p.tasks != nil {
 		p.tasks.stop()
-		p.tasks.disposals.Wait()
+		defer p.tasks.disposals.Wait()
 	}
-	if p.inputPipe != nil {
-		<-p.inputPipe.done
+	// Unlinking the parent context can call application code. Admission and
+	// the joins must already be secured if that callback exits abnormally.
+	if p.cancel != nil {
+		p.cancel()
 	}
 }
 
@@ -415,10 +417,13 @@ func (p *program) flushNotifications() {
 func (p *program) endSession(result *error) {
 	defer p.detach(result)
 	*result = errors.Join(*result, p.takeFailure())
-	p.stopWork()
-	if p.inputPipe == nil {
-		return
+	if p.inputPipe != nil {
+		defer p.drainSession(result)
 	}
+	p.stopWork()
+}
+
+func (p *program) drainSession(result *error) {
 	if p.inline != nil {
 		p.inline.publisher.CloseAdmission(ErrStopped)
 	}
