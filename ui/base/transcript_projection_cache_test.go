@@ -110,7 +110,7 @@ func TestTranscriptAbortedResizeKeepsCommittedProjection(t *testing.T) {
 }
 
 func TestTranscriptRetirementRemovesReusableProjection(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20, MaxItems: 1})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

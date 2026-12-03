@@ -29,7 +29,7 @@ func TestTranscriptCaptureRejectsEveryOwnedReadingMutation(t *testing.T) {
 	for _, attachment := range []string{"detached", "mounted"} {
 		for _, operation := range []string{"append", "close", "scroll", "wheel", "selection", "click interval", "sticky", "stage transcript", "stage scroll"} {
 			t.Run(attachment+"/"+operation, func(t *testing.T) {
-				publisher, err := publication.New(publication.Config{Width: 20})
+				publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -128,7 +128,7 @@ func (b *reflowedCaptureBlock) Draw(view grid.View) {
 }
 
 func TestTranscriptCaptureCannotReplaceItsCommittedReadingProjection(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20, MaxItems: 1})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestTranscriptCaptureCannotReplaceItsCommittedReadingProjection(t *testing.
 func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 	for _, exit := range []string{"panic", "Goexit"} {
 		t.Run(exit, func(t *testing.T) {
-			publisher, err := publication.New(publication.Config{Width: 20, MaxItems: 2})
+			publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 2})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -293,7 +293,7 @@ func TestTranscriptRejectsATypedNilPublisher(t *testing.T) {
 }
 
 func TestTranscriptPublicationFailureWakesSceneWithoutChangingContent(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20, MaxItems: 1})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestTranscriptDoesNotRepublishUncomparableClosedRefusal(t *testing.T) {
 		{name: "failure", close: func(p *publication.Publisher, err error) { p.Close(err) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			publisher, err := publication.New(publication.Config{Width: 20})
+			publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 			if err != nil {
 				t.Fatal(err)
 			}

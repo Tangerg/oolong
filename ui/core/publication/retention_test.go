@@ -6,13 +6,14 @@ import (
 	"unsafe"
 	"weak"
 
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestBatchRetainsItsContentWithoutRetainingThePublisher(t *testing.T) {
 	batch, owner := func() (publication.Batch, weak.Pointer[publication.Publisher]) {
-		p := newPublisher(t, publication.Config{Width: 8})
+		p := newPublisher(t, publication.Config{Viewport: grid.NewSurface(8, 0)})
 		if _, err := p.TryPublish(&block{text: "batch"}); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +37,7 @@ func TestBatchRetainsItsContentWithoutRetainingThePublisher(t *testing.T) {
 }
 
 func TestWriterAdmissionReleasesTheCaptureAndKeepsItsBudget(t *testing.T) {
-	p := newPublisher(t, publication.Config{Width: 8})
+	p := newPublisher(t, publication.Config{Viewport: grid.NewSurface(8, 0)})
 	const target = "https://example.test/frozen-publication"
 	body := text.NewBlock(text.BlockConfig{Lines: []text.Line{{{Text: "capture", Link: target}}}})
 	receipt, err := p.TryPublish(body)

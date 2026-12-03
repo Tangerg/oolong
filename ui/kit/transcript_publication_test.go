@@ -7,12 +7,13 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/graphics"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestTranscriptRetainsNativeImagesThatScrollbackCannotOwn(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}

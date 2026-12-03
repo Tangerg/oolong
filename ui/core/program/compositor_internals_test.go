@@ -63,8 +63,8 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 		{name: "unrepresentable atom", width: 1, cause: errors.ErrUnsupported},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			inline := grid.NewInline(test.width, 5)
-			publisher, err := publication.New(publication.Config{Width: 30})
+			inline := grid.NewInline(30, 5)
+			publisher, err := publication.New(publication.Config{Viewport: inline})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -72,6 +72,7 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			inline.Resize(test.width, 5)
 			root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{
 				Paint: func(frame scene.Frame) { frame.Text(0, 0, "live", grid.Style{}) },
 			})})
@@ -164,7 +165,7 @@ func (w *drainingWriter) Drain(time.Duration) error {
 
 func TestInlineShutdownDrainsItsLastFrameBeforeCleanup(t *testing.T) {
 	inline := grid.NewInline(30, 5)
-	publisher, err := publication.New(publication.Config{Width: 30})
+	publisher, err := publication.New(publication.Config{Viewport: inline})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,11 +202,12 @@ func TestInlineCleanupPreservesADrainFailure(t *testing.T) {
 	if _, err := writer.Queue([]byte("accepted")); err != nil {
 		t.Fatal(err)
 	}
-	publisher, err := publication.New(publication.Config{Width: 30})
+	inline := grid.NewInline(30, 5)
+	publisher, err := publication.New(publication.Config{Viewport: inline})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &program{inline: &inlineBlock{Inline: grid.NewInline(30, 5), publisher: publisher}, writer: writer}
+	p := &program{inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer}
 	if err := p.finishBlock(); !errors.Is(err, ErrFrameTimeout) || !errors.Is(err, term.ErrDrainTimeout) {
 		t.Fatalf("cleanup over pending output=%v", err)
 	}
@@ -226,12 +228,13 @@ func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher, err := publication.New(publication.Config{Width: 20})
+	inline := grid.NewInline(20, 2)
+	publisher, err := publication.New(publication.Config{Viewport: inline})
 	if err != nil {
 		t.Fatal(err)
 	}
 	writer := &drainingWriter{queued: 2, written: 1, pending: []byte("second"), drainErr: term.ErrDrainTimeout, changes: make(chan struct{}, 1)}
-	p := &program{root: root, inline: &inlineBlock{Inline: grid.NewInline(20, 2), publisher: publisher}, writer: writer}
+	p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer}
 	t.Cleanup(p.stop)
 
 	var receipts []publication.Receipt
@@ -340,7 +343,7 @@ func TestStopSettlesEveryPublisherWhenUserCleanupUnwinds(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				pub, err := publication.New(publication.Config{Width: 8})
+				pub, err := publication.New(publication.Config{Viewport: grid.NewSurface(8, 0)})
 				if err != nil {
 					t.Fatal(err)
 				}

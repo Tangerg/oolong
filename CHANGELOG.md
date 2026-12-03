@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `core/publication.Config.Width`, `core/publication.Config.Ground` and `core/publication.(*Publisher).SetGeometry` with `publication.Config{Viewport: canvas}`. Resize the canvas or call its `SetGround`. Each new capture reads the current values. A zero-width viewport refuses capture until it has width again.
+
 - Replace `base.SettingsConfig[T].EditKeys`, `base.(*Settings[T]).EditKeys` and `base.(*Settings[T]).SetEditKeys` with one `Keys` map for navigation and value actions. Start with `keys := base.DefaultSettingsKeys()`, change bindings, and call `settings.SetKeys(keys)`. `settings.KeysFor(action)` reports both kinds of binding.
 
 - Replace `core/publication.Batch.Items` and `core/publication.Contribution` with `batch.Contents()`. Pass the captures to `canvas.Prepare(batch.Contents()...)`. The receipt returned by `TryPublish` supplies the publication ID through `receipt.Snapshot().ID`.

@@ -15,7 +15,7 @@ func (identityBlock) Draw(grid.View)         {}
 
 func transcriptPublisher(tb testing.TB) *publication.Publisher {
 	tb.Helper()
-	p, err := publication.New(publication.Config{Width: 80, MaxItems: 1})
+	p, err := publication.New(publication.Config{Viewport: grid.NewSurface(80, 0), MaxItems: 1})
 	if err != nil {
 		tb.Fatal(err)
 	}

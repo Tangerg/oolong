@@ -16,7 +16,7 @@ import (
 
 func TestFinalPreparationRefusalSettlesItsDocument(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		fixture := newTestConversation(t, 8, nil)
+		fixture := newTestConversation(t, 8, false)
 		entered, gate := make(chan struct{}), make(chan struct{})
 		release := sync.OnceFunc(func() { close(gate) })
 		defer release()

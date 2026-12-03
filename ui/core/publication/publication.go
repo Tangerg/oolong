@@ -12,6 +12,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/enum"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // Admission errors transfer no responsibility and leave the producer-owned content intact.
@@ -23,8 +24,15 @@ var (
 
 type Config struct {
 	Limits
-	Width  int
-	Ground grid.Ground
+	Viewport Viewport
+}
+
+// Viewport supplies the current cell dimensions and terminal colours for each
+// capture on the UI owner. Both queries must be pure. An inline canvas or an
+// independent grid surface can supply it. A capture requires a positive width.
+type Viewport interface {
+	Size() (width, height int)
+	Ground() grid.Ground
 }
 
 // Limits bounds retained captures independently of host geometry. Zero fields
@@ -147,12 +155,9 @@ type noCopy struct{}
 func (*noCopy) Lock()   {}
 func (*noCopy) Unlock() {}
 
-// errWidth refuses a capture geometry with no columns, wherever the width comes from.
-var errWidth = errors.New("publication: width must be positive")
-
 func New(cfg Config) (*Publisher, error) {
-	if cfg.Width <= 0 {
-		return nil, errWidth
+	if identity.IsNil(cfg.Viewport) {
+		return nil, errors.New("publication: capture requires a viewport")
 	}
 	limits, err := cfg.normalized()
 	if err != nil {
@@ -184,19 +189,6 @@ func (p *Publisher) assertIdle() {
 	}
 }
 
-// SetGeometry affects future captures; already accepted cells remain immutable and reflow at composition.
-func (p *Publisher) SetGeometry(width int, ground grid.Ground) error {
-	p.assertIdle()
-	if p.phase == closed {
-		return p.refusal
-	}
-	if width <= 0 {
-		return errWidth
-	}
-	p.cfg.Width, p.cfg.Ground = width, ground
-	return nil
-}
-
 // TryPublish freezes a complete drawable before accepting responsibility; refusals leave it with the caller.
 func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.assertIdle()
@@ -205,7 +197,14 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	}
 	p.preparing = true
 	defer func() { p.preparing = false }()
-	frozen, err := grid.Capture(grid.CaptureConfig{Content: body, Width: p.cfg.Width, Ground: p.cfg.Ground, MaxCells: p.cfg.MaxCells, MaxBytes: p.cfg.MaxItemBytes})
+	width, _ := p.cfg.Viewport.Size()
+	if width <= 0 {
+		return Receipt{}, errors.New("publication: capture requires a positive viewport width")
+	}
+	frozen, err := grid.Capture(grid.CaptureConfig{
+		Content: body, Width: width, Ground: p.cfg.Viewport.Ground(),
+		MaxCells: p.cfg.MaxCells, MaxBytes: p.cfg.MaxItemBytes,
+	})
 	if err != nil {
 		if errors.Is(err, grid.ErrCaptureLimit) {
 			return Receipt{}, fmt.Errorf("%w: %w", ErrTooLarge, err)
@@ -241,14 +240,15 @@ func closedRefusal(cause error) error {
 }
 
 // CloseAdmission ends new requests while preserving every accepted contribution
-// for the compositor's final frame and writer drain. It is distinct from Fail,
-// which settles the accepted responsibilities themselves.
+// for the compositor's final frame and writer drain. Close settles any
+// responsibilities still outstanding.
 func (p *Publisher) CloseAdmission(err error) {
 	p.assertIdle()
 	if p.phase != accepting {
 		return
 	}
 	p.phase, p.refusal = draining, closedRefusal(err)
+	p.cfg.Viewport = nil
 	p.dirty = true
 }
 
@@ -356,6 +356,7 @@ func (p *Publisher) fail(err error, attempted Batch) {
 		p.checkPrefix(attempted)
 	}
 	p.phase, p.refusal = closed, closedRefusal(err)
+	p.cfg.Viewport = nil
 	for _, e := range attempted.entries {
 		e.receipt.settle(UnknownPartial, err)
 	}

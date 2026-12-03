@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 )
 
@@ -77,7 +78,7 @@ func (w *contractWriter) Queue([]byte) (uint64, error) { return w.admit() }
 func TestInterruptedOrContradictoryAdmissionSettlesOnlyTheAttemptedPrefixAsUnknown(t *testing.T) {
 	for _, outcome := range []string{"zero", "duplicate", "sequence and error", "panic", "Goexit"} {
 		t.Run(outcome, func(t *testing.T) {
-			pub, err := publication.New(publication.Config{Width: 20})
+			pub, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 			if err != nil {
 				t.Fatal(err)
 			}

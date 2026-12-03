@@ -171,7 +171,7 @@ func publicationMethod(path, receiver, method string) bool {
 	case modulePath + "/ui/core/publication":
 		if receiver == "Publisher" {
 			switch method {
-			case "SetGeometry", "TryPublish", "Commit", "Written", "Fail", "FailAdmission", "Close", "CloseAdmission", "Subscribe", "FlushNotifications":
+			case "TryPublish", "Commit", "Written", "FailAdmission", "Close", "CloseAdmission", "Subscribe", "FlushNotifications":
 				return true
 			}
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 )
 
@@ -85,7 +86,7 @@ func TestATranscriptAnswersEveryQuestionFromOneNumbering(t *testing.T) {
 	retired, reflowed := 0, 0
 	for run := range 60 {
 		random := rand.New(rand.NewPCG(uint64(run), 0x7472616e73)) //nolint:gosec // reproducible fixtures
-		publisher, err := publication.New(publication.Config{Width: 40, MaxItems: 2})
+		publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(40, 0), MaxItems: 2})
 		if err != nil {
 			t.Fatal(err)
 		}

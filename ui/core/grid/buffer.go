@@ -19,6 +19,9 @@ func newFrameBuffer(w, h int, target NativeTarget) frameBuffer {
 // Size returns the canvas dimensions in cells.
 func (b *frameBuffer) Size() (w, h int) { return b.back.Size() }
 
+// Ground returns the terminal colours used for drawing into this canvas.
+func (b *frameBuffer) Ground() Ground { return b.back.Ground() }
+
 // Cursor returns the drawing frame's requested cursor in canvas coordinates.
 func (b *frameBuffer) Cursor() Cursor { return b.placed }
 

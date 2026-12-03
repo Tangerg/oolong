@@ -126,11 +126,12 @@ func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.De
 		target = images.NativeTarget()
 	}
 	if cfg.inline {
-		publisher, err := publication.New(publication.Config{Limits: cfg.publication, Width: width, Ground: p.environment.Ground()})
+		canvas := target.Inline(width, height)
+		publisher, err := publication.New(publication.Config{Limits: cfg.publication, Viewport: canvas})
 		if err != nil {
 			return err
 		}
-		p.inline = &inlineBlock{Inline: target.Inline(width, height), publisher: publisher}
+		p.inline = &inlineBlock{Inline: canvas, publisher: publisher}
 	} else {
 		p.screen = target.Screen(width, height)
 	}
@@ -404,11 +405,6 @@ func (p *program) handleInput(ev scene.CapturedInput) error {
 			return err
 		}
 		p.canvas().Resize(e.Width, e.Height)
-		if p.inline != nil {
-			if err := p.inline.publisher.SetGeometry(e.Width, p.environment.Ground()); err != nil {
-				return err
-			}
-		}
 		p.root.InvalidateGeometry()
 		p.present.RequestFull()
 		return nil

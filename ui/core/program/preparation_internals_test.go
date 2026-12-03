@@ -161,7 +161,7 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 		p, runtime, writer := preparationOwner(t, element)
 		p.inline = &inlineBlock{Inline: grid.NewInline(40, 6)}
 		var publisherErr error
-		p.inline.publisher, publisherErr = publication.New(publication.Config{Width: 40})
+		p.inline.publisher, publisherErr = publication.New(publication.Config{Viewport: p.inline.Inline})
 		if publisherErr != nil {
 			t.Fatal(publisherErr)
 		}
@@ -222,7 +222,7 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 		p, runtime, writer := preparationOwner(t, element)
 		p.inline = &inlineBlock{Inline: grid.NewInline(30, 6)}
 		var publisherErr error
-		p.inline.publisher, publisherErr = publication.New(publication.Config{Width: 30})
+		p.inline.publisher, publisherErr = publication.New(publication.Config{Viewport: p.inline.Inline})
 		if publisherErr != nil {
 			t.Fatal(publisherErr)
 		}

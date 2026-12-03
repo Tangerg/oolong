@@ -31,14 +31,46 @@ func (b *block) Draw(v grid.View) {
 
 func newPublisher(t *testing.T, cfg publication.Config) *publication.Publisher {
 	t.Helper()
-	if cfg.Width == 0 {
-		cfg.Width = 12
+	if cfg.Viewport == nil {
+		cfg.Viewport = grid.NewSurface(12, 0)
 	}
 	p, err := publication.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func TestCapturesReadTheViewportAtAdmission(t *testing.T) {
+	for _, missing := range []publication.Viewport{nil, (*grid.Surface)(nil)} {
+		if _, err := publication.New(publication.Config{Viewport: missing}); err == nil {
+			t.Fatal("missing viewport accepted")
+		}
+	}
+	canvas := grid.NewInline(30, 4)
+	p := newPublisher(t, publication.Config{Viewport: canvas})
+	if _, err := p.TryPublish(&block{text: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	canvas.Resize(0, 4)
+	if _, err := p.TryPublish(&panicBody{}); err == nil {
+		t.Fatal("capture accepted without a width")
+	}
+	canvas.Resize(8, 4)
+	ground := grid.Ground{BG: grid.RGBColor(1, 2, 3)}
+	canvas.SetGround(ground)
+	if _, err := p.TryPublish(callbackBody{draw: func(v grid.View) {
+		if width, _ := v.Size(); width != 8 || v.Ground() != ground {
+			t.Errorf("capture used width %d and ground %v", width, v.Ground())
+		}
+		v.Text(0, 0, "second", grid.Style{})
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	contents := p.Prepare().Contents()
+	if len(contents) != 2 || contents[0].Width() != 30 || contents[1].Width() != 8 {
+		t.Fatal("resize changed an accepted capture or failed to reach the next capture")
+	}
 }
 
 func TestAdmissionFreezesContentAndWaitsForActualWrite(t *testing.T) {
@@ -217,9 +249,6 @@ func TestCloseAdmissionPreservesAcceptedWorkUntilFinalDrain(t *testing.T) {
 	if first.Snapshot().State != publication.Accepted || second.Snapshot().State != publication.Accepted || p.Prepare().Len() != 1 {
 		t.Fatal("closing admission discarded accepted work")
 	}
-	if err := p.SetGeometry(8, grid.Ground{}); err != nil {
-		t.Fatal(err)
-	}
 	p.Commit(p.Prepare(), 4)
 	p.Written(3)
 	if first.Snapshot().State != publication.Written || second.Snapshot().State != publication.Accepted {
@@ -335,9 +364,6 @@ func TestKnownFailureRefusesBeforeContentCallbacksAndPreservesCause(t *testing.T
 	p.Close(cause)
 	if _, err := p.TryPublish(&panicBody{}); !errors.Is(err, cause) || !errors.Is(err, publication.ErrClosed) {
 		t.Fatalf("refusal lost cause=%v", err)
-	}
-	if err := p.SetGeometry(4, grid.Ground{}); !errors.Is(err, cause) || !errors.Is(err, publication.ErrClosed) {
-		t.Fatalf("geometry refusal lost cause=%v", err)
 	}
 }
 

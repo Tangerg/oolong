@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 )
 
@@ -185,7 +186,7 @@ func TestAPartialReleaseReadsTheAnchorFromTheRetainedStart(t *testing.T) {
 // Releasing an unfinished item can leave finished content at the front of a
 // publishing transcript; it is published then, not held until something else changes.
 func TestDiscardBeforePublishesFinishedContentItExposes(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}

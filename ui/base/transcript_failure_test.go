@@ -13,7 +13,7 @@ import (
 
 func TestFailedPreparationDoesNotStrandAnAllowedPublicationPrefix(t *testing.T) {
 	for _, publishPartial := range []bool{false, true} {
-		publisher, err := publication.New(publication.Config{Width: 20})
+		publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 		if err != nil {
 			t.Fatal(err)
 		}

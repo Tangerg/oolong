@@ -11,7 +11,7 @@ import (
 
 func TestMarkdownPreparationLeavesTheOwnerResponsive(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		c := newTestConversation(t, 8, nil)
+		c := newTestConversation(t, 8, false)
 		release := make(chan struct{})
 		defer close(release)
 		entered := make(chan struct{}, 1)
@@ -95,7 +95,7 @@ func (g *gatedLayout) Draw(view grid.View) {
 
 func TestResizePreparesTheNewWidthBeforePainting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		c := newTestConversation(t, 8, nil)
+		c := newTestConversation(t, 8, false)
 		release := make(chan struct{})
 		var released bool
 		defer func() {

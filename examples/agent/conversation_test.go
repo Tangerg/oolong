@@ -10,7 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
-	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/kit"
 	"github.com/Tangerg/oolong/ui/uitest"
@@ -22,24 +21,28 @@ type conversationTest struct {
 	host         *uitest.Host
 }
 
-func newTestConversation(t *testing.T, height int, publisher base.TranscriptPublisher) *conversationTest {
+func newTestConversation(t *testing.T, height int, publish bool) *conversationTest {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	host := uitest.New(t, uitest.Config{Width: 40, Height: height})
 	started := make(chan *conversationTest, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; Build does not create another parent lifetime.
+		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; Build does not create another parent lifetime.
 			scope, err := runtime.NewScope(program.ScopeConfig{})
 			if err != nil {
 				return scene.Element{}, err
 			}
-			c, err := newConversation(conversationConfig{Runtime: runtime, Scope: scope, Glyphs: kit.GlyphsFor(""), Publisher: publisher})
+			var publisher base.TranscriptPublisher
+			if publish {
+				publisher = runtime.Publisher()
+			}
+			c, err := newConversation(conversationConfig{Runtime: runtime.Runtime, Scope: scope, Glyphs: kit.GlyphsFor(""), Publisher: publisher})
 			if err != nil {
 				return scene.Element{}, err
 			}
 			root := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{Detached: func() { scope.Close(); c.Close() }}, Items: []scene.Item{{Element: c.Element()}}})
-			started <- &conversationTest{conversation: c, runtime: runtime, host: host}
+			started <- &conversationTest{conversation: c, runtime: runtime.Runtime, host: host}
 			return root.Element(), nil
 		}})
 		if err == nil {
@@ -91,11 +94,7 @@ func (c *conversationTest) apply(t *testing.T, fn func(*conversation) error) {
 }
 
 func TestAnAnswerThatEndsWithNothingLeftStillEnds(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 40})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := newTestConversation(t, 10, publisher)
+	c := newTestConversation(t, 10, true)
 	var first *base.TranscriptItem
 	c.apply(t, func(c *conversation) error {
 		var err error
@@ -134,7 +133,7 @@ func TestAnAnswerThatEndsWithNothingLeftStillEnds(t *testing.T) {
 }
 
 func TestMoreOfTheSameAnswerDoesNotTakeTheReaderBackToIt(t *testing.T) {
-	c := newTestConversation(t, 6, nil)
+	c := newTestConversation(t, 6, false)
 	c.apply(t, func(c *conversation) error {
 		if err := c.User(t.Context(), strings.Repeat("a long prompt that fills the window\n", 20)); err != nil {
 			return err
@@ -159,7 +158,7 @@ func TestMoreOfTheSameAnswerDoesNotTakeTheReaderBackToIt(t *testing.T) {
 func TestTextThatTurnedOutToBeACommentStopsBeingOnTheScreen(t *testing.T) {
 	for _, settle := range []string{"open", "flushed"} {
 		t.Run(settle, func(t *testing.T) {
-			c := newTestConversation(t, 8, nil)
+			c := newTestConversation(t, 8, false)
 			c.apply(t, func(c *conversation) error { return c.Markdown(t.Context(), "<") })
 			c.host.Shows(t, "<")
 			c.apply(t, func(c *conversation) error {

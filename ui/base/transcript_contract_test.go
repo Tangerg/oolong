@@ -148,7 +148,7 @@ func TestTranscriptOwnsOneCoordinateProjectionAcrossRowsAndDrawing(t *testing.T)
 }
 
 func TestTranscriptAutomaticallySubscribesFinalizesAndRetiresAfterAdmission(t *testing.T) {
-	p, err := publication.New(publication.Config{Width: 20, MaxItems: 1})
+	p, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestTranscriptAutomaticallySubscribesFinalizesAndRetiresAfterAdmission(t *t
 
 func TestTranscriptRetainsPartialUntilPolicyExplicitlyPermitsIt(t *testing.T) {
 	for _, publishPartial := range []bool{false, true} {
-		p, err := publication.New(publication.Config{Width: 20})
+		p, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -420,7 +420,7 @@ func TestTranscriptRowsPreserveSlotsForNontextContent(t *testing.T) {
 }
 
 func TestTranscriptKeepsRecentCompletedContentAndResumesOlderPrefix(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20, MaxItems: 1})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestTranscriptKeepsRecentCompletedContentAndResumesOlderPrefix(t *testing.T
 }
 
 func TestTranscriptRecentRetentionNeverPublishesPastAnIncompletePrefix(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,7 @@ func TestTranscriptRecentRetentionNeverPublishesPastAnIncompletePrefix(t *testin
 }
 
 func TestTranscriptRecentRetentionLeavesRoomForNewSources(t *testing.T) {
-	publisher, err := publication.New(publication.Config{Width: 20})
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 	if err != nil {
 		t.Fatal(err)
 	}

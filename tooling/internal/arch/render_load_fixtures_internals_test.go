@@ -95,12 +95,12 @@ func TestRenderEffectRuleUsesDeclaredPublicationOwner(t *testing.T) {
 		func (w Widget) Draw() {
 			commit := w.publisher.Commit
 			commit(publication.Batch{}, 1)
-			configure(w.publisher.SetGeometry)
+			fail(w.publisher.FailAdmission)
 			_ = w.publisher.Prepare()
 			w.Commit()
 			w.Print()
 		}
-		func configure[T any](set func(int, T) error) { var ground T; _ = set(80, ground) }
+		func fail[T any](settle func(T, error)) { var batch T; settle(batch, nil) }
 		func (Widget) Commit() {}
 		func (Widget) Print() {}`, parser.SkipObjectResolution)
 	if err != nil {
@@ -114,7 +114,7 @@ func TestRenderEffectRuleUsesDeclaredPublicationOwner(t *testing.T) {
 	}
 	want := []string{
 		"the publication operation " + modulePath + "/ui/core/publication.Publisher.Commit",
-		"the publication operation " + modulePath + "/ui/core/publication.Publisher.SetGeometry",
+		"the publication operation " + modulePath + "/ui/core/publication.Publisher.FailAdmission",
 	}
 	if got := renderEffectNames(model); !slices.Equal(got, want) {
 		t.Fatalf("effects = %v, want %v", got, want)
