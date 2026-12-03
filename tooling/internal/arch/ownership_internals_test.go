@@ -1,12 +1,18 @@
 package arch
 
 import (
-	"cmp"
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,466 +20,206 @@ import (
 	"testing"
 )
 
-// TestNonCopyableOwnersStateAndEnforceTheirContract keeps public ownership and its
-// mechanical representation in both directions. A comment alone cannot stop a value
-// copy from giving two mutable owners the same slice, tree or terminal model, while a
-// lock hidden in an exported struct makes ordinary assignment invalid whether or not
-// its documentation warned the caller. A direct noCopy or synchronization field
-// makes the standard copylocks analyzer reject that copy; the matching public promise
-// tells users why the pointer identity matters.
-func TestNonCopyableOwnersStateAndEnforceTheirContract(t *testing.T) {
-	root := repoRoot(t)
-	markerPackages := make(map[string]bool)
-	walk(t, root, func(_, path string) {
-		set := token.NewFileSet()
-		file, err := parser.ParseFile(set, path, nil, parser.ParseComments)
-		if err != nil {
-			t.Fatalf("parse %s: %v", path, err)
-		}
-		imports := importNames(file)
-		for _, declaration := range file.Decls {
-			group, ok := declaration.(*ast.GenDecl)
-			if !ok || group.Tok != token.TYPE {
-				continue
-			}
-			for _, raw := range group.Specs {
-				spec, ok := raw.(*ast.TypeSpec)
-				if !ok {
-					continue
-				}
-				documented := declaresNoCopyContract(typeDocumentation(group, spec))
-				structure, ok := spec.Type.(*ast.StructType)
-				protected, marker := noCopyStructProtection(structure, imports)
-				if marker && documented {
-					directory := filepath.Dir(path)
-					defined, known := markerPackages[directory]
-					if !known {
-						defined = packageDefinesNoCopyMarker(t, directory)
-						markerPackages[directory] = defined
-					}
-					protected = protected && defined
-				}
-				position := set.Position(spec.Pos())
-				switch nonCopyContractProblem(ast.IsExported(spec.Name.Name), documented, ok && protected) {
-				case noNonCopyProblem:
-				case missingProtection:
-					t.Errorf("%s: %s promises not to be copied but has no direct go vet copylocks marker",
-						position, spec.Name.Name)
-				case missingDocumentation:
-					t.Errorf("%s: %s has a direct go vet copylocks marker but does not state that it must not be copied",
-						position, spec.Name.Name)
-				}
-			}
-		}
-	})
+type copyContract struct {
+	name       string
+	position   token.Position
+	documented bool
 }
 
-// TestExportedOwnersDoNotHideNestedCopylocks closes the transitive half of the
-// ownership contract. go vet follows value fields recursively: a List already became
-// non-copyable through Scroll and Matcher even when List had neither its own marker
-// nor any public warning. Every exported owner that contains that fact therefore
-// states it directly; the test above then keeps its marker and documentation paired.
-func TestExportedOwnersDoNotHideNestedCopylocks(t *testing.T) {
-	types := repositoryOwnershipTypes(t, repoRoot(t))
-	copylocked := copylockedOwnershipTypes(types)
-	for _, key := range sortedOwnershipKeys(types) {
-		owner := types[key]
-		if owner.exported && copylocked[key] && !owner.direct {
-			t.Errorf("%s: %s contains a copylocked owner but has no direct marker; state its own ownership contract",
-				owner.position, key.name)
-		}
+// Vet decides whether an assignment copies a lock, including locks acquired
+// through another package, a type alias or a generic instantiation. The only
+// repository-specific rule is that this fact and the public documentation agree.
+func TestNonCopyableOwnersStateAndEnforceTheirContract(t *testing.T) {
+	root := repoRoot(t)
+	for _, problem := range copyContractProblems(t, root, filepath.Join(root, "go.work"), runtimeHostSystems[:]) {
+		t.Error(problem)
 	}
 }
 
-type ownershipTypeKey struct {
-	dir  string
-	name string
-}
-
-type ownershipType struct {
-	position token.Position
-	exported bool
-	direct   bool
-	contains []ownershipTypeKey
-}
-
-func repositoryOwnershipTypes(t *testing.T, root string) map[ownershipTypeKey]ownershipType {
+func copyContractProblems(t *testing.T, root, workspace string, systems []string) []string {
 	t.Helper()
-	types := make(map[ownershipTypeKey]ownershipType)
+	root, pathErr := filepath.EvalSymlinks(root)
+	if pathErr != nil {
+		t.Fatal(pathErr)
+	}
+	temp := t.TempDir()
+	probeFile := filepath.Join(temp, "assignments.go")
+	var contracts []copyContract
+	replacements := make(map[string]string)
+	packages := make(map[string]bool)
 	walk(t, root, func(dir, path string) {
-		set := token.NewFileSet()
-		file, err := parser.ParseFile(set, path, nil, parser.SkipObjectResolution)
+		source, err := readRepositoryFile(path)
 		if err != nil {
-			t.Fatalf("parse %s: %v", path, err)
+			t.Fatal(err)
 		}
-		imports := importNames(file)
-		for _, declaration := range file.Decls {
-			group, ok := declaration.(*ast.GenDecl)
+		set := token.NewFileSet()
+		file, err := parser.ParseFile(set, path, source, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := len(contracts)
+		// Generated names must not shadow constraints or type parameters in this file.
+		prefix := "_oolongCopy"
+		for bytes.Contains(source, []byte(prefix)) {
+			prefix += "_"
+		}
+		var additions strings.Builder
+		for _, decl := range file.Decls {
+			group, ok := decl.(*ast.GenDecl)
 			if !ok || group.Tok != token.TYPE {
 				continue
 			}
 			for _, raw := range group.Specs {
 				spec := raw.(*ast.TypeSpec)
-				structure, ok := spec.Type.(*ast.StructType)
-				if !ok {
+				doc := spec.Doc
+				if doc == nil && len(group.Specs) == 1 {
+					doc = group.Doc
+				}
+				documented := strings.Contains(strings.ToLower(strings.Join(strings.Fields(doc.Text()), " ")), "must not be copied")
+				if !documented && !spec.Name.IsExported() {
 					continue
 				}
-				direct, _ := noCopyStructProtection(structure, imports)
-				key := ownershipTypeKey{dir: dir, name: spec.Name.Name}
-				types[key] = ownershipType{
-					position: set.Position(spec.Pos()),
-					exported: spec.Name.IsExported(),
-					direct:   direct,
-					contains: ownershipValueReferences(structure, dir, imports),
-				}
+				contracts = append(contracts, copyContract{spec.Name.Name, set.Position(spec.Name.Pos()), documented})
+				writeCopyProbe(&additions, spec, source, set, probeFile, prefix, len(contracts))
 			}
 		}
+		if start != len(contracts) {
+			packages["./"+filepath.ToSlash(filepath.Join(dir, "..."))] = true
+			backing := filepath.Join(temp, strconv.Itoa(start)+".go")
+			writeCopyFile(t, backing, append(source, additions.String()...))
+			replacements[path] = backing
+		}
 	})
-	return types
-}
-
-func ownershipValueReferences(structure *ast.StructType, dir string, imports map[string]string) []ownershipTypeKey {
-	var references []ownershipTypeKey
-	for _, field := range structure.Fields.List {
-		references = append(references, ownershipValueReference(field.Type, dir, imports)...)
-	}
-	return references
-}
-
-func ownershipValueReference(expression ast.Expr, dir string, imports map[string]string) []ownershipTypeKey {
-	switch expression := expression.(type) {
-	case *ast.Ident:
-		return []ownershipTypeKey{{dir: dir, name: expression.Name}}
-	case *ast.SelectorExpr:
-		qualifier, ok := expression.X.(*ast.Ident)
-		if !ok {
-			return nil
-		}
-		imported, ok := imports[qualifier.Name]
-		if !ok {
-			return nil
-		}
-		return repositoryOwnershipReference(imported, expression.Sel.Name)
-	case *ast.IndexExpr:
-		return ownershipValueReference(expression.X, dir, imports)
-	case *ast.IndexListExpr:
-		return ownershipValueReference(expression.X, dir, imports)
-	case *ast.ArrayType:
-		if expression.Len == nil {
-			return nil
-		}
-		return ownershipValueReference(expression.Elt, dir, imports)
-	case *ast.ParenExpr:
-		return ownershipValueReference(expression.X, dir, imports)
-	case *ast.StructType:
-		return ownershipValueReferences(expression, dir, imports)
-	default:
-		// Pointers, slices, maps, channels, functions and interfaces are safe to copy
-		// even when the value they refer to is not. This is the same boundary go vet's
-		// copylocks analyzer uses.
-		return nil
-	}
-}
-
-func repositoryOwnershipReference(imported, name string) []ownershipTypeKey {
-	prefix := modulePath + "/"
-	dir, ok := strings.CutPrefix(imported, prefix)
-	if !ok || dir == "" {
-		return nil
-	}
-	return []ownershipTypeKey{{dir: dir, name: name}}
-}
-
-func copylockedOwnershipTypes(types map[ownershipTypeKey]ownershipType) map[ownershipTypeKey]bool {
-	copylocked := make(map[ownershipTypeKey]bool)
-	for key, owner := range types {
-		copylocked[key] = owner.direct
-	}
-	for changed := true; changed; {
-		changed = false
-		for key, owner := range types {
-			if copylocked[key] {
-				continue
-			}
-			for _, contained := range owner.contains {
-				if copylocked[contained] {
-					copylocked[key], changed = true, true
-					break
-				}
-			}
-		}
-	}
-	return copylocked
-}
-
-func sortedOwnershipKeys(types map[ownershipTypeKey]ownershipType) []ownershipTypeKey {
-	return slices.SortedFunc(maps.Keys(types), func(a, b ownershipTypeKey) int {
-		return cmp.Or(cmp.Compare(a.dir, b.dir), cmp.Compare(a.name, b.name))
-	})
-}
-
-func TestNestedCopylockRuleRecognizesValueOwnership(t *testing.T) {
-	locked := ownershipTypeKey{dir: "sample", name: "Locked"}
-	middle := ownershipTypeKey{dir: "sample", name: "Middle"}
-	outer := ownershipTypeKey{dir: "sample", name: "Outer"}
-	plain := ownershipTypeKey{dir: "sample", name: "Plain"}
-	got := copylockedOwnershipTypes(map[ownershipTypeKey]ownershipType{
-		locked: {direct: true},
-		middle: {contains: []ownershipTypeKey{locked}},
-		outer:  {contains: []ownershipTypeKey{middle}},
-		plain:  {},
-	})
-	for key, want := range map[ownershipTypeKey]bool{locked: true, middle: true, outer: true, plain: false} {
-		if got[key] != want {
-			t.Errorf("%s copylocked = %t, want %t", key.name, got[key], want)
-		}
-	}
-}
-
-func TestNestedCopylockRuleDistinguishesValuesFromReferences(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "sample.go", `package sample
-import "github.com/Tangerg/oolong/ui/core/keymap"
-type Local struct{}
-type Box[T any] struct{ Value T }
-type Owner struct {
-	Value Local
-	Pointer *Local
-	Slice []Local
-	Array [1]Local
-	Box Box[int]
-	Matcher keymap.Matcher
-}
-`, parser.SkipObjectResolution)
+	overlay := filepath.Join(temp, "overlay.json")
+	data, err := json.Marshal(struct{ Replace map[string]string }{replacements})
 	if err != nil {
 		t.Fatal(err)
 	}
-	group := file.Decls[len(file.Decls)-1].(*ast.GenDecl)
-	structure := group.Specs[0].(*ast.TypeSpec).Type.(*ast.StructType)
-	got := make(map[ownershipTypeKey]bool)
-	for _, reference := range ownershipValueReferences(structure, "ui/base", importNames(file)) {
-		got[reference] = true
-	}
-	want := []ownershipTypeKey{
-		{dir: "ui/base", name: "Local"},
-		{dir: "ui/base", name: "Box"},
-		{dir: "ui/core/keymap", name: "Matcher"},
-	}
-	for _, reference := range want {
-		if !got[reference] {
-			t.Errorf("value reference %s:%s was not recognized", reference.dir, reference.name)
-		}
-	}
-	if len(got) != len(want) {
-		t.Errorf("recognized references = %v, want only %v", got, want)
-	}
-}
-
-type nonCopyProblem uint8
-
-const (
-	noNonCopyProblem nonCopyProblem = iota
-	missingProtection
-	missingDocumentation
-)
-
-func nonCopyContractProblem(exported, documented, protected bool) nonCopyProblem {
-	if documented && !protected {
-		return missingProtection
-	}
-	if exported && protected && !documented {
-		return missingDocumentation
-	}
-	return noNonCopyProblem
-}
-
-func declaresNoCopyContract(doc string) bool {
-	doc = strings.ToLower(strings.Join(strings.Fields(doc), " "))
-	return strings.Contains(doc, "must not be copied")
-}
-
-func typeDocumentation(group *ast.GenDecl, spec *ast.TypeSpec) string {
-	if spec.Doc != nil {
-		return spec.Doc.Text()
-	}
-	if len(group.Specs) == 1 && group.Doc != nil {
-		return group.Doc.Text()
-	}
-	return ""
-}
-
-func importNames(file *ast.File) map[string]string {
-	imports := make(map[string]string, len(file.Imports))
-	for _, spec := range file.Imports {
-		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil {
-			continue
-		}
-		name := filepath.Base(path)
-		if spec.Name != nil {
-			name = spec.Name.Name
-		}
-		imports[name] = path
-	}
-	return imports
-}
-
-func noCopyStructProtection(structure *ast.StructType, imports map[string]string) (protected, marker bool) {
-	if structure == nil {
-		return false, false
-	}
-	for _, field := range structure.Fields.List {
-		if protected, marker := noCopyFieldProtection(field.Type, imports); protected {
-			return protected, marker
-		}
-	}
-	return false, false
-}
-
-func noCopyFieldProtection(expression ast.Expr, imports map[string]string) (protected, marker bool) {
-	switch expression := expression.(type) {
-	case *ast.Ident:
-		return expression.Name == "noCopy", expression.Name == "noCopy"
-	case *ast.SelectorExpr:
-		packageName, ok := expression.X.(*ast.Ident)
-		if !ok {
-			return false, false
-		}
-		switch imports[packageName.Name] {
-		case "sync":
-			return isCopylockSyncType(expression.Sel.Name), false
-		case "sync/atomic":
-			return isCopylockAtomicType(expression.Sel.Name), false
-		}
-	case *ast.IndexExpr:
-		return noCopyFieldProtection(expression.X, imports)
-	case *ast.IndexListExpr:
-		return noCopyFieldProtection(expression.X, imports)
-	case *ast.ParenExpr:
-		return noCopyFieldProtection(expression.X, imports)
-	}
-	return false, false
-}
-
-func isCopylockAtomicType(name string) bool {
-	// Value has a no-copy usage contract but lacks the marker that copylocks
-	// checks. Its spelling alone cannot mechanically protect a containing owner.
-	switch name {
-	case "Bool", "Int32", "Int64", "Uint32", "Uint64", "Uintptr", "Pointer":
-		return true
-	default:
-		return false
-	}
-}
-
-func isCopylockSyncType(name string) bool {
-	switch name {
-	case "Cond", "Map", "Mutex", "Once", "Pool", "RWMutex", "WaitGroup":
-		return true
-	default:
-		return false
-	}
-}
-
-func packageDefinesNoCopyMarker(t *testing.T, directory string) bool {
-	t.Helper()
-	methods := make(map[string]bool, 2)
-	entries, err := os.ReadDir(directory)
-	if err != nil {
-		t.Fatalf("read %s: %v", directory, err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(directory, entry.Name()), nil,
-			parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatalf("parse %s: %v", filepath.Join(directory, entry.Name()), err)
-		}
-		for _, declaration := range file.Decls {
-			function, ok := declaration.(*ast.FuncDecl)
-			if !ok || function.Recv == nil || !isNoCopyReceiver(function.Recv) ||
-				(function.Name.Name != "Lock" && function.Name.Name != "Unlock") ||
-				function.Type.Params.NumFields() != 0 || function.Type.Results != nil {
-				continue
-			}
-			methods[function.Name.Name] = true
-		}
-	}
-	return methods["Lock"] && methods["Unlock"]
-}
-
-func isNoCopyReceiver(receivers *ast.FieldList) bool {
-	if receivers == nil || len(receivers.List) != 1 {
-		return false
-	}
-	pointer, ok := receivers.List[0].Type.(*ast.StarExpr)
-	if !ok {
-		return false
-	}
-	name, ok := pointer.X.(*ast.Ident)
-	return ok && name.Name == "noCopy"
-}
-
-func TestNonCopyableOwnerRuleRecognizesProtection(t *testing.T) {
-	for _, test := range []struct {
-		doc  string
-		want bool
-	}{
-		{doc: "An Owner must not be copied after first use.", want: true},
-		{doc: "An Owner must not be copied after its first use.", want: true},
-		{doc: "An Owner is not safe for concurrent use.", want: false},
-	} {
-		if got := declaresNoCopyContract(test.doc); got != test.want {
-			t.Errorf("contract %q = %v, want %v", test.doc, got, test.want)
-		}
-	}
-
-	tests := []struct {
-		name   string
-		source string
-		want   bool
-	}{
-		{name: "marker", source: "type Owner struct { guard noCopy }", want: true},
-		{name: "mutex", source: "type Owner struct { mu sync.Mutex }", want: true},
-		{name: "atomic", source: "type Owner struct { generation atomic.Uint64 }", want: true},
-		{name: "generic atomic", source: "type Owner struct { ledger atomic.Pointer[int] }", want: true},
-		{name: "parenthesized atomic", source: "type Owner struct { ledger (atomic.Pointer[int]) }", want: true},
-		{name: "atomic pointer reference is copyable", source: "type Owner struct { ledger *atomic.Pointer[int] }", want: false},
-		{name: "atomic value has no marker", source: "type Owner struct { data atomic.Value }", want: false},
-		{name: "pointer is copyable", source: "type Owner struct { mu *sync.Mutex }", want: false},
-		{name: "unprotected storage", source: "type Owner struct { values []int }", want: false},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			source := "package rule\nimport (\"sync\"; \"sync/atomic\")\n" + test.source
-			file, err := parser.ParseFile(token.NewFileSet(), "rule.go", source, parser.SkipObjectResolution)
+	writeCopyFile(t, overlay, data)
+	patterns := slices.Sorted(maps.Keys(packages))
+	covered := make(map[string]bool)
+	var problems []string
+	for _, system := range systems {
+		run := func(args ...string) []byte {
+			t.Helper()
+			//nolint:gosec // Fixed Go commands inspect module files in this checkout or the test's temporary fixture.
+			cmd := exec.CommandContext(t.Context(), "go", append(args, patterns...)...)
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), "GOWORK="+workspace, "GOOS="+system, "GOARCH=amd64", "CGO_ENABLED=0")
+			out, err := cmd.Output()
 			if err != nil {
-				t.Fatalf("parse rule: %v", err)
+				if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+					t.Fatalf("%s %v: %v\n%s", system, args, err, exit.Stderr)
+				}
+				t.Fatal(err)
 			}
-			group := file.Decls[len(file.Decls)-1].(*ast.GenDecl)
-			structure := group.Specs[0].(*ast.TypeSpec).Type.(*ast.StructType)
-			got, _ := noCopyStructProtection(structure, importNames(file))
-			if got != test.want {
-				t.Errorf("protected = %v, want %v", got, test.want)
+			return out
+		}
+		files := make(map[string]bool)
+		for file := range strings.Lines(string(run("list", "-f", `{{range .GoFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}`))) {
+			path := filepath.Clean(strings.TrimRight(file, "\r\n"))
+			files[path], covered[path] = true, true
+		}
+		locked := copyDiagnostics(t, run("vet", "-json", "-copylocks", "-overlay="+overlay), probeFile)
+		for id, contract := range contracts {
+			if files[contract.position.Filename] && contract.documented != locked[id+1] {
+				problems = append(problems, fmt.Sprintf("%s %s: %s documents non-copyable=%t, go vet detects copy=%t", system, contract.position, contract.name, contract.documented, locked[id+1]))
 			}
-		})
+		}
 	}
+	for path := range replacements {
+		if !covered[path] {
+			problems = append(problems, "no checked build target includes "+path)
+		}
+	}
+	slices.Sort(problems)
+	return problems
+}
 
-	for _, test := range []struct {
-		name                            string
-		exported, documented, protected bool
-		want                            nonCopyProblem
-	}{
-		{name: "public contract and marker", exported: true, documented: true, protected: true},
-		{name: "contract without marker", exported: true, documented: true, want: missingProtection},
-		{name: "marker without public contract", exported: true, protected: true, want: missingDocumentation},
-		{name: "private implementation lock", protected: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := nonCopyContractProblem(test.exported, test.documented, test.protected); got != test.want {
-				t.Errorf("problem = %v, want %v", got, test.want)
+// Reuse the declaration's parameter constraints and imports. The last parameter
+// permits even type-set interfaces to appear in a probe. Line directives identify
+// each assignment without parsing vet's prose or changing a tracked source file.
+func writeCopyProbe(out *strings.Builder, spec *ast.TypeSpec, source []byte, set *token.FileSet, probeFile, prefix string, id int) {
+	out.WriteString("\nfunc _[")
+	var names []string
+	if fields := spec.TypeParams; fields != nil {
+		for _, field := range fields.List {
+			constraint := source[set.Position(field.Type.Pos()).Offset:set.Position(field.Type.End()).Offset]
+			for _, ident := range field.Names {
+				name := ident.Name
+				if name == "_" {
+					name = prefix + strconv.Itoa(len(names))
+				}
+				fmt.Fprintf(out, "%s %s, ", name, constraint)
+				names = append(names, name)
 			}
-		})
+		}
+	}
+	args := ""
+	if len(names) > 0 {
+		args = "[" + strings.Join(names, ", ") + "]"
+	}
+	fmt.Fprintf(out, "%sType %s%s](%sValue *%sType) {\n//line %s:%d:1\n_ = *%sValue\n}\n", prefix, spec.Name.Name, args, prefix, prefix, probeFile, id, prefix)
+}
+
+func copyDiagnostics(t *testing.T, data []byte, probeFile string) map[int]bool {
+	t.Helper()
+	locked := make(map[int]bool)
+	decoder := jsontext.NewDecoder(bytes.NewReader(data))
+	for {
+		var packages map[string]struct {
+			Copylocks []struct {
+				Posn string `json:"posn"`
+			} `json:"copylocks"`
+		}
+		if err := json.UnmarshalDecode(decoder, &packages); err != nil {
+			if errors.Is(err, io.EOF) {
+				return locked
+			}
+			t.Fatal(err)
+		}
+		for _, pkg := range packages {
+			for _, diagnostic := range pkg.Copylocks {
+				if rest, ok := strings.CutPrefix(diagnostic.Posn, probeFile+":"); ok {
+					line, _, _ := strings.Cut(rest, ":")
+					id, err := strconv.Atoi(line)
+					if err != nil {
+						t.Fatal(err)
+					}
+					locked[id] = true
+				}
+			}
+		}
+	}
+}
+
+func writeCopyFile(t *testing.T, path string, data []byte) {
+	t.Helper()
+	//nolint:gosec // Every destination is generated under this test's private temporary directory.
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCopyContractsFollowTheCompiledValue(t *testing.T) {
+	root := t.TempDir()
+	writeCopyFile(t, filepath.Join(root, "go.mod"), []byte("module example.com/owners\n\ngo 1.27.0\n"))
+	writeCopyFile(t, filepath.Join(root, "owner.go"), []byte(`package owners
+import "sync"
+type box[T any] struct { value T }
+type Guard = box[sync.Mutex]
+type Nested struct { guard [2]Guard }
+type Borrow struct { guard *Guard }
+// FalsePromise must not be copied.
+type FalsePromise struct { mu *sync.Mutex }
+// Owner must not be copied.
+type Owner[T comparable] struct { value T; guard Guard }
+type Constraint interface{ ~string }
+type Pair[_ any, _oolongCopy any,] struct { value _oolongCopy }
+`))
+	problems := copyContractProblems(t, root, "off", []string{"linux"})
+	if len(problems) != 3 || !strings.Contains(problems[0], "Guard documents") ||
+		!strings.Contains(problems[1], "Nested documents") || !strings.Contains(problems[2], "FalsePromise documents") {
+		t.Fatalf("unexpected ownership diagnostics: %v", problems)
 	}
 }

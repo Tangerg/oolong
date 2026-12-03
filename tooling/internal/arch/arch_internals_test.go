@@ -666,10 +666,12 @@ func externallyImportableModules(t *testing.T, root string, modules []string) []
 	return found
 }
 
+var runtimeHostSystems = [...]string{"linux", "darwin", "windows"}
+
 func moduleHasExternallyImportablePackage(t *testing.T, root, module string) bool {
 	t.Helper()
 	found := false
-	for _, goos := range [...]string{"linux", "darwin", "windows"} {
+	for _, goos := range runtimeHostSystems {
 		command := exec.CommandContext(t.Context(), "go", "list", "-json", "./...")
 		command.Dir = filepath.Join(root, filepath.FromSlash(module))
 		command.Env = append(os.Environ(),
