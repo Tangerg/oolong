@@ -1,6 +1,6 @@
 # Architecture work
 
-This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The ninth and tenth passes started at `8764755` and `7e0b04d`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
+This is the working record for the audit started at `9f2887e`. The second through eighth passes started from `c97fbdc`, `c79e795`, `eaee18f`, `584c3fe`, `b2302b1`, `35fca35` and `5c92d06` respectively. The ninth, tenth and eleventh passes started at `8764755`, `7e0b04d` and `0f3e870`. The [design](DESIGN.md) gives the ownership model. The [ownership decision](docs/decisions/ownership.md) records the reasons for those boundaries.
 
 ## Architecture and dependency map
 
@@ -147,6 +147,9 @@ The [architecture tests](ui/internal/arch/arch_internals_test.go) check the perm
 | Done | Panel and viewport implemented the same child relation and focus transfer. Querying an empty viewport before its first frame panicked. | Both use one internal single-child operation. The group owns the relation and an uninitialized slot reads as empty. Viewport keyboard binding attaches when the group is created. Tests cover pre-mount queries, reinstallation, replacement and reentrant focus. |
 | Done | The editor and form skins both queried help bindings for height again before painting the same footer. | A help row draws its available bindings at the bottom of the view. Measurement still reserves space only for bound hints. A comparison of 2,304 editor and form frames matched the baseline. |
 | Done | Controls repeated key-event admission, default-map selection and acquisition of a keyboard receipt. | Nine controls dispatch their bound actions through the binding. Containers still implement focus traversal, the editor handles unbound text, and settings qualify delayed edits by row revision. Existing tests cover focus loss, map replacement and delivery after reentry. |
+| Done | Reading a diff or a paragraph copied every byte of text again. Diffs also kept the entire glyph set. | Admission detaches the source text. Readers own the mutable slices. A diff stores only its ellipsis and continuation glyph. Code reads through its paragraph. |
+| Done | Lists, command registries, key maps and weak registrations each dealt with excess capacity after removal. | The retention package releases an empty slice or detaches a small remainder. Each caller clears the removed references it owns. |
+| Done | A method inventory required passive rendering fixtures. Several unit tests asserted helper results or cache addresses. | The [testing guide](docs/guides/testing.md) selects tests by the consequence for a caller or a release. Live widget, dependency and release tests cover their respective guarantees. |
 | Requires coordinated release | Windows process launchers in the run example and Mermaid repeat job termination and pipe settlement. | Unix already shares this guarantee in `core/process`. The Windows migration needs a published lower-module revision to keep both consumers standalone and a Windows runtime to verify job and pipe settlement. |
 | Requires product decision | A renderer may describe a representable extent larger than applications can afford to project eagerly. | A new allocation limit changes which documents a caller can prepare. Revisit with a concrete workload and a defined refusal contract. |
 | Defer until a storage workload exists | Persistent archives and indexed large-history navigation. | Keep the current owners for source, live references and terminal history. The storage and migration criteria are in the [roadmap](ROADMAP.md). |
@@ -269,3 +272,23 @@ With the workspace disabled, all seven modules passed their tests against their 
 Go 1.27.0 passed native tests and compiled the test suites for Windows and macOS. The Linux, macOS and Windows source sets passed lint and callable reachability. The tool versions, source formatting, shell formatting, workspace consistency and public API migration ledger passed their checks. Documentation passed its dependency audit, spelling, lint across 58 Markdown files, architecture diagram check and bilingual site build.
 
 The Windows launcher still needs a coordinated release and native process verification. A refusal limit for large render extents still needs a product policy. Persistent archive work still needs a storage workload. These three items retain their triggers in the task pool.
+
+### Eleventh pass
+
+The baseline is `0f3e870`. The last implementation commit is `d24f8a3`. The English and Chinese testing guides adapt the test selection rules from the local Flame revision `45baad9cb` to Oolong's public Go APIs, PTYs and output contracts.
+
+The two widget repaint suites went from 53 cases to 29. Passive drawing fixtures duplicated output tests for those widgets. The editor case now exercises undo, repaint, redo and yank. Across all packages, 18 top-level test functions were retired and three public behavior tests added. The repository-wide AST check for method aliases could flag a direct delegation and accept the same delegation written with a local variable. API design review owns that judgment. The package graph, kit controller boundary, render effects and public API ledger still have dedicated checks.
+
+Three temporary changes exercised the retained tests independently. Clearing redo during paint broke the editor sequence. Publishing the first hunk before rejecting the second changed the visible diff. Rebuilding an already measured diff allocated on every read. Each change failed the test for its public consequence.
+
+| Public operation | Allocations before | Allocations after |
+| --- | ---: | ---: |
+| Read four diff hunks of 64 lines each | 261 | 5 |
+| Create a diff with the Unicode glyph set and no hunks | 4 | 1 |
+| Read 128 styled lines of two spans each from a paragraph or a code block | 513 | 129 |
+
+The same callers ran against both implementations on Go 1.27.3. Diff height and visible text matched for six widths and three glyph sets. The paragraph and code block also matched after edits to input and returned slices, including their text, links and measured heights. The compaction threshold agreed for all nonempty slice sizes through capacity 1,024 and for sampled integer limits.
+
+All seven modules passed native macOS build, vet and race tests. The six cross targets passed vet and build. The six public modules matched the baseline export data. Standalone tests passed with published dependencies and with local module replacements. The Go 1.27.0 floor passed native tests and compiled the Linux and Windows test suites. Lint and callable reachability passed on the three desktop source sets.
+
+The terminal reflow suite passed all 24 cases, and the official Mermaid CLI passed rendering, cancellation and browser loss with a local Chrome process. Shared editor state and text span boundaries each passed 30 seconds of fuzzing. Module tidy, workspace sync, the release API ledger and the bilingual documentation checks passed.

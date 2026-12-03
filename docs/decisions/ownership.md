@@ -70,6 +70,8 @@ A publication batch keeps its frozen content readable. Once the writer accepts t
 
 Command registration owns compact, immutable strings. Readers can share those strings and receive their own alias slices. Collection identity comparisons run under their control's read-only borrow, including source refreshes before mounting.
 
+Diffs detach line text and paragraphs detach span text and links from the caller's source buffer when accepting input. A reader of complete hunks or logical lines gets independent slices and can edit the snapshot. Sharing the already owned strings keeps reading a snapshot independent of the number of text bytes. A code block uses its paragraph for the same guarantee. A clipped row may still reference part of a larger line and detaches its text when transferring ownership.
+
 A grid view intersects its assigned clip with current surface storage before accessing cells. The boundary moves when a retained surface shrinks. Appearance operations then visit each display atom whose head falls inside the clipped region, including the rest of a wide atom.
 
 A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers. A control's binding selects its effective map and captures keyboard ownership when dispatching an action. A help row reads that map when painting.
