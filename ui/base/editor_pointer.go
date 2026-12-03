@@ -38,21 +38,28 @@ func (e *Editor) At(x, y, width int) (Caret, bool) {
 	if x < gutter {
 		return Caret{}, false
 	}
-	return e.at(x-gutter, y, layout.Remaining(width, gutter))
+	position, ok := e.hit(x-gutter, y, layout.Remaining(width, gutter))
+	return Caret{Line: position.Line, Byte: position.Byte}, ok
 }
 
-func (e *Editor) at(x, y, width int) (Caret, bool) {
+func (e *Editor) hit(x, y, width int) (text.Position, bool) {
 	if width <= 0 || x < 0 || y < 0 {
-		return Caret{}, false
+		return text.Position{}, false
 	}
 	e.ensure()
 	if e.oneLine() {
-		return e.caretAtColumn(x), true
+		return text.Position{Byte: e.caretAtColumn(x).Byte}, true
 	}
-	e.rows(width)
+	projection := e.layoutFor(width)
 	first := e.geometry.read(&e.presentation).firstRow(width)
-	position := e.layout.projection.Hit(image.Pt(x, layout.Sum(first, y)))
-	return Caret{Line: position.Line, Byte: e.document().snapElement(position.Line, position.Byte, text.Forward)}, true
+	row := layout.Sum(first, y)
+	position := projection.Hit(image.Pt(x, row))
+	position.Byte = e.document().snapElement(position.Line, position.Byte, text.Forward)
+	if row >= projection.Len() {
+		// A click below the document follows its end without pinning a soft break.
+		position.Affinity = text.Forward
+	}
+	return position, true
 }
 
 func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool {
@@ -86,15 +93,16 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 	if !ok {
 		return false
 	}
-	at, ok := e.at(point.X, point.Y, presented.width)
+	position, ok := e.hit(point.X, point.Y, presented.width)
 	if !ok {
 		return false
 	}
+	at := Caret{Line: position.Line, Byte: position.Byte}
 	if ev.Action == input.MouseDown {
 		e.endTyping()
 		e.anchor, e.selection = at, editorDragging
 		e.rowEnd = nil
-		if e.pastRowEnd(point.X, point.Y, presented.width) {
+		if position.Affinity == text.Backward {
 			e.rowEnd = &at
 		}
 	}
@@ -102,17 +110,6 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 	e.desiredColumn = editorColumn{}
 	e.revealCursor()
 	return true
-}
-
-func (e *Editor) pastRowEnd(x, y, width int) bool {
-	rows := e.rows(width)
-	first := e.geometry.read(&e.presentation).firstRow(width)
-	index := layout.Sum(first, y)
-	if index < 0 || index >= len(rows) || e.layout.lastOfLine(index) {
-		return false
-	}
-	r := rows[index]
-	return x >= text.Width(e.document().lines[r.line][r.start:r.end])
 }
 
 func (e *Editor) prefersRowEnd() bool {

@@ -41,6 +41,29 @@ func TestLayoutUsesOneMappingForWrappingCaretHitAndSelection(t *testing.T) {
 	}
 }
 
+func TestRowRangeReportsTheLogicalIntervalAtEachSoftBreak(t *testing.T) {
+	l := text.NewLayout(text.LayoutConfig{
+		Lines: []text.Line{text.Of("字ab", grid.Style{}), nil},
+		Width: 3, Wrap: text.WrapGraphemes,
+	})
+	want := []text.Range{
+		{End: text.Position{Byte: 4, Affinity: text.Backward}},
+		{Start: text.Position{Byte: 4}, End: text.Position{Byte: 5, Affinity: text.Backward}},
+		{Start: text.Position{Line: 1}, End: text.Position{Line: 1, Affinity: text.Backward}},
+	}
+	for i, interval := range want {
+		got, ok := l.RowRange(i)
+		if !ok || got != interval || l.Caret(got.Start).Y != i || l.Caret(got.End).Y != i {
+			t.Errorf("row %d has interval %+v, %t; want %+v on that row", i, got, ok, interval)
+		}
+	}
+	for _, i := range []int{-1, l.Len()} {
+		if _, ok := l.RowRange(i); ok {
+			t.Errorf("row %d exists in layout of length %d", i, l.Len())
+		}
+	}
+}
+
 func TestLayoutNormalizesClustersAndPreservesHardNewlines(t *testing.T) {
 	l := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("e\u0301👨‍👩‍👧‍👦", grid.Style{}), text.Of("tail", grid.Style{})}, Width: 2})
 	if position := l.Normalize(text.Position{Byte: 1, Affinity: text.Backward}); position.Byte != 0 {

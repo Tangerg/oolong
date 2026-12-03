@@ -161,26 +161,27 @@ func (e *Editor) spans(from, to Caret, width int) []RowSpan {
 		}
 		return []RowSpan{{Row: 0, Col: start, Width: end - start}}
 	}
-	rows := e.rows(width)
-
+	projection := e.layoutFor(width)
 	var out []RowSpan
-	for i, r := range rows {
-		if r.line < from.Line || r.line > to.Line {
+	for i := range projection.Len() {
+		bounds, _ := projection.RowRange(i)
+		line := bounds.Start.Line
+		if line < from.Line || line > to.Line {
 			continue
 		}
-		lo, hi := r.start, r.end
-		if r.line == from.Line {
+		lo, hi := bounds.Start.Byte, bounds.End.Byte
+		if line == from.Line {
 			lo = max(lo, from.Byte)
 		}
-		if r.line == to.Line {
+		if line == to.Line {
 			hi = min(hi, to.Byte)
 		}
 		if lo >= hi {
 			continue
 		}
-		line := e.document().lines[r.line]
-		column := text.ColumnOf(line[r.start:r.end], lo-r.start)
-		end := text.ColumnOf(line[r.start:r.end], hi-r.start)
+		row := e.document().lines[line][bounds.Start.Byte:bounds.End.Byte]
+		column := text.ColumnOf(row, lo-bounds.Start.Byte)
+		end := text.ColumnOf(row, hi-bounds.Start.Byte)
 		out = append(out, RowSpan{Row: i, Col: column, Width: end - column})
 	}
 	return out

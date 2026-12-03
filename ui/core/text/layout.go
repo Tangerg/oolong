@@ -126,6 +126,19 @@ func (l *Layout) Len() int {
 	return len(l.rows)
 }
 
+// RowRange returns the logical byte interval of a visual row. At a soft wrap
+// the start belongs to the following row and the end to the preceding row.
+func (l *Layout) RowRange(index int) (Range, bool) {
+	if index < 0 || index >= len(l.rows) {
+		return Range{}, false
+	}
+	row := l.rows[index]
+	return Range{
+		Start: Position{Line: row.Line, Byte: row.From},
+		End:   Position{Line: row.Line, Byte: row.To, Affinity: Backward},
+	}, true
+}
+
 func (l *Layout) Row(index int) (LayoutRow, bool) {
 	if index < 0 || index >= len(l.rows) {
 		return LayoutRow{}, false

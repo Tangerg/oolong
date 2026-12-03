@@ -12,7 +12,7 @@ func (e *Editor) HeightForWidth(width int) int {
 	if e.oneLine() {
 		return 1 + feedbackRows(e.ClipboardError())
 	}
-	rows := len(e.rows(width))
+	rows := e.layoutFor(width).Len()
 	if e.maxRows > 0 {
 		rows = min(rows, e.maxRows)
 	}
@@ -62,19 +62,18 @@ func (e *Editor) drawMultiline(
 	look Look,
 	width, height, gutter int,
 ) editorPresentation {
-	rows := e.rows(width)
-	cursorRow, cursorColumn := e.rowAt(width)
+	projection := e.layoutFor(width)
+	cursor := e.cursorPoint(projection)
 
-	scroll := e.scroll.Stage(frame, len(rows), height)
+	scroll := e.scroll.Stage(frame, projection.Len(), height)
 	if e.scroll.revealPending(e.cursorReveal) {
 		// Wrapping may have changed since navigation. Resolve the logical cursor
 		// using this frame, but only while its request has not been superseded.
-		scroll.Reveal(cursorRow, cursorRow)
+		scroll.Reveal(cursor.Y, cursor.Y)
 	}
 	first := scroll.Offset()
-	projection := e.layout.projection
 	presentation := editorPresentation{content: e.projectionKey(), width: width, gutter: gutter, first: first, visible: frame.Visible()}
-	last := min(layout.Sum(first, height), len(rows))
+	last := min(layout.Sum(first, height), projection.Len())
 	e.drawGutter(gutterView, projection, first, last)
 
 	if e.Empty() && e.placeholder != "" {
@@ -84,7 +83,7 @@ func (e *Editor) drawMultiline(
 	}
 
 	visible := view.Visible()
-	projection.Draw(view.Sub(grid.Area(0, -first, width, len(rows))), look.Text)
+	projection.Draw(view.Sub(grid.Area(0, -first, width, projection.Len())), look.Text)
 	// The selection is laid over the text rather than drawn into it, so a run that
 	// crosses a style boundary keeps whatever was underneath — and so that the rows
 	// above did not have to be told which of them was selected.
@@ -98,8 +97,8 @@ func (e *Editor) drawMultiline(
 			view.MergeStyle(x, y, look.Selection)
 		}
 	}
-	if y := cursorRow - first; y >= 0 && y < height {
-		e.placeCursor(view, cursorColumn, y)
+	if y := cursor.Y - first; y >= 0 && y < height {
+		e.placeCursor(view, cursor.X, y)
 	}
 	return presentation
 }
@@ -142,8 +141,9 @@ func (e *Editor) revealCursor() {
 	}
 	e.ensure()
 	width := e.geometry.read(&e.presentation).width
-	row, _ := e.rowAt(width)
-	e.scroll.revealContent(len(e.rows(width)), row, row)
+	projection := e.layoutFor(width)
+	row := e.cursorPoint(projection).Y
+	e.scroll.revealContent(projection.Len(), row, row)
 	e.cursorReveal = e.scroll.reveal
 }
 
@@ -151,18 +151,6 @@ func (e *Editor) revealCursor() {
 // Editing and cursor navigation reveal the cursor once. Manual scrolling remains
 // in effect through redraws and resizes until the next navigation or edit.
 func (e *Editor) Scroll() *Scroll { return &e.scroll }
-
-// Zero wrap width keeps one-line fields on one visual row for drawing and hit testing.
-func (e *Editor) rows(width int) []editorRow {
-	if e.oneLine() {
-		width = 0
-	}
-	lines := e.document().lines
-	if len(lines) == 0 {
-		lines = []string{""}
-	}
-	return e.layout.rowsFor(lines, width)
-}
 
 // A pointer may only address the text and display policy used by its arrival frame.
 type editorProjectionKey struct {

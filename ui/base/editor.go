@@ -53,7 +53,7 @@ type Editor struct {
 	scroll Scroll
 	// Scroll owns request consumption and cancellation; drawing only resolves its visual row.
 	cursorReveal *scrollRange
-	layout       editorLayout
+	layout       *text.Layout
 	presentation scene.Snapshot[editorPresentation]
 }
 

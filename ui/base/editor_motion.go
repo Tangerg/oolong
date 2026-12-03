@@ -139,20 +139,12 @@ func nextClusterBoundary(s string, at int) int {
 }
 
 // A soft break has two visual positions at one byte offset; pointer affinity chooses the earlier row.
-func (e *Editor) rowAt(width int) (row, column int) {
-	e.rows(width)
+func (e *Editor) cursorPoint(projection *text.Layout) image.Point {
 	affinity := text.Forward
 	if e.prefersRowEnd() {
 		affinity = text.Backward
 	}
-	point := e.layout.projection.Caret(text.Position{Line: e.caret.Line, Byte: e.caret.Byte, Affinity: affinity})
-	return point.Y, point.X
-}
-
-func (e *Editor) offsetIn(width, row, column int) (line, byteOffset int) {
-	e.rows(width)
-	position := e.layout.projection.Hit(image.Pt(column, row))
-	return position.Line, position.Byte
+	return projection.Caret(text.Position{Line: e.caret.Line, Byte: e.caret.Byte, Affinity: affinity})
 }
 
 func (e *Editor) MoveUp() { e.moveRow(-1) }
@@ -188,14 +180,15 @@ func (e *Editor) moveRow(delta int) {
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return
 	}
-	row, column := e.rowAt(width)
-	column = e.desiredColumn.resolve(column)
-	target := row + delta
-	if target < 0 || target >= len(e.rows(width)) {
+	projection := e.layoutFor(width)
+	point := e.cursorPoint(projection)
+	column := e.desiredColumn.resolve(point.X)
+	target := point.Y + delta
+	if target < 0 || target >= projection.Len() {
 		return
 	}
-	e.caret.Line, e.caret.Byte = e.offsetIn(width, target, column)
-	e.caret.Byte = e.document().snapElementBoundary(e.caret.Line, e.caret.Byte, affinity)
+	hit := projection.Hit(image.Pt(column, target))
+	e.caret = Caret{Line: hit.Line, Byte: e.document().snapElementBoundary(hit.Line, hit.Byte, affinity)}
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 
