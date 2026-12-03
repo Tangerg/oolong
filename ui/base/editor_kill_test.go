@@ -4,7 +4,27 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
+
+func TestPaintingAnEditorPreservesRedoAndYank(t *testing.T) {
+	scenes := scenetest.New()
+	t.Cleanup(scenes.Close)
+	editor := &base.Editor{}
+	editor.SetText("one two")
+	editor.KillToStart()
+	editor.Undo()
+
+	paintWidget(scenes, 5, editor.HeightForWidth(5), editor)
+	editor.Redo()
+	if got := editor.Text(); got != "" {
+		t.Fatalf("redo after painting = %q, want the deletion", got)
+	}
+	editor.Yank()
+	if got := editor.Text(); got != "one two" {
+		t.Fatalf("yank after painting = %q, want the deleted text", got)
+	}
+}
 
 func TestConsecutiveBackwardKillsAccumulateInReadingOrder(t *testing.T) {
 	editor := &base.Editor{}
