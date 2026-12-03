@@ -8,5 +8,5 @@ import (
 )
 
 func openImage(ctx context.Context, path string) error {
-	return exec.CommandContext(ctx, "xdg-open", path).Run() //nolint:gosec // G204: fixed viewer command; the argument is an application-owned exported PNG path.
+	return exec.CommandContext(ctx, "xdg-open", path).Run() //nolint:gosec // G204: fixed viewer command; the argument is an application-owned exported SVG path.
 }

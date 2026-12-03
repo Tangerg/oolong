@@ -28,7 +28,7 @@ Markdown 链接只允许 `http`、`https` 和 `mailto` 目标。地址形式的�
 
 Markdown 表格在测量前，将单元格与配置的规则图案准备为独立文字字段。边缘结合字符与前置字符获得保留原样式和链接的空格基底，让补白与分隔符保有自己的列。每列除了可读下限，还为最宽的不可分割字素预留空间；这些下限无法同时容纳时，表格采用记录布局，不丢弃单元格内容。
 
-Markdown 扩展钩子接收 `markdown.ExtensionRenderer`：它是应用提供的被动函数，按信息串和源码绘制单个块；整份文档则由 `markdown.NewRenderer` 渲染。`Look.SetRenderer` 只接收 `markdown.FencedCode` 和 `markdown.DisplayMath`：语法识别归 Markdown 所有，未知标识属于程序配置错误，会在改变已有注册之前 panic。传入 nil renderer 会移除对应的有效钩子；渲染失败仍通过 renderer 的 error 结果返回。这样代码围栏可以使用高亮、数学使用 LaTeX，同时不要求 Markdown 模块导入其同级模块。准备 Mermaid 输出涉及外部进程，应在绘制前作为作用域工作完成。
+Markdown 扩展钩子接收 `markdown.ExtensionRenderer`：它是应用提供的被动函数，按信息串和源码绘制单个块；整份文档则由 `markdown.NewRenderer` 渲染。`Look.SetRenderer` 只接收 `markdown.FencedCode` 和 `markdown.DisplayMath`：语法识别归 Markdown 所有，未知标识属于程序配置错误，会在改变已有注册之前 panic。传入 nil renderer 会移除对应的有效钩子；渲染失败仍通过 renderer 的 error 结果返回。这样代码围栏可以使用高亮、数学使用 LaTeX，同时不要求 Markdown 模块导入其同级模块。
 
 `latex.Render` 接收有深度上限的表达式正文，不接受数学模式分隔符或文档命令。解析器统一拥有所支持命令的参数、上下标和分组规则，所有不支持输入的诊断都经 `Formula.Err` 返回，渲染不会写 stdout 或 stderr。`08`、`1e`、`0x` 和引号等普通数学文字按表达式语法处理，不采用 Go 字面量规则。文字原子保留完整显示字素，因此组合 emoji 和结合符号在布局与绘制时使用相同几何。数学模式忽略空白；文本样式参数保留普通空白。百分号注释在所有模式中连同行尾一起消费。这是面向终端的表达式子集，不是 TeX 文档引擎。
 
@@ -40,13 +40,19 @@ Markdown 扩展钩子接收 `markdown.ExtensionRenderer`：它是应用提供的
 
 终端原生图片仍是活动资源。复制其单元格矩形不构成永久图片发布协议：`grid.Capture` 对原生 painter 返回 `errors.ErrUnsupported`。应用可以显式选择文本最终表示。
 
-Mermaid 的 Unix 适配器让启动进程保持可回收状态，直到进程组取消和最终终止操作完成，再回收启动进程并收束管道。它不等待其他进程回收已经终止的非直接子进程僵尸。`core/process` 独占共享的操作系统观察和信号边界；无法保证该身份生命周期的平台在构造时返回 `errors.ErrUnsupported`。主动离开 Unix 进程组的进程不在该边界内。
-
-Windows 上的 Mermaid 和命令示例组合 `process.Job`。该能力独占进程创建时的作业归属、进程句柄观察、终止和清理。各消费者拥有已经准备的标准文件、输出复制和取消策略，并负责回收返回的启动进程、关闭作业。解析并发布使用这项新进程能力的适配器依赖前，应先发布更新后的 UI 模块。
-
 同步调用 `doc, err := markdown.Render(source, look)` 得到与注册渲染器相同类型的不可变快照。调用 `doc.Draw(view)` 即可绘制。
 
 返回的每个列表项 `Block` 将子内容和标记保存在一起。高度为零的扩展不会消耗标记；标记会出现在当前宽度下第一个可见子块旁边。整项不可见时，仍保留一行标记。嵌套的 `ExtensionError.Block` 是外层块在 `doc.Blocks()` 中的下标。`Rows` 保留标记对应的列偏移，不把列表装饰加入可搜索或复制的正文。
+
+## 预览与导出 Mermaid 图表
+
+用 `mermaid.Parse(source, mermaid.Config{})` 解析完整源码。`diagram.Text(columns)` 生成适合当前列宽的 Unicode 字符图，`diagram.SVG()` 返回独立矢量图，`diagram.WritePNG(w)` 写出透明 PNG。三种输出共用解析结果，SVG 和 PNG 共用矢量布局。`Config.Theme` 可指定适合终端明暗背景的 Sketch 主题。导出时禁用源码中的链接和外部图片。
+
+运行 `go run ./examples/mermaid`。支持 Kitty 活动图像且已知单元格像素尺寸的终端显示 PNG，其余终端按宽度显示字符图。显式使用非 UTF 编码的终端显示源码，两种格式均可导出。按 **t** 可在图形终端切换到字符预览，**c** 复制源码，**o** 打开 SVG，**p** 复制 SVG 路径，**n** 导出 PNG 并复制路径。退出后仍可使用已导出的文件。
+
+在作用域工作线程中准备输出。关闭作用域会撤销结果交付。已经执行的 Sketch 解析、布局或栅格化调用会同步运行到返回。示例限制同时计算的预览数量，退出时等待工作线程和已受理的图片上传结束。
+
+Sketch 跟随 Pele 1.13.0。矢量布局会度量宽字符，字符图保留中文标签。SVG 的字形由查看器提供。PNG 的内置字体缺少中日韩字形，会将缺字绘制为方框。需要阅读这些标签时可使用字符图或 SVG。图表语法、布局、命名主题和引擎资源限额由 Sketch 提供。[Sketch 源码与兼容说明](https://github.com/Gaurav-Gosain/tuios/tree/daf6adf5b5fe11e95feae49c87b1791ed5cd723e/sketch)
 
 ## 如实表达复制能力
 

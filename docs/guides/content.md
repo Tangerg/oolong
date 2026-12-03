@@ -28,7 +28,7 @@ Markdown links admit only `http`, `https` and `mailto` destinations. Address-lik
 
 Markdown tables prepare cells and configured rule patterns as independent text fields before measuring them. Edge combining and prepend characters receive a space base that retains their style and link, so padding and separators keep their own columns. Column allocation reserves the widest indivisible grapheme as well as the readable floor; when those minimums cannot fit together, the table uses its record layout without discarding cell content.
 
-Markdown extension hooks accept a `markdown.ExtensionRenderer`, a passive function that draws one block from its info string and source, while `markdown.NewRenderer` renders whole documents. Register only `markdown.FencedCode` or `markdown.DisplayMath` with `Look.SetRenderer`: Markdown owns recognition of these syntax kinds, so an unknown identity is a programming error and panics before changing existing registrations. A nil renderer removes a supported hook. Rendering failures still return through the renderer's error result. This lets code fences use highlighting and mathematics use LaTeX without making the Markdown module import its peers. Prepared Mermaid output has an external-process lifetime; perform it in scoped work before drawing.
+Markdown extension hooks accept a `markdown.ExtensionRenderer`, a passive function that draws one block from its info string and source, while `markdown.NewRenderer` renders whole documents. Register only `markdown.FencedCode` or `markdown.DisplayMath` with `Look.SetRenderer`: Markdown owns recognition of these syntax kinds, so an unknown identity is a programming error and panics before changing existing registrations. A nil renderer removes a supported hook. Rendering failures still return through the renderer's error result. This lets code fences use highlighting and mathematics use LaTeX without making the Markdown module import its peers.
 
 `latex.Render` accepts a bounded expression body, without math delimiters or document commands. Its parser owns the supported command arguments, scripts and grouping, and returns every unsupported-input diagnostic through `Formula.Err`. Rendering writes neither stdout nor stderr. Ordinary mathematical text such as `08`, `1e`, `0x` and quote characters follows the expression grammar, without Go literal interpretation. Literal atoms retain display graphemes, so joined emoji and combining marks have the same geometry during layout and drawing. Math whitespace is ignored; text-style arguments preserve ordinary whitespace. A percent comment consumes its line ending in every mode. This is a terminal expression subset, not a TeX document engine.
 
@@ -40,13 +40,19 @@ Mathematical syntax atoms keep their independent cell placement through explicit
 
 Native terminal images remain live resources. Capturing their cell rectangle is not a permanent image publication protocol: `grid.Capture` refuses native painters with `errors.ErrUnsupported`. Applications may select a textual final representation explicitly.
 
-Mermaid's Unix adapter keeps its launcher waitable until group cancellation and final termination finish, then reaps the launcher and settles its pipes. It does not wait for another process to reap terminated non-child zombies. `core/process` owns the shared operating-system observation and signal boundary; hosts without that identity guarantee return `errors.ErrUnsupported` at construction. Processes that deliberately leave the Unix process group are outside that boundary.
-
-On Windows, Mermaid and the command example compose `process.Job`. That capability owns job membership at process creation, process-handle observation, termination and cleanup. Each consumer owns its prepared standard files, output copying and cancellation policy; it reaps the returned launcher and closes the job. Publish an updated UI module before resolving and releasing an adapter that consumes this new process capability.
-
 For synchronous rendering, `doc, err := markdown.Render(source, look)` returns the same immutable snapshot type as the registered renderer. Call `doc.Draw(view)` to paint it.
 
 Each returned list-item `Block` retains its children and marker together. A zero-height extension does not consume the marker; it appears beside the first visible child at the current width. An entirely invisible item still occupies one marker row. A nested `ExtensionError.Block` indexes the containing block in `doc.Blocks()`. `Rows` preserves the marker's column offset without adding list furniture to searchable or copied text.
+
+## Preview and export a Mermaid diagram
+
+Parse the complete source with `mermaid.Parse(source, mermaid.Config{})`. Call `diagram.Text(columns)` for Unicode lines, `diagram.SVG()` for a standalone vector, or `diagram.WritePNG(w)` for a transparent image. Calls share the parsed model. SVG export and PNG encoding share its vector layout. Set `Config.Theme` to a named Sketch palette when drawing for a light or dark terminal. Source links and external images are disabled in exports.
+
+Run `go run ./examples/mermaid`. A terminal with live Kitty graphics and known cell dimensions receives a PNG. Other terminals receive a character drawing fitted to their width. An explicit non-UTF locale shows source and keeps both exports available. Press **t** to read the labels as text on a graphics terminal, **c** to copy source, **o** to open the SVG, **p** to copy its path, or **n** to export a PNG and copy its path. Exported files survive exit.
+
+Prepare output on a scoped worker. Closing the scope revokes delivery. A Sketch parse, layout or raster operation already running returns synchronously. The example bounds concurrent previews and waits for workers and accepted image uploads at shutdown.
+
+Sketch follows Pele 1.13.0. Its vector layout measures wide characters and its text output retains Chinese labels. SVG viewers use their own fonts. The embedded PNG fonts lack CJK glyphs and draw boxes for them. Use text or SVG for those labels. Sketch supplies the diagram syntax, layout, named themes and resource limits. [Sketch source and compatibility notes](https://github.com/Gaurav-Gosain/tuios/tree/daf6adf5b5fe11e95feae49c87b1791ed5cd723e/sketch)
 
 ## Keep copying honest
 

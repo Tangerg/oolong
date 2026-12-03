@@ -1,10 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
-	"strings"
 
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/markdown"
@@ -16,111 +16,166 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-const diagramRows = 16
-
-// diagramLanguage is the fence info that marks a block as this screen's diagram.
-const diagramLanguage = "mermaid"
-
-// diagramPhase is how far the current source has come toward the screen.
-type diagramPhase uint8
-
-const (
-	diagramRendering diagramPhase = iota
-	diagramUploading
-	diagramShown // the image, or the source standing in for it, is final
-	diagramFailed
-)
-
-// diagram is everything that belongs to one source. Replacing the source
-// replaces the whole value, so nothing of a superseded diagram survives it.
 type diagram struct {
-	source  string
-	phase   diagramPhase
-	failure error
-	image   *mermaid.Image
-	// exported is the file every open and copy of this image names once one
-	// of them has written it.
-	exported string
-	notice   string
-	// work owns every task of this diagram; closing it revokes their results.
-	work *program.Scope
+	source    string
+	work      *program.Scope
+	model     *mermaid.Diagram
+	requested previewSize
+	preparing bool
+	png       []byte
+	exported  map[string]string
+	exporting bool
+	notice    string
+	failure   error
 }
 
-func (d *diagram) status() (message string, failed bool) {
-	switch d.phase {
-	case diagramFailed:
-		return d.failure.Error(), true
-	case diagramRendering, diagramUploading:
-		return "Preparing Mermaid…", false
-	default:
-		return d.notice, false
-	}
+// Pictures scale at placement time. Text layout depends on the available columns.
+type previewSize struct {
+	columns int
+	cell    image.Point
+}
+
+type preview struct {
+	model *mermaid.Diagram
+	lines []string
+	png   []byte
+	image graphics.Resource
 }
 
 func (s *diagramScreen) show(source string) {
 	if s.current.work != nil {
 		s.current.work.Close()
 	}
-	s.current = diagram{source: source, phase: diagramRendering}
-	// The document must stop drawing the previous image before it is released.
-	s.present(nil)
-	if err := s.images.releaseAll(); err != nil {
-		s.fail(err)
+	s.current = diagram{source: source}
+	if err := errors.Join(s.present(nil), s.images.releaseAll()); err != nil {
+		s.current.failure = err
 		return
 	}
-	work, err := s.runtime.NewScope(program.ScopeConfig{})
-	if err != nil {
-		s.fail(err)
-		return
-	}
-	s.current.work = work
-	prepare := s.prepare
-	err = s.start(func(ctx context.Context) (*mermaid.Image, error) { return prepare(ctx, source) }, s.rendered)
-	if err != nil {
-		work.Close()
-		s.fail(err)
-	}
+	s.current.work, s.current.failure = s.runtime.NewScope(program.ScopeConfig{})
 }
 
-func (s *diagramScreen) rendered(result *mermaid.Image, err error) {
-	if err != nil {
-		s.fail(err)
-		return
-	}
-	s.current.image = result
+func (s *diagramScreen) pictureCell() (image.Point, bool) {
 	images := s.runtime.Images()
 	cell, known := images.CellSize()
-	if !images.Protocol().Supports(graphics.Live) || !known || cell.X <= 0 || cell.Y <= 0 {
-		s.current.phase = diagramShown
-		s.current.notice = "Inline images unavailable; source shown. Open Image to view the diagram."
-		return
+	return cell, images.Protocol().Supports(graphics.Live) && known && cell.X > 0 && cell.Y > 0
+}
+
+func (s *diagramScreen) size(columns int) previewSize {
+	if cell, ok := s.pictureCell(); ok && !s.textOnly {
+		return previewSize{cell: cell}
 	}
-	ledger, png := s.images, result.PNG()
-	err = s.start(func(ctx context.Context) (graphics.Resource, error) {
-		resource, uploadErr := images.Transmit(ctx, png)
-		return ledger.receive(ctx, resource, uploadErr)
-	}, func(resource graphics.Resource, err error) { s.uploaded(resource, cell, err) })
+	return previewSize{columns: columns}
+}
+
+// Frame preparation observes resizes on the owner. While a drawing is running,
+// the next frame supplies the latest width, so intermediate widths queue no work.
+func (s *diagramScreen) prepareFrame(width, _ int) (bool, error) {
+	d := &s.current
+	if width > 0 && d.work != nil && d.work.Context().Err() == nil && !d.preparing {
+		if want := s.size(width); want != d.requested && (d.model != nil || d.failure == nil) {
+			s.drawPreview(want)
+		}
+	}
+	return true, nil
+}
+
+func (s *diagramScreen) drawPreview(want previewSize) {
+	d := &s.current
+	if d.requested != (previewSize{}) {
+		if err := errors.Join(s.present(nil), s.images.releaseAll()); err != nil {
+			d.requested, d.failure = want, err
+			return
+		}
+	}
+	d.requested, d.preparing, d.failure, d.notice = want, true, nil, ""
+	model, source, cached := d.model, d.source, d.png
+	err := s.start(func(ctx context.Context) (preview, error) {
+		return s.prepare(ctx, source, model, cached, want)
+	}, func(p preview, err error) {
+		d.preparing, d.model = false, p.model
+		d.png = p.png
+		if err != nil {
+			d.failure = err
+			return
+		}
+		if width, _ := s.runtime.Size(); s.size(width) != want {
+			return
+		}
+		if p.image.Live() {
+			d.failure = s.present(kit.Image{Of: p.image, Cell: want.cell, MaxRows: 16, Alt: "Mermaid diagram", Theme: s.theme})
+			return
+		}
+		if p.lines == nil {
+			d.notice = "Showing source for this locale. Open SVG to view the diagram."
+			return
+		}
+		lines := make([]text.Line, len(p.lines))
+		for i, line := range p.lines {
+			lines[i] = text.Of(line, s.theme.Text)
+		}
+		d.failure = s.present(text.NewBlock(text.BlockConfig{Lines: lines}))
+	})
 	if err != nil {
-		s.fail(err)
-		return
+		d.preparing, d.failure = false, err
 	}
-	s.current.phase = diagramUploading
 }
 
-func (s *diagramScreen) uploaded(resource graphics.Resource, cell image.Point, err error) {
-	if err != nil {
-		s.fail(err)
-		return
+func (s *diagramScreen) prepare(ctx context.Context, source string, model *mermaid.Diagram, png []byte, size previewSize) (preview, error) {
+	p, err := s.withRenderSlot(ctx, func() (preview, error) {
+		return s.draw(ctx, source, preview{model: model, png: png}, size.columns)
+	})
+	if err != nil || size.columns > 0 {
+		return p, err
 	}
-	s.current.phase = diagramShown
-	s.present(kit.Image{Of: resource, Cell: cell, MaxRows: diagramRows, Alt: "Mermaid diagram", Theme: s.theme})
+	if err = context.Cause(ctx); err != nil {
+		return p, err
+	}
+	resource, err := s.runtime.Images().Transmit(ctx, p.png)
+	p.image, err = s.images.receive(ctx, resource, err)
+	return p, err
 }
 
-func (s *diagramScreen) fail(err error) {
-	s.current.phase, s.current.failure = diagramFailed, err
+func (s *diagramScreen) draw(ctx context.Context, source string, p preview, columns int) (preview, error) {
+	var err error
+	if p.model == nil {
+		if p.model, err = mermaid.Parse(source, s.config); err != nil {
+			return p, err
+		}
+	}
+	if err = context.Cause(ctx); err != nil {
+		return p, err
+	}
+	if columns > 0 {
+		if text.PrefersUnicode(s.runtime.Environment().Locale()) {
+			p.lines, err = p.model.Text(columns)
+		}
+		return p, err
+	}
+	if p.png == nil {
+		var buf bytes.Buffer
+		if err = p.model.WritePNG(&buf); err != nil {
+			return p, err
+		}
+		p.png = buf.Bytes()
+	}
+	return p, nil
 }
 
-// start runs work in the current diagram's scope and counts its worker.
+// Preview and export share a slot because a revoked Sketch call still owns
+// its working memory until it returns. Waiting workers leave on cancellation.
+func (s *diagramScreen) withRenderSlot[T any](ctx context.Context, run func() (T, error)) (value T, err error) {
+	select {
+	case s.renderSlot <- struct{}{}:
+		defer func() { <-s.renderSlot }()
+	case <-ctx.Done():
+		return value, context.Cause(ctx)
+	}
+	if err = context.Cause(ctx); err != nil {
+		return value, err
+	}
+	return run()
+}
+
 func (s *diagramScreen) start[T any](run func(context.Context) (T, error), apply func(T, error)) error {
 	s.workers.Add(1)
 	_, err := s.runtime.Start(s.current.work, program.Work[T]{
@@ -136,30 +191,17 @@ func (s *diagramScreen) start[T any](run func(context.Context) (T, error), apply
 	return err
 }
 
-// present embeds the diagram in its document: child is the image, or nil to
-// let the source stand in for it.
-func (s *diagramScreen) present(child grid.Drawable) {
-	source := s.current.source
-	if child == nil {
-		var lines []text.Line
-		for line := range strings.SplitSeq(source, "\n") {
-			lines = append(lines, text.Of(line, s.theme.Text))
-		}
-		child = text.NewBlock(text.BlockConfig{Lines: lines, Wrap: true})
-	}
+func (s *diagramScreen) present(child grid.Drawable) error {
 	look := markdownlook.New(s.theme, s.runtime.Environment().Locale())
-	look.SetRenderer(markdown.FencedCode, func(info, body string) (grid.Drawable, error) {
-		if info != diagramLanguage {
-			return nil, markdown.ErrUnhandled
-		}
-		if body != source {
-			return nil, errors.New("diagram source does not match prepared image")
-		}
-		return child, nil
-	})
-	doc, err := markdown.Render("# Mermaid as embedded content\n\n```"+diagramLanguage+"\n"+source+"\n```", look)
-	s.doc = doc
-	if err != nil {
-		s.fail(err)
+	if child != nil {
+		look.SetRenderer(markdown.FencedCode, func(info, _ string) (grid.Drawable, error) {
+			if info != "mermaid" {
+				return nil, markdown.ErrUnhandled
+			}
+			return child, nil
+		})
 	}
+	var err error
+	s.doc, err = markdown.Render("# Mermaid as embedded content\n\n```mermaid\n"+s.current.source+"\n```", look)
+	return err
 }

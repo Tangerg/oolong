@@ -1,345 +1,93 @@
-// Package mermaid delegates Mermaid syntax to the optional official CLI so no
-// second parser dialect develops here. Applications prepare PNGs in workers and
-// accept immutable results on their content owner.
-//
-// The application installs and versions the CLI and browser. Supported Unix hosts
-// retain an unreaped group leader through cancellation; Windows 10+ uses jobs.
-// Other hosts reject rendering because they cannot preserve cleanup authority.
+// Package mermaid prepares diagrams for terminal display and export with Sketch.
+// Operations run synchronously on the caller. A Diagram can be shared by workers.
 package mermaid
 
 import (
-	"bytes"
-	"cmp"
-	"context"
-	_ "embed"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"image"
 	"image/png"
 	"io"
-	"math"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"slices"
-	"strings"
-	"time"
+	"sync"
 	"unicode/utf8"
+
+	"tuios.dev/sketch"
+	"tuios.dev/sketch/raster"
+	"tuios.dev/sketch/text"
 )
 
-const (
-	defaultRenderTimeout  = 30 * time.Second
-	defaultMaxSourceBytes = 64 << 10
-	defaultMaxOutputBytes = 8 << 20
-	defaultMaxPixels      = 16_000_000
-	defaultMaxEdges       = 500
-	defaultViewportWidth  = 1200
-	defaultViewportHeight = 800
-	maxDiagnosticBytes    = 64 << 10
-)
+// Sketch requires Rare to run before the first text drawing in any goroutine.
+func init() { text.Rare() }
 
-// Theme keeps Mermaid's closed value domain at the configuration boundary.
-// The zero value selects ThemeDefault.
-type Theme string
+// Config selects a named Sketch theme. The zero value uses Pele's default palette.
+type Config struct{ Theme string }
 
-const (
-	ThemeDefault Theme = "default"
-	ThemeDark    Theme = "dark"
-	ThemeForest  Theme = "forest"
-	ThemeNeutral Theme = "neutral"
-	ThemeBase    Theme = "base"
-)
-
-// Config treats Executable, Node and Browser as trusted application configuration because
-// source must never select code to execute. Zero limits choose bounded defaults.
-type Config struct {
-	// Resolve the installed official mmdc package (default mmdc) and its runtime
-	// (default node) so the adapter owns browser launch without interpreting shims.
-	Executable string
-	Node       string
-	// An empty browser uses the installed headless shell to match the official CLI
-	// rendering mode.
-	Browser string
-	Theme   Theme
-	// The deadline includes admission waiting so queued renders cannot wait forever.
-	// Unix shutdown also allows bounded graceful and forced process-group cleanup.
-	Timeout        time.Duration
-	MaxSourceBytes int
-	MaxOutputBytes int64
-	MaxPixels      int64
-	MaxEdges       int
-	// Puppeteer sizes content in viewport pixels before the PNG is validated.
-	Width, Height int
+// Diagram owns one parsed model. Some Sketch diagram types populate layout
+// caches on first use, so even two readers must not enter the model together.
+// A Diagram must not be copied.
+type Diagram struct {
+	mu    sync.Mutex
+	model *sketch.Diagram
+	theme *sketch.Theme
+	svg   string
 }
 
-// Renderer owns immutable configuration and serializes generation per instance.
-// Waiting calls respect their contexts. Every call owns and removes its temporary
-// directory and owns browser launch and shutdown independently of CLI signal handlers.
-type Renderer struct {
-	cfg     Config
-	backend backend
-	slot    chan struct{}
-}
-
-var ErrLimit = errors.New("mermaid: resource limit exceeded")
-
-// Image may outlive its browser because its immutable PNG retains no terminal handle
-// or live process.
-type Image struct {
-	data []byte
-	size image.Point
-}
-
-// PNG detaches its bytes so image consumers can retain or modify their copy independently.
-func (i *Image) PNG() []byte {
-	return slices.Clone(i.data)
-}
-
-func (i *Image) Size() image.Point {
-	return i.size
-}
-
-func New(cfg Config) (*Renderer, error) {
-	if err := platformSupported(); err != nil {
-		return nil, err
-	}
-	resolved, err := resolveBackend(cfg)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Browser, err = absoluteBrowser(cfg.Browser); err != nil {
-		return nil, err
-	}
-	cfg.applyDefaults()
-	if err := cfg.validate(); err != nil {
-		return nil, err
-	}
-	return &Renderer{cfg: cfg, backend: resolved, slot: make(chan struct{}, 1)}, nil
-}
-
-// absoluteBrowser resolves a configured browser once, at construction, so that a
-// later change to PATH cannot make two renders run two different programs.
-func absoluteBrowser(name string) (string, error) {
-	if name == "" {
-		return "", nil
-	}
-	found, err := exec.LookPath(name)
-	if err != nil {
-		return "", fmt.Errorf("mermaid: locate browser: %w", err)
-	}
-	absolute, err := filepath.Abs(found)
-	if err != nil {
-		return "", fmt.Errorf("mermaid: browser path: %w", err)
-	}
-	return absolute, nil
-}
-
-func (c *Config) applyDefaults() {
-	c.Theme = cmp.Or(c.Theme, ThemeDefault)
-	c.Timeout = cmp.Or(c.Timeout, defaultRenderTimeout)
-	c.MaxSourceBytes = cmp.Or(c.MaxSourceBytes, defaultMaxSourceBytes)
-	c.MaxOutputBytes = cmp.Or(c.MaxOutputBytes, defaultMaxOutputBytes)
-	c.MaxPixels = cmp.Or(c.MaxPixels, defaultMaxPixels)
-	c.MaxEdges = cmp.Or(c.MaxEdges, defaultMaxEdges)
-	c.Width = cmp.Or(c.Width, defaultViewportWidth)
-	c.Height = cmp.Or(c.Height, defaultViewportHeight)
-}
-
-// Validate after defaults so zero values retain their useful construction meaning.
-func (c *Config) validate() error {
-	switch c.Theme {
-	case ThemeDefault, ThemeDark, ThemeForest, ThemeNeutral, ThemeBase:
-	default:
-		return fmt.Errorf("mermaid: invalid theme %q", c.Theme)
-	}
-	if c.Timeout < 0 || c.MaxSourceBytes < 0 ||
-		c.MaxOutputBytes < 0 || c.MaxOutputBytes == math.MaxInt64 ||
-		c.MaxPixels < 0 || c.MaxEdges < 0 || c.Width < 0 || c.Height < 0 {
-		return errors.New("mermaid: limits and dimensions must be positive")
-	}
-	if int64(c.Width) > c.MaxPixels/int64(c.Height) {
-		return fmt.Errorf("%w: viewport pixels", ErrLimit)
-	}
-	return nil
-}
-
-// Render returns no image on failure, timeout or cancellation, while errors
-// preserve cancellation and process identities. Accepted input and output are
-// bounded; containing browser peak memory or disk usage requires an external sandbox.
-func (r *Renderer) Render(ctx context.Context, source string) (*Image, error) {
-	if r.slot == nil {
-		return nil, errors.New("mermaid: uninitialized renderer")
-	}
-	if len(source) > r.cfg.MaxSourceBytes {
-		return nil, fmt.Errorf("%w: source bytes", ErrLimit)
+// Parse reads a complete UTF-8 source. Sketch reports syntax and limit errors
+// as *sketch.Error. The terminal budget admits 64 KiB and 500 flowchart edges.
+func Parse(source string, cfg Config) (*Diagram, error) {
+	if len(source) > 64<<10 {
+		return nil, &sketch.Error{Code: sketch.CodeLimit, Message: "mermaid: source exceeds 64 KiB"}
 	}
 	if !utf8.ValidString(source) {
-		return nil, errors.New("mermaid: source is not valid UTF-8")
+		return nil, errors.New("mermaid: source must be UTF-8")
 	}
-	ctx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	defer cancel()
-	select {
-	case r.slot <- struct{}{}:
-		defer func() { <-r.slot }()
-	case <-ctx.Done():
-		return nil, context.Cause(ctx)
-	}
-	// A ready slot and an ended context race in select, so admission is
-	// confirmed before any process starts.
-	if cause := context.Cause(ctx); cause != nil {
-		return nil, cause
-	}
-	result, err := r.render(ctx, source)
-	// The context is the only owner of cancellation: a backend that finished
-	// or failed after it ended reports that outcome beside the cause, never instead of it.
-	if cause := context.Cause(ctx); cause != nil {
-		return nil, errors.Join(cause, err)
-	}
-	return result, err
-}
-
-func (r *Renderer) render(ctx context.Context, source string) (result *Image, err error) {
-	dir, err := os.MkdirTemp("", "oolong-mermaid-")
-	if err != nil {
-		return nil, fmt.Errorf("mermaid: temporary directory: %w", err)
-	}
-	defer func() {
-		if removeErr := os.RemoveAll(dir); removeErr != nil {
-			result, err = nil, errors.Join(err, removeErr)
+	var theme *sketch.Theme
+	if cfg.Theme != "" {
+		var ok bool
+		if theme, ok = sketch.ThemeNamed(cfg.Theme); !ok {
+			return nil, fmt.Errorf("mermaid: unknown Sketch theme %q", cfg.Theme)
 		}
-	}()
-	args, output, err := r.arguments(dir)
+	}
+	model, err := sketch.Parse(source, sketch.ParseOptions{MaxEdges: 500})
 	if err != nil {
 		return nil, err
 	}
-	diagnostics := &boundedOutput{limit: maxDiagnosticBytes}
-	backend := launch{path: r.backend.node, args: args, dir: dir, stdin: strings.NewReader(source), output: diagnostics}
-	if runErr := run(ctx, backend); runErr != nil {
-		return nil, fmt.Errorf("mermaid: backend: %w: %q", runErr, diagnostics.buffer.String())
-	}
-	return readImage(output, r.cfg.MaxOutputBytes, r.cfg.MaxPixels)
+	return &Diagram{model: model, theme: theme}, nil
 }
 
-// launch is the whole contract between rendering and a platform supervisor:
-// the supervisor alone decides how the process is created, contained and stopped.
-type launch struct {
-	path  string
-	args  []string
-	dir   string
-	stdin io.Reader
-	// Standard output and error share one writer because both are diagnostics
-	// and a Windows job hands the child a single pipe for them.
-	output io.Writer
+// Text draws Unicode lines fitted to columns. Zero gives the natural width.
+func (d *Diagram) Text(columns int) ([]string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return text.Draw(d.model, text.Options{Cols: columns})
 }
 
-//go:embed backend.mjs
-var backendSource string
-
-func (r *Renderer) arguments(dir string) ([]string, string, error) {
-	script := filepath.Join(dir, "backend.mjs")
-	if err := os.WriteFile(script, []byte(backendSource), 0o600); err != nil {
-		return nil, "", err
+// SVG returns the self-contained vector drawing used for PNG. Source links and
+// external images are disabled for exports that open in a system viewer.
+func (d *Diagram) SVG() (string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.svg == "" {
+		off := false
+		out, err := d.model.RenderSVG(sketch.RenderOptions{Theme: d.theme, Links: &off, Images: &off, AutoDirection: &off})
+		if err != nil {
+			return "", err
+		}
+		d.svg = out.Data
 	}
-	config := struct {
-		Browser string `json:"browser"`
-		Profile string `json:"profile"`
-		Width   int    `json:"width"`
-		Height  int    `json:"height"`
-		Mermaid struct {
-			SecurityLevel string `json:"securityLevel"`
-			MaxTextSize   int    `json:"maxTextSize"`
-			MaxEdges      int    `json:"maxEdges"`
-			Theme         Theme  `json:"theme"`
-		} `json:"mermaid"`
-	}{Browser: r.cfg.Browser, Profile: filepath.Join(dir, "browser"), Width: r.cfg.Width, Height: r.cfg.Height}
-	config.Mermaid.SecurityLevel = "strict"
-	config.Mermaid.MaxTextSize = r.cfg.MaxSourceBytes
-	config.Mermaid.MaxEdges = r.cfg.MaxEdges
-	config.Mermaid.Theme = r.cfg.Theme
-	configPath := filepath.Join(dir, "config.json")
-	if err := writeJSON(configPath, config); err != nil {
-		return nil, "", err
-	}
-	output := filepath.Join(dir, "diagram.png")
-	return []string{script, r.backend.entry, configPath, output}, output, nil
+	return d.svg, nil
 }
 
-func writeJSON(path string, value any) error {
-	data, err := json.Marshal(value)
+// WritePNG encodes the transparent drawing directly to w, up to 16 million
+// pixels. Raster text uses Sketch's embedded fonts. SVG and Text retain labels
+// whose glyphs those fonts lack.
+func (d *Diagram) WritePNG(w io.Writer) error {
+	svg, err := d.SVG()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o600)
-}
-
-func readImage(path string, maxBytes, maxPixels int64) (*Image, error) {
-	data, err := readBounded(path, maxBytes)
+	img, err := raster.Draw(svg, raster.Options{MaxPixels: 16_000_000, Readable: true})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return decodePNG(data, maxPixels)
-}
-
-// readBounded reads a regular file whose size is checked both before and after it is
-// opened, so a path replaced between the two cannot deliver more than the bound.
-func readBounded(path string, maxBytes int64) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, fmt.Errorf("mermaid: inspect output: %w", err)
-	}
-	if !info.Mode().IsRegular() || info.Size() > maxBytes {
-		return nil, fmt.Errorf("%w: output must be a bounded regular file", ErrLimit)
-	}
-	file, err := os.Open(path) //nolint:gosec // Fixed output name under the render's private directory.
-	if err != nil {
-		return nil, fmt.Errorf("mermaid: read output: %w", err)
-	}
-	defer func() { _ = file.Close() }()
-	info, err = file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > maxBytes {
-		return nil, fmt.Errorf("%w: output bytes", ErrLimit)
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > maxBytes {
-		return nil, fmt.Errorf("%w: output bytes", ErrLimit)
-	}
-	return data, nil
-}
-
-// decodePNG reads the dimensions before the pixels, so an image claiming more of them
-// than the bound allows is refused rather than decoded and then measured.
-func decodePNG(data []byte, maxPixels int64) (*Image, error) {
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("mermaid: invalid PNG: %w", err)
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width) > maxPixels/int64(cfg.Height) {
-		return nil, fmt.Errorf("%w: output pixels", ErrLimit)
-	}
-	reader := bytes.NewReader(data)
-	if _, err := png.Decode(reader); err != nil {
-		return nil, fmt.Errorf("mermaid: invalid PNG: %w", err)
-	}
-	if reader.Len() != 0 {
-		return nil, errors.New("mermaid: trailing data after PNG")
-	}
-	return &Image{data: data, size: image.Pt(cfg.Width, cfg.Height)}, nil
-}
-
-type boundedOutput struct {
-	buffer bytes.Buffer
-	limit  int
-}
-
-func (b *boundedOutput) Write(data []byte) (int, error) {
-	length := len(data)
-	_, _ = b.buffer.Write(data[:min(length, max(0, b.limit-b.buffer.Len()))])
-	return length, nil
+	return png.Encode(w, img)
 }

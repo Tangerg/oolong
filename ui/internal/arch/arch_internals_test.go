@@ -38,7 +38,7 @@ var dependencyRules = map[string][]string{
 		"golang.org/x/sys",
 	},
 	"extensions/markdown":  {"github.com/yuin/goldmark", "golang.org/x/net/idna"},
-	"extensions/mermaid":   {"golang.org/x/sys"},
+	"extensions/mermaid":   {"tuios.dev/sketch"},
 	"extensions/highlight": {"github.com/alecthomas/chroma"},
 	"extensions/latex":     {"codeberg.org/go-latex/latex"},
 	"extensions/ssh":       {"charm.land/ssh"},
@@ -137,7 +137,7 @@ var dependencies = map[string][]string{
 	// Optional content modules terminate at the common text model and remain peers:
 	// no parser, highlighter or typesetter owns another.
 	"extensions/markdown":  {"model", "content"},
-	"extensions/mermaid":   {"process"},
+	"extensions/mermaid":   nil,
 	"extensions/highlight": {"model"},
 	"extensions/latex":     {"model"},
 
@@ -263,7 +263,7 @@ func TestOnlyCoreOwnsCoreDependencies(t *testing.T) {
 			// input or transport. Other packages and core dependencies stay barred.
 			if imported == "golang.org/x/sys/windows" {
 				switch dir {
-				case "extensions/mermaid", "examples/mermaid", "examples/run":
+				case "examples/mermaid", "examples/run":
 					continue
 				}
 			}
@@ -1322,7 +1322,7 @@ func TestTheRulesWouldActuallyRefuseSomething(t *testing.T) {
 		{"extensions/markdown", "extensions/latex", true},
 		{"extensions/latex", "ui/core/text", false},
 		{"ui/uitest/ptytest", "ui/core/text", false},
-		{"extensions/mermaid", "ui/core/process", false},
+		{"extensions/mermaid", "ui/core/process", true},
 		{"ui/uitest/ptytest", "ui/core/process", false},
 		{"extensions/mermaid", "ui/core/grid", true},
 		{"ui/core/process", "ui/core/grid", true},

@@ -29,6 +29,8 @@ go run ./examples/hello
 go run ./examples/agent
 ```
 
+The Mermaid example displays diagrams as Kitty graphics or Unicode text and exports SVG and PNG with the Go binary alone. [Preview and export a Mermaid diagram](docs/guides/content.md#preview-and-export-a-mermaid-diagram)
+
 The [example catalog](docs/guides/examples.md) links each runnable command and its behavior tests. The streaming example also exercises a real pseudoterminal.
 
 ## Build from layers
