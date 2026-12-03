@@ -142,7 +142,7 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 	appearance := look()
 	appearance.SetRenderer(markdown.FencedCode, func(string, string) (grid.Drawable, error) { calls++; return drawing{}, failure })
 	renderer := markdown.NewRenderer(markdown.RendererConfig{Look: appearance})
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

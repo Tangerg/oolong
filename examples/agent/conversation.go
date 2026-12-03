@@ -117,7 +117,7 @@ func (c *conversation) Append(ctx context.Context, blocks ...base.Block) error {
 }
 
 func (c *conversation) beginMarkdown() (*base.TranscriptItem, error) {
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format, MaxSourceBytes: maxMarkdownSourceBytes})
+	document, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: maxMarkdownSourceBytes})
 	if err != nil {
 		return nil, err
 	}

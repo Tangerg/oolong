@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Remove `core/content.StreamConfig.Format` from stream construction. Pass the renderer to `document.Snapshot().Prepare(ctx, render)`. This replaces `core/content.(*Registry).Prepare` and `core/content.SourceSnapshot.Format`. For named dispatch, the application supplies a renderer that calls `registry.Render(ctx, format, source)` with its chosen format.
+
 - `core/term.(*Terminal).Transmit`, `core/program.ImageHost.Transmit` and `core/program.Images.Transmit` return `(graphics.Resource, error)` after terminal acknowledgement. Call `resource, err := images.Transmit(ctx, png)` on a worker and install the resource on the UI owner. Hosts return their result directly. The single-result channel and `core/graphics.UploadResult` are removed.
 
 - `core/input.Validate` returns `(int, error)`. The integer is the admitted event's queue charge, or zero on rejection. Replace `core/input.ByteSize` and any separate validation with `size, err := input.Validate(event)`. A `scene.CapturedInput` carries its admitted charge in `ByteSize()`. `uitest.Host.Send` now refuses malformed values before queueing them.

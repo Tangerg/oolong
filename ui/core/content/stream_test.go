@@ -16,7 +16,7 @@ func plainRenderer(_ context.Context, source string) (grid.Drawable, error) {
 
 func newStream(t *testing.T, limit int) *content.StreamDocument {
 	t.Helper()
-	d, err := content.NewStreamDocument(content.StreamConfig{Format: "text", MaxSourceBytes: limit})
+	d, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: limit})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,14 +187,18 @@ func TestRegistryPreparationKeepsDispatchAndDocumentIdentityTogether(t *testing.
 	if err := document.Append([]byte("readable")); err != nil {
 		t.Fatal(err)
 	}
-	preview := registry.Prepare(t.Context(), document.Snapshot())
+	format := content.Format("text")
+	render := func(ctx context.Context, source string) (grid.Drawable, error) {
+		return registry.Render(ctx, format, source)
+	}
+	preview := document.Snapshot().Prepare(t.Context(), render)
 	if err := document.End(nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := document.Accept(preview); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatalf("registry result bypassed final revision: %v", err)
 	}
-	if err := document.Accept(registry.Prepare(t.Context(), document.Snapshot())); err != nil {
+	if err := document.Accept(document.Snapshot().Prepare(t.Context(), render)); err != nil {
 		t.Fatal(err)
 	}
 	change := document.Current()
@@ -205,8 +209,8 @@ func TestRegistryPreparationKeepsDispatchAndDocumentIdentityTogether(t *testing.
 	if err := missing.End(nil); err != nil {
 		t.Fatal(err)
 	}
-	var empty content.Registry
-	if err := missing.Accept(empty.Prepare(t.Context(), missing.Snapshot())); err != nil {
+	format = "missing"
+	if err := missing.Accept(missing.Snapshot().Prepare(t.Context(), render)); err != nil {
 		t.Fatal(err)
 	}
 	if missing.Current().State != content.Failed || !errors.Is(missing.Current().PrepareError, content.ErrUnknownFormat) {
@@ -242,7 +246,7 @@ func TestInterruptedSubscriberDoesNotHideTheFinalResult(t *testing.T) {
 }
 
 func BenchmarkSnapshotOfLiveDocument(b *testing.B) {
-	d, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
+	d, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -13,24 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-func TestDocumentRetainsOnlyItsNormalizedFormat(t *testing.T) {
-	document, source, err := func() (*content.StreamDocument, weak.Pointer[byte], error) {
-		format := "plain" + strings.Repeat(" ", 32<<10)
-		reference := weak.Make(unsafe.StringData(format)) //nolint:gosec // Observe retained backing storage without reading its bytes.
-		document, err := content.NewStreamDocument(content.StreamConfig{Format: content.Format(format)})
-		return document, reference, err
-	}()
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime.GC()
-	retained := source.Value() != nil
-	runtime.KeepAlive(document)
-	if retained {
-		t.Fatal("document's short format retained discarded normalization input")
-	}
-}
-
 func TestRegistryRetainsOnlyItsNormalizedBindingNames(t *testing.T) {
 	registry, source, err := func() (*content.Registry, weak.Pointer[byte], error) {
 		format := "plain" + strings.Repeat(" ", 32<<10)

@@ -118,7 +118,7 @@ func TestRendererMarksBlockNestingFailureAsFailed(t *testing.T) {
 	if !errors.Is(err, ErrBlockNestingLimit) || body != nil {
 		t.Errorf("renderer body=%T error=%v", body, err)
 	}
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: Format})
+	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

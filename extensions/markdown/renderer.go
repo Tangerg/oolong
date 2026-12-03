@@ -10,9 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Format is the content label for Markdown source. A content.Registry binds it to
-// NewRenderer, and a StreamDocument carrying Markdown names it, so neither has to
-// spell the label again.
+// Format is the label a content.Registry binds to NewRenderer.
 const Format content.Format = "markdown"
 
 // RendererConfig is snapshotted so later caller edits cannot change retained

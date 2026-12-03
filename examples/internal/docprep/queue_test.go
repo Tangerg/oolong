@@ -112,7 +112,7 @@ func frameReady(t *testing.T, queue *docprep.Queue, width int, transcript *base.
 
 func newDocument(t *testing.T, source string, final bool) *content.StreamDocument {
 	t.Helper()
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
+	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err == nil {
 		err = document.Append([]byte(source))
 	}
@@ -511,7 +511,7 @@ func TestDocumentNotificationCanRevokeTheRemainingCompletionCallback(t *testing.
 func TestOnlyUnpreparedRevisionsStartWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newQueueFixture(t, 0)
-		empty, err := content.NewStreamDocument(content.StreamConfig{Format: "text"})
+		empty, err := content.NewStreamDocument(content.StreamConfig{})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -3,7 +3,7 @@ package content
 import "testing"
 
 func TestCancelledSourceSubscriptionsDoNotAccumulateWithoutSourceChanges(t *testing.T) {
-	document, err := NewStreamDocument(StreamConfig{Format: "text"})
+	document, err := NewStreamDocument(StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,6 @@ import (
 	"testing/synctest"
 
 	"github.com/Tangerg/oolong/examples/internal/docprep"
-	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -164,7 +163,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 // pendingDocument has source awaiting preparation; an empty open document has
 // nothing to prepare and would not occupy the queue.
 func pendingDocument() (*content.StreamDocument, error) {
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		return nil, err
 	}

@@ -18,7 +18,7 @@ import (
 )
 
 func TestAnEmptyOpenProjectionReplacesTheVisibleTail(t *testing.T) {
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

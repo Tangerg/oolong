@@ -14,7 +14,7 @@ import (
 
 func preparedStream(tb testing.TB, source string, chunk int, renderer content.Renderer) grid.Drawable {
 	tb.Helper()
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestStreamingFinalSemanticsEqualWholeSource(t *testing.T) {
 }
 
 func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 }
 
 func TestStreamBudgetRefusesWithoutChangingLanguageOrSource(t *testing.T) {
-	doc, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format, MaxSourceBytes: 8})
+	doc, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: 8})
 	if err != nil {
 		t.Fatal(err)
 	}

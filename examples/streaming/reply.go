@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/Tangerg/oolong/examples/internal/streamtask"
-	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -20,7 +19,7 @@ func (c *chat) startReply(prompt string) {
 	}
 	c.composer.Controller().Clear()
 	c.content.Selection().Clear()
-	c.document, err = content.NewStreamDocument(content.StreamConfig{Format: markdown.Format, MaxSourceBytes: maxReplySourceBytes})
+	c.document, err = content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: maxReplySourceBytes})
 	if err != nil {
 		c.setOutcome(err)
 		return

@@ -9,7 +9,7 @@ import (
 )
 
 func ExampleNewRenderer() {
-	document, err := content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		fmt.Println(err)
 		return

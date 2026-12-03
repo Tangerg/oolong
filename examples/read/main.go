@@ -85,7 +85,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 	r.keys.Bind(leave, input.Ctrl.Rune('c'))
 	r.render = markdown.NewRenderer(markdown.RendererConfig{Look: documentLook(theme, runtime.Environment().Locale())})
 	var err error
-	r.document, err = content.NewStreamDocument(content.StreamConfig{Format: markdown.Format})
+	r.document, err = content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		return nil, err
 	}
