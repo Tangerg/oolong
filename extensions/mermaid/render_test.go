@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"image/png"
 	"io"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Tangerg/oolong/extensions/mermaid"
 	"tuios.dev/sketch"
+	"tuios.dev/sketch/raster"
 )
 
 func TestVectorRasterAndText(t *testing.T) {
@@ -127,4 +129,27 @@ func TestConcurrentOutputsOfOneAgentFlow(t *testing.T) {
 		})
 	}
 	group.Wait()
+}
+
+func TestOversizedRasterLeavesVectorAvailable(t *testing.T) {
+	var source strings.Builder
+	source.WriteString("sequenceDiagram\n")
+	for i := range 120 {
+		fmt.Fprintf(&source, " participant P%d as Participant %d\n", i, i)
+	}
+	for range 64 {
+		source.WriteString(" P0->>P119: Finished\n")
+	}
+	d, err := mermaid.Parse(source.String(), mermaid.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err = d.WritePNG(&out); !errors.Is(err, raster.ErrTooLarge) || out.Len() != 0 {
+		t.Fatalf("raster wrote %d bytes, err=%v", out.Len(), err)
+	}
+	svg, err := d.SVG()
+	if err != nil || !strings.Contains(svg, "Finished") {
+		t.Fatalf("lost the vector after PNG refusal: %v", err)
+	}
 }

@@ -23,6 +23,7 @@ type Config struct{ Theme string }
 
 // Diagram owns one parsed model. Some Sketch diagram types populate layout
 // caches on first use, so even two readers must not enter the model together.
+// A Diagram must not be copied.
 type Diagram struct {
 	mu    sync.Mutex
 	model *sketch.Diagram
