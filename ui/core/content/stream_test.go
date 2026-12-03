@@ -320,7 +320,7 @@ func TestAbortPublishesOneFinalRevisionAndPreservesStageIdentity(t *testing.T) {
 			t.Errorf("single cancellation changed identity: %v", result.Err())
 		}
 		again := d.Abort(errors.New("late failure"))
-		if len(changes) != 1 || changes[0].State != content.Failed || again.Revision != result.Revision || again.PrepareError != result.PrepareError {
+		if len(changes) != 1 || changes[0] != result || again != result {
 			t.Fatalf("terminal notifications=%+v repeated abort=%+v", changes, again)
 		}
 		if err := d.Accept(stale); err == nil {

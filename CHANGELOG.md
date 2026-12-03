@@ -53,6 +53,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Added
 
+- `core/content.StreamDocument.Abort` closes an unfinished source and settles failed final preparation in one notification. `DocumentChange.Err()` preserves a sole cause unchanged and combines both causes when source and preparation fail independently.
+- `base.Transcript.RetryPublication` retries a completed prefix when its content becomes ready. The streaming examples use it after width-specific layout completes. Another transcript with a prepared body can publish immediately.
+
 - `ui/uitest/drawtest` checks repeated measurement, drawing and semantic state for components and renderer extensions. `drawtest.Capture` also records a frame for comparisons across widths or worker operations.
 
 - `core/content.WidthPreparer` names the contract between a rendered body whose layout at a width can be completed on a worker and the scheduler that does so. `core/content.PrepareWidth` and `core/content.PreparedLayout` apply it to any body, treating one without width preparation as its own projection at every width. A scheduler used to restate the interface privately and found out only at run time when an implementation no longer matched it; `markdown.Snapshot` now declares that it satisfies the interface.
