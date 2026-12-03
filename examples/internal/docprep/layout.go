@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 )
@@ -20,7 +19,7 @@ func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 	var pending []grid.Drawable
 	for offset := range transcript.Len() {
 		body := transcript.Block(transcript.FirstBlock() + base.BlockID(offset))
-		if _, ready := content.PreparedLayout(body, width); !ready {
+		if _, ready := grid.PreparedLayout(body, width); !ready {
 			pending = append(pending, body)
 		}
 	}
@@ -81,7 +80,7 @@ func (request *layoutRequest) start(q *Queue, active *execution) (*program.Task,
 	bodies, width := request.bodies, request.width
 	return q.launch(active, func(ctx context.Context) (struct{}, error) {
 		for _, body := range bodies {
-			if err := content.PrepareWidth(ctx, body, width); err != nil {
+			if err := grid.PrepareWidth(ctx, body, width); err != nil {
 				return struct{}{}, err
 			}
 		}

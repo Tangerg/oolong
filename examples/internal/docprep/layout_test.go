@@ -52,19 +52,17 @@ type frozenWidth int
 func (width frozenWidth) HeightForWidth(int) int { return int(width) }
 func (frozenWidth) Draw(grid.View)               {}
 
-type capturePublisher struct {
-	captured  []grid.Drawable
-	listeners int
-}
+type queueViewport struct{ *program.Runtime }
 
-func (p *capturePublisher) TryPublish(body grid.Drawable) (publication.Receipt, error) {
-	p.captured = append(p.captured, body)
-	return publication.Receipt{}, nil
-}
+func (v queueViewport) Ground() grid.Ground { return v.Environment().Ground() }
 
-func (p *capturePublisher) Subscribe(func()) func() {
-	p.listeners++
-	return func() { p.listeners-- }
+func (f *queueFixture) publisher(t *testing.T) *publication.Publisher {
+	t.Helper()
+	p, err := publication.New(publication.Config{Viewport: queueViewport{f.runtime}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func TestWarmCompletionRetriesColdPublicationAfterReleasingTheWorker(t *testing.T) {
@@ -72,18 +70,17 @@ func TestWarmCompletionRetriesColdPublicationAfterReleasingTheWorker(t *testing.
 		fixture := newQueueFixture(t, 0)
 		gate, release := newGate(t)
 		body := &widthBody{gate: gate, started: make(chan int, 1)}
-		source := &capturePublisher{}
+		publisher := fixture.publisher(t)
 		var transcript *base.Transcript
 		fixture.apply(t, func() error {
-			publisher := fixture.queue.Publisher(source)
 			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: publisher})
 			if _, err := transcript.Add(body); err != nil {
 				return err
 			}
-			if frameReady(t, fixture.queue, 40, transcript) || len(source.captured) != 0 {
+			if frameReady(t, fixture.queue, 40, transcript) || publisher.Prepare().Len() != 0 {
 				t.Error("cold body was captured")
 			}
-			if _, err := publisher.TryPublish(body); !errors.Is(err, publication.ErrCapacity) {
+			if _, err := publisher.TryPublish(body); !errors.Is(err, publication.ErrLayoutNotReady) {
 				t.Errorf("active layout capture=%v", err)
 			}
 			return nil
@@ -94,14 +91,11 @@ func TestWarmCompletionRetriesColdPublicationAfterReleasingTheWorker(t *testing.
 		release()
 		synctest.Wait()
 		fixture.apply(t, func() error {
-			if len(source.captured) != 1 || transcript.Len() != 0 || source.captured[0].HeightForWidth(1) != 40 {
-				t.Errorf("captures=%v retained=%d", source.captured, transcript.Len())
+			if captures := publisher.Prepare().Contents(); len(captures) != 1 || transcript.Len() != 0 || captures[0].RowCount() != 40 {
+				t.Errorf("captures=%v retained=%d", captures, transcript.Len())
 			}
 			fixture.queue.Close()
 			transcript.Close()
-			if source.listeners != 0 {
-				t.Errorf("closed queue retained %d publication listeners", source.listeners)
-			}
 			return nil
 		})
 	})
@@ -113,11 +107,9 @@ func TestAnUnrelatedLayoutCannotBlockReadyOutput(t *testing.T) {
 		gate, release := newGate(t)
 		defer release()
 		body := &widthBody{gate: gate, started: make(chan int, 1)}
-		source := &capturePublisher{}
+		publisher := fixture.publisher(t)
 		var cold *base.Transcript
-		var publisher base.TranscriptPublisher
 		fixture.apply(t, func() error {
-			publisher = fixture.queue.Publisher(source)
 			cold = base.NewTranscript(base.TranscriptConfig{Publisher: publisher})
 			if _, err := cold.Add(body); err != nil {
 				return err
@@ -132,7 +124,7 @@ func TestAnUnrelatedLayoutCannotBlockReadyOutput(t *testing.T) {
 			if _, err := ready.Add(frozenWidth(7)); err != nil {
 				return err
 			}
-			if ready.Len() != 0 || len(source.captured) != 1 || source.captured[0] != frozenWidth(7) {
+			if captures := publisher.Prepare().Contents(); ready.Len() != 0 || len(captures) != 1 || captures[0].RowCount() != 7 {
 				t.Error("an already prepared item waited for another transcript's worker")
 			}
 			return nil
@@ -141,7 +133,7 @@ func TestAnUnrelatedLayoutCannotBlockReadyOutput(t *testing.T) {
 		synctest.Wait()
 		fixture.apply(t, func() error {
 			defer cold.Close()
-			if cold.Len() != 0 || len(source.captured) != 2 || source.captured[1] != frozenWidth(40) {
+			if captures := publisher.Prepare().Contents(); cold.Len() != 0 || len(captures) != 2 || captures[1].RowCount() != 40 {
 				t.Error("the newly prepared transcript did not resume its own publication")
 			}
 			return nil
@@ -297,10 +289,10 @@ func TestQueuedResizePublishesOnlyTheLatestImmutableWidth(t *testing.T) {
 		fixture := newQueueFixture(t, 0)
 		gate, release := newGate(t)
 		body := &widthBody{gate: gate, started: make(chan int, 2)}
-		source := &capturePublisher{}
+		publisher := fixture.publisher(t)
 		var transcript *base.Transcript
 		fixture.apply(t, func() error {
-			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: fixture.queue.Publisher(source)})
+			transcript = base.NewTranscript(base.TranscriptConfig{Publisher: publisher})
 			if _, err := transcript.Add(body); err != nil {
 				return err
 			}
@@ -313,7 +305,7 @@ func TestQueuedResizePublishesOnlyTheLatestImmutableWidth(t *testing.T) {
 		fixture.host.events <- input.Resize{Width: 20, Height: 8}
 		synctest.Wait()
 		fixture.apply(t, func() error {
-			if frameReady(t, fixture.queue, 20, transcript) || len(source.captured) != 0 {
+			if frameReady(t, fixture.queue, 20, transcript) || publisher.Prepare().Len() != 0 {
 				t.Error("resize captured a cold or changing cache")
 			}
 			return nil
@@ -324,8 +316,8 @@ func TestQueuedResizePublishesOnlyTheLatestImmutableWidth(t *testing.T) {
 			t.Fatal(width)
 		}
 		fixture.apply(t, func() error {
-			if len(source.captured) != 1 || transcript.Len() != 0 || source.captured[0].HeightForWidth(1) != 20 || body.calls.Load() != 2 {
-				t.Errorf("captures=%v retained=%d runs=%d", source.captured, transcript.Len(), body.calls.Load())
+			if captures := publisher.Prepare().Contents(); len(captures) != 1 || transcript.Len() != 0 || captures[0].RowCount() != 20 || body.calls.Load() != 2 {
+				t.Errorf("captures=%v retained=%d runs=%d", captures, transcript.Len(), body.calls.Load())
 			}
 			return nil
 		})

@@ -50,11 +50,10 @@ type conversationConfig struct {
 
 func newConversation(cfg conversationConfig) (*conversation, error) {
 	c := &conversation{
-		theme: cfg.Theme, glyphs: cfg.Glyphs, wheel: cfg.Wheel,
+		theme: cfg.Theme, glyphs: cfg.Glyphs, wheel: cfg.Wheel, publisher: cfg.Publisher,
 		render: agentMarkdownLook(cfg.Theme, cfg.Locale).Renderer(),
 	}
 	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: func(err error) { c.prepareErr = errors.Join(c.prepareErr, err) }})
-	c.publisher = c.prepare.Publisher(cfg.Publisher)
 	c.group = scene.NewGroup(scene.GroupConfig{Overlay: true})
 	if err := c.resetView(); err != nil {
 		c.prepare.Close()

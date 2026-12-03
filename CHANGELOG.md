@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `core/content.WidthPreparer`, `core/content.PrepareWidth` and `core/content.PreparedLayout` with their counterparts in `core/grid`. A permanent publisher reads the immutable projection at its current viewport width. On `publication.ErrLayoutNotReady`, prepare that width and retry. Pass `runtime.Publisher()` directly to a transcript and call `transcript.RetryPublication()` once the layout is ready.
+
 - Replace `base.(*Scroll).Handle` with `viewport.Handle(event)` for a focusable scrolling widget. A custom control owns its key matcher, routes scroll actions to `scroll.Do(action)`, and passes mouse reports to `scroll.HandleWheel(mouse)`.
 
 - `base.NewTable` takes `base.ListConfig[T]` directly. Remove the `base.TableConfig` wrapper and its embedded `base.TableConfig.ListConfig` field. Replace `base.TableConfig[T]{Items: items}` with `base.ListConfig[T]{Items: items}`. Configure sortable columns with `table.SetSortColumns`.
@@ -62,7 +64,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 - `ui/uitest/drawtest` checks repeated measurement, drawing and semantic state for components and renderer extensions. `drawtest.Capture` also records a frame for comparisons across widths or worker operations.
 
-- `core/content.WidthPreparer` names the contract between a rendered body whose layout at a width can be completed on a worker and the scheduler that does so. `core/content.PrepareWidth` and `core/content.PreparedLayout` apply it to any body, treating one without width preparation as its own projection at every width. A scheduler used to restate the interface privately and found out only at run time when an implementation no longer matched it; `markdown.Snapshot` now declares that it satisfies the interface.
+- `core/grid.WidthPreparer` names the contract between a rendered body whose layout at a width can be completed on a worker and the scheduler that does so. `core/grid.PrepareWidth` and `core/grid.PreparedLayout` apply it to any body, treating one without width preparation as its own projection at every width. A scheduler used to restate the interface privately and found out only at run time when an implementation no longer matched it; `markdown.Snapshot` now declares that it satisfies the interface.
 - `core/content.SourceSnapshot.Failed` settles a revision whose preparation ended with an error before producing a body, such as a refused or abandoned worker. It replaces a renderer that ignored its input to return that error, which also had to pick a context `Prepare` would read first.
 - `core/process.RunGroup` runs a Unix command as a process group leader and ends the whole group before reaping it. On cancellation it sends SIGINT and then, after a caller-chosen grace period, SIGKILL. It owns the signal-then-reap order that each caller of `SignalGroup` and `WaitExit` used to repeat.
 - `core/text.Line.Field` prepares an independent field without padding it, the preparation `Line.Pad` applies first. Replace `line.Pad(0, layout.Start)` with `line.Field()`.

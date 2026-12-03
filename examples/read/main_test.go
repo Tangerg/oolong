@@ -46,6 +46,7 @@ func (h *observedHost) state() (string, int) {
 
 func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 	host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 72, Height: 10})}
+	started := make(chan *reader, 1)
 	done := make(chan error, 1)
 	go func() {
 		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
@@ -53,6 +54,7 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 			if err != nil {
 				return scene.Element{}, err
 			}
+			started <- r
 			return r.Element(), nil
 		}})
 		if err == nil {
@@ -72,6 +74,15 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 		t.Fatal("the streamed display formula was not rendered through the Markdown extension")
 	}
 	host.Shows(t, "that is the whole answer")
+	r := <-started
+	if err := r.runtime.Dispatcher().Invoke(t.Context(), func() error {
+		if count := r.view.Controller().Len(); count != 0 {
+			t.Errorf("finished answer still has %d interactive items", count)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
 	if err := <-done; err != nil {

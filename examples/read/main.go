@@ -136,6 +136,13 @@ func (r *reader) finish(cause error) {
 	if r.stepErr == nil {
 		r.stepErr = r.document.Accept(r.document.Snapshot().Prepare(r.scope.Context(), r.render))
 	}
+	if change := r.document.Current(); r.stepErr == nil && change.State == content.Final {
+		width, _ := r.runtime.Size()
+		r.stepErr = grid.PrepareWidth(r.scope.Context(), change.Body, width)
+		if r.stepErr == nil {
+			r.view.Controller().RetryPublication()
+		}
+	}
 	r.scope.Close()
 	r.element.Invalidate()
 	// Completion is represented in the scene even when the terminal has no notifier.

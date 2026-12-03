@@ -17,9 +17,10 @@ import (
 
 // Admission errors transfer no responsibility and leave the producer-owned content intact.
 var (
-	ErrCapacity = errors.New("publication: no pending capacity")
-	ErrTooLarge = errors.New("publication: item exceeds its budget")
-	ErrClosed   = errors.New("publication: closed")
+	ErrLayoutNotReady = errors.New("publication: layout is not prepared at the viewport width")
+	ErrCapacity       = errors.New("publication: no pending capacity")
+	ErrTooLarge       = errors.New("publication: item exceeds its budget")
+	ErrClosed         = errors.New("publication: closed")
 )
 
 type Config struct {
@@ -184,7 +185,9 @@ func (p *Publisher) assertIdle() {
 	}
 }
 
-// TryPublish freezes a complete drawable before accepting responsibility; refusals leave it with the caller.
+// TryPublish freezes a complete drawable at the current viewport width. A
+// [grid.WidthPreparer] must have a prepared projection there. ErrLayoutNotReady
+// leaves the body with its caller to prepare and retry.
 func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.assertIdle()
 	if p.phase != accepting {
@@ -196,8 +199,12 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	if width <= 0 {
 		return Receipt{}, errors.New("publication: capture requires a positive viewport width")
 	}
+	layout, ready := grid.PreparedLayout(body, width)
+	if !ready {
+		return Receipt{}, ErrLayoutNotReady
+	}
 	frozen, err := grid.Capture(grid.CaptureConfig{
-		Content: body, Width: width, Ground: p.cfg.Viewport.Ground(),
+		Content: layout, Width: width, Ground: p.cfg.Viewport.Ground(),
 		MaxCells: p.cfg.MaxCells, MaxBytes: p.cfg.MaxItemBytes,
 	})
 	if err != nil {

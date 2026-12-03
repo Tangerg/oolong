@@ -20,34 +20,6 @@ type Format string
 // stable while displayed; context does not make a renderer cancellable by itself.
 type Renderer func(ctx context.Context, source string) (grid.Drawable, error)
 
-// WidthPreparer is a rendered body whose layout at one width is expensive enough
-// to complete on a worker before the UI owner measures or draws it there.
-// PrepareWidth does that work and may be cancelled. PreparedLayout never starts
-// work: it returns the immutable projection for width, or false when that width
-// is not prepared, so a capture can pin a projection that a later width replaces.
-type WidthPreparer interface {
-	PrepareWidth(ctx context.Context, width int) error
-	PreparedLayout(width int) (grid.Drawable, bool)
-}
-
-// PrepareWidth completes body's layout at width when body is a [WidthPreparer].
-// Any other body has nothing to prepare, so only cancellation is reported.
-func PrepareWidth(ctx context.Context, body grid.Drawable, width int) error {
-	if preparer, ok := body.(WidthPreparer); ok {
-		return preparer.PrepareWidth(ctx, width)
-	}
-	return context.Cause(ctx)
-}
-
-// PreparedLayout reads body's projection at width without starting work. A body
-// that is not a [WidthPreparer] is its own projection at every width.
-func PreparedLayout(body grid.Drawable, width int) (grid.Drawable, bool) {
-	if preparer, ok := body.(WidthPreparer); ok {
-		return preparer.PreparedLayout(width)
-	}
-	return body, true
-}
-
 // Binding associates one format with its sole renderer.
 type Binding struct {
 	Format Format

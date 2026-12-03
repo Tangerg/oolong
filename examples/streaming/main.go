@@ -112,7 +112,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 	c.preparation = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: c.setOutcome})
 	c.view = kit.NewTranscript(kit.TranscriptConfig{
 		Behavior: base.TranscriptConfig{
-			Publisher:      c.preparation.Publisher(runtime.Publisher()),
+			Publisher:      runtime.Publisher(),
 			PublishPartial: true,
 		},
 		Scope:  theme.Scope(),

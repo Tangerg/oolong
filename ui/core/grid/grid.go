@@ -11,7 +11,6 @@ import (
 	"math"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
-	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // MaxTerminalCells bounds a physical terminal's reported geometry before its
@@ -72,20 +71,6 @@ func coordinateExtent(from, to int) int {
 		return math.MaxInt
 	}
 	return int(extent)
-}
-
-// Drawable is passive content that can measure its height at a width and draw into
-// exactly that space. Retained content and permanent inline publication share this
-// contract. Layout adapters supply the explicit axis measurement separately.
-type Drawable interface {
-	Draw(view View)
-	HeightForWidth(width int) int
-}
-
-// IsNilDrawable recognizes absent content across an interface boundary, including
-// typed nils. Each consumer decides whether absence is a no-op or a refusal.
-func IsNilDrawable(body Drawable) bool {
-	return identity.IsNil(body)
 }
 
 // span describes one display atom. Zero is an ordinary one-column cell, a

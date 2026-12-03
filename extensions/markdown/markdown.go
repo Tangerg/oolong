@@ -95,7 +95,7 @@ func (d *Snapshot) arrange(width int) *documentLayout {
 	return result
 }
 
-var _ content.WidthPreparer = (*Snapshot)(nil)
+var _ grid.WidthPreparer = (*Snapshot)(nil)
 
 // PrepareWidth completes both wrapping and text projection before a UI owner
 // accepts this result. Cancellation is checked between blocks and projections;
