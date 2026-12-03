@@ -93,3 +93,9 @@ ANSI parameter syntax has one parsed field sequence with group boundaries. Missi
 An observation that needs another page creates a bookmark for the first omitted node. It captures the path and semantic parents while returning through the tree. The bookmark also owns the model revision, origin, requested depth and modal target. Independent readers can replay it with a different page budget.
 
 A text row owns the rule for detaching its styled spans and wrap gap. A transcript applies that rule when accepting a rendered row and when returning a caller-owned window. Blocks without text still occupy their physical row slots.
+
+A stream document owns whether its final revision has been prepared, which `DocumentState.Settled` reports. Whether settled content may leave the live view is a publication policy, and the transcript owns it: a final result is published, and a partial or failed one only under `PublishPartial`. The publisher, `PublishPartial` and `KeepCompleted` exist only together with `PublishCompleted` retention. A transcript that keeps every item therefore cannot hold a publisher it never uses.
+
+A field records the scene's last focus notification and the turn that delivered it. Blur validation compares that turn after its callbacks return, so a nested notification supersedes it. No helper outside the field keeps a second copy of the focus state.
+
+[DESIGN.md](https://github.com/Tangerg/oolong/blob/main/DESIGN.md#ownership-map) keeps the one ownership map. The architecture page and the architecture work record link to it rather than copying its rows.
