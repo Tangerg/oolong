@@ -97,8 +97,8 @@ func (s *diagramScreen) rendered(result *mermaid.Image, err error) {
 	}
 	ledger, png := s.images, result.PNG()
 	err = s.start(func(ctx context.Context) (graphics.Resource, error) {
-		resource, err := images.Transmit(ctx, png)
-		return ledger.receive(ctx, resource, err)
+		resource, uploadErr := images.Transmit(ctx, png)
+		return ledger.receive(ctx, resource, uploadErr)
 	}, func(resource graphics.Resource, err error) { s.uploaded(resource, cell, err) })
 	if err != nil {
 		s.fail(err)
