@@ -15,6 +15,16 @@ updates:
     commit-message:
       prefix: docs
 
+  # The independent terminal oracle that checks the grid compositor's bytes keeps
+  # its own lockfile.
+  - package-ecosystem: npm
+    directory: /ui/core/grid/conformance
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: test
+
   - package-ecosystem: gomod
     # Discover module manifests, including future members, without a second catalog.
     directories:

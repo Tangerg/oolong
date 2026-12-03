@@ -81,7 +81,7 @@ jobs:
 
       - name: Terminal reflow and frame sequences
         if: matrix.go == '1.27.x'
-        working-directory: ui/core/grid/testdata/inline-reflow
+        working-directory: ui/core/grid/conformance
         shell: bash
         run: |
           set -euo pipefail
@@ -208,7 +208,7 @@ jobs:
       - name: breaking APIs have migration entries
         run: |
           set -euo pipefail
-          go -C ui run ./internal/cmd/apiledger -root ..
+          go -C tooling run ./cmd/apiledger -root ..
 
       - run: scripts/tools.sh install govulncheck
       - name: govulncheck
@@ -218,8 +218,8 @@ jobs:
           for m in $modules; do (cd "$m" && govulncheck ./...); done
 
   # The committed seed corpus runs as part of `go test`, which only replays inputs
-  # somebody already found; ui/internal/arch also proves every corpus directory still
-  # names a live fuzz target. The bug that made this job exist — a parser whose
+  # somebody already found; tooling/internal/arch also proves every corpus directory
+  # still names a live fuzz target. The bug that made this job exist — a parser whose
   # answer depended on where the read split — passed every other check here and was
   # reached by a fuzzer in fifteen seconds, so the generator runs on every push and
   # not only when someone remembers.

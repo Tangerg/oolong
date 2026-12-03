@@ -6,7 +6,7 @@ This document separates implemented contracts from further product choices. [DES
 
 | Capability | Current boundary and evidence |
 | --- | --- |
-| Layered physical and logical structure | `ui/core`, `ui/base`, `ui/kit`, `ui/automation`, `ui/uitest` and `extensions`; import and module checks under `ui/internal/arch` |
+| Layered physical and logical structure | `ui/core`, `ui/base`, `ui/kit`, `ui/automation`, `ui/uitest` and `extensions`; import and module checks under `tooling/internal/arch` |
 | One interaction owner | Scene attachment, focus, capture, modal eligibility, typed actions and bounded semantic observations; scene and automation contract tests |
 | Atomic presentation | Immutable scene candidates, publication candidates and terminal output transactions; aborted frames preserve the prior projection |
 | Shared text geometry | Logical positions, Unicode graphemes and cell layout reused by editing and transcript selection |

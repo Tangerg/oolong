@@ -87,7 +87,7 @@ var rings = []struct {
 	{"extensions/latex/", "extensions/latex"},
 	{"extensions/ssh/", "extensions/ssh"},
 	{"examples/", "examples"},
-	{"ui/internal/", "internal"},
+	{"tooling/", "tooling"},
 }
 
 // dependencies is the repository's semantic DAG. Each entry names immediate
@@ -148,8 +148,9 @@ var dependencies = map[string][]string{
 	"extensions/ssh": {"runtime"},
 	"examples":       {"extensions/mermaid", "content", "testharness", "kit", "automation", "extensions/markdown", "extensions/highlight", "extensions/latex", "harness", "extensions/ssh"},
 
-	// The architecture module contains only tests and imports no production ring.
-	"internal": nil,
+	// Repository tooling reads files and Go metadata from outside the product and
+	// imports no production ring.
+	"tooling": nil,
 }
 
 func mayImport(from, to string) bool {
@@ -434,7 +435,7 @@ func TestModuleInventoryIncludesGroupedAndIndependentUseDirectives(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"scripts/modules.sh", "ui/internal/cmd/workspace/main.go"} {
+	for _, name := range []string{"scripts/modules.sh", "tooling/cmd/workspace/main.go"} {
 		body, err := readRepositoryFile(filepath.Join(repoRoot(t), filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
@@ -496,7 +497,7 @@ func TestRepositoryChecksUseThePhysicalRoot(t *testing.T) {
 	if err := os.Symlink(root, link); err != nil {
 		t.Skipf("cannot create repository symlink: %v", err)
 	}
-	t.Chdir(filepath.Join(link, "ui", "internal", "arch"))
+	t.Chdir(filepath.Join(link, "tooling", "internal", "arch"))
 	if got := repoRoot(t); got != want {
 		t.Fatalf("repository root through symlink = %q, want physical root %q", got, want)
 	}

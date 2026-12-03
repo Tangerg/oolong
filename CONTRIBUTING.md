@@ -38,8 +38,9 @@ the workspace is off.
 
 `scripts/modules.sh` is the executable inventory for all workspace modules, and its `--public` form is the
 only tooling source for tagged modules. Public membership is derived from externally importable production
-packages, not an exclusion list; `ui/internal/arch` independently reads Go's package facts and rejects drift from
-either set.
+packages, not an exclusion list; `tooling/internal/arch` independently reads Go's package facts and rejects
+drift from either set. The `tooling` module holds that check and the workspace and migration-ledger commands; it
+has no importable package and is never tagged.
 
 ## Development workflow
 
@@ -67,10 +68,10 @@ for m in $modules; do (cd "$m" && \
   golangci-lint run ./... && govulncheck ./...); done
 for m in $modules; do (cd "$m" && GOWORK=off go test -mod=readonly -count=1 ./...); done
 scripts/check-reachability.sh
-go -C ui run ./internal/cmd/apiledger -root ..
+go -C tooling run ./cmd/apiledger -root ..
 scripts/sync-workspace.sh --check
-npm ci --prefix ui/core/grid/testdata/inline-reflow
-npm test --prefix ui/core/grid/testdata/inline-reflow
+npm ci --prefix ui/core/grid/conformance
+npm test --prefix ui/core/grid/conformance
 npm ci
 npm run docs:check
 ```
@@ -111,7 +112,7 @@ The executable inventory is `scripts/modules.sh`. Its `--public` form derives ex
 
 Core foundations provide terminal-neutral values. Text, input, scene, content, publication, transport and runtime compose only their declared lower capabilities. Core never imports base, kit, automation or test support. Base never imports kit. Format extensions consume core contracts; applications compose the extensions together.
 
-`ui/internal/arch` reads actual Go package imports and checks the declared direct dependency DAG. Commentary may link to a higher-layer example or explain who consumes an API; those references are not imports. Test the real dependency rather than banning useful documentation navigation.
+`tooling/internal/arch` reads actual Go package imports and checks the declared direct dependency DAG. Commentary may link to a higher-layer example or explain who consumes an API; those references are not imports. Test the real dependency rather than banning useful documentation navigation.
 
 ## Public API changes
 
@@ -140,7 +141,7 @@ Write one page for one reader task. Tutorials and how-to guides go under `docs/g
 comments and executable examples, and complete applications under `examples`. Update the English and Chinese
 pages together when they describe the same contract.
 
-`ui/internal/arch` checks every relative Markdown path and heading anchor. The getting-started programs are
+`tooling/internal/arch` checks every relative Markdown path and heading anchor. The getting-started programs are
 extracted and compiled, and the example catalog is derived from command directories. Every documentation page
 declares its reader task in frontmatter, and every current English page has the same route below `docs/zh`. Do not add
 a second hand-maintained count or list.

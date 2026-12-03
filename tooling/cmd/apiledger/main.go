@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/Tangerg/oolong/ui/internal/apiledger"
+	"github.com/Tangerg/oolong/tooling/internal/apiledger"
 )
 
 func main() {

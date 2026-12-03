@@ -1,6 +1,7 @@
 go 1.27.0
 
-// Modules are distribution units. Packages inside ui own the UI layers.
+// Modules are distribution units, except tooling, which checks the repository and
+// is never tagged. Packages inside ui own the UI layers.
 use (
 	./examples
 	./extensions/highlight
@@ -8,6 +9,7 @@ use (
 	./extensions/markdown
 	./extensions/mermaid
 	./extensions/ssh
+	./tooling
 	./ui
 )
 

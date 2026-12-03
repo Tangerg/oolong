@@ -21,7 +21,7 @@ esac
 
 host_os=$(go env GOHOSTOS)
 host_arch=$(go env GOHOSTARCH)
-if ! GOOS="$host_os" GOARCH="$host_arch" GOWORK=off go run "$root/ui/internal/cmd/workspace/main.go" -root "$root" "$@"; then
+if ! GOOS="$host_os" GOARCH="$host_arch" GOWORK=off go run "$root/tooling/cmd/workspace/main.go" -root "$root" "$@"; then
 	echo "modules.sh: cannot inspect workspace" >&2
 	exit 2
 fi

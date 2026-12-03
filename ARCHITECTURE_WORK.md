@@ -25,7 +25,7 @@ for module in $modules; do set -- "$@" "./$module/..."; done
 go list -mod=readonly -f '{{.ImportPath}}{{range .Imports}}{{printf "\t%s" .}}{{end}}' "$@"
 ```
 
-The [architecture tests](ui/internal/arch/arch_internals_test.go) check the permitted dependency graph for cycles and traverse Go source across build tags to check real imports.
+The [architecture tests](tooling/internal/arch/arch_internals_test.go) check the permitted dependency graph for cycles and traverse Go source across build tags to check real imports.
 
 ## State and data ownership
 

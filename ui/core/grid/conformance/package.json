@@ -1,5 +1,5 @@
 {
-  "name": "oolong-inline-reflow-test",
+  "name": "oolong-grid-conformance",
   "private": true,
   "scripts": {
     "test": "go run . | node inline-reflow.test.cjs"

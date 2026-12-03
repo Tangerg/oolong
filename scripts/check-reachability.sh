@@ -19,8 +19,8 @@ command -v deadcode >/dev/null || {
 # noCopy.Lock and Unlock are consumed as a method set by go vet's copylocks
 # analyzer. A runtime call would be fake reachability and would contradict the
 # marker's contract, so remove exactly those two static-only methods from deadcode's
-# runtime graph. internal/arch independently derives every public no-copy promise and
-# verifies that both marker methods still exist.
+# runtime graph. tooling/internal/arch independently derives every public no-copy
+# promise and verifies that both marker methods still exist.
 actionable_findings() {
 	sed -E '/: unreachable func: noCopy\.(Lock|Unlock)$/d'
 }

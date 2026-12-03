@@ -53,12 +53,21 @@ type frameAtom struct {
 	Link    string     `json:"link"`
 }
 
+// cursorShape is the wire name the terminal oracle reads for a grid cursor shape.
+type cursorShape string
+
+const (
+	blockCursor     cursorShape = "block"
+	underlineCursor cursorShape = "underline"
+	barCursor       cursorShape = "bar"
+)
+
 type frameCursor struct {
-	Visible bool   `json:"visible"`
-	X       int    `json:"x"`
-	Y       int    `json:"y"`
-	Shape   string `json:"shape"`
-	Blink   bool   `json:"blink"`
+	Visible bool        `json:"visible"`
+	X       int         `json:"x"`
+	Y       int         `json:"y"`
+	Shape   cursorShape `json:"shape"`
+	Blink   bool        `json:"blink"`
 }
 
 func (cursor frameCursor) place(view grid.View) {
@@ -67,11 +76,11 @@ func (cursor frameCursor) place(view grid.View) {
 	}
 	var shape grid.CursorShape
 	switch cursor.Shape {
-	case "block":
+	case blockCursor:
 		shape = grid.CursorBlock
-	case "underline":
+	case underlineCursor:
 		shape = grid.CursorUnderline
-	case "bar":
+	case barCursor:
 		shape = grid.CursorBar
 	default:
 		panic("fixture: unspecified cursor shape")
@@ -99,7 +108,7 @@ func screenSequences() []screenSequence {
 	sequences := []screenSequence{screenTransitions()}
 	const seeds, frames = 16, 64
 	for seed := range uint64(seeds) {
-		random := rand.New(rand.NewPCG(seed, seed+91))
+		random := rand.New(rand.NewPCG(seed, seed+91)) //nolint:gosec // G404: a seeded generator keeps every oracle sequence reproducible; nothing here is secret.
 		sequence := screenSequence{Name: fmt.Sprintf("screen sequence seed %d", seed)}
 		frame := screenFrame{Size: dimensions{12, 6}}
 		frame.Rows = randomRows(random, frame.Size)
@@ -129,7 +138,7 @@ func screenSequences() []screenSequence {
 				frame.Cursor = frameCursor{
 					Visible: random.IntN(3) != 0,
 					X:       random.IntN(frame.Size.Columns), Y: random.IntN(frame.Size.Rows),
-					Shape: []string{"block", "underline", "bar"}[random.IntN(3)], Blink: random.IntN(2) == 0,
+					Shape: []cursorShape{blockCursor, underlineCursor, barCursor}[random.IntN(3)], Blink: random.IntN(2) == 0,
 				}
 			}
 			sequence.add(frame)
@@ -146,7 +155,7 @@ func screenTransitions() screenSequence {
 	sequence := screenSequence{Name: "screen style, links, wide cells, cursor, resize, and scroll"}
 	frame := screenFrame{
 		Name: "styled atoms at both margins", Size: dimensions{8, 4},
-		Cursor: frameCursor{Visible: true, X: 3, Y: 2, Shape: "bar"},
+		Cursor: frameCursor{Visible: true, X: 3, Y: 2, Shape: barCursor},
 	}
 	frame.Rows = blankRows(frame.Size)
 	frame.Rows[0] = []frameAtom{
@@ -174,7 +183,7 @@ func screenTransitions() screenSequence {
 	frame.Name, frame.Cursor.Visible = "cursor disappears without cell changes", false
 	sequence.add(frame)
 	frame.Name = "cursor returns with a different shape"
-	frame.Cursor.Visible, frame.Cursor.Shape, frame.Cursor.Blink = true, "underline", true
+	frame.Cursor.Visible, frame.Cursor.Shape, frame.Cursor.Blink = true, underlineCursor, true
 	sequence.add(frame)
 	for _, size := range []dimensions{{3, 2}, {10, 6}, {20, 8}} {
 		frame.Name, frame.Size = fmt.Sprintf("resize to %dx%d", size.Columns, size.Rows), size

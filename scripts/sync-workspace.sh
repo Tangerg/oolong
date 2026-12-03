@@ -10,4 +10,4 @@ case "${1-}" in
 	exit 2
 	;;
 esac
-GOWORK=off go run "$root/ui/internal/cmd/workspace/main.go" -root "$root" "$@"
+GOWORK=off go run "$root/tooling/cmd/workspace/main.go" -root "$root" "$@"
