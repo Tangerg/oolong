@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
 )
 
@@ -67,9 +68,6 @@ func (p *program) draw() error {
 	return err
 }
 
-// compose is the only settlement point for scene geometry, the terminal baseline
-// and permanent contributions. No user callback can run between admission and
-// the three non-failing commits.
 func (p *program) compose(full bool) (uint64, error) {
 	ready, prepareErr := p.frameReady()
 	if prepareErr != nil {
@@ -97,16 +95,25 @@ func (p *program) compose(full bool) (uint64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("program: construct frame: %w", err)
 	}
+	return p.commitOutput(output, prepared, batch)
+}
+
+// The terminal baseline, scene geometry and publications advance together after
+// admission. Cleanup can have output without a scene or publications.
+func (p *program) commitOutput(output *grid.Output, frame *scene.Prepared, batch publication.Batch) (uint64, error) {
 	defer output.Abort()
-	seq := uint64(0)
+	var seq uint64
 	if output.Len() > 0 {
+		var err error
 		seq, err = p.queue(output.Bytes(), batch)
 		if err != nil {
 			return 0, err
 		}
 	}
 	output.Commit()
-	prepared.Commit(seq)
+	if frame != nil {
+		frame.Commit(seq)
+	}
 	if batch.Len() > 0 {
 		p.inline.publisher.Commit(batch, seq)
 	}
@@ -235,14 +242,9 @@ func (p *program) finishPreparedOutput() error {
 	if err != nil {
 		return err
 	}
-	defer output.Abort()
-	sequence, err := p.queue(output.Bytes(), batch)
-	if err != nil {
+	if _, err := p.commitOutput(output, nil, batch); err != nil {
 		return err
 	}
-	output.Commit()
-	p.inline.publisher.Commit(batch, sequence)
-	p.wrote(p.writer.Written())
 	return p.finishBlock()
 }
 
@@ -270,14 +272,8 @@ func (p *program) finishBlock() error {
 	if err != nil {
 		return fmt.Errorf("program: finish inline block: %w", err)
 	}
-	defer output.Abort()
-	if output.Len() > 0 {
-		if _, err := p.queue(output.Bytes(), publication.Batch{}); err != nil {
-			return err
-		}
-	}
-	output.Commit()
-	return nil
+	_, err = p.commitOutput(output, nil, publication.Batch{})
+	return err
 }
 
 func (p *program) repaint() error {
