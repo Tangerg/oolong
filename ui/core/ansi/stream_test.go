@@ -102,3 +102,23 @@ func TestScannerAppendAllocationsDoNotFollowChunkCount(t *testing.T) {
 		t.Fatalf("doubling chunks grew allocations from %.0f to %.0f", small, large)
 	}
 }
+
+func BenchmarkScannerSplitOSC(b *testing.B) {
+	const size = 8 << 20
+	payload := strings.Repeat("x", size)
+	for _, tc := range []struct{ name, prefix, next string }{
+		{"text_after_title", "\x1b]2;title", "\a" + payload},
+		{"oversized_title", "\x1b]2;", payload + "\aafter"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(size)
+			visit := func(ansi.Piece) error { return nil }
+			for b.Loop() {
+				var scanner ansi.Scanner
+				_ = scanner.Feed(tc.prefix, visit)
+				_ = scanner.Feed(tc.next, visit)
+			}
+		})
+	}
+}
