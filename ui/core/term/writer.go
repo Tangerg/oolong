@@ -459,10 +459,7 @@ func (w *Writer) run() {
 		err, refused := ErrClosed, false
 		w.completion.begin(f.seq, time.Now())
 		if !w.discarding.Load() {
-			refused, err = writeFrame(w.dst, f.data)
-		}
-		if err == nil {
-			w.completion.complete(f.seq, time.Now())
+			refused, err = w.writeFrame(f)
 		}
 		w.release(f)
 		w.finish(f.seq, err, refused)
@@ -471,7 +468,7 @@ func (w *Writer) run() {
 
 // Only a normal, zero-byte refusal leaves a usable stream. A panic or a
 // contradictory positive byte count can leave an escape sequence half written.
-func writeFrame(dst io.Writer, data []byte) (refused bool, err error) {
+func (w *Writer) writeFrame(f frame) (refused bool, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			cause, ok := v.(error)
@@ -481,7 +478,15 @@ func writeFrame(dst io.Writer, data []byte) (refused bool, err error) {
 			err = errors.Join(errWriteInterrupted, cause)
 		}
 	}()
-	n, err := io.Copy(dst, bytes.NewReader(data))
+	if dst, ok := w.dst.(interface {
+		writeFrame(f frame, history *writeHistory) error
+	}); ok && len(f.data) != 0 {
+		return false, dst.writeFrame(f, &w.completion)
+	}
+	n, err := io.Copy(w.dst, bytes.NewReader(f.data))
+	if err == nil {
+		w.completion.complete(f.seq, time.Now())
+	}
 	return n == 0 && errors.Is(err, ErrFrameRefused), err
 }
 

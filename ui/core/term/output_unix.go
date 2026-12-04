@@ -4,8 +4,10 @@ package term
 
 import (
 	"errors"
+	"io"
 	"os"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -63,4 +65,46 @@ func (o *terminalOutput) active(active bool) error {
 	var result error
 	err = raw.Control(func(fd uintptr) { _, result = unix.FcntlInt(fd, unix.F_SETFL, flags) })
 	return errors.Join(err, result)
+}
+
+func (o *terminalOutput) writeFrame(f frame, history *writeHistory) error {
+	raw, err := o.SyscallConn()
+	if err != nil {
+		return err
+	}
+	data := f.data
+	var writeErr error
+	err = raw.Write(func(fd uintptr) bool {
+		for len(data) > 0 {
+			n, cause := history.writeNonblocking(fd, f.seq, data)
+			switch {
+			case errors.Is(cause, unix.EAGAIN):
+				return false
+			case errors.Is(cause, unix.EINTR):
+				continue
+			case cause != nil:
+				writeErr = os.NewSyscallError("write", cause)
+				return true
+			case n == 0:
+				writeErr = io.ErrShortWrite
+				return true
+			}
+			data = data[n:]
+		}
+		return true
+	})
+	return errors.Join(err, writeErr)
+}
+
+// The peer can react to the last byte before the writing goroutine runs again.
+// Readers must see its receipt then. Only the nonblocking syscall holds the
+// lock; waiting for terminal capacity happens in the poller after it is released.
+func (h *writeHistory) writeNonblocking(fd uintptr, sequence uint64, data []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n, err := unix.Write(int(fd), data)
+	if err == nil && n == len(data) {
+		h.completeLocked(sequence, time.Now())
+	}
+	return n, err
 }

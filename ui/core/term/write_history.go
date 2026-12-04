@@ -34,6 +34,10 @@ func (h *writeHistory) begin(sequence uint64, at time.Time) {
 func (h *writeHistory) complete(sequence uint64, at time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.completeLocked(sequence, at)
+}
+
+func (h *writeHistory) completeLocked(sequence uint64, at time.Time) {
 	if sequence != h.written+1 {
 		return
 	}

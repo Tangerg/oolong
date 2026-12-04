@@ -1,6 +1,8 @@
 package term_test
 
 import (
+	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -53,6 +55,43 @@ func TestReadingTerminalInputDoesNotGrantSessionControl(t *testing.T) {
 	tty, _ := open(t, term.Config{})
 	if _, ok := tty.Input().(io.Closer); ok {
 		t.Fatal("reading events also grants terminal close")
+	}
+}
+
+func TestTerminalPublishesWrittenPrefixWhenPeerCanReadWholeFrame(t *testing.T) {
+	tty, peer := open(t, term.Config{})
+	writer := tty.Writer()
+	reader := bufio.NewReader(peer)
+	testcheck.NoError(t, peer.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+	// The first delimiter separates mode acquisition from the frame bytes.
+	_, err := writer.Queue([]byte{0})
+	testcheck.NoError(t, err)
+	_, err = reader.ReadBytes(0)
+	testcheck.NoError(t, err)
+
+	frame := bytes.Repeat([]byte("x"), 2<<20)
+	seq, err := writer.Queue(frame)
+	testcheck.NoError(t, err)
+	_, err = reader.ReadByte()
+	testcheck.NoError(t, err)
+	if got := writer.Written(); got >= seq {
+		t.Fatalf("partial frame advanced the written prefix to %d", got)
+	}
+	_, err = io.CopyN(io.Discard, reader, int64(len(frame)-1))
+	testcheck.NoError(t, err)
+	if got := writer.Written(); got != seq {
+		t.Fatalf("peer received frame %d while written prefix was %d", seq, got)
+	}
+
+	for range 256 {
+		seq, err := writer.Queue([]byte{0})
+		testcheck.NoError(t, err)
+		_, err = reader.ReadByte()
+		testcheck.NoError(t, err)
+		if got := writer.Written(); got != seq {
+			t.Fatalf("peer received frame %d while written prefix was %d", seq, got)
+		}
 	}
 }
 
