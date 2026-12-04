@@ -131,7 +131,11 @@ type row struct {
 // memo can construct it without acquiring semantic callbacks. SetLinks enables
 // detection explicitly; cloned lines cannot retain a caller's larger allocation.
 func NewParagraph(s string, style grid.Style) *Paragraph {
-	return &Paragraph{lines: text.CloneLines(linesOf(s, style))}
+	p := &Paragraph{}
+	for line := range text.LogicalLines(s) {
+		p.lines = append(p.lines, text.Of(strings.Clone(line), style))
+	}
+	return p
 }
 
 // SetText replaces the logical lines. Paragraph copies lines and their spans; the
@@ -344,12 +348,4 @@ func (p *Paragraph) wrapAt(room int) []row {
 		}
 	}
 	return rows
-}
-
-func linesOf(s string, style grid.Style) []text.Line {
-	var lines []text.Line
-	for line := range strings.SplitSeq(s, "\n") {
-		lines = append(lines, text.Of(line, style))
-	}
-	return lines
 }

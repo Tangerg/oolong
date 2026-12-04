@@ -35,10 +35,9 @@ func TestParagraphMeasuresContentBeforeItHasDrawableWidth(t *testing.T) {
 }
 
 func TestParagraphKeepsNewlinesAsLineBreaks(t *testing.T) {
-	p := kit.NewParagraph("first\nsecond", grid.Style{})
-	if got := p.HeightForWidth(20); got != 2 {
-		t.Fatalf("height = %d, want a row per line", got)
-	}
+	p := kit.NewParagraph("first\rsecond\r\nthird\n", grid.Style{})
+	rows := paint(6, p.HeightForWidth(6), p.Draw)
+	equalRows(t, rows, []string{"first.", "second", "third.", "......"})
 }
 
 func TestParagraphIndentsEveryRow(t *testing.T) {

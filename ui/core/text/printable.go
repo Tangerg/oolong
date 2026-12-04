@@ -1,6 +1,7 @@
 package text
 
 import (
+	"iter"
 	"strings"
 	"unicode/utf8"
 )
@@ -31,6 +32,12 @@ var (
 // lines the same way, so a document written on any platform splits into the same
 // lines everywhere it is parsed or edited.
 func NormalizeLineEndings(s string) string { return lineEndings.Replace(s) }
+
+// LogicalLines splits plain source at LF, CRLF and CR. Empty source yields one
+// empty line, and a final line ending leaves an empty line after it.
+func LogicalLines(s string) iter.Seq[string] {
+	return strings.SplitSeq(NormalizeLineEndings(s), "\n")
+}
 
 // SingleLine turns each line ending into one space, so text from several source
 // lines reads as one line without joining the words on either side of a break.

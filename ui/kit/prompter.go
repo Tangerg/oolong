@@ -174,7 +174,7 @@ func (l *answerLine) result() (string, error) {
 // Field text can originate outside the application. Preserve logical lines while
 // applying the screen renderer's control-character policy to each one.
 func writeAnswerLines(out io.Writer, message string) error {
-	for line := range strings.SplitSeq(message, "\n") {
+	for line := range text.LogicalLines(message) {
 		if err := writePromptText(out, text.Printable(line)+"\n"); err != nil {
 			return err
 		}

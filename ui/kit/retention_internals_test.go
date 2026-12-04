@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestInvalidatingTextLayoutsReleasesStaleRowsImmediately(t *testing.T) {
@@ -48,7 +49,7 @@ func TestParagraphCopyDetachesItsWrap(t *testing.T) {
 	want := original.Rows(8)
 
 	copied := *original
-	copied.SetText(linesOf("replacement", grid.Style{}))
+	copied.SetText([]text.Line{text.Of("replacement", grid.Style{})})
 	_ = copied.Rows(8)
 
 	if got := original.Rows(8); !reflect.DeepEqual(got, want) {

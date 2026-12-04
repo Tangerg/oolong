@@ -23,6 +23,18 @@ func newPrompter(t *testing.T, cfg kit.PrompterConfig) *kit.Prompter {
 	return prompter
 }
 
+func TestPrompterPrintsLogicalLinesOfAField(t *testing.T) {
+	var output strings.Builder
+	p := newPrompter(t, kit.PrompterConfig{Input: strings.NewReader("yes\n"), Output: &output})
+	field := base.NewText(base.TextConfig{Label: "one\rtwo\r\nthree"})
+	if _, err := p.Ask(base.NewForm(base.FormConfig{Fields: []base.Field{field}})); err != nil {
+		t.Fatal(err)
+	}
+	if got := output.String(); !strings.Contains(got, "one\ntwo\nthree") {
+		t.Fatalf("printed question = %q", got)
+	}
+}
+
 type spokenEffectOwner struct {
 	snapshot base.ConfirmSnapshot
 	outcome  scene.ActionState

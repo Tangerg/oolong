@@ -103,6 +103,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Fixed
 
+- Plain paragraphs, spoken form questions and file previews preserve logical lines across LF, CRLF and CR input. Use `text.LogicalLines` to apply the same rule to plain source, including its final empty line.
+
 - Supervised commands now settle normally on Wine 11. The Windows Job observer begins with limited query access and requests the other documented query right only after a denied membership check. Each handle must establish membership before it is retained. [Win32 membership contract](https://learn.microsoft.com/en-us/windows/win32/api/jobapi/nf-jobapi-isprocessinjob)
 - The Windows command runner closes the output pipe reader as soon as the destination refuses a write. A child producing more than the pipe can hold can then exit, and the caller receives the original write failure.
 - A modal can take keyboard input once its frame is confirmed, including when the terminal resized while the write was pending. Old coordinates expire on resize. Custom scene hosts must report completed writes with `Root.Wrote` to release pending frame capacity across resizes.
