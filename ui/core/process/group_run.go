@@ -13,13 +13,17 @@ import (
 
 // RunGroup starts cmd as the leader of a new process group, waits for the leader
 // and ends the whole group before reaping it, so descendants cannot outlive the
-// run or keep its output pipes open. RunGroup owns cmd.SysProcAttr. When ctx ends
+// run or keep its output pipes open. Construct cmd with [exec.Command]. RunGroup owns
+// cancellation and cmd.SysProcAttr. A cancelled context prevents startup. When ctx ends
 // first the group receives SIGINT and, after grace, SIGKILL; a zero grace kills at
 // once. The result joins the leader's exit with any signal failure; the caller
 // owns ctx and reports its cause.
 func RunGroup(ctx context.Context, cmd *exec.Cmd, grace time.Duration) error {
 	if !supported {
 		return errors.ErrUnsupported
+	}
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {

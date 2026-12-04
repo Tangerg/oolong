@@ -18,6 +18,8 @@ Leave `Attachment` nil for a session-bound scope, including during `Build`. To b
 
 Worker failure diagnostics do not own settlement. Even if formatting a recovered panic value exits the goroutine, the accepted task still publishes `ErrTaskAborted`, settles its delivery responsibility and releases its reserved capacity.
 
+For a Unix command with descendants, pass an `exec.Command` to `process.RunGroup`. A context cancelled before the call prevents startup and returns its cause. Once the child starts, the group owns signaling and reaping. A child that handles the interrupt and exits successfully can therefore return success. The command task can report its context cause alongside the actual exit and any output failure.
+
 Stopping task admission precedes final inline presentation. Final preparation and painting can still read the live canvas through `Runtime.Size`; they cannot start new work or post owner actions. Cleanup releases the canvas after presentation ends, and a retained runtime then reports zero dimensions.
 
 ## Delayed keyboard input

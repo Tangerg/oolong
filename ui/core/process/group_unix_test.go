@@ -87,6 +87,16 @@ func TestRunGroupReportsTheLeaderExit(t *testing.T) {
 	}
 }
 
+func TestRunGroupDoesNotStartAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cause := errors.New("command withdrawn")
+	cancel(cause)
+	cmd := shell("exit 0")
+	if err := process.RunGroup(ctx, cmd, 0); !errors.Is(err, cause) || cmd.Process != nil {
+		t.Fatalf("cancelled start created process %v, returned %v", cmd.Process, err)
+	}
+}
+
 // A descendant that inherited the output would keep Wait copying forever; the
 // group ends with its leader, so the run returns without any drain delay.
 func TestRunGroupEndsDescendantsThatHoldItsOutput(t *testing.T) {
@@ -103,15 +113,14 @@ func TestRunGroupEndsDescendantsThatHoldItsOutput(t *testing.T) {
 
 func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
 	for _, test := range []struct {
-		name  string
-		grace time.Duration
-		check func(*exec.ExitError) bool
+		name     string
+		grace    time.Duration
+		trap     string
+		exitCode int
 	}{
-		{"grace", processGroupTestTimeout, func(exit *exec.ExitError) bool { return exit.ExitCode() == 7 }},
-		{"no grace", 0, func(exit *exec.ExitError) bool {
-			status, ok := exit.Sys().(syscall.WaitStatus)
-			return ok && status.Signal() == syscall.SIGKILL
-		}},
+		{"handled", processGroupTestTimeout, "exit 0", 0},
+		{"grace", processGroupTestTimeout, "exit 7", 7},
+		{"no grace", 0, "exit 7", -1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reader, writer, err := os.Pipe()
@@ -119,7 +128,7 @@ func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = reader.Close() })
-			cmd := shell(`trap "exit 7" INT; echo ready; while :; do sleep 0.01; done`)
+			cmd := shell(`trap "` + test.trap + `" INT; echo ready; while :; do sleep 0.01; done`)
 			cmd.Stdout = writer
 			ctx, cancel := context.WithCancel(t.Context())
 			done := make(chan error, 1)
@@ -130,8 +139,11 @@ func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
 			cancel()
 			err = <-done
 			_ = writer.Close()
-			if exit, ok := errors.AsType[*exec.ExitError](err); !ok || !test.check(exit) {
-				t.Fatalf("cancelled run = %v", err)
+			if cmd.ProcessState.ExitCode() != test.exitCode || (err == nil) != (test.exitCode == 0) {
+				t.Fatalf("cancelled run = %v, %v; want exit code %d", cmd.ProcessState, err, test.exitCode)
+			}
+			if test.exitCode < 0 && cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+				t.Fatalf("cancelled run = %v, want SIGKILL", cmd.ProcessState)
 			}
 		})
 	}
