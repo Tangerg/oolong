@@ -1,8 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
 ## [ui/v0.32.1] — 2026-12-05
 
-On Unix terminals, a peer that has received a complete frame can immediately answer its modal prompt. The writer publishes the receipt with the final nonblocking write. A partial frame still waits for the terminal to accept its remaining bytes.
+On Unix terminals, a peer that has received a complete frame can immediately answer its modal prompt. The writer publishes the receipt as it delivers the final bytes. A partial frame still waits for the terminal to accept its remaining bytes.
 
 ## [extensions/mermaid/v0.30.0] — 2026-12-04
 

@@ -10,7 +10,7 @@ Language: English | [简体中文](../zh/guides/releasing.md)
 
 ## Prepare the release commit
 
-Choose the public module from `scripts/modules.sh --public`. Commit the reviewed source, required dependency versions and release notes under `## [module/vX.Y.Z]` in `CHANGELOG.md`. Keep the two most recent module releases across the repository, newest first.
+Choose the public module from `scripts/modules.sh --public`. Commit the reviewed source, required dependency versions and release notes under `## [module/vX.Y.Z]` in `CHANGELOG.md`. Keep the two most recent module releases across the repository, newest first. Retain `## [Unreleased]` for modules without a pending release heading.
 
 Use a clean `main` matching `origin/main`. Published tags are immutable. Semantic import suffixes and physical module paths must agree; the release tool derives the tag prefix from that relationship.
 
