@@ -184,24 +184,34 @@ func (j *Job) observe() (err error) {
 }
 
 func (j *Job) observeProcess(pid uint32) (windows.Handle, bool, error) {
-	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
-		return 0, false, nil
+	access := uint32(windows.PROCESS_QUERY_LIMITED_INFORMATION)
+	for {
+		handle, err := windows.OpenProcess(windows.SYNCHRONIZE|access, false, pid)
+		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+			return 0, false, nil
+		}
+		if err != nil {
+			return 0, false, fmt.Errorf("process: observe job process %d: %w", pid, err)
+		}
+		// A queued PID may have been recycled. Each opened object must prove
+		// its own membership before the observer retains its handle.
+		var member int32
+		result, _, queryErr := isProcessInJob.Call(uintptr(handle), uintptr(j.handle), uintptr(unsafe.Pointer(&member))) //nolint:gosec // G103: exact Win32 BOOL output retained until the synchronous call returns.
+		if result != 0 && member != 0 {
+			return handle, true, nil
+		}
+		closeErr := windows.CloseHandle(handle)
+		if result != 0 {
+			return 0, false, closeErr
+		}
+		// Windows accepts limited query access. Wine 11 requires the other
+		// documented query right even after OpenProcess grants the limited one.
+		if access == windows.PROCESS_QUERY_LIMITED_INFORMATION && errors.Is(queryErr, windows.ERROR_ACCESS_DENIED) && closeErr == nil {
+			access = windows.PROCESS_QUERY_INFORMATION
+			continue
+		}
+		return 0, false, errors.Join(fmt.Errorf("process: query job membership of %d: %w", pid, queryErr), closeErr)
 	}
-	if err != nil {
-		return 0, false, fmt.Errorf("process: observe job process %d: %w", pid, err)
-	}
-	// A queued PID may have been recycled. The opened object's immutable job
-	// membership, rather than the queued number, authorizes retaining its handle.
-	var member int32
-	result, _, queryErr := isProcessInJob.Call(uintptr(handle), uintptr(j.handle), uintptr(unsafe.Pointer(&member))) //nolint:gosec // G103: exact Win32 BOOL output retained until the synchronous call returns.
-	if result == 0 {
-		return 0, false, errors.Join(queryErr, windows.CloseHandle(handle))
-	}
-	if member == 0 {
-		return 0, false, windows.CloseHandle(handle)
-	}
-	return handle, true, nil
 }
 
 func activeProcesses(handles []windows.Handle) ([]windows.Handle, error) {

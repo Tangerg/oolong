@@ -101,6 +101,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Fixed
 
+- Supervised commands now settle normally on Wine 11. The Windows Job observer begins with limited query access and requests the other documented query right only after a denied membership check. Each handle must establish membership before it is retained. [Win32 membership contract](https://learn.microsoft.com/en-us/windows/win32/api/jobapi/nf-jobapi-isprocessinjob)
 - `core/link.FileURI` encodes absolute paths for OSC 7 directory reports and OSC 8 paragraph links. A UNC path such as `\\server\share\work` uses `file://server/share/work`. A drive path uses the supplied host. Paragraphs can now emit links for drive and UNC paths produced by another operating system. [File URI authority](https://www.rfc-editor.org/rfc/rfc8089.html#appendix-E.3.1)
 
 - `core/program.Runtime.NewScope` refuses an unattached element lease during `Build`. A session-bound scope can still be created during construction.
