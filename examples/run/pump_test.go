@@ -27,7 +27,7 @@ func TestOutputRefusalPreservesTheAcceptedPrefixDeliveryFailure(t *testing.T) {
 			done := make(chan error, 1)
 			var r *runner
 			go func() {
-				app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+				app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 					out, buildErr := text.NewDecoder(text.DecoderConfig{MaxLineBytes: 4})
 					if buildErr != nil {
 						return scene.Element{}, buildErr
@@ -39,11 +39,8 @@ func TestOutputRefusalPreservesTheAcceptedPrefixDeliveryFailure(t *testing.T) {
 					r.element = drawn.Element("run", r)
 					close(ready)
 					return r.Element(), nil
-				}})
-				if err == nil {
-					err = app.Run(t.Context())
-				}
-				done <- err
+				}}
+				done <- app.Run(t.Context())
 			}()
 			<-ready
 			t.Cleanup(func() {
@@ -117,7 +114,7 @@ func TestOutputLimitKeepsTheAcceptedPrefixUnderPublicationBackpressure(t *testin
 	progress := make(chan struct{}, 1)
 	var r *runner
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{
+		app := program.InlineConfig{
 			Host: host, Publication: publication.Limits{MaxItems: 1},
 			Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				out, buildErr := text.NewDecoder(text.DecoderConfig{MaxLineBytes: 4, MaxLineSpans: 2})
@@ -135,11 +132,8 @@ func TestOutputLimitKeepsTheAcceptedPrefixUnderPublicationBackpressure(t *testin
 				close(ready)
 				return r.Element(), nil
 			},
-		})
-		if err == nil {
-			err = app.Run(t.Context())
 		}
-		done <- err
+		done <- app.Run(t.Context())
 	}()
 	<-ready
 	t.Cleanup(func() {
@@ -197,7 +191,7 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 			done := make(chan error, 1)
 			var r *runner
 			go func() {
-				app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+				app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 					var buildErr error
 					r, buildErr = newRunner(runtime, []string{os.Args[0], "-test.run=^TestCommandOutputBudgetFixture$", "--", outputBudgetFixture, mode},
 						text.DecoderConfig{MaxLineBytes: fixtureLineBytes, MaxLineSpans: fixtureLineSpans})
@@ -206,11 +200,8 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 					}
 					close(ready)
 					return r.Element(), nil
-				}})
-				if err == nil {
-					err = app.Run(t.Context())
-				}
-				done <- err
+				}}
+				done <- app.Run(t.Context())
 			}()
 			<-ready
 			t.Cleanup(func() {

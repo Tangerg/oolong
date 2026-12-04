@@ -27,7 +27,7 @@ func TestCompletedDashboardStopsPainting(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			finished := make(chan error, 1)
 			go func() {
-				app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit Run(ctx); the builder has no separate context parameter.
+				app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit Run(ctx); the builder has no separate context parameter.
 					d, err := newDashboard(runtime)
 					if err != nil {
 						return scene.Element{}, err
@@ -36,11 +36,8 @@ func TestCompletedDashboardStopsPainting(t *testing.T) {
 					d.work.rows.SetItems([]task{{name: "last task", total: 1}})
 					d.Element().SetPaint(func(scene.Frame) { paints.Add(1) })
 					return d.Element(), nil
-				}})
-				if err == nil {
-					err = app.Run(ctx)
-				}
-				finished <- err
+				}}
+				finished <- app.Run(ctx)
 			}()
 			defer func() {
 				cancel()
@@ -64,17 +61,14 @@ func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			d, err := newDashboard(runtime)
 			if err != nil {
 				return scene.Element{}, err
 			}
 			return d.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "tasks")
@@ -135,17 +129,14 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			d, err := newDashboard(runtime)
 			if err != nil {
 				return scene.Element{}, err
 			}
 			return d.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 	host.Type("2")
 	host.Shows(t, "1 tasks/tick")

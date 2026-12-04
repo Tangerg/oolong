@@ -29,7 +29,7 @@ import (
 )
 
 func main() {
-    app, err := program.NewScreen(program.ScreenConfig{
+    app := program.ScreenConfig{
         Build: func(runtime *program.Runtime) (scene.Element, error) {
             return scene.NewElement(scene.ElementConfig{
                 Key: "hello",
@@ -49,11 +49,8 @@ func main() {
                 },
             }), nil
         },
-    })
-    if err == nil {
-        err = app.Run(context.Background())
     }
-    if err != nil {
+    if err := app.Run(context.Background()); err != nil {
         fmt.Fprintln(os.Stderr, err)
         os.Exit(1)
     }
@@ -62,12 +59,12 @@ func main() {
 
 ## 遵循所有权边界
 
-`NewScreen` 只验证配置，不打开终端。`Run` 开始唯一会话，在宿主就绪后调用 `Build`。`Build` 返回稳定的 `scene.Element`。`Paint` 只写入帧借出的单元格；`Handle` 在 UI 所有者上改变应用状态；`Semantics` 读取同一份状态，不产生状态迁移。
+`ScreenConfig.Validate` 在打开终端前校验配置。每次调用 `Run` 都会新建会话，在宿主就绪后调用 `Build`。`Build` 返回稳定的 `scene.Element`。`Paint` 只写入帧借出的单元格；`Handle` 在 UI 所有者上改变应用状态；`Semantics` 读取同一份状态，不产生状态迁移。
 
-合成器接受编码后的输出前，帧只是候选。场景几何、单元格差分基线和发布责任一起提交。回调返回后，不得保留可写的 `scene.Frame` 或 `grid.View`。一个会话只能运行一次；另一次终端生命周期需要创建另一个会话。
+合成器接受编码后的输出前，帧只是候选。场景几何、单元格差分基线和发布责任一起提交。回调返回后，不得保留可写的 `scene.Frame` 或 `grid.View`。调用方提供的宿主由活动会话独占。
 
 ## 增加下一层
 
 [组合组件](components.md) 引入可复用行为，场景所有权保持一致。[渲染内容](content.md) 引入可选格式实现。[流式输出](streaming.md) 解释为什么 Markdown 预览在源 EOF 前必须保持可修订。
 
-需要在 shell 会话中保留活动区域时，使用 `program.NewInline` 和 `program.InlineConfig`。其 `Build` 接收 `*program.InlineRuntime`，增加有界的发布所有者。全屏与内联会话共享同一套场景和行为组件。
+需要在 shell 会话中保留活动区域时，调用 `program.InlineConfig.Run`。其 `Build` 接收 `*program.InlineRuntime`，增加有界的发布所有者。全屏与内联会话共享同一套场景和行为组件。

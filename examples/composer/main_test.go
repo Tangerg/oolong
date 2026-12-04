@@ -16,15 +16,12 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 	ready := make(chan *prompt, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			p := newPrompt(runtime)
 			ready <- p
 			return p.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 	var p *prompt
 	select {
@@ -55,13 +52,10 @@ func runPrompt(t *testing.T) (*uitest.Host, <-chan error) {
 	host := uitest.New(t, uitest.Config{Width: 80, Height: 16})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			return newPrompt(runtime).Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 	return host, done
 }

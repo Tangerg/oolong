@@ -34,7 +34,7 @@ func (h *exclusiveHandoverHost) Hand(prepare, run func() error) error {
 func TestRejectedHandoverCannotPrepareAnotherOwnersDisplay(t *testing.T) {
 	h := &exclusiveHandoverHost{host: newHost(t)}
 	var root *component
-	err := runFixture(t.Context(), program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
+	err := (program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
 		root = &component{text: "interface", runtime: r.Runtime}
 		if err := r.Dispatcher().Post(func() {
 			err := r.Session().Hand(func() error {
@@ -57,7 +57,7 @@ func TestRejectedHandoverCannotPrepareAnotherOwnersDisplay(t *testing.T) {
 			t.Error(err)
 		}
 		return fixtureElement(root), nil
-	}})
+	}}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

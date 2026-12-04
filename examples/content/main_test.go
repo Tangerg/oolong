@@ -12,17 +12,14 @@ func TestThePeerRenderersComposeAndQuit(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 88, Height: 22})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			screen, err := newContent(runtime)
 			if err != nil {
 				return scene.Element{}, err
 			}
 			return screen.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "Three peers, one document")

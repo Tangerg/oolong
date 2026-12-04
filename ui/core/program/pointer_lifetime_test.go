@@ -38,7 +38,7 @@ func TestPointerReleaseFailurePreservesFinalPresentation(t *testing.T) {
 					panic(cause)
 				}}
 				built := make(chan *program.Runtime, 1)
-				inline, err := program.NewInline(program.InlineConfig{
+				inline := program.InlineConfig{
 					Host: host,
 					Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 						built <- runtime.Runtime
@@ -53,9 +53,6 @@ func TestPointerReleaseFailurePreservesFinalPresentation(t *testing.T) {
 							Detached: func() { detaches++ },
 						}), nil
 					},
-				})
-				if err != nil {
-					t.Fatal(err)
 				}
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()

@@ -36,12 +36,12 @@ func TestBuilderFailureRetainsPreviouslyObservedWriterCause(t *testing.T) {
 	}
 	h := newHost(t)
 	h.writer = writer
-	err := runFixture(t.Context(), program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+	err := (program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 		if err := publish(rt, nil); !errors.Is(err, writerFailure) {
 			t.Errorf("publication = %v, want writer failure", err)
 		}
 		return scene.Element{}, buildFailure
-	}})
+	}}).Run(t.Context())
 	for _, cause := range []error{writerFailure, buildFailure} {
 		if !errors.Is(err, cause) {
 			t.Errorf("Run = %v, lost %v", err, cause)
@@ -56,7 +56,7 @@ func TestHandoverSettlesPendingPublicationsWhenItObservesWriterFailure(t *testin
 	t.Cleanup(func() { _ = writer.Close() })
 	h := newHost(t)
 	h.writer = writer
-	err := runFixture(t.Context(), program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+	err := (program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 		receipt, err := rt.Publisher().TryPublish(measurer{
 			measure: func(int) int { return 1 },
 			draw:    func(v grid.View) { v.Text(0, 0, "pending", grid.Style{}) },
@@ -79,7 +79,7 @@ func TestHandoverSettlesPendingPublicationsWhenItObservesWriterFailure(t *testin
 		}
 		rt.Quit()
 		return fixtureElement(&component{text: "live", runtime: rt.Runtime}), nil
-	}})
+	}}).Run(t.Context())
 	if !errors.Is(err, cause) {
 		t.Fatalf("Run = %v, want writer failure", err)
 	}
@@ -94,7 +94,7 @@ func TestLaterWriterFailureCannotReplaceTheFatalFrameCause(t *testing.T) {
 	h := newHost(t)
 	h.writer = writer
 	painter := &handoverPainter{cause: frameFailure}
-	err := runFixture(t.Context(), program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+	err := (program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 		generation := uint64(1)
 		if err := rt.Dispatcher().Post(func() {
 			generation++
@@ -126,7 +126,7 @@ func TestLaterWriterFailureCannotReplaceTheFatalFrameCause(t *testing.T) {
 		return scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
 			frame.Paint(grid.Area(0, 0, 2, 1), generation, painter)
 		}}), nil
-	}})
+	}}).Run(t.Context())
 	for _, cause := range []error{frameFailure, writerFailure} {
 		if !errors.Is(err, cause) {
 			t.Errorf("Run = %v, lost %v", err, cause)

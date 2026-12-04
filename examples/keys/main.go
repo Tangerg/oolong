@@ -30,11 +30,8 @@ const (
 )
 
 func main() {
-	app, err := program.NewScreen(program.ScreenConfig{Terminal: term.Features{Probe: true, Keyboard: term.KeyboardCompatible}, Build: newKeys})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true, Keyboard: term.KeyboardCompatible}, Build: newKeys}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "keys:", err)
 		os.Exit(1)
 	}

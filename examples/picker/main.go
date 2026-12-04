@@ -23,14 +23,10 @@ import (
 
 func main() {
 	chosen := ""
-	app, err := program.NewScreen(program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return newPicker(runtime, files(), &chosen).Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "picker:", err)
 		os.Exit(1)
 	}

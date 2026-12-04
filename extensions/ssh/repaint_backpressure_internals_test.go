@@ -51,7 +51,7 @@ func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T)
 			want := strings.Repeat("ab", 64)
 			var delivered strings.Builder
 			replies := 0
-			screen, err := program.NewScreen(program.ScreenConfig{
+			screen := program.ScreenConfig{
 				Host: repaintSSHHost{source: source, writer: writer}, InputEvents: 1, InputBytes: 1,
 				Build: func(runtime *program.Runtime) (scene.Element, error) {
 					if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); err != nil {
@@ -65,9 +65,6 @@ func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T)
 						return scene.EventResult{Consumed: true}
 					}}), nil
 				},
-			})
-			if err != nil {
-				t.Fatal(err)
 			}
 			finished := make(chan error, 1)
 			go func() { finished <- screen.Run(ctx) }()

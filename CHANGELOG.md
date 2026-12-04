@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Replace `core/program.NewScreen`, `core/program.NewInline` and the one-use `core/program.Screen` and `core/program.Inline` handles with `cfg.Run(ctx)` on `program.ScreenConfig` or `program.InlineConfig`. Each call starts a fresh session, including after cancellation or a build failure. Remove handling of `core/program.ErrAlreadyRun`. For preflight, `cfg.Validate()` checks the builder, host settings and applicable publication limits before terminal I/O.
+
 - Replace `base.Block` with `grid.Drawable` for `base.(*Transcript).Add`, `base.(*Transcript).Replace`, `base.(*Transcript).Block`, `base.(*Transcript).Last`, and `base.TranscriptLayout.Block`. A committed layout uses the prepared drawable at its staged width for painting and selection. A body that prepares selectable text implements `text.Projector` on that drawable. Use the live transcript to obtain the source or stage a new width to reflow.
 
 - For an in-memory test host, read events through `host.Input().Events()` and the final result through `host.Input().Err()`. The direct methods `uitest.(*Host).Events` and `uitest.(*Host).Err` are removed. Keep the host returned by `uitest.New` to send input or close the session. For `uitest.(*Host).BindPointerInput`, use `host.Input().(program.PointerSource).BindPointerInput(capture)`. For `uitest.(*Host).Repaints`, use `host.Input().(program.RepaintSource).Repaints()`. The source orders both with physical events.

@@ -30,7 +30,7 @@ func TestFramePreparationKeepsTheOwnerResponsiveUntilTaskDelivery(t *testing.T) 
 		var prepared bool
 		var caption string
 		var checkedSize image.Point
-		screen, launchErr := program.NewScreen(program.ScreenConfig{
+		screen := program.ScreenConfig{
 			Host: host, FrameInterval: time.Millisecond,
 			Build: func(owner *program.Runtime) (scene.Element, error) {
 				runtime = owner
@@ -72,9 +72,6 @@ func TestFramePreparationKeepsTheOwnerResponsiveUntilTaskDelivery(t *testing.T) 
 					frame.Text(0, 0, caption, grid.Style{})
 				}}), nil
 			},
-		})
-		if launchErr != nil {
-			t.Fatal(launchErr)
 		}
 		go func() { finished <- screen.Run(ctx) }()
 		var dispatch program.Dispatcher
@@ -148,7 +145,7 @@ func TestFramePreparationFailureReturnsFromRunWithoutPainting(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				host := newHost(t)
 				checks, paints := 0, 0
-				screen, launchErr := program.NewScreen(program.ScreenConfig{
+				screen := program.ScreenConfig{
 					Host: host,
 					Build: func(runtime *program.Runtime) (scene.Element, error) {
 						err := runtime.SetFramePreparation(func(int, int) (bool, error) {
@@ -157,9 +154,6 @@ func TestFramePreparationFailureReturnsFromRunWithoutPainting(t *testing.T) {
 						})
 						return scene.NewElement(scene.ElementConfig{Paint: func(scene.Frame) { paints++ }}), err
 					},
-				})
-				if launchErr != nil {
-					t.Fatal(launchErr)
 				}
 				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()

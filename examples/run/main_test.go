@@ -61,7 +61,7 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 	done := make(chan error, 1)
 	ready := make(chan struct{})
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{
+		app := program.InlineConfig{
 			Host: host,
 			// The depth is named rather than detected: a host that reports no colour
 			// makes the assertion below unfalsifiable, which is how the colour claim
@@ -79,11 +79,8 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 				close(ready)
 				return r.Element(), nil
 			},
-		})
-		if err == nil {
-			err = app.Run(t.Context())
 		}
-		done <- err
+		done <- app.Run(t.Context())
 	}()
 	<-ready
 	host.Shows(t, "ctrl+e: editor")
@@ -139,7 +136,7 @@ func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{
+		app := program.InlineConfig{
 			Host: host, Publication: publication.Limits{MaxItems: 1},
 			Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 				runner, err := newRunner(rt, []string{os.Args[0], "-test.run=^TestCommandBurstHonorsPublicationCapacity$", "--", "burst-fixture"}, text.DecoderConfig{})
@@ -148,11 +145,8 @@ func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
 				}
 				return runner.Element(), nil
 			},
-		})
-		if err == nil {
-			err = app.Run(ctx)
 		}
-		done <- err
+		done <- app.Run(ctx)
 	}()
 	t.Cleanup(func() {
 		cancel()

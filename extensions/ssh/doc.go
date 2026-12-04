@@ -10,7 +10,7 @@
 // In each shell, exec or subsystem handler, pass the original session to
 // [Adapter.Bind]. Use [Terminal.Open] on the returned handle once application policy
 // has accepted the session. Only then are input and terminal modes acquired.
-// Supply the resulting [Host] to program.NewScreen or program.NewInline and
-// close it after Run. Authentication, routing, channel lifetime and exit status
+// Set the resulting [Host] on program.ScreenConfig or program.InlineConfig and
+// close it after cfg.Run returns. Authentication, routing, channel lifetime and exit status
 // remain with the application.
 package ssh

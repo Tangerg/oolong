@@ -16,11 +16,8 @@ func TestExactAndLongerSequencesBothWork(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 12})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: newKeys})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		app := program.ScreenConfig{Host: host, Build: newKeys}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "waiting for a shortcut")

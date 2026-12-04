@@ -19,17 +19,14 @@ import (
 )
 
 func main() {
-	app, err := program.NewScreen(program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		d, err := newDashboard(runtime)
 		if err != nil {
 			return scene.Element{}, err
 		}
 		return d.Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "dashboard:", err)
 		os.Exit(1)
 	}

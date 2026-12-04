@@ -20,7 +20,7 @@ func TestSessionRejectsUnknownProgressBeforeCallingCustomHost(t *testing.T) {
 	}}
 	defer func() { _ = h.writer.Close() }()
 	accepted := term.Progress{State: term.ProgressNormal, Percent: 42}
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			for _, test := range []struct {
 				progress term.Progress
@@ -41,7 +41,7 @@ func TestSessionRejectsUnknownProgressBeforeCallingCustomHost(t *testing.T) {
 			runtime.Quit()
 			return fixtureElement(&component{text: "ready", runtime: runtime}), nil
 		},
-	})
+	}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

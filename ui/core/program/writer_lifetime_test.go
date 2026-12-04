@@ -30,7 +30,7 @@ func TestRunReportsAWriterExitWithoutWaitingForInput(t *testing.T) {
 		defer cancel()
 		done := make(chan error, 1)
 		go func() {
-			done <- runFixture(ctx, program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(&component{}), nil }})
+			done <- (program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(&component{}), nil }}).Run(ctx)
 		}()
 		select {
 		case err := <-done:

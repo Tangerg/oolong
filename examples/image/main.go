@@ -52,7 +52,7 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 	}
 	var retained graphics.Resource
 	defer func() { err = errors.Join(err, release(retained)) }()
-	app, err := program.NewScreen(program.ScreenConfig{
+	app := program.ScreenConfig{
 		Host: host, Terminal: term.Features{Probe: true, Keyboard: term.KeyboardCompatible},
 		Build: func(runtime *program.Runtime) (scene.Element, error) {
 			images := runtime.Images()
@@ -83,9 +83,6 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 			})
 			return element, startErr
 		},
-	})
-	if err != nil {
-		return err
 	}
 	return app.Run(ctx)
 }

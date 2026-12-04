@@ -1,12 +1,8 @@
 package uitest_test
 
 import (
-	"context"
-	"errors"
-
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
-	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
@@ -26,23 +22,4 @@ func fixtureElement(component fixtureView) scene.Element {
 			return scene.EventResult{Consumed: component.Handle(event.Input())}
 		},
 	})
-}
-
-func runFixture(ctx context.Context, config any) error {
-	switch cfg := config.(type) {
-	case program.ScreenConfig:
-		screen, err := program.NewScreen(cfg)
-		if err != nil {
-			return err
-		}
-		return screen.Run(ctx)
-	case program.InlineConfig:
-		inline, err := program.NewInline(cfg)
-		if err != nil {
-			return err
-		}
-		return inline.Run(ctx)
-	default:
-		return errors.New("test: unsupported session fixture")
-	}
 }

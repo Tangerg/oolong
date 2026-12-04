@@ -44,17 +44,14 @@ func runAgent(t *testing.T, backend agentBackend) (*uitest.Host, func()) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; the app does not own a second parent lifetime.
+		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; the app does not own a second parent lifetime.
 			agent, err := newAgent(runtime, backend)
 			if err != nil {
 				return scene.Element{}, err
 			}
 			return agent.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
-		done <- err
+		}}
+		done <- app.Run(ctx)
 	}()
 
 	var once sync.Once
@@ -182,17 +179,14 @@ func runAgentAt(t *testing.T, width, height int) (*uitest.Host, func()) {
 	host := uitest.New(t, uitest.Config{Width: width, Height: height})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 			agent, err := newAgent(runtime, mockBackend{})
 			if err != nil {
 				return scene.Element{}, err
 			}
 			return agent.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 	return host, func() {
 		host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})

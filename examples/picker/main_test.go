@@ -14,13 +14,10 @@ func TestTypingNarrowsAndEnterPicks(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			return newPicker(runtime, files(), &chosen).Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "type to narrow")

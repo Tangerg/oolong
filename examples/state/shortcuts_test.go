@@ -31,11 +31,8 @@ func TestQuitUsesCanonicalShortcuts(t *testing.T) {
 				host := uitest.New(t, uitest.Config{Width: 50, Height: 20})
 				done := make(chan error, 1)
 				go func() {
-					app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }})
-					if err == nil {
-						err = app.Run(t.Context())
-					}
-					done <- err
+					app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
+					done <- app.Run(t.Context())
 				}()
 				synctest.Wait()
 				host.Send(test.key)

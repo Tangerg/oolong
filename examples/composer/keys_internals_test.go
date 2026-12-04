@@ -96,7 +96,7 @@ func TestReboundPromptHintsAndActionsAgreeInTheScene(t *testing.T) {
 	var runErr error
 	go func() {
 		defer close(finished)
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			p := newPrompt(runtime)
 			keys := base.DefaultEditorKeys()
 			keys.Bind(submitPrompt, input.Ctrl.Rune('s'))
@@ -105,10 +105,8 @@ func TestReboundPromptHintsAndActionsAgreeInTheScene(t *testing.T) {
 			keys.Bind(quitPrompt, input.Ctrl.Rune('q'))
 			p.composer.Controller().SetKeys(keys)
 			return p.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
+		}}
+		err := app.Run(ctx)
 		runErr = err
 	}()
 	t.Cleanup(func() {

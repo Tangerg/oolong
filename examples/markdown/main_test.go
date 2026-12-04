@@ -12,13 +12,10 @@ func TestTheDocumentReflowsAndQuits(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 72, Height: 20})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			return newMarkdown(runtime).Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "Structured text stays structured")

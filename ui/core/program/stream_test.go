@@ -34,7 +34,7 @@ func TestStreamDeliversTheProducerOutcomeAfterItsBytes(t *testing.T) {
 				var task *program.Task
 				var text strings.Builder
 				finals := 0
-				err := runFixture(t.Context(), program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
+				err := (program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
 					scope, err := rt.NewScope(program.ScopeConfig{})
 					if err != nil {
 						return scene.Element{}, err
@@ -69,7 +69,7 @@ func TestStreamDeliversTheProducerOutcomeAfterItsBytes(t *testing.T) {
 						},
 					})
 					return scene.NewElement(scene.ElementConfig{}), err
-				}})
+				}}).Run(t.Context())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -87,7 +87,7 @@ func TestStreamScopeCloseReleasesBlockedWritesAndRevokesDelivery(t *testing.T) {
 		filled, release := make(chan struct{}), make(chan struct{})
 		writeResult := make(chan error, 1)
 		var task *program.Task
-		err := runFixture(t.Context(), program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
+		err := (program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
 			scope, err := rt.NewScope(program.ScopeConfig{})
 			if err != nil {
 				return scene.Element{}, err
@@ -112,7 +112,7 @@ func TestStreamScopeCloseReleasesBlockedWritesAndRevokesDelivery(t *testing.T) {
 			}
 			rt.Quit()
 			return scene.NewElement(scene.ElementConfig{}), nil
-		}})
+		}}).Run(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +126,7 @@ func TestStreamScopeCloseReleasesBlockedWritesAndRevokesDelivery(t *testing.T) {
 }
 
 func TestStreamRefusalLeavesCapacityForOrdinaryWork(t *testing.T) {
-	err := runFixture(t.Context(), program.ScreenConfig{Host: newHost(t), Resources: 2, Build: func(rt *program.Runtime) (scene.Element, error) {
+	err := (program.ScreenConfig{Host: newHost(t), Resources: 2, Build: func(rt *program.Runtime) (scene.Element, error) {
 		scope, err := rt.NewScope(program.ScopeConfig{})
 		if err != nil {
 			return scene.Element{}, err
@@ -140,7 +140,7 @@ func TestStreamRefusalLeavesCapacityForOrdinaryWork(t *testing.T) {
 		}
 		_, err = scope.After(0, rt.Quit)
 		return scene.NewElement(scene.ElementConfig{}), err
-	}})
+	}}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

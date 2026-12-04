@@ -18,14 +18,10 @@ import (
 )
 
 func main() {
-	app, err := program.NewScreen(program.ScreenConfig{Config: program.Config{}, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return newHello(runtime).Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "hello:", err)
 		os.Exit(1)
 	}

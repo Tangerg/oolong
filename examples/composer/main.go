@@ -31,13 +31,10 @@ const (
 )
 
 func main() {
-	app, err := program.NewScreen(program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return newPrompt(runtime).Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "composer:", err)
 		os.Exit(1)
 	}

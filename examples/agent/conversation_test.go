@@ -28,7 +28,7 @@ func newTestConversation(t *testing.T, height int, publish bool) *conversationTe
 	started := make(chan *conversationTest, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; Build does not create another parent lifetime.
+		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; Build does not create another parent lifetime.
 			scope, err := runtime.NewScope(program.ScopeConfig{})
 			if err != nil {
 				return scene.Element{}, err
@@ -44,11 +44,8 @@ func newTestConversation(t *testing.T, height int, publish bool) *conversationTe
 			root := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{Detached: func() { scope.Close(); c.Close() }}, Items: []scene.Item{{Element: c.Element()}}})
 			started <- &conversationTest{conversation: c, runtime: runtime.Runtime, host: host}
 			return root.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
-		done <- err
+		}}
+		done <- app.Run(ctx)
 	}()
 	select {
 	case test := <-started:

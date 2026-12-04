@@ -11,7 +11,7 @@ import (
 
 func TestSceneCapabilityFollowsTheSessionWithoutFrameAuthority(t *testing.T) {
 	var checkEnded func()
-	err := runFixture(t.Context(), program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
+	err := (program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
 		view := rt.Scene()
 		if _, ok := any(view).(interface{ Wrote(sequence uint64) }); ok {
 			t.Error("semantic caller can advance the physical writer watermark")
@@ -62,7 +62,7 @@ func TestSceneCapabilityFollowsTheSessionWithoutFrameAuthority(t *testing.T) {
 			}
 		})
 		return e, err
-	}})
+	}}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

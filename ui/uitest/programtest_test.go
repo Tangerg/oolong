@@ -77,11 +77,11 @@ func TestHostDrivesAProgramWithoutATerminal(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 30, Height: 4})
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				return fixtureElement(&component{runtime: runtime, text: "ready"}), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 
 	host.Shows(t, "ready")
@@ -134,11 +134,11 @@ func TestTextAssertionsIgnoreAppearanceButNotGeometryBoundaries(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
 			go func() {
-				_ = runFixture(t.Context(), program.ScreenConfig{
+				_ = (program.ScreenConfig{
 					Host: host, Build: func(*program.Runtime) (scene.Element, error) {
 						return fixtureElement(styledComponent{split: test.split}), nil
 					},
-				})
+				}).Run(t.Context())
 			}()
 			host.Shows(t, "hello")
 			if test.split {
@@ -180,11 +180,11 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				return fixtureElement(&editable{runtime: runtime, text: "ready"}), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 
 	host.Shows(t, "ready")
@@ -207,11 +207,11 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 func TestFramesKeepEveryWriteWhileFrameKeepsTheLast(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
 	go func() {
-		_ = runFixture(t.Context(), program.ScreenConfig{
+		_ = (program.ScreenConfig{
 			Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				return fixtureElement(&editable{runtime: runtime, text: "alpha"}), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 
 	host.Shows(t, "alpha")
@@ -246,9 +246,9 @@ func TestPrequeuedRepaintReportsTheCanvasThatReallyDrewIt(t *testing.T) {
 		host.Resize(20, 3)
 		run := make(chan error, 1)
 		go func() {
-			run <- runFixture(t.Context(), program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+			run <- (program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				return fixtureElement(&component{runtime: runtime, text: "complete frame"}), nil
-			}})
+			}}).Run(t.Context())
 		}()
 		snapshot := <-result
 		host.Type("q")

@@ -50,15 +50,12 @@ func runScreen(ctx context.Context, host program.Host, source string) (err error
 	}()
 	images, _ := host.(program.ImageHost)
 	//nolint:contextcheck // Every scope the screen opens derives from the session context Run(ctx) creates.
-	app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		screen = newDiagramScreen(runtime, images)
 		screen.show(source)
 		return screen.Element(), runtime.SetFramePreparation(screen.prepareFrame)
-	}})
-	if err == nil {
-		err = app.Run(ctx)
-	}
-	return err
+	}}
+	return app.Run(ctx)
 }
 
 type diagramScreen struct {

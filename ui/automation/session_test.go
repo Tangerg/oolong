@@ -17,7 +17,7 @@ func TestDriverFollowsItsRuntimeThroughShutdown(t *testing.T) {
 	defer cancel()
 	ready := make(chan *automation.Driver, 1)
 	failure := errors.New("follow-up operation failed")
-	screen, err := program.NewScreen(program.ScreenConfig{Host: uitest.New(t, uitest.Config{Width: 3, Height: 1}), Build: func(rt *program.Runtime) (scene.Element, error) {
+	screen := program.ScreenConfig{Host: uitest.New(t, uitest.Config{Width: 3, Height: 1}), Build: func(rt *program.Runtime) (scene.Element, error) {
 		driver, buildErr := automation.NewDriver(rt)
 		if buildErr != nil {
 			return scene.Element{}, buildErr
@@ -30,16 +30,13 @@ func TestDriverFollowsItsRuntimeThroughShutdown(t *testing.T) {
 			return scene.ActionResult[struct{}]{State: state}, failure
 		}})
 		return scene.NewElement(scene.ElementConfig{Key: "session", Actions: []scene.ActionBinding{unchanged.Binding(), partial.Binding()}}), nil
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}}
 	stopped := make(chan error, 1)
 	go func() { stopped <- screen.Run(ctx) }()
 	var d *automation.Driver
 	select {
 	case d = <-ready:
-	case err = <-stopped:
+	case err := <-stopped:
 		t.Fatal("session stopped during construction", err)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())

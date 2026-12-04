@@ -44,7 +44,7 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 			ready := make(chan *program.Task, 1)
 			programDone := make(chan error, 1)
 			go func() {
-				app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Run(ctx) parents this scope; cancellation through the runtime is under test.
+				app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Run(ctx) parents this scope; cancellation through the runtime is under test.
 					r := &runner{
 						keys:    runnerKeys(),
 						out:     new(text.Decoder),
@@ -62,11 +62,8 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 						return scene.Element{}, err
 					}
 					return r.Element(), nil
-				}})
-				if err == nil {
-					err = app.Run(ctx)
-				}
-				programDone <- err
+				}}
+				programDone <- app.Run(ctx)
 			}()
 			t.Cleanup(func() {
 				cancel()

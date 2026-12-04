@@ -14,15 +14,12 @@ func TestHelpAndQuitFollowLiveKeyBindings(t *testing.T) {
 	ready := make(chan *hello, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			h := newHello(runtime)
 			ready <- h
 			return h.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 	var h *hello
 	select {
@@ -53,13 +50,10 @@ func TestItDrawsAndAnswersAndStops(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			return newHello(runtime).Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "0 keys")

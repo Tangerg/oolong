@@ -24,7 +24,7 @@ func TestPickerLeavesModifiedChordsWithTheEditor(t *testing.T) {
 		t.Run(key.String(), func(t *testing.T) {
 			host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 			chosen := ""
-			app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+			app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				p := newPicker(runtime, []string{"first", "second"}, &chosen)
 				if consumed := p.Handle(key); consumed || chosen != "" {
 					t.Errorf("picker consumed editor input %+v: chosen=%q", key, chosen)
@@ -34,10 +34,7 @@ func TestPickerLeavesModifiedChordsWithTheEditor(t *testing.T) {
 				}
 				runtime.Quit()
 				return p.Element(), nil
-			}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			}}
 			if err := app.Run(t.Context()); err != nil {
 				t.Fatal(err)
 			}
@@ -48,7 +45,7 @@ func TestPickerLeavesModifiedChordsWithTheEditor(t *testing.T) {
 func TestPickerUsesCanonicalChordsForNavigationAndSelection(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 	chosen := ""
-	app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		p := newPicker(runtime, []string{"first", "second"}, &chosen)
 		if !p.Handle(input.Key{Code: input.Down}) {
 			t.Error("plain Down did not navigate")
@@ -57,10 +54,7 @@ func TestPickerUsesCanonicalChordsForNavigationAndSelection(t *testing.T) {
 			t.Errorf("keypad Enter did not select the current result: %q", chosen)
 		}
 		return p.Element(), nil
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}}
 	if err := app.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}

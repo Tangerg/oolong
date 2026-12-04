@@ -18,8 +18,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// run owns a configuration validated at construction and claimed by launch.
-// It draws until it is asked to stop, its input ends, or the terminal fails.
+// run draws until it is asked to stop, its input ends, or the terminal fails.
 //
 // A cancelled context stops the program without being reported as a failure: being
 // asked to stop is not one.
@@ -117,9 +116,9 @@ func (p *program) buildInterface(cfg runConfig, host Host, width, height int, de
 	if images, ok := host.(ImageHost); ok {
 		target = images.NativeTarget()
 	}
-	if cfg.inline {
+	if cfg.publication != nil {
 		canvas := target.Inline(width, height)
-		publisher, err := publication.New(publication.Config{Limits: cfg.publication, Viewport: canvas})
+		publisher, err := publication.New(publication.Config{Limits: *cfg.publication, Viewport: canvas})
 		if err != nil {
 			return err
 		}

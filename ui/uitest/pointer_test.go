@@ -27,7 +27,7 @@ func TestPointerAfterRepaintAcknowledgementNeedsNoClockAdvance(t *testing.T) {
 		var painted atomic.Int64
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) {
 			slider := base.NewSlider(base.SliderConfig{Maximum: 100})
 			element := slider.Element()
 			element.SetPaint(func(frame scene.Frame) {
@@ -36,10 +36,7 @@ func TestPointerAfterRepaintAcknowledgementNeedsNoClockAdvance(t *testing.T) {
 				painted.Store(int64(slider.Value()))
 			})
 			return element, nil
-		}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		}}
 		go func() { done <- app.Run(ctx) }()
 		defer func() {
 			cancel()

@@ -10,7 +10,7 @@ Language: English | [简体中文](../zh/guides/streaming.md)
 
 ## Follow the complete vertical slice
 
-Run `go run ./examples/streaming` and read the tested [streaming example](https://github.com/Tangerg/oolong/tree/main/examples/streaming). Construct `program.NewInline`, pass its publisher directly to the Transcript and attach its stable element. The publisher returns `publication.ErrLayoutNotReady` when a width-dependent body still needs preparation. Capture uses an immutable layout for the current width. When layout completes, the queue calls `transcript.RetryPublication()` on that transcript. Transport capacity wakes its subscribers independently.
+Run `go run ./examples/streaming` and read the tested [streaming example](https://github.com/Tangerg/oolong/tree/main/examples/streaming). Call `program.InlineConfig.Run`. In `Build`, pass the runtime publisher to the Transcript and attach its stable element. The publisher returns `publication.ErrLayoutNotReady` when a width-dependent body still needs preparation. Capture uses an immutable layout for the current width. When layout completes, the queue calls `transcript.RetryPublication()` on that transcript. Transport capacity wakes its subscribers independently.
 
 Create a `content.StreamDocument` with its source byte budget, then call `Transcript.AddDocument` once. Owner-side ingestion calls `Append`; source completion calls `End(cause)`. Schedule `document.Snapshot().Prepare(ctx, renderer)` explicitly, and return its typed result through `Scope.Start` to `document.Accept`.
 

@@ -11,10 +11,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// NewScreen validates its configuration without acquiring a terminal. Build runs
-// once, after Run has a host, and all changes then use the same UI owner.
-func ExampleNewScreen() {
-	_, err := program.NewScreen(program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
+// Validate checks the configuration without acquiring a terminal. Run invokes
+// Build after the host is ready.
+func ExampleScreenConfig_Validate() {
+	cfg := program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
 		now := time.Now()
 		scope, err := runtime.NewScope(program.ScopeConfig{})
 		if err != nil {
@@ -33,16 +33,16 @@ func ExampleNewScreen() {
 				return scene.EventResult{}
 			},
 		}), nil
-	}})
-	fmt.Println(err)
+	}}
+	fmt.Println(cfg.Validate())
 	// Output: <nil>
 }
 
-func ExampleNewInline() {
-	_, err := program.NewInline(program.InlineConfig{Build: func(_ *program.InlineRuntime) (scene.Element, error) {
+func ExampleInlineConfig_Validate() {
+	cfg := program.InlineConfig{Build: func(_ *program.InlineRuntime) (scene.Element, error) {
 		return scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { frame.Text(0, 0, "Working", grid.Style{}) }}), nil
-	}})
-	fmt.Println(err)
+	}}
+	fmt.Println(cfg.Validate())
 	// Output: <nil>
 }
 

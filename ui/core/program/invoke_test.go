@@ -222,12 +222,12 @@ func TestInvokePanicReleasesTheCallerAndStillUnwindsRun(t *testing.T) {
 		panicValue := &struct{ message string }{message: "callback panic"}
 		go func() {
 			defer func() { panicked <- recover() }()
-			_ = runFixture(t.Context(), program.ScreenConfig{
+			_ = (program.ScreenConfig{
 				Host: host, Build: func(owner *program.Runtime) (scene.Element, error) {
 					ready <- owner.Dispatcher()
 					return fixtureElement(&component{text: "ready"}), nil
 				},
-			})
+			}).Run(t.Context())
 		}()
 		dispatch := <-ready
 		if err := dispatch.Invoke(t.Context(), func() error { panic(panicValue) }); !errors.Is(err, program.ErrInvocationAborted) {
@@ -251,12 +251,12 @@ func TestInvokeGoroutineExitReleasesTheCaller(t *testing.T) {
 		stopped := make(chan struct{})
 		go func() {
 			defer close(stopped)
-			_ = runFixture(t.Context(), program.ScreenConfig{
+			_ = (program.ScreenConfig{
 				Host: host, Build: func(owner *program.Runtime) (scene.Element, error) {
 					ready <- owner.Dispatcher()
 					return fixtureElement(&component{text: "ready"}), nil
 				},
-			})
+			}).Run(t.Context())
 		}()
 		dispatch := <-ready
 		if err := dispatch.Invoke(t.Context(), func() error { runtime.Goexit(); return nil }); !errors.Is(err, program.ErrInvocationAborted) {

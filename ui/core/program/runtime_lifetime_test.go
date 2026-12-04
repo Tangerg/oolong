@@ -30,7 +30,7 @@ func TestImagesCanObserveRuntimeShutdownFromAWorker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := &graphicsHost{host: newHost(t)}
 		reading, stopped := make(chan struct{}), make(chan struct{})
-		err := runFixture(t.Context(), program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
+		err := (program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
 			images := r.Images()
 			go func() {
 				defer close(stopped)
@@ -50,7 +50,7 @@ func TestImagesCanObserveRuntimeShutdownFromAWorker(t *testing.T) {
 				return scene.Element{}, err
 			}
 			return scene.NewElement(scene.ElementConfig{}), nil
-		}})
+		}}).Run(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +65,7 @@ func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {
 	var environment program.Environment
 	var runtime *program.Runtime
 	drawnAgainst := make(chan grid.Ground, 1)
-	err := runFixture(context.Background(), program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
+	err := (program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
 		runtime = r
 		environment = r.Environment()
 		h.ground = grid.Ground{BG: grid.RGBColor(4, 5, 6)}
@@ -76,7 +76,7 @@ func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {
 			t.Error(err)
 		}
 		return fixtureElement(&drawer{runtime: r, seen: drawnAgainst}), nil
-	}})
+	}}).Run(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestInlineConstructionPublishesWithTheStartupEnvironment(t *testing.T) {
 			want := grid.Ground{FG: grid.RGBColor(210, 220, 230), BG: grid.RGBColor(20, 30, 40)}
 			h.ground = want
 			called := false
-			err := runFixture(t.Context(), program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
+			err := (program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
 				h.ground = grid.Ground{}
 				draw := func(view grid.View) {
 					called = true
@@ -116,7 +116,7 @@ func TestInlineConstructionPublishesWithTheStartupEnvironment(t *testing.T) {
 				}
 				r.Quit()
 				return fixtureElement(&component{text: "live", runtime: r.Runtime}), nil
-			}})
+			}}).Run(t.Context())
 			if err != nil || !called {
 				t.Fatalf("startup publication = %v, called=%v", err, called)
 			}
@@ -143,7 +143,7 @@ func TestInlineStartupPublicationUsesTheSelectedColorDepth(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h := &startupColorHost{host: newHost(t), depth: grid.Depth16}
-			err := runFixture(t.Context(), program.InlineConfig{
+			err := (program.InlineConfig{
 				Host: h, Color: test.color,
 				Build: func(r *program.InlineRuntime) (scene.Element, error) {
 					h.depth = grid.NoColor
@@ -158,7 +158,7 @@ func TestInlineStartupPublicationUsesTheSelectedColorDepth(t *testing.T) {
 					r.Quit()
 					return fixtureElement(&component{text: "live", runtime: r.Runtime}), nil
 				},
-			})
+			}).Run(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -192,14 +192,14 @@ func TestEndedRuntimeRevokesRetainedCapabilities(t *testing.T) {
 			var clipboard program.Clipboard
 			var images program.Images
 			var session program.Session
-			err := runFixture(context.Background(), program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
+			err := (program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
 				runtime, clipboard, images, session = r, r.Clipboard(), r.Images(), r.Session()
 				if buildFails {
 					return fixtureElement(nil), nil
 				}
 				r.Quit()
 				return fixtureElement(&component{text: "finished", runtime: r.Runtime}), nil
-			}})
+			}}).Run(context.Background())
 			if (err != nil) != buildFails {
 				t.Fatal(err)
 			}
@@ -241,7 +241,7 @@ func TestEndedRuntimeRevokesRetainedCapabilities(t *testing.T) {
 	}
 }
 
-func TestEndedSessionHandlesDoNotRetainTheirHost(t *testing.T) {
+func TestEndedRuntimesDoNotRetainTheirHost(t *testing.T) {
 	for _, inline := range []bool{false, true} {
 		for _, failBuild := range []bool{false, true} {
 			h := newHost(t)
@@ -255,31 +255,24 @@ func TestEndedSessionHandlesDoNotRetainTheirHost(t *testing.T) {
 				rt.Quit()
 				return scene.NewElement(scene.ElementConfig{}), nil
 			}
-			var session interface {
+			var config interface {
 				Run(ctx context.Context) error
 			}
-			var err error
 			cfg := program.Config{Host: h}
 			if inline {
-				session, err = program.NewInline(program.InlineConfig{Config: cfg, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+				config = program.InlineConfig{Config: cfg, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 					return build(rt.Runtime)
-				}})
+				}}
 			} else {
-				session, err = program.NewScreen(program.ScreenConfig{Config: cfg, Build: build})
+				config = program.ScreenConfig{Config: cfg, Build: build}
 			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = session.Run(t.Context())
+			err := config.Run(t.Context())
 			if (err != nil) != failBuild {
 				t.Fatal(err)
 			}
 			runtime.GC()
 			if ref.Value() != nil {
 				t.Errorf("ended session retains host: inline=%t failed build=%t", inline, failBuild)
-			}
-			if err := session.Run(t.Context()); !errors.Is(err, program.ErrAlreadyRun) {
-				t.Errorf("repeated Run = %v", err)
 			}
 			runtime.KeepAlive(retained)
 		}

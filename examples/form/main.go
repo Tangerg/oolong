@@ -34,10 +34,8 @@ const quitSession keymap.Action = "quit"
 func main() {
 	var got *answers
 	form := ask(&got)
-	app, err := program.NewScreen(program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
+	err := app.Run(context.Background())
 
 	switch {
 	case errors.Is(err, term.ErrNotTerminal):

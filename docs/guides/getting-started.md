@@ -29,7 +29,7 @@ import (
 )
 
 func main() {
-    app, err := program.NewScreen(program.ScreenConfig{
+    app := program.ScreenConfig{
         Build: func(runtime *program.Runtime) (scene.Element, error) {
             return scene.NewElement(scene.ElementConfig{
                 Key: "hello",
@@ -49,11 +49,8 @@ func main() {
                 },
             }), nil
         },
-    })
-    if err == nil {
-        err = app.Run(context.Background())
     }
-    if err != nil {
+    if err := app.Run(context.Background()); err != nil {
         fmt.Fprintln(os.Stderr, err)
         os.Exit(1)
     }
@@ -62,12 +59,12 @@ func main() {
 
 ## Follow the ownership boundaries
 
-`NewScreen` validates construction without opening a terminal. `Run` starts the one session and invokes `Build` after the host is ready. `Build` returns a stable `scene.Element`. `Paint` only writes the frame's borrowed cells; `Handle` changes application state on the UI owner. `Semantics` reads that same state without producing changes.
+`ScreenConfig.Validate` checks the configuration before terminal I/O. Each call to `Run` starts a fresh session and invokes `Build` after the host is ready. `Build` returns a stable `scene.Element`. `Paint` only writes the frame's borrowed cells; `Handle` changes application state on the UI owner. `Semantics` reads that same state without producing changes.
 
-A frame is a candidate until the compositor admits its encoded output. Scene geometry, cell diff baselines and publication responsibilities commit together. Never retain a writable `scene.Frame` or `grid.View` after the callback returns. A session can run once; create another session for another terminal lifetime.
+A frame is a candidate until the compositor admits its encoded output. Scene geometry, cell diff baselines and publication responsibilities commit together. Never retain a writable `scene.Frame` or `grid.View` after the callback returns. A supplied host must be exclusive to its active session.
 
 ## Add the next layer
 
 [Compose components](components.md) adds reusable behavior without changing scene ownership. [Render content](content.md) introduces optional format implementations. [Stream output](streaming.md) explains why a provisional Markdown preview remains revisable until source EOF.
 
-Use `program.NewInline` with `program.InlineConfig` for a live block within the shell session. Its `Build` receives `*program.InlineRuntime`, which adds the bounded publication owner. Full-screen and inline sessions share the same scene and behavior components.
+Use `program.InlineConfig.Run` for a live block within the shell session. Its `Build` receives `*program.InlineRuntime`, which adds the bounded publication owner. Full-screen and inline sessions share the same scene and behavior components.

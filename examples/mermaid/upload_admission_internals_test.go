@@ -25,7 +25,7 @@ func (h *cancellingImageHost) Transmit(ctx context.Context, data []byte) (graphi
 func TestUploadRefusalDoesNotTransmitAnImage(t *testing.T) {
 	host := &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 50, Height: 10})}
 	var screen *diagramScreen
-	app, err := program.NewScreen(program.ScreenConfig{
+	app := program.ScreenConfig{
 		Host: host, Resources: 1,
 		Build: func(rt *program.Runtime) (scene.Element, error) {
 			screen = newDiagramScreen(rt, host)
@@ -40,9 +40,6 @@ func TestUploadRefusalDoesNotTransmitAnImage(t *testing.T) {
 			rt.Quit()
 			return screen.Element(), nil
 		},
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if err := app.Run(t.Context()); err != nil {
 		t.Fatal(err)

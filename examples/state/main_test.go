@@ -22,13 +22,10 @@ func TestOwnedDraftsValidateBeforePublishingANormalizedSubmission(t *testing.T) 
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 18})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			return dress(runtime, form), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Shows(t, "Who owns this text?")
@@ -62,13 +59,10 @@ func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 18})
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			return dress(runtime, form), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 	host.Shows(t, "domain-owned notifications")
 	for range 4 {

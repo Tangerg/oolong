@@ -28,7 +28,7 @@ func TestFinalPresentationReadsTheCanvasAfterTaskAdmissionStops(t *testing.T) {
 					t.Errorf("%s size=%v, want %v", stage, got, want)
 				}
 			}
-			inline, err := program.NewInline(program.InlineConfig{
+			inline := program.InlineConfig{
 				Host: host,
 				Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 					retained = runtime.Runtime
@@ -65,9 +65,6 @@ func TestFinalPresentationReadsTheCanvasAfterTaskAdmissionStops(t *testing.T) {
 						}
 					}}), nil
 				},
-			})
-			if err != nil {
-				t.Fatal(err)
 			}
 			if err := inline.Run(ctx); err != nil {
 				t.Fatal(err)

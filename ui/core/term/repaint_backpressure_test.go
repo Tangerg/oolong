@@ -51,7 +51,7 @@ func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 	want := strings.Repeat("ab", 64)
 	var delivered strings.Builder
 	replies := 0
-	screen, err := program.NewScreen(program.ScreenConfig{
+	screen := program.ScreenConfig{
 		Host: host, InputEvents: 1, InputBytes: 1,
 		Build: func(runtime *program.Runtime) (scene.Element, error) {
 			if prepareErr := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); prepareErr != nil {
@@ -70,9 +70,6 @@ func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 				return scene.EventResult{Consumed: true}
 			}}), nil
 		},
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	finished := make(chan error, 1)

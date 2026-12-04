@@ -23,17 +23,14 @@ import (
 )
 
 func main() {
-	app, err := program.NewInline(program.InlineConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+	app := program.InlineConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 		chat, err := newChat(runtime)
 		if err != nil {
 			return scene.Element{}, err
 		}
 		return chat.Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "streaming:", err)
 		os.Exit(1)
 	}

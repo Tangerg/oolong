@@ -18,7 +18,7 @@ func TestTaskReceiptSurvivesApplyInterruption(t *testing.T) {
 				var task *program.Task
 				var effect, unwound bool
 				var recovered any
-				screen, err := program.NewScreen(program.ScreenConfig{
+				screen := program.ScreenConfig{
 					Host: newHost(t),
 					Build: func(rt *program.Runtime) (scene.Element, error) {
 						scope, err := rt.NewScope(program.ScopeConfig{})
@@ -51,9 +51,6 @@ func TestTaskReceiptSurvivesApplyInterruption(t *testing.T) {
 						})
 						return scene.NewElement(scene.ElementConfig{}), err
 					},
-				})
-				if err != nil {
-					t.Fatal(err)
 				}
 				stopped := make(chan struct{})
 				go func() {

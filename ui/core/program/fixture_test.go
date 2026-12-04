@@ -1,8 +1,6 @@
 package program_test
 
 import (
-	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -27,25 +25,6 @@ func fixtureElement(component interface {
 			return scene.EventResult{Consumed: component.Handle(event.Input())}
 		},
 	})
-}
-
-func runFixture(ctx context.Context, config any) error {
-	switch cfg := config.(type) {
-	case program.ScreenConfig:
-		screen, err := program.NewScreen(cfg)
-		if err != nil {
-			return err
-		}
-		return screen.Run(ctx)
-	case program.InlineConfig:
-		inline, err := program.NewInline(cfg)
-		if err != nil {
-			return err
-		}
-		return inline.Run(ctx)
-	default:
-		return errors.New("test: unsupported session fixture")
-	}
 }
 
 func publish(runtime *program.InlineRuntime, body grid.Drawable) error {

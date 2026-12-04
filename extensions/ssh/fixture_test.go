@@ -36,11 +36,7 @@ func runSSHFixture(adapter *ssh.Adapter, session charmssh.Session, cfg program.S
 	}
 	defer func() { err = errors.Join(err, host.Close()) }()
 	cfg.Host = host
-	screen, err := program.NewScreen(cfg)
-	if err != nil {
-		return err
-	}
-	return screen.Run(session.Context())
+	return cfg.Run(session.Context())
 }
 
 func runFakeSSHFixture(session interface {

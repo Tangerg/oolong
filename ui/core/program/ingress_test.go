@@ -125,13 +125,13 @@ func TestByteIngressBackpressuresTheProducer(t *testing.T) {
 		done := make(chan error, 1)
 		ready := make(chan struct{})
 		go func() {
-			done <- runFixture(t.Context(), program.ScreenConfig{
+			done <- (program.ScreenConfig{
 				Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 					root.runtime = runtime
 					close(ready)
 					return fixtureElement(root), nil
 				},
-			})
+			}).Run(t.Context())
 		}()
 		<-ready
 
@@ -194,13 +194,13 @@ func TestByteIngressCancellationUnblocksAndReleasesTheProducer(t *testing.T) {
 	done := make(chan error, 1)
 	ready := make(chan struct{})
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				root.runtime = runtime
 				close(ready)
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	<-ready
 

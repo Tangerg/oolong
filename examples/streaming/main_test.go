@@ -160,18 +160,15 @@ func runSource(t *testing.T, h *host, source replySource) (*chat, func()) {
 	started := make(chan *chat, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{Host: h, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; the app does not own a second parent lifetime.
+		app := program.InlineConfig{Host: h, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; the app does not own a second parent lifetime.
 			c, chatErr := newChatWithSource(runtime, source)
 			if chatErr != nil {
 				return scene.Element{}, chatErr
 			}
 			started <- c
 			return c.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
-		done <- err
+		}}
+		done <- app.Run(ctx)
 	}()
 
 	var c *chat

@@ -10,7 +10,7 @@ contentType: How-to
 
 ## 跟随完整纵向实现
 
-运行 `go run ./examples/streaming`，阅读带测试的[流式示例](https://github.com/Tangerg/oolong/tree/main/examples/streaming)。创建 `program.NewInline`，将它的发布器直接传给 Transcript，再挂载其稳定元素。正文仍需按当前宽度排版时，发布器返回 `publication.ErrLayoutNotReady`。捕获使用当前宽度的不可变排版结果。排版完成后，队列对相应的记录调用 `transcript.RetryPublication()`。终端容量恢复时，发布器直接通知订阅者。
+运行 `go run ./examples/streaming`，阅读带测试的[流式示例](https://github.com/Tangerg/oolong/tree/main/examples/streaming)。调用 `program.InlineConfig.Run`，在 `Build` 中将运行时的发布器传给 Transcript，再挂载其稳定元素。正文仍需按当前宽度排版时，发布器返回 `publication.ErrLayoutNotReady`。捕获使用当前宽度的不可变排版结果。排版完成后，队列对相应的记录调用 `transcript.RetryPublication()`。终端容量恢复时，发布器直接通知订阅者。
 
 按源字节预算创建 `content.StreamDocument`，只调用一次 `Transcript.AddDocument`。所有者侧接收调用 `Append`，源结束调用 `End(cause)`。显式调度 `document.Snapshot().Prepare(ctx, renderer)`，通过 `Scope.Start` 将类型化结果带回 `document.Accept`。
 

@@ -26,7 +26,7 @@ func runVisualAgent(t *testing.T, width, height int, depth grid.Depth) (*visualt
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{
+		app := program.InlineConfig{
 			Host:  host,
 			Color: depth, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				agent, err := newAgent(runtime, mockBackend{})
@@ -35,11 +35,8 @@ func runVisualAgent(t *testing.T, width, height int, depth grid.Depth) (*visualt
 				}
 				return agent.Element(), nil
 			},
-		})
-		if err == nil {
-			err = app.Run(ctx)
 		}
-		done <- err
+		done <- app.Run(ctx)
 	}()
 	var once sync.Once
 	stop := func() {

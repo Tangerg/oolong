@@ -51,8 +51,8 @@ The relationship is similar to platform primitives → unstyled behavior → sty
 
 | Constructor | Lifetime |
 | --- | --- |
-| `program.NewScreen(program.ScreenConfig{...})` | Own a full screen, then restore the terminal session |
-| `program.NewInline(program.InlineConfig{...})` | Keep an interactive surface below completed output in terminal history |
+| `program.ScreenConfig{...}.Run(ctx)` | Own a full screen, then restore the terminal session |
+| `program.InlineConfig{...}.Run(ctx)` | Keep an interactive surface below completed output in terminal history |
 
 Both configurations receive a `Build` function that returns one `scene.Element`, and both return a program whose `Run(ctx)` owns execution. `scene.Root` alone owns attachment, focus, capture, modal eligibility, layout identity and semantic observations. Root candidates publish geometry only when the compositor accepts the complete frame.
 

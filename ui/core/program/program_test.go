@@ -527,7 +527,7 @@ func start(t *testing.T, prepare func(*component)) *running {
 	root := &component{text: "ready", consume: true}
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				root.runtime = runtime
 				if prepare != nil {
@@ -535,7 +535,7 @@ func start(t *testing.T, prepare func(*component)) *running {
 				}
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	return &running{host: h, root: root, done: done, t: t}
 }
@@ -663,12 +663,12 @@ func TestABurstCannotBlockTheInterfaceBehindItsOwnQueue(t *testing.T) {
 	root := &blockingComponent{entered: make(chan struct{}), release: make(chan struct{}), quit: true}
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: h, Actions: 17, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				root.runtime = runtime
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	defer func() { _ = h.writer.Close() }()
 
@@ -713,12 +713,12 @@ func TestQuitDoesNotRunLaterWorkFromTheSameBatch(t *testing.T) {
 	root := &blockingComponent{entered: make(chan struct{}), release: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				root.runtime = runtime
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 
 	h.rune('q')
@@ -756,7 +756,7 @@ func TestAHostOnlyImplementsTransport(t *testing.T) {
 	}
 	defer func() { _ = h.writer.Close() }()
 
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			if !runtime.Environment().Ground().BG.Default() ||
 				runtime.Environment().Color() != grid.NoColor ||
@@ -780,7 +780,7 @@ func TestAHostOnlyImplementsTransport(t *testing.T) {
 			}
 			return fixtureElement(&component{text: "ready", consume: true, runtime: runtime}), nil
 		},
-	})
+	}).Run(t.Context())
 	if err != nil {
 		t.Fatalf("program: %v", err)
 	}
@@ -803,7 +803,7 @@ func TestOptionalHostOperationsAreIndependent(t *testing.T) {
 		colorAnswer:  wantColor,
 		localeAnswer: "en_GB.UTF-8",
 	}
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			if got := runtime.Environment().Ground(); got != wantGround {
 				t.Errorf("Ground = %v, want %v", got, wantGround)
@@ -843,7 +843,7 @@ func TestOptionalHostOperationsAreIndependent(t *testing.T) {
 			}
 			return fixtureElement(&component{text: "ready", consume: true, runtime: runtime}), nil
 		},
-	})
+	}).Run(t.Context())
 	if err != nil {
 		t.Fatalf("program: %v", err)
 	}
@@ -1062,12 +1062,12 @@ func TestEveryDoesNotReplayTicksMissedWhileTheInterfaceIsBusy(t *testing.T) {
 		root := &blockingComponent{entered: make(chan struct{}), release: make(chan struct{})}
 		done := make(chan error, 1)
 		go func() {
-			done <- runFixture(t.Context(), program.ScreenConfig{
+			done <- (program.ScreenConfig{
 				Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 					root.runtime = runtime
 					return fixtureElement(root), nil
 				},
-			})
+			}).Run(t.Context())
 		}()
 		waitFor(t, done, h, "the opening frame", func() bool { return h.frames.size() > 0 })
 
@@ -1175,7 +1175,7 @@ func TestACancelledContextEndsTheProgramWithoutAnError(t *testing.T) {
 	done := make(chan error, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
-		done <- runFixture(ctx, program.ScreenConfig{Host: h, Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(root), nil }})
+		done <- (program.ScreenConfig{Host: h, Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(root), nil }}).Run(ctx)
 	}()
 	cancel()
 	select {
@@ -1218,12 +1218,12 @@ func TestHostSizesAreValidatedBeforeTheyReachTheGrid(t *testing.T) {
 		t.Run(size.String(), func(t *testing.T) {
 			host := &minimalHost{w: size.X, h: size.Y}
 			built := false
-			err := runFixture(t.Context(), program.ScreenConfig{
+			err := (program.ScreenConfig{
 				Host: host, Build: func(*program.Runtime) (scene.Element, error) {
 					built = true
 					return fixtureElement(&component{}), nil
 				},
-			})
+			}).Run(t.Context())
 			if !errors.Is(err, grid.ErrInvalidTerminalSize) {
 				t.Fatalf("error = %v, want ErrInvalidSize", err)
 			}
@@ -1373,7 +1373,7 @@ func TestAFailedTerminalEndsTheProgramWithItsError(t *testing.T) {
 	h.writer = faultWriter
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{Host: h, Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(&component{text: "ready"}), nil }})
+		done <- (program.ScreenConfig{Host: h, Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(&component{text: "ready"}), nil }}).Run(t.Context())
 	}()
 	select {
 	case err := <-done:
@@ -1395,11 +1395,11 @@ func TestAPartialTerminalWriteStopsPublicationAndPreservesItsCause(t *testing.T)
 	h := newHost(t)
 	h.writer = faultWriter
 
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: h, Build: func(*program.Runtime) (scene.Element, error) {
 			return fixtureElement(&component{text: "a frame long enough to be only partly written"}), nil
 		},
-	})
+	}).Run(t.Context())
 	if !errors.Is(err, errBrokenTerminal) {
 		t.Fatalf("program error = %v, want partial-write cause", err)
 	}
@@ -1413,10 +1413,10 @@ func TestAPartialTerminalWriteStopsPublicationAndPreservesItsCause(t *testing.T)
 }
 
 func TestAProgramWithNoComponentIsRefused(t *testing.T) {
-	if err := runFixture(t.Context(), program.ScreenConfig{Host: newHost(t)}); err == nil {
+	if err := (program.ScreenConfig{Host: newHost(t)}).Run(t.Context()); err == nil {
 		t.Fatal("a program with nothing to draw was accepted")
 	}
-	if err := runFixture(t.Context(), program.ScreenConfig{Host: newHost(t), Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(nil), nil }}); err == nil {
+	if err := (program.ScreenConfig{Host: newHost(t), Build: func(*program.Runtime) (scene.Element, error) { return fixtureElement(nil), nil }}).Run(t.Context()); err == nil {
 		t.Fatal("a builder that returned no component was accepted")
 	}
 }
@@ -1426,7 +1426,7 @@ func TestAFrameWriterMustProvideALiveChangesStream(t *testing.T) {
 	withoutChanges := &protocolHost{
 		events: make(chan input.Event), writer: &protocolWriter{},
 	}
-	if err := runFixture(t.Context(), program.ScreenConfig{Host: withoutChanges, Build: root}); err == nil || !strings.Contains(err.Error(), "no changes channel") {
+	if err := (program.ScreenConfig{Host: withoutChanges, Build: root}).Run(t.Context()); err == nil || !strings.Contains(err.Error(), "no changes channel") {
 		t.Fatalf("nil changes stream returned %v", err)
 	}
 
@@ -1435,7 +1435,7 @@ func TestAFrameWriterMustProvideALiveChangesStream(t *testing.T) {
 	closedChanges := &protocolHost{
 		events: make(chan input.Event), writer: &protocolWriter{changes: closed},
 	}
-	if err := runFixture(t.Context(), program.ScreenConfig{Host: closedChanges, Build: root}); err == nil || !strings.Contains(err.Error(), "changes channel closed") {
+	if err := (program.ScreenConfig{Host: closedChanges, Build: root}).Run(t.Context()); err == nil || !strings.Contains(err.Error(), "changes channel closed") {
 		t.Fatalf("closed changes stream returned %v", err)
 	}
 
@@ -1443,7 +1443,7 @@ func TestAFrameWriterMustProvideALiveChangesStream(t *testing.T) {
 	failedChanges := &protocolHost{
 		events: make(chan input.Event), writer: &protocolWriter{changes: closed, err: cause},
 	}
-	if err := runFixture(t.Context(), program.ScreenConfig{Host: failedChanges, Build: root}); !errors.Is(err, cause) {
+	if err := (program.ScreenConfig{Host: failedChanges, Build: root}).Run(t.Context()); !errors.Is(err, cause) {
 		t.Fatalf("closed failed changes stream returned %v, want its cause", err)
 	}
 }
@@ -1456,7 +1456,7 @@ func TestAFrameWriterMustAssignMonotonicNonzeroSequences(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			writer := &sequenceWriter{sequences: sequences, changes: make(chan struct{}, 1)}
 			host := &protocolHost{events: make(chan input.Event), writer: writer}
-			err := runFixture(t.Context(), program.ScreenConfig{
+			err := (program.ScreenConfig{
 				Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 					component := &component{text: "first", runtime: runtime}
 					if len(sequences) > 1 {
@@ -1466,7 +1466,7 @@ func TestAFrameWriterMustAssignMonotonicNonzeroSequences(t *testing.T) {
 					}
 					return fixtureElement(component), nil
 				},
-			})
+			}).Run(t.Context())
 			if !errors.Is(err, program.ErrInvalidFrameSequence) {
 				t.Fatalf("Run error = %v, want ErrInvalidFrameSequence", err)
 			}
@@ -1483,12 +1483,12 @@ func TestShutdownPreservesAFrameFailureNotYetReportedByChanges(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	err := runFixture(ctx, program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: host, Build: func(*program.Runtime) (scene.Element, error) {
 			cancel()
 			return fixtureElement(&component{text: "last frame"}), nil
 		},
-	})
+	}).Run(ctx)
 	if !errors.Is(err, cause) {
 		t.Fatalf("shutdown returned %v, want pending writer failure", err)
 	}
@@ -1507,13 +1507,13 @@ func TestAFrameConstructionFailureNeverBecomesAPresentedFrame(t *testing.T) {
 			painter := &brokenPainter{cause: cause}
 			var err error
 			if inline {
-				err = runFixture(t.Context(), program.InlineConfig{Host: host, Build: func(*program.InlineRuntime) (scene.Element, error) {
+				err = (program.InlineConfig{Host: host, Build: func(*program.InlineRuntime) (scene.Element, error) {
 					return fixtureElement(paintedComponent{painter: painter}), nil
-				}})
+				}}).Run(t.Context())
 			} else {
-				err = runFixture(t.Context(), program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) {
+				err = (program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) {
 					return fixtureElement(paintedComponent{painter: painter}), nil
-				}})
+				}}).Run(t.Context())
 			}
 
 			if !errors.Is(err, cause) {
@@ -1541,12 +1541,12 @@ func TestAFrameFailureDuringHandoverEndsTheSameProgramState(t *testing.T) {
 	root := &paintedHandover{painter: &handoverPainter{cause: cause}, id: 1}
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.InlineConfig{
+		done <- (program.InlineConfig{
 			Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				root.runtime = runtime
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	waitFor(t, done, host, "the opening picture", func() bool {
 		return strings.Contains(host.frames.String(), "<picture>")
@@ -1575,12 +1575,12 @@ func TestAFailedDisplayIsNotBuiltAgainForASecondHandover(t *testing.T) {
 	root.painter, root.id = &handoverPainter{cause: cause}, 1
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.InlineConfig{
+		done <- (program.InlineConfig{
 			Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				root.runtime = runtime
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	waitFor(t, done, host, "the opening picture", func() bool {
 		return strings.Contains(host.frames.String(), "<picture>")
@@ -1613,12 +1613,12 @@ func TestAHandoverFailureIsReportedWhenTheComponentStopsTheProgram(t *testing.T)
 	root := &quittingHandover{paintedHandover{painter: &handoverPainter{cause: cause}, id: 1}}
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.InlineConfig{
+		done <- (program.InlineConfig{
 			Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				root.runtime = runtime
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	waitFor(t, done, host, "the opening picture", func() bool {
 		return strings.Contains(host.frames.String(), "<picture>")
@@ -1672,7 +1672,7 @@ func TestSuspendRequiresAHandoverHost(t *testing.T) {
 	host := newHost(t)
 	result := make(chan error, 1)
 	called := false
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: &minimalHost{events: host.events, writer: host.writer, w: host.w, h: host.h}, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			handErr := runtime.Session().Hand(func() error { called = true; return nil })
 			if !errors.Is(handErr, errors.ErrUnsupported) {
@@ -1682,7 +1682,7 @@ func TestSuspendRequiresAHandoverHost(t *testing.T) {
 			runtime.Quit()
 			return fixtureElement(&component{text: "ready"}), nil
 		},
-	})
+	}).Run(t.Context())
 	if err != nil {
 		t.Fatalf("program: %v", err)
 	}
@@ -1698,7 +1698,7 @@ func TestDisplayOwnershipDoesNotChangeBeforeFramesDrain(t *testing.T) {
 	host := &stalledHost{events: make(chan input.Event), writer: newStalledWriter()}
 	called := false
 	var handErr error
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			handErr = runtime.Session().Hand(func() error {
 				called = true
@@ -1707,7 +1707,7 @@ func TestDisplayOwnershipDoesNotChangeBeforeFramesDrain(t *testing.T) {
 			runtime.Quit()
 			return fixtureElement(&component{text: "ready"}), nil
 		},
-	})
+	}).Run(t.Context())
 	if !errors.Is(handErr, program.ErrFrameTimeout) {
 		t.Fatalf("Hand error = %v, want ErrFrameTimeout", handErr)
 	}
@@ -1727,7 +1727,7 @@ func TestDisplayOwnershipDoesNotChangeAfterAWriterFailure(t *testing.T) {
 	}}
 	called := false
 	var handErr error
-	err := runFixture(t.Context(), program.ScreenConfig{
+	err := (program.ScreenConfig{
 		Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			handErr = runtime.Session().Hand(func() error {
 				called = true
@@ -1736,7 +1736,7 @@ func TestDisplayOwnershipDoesNotChangeAfterAWriterFailure(t *testing.T) {
 			runtime.Quit()
 			return fixtureElement(&component{text: "ready"}), nil
 		},
-	})
+	}).Run(t.Context())
 	if !errors.Is(handErr, cause) {
 		t.Fatalf("Hand error = %v, want writer failure", handErr)
 	}
@@ -1758,12 +1758,12 @@ func TestTheComponentIsGivenItsLoopBeforeItIsDrawn(t *testing.T) {
 	// a channel says exactly that, at the moment it happened.
 	built := make(chan *program.Runtime, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.ScreenConfig{
+		done <- (program.ScreenConfig{
 			Host: h, Build: func(runtime *program.Runtime) (scene.Element, error) {
 				built <- runtime
 				return fixtureElement(&component{text: "ready"}), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	var quit *program.Runtime
 	select {
@@ -1790,7 +1790,7 @@ func TestTheComponentIsGivenItsLoopBeforeItIsDrawn(t *testing.T) {
 func TestAnInlineBuilderMayUseTheSessionBeforeItsRootExists(t *testing.T) {
 	host := newHost(t)
 	called := false
-	err := runFixture(t.Context(), program.InlineConfig{
+	err := (program.InlineConfig{
 		Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 			if err := runtime.Session().Hand(func() error {
 				called = true
@@ -1801,7 +1801,7 @@ func TestAnInlineBuilderMayUseTheSessionBeforeItsRootExists(t *testing.T) {
 			runtime.Quit()
 			return fixtureElement(&printer{text: "ready", runtime: runtime}), nil
 		},
-	})
+	}).Run(t.Context())
 	if err != nil {
 		t.Fatalf("program: %v", err)
 	}
@@ -1878,12 +1878,12 @@ func startInline(t *testing.T) (*host, *printer, chan error) {
 	root := &printer{text: "prompt"}
 	done := make(chan error, 1)
 	go func() {
-		done <- runFixture(t.Context(), program.InlineConfig{
+		done <- (program.InlineConfig{
 			Host: h, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				root.runtime = runtime
 				return fixtureElement(root), nil
 			},
-		})
+		}).Run(t.Context())
 	}()
 	waitFor(t, done, h, "the inline interface to draw", func() bool {
 		return strings.Contains(h.frames.String(), "prompt")
@@ -1914,10 +1914,10 @@ func TestRenderingModeIsSelectedByTheConstructedType(t *testing.T) {
 	if _, exists := reflect.TypeFor[program.Runtime]().MethodByName("Publisher"); exists {
 		t.Fatal("screen runtime acquired publication")
 	}
-	if _, err := program.NewScreen(program.ScreenConfig{}); err == nil {
+	if err := (program.ScreenConfig{}).Validate(); err == nil {
 		t.Fatal("screen without Build accepted")
 	}
-	if _, err := program.NewInline(program.InlineConfig{}); err == nil {
+	if err := (program.InlineConfig{}).Validate(); err == nil {
 		t.Fatal("inline without Build accepted")
 	}
 }
@@ -1930,7 +1930,7 @@ func TestAFrameIntervalCannotBeNegative(t *testing.T) {
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("a negative frame interval passed validation")
 	}
-	if err := runFixture(t.Context(), cfg); err == nil {
+	if err := cfg.Run(t.Context()); err == nil {
 		t.Fatal("a negative frame interval was accepted")
 	}
 }
@@ -2137,7 +2137,7 @@ func startOn(t *testing.T, h *host, root func(*program.Runtime) (scene.Element, 
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- runFixture(ctx, program.ScreenConfig{Host: h, Build: root}) }()
+	go func() { done <- (program.ScreenConfig{Host: h, Build: root}).Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		select {

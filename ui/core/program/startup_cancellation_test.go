@@ -31,7 +31,7 @@ func (h *startupHost) Writer() term.FrameSink {
 	return h.Host.Writer()
 }
 
-func TestCancelledSessionDoesNotStart(t *testing.T) {
+func TestConfigurationStartsIndependentSessions(t *testing.T) {
 	for _, inline := range []bool{false, true} {
 		name := "screen"
 		if inline {
@@ -39,36 +39,42 @@ func TestCancelledSessionDoesNotStart(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			h := &startupHost{Host: newHost(t)}
-			built := false
-			build := func(*program.Runtime) (scene.Element, error) {
-				built = true
-				return scene.NewElement(scene.ElementConfig{}), errors.New("cancelled session reached Build")
+			var builds []*program.Runtime
+			buildErr := errors.New("builder failure")
+			build := func(rt *program.Runtime) (scene.Element, error) {
+				builds = append(builds, rt)
+				if len(builds) == 1 {
+					return scene.Element{}, buildErr
+				}
+				rt.Quit()
+				return scene.NewElement(scene.ElementConfig{}), nil
 			}
-			var session interface {
+			var config interface {
 				Run(ctx context.Context) error
 			}
-			var err error
 			cfg := program.Config{Host: h}
 			if inline {
-				session, err = program.NewInline(program.InlineConfig{Config: cfg, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+				config = program.InlineConfig{Config: cfg, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 					return build(rt.Runtime)
-				}})
+				}}
 			} else {
-				session, err = program.NewScreen(program.ScreenConfig{Config: cfg, Build: build})
-			}
-			if err != nil {
-				t.Fatal(err)
+				config = program.ScreenConfig{Config: cfg, Build: build}
 			}
 			ctx, cancel := context.WithCancelCause(t.Context())
 			cancel(errors.New("session withdrawn"))
-			if err := session.Run(ctx); err != nil {
+			if err := config.Run(ctx); err != nil {
 				t.Fatalf("cancelled Run = %v", err)
 			}
-			if h.queries != 0 || built {
-				t.Errorf("cancelled session started: host queries=%d, built=%t", h.queries, built)
+			if h.queries != 0 || len(builds) != 0 {
+				t.Errorf("cancelled session started: host queries=%d, built=%d", h.queries, len(builds))
 			}
-			if err := session.Run(t.Context()); !errors.Is(err, program.ErrAlreadyRun) {
-				t.Errorf("second Run = %v, want ErrAlreadyRun", err)
+			if err := config.Run(t.Context()); !errors.Is(err, buildErr) {
+				t.Fatalf("build failure = %v", err)
+			}
+			for attempt := 2; attempt <= 3; attempt++ {
+				if err := config.Run(t.Context()); err != nil || len(builds) != attempt || builds[attempt-1] == builds[attempt-2] {
+					t.Fatalf("Run %d: runtimes=%p, err=%v", attempt, builds, err)
+				}
 			}
 		})
 	}

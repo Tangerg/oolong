@@ -47,7 +47,7 @@ func newQueueFixture(t *testing.T, resources int) *queueFixture {
 		events: make(chan input.Event, 1), writer: term.NewWriter(term.WriterConfig{Destination: io.Discard}),
 	}}
 	ready, done := make(chan struct{}), make(chan error, 1)
-	app, err := program.NewScreen(program.ScreenConfig{
+	app := program.ScreenConfig{
 		Host: fixture.host, Resources: resources,
 		Build: func(rt *program.Runtime) (scene.Element, error) {
 			fixture.runtime = rt
@@ -65,9 +65,6 @@ func newQueueFixture(t *testing.T, resources int) *queueFixture {
 			close(ready)
 			return scene.NewElement(scene.ElementConfig{}), nil
 		},
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { done <- app.Run(ctx) }()

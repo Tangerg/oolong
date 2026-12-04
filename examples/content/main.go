@@ -26,17 +26,14 @@ import (
 )
 
 func main() {
-	app, err := program.NewScreen(program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		screen, err := newContent(runtime)
 		if err != nil {
 			return scene.Element{}, err
 		}
 		return screen.Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "content:", err)
 		os.Exit(1)
 	}

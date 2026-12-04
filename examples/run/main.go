@@ -42,17 +42,14 @@ func main() {
 	if len(command) == 0 {
 		command = []string{"go", "version"}
 	}
-	app, err := program.NewInline(program.InlineConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+	app := program.InlineConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 		runner, err := newRunner(runtime, command, text.DecoderConfig{MaxLineBytes: maxCommandLineBytes, MaxLineSpans: maxCommandLineSpans})
 		if err != nil {
 			return scene.Element{}, err
 		}
 		return runner.Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "run:", err)
 		os.Exit(1)
 	}

@@ -49,18 +49,15 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 	started := make(chan *reader, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 			r, err := newPacedReader(runtime, 64, time.Millisecond)
 			if err != nil {
 				return scene.Element{}, err
 			}
 			started <- r
 			return r.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(t.Context())
-		}
-		done <- err
+		}}
+		done <- app.Run(t.Context())
 	}()
 
 	host.Until(t, "the Markdown heading to become visible", func() bool {
@@ -95,7 +92,7 @@ func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+		app := program.InlineConfig{Host: host, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 			r, err := newPacedReader(rt, 64, time.Hour)
 			if err != nil {
 				return scene.Element{}, err
@@ -105,11 +102,8 @@ func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
 			}
 			r.finish(nil)
 			return r.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
-		done <- err
+		}}
+		done <- app.Run(ctx)
 	}()
 	t.Cleanup(func() {
 		cancel()

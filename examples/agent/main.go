@@ -40,17 +40,14 @@ const (
 var boxPadding = layout.Symmetric(0, 1)
 
 func main() {
-	app, err := program.NewInline(program.InlineConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+	app := program.InlineConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 		agent, err := newAgent(runtime, mockBackend{delay: mockStreamDelay})
 		if err != nil {
 			return scene.Element{}, err
 		}
 		return agent.Element(), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "agent:", err)
 		os.Exit(1)
 	}

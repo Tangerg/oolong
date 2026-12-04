@@ -23,19 +23,19 @@ func TestInlinePanicDoesNotDrawAgainDuringCleanup(t *testing.T) {
 			t.Fatalf("panic=%v, draws=%d", failure, root.calls)
 		}
 	}()
-	_ = runFixture(t.Context(), program.InlineConfig{Host: host, Build: func(*program.InlineRuntime) (scene.Element, error) { return fixtureElement(root), nil }})
+	_ = (program.InlineConfig{Host: host, Build: func(*program.InlineRuntime) (scene.Element, error) { return fixtureElement(root), nil }}).Run(t.Context())
 	t.Fatal("draw panic was swallowed")
 }
 
 func TestImageOwnerCanReleaseTransmittedData(t *testing.T) {
 	host := newHost(t)
-	err := runFixture(t.Context(), program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
+	err := (program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
 		if err := r.Images().Release(host.imageOwner.Bind(graphics.Image{ID: 1})); err != nil {
 			t.Fatal(err)
 		}
 		r.Quit()
 		return fixtureElement(&printer{}), nil
-	}})
+	}}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,14 +53,14 @@ func TestTypedNilTransportIsRefusedBeforeBuild(t *testing.T) {
 		t.Fatal("invalid transport reached the application")
 		return scene.Element{}, nil
 	}
-	if _, err := program.NewScreen(program.ScreenConfig{Host: (*host)(nil), Build: build}); err == nil {
+	if err := (program.ScreenConfig{Host: (*host)(nil), Build: build}).Validate(); err == nil {
 		t.Fatal("typed nil host accepted")
 	}
 	for _, h := range []program.Host{
 		&minimalHost{w: 1, h: 1},
 		absentInputHost{newHost(t)},
 	} {
-		if err := runFixture(t.Context(), program.ScreenConfig{Host: h, Build: build}); err == nil {
+		if err := (program.ScreenConfig{Host: h, Build: build}).Run(t.Context()); err == nil {
 			t.Fatalf("%T accepted an absent transport", h)
 		}
 	}

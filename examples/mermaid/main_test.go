@@ -217,17 +217,14 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 110, Height: 15})}
 	opened := make(chan string, 1)
 	var screen *diagramScreen
-	app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
 		screen = newDiagramScreen(r, host)
 		screen.open = func(_ context.Context, path string) error { opened <- path; return nil }
 		screen.keys.Unbind(input.Chord{Rune: 'o'})
 		screen.keys.Bind(openDiagram, input.Ctrl.Rune('o'))
 		screen.show(flowchart)
 		return screen.Element(), r.SetFramePreparation(screen.prepareFrame)
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}}
 	done := make(chan error, 1)
 	go func() { done <- app.Run(t.Context()) }()
 	host.Shows(t, "│ Sketch │")
@@ -237,17 +234,17 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	host.Pointer(input.Mouse{Pos: image.Pt(3, 0), Action: input.MouseDown, Button: input.ButtonLeft})
 	host.Shows(t, "Opened image")
 	host.Type("q")
-	if err = <-done; err != nil {
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if err = screen.close(); err != nil {
+	if err := screen.close(); err != nil {
 		t.Fatal(err)
 	}
 	path := <-opened
 	if path != host.copied {
 		t.Fatalf("opened %q, copied %q", path, host.copied)
 	}
-	if err = os.Remove(path); err != nil {
+	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 }

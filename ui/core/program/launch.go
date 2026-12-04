@@ -3,7 +3,6 @@ package program
 import (
 	"context"
 	"errors"
-	"sync/atomic"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -17,7 +16,7 @@ import (
 const DefaultFrameInterval = 16 * time.Millisecond
 
 // Config describes the session resources shared by both rendering modes. A nil
-// Host opens the local terminal. A supplied host must be non-nil and retains its own lifecycle.
+// Host opens the local terminal. A supplied host retains its own lifecycle and must be exclusive to each active Run.
 type Config struct {
 	Terminal      term.Features
 	Color         grid.Depth
@@ -63,87 +62,60 @@ type InlineConfig struct {
 	Publication publication.Limits
 }
 
+// Validate checks the builder and resource policies without opening a terminal.
+func (c ScreenConfig) Validate() error {
+	if err := c.Config.Validate(); err != nil {
+		return err
+	}
+	if c.Build == nil {
+		return errors.New("program: screen requires Build")
+	}
+	return nil
+}
+
+// Validate checks the builder, resource policies and publication limits without opening a terminal.
+func (c InlineConfig) Validate() error {
+	if err := c.Config.Validate(); err != nil {
+		return err
+	}
+	if c.Build == nil {
+		return errors.New("program: inline requires Build")
+	}
+	return c.Publication.Validate()
+}
+
+// Run starts an alternate-screen session and restores an owned terminal on exit.
+// Each call builds a fresh scene. An already cancelled context acquires nothing.
+func (c ScreenConfig) Run(ctx context.Context) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	return run(ctx, runConfig{Config: c.Config, build: c.Build})
+}
+
+// Run starts an ordinary-screen session and drains accepted permanent content on exit.
+// Each call builds a fresh scene. The terminal must satisfy [grid.Inline]'s resize contract.
+func (c InlineConfig) Run(ctx context.Context) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	return run(ctx, runConfig{
+		Config: c.Config, publication: &c.Publication,
+		build: func(rt *Runtime) (scene.Element, error) { return c.Build(&InlineRuntime{Runtime: rt}) },
+	})
+}
+
 type runConfig struct {
 	Config
 	build       func(*Runtime) (scene.Element, error)
-	inline      bool
-	publication publication.Limits
+	publication *publication.Limits
 }
-
-// The unclaimed configuration is the right to start this session. Taking it
-// also releases the session handle's reference to the builder and host.
-type launch struct{ config atomic.Pointer[runConfig] }
-
-func newLaunch(cfg runConfig) *launch {
-	l := &launch{}
-	l.config.Store(&cfg)
-	return l
-}
-
-func (l *launch) run(ctx context.Context) error {
-	cfg := l.config.Swap(nil)
-	if cfg == nil {
-		return ErrAlreadyRun
-	}
-	return run(ctx, *cfg)
-}
-
-// Screen owns one alternate-screen session. Construction does no I/O and Run
-// can be called only once, including after a failed build or cancelled run.
-type Screen struct{ launch *launch }
-
-// Inline owns one ordinary-screen session. Its terminal must satisfy
-// [grid.Inline]'s resize contract.
-type Inline struct{ launch *launch }
-
-// NewScreen validates configuration; terminal ownership begins only at Run.
-func NewScreen(cfg ScreenConfig) (*Screen, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	if cfg.Build == nil {
-		return nil, errors.New("program: screen requires Build")
-	}
-	return &Screen{launch: newLaunch(runConfig{Config: cfg.Config, build: cfg.Build})}, nil
-}
-
-// NewInline validates budgets without capturing content or opening a terminal.
-func NewInline(cfg InlineConfig) (*Inline, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	if cfg.Build == nil {
-		return nil, errors.New("program: inline requires Build")
-	}
-	if err := cfg.Publication.Validate(); err != nil {
-		return nil, err
-	}
-	return &Inline{launch: newLaunch(runConfig{
-		Config: cfg.Config, inline: true,
-		publication: cfg.Publication, build: func(rt *Runtime) (scene.Element, error) {
-			return cfg.Build(&InlineRuntime{Runtime: rt})
-		},
-	})}, nil
-}
-
-// ErrAlreadyRun prevents one session from acquiring a second host lifetime.
-var ErrAlreadyRun = errors.New("program: session has already run")
-
-// Run acquires the host once and restores it on every exit path. Cancellation ends
-// the session normally; transport and construction failures remain errors.
-// An already cancelled context acquires nothing and does not call Build.
-func (s *Screen) Run(ctx context.Context) error { return s.launch.run(ctx) }
-
-// Run drains accepted permanent content before relinquishing the ordinary screen.
-// The session cannot be restarted after either success or failure.
-// An already cancelled context acquires nothing and does not call Build.
-func (i *Inline) Run(ctx context.Context) error { return i.launch.run(ctx) }
 
 func (c runConfig) openHost() (hostSession, error) {
 	if c.Host != nil {
 		return hostSession{Host: c.Host}, nil
 	}
-	terminal, err := term.Open(term.Config{Features: c.Terminal, AltScreen: !c.inline})
+	terminal, err := term.Open(term.Config{Features: c.Terminal, AltScreen: c.publication == nil})
 	if err != nil {
 		return hostSession{}, err
 	}

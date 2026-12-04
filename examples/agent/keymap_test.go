@@ -21,17 +21,15 @@ func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 	var runErr error
 	go func() {
 		defer close(finished)
-		app, err := program.NewInline(program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime work inherits Run's context.
+		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime work inherits Run's context.
 			a, err := newAgent(runtime, mockBackend{})
 			if err != nil {
 				return scene.Element{}, err
 			}
 			ready <- a
 			return a.Element(), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
+		}}
+		err := app.Run(ctx)
 		runErr = err
 	}()
 	t.Cleanup(func() {

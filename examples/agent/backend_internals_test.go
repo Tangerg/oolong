@@ -23,15 +23,12 @@ func runningBridge(t *testing.T) *agentBridge {
 	ready := make(chan *agentBridge, 1)
 	done := make(chan error, 1)
 	go func() {
-		app, err := program.NewScreen(program.ScreenConfig{Host: host, Build: func(owner *program.Runtime) (scene.Element, error) {
+		app := program.ScreenConfig{Host: host, Build: func(owner *program.Runtime) (scene.Element, error) {
 			run := &agentRun{}
 			ready <- &agentBridge{dispatch: owner.Dispatcher(), owner: &agent{run: run}, run: run}
 			return scene.NewElement(scene.ElementConfig{}), nil
-		}})
-		if err == nil {
-			err = app.Run(ctx)
-		}
-		done <- err
+		}}
+		done <- app.Run(ctx)
 	}()
 	t.Cleanup(func() {
 		cancel()

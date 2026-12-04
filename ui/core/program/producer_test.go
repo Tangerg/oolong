@@ -20,13 +20,13 @@ type receiptWriter struct {
 func (w *receiptWriter) Written() uint64 { return w.written.Load() }
 
 func TestProducerCannotSettleItsOwnReceipts(t *testing.T) {
-	err := runFixture(t.Context(), program.InlineConfig{Host: newHost(t), Build: func(r *program.InlineRuntime) (scene.Element, error) {
+	err := (program.InlineConfig{Host: newHost(t), Build: func(r *program.InlineRuntime) (scene.Element, error) {
 		if _, ok := any(r.Publisher()).(interface{ Written(sequence uint64) }); ok {
 			t.Error("producer can acknowledge output without the writer")
 		}
 		r.Quit()
 		return scene.NewElement(scene.ElementConfig{}), nil
-	}})
+	}}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 			var after func() (publication.Receipt, error)
 			calls := 0
 			forbidden := measurer{measure: func(int) int { calls++; return 1 }, draw: func(grid.View) { calls++ }}
-			err := runFixture(t.Context(), program.InlineConfig{Host: host, Build: func(r *program.InlineRuntime) (scene.Element, error) {
+			err := (program.InlineConfig{Host: host, Build: func(r *program.InlineRuntime) (scene.Element, error) {
 				element := scene.NewElement(scene.ElementConfig{})
 				producer := r.Publisher()
 				first, err := producer.TryPublish(measurer{measure: func(int) int { return 1 }, draw: func(v grid.View) { v.Text(0, 0, "accepted", grid.Style{}) }})
@@ -81,7 +81,7 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 					r.Quit()
 				})
 				return element, err
-			}})
+			}}).Run(t.Context())
 			if !errors.Is(err, cause) {
 				t.Fatalf("run failure=%v", err)
 			}
@@ -102,13 +102,13 @@ func TestInlinePublicationLimitsUseHostGeometry(t *testing.T) {
 	if err := limits.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := program.NewInline(program.InlineConfig{Host: host, Publication: publication.Limits{MaxItems: -1}, Build: func(*program.InlineRuntime) (scene.Element, error) {
+	if err := (program.InlineConfig{Host: host, Publication: publication.Limits{MaxItems: -1}, Build: func(*program.InlineRuntime) (scene.Element, error) {
 		t.Fatal("invalid budget called Build")
 		return scene.Element{}, nil
-	}}); err == nil {
+	}}).Validate(); err == nil {
 		t.Fatal("invalid budget accepted")
 	}
-	err := runFixture(t.Context(), program.InlineConfig{Host: host, Publication: limits, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+	err := (program.InlineConfig{Host: host, Publication: limits, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 		_, err := rt.Publisher().TryPublish(measurer{measure: func(got int) int {
 			if got != width {
 				t.Errorf("capture width=%d, host width=%d", got, width)
@@ -120,7 +120,7 @@ func TestInlinePublicationLimitsUseHostGeometry(t *testing.T) {
 		}
 		rt.Quit()
 		return scene.NewElement(scene.ElementConfig{}), nil
-	}})
+	}}).Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -57,7 +57,7 @@ func TestSessionJoinsAcceptedDisposalWhenParentStopInterrupts(t *testing.T) {
 							t.Errorf("parent stop exit = %v", got)
 						}
 					}()
-					err := runFixture(parent, program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+					err := (program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 						dispatcher = rt.Dispatcher()
 						scope, err := rt.NewScope(program.ScopeConfig{})
 						if err != nil {
@@ -85,7 +85,7 @@ func TestSessionJoinsAcceptedDisposalWhenParentStopInterrupts(t *testing.T) {
 						<-task.Done()
 						rt.Quit()
 						return scene.NewElement(scene.ElementConfig{}), nil
-					}})
+					}}).Run(parent)
 					t.Errorf("parent interruption returned from Run: %v", err)
 				}()
 				<-stopped

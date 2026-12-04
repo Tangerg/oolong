@@ -27,15 +27,12 @@ const quitSession keymap.Action = "quit"
 func main() {
 	var values answers
 	var local *base.Text
-	app, err := program.NewScreen(program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
+	app := program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
 		form, draft := fields(&values, kit.GlyphsFor(runtime.Environment().Locale()))
 		local = draft
 		return dress(runtime, form), nil
-	}})
-	if err == nil {
-		err = app.Run(context.Background())
-	}
-	if err != nil {
+	}}
+	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "state:", err)
 		os.Exit(1)
 	}

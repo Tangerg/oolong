@@ -12,7 +12,7 @@ import (
 )
 
 func TestScopeRejectsAnAttachmentDuringBuild(t *testing.T) {
-	screen, err := program.NewScreen(program.ScreenConfig{
+	screen := program.ScreenConfig{
 		Host: newHost(t), Resources: 1,
 		Build: func(runtime *program.Runtime) (scene.Element, error) {
 			element := scene.NewElement(scene.ElementConfig{})
@@ -28,9 +28,6 @@ func TestScopeRejectsAnAttachmentDuringBuild(t *testing.T) {
 			runtime.Quit()
 			return element, nil
 		},
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if err := screen.Run(t.Context()); err != nil {
 		t.Fatal(err)
