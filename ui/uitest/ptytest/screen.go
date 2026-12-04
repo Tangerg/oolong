@@ -89,10 +89,11 @@ func (s *Screen) Size() Size {
 // chunk or returns at the first unsupported complete piece; earlier complete pieces
 // remain applied and callers should stop after an error.
 func (s *Screen) Apply(chunk []byte) error {
-	if len(chunk) == 0 {
-		return nil
-	}
-	err := s.scan.Feed(string(chunk), s.applySequence)
+	return s.apply(string(chunk))
+}
+
+func (s *Screen) apply(chunk string) error {
+	err := s.scan.Feed(chunk, s.applySequence)
 	if errors.Is(err, ansi.ErrSequenceTooLong) {
 		return fmt.Errorf("%w: %w", ErrUnsupportedOutput, err)
 	}
@@ -214,6 +215,17 @@ func kittyQuery(body string) bool {
 }
 
 func (s *Screen) control(piece ansi.Piece) error {
+	if modes := privateModes(piece); modes.Len() != 0 {
+		for i := range modes.Len() {
+			switch modes.At(i) {
+			case int(ansi.ModeCursorVisible), int(ansi.ModeAnyEventMouse), int(ansi.ModeFocusReports), int(ansi.ModeSGRMouse),
+				int(ansi.ModeAltScreen), int(ansi.ModeBracketedPaste), int(ansi.ModeSynchronizedOutput):
+			default:
+				return fmt.Errorf("%w: %q", ErrUnsupportedOutput, piece.Raw)
+			}
+		}
+		return nil
+	}
 	params := ansi.Parse(piece.Parameters)
 	if !params.Valid() {
 		return fmt.Errorf("%w: malformed parameters in %q", ErrUnsupportedOutput, piece.Raw)
@@ -245,29 +257,25 @@ func ignoresControl(piece ansi.Piece, params ansi.Params) bool {
 		// model's fixed geometry.
 		return true
 	}
-	if function := ansi.Function(piece.Final); function == ansi.SM || function == ansi.RM {
-		return nonCellModes(params)
-	}
 	return params.Len() == 1 && piece.Raw == ansi.PushKeyboard(params.At(0))
 }
 
-func nonCellModes(params ansi.Params) bool {
-	if params.Marker() != ansi.DECPrivate || params.Len() == 0 {
-		return false
+// DECSET and DECRST can address several modes in one CSI.
+func privateModes(piece ansi.Piece) ansi.Params {
+	function := ansi.Function(piece.Final)
+	if piece.Kind != ansi.Control || piece.Intermediates != "" || (function != ansi.SM && function != ansi.RM) {
+		return ansi.Params{}
+	}
+	params := ansi.Parse(piece.Parameters)
+	if params.Marker() != ansi.DECPrivate || !params.Valid() {
+		return ansi.Params{}
 	}
 	for i := range params.Len() {
-		// Unmodelled origin, insert or autowrap modes change subsequent cells.
 		if params.Group(i).Len() != 1 {
-			return false
-		}
-		switch params.At(i) {
-		case int(ansi.ModeCursorVisible), int(ansi.ModeAnyEventMouse), int(ansi.ModeFocusReports), int(ansi.ModeSGRMouse),
-			int(ansi.ModeAltScreen), int(ansi.ModeBracketedPaste), int(ansi.ModeSynchronizedOutput):
-		default:
-			return false
+			return ansi.Params{}
 		}
 	}
-	return true
+	return params
 }
 
 func (s *Screen) executeControl(final byte, params ansi.Params, raw string) error {

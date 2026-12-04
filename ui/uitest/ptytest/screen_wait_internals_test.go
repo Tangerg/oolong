@@ -65,6 +65,55 @@ func TestScreenUsesOnlyCompleteFramesAcrossResize(t *testing.T) {
 	}
 }
 
+func TestCombinedPrivateModesKeepAFrameHiddenUntilReset(t *testing.T) {
+	tr := newTranscript(Size{Cols: 20, Rows: 2})
+	tr.append([]byte("base\x1b[?25;02026h-pending"))
+	assertRow := func(want string) {
+		t.Helper()
+		s, err := tr.Screen()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimRight(s.Rows()[0], " "); got != want {
+			t.Fatalf("visible row = %q, want %q", got, want)
+		}
+	}
+	assertRow("base")
+	tr.append([]byte("\x1b[?25l"))
+	assertRow("base")
+	tr.append([]byte("\x1b[?2026;25l"))
+	assertRow("base-pending")
+}
+
+func TestResizeKeepsTheFirstNewRuneAcrossReads(t *testing.T) {
+	for _, split := range []struct{ old, next string }{
+		{"old", "new"},
+		{"old\xe7", "\x95\x8cnew"},
+		{"old\xf0\x9f\x90", "\x88new"},
+		{"old\xc3", "new"},
+		{"old\x1b]2;title\x1b", "\\new"},
+		{"\x1b[?2026;25hold", "\x1b[?25;2026lnew"},
+	} {
+		for _, observeOld := range []bool{false, true} {
+			tr := newTranscript(Size{Cols: 10, Rows: 2})
+			tr.append([]byte(split.old))
+			if observeOld {
+				if _, err := tr.Screen(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := tr.resize(Size{Cols: 12, Rows: 2}, func() error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			tr.append([]byte(split.next))
+			s, err := tr.Screen()
+			if err != nil || strings.TrimSpace(s.Rows()[0]) != "new" {
+				t.Fatalf("resize between %q and %q (old screen read=%t): screen=%v, err=%v", split.old, split.next, observeOld, s, err)
+			}
+		}
+	}
+}
+
 // A token split by styling or arriving in pieces is still one token on the screen,
 // and a frame cut mid-sequence is waited past rather than reported.
 func TestWaitForScreenSeesTextTheRawOutputSplits(t *testing.T) {

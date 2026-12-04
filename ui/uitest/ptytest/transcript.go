@@ -1,7 +1,6 @@
 package ptytest
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
@@ -21,7 +21,7 @@ import (
 // are one concurrent snapshot source.
 type Transcript struct {
 	mu  sync.Mutex
-	buf bytes.Buffer
+	buf strings.Builder
 	// from is the byte count observed when the current geometry was requested. It
 	// may be inside a write laid out for the former size.
 	size Size
@@ -29,6 +29,8 @@ type Transcript struct {
 	grew chan struct{}
 	done chan struct{}
 	err  error // Written by the PTY reader before done closes.
+
+	frames frameWindow
 }
 
 func newTranscript(size Size) *Transcript {
@@ -50,12 +52,16 @@ func (t *Transcript) resize(size Size, setSize func() error) error {
 	return nil
 }
 
-// current is one consistent snapshot of the geometry, its output and the wake-up
-// for the next byte.
-func (t *Transcript) current() (Size, []byte, int, <-chan struct{}) {
+// Readers advance the frame boundary in snapshot order. The PTY can keep appending
+// while a screen reader scans an immutable prefix of the raw transcript.
+func (t *Transcript) current() (Size, string, <-chan struct{}, error) {
+	t.frames.mu.Lock()
+	defer t.frames.mu.Unlock()
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.size, bytes.Clone(t.buf.Bytes()), t.from, t.grew
+	size, source, from, grew := t.size, t.buf.String(), t.from, t.grew
+	t.mu.Unlock()
+	output, err := t.frames.visible(source, from)
+	return size, output, grew, err
 }
 
 func (t *Transcript) finish(err error) {
@@ -76,13 +82,13 @@ func (t *Transcript) append(p []byte) {
 }
 
 // Bytes is a snapshot of everything written so far.
-func (t *Transcript) Bytes() []byte {
+func (t *Transcript) Bytes() []byte { return []byte(t.String()) }
+
+func (t *Transcript) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return bytes.Clone(t.buf.Bytes())
+	return t.buf.String()
 }
-
-func (t *Transcript) String() string { return string(t.Bytes()) }
 
 // Screen interprets complete renderer output at the terminal's current size.
 // A synchronized update that straddles [Session.Resize] belongs to the old
@@ -92,8 +98,8 @@ func (t *Transcript) String() string { return string(t.Bytes()) }
 // wholly to this snapshot or the next one. See [Screen] for the intentionally narrow
 // boundary of the interpretation.
 func (t *Transcript) Screen() (*Screen, error) {
-	size, written, from, _ := t.current()
-	return decodeScreen(size, written, from)
+	screen, _, err := t.screen()
+	return screen, err
 }
 
 // WaitForScreen waits until the [Transcript.Screen] text, its rows joined by newlines,
@@ -104,8 +110,7 @@ func (t *Transcript) Screen() (*Screen, error) {
 func (t *Transcript) WaitForScreen(ctx context.Context, tokens ...string) (*Screen, error) {
 	var cause error
 	for {
-		size, written, from, grew := t.current()
-		screen, decodeErr := decodeScreen(size, written, from)
+		screen, grew, decodeErr := t.screen()
 		var shown string
 		if decodeErr == nil {
 			shown = strings.Join(screen.Rows(), "\n")
@@ -126,61 +131,78 @@ func (t *Transcript) WaitForScreen(ctx context.Context, tokens ...string) (*Scre
 	}
 }
 
-func decodeScreen(size Size, written []byte, from int) (*Screen, error) {
-	output, err := completeOutput(written, from)
+func (t *Transcript) screen() (*Screen, <-chan struct{}, error) {
+	size, output, grew, err := t.current()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupportedOutput, err)
+		return nil, grew, fmt.Errorf("%w: %w", ErrUnsupportedOutput, err)
 	}
 	screen, err := NewScreen(size)
 	if err != nil {
-		return nil, err
+		return nil, grew, err
 	}
-	if err := screen.Apply(output); err != nil {
-		return nil, err
+	if err := screen.apply(output); err != nil {
+		return nil, grew, err
 	}
 	if err := screen.Flush(); err != nil {
-		return nil, err
+		return nil, grew, err
 	}
-	return screen, nil
+	return screen, grew, nil
 }
 
-func completeOutput(written []byte, from int) ([]byte, error) {
-	var scan ansi.Scanner
-	var consumed, complete int
-	inFrame := false
-	begin, end := ansi.ModeSynchronizedOutput.Set(), ansi.ModeSynchronizedOutput.Reset()
-	visit := func(piece ansi.Piece) error {
+// scanned includes any incomplete ANSI or UTF-8 suffix. Only [start:end] is
+// eligible for the current geometry. Raw transcript readers never need this index.
+type frameWindow struct {
+	mu         sync.Mutex
+	scan       ansi.Scanner
+	scanned    int
+	start, end int
+	inFrame    bool
+	err        error
+}
+
+func (w *frameWindow) visible(source string, cutoff int) (string, error) {
+	if w.end == cutoff {
+		w.start = cutoff
+	}
+	if w.err == nil && w.scanned < len(source) {
+		w.advance(source, cutoff)
+	}
+	if w.err != nil || w.start < cutoff {
+		return "", w.err
+	}
+	return source[w.start:w.end], nil
+}
+
+func (w *frameWindow) advance(source string, cutoff int) {
+	consumed := w.scanned - len(w.scan.Pending())
+	w.err = w.scan.Feed(source[w.scanned:], func(piece ansi.Piece) error {
+		begin := consumed
 		consumed += len(piece.Raw)
-		switch piece.Raw {
-		case begin:
-			inFrame = true
-		case end:
-			inFrame = false
+		modes := privateModes(piece)
+		for i := range modes.Len() {
+			if modes.At(i) == int(ansi.ModeSynchronizedOutput) {
+				w.inFrame = ansi.Function(piece.Final) == ansi.SM
+			}
 		}
-		if !inFrame {
-			complete = consumed
+		if w.inFrame {
+			return nil
+		}
+		w.end = consumed
+		if w.start < cutoff && consumed >= cutoff {
+			w.start = consumed
+			if piece.Kind == ansi.Plain {
+				// At most one rune spans the resize. An old malformed prefix
+				// consumes only its own byte, so the next rune is retained.
+				w.start = max(begin, cutoff-utf8.UTFMax+1)
+				for w.start < cutoff {
+					_, n := utf8.DecodeRuneInString(source[w.start:consumed])
+					w.start += n
+				}
+			}
 		}
 		return nil
-	}
-	source := string(written)
-	if err := scan.Feed(source[:from], visit); err != nil {
-		return nil, err
-	}
-	// Finish any old token or frame at its exact boundary, even when the resize
-	// cut through UTF-8 or an escape sequence.
-	for from < len(source) && (inFrame || scan.Pending() != "") {
-		if err := scan.Feed(source[from:from+1], visit); err != nil {
-			return nil, err
-		}
-		from++
-	}
-	if inFrame || scan.Pending() != "" {
-		return nil, nil
-	}
-	if err := scan.Feed(source[from:], visit); err != nil {
-		return nil, err
-	}
-	return written[from:complete], nil
+	})
+	w.scanned = len(source)
 }
 
 // ended is why output stopped: the reader's failure, or EOF for a clean end.
