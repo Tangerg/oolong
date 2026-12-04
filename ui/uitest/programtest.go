@@ -319,7 +319,7 @@ func visibleRuns(frame string) (string, error) {
 		case ansi.String:
 			// A hyperlink preserves adjacency. An opaque painter (including OSC
 			// inline images) is not evidence that the text on its sides is joined.
-			if !piece.OSCMetadata() {
+			if !piece.OSCPreservesText(false) {
 				visible.WriteByte(0)
 			}
 		case ansi.Control:

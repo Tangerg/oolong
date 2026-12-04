@@ -101,9 +101,9 @@ func OSC9Notification(params string) bool {
 	return body == "" || body[0] < '0' || body[0] > '9'
 }
 
-// OSCMetadata reports whether a recognized OSC preserves the visible cell text
-// and cursor position. Unknown vendor operations are opaque.
-func (p Piece) OSCMetadata() bool {
+// OSCPreservesText reports whether the OSC preserves cell text and cursor position.
+// Set atLineStart only when the cursor is known to be at the left margin.
+func (p Piece) OSCPreservesText(atLineStart bool) bool {
 	command, params, ok := p.OSC()
 	if !ok {
 		return false
@@ -130,9 +130,12 @@ func (p Piece) OSCMetadata() bool {
 	case shellIntegration, vsCode:
 		marker, _, _ := strings.Cut(params, ";")
 		switch marker {
-		case "A", "B", "C", "D":
+		case "A":
+			// WezTerm starts a fresh line here. Other terminals only mark the prompt.
+			return atLineStart
+		case "B", "C", "D", "P":
 			return true
-		case "E", "P":
+		case "E":
 			return command == vsCode
 		}
 	case OSCiTerm2:

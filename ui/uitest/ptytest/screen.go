@@ -162,7 +162,7 @@ func (s *Screen) applySequence(piece ansi.Piece) error {
 	case ansi.Control:
 		return s.control(piece)
 	case ansi.String:
-		if nonPaintingString(piece) {
+		if s.nonPaintingString(piece) {
 			return nil
 		}
 	case ansi.Other:
@@ -176,14 +176,14 @@ func (s *Screen) applySequence(piece ansi.Piece) error {
 	return fmt.Errorf("%w: %q", ErrUnsupportedOutput, piece.Raw)
 }
 
-func nonPaintingString(piece ansi.Piece) bool {
+func (s *Screen) nonPaintingString(piece ansi.Piece) bool {
 	switch piece.Family {
 	case ansi.DCS:
 		return piece.Raw == ansi.QueryCursorStyle
 	case ansi.APC:
 		return kittyQuery(piece.Body)
 	case ansi.OSC:
-		return piece.OSCMetadata()
+		return piece.OSCPreservesText(s.at.X == 0 && !s.pendingWrap && s.grapheme == "")
 	case ansi.PM, ansi.SOS:
 	}
 	return false

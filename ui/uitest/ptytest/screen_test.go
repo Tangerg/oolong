@@ -148,7 +148,7 @@ func TestScreenReadsShellMetadataBetweenCells(t *testing.T) {
 	for _, body := range []string{
 		"1;icon", "2;window", "4;0;?", "7;file://host/path", "9;4;1;25", "9;9;C:\\work",
 		"10;?", "11;?", "12;?", "52;c;?", "104", "110", "111", "112",
-		"133;A", "133;B", "133;C", "133;D;42", "633;E;an example", "633;P;Cwd=/work",
+		"133;P;k=i", "133;B", "133;C", "133;D;42", "633;E;an example", "633;P;Cwd=/work",
 		"1337;CurrentDir=/work", "1337;SetMark",
 	} {
 		for _, end := range []string{"\a", "\x1b\\"} {
@@ -166,6 +166,24 @@ func TestScreenReadsShellMetadataBetweenCells(t *testing.T) {
 			if row := shown.Rows()[0]; row != "ab " {
 				t.Fatalf("body %q: row %q", body, row)
 			}
+		}
+	}
+}
+
+func TestShellPromptStartRequiresAKnownLeftMargin(t *testing.T) {
+	const prompt = "\x1b]133;A\a"
+	for _, before := range []string{"", "a\r", "a", "ab", "abc"} {
+		shown, err := ptytest.NewScreen(ptytest.Size{Cols: 3, Rows: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = shown.Apply([]byte(before + prompt + ">"))
+		if before == "" || before == "a\r" {
+			if err != nil || shown.Rows()[0] != ">  " {
+				t.Fatalf("prompt at margin after %q: %v, %q", before, err, shown.Rows())
+			}
+		} else if !errors.Is(err, ptytest.ErrUnsupportedOutput) {
+			t.Errorf("prompt inside row after %q: %v", before, err)
 		}
 	}
 }
