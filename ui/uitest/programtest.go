@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -241,13 +240,13 @@ func (h *Host) Until(tb testing.TB, what string, cond func() bool) {
 	}
 }
 
-// Shows waits until a row of the completed full repaint contains text.
+// Shows waits for text in the completed repaint. A newline separates fixed-width rows.
 func (h *Host) Shows(tb testing.TB, text string) {
 	tb.Helper()
 	h.assertText(tb, text, true)
 }
 
-// Hides waits until every row of a completed full repaint is free of text.
+// Hides waits for a completed full repaint whose cell text omits text.
 func (h *Host) Hides(tb testing.TB, text string) {
 	tb.Helper()
 	h.assertText(tb, text, false)
@@ -262,7 +261,7 @@ func (h *Host) assertText(tb testing.TB, text string, want bool) {
 		if err != nil {
 			tb.Fatalf("uitest: waiting for visibility %t of %q: %v; last frame %q", want, text, err, h.Frame())
 		}
-		if slices.ContainsFunc(snapshot.rows, func(row string) bool { return strings.Contains(row, text) }) == want {
+		if strings.Contains(snapshot.text, text) == want {
 			return
 		}
 		select {
@@ -276,7 +275,7 @@ func (h *Host) assertText(tb testing.TB, text string, want bool) {
 }
 
 type visibleFrame struct {
-	rows    []string
+	text    string
 	changed <-chan struct{}
 }
 
@@ -296,7 +295,7 @@ func (h *Host) observeFrame(ctx context.Context, first bool) (visibleFrame, erro
 	if err != nil {
 		return visibleFrame{}, err
 	}
-	h.visibility = visibleFrame{rows: screen.Rows(), changed: observation.changed}
+	h.visibility = visibleFrame{text: strings.Join(screen.Rows(), "\n"), changed: observation.changed}
 	return h.visibility, nil
 }
 

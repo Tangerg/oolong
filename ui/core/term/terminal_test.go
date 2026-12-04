@@ -499,11 +499,11 @@ func TestWithdrawnProgressLeavesTheChildsIndicatorAlone(t *testing.T) {
 	defer func() { _ = tty.Close() }()
 	const childProgress = "\x1b]9;4;1;80\x07"
 	err = tty.Hand(nil, func() error {
-		if _, err := replica.WriteString(childProgress); err != nil {
-			return err
+		if _, writeErr := replica.WriteString(childProgress); writeErr != nil {
+			return writeErr
 		}
-		if err := tty.SetProgress(term.Progress{State: term.ProgressIndeterminate}); err != nil {
-			return err
+		if progressErr := tty.SetProgress(term.Progress{State: term.ProgressIndeterminate}); progressErr != nil {
+			return progressErr
 		}
 		return tty.SetProgress(term.Progress{})
 	})
