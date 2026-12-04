@@ -101,6 +101,22 @@ func OSC9Notification(params string) bool {
 	return body == "" || body[0] < '0' || body[0] > '9'
 }
 
+// Xterm's palette, special-color modes and dynamic colors affect appearance
+// without moving the cursor. The 100-series addresses the same color slots.
+func colorOSC(command int) bool {
+	const (
+		palette             = 4
+		specialColorMode    = 6
+		highlightForeground = 19
+		colorControlOffset  = 100
+	)
+	if command >= colorControlOffset {
+		command -= colorControlOffset
+	}
+	return command >= palette && command <= specialColorMode ||
+		command >= OSCForeground && command <= highlightForeground
+}
+
 // OSCPreservesText reports whether the OSC preserves cell text and cursor position.
 // Set atLineStart only when the cursor is known to be at the left margin.
 func (p Piece) OSCPreservesText(atLineStart bool) bool {
@@ -111,19 +127,14 @@ func (p Piece) OSCPreservesText(atLineStart bool) bool {
 	const (
 		iconTitle        = 1
 		windowTitle      = 2
-		palette          = 4
-		cursorColor      = 12
-		resetPalette     = 104
-		resetForeground  = 110
-		resetBackground  = 111
-		resetCursorColor = 112
 		shellIntegration = 133
 		vsCode           = 633
 	)
+	if colorOSC(command) {
+		return true
+	}
 	switch command {
-	case OSCTitle, iconTitle, windowTitle, palette, OSCDirectory, OSCHyperlink,
-		OSCForeground, OSCBackground, cursorColor, OSCClipboard, resetPalette,
-		resetForeground, resetBackground, resetCursorColor:
+	case OSCTitle, iconTitle, windowTitle, OSCDirectory, OSCHyperlink, OSCClipboard:
 		return true
 	case OSCNotify:
 		return OSC9Notification(params) || strings.HasPrefix(params, OSC9Progress) || strings.HasPrefix(params, "9;")

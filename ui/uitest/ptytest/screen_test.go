@@ -147,7 +147,9 @@ func TestScreenIgnoresSessionTrafficThatPaintsNoCells(t *testing.T) {
 func TestScreenReadsShellMetadataBetweenCells(t *testing.T) {
 	for _, body := range []string{
 		"1;icon", "2;window", "4;0;?", "7;file://host/path", "9;4;1;25", "9;9;C:\\work",
-		"10;?", "11;?", "12;?", "52;c;?", "104", "110", "111", "112",
+		"5;0;rgb:f/0/0", "6;0;1", "10;?", "11;?", "12;?", "13;?", "14;?", "15;?", "16;?",
+		"17;rgb:11/22/33", "18;?", "19;?", "52;c;?", "104", "105;0", "106;0;0",
+		"110", "111", "112", "113", "114", "115", "116", "117", "118", "119",
 		"133;P;k=i", "133;B", "133;C", "133;D;42", "633;E;an example", "633;P;Cwd=/work",
 		"1337;CurrentDir=/work", "1337;SetMark",
 	} {
@@ -377,7 +379,7 @@ func TestScreenRejectsOutputOutsideItsCellSubset(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, seq := range []string{
-		"\x1b]9;8;NAME\a", "\x1b]133;unknown\a", "\x1b]633;unknown\a", "\x1b]7777;opaque\a", "\x1b]+8;;invalid\a", "\x1bPimage payload\x1b\\", "\x1b[?6h", "\x1b[?7l", "\x1b[4h", "\x1b[8;1;1t", "\x1b(0",
+		"\x1b]9;8;NAME\a", "\x1b]133;unknown\a", "\x1b]633;unknown\a", "\x1b]50;change-font\a", "\x1b]107;opaque\a", "\x1b]120;opaque\a", "\x1b]7777;opaque\a", "\x1b]+8;;invalid\a", "\x1bPimage payload\x1b\\", "\x1b[?6h", "\x1b[?7l", "\x1b[4h", "\x1b[8;1;1t", "\x1b(0",
 		"\x1b]1337;File=inline=1:AAAA\x07", "\x1b_Ga=q,a=T;AAAA\x1b\\", "\x1b_Ga=p,i=1;\x1b\\",
 	} {
 		if err := shown.Apply([]byte(seq)); !errors.Is(err, ptytest.ErrUnsupportedOutput) {

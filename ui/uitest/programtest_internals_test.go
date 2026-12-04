@@ -10,7 +10,7 @@ import (
 )
 
 func TestVisibleRunsJoinAppearanceBoundaries(t *testing.T) {
-	frame := "\x1b[1;1H\x1b[31mhello \x1b]2;title\a\x1b]133;B\a\x1b]1337;CurrentDir=/work\a\x1b]00008;;https://example.test\x1b\\world\x1b]08;;\x1b\\\x1b[0m"
+	frame := "\x1b[1;1H\x1b[31mhello \x1b]17;rgb:1/2/3\a\x1b]117\x1b\\\x1b]2;title\a\x1b]133;B\a\x1b]1337;CurrentDir=/work\a\x1b]00008;;https://example.test\x1b\\world\x1b]08;;\x1b\\\x1b[0m"
 	got, err := visibleRuns(frame)
 	if err != nil {
 		t.Fatal(err)
