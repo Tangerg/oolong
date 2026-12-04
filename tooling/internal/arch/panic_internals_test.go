@@ -20,6 +20,7 @@ import (
 // a panic that moves into caller-reachable code fails this test until it is either
 // documented on the exported API or explained here.
 var internalAssertions = map[string]string{
+	"ui/core/keymap:newBinding":                               "Map.Bind and Map.Rebind document the invalid-chord panic before consumer checks or changes to the ordered bindings",
 	"ui/core/keymap:requireAction":                            "Map.Bind and Map.Rebind document that an empty action panics before any consumer check or mutation",
 	"ui/core/keymap:Map.checkSubscribers":                     "SubscriptionConfig.Check documents consumer refusal before binding or policy mutation; the original refusal is propagated unchanged",
 	"ui/core/keymap:Map.requireIdle":                          "Map and SubscriptionConfig prohibit reentrant mutation or subscription during consumer checks and publication; the phase guard runs before any binding, policy or subscriber change",
