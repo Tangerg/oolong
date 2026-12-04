@@ -2,6 +2,7 @@ package term
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -37,17 +38,31 @@ func TestUnknownProgressCannotChangeAcceptedState(t *testing.T) {
 			case <-p.wake:
 			default:
 			}
-			current, published, paused, dirty := p.current, p.published, p.paused, p.dirty
 			cleanup, writes := p.leave(), len(written)
 			for _, state := range []ProgressState{ProgressWarning + 1, ProgressState(255)} {
 				if err := p.to(Progress{State: state, Percent: 80}, queue); !errors.Is(err, ErrInvalidProgressState) {
 					t.Errorf("unknown progress state %d: %v", state, err)
 				}
-				if p.current != current || p.published != published || p.paused != paused || p.dirty != dirty ||
-					p.leave() != cleanup || len(written) != writes || len(p.wake) != 0 {
-					t.Fatalf("invalid progress changed accepted state or output: current=%+v published=%t paused=%t dirty=%t cleanup=%q writes=%q wake=%d",
-						p.current, p.published, p.paused, p.dirty, p.leave(), written[writes:], len(p.wake))
+				if p.leave() != cleanup || len(written) != writes || len(p.wake) != 0 {
+					t.Fatalf("invalid progress changed cleanup=%q writes=%q wake=%d", p.leave(), written[writes:], len(p.wake))
 				}
+			}
+			if err := p.restore(queue); err != nil {
+				t.Fatal(err)
+			}
+			p.repeat(queue)
+			const active = "\x1b]9;4;1;42\x07"
+			var want []string
+			switch phase {
+			case "paused":
+				want = []string{active, active}
+			case "pending clear":
+				want = []string{clearedProgress}
+			case "active", "resumed":
+				want = []string{active}
+			}
+			if !slices.Equal(written[writes:], want) {
+				t.Fatalf("restore and keepalive wrote %q, want %q", written[writes:], want)
 			}
 		})
 	}

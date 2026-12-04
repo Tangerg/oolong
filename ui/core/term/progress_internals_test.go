@@ -188,15 +188,17 @@ func TestRefusedProgressCannotAdvancePublishedState(t *testing.T) {
 				p.paused = false
 				p.repeat(refuse)
 			}
-			want := active
-			if path == "set" {
-				want = Progress{}
-			}
-			if p.current != want {
-				t.Fatalf("progress=%+v, want %+v", p.current, want)
-			}
 			if got := p.leave(); got != "" {
 				t.Fatalf("refused publication created a cleanup obligation: %q", got)
+			}
+			var retry string
+			p.repeat(func(b []byte) (uint64, error) { retry = string(b); return 1, nil })
+			want := ""
+			if path != "set" {
+				want = active.sequence()
+			}
+			if retry != want {
+				t.Fatalf("retry wrote %q, want %q", retry, want)
 			}
 		})
 	}

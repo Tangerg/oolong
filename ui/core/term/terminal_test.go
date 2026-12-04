@@ -490,6 +490,38 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 	}
 }
 
+func TestWithdrawnProgressLeavesTheChildsIndicatorAlone(t *testing.T) {
+	primary, replica := pty(t)
+	tty, err := term.OpenOn(replica, replica, term.Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tty.Close() }()
+	const childProgress = "\x1b]9;4;1;80\x07"
+	err = tty.Hand(nil, func() error {
+		if _, err := replica.WriteString(childProgress); err != nil {
+			return err
+		}
+		if err := tty.SetProgress(term.Progress{State: term.ProgressIndeterminate}); err != nil {
+			return err
+		}
+		return tty.SetProgress(term.Progress{})
+	})
+	if errors.Is(err, errors.ErrUnsupported) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tty.Writer().Queue([]byte("resumed")); err != nil {
+		t.Fatal(err)
+	}
+	seen := awaitOutput(t, primary, "resumed")
+	if !strings.Contains(seen, childProgress) || strings.Count(seen, "\x1b]9;4;") != 1 {
+		t.Fatalf("child indicator changed during handover: %q", seen)
+	}
+}
+
 func TestAPanickingChildStillReturnsTerminalOwnership(t *testing.T) {
 	primary, replica := pty(t)
 	tty, err := term.OpenOn(replica, replica, term.Config{AltScreen: true}, nil)

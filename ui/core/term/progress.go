@@ -79,10 +79,9 @@ const progressKeepalive = time.Second
 // be called from any goroutine, so state changes and keepalive writes share one lock.
 type taskProgress struct {
 	mu        sync.Mutex
-	current   Progress
-	published bool
+	published Progress  // Last value admitted to the writer.
+	pending   *Progress // Value to restore after handover, until admission succeeds.
 	paused    bool
-	dirty     bool
 	closed    bool
 
 	wake chan struct{}
@@ -103,14 +102,18 @@ func (p *taskProgress) to(next Progress, queue func([]byte) (uint64, error)) err
 	if p.closed {
 		return ErrClosed
 	}
-	if next == p.current && !p.dirty {
+	if p.pending == nil && next == p.published {
 		return nil
 	}
-	if p.paused {
-		p.current = next
-		p.dirty = true
-	} else if err := p.publish(next, queue); err != nil {
-		return err
+	switch {
+	case next.State == ProgressNone && p.published.State == ProgressNone:
+		p.pending = nil
+	case p.paused:
+		p.pending = new(next)
+	default:
+		if err := p.publish(next, queue); err != nil {
+			return err
+		}
 	}
 	p.signal()
 	return nil
@@ -121,13 +124,14 @@ func (p *taskProgress) to(next Progress, queue func([]byte) (uint64, error)) err
 func (p *taskProgress) pause() {
 	p.mu.Lock()
 	p.paused = true
-	p.dirty = p.dirty || p.current.State != ProgressNone
+	if p.pending == nil && p.published.State != ProgressNone {
+		p.pending = new(p.published)
+	}
 	p.mu.Unlock()
 	p.signal()
 }
 
-// restore resumes a handover that never happened. A change made while paused is
-// queued now because no direct terminal reacquisition will restate it.
+// restore readmits progress after ownership returns or a handover is abandoned.
 func (p *taskProgress) restore(queue func([]byte) (uint64, error)) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -136,17 +140,17 @@ func (p *taskProgress) restore(queue func([]byte) (uint64, error)) error {
 	if p.closed {
 		return ErrClosed
 	}
-	if !p.dirty {
+	if p.pending == nil {
 		return nil
 	}
-	return p.publish(p.current, queue)
+	return p.publish(*p.pending, queue)
 }
 
 // Building cleanup bytes cannot discharge the obligation: their admission can still fail.
 func (p *taskProgress) leave() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.published {
+	if p.published.State == ProgressNone {
 		return ""
 	}
 	return Progress{}.sequence()
@@ -182,7 +186,7 @@ func (p *taskProgress) run(stop <-chan struct{}, queue func([]byte) (uint64, err
 		}
 
 		p.mu.Lock()
-		active := !p.paused && (p.current.State != ProgressNone || p.dirty)
+		_, active := p.refresh()
 		p.mu.Unlock()
 		switch {
 		case active && ticker == nil:
@@ -199,10 +203,20 @@ func (p *taskProgress) run(stop <-chan struct{}, queue func([]byte) (uint64, err
 func (p *taskProgress) repeat(queue func([]byte) (uint64, error)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || p.paused || (p.current.State == ProgressNone && !p.dirty) {
-		return
+	if next, ok := p.refresh(); ok {
+		_ = p.publish(next, queue) // A refused refresh remains due at the next tick.
 	}
-	_ = p.publish(p.current, queue) // A full queue retains dirty state for the next keepalive.
+}
+
+// The caller holds mu. A pending clear also needs a tick until it is admitted.
+func (p *taskProgress) refresh() (Progress, bool) {
+	if p.paused || p.closed {
+		return Progress{}, false
+	}
+	if p.pending != nil {
+		return *p.pending, true
+	}
+	return p.published, p.published.State != ProgressNone
 }
 
 // Admission creates or settles the cleanup obligation; a refused proposal cannot
@@ -211,9 +225,8 @@ func (p *taskProgress) publish(next Progress, queue func([]byte) (uint64, error)
 	if _, err := queue([]byte(next.sequence())); err != nil {
 		return err
 	}
-	p.current = next
-	p.published = next.State != ProgressNone
-	p.dirty = false
+	p.published = next
+	p.pending = nil
 	return nil
 }
 
