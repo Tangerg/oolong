@@ -10,23 +10,39 @@ import (
 	"testing"
 )
 
-func TestRenderingRejectsOutputAndDispatchOperations(t *testing.T) {
+func TestRenderingDistinguishesOwnerOperationsFromQueries(t *testing.T) {
+	packages := make(map[string]*types.Package)
 	for _, test := range []struct {
 		path     string
 		receiver string
 		call     string
+		query    bool
 	}{
 		{path: "ui/core/grid", receiver: "Inline", call: "Flush(nil)"},
 		{path: "ui/core/grid", receiver: "Inline", call: "Finish(nil)"},
 		{path: "ui/core/program", receiver: "Dispatcher", call: "Dispatch(nil, nil)"},
+		{path: "ui/core/program", receiver: "Runtime", call: "NewScope(owner.ScopeConfig{})"},
+		{path: "ui/core/program", receiver: "Scope", call: "Start[int](owner.Work[int]{})"},
+		{path: "ui/core/program", receiver: "Scope", call: "StartStream(owner.StreamWork{})"},
+		{path: "ui/core/program", receiver: "Scope", call: "After(0, nil)"},
+		{path: "ui/core/program", receiver: "Scope", call: "Every(0, nil)"},
+		{path: "ui/core/program", receiver: "Scope", call: "Close()"},
+		{path: "ui/core/program", receiver: "Task", call: "Cancel()"},
+		{path: "ui/core/program", receiver: "Timer", call: "Stop()"},
+		{path: "ui/core/program", receiver: "Scope", call: "Context()", query: true},
+		{path: "ui/core/program", receiver: "Task", call: "Snapshot()", query: true},
 	} {
 		t.Run(test.receiver+"."+test.call, func(t *testing.T) {
-			dependency := loadRenderPackage(t, filepath.Join(repoRoot(t), test.path), test.path).checkedPackage
+			dependency := packages[test.path]
+			if dependency == nil {
+				dependency = loadRenderPackage(t, filepath.Join(repoRoot(t), test.path), test.path).checkedPackage
+				packages[test.path] = dependency
+			}
 			set := token.NewFileSet()
 			file, err := parser.ParseFile(set, "sample.go", `package sample
 import owner "`+dependency.Path()+`"
 type Widget struct { output *owner.`+test.receiver+` }
-func (w Widget) Draw() { _ = w.output.`+test.call+` }
+func (w Widget) Draw() { w.output.`+test.call+` }
 `, parser.SkipObjectResolution)
 			if err != nil {
 				t.Fatal(err)
@@ -37,8 +53,12 @@ func (w Widget) Draw() { _ = w.output.`+test.call+` }
 			if err != nil {
 				t.Fatal(err)
 			}
-			if effects := renderEffectNames(model); len(effects) != 1 {
-				t.Fatalf("%s.%s effects = %v, want one owner operation", test.receiver, test.call, effects)
+			want := 1
+			if test.query {
+				want = 0
+			}
+			if effects := renderEffectNames(model); len(effects) != want {
+				t.Fatalf("%s.%s effects = %v, want %d", test.receiver, test.call, effects, want)
 			}
 		})
 	}

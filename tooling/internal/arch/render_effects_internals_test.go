@@ -188,9 +188,17 @@ func publicationMethod(path, receiver, method string) bool {
 			}
 		case "Runtime":
 			switch method {
-			case "After", "Every", "Start", "Refresh", "Quit":
+			case "NewScope", "SetFramePreparation", "Refresh", "Quit":
 				return true
 			}
+		case "Scope":
+			// Context is the scope's only observation. Its other public
+			// operations acquire or revoke work during a mutable owner turn.
+			return token.IsExported(method) && method != "Context"
+		case "Task":
+			return method == "Cancel"
+		case "Timer":
+			return method == "Stop"
 		case "Clipboard":
 			return method == "Copy" || method == "Read"
 		case "Images":
