@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -48,9 +47,6 @@ func start(t *testing.T) *ptytest.Session {
 		ptytest.Config{Size: openingSize},
 		build(t),
 	)
-	if errors.Is(err, ptytest.ErrUnsupported) {
-		t.Skip("no pty on this platform")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +64,8 @@ var openingSize = ptytest.Size{Cols: 60, Rows: 20}
 // costs nothing and being brisk costs a false failure.
 const settle = 30 * time.Second
 
-func waitFor(t *testing.T, s *ptytest.Session, tokens ...string) {
+// Published text can already have scrolled out of the live frame.
+func waitForOutput(t *testing.T, s *ptytest.Session, tokens ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), settle)
 	defer cancel()
@@ -105,8 +102,8 @@ func TestTheInterfaceIsUpBeforeAnybodyTypes(t *testing.T) {
 	waitForScreen(t, start(t), "Ask something")
 }
 
-// waitForScreen waits until the terminal shows every token, which raw output cannot
-// say when styling or cursor motion splits the text.
+// Send input after the synchronized frame is visible. Its title can reach the
+// PTY while the modal is still waiting for the rest of its frame.
 func waitForScreen(t *testing.T, s *ptytest.Session, tokens ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), settle)
@@ -118,26 +115,26 @@ func waitForScreen(t *testing.T, s *ptytest.Session, tokens ...string) {
 
 func TestTypingAndSendingReachesTheTerminal(t *testing.T) {
 	s := start(t)
-	waitFor(t, s, "Ask something")
+	waitForScreen(t, s, "Ask something")
 	if _, err := io.WriteString(s, "what is this"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, s, "what is this")
+	waitForScreen(t, s, "what is this")
 	if _, err := io.WriteString(s, "\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, s, "Approve prompt")
+	waitForScreen(t, s, "Approve prompt", "Send this prompt?")
 	if _, err := io.WriteString(s, "\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, s, "you", "Streaming first")
+	waitForOutput(t, s, "you", "Streaming first")
 }
 
 func TestTheSessionGivesTheTerminalBack(t *testing.T) {
 	// The failure this catches is the one the user cannot recover from without
 	// closing the window, and nothing else in the suite can see it.
 	s := start(t)
-	waitFor(t, s, "Ask something")
+	waitForScreen(t, s, "Ask something")
 	if _, err := io.WriteString(s, "\x03"); err != nil { // ctrl+c, which the example binds to quit
 		t.Fatal(err)
 	}
@@ -166,7 +163,7 @@ func TestAnIdleInterfaceGoesQuiet(t *testing.T) {
 	// A frame that would change nothing writes nothing, so an interface nobody is
 	// touching is silent on the wire and the cursor keeps blinking.
 	s := start(t)
-	waitFor(t, s, "Ask something")
+	waitForScreen(t, s, "Ask something")
 	settled := quiesce(t, s)
 	time.Sleep(700 * time.Millisecond)
 	if grew := len(s.Transcript().Bytes()) - settled; grew != 0 {
@@ -176,7 +173,7 @@ func TestAnIdleInterfaceGoesQuiet(t *testing.T) {
 
 func TestResizingRepaintsRatherThanCorrupting(t *testing.T) {
 	s := start(t)
-	waitFor(t, s, "Ask something")
+	waitForScreen(t, s, "Ask something")
 	quiesce(t, s)
 	if err := s.Resize(ptytest.Size{Cols: 40, Rows: 20}); err != nil {
 		t.Fatal(err)
@@ -190,17 +187,17 @@ func TestWhatWasPrintedSurvivesTheProgram(t *testing.T) {
 	// The claim the library is built around: what has been said belongs to the
 	// terminal, and is still there after the program that said it has gone.
 	s := start(t)
-	waitFor(t, s, "Ask something")
+	waitForScreen(t, s, "Ask something")
 	if _, err := io.WriteString(s, "hello there\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, s, "Approve prompt")
+	waitForScreen(t, s, "Approve prompt", "Send this prompt?")
 	if _, err := io.WriteString(s, "\r"); err != nil {
 		t.Fatal(err)
 	}
 	// Waiting for the final retained paragraph also means earlier stable blocks have
 	// crossed the bounded window into terminal-owned scrollback.
-	waitFor(t, s, "complete", "When this paragraph finishes")
+	waitForOutput(t, s, "complete", "When this paragraph finishes")
 	if _, err := io.WriteString(s, "\x03"); err != nil {
 		t.Fatal(err)
 	}
