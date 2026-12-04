@@ -23,6 +23,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestWriterReleasesItsDestinationOnlyAfterTheWriteLoopEnds(t *testing.T) {
@@ -485,12 +486,8 @@ func TestTerminalImageReleaseUsesTheOrderedFrameWriter(t *testing.T) {
 	if _, err := writer.Queue([]byte("prior-frame")); err != nil {
 		t.Error(err)
 	}
-	if err := terminal.ReleaseImage(terminal.imageOwner.Bind(graphics.Image{ID: 9})); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.ReleaseImage(terminal.imageOwner.Bind(graphics.Image{ID: 9})))
+	testcheck.NoError(t, writer.Drain(time.Second))
 	if !strings.HasPrefix(out.String(), "prior-frame\x1b_Ga=d,d=I,i=9") {
 		t.Fatalf("release order: %q", out.String())
 	}
@@ -498,13 +495,9 @@ func TestTerminalImageReleaseUsesTheOrderedFrameWriter(t *testing.T) {
 
 func TestTerminalCommandsReportRefusedAdmission(t *testing.T) {
 	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))))
 	writer := NewWriter(WriterConfig{Destination: io.Discard})
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, writer.Close())
 	terminal := Terminal{writer: writer, imageProtocol: graphics.Kitty}
 	if err := terminal.ReportDirectory(t.TempDir()); !errors.Is(err, ErrClosed) {
 		t.Errorf("ReportDirectory = %v, want ErrClosed", err)
@@ -545,9 +538,7 @@ func TestPumpPreservesInputEndTimeUnderBackpressure(t *testing.T) {
 
 func TestImageReleaseCannotAddressAnotherTerminal(t *testing.T) {
 	var pngData bytes.Buffer
-	if err := png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 1, 1))))
 	var a, b bytes.Buffer
 	first := &Terminal{writer: NewWriter(WriterConfig{Destination: &a}), imageProtocol: graphics.Kitty}
 	second := &Terminal{writer: NewWriter(WriterConfig{Destination: &b}), imageProtocol: graphics.Kitty}
@@ -589,9 +580,7 @@ func TestImageReleaseCannotAddressAnotherTerminal(t *testing.T) {
 
 func TestImageAdmissionNeverInventsAPhysicalIdentity(t *testing.T) {
 	var pngData bytes.Buffer
-	if err := png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 1, 1))))
 	terminal := Terminal{writer: NewWriter(WriterConfig{Destination: io.Discard})}
 	defer func() { _ = terminal.writer.Close() }()
 	for _, protocol := range []graphics.Protocol{graphics.None, graphics.ITerm2, graphics.Sixel} {
@@ -604,9 +593,7 @@ func TestImageAdmissionNeverInventsAPhysicalIdentity(t *testing.T) {
 	if _, err := terminal.Transmit(t.Context(), nil); err == nil {
 		t.Fatal("invalid PNG was accepted")
 	}
-	if err := terminal.writer.pauseAdmission(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.writer.pauseAdmission())
 	if _, err := terminal.Transmit(t.Context(), pngData.Bytes()); !errors.Is(err, ErrHandoverActive) {
 		t.Fatal(err)
 	}
@@ -620,9 +607,7 @@ func TestImageAdmissionNeverInventsAPhysicalIdentity(t *testing.T) {
 func TestUnparkedReaderRefusesHandoverAndReopensOutput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wake, err := newInputReader(0)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer wake.close()
 		writer := NewWriter(WriterConfig{Destination: io.Discard})
 		defer func() { _ = writer.Close() }()

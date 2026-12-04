@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -242,13 +243,9 @@ func TestPanelKeepsFocusedDescendantWhenReinstallingContent(t *testing.T) {
 	child := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: first}, {Element: second}}}).Element()
 	panel := kit.NewPanel(kit.PanelConfig{Content: child})
 	root, err := scene.NewRoot(scene.RootConfig{Element: panel.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
-	if err := second.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, second.RequestFocus())
 	before := root.Progress().ModelRevision
 	panel.SetContent(child)
 	if root.Progress().ModelRevision != before {

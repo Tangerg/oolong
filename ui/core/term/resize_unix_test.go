@@ -12,19 +12,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
 func resizeAndNotify(t *testing.T, replica *os.File, size ptytest.Size) {
 	t.Helper()
-	if err := ptytest.SetSize(replica, size); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, ptytest.SetSize(replica, size))
 	// The replica is not the test process's controlling terminal. Deliver the
 	// signal the kernel would send to a real foreground process group.
-	if err := unix.Kill(os.Getpid(), unix.SIGWINCH); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, unix.Kill(os.Getpid(), unix.SIGWINCH))
 }
 
 func TestATerminalReportsALaterResize(t *testing.T) {
@@ -66,9 +63,7 @@ func TestATerminalReportsALaterResize(t *testing.T) {
 // it was started with until some later, unrelated change happened to correct it.
 func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 	primary, replica := pty(t)
-	if err := ptytest.SetSize(replica, ptytest.Size{Cols: 80, Rows: 24}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, ptytest.SetSize(replica, ptytest.Size{Cols: 80, Rows: 24}))
 
 	opened := make(chan *term.Terminal, 1)
 	failed := make(chan error, 1)

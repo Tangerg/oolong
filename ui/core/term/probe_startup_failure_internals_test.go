@@ -12,6 +12,7 @@ import (
 
 	xterm "golang.org/x/term"
 
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -24,9 +25,7 @@ func TestProbeStartupFailureJoinsWorkersAndRestoresRawMode(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 		session, err := ptytest.Start(ctx, ptytest.Config{Env: append(os.Environ(), childEnv+"=1")}, os.Args[0], "-test.run=^TestProbeStartupFailureJoinsWorkersAndRestoresRawMode$")
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer func() { _ = session.Close() }()
 		waitErr := session.Wait(ctx)
 		drainErr := session.Drain(ctx)
@@ -38,26 +37,16 @@ func TestProbeStartupFailureJoinsWorkersAndRestoresRawMode(t *testing.T) {
 
 	cfg := Config{Features: Features{Probe: true}}
 	modes, err := cfg.Modes(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tty := newTerminal(os.Stdin, os.Stdout, cfg, modes, nil)
 	tty.inFD, err = checkedTerminalFD(os.Stdin, "input")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tty.outFD, err = checkedTerminalFD(os.Stdout, "output")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tty.oldState, err = xterm.MakeRaw(tty.inFD)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = xterm.Restore(tty.inFD, tty.oldState) }()
-	if takeoverErr := tty.takeOver(); takeoverErr != nil {
-		t.Fatal(takeoverErr)
-	}
+	testcheck.NoError(t, tty.takeOver())
 
 	// Fail the session's duplicate without closing the caller's PTY. The real
 	// reader, writer and resize workers still need a completed shutdown.
@@ -87,18 +76,12 @@ func TestProbeStartupFailureJoinsWorkersAndRestoresRawMode(t *testing.T) {
 		}
 	}
 	restored, stateErr := xterm.GetState(tty.inFD)
-	if stateErr != nil {
-		t.Fatal(stateErr)
-	}
+	testcheck.NoError(t, stateErr)
 	// Kernels may add transient flags on restoration, such as Darwin's PENDIN.
 	// Capture the session's result before obtaining the platform's restored state.
-	if restoreErr := xterm.Restore(tty.inFD, tty.oldState); restoreErr != nil {
-		t.Fatal(restoreErr)
-	}
+	testcheck.NoError(t, xterm.Restore(tty.inFD, tty.oldState))
 	wantState, err := xterm.GetState(tty.inFD)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if !reflect.DeepEqual(restored, wantState) {
 		t.Errorf("failed startup retained raw mode: state=%v want=%v", restored, wantState)
 	}

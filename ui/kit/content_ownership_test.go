@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -36,9 +37,7 @@ func TestChildQueriesFollowTheActualRelationDuringFocusSettlement(t *testing.T) 
 				return true
 			}}})
 			root, err := scene.NewRoot(scene.RootConfig{Element: outer.Element()})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			before, wake := root.Progress().ModelRevision, root.Changes()
 			seen := false

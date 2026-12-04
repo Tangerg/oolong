@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func flush(t *testing.T, s *grid.Screen, cursor grid.Cursor, draw func(grid.View)) string {
@@ -1362,18 +1363,14 @@ func TestChangingOnlyAPaintRegionStillProducesAFrame(t *testing.T) {
 			var out bytes.Buffer
 
 			canvas.Frame().Paint(grid.Area(1, 1, 4, 2), 1, first)
-			if err := flushCanvas(canvas, &out); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &out))
 			log = nil
 			out.Reset()
 
 			// The cells, bounds and cursor are unchanged; identity is the only
 			// difference and is still enough to replace what the terminal remembers.
 			canvas.Frame().Paint(grid.Area(1, 1, 4, 2), 2, second)
-			if err := flushCanvas(canvas, &out); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &out))
 			if got := strings.Join(log, ","); got != "erase first,paint second 4x2" {
 				t.Fatalf("region operations = %q", got)
 			}
@@ -1392,9 +1389,7 @@ func TestAZeroPaintIdentityNeverClaimsThePreviousFrame(t *testing.T) {
 			var out bytes.Buffer
 			draw := func() {
 				canvas.Frame().Paint(grid.Area(1, 1, 4, 2), 0, picture{name: "live", log: &log})
-				if err := flushCanvas(canvas, &out); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, flushCanvas(canvas, &out))
 			}
 
 			draw()
@@ -1432,9 +1427,7 @@ func TestAFrameKeepsRoomForSomethingItCannotDraw(t *testing.T) {
 		v := s.Frame()
 		v.Text(0, 0, "caption", grid.Style{})
 		v.Paint(at, id, picture{name: name, log: &log})
-		if err := s.Flush(&out); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, s.Flush(&out))
 	}
 
 	box := grid.Area(1, 1, 6, 3)
@@ -1472,9 +1465,7 @@ func TestAFrameKeepsRoomForSomethingItCannotDraw(t *testing.T) {
 	log = nil
 	v := s.Frame()
 	v.Text(0, 0, "caption", grid.Style{})
-	if err := s.Flush(&out); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&out))
 	if len(log) != 1 || log[0] != "erase b" {
 		t.Fatalf("a region that went away did %v", log)
 	}
@@ -1488,9 +1479,7 @@ func TestARegionThatDoesNotFitIsNotPainted(t *testing.T) {
 	var out bytes.Buffer
 	v := s.Frame()
 	v.Paint(grid.Area(6, 2, 8, 4), 1, picture{name: "a", log: &log})
-	if err := s.Flush(&out); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&out))
 	if len(log) != 0 {
 		t.Fatalf("a region hanging off the edge did %v", log)
 	}
@@ -1506,9 +1495,7 @@ func TestWhatWasPaintedIsSaidAgainAfterAFullRepaint(t *testing.T) {
 	paint := func() {
 		v := s.Frame()
 		v.Paint(grid.Area(0, 0, 4, 2), 7, picture{name: "a", log: &log})
-		if err := s.Flush(&out); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, s.Flush(&out))
 	}
 	paint()
 	log = nil

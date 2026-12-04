@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // stuckWriter answers every frame with the same sequence, which is the one thing a
@@ -79,18 +80,12 @@ func TestInterruptedOrContradictoryAdmissionSettlesOnlyTheAttemptedPrefixAsUnkno
 	for _, outcome := range []string{"zero", "duplicate", "sequence and error", "panic", "Goexit"} {
 		t.Run(outcome, func(t *testing.T) {
 			pub, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			one, err := pub.TryPublish(permanentLine("possibly written"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			batch := pub.Prepare()
 			two, err := pub.TryPublish(permanentLine("never attempted"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			w := &contractWriter{admit: func() (uint64, error) {
 				switch outcome {
 				case "panic":

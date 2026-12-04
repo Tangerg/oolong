@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestKeyboardPastePreservesReadFailureAfterItsEditLocationChanges(t *testing.T) {
@@ -55,9 +56,7 @@ func TestProgrammaticPasteReportsReadFailureWithoutInterpretingItsLocation(t *te
 	editor := base.NewEditor(base.EditorConfig{Initial: "original", Clipboard: transport})
 	var completed bool
 	var result error
-	if err := editor.Paste(t.Context(), func(err error) { completed, result = true, err }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { completed, result = true, err }))
 	editor.SetText("replacement")
 	failure := errors.New("clipboard read failed")
 	transport.receivers[0]("unaccepted", failure)

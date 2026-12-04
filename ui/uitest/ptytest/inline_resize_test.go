@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -32,9 +33,7 @@ func (r sparseInlineRow) Draw(view grid.View) {
 func captureInlineRows(tb testing.TB, width int, body grid.Drawable) grid.Frozen {
 	tb.Helper()
 	snapshot, err := grid.Capture(grid.CaptureConfig{Width: width, Content: body})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	return snapshot
 }
 
@@ -53,12 +52,8 @@ func TestResizedInlineRowsClearBlankColumnsBeforeWrapping(t *testing.T) {
 			canvas.Resize(5, 5)
 			canvas.Frame().Text(0, 0, ">", grid.Style{})
 			screen, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 5})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Apply([]byte("stale\r\nolder\x1b[H")); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
+			testcheck.NoError(t, screen.Apply([]byte("stale\r\nolder\x1b[H")))
 			flushInlineToScreen(t, canvas, screen, frozen)
 			if got := screen.Rows(); !slices.Equal(got, test.want) {
 				t.Fatalf("rows=%q want=%q", got, test.want)
@@ -78,12 +73,8 @@ func TestCapturedWiderRowsWrapWithoutChangingTheLiveAnchor(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			canvas := grid.NewInline(5, 6)
 			screen, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 6})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Apply([]byte("\x1b[5;1HKEEP\x1b[H")); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
+			testcheck.NoError(t, screen.Apply([]byte("\x1b[5;1HKEEP\x1b[H")))
 			frame := canvas.Frame()
 			for y := range 4 {
 				frame.Text(0, y, "old!", grid.Style{})
@@ -117,9 +108,7 @@ func TestCompletedContributionsKeepIndependentRowsAtCurrentWidth(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			canvas := grid.NewInline(5, 5)
 			screen, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 5})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			first := captureInlineRows(t, 8, inlineRow("ab"))
 			pending := []grid.Frozen{first}
 			if test.alreadyFlushed {
@@ -147,9 +136,7 @@ func TestCapturedInlineOutputSurvivesAZeroWidthRefusal(t *testing.T) {
 		t.Fatalf("zero width=%v output=%q", err, output.String())
 	}
 	canvas.Resize(5, 2)
-	if err := canvas.Flush(&output, frozen); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, canvas.Flush(&output, frozen))
 	if !strings.Contains(output.String(), "abcde") {
 		t.Fatalf("captured output disappeared: %q", output.String())
 	}
@@ -158,15 +145,9 @@ func TestCapturedInlineOutputSurvivesAZeroWidthRefusal(t *testing.T) {
 func flushInlineToScreen(t *testing.T, canvas *grid.Inline, screen *ptytest.Screen, contents ...grid.Frozen) {
 	t.Helper()
 	var output bytes.Buffer
-	if err := canvas.Flush(&output, contents...); err != nil {
-		t.Fatal(err)
-	}
-	if err := screen.Apply(output.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	if err := screen.Flush(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, canvas.Flush(&output, contents...))
+	testcheck.NoError(t, screen.Apply(output.Bytes()))
+	testcheck.NoError(t, screen.Flush())
 }
 
 func TestCapturedInlineOutputUsesTheCurrentTerminalWidth(t *testing.T) {
@@ -183,12 +164,8 @@ func TestCapturedInlineOutputUsesTheCurrentTerminalWidth(t *testing.T) {
 			canvas.Resize(test.now, 4)
 			canvas.Frame().Text(0, 0, ">", grid.Style{})
 			screen, err := ptytest.NewScreen(ptytest.Size{Cols: test.now, Rows: 4})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Apply([]byte(strings.Repeat("x", test.now) + "\r")); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
+			testcheck.NoError(t, screen.Apply([]byte(strings.Repeat("x", test.now)+"\r")))
 			flushInlineToScreen(t, canvas, screen, frozen)
 			blank := strings.Repeat(" ", test.now)
 			want := []string{test.want, ">" + blank[1:], blank, blank}
@@ -210,9 +187,7 @@ func TestInlineRefusesAnUnrepresentableCapturedAtomBeforeWriting(t *testing.T) {
 	canvas.Resize(4, 3)
 	canvas.Frame().Text(0, 0, ">", grid.Style{})
 	screen, err := ptytest.NewScreen(ptytest.Size{Cols: 4, Rows: 3})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	flushInlineToScreen(t, canvas, screen, frozen)
 	if got, want := screen.Rows(), []string{"ab界", ">   ", "    "}; !slices.Equal(got, want) {
 		t.Fatalf("restored rows=%q want=%q", got, want)

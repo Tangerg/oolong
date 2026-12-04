@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestPresentedInputUsesObservedPrefixWithoutClockOrdering(t *testing.T) {
@@ -55,9 +56,7 @@ func TestPresentedInputRejectsMissingGeometry(t *testing.T) {
 	}
 	draw(t, root, 1, 1, 1)
 	candidate, err := root.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if root.CapturePresentedInput(mouse, 1).Input() != nil {
 		t.Fatal("pending frame admission accepted pointer intent")
 	}

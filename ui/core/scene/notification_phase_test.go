@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestNotificationsWaitForAFramePreparedByAnEarlierCallback(t *testing.T) {
@@ -26,9 +27,7 @@ func TestNotificationsWaitForAFramePreparedByAnEarlierCallback(t *testing.T) {
 				delivered = append(delivered, "first")
 				var err error
 				pending, err = r.Prepare(grid.NewSurface(1, 1).View())
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 			}})
 			second := scene.NewElement(scene.ElementConfig{Detached: func() {
 				delivered = append(delivered, "second")
@@ -39,9 +38,7 @@ func TestNotificationsWaitForAFramePreparedByAnEarlierCallback(t *testing.T) {
 			r = root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{
 				{Element: first}, {Element: second},
 			}}).Element())
-			if err := r.SetContent(live); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, r.SetContent(live))
 			r.FlushNotifications()
 			r.FlushNotifications()
 			if !slices.Equal(delivered, []string{"first"}) {

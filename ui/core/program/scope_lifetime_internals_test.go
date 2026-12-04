@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // deferredCancellation separates an external lifetime ending from scheduling its
@@ -68,9 +70,7 @@ func TestScopeStartChecksExternalCancellationBeforeItsNotificationRuns(t *testin
 	_, runtime := taskOwner(t)
 	external := newDeferredCancellation()
 	scope, err := runtime.NewScope(ScopeConfig{Context: external})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	defer external.flush()
 	external.cancel()
@@ -87,9 +87,7 @@ func TestScopeQueuedCompletionChecksTheExternalLifetimeAtDelivery(t *testing.T) 
 	owner, runtime := taskOwner(t)
 	external := newDeferredCancellation()
 	scope, err := runtime.NewScope(ScopeConfig{Context: external})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	defer external.flush()
 	applied := false
@@ -97,9 +95,7 @@ func TestScopeQueuedCompletionChecksTheExternalLifetimeAtDelivery(t *testing.T) 
 		Run:   func(context.Context) (int, error) { return 42, nil },
 		Apply: func(int, error) { applied = true },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	<-task.Done()
 	<-owner.tasks.wake
 	external.cancel()

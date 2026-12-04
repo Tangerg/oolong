@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"testing"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A failed reacquisition used to leave admission paused for a handover that had
@@ -11,9 +13,7 @@ import (
 func TestASealedWriterReportsItsFirstCause(t *testing.T) {
 	w := NewWriter(WriterConfig{Destination: io.Discard})
 	t.Cleanup(func() { _ = w.Close() })
-	if err := w.pauseAdmission(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, w.pauseAdmission())
 	if _, err := w.Queue([]byte("frame")); !errors.Is(err, ErrHandoverActive) {
 		t.Fatalf("paused queue = %v", err)
 	}

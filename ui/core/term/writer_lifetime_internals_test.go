@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type exitingDestination struct{ release <-chan struct{} }
@@ -65,9 +67,7 @@ func TestDestinationPanicSettlesWriterWithoutKillingItsSession(t *testing.T) {
 	if _, err := w.Queue([]byte("frame")); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, w.Drain(time.Second))
 	if !errors.Is(w.Err(), cause) || !errors.Is(w.Err(), errWriteInterrupted) || w.Written() != 0 {
 		t.Fatalf("write=%d error=%v", w.Written(), w.Err())
 	}
@@ -88,9 +88,7 @@ func TestPartialRefusalCannotAuthorizeAnotherTerminalWrite(t *testing.T) {
 	if _, err := w.Queue([]byte("long frame")); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, w.Drain(time.Second))
 	if seq, err := w.QueueControl([]byte("restore")); seq != 0 || err == nil {
 		t.Fatalf("control frame admitted after ambiguous prefix: seq=%d error=%v", seq, err)
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -568,12 +569,10 @@ type dispatching interface {
 func onLoop(t *testing.T, runtime dispatching, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
-	if err := runtime.Dispatcher().Post(func() {
+	testcheck.NoError(t, runtime.Dispatcher().Post(func() {
 		fn()
 		close(done)
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -1113,9 +1112,7 @@ func TestAnIntervalOfNothingIsNotAClock(t *testing.T) {
 		}
 	})
 	r.quit()
-	if err := r.wait(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.wait())
 }
 
 func TestPostAfterTheProgramHasStoppedIsDropped(t *testing.T) {
@@ -1331,15 +1328,9 @@ func TestTheLastUpdateOfABurstIsStillDrawn(t *testing.T) {
 		r := start(t, nil)
 		showing := func(value string) bool {
 			screen, err := ptytest.NewScreen(ptytest.Size{Cols: r.host.w, Rows: r.host.h})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Apply([]byte(r.host.frames.String())); err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Flush(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
+			testcheck.NoError(t, screen.Apply([]byte(r.host.frames.String())))
+			testcheck.NoError(t, screen.Flush())
 			return strings.Contains(strings.Join(screen.Rows(), "\n"), value)
 		}
 		r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
@@ -2095,9 +2086,7 @@ func TestPermanentContentIsCapturedAtAdmission(t *testing.T) {
 		value = "changed after acceptance"
 		root.runtime.Quit()
 	})
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-done)
 	if output := h.frames.String(); !strings.Contains(output, "accepted") || strings.Contains(output, "changed after acceptance") {
 		t.Fatalf("publication was mutable: %q", output)
 	}
@@ -2112,9 +2101,7 @@ func TestOverBudgetContentIsRefusedBeforeDrawing(t *testing.T) {
 		}
 		root.runtime.Quit()
 	})
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-done)
 }
 
 func TestPrintingNothingIsIgnored(t *testing.T) {

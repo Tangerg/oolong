@@ -17,15 +17,15 @@ import (
 
 	"golang.org/x/sys/windows"
 	xterm "golang.org/x/term"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestWakePrecedesReadyConsoleInput(t *testing.T) {
 	readyEvent := func() windows.Handle {
 		t.Helper()
 		event, err := windows.CreateEvent(nil, 1, 1, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		t.Cleanup(func() { _ = windows.CloseHandle(event) })
 		return event
 	}
@@ -40,18 +40,14 @@ func TestWakePrecedesReadyConsoleInput(t *testing.T) {
 
 func TestNonConsoleInputCannotStartAnUninterruptibleRead(t *testing.T) {
 	event, err := windows.CreateEvent(nil, 1, 0, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() {
 		if closeErr := windows.CloseHandle(event); closeErr != nil {
 			t.Error(closeErr)
 		}
 	}()
 	w, err := newInputReader(int(event))
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer w.close()
 	if result := w.read(nil); !errors.Is(result.err, errors.ErrUnsupported) {
 		t.Fatalf("non-console read = %v, want unsupported", result.err)
@@ -77,23 +73,17 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 		return
 	}
 	name, err := windows.UTF16PtrFromString("CONIN$")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() {
 		if closeErr := windows.CloseHandle(handle); closeErr != nil {
 			t.Error(closeErr)
 		}
 	}()
 	state, err := xterm.MakeRaw(int(handle))
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() {
 		if restoreErr := xterm.Restore(int(handle), state); restoreErr != nil {
 			t.Error(restoreErr)
@@ -102,13 +92,9 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 
 	openInput := func(t *testing.T) *inputReader {
 		t.Helper()
-		if err := windows.FlushConsoleInputBuffer(handle); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, windows.FlushConsoleInputBuffer(handle))
 		w, err := newInputReader(int(handle))
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		t.Cleanup(w.close)
 		return w
 	}
@@ -141,20 +127,14 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 	t.Run("repeats outlive the ready OS queue", func(t *testing.T) {
 		w := openInput(t)
 		var mode uint32
-		if err := windows.GetConsoleMode(handle, &mode); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, windows.GetConsoleMode(handle, &mode))
 		// A record queued before VT mode was enabled can carry a repeat count.
 		// Preserve it without asking the now-empty kernel queue for another key.
-		if err := windows.SetConsoleMode(handle, mode&^windows.ENABLE_VIRTUAL_TERMINAL_INPUT); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, windows.SetConsoleMode(handle, mode&^windows.ENABLE_VIRTUAL_TERMINAL_INPUT))
 		record := consoleCharacter('r')
 		record.key.repeatCount = 6000
 		writeConsoleRecords(t, handle, []consoleInputRecord{record})
-		if err := windows.SetConsoleMode(handle, mode); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, windows.SetConsoleMode(handle, mode))
 		first := w.read(nil)
 		if first.err != nil || len(first.data) == 0 || len(first.data) > readChunkBytes || !w.buffered() {
 			t.Fatalf("first repeated chunk = %d bytes, %v, buffered=%t", len(first.data), first.err, w.buffered())
@@ -162,9 +142,7 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 		if firstText := string(first.data); firstText != strings.Repeat("r", len(first.data)) {
 			t.Fatalf("first repeated chunk contains %q", firstText)
 		}
-		if err := windows.FlushConsoleInputBuffer(handle); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, windows.FlushConsoleInputBuffer(handle))
 		readConsoleText(t, w, strings.Repeat("r", 6000-len(first.data)))
 	})
 }
@@ -175,9 +153,7 @@ func writeConsoleRecords(t *testing.T, handle windows.Handle, records []consoleI
 		t.Fatalf("console record count %d is outside the nonempty DWORD range", len(records))
 	}
 	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("WriteConsoleInputW")
-	if err := proc.Find(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, proc.Find())
 	var written uint32
 	//nolint:gosec // G103: verified INPUT_RECORD layout and uint32 result storage remain live through this synchronous fixture call.
 	result, _, err := proc.Call(uintptr(handle), uintptr(unsafe.Pointer(&records[0])),

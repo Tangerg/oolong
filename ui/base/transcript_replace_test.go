@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // selectRow selects the first character of a committed row through the same layout
@@ -30,9 +31,7 @@ func TestReplaceRevisesPassiveContentInPlace(t *testing.T) {
 	revision := model.ContentRevision()
 
 	replacement := transcriptBody("b0\nb1\nb2")
-	if err := model.Replace(second.ID(), replacement); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, model.Replace(second.ID(), replacement))
 	if model.Block(second.ID()) != replacement || model.ContentRevision() == revision {
 		t.Fatal("replacement did not become the item's content revision")
 	}
@@ -45,9 +44,7 @@ func TestReplaceRevisesPassiveContentInPlace(t *testing.T) {
 	}
 
 	selectRow(t, model, 2)
-	if err := model.Replace(second.ID(), transcriptBody("b")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, model.Replace(second.ID(), transcriptBody("b")))
 	if model.Selection().Active() {
 		t.Fatal("a selection naming replaced text survived")
 	}
@@ -59,9 +56,7 @@ func TestReplaceRevisesPassiveContentInPlace(t *testing.T) {
 func TestReplaceRefusesWhatItDoesNotOwn(t *testing.T) {
 	model := transcriptModel(t, base.TranscriptConfig{})
 	document, err := model.AddDocument(transcriptDocument(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if err := model.Replace(document.ID(), transcriptBody("x")); err == nil {
 		t.Fatal("a document's content was replaced around its document")
 	}
@@ -86,9 +81,7 @@ func TestReplacingContentAboveTheReaderKeepsTheirPlace(t *testing.T) {
 	if top := rowText(transcriptCommit(t, root, 12, 3, 2).View(), 0); top != "c0" {
 		t.Fatalf("setup shows %q at the top, want c0", top)
 	}
-	if err := model.Replace(above.ID(), transcriptBody("a0\na1\na2\na3\na4")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, model.Replace(above.ID(), transcriptBody("a0\na1\na2\na3\na4")))
 	if top := rowText(transcriptCommit(t, root, 12, 3, 3).View(), 0); top != "c0" {
 		t.Fatalf("growth above moved the reader to %q, want c0", top)
 	}
@@ -150,9 +143,7 @@ func TestRevealBlockShowsTheCurrentRevisionWhole(t *testing.T) {
 	transcriptAdd(t, model, transcriptBody("u0\nu1\nu2\nu3\nu4\nu5"))
 	root := transcriptScene(t, model)
 	transcriptCommit(t, root, 12, 3, 1)
-	if err := model.Replace(target.ID(), transcriptBody("t0\nt1\nt2")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, model.Replace(target.ID(), transcriptBody("t0\nt1\nt2")))
 	if !model.RevealBlock(target.ID()) || model.RevealBlock(target.ID()+5) {
 		t.Fatal("reveal accepted an unknown identity or refused a retained one")
 	}
@@ -187,15 +178,11 @@ func TestAPartialReleaseReadsTheAnchorFromTheRetainedStart(t *testing.T) {
 // publishing transcript; it is published then, not held until something else changes.
 func TestDiscardBeforePublishesFinishedContentItExposes(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
 	live, err := model.AddDocument(transcriptDocument(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	finished := transcriptAdd(t, model, transcriptBody("done"))
 	if finished.State() != base.ContentRetained {
 		t.Fatal("finished content behind a live item was published early")

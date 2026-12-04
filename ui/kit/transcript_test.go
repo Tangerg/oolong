@@ -14,6 +14,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -39,14 +40,10 @@ func stageContent(tb testing.TB, content *base.Transcript, width int) {
 	element := content.Element()
 	element.SetPaint(func(frame scene.Frame) { content.Stage(frame, width) })
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	defer root.Close()
 	candidate, err := root.Prepare(grid.NewSurface(max(width, 1), 1).View())
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	candidate.Commit(1)
 }
 
@@ -59,9 +56,7 @@ func transcriptSkin(tb testing.TB, cfg kit.TranscriptConfig, blocks ...[]string)
 		}
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: skin.Element()})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	tb.Cleanup(root.Close)
 	return skin, root
 }
@@ -70,9 +65,7 @@ func transcriptPaint(tb testing.TB, root *scene.Root, width, height int, sequenc
 	tb.Helper()
 	surface := grid.NewSurface(width, height)
 	candidate, err := root.Prepare(surface.View())
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	candidate.Commit(sequence)
 	root.Wrote(sequence)
 	return surface
@@ -116,9 +109,7 @@ func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) 
 		t.Fatal("highlight changed text")
 	}
 	model.Selection().Clear()
-	if err := model.SetMatches(model.Layout(), []base.Match{{Row: 0, Spans: []base.Span{{Col: 0, Width: 3}}}, {Row: 0, Spans: []base.Span{{Col: 8, Width: 3}}}}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, model.SetMatches(model.Layout(), []base.Match{{Row: 0, Spans: []base.Span{{Col: 0, Width: 3}}}, {Row: 0, Spans: []base.Span{{Col: 8, Width: 3}}}}))
 	if !model.RevealMatch(1) {
 		t.Fatal("match was not revealed")
 	}
@@ -176,19 +167,13 @@ func TestTranscriptPinnedHeaderRepeatsItsRulePattern(t *testing.T) {
 
 func TestTranscriptRetainsUnsupportedContentAndAcceptedPrefixOnly(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	skin, root := transcriptSkin(t, kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: publisher}})
 	model := skin.Controller()
 	first, err := model.Add(&said{rows: []string{"first"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	second, err := model.Add(&said{rows: []string{"second"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if first.State() != base.ContentRetired || second.State() == base.ContentRetired || model.Len() != 1 {
 		t.Fatal("retired beyond accepted prefix")
 	}
@@ -201,9 +186,7 @@ func TestTranscriptRetainsUnsupportedContentAndAcceptedPrefixOnly(t *testing.T) 
 	transcriptPaint(t, root, 20, 2, 1)
 	publisher.Close(errors.New("done"))
 	third, err := model.Add(&said{rows: []string{"still here"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if third.State() == base.ContentRetired || !errors.Is(third.Err(), publication.ErrClosed) {
 		t.Fatal("closed output lost retained content")
 	}
@@ -242,27 +225,19 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 	skin, r := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()})
 	m := skin.Controller()
 	d, err := content.NewStreamDocument(content.StreamConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err = m.AddDocument(d); err != nil {
 		t.Fatal(err)
 	}
 	prepare := func(body string) {
-		if appendErr := d.Append([]byte(body)); appendErr != nil {
-			t.Fatal(appendErr)
-		}
-		if prepareErr := d.Accept(d.Snapshot().Prepare(t.Context(), func(_ context.Context, _ string) (grid.Drawable, error) { return &said{[]string{body}}, nil })); prepareErr != nil {
-			t.Fatal(prepareErr)
-		}
+		testcheck.NoError(t, d.Append([]byte(body)))
+		testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), func(_ context.Context, _ string) (grid.Drawable, error) { return &said{[]string{body}}, nil })))
 	}
 	prepare("former")
 	transcriptPaint(t, r, 20, 1, 1)
 	marks := []base.Match{{Row: 0, Spans: []base.Span{{Col: 0, Width: 1}}}}
 	wide := m.Layout()
-	if installErr := m.SetMatches(wide, marks); installErr != nil {
-		t.Fatal(installErr)
-	}
+	testcheck.NoError(t, m.SetMatches(wide, marks))
 	resized := transcriptPaint(t, r, 12, 1, 2)
 	if gridtest.CellAt(resized.View(), 0, 0).Style == theme.Selection {
 		t.Error("resized frame displayed old physical marks")
@@ -271,9 +246,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 		t.Fatalf("old width accepted: %v", staleErr)
 	}
 	narrow := m.Layout()
-	if installErr := m.SetMatches(narrow, marks); installErr != nil {
-		t.Fatal(installErr)
-	}
+	testcheck.NoError(t, m.SetMatches(narrow, marks))
 	prepare("replaced")
 	if staleErr := m.SetMatches(narrow, marks); !errors.Is(staleErr, base.ErrStaleMatches) {
 		t.Fatalf("old body accepted before repaint: %v", staleErr)
@@ -307,9 +280,7 @@ func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 		}
 	})
 	root, err := scene.NewRoot(scene.RootConfig{Element: skin.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	model.Scroll().ToTop()
 	transcriptPaint(t, root, 20, 3, 1)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // recorder collects everything written to it.
@@ -506,12 +507,8 @@ func TestPostCloseRefusalDoesNotAbandonAcceptedFrames(t *testing.T) {
 			t.Error("refused operation reported success")
 		}
 		dst.releaseAll()
-		if err := <-closed; err != nil {
-			t.Fatal(err)
-		}
-		if err := w.Drain(time.Second); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, <-closed)
+		testcheck.NoError(t, w.Drain(time.Second))
 		if w.Written() != lastAccepted || w.Err() != nil {
 			t.Fatalf("written=%d error=%v", w.Written(), w.Err())
 		}
@@ -538,9 +535,7 @@ func (d *closedDestination) Write([]byte) (int, error) {
 func TestDestinationClosureStopsLaterWrites(t *testing.T) {
 	dst := &closedDestination{}
 	w := queueBeforeDelivery(t, dst, "first", "second")
-	if err := w.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, w.Drain(time.Second))
 	if dst.calls != 1 || !errors.Is(w.Err(), term.ErrClosed) || w.Err().Error() != "destination closed: term: writer closed" {
 		t.Fatalf("calls=%d error=%v", dst.calls, w.Err())
 	}
@@ -694,9 +689,7 @@ func TestQueuedCountsWhatWasHandedOver(t *testing.T) {
 
 func TestRefusedAdmissionCannotCreateAnAcceptedFrame(t *testing.T) {
 	w := newTestWriter(t, &recorder{})
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, w.Close())
 	if sequence, err := w.Queue([]byte("refused")); !errors.Is(err, term.ErrClosed) || sequence != 0 || w.Queued() != 0 {
 		t.Fatalf("refused frame claimed acceptance: sequence=%d queued=%d", sequence, w.Queued())
 	}
@@ -707,9 +700,7 @@ func TestRefusedAdmissionCannotCreateAnAcceptedFrame(t *testing.T) {
 
 func TestAnIdleWriterShutdownWakesTheProgressConsumer(t *testing.T) {
 	w := newTestWriter(t, io.Discard)
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, w.Close())
 	select {
 	case _, open := <-w.Changes():
 		if open {
@@ -735,9 +726,7 @@ func TestLateAdmissionCannotHideTheDeliveryFailureOfAnAcceptedFrame(t *testing.T
 			t.Fatal(err)
 		}
 		_ = in.CloseWithError(errBroken)
-		if err := <-closed; err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, <-closed)
 		if !errors.Is(w.Err(), errBroken) {
 			t.Fatalf("delivery cause = %v", w.Err())
 		}

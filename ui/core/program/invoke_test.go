@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func startWithDispatcher(t *testing.T) (*running, program.Dispatcher) {
@@ -37,12 +38,10 @@ func TestInvokePreservesPostOrderAndReturnsTheCallbackError(t *testing.T) {
 		if err := dispatch.Post(func() { order = append(order, "after") }); err != nil {
 			t.Error(err)
 		}
-		if err := dispatch.Invoke(t.Context(), func() error {
+		testcheck.NoError(t, dispatch.Invoke(t.Context(), func() error {
 			r.root.text = "invoked frame"
 			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		}))
 		if !slices.Equal(order, []string{"before", "invoke", "after"}) {
 			t.Fatalf("callback order = %v", order)
 		}
@@ -50,9 +49,7 @@ func TestInvokePreservesPostOrderAndReturnsTheCallbackError(t *testing.T) {
 		if err := dispatch.Post(r.root.runtime.Quit); err != nil {
 			t.Error(err)
 		}
-		if err := r.wait(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, r.wait())
 	})
 }
 
@@ -67,9 +64,7 @@ func TestInvokeRejectsZeroAndStoppedDispatchers(t *testing.T) {
 	if err := dispatch.Post(r.root.runtime.Quit); err != nil {
 		t.Error(err)
 	}
-	if err := r.wait(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.wait())
 	if err := dispatch.Invoke(t.Context(), callback); !errors.Is(err, program.ErrStopped) {
 		t.Fatalf("stopped Invoke = %v, want ErrStopped", err)
 	}
@@ -93,9 +88,7 @@ func TestInvokeRejectsMissingCallbacksAndAlreadyCancelledContexts(t *testing.T) 
 	if err := dispatch.Post(r.root.runtime.Quit); err != nil {
 		t.Error(err)
 	}
-	if err := r.wait(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.wait())
 	if called {
 		t.Fatal("an already cancelled callback ran")
 	}
@@ -125,9 +118,7 @@ func TestInvokeCancellationPreventsPendingWorkFromStarting(t *testing.T) {
 		if err := dispatch.Post(r.root.runtime.Quit); err != nil {
 			t.Error(err)
 		}
-		if err := r.wait(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, r.wait())
 		if called {
 			t.Fatal("callback started after cancellation returned")
 		}
@@ -174,9 +165,7 @@ func TestInvokeCancellationWaitsForClaimedWorkAndPreservesItsResult(t *testing.T
 				if err := dispatch.Post(r.root.runtime.Quit); err != nil {
 					t.Error(err)
 				}
-				if err := r.wait(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, r.wait())
 			})
 		})
 	}
@@ -205,9 +194,7 @@ func TestInvokeReturnsStoppedWhenQuitDiscardsItsTakenBatch(t *testing.T) {
 		if err := <-returned; !errors.Is(err, program.ErrStopped) {
 			t.Fatalf("discarded Invoke = %v, want ErrStopped", err)
 		}
-		if err := r.wait(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, r.wait())
 		if called {
 			t.Fatal("callback ran after Quit ended its batch")
 		}
@@ -288,9 +275,7 @@ func TestInvokeAcceptanceRacingWithStopAlwaysSettles(t *testing.T) {
 			if err != nil && !errors.Is(err, program.ErrStopped) {
 				t.Fatalf("racing Invoke = %v", err)
 			}
-			if waitErr := r.wait(); waitErr != nil {
-				t.Fatal(waitErr)
-			}
+			testcheck.NoError(t, r.wait())
 			if called != (err == nil) {
 				t.Fatalf("callback ran = %v, Invoke = %v", called, err)
 			}

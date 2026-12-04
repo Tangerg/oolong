@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestListActivationFollowsTheKeyAndAClickOnOneRow(t *testing.T) {
@@ -59,9 +60,7 @@ func TestListActivationIsASemanticAction(t *testing.T) {
 	})
 	root := scenes.Mount(list)
 	observed, err := root.Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	address := base.CollectionIndex{ContentRevision: observed.Nodes[0].ContentRevision, Index: 1}
 	result, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionActivate, address)
 	if err != nil || result.State != scene.Applied || list.Selected() != 1 || !slices.Equal(activated, []int{1}) {

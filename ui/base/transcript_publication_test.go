@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type transcriptCaptureBlock func()
@@ -31,9 +32,7 @@ func TestTranscriptCaptureRejectsEveryOwnedReadingMutation(t *testing.T) {
 		for _, operation := range []string{"append", "close", "scroll", "wheel", "selection", "click interval", "sticky", "stage transcript", "stage scroll"} {
 			t.Run(attachment+"/"+operation, func(t *testing.T) {
 				publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 				t.Cleanup(model.Close)
 				if attachment == "mounted" {
@@ -130,9 +129,7 @@ func (b *reflowedCaptureBlock) Draw(view grid.View) {
 
 func TestTranscriptCaptureCannotReplaceItsCommittedReadingProjection(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
 		t.Fatal(err)
 	}
@@ -188,9 +185,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 	for _, exit := range []string{"panic", "Goexit"} {
 		t.Run(exit, func(t *testing.T) {
 			publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 2})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			for range 2 {
 				if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
 					t.Fatal(err)
@@ -258,9 +253,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 			}
 			pending := publisher.Prepare()
 			var output bytes.Buffer
-			if err := grid.NewInline(20, 4).Flush(&output, pending.Contents()...); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, grid.NewInline(20, 4).Flush(&output, pending.Contents()...))
 			content := bytes.Index(output.Bytes(), []byte("content"))
 			last := bytes.Index(output.Bytes(), []byte("last"))
 			if pending.Len() != 2 || content < 0 || last <= content || admitted(t, second).ID >= admitted(t, third).ID {
@@ -295,9 +288,7 @@ func TestTranscriptRejectsATypedNilPublisher(t *testing.T) {
 
 func TestTranscriptPublicationFailureWakesSceneWithoutChangingContent(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err = publisher.TryPublish(transcriptBody("occupied")); err != nil {
 		t.Fatal(err)
 	}
@@ -427,9 +418,7 @@ func TestTranscriptDoesNotRepublishUncomparableClosedRefusal(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			tc.close(publisher, transcriptClosedError("output closed"))
 			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 			t.Cleanup(model.Close)
@@ -462,9 +451,7 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			canvas := grid.NewSurface(width, 1)
 			publisher, err := publication.New(publication.Config{Viewport: canvas, MaxItems: 1, MaxCells: 1})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 			t.Cleanup(model.Close)
 			item := transcriptAdd(t, model, transcriptBody("x"))

@@ -9,28 +9,21 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestFailedPreparationDoesNotStrandAnAllowedPublicationPrefix(t *testing.T) {
 	for _, publishPartial := range []bool{false, true} {
 		publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		transcript := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, PublishPartial: publishPartial})
 		document := transcriptDocument(t)
 		item, addErr := transcript.AddDocument(document)
-		if addErr != nil {
-			t.Fatal(addErr)
-		}
+		testcheck.NoError(t, addErr)
 		failure := errors.New("final renderer failed")
-		if endErr := document.End(nil); endErr != nil {
-			t.Fatal(endErr)
-		}
+		testcheck.NoError(t, document.End(nil))
 		prepared := document.Snapshot().Prepare(t.Context(), func(context.Context, string) (grid.Drawable, error) { return nil, failure })
-		if acceptErr := document.Accept(prepared); acceptErr != nil {
-			t.Fatal(acceptErr)
-		}
+		testcheck.NoError(t, document.Accept(prepared))
 		if document.Current().State != content.Failed || !errors.Is(item.Err(), failure) {
 			t.Fatal("retention changed or lost the failed source outcome")
 		}

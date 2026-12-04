@@ -15,6 +15,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type imageLifetimeHost struct {
@@ -51,9 +52,7 @@ func TestImagesCanObserveRuntimeShutdownFromAWorker(t *testing.T) {
 			}
 			return scene.NewElement(scene.ElementConfig{}), nil
 		}}).Run(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		<-stopped
 	})
 }
@@ -77,9 +76,7 @@ func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {
 		}
 		return fixtureElement(&drawer{runtime: r, seen: drawnAgainst}), nil
 	}}).Run(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if environment.Ground() != want || runtime.Environment().Ground() != want {
 		t.Fatal("a retained environment queries the host instead of retaining learned facts")
 	}
@@ -111,9 +108,7 @@ func TestInlineConstructionPublishesWithTheStartupEnvironment(t *testing.T) {
 					view.Fade(view.Bounds(), 0.5)
 				}
 				err := publish(r, measurer{measure: func(int) int { return 1 }, draw: draw})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				r.Quit()
 				return fixtureElement(&component{text: "live", runtime: r.Runtime}), nil
 			}}).Run(t.Context())
@@ -159,9 +154,7 @@ func TestInlineStartupPublicationUsesTheSelectedColorDepth(t *testing.T) {
 					return fixtureElement(&component{text: "live", runtime: r.Runtime}), nil
 				},
 			}).Run(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			output := h.frames.String()
 			if !strings.Contains(output, "startup") || !strings.Contains(output, test.want) {
 				t.Fatalf("startup output=%q, want color %q", output, test.want)

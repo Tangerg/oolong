@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -33,13 +34,9 @@ func TestPanelMeasuresWidthAtItsContentHeight(t *testing.T) {
 			t.Fatalf("height %d: child measured at %d, width %d; want %d and %d", height, measuredHeight, width, contentHeight, 8+3*contentHeight)
 		}
 		root, err := scene.NewRoot(scene.RootConfig{Element: panel.Element()})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		frame, err := root.Prepare(grid.NewSurface(width, height).View())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		frame.Abort()
 		root.Close()
 		if contentHeight > 0 && painted != image.Pt(3*contentHeight, contentHeight) {

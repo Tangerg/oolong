@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type pipeSource struct{ events chan input.Event }
@@ -21,9 +22,7 @@ func TestNormalizedInputBudgetPreservesEdges(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	source := &pipeSource{events: make(chan input.Event, 2)}
 	pipe := newInputPipe(ctx, root, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 2})
 	source.events <- input.Key{Text: "a"}
@@ -44,9 +43,7 @@ func TestNormalizedInputBudgetPreservesEdges(t *testing.T) {
 		t.Fatal("budget was not returned to the reader")
 	}
 	<-pipe.done
-	if err := pipe.takeResult(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, pipe.takeResult())
 }
 
 func TestOversizedNormalizedInputEndsWithAnExplicitCause(t *testing.T) {
@@ -148,9 +145,7 @@ func TestInputCompletionFailureUnwindsOnTheProgramOwner(t *testing.T) {
 		t.Run(exit, func(t *testing.T) {
 			cause := errors.New("completion query failed")
 			root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer root.Close()
 			source := &pipeSource{events: make(chan input.Event, 1)}
 			source.events <- input.Mouse{Action: input.MouseDown}

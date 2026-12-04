@@ -3,6 +3,8 @@ package ptytest
 import (
 	"testing"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // TestThePrimaryCanBeUnblocked states the property Close depends on.
@@ -17,9 +19,7 @@ func TestThePrimaryCanBeUnblocked(t *testing.T) {
 		t.Skip("no pty on this platform")
 	}
 	primary, replica, err := Open()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() {
 		_ = replica.Close()
 		_ = primary.Close()
@@ -27,9 +27,7 @@ func TestThePrimaryCanBeUnblocked(t *testing.T) {
 	if err := primary.SetReadDeadline(time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("the pty primary cannot be unblocked: %v", err)
 	}
-	if err := primary.SetReadDeadline(time.Time{}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, primary.SetReadDeadline(time.Time{}))
 }
 
 // TestSizingKeepsThePrimaryUnblockable guards the way SetSize reaches the
@@ -40,16 +38,12 @@ func TestSizingKeepsThePrimaryUnblockable(t *testing.T) {
 		t.Skip("no pty on this platform")
 	}
 	primary, replica, err := Open()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() {
 		_ = replica.Close()
 		_ = primary.Close()
 	}()
-	if err := SetSize(primary, Size{Cols: 80, Rows: 24}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, SetSize(primary, Size{Cols: 80, Rows: 24}))
 	if err := primary.SetReadDeadline(time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("sizing the pty made its primary unblockable: %v", err)
 	}

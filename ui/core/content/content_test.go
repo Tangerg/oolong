@@ -8,15 +8,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func BenchmarkFormatDispatch(b *testing.B) {
 	body := new(text.Block)
 	render := func(context.Context, string) (grid.Drawable, error) { return body, nil }
 	registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "text", Render: render}}})
-	if err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, err)
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := registry.Render(b.Context(), "text", ""); err != nil {
@@ -33,9 +32,7 @@ func TestRegistryOwnsBindingsAndDispatchesExactlyOnce(t *testing.T) {
 	}
 	bindings := []content.Binding{{Format: " GO ", Render: renderer}}
 	registry, err := content.New(content.Config{Bindings: bindings})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	bindings[0].Render = nil
 	result, err := registry.Render(t.Context(), "go", "hello")
 	if err != nil || result.HeightForWidth(10) != 1 || calls != 1 {
@@ -80,9 +77,7 @@ func TestRegistryPreservesPartialResultsAndRejectsTypedNil(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "test", Render: func(context.Context, string) (grid.Drawable, error) { return tt.value, tt.err }}}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			result, err := registry.Render(t.Context(), "test", "")
 			if !errors.Is(err, tt.errorWant) {
 				t.Fatal(err)

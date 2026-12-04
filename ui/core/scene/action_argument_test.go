@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestErasedNullableArgumentHasTheSameDomainAsItsTypedAction(t *testing.T) {
@@ -43,9 +44,7 @@ func TestObservedRelationsNameLiveAttachmentsInTheObservedRoot(t *testing.T) {
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("old", gone), item("label", good), item("field", e)}})
 	r := root(t, g.Element())
 	old = gone.Target()
-	if err := g.Set(item("field", e), item("label", good)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(item("field", e), item("label", good)))
 	got, err := r.Observe(scene.Query{RootKey: "field"})
 	if err != nil || len(got.Nodes) != 1 {
 		t.Fatal(got, err)

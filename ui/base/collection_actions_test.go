@@ -13,14 +13,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func semanticOwner(t *testing.T, element scene.Element) *scene.Root {
 	t.Helper()
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	return root
 }
@@ -98,9 +97,7 @@ func TestFilterSemanticFillAndSelectionShareTheRankedCollection(t *testing.T) {
 	}
 	revision := semanticRevision(t, root, filter.Element())
 	read, err := root.Invoke(t.Context(), filter.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: revision})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	page := read.Value.(base.CollectionPage[string])
 	selected, err := root.Invoke(t.Context(), filter.Element().Target(), scene.ActionSelect, base.CollectionIndex{ContentRevision: revision, Index: 1})
 	current, ok := filter.Current()
@@ -129,9 +126,7 @@ func TestMultiSelectActionsExposeChoiceIdentityAndHonorTheLimit(t *testing.T) {
 	}
 	revision := semanticRevision(t, root, multi.Element())
 	read, err := root.Invoke(t.Context(), multi.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: revision})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	choices := read.Value.(base.CollectionPage[base.ChoiceState[int]]).Items
 	if len(choices) != 3 || !choices[0].Taken || !choices[1].Taken || choices[2].Taken || choices[1].Option.Value != 1 {
 		t.Fatalf("choice identities and aliases = %+v", choices)
@@ -239,9 +234,7 @@ func TestViewportScrollActionUsesThePresentedScrollOwner(t *testing.T) {
 	viewport := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 10})})
 	root := semanticOwner(t, viewport.Element())
 	prepared, err := root.Prepare(grid.NewSurface(8, 3).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	prepared.Commit(1)
 	result, err := root.Invoke(t.Context(), viewport.Element().Target(), base.ActionScroll, base.ScrollRequest{Rows: 4})
 	if err != nil || result.State != scene.Applied || result.Value != 4 || viewport.Scroll().Offset() != 4 {

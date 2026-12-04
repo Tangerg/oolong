@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func inputProjection(t *testing.T, history int) (*scene.Root, *int, *int) {
@@ -24,9 +25,7 @@ func inputProjection(t *testing.T, history int) (*scene.Root, *int, *int) {
 			return scene.EventResult{}
 		},
 	})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(r.Close)
 	return r, &value, &hit
 }
@@ -112,9 +111,7 @@ func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
 		r.Wrote(1)
 		*value = 2
 		candidate, err := r.Prepare(grid.NewSurface(1, 1).View())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		time.Sleep(time.Nanosecond)
 		arrival := time.Now()
 		captured := mouseAt(r, arrival, 2)
@@ -131,9 +128,7 @@ func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
 			t.Fatalf("committed geometry still waited for the owner's Wrote notification: %d", *hit)
 		}
 		candidate, err = r.Prepare(grid.NewSurface(1, 1).View())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		*hit = 0
 		duringAdmission := mouseAt(r, time.Now(), 2)
 		candidate.Abort()

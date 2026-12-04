@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestReadOnlyRefinementCannotPublishASecondScrollCandidate(t *testing.T) {
@@ -48,15 +49,11 @@ func TestReadOnlyRefinementCannotPublishASecondScrollCandidate(t *testing.T) {
 				}
 			}})
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			for sequence := uint64(1); sequence <= 2; sequence++ {
 				candidate, err := root.Prepare(grid.NewSurface(8, 10).View())
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				func() {
 					defer func() {
 						if recover() == nil {
@@ -119,23 +116,17 @@ func TestScrollLayoutRefinementPreservesFollowIntent(t *testing.T) {
 				}
 			}})
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			frame, err := root.Prepare(grid.NewSurface(8, 10).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			frame.Abort()
 			if !scroll.FollowingEnd() || scroll.Offset() != 0 {
 				t.Fatal("aborted refinement changed reading intent or committed position")
 			}
 			for sequence := uint64(1); sequence <= 2; sequence++ {
 				frame, err = root.Prepare(grid.NewSurface(8, 10).View())
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				frame.Commit(sequence)
 				root.Wrote(sequence)
 				if !scroll.FollowingEnd() {

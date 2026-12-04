@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type validationPolicyField interface {
@@ -102,9 +103,7 @@ func TestFieldPolicyChangesRevokeResultsWithoutRunningChecks(t *testing.T) {
 			if calls != 0 {
 				t.Fatal("installing a policy executed it")
 			}
-			if err := field.Validate(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, field.Validate())
 			receipt, before := field.Validation(), field.Revision()
 			allowed = false
 			field.InvalidateValidation()
@@ -151,9 +150,7 @@ func TestFieldPolicyCannotChangeDuringProjection(t *testing.T) {
 		for _, phase := range []string{"observation", "presentation"} {
 			t.Run(kind+"/"+phase, func(t *testing.T) {
 				field, install := fieldWithPolicy(kind)
-				if err := field.Validate(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, field.Validate())
 				receipt, before := field.Validation(), field.Revision()
 				denied := errors.New("forbidden replacement")
 				mutate := func() {

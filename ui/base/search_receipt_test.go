@@ -5,18 +5,15 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSearchCarriesSnapshotRevisionAndLiveRowOffset(t *testing.T) {
 	rows := []text.Row{{Content: text.Line{{Text: "the needle"}}}}
 	previous, err := base.Scan(t.Context(), base.ScanConfig{Rows: rows, Query: "needle", Revision: 7, StartRow: 99})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	next, err := base.Scan(t.Context(), base.ScanConfig{Rows: rows, Query: "needle", Revision: 8, StartRow: 100})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if previous.Revision != 7 || next.Revision != 8 || previous.Matches[0].Row != 99 || next.Matches[0].Row != 100 {
 		t.Fatal("scan lost caller-owned snapshot identity")
 	}

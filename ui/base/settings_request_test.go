@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSettingsRequestsPreserveAcceptedEffectsAlongsideErrors(t *testing.T) {
@@ -166,9 +167,7 @@ func TestSettingsRequestRejectsReadOnlyAndPendingFrameMutation(t *testing.T) {
 		t.Fatalf("read-only request = %v", failure)
 	}
 	frame, err := root.Prepare(grid.NewSurface(12, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	failure, _ = configurationFailure(request).(error)
 	frame.Abort()
 	if !errors.Is(failure, scene.ErrBusy) {

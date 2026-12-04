@@ -82,6 +82,7 @@ var rings = []struct {
 	{"ui/internal/retention/", "foundation"},
 	{"ui/internal/weakset/", "foundation"},
 	{"ui/internal/scenetest/", "scenetest"},
+	{"ui/internal/testcheck/", "testharness"},
 	{"ui/internal/gridtest/", "drawtest"},
 	{"extensions/markdown/", "extensions/markdown"},
 	{"extensions/mermaid/", "extensions/mermaid"},

@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSnapshotRevisionProjectsTheOwningLayout(t *testing.T) {
@@ -38,14 +39,10 @@ func TestSettlementNeverCallsApplicationProjections(t *testing.T) {
 		reads++
 		return scene.Semantic{}
 	}})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	candidate, err := r.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	reads = 0
 	candidate.Commit(0)
 	if reads != 0 || r.Progress().WrittenFrame != 0 {
@@ -75,15 +72,11 @@ func TestWriterConfirmationBeforeCommitSettlesTheAdmittedFrame(t *testing.T) {
 					},
 				}),
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer r.Close()
 			view := grid.NewSurface(1, 1).View()
 			candidate, err := r.Prepare(view)
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			r.Wrote(test.sequence)
 			if r.Progress().WrittenFrame != 0 {
 				t.Fatal("confirmation admitted an uncommitted frame")
@@ -170,9 +163,7 @@ func TestRootMutationsRejectPresentationAndPendingSettlement(t *testing.T) {
 					}
 				} else {
 					candidate, err := r.Prepare(grid.NewSurface(1, 1).View())
-					if err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, err)
 					if phase == "pending" {
 						attempt()
 					}
@@ -196,9 +187,7 @@ func TestPreviewFocusResultStopsTheOldKeyboardRoute(t *testing.T) {
 		Focusable: func() bool { return true }, Preview: func(scene.Event) scene.EventResult { return scene.EventResult{Focus: true} },
 	}, Items: []scene.Item{{Element: leaf}}})
 	r := root(t, group.Element())
-	if err := leaf.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, leaf.RequestFocus())
 	r.Handle(input.Key{Rune: 'a'})
 	if calls != 0 || r.Focus() != group.Element().Target() {
 		t.Fatal("a changed keyboard target resumed the old route")

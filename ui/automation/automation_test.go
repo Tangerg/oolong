@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/automation"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type owner struct {
@@ -44,15 +45,11 @@ func TestWaitObservesRealModelChangesWithoutPolling(t *testing.T) {
 	}})
 	e := scene.NewElement(scene.ElementConfig{Key: "job", Actions: []scene.ActionBinding{finish.Binding()}, Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleStatus, Name: "Job", Value: value} }})
 	r, err := scene.NewRoot(scene.RootConfig{Element: e})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	o := &owner{root: r, done: make(chan struct{}), observed: make(chan struct{}, 1)}
 	driver, err := automation.NewDriver(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	result := make(chan error, 1)
 	go func() {
 		_, err := driver.Wait(context.Background(), scene.Query{}, func(observation scene.Observation) bool {
@@ -64,9 +61,7 @@ func TestWaitObservesRealModelChangesWithoutPolling(t *testing.T) {
 	if _, err := driver.Invoke(context.Background(), e.Target(), scene.ActionActivate, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-result)
 }
 
 func TestTargetExpiresWhileLocatorResolvesReplacement(t *testing.T) {
@@ -81,23 +76,15 @@ func TestTargetExpiresWhileLocatorResolvesReplacement(t *testing.T) {
 	old := button()
 	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Key: "save", Element: old}}})
 	r, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	o := &owner{root: r, done: make(chan struct{}), observed: make(chan struct{}, 1)}
 	driver, err := automation.NewDriver(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	target, err := driver.Find(context.Background(), scene.Query{}, scene.Match{Key: "save"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	locator := driver.Locate(scene.Query{}, scene.Match{Key: "save"})
-	if err := o.Dispatch(context.Background(), func() error { return group.Set(scene.Item{Key: "save", Element: button()}) }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, o.Dispatch(context.Background(), func() error { return group.Set(scene.Item{Key: "save", Element: button()}) }))
 	if _, err := driver.Invoke(context.Background(), target, scene.ActionActivate, nil); !errors.Is(err, scene.ErrStale) {
 		t.Fatalf("stale handle: %v", err)
 	}
@@ -115,15 +102,11 @@ func TestLocatorRejectsAmbiguityAndTruncatedEvidence(t *testing.T) {
 	}
 	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: button()}, {Element: button()}}})
 	r, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	o := &owner{root: r, done: make(chan struct{}), observed: make(chan struct{}, 1)}
 	driver, err := automation.NewDriver(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err := driver.Find(context.Background(), scene.Query{}, scene.Match{Role: scene.RoleButton, Name: "Delete"}); !errors.Is(err, scene.ErrAmbiguous) {
 		t.Fatalf("ambiguous: %v", err)
 	}
@@ -134,15 +117,11 @@ func TestLocatorRejectsAmbiguityAndTruncatedEvidence(t *testing.T) {
 
 func TestWaitHonorsCancellationWithoutChangingModel(t *testing.T) {
 	r, err := scene.NewRoot(scene.RootConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	o := &owner{root: r, done: make(chan struct{}), observed: make(chan struct{}, 1)}
 	driver, err := automation.NewDriver(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	before := r.Progress()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -170,9 +149,7 @@ func (s *customSession) Dispatcher() *owner { return s.dispatcher }
 
 func TestDriverRejectsAbsentSessionCapabilities(t *testing.T) {
 	root, err := scene.NewRoot(scene.RootConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	for _, session := range []*customSession{nil, {root: root}, {dispatcher: &owner{}}} {
 		driver, err := automation.NewDriver(session)

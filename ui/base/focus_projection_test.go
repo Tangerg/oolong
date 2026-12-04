@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestListFocusFollowsSceneBeforeLifecycleCallbacks(t *testing.T) {
@@ -16,15 +17,11 @@ func TestListFocusFollowsSceneBeforeLifecycleCallbacks(t *testing.T) {
 		t.Error("unmounted list claims keyboard focus")
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: part.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if !a.Focused() || b.Focused() {
 		t.Error("newly mounted list claims another list's focus")
 	}
-	if err := b.Element().RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, b.Element().RequestFocus())
 	if a.Focused() || !b.Focused() {
 		t.Error("list waits for callbacks to observe the current keyboard target")
 	}
@@ -39,16 +36,12 @@ func TestOnlyTheFocusedEditorPaintsTheTerminalCursor(t *testing.T) {
 		a, b := base.NewEditor(base.EditorConfig{SingleLine: singleLine}), base.NewEditor(base.EditorConfig{SingleLine: singleLine})
 		part := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: a.Element(), Size: layout.Fixed(1)}, {Element: b.Element(), Size: layout.Fixed(1)}}})
 		root, err := scene.NewRoot(scene.RootConfig{Element: part.Element()})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		root.FlushNotifications()
 		check := func(sequence uint64, y int) {
 			screen := grid.NewScreen(12, 2)
 			prepared, err := root.Prepare(screen.Frame())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			prepared.Commit(sequence)
 			root.Wrote(sequence)
 			if c := screen.Cursor(); !c.Visible || c.Pos.Y != y {
@@ -56,9 +49,7 @@ func TestOnlyTheFocusedEditorPaintsTheTerminalCursor(t *testing.T) {
 			}
 		}
 		check(1, 0)
-		if err := b.Element().RequestFocus(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, b.Element().RequestFocus())
 		check(2, 1)
 		root.Close()
 	}

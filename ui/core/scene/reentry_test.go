@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestReleaseDuringPressDoesNotRestoreCapture(t *testing.T) {
@@ -101,9 +102,7 @@ func TestPurePhasesRejectOwnerMutationBeforeItChangesState(t *testing.T) {
 	})
 	r := root(t, e)
 	p, err := r.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if err := mutate(); !errors.Is(err, scene.ErrBusy) {
 		t.Fatalf("pending frame mutation: %v", err)
 	}
@@ -131,13 +130,9 @@ func TestFocusTransferAndRoundTripEndOldKeyPropagation(t *testing.T) {
 			g := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Handle: func(scene.Event) scene.EventResult { parentKeys++; return scene.EventResult{Consumed: true} }}, Items: []scene.Item{item("a", a.element), item("b", b.element)}})
 			r := root(t, g.Element())
 			a.onEvent = func(scene.Event) {
-				if err := b.element.RequestFocus(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, b.element.RequestFocus())
 				if test.roundTrip {
-					if err := a.element.RequestFocus(); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, a.element.RequestFocus())
 				}
 			}
 			if !r.Handle(input.Key{Code: input.Tab}) || parentKeys != 0 {
@@ -194,9 +189,7 @@ func TestOldDeliveryCannotMoveCurrentFocus(t *testing.T) {
 	var saved scene.Event
 	a.onEvent = func(event scene.Event) {
 		saved = event
-		if err := b.element.RequestFocus(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, b.element.RequestFocus())
 		if err := event.RequestFocus(); !errors.Is(err, scene.ErrStale) {
 			t.Errorf("obsolete key reclaimed focus: %v", err)
 		}

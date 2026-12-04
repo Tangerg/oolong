@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestFinalPresentationReadsTheCanvasAfterTaskAdmissionStops(t *testing.T) {
@@ -66,9 +67,7 @@ func TestFinalPresentationReadsTheCanvasAfterTaskAdmissionStops(t *testing.T) {
 					}}), nil
 				},
 			}
-			if err := inline.Run(ctx); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, inline.Run(ctx))
 			if checks != 2 || paints != 2 {
 				t.Fatalf("preparations=%d paints=%d, want opening and final presentation", checks, paints)
 			}

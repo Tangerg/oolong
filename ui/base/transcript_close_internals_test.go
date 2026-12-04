@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTranscriptCloseReleasesItsCommittedContentProjection(t *testing.T) {
@@ -12,9 +13,7 @@ func TestTranscriptCloseReleasesItsCommittedContentProjection(t *testing.T) {
 
 	transcript := NewTranscript(TranscriptConfig{})
 	item, err := transcript.Add(&retainedBlock{payload: []byte("retired body")})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	root := scenes.Mount(transcript)
 	defer root.Root.Close()
 	root.Draw(grid.NewSurface(20, 3).View())

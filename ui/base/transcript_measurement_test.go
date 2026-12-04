@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type measuredTranscriptBlock struct {
@@ -142,9 +143,7 @@ func TestRecoveredTranscriptMeasurementCannotCommitAnEmptyLayout(t *testing.T) {
 		transcript.Stage(frame, width)
 	})
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	transcriptCommit(t, root, width, 2, 1)
 	block.measure = func() { panic("measurement interrupted") }

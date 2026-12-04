@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func focusable() scene.Element {
@@ -31,16 +32,12 @@ func TestFocusStartsInsideAnAutofocusElement(t *testing.T) {
 		t.Fatalf("the element before the autofocus element stopped being focusable: %v", err)
 	}
 
-	if err := layer.Set(item("preview", preview), item("decision", decision.Element())); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set(item("preview", preview), item("decision", decision.Element())))
 	r.Changed()
 	if !field.Focused() {
 		t.Fatal("an opened layer did not start focus in its autofocus element")
 	}
-	if err := layer.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set())
 	r.Changed()
 	if !transcript.Focused() {
 		t.Fatal("closing the layer did not return focus to its opener")

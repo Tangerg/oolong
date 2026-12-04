@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestModalBoundsBothPreviewAndBubble(t *testing.T) {
@@ -90,9 +91,7 @@ func TestNotificationCannotRouteInputIntoAnUnsettledFrame(t *testing.T) {
 		if focus {
 			var err error
 			candidate, err = r.Prepare(grid.NewSurface(1, 1).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 		}
 	}, Handle: func(scene.Event) scene.EventResult { calls++; return scene.EventResult{Consumed: true} }})
 	r = root(t, node)
@@ -156,9 +155,7 @@ func TestClosingRootFinishesEveryRevokedLifetime(t *testing.T) {
 		if count != 1 {
 			t.Errorf("terminal cleanup calls=%d", count)
 		}
-		if err := g.Set(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, g.Set())
 		if n, err := scene.NewRoot(scene.RootConfig{Element: last}); err != nil {
 			t.Errorf("closed owner retained element: %v", err)
 		} else {
@@ -187,9 +184,7 @@ func TestGeometryRevocationPrecedesCaptureCancellation(t *testing.T) {
 func TestPendingFrameBudgetRefusesBeforePainting(t *testing.T) {
 	paints := 0
 	r, err := scene.NewRoot(scene.RootConfig{MaxPendingFrames: 2, Element: scene.NewElement(scene.ElementConfig{Paint: func(scene.Frame) { paints++ }})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	draw(t, r, 1, 1, 1)
 	draw(t, r, 1, 1, 2)
@@ -211,9 +206,7 @@ func TestWriterProgressDoesNotSettleAnotherPreparedFrame(t *testing.T) {
 	r := root(t, scene.NewElement(scene.ElementConfig{}))
 	draw(t, r, 1, 1, 1)
 	pending, err := r.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	r.Wrote(1)
 	if r.Progress().WrittenFrame != 1 || r.Progress().LayoutRevision != 1 {
 		t.Fatalf("write progress settled a foreign obligation: %+v", r.Progress())
@@ -238,9 +231,7 @@ func TestCaptureCancellationCannotResumePointerRoutingInAPreparedFrame(t *testin
 		if action == input.MouseCancel {
 			var err error
 			pending, err = r.Prepare(grid.NewSurface(1, 1).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 		}
 		return scene.EventResult{}
 	}})

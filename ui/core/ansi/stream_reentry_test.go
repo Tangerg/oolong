@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestScannerRejectsMutationWhileVisiting(t *testing.T) {
@@ -34,18 +35,14 @@ func TestScannerRejectsMutationWhileVisiting(t *testing.T) {
 			if err != nil || !slices.Equal(pieces, []string{"first", "\x1b[31m", "second"}) {
 				t.Fatalf("outer scan = %q, %v", pieces, err)
 			}
-			if err := scanner.Feed("next", func(ansi.Piece) error { return nil }); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, scanner.Feed("next", func(ansi.Piece) error { return nil }))
 		})
 	}
 }
 
 func TestScannerConsumesBufferedInputBeforeVisiting(t *testing.T) {
 	var scanner ansi.Scanner
-	if err := scanner.Feed("\x1b[", func(ansi.Piece) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, scanner.Feed("\x1b[", func(ansi.Piece) error { return nil }))
 	var pieces []string
 	err := scanner.Feed("31mtext\x1b]", func(piece ansi.Piece) error {
 		pieces = append(pieces, piece.Raw)
@@ -61,9 +58,7 @@ func TestScannerConsumesBufferedInputBeforeVisiting(t *testing.T) {
 
 func TestInterruptedScannerVisitorCannotReplayConsumedInput(t *testing.T) {
 	var scanner ansi.Scanner
-	if err := scanner.Feed("\x1b[", func(ansi.Piece) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, scanner.Feed("\x1b[", func(ansi.Piece) error { return nil }))
 	const failure = "consumer failed"
 	func() {
 		defer func() {

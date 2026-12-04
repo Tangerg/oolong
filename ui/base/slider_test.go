@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSliderOwnsOneBoundedValue(t *testing.T) {
@@ -133,9 +134,7 @@ func TestSliderSemanticsCarryItsMeaning(t *testing.T) {
 	slider.Set(4)
 	scenes.Focus(slider, true)
 	observed, err := scenes.Mount(slider).Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(observed.Nodes) != 1 {
 		t.Fatalf("semantic count=%d", len(observed.Nodes))
 	}
@@ -187,9 +186,7 @@ func TestSliderConfigurationWakesObserversWhenItChanges(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			s := base.NewSlider(base.SliderConfig{Minimum: 0, Maximum: 10, Initial: 5})
 			root, err := scene.NewRoot(scene.RootConfig{Element: s.Element()})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer root.Close()
 			set := func() {
 				switch change {

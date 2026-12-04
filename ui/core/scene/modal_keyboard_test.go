@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func counter(count *int) scene.Element {
@@ -24,9 +25,7 @@ func TestAModalTakesKeysOnlyOnceItReachesTheScreen(t *testing.T) {
 	draw(t, r, 4, 1, 0)
 
 	body := counter(&first)
-	if err := layer.Set(item("body", body)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set(item("body", body)))
 	if !r.Handle(input.Key{Code: input.Enter}) || !r.Handle(input.Paste{Text: "yes"}) || first != 0 || below != 0 {
 		t.Fatalf("unseen layer: consumed answer=%d below=%d", first, below)
 	}
@@ -47,9 +46,7 @@ func TestAModalTakesKeysOnlyOnceItReachesTheScreen(t *testing.T) {
 		t.Fatalf("a resize revoked what was already seen: answer=%d", first)
 	}
 
-	if err := layer.Set(item("replacement", counter(&second))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set(item("replacement", counter(&second))))
 	r.Handle(input.Key{Code: input.Enter})
 	if second != 0 || first != 2 {
 		t.Fatalf("replaced content answered before it was shown: first=%d second=%d", first, second)
@@ -60,13 +57,9 @@ func TestAModalTakesKeysOnlyOnceItReachesTheScreen(t *testing.T) {
 		t.Fatalf("shown replacement answer=%d", second)
 	}
 
-	if err := layer.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set())
 	draw(t, r, 4, 1, 0)
-	if err := layer.Set(item("body", body)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set(item("body", body)))
 	r.Handle(input.Key{Code: input.Enter})
 	if first != 2 || below != 0 {
 		t.Fatalf("a reopened layer kept its earlier presentation: answer=%d below=%d", first, below)
@@ -133,9 +126,7 @@ func TestShortcutsReachAroundAModalLayer(t *testing.T) {
 	}
 
 	order = nil
-	if err := layer.Set(item("replacement", counter(&answered))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, layer.Set(item("replacement", counter(&answered))))
 	r.Handle(quit)
 	if len(order) != 2 {
 		t.Fatalf("a shortcut waited for the layer it does not answer: %v", order)

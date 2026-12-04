@@ -9,19 +9,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func pointerRoot(t *testing.T) *scene.Root {
 	t.Helper()
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	candidate, err := root.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(0)
 	return root
 }
@@ -31,9 +28,7 @@ func TestPointerSharesThePhysicalInputAndRepaintFIFO(t *testing.T) {
 		host := New(t, Config{Width: 1, Height: 1})
 		root := pointerRoot(t)
 		pointers, release, err := host.input.BindPointerInput(root.CapturePresentedInput)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer release()
 		if !host.Press(input.Enter) || !host.Pointer(input.Mouse{Action: input.MouseDown}) {
 			t.Fatal("valid ordered input was refused")
@@ -60,9 +55,7 @@ func TestPointerSharesThePhysicalInputAndRepaintFIFO(t *testing.T) {
 		}
 		reply := <-host.input.Repaints()
 		reply(1, 1, nil)
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, <-done)
 	})
 }
 
@@ -71,9 +64,7 @@ func TestPointerReleaseRevokesOnlyItsSession(t *testing.T) {
 		host := New(t, Config{Width: 1, Height: 1})
 		root := pointerRoot(t)
 		pointers, release, err := host.input.BindPointerInput(root.CapturePresentedInput)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer release()
 		if _, _, duplicateErr := host.input.BindPointerInput(root.CapturePresentedInput); duplicateErr == nil {
 			t.Fatal("overlapping sessions shared one capture binding")
@@ -87,9 +78,7 @@ func TestPointerReleaseRevokesOnlyItsSession(t *testing.T) {
 			t.Fatal("released session accepted pointer intent")
 		}
 		next, releaseNext, err := host.input.BindPointerInput(root.CapturePresentedInput)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer releaseNext()
 		release()
 		if !host.Pointer(input.Mouse{Action: input.MouseUp}) {
@@ -108,9 +97,7 @@ func TestPointerReleaseRevokesOnlyItsSession(t *testing.T) {
 			t.Fatal("released session delivered retained pointer intent")
 		default:
 		}
-		if err := host.Close(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, host.Close())
 		if host.Pointer(input.Mouse{Action: input.MouseDown}) {
 			t.Fatal("closed host retained pointer admission")
 		}

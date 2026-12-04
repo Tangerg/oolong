@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // bare is a look with the marks a choice needs and no colour, which is what a test can
@@ -848,9 +849,7 @@ func TestSelectRevisionsFollowOptionSelectionAndReplacement(t *testing.T) {
 	if field.Revision() != version+1 {
 		t.Fatal("moving to an alias lost its answer revision")
 	}
-	if err := field.Reply("A"); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, field.Reply("A"))
 	if field.Revision() != version+2 {
 		t.Fatal("replying with another alias lost its answer revision")
 	}

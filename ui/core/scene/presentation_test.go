@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestInputReadsItsWrittenProjectionRatherThanNewAdmission(t *testing.T) {
@@ -63,9 +64,7 @@ func TestBufferedMouseTimestampAndGeometryInvalidation(t *testing.T) {
 			},
 		})
 		r, err := scene.NewRoot(scene.RootConfig{Element: e, InputHistory: 2})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer r.Close()
 		draw(t, r, 5, 1, 1)
 		r.Wrote(1)
@@ -103,9 +102,7 @@ func TestSnapshotProducerAndBorrowLifetimeAreExplicit(t *testing.T) {
 	e := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { held = frame; staged = snapshot.Stage(frame, 1); staged.Set(2) }})
 	r := root(t, e)
 	p, err := r.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	panics := func(f func()) {
 		t.Helper()
 		defer func() {
@@ -126,9 +123,7 @@ func TestSnapshotProducerAndBorrowLifetimeAreExplicit(t *testing.T) {
 		t.Fatal("single producer refinement was not committed")
 	}
 	duplicate := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { snapshot.Stage(frame, 1); snapshot.Stage(frame, 2) }})
-	if err := r.SetContent(duplicate); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.SetContent(duplicate))
 	panics(func() { _, _ = r.Prepare(grid.NewSurface(1, 1).View()) })
 	if snapshot.Value() != 2 {
 		t.Fatal("duplicate producer partially committed")

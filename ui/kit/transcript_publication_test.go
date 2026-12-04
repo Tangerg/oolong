@@ -9,29 +9,22 @@ import (
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestTranscriptRetainsNativeImagesThatScrollbackCannotOwn(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	skin, root := transcriptSkin(t, kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: publisher}})
 	model := skin.Controller()
 	t.Cleanup(model.Close)
 	first, err := model.Add(&said{rows: []string{"accepted"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	native, err := model.Add(kit.Image{Of: new(graphics.ImageOwner).Bind(graphics.Image{ID: 1, Size: image.Pt(20, 20)}), Cell: image.Pt(10, 10)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	last, err := model.Add(&said{rows: []string{"retained suffix"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if first.State() != base.ContentRetired || native.State() != base.ContentRetained || last.State() != base.ContentRetained || model.Len() != 2 {
 		t.Fatal("unsupported image or its suffix transferred without a scrollback owner")
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestByteIngressPreservesDataAndFinalResultOrder(t *testing.T) {
@@ -24,18 +25,14 @@ func TestByteIngressPreservesDataAndFinalResultOrder(t *testing.T) {
 	ingress, err := program.NewByteIngress(program.ByteIngressConfig{Dispatcher: r.root.runtime.Dispatcher(), Limit: 8, Consume: func(batch program.ByteBatch) {
 		batches = append(batches, batch)
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if n, err := ingress.Write([]byte("abc")); n != 3 || err != nil {
 		t.Fatalf("Write = %d, %v", n, err)
 	}
 	if n, err := ingress.Write([]byte("def")); n != 3 || err != nil {
 		t.Fatalf("Write = %d, %v", n, err)
 	}
-	if err := ingress.CloseWithError(cause); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, ingress.CloseWithError(cause))
 	select {
 	case <-ingress.Done():
 	case <-time.After(5 * time.Second):
@@ -91,21 +88,15 @@ func TestByteIngressNormalizesOnlyBareEOF(t *testing.T) {
 					}
 				},
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := ingress.CloseWithError(test.result); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
+			testcheck.NoError(t, ingress.CloseWithError(test.result))
 			select {
 			case <-ingress.Done():
 			case <-time.After(5 * time.Second):
 				t.Fatal("ingress did not deliver its terminal result")
 			}
 			r.quit()
-			if err := r.wait(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, r.wait())
 			select {
 			case got := <-final:
 				if !errors.Is(got, test.want) {
@@ -139,9 +130,7 @@ func TestByteIngressBackpressuresTheProducer(t *testing.T) {
 		ingress, err := program.NewByteIngress(program.ByteIngressConfig{Dispatcher: root.runtime.Dispatcher(), Limit: 4, Consume: func(batch program.ByteBatch) {
 			received.Add(int64(len(batch.Data)))
 		}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		h.send(input.Key{Code: input.Character, Rune: 'x'})
 		<-root.entered
 		if _, err := ingress.Write([]byte("abcd")); err != nil {
@@ -169,9 +158,7 @@ func TestByteIngressBackpressuresTheProducer(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("write remained blocked after the owner drained data")
 		}
-		if err := ingress.Close(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, ingress.Close())
 		select {
 		case <-ingress.Done():
 		case <-time.After(5 * time.Second):
@@ -208,9 +195,7 @@ func TestByteIngressCancellationUnblocksAndReleasesTheProducer(t *testing.T) {
 	ingress, err := program.NewByteIngress(program.ByteIngressConfig{Dispatcher: root.runtime.Dispatcher(), Limit: 4, Consume: func(program.ByteBatch) {
 		consumed.Store(true)
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	h.send(input.Key{Code: input.Character, Rune: 'x'})
 	<-root.entered
 	if _, err := ingress.Write([]byte("abcd")); err != nil {
@@ -257,12 +242,8 @@ func TestByteIngressRefusesInvalidConstructionAndRepeatedClose(t *testing.T) {
 		t.Fatal("a nil consumer was accepted")
 	}
 	ingress, err := program.NewByteIngress(program.ByteIngressConfig{Dispatcher: r.root.runtime.Dispatcher(), Limit: 1, Consume: func(program.ByteBatch) {}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ingress.CloseWithError(io.EOF); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, ingress.CloseWithError(io.EOF))
 	<-ingress.Done()
 	if err := ingress.Close(); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("second Close = %v, want io.ErrClosedPipe", err)

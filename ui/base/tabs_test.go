@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTabsMountOnlyTheSelectedPaneAndPreserveKeyedSelection(t *testing.T) {
@@ -77,18 +78,14 @@ func TestTabChangeMovesPaneFocusWithoutStealingStripFocus(t *testing.T) {
 	tabs := base.NewTabs(base.TabsConfig{Items: []base.Tab{{Title: "one", Content: first.Element()}, {Title: "two", Content: second.Element()}}})
 	root := scenes.Mount(tabs)
 	root.Draw(grid.NewSurface(12, 3).View())
-	if err := first.Element().RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, first.Element().RequestFocus())
 	root.FlushNotifications()
 	tabs.Select(1)
 	root.FlushNotifications()
 	if first.Element().Focused() || !second.Element().Focused() {
 		t.Fatal("focused pane transition did not settle on new pane")
 	}
-	if err := tabs.Strip().RequestFocusFirst(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tabs.Strip().RequestFocusFirst())
 	root.FlushNotifications()
 	before := root.Focus()
 	tabs.Select(0)
@@ -144,9 +141,7 @@ func TestTabsPublishBothRelationsBeforeFocusProjection(t *testing.T) {
 		return true
 	})
 	root, err := scene.NewRoot(scene.RootConfig{Element: tabs.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	armed = true
 	func() {
@@ -184,9 +179,7 @@ func TestRefreshingAContainerPreservesFocusInsideItsRetainedPane(t *testing.T) {
 			}
 			root := scenes.Mount(container)
 			defer root.Root.Close()
-			if err := second.Element().RequestFocus(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, second.Element().RequestFocus())
 			refresh()
 			if !second.Element().Focused() {
 				t.Fatal("refresh moved focus away from the retained field")

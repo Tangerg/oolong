@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
@@ -102,9 +103,7 @@ func TestOnlyTheTestDriverCanSendEventsOrCloseTheHost(t *testing.T) {
 	if _, ok := source.(interface{ Send(event input.Event) bool }); ok {
 		t.Error("reading input grants the ability to inject events")
 	}
-	if err := host.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, host.Close())
 	if _, open := <-source.Events(); open || source.Err() != nil {
 		t.Fatal("closing the host did not finish its input")
 	}
@@ -252,9 +251,7 @@ func TestPrequeuedRepaintReportsTheCanvasThatReallyDrewIt(t *testing.T) {
 		}()
 		snapshot := <-result
 		host.Type("q")
-		if err := <-run; err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, <-run)
 		if snapshot.Width != 20 || snapshot.Height != 3 || !strings.Contains(snapshot.Frame, "complete frame") {
 			t.Fatalf("acknowledged the wrong canvas: %+v", snapshot)
 		}

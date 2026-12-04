@@ -9,6 +9,7 @@ import (
 
 	xterm "golang.org/x/term"
 
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -23,9 +24,7 @@ func TestCloseJoinsInputBeforeRestoringTheTerminal(t *testing.T) {
 		session, err := ptytest.Start(ctx, ptytest.Config{
 			Env: append(os.Environ(), childEnv+"=1"),
 		}, os.Args[0], "-test.run=^TestCloseJoinsInputBeforeRestoringTheTerminal$")
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer func() { _ = session.Close() }()
 		waitErr := session.Wait(ctx)
 		drainErr := session.Drain(ctx)
@@ -38,31 +37,19 @@ func TestCloseJoinsInputBeforeRestoringTheTerminal(t *testing.T) {
 	tty := newTerminal(os.Stdin, os.Stdout, Config{}, Modes{}, nil)
 	var err error
 	tty.inFD, err = checkedTerminalFD(os.Stdin, "input")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tty.outFD, err = checkedTerminalFD(os.Stdout, "output")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tty.oldState, err = xterm.MakeRaw(tty.inFD)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if takeoverErr := tty.takeOver(); takeoverErr != nil {
-		t.Fatal(takeoverErr)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, tty.takeOver())
 	rawState, err := xterm.GetState(tty.inFD)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 
 	// Hold the real input claim before starting the reader. Shutdown must wait
 	// for that owner; a wake request alone cannot transfer its descriptor or modes.
 	tty.handed.mu.Lock()
-	if err := tty.start(Config{}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.start(Config{}))
 	closed := make(chan error, 1)
 	go func() { closed <- tty.Close() }()
 	<-tty.stop

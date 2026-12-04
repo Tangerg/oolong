@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSearchProjectsLogicalMatchesToVisibleCells(t *testing.T) {
@@ -48,9 +49,7 @@ func TestSearchProjectsLogicalMatchesToVisibleCells(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := base.Scan(t.Context(), base.ScanConfig{Query: test.query, Regex: test.regex, Rows: test.rows})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if !reflect.DeepEqual(got.Matches, test.want) {
 				t.Fatalf("matches=%+v want=%+v", got.Matches, test.want)
 			}

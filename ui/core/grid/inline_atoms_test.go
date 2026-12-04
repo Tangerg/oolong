@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestInlineRowsKeepIndependentAtomsAtTheirSharedMargin(t *testing.T) {
@@ -29,9 +30,7 @@ func TestInlineRowsKeepIndependentAtomsAtTheirSharedMargin(t *testing.T) {
 			canvas := grid.NewInline(width, 2)
 			draw(canvas.Frame())
 			var output bytes.Buffer
-			if err := canvas.Flush(&output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, canvas.Flush(&output))
 			terminal := atomTerminal(t, width, 2)
 			applyAtoms(t, terminal, output.Bytes())
 			for row := range 2 {
@@ -55,18 +54,14 @@ func TestOneColumnInlineFramesKeepTheirRelativeAnchor(t *testing.T) {
 	} {
 		lines(test.rows...)(canvas.Frame())
 		var output bytes.Buffer
-		if err := canvas.Flush(&output); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, canvas.Flush(&output))
 		applyAtoms(t, terminal, output.Bytes())
 		if got := terminal.Rows(); !slices.Equal(got, test.want) {
 			t.Fatalf("rows = %q, want %q", got, test.want)
 		}
 	}
 	var output bytes.Buffer
-	if err := canvas.Finish(&output); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, canvas.Finish(&output))
 	applyAtoms(t, terminal, append(output.Bytes(), 'S'))
 	if got, want := terminal.Rows(), []string{"H", "a", "S", " "}; !slices.Equal(got, want) {
 		t.Fatalf("finished rows = %q, want %q", got, want)

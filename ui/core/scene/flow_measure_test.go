@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestMeasuredGroupReservesWhatItsFlowWillAllocate(t *testing.T) {
@@ -42,14 +43,10 @@ func BenchmarkObservePaintedList(b *testing.B) {
 	}
 	group := scene.NewGroup(scene.GroupConfig{Items: items})
 	r, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, err)
 	b.Cleanup(r.Close)
 	frame, err := r.Prepare(grid.NewSurface(80, 24).View())
-	if err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, err)
 	frame.Commit(1)
 	for b.Loop() {
 		page, observeErr := r.Observe(scene.Query{Limit: len(items)})

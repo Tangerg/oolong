@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestGraphicsReplyIdentityIsParsedWithoutGuessing(t *testing.T) {
@@ -42,18 +43,14 @@ func TestGraphicsReplyIdentityIsParsedWithoutGuessing(t *testing.T) {
 
 func TestPNGProbeUsesTheUploadDecoderWithoutRetainingAnImage(t *testing.T) {
 	var query bytes.Buffer
-	if err := graphics.QueryPNG(&query, 31); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, graphics.QueryPNG(&query, 31))
 	payload, found := strings.CutPrefix(query.String(), "\x1b_Gi=31,a=q,t=d,f=100;")
 	payload, terminated := strings.CutSuffix(payload, "\x1b\\")
 	if !found || !terminated {
 		t.Fatalf("query = %q", query.String())
 	}
 	data, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	image, err := pngcodec.Decode(bytes.NewReader(data))
 	if err != nil || image.Bounds().Dx() != 1 || image.Bounds().Dy() != 1 {
 		t.Fatalf("probe PNG = %v, %v", image, err)

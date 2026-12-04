@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/automation"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestLocatorRequiresEvidenceForTheWholeNameAndSearch(t *testing.T) {
@@ -23,14 +24,10 @@ func TestLocatorRequiresEvidenceForTheWholeNameAndSearch(t *testing.T) {
 	first, second := button("Save"), button("Save draft")
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: first}, {Element: second}}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: g.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	d, err := automation.NewDriver(&owner{root: root, done: make(chan struct{})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	page, err := d.Observe(t.Context(), scene.Query{Limit: 1})
 	if err != nil || page.Next == (scene.Cursor{}) {
 		t.Fatalf("first page: %+v, %v", page, err)

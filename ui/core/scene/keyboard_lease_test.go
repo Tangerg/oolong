@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestKeyboardLeaseFollowsContinuousFocusWithin(t *testing.T) {
@@ -18,9 +19,7 @@ func TestKeyboardLeaseFollowsContinuousFocusWithin(t *testing.T) {
 		t.Fatal("standalone and missing keyboard lifetimes were confused")
 	}
 	r := root(t, container.Element())
-	if err := first.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, first.RequestFocus())
 	lease := inside.Element().KeyboardLease()
 	delegated := second.KeyboardLease()
 	if !lease.Valid() || standalone.Valid() {
@@ -32,26 +31,16 @@ func TestKeyboardLeaseFollowsContinuousFocusWithin(t *testing.T) {
 	if delegated.Valid() {
 		t.Fatal("a delegated lease survived its keyboard origin losing focus")
 	}
-	if err := outside.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
-	if err := first.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, outside.RequestFocus())
+	testcheck.NoError(t, first.RequestFocus())
 	if lease.Valid() {
 		t.Fatal("returning focus revived an earlier keyboard lifetime")
 	}
 	lease = inside.Element().KeyboardLease()
-	if err := r.SetContent(scene.Element{}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.SetContent(scene.Element{}))
 	r.FlushNotifications()
-	if err := r.SetContent(container.Element()); err != nil {
-		t.Fatal(err)
-	}
-	if err := first.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.SetContent(container.Element()))
+	testcheck.NoError(t, first.RequestFocus())
 	if lease.Valid() {
 		t.Fatal("remount revived an earlier keyboard lifetime")
 	}
@@ -66,22 +55,16 @@ func TestKeyboardLeaseTracksModalFallbackWithoutFocus(t *testing.T) {
 	if !r.Focus().IsZero() || !beforeModal.Valid() {
 		t.Fatal("root content did not own focusless keyboard input")
 	}
-	if err := modal.Set(item("body", body)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set(item("body", body)))
 	opened := modal.Element().KeyboardLease()
 	if !r.Focus().IsZero() || beforeModal.Valid() || !opened.Valid() {
 		t.Fatal("modal fallback did not revoke the previous route while focus stayed empty")
 	}
-	if err := modal.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set())
 	if opened.Valid() || beforeModal.Valid() || !container.Element().KeyboardLease().Valid() {
 		t.Fatal("closing a focusless modal revived an older root route")
 	}
-	if err := modal.Set(item("body", body)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set(item("body", body)))
 	if opened.Valid() || !modal.Element().KeyboardLease().Valid() {
 		t.Fatal("reopening a focusless modal revived its older lifetime")
 	}
@@ -103,9 +86,7 @@ func TestKeyboardLeasesReadTheCurrentCompositionBeforeFocusSettles(t *testing.T)
 	root(t, container.Element())
 	previous = container.Element().KeyboardLease()
 	query = true
-	if err := modal.Set(item("body", scene.NewElement(scene.ElementConfig{}))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set(item("body", scene.NewElement(scene.ElementConfig{}))))
 	if !observed || previousWasValid {
 		t.Fatal("the previous route authorized input after the composition changed")
 	}
@@ -132,17 +113,13 @@ func TestInterruptedFocusSettlementCannotReviveAKeyboardLease(t *testing.T) {
 				t.Error("focus policy did not interrupt settlement")
 			}
 		}()
-		if err := modal.Set(item("body", scene.NewElement(scene.ElementConfig{}))); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, modal.Set(item("body", scene.NewElement(scene.ElementConfig{}))))
 	}()
 	interrupt = false
 	if previous.Valid() {
 		t.Fatal("interrupted settlement retained the earlier keyboard scope")
 	}
-	if err := modal.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set())
 	if previous.Valid() {
 		t.Fatal("returning to the previous route revived its interrupted lease")
 	}

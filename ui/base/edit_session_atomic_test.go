@@ -6,6 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
@@ -65,9 +66,7 @@ func TestMaskProtectsEveryViewAndWriterOfTheSharedSession(t *testing.T) {
 	s := base.NewEditSession(base.EditSessionConfig{Initial: "secret"})
 	first, second := base.NewEditor(base.EditorConfig{Session: s}), base.NewEditor(base.EditorConfig{Session: s})
 	root, err := scene.NewRoot(scene.RootConfig{Element: second.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	revision := s.Revision()
 	wake := root.Changes()
@@ -81,9 +80,7 @@ func TestMaskProtectsEveryViewAndWriterOfTheSharedSession(t *testing.T) {
 		t.Error("sensitive display did not invalidate other mounted view")
 	}
 	observation, err := root.Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(observation.Nodes) != 1 || !observation.Nodes[0].Sensitive || observation.Nodes[0].Value != "" {
 		t.Errorf("second view exposed masked value in observation: %+v", observation.Nodes)
 	}

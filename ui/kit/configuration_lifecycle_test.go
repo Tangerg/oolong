@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -41,9 +42,7 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, err := scene.NewRoot(scene.RootConfig{Element: tc.element})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			before, revision := tc.state(), root.Progress().ModelRevision
 			tc.element.ReadOnly(func() { rejectAppearanceChange(t, tc.change) })
@@ -51,9 +50,7 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 				t.Fatal("read-only rejection changed the appearance or revision")
 			}
 			frame, err := root.Prepare(grid.NewSurface(12, 4).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			rejectAppearanceChange(t, tc.change)
 			frame.Abort()
 			if !reflect.DeepEqual(tc.state(), before) || root.Progress().ModelRevision != revision {

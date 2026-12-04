@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -148,9 +149,7 @@ func TestPanelRejectsChangedAlignmentBeforeMeasuringItsChild(t *testing.T) {
 func TestDialogRejectsChangedAnchorBeforePaintingItsBackdrop(t *testing.T) {
 	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: kit.Theme{Scrim: kit.Scrim{Color: grid.RGBColor(20, 30, 40), Opacity: 0.5}}.Scope()})
 	root, err := scene.NewRoot(scene.RootConfig{Element: dialog.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	surface := grid.NewSurface(12, 3)
 	view := surface.View()

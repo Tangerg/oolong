@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type retainedBlock struct{ payload []byte }
@@ -33,9 +34,7 @@ func TestTranscriptCommitReleasesPayloadAndPlacement(t *testing.T) {
 	for i := range items {
 		var err error
 		items[i], err = transcript.Add(&retainedBlock{payload: []byte{byte(i)}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 	}
 	stageTranscriptForTest(transcript, 80)
 	for sequence := uint64(1); sequence <= 1023; sequence++ {
@@ -80,9 +79,7 @@ func TestTranscriptCommittedHeapDoesNotFollowSessionAge(t *testing.T) {
 func transcriptHeap(t *testing.T, blocks int) uint64 {
 	t.Helper()
 	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	// The executable is the already-running test binary returned by the runtime, not
 	// user input. A fresh process is what keeps one probe's heap from biasing the next.
 	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestTranscriptCommittedHeapDoesNotFollowSessionAge$") //nolint:gosec // exe is os.Executable, never user input.

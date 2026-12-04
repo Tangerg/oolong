@@ -12,6 +12,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestStreamDeliversTheProducerOutcomeAfterItsBytes(t *testing.T) {
@@ -70,9 +71,7 @@ func TestStreamDeliversTheProducerOutcomeAfterItsBytes(t *testing.T) {
 					})
 					return scene.NewElement(scene.ElementConfig{}), err
 				}}).Run(t.Context())
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				<-task.Settled()
 				if finals != 1 || text.String() != "ordered" {
 					t.Fatalf("received %q with %d final batches", text.String(), finals)
@@ -113,9 +112,7 @@ func TestStreamScopeCloseReleasesBlockedWritesAndRevokesDelivery(t *testing.T) {
 			rt.Quit()
 			return scene.NewElement(scene.ElementConfig{}), nil
 		}}).Run(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		<-task.Settled()
 		if s := task.Snapshot(); s.State != program.TaskRunning || s.Delivery != program.DeliveryRevoked {
 			t.Errorf("noncooperative producer after shutdown = %+v", s)
@@ -141,7 +138,5 @@ func TestStreamRefusalLeavesCapacityForOrdinaryWork(t *testing.T) {
 		_, err = scope.After(0, rt.Quit)
 		return scene.NewElement(scene.ElementConfig{}), err
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 }

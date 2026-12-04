@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // styled writes a line as its spans, each as its text and what it is drawn in, so
@@ -433,18 +434,14 @@ func TestNamedAndIndexedColoursStayPaletteEntries(t *testing.T) {
 func feedDecoder(t *testing.T, decoder *text.Decoder, chunk string) []text.Line {
 	t.Helper()
 	lines, err := decoder.Feed(chunk)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return lines
 }
 
 func flushDecoder(t *testing.T, decoder *text.Decoder) []text.Line {
 	t.Helper()
 	lines, err := decoder.Flush()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return lines
 }
 

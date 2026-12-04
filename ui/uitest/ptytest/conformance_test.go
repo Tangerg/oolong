@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -107,9 +108,7 @@ func shownAfter(t *testing.T, cols, rows int, pictures []picture) ([]string, boo
 	t.Helper()
 	renderer := grid.NewScreen(cols, rows)
 	model, err := ptytest.NewScreen(ptytest.Size{Cols: cols, Rows: rows})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	var frame bytes.Buffer
 	scrolled := false
 	for i, p := range pictures {
@@ -123,9 +122,7 @@ func shownAfter(t *testing.T, cols, rows int, pictures []picture) ([]string, boo
 		}
 		scrolled = scrolled || asksToScroll(t, frame.Bytes())
 	}
-	if err := model.Flush(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, model.Flush())
 	return slices.Clone(model.Rows()), scrolled
 }
 
@@ -178,22 +175,14 @@ func TestAFullRepaintSaysWhatTheDiffAlreadySaid(t *testing.T) {
 		random := rand.New(rand.NewPCG(uint64(run), 0x72657061696e74)) //nolint:gosec // reproducible fixtures
 		renderer := grid.NewScreen(cols, rows)
 		model, err := ptytest.NewScreen(ptytest.Size{Cols: cols, Rows: rows})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		apply := func(p picture) {
 			t.Helper()
 			var frame bytes.Buffer
 			p.draw(renderer.Frame())
-			if err := renderer.Flush(&frame); err != nil {
-				t.Fatal(err)
-			}
-			if err := model.Apply(frame.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-			if err := model.Flush(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, renderer.Flush(&frame))
+			testcheck.NoError(t, model.Apply(frame.Bytes()))
+			testcheck.NoError(t, model.Flush())
 		}
 
 		current := picture{rows: freshRows(random, rows, cols)}
@@ -224,21 +213,13 @@ func TestAnInlineBlockRedrawnFromNothingLooksTheSame(t *testing.T) {
 		random := rand.New(rand.NewPCG(uint64(run), 0x696e6c696e65)) //nolint:gosec // reproducible fixtures
 		renderer := grid.NewInline(cols, rows)
 		model, err := ptytest.NewScreen(ptytest.Size{Cols: cols, Rows: rows})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		flush := func(contents ...grid.Frozen) {
 			t.Helper()
 			var frame bytes.Buffer
-			if err := renderer.Flush(&frame, contents...); err != nil {
-				t.Fatal(err)
-			}
-			if err := model.Apply(frame.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-			if err := model.Flush(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, renderer.Flush(&frame, contents...))
+			testcheck.NoError(t, model.Apply(frame.Bytes()))
+			testcheck.NoError(t, model.Flush())
 		}
 
 		var block picture

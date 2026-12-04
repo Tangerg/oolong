@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type failingFrameOutput struct{ failure atomic.Pointer[error] }
@@ -31,9 +32,7 @@ func TestBuilderFailureRetainsPreviouslyObservedWriterCause(t *testing.T) {
 	if _, err := writer.Queue([]byte("prior output")); err != nil {
 		t.Fatal(err)
 	}
-	if err := writer.Drain(term.DrainGrace); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, writer.Drain(term.DrainGrace))
 	h := newHost(t)
 	h.writer = writer
 	err := (program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
@@ -96,7 +95,7 @@ func TestLaterWriterFailureCannotReplaceTheFatalFrameCause(t *testing.T) {
 	painter := &handoverPainter{cause: frameFailure}
 	err := (program.InlineConfig{Host: h, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
 		generation := uint64(1)
-		if err := rt.Dispatcher().Post(func() {
+		testcheck.NoError(t, rt.Dispatcher().Post(func() {
 			generation++
 			if err := rt.Session().Hand(func() error {
 				t.Error("failed frame transferred the display")
@@ -120,9 +119,7 @@ func TestLaterWriterFailureCannotReplaceTheFatalFrameCause(t *testing.T) {
 				}
 			}
 			rt.Quit()
-		}); err != nil {
-			t.Fatal(err)
-		}
+		}))
 		return scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
 			frame.Paint(grid.Area(0, 0, 2, 1), generation, painter)
 		}}), nil

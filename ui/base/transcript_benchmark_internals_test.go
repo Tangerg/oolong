@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type benchmarkBlock struct{ bytes int }
@@ -53,9 +54,7 @@ func BenchmarkTranscriptRetainedReflow(b *testing.B) {
 			element := transcript.Element()
 			element.SetPaint(func(frame scene.Frame) { transcript.Stage(frame, width) })
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				b.Fatal(err)
-			}
+			testcheck.NoError(b, err)
 			defer root.Close()
 			surface := grid.NewSurface(80, 24)
 			sequence := uint64(0)
@@ -64,9 +63,7 @@ func BenchmarkTranscriptRetainedReflow(b *testing.B) {
 			for b.Loop() {
 				width = 159 - width
 				candidate, err := root.Prepare(surface.View())
-				if err != nil {
-					b.Fatal(err)
-				}
+				testcheck.NoError(b, err)
 				sequence++
 				candidate.Commit(sequence)
 				root.Wrote(sequence)
@@ -88,17 +85,13 @@ func BenchmarkTranscriptSteadyTextProjection(b *testing.B) {
 			element := transcript.Element()
 			element.SetPaint(func(frame scene.Frame) { transcript.Stage(frame, 80) })
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				b.Fatal(err)
-			}
+			testcheck.NoError(b, err)
 			defer root.Close()
 			surface := grid.NewSurface(80, 24)
 			sequence := uint64(0)
 			paint := func() {
 				candidate, err := root.Prepare(surface.View())
-				if err != nil {
-					b.Fatal(err)
-				}
+				testcheck.NoError(b, err)
 				sequence++
 				candidate.Commit(sequence)
 				root.Wrote(sequence)

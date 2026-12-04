@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type virtualSource struct {
@@ -66,30 +67,22 @@ func TestVirtualWindowMeasuresAndMountsOnlyBoundedWindow(t *testing.T) {
 		return scene.NewElement(scene.ElementConfig{Key: string(key), Paint: func(frame scene.Frame) { frame.Text(0, 0, string(key), grid.Style{}) }})
 	}})
 	first, err := window.Resolve(40, 10, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if data.calls > 32 || builds > 32 || len(first.Items) > 32 || first.Exact {
 		t.Fatalf("eager dataset rendering calls=%d builds=%d range=%+v", data.calls, builds, first)
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: window.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	candidate, err := root.Prepare(grid.NewSurface(40, 10).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(1)
 	root.Wrote(1)
 	firstTarget := window.Element().Target()
 	for offset := range 100 {
 		before := data.calls
 		current, err := window.Resolve(40, 10, offset*50)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if data.calls-before > 32 || window.Cached() > data.Len() || len(current.Items) > 32 {
 			t.Fatal("measurement work, dataset metadata or mounted window exceeded its bound")
 		}
@@ -103,9 +96,7 @@ func TestVirtualWindowDatasetChangeAndBudgetFailureAreAtomic(t *testing.T) {
 	data := virtualData(10)
 	window := base.NewVirtualWindow(base.VirtualConfig{Source: data, MaxItems: 12, MaxMeasurementsPerResolve: 32})
 	before, err := window.Resolve(40, 3, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	data.keys = append(data.keys, "unversioned")
 	if _, err = window.Resolve(40, 3, 0); !errors.Is(err, base.ErrVirtualSourceChanged) {
 		t.Fatalf("unversioned dataset growth = %v", err)
@@ -134,9 +125,7 @@ func TestVirtualWindowDoesNotPretendUnknownHeightsAreExact(t *testing.T) {
 	data := virtualData(3)
 	window := base.NewVirtualWindow(base.VirtualConfig{Source: data, MaxMeasurementsPerResolve: 8})
 	complete, err := window.Resolve(40, 20, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if !complete.Exact || complete.Total != 6 {
 		t.Fatalf("fully measured range=%+v", complete)
 	}
@@ -166,14 +155,10 @@ func TestVirtualWindowResolveIsAnOwnerPhase(t *testing.T) {
 		t.Fatal(err)
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	candidate, err := root.Prepare(grid.NewSurface(20, 2).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(1)
 }
 
@@ -184,14 +169,10 @@ func TestMeasuredVirtualWindowCanMountWithoutAnItemBuilder(t *testing.T) {
 		t.Fatalf("range=%+v error=%v", current, err)
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: window.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	candidate, err := root.Prepare(grid.NewSurface(20, 3).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(1)
 }
 
@@ -204,14 +185,10 @@ func TestVirtualChildFocusSeesItsPublishedRange(t *testing.T) {
 		return scene.NewElement(scene.ElementConfig{Key: string(key), Focusable: func() bool { seen = window.Snapshot(); return true }})
 	}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: window.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	got, err := window.Resolve(20, 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(seen.Items) != 1 || seen.Items[0] != got.Items[0] || seen.Revision != got.Revision {
 		t.Fatalf("newly attached child observed stale window %+v; want %+v", seen, got)
 	}
@@ -222,16 +199,12 @@ func TestVirtualRefinementPreservesTheRequestedViewport(t *testing.T) {
 	data.heights = []int{7}
 	window := base.NewVirtualWindow(base.VirtualConfig{Source: data})
 	result, err := window.Resolve(20, 2, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if !result.Exact || result.Offset != 5 {
 		t.Errorf("refined end viewport = %+v; want offset 5", result)
 	}
 	result, err = window.Resolve(20, 0, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(result.Items) != 0 {
 		t.Errorf("zero-height viewport materialized %+v", result.Items)
 	}
@@ -239,9 +212,7 @@ func TestVirtualRefinementPreservesTheRequestedViewport(t *testing.T) {
 	data.heights = []int{1, 0, 2}
 	window = base.NewVirtualWindow(base.VirtualConfig{Source: data})
 	result, err = window.Resolve(20, 8, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(result.Items) != 2 || result.Items[0].Index != 0 || result.Items[1].Index != 2 {
 		t.Errorf("visible range includes an empty item: %+v", result.Items)
 	}
@@ -256,9 +227,7 @@ func TestVirtualWindowKeepsMeasuredPrefixGeometryUntilItsSourceChanges(t *testin
 		t.Fatal(err)
 	}
 	second, err := window.Resolve(20, 1, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if second.Items[0].Top != 10 || second.Total != 21 || window.Cached() != 2 {
 		t.Fatalf("measured prefix was lost: %+v, cached=%d", second, window.Cached())
 	}
@@ -293,9 +262,7 @@ func TestVirtualMeasurementBudgetFailurePreservesGeometry(t *testing.T) {
 	data.heights = []int{2, 2, 2}
 	window := base.NewVirtualWindow(base.VirtualConfig{Source: data, MaxMeasurementsPerResolve: 1})
 	before, err := window.Resolve(20, 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err := window.Resolve(20, 6, 0); !errors.Is(err, base.ErrVirtualLimit) {
 		t.Fatalf("measurement limit error = %v", err)
 	}

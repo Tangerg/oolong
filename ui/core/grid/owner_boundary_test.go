@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRetainedSurfaceViewClipsToCurrentStorage(t *testing.T) {
@@ -52,9 +53,7 @@ func TestNativePainterCannotWriteIntoAnotherCallback(t *testing.T) {
 		var painted, erased io.Writer
 		old := writerBorrow{onPaint: func(w io.Writer) { painted = w }, onErase: func(w io.Writer) { erased = w }}
 		canvas.Frame().Paint(grid.Area(0, 0, 1, 1), 1, old)
-		if err := flushCanvas(canvas, io.Discard); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, flushCanvas(canvas, io.Discard))
 		var buf bytes.Buffer
 		canvas.Frame().Paint(grid.Area(1, 0, 1, 1), 2, writerBorrow{onPaint: func(w io.Writer) {
 			for _, expired := range []io.Writer{painted, erased} {
@@ -64,9 +63,7 @@ func TestNativePainterCannotWriteIntoAnotherCallback(t *testing.T) {
 			}
 			_, _ = io.WriteString(w, "live region")
 		}})
-		if err := flushCanvas(canvas, &buf); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, flushCanvas(canvas, &buf))
 		if bytes.Contains(buf.Bytes(), []byte("stale region")) || !bytes.Contains(buf.Bytes(), []byte("live region")) {
 			t.Errorf("bad frame: %q", buf.String())
 		}

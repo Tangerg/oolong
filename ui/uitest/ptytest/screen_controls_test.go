@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -26,17 +27,11 @@ func TestVerticalCursorMovementRespectsApplicableScrollMargins(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			for chunkSize := 1; chunkSize <= len(test.stream); chunkSize++ {
 				shown, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 5})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				for start := 0; start < len(test.stream); start += chunkSize {
-					if err := shown.Apply([]byte(test.stream[start:min(start+chunkSize, len(test.stream))])); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, shown.Apply([]byte(test.stream[start:min(start+chunkSize, len(test.stream))])))
 				}
-				if err := shown.Flush(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, shown.Flush())
 				want := make([]string, 5)
 				want[test.row] = "X"
 				assertTrimmedScreenRows(t, shown, want)
@@ -57,13 +52,9 @@ func TestLineFeedControlsShareScrollingAndPendingWrapSemantics(t *testing.T) {
 				{"\x1b[2;3r\x1b[3;1HX", []string{"", "X", " Y"}},
 			} {
 				shown, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 3})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				for _, chunk := range []string{test.prefix, string(control), "Y"} {
-					if err := shown.Apply([]byte(chunk)); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, shown.Apply([]byte(chunk)))
 				}
 				assertTrimmedScreenRows(t, shown, test.want)
 			}
@@ -75,9 +66,7 @@ func TestUnmodelledControlsAreRejectedBeforeLaterText(t *testing.T) {
 	for _, control := range []rune{'\x0e', '\x0f', '\x18', '\x1a', '\u0085'} {
 		t.Run(fmt.Sprintf("%U", control), func(t *testing.T) {
 			shown, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 2})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if err := shown.Apply([]byte("X" + string(control) + "Y")); !errors.Is(err, ptytest.ErrUnsupportedOutput) {
 				t.Fatalf("control returned %v, want ErrUnsupportedOutput", err)
 			}
@@ -90,12 +79,8 @@ func TestNonCellControlsPreserveGraphemeAndWrap(t *testing.T) {
 	for _, control := range []byte{'\x00', '\a', '\x7f'} {
 		t.Run(fmt.Sprintf("%U", control), func(t *testing.T) {
 			shown, err := ptytest.NewScreen(ptytest.Size{Cols: 2, Rows: 2})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := shown.Apply([]byte("ab" + string(control) + "\u0301X")); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
+			testcheck.NoError(t, shown.Apply([]byte("ab"+string(control)+"\u0301X")))
 			assertTrimmedScreenRows(t, shown, []string{"ab́", "X"})
 		})
 	}
@@ -112,17 +97,11 @@ func TestTabAtTheRightMarginPreservesPendingWrap(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			for chunkSize := 1; chunkSize <= len(test.stream); chunkSize++ {
 				shown, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 3})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				for start := 0; start < len(test.stream); start += chunkSize {
-					if err := shown.Apply([]byte(test.stream[start:min(start+chunkSize, len(test.stream))])); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, shown.Apply([]byte(test.stream[start:min(start+chunkSize, len(test.stream))])))
 				}
-				if err := shown.Flush(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, shown.Flush())
 				assertTrimmedScreenRows(t, shown, test.rows)
 			}
 		})

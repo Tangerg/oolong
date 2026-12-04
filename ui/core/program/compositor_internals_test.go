@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type admissionWriter struct {
@@ -65,20 +66,14 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			inline := grid.NewInline(30, 5)
 			publisher, err := publication.New(publication.Config{Viewport: inline})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			receipt, err := publisher.TryPublish(permanentLine("permanent界"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			inline.Resize(test.width, 5)
 			root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{
 				Paint: func(frame scene.Frame) { frame.Text(0, 0, "live", grid.Style{}) },
 			})})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			writer := &admissionWriter{refuse: test.refuse, changes: make(chan struct{})}
 			p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer, tasks: newTaskQueue(0, 0)}
 			t.Cleanup(p.stopFixture)
@@ -166,25 +161,17 @@ func (w *drainingWriter) Drain(time.Duration) error {
 func TestInlineShutdownDrainsItsLastFrameBeforeCleanup(t *testing.T) {
 	inline := grid.NewInline(30, 5)
 	publisher, err := publication.New(publication.Config{Viewport: inline})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	receipt, err := publisher.TryPublish(permanentLine("permanent"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{
 		Paint: func(frame scene.Frame) { frame.Text(0, 0, "live", grid.Style{}) },
 	})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	writer := &drainingWriter{changes: make(chan struct{}, 1)}
 	p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer, tasks: newTaskQueue(0, 0)}
 	t.Cleanup(p.stopFixture)
-	if err := p.finish(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.finish())
 	if len(writer.frames) != 2 || !strings.Contains(string(writer.frames[0]), "permanent") ||
 		!strings.Contains(string(writer.frames[0]), "live") || !strings.HasSuffix(string(writer.frames[1]), "\x1b[?25h") {
 		t.Fatalf("shutdown frames=%q", writer.frames)
@@ -204,9 +191,7 @@ func TestInlineCleanupPreservesADrainFailure(t *testing.T) {
 	}
 	inline := grid.NewInline(30, 5)
 	publisher, err := publication.New(publication.Config{Viewport: inline})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p := &program{inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer}
 	if err := p.finishBlock(); !errors.Is(err, ErrFrameTimeout) || !errors.Is(err, term.ErrDrainTimeout) {
 		t.Fatalf("cleanup over pending output=%v", err)
@@ -215,9 +200,7 @@ func TestInlineCleanupPreservesADrainFailure(t *testing.T) {
 		t.Fatal("failed drain changed the accepted output")
 	}
 	writer.drainErr = nil
-	if err := p.finishBlock(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.finishBlock())
 	if writer.queued != 2 || len(writer.pending) == 0 {
 		t.Fatal("refused cleanup consumed its retry")
 	}
@@ -225,14 +208,10 @@ func TestInlineCleanupPreservesADrainFailure(t *testing.T) {
 
 func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	inline := grid.NewInline(20, 2)
 	publisher, err := publication.New(publication.Config{Viewport: inline})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	writer := &drainingWriter{queued: 2, written: 1, pending: []byte("second"), drainErr: term.ErrDrainTimeout, changes: make(chan struct{}, 1)}
 	p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer}
 	t.Cleanup(p.stopFixture)
@@ -240,15 +219,11 @@ func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
 	var receipts []publication.Receipt
 	for _, sequence := range []uint64{1, 2} {
 		receipt, err := publisher.TryPublish(permanentLine("line"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		publisher.Commit(publisher.Prepare(), sequence)
 		receipts = append(receipts, receipt)
 		candidate, err := root.Prepare(p.inline.Frame())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		candidate.Commit(sequence)
 	}
 
@@ -262,9 +237,7 @@ func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
 		t.Errorf("receipts after timeout = %+v, %+v, want written and accepted", first, second)
 	}
 	writer.drainErr = nil
-	if err := p.drainWriter(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.drainWriter())
 	if progress, second := root.Progress(), receipts[1].Snapshot(); progress.WrittenSequence != 2 || second.State != publication.Written {
 		t.Errorf("after draining the suffix, progress = %+v, receipt = %+v", progress, second)
 	}
@@ -272,9 +245,7 @@ func TestTimedOutDrainSettlesTheConfirmedPrefix(t *testing.T) {
 
 func TestOrderedRepaintCannotReportUnadmittedOutput(t *testing.T) {
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Paint: func(f scene.Frame) { f.Text(0, 0, "repaint", grid.Style{}) }})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	writer := &admissionWriter{refuse: true, changes: make(chan struct{}, 1)}
 	p := &program{root: root, screen: grid.NewScreen(10, 1), writer: writer}
@@ -299,9 +270,7 @@ func TestClaimedRepaintAnswersWhenPaintDoesNotReturn(t *testing.T) {
 				}
 				panic("interrupt repaint")
 			}})})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			p := &program{root: root, screen: grid.NewScreen(10, 1), writer: &admissionWriter{}}
 			var receipt error
@@ -340,17 +309,11 @@ func TestStopSettlesEveryPublisherWhenUserCleanupUnwinds(t *testing.T) {
 						interrupt()
 					}
 				}})})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				pub, err := publication.New(publication.Config{Viewport: grid.NewSurface(8, 0)})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				receipt, err := pub.TryPublish(permanentLine("pending"))
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				n := 0
 				pub.Subscribe(func() {
 					if stopAt == "subscriber" {

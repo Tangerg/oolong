@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestFieldValidationReasonsReachSemanticObservation(t *testing.T) {
@@ -65,9 +66,7 @@ func TestTextProjectsValidationAndPasteFeedbackWithoutChangingTheirOwners(t *tes
 	}
 	surface := grid.NewSurface(60, 3)
 	frame, err := root.Prepare(surface.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	frame.Commit(1)
 	if rows := surface.Rows(); !slices.Equal(rows, []string{"Password", "******", validation.Error() + "; " + clipboard.Error()}) {
 		t.Fatalf("feedback rows = %q", rows)
@@ -97,9 +96,7 @@ func TestEditorPasteFeedbackHasItsOwnNoneditableRow(t *testing.T) {
 	}
 	surface := grid.NewSurface(40, 2)
 	frame, err := root.Prepare(surface.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	frame.Commit(1)
 	if !slices.Equal(surface.Rows(), []string{"abc", problem.Error()}) {
 		t.Fatalf("editor feedback rows = %q", surface.Rows())
@@ -150,9 +147,7 @@ func TestConfirmProjectsBothValidationAndDomainFailure(t *testing.T) {
 func observedNode(t *testing.T, root *scene.Root, element scene.Element) scene.SemanticNode {
 	t.Helper()
 	observation, err := root.Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, node := range observation.Nodes {
 		if node.Target == element.Target() {
 			return node

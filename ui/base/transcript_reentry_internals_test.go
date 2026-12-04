@@ -6,6 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTranscriptInputRejectsPresentationReentryBeforeChangingGesture(t *testing.T) {
@@ -21,14 +22,10 @@ func TestTranscriptInputRejectsPresentationReentryBeforeChangingGesture(t *testi
 		transcript.Handle(input.Mouse{Action: input.MouseCancel})
 	})
 	root, err := scene.NewRoot(scene.RootConfig{Element: transcript.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	candidate, err := root.Prepare(grid.NewSurface(20, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Abort()
 	if transcript.selection.clicks.count != 2 || !transcript.Selection().Dragging() {
 		t.Fatal("phase guard ran after gesture mutation")

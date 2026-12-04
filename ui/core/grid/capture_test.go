@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type captureBlock struct {
@@ -33,9 +34,7 @@ func (capturePainter) Erase(grid.PaintContext) error { return nil }
 func TestCaptureReleasesDrawingAuthorityAndPreservesAtoms(t *testing.T) {
 	var saved grid.View
 	f, err := grid.Capture(grid.CaptureConfig{Content: captureBlock{saved: &saved}, Width: 4})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	func() {
 		defer func() {
 			if recover() == nil {
@@ -45,9 +44,7 @@ func TestCaptureReleasesDrawingAuthorityAndPreservesAtoms(t *testing.T) {
 		saved.Text(0, 0, "x", grid.Style{})
 	}()
 	rows, err := f.Rows(2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(rows) != 2 || rows[0][0].Content() != "中" || rows[1][0].Content() != "a" {
 		t.Fatalf("reflow=%+v", rows)
 	}
@@ -70,9 +67,7 @@ func TestCaptureBudgetsTheOwnedDestinationOnce(t *testing.T) {
 		view.Link(0, 0, width, target)
 	})
 	f, err := grid.Capture(grid.CaptureConfig{Width: width, Content: block, MaxBytes: 64 << 10})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	rows, err := f.Rows(width)
 	if err != nil || len(rows) != 1 || len(rows[0]) != width {
 		t.Fatal("unexpected projection", err)

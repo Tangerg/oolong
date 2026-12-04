@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type confirmDomain struct {
@@ -119,9 +120,7 @@ func TestConfirmCanWithdrawAnUnpublishedAnswer(t *testing.T) {
 	field := base.NewConfirm(base.ConfirmConfig{Control: domain})
 	t.Cleanup(field.Close)
 	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	for _, value := range []bool{true, false} {
 		result, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, value)

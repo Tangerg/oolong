@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type callbackClipboard struct{ copy func(string) error }
@@ -32,9 +33,7 @@ func TestCutCannotDeleteASelectionChangedDuringCopy(t *testing.T) {
 				}
 				return nil
 			}})
-			if err := e.Cut(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, e.Cut())
 			want := "first second"
 			if change == "content" {
 				want = "replacement"

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type layoutBody struct {
@@ -33,24 +34,16 @@ func TestCapturePinsTheProjectionAtThePublisherWidth(t *testing.T) {
 	if _, refusal := p.TryPublish(body); !errors.Is(refusal, publication.ErrLayoutNotReady) {
 		t.Fatal("cold layout accepted")
 	}
-	if err := body.PrepareWidth(t.Context(), 4); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, body.PrepareWidth(t.Context(), 4))
 	first, err := p.TryPublish(body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	canvas.Resize(7, 1)
 	if _, refusal := p.TryPublish(body); !errors.Is(refusal, publication.ErrLayoutNotReady) {
 		t.Fatal("previous width accepted after resize")
 	}
-	if prepareErr := body.PrepareWidth(t.Context(), 7); prepareErr != nil {
-		t.Fatal(prepareErr)
-	}
+	testcheck.NoError(t, body.PrepareWidth(t.Context(), 7))
 	second, err := p.TryPublish(body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	captures := p.Prepare().Contents()
 	if first.Snapshot().ID != 1 || second.Snapshot().ID != 2 || len(captures) != 2 || captures[0].RowCount() != 4 || captures[1].RowCount() != 7 {
 		t.Fatalf("receipts %+v, %+v, captures %v", first.Snapshot(), second.Snapshot(), captures)

@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"testing"
 	"weak"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestStartRefusesCancelledContextWithItsCause(t *testing.T) {
@@ -34,16 +36,10 @@ func TestClosedSessionReleasesItsContextValues(t *testing.T) {
 		session, err := Start(ctx, Config{}, "sh", "-c", "exit 0")
 		return session, reference, err
 	}()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { session.close() })
-	if err := session.Wait(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if err := session.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, session.Wait(t.Context()))
+	testcheck.NoError(t, session.Close())
 	runtime.GC()
 	retained := supplied.Value() != nil
 	runtime.KeepAlive(session)
@@ -83,13 +79,9 @@ func TestExternalCancellationCleanupCannotStrandSessionResources(t *testing.T) {
 				panic(failure)
 			}}
 			session, err := Start(ctx, Config{}, "sh", "-c", "exit 0")
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(func() { session.close() })
-			if err := session.Wait(t.Context()); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, session.Wait(t.Context()))
 			done := make(chan struct{})
 			go func() {
 				defer close(done)

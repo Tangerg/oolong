@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func expectCursorShapePanic(t *testing.T, run func()) {
@@ -41,9 +42,7 @@ func TestInvalidCursorShapeCannotChangeACanvasOrReachTheWire(t *testing.T) {
 			style := grid.CursorStyle{Shape: grid.CursorBar, Blink: true}
 			canvas.Frame().PlaceCursor(1, 0, style)
 			var output bytes.Buffer
-			if err := flush(&output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flush(&output))
 			output.Reset()
 			view := canvas.Frame()
 			view.PlaceCursor(1, 0, style)

@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type heldOutput struct {
@@ -51,13 +52,9 @@ func TestConcurrentCloseWaitsForTheSameWriterSettlement(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	release()
-	if err := <-first; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-first)
 	if !returned {
-		if err := <-second; err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, <-second)
 	}
 }
 

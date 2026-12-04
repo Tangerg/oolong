@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // tall is content of a fixed height that writes its own row number, so a test can see
@@ -129,9 +130,7 @@ func TestAWindowPassesTheKeyboardToWhatIsInIt(t *testing.T) {
 	content := &tall{rows: 4}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
 	root := scenes.Mount(p)
-	if err := p.Content().RequestFocusFirst(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.Content().RequestFocusFirst())
 	root.FlushNotifications()
 	if content.told != 1 {
 		t.Fatal("the content was not told it has the keyboard")
@@ -145,9 +144,7 @@ func TestAWindowTransfersKeyboardOwnershipWithItsContent(t *testing.T) {
 	second := &tall{rows: 4}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(first)})
 	root := scenes.Mount(p)
-	if err := p.Content().RequestFocusFirst(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.Content().RequestFocusFirst())
 	root.FlushNotifications()
 	p.SetContent(scenes.Element(second))
 	root.FlushNotifications()
@@ -169,9 +166,7 @@ func TestAWindowDoesNotTransferOwnershipToTheSameContent(t *testing.T) {
 	content := &tall{rows: 4}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
 	root := scenes.Mount(p)
-	if err := scenes.Element(content).RequestFocusFirst(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, scenes.Element(content).RequestFocusFirst())
 	root.FlushNotifications()
 	p.SetContent(p.Content())
 	root.FlushNotifications()

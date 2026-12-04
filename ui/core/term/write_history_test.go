@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestWrittenAtRejectsEqualCompletionTimestampsInEitherOrder(t *testing.T) {
@@ -30,17 +31,13 @@ func TestWrittenAtRejectsEqualCompletionTimestampsInEitherOrder(t *testing.T) {
 				if _, err := writer.Queue([]byte("first")); err != nil {
 					t.Fatal(err)
 				}
-				if err := writer.Drain(time.Second); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, writer.Drain(time.Second))
 				time.Sleep(time.Nanosecond)
 				arrival := time.Now()
 				if _, err := writer.Queue([]byte("second")); err != nil {
 					t.Fatal(err)
 				}
-				if err := writer.Drain(time.Second); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, writer.Drain(time.Second))
 				if !beforeWrite {
 					arrival = time.Now()
 				}
@@ -74,9 +71,7 @@ func TestWrittenAtRetainsOnlyProvableBoundedHistory(t *testing.T) {
 		for index, payload := range []string{"first", "second", "third"} {
 			time.Sleep(time.Millisecond)
 			sequence, err := writer.Queue([]byte(payload))
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			synctest.Wait()
 			time.Sleep(time.Millisecond)
 			during := time.Now()
@@ -93,9 +88,7 @@ func TestWrittenAtRetainsOnlyProvableBoundedHistory(t *testing.T) {
 			// Distinct virtual instants keep evidence inside a write separate from its completion.
 			time.Sleep(time.Millisecond)
 			destination.release <- struct{}{}
-			if err := writer.Drain(time.Second); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, writer.Drain(time.Second))
 			time.Sleep(time.Millisecond)
 			after := time.Now()
 			if got, known := writer.WrittenAt(after); !known || got != sequence {
@@ -132,17 +125,13 @@ func TestWrittenNowObservesCompletionWithoutClockAdvance(t *testing.T) {
 			t.Fatalf("new writer prefix = (%d, %t)", sequence, settled)
 		}
 		sequence, err := writer.Queue([]byte("frame"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		synctest.Wait()
 		if got, settled := writer.WrittenNow(); got != 0 || settled {
 			t.Fatalf("incomplete frame certified prefix (%d, %t)", got, settled)
 		}
 		destination.release <- struct{}{}
-		if err := writer.Drain(time.Second); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, writer.Drain(time.Second))
 		if got, settled := writer.WrittenNow(); got != sequence || !settled {
 			t.Fatalf("completed frame certified prefix (%d, %t), want (%d, true)", got, settled, sequence)
 		}

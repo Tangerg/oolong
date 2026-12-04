@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestWriterBudgetIncludesInFlightAndReservesTeardown(t *testing.T) {
@@ -33,9 +34,7 @@ func TestWriterBudgetIncludesInFlightAndReservesTeardown(t *testing.T) {
 		t.Fatalf("reserved control=%d, %v", sequence, err)
 	}
 	destination.releaseAll()
-	if err := writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, writer.Drain(time.Second))
 	for _, want := range []string{"abc", "de", "restore"} {
 		if got := string(<-destination.writes); got != want {
 			t.Fatalf("output=%q want=%q", got, want)

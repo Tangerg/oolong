@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type submissionProbeField struct {
@@ -59,9 +60,7 @@ func TestInterruptedFormValidationPublishesItsNewAttempt(t *testing.T) {
 				})
 				root := semanticOwner(t, form.Element())
 				previous, err := form.Submit()
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				form.Do(base.Cancel)
 				if !errors.Is(form.Error(), cancelError) {
 					t.Fatal("cancellation feedback was not delivered")

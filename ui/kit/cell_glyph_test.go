@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -102,8 +103,6 @@ func TestDiffContinuationKeepsItsCellWithAnOmittedGlyph(t *testing.T) {
 func newCellGlyph(t *testing.T, value string) kit.CellGlyph {
 	t.Helper()
 	glyph, err := kit.NewCellGlyph(value)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return glyph
 }

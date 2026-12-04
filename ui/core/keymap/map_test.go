@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // at is a keystroke that arrived at a given moment, which is what a sequence is judged
@@ -618,9 +619,7 @@ func TestResetPublishesConsumerStateBeforeCancelingTheOldResolver(t *testing.T) 
 func TestKeybindingTextPreservesWhitespaceAndCannotEmitTerminalControls(t *testing.T) {
 	keys := input.Keys{{Rune: '\u00a0'}, input.Ctrl.Rune('\u2003'), {Rune: '中'}}
 	wire, err := keys.MarshalText()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if bytes.ContainsAny(wire, "\u00a0\u2003") {
 		t.Fatalf("ambiguous or executable chord text %q", wire)
 	}

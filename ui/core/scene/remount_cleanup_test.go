@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTransferRequiresOnlyThisElementsOutstandingCleanup(t *testing.T) {
@@ -16,13 +17,9 @@ func TestTransferRequiresOnlyThisElementsOutstandingCleanup(t *testing.T) {
 	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("first", first), item("other", other), item("spare", spare)}})
 	original := root(t, group.Element())
 	original.FlushNotifications()
-	if err := other.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, other.RequestFocus())
 	// The old blur was scheduled before removal, not by detach.
-	if err := group.Set(item("other", other)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, group.Set(item("other", other)))
 	destination := root(t, scene.Element{})
 	if err := destination.SetContent(spare); err != nil {
 		t.Fatalf("another element's pending blur blocked transfer: %v", err)
@@ -71,9 +68,7 @@ func TestInterruptedCleanupBlocksRemountUntilItsLastCallbackReturns(t *testing.T
 			})
 			original := root(t, element)
 			original.FlushNotifications()
-			if err := original.SetContent(scene.Element{}); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, original.SetContent(scene.Element{}))
 			done := make(chan struct{})
 			go func() {
 				defer close(done)

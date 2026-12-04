@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -50,9 +51,7 @@ func TestImageMeasuresAndPaintsTheSelectedPixels(t *testing.T) {
 	screen := owner.NativeTarget().Screen(16, 4)
 	picture.Draw(screen.Frame())
 	var wire strings.Builder
-	if err := screen.Flush(&wire); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, screen.Flush(&wire))
 	if !strings.Contains(wire.String(), "a=p,i=3,p=1,x=120,y=80,w=80,h=20,c=8,r=2,") {
 		t.Fatalf("cropped placement = %q", &wire)
 	}
@@ -69,9 +68,7 @@ func TestImagePreservesAspectRatioInAShortPane(t *testing.T) {
 	screen := owner.NativeTarget().Screen(8, 2)
 	picture.Draw(screen.Frame())
 	var wire strings.Builder
-	if err := screen.Flush(&wire); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, screen.Flush(&wire))
 	if !strings.Contains(wire.String(), "c=2,r=2,") {
 		t.Fatalf("short pane placement = %q, want a square 2 by 2 placement", wire.String())
 	}

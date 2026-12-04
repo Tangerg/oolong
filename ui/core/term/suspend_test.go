@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"golang.org/x/sys/unix"
 )
 
@@ -34,16 +35,12 @@ func TestSuspendUsesTheOperatingSystemsJobControl(t *testing.T) {
 				child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 			}
 			reader, writer, pipeErr := os.Pipe()
-			if pipeErr != nil {
-				t.Fatal(pipeErr)
-			}
+			testcheck.NoError(t, pipeErr)
 			defer func() { _ = reader.Close(); _ = writer.Close() }()
 			child.ExtraFiles = []*os.File{writer}
 			var output strings.Builder
 			child.Stdout, child.Stderr = &output, &output
-			if err := child.Start(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, child.Start())
 			defer func() { _ = child.Process.Kill() }()
 			_ = writer.Close()
 			if mode == "default" {
@@ -53,19 +50,13 @@ func TestSuspendUsesTheOperatingSystemsJobControl(t *testing.T) {
 					_ = child.Wait()
 					t.Fatalf("default stop: pid=%d status=%v error=%v output=%s", pid, status, waitErr, &output)
 				}
-				if err := reader.SetReadDeadline(time.Now().Add(30 * time.Millisecond)); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, reader.SetReadDeadline(time.Now().Add(30*time.Millisecond)))
 				var marker [1]byte
 				if n, err := reader.Read(marker[:]); n != 0 || !errors.Is(err, os.ErrDeadlineExceeded) {
 					t.Errorf("Suspend returned before continuation: %q, %v", marker[:n], err)
 				}
-				if err := reader.SetReadDeadline(time.Time{}); err != nil {
-					t.Fatal(err)
-				}
-				if err := child.Process.Signal(unix.SIGCONT); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, reader.SetReadDeadline(time.Time{}))
+				testcheck.NoError(t, child.Process.Signal(unix.SIGCONT))
 			}
 			if err := child.Wait(); err != nil {
 				t.Fatalf("child: %v, context: %v, output: %s", err, ctx.Err(), &output)
@@ -103,8 +94,8 @@ func TestSuspendChildProcess(t *testing.T) {
 			if !errors.Is(err, errors.ErrUnsupported) {
 				t.Fatalf("blocked Suspend = %v", err)
 			}
-		} else if err != nil {
-			t.Fatal(err)
+		} else {
+			testcheck.NoError(t, err)
 		}
 		if notified != nil {
 			select {

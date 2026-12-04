@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestReadOnlyBorrowsOneCompositionAcrossAttachmentLifetimes(t *testing.T) {
@@ -181,9 +182,7 @@ func TestPendingCandidateRefusesProjectionBeforeCallingApplication(t *testing.T)
 			value = 2
 			var err error
 			candidate, err = r.Prepare(grid.NewSurface(5, 1).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer candidate.Abort()
 			armed = true
 			if operation == "ReadOnly" || operation == "Measure" {

@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -32,9 +33,7 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	fourth := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "four", Activate: active}, Scope: branch.With(kit.ThemeOverride{Text: &instanceText})})
 	group := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: first.Element(), Size: layout.Fixed(1)}, {Element: second.Element(), Size: layout.Fixed(1)}, {Element: third.Element(), Size: layout.Fixed(1)}, {Element: fourth.Element(), Size: layout.Fixed(1)}}})
 	root := scenes.Mount(group.Element())
-	if err := fourth.Element().RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, fourth.Element().RequestFocus())
 	// A scope owns the pointed-to override, not the caller's variable.
 	branchText = grid.Style{FG: grid.RGBColor(9, 8, 7)}
 	instanceText = branchText
@@ -63,9 +62,7 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	if owner.Set(updated) || owner.Revision() != 2 {
 		t.Fatal("no-op palette update advanced revision")
 	}
-	if err := third.Element().RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, third.Element().RequestFocus())
 	root.Draw(surface.View())
 	if gridtest.CellAt(surface, 0, 3).Style.FG != (grid.Color{}) {
 		t.Fatal("explicit instance terminal default was treated as absent")

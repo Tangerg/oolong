@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A newer submission revokes the pending one, which Settle can then no longer
@@ -84,9 +85,7 @@ func TestSupersededFormWorkIsCancelledWhenPublicationExitsAbnormally(t *testing.
 				})
 				root := semanticOwner(t, outer.Element())
 				previous, err := form.Submit()
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				if operation == "resolver cancellation" && !root.Handle(input.Key{Rune: 'x'}) {
 					t.Fatal("form did not start a deferred sequence")
 				}
@@ -132,9 +131,7 @@ func TestSupersededFormCancellationPreservesReentrantSubmission(t *testing.T) {
 				},
 			})
 			first, err := form.Submit()
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			previous = first.Value
 			if operation == "submit" {
 				if _, err := form.Submit(); !errors.Is(err, base.ErrSubmissionStale) {
@@ -160,9 +157,7 @@ func TestRejectedFormReplacementKeepsItsPendingAttempt(t *testing.T) {
 		Cancel: func(base.SubmissionID) error { cancelled++; return nil },
 	})
 	previous, err := form.Submit()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if failure := configurationFailure(func() { form.Set(field, field) }); failure == nil {
 		t.Fatal("duplicate field relation was accepted")
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // answered opens a terminal that has already been told what to say.
@@ -340,9 +341,7 @@ func TestCopyRefusesMoreThanItCanCarry(t *testing.T) {
 
 func TestClipboardRefusesAfterTerminalClose(t *testing.T) {
 	tty, _ := open(t, term.Config{})
-	if err := tty.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.Close())
 	if tty.Copy("must remain selected") == nil {
 		t.Fatal("a closed terminal accepted a clipboard command")
 	}
@@ -440,9 +439,7 @@ func TestEmptyAndInvalidClipboardRepliesCannotBecomePaste(t *testing.T) {
 func TestCloseInterruptsTheClipboardReader(t *testing.T) {
 	tty, primary := open(t, term.Config{})
 	result := beginTerminalClipboardRead(t, tty, primary)
-	if err := tty.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.Close())
 	if got := <-result; !errors.Is(got.err, clipboard.ErrInterrupted) {
 		t.Fatalf("closed read = %+v", got)
 	}

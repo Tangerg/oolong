@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type routedControl struct {
@@ -89,14 +90,10 @@ func TestReorderAndUnrelatedChildrenDoNotReassignFocus(t *testing.T) {
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a.element), item("b", b.element)}})
 	r := root(t, g.Element())
 	r.FlushNotifications()
-	if err := b.element.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, b.element.RequestFocus())
 	r.FlushNotifications()
 	a.focus, b.focus = nil, nil
-	if err := g.Set(item("new", unrelated.element), item("b", b.element), item("a", a.element)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(item("new", unrelated.element), item("b", b.element), item("a", a.element)))
 	r.FlushNotifications()
 	if !b.element.Focused() || len(a.focus) != 0 || len(b.focus) != 0 {
 		t.Fatal("reorder manufactured a focus loss and regain")
@@ -138,9 +135,7 @@ func TestHoverLeaveCannotActivateAnElementItRemoved(t *testing.T) {
 	a.onEvent = func(event scene.Event) {
 		if mouse, ok := event.Input().(input.Mouse); ok && mouse.Action == input.MouseLeave {
 			a.onEvent = nil
-			if err := g.Set(item("a", a.element)); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, g.Set(item("a", a.element)))
 		}
 	}
 	if !r.Handle(input.Mouse{Action: input.MouseDown, Pos: image.Pt(0, 1)}) {
@@ -197,9 +192,7 @@ func TestReplacementCannotReceiveTheRemainderOfCancelledGesture(t *testing.T) {
 	r := root(t, g.Element())
 	draw(t, r, 10, 1, 0)
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
-	if err := g.Set(item("same", replacement.element)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(item("same", replacement.element)))
 	draw(t, r, 10, 1, 0)
 	for range 3 {
 		r.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft})
@@ -223,14 +216,10 @@ func TestFocusNotificationReentrySeesSettledState(t *testing.T) {
 	a.onFocus = func(has bool) {
 		if !has {
 			a.onFocus = nil
-			if err := c.element.RequestFocus(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, c.element.RequestFocus())
 		}
 	}
-	if err := b.element.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, b.element.RequestFocus())
 	r.FlushNotifications()
 	r.FlushNotifications()
 	if !c.element.Focused() || a.element.Focused() || b.element.Focused() {
@@ -255,9 +244,7 @@ func TestGroupMeasuresChildrenAndKeepsExplicitZeroSlots(t *testing.T) {
 	if a.size.Y != 2 || b.size.Y != 3 {
 		t.Fatalf("measured allocation: %v %v", a.size, b.size)
 	}
-	if err := g.Set(scene.Item{Element: a.element, Size: layout.Fixed(0)}, scene.Item{Element: b.element, Size: layout.Flex(1)}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(scene.Item{Element: a.element, Size: layout.Fixed(0)}, scene.Item{Element: b.element, Size: layout.Flex(1)}))
 	draw(t, r, 10, 5, 0)
 	if a.size.Y != 0 || b.size.Y != 5 {
 		t.Fatalf("explicit zero allocation: %v %v", a.size, b.size)
@@ -268,13 +255,9 @@ func TestAbortedReplacementDoesNotReviveRevokedAttachment(t *testing.T) {
 	a, b := control(), control()
 	r := root(t, a.element)
 	draw(t, r, 10, 1, 0)
-	if err := r.SetContent(b.element); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, r.SetContent(b.element))
 	p, err := r.Prepare(grid.NewSurface(10, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Abort()
 	r.Handle(input.Mouse{Action: input.MouseDown})
 	if len(a.events) != 0 || len(b.events) != 0 {
@@ -300,9 +283,7 @@ func TestPreviewUsesTheSameRouteAndMayConsumeBeforeTheFocusedPrimitive(t *testin
 		},
 	}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	root.Handle(input.Key{Rune: 'a'})
 	if got := strings.Join(order, "; "); got != "parent preview; leaf preview; leaf handle" {
@@ -323,15 +304,11 @@ func TestPreviewCannotResumeAnAttachmentItRemoved(t *testing.T) {
 	}})
 	var group *scene.Group
 	group = scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: leaf}}, Element: scene.ElementConfig{Preview: func(scene.Event) scene.EventResult {
-		if err := group.Set(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, group.Set())
 		return scene.EventResult{}
 	}}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	root.Handle(input.Key{Rune: 'a'})
 	if calls != 0 {
@@ -409,9 +386,7 @@ func TestFocusTraversalWrapsInBothDirections(t *testing.T) {
 	first, second, third := control(), control(), control()
 	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: first.element}, {Element: second.element}, {Element: third.element}}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	steps := []struct {
 		move func() bool
@@ -441,15 +416,11 @@ func TestAPassiveElementDrawsAndMeasuresWithoutTakingInput(t *testing.T) {
 		t.Fatalf("passive element measured %d rows, want 3", got)
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	surface := grid.NewSurface(10, 3)
 	candidate, err := root.Prepare(surface.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(1)
 	if got := surface.Rows()[0]; !strings.HasPrefix(got, "passive") {
 		t.Fatalf("passive element drew %q", got)

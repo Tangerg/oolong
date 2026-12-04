@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // BenchmarkByteIngressProducerBurst measures the boundary where a producer can run
@@ -28,9 +30,7 @@ func BenchmarkByteIngressProducerBurst(b *testing.B) {
 					final = batch.Final
 					batches++
 				}})
-				if err != nil {
-					b.Fatal(err)
-				}
+				testcheck.NoError(b, err)
 
 				produced := make(chan error, 1)
 				go func() {
@@ -52,9 +52,7 @@ func BenchmarkByteIngressProducerBurst(b *testing.B) {
 						task()
 					}
 				}
-				if err := <-produced; err != nil {
-					b.Fatal(err)
-				}
+				testcheck.NoError(b, <-produced)
 				queue.stop()
 				if consumed != total {
 					b.Fatalf("consumed %d bytes, want %d", consumed, total)

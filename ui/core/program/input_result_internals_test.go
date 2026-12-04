@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRunSettlesTheSourceResultOnceAcrossEOFAndShutdown(t *testing.T) {
@@ -30,9 +31,7 @@ func TestRunSettlesTheSourceResultOnceAcrossEOFAndShutdown(t *testing.T) {
 			case "quit":
 				runtime.Quit()
 			case "frame failure":
-				if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, frameErr }); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, frameErr }))
 			}
 			pipe := owner.inputPipe
 			err := owner.runFixtureLoop(ctx)

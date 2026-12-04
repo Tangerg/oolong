@@ -11,15 +11,14 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func newPrompter(t *testing.T, cfg kit.PrompterConfig) *kit.Prompter {
 	t.Helper()
 	prompter, err := kit.NewPrompter(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return prompter
 }
 
@@ -103,9 +102,7 @@ func TestPrompterRetainsInputAcrossForms(t *testing.T) {
 func TestPrompterHasNoImplicitScannerBudget(t *testing.T) {
 	answer := strings.Repeat("x", 64<<10)
 	field := base.NewText(base.TextConfig{})
-	if err := field.Reply(answer); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, field.Reply(answer))
 	field.SetText("")
 	prompter := newPrompter(t, kit.PrompterConfig{Input: strings.NewReader(answer + "\n"), Output: io.Discard})
 	result, err := prompter.Ask(base.NewForm(base.FormConfig{Fields: []base.Field{field}}))

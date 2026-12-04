@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/process"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestStoppedChildRemainsUnfinished(t *testing.T) {
@@ -23,9 +24,7 @@ func TestStoppedChildRemainsUnfinished(t *testing.T) {
 	// WaitStatus helpers distinguish that stop from continuation.
 	cmd := exec.CommandContext(ctx, "sh", "-c", "kill -TSTP $$; exit 0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, cmd.Start())
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	var status syscall.WaitStatus
 	for {
@@ -45,14 +44,10 @@ func TestStoppedChildRemainsUnfinished(t *testing.T) {
 		t.Fatalf("a stopped child was reported finished: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
-	if err := cmd.Process.Signal(syscall.SIGCONT); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, cmd.Process.Signal(syscall.SIGCONT))
 	select {
 	case err := <-observed:
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 	case <-ctx.Done():
 		t.Fatal("continued child did not finish")
 	}

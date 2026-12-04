@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestConfirmKeepsFeedbackFromTheNewestReentrantUIRequest(t *testing.T) {
@@ -164,9 +165,7 @@ func TestFormCancellationFeedbackEndsWithItsSubmissionAttempt(t *testing.T) {
 				Cancel: func(base.SubmissionID) error { return problem },
 			})
 			attempt, err := form.Submit()
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			form.Do(base.Cancel)
 			if !errors.Is(form.Error(), problem) {
 				t.Fatal("failed cancellation did not publish its feedback")

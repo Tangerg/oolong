@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing.T) {
@@ -39,9 +40,7 @@ func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing
 							return scene.EventResult{Consumed: true}
 						},
 					})})
-					if err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, err)
 					source := &sourceWithResult{
 						events: make(chan input.Event, 2),
 						result: func() error { return sourceErr },
@@ -53,14 +52,12 @@ func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing
 					}
 					owner.inputPipe = newInputPipe(ctx, root, source, source.Events(), nil, Config{InputEvents: capacity.events, InputBytes: capacity.bytes})
 					defer owner.stopFixture()
-					if err := owner.answerRepaint(&repaintRequest{reply: func(width, height int, err error) {
+					testcheck.NoError(t, owner.answerRepaint(&repaintRequest{reply: func(width, height int, err error) {
 						replies++
 						if width != 0 || height != 0 || !errors.Is(err, capacity.reply) {
 							t.Errorf("repaint result=%dx%d, %v; want %v", width, height, err, capacity.reply)
 						}
-					}}); err != nil {
-						t.Fatal(err)
-					}
+					}}))
 					source.events <- input.Key{Rune: 'a'}
 					source.events <- input.Key{Rune: 'b'}
 					close(source.events)

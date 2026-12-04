@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestKnownWriterFailureRefusesNewInlineContent(t *testing.T) {
@@ -41,9 +42,7 @@ func TestInlineCaptureRefusesAllRowsWhenALaterRowIsUnsupported(t *testing.T) {
 		r.Quit()
 		return fixtureElement(&component{text: "live", runtime: r.Runtime}), nil
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if strings.Contains(host.frames.String(), "partial publication") {
 		t.Fatal("refused content leaked into output")
 	}
@@ -63,7 +62,5 @@ func TestInlinePublicationRequiresAnInlineProgram(t *testing.T) {
 		r.Quit()
 		return fixtureElement(&component{text: "screen", runtime: r}), nil
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 }

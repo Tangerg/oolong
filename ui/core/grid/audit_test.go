@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type prefixFailure struct {
@@ -30,9 +31,7 @@ func TestPartialPublicationCannotClaimRecoveredCellsOrPlacements(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var log []string
 			canvas.Frame().Text(0, 0, "old", grid.Style{})
-			if err := flushCanvas(canvas, &bytes.Buffer{}); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &bytes.Buffer{}))
 			v := canvas.Frame()
 			v.Text(0, 0, "new0", grid.Style{})
 			v.Text(0, 1, "new1", grid.Style{})
@@ -60,16 +59,12 @@ func TestInvalidatedCanvasClosesExternalHyperlinkBeforeText(t *testing.T) {
 	}{"screen": grid.NewScreen(10, 4), "inline": grid.NewInline(10, 4)} {
 		t.Run(name, func(t *testing.T) {
 			canvas.Frame().Text(0, 0, "old", grid.Style{})
-			if err := flushCanvas(canvas, &bytes.Buffer{}); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &bytes.Buffer{}))
 			var output bytes.Buffer
 			output.WriteString("\x1b]8;;https://external.test\x1b\\")
 			canvas.Invalidate()
 			canvas.Frame().Text(0, 0, "ok", grid.Style{})
-			if err := flushCanvas(canvas, &output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &output))
 			var scanner ansi.Scanner
 			linked, seen, seenExternal := false, false, false
 			err := scanner.Feed(output.String(), func(piece ansi.Piece) error {
@@ -85,9 +80,7 @@ func TestInvalidatedCanvasClosesExternalHyperlinkBeforeText(t *testing.T) {
 				}
 				return nil
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if !seen || !seenExternal {
 				t.Fatal("test omitted the external link or redraw text")
 			}
@@ -104,15 +97,11 @@ func TestResizeKeepsPublishedImageCleanup(t *testing.T) {
 			var log []string
 			canvas.Frame().Paint(grid.Area(1, 1, 2, 1), 1, picture{name: "old", log: &log})
 			var out bytes.Buffer
-			if err := flushCanvas(canvas, &out); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &out))
 			log = nil
 			canvas.Resize(12, 5)
 			canvas.Frame()
-			if err := flushCanvas(canvas, &out); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &out))
 			if strings.Join(log, ",") != "erase old" {
 				t.Fatalf("lost cleanup: %v", log)
 			}
@@ -127,9 +116,7 @@ func TestTextAndLinksRejectRawControlBytesWithoutCorruptingUTF8(t *testing.T) {
 		view.Text(0, 0, source, grid.Style{})
 		view.Link(0, 0, 3, "https://example.test/"+source)
 		var out bytes.Buffer
-		if err := screen.Flush(&out); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, screen.Flush(&out))
 		if source[0] == 0x9b && bytes.Contains(out.Bytes(), []byte{0x9b}) {
 			t.Fatal("raw C1 escaped trust boundary")
 		}
@@ -159,9 +146,7 @@ func TestImageOnlyChangeRestoresTheVisibleCursor(t *testing.T) {
 		view.Paint(grid.Area(0, 0, 2, 1), id, picture{name: "image", log: &log})
 		view.PlaceCursor(9, 3, grid.CursorStyle{})
 		out.Reset()
-		if err := screen.Flush(&out); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, screen.Flush(&out))
 	}
 	if !strings.Contains(out.String(), "\x1b[4;10H") {
 		t.Fatalf("cursor not restored: %q", out.String())
@@ -180,9 +165,7 @@ func TestCellScrollCannotMoveAnUnchangedImagePlacement(t *testing.T) {
 		}
 		view.Paint(grid.Area(20, 3, 2, 1), 1, picture{name: "fixed", log: &log})
 		out.Reset()
-		if err := screen.Flush(&out); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, screen.Flush(&out))
 	}
 	if strings.Contains(out.String(), "\x1b[1S") {
 		t.Fatalf("hardware scroll moved a fixed image: %q", out.String())

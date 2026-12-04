@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type pointerLifetimeHost struct {
@@ -68,7 +69,7 @@ func TestPointerReleaseFailurePreservesFinalPresentation(t *testing.T) {
 				}()
 				retained := <-built
 				<-host.bound
-				if postErr := retained.Dispatcher().Post(func() {
+				testcheck.NoError(t, retained.Dispatcher().Post(func() {
 					switch ending {
 					case "quit":
 						retained.Quit()
@@ -77,9 +78,7 @@ func TestPointerReleaseFailurePreservesFinalPresentation(t *testing.T) {
 					case "input EOF":
 						close(host.events)
 					}
-				}); postErr != nil {
-					t.Fatal(postErr)
-				}
+				}))
 				<-done
 				failure, _ := recovered.(error)
 				if returned || runErr != nil || exit == "panic" && !errors.Is(failure, cause) || exit == "Goexit" && recovered != nil {

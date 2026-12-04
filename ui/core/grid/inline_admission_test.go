@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestInlineRefusesPublicationAfterDestinationFailure(t *testing.T) {
@@ -86,9 +87,7 @@ func TestInlineCandidateAbortPreservesBothAnchorAndLiveBaseline(t *testing.T) {
 	frozen := captureInline(t, canvas, content(1, lines("published")))
 	canvas.Frame().Text(0, 0, "prompt", grid.Style{})
 	candidate, err := canvas.Prepare(frozen)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	original := candidate.Bytes()
 	mutated := candidate.Bytes()
 	mutated[0] = 'x'
@@ -99,9 +98,7 @@ func TestInlineCandidateAbortPreservesBothAnchorAndLiveBaseline(t *testing.T) {
 	rejectsPublicationReentry(t, func() { canvas.Resize(10, 3) })
 	candidate.Abort()
 	retry, err := canvas.Prepare(frozen)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if !bytes.Equal(retry.Bytes(), original) {
 		t.Fatal("aborted candidate advanced inline anchor or diff baseline")
 	}
@@ -120,9 +117,7 @@ func TestInlineUnrepresentableWidthRefusesBeforeOutput(t *testing.T) {
 		t.Fatalf("zero width=%v output=%q", err, output.String())
 	}
 	canvas.Resize(2, 2)
-	if err := canvas.Flush(&output, frozen); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, canvas.Flush(&output, frozen))
 	if !strings.Contains(output.String(), "ab") || !strings.Contains(output.String(), "cd") {
 		t.Fatal("refused projection lost immutable content")
 	}
@@ -133,9 +128,7 @@ func TestSparseInlineGroupCannotAdvanceOnWriterBudgetRefusal(t *testing.T) {
 	inline(t, canvas, grid.Cursor{}, lines("accepted"))
 	canvas.Frame().Text(99, 39, "X", grid.Style{})
 	candidate, err := canvas.Prepare()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer candidate.Abort()
 	writer := term.NewWriter(term.WriterConfig{
 		Destination: io.Discard, MaxFrameBytes: candidate.Len() - 1,

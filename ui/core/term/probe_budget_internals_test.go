@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // blockedWriter is a terminal that will not take the query: the write parks until
@@ -122,9 +123,7 @@ func TestProbeHandsInputEndToThePump(t *testing.T) {
 			p := &pump{raw: raw, end: pr.end, stream: stream, early: pr.early, out: out}
 			err := p.run()
 			if errors.Is(cause, io.EOF) {
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 			} else if !errors.Is(err, cause) {
 				t.Fatal("pump lost the read failure")
 			}
@@ -194,9 +193,7 @@ func TestDirectGraphicsQueryOwnsTheStartupDecision(t *testing.T) {
 			})
 			p := probe{raw: raw, out: w, stream: &input.Stream{}, deadline: time.Now().Add(time.Second)}
 			got, err := p.run()
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if actual := got.graphics(tc.hint); actual != tc.want || len(p.early) != tc.early {
 				t.Fatalf("graphics = %v, early = %#v, want %v and %d events", actual, p.early, tc.want, tc.early)
 			}
@@ -221,9 +218,7 @@ func TestProbeYieldsToInputWithoutLosingPendingFraming(t *testing.T) {
 	}
 	out := make(chan input.Event, count+2)
 	p := pump{raw: raw, end: pr.end, stream: stream, early: pr.early, out: out}
-	if err := p.run(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.run())
 	if len(out) != count+2 {
 		t.Fatalf("pump delivered %d events, want %d", len(out), count+2)
 	}

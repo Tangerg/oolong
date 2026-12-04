@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
@@ -43,9 +44,7 @@ func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
 						t.Fatalf("measured width = %d, want %d", got, test.width)
 					}
 					root, err := scene.NewRoot(scene.RootConfig{Element: element})
-					if err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, err)
 					t.Cleanup(root.Close)
 					for _, width := range []int{test.width, max(test.width-1, 1)} {
 						for _, offset := range []int{0, 3} {
@@ -57,9 +56,7 @@ func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
 							}
 							area := grid.Area(offset, 0, width, 1)
 							candidate, err := root.Prepare(actual.View().Sub(area))
-							if err != nil {
-								t.Fatal(err)
-							}
+							testcheck.NoError(t, err)
 							candidate.Abort()
 							expected.View().Sub(area).Text(0, 0, test.shown, grid.Style{})
 							if got, want := actual.Rows(), expected.Rows(); !reflect.DeepEqual(got, want) {

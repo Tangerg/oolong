@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	coretext "github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // The positioning claims three things about what a frame costs, and none of them
@@ -33,9 +34,7 @@ func BenchmarkFrameThatChangedNothing(b *testing.B) {
 	// what silence costs, which is the diff of a screen against itself.
 	s := grid.NewScreen(120, 40)
 	paragraph(s)
-	if err := s.Flush(io.Discard); err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, s.Flush(io.Discard))
 
 	var out byteCounter
 	var written int64
@@ -43,9 +42,7 @@ func BenchmarkFrameThatChangedNothing(b *testing.B) {
 	for b.Loop() {
 		out.n = 0
 		paragraph(s)
-		if err := s.Flush(&out); err != nil {
-			b.Fatal(err)
-		}
+		testcheck.NoError(b, s.Flush(&out))
 		written += int64(out.n)
 	}
 	b.ReportMetric(float64(written)/float64(b.N), "wire-bytes/frame")
@@ -115,9 +112,7 @@ func BenchmarkComplexFrameThatChangedNothing(b *testing.B) {
 	s := grid.NewScreen(120, 40)
 	picture := benchmarkPicture{}
 	complexFrame(s, picture)
-	if err := s.Flush(io.Discard); err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, s.Flush(io.Discard))
 
 	var out byteCounter
 	var written int64
@@ -125,9 +120,7 @@ func BenchmarkComplexFrameThatChangedNothing(b *testing.B) {
 	for b.Loop() {
 		out.n = 0
 		complexFrame(s, picture)
-		if err := s.Flush(&out); err != nil {
-			b.Fatal(err)
-		}
+		testcheck.NoError(b, s.Flush(&out))
 		written += int64(out.n)
 	}
 	b.ReportMetric(float64(written)/float64(b.N), "wire-bytes/frame")

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -43,16 +44,12 @@ func TestIndependentCellAtomsPreserveTheirWireCoordinates(t *testing.T) {
 					if initial != "" {
 						canvas.Frame().Text(0, 0, initial, grid.Style{})
 						var output bytes.Buffer
-						if err := canvas.Flush(&output); err != nil {
-							t.Fatal(err)
-						}
+						testcheck.NoError(t, canvas.Flush(&output))
 						applyAtoms(t, terminal, output.Bytes())
 					}
 					draw(canvas.Frame())
 					var output bytes.Buffer
-					if err := canvas.Flush(&output); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, canvas.Flush(&output))
 					applyAtoms(t, terminal, output.Bytes())
 					assertAtomRow(t, terminal, want, 0, 0)
 					draw(canvas.Frame())
@@ -68,9 +65,7 @@ func TestIndependentCellAtomsPreserveTheirWireCoordinates(t *testing.T) {
 				inline := grid.NewInline(width, 1)
 				draw(inline.Frame())
 				var output bytes.Buffer
-				if err := inline.Flush(&output); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, inline.Flush(&output))
 				terminal = atomTerminal(t, width, 1)
 				applyAtoms(t, terminal, output.Bytes())
 				assertAtomRow(t, terminal, want, 0, 0)
@@ -88,20 +83,14 @@ func TestFrozenAtomBoundariesSurviveInlineReflow(t *testing.T) {
 			view.Text(4, 0, "X", grid.Style{})
 		}),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, width := range []int{3, 5} {
 		rows, err := frozen.Rows(width)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		inline := grid.NewInline(width, len(rows)+1)
 		inline.Frame().Text(0, 0, "L", grid.Style{})
 		var output bytes.Buffer
-		if err := inline.Flush(&output, frozen); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, inline.Flush(&output, frozen))
 		terminal := atomTerminal(t, width, len(rows)+1)
 		applyAtoms(t, terminal, output.Bytes())
 		for y, row := range rows {
@@ -127,13 +116,9 @@ func TestZeroWidthExtensionPreservesTheCompleteAtomsAppearance(t *testing.T) {
 					view.Text(width, 0, "X", grid.Style{})
 				}),
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			rows, err := frozen.Rows(6)
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			row := rows[0]
 			width := grid.ClusterWidth(base + "\u200d")
 			if row[0].Content() != base+"\u200d" || row[0].Width() != width || row[width].Content() != "X" {
@@ -154,20 +139,14 @@ func TestZeroWidthExtensionPreservesTheCompleteAtomsAppearance(t *testing.T) {
 func atomTerminal(t *testing.T, width, height int) *ptytest.Screen {
 	t.Helper()
 	terminal, err := ptytest.NewScreen(ptytest.Size{Cols: width, Rows: height})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return terminal
 }
 
 func applyAtoms(t *testing.T, terminal *ptytest.Screen, output []byte) {
 	t.Helper()
-	if err := terminal.Apply(output); err != nil {
-		t.Fatal(err)
-	}
-	if err := terminal.Flush(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.Apply(output))
+	testcheck.NoError(t, terminal.Flush())
 }
 
 func assertAtomRow(t *testing.T, terminal *ptytest.Screen, want []grid.Cell, column, row int) {

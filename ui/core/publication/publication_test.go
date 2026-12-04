@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type block struct {
@@ -35,9 +36,7 @@ func newPublisher(t *testing.T, cfg publication.Config) *publication.Publisher {
 		cfg.Viewport = grid.NewSurface(12, 0)
 	}
 	p, err := publication.New(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return p
 }
 
@@ -77,25 +76,19 @@ func TestAdmissionFreezesContentAndWaitsForActualWrite(t *testing.T) {
 	p := newPublisher(t, publication.Config{})
 	b := &block{text: "original"}
 	r, err := p.TryPublish(b)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	b.text = "changed"
 	batch := p.Prepare()
 	contents := batch.Contents()
 	rows, err := contents[0].Rows(12)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if rows[0][0].Content() != "o" {
 		t.Fatal("accepted content was mutable")
 	}
 	rows[0][0].Link = "caller mutation"
 	contents[0] = grid.Frozen{}
 	rows, err = batch.Contents()[0].Rows(12)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if rows[0][0].Link != "" {
 		t.Fatal("snapshot leaked writable storage")
 	}
@@ -140,9 +133,7 @@ func TestOversizeAndUnsupportedRefuseBeforeIdentityAndOwnership(t *testing.T) {
 		t.Fatal("refused item consumed capacity")
 	}
 	r, err := p.TryPublish(&block{text: "fits"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if r.Snapshot().ID != 1 {
 		t.Fatal("refusal advanced accepted identity")
 	}
@@ -151,14 +142,10 @@ func TestOversizeAndUnsupportedRefuseBeforeIdentityAndOwnership(t *testing.T) {
 func TestFailureDistinguishesPendingFromUnknownPartial(t *testing.T) {
 	p := newPublisher(t, publication.Config{})
 	first, err := p.TryPublish(&block{text: "first"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Commit(p.Prepare(), 7)
 	second, err := p.TryPublish(&block{text: "second"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	cause := errors.New("short transport write")
 	p.Close(cause)
 	if first.Snapshot().State != publication.UnknownPartial || second.Snapshot().State != publication.Failed {
@@ -211,9 +198,7 @@ func TestNotificationsRunOnlyAfterAllOwnersCommit(t *testing.T) {
 func TestReceiptCanBeObservedWhileWriterProgressSettles(t *testing.T) {
 	p := newPublisher(t, publication.Config{})
 	r, err := p.TryPublish(&block{text: "x"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Commit(p.Prepare(), 1)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -231,14 +216,10 @@ func TestReceiptCanBeObservedWhileWriterProgressSettles(t *testing.T) {
 func TestCloseAdmissionPreservesAcceptedWorkUntilFinalDrain(t *testing.T) {
 	p := newPublisher(t, publication.Config{})
 	first, err := p.TryPublish(&block{text: "inflight"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Commit(p.Prepare(), 3)
 	second, err := p.TryPublish(&block{text: "pending"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	cause := errors.New("session closing")
 	notifications := 0
 	p.Subscribe(func() { notifications++ })
@@ -286,14 +267,10 @@ func (emptyBody) Draw(grid.View)         { panic("empty content drawn") }
 func TestEmptyContentHasAWrittenNoOpReceiptEvenAtCapacity(t *testing.T) {
 	p := newPublisher(t, publication.Config{MaxItems: 1})
 	accepted, err := p.TryPublish(&block{text: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, body := range []grid.Drawable{nil, emptyBody{}} {
 		receipt, err := p.TryPublish(body)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if got := receipt.Snapshot(); got.State != publication.Written || got.Sequence != 0 || got.ID <= accepted.Snapshot().ID {
 			t.Fatalf("empty receipt=%+v", got)
 		}
@@ -308,9 +285,7 @@ func TestInvalidBatchCannotAdvanceReceiptsOrCapacity(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := newPublisher(t, publication.Config{})
 			receipt, err := p.TryPublish(&block{text: "first"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			batch := p.Prepare()
 			sequence := uint64(1)
 			owner := p
@@ -333,9 +308,7 @@ func TestInvalidBatchCannotAdvanceReceiptsOrCapacity(t *testing.T) {
 				p.Commit(batch, 5)
 				p.Written(5)
 				receipt, err = p.TryPublish(&block{text: "second"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				batch = p.Prepare()
 				sequence = 5
 			}
@@ -407,9 +380,7 @@ func TestCaptureReentryCannotAdvancePublisher(t *testing.T) {
 		v.Text(0, 0, "kept", grid.Style{})
 	}}
 	receipt, err := p.TryPublish(body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Commit(p.Prepare(), 1)
 	p.Written(1)
 	if receipt.Snapshot().State != publication.Written {
@@ -425,9 +396,7 @@ func (b callbackBody) Draw(v grid.View)     { b.draw(v) }
 func TestCloseFromListenerStillPublishesTheFinalState(t *testing.T) {
 	p := newPublisher(t, publication.Config{})
 	r, err := p.TryPublish(&block{text: "x"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	var seen []publication.State
 	p.Subscribe(func() {
 		seen = append(seen, r.Snapshot().State)
@@ -462,9 +431,7 @@ func TestInterruptedFinalNotificationResumesWithTheNextSubscriber(t *testing.T) 
 func TestCompletionBeforeBatchCommitCannotBeLost(t *testing.T) {
 	p := newPublisher(t, publication.Config{})
 	r, err := p.TryPublish(&block{text: "delivered"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	b := p.Prepare()
 	p.Written(7)
 	p.Written(5)

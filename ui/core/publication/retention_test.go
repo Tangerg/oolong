@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestBatchRetainsItsContentWithoutRetainingThePublisher(t *testing.T) {
@@ -41,9 +42,7 @@ func TestWriterAdmissionReleasesTheCaptureAndKeepsItsBudget(t *testing.T) {
 	const target = "https://example.test/frozen-publication"
 	body := text.NewBlock(text.BlockConfig{Lines: []text.Line{{{Text: "capture", Link: target}}}})
 	receipt, err := p.TryPublish(body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	captured := func() weak.Pointer[byte] {
 		rows, rowErr := p.Prepare().Contents()[0].Rows(8)
 		if rowErr != nil || len(rows) != 1 || len(rows[0]) == 0 || rows[0][0].Link != target {

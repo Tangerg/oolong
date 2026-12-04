@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestButtonPressPublishesEffectsIndependentlyOfErrors(t *testing.T) {
@@ -63,9 +64,7 @@ func TestButtonInputPublishesFeedbackBeforeScenePredicates(t *testing.T) {
 			root := semanticOwner(t, button.Element())
 			root.FlushNotifications()
 			frame, err := root.Prepare(grid.NewSurface(10, 1).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			frame.Commit(1)
 			root.Wrote(1)
 			for _, step := range []struct {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestLayersKeepTheMostRecentlyShownOverlayOnTop(t *testing.T) {
@@ -44,9 +45,7 @@ func TestTheTopModalLayerHoldsTheKeyboard(t *testing.T) {
 	second, secondChild := modal()
 	layers := base.NewLayers(base.LayersConfig{Content: scene.NewElement(scene.ElementConfig{})})
 	root, err := scene.NewRoot(scene.RootConfig{Element: layers.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	layers.Show(first)
 	layers.Show(second)

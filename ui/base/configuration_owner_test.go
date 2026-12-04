@@ -14,6 +14,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func configurationFailure(change func()) (failure any) {
@@ -124,9 +125,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 				t.Fatalf("pure mutation failure = %v", failure)
 			}
 			pending, err := root.Prepare(grid.NewSurface(20, 4).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			failure, _ = configurationFailure(test.change).(error)
 			pending.Abort()
 			if !errors.Is(failure, scene.ErrBusy) || !reflect.DeepEqual(test.read(), before) || root.Progress().ModelRevision != revision {
@@ -178,9 +177,7 @@ func TestBorrowedKeyMapChecksEveryConsumerAndNotifiesOnlyCurrentBorrowers(t *tes
 	scenes.Focus(first, true)
 	scenes.Focus(second, true)
 	pending, err := b.Prepare(grid.NewSurface(10, 2).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(pending.Abort)
 	beforeA, beforeB := a.Progress().ModelRevision, b.Progress().ModelRevision
 	for _, change := range []func(){
@@ -303,14 +300,10 @@ func TestTextSettingsBeforeMountingFollowTheFieldsIdentity(t *testing.T) {
 	field.SetKeys(&keys)
 	field.SetPlaceholder("name")
 	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	candidate, err := root.Prepare(grid.NewSurface(10, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(1)
 	changes := root.Changes()
 	keys.Bind(base.MoveRight, input.Chord{Code: input.Right})

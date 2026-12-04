@@ -7,19 +7,16 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSubmissionReceiptsCannotSettleADifferentForm(t *testing.T) {
 	start := func(base.SubmissionID) (scene.ActionState, error) { return scene.Started, nil }
 	a, b := base.NewForm(base.FormConfig{Submit: start}), base.NewForm(base.FormConfig{Submit: start})
 	x, err := a.Submit()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	y, err := b.Submit()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if x.Value == y.Value || b.Settle(x.Value, base.SubmissionOutcome{}) || a.Settle(y.Value, base.SubmissionOutcome{}) {
 		t.Fatal("foreign receipt authorized settlement")
 	}

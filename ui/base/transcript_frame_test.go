@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTranscriptStageRequiresItsOwnMountedSceneBeforeMeasurement(t *testing.T) {
@@ -22,9 +23,7 @@ func TestTranscriptStageRequiresItsOwnMountedSceneBeforeMeasurement(t *testing.T
 				want = scene.ErrInvalid
 			}
 			foreign, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { model.Stage(frame, 20) }})})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(foreign.Close)
 			func() {
 				defer func() {
@@ -58,9 +57,7 @@ func TestTranscriptPlacementRequiresOneLiveFrameOwner(t *testing.T) {
 			element := transcript.Element()
 			element.SetPaint(func(frame scene.Frame) { run(frame) })
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer root.Close()
 			transcriptCommit(t, root, 20, 1, 1)
 			old := saved

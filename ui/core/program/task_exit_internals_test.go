@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"testing"
 	"testing/synctest"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type exitingPanicValue struct{}
@@ -28,9 +30,7 @@ func TestWorkerReceiptSurvivesPanicFormattingExit(t *testing.T) {
 				p, owner := taskOwner(t)
 				p.tasks.resourceCapacity = 2
 				scope, err := owner.NewScope(ScopeConfig{})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				defer scope.Close()
 				work := Work[int]{Run: func(context.Context) (int, error) { panic(exitingPanicValue{}) }}
 				var applied bool
@@ -43,9 +43,7 @@ func TestWorkerReceiptSurvivesPanicFormattingExit(t *testing.T) {
 					}
 				}
 				task, err := scope.Start(work)
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				synctest.Wait()
 				p.runTasks()
 				synctest.Wait()

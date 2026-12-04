@@ -18,14 +18,13 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func uploadPNG(t *testing.T) []byte {
 	t.Helper()
 	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))))
 	return data.Bytes()
 }
 
@@ -46,9 +45,7 @@ func uploadTerminal(t *testing.T, destination io.Writer) *Terminal {
 func beginUpload(ctx context.Context, t *testing.T, terminal *Terminal, png []byte) <-chan uploadResult {
 	t.Helper()
 	upload, err := terminal.startUpload(ctx, png)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	result := make(chan uploadResult, 1)
 	go func() { result <- terminal.waitUpload(ctx, upload) }()
 	return result
@@ -95,18 +92,12 @@ func TestInlineUploadRequestsAFreePhysicalIdentity(t *testing.T) {
 	var wire bytes.Buffer
 	data := uploadPNG(t)
 	foreign, err := graphics.Transmit(&wire, 1, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if paintErr := foreign.Placement(1).Paint(&wire, image.Pt(1, 1), -1); paintErr != nil {
-		t.Fatal(paintErr)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, foreign.Placement(1).Paint(&wire, image.Pt(1, 1), -1))
 	prior := wire.Len()
 	terminal := uploadTerminal(t, &wire)
 	result := beginUpload(t.Context(), t, terminal, data)
-	if err := terminal.writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.writer.Drain(time.Second))
 	sequence := wire.String()[prior:]
 	if !strings.Contains(sequence, "a=t,f=100,I=") || strings.Contains(sequence, "i=1") || strings.Contains(sequence, "q=2") {
 		t.Fatalf("upload overwrites an existing physical image or hides its reply: %q", sequence)
@@ -123,12 +114,8 @@ func TestInlineUploadRequestsAFreePhysicalIdentity(t *testing.T) {
 	if resource.ID() != 99 || !resource.Live() || resource.Size() != image.Pt(1, 1) {
 		t.Fatalf("resource did not use terminal allocation: %+v", resource)
 	}
-	if err := terminal.ReleaseImage(resource); err != nil {
-		t.Fatal(err)
-	}
-	if err := terminal.writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.ReleaseImage(resource))
+	testcheck.NoError(t, terminal.writer.Drain(time.Second))
 	if output := wire.String()[prior:]; strings.Contains(output, "a=d,d=I,i=1,") || !strings.Contains(output, "a=d,d=I,i=99,") {
 		t.Fatalf("cleanup addressed the foreign image: %q", output)
 	}
@@ -193,9 +180,7 @@ func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 			}
 			cancel()
 			uploadOutcome(t, result, context.Canceled)
-			if err := terminal.writer.Drain(time.Second); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		}
 		if _, err := terminal.Transmit(t.Context(), data); !errors.Is(err, ErrImageUploadCapacity) {
 			t.Fatalf("unanswered retention escaped its bound: %v", err)
@@ -203,9 +188,7 @@ func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 		if _, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=77,I=%d;OK", firstNumber)}); err != nil {
 			t.Fatal(err)
 		}
-		if err := terminal.writer.Drain(time.Second); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		if !strings.Contains(wire.String(), "a=d,d=I,i=77,") || terminal.imageOwner.Contains(77) {
 			t.Fatal("cancelled image was not deleted by its acknowledged physical ID")
 		}
@@ -260,12 +243,8 @@ func TestImageCleanupContinuesAfterApplicationDeliveryStops(t *testing.T) {
 				if !sameRead {
 					raw <- readResult{data: []byte(ack), at: time.Now()}
 				}
-				if cleanupErr := terminal.awaitUploads(); cleanupErr != nil {
-					t.Fatal(cleanupErr)
-				}
-				if drainErr := terminal.writer.Drain(time.Second); drainErr != nil {
-					t.Fatal(drainErr)
-				}
+				testcheck.NoError(t, terminal.awaitUploads())
+				testcheck.NoError(t, terminal.writer.Drain(time.Second))
 				if strings.Count(wire.String(), "a=d,d=I,i=77,") != 1 {
 					t.Fatalf("cleanup lost the acknowledged allocation: %q", wire.String())
 				}
@@ -301,12 +280,8 @@ func TestCancelledImageRetainsItsCleanupObligation(t *testing.T) {
 			if consumed, replyErr := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=77,I=%d;OK", number)}); !consumed || replyErr != nil {
 				t.Fatalf("late allocation = %t, %v", consumed, replyErr)
 			}
-			if waitErr := terminal.awaitUploads(); waitErr != nil {
-				t.Fatal(waitErr)
-			}
-			if drainErr := terminal.writer.Drain(time.Second); drainErr != nil {
-				t.Fatal(drainErr)
-			}
+			testcheck.NoError(t, terminal.awaitUploads())
+			testcheck.NoError(t, terminal.writer.Drain(time.Second))
 			if strings.Count(wire.String(), "a=d,d=I,i=77,") != 1 {
 				t.Fatalf("cleanup did not delete the exact allocation once: %q", wire.String())
 			}
@@ -334,15 +309,9 @@ func TestImageCleanupWaitsForAnAllocationWhileInputRemainsOwned(t *testing.T) {
 			_, replyErr := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=77,I=%d;OK", number)})
 			replied <- replyErr
 		}()
-		if waitErr := terminal.awaitUploads(); waitErr != nil {
-			t.Fatal(waitErr)
-		}
-		if replyErr := <-replied; replyErr != nil {
-			t.Fatal(replyErr)
-		}
-		if drainErr := terminal.writer.Drain(time.Second); drainErr != nil {
-			t.Fatal(drainErr)
-		}
+		testcheck.NoError(t, terminal.awaitUploads())
+		testcheck.NoError(t, <-replied)
+		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		if strings.Count(wire.String(), "a=d,d=I,i=77,") != 1 {
 			t.Fatal("closed ordinary admission prevented reserved image cleanup")
 		}
@@ -380,9 +349,7 @@ func TestNewTerminalCannotClaimThePreviousInstancesLateReply(t *testing.T) {
 	oldNumber := pendingImageNumber(t, first)
 	first.cancelUploads(ErrClosed)
 	uploadOutcome(t, oldResult, ErrClosed)
-	if closeErr := first.writer.Close(); closeErr != nil {
-		t.Fatal(closeErr)
-	}
+	testcheck.NoError(t, first.writer.Close())
 	second := uploadTerminal(t, &wire)
 	newResult := beginUpload(t.Context(), t, second, data)
 	newNumber := pendingImageNumber(t, second)
@@ -398,9 +365,7 @@ func TestNewTerminalCannotClaimThePreviousInstancesLateReply(t *testing.T) {
 	if resource := uploadOutcome(t, newResult, nil); resource.ID() != 44 {
 		t.Fatal("new terminal bound the stale physical ID")
 	}
-	if err := second.writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, second.writer.Drain(time.Second))
 	if strings.Contains(wire.String(), "a=d,d=I,i=12,") {
 		t.Fatal("new terminal deleted the previous foreground's image")
 	}
@@ -420,9 +385,7 @@ func TestCancelledImageChecksItsLifetimeBeforeTheWatcherRuns(t *testing.T) {
 	if resource := uploadOutcome(t, result, context.Canceled); resource.Live() {
 		t.Fatal("ended lifetime acquired a live image before its watcher ran")
 	}
-	if err := terminal.writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.writer.Drain(time.Second))
 	if !strings.Contains(wire.String(), "a=d,d=I,i=71,") {
 		t.Fatal("late successful allocation was not retired")
 	}
@@ -481,9 +444,7 @@ func TestCancelledImageDeletionRetriesBoundedOutputBackpressure(t *testing.T) {
 		if err := terminal.awaitUploads(); err != nil {
 			t.Fatal("sealed admission prevented exact cleanup:", err)
 		}
-		if err := terminal.writer.Drain(time.Second); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		terminal.modeMu.Lock()
 		retained = len(terminal.uploads)
 		terminal.modeMu.Unlock()

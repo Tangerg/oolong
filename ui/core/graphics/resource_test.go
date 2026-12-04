@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestResourcePlacementUsesDestinationAndTransmissionGeneration(t *testing.T) {
@@ -97,13 +98,9 @@ func TestRevocationCannotReassignAWireIDInsideItsDelete(t *testing.T) {
 
 func TestCropsShareOneTransmissionAndKeepIndependentPlacements(t *testing.T) {
 	var data, out bytes.Buffer
-	if err := imagepng.Encode(&data, image.NewGray(image.Rect(0, 0, 80, 40))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, imagepng.Encode(&data, image.NewGray(image.Rect(0, 0, 80, 40))))
 	wire, err := graphics.Transmit(&out, 31, data.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	var owner graphics.ImageOwner
 	resource := owner.Bind(wire)
 	left, right := resource.Placement(1), resource.Placement(2)
@@ -119,9 +116,7 @@ func TestCropsShareOneTransmissionAndKeepIndependentPlacements(t *testing.T) {
 		frame := canvas.Frame()
 		left.Draw(frame, image.Rect(0, 0, 2, 3))
 		right.Draw(frame, image.Rect(2, 0, 4, 3))
-		if err := canvas.Flush(&out); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, canvas.Flush(&out))
 		return out.String()
 	}
 	first := draw()
@@ -141,9 +136,7 @@ func TestCropsShareOneTransmissionAndKeepIndependentPlacements(t *testing.T) {
 		strings.Contains(next, "a=t") {
 		t.Fatalf("updating crops lost placement geometry or retransmitted data: %q", next)
 	}
-	if err := owner.Release(resource, func(i graphics.Image) error { return i.Release(&out) }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, owner.Release(resource, func(i graphics.Image) error { return i.Release(&out) }))
 	out.Reset()
 	left.Draw(canvas.Frame(), image.Rect(0, 0, 2, 3))
 	if err := canvas.Flush(&out); !errors.Is(err, graphics.ErrImageReleased) || out.Len() != 0 {

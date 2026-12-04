@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type receiptWriter struct {
@@ -27,9 +28,7 @@ func TestProducerCannotSettleItsOwnReceipts(t *testing.T) {
 		r.Quit()
 		return scene.NewElement(scene.ElementConfig{}), nil
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 }
 
 func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
@@ -95,13 +94,9 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 func TestInlinePublicationLimitsUseHostGeometry(t *testing.T) {
 	host := newHost(t)
 	width, _, sizeErr := host.Size()
-	if sizeErr != nil {
-		t.Fatal(sizeErr)
-	}
+	testcheck.NoError(t, sizeErr)
 	limits := publication.Limits{MaxCells: width - 1}
-	if err := limits.Validate(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, limits.Validate())
 	if err := (program.InlineConfig{Host: host, Publication: publication.Limits{MaxItems: -1}, Build: func(*program.InlineRuntime) (scene.Element, error) {
 		t.Fatal("invalid budget called Build")
 		return scene.Element{}, nil
@@ -121,7 +116,5 @@ func TestInlinePublicationLimitsUseHostGeometry(t *testing.T) {
 		rt.Quit()
 		return scene.NewElement(scene.ElementConfig{}), nil
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 }

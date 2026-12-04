@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestContinuationBelongsToItsSemanticTraversal(t *testing.T) {
@@ -50,9 +51,7 @@ func TestContinuationResumesWithoutReplayingEarlierSiblings(t *testing.T) {
 	query := scene.Query{Limit: 4}
 	for seen := 0; ; {
 		page, err := r.Observe(query)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		for _, n := range page.Nodes {
 			if n.Name != strconv.Itoa(seen) {
 				t.Fatalf("node %d named %q", seen, n.Name)

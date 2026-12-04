@@ -7,15 +7,14 @@ import (
 	"testing/synctest"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestScopeRejectsSuppliedInvalidAttachments(t *testing.T) {
 	owner, runtime := taskOwner(t)
 	element := owner.root.Content()
 	mounted := element.Attachment()
-	if err := owner.root.SetContent(scene.NewElement(scene.ElementConfig{})); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, owner.root.SetContent(scene.NewElement(scene.ElementConfig{})))
 	foreign, _ := taskOwner(t)
 	for _, test := range []struct {
 		name  string
@@ -43,9 +42,7 @@ func TestScopeRejectsSuppliedInvalidAttachments(t *testing.T) {
 func TestScopeWithoutAttachmentFollowsTheRuntime(t *testing.T) {
 	owner, runtime := taskOwner(t)
 	scope, err := runtime.NewScope(ScopeConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	if err = owner.root.SetContent(scene.NewElement(scene.ElementConfig{})); err != nil {
 		t.Fatal(err)
@@ -55,9 +52,7 @@ func TestScopeWithoutAttachmentFollowsTheRuntime(t *testing.T) {
 		Run:   func(context.Context) (int, error) { return 42, nil },
 		Apply: func(int, error) { applied = true },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	settleTask(t, owner, task)
 	if !applied || task.Snapshot().Delivery != DeliveryDelivered {
 		t.Fatal("changing the scene revoked a session-bound scope")
@@ -69,9 +64,7 @@ func TestScopeRetainsItsMountLeaseAfterTheCallerChangesItsCopy(t *testing.T) {
 		owner, runtime := taskOwner(t)
 		lease := owner.root.Content().Attachment()
 		scope, err := runtime.NewScope(ScopeConfig{Attachment: &lease})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer scope.Close()
 		lease = scene.Attachment{}
 		var applied bool
@@ -79,14 +72,10 @@ func TestScopeRetainsItsMountLeaseAfterTheCallerChangesItsCopy(t *testing.T) {
 			Run:   func(context.Context) (int, error) { return 42, nil },
 			Apply: func(int, error) { applied = true },
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		<-task.Done()
 		<-owner.tasks.wake
-		if err := owner.root.SetContent(scene.NewElement(scene.ElementConfig{})); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, owner.root.SetContent(scene.NewElement(scene.ElementConfig{})))
 		owner.runTasks()
 		synctest.Wait()
 		if status := task.Snapshot(); applied || status.Delivery != DeliveryRevoked || status.State != TaskSucceeded {

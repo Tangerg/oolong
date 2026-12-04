@@ -15,6 +15,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestFramePreparationKeepsTheOwnerResponsiveUntilTaskDelivery(t *testing.T) {
@@ -81,25 +82,21 @@ func TestFramePreparationKeepsTheOwnerResponsiveUntilTaskDelivery(t *testing.T) 
 			t.Fatalf("session ended before building: %v", err)
 		}
 		synctest.Wait()
-		if err := dispatch.Invoke(t.Context(), func() error {
+		testcheck.NoError(t, dispatch.Invoke(t.Context(), func() error {
 			if width, height := runtime.Size(); width != 20 || height != 4 || checkedSize != image.Pt(width, height) {
 				t.Errorf("initial size=%dx%d preparation=%v", width, height, checkedSize)
 			}
 			runtime.Refresh()
 			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		}))
 		host.events <- input.Resize{Width: 30, Height: 5}
 		synctest.Wait()
-		if err := dispatch.Invoke(t.Context(), func() error {
+		testcheck.NoError(t, dispatch.Invoke(t.Context(), func() error {
 			if width, height := runtime.Size(); width != 30 || height != 5 || checkedSize != image.Pt(width, height) {
 				t.Errorf("resized size=%dx%d preparation=%v", width, height, checkedSize)
 			}
 			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		}))
 		if output := host.frames.String(); output != "" {
 			t.Fatalf("unprepared frame reached the host: %q", output)
 		}
@@ -108,28 +105,22 @@ func TestFramePreparationKeepsTheOwnerResponsiveUntilTaskDelivery(t *testing.T) 
 		if output := host.frames.String(); !strings.Contains(output, "prepared") {
 			t.Fatalf("delivered preparation did not paint: %q", output)
 		}
-		if err := dispatch.Invoke(t.Context(), func() error {
+		testcheck.NoError(t, dispatch.Invoke(t.Context(), func() error {
 			caption = "ungated!"
 			return runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil })
-		}); err != nil {
-			t.Fatal(err)
-		}
+		}))
 		time.Sleep(time.Millisecond)
 		synctest.Wait()
 		if output := host.frames.String(); strings.Contains(output, "ungated!") {
 			t.Fatalf("replacement check allowed an unprepared frame: %q", output)
 		}
-		if err := dispatch.Invoke(t.Context(), func() error { return runtime.SetFramePreparation(nil) }); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, dispatch.Invoke(t.Context(), func() error { return runtime.SetFramePreparation(nil) }))
 		synctest.Wait()
 		if output := host.frames.String(); !strings.Contains(output, "ungated!") {
 			t.Fatalf("removing preparation left its frame parked: %q", output)
 		}
 		cancel()
-		if err := <-finished; err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, <-finished)
 		if width, height := runtime.Size(); width != 0 || height != 0 {
 			t.Fatalf("stopped runtime retained size %dx%d", width, height)
 		}

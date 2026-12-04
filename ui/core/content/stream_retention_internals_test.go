@@ -1,12 +1,14 @@
 package content
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
+)
 
 func TestCancelledSourceSubscriptionsDoNotAccumulateWithoutSourceChanges(t *testing.T) {
 	document, err := NewStreamDocument(StreamConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for range 10_000 {
 		cancel := document.Subscribe(func(DocumentChange) { t.Fatal("cancelled observer was called") })
 		cancel()
@@ -15,7 +17,5 @@ func TestCancelledSourceSubscriptionsDoNotAccumulateWithoutSourceChanges(t *test
 	if len(document.listeners) != 0 {
 		t.Fatalf("retained %d cancelled subscriptions on an idle source", len(document.listeners))
 	}
-	if err := document.Append([]byte("later")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.Append([]byte("later")))
 }

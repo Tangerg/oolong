@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type panicDraw struct{ calls int }
@@ -30,15 +31,11 @@ func TestInlinePanicDoesNotDrawAgainDuringCleanup(t *testing.T) {
 func TestImageOwnerCanReleaseTransmittedData(t *testing.T) {
 	host := newHost(t)
 	err := (program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
-		if err := r.Images().Release(host.imageOwner.Bind(graphics.Image{ID: 1})); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, r.Images().Release(host.imageOwner.Bind(graphics.Image{ID: 1})))
 		r.Quit()
 		return fixtureElement(&printer{}), nil
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(host.releasedImages) != 1 || host.releasedImages[0].ID != 1 {
 		t.Fatal("image release did not reach host")
 	}

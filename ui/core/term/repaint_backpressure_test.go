@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -32,13 +33,9 @@ func (h repaintTerminalHost) Input() input.Source { return h.source }
 
 func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 	primary, replica := pty(t)
-	if err := ptytest.SetSize(replica, ptytest.Size{Cols: 20, Rows: 4}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, ptytest.SetSize(replica, ptytest.Size{Cols: 20, Rows: 4}))
 	tty, err := term.OpenOn(replica, replica, term.Config{}, os.LookupEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() {
 		if closeErr := tty.Close(); closeErr != nil {
 			t.Error(closeErr)
@@ -95,9 +92,7 @@ func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 	if _, err := io.WriteString(primary, want); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-finished; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-finished)
 	if replies != 1 || delivered.String() != want {
 		t.Fatalf("replies=%d delivered=%q, want complete ordered terminal input", replies, delivered.String())
 	}

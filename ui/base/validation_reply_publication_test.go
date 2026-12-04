@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type rejectingReplyControl struct {
@@ -39,9 +40,7 @@ func TestConfirmReplyRejectionPublishesValidationRevocation(t *testing.T) {
 			field := base.NewConfirm(base.ConfirmConfig{Control: domain, Check: func(bool) error { return oldProblem }})
 			t.Cleanup(field.Close)
 			root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			if err = field.Validate(); !errors.Is(err, oldProblem) {
 				t.Fatal(err)

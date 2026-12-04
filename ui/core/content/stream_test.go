@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func plainRenderer(_ context.Context, source string) (grid.Drawable, error) {
@@ -17,38 +18,26 @@ func plainRenderer(_ context.Context, source string) (grid.Drawable, error) {
 func newStream(t *testing.T, limit int) *content.StreamDocument {
 	t.Helper()
 	d, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: limit})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return d
 }
 
 func TestDocumentRejectsStaleAndForeignPreparations(t *testing.T) {
 	d := newStream(t, 0)
-	if err := d.Append([]byte("one")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("one")))
 	old := d.Snapshot().Prepare(context.Background(), plainRenderer)
-	if err := d.Append([]byte(" two")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte(" two")))
 	if err := d.Accept(old); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatal(err)
 	}
 	other := newStream(t, 0)
-	if err := other.Append([]byte("first")); err != nil {
-		t.Fatal(err)
-	}
-	if err := other.Append([]byte("second")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, other.Append([]byte("first")))
+	testcheck.NoError(t, other.Append([]byte("second")))
 	if err := d.Accept(other.Snapshot().Prepare(context.Background(), plainRenderer)); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatal(err)
 	}
 	current := d.Snapshot().Prepare(context.Background(), plainRenderer)
-	if err := d.Accept(current); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Accept(current))
 	if err := d.Accept(current); !errors.Is(err, content.ErrAlreadyPrepared) {
 		t.Fatal(err)
 	}
@@ -56,26 +45,18 @@ func TestDocumentRejectsStaleAndForeignPreparations(t *testing.T) {
 
 func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.T) {
 	d := newStream(t, 0)
-	if err := d.Append([]byte("useful")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("useful")))
 	preview := d.Snapshot().Prepare(context.Background(), plainRenderer)
-	if err := d.Accept(preview); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Accept(preview))
 	cause := errors.New("source cancelled")
-	if err := d.End(cause); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.End(cause))
 	if d.Current().State != content.Finalizing || d.Current().State.Settled() {
 		t.Fatal("EOF reused provisional parse")
 	}
 	if err := d.Accept(preview); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatal(err)
 	}
-	if err := d.Accept(d.Snapshot().Prepare(context.Background(), plainRenderer)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), plainRenderer)))
 	if d.Current().State != content.Partial || !d.Current().State.Settled() || !errors.Is(d.Current().SourceError, cause) {
 		t.Fatalf("partial=%+v", d.Current())
 	}
@@ -90,21 +71,15 @@ func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
 	initial := d.Snapshot().Prepare(t.Context(), func(context.Context, string) (grid.Drawable, error) {
 		return body, cause
 	})
-	if err := d.Accept(initial); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Accept(initial))
 	if err := d.Accept(initial); !errors.Is(err, content.ErrAlreadyPrepared) {
 		t.Fatalf("duplicate initial result: %v", err)
 	}
-	if err := d.Append([]byte("next")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("next")))
 	if got := d.Current(); got.State != content.Preparing || got.Revision != 1 || got.PreparedRevision != 0 || got.Body != body || !errors.Is(got.PrepareError, cause) {
 		t.Fatalf("pending result: %+v", got)
 	}
-	if err := d.Accept(d.Snapshot().Prepare(t.Context(), plainRenderer)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), plainRenderer)))
 	if got := d.Current(); got.State != content.Receiving || got.PreparedRevision != 1 || got.Body == nil || got.Body == body || got.PrepareError != nil {
 		t.Fatalf("replacement result: %+v", got)
 	}
@@ -113,9 +88,7 @@ func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
 func TestRefusalAndSnapshotsPreserveAcceptedSource(t *testing.T) {
 	d := newStream(t, 4)
 	bytes := []byte("abc")
-	if err := d.Append(bytes); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append(bytes))
 	snapshot := d.Snapshot()
 	bytes[0] = 'x'
 	if err := d.Append([]byte("de")); !errors.Is(err, content.ErrSourceLimit) {
@@ -124,9 +97,7 @@ func TestRefusalAndSnapshotsPreserveAcceptedSource(t *testing.T) {
 	if d.Snapshot().Text() != "abc" || snapshot.Text() != "abc" || d.Snapshot().Revision() != snapshot.Revision() {
 		t.Fatal("input ownership or rejected append changed source")
 	}
-	if err := d.Append([]byte("d")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("d")))
 	if snapshot.Text() != "abc" {
 		t.Fatal("old worker snapshot changed")
 	}
@@ -143,12 +114,8 @@ func TestDocumentSubscriptionObservesSettledFactAndRevokes(t *testing.T) {
 		}
 		stop()
 	})
-	if err := d.Append([]byte("a")); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Append([]byte("b")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("a")))
+	testcheck.NoError(t, d.Append([]byte("b")))
 	if calls != 1 {
 		t.Fatalf("calls=%d", calls)
 	}
@@ -164,9 +131,7 @@ func TestDocumentNotificationsCannotCreateReentrantSourceOwner(t *testing.T) {
 		}()
 		_ = d.Append([]byte("replacement"))
 	})
-	if err := d.Append([]byte("original")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("original")))
 	if d.Snapshot().Text() != "original" {
 		t.Fatal("reentrant mutation changed source")
 	}
@@ -180,39 +145,27 @@ func TestRegistryPreparationKeepsDispatchAndDocumentIdentityTogether(t *testing.
 		body, renderErr := plainRenderer(ctx, source)
 		return body, errors.Join(renderErr, renderFailure)
 	}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	document := newStream(t, 0)
-	if err := document.Append([]byte("readable")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.Append([]byte("readable")))
 	format := content.Format("text")
 	render := func(ctx context.Context, source string) (grid.Drawable, error) {
 		return registry.Render(ctx, format, source)
 	}
 	preview := document.Snapshot().Prepare(t.Context(), render)
-	if err := document.End(nil); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.End(nil))
 	if err := document.Accept(preview); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatalf("registry result bypassed final revision: %v", err)
 	}
-	if err := document.Accept(document.Snapshot().Prepare(t.Context(), render)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.Accept(document.Snapshot().Prepare(t.Context(), render)))
 	change := document.Current()
 	if calls != 2 || change.State != content.Partial || change.Body == nil || !errors.Is(change.PrepareError, renderFailure) {
 		t.Fatalf("partial dispatch was not preserved: calls=%d change=%+v", calls, change)
 	}
 	missing := newStream(t, 0)
-	if err := missing.End(nil); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, missing.End(nil))
 	format = "missing"
-	if err := missing.Accept(missing.Snapshot().Prepare(t.Context(), render)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, missing.Accept(missing.Snapshot().Prepare(t.Context(), render)))
 	if missing.Current().State != content.Failed || !errors.Is(missing.Current().PrepareError, content.ErrUnknownFormat) {
 		t.Fatal("unknown format did not settle as an explicit preparation failure")
 	}
@@ -220,9 +173,7 @@ func TestRegistryPreparationKeepsDispatchAndDocumentIdentityTogether(t *testing.
 
 func TestInterruptedSubscriberDoesNotHideTheFinalResult(t *testing.T) {
 	d := newStream(t, 32)
-	if err := d.End(nil); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.End(nil))
 	var stop func()
 	var final []string
 	d.Subscribe(func(content.DocumentChange) { stop(); panic("subscriber") })
@@ -247,12 +198,8 @@ func TestInterruptedSubscriberDoesNotHideTheFinalResult(t *testing.T) {
 
 func BenchmarkSnapshotOfLiveDocument(b *testing.B) {
 	d, err := content.NewStreamDocument(content.StreamConfig{})
-	if err != nil {
-		b.Fatal(err)
-	}
-	if err := d.Append(make([]byte, 1<<20)); err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, err)
+	testcheck.NoError(b, d.Append(make([]byte, 1<<20)))
 	b.ReportAllocs()
 	for b.Loop() {
 		if len(d.Snapshot().Text()) != 1<<20 {
@@ -265,28 +212,20 @@ func BenchmarkSnapshotOfLiveDocument(b *testing.B) {
 // keeping both the source cause and its own failure; an empty failure is no result.
 func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 	d := newStream(t, 0)
-	if err := d.Append([]byte("partial")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("partial")))
 	stale := d.Snapshot().Failed(errors.New("late"))
 	cause, refused := errors.New("source cancelled"), errors.New("worker refused")
-	if err := d.End(cause); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.End(cause))
 	if err := d.Accept(stale); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatal(err)
 	}
-	if err := d.Accept(d.Snapshot().Failed(refused)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Accept(d.Snapshot().Failed(refused)))
 	current := d.Current()
 	if current.State != content.Failed || !current.State.Settled() || !errors.Is(current.SourceError, cause) || !errors.Is(current.PrepareError, refused) {
 		t.Fatalf("failed preparation settled as %+v", current)
 	}
 	other := newStream(t, 0)
-	if err := other.Accept(other.Snapshot().Failed(nil)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, other.Accept(other.Snapshot().Failed(nil)))
 	if !errors.Is(other.Current().PrepareError, content.ErrInvalidResult) {
 		t.Fatalf("an empty failure settled as %v", other.Current().PrepareError)
 	}
@@ -295,15 +234,11 @@ func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 func TestAbortPublishesOneFinalRevisionAndPreservesStageIdentity(t *testing.T) {
 	for _, ended := range []bool{false, true} {
 		d := newStream(t, 0)
-		if err := d.Append([]byte("unfinished")); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, d.Append([]byte("unfinished")))
 		var sourceErr error
 		if ended {
 			sourceErr = errors.New("source disconnected")
-			if err := d.End(sourceErr); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, d.End(sourceErr))
 		}
 		stale := d.Snapshot().Prepare(t.Context(), plainRenderer)
 		var changes []content.DocumentChange

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestInterruptedInitialFocusRevokesProvisionalMount(t *testing.T) {
@@ -58,9 +59,7 @@ func TestSettlementKeepsUndeliveredCallbacksInOrder(t *testing.T) {
 		tail := scene.NewElement(scene.ElementConfig{Detached: func() { order = append(order, "new") }})
 		first := scene.NewElement(scene.ElementConfig{Detached: func() {
 			order = append(order, "first")
-			if err := r.SetContent(scene.Element{}); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, r.SetContent(scene.Element{}))
 			r.FlushNotifications()
 			if interrupt {
 				panic("interrupted")
@@ -69,9 +68,7 @@ func TestSettlementKeepsUndeliveredCallbacksInOrder(t *testing.T) {
 		second := scene.NewElement(scene.ElementConfig{Detached: func() { order = append(order, "second") }})
 		g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("first", first), item("second", second)}})
 		r = root(t, g.Element())
-		if err := r.SetContent(tail); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, r.SetContent(tail))
 		func() {
 			defer func() {
 				got := recover()
@@ -93,16 +90,12 @@ func TestClosingCoveredModalKeepsOriginalReturnAddress(t *testing.T) {
 	a, b := scene.NewGroup(scene.GroupConfig{Modal: true}), scene.NewGroup(scene.GroupConfig{Modal: true})
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("first", first.element), item("opener", opener.element), item("a", a.Element()), item("b", b.Element())}})
 	r := root(t, g.Element())
-	if err := opener.element.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, opener.element.RequestFocus())
 	for _, step := range []struct {
 		group    *scene.Group
 		children []scene.Item
 	}{{a, []scene.Item{item("low", lower.element)}}, {b, []scene.Item{item("high", upper.element)}}, {a, nil}, {b, nil}} {
-		if err := step.group.Set(step.children...); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, step.group.Set(step.children...))
 	}
 	if r.Focus() != opener.element.Target() {
 		t.Fatal("closing both scopes lost the original opener")
@@ -118,22 +111,14 @@ func TestReorderedModalRetainsFocusOfEachSurvivingLayer(t *testing.T) {
 		layer *scene.Group
 		pick  *routedControl
 	}{{a, a2}, {b, b2}} {
-		if err := opened.layer.Set(item("first", control().element), item("second", opened.pick.element)); err != nil {
-			t.Fatal(err)
-		}
-		if err := opened.pick.element.RequestFocus(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, opened.layer.Set(item("first", control().element), item("second", opened.pick.element)))
+		testcheck.NoError(t, opened.pick.element.RequestFocus())
 	}
-	if err := g.Move(1, 0); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Move(1, 0))
 	if r.Focus() != a2.element.Target() {
 		t.Error("uncovered layer lost its focus")
 	}
-	if err := a.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, a.Set())
 	if r.Focus() != b2.element.Target() {
 		t.Error("reordered opener lost its focus")
 	}

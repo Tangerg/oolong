@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestEditorRevisionDistinguishesHandlingFromChanging(t *testing.T) {
@@ -170,9 +171,7 @@ func TestEditorRevisionIgnoresInteractionAndPresentationState(t *testing.T) {
 	editor.MoveRight()
 	editor.Scroll().By(1)
 	scenes.Focus(editor, false)
-	if err := editor.Copy(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Copy())
 	if clipboard.held != "f" {
 		t.Fatalf("clipboard holds %q, want f", clipboard.held)
 	}

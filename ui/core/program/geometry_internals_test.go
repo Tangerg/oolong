@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func geometryOwner(t *testing.T) (*program, *int, *int) {
@@ -31,9 +32,7 @@ func geometryOwner(t *testing.T) (*program, *int, *int) {
 			return scene.EventResult{}
 		},
 	})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p := &program{root: root, screen: grid.NewScreen(12, 3), writer: &admissionWriter{changes: make(chan struct{})}, tasks: newTaskQueue(0, 0)}
 	t.Cleanup(p.stopFixture)
 	if _, err := p.compose(true); err != nil {
@@ -52,9 +51,7 @@ func TestPhysicalGeometryChangesRevokeCaptureAndQueuedCoordinates(t *testing.T) 
 				t.Fatal("initial written target did not capture")
 			}
 			old := p.root.CaptureInput(mouse, p.writer.WrittenAt)
-			if err := p.handleInput(p.root.CaptureInput(event, p.writer.WrittenAt)); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, p.handleInput(p.root.CaptureInput(event, p.writer.WrittenAt)))
 			if *cancellations != 1 {
 				t.Fatalf("capture cancellation = %d", *cancellations)
 			}
@@ -94,9 +91,7 @@ func TestDisplayHandoverInvalidatesCoordinatesBeforeExternalOutput(t *testing.T)
 			}
 			return nil
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if p.root.HandleInput(old) || *presses != 0 {
 			t.Fatal("handover return revived old coordinates")
 		}

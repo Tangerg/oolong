@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestNativeCompositionOrdersImagesIndependentlyOfTheirIDs(t *testing.T) {
@@ -43,9 +44,7 @@ func TestNativeCompositionOrdersImagesIndependentlyOfTheirIDs(t *testing.T) {
 						placement.Draw(view, grid.Area(0, 0, 2, 2))
 					}
 					var output bytes.Buffer
-					if err := flush(&output); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, flush(&output))
 					placements := decodeKittyPlacements(t, output.String())
 					if len(placements) != 2 || placements[0].layer >= placements[1].layer {
 						t.Fatalf("registration order did not determine stacking: %#v", placements)
@@ -74,7 +73,7 @@ func decodeKittyPlacements(t *testing.T, output string) []kittyPlacement {
 	t.Helper()
 	var placements []kittyPlacement
 	var scanner ansi.Scanner
-	if err := scanner.Feed(output, func(piece ansi.Piece) error {
+	testcheck.NoError(t, scanner.Feed(output, func(piece ansi.Piece) error {
 		if piece.Kind != ansi.String || piece.Family != ansi.APC || !strings.HasPrefix(piece.Body, "Ga=p,") {
 			return nil
 		}
@@ -100,9 +99,7 @@ func decodeKittyPlacements(t *testing.T, output string) []kittyPlacement {
 		}
 		placements = append(placements, placement)
 		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 	return placements
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestCompatibleKeyboardRequestsOnlyPortableFeatures(t *testing.T) {
@@ -121,9 +122,7 @@ func TestAcquisitionOwnsOneRequestedKeyboardObservation(t *testing.T) {
 func mustModes(t *testing.T, cfg term.Config, lookup func(string) (string, bool)) term.Modes {
 	t.Helper()
 	modes, err := cfg.Modes(lookup)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return modes
 }
 

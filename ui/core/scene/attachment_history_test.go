@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestAttachmentHistorySurvivesEveryCompletedLifetime(t *testing.T) {
@@ -14,9 +15,7 @@ func TestAttachmentHistorySurvivesEveryCompletedLifetime(t *testing.T) {
 	}
 	for range 2 {
 		root, err := scene.NewRoot(scene.RootConfig{Element: element})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if !element.HasBeenAttached() || !element.Alive() {
 			t.Fatal("current attachment is missing from history")
 		}

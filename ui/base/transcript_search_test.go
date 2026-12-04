@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTranscriptSearchWindowIncludesEveryEarlierOverlappingMatch(t *testing.T) {
@@ -22,9 +23,7 @@ func TestTranscriptSearchWindowIncludesEveryEarlierOverlappingMatch(t *testing.T
 		{Row: 2, Spans: []base.Span{{Col: 4, Width: 1}, {Col: 4, Width: 1}, {Col: 4, Width: 1}}},
 		{Row: 5, Spans: []base.Span{{Col: 6, Width: 1}}},
 	}
-	if err := transcript.SetMatches(layout, matches); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, transcript.SetMatches(layout, matches))
 	if !transcript.SelectMatch(3) || transcript.CurrentMatch(layout) != 3 || transcript.MatchCount(layout) != len(matches) {
 		t.Fatal("failed to select a match in the retained projection")
 	}
@@ -65,9 +64,7 @@ func TestTranscriptRejectsInvalidSearchMatchesBeforePublication(t *testing.T) {
 			transcriptCommit(t, root, 20, 2, 1)
 			layout := transcript.Layout()
 			previous := []base.Match{{Row: 1, Spans: []base.Span{{Col: 2, Width: 1}}}}
-			if err := transcript.SetMatches(layout, previous); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, transcript.SetMatches(layout, previous))
 			transcript.RevealMatch(0)
 			changed := root.Changes()
 			if err := transcript.SetMatches(layout, test.matches); !errors.Is(err, base.ErrInvalidMatches) {

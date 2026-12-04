@@ -16,6 +16,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -30,9 +31,7 @@ func pty(t *testing.T) (primary, replica *os.File) {
 	if errors.Is(err, ptytest.ErrUnsupported) {
 		t.Skip(err)
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = replica.Close(); _ = primary.Close() })
 	return primary, replica
 }
@@ -61,9 +60,7 @@ func TestOpeningSomethingThatIsNotATerminal(t *testing.T) {
 	// The case a caller has to handle rather than force: a program whose output is
 	// being piped wants to write text, not frames.
 	f, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = f.Close() }()
 	if _, err := term.OpenOn(f, f, term.Config{}, nil); err == nil {
 		t.Fatal("a file that is not a terminal was taken over")
@@ -73,9 +70,7 @@ func TestOpeningSomethingThatIsNotATerminal(t *testing.T) {
 func TestOpeningRefusesRedirectedOutputEvenWithTerminalInput(t *testing.T) {
 	_, replica := pty(t)
 	out, err := os.CreateTemp(t.TempDir(), "redirected-output")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = out.Close() }()
 
 	if _, err := term.OpenOn(replica, out, term.Config{}, nil); !errors.Is(err, term.ErrNotTerminal) {
@@ -174,9 +169,7 @@ func TestCloseStillAttemptsRawModeRestoreAfterItsOutputFails(t *testing.T) {
 	// steps. Close must attempt both and join their errors; stopping after the failed
 	// leave sequence would strand a still-valid terminal in raw mode in the analogous
 	// real failure.
-	if closeErr := replica.Close(); closeErr != nil {
-		t.Fatal(closeErr)
-	}
+	testcheck.NoError(t, replica.Close())
 	err = tty.Close()
 	if err == nil {
 		t.Fatal("Close hid its teardown failures")
@@ -217,9 +210,7 @@ func TestATerminalsWriterReachesIt(t *testing.T) {
 	s := grid.NewScreen(4, 1)
 	s.Frame().Text(0, 0, "hi", grid.Style{})
 	var frame frameBytes
-	if err := s.Flush(&frame); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&frame))
 	if _, err := tty.Writer().Queue(frame.b); err != nil {
 		t.Error(err)
 	}
@@ -252,9 +243,7 @@ func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 // awaitOutput reads the far end until want has been written to it.
 func awaitOutput(t *testing.T, f *os.File, want string) string {
 	t.Helper()
-	if err := f.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, f.SetReadDeadline(time.Now().Add(5*time.Second)))
 	var seen strings.Builder
 	buf := make([]byte, 4096)
 	for !strings.Contains(seen.String(), want) {
@@ -269,9 +258,7 @@ func awaitOutput(t *testing.T, f *os.File, want string) string {
 
 func read(t *testing.T, f *os.File, within time.Duration) string {
 	t.Helper()
-	if err := f.SetReadDeadline(time.Now().Add(within)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, f.SetReadDeadline(time.Now().Add(within)))
 	var b strings.Builder
 	buf := make([]byte, 4096)
 	for {
@@ -291,12 +278,10 @@ func TestNestedHandoverCannotRestoreTheOuterChildsTerminal(t *testing.T) {
 	tty, _ := open(t, term.Config{})
 	var nested error
 	called := false
-	if err := tty.Hand(nil, func() error {
+	testcheck.NoError(t, tty.Hand(nil, func() error {
 		nested = tty.Hand(func() error { called = true; return nil }, func() error { called = true; return nil })
 		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 	if called || !errors.Is(nested, term.ErrHandoverActive) {
 		t.Fatal("nested Hand acquired and restored a terminal still owned by the outer child")
 	}
@@ -339,13 +324,9 @@ func TestClosingASessionInAChildLeavesTheChildsTerminalAlone(t *testing.T) {
 	primary, replica := pty(t)
 	fd := int(replica.Fd())
 	tty, openErr := term.OpenOn(replica, replica, term.Config{AltScreen: true, Features: term.Features{Keyboard: term.KeyboardCompatible}}, nil)
-	if openErr != nil {
-		t.Fatal(openErr)
-	}
+	testcheck.NoError(t, openErr)
 	t.Cleanup(func() { _ = tty.Close() })
-	if err := tty.SetTitle("session"); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.SetTitle("session"))
 	handErr := tty.Hand(nil, func() error {
 		read(t, primary, 50*time.Millisecond) // Discard the session's acquisition and release.
 		original, err := xterm.MakeRaw(fd)
@@ -394,9 +375,7 @@ func TestConcurrentHandoverCannotReplaceAnActiveClaim(t *testing.T) {
 	called := false
 	err := tty.Hand(nil, func() error { called = true; return nil })
 	close(finish)
-	if handErr := <-done; handErr != nil {
-		t.Fatal(handErr)
-	}
+	testcheck.NoError(t, <-done)
 	if called || !errors.Is(err, term.ErrHandoverActive) {
 		t.Fatalf("concurrent Hand called child = %v, error = %v", called, err)
 	}
@@ -419,9 +398,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 	if progressErr := tty.SetProgress(term.Progress{State: term.ProgressNormal, Percent: 42}); progressErr != nil {
 		t.Error(progressErr)
 	}
-	if drainErr := tty.Writer().Drain(2 * time.Second); drainErr != nil {
-		t.Fatal(drainErr)
-	}
+	testcheck.NoError(t, tty.Writer().Drain(2*time.Second))
 	read(t, primary, 200*time.Millisecond)
 
 	typed := make(chan string, 1)
@@ -493,9 +470,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 func TestWithdrawnProgressLeavesTheChildsIndicatorAlone(t *testing.T) {
 	primary, replica := pty(t)
 	tty, err := term.OpenOn(replica, replica, term.Config{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = tty.Close() }()
 	const childProgress = "\x1b]9;4;1;80\x07"
 	err = tty.Hand(nil, func() error {
@@ -510,9 +485,7 @@ func TestWithdrawnProgressLeavesTheChildsIndicatorAlone(t *testing.T) {
 	if errors.Is(err, errors.ErrUnsupported) {
 		t.Skip(err)
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err := tty.Writer().Queue([]byte("resumed")); err != nil {
 		t.Fatal(err)
 	}
@@ -687,9 +660,7 @@ func TestHandoverRevokesBothRetainedFramesAndTerminalCommands(t *testing.T) {
 	if errors.Is(err, errors.ErrUnsupported) {
 		t.Skip("reader cannot be parked")
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err = writer.Queue([]byte("returned")); err != nil {
 		t.Fatalf("admission did not resume: %v", err)
 	}
@@ -705,23 +676,17 @@ func TestOpenResolvesEnvironmentOnceBeforeTakingTheTerminal(t *testing.T) {
 	_, replica := pty(t)
 	fd := int(replica.Fd())
 	before, err := xterm.GetState(fd)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	queries := map[string]int{}
 	var raw bool
 	tty, err := term.OpenOn(replica, replica, term.Config{}, func(name string) (string, bool) {
 		state, stateErr := xterm.GetState(fd)
-		if stateErr != nil {
-			t.Fatal(stateErr)
-		}
+		testcheck.NoError(t, stateErr)
 		raw = raw || *state != *before
 		queries[name]++
 		return "", false
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = tty.Close() }()
 	if raw {
 		t.Error("lookup ran while terminal was already in raw mode")
@@ -831,9 +796,7 @@ func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 	if _, known := tty.Keyboard(); known {
 		t.Fatal("asynchronous family observation invented a startup feature snapshot")
 	}
-	if err := tty.Hand(nil, func() error { return nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.Hand(nil, func() error { return nil }))
 	if output := read(t, primary, 50*time.Millisecond); strings.Count(output, "\x1b[?u") != 1 {
 		t.Fatalf("resume did not re-observe the keyboard family: %q", output)
 	}

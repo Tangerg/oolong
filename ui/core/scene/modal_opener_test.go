@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A modal that stays mounted and opens by enabling itself was never seen by the
@@ -19,13 +20,9 @@ func TestFocusingIntoAnEnabledModalKeepsItsOpener(t *testing.T) {
 	})
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("first", first.element), item("opener", opener.element), item("layer", layer.Element())}})
 	r := root(t, g.Element())
-	if err := opener.element.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, opener.element.RequestFocus())
 	open = true
-	if err := inside.element.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, inside.element.RequestFocus())
 	layer.Element().Invalidate()
 	open = false
 	layer.Element().Invalidate()

@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -28,9 +29,7 @@ func TestTabRuleRepeatsCompleteMulticolumnPatterns(t *testing.T) {
 	glyphs.Rule = "界-"
 	tabs := kit.NewTabs(kit.TabsConfig{Glyphs: glyphs})
 	root, err := scene.NewRoot(scene.RootConfig{Element: tabs.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	var sequence uint64
 	for i, tc := range []struct {
@@ -45,9 +44,7 @@ func TestTabRuleRepeatsCompleteMulticolumnPatterns(t *testing.T) {
 		}
 		rows := gridtest.Paint(6, 2, func(view grid.View) {
 			candidate, prepareErr := root.Prepare(view)
-			if prepareErr != nil {
-				t.Fatal(prepareErr)
-			}
+			testcheck.NoError(t, prepareErr)
 			sequence++
 			candidate.Commit(sequence)
 			root.Wrote(sequence)

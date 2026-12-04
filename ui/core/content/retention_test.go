@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRegistryRetainsOnlyItsNormalizedBindingNames(t *testing.T) {
@@ -21,9 +22,7 @@ func TestRegistryRetainsOnlyItsNormalizedBindingNames(t *testing.T) {
 		registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: content.Format(format), Render: render}}})
 		return registry, reference, err
 	}()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	runtime.GC()
 	retained := source.Value() != nil
 	runtime.KeepAlive(registry)

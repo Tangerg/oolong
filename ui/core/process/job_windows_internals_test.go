@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestJobObservationRejectsAnUnrelatedProcess(t *testing.T) {
 	job, err := NewJob()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() {
 		if closeErr := job.Close(); closeErr != nil {
 			t.Error(closeErr)
@@ -33,9 +33,7 @@ func TestJobObservationRejectsAnUnrelatedProcess(t *testing.T) {
 
 func TestJobObservationRefusesIncompleteNotifications(t *testing.T) {
 	job, err := NewJob()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() {
 		if closeErr := job.Close(); closeErr != nil {
 			t.Error(closeErr)

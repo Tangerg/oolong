@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A notification flushed by a release can prepare a frame. Ending the gesture
@@ -45,9 +46,7 @@ func TestEndingAGestureWaitsForAPreparedFrame(t *testing.T) {
 	r = root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("captured", captured), item("other", other)}}).Element())
 	draw(t, r, 2, 2, 0)
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
-	if err := other.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, other.RequestFocus())
 	r.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft})
 	if prepared == nil {
 		t.Fatal("the fixture did not prepare a frame during the release")

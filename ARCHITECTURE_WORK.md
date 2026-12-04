@@ -20,3 +20,5 @@
 The coordinated release index preserves each historical version heading. Its links resolve to the original notes at the archived revision. Module release ledgers remain available to the release tooling.
 
 Scoped widget tests register frame cleanup at construction. Grid, text, base and kit tests share the same dotted representation of unwritten cells. Plain transcript rows use the grid’s text projection, including wide glyphs.
+
+UI tests share the fatal check for an unexpected setup error. Go type checking verified the static error type at every migrated call across macOS, Linux and Windows. An injected failure stopped the test at the original caller.

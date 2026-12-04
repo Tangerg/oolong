@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestScrollCandidateRefinementPublishesOnlyAsACompleteFrame(t *testing.T) {
@@ -13,14 +14,10 @@ func TestScrollCandidateRefinementPublishesOnlyAsACompleteFrame(t *testing.T) {
 	refine := func(*ScrollLayout) {}
 	element := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { candidate := scroll.Stage(frame, total, window); refine(&candidate) }})
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	surface := grid.NewSurface(8, 10)
 	frame, err := root.Prepare(surface.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if scroll.resolved().total != 0 || scroll.resolved().window != 0 {
 		t.Fatal("candidate leaked derived extents before commit")
 	}
@@ -43,9 +40,7 @@ func TestScrollCandidateRefinementPublishesOnlyAsACompleteFrame(t *testing.T) {
 		}
 	}
 	frame, err = root.Prepare(surface.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if scroll.Offset() != before || scroll.resolved().window != 10 {
 		t.Fatal("refinement leaked before whole-frame admission")
 	}
@@ -54,9 +49,7 @@ func TestScrollCandidateRefinementPublishesOnlyAsACompleteFrame(t *testing.T) {
 		t.Fatal("aborted candidate changed scroll intent or bounds")
 	}
 	frame, err = root.Prepare(surface.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	frame.Commit(2)
 	if scroll.Offset() != 61 || scroll.resolved().window != 20 {
 		t.Fatalf("committed refinement=%d window=%d", scroll.Offset(), scroll.resolved().window)
@@ -74,15 +67,11 @@ func TestAdmittedAnchorSurvivesViewportRefinementAndRepaint(t *testing.T) {
 		candidate.Resize(8)
 	}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	for sequence := uint64(1); sequence <= 2; sequence++ {
 		frame, prepareErr := root.Prepare(grid.NewSurface(8, 10).View())
-		if prepareErr != nil {
-			t.Fatal(prepareErr)
-		}
+		testcheck.NoError(t, prepareErr)
 		frame.Commit(sequence)
 		root.Wrote(sequence)
 		if offset := scroll.Offset(); offset != 70 {

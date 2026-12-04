@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -56,9 +57,7 @@ func TestPaintSequenceOwnsOverlappingComposition(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					canvas := makeCanvas()
 					terminal, err := ptytest.NewScreen(ptytest.Size{Cols: 8, Rows: 3})
-					if err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, err)
 					var output bytes.Buffer
 					draw := func(regions []region) {
 						t.Helper()
@@ -67,12 +66,8 @@ func TestPaintSequenceOwnsOverlappingComposition(t *testing.T) {
 						for _, item := range regions {
 							view.Paint(item.area, item.id, cellPaint(item.name))
 						}
-						if err := flushCanvas(canvas, &output); err != nil {
-							t.Fatal(err)
-						}
-						if err := terminal.Apply(output.Bytes()); err != nil {
-							t.Fatal(err)
-						}
+						testcheck.NoError(t, flushCanvas(canvas, &output))
+						testcheck.NoError(t, terminal.Apply(output.Bytes()))
 					}
 					draw(test.before)
 					output.Reset()
@@ -121,9 +116,7 @@ func TestCellPaintersAndCellsShareOneComposition(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					canvas := makeCanvas()
 					terminal, err := ptytest.NewScreen(ptytest.Size{Cols: 8, Rows: 3})
-					if err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, err)
 					draw := func(cells string, x int) []byte {
 						t.Helper()
 						view := canvas.Frame()
@@ -132,12 +125,8 @@ func TestCellPaintersAndCellsShareOneComposition(t *testing.T) {
 							view.Paint(grid.Area(x, 0, 1, 1), 1, cellPaint("@"))
 						}
 						var output bytes.Buffer
-						if err := flushCanvas(canvas, &output); err != nil {
-							t.Fatal(err)
-						}
-						if err := terminal.Apply(output.Bytes()); err != nil {
-							t.Fatal(err)
-						}
+						testcheck.NoError(t, flushCanvas(canvas, &output))
+						testcheck.NoError(t, terminal.Apply(output.Bytes()))
 						return output.Bytes()
 					}
 					draw(test.before, test.oldX)
@@ -186,9 +175,7 @@ func TestPainterErasurePrecedesRestoringCells(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			canvas := makeCanvas()
 			terminal, err := ptytest.NewScreen(ptytest.Size{Cols: 8, Rows: 3})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			for _, showPainter := range []bool{true, false} {
 				view := canvas.Frame()
 				view.Text(0, 0, "base", grid.Style{})
@@ -196,12 +183,8 @@ func TestPainterErasurePrecedesRestoringCells(t *testing.T) {
 					view.Paint(grid.Area(0, 0, 8, 3), 1, blankCanvasPainter{})
 				}
 				var output bytes.Buffer
-				if err := flushCanvas(canvas, &output); err != nil {
-					t.Fatal(err)
-				}
-				if err := terminal.Apply(output.Bytes()); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, flushCanvas(canvas, &output))
+				testcheck.NoError(t, terminal.Apply(output.Bytes()))
 				want := "base    "
 				if showPainter {
 					want = "        "

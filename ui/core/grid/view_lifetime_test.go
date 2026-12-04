@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func viewMutations(view grid.View) map[string]func() {
@@ -41,9 +42,7 @@ func TestCanvasRetainedViewsCannotMutateDuringPublication(t *testing.T) {
 					} else {
 						writer = publicationCallbackWriter{callback: callback}
 					}
-					if err := flushCanvas(canvas, writer); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, flushCanvas(canvas, writer))
 				})
 			}
 		}
@@ -72,13 +71,9 @@ func TestCanvasFrameViewsEndAtOwnershipTransfer(t *testing.T) {
 				case "Resize":
 					canvas.Resize(12, 3)
 				case "Flush":
-					if err := flushCanvas(canvas, io.Discard); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, flushCanvas(canvas, io.Discard))
 				case "Finish":
-					if err := canvas.(*grid.Inline).Finish(io.Discard); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, canvas.(*grid.Inline).Finish(io.Discard))
 				}
 				for _, mutate := range viewMutations(view) {
 					rejectsPublicationReentry(t, mutate)

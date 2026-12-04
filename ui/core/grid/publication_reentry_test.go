@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func rejectsPublicationReentry(t *testing.T, mutate func()) {
@@ -57,9 +58,7 @@ func TestInterruptedDestinationWritePermanentlyEndsPublication(t *testing.T) {
 func TestInterruptedInlineFinishPermanentlyEndsPublication(t *testing.T) {
 	i := grid.NewInline(10, 2)
 	i.Frame().Text(0, 0, "initial", grid.Style{})
-	if err := i.Flush(io.Discard); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, i.Flush(io.Discard))
 	func() {
 		defer func() {
 			if recover() == nil {
@@ -88,9 +87,7 @@ func TestInterruptedPrivateCompositionRetainsTheFullRepaint(t *testing.T) {
 				}
 			}}
 			canvas.Frame().Paint(grid.Area(0, 0, 2, 1), 1, picture)
-			if err := flushCanvas(canvas, io.Discard); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, io.Discard))
 			canvas.Invalidate()
 			canvas.Frame().Paint(grid.Area(0, 0, 2, 1), 1, picture)
 			interrupted = true
@@ -103,9 +100,7 @@ func TestInterruptedPrivateCompositionRetainsTheFullRepaint(t *testing.T) {
 				_ = flushCanvas(canvas, io.Discard)
 			}()
 			interrupted = false
-			if err := flushCanvas(canvas, io.Discard); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, io.Discard))
 			if calls != 4 {
 				t.Fatalf("interrupted erase lost the required erase and repaint: calls=%d", calls)
 			}
@@ -181,9 +176,7 @@ func TestCanvasPublicationRejectsMutationsFromExternalCallbacks(t *testing.T) {
 					} else {
 						writer = publicationCallbackWriter{callback: callback}
 					}
-					if err := flushCanvas(canvas, writer); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, flushCanvas(canvas, writer))
 					if calls != 1 {
 						t.Fatalf("callback count = %d", calls)
 					}

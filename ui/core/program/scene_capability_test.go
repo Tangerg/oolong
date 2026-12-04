@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSceneCapabilityFollowsTheSessionWithoutFrameAuthority(t *testing.T) {
@@ -63,8 +64,6 @@ func TestSceneCapabilityFollowsTheSessionWithoutFrameAuthority(t *testing.T) {
 		})
 		return e, err
 	}}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	checkEnded()
 }

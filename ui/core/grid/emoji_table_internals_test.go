@@ -7,13 +7,13 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestEmojiPresentationTableMatchesUnicodeData(t *testing.T) {
 	data, err := os.ReadFile("testdata/emoji-variation-sequences.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	bases := make(map[rune]bool)
 	for line := range strings.SplitSeq(string(data), "\n") {
 		fields := strings.Fields(line)

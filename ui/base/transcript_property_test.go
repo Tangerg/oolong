@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A transcript is the one numbering a scroll offset, the ends of a selection, a
@@ -87,9 +88,7 @@ func TestATranscriptAnswersEveryQuestionFromOneNumbering(t *testing.T) {
 	for run := range 60 {
 		random := rand.New(rand.NewPCG(uint64(run), 0x7472616e73)) //nolint:gosec // reproducible fixtures
 		publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(40, 0), MaxItems: 2})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		transcript := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 		root := transcriptScene(t, transcript)
 		width := 1 + random.IntN(40)
@@ -101,29 +100,21 @@ func TestATranscriptAnswersEveryQuestionFromOneNumbering(t *testing.T) {
 			case 0, 1, 2:
 				document := transcriptDocument(t)
 				item, err := transcript.AddDocument(document)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := document.Append([]byte(strings.Repeat("row\n", random.IntN(4)) + "last")); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
+				testcheck.NoError(t, document.Append([]byte(strings.Repeat("row\n", random.IntN(4))+"last")))
 				transcriptPrepare(t, document)
 				documents = append(documents, document)
 				items = append(items, item)
 			case 3:
 				if len(documents) > 0 && !documents[len(documents)-1].Snapshot().Final() {
 					document := documents[len(documents)-1]
-					if err := document.Append([]byte("\nmore")); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, document.Append([]byte("\nmore")))
 					transcriptPrepare(t, document)
 				}
 			case 4:
 				for index, document := range documents {
 					if items[index].State() == base.ContentLive && !document.Snapshot().Final() {
-						if err := document.End(nil); err != nil {
-							t.Fatal(err)
-						}
+						testcheck.NoError(t, document.End(nil))
 						transcriptPrepare(t, document)
 						break
 					}

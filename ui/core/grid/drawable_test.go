@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // coldBody becomes ready at one width only after PrepareWidth completes it.
@@ -34,17 +35,13 @@ func TestWidthPreparationReachesOnlyBodiesThatHaveIt(t *testing.T) {
 	if body, ready := grid.PreparedLayout(absent, 40); !ready || !grid.IsNilDrawable(body) {
 		t.Fatal("a typed nil body needs no layout")
 	}
-	if err := grid.PrepareWidth(t.Context(), absent, 40); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, grid.PrepareWidth(t.Context(), absent, 40))
 
 	cold := new(coldBody)
 	if _, ready := grid.PreparedLayout(cold, 40); ready {
 		t.Fatal("an unprepared width read as ready")
 	}
-	if err := grid.PrepareWidth(t.Context(), cold, 40); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, grid.PrepareWidth(t.Context(), cold, 40))
 	if layout, ready := grid.PreparedLayout(cold, 40); !ready || layout != &cold.captureBlock {
 		t.Fatalf("prepared width = %v, %v", layout, ready)
 	}

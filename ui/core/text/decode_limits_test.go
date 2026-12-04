@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestDecoderRejectsInvalidLimits(t *testing.T) {
@@ -153,8 +154,6 @@ func TestDecoderEOFFailureAndResetKeepOneAdmissionOwner(t *testing.T) {
 func newLimitedDecoder(t *testing.T, config text.DecoderConfig) *text.Decoder {
 	t.Helper()
 	decoder, err := text.NewDecoder(config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	return decoder
 }

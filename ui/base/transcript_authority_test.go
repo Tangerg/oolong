@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type recordingProjector struct{ calls int }
@@ -102,9 +103,7 @@ func TestDocumentRegistrationPublishesOnlyTheSubscribedReference(t *testing.T) {
 		}()
 		_, _ = m.AddDocument(d)
 	}()
-	if err := d.Append([]byte("new")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte("new")))
 	transcriptPrepare(t, d)
 	transcriptCommit(t, r, 10, 1, 1)
 	if got := m.Layout().Rows(0, 1); len(got) != 1 || got[0].Content.String() != "new" {
@@ -128,9 +127,7 @@ func TestTranscriptObservesTheDocumentThatHasAlreadySettled(t *testing.T) {
 	defer stop()
 	var err error
 	item, err = m.AddDocument(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if err = d.End(nil); err != nil {
 		t.Fatal(err)
 	}

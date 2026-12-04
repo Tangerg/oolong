@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestScopeCloseDoesNotBlockReentryFromExternalStop(t *testing.T) {
@@ -24,9 +26,7 @@ func TestScopeCloseDoesNotBlockReentryFromExternalStop(t *testing.T) {
 	}
 	var err error
 	scope, err = rt.NewScope(ScopeConfig{Context: external})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	scope.Close()
 	replacement, err := rt.NewScope(ScopeConfig{})

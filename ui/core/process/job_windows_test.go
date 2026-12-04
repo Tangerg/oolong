@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/Tangerg/oolong/ui/core/process"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 const jobFixture = "--owned-job-fixture"
@@ -29,9 +30,7 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 	for _, mode := range []string{"exit", "terminate", "close"} {
 		t.Run(mode, func(t *testing.T) {
 			job, err := process.NewJob()
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(func() {
 				if closeErr := job.Close(); closeErr != nil {
 					t.Error(closeErr)
@@ -43,18 +42,14 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 				Path: os.Args[0], Args: []string{os.Args[0], "-test.run=^TestJobProcessFixture$", "--", jobFixture, "parent"},
 				Stdin: input, Stdout: outputWriter, Stderr: outputWriter,
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(func() { _ = job.Close(); _, _ = child.Wait() })
 			if err = errors.Join(input.Close(), outputWriter.Close()); err != nil {
 				t.Fatal(err)
 			}
 			pid := jobDescendant(t, output)
 			handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid)
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(func() {
 				if closeErr := windows.CloseHandle(handle); closeErr != nil {
 					t.Error(closeErr)
@@ -65,39 +60,29 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 			}
 			switch mode {
 			case "exit":
-				if err := inputWriter.Close(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, inputWriter.Close())
 				state, err := child.Wait()
 				if err != nil || !state.Success() {
 					t.Fatalf("launcher exit: state=%v err=%v", state, err)
 				}
-				if err := job.Terminate(23); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, job.Terminate(23))
 			case "terminate":
 				if err := job.Wait(); err == nil {
 					t.Fatal("a live job was reported complete")
 				}
-				if err := job.Terminate(23); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, job.Terminate(23))
 				state, err := child.Wait()
 				if err != nil || state.ExitCode() != 23 {
 					t.Fatalf("forced launcher exit: state=%v err=%v", state, err)
 				}
 			case "close":
-				if err := job.Close(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, job.Close())
 				if _, err := child.Wait(); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if mode != "close" {
-				if err := job.Wait(); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, job.Wait())
 			}
 			if status, err := windows.WaitForSingleObject(handle, 0); err != nil || status != windows.WAIT_OBJECT_0 {
 				t.Fatalf("job completion left a live descendant: status=%d err=%v", status, err)
@@ -109,9 +94,7 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 func TestJobLaunchPreservesCallerHandlesAndExplicitDirectory(t *testing.T) {
 	t.Setenv("OOLONG_JOB_FIXTURE", "inherited environment")
 	job, err := process.NewJob()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() {
 		if closeErr := job.Close(); closeErr != nil {
 			t.Error(closeErr)
@@ -140,9 +123,7 @@ func TestJobLaunchPreservesCallerHandlesAndExplicitDirectory(t *testing.T) {
 		t.Fatalf("failed launch published a process: child=%v err=%v", invalidChild, launchErr)
 	}
 	child, err := job.Start(config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = job.Close(); _, _ = child.Wait() })
 	if again, launchErr := job.Start(config); !errors.Is(launchErr, os.ErrInvalid) || again != nil {
 		t.Fatalf("job admitted a second launcher: child=%v err=%v", again, launchErr)
@@ -158,9 +139,7 @@ func TestJobLaunchPreservesCallerHandlesAndExplicitDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(output.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, want := range []string{"stdin=prepared input", "directory=" + directory, "environment=inherited environment", "argument=" + argument} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("launcher output lacks %q: %q", want, data)
@@ -181,9 +160,7 @@ func TestEmptyAndClosedJobContracts(t *testing.T) {
 		t.Fatalf("zero termination: %v", err)
 	}
 	job, err := process.NewJob()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = job.Close() })
 	if err := job.Wait(); !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("unstarted wait: %v", err)
@@ -192,9 +169,7 @@ func TestEmptyAndClosedJobContracts(t *testing.T) {
 		t.Fatalf("incomplete launch: child=%v err=%v", child, err)
 	}
 	for range 2 {
-		if err := job.Close(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, job.Close())
 	}
 	if err := job.Terminate(1); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("closed termination: %v", err)
@@ -210,9 +185,7 @@ func TestEmptyAndClosedJobContracts(t *testing.T) {
 func jobPipe(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 	reader, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = reader.Close(); _ = writer.Close() })
 	return reader, writer
 }
@@ -220,9 +193,7 @@ func jobPipe(t *testing.T) (*os.File, *os.File) {
 func jobFile(t *testing.T, directory, name string) *os.File {
 	t.Helper()
 	file, err := os.Create(filepath.Join(directory, name)) //nolint:gosec // G304: directory and name are test-owned fixture paths.
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = file.Close() })
 	return file
 }

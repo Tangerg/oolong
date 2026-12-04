@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestHostRejectsInvalidKeyTransition(t *testing.T) {
@@ -33,15 +34,11 @@ func TestInvalidKeyTransitionCannotActivateButton(t *testing.T) {
 		return scene.ActionResult[struct{}]{State: scene.Applied}, nil
 	}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: button.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	root.FlushNotifications()
 	frame, err := root.Prepare(grid.NewSurface(10, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	frame.Commit(1)
 	root.Wrote(1)
 	consumed := root.Handle(input.Key{Code: input.Enter, Transition: input.Transition(255)})

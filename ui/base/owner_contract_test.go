@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestFieldOwnersAdvanceOnlyForSemanticChanges(t *testing.T) {
@@ -95,9 +96,7 @@ func TestSharedSessionRejectsMutationDuringAnyViewProjection(t *testing.T) {
 	element := first.Element()
 	element.SetPaint(func(scene.Frame) { second.SetText("polluted") })
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	before := session.Revision()
 	func() {
 		defer func() {
@@ -123,9 +122,7 @@ func TestValidationReceiptRejectsAnEditAwayAndBack(t *testing.T) {
 		{base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b"), Initial: []string{"a"}}), nil},
 	}
 	for _, test := range fields {
-		if err := test.field.Validate(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, test.field.Validate())
 		receipt := test.field.Validation()
 		if receipt == nil || !receipt() {
 			t.Fatal("valid revision had no receipt")
@@ -162,9 +159,7 @@ func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 	if err != nil || first.State != scene.Started || form.Submission().State != base.SubmissionPending {
 		t.Fatalf("start=%v err=%v attempt=%v", first, err, form.Submission())
 	}
-	if cancelErr := form.Cancel(); cancelErr != nil {
-		t.Fatal(cancelErr)
-	}
+	testcheck.NoError(t, form.Cancel())
 	if cancelled != first.Value || form.Submission().State != base.SubmissionPending {
 		t.Fatal("cancel request pretended to complete worker")
 	}
@@ -176,9 +171,7 @@ func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 		t.Fatalf("old snapshot success described edited draft: %+v", state)
 	}
 	second, err := form.Submit()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if form.Settle(first.Value, base.SubmissionOutcome{Err: errors.New("late")}) {
 		t.Fatal("old task settled new attempt")
 	}
@@ -230,21 +223,15 @@ func TestFormReplacementPublishesAtomically(t *testing.T) {
 func TestSliderUsesTheWrittenTrackUntilNewFrameIsWritten(t *testing.T) {
 	slider := base.NewSlider(base.SliderConfig{Minimum: 0, Maximum: 100})
 	root, err := scene.NewRoot(scene.RootConfig{Element: slider.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	written, err := root.Prepare(grid.NewSurface(11, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	const writtenSequence, admittedSequence = 1, 2
 	written.Commit(writtenSequence)
 	root.Wrote(writtenSequence)
 	pending, err := root.Prepare(grid.NewSurface(21, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	pending.Commit(admittedSequence)
 	if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(5, 0)}) {
 		t.Fatal("written control declined press")

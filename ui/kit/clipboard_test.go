@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -37,9 +38,7 @@ func TestPasteFailureIsVisibleThroughTheDefaultInputAndEditorSkins(t *testing.T)
 				element, paste, measure = editor.Element(), editor.Controller().Do, editor.HeightForWidth
 			}
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			problem := errors.New("clipboard unavailable")
 			paste(base.Paste)
@@ -49,17 +48,13 @@ func TestPasteFailureIsVisibleThroughTheDefaultInputAndEditorSkins(t *testing.T)
 			}
 			surface := grid.NewSurface(40, 2)
 			frame, err := root.Prepare(surface.View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			frame.Commit(1)
 			if !strings.Contains(strings.Join(surface.Rows(), "\n"), problem.Error()) {
 				t.Fatalf("default skin lost feedback: %q", surface.Rows())
 			}
 			observation, err := root.Observe(scene.Query{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			for _, node := range observation.Nodes {
 				if node.Role == scene.RoleTextBox && node.State.Has(scene.StateInvalid) && node.Description == problem.Error() {
 					return
@@ -74,9 +69,7 @@ func TestInputControllerExposesDirectedPasteAndKeyboardFailure(t *testing.T) {
 	transport := &inputClipboard{}
 	field := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Clipboard: transport}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	problem := errors.New("host read failed")
 	field.Controller().Do(base.Paste)
@@ -85,14 +78,12 @@ func TestInputControllerExposesDirectedPasteAndKeyboardFailure(t *testing.T) {
 		t.Fatalf("hidden input failure: %v", field.Controller().ClipboardError())
 	}
 	completed := false
-	if err := field.Controller().Paste(t.Context(), func(err error) {
+	testcheck.NoError(t, field.Controller().Paste(t.Context(), func(err error) {
 		completed = true
 		if err != nil {
 			t.Error(err)
 		}
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 	transport.receive("single\nline", nil)
 	if !completed || field.Controller().Text() != "single line" {
 		t.Fatalf("input paste: text=%q completed=%t", field.Controller().Text(), completed)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // Partial fixtures exercise individual owner operations without running a frame loop.
@@ -24,9 +25,7 @@ func taskOwner(t *testing.T) (*program, *Runtime) {
 	p := &program{ctx: ctx, cancel: cancel, tasks: newTaskQueue(0, 0)}
 	p.host.Store(new(Host))
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.root = root
 	t.Cleanup(p.stopFixture)
 	return p, &Runtime{p: p}
@@ -52,9 +51,7 @@ func TestTaskCompletionHasReservedCapacity(t *testing.T) {
 	p, rt := taskOwner(t)
 	p.tasks.capacity = 1
 	scope, err := rt.NewScope(ScopeConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	release := make(chan struct{})
 	var got int
@@ -67,12 +64,8 @@ func TestTaskCompletionHasReservedCapacity(t *testing.T) {
 			got = value
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := rt.Dispatcher().Post(func() {}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, rt.Dispatcher().Post(func() {}))
 	if err := rt.Dispatcher().Post(func() { t.Error("rejected action ran") }); !errors.Is(err, ErrQueueFull) {
 		t.Fatalf("saturated Post = %v", err)
 	}
@@ -93,9 +86,7 @@ func TestTaskCancellationDoesNotInventOutcomeOrRevokeDelivery(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p, runtime := taskOwner(t)
 			scope, err := runtime.NewScope(ScopeConfig{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer scope.Close()
 			var applied bool
 			task, err := scope.Start(Work[int]{
@@ -117,9 +108,7 @@ func TestTaskCancellationDoesNotInventOutcomeOrRevokeDelivery(t *testing.T) {
 					}
 				},
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if !task.Cancel() || task.Cancel() {
 				t.Fatal("cancellation must be requested exactly once")
 			}
@@ -142,17 +131,13 @@ func TestTaskCancellationDoesNotInventOutcomeOrRevokeDelivery(t *testing.T) {
 func TestScopeRevokesDeliveryWithoutInventingWorkerFailure(t *testing.T) {
 	p, rt := taskOwner(t)
 	scope, err := rt.NewScope(ScopeConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	release := make(chan struct{})
 	task, err := scope.Start(Work[int]{
 		Run:   func(context.Context) (int, error) { <-release; return 7, nil },
 		Apply: func(int, error) { t.Error("closed scope delivered a result") },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	scope.Close()
 	close(release)
 	settleTask(t, p, task)
@@ -166,15 +151,11 @@ func TestScopeRevokesDeliveryWithoutInventingWorkerFailure(t *testing.T) {
 func TestDeliveryRevocationDoesNotWaitForANoncooperativeWorker(t *testing.T) {
 	_, rt := taskOwner(t)
 	scope, err := rt.NewScope(ScopeConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	release := make(chan struct{})
 	defer close(release)
 	task, err := scope.Start(Work[int]{Run: func(context.Context) (int, error) { <-release; return 1, nil }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	scope.Close()
 	select {
 	case <-task.Settled():
@@ -191,9 +172,7 @@ func TestTaskAdmissionRejectsBeforeLaunching(t *testing.T) {
 	p, rt := taskOwner(t)
 	p.tasks.resourceCapacity = 1
 	scope, err := rt.NewScope(ScopeConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	if _, err := scope.Start(Work[int]{Run: func(context.Context) (int, error) { t.Error("rejected worker ran"); return 0, nil }}); !errors.Is(err, ErrCapacity) {
 		t.Fatalf("capacity = %v", err)
@@ -211,9 +190,7 @@ func TestReadOnlyDispatchDoesNotAdvanceModelOrRequestAFrame(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("dispatch was not admitted")
 	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-done)
 	if got := p.root.Progress(); got != before {
 		t.Fatalf("read advanced model: %+v -> %+v", before, got)
 	}
@@ -238,18 +215,14 @@ func TestWorkerOutcomeKeepsDiagnosticCancellationErrors(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			p, rt := taskOwner(t)
 			scope, err := rt.NewScope(ScopeConfig{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer scope.Close()
 			task, err := scope.Start(Work[int]{Run: func(context.Context) (int, error) { return 0, test.err }, Apply: func(_ int, err error) {
 				if !errors.Is(err, test.err) {
 					t.Errorf("delivered diagnostic=%v", err)
 				}
 			}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			settleTask(t, p, task)
 			if status := task.Snapshot(); status.State != test.state || !errors.Is(status.Err, test.err) || status.CancelRequested || status.Delivery != DeliveryDelivered {
 				t.Fatalf("worker outcome=%+v", status)
@@ -262,14 +235,10 @@ func TestWorkerPanicSettlesOnItsOwnTask(t *testing.T) {
 	for _, value := range []any{errors.New("renderer failed"), "renderer failed"} {
 		p, rt := taskOwner(t)
 		scope, err := rt.NewScope(ScopeConfig{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		var applied error
 		task, err := scope.Start(Work[int]{Run: func(context.Context) (int, error) { panic(value) }, Apply: func(_ int, err error) { applied = err }})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		settleTask(t, p, task)
 		st := task.Snapshot()
 		if st.State != TaskFailed || !errors.Is(applied, ErrTaskAborted) || !strings.Contains(applied.Error(), "renderer failed") {
@@ -287,15 +256,11 @@ func TestWorkerWithoutApplySettlesWithoutAnOwnerTurn(t *testing.T) {
 		p, rt := taskOwner(t)
 		p.tasks.resourceCapacity = 2
 		scope, err := rt.NewScope(ScopeConfig{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer scope.Close()
 		for range 2 {
 			task, startErr := scope.Start(Work[int]{Run: func(context.Context) (int, error) { return 1, nil }})
-			if startErr != nil {
-				t.Fatal(startErr)
-			}
+			testcheck.NoError(t, startErr)
 			synctest.Wait()
 			select {
 			case <-task.Settled():
@@ -315,9 +280,7 @@ func TestTaskReleasesCancellationCapabilitiesAtTheirOwnSettlement(t *testing.T) 
 			synctest.Test(t, func(t *testing.T) {
 				p, rt := taskOwner(t)
 				scope, err := rt.NewScope(ScopeConfig{})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				defer scope.Close()
 				run := make(chan struct{})
 				task, err := scope.Start(Work[int]{
@@ -328,9 +291,7 @@ func TestTaskReleasesCancellationCapabilitiesAtTheirOwnSettlement(t *testing.T) 
 						}
 					},
 				})
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				check := func(worker, delivery bool) {
 					t.Helper()
 					task.mu.Lock()
@@ -388,9 +349,7 @@ func TestUploadedResourceHasOneRecipientBeforeTheProgramEnds(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			p, rt := taskOwner(t)
 			scope, err := rt.NewScope(ScopeConfig{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			uploadErr := errors.New("upload refused")
 			cleanupErr := errors.New("terminal rejected deletion")
 			var applied, discarded int
@@ -417,9 +376,7 @@ func TestUploadedResourceHasOneRecipientBeforeTheProgramEnds(t *testing.T) {
 					return cleanupErr
 				},
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			<-task.Done()
 			var runErr error
 			if scenario == "apply" {

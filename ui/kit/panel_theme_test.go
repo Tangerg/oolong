@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -69,31 +70,23 @@ func TestPanelMarksItsBorderWhileTheKeyboardIsInside(t *testing.T) {
 		{Element: elsewhere, Size: layout.Fixed(1)},
 	}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: rows.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	var sequence uint64
 	border := func() grid.Style {
 		surface := grid.NewSurface(6, 4)
 		candidate, err := root.Prepare(surface.View())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		sequence++
 		candidate.Commit(sequence)
 		cell, _ := surface.CellAt(0, 1)
 		return cell.Style
 	}
-	if err := elsewhere.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, elsewhere.RequestFocus())
 	if got := border(); got != theme.Border {
 		t.Fatalf("unfocused border = %+v, want the palette's border", got)
 	}
-	if err := content.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, content.RequestFocus())
 	if got := border(); got != theme.Accent {
 		t.Fatalf("focused border = %+v, want the palette's accent", got)
 	}

@@ -10,18 +10,15 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRejectingANonterminalPreservesItsFileStatusFlags(t *testing.T) {
 	in, out, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = in.Close(); _ = out.Close() }()
 	raw, err := in.SyscallConn()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	flags := func() int {
 		t.Helper()
 		var result int

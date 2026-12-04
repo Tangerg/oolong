@@ -12,27 +12,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
 func TestWaitReservesTheLeaderIdentityUntilClose(t *testing.T) {
 	needPTY(t)
 	session, err := ptytest.Start(t.Context(), ptytest.Config{}, "sh", "-c", `printf 'descendant %d\n' "$$"`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = session.Close() }()
 	waitFor(t, session.Transcript(), "descendant ")
 	pid := reportedPID(t, session.Transcript().String())
-	if err := session.Wait(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, session.Wait(t.Context()))
 	if !alive(pid) {
 		t.Fatal("Wait released the leader's numeric identity before group cleanup")
 	}
-	if err := session.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, session.Close())
 }
 
 // TestClosingEndsTheWholeSessionItStarted holds the harness to what it promised.
@@ -46,9 +41,7 @@ func TestClosingEndsTheWholeSessionItStarted(t *testing.T) {
 	// Both processes must survive a terminal hangup for SIGKILL to prove group teardown.
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "sh", "-c",
 		`trap '' HUP; sleep 300 & printf 'descendant %d\n' "$!"; exec sleep 300`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	waitFor(t, s.Transcript(), "descendant ")
 	descendant := reportedPID(t, s.Transcript().String())
 
@@ -86,9 +79,7 @@ func TestClosingEndsTheSessionAProgramLeftBehind(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{Dir: t.TempDir()}, "sh", "-c",
 		`(trap '' HUP; touch ready; sleep 300 & wait) & pid=$!; while ! test -e ready; do sleep 0.01; done; printf 'descendant %d\n' "$pid"; exit 0`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 	waitFor(t, s.Transcript(), "descendant ")
 	descendant := reportedPID(t, s.Transcript().String())
@@ -119,17 +110,13 @@ func TestCancellationAfterTheLeaderExitsClosesTheSession(t *testing.T) {
 	defer cancel()
 	s, err := ptytest.Start(ctx, ptytest.Config{Dir: t.TempDir()}, "sh", "-c",
 		`(trap '' HUP; touch ready; exec sleep 300) & pid=$!; while ! test -e ready; do sleep 0.01; done; printf 'descendant %d\n' "$pid"`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 	deadline, end := context.WithTimeout(t.Context(), 5*time.Second)
 	defer end()
 	waitFor(t, s.Transcript(), "descendant ")
 	descendant := reportedPID(t, s.Transcript().String())
-	if err := s.Wait(deadline); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Wait(deadline))
 	// The descendant still holds the PTY. Its geometry can change after the
 	// leader has exited, without sending a signal to that dead process.
 	if err := s.Resize(ptytest.Size{Cols: 41, Rows: 13}); err != nil {

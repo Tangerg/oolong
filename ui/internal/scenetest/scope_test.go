@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type drawable [1024]byte
@@ -71,9 +72,7 @@ func TestMountedChildrenShareFocusAndFrameSequence(t *testing.T) {
 		t.Fatalf("fixture did not settle a single frame sequence: %+v", progress)
 	}
 	pending, err := root.Prepare(grid.NewSurface(2, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer pending.Abort()
 	beforeMount = queries
 	if scope.Mount(second) != root || queries != beforeMount {

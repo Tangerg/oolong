@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTitleOwnsTheTextItRetainsAcrossHandover(t *testing.T) {
@@ -75,13 +76,9 @@ func TestTitleAdmissionReservesEnoughRoomForReacquisition(t *testing.T) {
 	w := NewWriter(WriterConfig{Destination: io.Discard})
 	defer func() { _ = w.Close() }()
 	modes, err := Config{AltScreen: true}.Modes(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	terminal := &Terminal{writer: w, modes: modes}
-	if err := terminal.SetTitle("accepted"); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, terminal.SetTitle("accepted"))
 	if err := terminal.SetTitle(strings.Repeat("x", 64<<10)); !errors.Is(err, ErrPayloadTooLarge) {
 		t.Fatalf("oversize title = %v; must refuse before accepting a restoration obligation", err)
 	}

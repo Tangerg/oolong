@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type identityBlock struct{}
@@ -16,9 +17,7 @@ func (identityBlock) Draw(grid.View)         {}
 func transcriptPublisher(tb testing.TB) *publication.Publisher {
 	tb.Helper()
 	p, err := publication.New(publication.Config{Viewport: grid.NewSurface(80, 0), MaxItems: 1})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	return p
 }
 

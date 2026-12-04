@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestOnlyTheActivePainterCanWriteCellsAndRefineGeometry(t *testing.T) {
@@ -37,9 +38,7 @@ func TestOnlyTheActivePainterCanWriteCellsAndRefineGeometry(t *testing.T) {
 	r := root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", first), item("b", second)}}).Element())
 	src := grid.NewSurface(2, 2)
 	p, err := r.Prepare(src.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	deny("pending frame", write)
 	p.Commit(0)
 	deny("settled frame", write)
@@ -65,9 +64,7 @@ func TestNestedLayoutCannotOverwriteItsParentsGeometry(t *testing.T) {
 	r := root(t, parent.Element())
 	s := grid.NewSurface(2, 1)
 	p, err := r.Prepare(s.View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Commit(0)
 	if got := s.Rows()[0]; got != " B" {
 		t.Fatalf("nested layout rewrote parent: %q", got)

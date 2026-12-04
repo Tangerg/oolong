@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTerminalOutputOwnsConsoleModeOnlyWhileActive(t *testing.T) {
@@ -25,13 +27,9 @@ func TestTerminalOutputOwnsConsoleModeOnlyWhileActive(t *testing.T) {
 	file := os.NewFile(h, "private console buffer")
 	t.Cleanup(func() { _ = file.Close() })
 	const original = windows.ENABLE_WRAP_AT_EOL_OUTPUT
-	if modeErr := windows.SetConsoleMode(windows.Handle(h), original); modeErr != nil {
-		t.Fatal(modeErr)
-	}
+	testcheck.NoError(t, windows.SetConsoleMode(windows.Handle(h), original))
 	o, err := newTerminalOutput(file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	assertMode := func(want uint32) {
 		t.Helper()
 		var mode uint32
@@ -41,12 +39,8 @@ func TestTerminalOutputOwnsConsoleModeOnlyWhileActive(t *testing.T) {
 	}
 	const active = original | windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING | windows.DISABLE_NEWLINE_AUTO_RETURN
 	assertMode(active)
-	if err := o.active(false); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, o.active(false))
 	assertMode(original)
-	if err := o.active(true); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, o.active(true))
 	assertMode(active)
 }

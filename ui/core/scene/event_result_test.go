@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A handler that only knows whether it consumed input still owns the gesture it
@@ -26,9 +27,7 @@ func TestAConsumedLeftPressFocusesAndCapturesThroughResult(t *testing.T) {
 	other := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("target", target), item("other", other)}})
 	r := root(t, g.Element())
-	if err := other.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, other.RequestFocus())
 	draw(t, r, 10, 2, 0)
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
 	r.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft, Pos: image.Pt(30, 30)})

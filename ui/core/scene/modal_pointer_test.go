@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A pointer a modal layer blocks used to reach only that layer's Handle: its
@@ -32,9 +33,7 @@ func TestABlockedPointerReachesTheModalThroughItsRoute(t *testing.T) {
 	r := root(t, g.Element())
 	draw(t, r, 6, 2, 0)
 	r.Handle(input.Mouse{Action: input.MouseMove, Pos: image.Pt(4, 1)})
-	if err := modal.Set(item("inside", scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }}))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set(item("inside", scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }}))))
 	draw(t, r, 6, 2, 0)
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(4, 1)})
 	if previews != 1 || handled != 1 {

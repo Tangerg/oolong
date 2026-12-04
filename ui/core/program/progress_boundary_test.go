@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSessionRejectsUnknownProgressBeforeCallingCustomHost(t *testing.T) {
@@ -42,9 +43,7 @@ func TestSessionRejectsUnknownProgressBeforeCallingCustomHost(t *testing.T) {
 			return fixtureElement(&component{text: "ready", runtime: runtime}), nil
 		},
 	}).Run(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if !slices.Equal(h.progress, []term.Progress{accepted}) {
 		t.Fatalf("accepted progress = %+v, want only %+v", h.progress, accepted)
 	}

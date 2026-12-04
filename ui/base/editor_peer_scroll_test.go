@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // An edit in one view used to reveal every other view's caret, taking a reader
@@ -45,9 +46,7 @@ func TestPeerEditsOnlyRefineAnUnconsumedCursorReveal(t *testing.T) {
 				scenes.Paint(20, 3, reader)
 			case "aborted":
 				prepared, err := scenes.Mount(reader).Prepare(grid.NewSurface(20, 3).View())
-				if err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, err)
 				prepared.Abort()
 			}
 			before := reader.Scroll().Offset()

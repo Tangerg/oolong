@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func deferredKeys(first, second keymap.Action) (*keymap.Map, *func()) {
@@ -28,9 +29,7 @@ func deferredKeys(first, second keymap.Action) (*keymap.Map, *func()) {
 
 func focusElement(t *testing.T, element scene.Element) {
 	t.Helper()
-	if err := element.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, element.RequestFocus())
 }
 
 func TestDeferredScrollCannotOutliveKeyboardOwnership(t *testing.T) {

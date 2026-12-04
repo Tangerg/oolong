@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type pointerBindingSource struct {
@@ -44,16 +45,12 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 			},
 		})
 		root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer root.Close()
 		present := func(sequence uint64) {
 			t.Helper()
 			prepared, err := root.Prepare(grid.NewScreen(2, 1).Frame())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			prepared.Commit(sequence)
 			root.Wrote(sequence)
 		}
@@ -78,9 +75,7 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 		synctest.Wait()
 		pointers <- capture(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}, 1)
 		synctest.Wait()
-		if err := group.Move(0, 1); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, group.Move(0, 1))
 		present(2)
 		first := <-pipe.events
 		if key, ok := first.event.Input().(input.Key); !ok || key.Rune != 'a' {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/process"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 const processGroupTestTimeout = 5 * time.Second
@@ -22,9 +23,7 @@ const processGroupTestTimeout = 5 * time.Second
 func TestSignalGroupAcceptsAnExitedUnreapedLeader(t *testing.T) {
 	command := exec.CommandContext(t.Context(), "sh", "-c", "exit 0")
 	startProcessGroup(t, command)
-	if err := process.WaitExit(command.Process); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, process.WaitExit(command.Process))
 	if err := process.SignalGroup(command.Process, syscall.SIGKILL); err != nil {
 		t.Fatalf("completed group needed no further signal: %v", err)
 	}
@@ -40,9 +39,7 @@ func TestSignalGroupTerminatesDescendantsBeforeReapingTheLeader(t *testing.T) {
 	if ready, err := reader.ReadString('\n'); err != nil || ready != "ready\n" {
 		t.Fatalf("descendant startup = %q, %v", ready, err)
 	}
-	if err := process.SignalGroup(command.Process, syscall.SIGKILL); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, process.SignalGroup(command.Process, syscall.SIGKILL))
 	// The descendant inherits this pipe. EOF proves it released its descriptor
 	// without consulting a numeric PID that its own parent might already reap.
 	if _, err := io.ReadAll(reader); err != nil {
@@ -58,9 +55,7 @@ func TestSignalGroupTerminatesDescendantsBeforeReapingTheLeader(t *testing.T) {
 func startProcessGroup(t *testing.T, command *exec.Cmd) *os.File {
 	t.Helper()
 	reader, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = reader.Close(); _ = writer.Close() })
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Stdout = writer
@@ -103,9 +98,7 @@ func TestRunGroupEndsDescendantsThatHoldItsOutput(t *testing.T) {
 	var output strings.Builder
 	cmd := shell("sleep 60 & echo done")
 	cmd.Stdout = &output
-	if err := process.RunGroup(t.Context(), cmd, 0); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, process.RunGroup(t.Context(), cmd, 0))
 	if output.String() != "done\n" {
 		t.Fatalf("output = %q", output.String())
 	}
@@ -124,9 +117,7 @@ func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reader, writer, err := os.Pipe()
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(func() { _ = reader.Close() })
 			cmd := shell(`trap "` + test.trap + `" INT; echo ready; while :; do sleep 0.01; done`)
 			cmd.Stdout = writer

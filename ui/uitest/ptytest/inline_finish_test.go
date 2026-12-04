@@ -6,24 +6,21 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
 func TestInlineFinishPreservesAcceptedContributionsAndDeliveredRows(t *testing.T) {
 	canvas := grid.NewInline(4, 5)
 	screen, err := ptytest.NewScreen(ptytest.Size{Cols: 4, Rows: 5})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	first := captureInlineRows(t, 4, inlineRow("ab"))
 	canvas.Frame().Text(0, 0, ">", grid.Style{})
 	flushInlineToScreen(t, canvas, screen, first)
 	second := captureInlineRows(t, 4, inlineRow("cd"))
 	canvas.Frame().Text(0, 0, ">", grid.Style{})
 	candidate, err := canvas.Prepare(second)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	var output bytes.Buffer
 	func() {
 		defer func() {
@@ -38,12 +35,8 @@ func TestInlineFinishPreservesAcceptedContributionsAndDeliveredRows(t *testing.T
 	}
 	candidate.Abort()
 	flushInlineToScreen(t, canvas, screen, second)
-	if err := canvas.Finish(&output); err != nil {
-		t.Fatal(err)
-	}
-	if err := screen.Apply(output.Bytes()); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, canvas.Finish(&output))
+	testcheck.NoError(t, screen.Apply(output.Bytes()))
 	canvas.Frame().Text(0, 0, ">", grid.Style{})
 	flushInlineToScreen(t, canvas, screen)
 	if got, want := screen.Rows(), []string{"ab  ", "cd  ", ">   ", ">   ", "    "}; !slices.Equal(got, want) {

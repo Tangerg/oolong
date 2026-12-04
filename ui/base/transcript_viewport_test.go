@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestStickyOverlayKeepsTheFullScrollViewport(t *testing.T) {
@@ -186,9 +187,7 @@ func TestTranscriptRevealKeepsMatchesBelowStickyFurniture(t *testing.T) {
 				}
 				match := result.Matches[0]
 				if request == "match" {
-					if err := model.SetMatches(source, result.Matches); err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, model.SetMatches(source, result.Matches))
 					if !model.RevealMatch(0) {
 						t.Fatal("current match was refused")
 					}

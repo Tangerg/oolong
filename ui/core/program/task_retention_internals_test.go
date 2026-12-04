@@ -6,15 +6,15 @@ import (
 	"testing"
 	"testing/synctest"
 	"weak"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestRevokedTaskReleasesItsQueuedResultWithoutAnOwnerTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		owner, rt := taskOwner(t)
 		scope, err := rt.NewScope(ScopeConfig{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer scope.Close()
 		task, result := func() (*Task, weak.Pointer[[64]byte]) {
 			value := new([64]byte)
@@ -25,9 +25,7 @@ func TestRevokedTaskReleasesItsQueuedResultWithoutAnOwnerTurn(t *testing.T) {
 					t.Error("revoked task delivered its result")
 				},
 			})
-			if startErr != nil {
-				t.Fatal(startErr)
-			}
+			testcheck.NoError(t, startErr)
 			return task, reference
 		}()
 		synctest.Wait()

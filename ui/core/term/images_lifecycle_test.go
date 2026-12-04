@@ -19,6 +19,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type terminalUpload struct {
@@ -29,9 +30,7 @@ type terminalUpload struct {
 func pendingUpload(t *testing.T, tty *term.Terminal, primary *os.File) (<-chan terminalUpload, string) {
 	t.Helper()
 	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))))
 	result := make(chan terminalUpload, 1)
 	go func() {
 		resource, err := tty.Transmit(t.Context(), data.Bytes())
@@ -78,16 +77,14 @@ func TestPendingImageRefusesHandoverWithoutLosingTerminalOwnership(t *testing.T)
 	if outcome.err != nil || !outcome.resource.Live() {
 		t.Fatalf("remaining reader did not settle the allocation: %+v", outcome)
 	}
-	if handErr := tty.Hand(nil, func() error {
+	testcheck.NoError(t, tty.Hand(nil, func() error {
 		output := read(t, primary, 50*time.Millisecond)
 		deletion := "a=d,d=I,i=77,"
 		if strings.Count(output, deletion) != 1 || strings.Index(output, deletion) > strings.Index(output, "\x1b[?1049l") {
 			t.Errorf("child did not receive completed exact cleanup: %q", output)
 		}
 		return nil
-	}); handErr != nil {
-		t.Fatal(handErr)
-	}
+	}))
 	if outcome.resource.Live() {
 		t.Fatal("handed-over allocation remained live")
 	}
@@ -103,9 +100,7 @@ func TestCloseDeletesAnImageAcknowledgedDuringShutdown(t *testing.T) {
 		t.Fatalf("shutdown did not cancel the upload result: %+v", outcome)
 	}
 	acknowledgeUpload(t, primary, number, 77)
-	if err := <-closed; err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, <-closed)
 	output := read(t, primary, 50*time.Millisecond)
 	if strings.Count(output, "a=d,d=I,i=77,") != 1 || strings.Count(output, "a=d") != 1 {
 		t.Fatalf("shutdown lost or guessed an allocation: %q", output)
@@ -175,13 +170,9 @@ func TestUnconfirmedImageCleanupStillRestoresTerminalOnClose(t *testing.T) {
 	primary, replica := pty(t)
 	fd := int(replica.Fd())
 	original, err := xterm.GetState(fd)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tty, err := term.OpenOn(replica, replica, term.Config{AltScreen: true}, os.LookupEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = tty.Close() })
 	result, _ := pendingUpload(t, tty, primary)
 	closeErr := tty.Close()
@@ -220,9 +211,7 @@ func TestCloseSupersedesAHandoverWaitingForAnImage(t *testing.T) {
 		t.Fatal(outcome.err)
 	}
 	acknowledgeUpload(t, primary, number, 77)
-	if closeErr := <-closed; closeErr != nil {
-		t.Fatal(closeErr)
-	}
+	testcheck.NoError(t, <-closed)
 	if handErr := <-handed; called || !errors.Is(handErr, term.ErrClosed) {
 		t.Fatalf("closing terminal started a child: called=%t err=%v", called, handErr)
 	}

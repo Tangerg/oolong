@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func expectDepthPanic(t *testing.T, run func()) {
@@ -40,9 +41,7 @@ func TestInvalidDepthCannotChangeACanvasOrReachTheWire(t *testing.T) {
 			paint := func() { canvas.Frame().Text(0, 0, "x", grid.Style{FG: grid.RGBColor(12, 34, 56)}) }
 			paint()
 			var output bytes.Buffer
-			if err := flush(&output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flush(&output))
 			output.Reset()
 			expectDepthPanic(t, func() { canvas.SetDepth(grid.NoColor + 1) })
 			paint()

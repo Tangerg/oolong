@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestViewOnlyChangesPublishTheirOwningScene(t *testing.T) {
@@ -53,14 +54,10 @@ func TestViewOnlyChangesPublishTheirOwningScene(t *testing.T) {
 				}
 			}
 			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			frame, err := root.Prepare(grid.NewSurface(12, 4).View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			frame.Commit(1)
 			root.Wrote(1)
 			before, wake := root.Progress().ModelRevision, root.Changes()
@@ -81,9 +78,7 @@ func TestUnchangedViewOperationsDoNotPublish(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{Initial: "text", SingleLine: true})
 	editor.SetCursor(base.Caret{})
 	root, err := scene.NewRoot(scene.RootConfig{Element: editor.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	before := root.Progress().ModelRevision
 	editor.SetCursor(base.Caret{})
@@ -121,9 +116,7 @@ func TestEditorPublishesCompletedCommandsAndSharedEdits(t *testing.T) {
 		Items:   []scene.Item{{Element: first.Element()}, {Element: second.Element()}},
 	})
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	before := session.Revision()
 	observed := 0

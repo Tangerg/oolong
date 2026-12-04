@@ -13,14 +13,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func root(t *testing.T, element scene.Element) *scene.Root {
 	t.Helper()
 	r, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(r.Close)
 	return r
 }
@@ -28,9 +27,7 @@ func root(t *testing.T, element scene.Element) *scene.Root {
 func draw(t *testing.T, r *scene.Root, width, height int, sequence uint64) {
 	t.Helper()
 	p, err := r.Prepare(grid.NewSurface(width, height).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	p.Commit(sequence)
 	if sequence == 0 {
 		r.Wrote(r.Progress().WrittenSequence)
@@ -52,15 +49,11 @@ func TestAttachmentIdentitySurvivesMoveButNotUnmount(t *testing.T) {
 	r := root(t, g.Element())
 	old := a.Target()
 	lease := a.Attachment()
-	if err := g.Move(0, 1); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Move(0, 1))
 	if a.Target() != old {
 		t.Fatal("move replaced a retained attachment")
 	}
-	if err := g.Set(item("b", b)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(item("b", b)))
 	select {
 	case <-lease.Done():
 	default:
@@ -69,9 +62,7 @@ func TestAttachmentIdentitySurvivesMoveButNotUnmount(t *testing.T) {
 	if r.Valid(old) {
 		t.Fatal("removed target remained valid")
 	}
-	if err := g.Set(item("a", a), item("b", b)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(item("a", a), item("b", b)))
 	if a.Target().Node() != old.Node() || a.Target().Generation() <= old.Generation() {
 		t.Fatal("remount did not preserve identity and advance generation")
 	}
@@ -79,9 +70,7 @@ func TestAttachmentIdentitySurvivesMoveButNotUnmount(t *testing.T) {
 		t.Fatal("old attachment became valid again")
 	}
 	replacement := scene.NewElement(scene.ElementConfig{Key: "a"})
-	if err := g.Set(item("a", replacement)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set(item("a", replacement)))
 	if replacement.Target().Node() == old.Node() {
 		t.Fatal("same key revived another instance")
 	}
@@ -144,9 +133,7 @@ func TestFrameCommitIsAtomicAndAbortDoesNotUndoModel(t *testing.T) {
 	e.Invalidate()
 	before := r.Progress()
 	p, err := r.Prepare(grid.NewSurface(5, 3).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if geometry.Value() != 1 || r.Progress().LayoutRevision != before.LayoutRevision {
 		t.Fatal("Prepare leaked candidate geometry")
 	}
@@ -210,9 +197,7 @@ func TestPointerUsesArrivalWrittenGeometryAndCurrentAttachment(t *testing.T) {
 		r.Wrote(1)
 		time.Sleep(time.Nanosecond)
 		click := capture(r, input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(0, 0)})
-		if err := g.Move(0, 1); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, g.Move(0, 1))
 		draw(t, r, 10, 2, 2)
 		r.Handle(input.Mouse{Action: input.MouseDown, Pos: image.Pt(0, 0)})
 		r.Wrote(2)
@@ -223,9 +208,7 @@ func TestPointerUsesArrivalWrittenGeometryAndCurrentAttachment(t *testing.T) {
 		}
 		time.Sleep(time.Nanosecond)
 		old := capture(r, input.Mouse{Action: input.MouseDown, Pos: image.Pt(0, 0)})
-		if err := g.Set(item("a", a)); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, g.Set(item("a", a)))
 		r.HandleInput(old)
 		if len(received) != 3 {
 			t.Fatalf("removed target received old geometry input: %v", received)
@@ -249,9 +232,7 @@ func TestCaptureKeepsForeignReleaseAndEndsOnDetach(t *testing.T) {
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
 	r.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonRight, Pos: image.Pt(30, 30)})
 	r.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft, Pos: image.Pt(30, 30)})
-	if err := g.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set())
 	r.FlushNotifications()
 	r.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft})
 	if !slices.Equal(received, []input.MouseAction{input.MouseDown, input.MouseDrag, input.MouseCancel, input.MouseLeave}) {
@@ -273,13 +254,9 @@ func TestModalFocusAndActionEligibilityHaveOneOwner(t *testing.T) {
 	modal := scene.NewGroup(scene.GroupConfig{Modal: true, Overlay: true, Element: scene.ElementConfig{Enabled: func() bool { return open }}})
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a), item("b", b), item("modal", modal.Element())}})
 	r := root(t, g.Element())
-	if err := b.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, b.RequestFocus())
 	open = true
-	if err := modal.Set(item("button", modalButton)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set(item("button", modalButton)))
 	if !modalButton.Focused() || b.Focused() {
 		t.Fatal("modal did not own actual focus")
 	}
@@ -290,9 +267,7 @@ func TestModalFocusAndActionEligibilityHaveOneOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	open = false
-	if err := modal.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, modal.Set())
 	if !b.Focused() || invoked != 1 {
 		t.Fatal("close did not restore valid prior focus")
 	}
@@ -307,17 +282,13 @@ func TestObservationIsPureBoundedAndRedactsSensitiveValues(t *testing.T) {
 	r := root(t, e)
 	before := r.Progress()
 	first, err := r.Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if len(first.Nodes) != 1 || first.Nodes[0].Value != "" || r.Progress() != before {
 		t.Fatal("observation changed state or exposed a secret")
 	}
 	first.Nodes[0].Relations[0].Kind = scene.Controls
 	second, err := r.Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if second.Nodes[0].Relations[0].Kind != scene.LabelledBy {
 		t.Fatal("observation exposed mutable backing storage")
 	}
@@ -380,9 +351,7 @@ func TestGroupAtReadsTheCurrentChildRelation(t *testing.T) {
 	if item, ok = g.At(0); !ok || item.Element != child {
 		t.Fatal("reading a relation exposed writable child storage")
 	}
-	if err := g.Set(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, g.Set())
 	for _, i := range []int{-1, 0, 1} {
 		if item, ok = g.At(i); ok || !item.Element.IsZero() {
 			t.Fatalf("removed or invalid child still visible at %d", i)

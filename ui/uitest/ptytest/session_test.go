@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -25,17 +26,13 @@ func waitFor(t *testing.T, transcript *ptytest.Transcript, tokens ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if err := transcript.WaitFor(ctx, tokens...); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, transcript.WaitFor(ctx, tokens...))
 }
 
 func TestASessionCapturesWhatTheCommandWrote(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "echo", "hello from a pty")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	waitFor(t, s.Transcript(), "hello from a pty")
@@ -52,9 +49,7 @@ func TestASessionSendsWhatIsTyped(t *testing.T) {
 	// input proves nothing: the same text would appear with no child reading at all.
 	// tr changes the case, and only the far end can have done that.
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "tr", "a-z", "A-Z")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	if _, err := io.WriteString(s, "typed and echoed\n"); err != nil {
@@ -79,9 +74,7 @@ func TestAnEnvironmentGivenReplacesTheOneInherited(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			s, err := ptytest.Start(t.Context(), ptytest.Config{Env: test.env},
 				"sh", "-c", `printf "inherited=%s given=%s\n" "$OOLONG_PTYTEST_INHERITED" "$OOLONG_PTYTEST_GIVEN"`)
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer func() { _ = s.Close() }()
 			waitFor(t, s.Transcript(), test.want)
 		})
@@ -91,9 +84,7 @@ func TestAnEnvironmentGivenReplacesTheOneInherited(t *testing.T) {
 func TestASessionReportsTheSizeItWasGiven(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{Size: ptytest.Size{Cols: 37, Rows: 11}}, "stty", "size")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	// stty prints "rows cols".
@@ -103,9 +94,7 @@ func TestASessionReportsTheSizeItWasGiven(t *testing.T) {
 func TestResizingIsRefusedForASizeATerminalCannotReport(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	if err := s.Resize(ptytest.Size{Cols: 0, Rows: 0}); err == nil {
@@ -130,9 +119,7 @@ func TestClosingTwiceIsSafe(t *testing.T) {
 	// So a test can defer it and still close explicitly.
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	_ = s.Close()
 	_ = s.Close()
 }
@@ -140,9 +127,7 @@ func TestClosingTwiceIsSafe(t *testing.T) {
 func TestClosingKillsSomethingStillRunning(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat") // waits for input for ever
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = s.Close() }()
 	select {
@@ -155,9 +140,7 @@ func TestClosingKillsSomethingStillRunning(t *testing.T) {
 func TestWaitGivesUpWhenItsContextDoes(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
@@ -170,9 +153,7 @@ func TestWaitGivesUpWhenItsContextDoes(t *testing.T) {
 func TestWaitPreservesTheContextsCause(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	want := errors.New("test stopped the session")
@@ -186,9 +167,7 @@ func TestWaitPreservesTheContextsCause(t *testing.T) {
 func TestWriteSendsRawBytes(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
 	n, err := s.Write([]byte("raw\n"))
@@ -211,18 +190,12 @@ func TestAnUnsupportedPlatformSaysSoRatherThanHanging(t *testing.T) {
 func TestDrainCapturesTheFinalOutputAfterWait(t *testing.T) {
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "sh", "-c", "printf 'final-tail'")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	if err := s.Wait(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Drain(ctx); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Wait(ctx))
+	testcheck.NoError(t, s.Drain(ctx))
 	if !strings.Contains(string(s.Transcript().Bytes()), "final-tail") {
 		t.Fatal("final bytes missing")
 	}
@@ -231,9 +204,7 @@ func TestDrainCapturesTheFinalOutputAfterWait(t *testing.T) {
 func TestMissingTranscriptTokenReportsEOFAsSoonAsOutputEnds(t *testing.T) {
 	needPTY(t)
 	session, err := ptytest.Start(t.Context(), ptytest.Config{}, "echo", "last")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = session.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()

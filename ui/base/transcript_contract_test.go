@@ -17,6 +17,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func transcriptModel(tb testing.TB, cfg base.TranscriptConfig) *base.Transcript {
@@ -37,18 +38,14 @@ func transcriptBody(source string) grid.Drawable {
 func transcriptAdd(tb testing.TB, m *base.Transcript, body grid.Drawable) *base.TranscriptItem {
 	tb.Helper()
 	item, err := m.Add(body)
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	return item
 }
 
 func transcriptScene(tb testing.TB, m *base.Transcript) *scene.Root {
 	tb.Helper()
 	r, err := scene.NewRoot(scene.RootConfig{Element: m.Element()})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	tb.Cleanup(r.Close)
 	return r
 }
@@ -57,9 +54,7 @@ func transcriptCommit(tb testing.TB, r *scene.Root, width, height int, sequence 
 	tb.Helper()
 	surface := grid.NewSurface(width, height)
 	candidate, err := r.Prepare(surface.View())
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	candidate.Commit(sequence)
 	r.Wrote(sequence)
 	return surface
@@ -68,17 +63,13 @@ func transcriptCommit(tb testing.TB, r *scene.Root, width, height int, sequence 
 func transcriptDocument(tb testing.TB) *content.StreamDocument {
 	tb.Helper()
 	d, err := content.NewStreamDocument(content.StreamConfig{})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	return d
 }
 
 func transcriptPrepare(tb testing.TB, d *content.StreamDocument) {
 	tb.Helper()
-	if err := d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string) (grid.Drawable, error) { return transcriptBody(source), nil })); err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string) (grid.Drawable, error) { return transcriptBody(source), nil })))
 }
 
 func TestTranscriptFrameAbortPreservesGeometryWithoutRollingBackContent(t *testing.T) {
@@ -91,9 +82,7 @@ func TestTranscriptFrameAbortPreservesGeometryWithoutRollingBackContent(t *testi
 	}
 	second := transcriptAdd(t, m, transcriptBody("three\nfour"))
 	candidate, err := r.Prepare(grid.NewSurface(8, 4).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if m.Layout().Height() != 2 || m.Layout().Width() != 20 {
 		t.Fatal("candidate advanced geometry")
 	}
@@ -149,25 +138,17 @@ func TestTranscriptOwnsOneCoordinateProjectionAcrossRowsAndDrawing(t *testing.T)
 
 func TestTranscriptAutomaticallySubscribesFinalizesAndRetiresAfterAdmission(t *testing.T) {
 	p, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	m := transcriptModel(t, base.TranscriptConfig{Publisher: p})
 	d := transcriptDocument(t)
 	item, err := m.AddDocument(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Append([]byte("answer")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, d.Append([]byte("answer")))
 	transcriptPrepare(t, d)
 	if m.Len() != 1 || item.State() != base.ContentLive {
 		t.Fatal("provisional document retired")
 	}
-	if err := d.End(nil); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.End(nil))
 	if m.Len() != 1 {
 		t.Fatal("EOF without final parse retired content")
 	}
@@ -194,22 +175,14 @@ func TestTranscriptAutomaticallySubscribesFinalizesAndRetiresAfterAdmission(t *t
 func TestTranscriptRetainsPartialUntilPolicyExplicitlyPermitsIt(t *testing.T) {
 	for _, publishPartial := range []bool{false, true} {
 		p, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		m := transcriptModel(t, base.TranscriptConfig{Publisher: p, PublishPartial: publishPartial})
 		d := transcriptDocument(t)
 		item, err := m.AddDocument(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := d.Append([]byte("useful partial")); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
+		testcheck.NoError(t, d.Append([]byte("useful partial")))
 		cause := errors.New("source failed")
-		if err := d.End(cause); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, d.End(cause))
 		transcriptPrepare(t, d)
 		if (item.State() == base.ContentRetired) != publishPartial || !errors.Is(item.Err(), cause) {
 			t.Fatalf("partial state=%v error=%v", item.State(), item.Err())
@@ -251,9 +224,7 @@ func TestLogicalSelectionSurvivesWrappingAndCopiesSafeText(t *testing.T) {
 		t.Fatal("word not found")
 	}
 	want, err := selection.Text(before)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	transcriptCommit(t, r, 8, 8, 2)
 	got, err := selection.Text(m.Layout())
 	if err != nil || got != want {
@@ -274,12 +245,8 @@ func TestLogicalSelectionDirectionAndRevisionBelongToOneOwner(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	d := transcriptDocument(t)
 	_, err := m.AddDocument(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Append([]byte("one two three")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, d.Append([]byte("one two three")))
 	transcriptPrepare(t, d)
 	r := transcriptScene(t, m)
 	transcriptCommit(t, r, 30, 1, 1)
@@ -298,9 +265,7 @@ func TestLogicalSelectionDirectionAndRevisionBelongToOneOwner(t *testing.T) {
 	if !reflect.DeepEqual(selection.Anchor(), a.End) || first.Position.Byte != 4 || last.Position.Byte != 9 {
 		t.Fatal("range sorting moved anchor")
 	}
-	if err := d.Append([]byte(" changed")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, d.Append([]byte(" changed")))
 	transcriptPrepare(t, d)
 	if selection.Active() {
 		t.Fatal("semantic replacement retained old anchors")
@@ -317,9 +282,7 @@ func TestTranscriptPointerUsesArrivalFrameLocalProjection(t *testing.T) {
 		captured := r.CapturePresentedInput(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(0, 0), At: time.Now()}, 1)
 		m.Scroll().By(1)
 		candidate, err := r.Prepare(grid.NewSurface(20, 2).View())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		candidate.Commit(2)
 		if !r.HandleInput(captured) {
 			t.Fatal("old written click was refused")
@@ -353,9 +316,7 @@ func TestTranscriptSelectionUsesItsConfiguredClickInterval(t *testing.T) {
 			model := transcriptModel(t, base.TranscriptConfig{})
 			transcriptAdd(t, model, transcriptBody("alpha beta"))
 			root, err := scene.NewRoot(scene.RootConfig{Element: model.Element()})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(root.Close)
 			transcriptCommit(t, root, 20, 1, 1)
 			model.Selection().SetClickInterval(test.interval)
@@ -385,9 +346,7 @@ func TestTranscriptSearchCopiesOnlyVisibleMatches(t *testing.T) {
 	}
 	transcriptAdd(t, m, &plain{lines: len(matches)})
 	transcriptCommit(t, transcriptScene(t, m), 20, 1, 1)
-	if err := m.SetMatches(m.Layout(), matches); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, m.SetMatches(m.Layout(), matches))
 	first, visible := m.MatchesIn(m.Layout(), 9000, 9010)
 	if first != 9000 || len(visible) != 10 {
 		t.Fatalf("visible=%d,%d", first, len(visible))
@@ -421,9 +380,7 @@ func TestTranscriptRowsPreserveSlotsForNontextContent(t *testing.T) {
 
 func TestTranscriptKeepsRecentCompletedContentAndResumesOlderPrefix(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, KeepCompleted: 2, MaxItems: 5})
 	t.Cleanup(model.Close)
 	first := transcriptAdd(t, model, transcriptBody("first"))
@@ -449,27 +406,19 @@ func TestTranscriptKeepsRecentCompletedContentAndResumesOlderPrefix(t *testing.T
 
 func TestTranscriptRecentRetentionNeverPublishesPastAnIncompletePrefix(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher, KeepCompleted: 1})
 	t.Cleanup(model.Close)
 	document := transcriptDocument(t)
 	first, err := model.AddDocument(document)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	second := transcriptAdd(t, model, transcriptBody("second"))
 	third := transcriptAdd(t, model, transcriptBody("third"))
 	if items, _ := publisher.Pending(); items != 0 {
 		t.Fatal("complete suffix overtook an incomplete source")
 	}
-	if err := document.Append([]byte("first")); err != nil {
-		t.Fatal(err)
-	}
-	if err := document.End(nil); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.Append([]byte("first")))
+	testcheck.NoError(t, document.End(nil))
 	transcriptPrepare(t, document)
 	if model.Len() != 1 || first.State() != base.ContentRetired || second.State() != base.ContentRetired || third.State() != base.ContentRetained {
 		t.Fatal("final preparation did not retire the eligible leading run")
@@ -478,9 +427,7 @@ func TestTranscriptRecentRetentionNeverPublishesPastAnIncompletePrefix(t *testin
 
 func TestTranscriptRecentRetentionLeavesRoomForNewSources(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, cfg := range []base.TranscriptConfig{
 		{KeepCompleted: -1},
 		{Publisher: publisher, MaxItems: 2, KeepCompleted: 2},
@@ -540,9 +487,7 @@ func TestTranscriptCloseRetiresContentEvenWhenUnsubscribePanics(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{Publisher: interruptingPublisher{}})
 	doc := transcriptDocument(t)
 	item, err := m.AddDocument(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	func() {
 		defer func() {
 			if got := recover(); got != "unsubscribe interrupted" {
@@ -554,9 +499,7 @@ func TestTranscriptCloseRetiresContentEvenWhenUnsubscribePanics(t *testing.T) {
 	if m.Len() != 0 || item.State() != base.ContentRetired {
 		t.Fatal("teardown retained the document after Close")
 	}
-	if err := doc.Append([]byte("after close")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, doc.Append([]byte("after close")))
 }
 
 func TestTranscriptRejectsTypedNilBeforeAllocatingAnItem(t *testing.T) {
@@ -608,9 +551,7 @@ func TestALayoutCopiesAsASelectionOverAllOfItWould(t *testing.T) {
 	}
 	m.Selection().Set(base.TextRange{Start: start.Start, End: end.End})
 	selected, err := m.Selection().Text(layout)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if got := layout.Text(); got != selected || got != "first line\nsecond line" {
 		t.Fatalf("layout text %q, selection over everything %q", got, selected)
 	}
@@ -621,16 +562,12 @@ func TestResizeTranscriptBudgetPreservesRetainedReferences(t *testing.T) {
 	defer transcript.Close()
 	body := text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("retained", grid.Style{})}})
 	first, err := transcript.Add(body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if err = transcript.SetMaxItems(2); err != nil {
 		t.Fatal(err)
 	}
 	second, err := transcript.Add(body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if err = transcript.SetMaxItems(1); !errors.Is(err, base.ErrTranscriptCapacity) {
 		t.Fatalf("shrink over live references: %v", err)
 	}

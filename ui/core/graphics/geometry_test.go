@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestPaintRejectsInvalidCellDimensionsBeforeWriting(t *testing.T) {
@@ -68,9 +69,7 @@ func TestPaintValidatesEveryEncodedSourceCoordinate(t *testing.T) {
 	}
 	placement.Source = image.Rect(overflow-2, overflow-2, overflow-1, overflow-1)
 	var output bytes.Buffer
-	if err := placement.Paint(&output, image.Pt(1, 1), -1); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, placement.Paint(&output, image.Pt(1, 1), -1))
 	want := fmt.Sprintf(",x=%d,y=%d,w=1,h=1,", overflow-2, overflow-2)
 	if !strings.Contains(output.String(), want) {
 		t.Fatalf("boundary crop = %q; want %q", &output, want)

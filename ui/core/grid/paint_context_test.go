@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	uitext "github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type styledRegion struct{ paint, erase string }
@@ -33,18 +34,14 @@ func TestPainterRenditionIsConfinedToItsCallback(t *testing.T) {
 			frame.Paint(grid.Area(0, 0, 1, 1), 1, styledRegion{paint: styled + "A\x1b[D", erase: styled})
 			frame.Paint(grid.Area(2, 0, 1, 1), 2, styledRegion{paint: "B\x1b[D"})
 			var output bytes.Buffer
-			if err := flushCanvas(canvas, &output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &output))
 			assertPlainOutput(t, output.String()+"Z", "BZ")
 
 			output.Reset()
 			frame = canvas.Frame()
 			frame.Text(0, 0, "C", grid.Style{})
 			frame.Paint(grid.Area(2, 0, 1, 1), 2, styledRegion{paint: "B\x1b[D"})
-			if err := flushCanvas(canvas, &output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(canvas, &output))
 			assertPlainOutput(t, output.String()+"Z", "CBZ")
 		})
 	}

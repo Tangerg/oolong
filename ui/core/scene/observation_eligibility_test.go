@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestObservationRefusesSceneOwnedStateFromABehavior(t *testing.T) {
@@ -14,9 +15,7 @@ func TestObservationRefusesSceneOwnedStateFromABehavior(t *testing.T) {
 			return scene.Semantic{Role: scene.RoleButton, State: state}
 		}})
 		root, err := scene.NewRoot(scene.RootConfig{Element: element})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if _, err := root.Observe(scene.Query{}); !errors.Is(err, scene.ErrInvalid) {
 			t.Errorf("observing a behavior that reports scene state %#x = %v, want ErrInvalid", state, err)
 		}
@@ -33,17 +32,13 @@ func TestObservationAndInvocationAgreeOnNodeEligibility(t *testing.T) {
 		return scene.Semantic{Role: scene.RoleButton, State: scene.StateSelected}
 	}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer root.Close()
 	for _, allowed := range []bool{true, false} {
 		enabled = allowed
 		element.Invalidate()
 		seen, err := root.Observe(scene.Query{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		node := seen.Nodes[0]
 		if node.State.Has(scene.StateDisabled) == allowed || node.Actions[0].Disabled == allowed || !node.State.Has(scene.StateSelected) {
 			t.Fatalf("node and action disagree with eligibility %t: %+v", allowed, node)

@@ -9,13 +9,12 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestCloseRestoresTheReportedCursorStyle(t *testing.T) {
 	tty, primary := answered(t, "\x1bP1$r4 q\x1b\\\x1b[?62c")
-	if err := tty.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.Close())
 	wire := read(t, primary, time.Second)
 	if !strings.Contains(wire, "\x1bP$q q\x1b\\") {
 		t.Fatalf("startup did not request cursor style: %q", wire)
@@ -37,9 +36,7 @@ func TestTransportModesUseTheConfiguredCursorRestorationTarget(t *testing.T) {
 
 func TestLateCursorStatusCannotReplaceTheStartupRestorationTarget(t *testing.T) {
 	tty, primary := answered(t, "\x1bP1$r2 q\x1b\\\x1b[?62c\x1bP1$r6 q\x1b\\")
-	if err := tty.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tty.Close())
 	if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, "\x1b[2 q\x1b[?25h") {
 		t.Fatalf("late reply changed entry style: %q", wire)
 	}
@@ -66,13 +63,9 @@ func TestCursorRestorationUsesOnlyTheFirstValidStartupReply(t *testing.T) {
 				Features:      term.Features{Probe: true},
 				RestoreCursor: grid.CursorStyle{Shape: grid.CursorBar},
 			}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			t.Cleanup(func() { _ = tty.Close() })
-			if err := tty.Close(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, tty.Close())
 			if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, tc.want) {
 				t.Fatalf("restoration = %q, want suffix %q", wire, tc.want)
 			}
@@ -82,17 +75,13 @@ func TestCursorRestorationUsesOnlyTheFirstValidStartupReply(t *testing.T) {
 
 func TestHandoverAndCloseShareTheEntryCursorStyle(t *testing.T) {
 	tty, primary := answered(t, "\x1bP1$r4 q\x1b\\\x1b[?62c")
-	if err := tty.Hand(nil, func() error {
+	testcheck.NoError(t, tty.Hand(nil, func() error {
 		if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, "\x1b[4 q\x1b[?25h") {
 			t.Errorf("handover did not restore the entry cursor style: %q", wire)
 		}
 		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := tty.Close(); err != nil {
-		t.Fatal(err)
-	}
+	}))
+	testcheck.NoError(t, tty.Close())
 	if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, "\x1b[4 q\x1b[?25h") {
 		t.Fatalf("close did not retain the entry cursor style: %q", wire)
 	}

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type scratchContent struct {
@@ -98,13 +100,9 @@ func TestReusableFrameStorageReleasesDiscardedPayloads(t *testing.T) {
 
 	inline := NewInline(2, 1)
 	frozen, err := Capture(CaptureConfig{Width: 2, Content: scratchContent{result: "accepted"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate, err := inline.Prepare(frozen)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit()
 	if candidate.payload != nil || candidate.apply != nil || candidate.publication != nil {
 		t.Fatal("settled output retains its payload or canvas")

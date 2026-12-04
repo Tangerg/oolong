@@ -7,6 +7,7 @@ import (
 	"weak"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestClosedScopeReleasesItsExternalContextValues(t *testing.T) {
@@ -19,9 +20,7 @@ func TestClosedScopeReleasesItsExternalContextValues(t *testing.T) {
 		scope, err := rt.NewScope(ScopeConfig{Context: external})
 		return scope, reference, err
 	}()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	scope.Close()
 	runtime.GC()
 	retained := supplied.Value() != nil
@@ -40,9 +39,7 @@ func TestScopeDoesNotRetainTheCallersAttachmentStorage(t *testing.T) {
 		scope, err := rt.NewScope(ScopeConfig{Context: t.Context(), Attachment: lease})
 		return scope, reference, err
 	}()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer scope.Close()
 	runtime.GC()
 	retained := supplied.Value() != nil

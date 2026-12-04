@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type transcriptSearchRows int
@@ -31,9 +32,7 @@ func BenchmarkTranscriptMarkCommittedHistory(b *testing.B) {
 				b.Fatal(err)
 			}
 			scenes.Mount(transcript.Element()).Draw(grid.NewSurface(80, 24).View())
-			if err := transcript.Controller().SetMatches(transcript.Controller().Layout(), matches); err != nil {
-				b.Fatal(err)
-			}
+			testcheck.NoError(b, transcript.Controller().SetMatches(transcript.Controller().Layout(), matches))
 			view := grid.NewSurface(80, 24).View()
 			from := count + 100
 
@@ -58,9 +57,7 @@ func TestVisibleMatchesIncludesTheOneCrossingTheViewportEdge(t *testing.T) {
 		t.Fatal(err)
 	}
 	scenes.Mount(transcript.Element()).Draw(grid.NewSurface(20, 2).View())
-	if err := transcript.SetMatches(transcript.Layout(), matches); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, transcript.SetMatches(transcript.Layout(), matches))
 	start, visible := transcript.MatchesIn(transcript.Layout(), 4, 10)
 	if start != 0 || len(visible) != 2 {
 		t.Fatalf("visible range = [%d:%d], want [0:2]", start, start+len(visible))

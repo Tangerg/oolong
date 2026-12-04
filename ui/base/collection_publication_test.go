@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testing.T) {
@@ -65,9 +66,7 @@ func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testi
 				return true
 			})
 			root, err := scene.NewRoot(scene.RootConfig{Element: part})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer root.Close()
 			checking = true
 			change()
@@ -104,9 +103,7 @@ func TestCollectionSourceCommandsRejectProjectionBeforeChangingInputs(t *testing
 				return true
 			})
 			root, err := scene.NewRoot(scene.RootConfig{Element: part})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer root.Close()
 			checking = true
 			func() {

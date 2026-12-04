@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // png builds a complete IHDR — the part DecodeConfig reads — padded to total, with
@@ -196,16 +197,12 @@ func TestInlineZeroBoxKeepsAutomaticSizing(t *testing.T) {
 	// A zero dimension means what it means to Paint: let the protocol size it from
 	// the image, rather than squeeze the image into one cell.
 	var b strings.Builder
-	if err := graphics.Inline(&b, png(8, 8, 8), image.Point{}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, graphics.Inline(&b, png(8, 8, 8), image.Point{}))
 	if !strings.Contains(b.String(), "width=auto") || !strings.Contains(b.String(), "height=auto") {
 		t.Errorf("got %q", b.String())
 	}
 	b.Reset()
-	if err := graphics.Inline(&b, png(8, 8, 8), image.Pt(3, 2)); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, graphics.Inline(&b, png(8, 8, 8), image.Pt(3, 2)))
 	if !strings.Contains(b.String(), "width=3") || !strings.Contains(b.String(), "height=2") {
 		t.Errorf("got %q", b.String())
 	}
@@ -284,9 +281,7 @@ func TestTransmitSendsOneEscapeWhenItFits(t *testing.T) {
 	data := png(12, 34, 64)
 	var buf bytes.Buffer
 	got, err := graphics.Transmit(&buf, 7, data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if got != (graphics.Image{ID: 7, Size: image.Pt(12, 34)}) {
 		t.Fatalf("= %+v, want id 7 at 12x34", got)
 	}
@@ -333,17 +328,13 @@ func TestTransmitChunksWhatDoesNotFit(t *testing.T) {
 func TestPaintAndEraseNameTheImage(t *testing.T) {
 	transmitted := graphics.Image{ID: 9}
 	var buf bytes.Buffer
-	if err := transmitted.Placement(1).Paint(&buf, image.Pt(20, 10), -1); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, transmitted.Placement(1).Paint(&buf, image.Pt(20, 10), -1))
 	if got := buf.String(); !strings.Contains(got, "i=9") ||
 		!strings.Contains(got, "c=20") || !strings.Contains(got, "r=10") {
 		t.Fatalf("place = %q, want the id and the cell box in it", got)
 	}
 	buf.Reset()
-	if err := transmitted.Placement(1).Erase(&buf); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, transmitted.Placement(1).Erase(&buf))
 	if got := buf.String(); !strings.Contains(got, "a=d") || !strings.Contains(got, "i=9") {
 		t.Fatalf("delete = %q, want it to name the image", got)
 	}
@@ -353,20 +344,14 @@ func TestPlacementDeletionDoesNotReleaseSharedImageData(t *testing.T) {
 	img := graphics.Image{ID: 9}
 	var out bytes.Buffer
 	for _, id := range []uint32{1, 2} {
-		if err := img.Placement(id).Paint(&out, image.Pt(2, 1), -1); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, img.Placement(id).Paint(&out, image.Pt(2, 1), -1))
 	}
-	if err := img.Placement(1).Erase(&out); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, img.Placement(1).Erase(&out))
 	if !strings.Contains(out.String(), "a=d,d=i,i=9,p=1") || strings.Contains(out.String(), "d=I") {
 		t.Fatalf("placement erased data: %q", out.String())
 	}
 	out.Reset()
-	if err := img.Release(&out); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, img.Release(&out))
 	if !strings.Contains(out.String(), "a=d,d=I,i=9") {
 		t.Fatalf("data release: %q", out.String())
 	}

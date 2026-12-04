@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
@@ -16,9 +18,7 @@ func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: dispatch, Limit: 64, Consume: func(batch ByteBatch) {
 		batches = append(batches, batch)
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, part := range []string{"one", "two", "three", "four"} {
 		if _, err := ingress.Write([]byte(part)); err != nil {
 			t.Fatal(err)
@@ -34,9 +34,7 @@ func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
 		t.Fatalf("batches = %+v", batches)
 	}
 
-	if err := ingress.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, ingress.Close())
 	queued, _ = tasks.take()
 	if len(queued) != 1 {
 		t.Fatalf("close queued %d owner tasks, want 1", len(queued))
@@ -54,9 +52,7 @@ func TestByteIngressStopReleasesPendingBytes(t *testing.T) {
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: tasks}, Limit: 1 << 20, Consume: func(ByteBatch) {
 		t.Fatal("stopped ingress invoked its consumer")
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	payload := strings.Repeat("x", 1<<19)
 	if _, err := ingress.Write([]byte(payload)); err != nil {
 		t.Fatal(err)
@@ -93,12 +89,8 @@ func TestByteIngressFinalDeliverySettlesCrossBoundaryReferences(t *testing.T) {
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: tasks}, Limit: 16, Consume: func(batch ByteBatch) {
 		delivered = batch.Err
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ingress.CloseWithError(cause); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, ingress.CloseWithError(cause))
 	queued, _ := tasks.take()
 	if len(queued) != 1 {
 		t.Fatalf("close queued %d tasks, want 1", len(queued))
@@ -123,12 +115,8 @@ func TestFinalIngressConsumerUnwindSettlesBeforeOwnerShutdown(t *testing.T) {
 	ingress, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: tasks}, Limit: 16, Consume: func(ByteBatch) {
 		panic("consumer failed")
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ingress.Close(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, ingress.Close())
 	queued, _ := tasks.take()
 	if len(queued) != 1 {
 		t.Fatalf("close queued %d tasks, want 1", len(queued))
@@ -150,9 +138,7 @@ func TestIngressAdmissionUsesTheDispatcherEvenBeforeItsShutdownWatcherRuns(t *te
 	for _, alreadyQueued := range []bool{false, true} {
 		q := newTaskQueue(0, 0)
 		slot, err := q.reserve()
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		// Keep the shutdown notification deliberately undelivered. The queue
 		// has already revoked the reservation, independently of its observer.
 		i := &ByteIngress{slot: slot, limit: 8, done: make(chan struct{}), consume: func(ByteBatch) { t.Fatal("called without an owner") }}
@@ -181,9 +167,7 @@ func TestIngressClaimedDrainAlsoOwnsTheFinalBatch(t *testing.T) {
 			t.Errorf("batch=%+v", batch)
 		}
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err = i.Write([]byte("a")); err != nil {
 		t.Fatal(err)
 	}
@@ -208,9 +192,7 @@ func TestClosingIngressReleasesEveryBlockedProducerBeforeFinalDelivery(t *testin
 		q := newTaskQueue(0, 0)
 		defer q.stop()
 		i, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: q}, Limit: 1, Consume: func(ByteBatch) {}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if _, err := i.Write([]byte("a")); err != nil {
 			t.Fatal(err)
 		}
@@ -219,9 +201,7 @@ func TestClosingIngressReleasesEveryBlockedProducerBeforeFinalDelivery(t *testin
 			go func() { _, writeErr := i.Write([]byte("b")); results <- writeErr }()
 		}
 		synctest.Wait()
-		if err := i.Close(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, i.Close())
 		synctest.Wait()
 		for range cap(results) {
 			select {

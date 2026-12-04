@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
@@ -24,9 +25,7 @@ func (p *program) runFixtureLoop(ctx context.Context) (err error) {
 func preparationOwner(t *testing.T, element scene.Element) (*program, *Runtime, *drainingWriter) {
 	t.Helper()
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	writer := &drainingWriter{changes: make(chan struct{}, 1)}
 	pipe := &inputPipe{events: make(chan ownerInput, 2), consumed: make(chan int, 2), done: make(chan struct{})}
 	var stopInput sync.Once
@@ -41,9 +40,7 @@ func preparationOwner(t *testing.T, element scene.Element) (*program, *Runtime, 
 
 func TestPendingFramePreparationDoesNotArmAPoll(t *testing.T) {
 	p, runtime, _ := preparationOwner(t, scene.NewElement(scene.ElementConfig{}))
-	if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 	p.runTasks()
 	if err := p.draw(); !errors.Is(err, errFrameNotReady) {
 		t.Fatalf("unprepared frame = %v", err)
@@ -59,25 +56,19 @@ func TestClaimedRepaintWaitsForPreparationAndPreservesInputOrder(t *testing.T) {
 		Paint:  func(frame scene.Frame) { frame.Text(0, 0, "ready", grid.Style{}) },
 		Handle: func(scene.Event) scene.EventResult { inputs++; return scene.EventResult{Consumed: true} },
 	}))
-	if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return ready, nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return ready, nil }))
 	p.runTasks()
-	if err := p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
+	testcheck.NoError(t, p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
 		replies++
 		if err != nil || w != 20 || h != 4 || inputs != 0 || writer.Written() != writer.queued || len(writer.frames) != 1 {
 			t.Errorf("premature repaint: size=%dx%d inputs=%d written=%d frames=%d err=%v", w, h, inputs, writer.Written(), len(writer.frames), err)
 		}
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	}}))
 	if replies != 0 || p.pendingRepaint == nil {
 		t.Fatal("unprepared repaint reported completion")
 	}
 	p.inputPipe.events <- ownerInput{event: p.root.CaptureInput(input.Key{Rune: 'x'}, nil)}
-	if err := p.tasks.post(func() { ready = true }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.tasks.post(func() { ready = true }))
 	due := deadline.NewTimer()
 	defer due.Stop()
 	if last, err := p.wait(t.Context(), due); last || err != nil || !ready || inputs != 0 {
@@ -94,23 +85,17 @@ func TestClaimedRepaintWaitsForPreparationAndPreservesInputOrder(t *testing.T) {
 func TestCancellationSettlesAPreparationBlockedRepaint(t *testing.T) {
 	paints, replies := 0, 0
 	p, runtime, _ := preparationOwner(t, scene.NewElement(scene.ElementConfig{Paint: func(scene.Frame) { paints++ }}))
-	if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 	p.runTasks()
-	if err := p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
+	testcheck.NoError(t, p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
 		replies++
 		if w != 0 || h != 0 || !errors.Is(err, ErrStopped) {
 			t.Errorf("cancelled repaint size=%dx%d err=%v", w, h, err)
 		}
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	}}))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := p.runFixtureLoop(ctx); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.runFixtureLoop(ctx))
 	if replies != 1 || paints != 0 || p.pendingRepaint != nil {
 		t.Fatalf("replies=%d paints=%d pending=%t", replies, paints, p.pendingRepaint != nil)
 	}
@@ -125,18 +110,14 @@ func TestInputEOFFailsPendingRepaintBeforeDrainingAcceptedInput(t *testing.T) {
 		inputs++
 		return scene.EventResult{Consumed: true}
 	}}))
-	if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 	p.runTasks()
-	if err := p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
+	testcheck.NoError(t, p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
 		replies++
 		if w != 0 || h != 0 || !errors.Is(err, ErrStopped) {
 			t.Errorf("EOF repaint size=%dx%d err=%v", w, h, err)
 		}
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	}}))
 	p.inputPipe.events <- ownerInput{event: p.root.CaptureInput(input.Key{Rune: 'x'}, nil)}
 	close(p.inputPipe.events)
 	p.cancel()
@@ -144,9 +125,7 @@ func TestInputEOFFailsPendingRepaintBeforeDrainingAcceptedInput(t *testing.T) {
 	defer due.Stop()
 	for {
 		last, err := p.wait(t.Context(), due)
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if last {
 			break
 		}
@@ -167,35 +146,23 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 		p.inline = &inlineBlock{Inline: grid.NewInline(40, 6)}
 		var publisherErr error
 		p.inline.publisher, publisherErr = publication.New(publication.Config{Viewport: p.inline.Inline})
-		if publisherErr != nil {
-			t.Fatal(publisherErr)
-		}
+		testcheck.NoError(t, publisherErr)
 		if _, err := p.compose(true); err != nil {
 			t.Fatal(err)
 		}
 		first, err := p.inline.publisher.TryPublish(permanentLine("permanent-one"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		second, err := p.inline.publisher.TryPublish(permanentLine("permanent-two"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if resize {
-			if err := p.handleInput(p.root.CaptureInput(input.Resize{Width: 20, Height: 4}, nil)); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, p.handleInput(p.root.CaptureInput(input.Resize{Width: 20, Height: 4}, nil)))
 		}
 		value = "unprepared"
 		element.Invalidate()
-		if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 		p.stopWork()
 		p.inline.publisher.CloseAdmission(ErrStopped)
-		if err := p.finish(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, p.finish())
 		var output strings.Builder
 		for _, frame := range writer.frames {
 			output.Write(frame)
@@ -228,9 +195,7 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 		p.inline = &inlineBlock{Inline: grid.NewInline(30, 6)}
 		var publisherErr error
 		p.inline.publisher, publisherErr = publication.New(publication.Config{Viewport: p.inline.Inline})
-		if publisherErr != nil {
-			t.Fatal(publisherErr)
-		}
+		testcheck.NoError(t, publisherErr)
 		if _, err := p.compose(true); err != nil {
 			t.Fatal(err)
 		}
@@ -241,26 +206,16 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 		}
 		value = "next-unprepared-body"
 		element.Invalidate()
-		if err := runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 		p.stopWork()
 		p.inline.publisher.CloseAdmission(ErrStopped)
-		if err := p.finish(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, p.finish())
 		shown, screenErr := ptytest.NewScreen(ptytest.Size{Cols: 30, Rows: 6})
-		if screenErr != nil {
-			t.Fatal(screenErr)
-		}
+		testcheck.NoError(t, screenErr)
 		for _, frame := range writer.frames {
-			if err := shown.Apply(frame); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, shown.Apply(frame))
 		}
-		if err := shown.Flush(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, shown.Flush())
 		rows := strings.Join(shown.Rows(), "\n")
 		if got := strings.Count(rows, "shared-body"); got != max(1, copies) || paints != 1 || strings.Contains(rows, value) {
 			t.Fatalf("publications=%d paints=%d final rows=%q", copies, paints, rows)
@@ -273,22 +228,18 @@ func TestResumedRepaintFailureEndsTheSessionAfterItsErrorReply(t *testing.T) {
 		ready, replies := false, 0
 		p, runtime, _ := preparationOwner(t, scene.NewElement(scene.ElementConfig{}))
 		p.writer = &admissionWriter{refuse: !preparationFailure}
-		if err := runtime.SetFramePreparation(func(int, int) (bool, error) {
+		testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) {
 			if ready && preparationFailure {
 				return false, term.ErrQueueFull
 			}
 			return ready, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
+		}))
+		testcheck.NoError(t, p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
 			replies++
 			if w != 0 || h != 0 || !errors.Is(err, term.ErrQueueFull) {
 				t.Errorf("failed repaint size=%dx%d err=%v", w, h, err)
 			}
-		}}); err != nil {
-			t.Fatal(err)
-		}
+		}}))
 		ready = true
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()

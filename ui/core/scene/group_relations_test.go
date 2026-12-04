@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSiblingRelationsRejectTheWholeChange(t *testing.T) {
@@ -13,9 +14,7 @@ func TestSiblingRelationsRejectTheWholeChange(t *testing.T) {
 	r := root(t, parent.Element())
 	_ = root(t, foreign.Element())
 	original := scene.NewElement(scene.ElementConfig{})
-	if err := left.Set(scene.Item{Element: original}); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, left.Set(scene.Item{Element: original}))
 	lease := original.Target()
 	shared := scene.NewElement(scene.ElementConfig{})
 	change := func(g *scene.Group, e scene.Element) scene.GroupItems {

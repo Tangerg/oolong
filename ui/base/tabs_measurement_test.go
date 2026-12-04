@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestTabsMeasureWidthAtTheAllocatedPaneHeight(t *testing.T) {
@@ -35,13 +36,9 @@ func TestTabsMeasureWidthAtTheAllocatedPaneHeight(t *testing.T) {
 			t.Fatalf("height %d: pane measured at %d, width %d; want %d and %d", height, measuredHeight, width, paneHeight, wantWidth)
 		}
 		root, err := scene.NewRoot(scene.RootConfig{Element: tabs.Element()})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		frame, err := root.Prepare(grid.NewSurface(width, height).View())
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		frame.Abort()
 		root.Close()
 		if paneHeight > 0 && painted != image.Pt(width, paneHeight) {

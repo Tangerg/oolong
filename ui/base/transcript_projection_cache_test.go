@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type countedTextProjection struct {
@@ -54,14 +55,10 @@ func TestTranscriptDocumentChangeReplacesCachedProjection(t *testing.T) {
 	root := transcriptScene(t, model)
 	transcriptCommit(t, root, 20, 2, 1)
 	before := model.ContentRevision()
-	if err := document.Append([]byte("new text")); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.Append([]byte("new text")))
 	body := newCountedTextProjection(document.Snapshot().Text())
 	prepared := document.Snapshot().Prepare(context.Background(), func(context.Context, string) (grid.Drawable, error) { return body, nil })
-	if err := document.Accept(prepared); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, document.Accept(prepared))
 	if model.ContentRevision() == before {
 		t.Fatal("accepted document content did not advance its public revision")
 	}
@@ -85,9 +82,7 @@ func TestTranscriptAbortedResizeKeepsCommittedProjection(t *testing.T) {
 	before := model.Layout()
 	contentRevision := model.ContentRevision()
 	candidate, err := root.Prepare(grid.NewSurface(4, 3).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Abort()
 	if model.Layout().Width() != 20 || model.Layout().Height() != 1 {
 		t.Fatal("aborted width replaced the committed text projection")
@@ -111,9 +106,7 @@ func TestTranscriptAbortedResizeKeepsCommittedProjection(t *testing.T) {
 
 func TestTranscriptRetirementRemovesReusableProjection(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
 		t.Fatal(err)
 	}

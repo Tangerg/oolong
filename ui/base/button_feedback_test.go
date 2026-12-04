@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // A refused key or pointer activation has no caller to return to. Its error was
@@ -19,9 +20,7 @@ func TestAPhysicalActivationFailureIsObservable(t *testing.T) {
 	root := semanticOwner(t, button.Element())
 	button.Do(base.Activate)
 	observation, err := root.Observe(scene.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	for _, node := range observation.Nodes {
 		if node.Key == "send" {
 			if !node.State.Has(scene.StateInvalid) || node.Description != refused.Error() {

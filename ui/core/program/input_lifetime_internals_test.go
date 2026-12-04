@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/deadline"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestInputPipeReturnsCreditsWhileTheOwnerQueueIsFull(t *testing.T) {
@@ -51,9 +52,7 @@ func TestSmallInputQueueDrainsAContinuousKeyStreamThroughEOF(t *testing.T) {
 			return scene.EventResult{Consumed: true}
 		}})
 		root, err := scene.NewRoot(scene.RootConfig{Element: element})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer root.Close()
 		source := &pipeSource{events: make(chan input.Event)}
 		pipe := newInputPipe(t.Context(), root, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 8})
@@ -68,9 +67,7 @@ func TestSmallInputQueueDrainsAContinuousKeyStreamThroughEOF(t *testing.T) {
 		defer due.Stop()
 		for {
 			last, err := owner.wait(t.Context(), due)
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if last {
 				break
 			}
@@ -87,9 +84,7 @@ func TestInputEOFDoesNotWaitForAnAbsentCreditReader(t *testing.T) {
 		root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{
 			Handle: func(scene.Event) scene.EventResult { handled++; return scene.EventResult{Consumed: true} },
 		})})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer root.Close()
 		pipe := &inputPipe{events: make(chan ownerInput, 1), consumed: make(chan int, 2), done: make(chan struct{})}
 		pipe.events <- ownerInput{event: root.CaptureInput(input.Key{Rune: 'x'}, nil)}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 // Detection is the one thing in this library that reads its environment rather
@@ -73,7 +74,5 @@ func TestDetectDepthUsesTheGivenEnvironment(t *testing.T) {
 func unset(t *testing.T, key string) {
 	t.Helper()
 	t.Setenv(key, "")
-	if err := os.Unsetenv(key); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, os.Unsetenv(key))
 }

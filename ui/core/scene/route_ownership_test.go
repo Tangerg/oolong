@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestAncestorCannotClaimAfterTheHitContentIsReplaced(t *testing.T) {
@@ -39,9 +40,7 @@ func TestAncestorCannotClaimAfterTheHitContentIsReplaced(t *testing.T) {
 			return scene.EventResult{}
 		}}, Items: []scene.Item{item("leaf", child)}})
 		r := root(t, parent.Element())
-		if err := child.RequestFocus(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, child.RequestFocus())
 		draw(t, r, 3, 1, 0)
 		r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
 		r.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft, Pos: image.Pt(8, 0)})
@@ -193,12 +192,8 @@ func TestOnlyTheLatestFocusGainCanReachTheSameAttachment(t *testing.T) {
 	}})
 	b := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	r := root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a), item("b", b)}}).Element())
-	if err := b.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.RequestFocus(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, b.RequestFocus())
+	testcheck.NoError(t, a.RequestFocus())
 	r.FlushNotifications()
 	if gains != 1 {
 		t.Fatalf("delivered %d gains for the current focus", gains)

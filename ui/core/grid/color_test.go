@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestThePaletteRoundTripsThroughItsOwnIndices(t *testing.T) {
@@ -159,9 +160,7 @@ func TestRenderersUseTheSameColourDepth(t *testing.T) {
 			renderer.SetDepth(grid.Depth16)
 			renderer.Frame().Text(0, 0, "x", grid.Style{FG: grid.RGBColor(200, 30, 30)})
 			var output buffer
-			if err := flushCanvas(renderer, &output); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, flushCanvas(renderer, &output))
 			if !strings.Contains(output.String(), ";91") {
 				t.Fatalf("frame = %q, want the sixteen-colour form", output.String())
 			}
@@ -175,15 +174,11 @@ func TestChangingTheDepthRepaintsEverything(t *testing.T) {
 	s := grid.NewScreen(4, 1)
 	s.Frame().Text(0, 0, "ab", grid.Style{FG: grid.RGBColor(200, 30, 30)})
 	var first buffer
-	if err := s.Flush(&first); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&first))
 	s.SetDepth(grid.Depth16)
 	s.Frame().Text(0, 0, "ab", grid.Style{FG: grid.RGBColor(200, 30, 30)})
 	var second buffer
-	if err := s.Flush(&second); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&second))
 	if !strings.Contains(second.String(), ";91") {
 		t.Fatalf("after the depth changed the frame wrote %q, want the sixteen-colour form", second.String())
 	}
@@ -195,9 +190,7 @@ func TestCapturedInlineRowsUseTheDepthAtComposition(t *testing.T) {
 	frozen := captureInline(t, canvas, content(1, func(view grid.View) { view.Text(0, 0, "x", grid.Style{FG: grid.RGBColor(200, 30, 30)}) }))
 	canvas.SetDepth(grid.Depth16)
 	var output buffer
-	if err := canvas.Flush(&output, frozen); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, canvas.Flush(&output, frozen))
 	if !strings.Contains(output.String(), ";91") {
 		t.Fatalf("captured row=%q, want current sixteen-color encoding", output.String())
 	}
@@ -208,15 +201,11 @@ func TestSettingTheSameDepthTwiceCostsNothing(t *testing.T) {
 	s.SetDepth(grid.Depth256)
 	s.Frame().Text(0, 0, "ab", grid.Style{})
 	var settled buffer
-	if err := s.Flush(&settled); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&settled))
 	s.SetDepth(grid.Depth256)
 	s.Frame().Text(0, 0, "ab", grid.Style{})
 	var again buffer
-	if err := s.Flush(&again); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, s.Flush(&again))
 	if again.String() != "" {
 		t.Fatalf("an unchanged frame wrote %q, want silence", again.String())
 	}

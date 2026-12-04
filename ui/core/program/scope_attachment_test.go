@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestScopeRejectsAnAttachmentDuringBuild(t *testing.T) {
@@ -29,9 +30,7 @@ func TestScopeRejectsAnAttachmentDuringBuild(t *testing.T) {
 			return element, nil
 		},
 	}
-	if err := screen.Run(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, screen.Run(t.Context()))
 }
 
 func TestScopeAttachmentSeparatesTheSessionFromAnExplicitMount(t *testing.T) {
@@ -86,9 +85,7 @@ func TestScopeAttachmentSeparatesTheSessionFromAnExplicitMount(t *testing.T) {
 			})
 			return err
 		})
-		if runErr != nil {
-			t.Fatal(runErr)
-		}
+		testcheck.NoError(t, runErr)
 		<-mountedTask.Done()
 		<-mountedTask.Settled()
 		<-sessionTask.Settled()

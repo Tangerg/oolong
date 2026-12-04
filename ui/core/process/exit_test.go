@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/process"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestWaitExitPreservesTheChildForItsReapingOwner(t *testing.T) {
@@ -25,16 +26,12 @@ func TestWaitExitPreservesTheChildForItsReapingOwner(t *testing.T) {
 	} {
 		t.Run(test.command, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), "sh", "-c", test.command) //nolint:gosec // G204: the table contains only fixed test-owned shell programs.
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, cmd.Start())
 			t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 			for range 2 {
 				err := process.WaitExit(cmd.Process)
 				if test.code == 0 {
-					if err != nil {
-						t.Fatal(err)
-					}
+					testcheck.NoError(t, err)
 					continue
 				}
 				exit, exited := errors.AsType[*process.ExitError](err)

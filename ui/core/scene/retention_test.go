@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func settledCandidate(t *testing.T, commit bool) (*scene.Prepared, weak.Pointer[[1024]byte]) {
@@ -16,14 +17,10 @@ func settledCandidate(t *testing.T, commit bool) (*scene.Prepared, weak.Pointer[
 	r, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
 		projection.Stage(frame, payload)
 	}})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer r.Close()
 	candidate, err := r.Prepare(grid.NewSurface(1, 1).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if commit {
 		candidate.Commit(0)
 	} else {
@@ -65,9 +62,7 @@ func closedRootWithProjection(t *testing.T) (*scene.Root, weak.Pointer[[1024]byt
 		runtime.KeepAlive(payload)
 		return scene.Semantic{}
 	}})})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	r.Close()
 	return r, weak.Make(payload)
 }

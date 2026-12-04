@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/clipboard"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type directedClipboard struct {
@@ -145,9 +146,7 @@ func (c *directedClipboard) answer(t *testing.T, value string) {
 		c.stream = input.NewStream(input.StreamConfig{Clipboard: &c.wire})
 	}
 	sequence, err := c.wire.Copy(clipboard.System, value)
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if events := c.stream.Feed([]byte(sequence), time.Now()); len(events) != 0 {
 		t.Fatalf("requested clipboard answer became input: %+v", events)
 	}
@@ -163,25 +162,17 @@ func TestEditorClipboardReplyKeepsItsOriginalRecipientAfterFocusMoves(t *testing
 			{Key: "first", Element: first.Element()}, {Key: "second", Element: second.Element()},
 		}})
 		root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer root.Close()
-		if err := first.Element().RequestFocus(); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, first.Element().RequestFocus())
 		completed := false
-		if err := first.Paste(t.Context(), func(err error) {
+		testcheck.NoError(t, first.Paste(t.Context(), func(err error) {
 			completed = true
 			if err != nil {
 				t.Error(err)
 			}
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := second.Element().RequestFocus(); err != nil {
-			t.Fatal(err)
-		}
+		}))
+		testcheck.NoError(t, second.Element().RequestFocus())
 		transport.answer(t, "for first")
 		if !completed || first.Text() != "for first" || second.Text() != "" {
 			t.Fatalf("directed paste: first=%q second=%q completed=%t", first.Text(), second.Text(), completed)
@@ -200,22 +191,14 @@ func TestEditorClipboardReplyCannotCrossUnmountAndRemount(t *testing.T) {
 		transport := &directedClipboard{}
 		editor := base.NewEditor(base.EditorConfig{Clipboard: transport})
 		root, err := scene.NewRoot(scene.RootConfig{Element: editor.Element()})
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		defer root.Close()
 		var result error
-		if err := editor.Paste(t.Context(), func(err error) { result = err }); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { result = err }))
 		other := (&base.Editor{}).Element()
-		if err := root.SetContent(other); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, root.SetContent(other))
 		root.FlushNotifications()
-		if err := root.SetContent(editor.Element()); err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, root.SetContent(editor.Element()))
 		transport.answer(t, "obsolete")
 		if !errors.Is(result, base.ErrPasteStale) || editor.Text() != "" {
 			t.Fatalf("remount revived paste: text=%q error=%v", editor.Text(), result)
@@ -227,13 +210,9 @@ func TestStandalonePasteCannotSurviveAnInterveningSceneLifetime(t *testing.T) {
 	transport := &clip{}
 	editor := base.NewEditor(base.EditorConfig{Clipboard: transport})
 	var result error
-	if err := editor.Paste(t.Context(), func(err error) { result = err }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { result = err }))
 	root, err := scene.NewRoot(scene.RootConfig{Element: editor.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	root.Close()
 	transport.receive("obsolete", nil)
 	if !errors.Is(result, base.ErrPasteStale) || editor.Text() != "" {
@@ -259,9 +238,7 @@ func TestEditorClipboardReplyRequiresItsOriginalEditLocation(t *testing.T) {
 			editor := base.NewEditor(base.EditorConfig{Initial: "original"})
 			editor.SetClipboard(transport)
 			var result error
-			if err := editor.Paste(t.Context(), func(err error) { result = err }); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { result = err }))
 			test.change(editor)
 			before := editor.Text()
 			transport.receive("obsolete", nil)
@@ -290,9 +267,7 @@ func TestEditorClipboardReplyUsesTheEffectiveReplacementRange(t *testing.T) {
 			}
 			completed := false
 			var result error
-			if err := editor.Paste(t.Context(), func(err error) { completed, result = true, err }); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { completed, result = true, err }))
 			test.change(editor)
 			transport.receive(" pasted", nil)
 			if !completed || result != nil || editor.Text() != "original pasted" {
@@ -314,16 +289,12 @@ func TestStandaloneEditorPasteAndEmptyClipboardHaveExplicitResults(t *testing.T)
 			t.Error(err)
 		}
 	}
-	if err := editor.Paste(t.Context(), complete); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Paste(t.Context(), complete))
 	transport.receive("", nil)
 	if editor.Text() != "original" || editor.Selected() != "original" || completed != 1 {
 		t.Fatalf("empty read changed selection: text=%q selection=%q completed=%d", editor.Text(), editor.Selected(), completed)
 	}
-	if err := editor.Paste(t.Context(), complete); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Paste(t.Context(), complete))
 	transport.receive("replacement", nil)
 	if editor.Text() != "replacement" || completed != 2 {
 		t.Fatalf("standalone completion: text=%q completed=%d", editor.Text(), completed)
@@ -334,9 +305,7 @@ func TestEditorClipboardCancellationAndFailuresAreExplicit(t *testing.T) {
 	transport := &clip{}
 	editor := base.NewEditor(base.EditorConfig{Clipboard: transport})
 	ctx, cancel := context.WithCancel(t.Context())
-	if err := editor.Paste(ctx, func(error) { t.Error("cancelled callback ran") }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Paste(ctx, func(error) { t.Error("cancelled callback ran") }))
 	cancel()
 	transport.receive("cancelled", nil)
 	if editor.Text() != "" {
@@ -344,9 +313,7 @@ func TestEditorClipboardCancellationAndFailuresAreExplicit(t *testing.T) {
 	}
 	problem := errors.New("read failed")
 	var result error
-	if err := editor.Paste(t.Context(), func(err error) { result = err }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { result = err }))
 	transport.receive("", problem)
 	if !errors.Is(result, problem) || editor.ClipboardError() != nil {
 		t.Fatalf("programmatic failure = %v, keyboard feedback = %v", result, editor.ClipboardError())
@@ -376,14 +343,12 @@ func TestTextExposesItsEditorsPasteResultAndKeyboardFailure(t *testing.T) {
 		t.Fatalf("field paste failure = %v", field.ClipboardError())
 	}
 	completed := false
-	if err := field.Paste(t.Context(), func(err error) {
+	testcheck.NoError(t, field.Paste(t.Context(), func(err error) {
 		completed = true
 		if err != nil {
 			t.Error(err)
 		}
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 	transport.receive("one\ntwo", nil)
 	if !completed || field.Text() != "one two" || !errors.Is(field.ClipboardError(), problem) {
 		t.Fatalf("field completion: text=%q completed=%t keyboard=%v", field.Text(), completed, field.ClipboardError())

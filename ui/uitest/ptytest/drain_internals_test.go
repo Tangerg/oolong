@@ -9,6 +9,8 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestDrainObservesReaderCompletionAndCancellation(t *testing.T) {
@@ -33,9 +35,7 @@ func TestCloseReportsGroupRefusalWithoutWaitingForTheLeader(t *testing.T) {
 		t.Skip("no PTY on this platform")
 	}
 	primary, err := os.CreateTemp(t.TempDir(), "unowned-session")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	s := &Session{
 		primary: primary, process: &os.Process{},
 		transcript: newTranscript(Size{Cols: defaultColumns, Rows: defaultRows}), waitDone: make(chan struct{}),
@@ -57,13 +57,9 @@ func TestFinalReapPreservesCommandCancellationFailures(t *testing.T) {
 	cancelled := make(chan struct{})
 	cmd.Cancel = func() error { close(cancelled); return syscall.EIO }
 	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	defer func() { _ = stdin.Close() }()
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, cmd.Start())
 	s := &Session{waitDone: make(chan struct{}), release: make(chan struct{}), reapDone: make(chan struct{})}
 	go s.wait(cmd)
 	release := sync.OnceFunc(func() { close(s.release) })
@@ -88,9 +84,7 @@ func TestClosePreservesReaderAndProcessFailures(t *testing.T) {
 		t.Skip("no PTY on this platform")
 	}
 	primary, err := os.CreateTemp(t.TempDir(), "closed-session")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	readFailure := errors.New("transcript reader failed")
 	waitFailure := errors.New("process wait failed")
 	s := &Session{

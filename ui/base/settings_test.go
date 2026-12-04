@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestSettingsRoutesNavigationAndValueActions(t *testing.T) {
@@ -91,16 +92,12 @@ func TestSettingsKeepsOneSceneIdentity(t *testing.T) {
 	var settings base.Settings[string]
 	first := settings.Element()
 	root, err := scene.NewRoot(scene.RootConfig{Element: first})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	if element := settings.Element(); element != first || settings.Element() != first {
 		t.Fatal("accessing the composite replaced its already mounted list identity")
 	}
 	candidate, err := root.Prepare(grid.NewSurface(12, 2).View())
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	candidate.Commit(1)
 }

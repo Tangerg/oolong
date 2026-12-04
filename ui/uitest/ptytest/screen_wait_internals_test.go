@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func BenchmarkScreenAfterResize(b *testing.B) {
 	tr := newTranscript(Size{Cols: 40, Rows: 6})
 	tr.append([]byte(strings.Repeat("\x1b[?2026hold\x1b[?2026l", 1<<15)))
-	if err := tr.resize(Size{Cols: 42, Rows: 7}, func() error { return nil }); err != nil {
-		b.Fatal(err)
-	}
+	testcheck.NoError(b, tr.resize(Size{Cols: 42, Rows: 7}, func() error { return nil }))
 	tr.append([]byte("\x1b[?2026hready\x1b[?2026l"))
 	if _, err := tr.Screen(); err != nil {
 		b.Fatal(err)
@@ -32,14 +32,10 @@ func BenchmarkScreenAfterResize(b *testing.B) {
 func TestScreenReadsTheOutputForTheCurrentSize(t *testing.T) {
 	tr := newTranscript(Size{Cols: 10, Rows: 1})
 	tr.append([]byte("old frame"))
-	if err := tr.resize(Size{Cols: 4, Rows: 2}, func() error { return nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, tr.resize(Size{Cols: 4, Rows: 2}, func() error { return nil }))
 	tr.append([]byte("new"))
 	screen, err := tr.Screen()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	if size := screen.Size(); size != (Size{Cols: 4, Rows: 2}) {
 		t.Fatalf("screen size = %+v, want the resized geometry", size)
 	}
@@ -59,24 +55,18 @@ func TestScreenUsesOnlyCompleteFramesAcrossResize(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tr := newTranscript(Size{Cols: 10, Rows: 1})
 			tr.append([]byte(old[:split]))
-			if err := tr.resize(Size{Cols: 16, Rows: 2}, func() error { return nil }); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, tr.resize(Size{Cols: 16, Rows: 2}, func() error { return nil }))
 			tr.append([]byte(old[split:] + next))
 
 			screen, err := tr.Screen()
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if shown := strings.TrimSpace(strings.Join(screen.Rows(), "\n")); shown != "" {
 				t.Fatalf("screen shows %q before the replacement frame completed", shown)
 			}
 			tr.append([]byte(end))
 			tr.finish(nil)
 			screen, err = tr.WaitForScreen(t.Context(), "new geometry")
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			if got := strings.TrimRight(screen.Rows()[0], " "); got != "new geometry" {
 				t.Fatalf("screen shows %q, want the completed replacement frame", got)
 			}
@@ -90,9 +80,7 @@ func TestCombinedPrivateModesKeepAFrameHiddenUntilReset(t *testing.T) {
 	assertRow := func(want string) {
 		t.Helper()
 		s, err := tr.Screen()
-		if err != nil {
-			t.Fatal(err)
-		}
+		testcheck.NoError(t, err)
 		if got := strings.TrimRight(s.Rows()[0], " "); got != want {
 			t.Fatalf("visible row = %q, want %q", got, want)
 		}
@@ -121,9 +109,7 @@ func TestResizeKeepsTheFirstNewRuneAcrossReads(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := tr.resize(Size{Cols: 12, Rows: 2}, func() error { return nil }); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, tr.resize(Size{Cols: 12, Rows: 2}, func() error { return nil }))
 			tr.append([]byte(split.next))
 			s, err := tr.Screen()
 			if err != nil || strings.TrimSpace(s.Rows()[0]) != "new" {

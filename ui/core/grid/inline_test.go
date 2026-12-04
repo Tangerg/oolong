@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type drawable struct {
@@ -589,8 +590,6 @@ func captureInline(tb testing.TB, canvas *grid.Inline, body grid.Drawable) grid.
 	tb.Helper()
 	width, _ := canvas.Size()
 	frozen, err := grid.Capture(grid.CaptureConfig{Width: width, Content: body})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	testcheck.NoError(tb, err)
 	return frozen
 }

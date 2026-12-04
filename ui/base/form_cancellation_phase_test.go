@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestFormRejectedPureCancellationPreservesFeedback(t *testing.T) {
@@ -30,9 +31,7 @@ func TestFormRejectedPureCancellationPreservesFeedback(t *testing.T) {
 		},
 	})
 	root, err := scene.NewRoot(scene.RootConfig{Element: form.Element()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	if _, err := form.Submit(); err != nil {
 		t.Fatal(err)

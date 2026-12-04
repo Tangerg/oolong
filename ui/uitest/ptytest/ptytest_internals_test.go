@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestATranscriptIsSafeToReadWhileItGrows(t *testing.T) {
@@ -107,9 +109,7 @@ func TestATranscriptScreenUsesOneConcurrentSnapshot(t *testing.T) {
 	tr := newTranscript(Size{Cols: 8, Rows: 1})
 	tr.append([]byte("first"))
 	screen, err := tr.Screen()
-	if err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, err)
 	tr.append([]byte(" later"))
 	if got := strings.TrimRight(screen.Rows()[0], " "); got != "first" {
 		t.Fatalf("snapshot changed after more output arrived: %q", got)

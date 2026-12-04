@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 type imageHost struct {
@@ -23,8 +24,8 @@ func retiredImage(t *testing.T, revoke bool) (graphics.Resource, weak.Pointer[im
 	resource := host.owner.Bind(graphics.Image{ID: 1})
 	if revoke {
 		host.owner.RevokeAll()
-	} else if err := host.owner.Release(resource, func(graphics.Image) error { return nil }); err != nil {
-		t.Fatal(err)
+	} else {
+		testcheck.NoError(t, host.owner.Release(resource, func(graphics.Image) error { return nil }))
 	}
 	return resource, weak.Make(host)
 }

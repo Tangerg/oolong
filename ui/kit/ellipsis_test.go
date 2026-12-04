@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -28,15 +29,11 @@ func TestTruncationUsesTheSuppliedGlyphCapability(t *testing.T) {
 			}
 			button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "abcdefgh"}, Ellipsis: tc.ellipsis})
 			root, err := scene.NewRoot(scene.RootConfig{Element: button.Element()})
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			defer root.Close()
 			surface := grid.NewSurface(8, 1)
 			frame, err := root.Prepare(surface.View())
-			if err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, err)
 			frame.Commit(1)
 			if got := surface.Rows()[0]; got != tc.button {
 				t.Fatalf("button=%q, want %q", got, tc.button)

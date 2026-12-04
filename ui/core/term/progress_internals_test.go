@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestProgressHasOneCanonicalWireValue(t *testing.T) {
@@ -25,9 +27,7 @@ func TestProgressHasOneCanonicalWireValue(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if err := test.in.State.Validate(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, test.in.State.Validate())
 			if got := test.in.normalized(); got != test.want {
 				t.Fatalf("normalized = %+v, want %+v", got, test.want)
 			}
@@ -64,17 +64,13 @@ func TestProgressChangesWaitWhileAnotherProcessOwnsTheTerminal(t *testing.T) {
 	if got := p.leave(); got != clearedProgress {
 		t.Fatalf("leave = %q, want progress cleared", got)
 	}
-	if err := p.restore(queue); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.restore(queue))
 
 	p.pause()
 	if err := p.to(Progress{}, queue); err != nil {
 		t.Error(err)
 	}
-	if err := p.restore(queue); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.restore(queue))
 	if !slices.Equal(written, []string{"\x1b]9;4;1;20\x07", "\x1b]9;4;2;100\x07", clearedProgress}) {
 		t.Fatalf("restored writes = %q", written)
 	}
@@ -153,9 +149,7 @@ func TestPausedClearStillClearsPublishedProgressBeforeHandover(t *testing.T) {
 		t.Fatalf("leave=%q", got)
 	}
 	var restored string
-	if err := p.restore(func(b []byte) (uint64, error) { restored = string(b); return 2, nil }); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.restore(func(b []byte) (uint64, error) { restored = string(b); return 2, nil }))
 	if restored != clearedProgress {
 		t.Fatalf("restore=%q", restored)
 	}
@@ -174,17 +168,13 @@ func TestRefusedProgressCannotAdvancePublishedState(t *testing.T) {
 				}
 			case "restore":
 				p.pause()
-				if err := p.to(active, refuse); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, p.to(active, refuse))
 				if err := p.restore(refuse); !errors.Is(err, ErrQueueFull) {
 					t.Fatalf("restore refusal = %v", err)
 				}
 			case "repeat":
 				p.pause()
-				if err := p.to(active, refuse); err != nil {
-					t.Fatal(err)
-				}
+				testcheck.NoError(t, p.to(active, refuse))
 				p.paused = false
 				p.repeat(refuse)
 			}
@@ -224,20 +214,14 @@ func TestProgressRetriesOwedClearWithoutAnExtraKeepalive(t *testing.T) {
 		return uint64(len(written)), nil
 	}
 	active := Progress{State: ProgressNormal}
-	if err := p.to(active, queue); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.to(active, queue))
 	p.pause()
-	if err := p.to(Progress{}, queue); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.to(Progress{}, queue))
 	refuse := func([]byte) (uint64, error) { return 0, ErrQueueFull }
 	if err := p.restore(refuse); !errors.Is(err, ErrQueueFull) {
 		t.Fatalf("restore = %v", err)
 	}
-	if err := p.to(Progress{}, queue); err != nil {
-		t.Fatal(err)
-	}
+	testcheck.NoError(t, p.to(Progress{}, queue))
 	if !slices.Equal(written, []string{active.sequence(), clearedProgress}) {
 		t.Fatalf("retry left progress displayed: %q", written)
 	}

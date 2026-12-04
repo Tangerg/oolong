@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestCompletionCancellationCannotAcceptASupersededOffer(t *testing.T) {
@@ -73,9 +74,7 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 				}
 			})
 			test.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
-			if err := other.RequestFocus(); err != nil {
-				t.Fatal(err)
-			}
+			testcheck.NoError(t, other.RequestFocus())
 			root.FlushNotifications()
 			if !test.element.Focused() {
 				t.Fatal("old blur replaced cancellation's newer scene focus")
