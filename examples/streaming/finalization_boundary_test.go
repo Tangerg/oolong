@@ -14,9 +14,8 @@ import (
 
 func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		host := newHost(t)
 		sourceDone := make(chan struct{})
-		c, stop := runSource(t, host, func(ctx context.Context, _ string, _ io.Writer) error {
+		_, c := startChat(t, func(ctx context.Context, _ string, _ io.Writer) error {
 			select {
 			case <-sourceDone:
 				return nil
@@ -24,7 +23,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 				return context.Cause(ctx)
 			}
 		})
-		defer stop()
+
 		entered, gate := make(chan struct{}), make(chan struct{})
 		release := sync.OnceFunc(func() { close(gate) })
 		defer release()

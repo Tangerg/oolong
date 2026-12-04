@@ -23,44 +23,33 @@ type conversationTest struct {
 
 func newTestConversation(t *testing.T, height int, publish bool) *conversationTest {
 	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
 	host := uitest.New(t, uitest.Config{Width: 40, Height: height})
 	started := make(chan *conversationTest, 1)
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; Build does not create another parent lifetime.
-			scope, err := runtime.NewScope(program.ScopeConfig{})
-			if err != nil {
-				return scene.Element{}, err
-			}
-			var publisher base.TranscriptPublisher
-			if publish {
-				publisher = runtime.Publisher()
-			}
-			c, err := newConversation(conversationConfig{Runtime: runtime.Runtime, Scope: scope, Glyphs: kit.GlyphsFor(""), Publisher: publisher})
-			if err != nil {
-				return scene.Element{}, err
-			}
-			root := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{Detached: func() { scope.Close(); c.Close() }}, Items: []scene.Item{{Element: c.Element()}}})
-			started <- &conversationTest{conversation: c, runtime: runtime.Runtime, host: host}
-			return root.Element(), nil
-		}}
-		done <- app.Run(ctx)
-	}()
+	app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+		scope, err := runtime.NewScope(program.ScopeConfig{})
+		if err != nil {
+			return scene.Element{}, err
+		}
+		var publisher base.TranscriptPublisher
+		if publish {
+			publisher = runtime.Publisher()
+		}
+		c, err := newConversation(conversationConfig{Runtime: runtime.Runtime, Scope: scope, Glyphs: kit.GlyphsFor(""), Publisher: publisher})
+		if err != nil {
+			return scene.Element{}, err
+		}
+		root := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{Detached: func() { scope.Close(); c.Close() }}, Items: []scene.Item{{Element: c.Element()}}})
+		started <- &conversationTest{conversation: c, runtime: runtime.Runtime, host: host}
+		return root.Element(), nil
+	}}
+	session := uitest.Start(t, app.Run)
 	select {
-	case test := <-started:
-		t.Cleanup(func() {
-			cancel()
-			if err := <-done; err != nil {
-				t.Errorf("conversation stopped: %v", err)
-			}
-		})
-		return test
-	case err := <-done:
-		cancel()
-		t.Fatalf("conversation did not start: %v", err)
+	case fixture := <-started:
+		return fixture
+	case <-session.Done():
+		session.Wait()
+		t.Fatal("conversation exited before construction")
 	case <-t.Context().Done():
-		cancel()
 		t.Fatal(t.Context().Err())
 	}
 	return nil

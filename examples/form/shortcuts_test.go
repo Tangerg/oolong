@@ -28,21 +28,16 @@ func TestQuitUsesCanonicalShortcuts(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				form := ask(new(*answers))
 				host := uitest.New(t, uitest.Config{Width: 50, Height: 20})
-				done := make(chan error, 1)
-				go func() {
-					app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
-					done <- app.Run(t.Context())
-				}()
+				app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
+				session := uitest.Start(t, app.Run)
 				synctest.Wait()
 				host.Send(test.key)
 				synctest.Wait()
 				quit := false
 				select {
-				case err := <-done:
+				case <-session.Done():
 					quit = true
-					if err != nil {
-						t.Error(err)
-					}
+					session.Wait()
 				default:
 				}
 				if quit != test.wantQuit {
@@ -51,9 +46,7 @@ func TestQuitUsesCanonicalShortcuts(t *testing.T) {
 				if !quit {
 					host.Press(input.Esc)
 					synctest.Wait()
-					if err := <-done; err != nil {
-						t.Error(err)
-					}
+					session.Wait()
 				}
 			})
 		})

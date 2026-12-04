@@ -19,24 +19,21 @@ import (
 func runningBridge(t *testing.T) *agentBridge {
 	t.Helper()
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 4})
-	ctx, cancel := context.WithCancel(t.Context())
 	ready := make(chan *agentBridge, 1)
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(owner *program.Runtime) (scene.Element, error) {
-			run := &agentRun{}
-			ready <- &agentBridge{dispatch: owner.Dispatcher(), owner: &agent{run: run}, run: run}
-			return scene.NewElement(scene.ElementConfig{}), nil
-		}}
-		done <- app.Run(ctx)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("bridge program: %v", err)
-		}
-	})
-	return <-ready
+	app := program.ScreenConfig{Host: host, Build: func(owner *program.Runtime) (scene.Element, error) {
+		run := &agentRun{}
+		ready <- &agentBridge{dispatch: owner.Dispatcher(), owner: &agent{run: run}, run: run}
+		return scene.NewElement(scene.ElementConfig{}), nil
+	}}
+	session := uitest.Start(t, app.Run)
+	select {
+	case bridge := <-ready:
+		return bridge
+	case <-session.Done():
+		session.Wait()
+		t.Fatal("bridge program exited before construction")
+	}
+	return nil
 }
 
 func TestBridgeCancellationWaitsForAClaimedMutation(t *testing.T) {

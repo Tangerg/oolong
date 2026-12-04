@@ -10,7 +10,7 @@ import (
 func TestThePeerRenderersComposeAndQuit(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 88, Height: 22})
 	app := program.ScreenConfig{Host: host, Build: buildContent}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "Three peers, one document")
 	host.Shows(t, "github-dark")
@@ -24,5 +24,5 @@ func TestThePeerRenderersComposeAndQuit(t *testing.T) {
 	host.Shows(t, "Three peers, one document")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }

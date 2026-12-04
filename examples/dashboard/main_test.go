@@ -49,7 +49,7 @@ func TestCompletedDashboardStopsPainting(t *testing.T) {
 func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
 	app := program.ScreenConfig{Host: host, Build: buildDashboard}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "tasks")
 	host.Shows(t, "activity")
@@ -96,7 +96,7 @@ func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 	host.Shows(t, "3 tasks/tick")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }
 
 func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
@@ -106,7 +106,7 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 	// press on the slider did nothing and a press on the row above it moved the rate.
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
 	app := program.ScreenConfig{Host: host, Build: buildDashboard}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 	host.Type("2")
 	host.Shows(t, "1 tasks/tick")
 
@@ -127,7 +127,7 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 	host.Shows(t, "3 tasks/tick")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }
 
 func TestTaskStatusIsDerivedFromCompletedWork(t *testing.T) {

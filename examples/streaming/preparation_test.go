@@ -20,9 +20,8 @@ func (p preparedText) Draw(view grid.View)  { view.Text(0, 0, string(p), grid.St
 
 func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHost(t)
-		c, stop := runSource(t, h, func(context.Context, string, io.Writer) error { return nil })
-		defer stop()
+		_, c := startChat(t, func(context.Context, string, io.Writer) error { return nil })
+
 		release := make(chan struct{})
 		var released bool
 		defer func() {

@@ -55,7 +55,7 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 		started <- r
 		return r.Element(), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Until(t, "the Markdown heading to become visible", func() bool {
 		return strings.Contains(host.Frames(), "What is happening here")
@@ -79,33 +79,23 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 	}
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	wait()
+	session.Wait()
 }
 
 func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
 	host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 72, Height: 10})}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{Host: host, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
-			r, err := newPacedReader(rt, 64, time.Hour)
-			if err != nil {
-				return scene.Element{}, err
-			}
-			r.render = func(context.Context, string) (grid.Drawable, error) {
-				return nil, errors.New("renderer unavailable")
-			}
-			r.finish(nil)
-			return r.Element(), nil
-		}}
-		done <- app.Run(ctx)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("run: %v", err)
+	app := program.InlineConfig{Host: host, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+		r, err := newPacedReader(rt, 64, time.Hour)
+		if err != nil {
+			return scene.Element{}, err
 		}
-	})
+		r.render = func(context.Context, string) (grid.Drawable, error) {
+			return nil, errors.New("renderer unavailable")
+		}
+		r.finish(nil)
+		return r.Element(), nil
+	}}
+	uitest.Start(t, app.Run)
 	host.Until(t, "the final outcome to be reported", func() bool {
 		_, notified := host.state()
 		return notified > 0

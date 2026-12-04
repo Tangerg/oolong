@@ -16,7 +16,7 @@ func TestTheFormCollectsWhatItAsksFor(t *testing.T) {
 
 	host := uitest.New(t, uitest.Config{Width: 50, Height: 20})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "New session")
 	host.Type("nightly")
@@ -28,7 +28,7 @@ func TestTheFormCollectsWhatItAsksFor(t *testing.T) {
 	host.Press(input.Left) // yes
 	host.Press(input.Enter)
 
-	wait()
+	session.Wait()
 	if got == nil || got.name != "nightly" || got.model != "balanced" || !got.stream {
 		t.Fatalf("collected %+v", got)
 	}

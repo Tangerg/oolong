@@ -16,34 +16,25 @@ import (
 func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 90, Height: 24})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	ready := make(chan *agent, 1)
-	finished := make(chan struct{})
-	var runErr error
-	go func() {
-		defer close(finished)
-		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime work inherits Run's context.
-			a, err := newAgent(runtime, mockBackend{})
-			if err != nil {
-				return scene.Element{}, err
-			}
-			ready <- a
-			return a.Element(), nil
-		}}
-		err := app.Run(ctx)
-		runErr = err
-	}()
-	t.Cleanup(func() {
-		cancel()
-		<-finished
-		if runErr != nil {
-			t.Errorf("agent: %v", runErr)
+	app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+		a, err := newAgent(runtime, mockBackend{})
+		if err != nil {
+			return scene.Element{}, err
 		}
-	})
+		ready <- a
+		return a.Element(), nil
+	}}
+	session := uitest.Start(t, app.Run)
 	var a *agent
 	select {
 	case a = <-ready:
-	case <-finished:
-		t.Fatalf("agent did not start: %v", runErr)
+	case <-session.Done():
+		session.Wait()
+		t.Fatal("agent exited before construction")
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 	host.Shows(t, "Ask the mock agent")
 	keys := base.DefaultEditorKeys()
@@ -110,7 +101,8 @@ func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 	host.Shows(t, "show the commands")
 	host.Send(input.Key{Code: input.Character, Rune: 'q', Mods: input.Ctrl})
 	select {
-	case <-finished:
+	case <-session.Done():
+		session.Wait()
 	case <-ctx.Done():
 		t.Fatal("rebound quit did not end the agent with completion open")
 	}

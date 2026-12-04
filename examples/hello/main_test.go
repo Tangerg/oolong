@@ -51,12 +51,12 @@ func TestItDrawsAndAnswersAndStops(t *testing.T) {
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return newHello(runtime).Element(), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "0 keys")
 	host.Type("ab")
 	host.Shows(t, "2 keys")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }

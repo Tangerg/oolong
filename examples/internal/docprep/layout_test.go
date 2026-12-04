@@ -10,7 +10,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/publication"
 )
@@ -154,7 +153,9 @@ func TestResizePreparesLatestWidthAndIdleFramesStartNoWork(t *testing.T) {
 			return nil
 		})
 		synctest.Wait()
-		fixture.host.events <- input.Resize{Width: 20, Height: 8}
+		if !fixture.host.Resize(20, 8) {
+			t.Fatal("host refused resize")
+		}
 		synctest.Wait()
 		fixture.apply(t, func() error {
 			if frameReady(t, fixture.queue, 20, transcript) {
@@ -302,7 +303,9 @@ func TestQueuedResizePublishesOnlyTheLatestImmutableWidth(t *testing.T) {
 		if width := <-body.started; width != 40 {
 			t.Fatal(width)
 		}
-		fixture.host.events <- input.Resize{Width: 20, Height: 8}
+		if !fixture.host.Resize(20, 8) {
+			t.Fatal("host refused resize")
+		}
 		synctest.Wait()
 		fixture.apply(t, func() error {
 			if frameReady(t, fixture.queue, 20, transcript) || publisher.Prepare().Len() != 0 {
@@ -341,7 +344,9 @@ func TestReturningToTheReadyWidthRevokesAQueuedLayout(t *testing.T) {
 				return plain(ctx, source)
 			}, nil)
 		})
-		fixture.host.events <- input.Resize{Width: 20, Height: 8}
+		if !fixture.host.Resize(20, 8) {
+			t.Fatal("host refused resize")
+		}
 		synctest.Wait()
 		fixture.apply(t, func() error {
 			if frameReady(t, fixture.queue, 20, transcript) {
@@ -349,7 +354,9 @@ func TestReturningToTheReadyWidthRevokesAQueuedLayout(t *testing.T) {
 			}
 			return nil
 		})
-		fixture.host.events <- input.Resize{Width: 40, Height: 8}
+		if !fixture.host.Resize(40, 8) {
+			t.Fatal("host refused resize")
+		}
 		synctest.Wait()
 		fixture.apply(t, func() error {
 			if !frameReady(t, fixture.queue, 40, transcript) {

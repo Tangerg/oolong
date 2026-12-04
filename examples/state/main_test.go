@@ -23,7 +23,7 @@ func TestOwnedDraftsValidateBeforePublishingANormalizedSubmission(t *testing.T) 
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return dress(runtime, form), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "Who owns this text?")
 	host.Type("draft")
@@ -40,7 +40,7 @@ func TestOwnedDraftsValidateBeforePublishingANormalizedSubmission(t *testing.T) 
 	host.Press(input.Backspace)
 	host.Press(input.Enter)
 
-	wait()
+	session.Wait()
 	if got := local.Text(); got != "draft" {
 		t.Fatalf("local value = %q, want draft", got)
 	}
@@ -55,7 +55,7 @@ func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return dress(runtime, form), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 	host.Shows(t, "domain-owned notifications")
 	for range 4 {
 		host.Press(input.Tab)
@@ -70,7 +70,7 @@ func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
 		}
 	}
 	host.Press(input.Esc)
-	wait()
+	session.Wait()
 	if snapshot := form.notifications.Snapshot(); snapshot.Value || snapshot.Revision != 3 || form.confirm.Answer() {
 		t.Fatalf("domain and field disagree after external reset: %+v", snapshot)
 	}

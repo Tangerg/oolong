@@ -40,7 +40,7 @@ func runAgent(t *testing.T, backend agentBackend, width, height int) (*uitest.Ho
 	t.Helper()
 	host := uitest.New(t, uitest.Config{Width: width, Height: height})
 	app := program.InlineConfig{Host: host, Build: agentBuilder(backend)}
-	return host, uitest.Start(t, app.Run)
+	return host, uitest.Start(t, app.Run).Wait
 }
 
 func TestMockAgentStreamsReviewsAndVerifiesOneRun(t *testing.T) {

@@ -33,7 +33,7 @@ func TestTheKeyboardMovesBetweenPanesAndTheBranchesOpen(t *testing.T) {
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return newBrowser(runtime, tree()).Element(), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "core")
 	host.Shows(t, "README.md")
@@ -50,7 +50,7 @@ func TestTheKeyboardMovesBetweenPanesAndTheBranchesOpen(t *testing.T) {
 	host.Shows(t, "tab focus next")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }
 
 func TestDirectoryReadErrorsReachTheRootAndPreview(t *testing.T) {
@@ -93,12 +93,12 @@ func TestBrowserShowsTheReadFailureAndLoadsTheNextSelection(t *testing.T) {
 		})
 		return root.Element(), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 	host.Shows(t, pathErr.Err.Error())
 	host.Press(input.Down)
 	host.Shows(t, "next selection loaded")
 	host.Type("q")
-	wait()
+	session.Wait()
 }
 
 func TestPreviewDoesNotFollowASelectedLink(t *testing.T) {

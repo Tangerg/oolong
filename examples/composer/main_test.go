@@ -14,20 +14,18 @@ import (
 func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 80, Height: 16})
 	ready := make(chan *prompt, 1)
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			p := newPrompt(runtime)
-			ready <- p
-			return p.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		p := newPrompt(runtime)
+		ready <- p
+		return p.Element(), nil
+	}}
+	session := uitest.Start(t, app.Run)
 	var p *prompt
 	select {
 	case p = <-ready:
-	case err := <-done:
-		t.Fatalf("the prompt did not start: %v", err)
+	case <-session.Done():
+		session.Wait()
+		t.Fatal("prompt exited before construction")
 	}
 	host.Type("@arch")
 	host.Shows(t, "tab accept")
@@ -45,9 +43,7 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 	host.Press(input.Enter)
 	host.Shows(t, "sent: @docs/core/architecture.md")
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 }
 
 func runPrompt(t *testing.T) (*uitest.Host, func()) {
@@ -56,10 +52,10 @@ func runPrompt(t *testing.T) (*uitest.Host, func()) {
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return newPrompt(runtime).Element(), nil
 	}}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 	return host, func() {
 		host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-		wait()
+		session.Wait()
 	}
 }
 

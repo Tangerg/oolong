@@ -12,15 +12,14 @@ import (
 )
 
 func TestCurrentPromptKeysOwnHintsAndStreamingActions(t *testing.T) {
-	h := newHost(t)
-	c, stop := runSource(t, h, func(ctx context.Context, _ string, dst io.Writer) error {
+	h, c := startChat(t, func(ctx context.Context, _ string, dst io.Writer) error {
 		if _, err := io.WriteString(dst, "stream running\n"); err != nil {
 			return err
 		}
 		<-ctx.Done()
 		return context.Cause(ctx)
 	})
-	defer stop()
+
 	owner := c.runtime.Dispatcher()
 	keys := base.DefaultEditorKeys()
 	keys.Bind(send, input.Ctrl.Rune('s'))
@@ -50,7 +49,7 @@ func TestCurrentPromptKeysOwnHintsAndStreamingActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitText(t, h, "Approve prompt")
-	h.events <- input.Key{Code: input.Enter}
+	h.Press(input.Enter)
 	awaitText(t, h, "stream running")
 	if err := owner.Invoke(t.Context(), func() error {
 		if c.Handle(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl}) {

@@ -3,7 +3,6 @@ package docprep_test
 import (
 	"context"
 	"errors"
-	"io"
 	"runtime"
 	"slices"
 	"sync"
@@ -15,38 +14,24 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/uitest"
 )
 
 type queueFixture struct {
 	queue     *docprep.Queue
 	runtime   *program.Runtime
 	scope     *program.Scope
-	host      *queueHost
+	host      *uitest.Host
 	failures  []error
 	onFailure func(error)
 }
 
-type queueHost struct {
-	events chan input.Event
-	writer *term.Writer
-}
-
-func (h *queueHost) Input() input.Source        { return h }
-func (h *queueHost) Events() <-chan input.Event { return h.events }
-func (h *queueHost) Err() error                 { return nil }
-func (h *queueHost) Writer() term.FrameSink     { return h.writer }
-func (h *queueHost) Size() (int, int, error)    { return 40, 8, nil }
-
 func newQueueFixture(t *testing.T, resources int) *queueFixture {
 	t.Helper()
-	fixture := &queueFixture{host: &queueHost{
-		events: make(chan input.Event, 1), writer: term.NewWriter(term.WriterConfig{Destination: io.Discard}),
-	}}
-	ready, done := make(chan struct{}), make(chan error, 1)
+	fixture := &queueFixture{host: uitest.New(t, uitest.Config{Width: 40, Height: 8})}
+	ready := make(chan struct{})
 	app := program.ScreenConfig{
 		Host: fixture.host, Resources: resources,
 		Build: func(rt *program.Runtime) (scene.Element, error) {
@@ -62,32 +47,21 @@ func newQueueFixture(t *testing.T, resources int) *queueFixture {
 					fixture.onFailure(err)
 				}
 			}})
+			element := scene.NewElement(scene.ElementConfig{Detached: func() {
+				fixture.queue.Close()
+				fixture.scope.Close()
+			}})
 			close(ready)
-			return scene.NewElement(scene.ElementConfig{}), nil
+			return element, nil
 		},
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() { done <- app.Run(ctx) }()
+	session := uitest.Start(t, app.Run)
 	select {
 	case <-ready:
-	case err := <-done:
-		cancel()
-		t.Fatalf("startup: %v", err)
+	case <-session.Done():
+		session.Wait()
+		t.Fatal("queue program exited before construction")
 	}
-	t.Cleanup(func() {
-		fixture.apply(t, func() error {
-			fixture.queue.Close()
-			fixture.scope.Close()
-			return nil
-		})
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("shutdown: %v", err)
-		}
-		if err := fixture.host.writer.Close(); err != nil {
-			t.Errorf("writer shutdown: %v", err)
-		}
-	})
 	return fixture
 }
 

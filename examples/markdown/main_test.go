@@ -10,7 +10,7 @@ import (
 func TestTheDocumentReflowsAndQuits(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 72, Height: 20})
 	app := program.ScreenConfig{Host: host, Build: buildMarkdown}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "Structured text stays structured")
 	host.Shows(t, "immutable blocks")
@@ -19,5 +19,5 @@ func TestTheDocumentReflowsAndQuits(t *testing.T) {
 	host.Shows(t, "Parsing, measuring, drawing")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }

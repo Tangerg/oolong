@@ -10,7 +10,7 @@ import (
 func TestTheFormulaDrawsDirectlyAndQuits(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 72, Height: 16})
 	app := program.ScreenConfig{Host: host, Build: buildLatex}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "LaTeX")
 	host.Shows(t, "√")
@@ -18,5 +18,5 @@ func TestTheFormulaDrawsDirectlyAndQuits(t *testing.T) {
 	host.Shows(t, "q quit")
 
 	host.Type("q")
-	wait()
+	session.Wait()
 }
