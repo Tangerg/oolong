@@ -1,8 +1,8 @@
 // Package uitest drives a program without opening a terminal.
 //
-// Host implements [program.Host]'s transport boundary and [program.PointerSource]
-// for synthetic pointer intent against completed output. Optional terminal
-// capabilities are deliberately absent. A test that needs one can embed *Host in
+// Host implements [program.Host]. Its input source implements [program.PointerSource]
+// and [program.RepaintSource] so pointer intent and repaint requests stay ordered
+// with events. A test that needs an optional terminal capability can embed *Host in
 // its own type and implement that capability, keeping absence and partial support
 // testable.
 //
@@ -25,7 +25,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
-	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
 )
 
@@ -84,15 +83,7 @@ func New(tb testing.TB, config Config) *Host {
 	return host
 }
 
-func (h *Host) Input() input.Source { return h }
-
-func (h *Host) Events() <-chan input.Event {
-	return h.input.events
-}
-
-// Err reports a clean input end. Tests normally stop a program through their
-// context or the program's own quit action.
-func (h *Host) Err() error { return nil }
+func (h *Host) Input() input.Source { return h.input }
 
 func (h *Host) Writer() term.FrameSink {
 	return h.writer.Frames()
@@ -129,10 +120,6 @@ func (h *Host) Pointer(mouse input.Mouse) bool {
 	}
 	mouse.At = time.Now()
 	return h.input.postPointer(mouse, h.writer.WrittenNow)
-}
-
-func (h *Host) BindPointerInput(capture func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error) {
-	return h.input.bindPointer(capture)
 }
 
 func (h *Host) Type(text string) bool {
@@ -312,10 +299,6 @@ func (h *Host) observeFrame(ctx context.Context, first bool) (frameObservation, 
 		h.visibility = observation
 	}
 	return h.visibility, err
-}
-
-func (h *Host) Repaints() <-chan func(int, int, error) {
-	return h.input.repaints
 }
 
 // visibleRuns projects a renderer frame into contiguous visible text runs without

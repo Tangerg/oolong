@@ -41,7 +41,7 @@ func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T)
 				eventSource: newEventSource(ctx, reader, nil, nil),
 				requests:    make(chan func(int, int, error)),
 			}
-			defer source.Close()
+			defer source.close()
 			writer := term.NewWriter(term.WriterConfig{Destination: io.Discard})
 			defer func() {
 				if err := writer.Close(); err != nil {

@@ -19,6 +19,7 @@ type Event interface {
 }
 
 // Source supplies one ordered stream of immutable events satisfying [Validate].
+// Admission and shutdown belong to the host that provides the source.
 // Events closes after its last event. Only then may Err be read. A clean end
 // returns nil, including bare EOF. A transport failure retains its cause.
 // Buffered timed reports carry their arrival on the process clock shared with

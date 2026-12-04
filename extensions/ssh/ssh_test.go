@@ -435,7 +435,11 @@ func TestKeyboardRequestObservesRemoteDialectWithoutStartupProbe(t *testing.T) {
 		}
 	}()
 	var keys []input.Key
-	for event := range host.Input().Events() {
+	source := host.Input()
+	if _, ok := source.(interface{ Close() }); ok {
+		t.Error("reading SSH input grants the ability to stop the channel reader")
+	}
+	for event := range source.Events() {
 		if key, ok := event.(input.Key); ok {
 			keys = append(keys, key)
 		}

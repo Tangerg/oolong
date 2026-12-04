@@ -47,21 +47,21 @@ func TestVisibilityWaitsForOutputInsteadOfRequestingIdleFrames(t *testing.T) {
 			host.Shows(t, "ready")
 		}
 		go wait()
-		reply := <-host.Repaints()
+		reply := <-host.input.Repaints()
 		_, _ = host.out.Write([]byte("pending"))
 		reply(20, 2, nil)
 		synctest.Wait()
 		go wait()
-		reply = <-host.Repaints()
+		reply = <-host.input.Repaints()
 		_, _ = host.out.Write([]byte("pending"))
 		reply(20, 2, nil)
 		synctest.Wait()
 		select {
-		case reply = <-host.Repaints():
+		case reply = <-host.input.Repaints():
 			t.Error("visibility assertion itself requested another idle frame")
 		default:
 			_, _ = host.out.Write([]byte("changed"))
-			reply = <-host.Repaints()
+			reply = <-host.input.Repaints()
 		}
 		_, _ = host.out.Write([]byte("ready"))
 		reply(20, 2, nil)
@@ -77,14 +77,14 @@ func TestHostStampsInputBeforeBuffering(t *testing.T) {
 		t.Fatal("mouse admission failed")
 	}
 	after := time.Now()
-	mouse := (<-host.Events()).(input.Mouse)
+	mouse := (<-host.Input().Events()).(input.Mouse)
 	if mouse.At.Before(before) || mouse.At.After(after) {
 		t.Fatalf("arrival was not the admission time: before=%v arrival=%v after=%v", before, mouse.At, after)
 	}
 	if !host.Send(mouse) {
 		t.Fatal("timestamped mouse admission failed")
 	}
-	if repeated := (<-host.Events()).(input.Mouse); !repeated.At.Equal(mouse.At) {
+	if repeated := (<-host.Input().Events()).(input.Mouse); !repeated.At.Equal(mouse.At) {
 		t.Fatal("buffer admission replaced an explicit transport timestamp")
 	}
 }

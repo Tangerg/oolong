@@ -36,7 +36,7 @@ func TestSourceKeepsReadFailureWhenDeliveryStopsMidBatch(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				source := newEventSource(ctx, terminatingReader{result: test.result}, nil, nil)
-				defer source.Close()
+				defer source.close()
 				event := <-source.Events()
 				if key, ok := event.(input.Key); !ok || !key.IsRune('a', 0) {
 					t.Fatalf("accepted prefix = %#v", event)
@@ -44,7 +44,7 @@ func TestSourceKeepsReadFailureWhenDeliveryStopsMidBatch(t *testing.T) {
 				if cancelled {
 					cancel()
 				}
-				source.Close()
+				source.close()
 				if _, open := <-source.Events(); open {
 					t.Fatal("stopped delivery emitted the remaining batch")
 				}

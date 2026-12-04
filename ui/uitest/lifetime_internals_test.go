@@ -96,7 +96,7 @@ func TestSentResizeUsesTheHostSizeOwner(t *testing.T) {
 	if !host.Send(resized) {
 		t.Fatal("host refused valid resize input")
 	}
-	if got := <-host.Events(); got != resized {
+	if got := <-host.Input().Events(); got != resized {
 		t.Fatalf("resize event = %v", got)
 	}
 	width, height, err := host.Size()
@@ -126,7 +126,7 @@ func TestHostRejectsInvalidInputBeforeQueueing(t *testing.T) {
 	if !h.Send(key) {
 		t.Fatal("refused valid input after a rejection")
 	}
-	if got, ok := (<-h.Events()).(input.Key); !ok || got.Rune != key.Rune {
+	if got, ok := (<-h.Input().Events()).(input.Key); !ok || got.Rune != key.Rune {
 		t.Fatalf("invalid event reached the queue before the next key: %#v", got)
 	}
 }
@@ -134,7 +134,7 @@ func TestHostRejectsInvalidInputBeforeQueueing(t *testing.T) {
 func TestRepaintCapturesTheAcknowledgedFrame(t *testing.T) {
 	host := New(t, Config{Width: 8, Height: 3})
 	go func() {
-		reply := <-host.Repaints()
+		reply := <-host.input.Repaints()
 		// A later resize can already be queued, and an unrelated frame can have
 		// arrived. Neither belongs to the geometry or last write acknowledged here.
 		host.Resize(9, 4)
@@ -152,16 +152,16 @@ func TestRepaintCapturesTheAcknowledgedFrame(t *testing.T) {
 func TestRepaintReportsOwnerFailureAndAbandonment(t *testing.T) {
 	host := New(t, Config{Width: 8, Height: 3})
 	want := errors.New("frame was refused")
-	go func() { (<-host.Repaints())(0, 0, want) }()
+	go func() { (<-host.input.Repaints())(0, 0, want) }()
 	if _, err := host.Repaint(t.Context()); !errors.Is(err, want) {
 		t.Fatalf("delivery error = %v", err)
 	}
 	ctx, cancel := context.WithCancelCause(t.Context())
-	go func() { <-host.Repaints(); cancel(want) }()
+	go func() { <-host.input.Repaints(); cancel(want) }()
 	if _, err := host.Repaint(ctx); !errors.Is(err, want) {
 		t.Fatalf("cancelled wait = %v", err)
 	}
-	go func() { <-host.Repaints(); _ = host.Close() }()
+	go func() { <-host.input.Repaints(); _ = host.Close() }()
 	if _, err := host.Repaint(t.Context()); !errors.Is(err, program.ErrStopped) {
 		t.Fatalf("closed host = %v", err)
 	}

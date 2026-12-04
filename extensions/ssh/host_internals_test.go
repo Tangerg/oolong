@@ -32,7 +32,7 @@ func TestSourcePreservesReadTimesUnderBackpressure(t *testing.T) {
 				}
 			}()
 			source := newEventSource(t.Context(), reader, nil, nil)
-			defer source.Close()
+			defer source.close()
 			if _, err := writer.Write([]byte("x")); err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +128,7 @@ func TestEventSourceConsumesRequestedClipboardAnswersWithoutInput(t *testing.T) 
 		time.Sleep(time.Nanosecond)
 		source := newEventSource(t.Context(), reader, nil, clip)
 		t.Cleanup(func() {
-			source.Close()
+			source.close()
 			close(reader)
 		})
 
@@ -217,7 +217,7 @@ func TestEventSourceDecodesBytesThenReportsItsResult(t *testing.T) {
 	feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 	t.Cleanup(feed.stop)
 	source := newEventSource(t.Context(), reader, feed, nil)
-	t.Cleanup(source.Close)
+	t.Cleanup(source.close)
 
 	reader <- readResult{data: []byte("a")}
 	event := receiveEvent(t, source.Events())
@@ -247,7 +247,7 @@ func TestResizeIntakeKeepsTheLatestWindow(t *testing.T) {
 	feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 	t.Cleanup(feed.stop)
 	source := newEventSource(t.Context(), reader, feed, nil)
-	t.Cleanup(source.Close)
+	t.Cleanup(source.close)
 
 	for width := 81; width <= 100; width++ {
 		select {
@@ -276,7 +276,7 @@ func TestAStoppedSourceStopsTakingTheSessionsBytes(t *testing.T) {
 				defer cancel()
 				reader := make(chanReader)
 				source := newEventSource(ctx, reader, nil, nil)
-				defer source.Close()
+				defer source.close()
 				reader <- readResult{data: []byte("a")}
 				receiveEvent(t, source.Events())
 				synctest.Wait()
@@ -287,7 +287,7 @@ func TestAStoppedSourceStopsTakingTheSessionsBytes(t *testing.T) {
 						t.Fatal("parent cancellation left the source emitting events")
 					}
 				} else {
-					source.Close()
+					source.close()
 				}
 				reader <- readResult{data: []byte("b")}
 				synctest.Wait()
@@ -338,7 +338,7 @@ func TestSourcePreservesInputEndTimeUnderBackpressure(t *testing.T) {
 			}
 		}()
 		source := newEventSource(t.Context(), reader, nil, nil)
-		defer source.Close()
+		defer source.close()
 		if _, err := writer.Write([]byte("x")); err != nil {
 			t.Fatal(err)
 		}
@@ -366,7 +366,7 @@ func TestWindowIntakeBelongsToTheChannelLifetime(t *testing.T) {
 		feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 		reader := make(chanReader)
 		source := newEventSource(t.Context(), reader, feed, nil)
-		defer source.Close()
+		defer source.close()
 		reader <- readResult{err: io.EOF}
 		for range source.Events() {
 			t.Fatal("unexpected event")
@@ -395,7 +395,7 @@ func TestResizeFailureFollowsTheLastAcceptedWindow(t *testing.T) {
 			feed := newWindowFeed(charmssh.Window{Width: 80, Height: 24}, windows)
 			defer feed.stop()
 			source := newEventSource(t.Context(), reader, feed, nil)
-			defer source.Close()
+			defer source.close()
 			if _, err := writer.Write([]byte("x")); err != nil {
 				t.Fatal(err)
 			}

@@ -97,7 +97,7 @@ func (h *Host) Size() (width, height int, _ error) {
 // teardown must not wait for another client byte.
 func (h *Host) Close() error {
 	h.closeOnce.Do(func() {
-		h.source.Close()
+		h.source.close()
 		h.writer.CloseAdmission()
 		h.clip.Interrupt()
 		if _, err := h.writer.QueueControl([]byte(h.modes.Leave())); err != nil {

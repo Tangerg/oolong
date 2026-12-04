@@ -31,7 +31,7 @@ func (r panickingReader) Read([]byte) (int, error) { panic(r.cause) }
 func TestSSHReaderPanicEndsItsOwnSession(t *testing.T) {
 	cause := errors.New("ssh read failure")
 	source := newEventSource(t.Context(), panickingReader{cause}, nil, nil)
-	defer source.Close()
+	defer source.close()
 	for range source.Events() {
 		t.Fatal("unexpected input after panic")
 	}
@@ -58,7 +58,7 @@ func TestSourceReportsAReaderExitAfterDeliveringAcceptedBytes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				source := newEventSource(t.Context(), tt.reader, nil, nil)
-				defer source.Close()
+				defer source.close()
 				select {
 				case event := <-source.Events():
 					if key, ok := event.(input.Key); !ok || !key.IsRune('a', 0) {

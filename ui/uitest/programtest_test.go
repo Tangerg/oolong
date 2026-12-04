@@ -1,6 +1,7 @@
 package uitest_test
 
 import (
+	"io"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -89,6 +90,23 @@ func TestHostDrivesAProgramWithoutATerminal(t *testing.T) {
 	host.Type("q")
 	if err := <-done; err != nil {
 		t.Fatalf("program ended with %v", err)
+	}
+}
+
+func TestOnlyTheTestDriverCanSendEventsOrCloseTheHost(t *testing.T) {
+	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
+	source := host.Input()
+	if _, ok := source.(io.Closer); ok {
+		t.Error("reading input grants the ability to close the host")
+	}
+	if _, ok := source.(interface{ Send(event input.Event) bool }); ok {
+		t.Error("reading input grants the ability to inject events")
+	}
+	if err := host.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, open := <-source.Events(); open || source.Err() != nil {
+		t.Fatal("closing the host did not finish its input")
 	}
 }
 

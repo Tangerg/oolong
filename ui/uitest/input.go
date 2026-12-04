@@ -40,6 +40,13 @@ func newEventSource() *eventSource {
 	return source
 }
 
+func (s *eventSource) Events() <-chan input.Event { return s.events }
+
+// The test driver ends input by closing its host.
+func (*eventSource) Err() error { return nil }
+
+func (s *eventSource) Repaints() <-chan func(int, int, error) { return s.repaints }
+
 type hostEvent interface {
 	deliver(source *eventSource) bool
 }
@@ -88,7 +95,7 @@ type pointerBinding struct {
 	done    chan struct{}
 }
 
-func (s *eventSource) bindPointer(capture func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error) {
+func (s *eventSource) BindPointerInput(capture func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

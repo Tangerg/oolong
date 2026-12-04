@@ -73,7 +73,7 @@ func (s *eventSource) Err() error { return s.err }
 // The caller owns the channel, whose read has no deadline. Waiting for the
 // reader could therefore block forever; its in-flight read ends with the channel.
 // Terminal.Open requires exclusive input ownership for that remaining lifetime.
-func (s *eventSource) Close() {
+func (s *eventSource) close() {
 	s.cancel()
 	<-s.done
 }
