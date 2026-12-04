@@ -10,7 +10,7 @@ contentType: How-to
 
 ## 准备发布提交
 
-从 `scripts/modules.sh --public` 选择公开模块，提交已审查的源码和所需依赖版本。发布脚本仍要求提供发版说明，因此当前版本的预演和正式发布都会在这项检查处停止。
+从 `scripts/modules.sh --public` 选择公开模块，将已审查的源码、所需依赖版本和发版说明一并提交。说明写在 `CHANGELOG.md` 的 `## [module/vX.Y.Z]` 小节中。全仓只保留最近两次模块发布，最新的排在最前。
 
 使用与 `origin/main` 一致的干净 `main`。已发布 tag 不可变。语义导入后缀与物理模块路径必须一致，工具据此推导 tag 前缀。
 
