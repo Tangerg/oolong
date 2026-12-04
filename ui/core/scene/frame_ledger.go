@@ -5,9 +5,6 @@ package scene
 type frameLedger struct {
 	inFlight []*layoutSnapshot
 	written  *layoutSnapshot
-	// shown is the newest confirmed frame. Unlike written, geometry revocation keeps
-	// it: a resize or regained focus moves what the user saw without unseeing it.
-	shown *layoutSnapshot
 	// Nil distinguishes no confirmation from a confirmed zero-byte prefix.
 	completion *uint64
 }
@@ -55,17 +52,10 @@ func (l *frameLedger) settle() bool {
 		return false
 	}
 	l.written = l.inFlight[covered-1]
-	l.shown = l.written
 	clear(l.inFlight[:covered])
 	l.inFlight = l.inFlight[covered:]
 	if len(l.inFlight) == 0 {
 		l.inFlight = nil
 	}
 	return true
-}
-
-// revoke forgets every frame's geometry while keeping writer progress, which
-// stays true of the transport.
-func (l *frameLedger) revoke() {
-	l.inFlight, l.written = nil, nil
 }

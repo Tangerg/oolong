@@ -18,7 +18,8 @@ type RootConfig struct {
 	// InputHistory bounds admitted geometry retained for host-buffered mouse reports.
 	// Already captured inputs retain their own immutable snapshot separately.
 	InputHistory int
-	// MaxPendingFrames bounds admitted input maps awaiting writer confirmation.
+	// MaxPendingFrames bounds admitted frames awaiting writer confirmation,
+	// including frames whose coordinates were invalidated before confirmation.
 	// Zero selects the package default. Prepare returns ErrBusy at capacity,
 	// before painting.
 	MaxPendingFrames int
@@ -342,8 +343,7 @@ func (r *Root) revoke() {
 	r.scopes = nil
 	r.previousKeyboardRoute = nil
 	r.layout = nil
-	r.frames.revoke()
-	r.frames.shown = nil
+	r.frames.inFlight, r.frames.written = nil, nil
 	r.published.Store(nil)
 	r.signal()
 }

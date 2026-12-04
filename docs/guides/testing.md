@@ -39,6 +39,8 @@ A screenshot checks appearance, but it does not prove that the same action is av
 
 ## Exercise transactions and failures
 
+A terminal resize invalidates coordinates immediately. A writer receipt for the old frame can still confirm that a modal reached the output. Test this by delaying that receipt across a resize. The modal should then take keyboard input, while a click must wait for the new size to be written. Each pending frame occupies one `MaxPendingFrames` slot until its receipt arrives.
+
 Prepare a frame, inspect that committed geometry has not advanced, then abort. Verify model changes survive while geometry remains at the previous complete frame. Admit another candidate and report physical writing separately. A queued frame is not a written frame.
 
 Inject capacity refusal, worker completion after detach, invalid action parameters, partial writes and native-paint refusal. Stream tests compare final cells against whole-source rendering across arbitrary chunk boundaries, including forward references and split UTF-8.

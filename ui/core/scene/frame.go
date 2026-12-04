@@ -356,7 +356,6 @@ func (r *Root) InvalidateGeometry() {
 	if err := r.mutable(); err != nil {
 		panic(err)
 	}
-	r.frames.revoke()
 	r.geometryEpoch = new(byte)
 	r.published.Store(nil)
 	if n := r.resolve(r.hover); n != nil {
@@ -390,6 +389,15 @@ func (g *inputGeometry) withFrame(snapshot *layoutSnapshot, limit int) *inputGeo
 // revoked. It is the one rule every coordinate reader applies.
 func (r *Root) current(snapshot *layoutSnapshot) bool {
 	return snapshot != nil && snapshot.epoch == r.geometryEpoch
+}
+
+// A resize invalidates coordinates even when the corresponding write receipt
+// arrives later. The same receipt still establishes which modal was shown.
+func (r *Root) writtenGeometry() *layoutSnapshot {
+	if frame := r.frames.written; r.current(frame) {
+		return frame
+	}
+	return nil
 }
 
 func (r *Root) layoutRevision() uint64 {

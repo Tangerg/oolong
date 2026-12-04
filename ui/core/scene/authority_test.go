@@ -193,7 +193,11 @@ func TestPendingFrameBudgetRefusesBeforePainting(t *testing.T) {
 	defer r.Close()
 	draw(t, r, 1, 1, 1)
 	draw(t, r, 1, 1, 2)
+	r.InvalidateGeometry()
 	if candidate, busy := r.Prepare(grid.NewSurface(1, 1).View()); !errors.Is(busy, scene.ErrBusy) || candidate != nil || paints != 2 {
+		if candidate != nil {
+			candidate.Abort()
+		}
 		t.Fatal("capacity refusal did not precede paint", candidate, busy, paints)
 	}
 	r.Wrote(1)

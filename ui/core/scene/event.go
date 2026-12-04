@@ -356,7 +356,7 @@ func (q inputRoute) shortcuts(event input.Event) bool {
 // anew, so either one waits for the frame that shows it.
 func (r *Root) presented(modal *node) bool {
 	for _, item := range modal.group.items {
-		if _, ok := r.frames.shown.lookup(item.Element.node.target()); !ok {
+		if _, ok := r.frames.written.lookup(item.Element.node.target()); !ok {
 			return false
 		}
 	}

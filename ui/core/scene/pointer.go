@@ -211,7 +211,7 @@ func (r *Root) hoverTo(target Target, mouse input.Mouse, snapshot *layoutSnapsho
 	}
 }
 
-func (r *Root) leave(mouse input.Mouse) { r.hoverTo(Target{}, mouse, r.frames.written) }
+func (r *Root) leave(mouse input.Mouse) { r.hoverTo(Target{}, mouse, r.writtenGeometry()) }
 
 // Geometry loss and detachment revoke the hit before user code can reenter.
 // A newer hit on the same attachment supersedes its queued leave.

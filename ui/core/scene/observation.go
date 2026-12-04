@@ -167,7 +167,7 @@ func (r *Root) Progress() Progress {
 	if r.layout != nil {
 		p.LayoutRevision, p.LayoutModelRevision = r.layout.revision, r.layout.model
 	}
-	if written := r.frames.written; written != nil {
+	if written := r.writtenGeometry(); written != nil {
 		p.WrittenFrame = written.revision
 	}
 	return p

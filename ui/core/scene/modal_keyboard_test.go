@@ -73,6 +73,35 @@ func TestAModalTakesKeysOnlyOnceItReachesTheScreen(t *testing.T) {
 	}
 }
 
+func TestResizeKeepsModalWriteReceiptsWithoutRestoringOldCoordinates(t *testing.T) {
+	var answers int
+	layer := scene.NewGroup(scene.GroupConfig{Modal: true, Items: []scene.Item{item("answer", counter(&answers))}})
+	r := root(t, layer.Element())
+	draw(t, r, 4, 1, 1)
+	r.InvalidateGeometry()
+	draw(t, r, 5, 1, 2)
+	key := input.Key{Code: input.Enter}
+	click := input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}
+	r.Handle(key)
+	if answers != 0 {
+		t.Fatalf("unwritten prompt received %d answers", answers)
+	}
+	r.Wrote(1)
+	r.Handle(key)
+	if answers != 1 {
+		t.Fatalf("confirmed prompt received %d keyboard answers", answers)
+	}
+	r.Handle(click)
+	if answers != 1 || r.Progress().WrittenFrame != 0 {
+		t.Fatalf("old coordinates restored: answers=%d, progress=%+v", answers, r.Progress())
+	}
+	r.Wrote(2)
+	r.Handle(click)
+	if answers != 2 || r.Progress().WrittenFrame != 2 {
+		t.Fatalf("resized prompt: answers=%d, progress=%+v", answers, r.Progress())
+	}
+}
+
 func TestShortcutsReachAroundAModalLayer(t *testing.T) {
 	var order []string
 	var previewed, answered int
