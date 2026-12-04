@@ -87,3 +87,20 @@ func TestPreviewDoesNotFollowASelectedLink(t *testing.T) {
 		t.Fatalf("preview followed the selected link: %v", lines)
 	}
 }
+
+func TestPreviewShowsPhysicalFileLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes")
+	if err := os.WriteFile(path, []byte("one\rtwo\r\nthree\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lines := preview(entry{path: path}, kit.Theme{})
+	want := []string{"one", "two", "three", ""}
+	if len(lines) != len(want) {
+		t.Fatalf("preview = %q, want %q", lines, want)
+	}
+	for i, row := range lines {
+		if row.String() != want[i] {
+			t.Errorf("preview row %d = %q, want %q", i, row, want[i])
+		}
+	}
+}

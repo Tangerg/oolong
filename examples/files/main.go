@@ -212,7 +212,7 @@ func preview(of entry, theme kit.Theme) []text.Line {
 		return []text.Line{text.Of(err.Error(), theme.Danger)}
 	}
 	var lines []text.Line
-	for row := range strings.SplitSeq(string(body), "\n") {
+	for row := range text.LogicalLines(string(body)) {
 		if len(lines) >= maxPreviewRows {
 			break
 		}
