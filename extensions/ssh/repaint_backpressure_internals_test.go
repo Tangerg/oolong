@@ -26,9 +26,9 @@ type repaintSSHHost struct {
 	writer *term.Writer
 }
 
-func (h repaintSSHHost) Input() program.EventSource  { return h.source }
-func (h repaintSSHHost) Writer() program.FrameWriter { return h.writer }
-func (repaintSSHHost) Size() (int, int, error)       { return 20, 4, nil }
+func (h repaintSSHHost) Input() input.Source    { return h.source }
+func (h repaintSSHHost) Writer() term.FrameSink { return h.writer }
+func (repaintSSHHost) Size() (int, int, error)  { return 20, 4, nil }
 
 func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T) {
 	for _, sourceErr := range []error{nil, errors.New("SSH input failed")} {

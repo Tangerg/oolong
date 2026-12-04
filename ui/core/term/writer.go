@@ -178,15 +178,23 @@ func NewWriter(cfg WriterConfig) *Writer {
 	return w
 }
 
-// FrameSink admits ordinary frames and observes their writer. The session owner
-// alone can close admission, send restoration sequences, or close the writer.
+// FrameSink admits ordinary frames in FIFO order. Its methods are safe for
+// concurrent use. Session control and teardown belong to the writer owner.
 type FrameSink interface {
+	// Queue transfers the slice only on success and returns a strictly
+	// increasing nonzero sequence. Refusal returns zero. ErrQueueFull is
+	// transient and leaves Err unchanged.
 	Queue(data []byte) (uint64, error)
+	// Changes returns one stable, single-consumer channel. Notifications
+	// coalesce. Read Written and Err again after a receive. Closure is final.
 	Changes() <-chan struct{}
 	Written() uint64
+	// WrittenAt proves the completed prefix at an input arrival on the same
+	// process clock. Return false during a write, at an ambiguous boundary,
+	// after transport failure, or outside the provable history.
 	WrittenAt(at time.Time) (uint64, bool)
-	Queued() uint64
 	Err() error
+	// Drain waits for the frames accepted before the call to settle.
 	Drain(timeout time.Duration) error
 }
 

@@ -17,7 +17,7 @@ type pointerLifetimeHost struct {
 	release func()
 }
 
-func (h *pointerLifetimeHost) Input() program.EventSource { return h }
+func (h *pointerLifetimeHost) Input() input.Source { return h }
 
 func (h *pointerLifetimeHost) BindPointerInput(func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error) {
 	close(h.bound)

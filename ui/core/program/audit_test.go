@@ -46,7 +46,7 @@ func TestImageOwnerCanReleaseTransmittedData(t *testing.T) {
 
 type absentInputHost struct{ *host }
 
-func (h absentInputHost) Input() program.EventSource { return (*host)(nil) }
+func (h absentInputHost) Input() input.Source { return (*host)(nil) }
 
 func TestTypedNilTransportIsRefusedBeforeBuild(t *testing.T) {
 	build := func(*program.Runtime) (scene.Element, error) {

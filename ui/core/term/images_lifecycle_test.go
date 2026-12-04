@@ -117,14 +117,14 @@ func TestCloseDrainsImageRepliesAfterInputBackpressure(t *testing.T) {
 	t.Setenv("KITTY_WINDOW_ID", "1")
 	tty, primary := open(t, term.Config{})
 	result, number := pendingUpload(t, tty, primary)
-	if _, err := fmt.Fprint(primary, strings.Repeat("x", cap(tty.Events())+1)); err != nil {
+	if _, err := fmt.Fprint(primary, strings.Repeat("x", cap(tty.Input().Events())+1)); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(time.Second)
-	for len(tty.Events()) < cap(tty.Events()) && time.Now().Before(deadline) {
+	for len(tty.Input().Events()) < cap(tty.Input().Events()) && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	if len(tty.Events()) != cap(tty.Events()) {
+	if len(tty.Input().Events()) != cap(tty.Input().Events()) {
 		t.Fatal("input did not fill the public event queue")
 	}
 	closed := make(chan error, 1)
@@ -160,7 +160,7 @@ func TestNumberOnlyImageRejectionSettlesWithoutUserInput(t *testing.T) {
 	if err := tty.Close(); err != nil {
 		t.Fatal("rejected allocation retained cleanup capacity:", err)
 	}
-	for event := range tty.Events() {
+	for event := range tty.Input().Events() {
 		if _, resize := event.(input.Resize); !resize {
 			t.Errorf("terminal rejection entered user input: %+v", event)
 		}

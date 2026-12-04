@@ -156,7 +156,7 @@ func TestProbeAsksNothingUnlessAsked(t *testing.T) {
 func next(t *testing.T, tty *term.Terminal) (input.Event, bool) {
 	t.Helper()
 	select {
-	case ev, ok := <-tty.Events():
+	case ev, ok := <-tty.Input().Events():
 		return ev, ok
 	case <-time.After(2 * time.Second):
 		t.Fatal("no event arrived")
@@ -371,7 +371,7 @@ func beginTerminalClipboardRead(t *testing.T, tty *term.Terminal, primary *os.Fi
 
 func TestClipboardResultReturnsToTheReaderWithoutBecomingInput(t *testing.T) {
 	tty, primary := open(t, term.Config{})
-	<-tty.Events()
+	<-tty.Input().Events()
 	result := beginTerminalClipboardRead(t, tty, primary)
 	answer, _ := (&clipboard.Channel{}).Copy(clipboard.System, "from the clipboard")
 	if _, err := primary.WriteString(answer + "z"); err != nil {
@@ -392,7 +392,7 @@ func TestClipboardResultReturnsToTheReaderWithoutBecomingInput(t *testing.T) {
 // it in.
 func TestAnAnswerNobodyAskedForIsNotAPaste(t *testing.T) {
 	tty, primary := open(t, term.Config{})
-	<-tty.Events()
+	<-tty.Input().Events()
 
 	answer, _ := (&clipboard.Channel{}).Copy(clipboard.System, "unasked")
 	if _, err := primary.WriteString(answer); err != nil {
@@ -419,7 +419,7 @@ func TestEmptyAndInvalidClipboardRepliesCannotBecomePaste(t *testing.T) {
 	for _, payload := range []string{"", "not-base64"} {
 		t.Run(payload, func(t *testing.T) {
 			tty, primary := open(t, term.Config{})
-			<-tty.Events()
+			<-tty.Input().Events()
 			result := beginTerminalClipboardRead(t, tty, primary)
 			if _, err := primary.WriteString("\x1b]52;c;" + payload + "\x1b\\z"); err != nil {
 				t.Fatal(err)

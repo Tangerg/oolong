@@ -169,7 +169,7 @@ type program struct {
 	// printing needs and a screen cannot offer.
 	screen *grid.Screen
 	inline *inlineBlock
-	writer FrameWriter
+	writer term.FrameSink
 	// queued is the last sequence this program received. Other users of the same
 	// writer may occupy values between frames; only strict forward movement matters.
 	queued uint64

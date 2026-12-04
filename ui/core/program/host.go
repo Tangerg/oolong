@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"image"
-	"time"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -12,24 +11,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/term"
 	"github.com/Tangerg/oolong/ui/internal/known"
 )
-
-// EventSource is one ordered input stream and its terminal result.
-//
-// Events supplies immutable values satisfying [input.Validate]. It closes after
-// the last event. Once it has closed, Err reports why the
-// stream ended: nil means a clean end of input, while a non-nil error is the
-// transport failure that ended it. Err must not report end-of-file as a failure.
-// Timed reports use time.Now's process clock, shared with FrameWriter.WrittenAt.
-// A source buffering input stamps it before admission; zero timestamps instead
-// mean reception by the program's reader, not an earlier physical arrival.
-//
-// The two methods form one lifecycle. Keeping the result on the source avoids a
-// race between an event channel closing and a separate error channel becoming
-// readable, and follows the same iteration-then-error shape as a scanner.
-type EventSource interface {
-	Events() <-chan input.Event
-	Err() error
-}
 
 // Host is where a program's input comes from and its frames go.
 //
@@ -43,75 +24,10 @@ type EventSource interface {
 // neighbours. [ImageHost] is the exception because its transport and geometry form
 // one protocol. Absent capabilities receive harmless defaults.
 type Host interface {
-	Input() EventSource
-	// Writer is where frames go. The interface is defined here, where it is used;
-	// a host is not coupled to the terminal package's concrete writer.
-	Writer() FrameWriter
+	Input() input.Source
+	Writer() term.FrameSink
 	// Size is the terminal's size in cells. The result must satisfy [grid.ValidateTerminalSize].
 	Size() (w, h int, err error)
-}
-
-// TerminalHost is how a local terminal becomes a Host. It promotes every optional
-// capability the terminal implements, so a program given this host is not weaker
-// than one that opened its own.
-//
-// The session uses it for the terminal it opens itself. It is exported because the
-// lifetimes differ: a caller that must reach the host after Run returns — to order
-// image release on the same writer, say — has to own the terminal and this
-// adaptation of it, and deriving that adaptation a second time would put the same
-// fact under two owners.
-//
-// It panics with a program error when terminal is nil.
-func TerminalHost(terminal *term.Terminal) Host {
-	if terminal == nil {
-		panic("program: terminal host requires a terminal")
-	}
-	return terminalHost{Terminal: terminal}
-}
-
-// terminalHost adapts the concrete terminal without making the substrate import
-// this package. Only the frame writer and input source need adapters, because Go
-// method results are not covariant.
-type terminalHost struct{ *term.Terminal }
-
-func (h terminalHost) Writer() FrameWriter { return h.Terminal.Writer() }
-func (h terminalHost) Input() EventSource  { return terminalInput(h) }
-
-// terminalInput adapts the terminal's concrete input result to EventSource. The
-// wrapper keeps term below program in the dependency graph.
-type terminalInput struct{ *term.Terminal }
-
-func (i terminalInput) Err() error { return i.InputErr() }
-
-// FrameWriter is the part of a frame queue the program needs.
-//
-// It is defined by the consumer rather than exposing [term.Writer] through [Host].
-// Implementations must preserve queue order, report successful completion as a
-// watermark and be safe for concurrent use. Changes returns one stable,
-// single-consumer channel for the writer's lifetime; a receive means Written or Err
-// may have changed. Closing it means the writer has permanently stopped. Err preserves
-// any delivery failure. Drain returns nil only after every frame accepted before the call
-// has either been written or accounted for. [term.Writer] is the standard implementation.
-type FrameWriter interface {
-	// Queue takes ownership only on acceptance. The caller does not read or change
-	// an accepted slice; an asynchronous implementation may retain it without copying.
-	// Every accepted call returns a non-zero sequence strictly greater than earlier
-	// sequences from the same writer. Written reports a watermark in that sequence
-	// space. Zero with a non-nil error refuses admission and leaves the slice with the
-	// caller. ErrQueueFull is transient and does not poison Err.
-	Queue(frame []byte) (uint64, error)
-	// Changes coalesces state changes; the receiver must re-read Written and Err.
-	Changes() <-chan struct{}
-	Written() uint64
-	// WrittenAt proves the completed prefix at a time from the input source's
-	// process clock. It returns false during a write, after a delivery failure,
-	// for future timestamps, or when its bounded history cannot prove the answer.
-	// Equality with creation or a write boundary cannot prove causal order.
-	// The input reader transfers a panic or goroutine exit from this query to the
-	// Run owner so the session's normal cleanup still unwinds.
-	WrittenAt(at time.Time) (uint64, bool)
-	Err() error
-	Drain(timeout time.Duration) error
 }
 
 type GroundHost interface{ Ground() grid.Ground }

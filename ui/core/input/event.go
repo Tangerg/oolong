@@ -18,6 +18,16 @@ type Event interface {
 	terminalEvent()
 }
 
+// Source supplies one ordered stream of immutable events satisfying [Validate].
+// Events closes after its last event. Only then may Err be read. A clean end
+// returns nil, including bare EOF. A transport failure retains its cause.
+// Buffered timed reports carry their arrival on the process clock shared with
+// frame completion. A zero timestamp means reception by the program reader.
+type Source interface {
+	Events() <-chan Event
+	Err() error
+}
+
 // MaxDecodedEventBytes bounds the queue charge of any single event emitted by
 // the terminal decoder. A host can use this bound to admit complete paste chunks.
 const MaxDecodedEventBytes = 4 << 20

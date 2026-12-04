@@ -11,7 +11,7 @@ import (
 )
 
 // stuckWriter answers every frame with the same sequence, which is the one thing a
-// [FrameWriter] promises not to do.
+// frame sink promises not to do.
 type stuckWriter struct{ accepted int }
 
 func (w *stuckWriter) Queue([]byte) (uint64, error)     { w.accepted++; return 1, nil }

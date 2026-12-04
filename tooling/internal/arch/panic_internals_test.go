@@ -71,7 +71,7 @@ var internalAssertions = map[string]string{
 
 	"ui/core/program:program.frameReady":    "Runtime.SetFramePreparation documents that reentering rendering from its callback panics; the owner flag prevents a second readiness invocation before the first returns",
 	"ui/core/program:program.answerRepaint": "wait disables input while a repaint is claimed, and completeRepaint clears that claim before invoking its reply, so the owner cannot accept two pending requests",
-	"ui/core/program:newInputPipe":          "only rethrows an existing reader panic on the Run owner after closing the input stream; FrameWriter.WrittenAt documents this cleanup-preserving transfer",
+	"ui/core/program:newInputPipe":          "only rethrows an existing reader panic on the Run owner after closing the input stream so session cleanup still runs",
 
 	"ui/core/grid/conformance:frameCursor.place": "the fixture consumes only literal cursor shapes and a seeded generator choosing block, underline or bar; it never parses caller-supplied shapes",
 

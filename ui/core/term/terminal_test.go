@@ -2,6 +2,7 @@ package term_test
 
 import (
 	"errors"
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -50,6 +51,13 @@ func open(t *testing.T, cfg term.Config) (*term.Terminal, *os.File) {
 	}
 	t.Cleanup(func() { _ = tty.Close() })
 	return tty, primary
+}
+
+func TestReadingTerminalInputDoesNotGrantSessionControl(t *testing.T) {
+	tty, _ := open(t, term.Config{})
+	if _, ok := tty.Input().(io.Closer); ok {
+		t.Fatal("reading events also grants terminal close")
+	}
 }
 
 func TestOpeningSomethingThatIsNotATerminal(t *testing.T) {
@@ -196,7 +204,7 @@ func TestATerminalReportsItsSizeAndItsOpeningResize(t *testing.T) {
 	// The size arrives as an event too, so a session learns it the same way it
 	// learns about every later change.
 	select {
-	case ev := <-tty.Events():
+	case ev := <-tty.Input().Events():
 		if _, ok := ev.(input.Resize); !ok {
 			t.Fatalf("first event = %#v, want the opening size", ev)
 		}
@@ -212,7 +220,7 @@ func TestATerminalReportsALaterResize(t *testing.T) {
 		t.Fatalf("opening a pty as a terminal: %v", err)
 	}
 	t.Cleanup(func() { _ = tty.Close() })
-	<-tty.Events() // opening geometry
+	<-tty.Input().Events() // opening geometry
 
 	width, height, err := tty.Size()
 	if err != nil {
@@ -224,7 +232,7 @@ func TestATerminalReportsALaterResize(t *testing.T) {
 	}
 
 	select {
-	case event := <-tty.Events():
+	case event := <-tty.Input().Events():
 		resized, ok := event.(input.Resize)
 		if !ok {
 			t.Fatalf("event after resize = %#v, want input.Resize", event)
@@ -260,13 +268,13 @@ func TestATerminalsWriterReachesIt(t *testing.T) {
 
 func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 	tty, watch := open(t, term.Config{})
-	<-tty.Events() // the opening size
+	<-tty.Input().Events() // the opening size
 
 	if _, err := watch.WriteString("k"); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case ev := <-tty.Events():
+	case ev := <-tty.Input().Events():
 		key, ok := ev.(input.Key)
 		if !ok || key.Rune != 'k' {
 			t.Fatalf("got %#v, want the keystroke", ev)
@@ -441,7 +449,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 		t.Fatalf("opening a pty as a terminal: %v", err)
 	}
 	defer func() { _ = tty.Close() }()
-	<-tty.Events() // the opening size
+	<-tty.Input().Events() // the opening size
 	read(t, primary, 200*time.Millisecond)
 	if progressErr := tty.SetProgress(term.Progress{State: term.ProgressNormal, Percent: 42}); progressErr != nil {
 		t.Error(progressErr)
@@ -501,7 +509,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 	deadline := time.After(2 * time.Second)
 	for {
 		select {
-		case ev := <-tty.Events():
+		case ev := <-tty.Input().Events():
 			// A fresh size arrives as well, because nothing reported one while the
 			// terminal was somebody else's: the signal went to whatever was in the
 			// foreground.
@@ -524,7 +532,7 @@ func TestAPanickingChildStillReturnsTerminalOwnership(t *testing.T) {
 		t.Fatalf("opening a pty as a terminal: %v", err)
 	}
 	defer func() { _ = tty.Close() }()
-	<-tty.Events()
+	<-tty.Input().Events()
 	read(t, primary, 200*time.Millisecond)
 
 	panicked := false
@@ -552,7 +560,7 @@ func TestAPanickingChildStillReturnsTerminalOwnership(t *testing.T) {
 	deadline := time.After(2 * time.Second)
 	for {
 		select {
-		case event := <-tty.Events():
+		case event := <-tty.Input().Events():
 			if key, ok := event.(input.Key); ok {
 				if key.Rune != 'k' {
 					t.Fatalf("event after panic = %#v", event)
@@ -818,7 +826,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 		defer timer.Stop()
 		for {
 			select {
-			case ev := <-tty.Events():
+			case ev := <-tty.Input().Events():
 				if _, ok := ev.(input.Resize); ok {
 					continue
 				}
@@ -869,7 +877,7 @@ func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 		defer timer.Stop()
 		for {
 			select {
-			case event := <-tty.Events():
+			case event := <-tty.Input().Events():
 				key, ok := event.(input.Key)
 				if !ok {
 					continue

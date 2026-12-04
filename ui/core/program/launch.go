@@ -147,5 +147,5 @@ func (c runConfig) openHost() (hostSession, error) {
 	if err != nil {
 		return hostSession{}, err
 	}
-	return hostSession{Host: TerminalHost(terminal), release: terminal.Close}, nil
+	return hostSession{Host: terminal, release: terminal.Close}, nil
 }

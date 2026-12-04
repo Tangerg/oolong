@@ -68,11 +68,11 @@ type minimalHost struct {
 	w, h   int
 }
 
-func (h *minimalHost) Input() program.EventSource  { return h }
-func (h *minimalHost) Events() <-chan input.Event  { return h.events }
-func (h *minimalHost) Err() error                  { return nil }
-func (h *minimalHost) Writer() program.FrameWriter { return h.writer }
-func (h *minimalHost) Size() (int, int, error)     { return h.w, h.h, nil }
+func (h *minimalHost) Input() input.Source        { return h }
+func (h *minimalHost) Events() <-chan input.Event { return h.events }
+func (h *minimalHost) Err() error                 { return nil }
+func (h *minimalHost) Writer() term.FrameSink     { return h.writer }
+func (h *minimalHost) Size() (int, int, error)    { return h.w, h.h, nil }
 
 // partialHost deliberately implements one operation from each of three unrelated
 // capability families. If capabilities are grouped by convenience, all three
@@ -170,7 +170,7 @@ func (w *sequenceWriter) Drain(time.Duration) error        { return nil }
 
 type protocolHost struct {
 	events chan input.Event
-	writer program.FrameWriter
+	writer term.FrameSink
 }
 
 type handoverProtocolHost struct {
@@ -271,17 +271,17 @@ func (c *quittingHandover) Handle(event input.Event) bool {
 	return consumed
 }
 
-func (h *protocolHost) Input() program.EventSource  { return h }
-func (h *protocolHost) Events() <-chan input.Event  { return h.events }
-func (h *protocolHost) Err() error                  { return nil }
-func (h *protocolHost) Writer() program.FrameWriter { return h.writer }
-func (h *protocolHost) Size() (int, int, error)     { return 20, 4, nil }
+func (h *protocolHost) Input() input.Source        { return h }
+func (h *protocolHost) Events() <-chan input.Event { return h.events }
+func (h *protocolHost) Err() error                 { return nil }
+func (h *protocolHost) Writer() term.FrameSink     { return h.writer }
+func (h *protocolHost) Size() (int, int, error)    { return 20, 4, nil }
 
-func (h *stalledHost) Input() program.EventSource  { return h }
-func (h *stalledHost) Events() <-chan input.Event  { return h.events }
-func (h *stalledHost) Err() error                  { return nil }
-func (h *stalledHost) Writer() program.FrameWriter { return h.writer }
-func (h *stalledHost) Size() (int, int, error)     { return 20, 4, nil }
+func (h *stalledHost) Input() input.Source        { return h }
+func (h *stalledHost) Events() <-chan input.Event { return h.events }
+func (h *stalledHost) Err() error                 { return nil }
+func (h *stalledHost) Writer() term.FrameSink     { return h.writer }
+func (h *stalledHost) Size() (int, int, error)    { return 20, 4, nil }
 func (h *stalledHost) Hand(prepare, run func() error) error {
 	if run == nil {
 		return nil
@@ -316,11 +316,11 @@ func newHost(t *testing.T) *host {
 	return h
 }
 
-func (h *host) Input() program.EventSource  { return h }
-func (h *host) Events() <-chan input.Event  { return h.events }
-func (h *host) Err() error                  { return h.inputErr }
-func (h *host) Writer() program.FrameWriter { return h.writer }
-func (h *host) Size() (int, int, error)     { return h.w, h.h, nil }
+func (h *host) Input() input.Source        { return h }
+func (h *host) Events() <-chan input.Event { return h.events }
+func (h *host) Err() error                 { return h.inputErr }
+func (h *host) Writer() term.FrameSink     { return h.writer }
+func (h *host) Size() (int, int, error)    { return h.w, h.h, nil }
 
 // Ground says what a real terminal would only say if it were asked. A host that
 // can answer this is a host that can put an interface's look under test both ways

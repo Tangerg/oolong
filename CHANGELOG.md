@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Pass an opened `*term.Terminal` directly as `core/program.Config.Host` and remove `core/program.TerminalHost`. Read `terminal.Input().Events()` and, after closure, `terminal.Input().Err()` in place of `core/term.(*Terminal).Events` and `core/term.(*Terminal).InputErr`.
+- Custom `core/program.Host.Input` and `core/program.Host.Writer` methods now return `core/input.Source` and `core/term.FrameSink`. These replace `core/program.EventSource` and `core/program.FrameWriter`, including the return types of `uitest.(*Host).Input` and `uitest.(*Host).Writer`. Use the sequence returned by each accepted `Queue` call. The global admission watermark formerly exposed by `core/term.FrameSink.Queued` belongs to the writer owner through `(*term.Writer).Queued`.
+
 - Replace `core/publication.ErrTooLarge` with `grid.ErrCaptureLimit` when a permanent capture exceeds its per-item cell or storage budget. Retrying the same refusal preserves its identity. A transcript clears the refusal once the item is only waiting for layout or transport capacity.
 
 - Replace `core/content.WidthPreparer`, `core/content.PrepareWidth` and `core/content.PreparedLayout` with their counterparts in `core/grid`. A permanent publisher reads the immutable projection at its current viewport width. On `publication.ErrLayoutNotReady`, prepare that width and retry. Pass `runtime.Publisher()` directly to a transcript and call `transcript.RetryPublication()` once the layout is ready.
@@ -56,6 +59,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - Replace `mermaid.New`, `mermaid.Renderer` and `mermaid.(*Renderer).Render` with `mermaid.Parse(source, config)`. Its `Diagram` draws Unicode text at a column width, returns SVG and writes PNG to an `io.Writer`. Replace `mermaid.Image`, `mermaid.(*Image).PNG` and `mermaid.(*Image).Size` with the chosen output. Calls are synchronous. Scope revocation discards obsolete results and a running Sketch call finishes on its worker.
 - `mermaid.Config.Theme` takes a Sketch theme name. `mermaid.Theme`, `mermaid.ThemeBase`, `mermaid.ThemeDark`, `mermaid.ThemeDefault`, `mermaid.ThemeForest` and `mermaid.ThemeNeutral` are removed. Empty selects the default palette.
 - Remove `mermaid.Config.Executable`, `mermaid.Config.Node`, `mermaid.Config.Browser`, `mermaid.Config.Timeout`, `mermaid.Config.Width`, `mermaid.Config.Height`, `mermaid.Config.MaxEdges`, `mermaid.Config.MaxOutputBytes`, `mermaid.Config.MaxPixels` and `mermaid.Config.MaxSourceBytes`. Sketch and the extension enforce input and drawing limits in process. Parse failures carry Sketch error codes in place of `mermaid.ErrLimit`. Syntax follows Pele 1.13.0.
+
+#### extensions/ssh
+
+- `(*Host).Input` returns `input.Source` and `(*Host).Writer` returns `term.FrameSink`. Both use the same transport contracts as a local terminal.
 
 ### Added
 

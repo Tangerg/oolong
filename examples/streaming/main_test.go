@@ -43,14 +43,14 @@ func newHost(t *testing.T) *host {
 	return h
 }
 
-func (h *host) Input() program.EventSource  { return h }
-func (h *host) Events() <-chan input.Event  { return h.events }
-func (h *host) Err() error                  { return nil }
-func (h *host) Writer() program.FrameWriter { return h.writer }
-func (h *host) Size() (int, int, error)     { return 60, 12, nil }
-func (h *host) Ground() grid.Ground         { return grid.Ground{} }
-func (h *host) Copy(string) error           { return errors.ErrUnsupported }
-func (h *host) Wheel() input.Wheel          { return input.Wheel{} }
+func (h *host) Input() input.Source        { return h }
+func (h *host) Events() <-chan input.Event { return h.events }
+func (h *host) Err() error                 { return nil }
+func (h *host) Writer() term.FrameSink     { return h.writer }
+func (h *host) Size() (int, int, error)    { return 60, 12, nil }
+func (h *host) Ground() grid.Ground        { return grid.Ground{} }
+func (h *host) Copy(string) error          { return errors.ErrUnsupported }
+func (h *host) Wheel() input.Wheel         { return input.Wheel{} }
 
 func (h *host) Keyboard() (input.KeyboardFeatures, bool) {
 	return 0, false

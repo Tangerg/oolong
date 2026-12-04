@@ -53,7 +53,7 @@ type inputPipe struct {
 	byteLimit    int
 }
 
-func newInputPipe(ctx context.Context, root *scene.Root, source EventSource, events <-chan input.Event, writtenAt func(time.Time) (uint64, bool), cfg Config) *inputPipe {
+func newInputPipe(ctx context.Context, root *scene.Root, source input.Source, events <-chan input.Event, writtenAt func(time.Time) (uint64, bool), cfg Config) *inputPipe {
 	count := cmp.Or(cfg.InputEvents, defaultInputEventCapacity)
 	bytes := cmp.Or(cfg.InputBytes, input.MaxDecodedEventBytes)
 	p := &inputPipe{
@@ -86,7 +86,7 @@ func newInputPipe(ctx context.Context, root *scene.Root, source EventSource, eve
 	return p
 }
 
-func (p *inputPipe) receive(ctx context.Context, root *scene.Root, source EventSource, events <-chan input.Event, repaints <-chan func(int, int, error), writtenAt func(time.Time) (uint64, bool)) {
+func (p *inputPipe) receive(ctx context.Context, root *scene.Root, source input.Source, events <-chan input.Event, repaints <-chan func(int, int, error), writtenAt func(time.Time) (uint64, bool)) {
 	pointers, release, err := bindPointerInput(root, source)
 	if release != nil {
 		defer release()

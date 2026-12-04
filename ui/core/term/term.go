@@ -82,7 +82,7 @@ type Terminal struct {
 	modeMu    sync.Mutex
 	ownsModes bool
 
-	events chan input.Event
+	source *terminalInput
 	writer *Writer
 	// Closing application delivery must release its backpressure while the sole
 	// input pump still owns replies needed to settle terminal resources.
@@ -127,7 +127,6 @@ type Terminal struct {
 
 	closeOnce sync.Once
 	closeErr  error
-	inputErr  error
 }
 
 // Open refuses redirected input or output with ErrNotTerminal so callers can
@@ -213,7 +212,7 @@ func newTerminal(
 		in:              in,
 		out:             out,
 		modes:           modes,
-		events:          make(chan input.Event, inputEventCapacity),
+		source:          &terminalInput{events: make(chan input.Event, inputEventCapacity)},
 		deliveryStopped: make(chan struct{}),
 		resized:         make(chan input.Resize, 1),
 		stop:            make(chan struct{}),
@@ -310,15 +309,15 @@ func (t *Terminal) start(cfg Config) error {
 
 	p := &pump{
 		raw: raw, end: end, resized: t.resized, stop: t.stop,
-		out: t.events, deliveryStopped: t.deliveryStopped,
+		out: t.source.events, deliveryStopped: t.deliveryStopped,
 		stream: stream, early: early, consume: t.takeImageReply,
 	}
 	t.startResizeWatcher(resizes)
 	go func() {
 		defer close(t.pumpDone)
-		t.inputErr = p.run()
-		t.cancelUploads(t.inputErr)
-		close(t.events)
+		t.source.err = p.run()
+		t.cancelUploads(t.source.err)
+		close(t.source.events)
 	}()
 	if probeErr != nil {
 		return errors.Join(fmt.Errorf("term: probe terminal: %w", probeErr), t.Close())
@@ -343,16 +342,17 @@ func (t *Terminal) abortOpen(cause error) error {
 	return errors.Join(errs...)
 }
 
-// Events is the terminal's input, closed when the input ends or the session does.
-func (t *Terminal) Events() <-chan input.Event { return t.events }
+type terminalInput struct {
+	events chan input.Event
+	err    error
+}
 
-// InputErr reports why [Terminal.Events] closed.
-//
-// It must be called only after Events has closed. A clean input end or session stop
-// reports nil unless a read failure was already observed. Such failures remain
-// visible when event delivery is interrupted. The channel close synchronizes the
-// pump's write with this read.
-func (t *Terminal) InputErr() error { return t.inputErr }
+func (s *terminalInput) Events() <-chan input.Event { return s.events }
+func (s *terminalInput) Err() error                 { return s.err }
+
+// Input exposes the event stream and its terminal result. Closing Events
+// publishes the input pump's result to its reader.
+func (t *Terminal) Input() input.Source { return t.source }
 
 func (t *Terminal) Writer() FrameSink { return t.writer.Frames() }
 

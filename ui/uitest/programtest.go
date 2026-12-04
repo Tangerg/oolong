@@ -84,7 +84,7 @@ func New(tb testing.TB, config Config) *Host {
 	return host
 }
 
-func (h *Host) Input() program.EventSource { return h }
+func (h *Host) Input() input.Source { return h }
 
 func (h *Host) Events() <-chan input.Event {
 	return h.input.events
@@ -94,7 +94,7 @@ func (h *Host) Events() <-chan input.Event {
 // context or the program's own quit action.
 func (h *Host) Err() error { return nil }
 
-func (h *Host) Writer() program.FrameWriter {
+func (h *Host) Writer() term.FrameSink {
 	return h.writer.Frames()
 }
 

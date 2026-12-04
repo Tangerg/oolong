@@ -37,7 +37,7 @@ func run(ctx context.Context) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, terminal.Close()) }()
-	return runScreen(ctx, program.TerminalHost(terminal), flowchart)
+	return runScreen(ctx, terminal, flowchart)
 }
 
 // The host outlives Run so its image owner can release the final resource.

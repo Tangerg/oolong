@@ -16,7 +16,7 @@ import (
 )
 
 type repaintTerminalSource struct {
-	program.EventSource
+	input.Source
 	requests chan func(int, int, error)
 }
 
@@ -27,7 +27,7 @@ type repaintTerminalHost struct {
 	source *repaintTerminalSource
 }
 
-func (h repaintTerminalHost) Input() program.EventSource { return h.source }
+func (h repaintTerminalHost) Input() input.Source { return h.source }
 
 func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 	primary, replica := pty(t)
@@ -43,12 +43,11 @@ func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 			t.Error(closeErr)
 		}
 	}()
-	if _, ok := (<-tty.Events()).(input.Resize); !ok {
+	if _, ok := (<-tty.Input().Events()).(input.Resize); !ok {
 		t.Fatal("terminal did not announce its initial size")
 	}
-	base := program.TerminalHost(tty)
-	source := &repaintTerminalSource{EventSource: base.Input(), requests: make(chan func(int, int, error))}
-	host := repaintTerminalHost{Host: base, source: source}
+	source := &repaintTerminalSource{Source: tty.Input(), requests: make(chan func(int, int, error))}
+	host := repaintTerminalHost{Host: tty, source: source}
 	want := strings.Repeat("ab", 64)
 	var delivered strings.Builder
 	replies := 0

@@ -102,11 +102,11 @@ func TestProbeStartupFailureJoinsWorkersAndRestoresRawMode(t *testing.T) {
 	if !reflect.DeepEqual(restored, wantState) {
 		t.Errorf("failed startup retained raw mode: state=%v want=%v", restored, wantState)
 	}
-	before := tty.Writer().Queued()
+	before := tty.writer.Queued()
 	if _, err := tty.Writer().Queue([]byte("after failed startup")); !errors.Is(err, ErrClosed) {
 		t.Errorf("failed session accepted a frame: %v", err)
 	}
-	if tty.Writer().Queued() != before {
+	if tty.writer.Queued() != before {
 		t.Error("refused frame advanced writer admission")
 	}
 }

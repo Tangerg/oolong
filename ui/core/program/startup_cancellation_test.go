@@ -5,8 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/term"
 )
 
 type startupHost struct {
@@ -19,12 +21,12 @@ func (h *startupHost) Size() (int, int, error) {
 	return h.Host.Size()
 }
 
-func (h *startupHost) Input() program.EventSource {
+func (h *startupHost) Input() input.Source {
 	h.queries++
 	return h.Host.Input()
 }
 
-func (h *startupHost) Writer() program.FrameWriter {
+func (h *startupHost) Writer() term.FrameSink {
 	h.queries++
 	return h.Host.Writer()
 }

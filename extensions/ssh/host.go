@@ -52,11 +52,11 @@ func (h *Host) start(ctx context.Context, channel io.ReadWriter) error {
 	return nil
 }
 
-func (h *Host) Input() program.EventSource { return h.source }
+func (h *Host) Input() input.Source { return h.source }
 
 // Writer shares one FIFO with terminal modes so teardown cannot overtake accepted
 // application output.
-func (h *Host) Writer() program.FrameWriter { return h.writer.Frames() }
+func (h *Host) Writer() term.FrameSink { return h.writer.Frames() }
 
 // Locale stays frozen for the host's lifetime to preserve the accepted session facts.
 func (h *Host) Locale() string { return h.locale }

@@ -8,7 +8,7 @@ import (
 )
 
 // PointerSource binds synthetic intent to the completed frame observed at source
-// admission. Physical reports remain on EventSource.Events. The source must use
+// admission. Physical reports remain on input.Source.Events. The source must use
 // only this binding's capture callback, before buffering, and preserve one FIFO
 // across pointer input, Events and Repaints. A zero capture must not be admitted.
 // Binding and release run on the reader and must not block. A successful binding
@@ -19,7 +19,7 @@ type PointerSource interface {
 	BindPointerInput(capture func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error)
 }
 
-func bindPointerInput(root *scene.Root, source EventSource) (<-chan scene.CapturedInput, func(), error) {
+func bindPointerInput(root *scene.Root, source input.Source) (<-chan scene.CapturedInput, func(), error) {
 	pointers, ok := source.(PointerSource)
 	if !ok {
 		return nil, nil, nil

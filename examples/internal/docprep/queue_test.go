@@ -35,11 +35,11 @@ type queueHost struct {
 	writer *term.Writer
 }
 
-func (h *queueHost) Input() program.EventSource  { return h }
-func (h *queueHost) Events() <-chan input.Event  { return h.events }
-func (h *queueHost) Err() error                  { return nil }
-func (h *queueHost) Writer() program.FrameWriter { return h.writer }
-func (h *queueHost) Size() (int, int, error)     { return 40, 8, nil }
+func (h *queueHost) Input() input.Source        { return h }
+func (h *queueHost) Events() <-chan input.Event { return h.events }
+func (h *queueHost) Err() error                 { return nil }
+func (h *queueHost) Writer() term.FrameSink     { return h.writer }
+func (h *queueHost) Size() (int, int, error)    { return 40, 8, nil }
 
 func newQueueFixture(t *testing.T, resources int) *queueFixture {
 	t.Helper()
