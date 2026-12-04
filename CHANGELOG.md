@@ -1,5 +1,15 @@
 # Changelog
 
+## [extensions/ssh/v0.30.0] — 2026-12-04
+
+The SSH host now uses the same input and frame interfaces as a local terminal. Applications that upgrade to UI v0.32.0 should upgrade this module in the same change. This release also updates `golang.org/x/crypto` to `v0.59.0`.
+
+### Breaking API migration
+
+#### extensions/ssh
+
+- `(*Host).Input` returns `input.Source` and `(*Host).Writer` returns `term.FrameSink`. Both use the same transport contracts as a local terminal.
+
 ## [ui/v0.32.0] — 2026-12-04
 
 Start screen and inline sessions directly from their configurations. A scope owns its workers, streams and timers. Editors can share an edit session and restore captured content in one undoable revision.
@@ -59,7 +69,3 @@ Start screen and inline sessions directly from their configurations. A scope own
 - `base.Retention`, `base.Retain`, `base.PublishCompleted` and `base.TranscriptConfig.Retention` are removed. A configured `Publisher` now selects publication by itself: the enum restated whether one was present, and under `Retain` a transcript stored and subscribed to a publisher it never used. `base.TranscriptConfig.Validate` and `base.NewTranscript` refuse `PublishPartial` or `KeepCompleted` without a publisher, and a typed-nil publisher. Delete `Retention: base.PublishCompleted`; a transcript that keeps every item leaves the publication settings unset.
 - `core/content.DocumentChange.Publishable` is removed. It called a partial result publishable and a failed one not, while `base.Transcript` publishes both only under `PublishPartial`, so the content package carried a second publication rule that disagreed with the owner of publication. The new `core/content.DocumentState.Settled` reports the fact the content package does own: the final revision has been prepared, and the document will not change again. Replace `change.Publishable()` with `change.State.Settled()` to ask whether a document has finished, or compare `change.State` with `content.Final` to ask for a complete result.
 - Refusals to advance a 64-bit revision, identity or writer sequence are removed. A 64-bit counter advanced a billion times a second takes centuries to wrap. Operations that documented a panic or error for exhaustion, including `base.Transcript.Add`, `core/content.StreamDocument.Append`, `core/publication.Publisher.TryPublish`, `core/program.Runtime.Start`, `core/term.Writer.Queue` and `kit.ThemeOwner.Set`, no longer have that failure.
-
-## [ui/v0.31.1] — 2026-12-02
-
-- The PTY session teardown test makes both processes ignore terminal hangup before announcing readiness, so it can verify group termination on macOS and Linux.

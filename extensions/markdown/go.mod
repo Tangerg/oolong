@@ -3,7 +3,7 @@ module github.com/Tangerg/oolong/extensions/markdown
 go 1.27.0
 
 require (
-	github.com/Tangerg/oolong/ui v0.31.2-0.20261204074518-113d05388ca9
+	github.com/Tangerg/oolong/ui v0.32.0
 	github.com/yuin/goldmark v1.8.6
 	golang.org/x/net v0.62.0
 )

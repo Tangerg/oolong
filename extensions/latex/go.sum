@@ -2,8 +2,8 @@ codeberg.org/go-fonts/dejavu v0.4.0 h1:2yn58Vkh4CFK3ipacWUAIE3XVBGNa0y1bc95Bmfx9
 codeberg.org/go-fonts/dejavu v0.4.0/go.mod h1:abni088lmhQJvso2Lsb7azCKzwkfcnttl6tL1UTWKzg=
 codeberg.org/go-latex/latex v0.3.0 h1:LKTaDHFbEC2PH1sh0sYv6PZ1pzs/g2aoeV1HItWj/bg=
 codeberg.org/go-latex/latex v0.3.0/go.mod h1:8ETijTpK2bFtwRAXLXe1RZJrYxnc5pibibZfQBj+Lk4=
-github.com/Tangerg/oolong/ui v0.31.2-0.20261204074518-113d05388ca9 h1:wJsFhvn2jedxh7PnIBGqKPL0dgRfeJ1H5kaSAw7cqq4=
-github.com/Tangerg/oolong/ui v0.31.2-0.20261204074518-113d05388ca9/go.mod h1:7h2NYVSzy4j2wtNH+wJ0ZpSADkwHFO50cqc8+gOfe1A=
+github.com/Tangerg/oolong/ui v0.32.0 h1:37+cmROKnjp5DWf90e5s0b+afFNno5Y8HEByHNBVKvc=
+github.com/Tangerg/oolong/ui v0.32.0/go.mod h1:7h2NYVSzy4j2wtNH+wJ0ZpSADkwHFO50cqc8+gOfe1A=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/mattn/go-runewidth v0.0.30 h1:+KUuiDA4fF0R1p5FeueHefjDm+GIM+kWfFnDjybOPgk=

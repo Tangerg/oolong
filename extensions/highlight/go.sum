@@ -1,5 +1,5 @@
-github.com/Tangerg/oolong/ui v0.31.2-0.20261204074518-113d05388ca9 h1:wJsFhvn2jedxh7PnIBGqKPL0dgRfeJ1H5kaSAw7cqq4=
-github.com/Tangerg/oolong/ui v0.31.2-0.20261204074518-113d05388ca9/go.mod h1:7h2NYVSzy4j2wtNH+wJ0ZpSADkwHFO50cqc8+gOfe1A=
+github.com/Tangerg/oolong/ui v0.32.0 h1:37+cmROKnjp5DWf90e5s0b+afFNno5Y8HEByHNBVKvc=
+github.com/Tangerg/oolong/ui v0.32.0/go.mod h1:7h2NYVSzy4j2wtNH+wJ0ZpSADkwHFO50cqc8+gOfe1A=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
 github.com/alecthomas/assert/v2 v2.11.0/go.mod h1:Bze95FyfUr7x34QZrjL+XP+0qgp/zg8yS+TtBj1WA3k=
 github.com/alecthomas/chroma/v2 v2.27.0 h1:FodwmyOBgJULFYmDqibcp9pvfDLWdtPRh9v/r5BXYZs=
