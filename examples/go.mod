@@ -7,8 +7,8 @@ require (
 	github.com/Tangerg/oolong/extensions/latex v0.30.0
 	github.com/Tangerg/oolong/extensions/markdown v0.30.1-0.20261204020231-27552fa0a6b3
 	github.com/Tangerg/oolong/extensions/mermaid v0.29.1-0.20261203094831-d68283c1fab9
-	github.com/Tangerg/oolong/ui v0.31.2-0.20261204072015-e2feb3603026
-	golang.org/x/sys v0.49.0
+	github.com/Tangerg/oolong/ui v0.31.2-0.20261204074518-113d05388ca9
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -23,8 +23,8 @@ require (
 	github.com/yuin/goldmark v1.8.6 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/term v0.47.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 // indirect
 	tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe // indirect
 )
