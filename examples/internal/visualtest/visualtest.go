@@ -61,15 +61,9 @@ func (h *Host) Capture(tb testing.TB) Capture {
 	if err != nil {
 		tb.Fatalf("visualtest: repaint: %v", err)
 	}
-	screen, err := ptytest.NewScreen(ptytest.Size{Cols: snapshot.Width, Rows: snapshot.Height})
+	screen, err := ptytest.DecodeScreen(ptytest.Size{Cols: snapshot.Width, Rows: snapshot.Height}, snapshot.Frames)
 	if err != nil {
-		tb.Fatalf("visualtest: create screen: %v", err)
-	}
-	if err := screen.Apply([]byte(snapshot.Frames)); err != nil {
 		tb.Fatalf("visualtest: interpret frames: %v", err)
-	}
-	if err := screen.Flush(); err != nil {
-		tb.Fatalf("visualtest: finish screen: %v", err)
 	}
 	return Capture{Rows: screen.Rows(), Encoding: snapshot.Frame}
 }
