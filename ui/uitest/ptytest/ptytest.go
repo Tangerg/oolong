@@ -43,6 +43,19 @@ func (s Size) dims() (cols, rows uint16, err error) {
 	return uint16(s.Cols), uint16(s.Rows), nil
 }
 
+// SetSize changes the PTY window size through either end of the pair.
+// Unsupported platforms return [ErrUnsupported].
+func SetSize(terminal *os.File, size Size) error {
+	if !supported {
+		return ErrUnsupported
+	}
+	cols, rows, err := size.dims()
+	if err != nil {
+		return err
+	}
+	return setSize(terminal, cols, rows)
+}
+
 type Config struct {
 	// Size is the terminal's opening size. The zero value is 80 by 24.
 	Size Size
@@ -92,7 +105,8 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	if size == (Size{}) {
 		size = Size{Cols: defaultColumns, Rows: defaultRows}
 	}
-	if _, _, err := size.dims(); err != nil {
+	cols, rows, err := size.dims()
+	if err != nil {
 		return nil, err
 	}
 	if cause := context.Cause(ctx); cause != nil {
@@ -109,7 +123,7 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	// start from leaking a descriptor per attempt.
 	defer func() { _ = replica.Close() }()
 
-	if err := SetSize(primary, size); err != nil {
+	if err := setSize(primary, cols, rows); err != nil {
 		_ = primary.Close()
 		return nil, err
 	}

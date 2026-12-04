@@ -16,6 +16,6 @@ func Open() (primary, replica *os.File, err error) { return nil, nil, ErrUnsuppo
 
 func attach(*exec.Cmd, *os.File) {}
 
-func SetSize(*os.File, Size) error { return ErrUnsupported }
+func setSize(*os.File, uint16, uint16) error { return ErrUnsupported }
 
 func readClosed(error) bool { return false }

@@ -58,16 +58,9 @@ func attach(cmd *exec.Cmd, replica *os.File) {
 	}
 }
 
-// SetSize changes the PTY window size through either end of the pair.
-//
-// The descriptor is borrowed through the syscall connection rather than taken with
-// Fd: taking it puts the file back into blocking mode and out of the poller, which
-// is the one property Close depends on to end a read nobody else will.
-func SetSize(terminal *os.File, size Size) error {
-	cols, rows, err := size.dims()
-	if err != nil {
-		return err
-	}
+// Borrow the descriptor through SyscallConn. Calling Fd would switch it to
+// blocking mode and prevent Close from waking a pending read.
+func setSize(terminal *os.File, cols, rows uint16) error {
 	conn, err := terminal.SyscallConn()
 	if err != nil {
 		return fmt.Errorf("ptytest: size the pty: %w", err)
