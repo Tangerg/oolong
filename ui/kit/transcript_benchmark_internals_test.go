@@ -20,8 +20,7 @@ func (transcriptSearchRows) Draw(grid.View)           {}
 func BenchmarkTranscriptMarkCommittedHistory(b *testing.B) {
 	for _, count := range []int{1_000, 100_000} {
 		b.Run(fmt.Sprintf("matches=%d", count), func(b *testing.B) {
-			scenes := scenetest.New()
-			b.Cleanup(scenes.Close)
+			scenes := scenetest.For(b)
 
 			matches := make([]base.Match, count)
 			for i := range matches {
@@ -47,8 +46,7 @@ func BenchmarkTranscriptMarkCommittedHistory(b *testing.B) {
 }
 
 func TestVisibleMatchesIncludesTheOneCrossingTheViewportEdge(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	matches := []base.Match{
 		{Row: 2, Spans: make([]base.Span, 3)}, // reaches row 4

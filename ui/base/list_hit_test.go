@@ -12,8 +12,7 @@ import (
 )
 
 func TestListDragRequiresAnAcceptedPrimaryGesture(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, ending := range []string{"orphan", "right", "release", "cancel", "new press", "blank press", "replacement", "absence", "blur"} {
 		t.Run(ending, func(t *testing.T) {
@@ -60,8 +59,7 @@ func TestListDragRequiresAnAcceptedPrimaryGesture(t *testing.T) {
 }
 
 func TestSelectDeclinedPressCannotWriteThroughDrag(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	value := "a"
 	selectField := base.NewSelect(base.SelectConfig[string]{Initial: value, Options: base.Options("a", "b", "c"), Same: base.Equal[string]})
@@ -75,8 +73,7 @@ func TestSelectDeclinedPressCannotWriteThroughDrag(t *testing.T) {
 }
 
 func TestListPrimaryDragSurvivesAnUnrelatedRelease(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	list.SetItems([]int{0, 1, 2})
@@ -124,8 +121,7 @@ func (p *hitFrameProbe) Draw(frame scene.Frame) {
 }
 
 func TestListHitUsesBothVisibleAxesAndRejectsBlankRows(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	assertRowHit(t, list.Hit, image.Pt(0, 0), -1)
@@ -155,8 +151,7 @@ func TestListHitUsesBothVisibleAxesAndRejectsBlankRows(t *testing.T) {
 }
 
 func TestListHitKeepsTheLogicalRowOriginWhenClipped(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	list.SetItems([]int{0, 1, 2, 3, 4})
@@ -178,8 +173,7 @@ func TestListHitKeepsTheLogicalRowOriginWhenClipped(t *testing.T) {
 }
 
 func TestListHitWaitsForTheWholeFrameToCommit(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	list.SetItems([]int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
@@ -209,8 +203,7 @@ func TestListHitWaitsForTheWholeFrameToCommit(t *testing.T) {
 }
 
 func TestListHitRejectsAReplacementUntilItsFrameCommits(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[string]
 	list.SetItems([]string{"old zero", "old one"})
@@ -241,8 +234,7 @@ func TestListHitRejectsAReplacementUntilItsFrameCommits(t *testing.T) {
 }
 
 func TestListHitPreservesTheCommittedFrameWhenDrawingFails(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, invalidFrame := range []bool{false, true} {
 		var list base.List[int]
@@ -276,8 +268,7 @@ func TestListHitPreservesTheCommittedFrameWhenDrawingFails(t *testing.T) {
 }
 
 func TestListHitClearsItsRegionWithAnEmptyCommittedFrame(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, empty := range []grid.View{
 		{},
@@ -299,8 +290,7 @@ func TestListHitClearsItsRegionWithAnEmptyCommittedFrame(t *testing.T) {
 }
 
 func TestListPointerSelectionRejectsInvisiblePoints(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, action := range []input.MouseAction{input.MouseDown, input.MouseDrag} {
 		for _, test := range []struct {
@@ -329,8 +319,7 @@ func TestListPointerSelectionRejectsInvisiblePoints(t *testing.T) {
 }
 
 func TestListCallsRowRendererOnlyForUnclippedRows(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	list.SetItems(make([]int, 100))

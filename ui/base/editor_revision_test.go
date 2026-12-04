@@ -118,8 +118,7 @@ func TestEditorRevisionIncludesElementsAndHistory(t *testing.T) {
 }
 
 func TestEditorRevisionIgnoresNonContentOperationsAndNoOps(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, tc := range []struct {
 		name string
@@ -159,8 +158,7 @@ func TestEditorRevisionIgnoresNonContentOperationsAndNoOps(t *testing.T) {
 }
 
 func TestEditorRevisionIgnoresInteractionAndPresentationState(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	clipboard := &clip{}
 	editor := base.NewEditor(base.EditorConfig{Clipboard: clipboard})
@@ -273,8 +271,7 @@ func TestVerticalMovementClosesTheTypingRun(t *testing.T) {
 }
 
 func TestLosingFocusClosesTheTypingRun(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var editor base.Editor
 	editor.InsertRune('x')

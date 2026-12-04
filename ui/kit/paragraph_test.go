@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -19,8 +20,8 @@ func TestParagraphHeightFollowsWidth(t *testing.T) {
 		t.Fatalf("height at 4 = %d, want 5", got)
 	}
 	// And what it reports is what it draws, or a container's layout is a guess.
-	rows := paint(9, p.HeightForWidth(9), func(v grid.View) { p.Draw(v) })
-	equalRows(t, rows, []string{"one two..", "three....", "four....."})
+	rows := gridtest.Paint(9, p.HeightForWidth(9), func(v grid.View) { p.Draw(v) })
+	gridtest.RequireRows(t, rows, []string{"one two..", "three....", "four....."})
 }
 
 func TestParagraphMeasuresContentBeforeItHasDrawableWidth(t *testing.T) {
@@ -36,15 +37,15 @@ func TestParagraphMeasuresContentBeforeItHasDrawableWidth(t *testing.T) {
 
 func TestParagraphKeepsNewlinesAsLineBreaks(t *testing.T) {
 	p := kit.NewParagraph("first\rsecond\r\nthird\n", grid.Style{})
-	rows := paint(6, p.HeightForWidth(6), p.Draw)
-	equalRows(t, rows, []string{"first.", "second", "third.", "......"})
+	rows := gridtest.Paint(6, p.HeightForWidth(6), p.Draw)
+	gridtest.RequireRows(t, rows, []string{"first.", "second", "third.", "......"})
 }
 
 func TestParagraphIndentsEveryRow(t *testing.T) {
 	p := kit.NewParagraph("one two three", grid.Style{})
 	p.Indent = 2
-	rows := paint(7, 3, func(v grid.View) { p.Draw(v) })
-	equalRows(t, rows, []string{"..one..", "..two..", "..three"})
+	rows := gridtest.Paint(7, 3, func(v grid.View) { p.Draw(v) })
+	gridtest.RequireRows(t, rows, []string{"..one..", "..two..", "..three"})
 }
 
 func TestParagraphCapsItsHeight(t *testing.T) {
@@ -54,7 +55,7 @@ func TestParagraphCapsItsHeight(t *testing.T) {
 	if got := p.HeightForWidth(6); got != 2 {
 		t.Fatalf("height = %d, want the cap", got)
 	}
-	rows := paint(6, 2, func(v grid.View) { p.Draw(v) })
+	rows := gridtest.Paint(6, 2, func(v grid.View) { p.Draw(v) })
 	// The last surviving row usually fits, so truncating it would say nothing. It
 	// still has to tell the reader there is more.
 	if !strings.Contains(rows[1], "…") {
@@ -80,8 +81,8 @@ func TestParagraphCapAtALogicalLineBoundary(t *testing.T) {
 	} {
 		p := kit.NewParagraph(tc.source, grid.Style{})
 		p.MaxRows, p.Ellipsis = 2, "…"
-		rows := paint(6, p.HeightForWidth(6), p.Draw)
-		equalRows(t, rows, []string{"one...", tc.last})
+		rows := gridtest.Paint(6, p.HeightForWidth(6), p.Draw)
+		gridtest.RequireRows(t, rows, []string{"one...", tc.last})
 	}
 }
 
@@ -119,7 +120,7 @@ func TestParagraphOwnsItsTextAndReturnsSnapshots(t *testing.T) {
 func linkedCells(v grid.View, y, width int) []string {
 	out := make([]string, width)
 	for x := range width {
-		out[x] = cellAt(v, x, y).Link
+		out[x] = gridtest.CellAt(v, x, y).Link
 	}
 	return out
 }
@@ -239,7 +240,7 @@ func TestParagraphDoesNotLinkATruncatedRow(t *testing.T) {
 			if target == "" {
 				continue
 			}
-			if c := cellAt(v, x, y); c.Content() == "…" {
+			if c := gridtest.CellAt(v, x, y); c.Content() == "…" {
 				t.Errorf("the ellipsis at (%d,%d) is linked to %q", x, y, target)
 			}
 		}
@@ -328,7 +329,7 @@ func TestParagraphMakesAPathClickable(t *testing.T) {
 	// A relative path gets no OSC 8: the terminal knows the directory and offers to
 	// open it in the editor the user actually uses.
 	for x := range 40 {
-		if c := cellAt(s.View(), x, 0); c.Link != "" {
+		if c := gridtest.CellAt(s.View(), x, 0); c.Link != "" {
 			t.Errorf("column %d carries the hyperlink %q", x, c.Link)
 			break
 		}
@@ -356,7 +357,7 @@ func TestParagraphFileHyperlinksUseTheSourcePath(t *testing.T) {
 			if !ok || hit.Target != tc.path || hit.Line != 42 {
 				t.Fatalf("hit = %+v, %v", hit, ok)
 			}
-			if got := cellAt(surface.View(), 1, 0).Link; got != tc.want {
+			if got := gridtest.CellAt(surface.View(), 1, 0).Link; got != tc.want {
 				t.Errorf("painted hyperlink = %q, want %q", got, tc.want)
 			}
 		})
@@ -369,7 +370,7 @@ func TestParagraphStillHyperlinksAURL(t *testing.T) {
 	p.SetLinks(kit.LinkConfig{Enabled: true})
 	p.Draw(s.View())
 
-	if c := cellAt(s.View(), len("see "), 0); c.Link != "https://a.test" {
+	if c := gridtest.CellAt(s.View(), len("see "), 0); c.Link != "https://a.test" {
 		t.Errorf("the first column of the URL carries %+v", c)
 	}
 }

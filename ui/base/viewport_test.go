@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -49,40 +50,37 @@ func (c *tall) Focus(has bool) {
 }
 
 func TestAWindowShowsThePartOfItsContentItIsScrolledTo(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// The content is drawn at its whole height into a view that begins above the box,
 	// so the rows off the top fall away and nothing had to be told it was scrolled.
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 10})})
-	paintWidget(scenes, 6, 3, p)
+	scenes.Paint(6, 3, p)
 	p.Scroll().By(3)
 
-	rows := paintWidget(scenes, 6, 3, p)
-	equalRows(t, rows, []string{"row 3.", "row 4.", "row 5."})
+	rows := scenes.Paint(6, 3, p)
+	gridtest.RequireRows(t, rows, []string{"row 3.", "row 4.", "row 5."})
 }
 
 func TestAWindowCannotBeScrolledPastItsContent(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 4})})
-	paintWidget(scenes, 6, 3, p)
+	scenes.Paint(6, 3, p)
 	p.Scroll().By(100)
-	rows := paintWidget(scenes, 6, 3, p)
-	equalRows(t, rows, []string{"row 1.", "row 2.", "row 3."})
+	rows := scenes.Paint(6, 3, p)
+	gridtest.RequireRows(t, rows, []string{"row 1.", "row 2.", "row 3."})
 }
 
 func TestAWindowTakesTheWheelAndPassesOnTheRest(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Content that answered the wheel as well would scroll twice as far as the reader
 	// asked. Everything else a pointer does is the content's, in the content's own
 	// coordinates — which here means the row it is over and not the row on screen.
 	content := &tall{rows: 20}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
-	paintWidget(scenes, 6, 4, p)
+	scenes.Paint(6, 4, p)
 
 	for range 3 {
 		scenes.Mount(p).Handle(input.Mouse{Action: input.WheelDown})
@@ -98,7 +96,7 @@ func TestAWindowTakesTheWheelAndPassesOnTheRest(t *testing.T) {
 	if want := image.Pt(2, 1); content.mouse != want {
 		t.Fatalf("before repaint the content was told the press was at %v, want the visible %v", content.mouse, want)
 	}
-	paintWidget(scenes, 6, 4, p)
+	scenes.Paint(6, 4, p)
 	scenes.Mount(p).Handle(input.Mouse{Pos: image.Pt(2, 1), Action: input.MouseDown, Button: input.ButtonLeft})
 	if want := image.Pt(2, 4); content.mouse != want {
 		t.Fatalf("the content was told the press was at %v, want %v", content.mouse, want)
@@ -106,14 +104,13 @@ func TestAWindowTakesTheWheelAndPassesOnTheRest(t *testing.T) {
 }
 
 func TestAWindowScrollsOnlyWhatItsContentDeclined(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Content with arrow keys of its own keeps them. A window that took them first
 	// would make a list inside one impossible to move through.
 	content := &tall{rows: 20}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
-	paintWidget(scenes, 6, 4, p)
+	scenes.Paint(6, 4, p)
 
 	if !scenes.Mount(p).Handle(input.Key{Code: input.Down}) || p.Scroll().Offset() != 1 {
 		t.Fatalf("the window did not scroll a key its content had no use for")
@@ -127,8 +124,7 @@ func TestAWindowScrollsOnlyWhatItsContentDeclined(t *testing.T) {
 }
 
 func TestAWindowPassesTheKeyboardToWhatIsInIt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	content := &tall{rows: 4}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
@@ -143,8 +139,7 @@ func TestAWindowPassesTheKeyboardToWhatIsInIt(t *testing.T) {
 }
 
 func TestAWindowTransfersKeyboardOwnershipWithItsContent(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := &tall{rows: 4}
 	second := &tall{rows: 4}
@@ -169,8 +164,7 @@ func TestAWindowTransfersKeyboardOwnershipWithItsContent(t *testing.T) {
 }
 
 func TestAWindowDoesNotTransferOwnershipToTheSameContent(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	content := &tall{rows: 4}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
@@ -187,27 +181,25 @@ func TestAWindowDoesNotTransferOwnershipToTheSameContent(t *testing.T) {
 }
 
 func TestAnEmptyWindowDrawsNothingAndAnswersNothing(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	p := &base.Viewport{}
 	if !p.Content().IsZero() || p.HeightForWidth(6) != 0 || p.Handle(input.Key{Code: input.Down}) {
 		t.Fatal("an empty viewport reported content or consumed input before mounting")
 	}
-	paintWidget(scenes, 6, 3, p)
+	scenes.Paint(6, 3, p)
 	if scenes.Mount(p).Handle(input.Key{Code: input.Down}) {
 		t.Fatal("a window with nothing in it scrolled")
 	}
 }
 
 func TestAWindowAnswersToTheNameOfWhatItDoes(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Its own actions and its content's, which is what lets one be driven from a menu
 	// or from a command typed by name.
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 20})})
-	paintWidget(scenes, 6, 4, p)
+	scenes.Paint(6, 4, p)
 
 	if !p.Do(base.ScrollBottom) || !p.Scroll().FollowingEnd() {
 		t.Fatal("the window did not go to the end")

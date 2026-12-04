@@ -166,8 +166,7 @@ func TestYankCannotResumeAcrossASubscribersEdit(t *testing.T) {
 }
 
 func TestMaskedFillReceiptCannotExposeTheValue(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var editor base.Editor
 	editor.SetMask("*")

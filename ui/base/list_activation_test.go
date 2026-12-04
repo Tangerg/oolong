@@ -13,8 +13,7 @@ import (
 )
 
 func TestListActivationFollowsTheKeyAndAClickOnOneRow(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	var activated []string
 	list := base.NewList(base.ListConfig[string]{
 		Items:    []string{"one", "two", "three"},
@@ -43,8 +42,7 @@ func TestListActivationFollowsTheKeyAndAClickOnOneRow(t *testing.T) {
 }
 
 func TestAListWithoutActivationLeavesTheKeyToItsContainer(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	list := base.NewList(base.ListConfig[string]{Items: []string{"one"}})
 	scenes.Mount(list)
 	if list.Handle(input.Key{Code: input.Enter}) {
@@ -53,8 +51,7 @@ func TestAListWithoutActivationLeavesTheKeyToItsContainer(t *testing.T) {
 }
 
 func TestListActivationIsASemanticAction(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	var activated []int
 	list := base.NewList(base.ListConfig[string]{
 		Items:    []string{"one", "two"},

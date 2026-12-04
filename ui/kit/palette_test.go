@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -36,7 +37,7 @@ func TestThePaletteShowsWhyEachCommandIsThere(t *testing.T) {
 	picked := th.Selection.Merge(th.Accent)
 	accented := 0
 	for x := range 40 {
-		if c := cellAt(s.View(), x, 0); c.Style == picked {
+		if c := gridtest.CellAt(s.View(), x, 0); c.Style == picked {
 			accented++
 		}
 	}
@@ -111,7 +112,7 @@ func TestThePaletteDrawsIntoWhateverItIsGiven(t *testing.T) {
 func TestAWidgetWithNoLookDrawsNoLook(t *testing.T) {
 	s := grid.NewSurface(40, 2)
 	kit.Palette{Found: commands(t).Find(""), Selected: 0}.Draw(s.View())
-	if got := cellAt(s.View(), 0, 0).Style; got != (grid.Style{}) {
+	if got := gridtest.CellAt(s.View(), 0, 0).Style; got != (grid.Style{}) {
 		t.Errorf("an undressed palette drew %+v", got)
 	}
 }
@@ -129,7 +130,7 @@ func TestCompletionAndPaletteRenderTheSameTabStops(t *testing.T) {
 	} {
 		surface := grid.NewSurface(12, 1)
 		draw(surface.View())
-		if got := cellAt(surface, 8, 0); got.Content() != "界" || got.Style != accent {
+		if got := gridtest.CellAt(surface, 8, 0); got.Content() != "界" || got.Style != accent {
 			t.Fatalf("first cell after the tab = %+v", got)
 		}
 	}

@@ -172,8 +172,7 @@ func TestFieldPolicyCannotChangeDuringProjection(t *testing.T) {
 					field.Element().ReadOnly(mutate)
 				} else {
 					field.Element().SetPaint(func(scene.Frame) { mutate() })
-					scenes := scenetest.New()
-					t.Cleanup(scenes.Close)
+					scenes := scenetest.For(t)
 					scenes.Mount(field).Draw(grid.NewSurface(20, 1).View())
 				}
 				if !receipt() || field.Revision() != before {

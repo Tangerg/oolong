@@ -7,19 +7,8 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
-
-type cellReader interface {
-	CellAt(x, y int) (grid.Cell, bool)
-}
-
-func cellAt(r cellReader, x int) grid.Cell {
-	cell, ok := r.CellAt(x, 0)
-	if !ok {
-		panic("test read outside grid")
-	}
-	return cell
-}
 
 // rows renders wrapped rows as plain strings, one per row, so a test can state
 // the shape of the wrap.
@@ -29,13 +18,6 @@ func rows(wrapped []text.Wrapped) []string {
 		out = append(out, w.Line.String())
 	}
 	return out
-}
-
-func equal(t *testing.T, got, want []string) {
-	t.Helper()
-	if !slices.Equal(got, want) {
-		t.Fatalf("rows = %q, want %q", got, want)
-	}
 }
 
 func TestWidthCountsColumnsNotBytes(t *testing.T) {
@@ -60,13 +42,13 @@ func TestWidthCountsColumnsNotBytes(t *testing.T) {
 
 func TestWrapAtWordBoundaries(t *testing.T) {
 	line := text.Of("the quick brown fox", grid.Style{})
-	equal(t, rows(line.Wrap(10)), []string{"the quick", "brown fox"})
+	gridtest.RequireRows(t, rows(line.Wrap(10)), []string{"the quick", "brown fox"})
 }
 
 func TestWrapConsumesTheSpacesAtABreak(t *testing.T) {
 	line := text.Of("aaa   bbb", grid.Style{})
 	got := rows(line.Wrap(4))
-	equal(t, got, []string{"aaa", "bbb"})
+	gridtest.RequireRows(t, got, []string{"aaa", "bbb"})
 }
 
 func TestWrapMarksContinuationRows(t *testing.T) {
@@ -103,27 +85,27 @@ func TestJoinRowsCopiesWhatWasDrawn(t *testing.T) {
 
 func TestWrapHardBreaksAWordLongerThanTheWidth(t *testing.T) {
 	line := text.Of("abcdefghij", grid.Style{})
-	equal(t, rows(line.Wrap(4)), []string{"abcd", "efgh", "ij"})
+	gridtest.RequireRows(t, rows(line.Wrap(4)), []string{"abcd", "efgh", "ij"})
 }
 
 func TestWrapNeverSplitsAWideCluster(t *testing.T) {
 	// Three columns hold the letter and one wide cluster exactly.
-	equal(t, rows(text.Of("a中文", grid.Style{}).Wrap(3)), []string{"a中", "文"})
+	gridtest.RequireRows(t, rows(text.Of("a中文", grid.Style{}).Wrap(3)), []string{"a中", "文"})
 	// Two cannot, so the row is left a column short rather than cutting a cluster
 	// in half.
-	equal(t, rows(text.Of("a中文", grid.Style{}).Wrap(2)), []string{"a", "中", "文"})
+	gridtest.RequireRows(t, rows(text.Of("a中文", grid.Style{}).Wrap(2)), []string{"a", "中", "文"})
 	// At width one nothing can hold it, so it gets a row of its own and overflows.
-	equal(t, rows(text.Of("中", grid.Style{}).Wrap(1)), []string{"中"})
+	gridtest.RequireRows(t, rows(text.Of("中", grid.Style{}).Wrap(1)), []string{"中"})
 	// A Unicode grapheme can occupy more than two terminal columns when it
 	// contains a spacing modifier. It remains one indivisible display atom.
-	equal(t, rows(text.Of("aあﾞb", grid.Style{}).Wrap(3)), []string{"a", "あﾞ", "b"})
+	gridtest.RequireRows(t, rows(text.Of("aあﾞb", grid.Style{}).Wrap(3)), []string{"a", "あﾞ", "b"})
 }
 
 func TestWrapKeepsStylesAcrossBreaks(t *testing.T) {
 	red := grid.Style{FG: grid.RGBColor(255, 0, 0)}
 	line := text.Line{{Text: "hello ", Style: grid.Style{}}, {Text: "world", Style: red}}
 	wrapped := line.Wrap(5)
-	equal(t, rows(wrapped), []string{"hello", "world"})
+	gridtest.RequireRows(t, rows(wrapped), []string{"hello", "world"})
 	if got := wrapped[1].Line[0].Style; got != red {
 		t.Fatalf("continuation style = %+v, want the span's own", got)
 	}
@@ -139,7 +121,7 @@ func TestWrapMergesNeighbouringSpansOfOneStyle(t *testing.T) {
 
 func TestWrapWithNoWidthReturnsTheLineWhole(t *testing.T) {
 	line := text.Of("some text", grid.Style{})
-	equal(t, rows(line.Wrap(0)), []string{"some text"})
+	gridtest.RequireRows(t, rows(line.Wrap(0)), []string{"some text"})
 }
 
 func TestWrapAnEmptyLineIsOneEmptyRow(t *testing.T) {
@@ -150,7 +132,7 @@ func TestWrapAnEmptyLineIsOneEmptyRow(t *testing.T) {
 
 func TestWrapExpandsTabs(t *testing.T) {
 	// A leading tab is eight columns, so only the first word fits in twelve.
-	equal(t, rows(text.Of("\tfunc main", grid.Style{}).Wrap(12)), []string{"        func", "main"})
+	gridtest.RequireRows(t, rows(text.Of("\tfunc main", grid.Style{}).Wrap(12)), []string{"        func", "main"})
 }
 
 func TestTruncate(t *testing.T) {
@@ -356,10 +338,10 @@ func TestDrawPlacesTextOnTheView(t *testing.T) {
 	if got := line.Draw(s.View(), 1, 0); got != 4 {
 		t.Fatalf("advance = %d, want 4", got)
 	}
-	if got := cellAt(s, 1).Content(); got != "a" {
+	if got := gridtest.CellAt(s, 1, 0).Content(); got != "a" {
 		t.Fatalf("cell 1 = %q", got)
 	}
-	if got := cellAt(s, 3); got.Content() != "c" || got.Style != red {
+	if got := gridtest.CellAt(s, 3, 0); got.Content() != "c" || got.Style != red {
 		t.Fatalf("cell 3 = %+v, want the styled span", got)
 	}
 }
@@ -370,16 +352,16 @@ func TestDrawExpandsTabsIntoColumns(t *testing.T) {
 	if got := line.Draw(s.View(), 0, 0); got != 9 {
 		t.Fatalf("advance = %d, want 9", got)
 	}
-	if got := cellAt(s, 0).Content(); got != "a" {
+	if got := gridtest.CellAt(s, 0, 0).Content(); got != "a" {
 		t.Fatalf("cell 0 = %q", got)
 	}
 	// The tab is a gap, not a byte: the next letter lands on the tab stop.
 	for x := 1; x < 8; x++ {
-		if c := cellAt(s, x); !c.Blank() {
+		if c := gridtest.CellAt(s, x, 0); !c.Blank() {
 			t.Fatalf("cell %d = %+v, want the tab to have left it blank", x, c)
 		}
 	}
-	if got := cellAt(s, 8).Content(); got != "b" {
+	if got := gridtest.CellAt(s, 8, 0).Content(); got != "b" {
 		t.Fatalf("cell 8 = %q, want the letter on the tab stop", got)
 	}
 }
@@ -943,16 +925,16 @@ func TestStampLinkConvertsBytesToColumns(t *testing.T) {
 			// And the cells it named actually carry it, which is the part a reader
 			// of the arithmetic alone cannot check.
 			v := surface.View()
-			if c := cellAt(v, col); c.Link != url {
+			if c := gridtest.CellAt(v, col, 0); c.Link != url {
 				t.Errorf("the first column of the run carries %+v", c)
 			}
-			if c := cellAt(v, col+width-1); c.Link != url {
+			if c := gridtest.CellAt(v, col+width-1, 0); c.Link != url {
 				t.Errorf("the last column of the run carries %+v", c)
 			}
-			if c := cellAt(v, col-1); c.Link != "" {
+			if c := gridtest.CellAt(v, col-1, 0); c.Link != "" {
 				t.Errorf("the column before the run carries %q", c.Link)
 			}
-			if c := cellAt(v, col+width); c.Link != "" {
+			if c := gridtest.CellAt(v, col+width, 0); c.Link != "" {
 				t.Errorf("the column after the run carries %q", c.Link)
 			}
 		})
@@ -1182,11 +1164,11 @@ func TestHighlightPreservesGraphemeAndTabGeometry(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, at := range []int{10, 11} {
-		if cellAt(surface, at).Style != matched {
+		if gridtest.CellAt(surface, at, 0).Style != matched {
 			t.Fatalf("cluster at column %d lost its highlight", at)
 		}
 	}
-	if got := cellAt(surface, 13); got.Content() != "!" || got.Style != normal {
+	if got := gridtest.CellAt(surface, 13, 0); got.Content() != "!" || got.Style != normal {
 		t.Fatalf("trailing cell = %+v", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
 // styled writes a line as its spans, each as its text and what it is drawn in, so
@@ -332,10 +333,10 @@ func TestWhereTheOutputSaidItsWordsPointIsKept(t *testing.T) {
 	// And it reaches the cells, which is what a terminal is actually told.
 	s := grid.NewSurface(20, 1)
 	line.Draw(s.View(), 0, 0)
-	if got := cellAt(s, 4).Link; got != "http://x/y" {
+	if got := gridtest.CellAt(s, 4, 0).Link; got != "http://x/y" {
 		t.Fatalf("the cell under the linked words points at %q", got)
 	}
-	if got := cellAt(s, 0).Link; got != "" {
+	if got := gridtest.CellAt(s, 0, 0).Link; got != "" {
 		t.Fatalf("a cell outside the link points at %q", got)
 	}
 }

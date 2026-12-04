@@ -22,8 +22,7 @@ func (r *borrowedCandidate) DrawRow(_ grid.View, candidate base.Candidate, _ boo
 }
 
 func TestAppearanceCallbacksCannotRewriteMatchOffsetsAfterTheyReturn(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	r := new(borrowedCandidate)
 	c := base.NewCompletion(base.CompletionConfig{Renderer: r})

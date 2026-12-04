@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -78,20 +79,18 @@ func transcriptPaint(tb testing.TB, root *scene.Root, width, height int, sequenc
 }
 
 func TestTranscriptSkinUsesItsControllersSingleElementAndWindow(t *testing.T) {
-	skin, root := transcriptSkin(t, kit.TranscriptConfig{}, []string{"one", "two", "three", "four"})
+	skin, root := transcriptSkin(t, kit.TranscriptConfig{}, []string{"界x", "two", "three", "four"})
 	if skin.Element() != skin.Controller().Element() {
 		t.Fatal("skin installed another attachment identity")
 	}
 	skin.Controller().Scroll().ToTop()
 	surface := transcriptPaint(t, root, 20, 2, 1)
-	if transcriptRow(surface.View(), 0) != "one" || transcriptRow(surface.View(), 1) != "two" {
-		t.Fatal("wrong initial window")
-	}
+	gridtest.RequireRows(t, surface.Rows(), []string{"界x", "two"})
 	if !skin.Controller().Handle(input.Mouse{Action: input.WheelDown}) {
 		t.Fatal("wheel not consumed")
 	}
 	surface = transcriptPaint(t, root, 20, 2, 2)
-	if transcriptRow(surface.View(), 0) != "two" {
+	if surface.Rows()[0] != "two" {
 		t.Fatal("scroll owner and skin disagreed")
 	}
 }
@@ -106,14 +105,14 @@ func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) 
 	model.Selection().Set(base.TextRange{Start: a.Start, End: b.End})
 	surface := transcriptPaint(t, root, 20, 1, 2)
 	for x := range 3 {
-		if transcriptCell(surface.View(), x, 0).Style != theme.Selection {
+		if gridtest.CellAt(surface.View(), x, 0).Style != theme.Selection {
 			t.Fatalf("unmarked selection at %d", x)
 		}
 	}
-	if transcriptCell(surface.View(), 3, 0).Style == theme.Selection {
+	if gridtest.CellAt(surface.View(), 3, 0).Style == theme.Selection {
 		t.Fatal("selection extended past logical end")
 	}
-	if transcriptRow(surface.View(), 0) != "cat and cat" {
+	if surface.Rows()[0] != "cat and cat" {
 		t.Fatal("highlight changed text")
 	}
 	model.Selection().Clear()
@@ -124,7 +123,7 @@ func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) 
 		t.Fatal("match was not revealed")
 	}
 	surface = transcriptPaint(t, root, 20, 1, 3)
-	if transcriptCell(surface.View(), 0, 0).Style != theme.Selection || transcriptCell(surface.View(), 8, 0).Style != theme.Accent {
+	if gridtest.CellAt(surface.View(), 0, 0).Style != theme.Selection || gridtest.CellAt(surface.View(), 8, 0).Style != theme.Accent {
 		t.Fatal("current match appearance lost")
 	}
 }
@@ -142,15 +141,15 @@ func TestTranscriptPinnedHeaderSharesContentAndSelectionCoordinates(t *testing.T
 	model.Selection().Set(base.TextRange{Start: a.Start, End: b.End})
 	model.Scroll().By(1)
 	surface := transcriptPaint(t, root, 20, 4, 2)
-	if transcriptRow(surface.View(), 0) != "question" || transcriptRow(surface.View(), 2) != "three" {
-		t.Fatalf("header/body mismatch: %q / %q", transcriptRow(surface.View(), 0), transcriptRow(surface.View(), 2))
+	if surface.Rows()[0] != "question" || surface.Rows()[2] != "three" {
+		t.Fatalf("header/body mismatch: %q / %q", surface.Rows()[0], surface.Rows()[2])
 	}
-	if transcriptCell(surface.View(), 0, 0).Style != theme.Surface.Merge(theme.Selection) {
+	if gridtest.CellAt(surface.View(), 0, 0).Style != theme.Surface.Merge(theme.Selection) {
 		t.Fatal("pinned logical selection was not styled")
 	}
 	model.Scroll().ToBottom()
 	surface = transcriptPaint(t, root, 20, 4, 3)
-	if transcriptRow(surface.View(), 3) != "five" {
+	if surface.Rows()[3] != "five" {
 		t.Fatal("header consumed room without keeping end visible")
 	}
 }
@@ -166,10 +165,10 @@ func TestTranscriptPinnedHeaderRepeatsItsRulePattern(t *testing.T) {
 	model.Scroll().By(1)
 	surface := transcriptPaint(t, root, 6, 4, 2)
 	for _, x := range []int{0, 3} {
-		if got := cellAt(surface, x, 1); got.Content() != "界" || got.Width() != 2 {
+		if got := gridtest.CellAt(surface, x, 1); got.Content() != "界" || got.Width() != 2 {
 			t.Fatalf("rule at %d = %+v, want complete wide grapheme", x, got)
 		}
-		if got := cellAt(surface, x+2, 1).Content(); got != "-" {
+		if got := gridtest.CellAt(surface, x+2, 1).Content(); got != "-" {
 			t.Fatalf("rule at %d = %q, want pattern suffix", x+2, got)
 		}
 	}
@@ -208,31 +207,9 @@ func TestTranscriptRetainsUnsupportedContentAndAcceptedPrefixOnly(t *testing.T) 
 	if third.State() == base.ContentRetired || !errors.Is(third.Err(), publication.ErrClosed) {
 		t.Fatal("closed output lost retained content")
 	}
-	if surface := transcriptPaint(t, root, 20, 2, 2); !strings.HasPrefix(transcriptRow(surface.View(), 0), "still here") {
+	if surface := transcriptPaint(t, root, 20, 2, 2); !strings.HasPrefix(surface.Rows()[0], "still here") {
 		t.Fatal("retained failure disappeared")
 	}
-}
-
-func transcriptCell(view grid.View, x, y int) grid.Cell {
-	cell, ok := view.CellAt(x, y)
-	if !ok {
-		panic("test read outside grid")
-	}
-	return cell
-}
-
-func transcriptRow(view grid.View, y int) string {
-	width, _ := view.Size()
-	var out strings.Builder
-	for x := range width {
-		cell := transcriptCell(view, x, y)
-		if cell.Content() == "" {
-			out.WriteByte(' ')
-		} else {
-			out.WriteString(cell.Content())
-		}
-	}
-	return strings.TrimRight(out.String(), " ")
 }
 
 func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t *testing.T) {
@@ -252,10 +229,10 @@ func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t
 	if skin.Element() != element || skin.Controller() != model || !model.Selection().Active() {
 		t.Fatal("theme or resize replaced a behavior owner")
 	}
-	if got := transcriptCell(surface.View(), 1, 0).Style; got != override {
+	if got := gridtest.CellAt(surface.View(), 1, 0).Style; got != override {
 		t.Fatalf("instance override lost: %+v", got)
 	}
-	if got := transcriptRow(surface.View(), 0); got != "context" {
+	if got := surface.Rows()[0]; got != "context" {
 		t.Fatalf("theme changed content: %q", got)
 	}
 }
@@ -287,7 +264,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 		t.Fatal(installErr)
 	}
 	resized := transcriptPaint(t, r, 12, 1, 2)
-	if transcriptCell(resized.View(), 0, 0).Style == theme.Selection {
+	if gridtest.CellAt(resized.View(), 0, 0).Style == theme.Selection {
 		t.Error("resized frame displayed old physical marks")
 	}
 	if staleErr := m.SetMatches(wide, marks); !errors.Is(staleErr, base.ErrStaleMatches) {
@@ -302,7 +279,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 		t.Fatalf("old body accepted before repaint: %v", staleErr)
 	}
 	updated := transcriptPaint(t, r, 12, 1, 3)
-	if transcriptCell(updated.View(), 0, 0).Style == theme.Selection || m.RevealMatch(0) {
+	if gridtest.CellAt(updated.View(), 0, 0).Style == theme.Selection || m.RevealMatch(0) {
 		t.Error("old match survived a new prepared body at the same size")
 	}
 }
@@ -339,11 +316,11 @@ func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 	selected, _ := model.Layout().Hit(base.Point{Row: 1})
 	model.Selection().Set(selected)
 	surface := transcriptPaint(t, root, 20, 3, 2)
-	if transcriptCell(surface.View(), 0, 1).Style != theme.Selection {
+	if gridtest.CellAt(surface.View(), 0, 1).Style != theme.Selection {
 		t.Fatal("the skin's selection was not painted under the decoration")
 	}
 	for row, want := range []string{"", "<", "<"} {
-		if got := transcriptCell(surface.View(), 19, row).Content(); got != want {
+		if got := gridtest.CellAt(surface.View(), 19, row).Content(); got != want {
 			t.Fatalf("decoration at row %d = %q, want %q", row, got, want)
 		}
 	}

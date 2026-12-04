@@ -13,8 +13,7 @@ import (
 )
 
 func TestTabsMountOnlyTheSelectedPaneAndPreserveKeyedSelection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := base.NewEditor(base.EditorConfig{Initial: "first"})
 	second := base.NewEditor(base.EditorConfig{Initial: "second"})
@@ -54,8 +53,7 @@ func TestTabMovementKeepsItsDirectionAtIntegerLimits(t *testing.T) {
 }
 
 func TestTabStripUsesDistinctScenePartsForPointerAndKeyboard(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tabs := base.NewTabs(base.TabsConfig{Gap: 1, Items: []base.Tab{{Title: "one"}, {Title: "two"}}})
 	root := scenes.Mount(tabs)
@@ -72,8 +70,7 @@ func TestTabStripUsesDistinctScenePartsForPointerAndKeyboard(t *testing.T) {
 }
 
 func TestTabChangeMovesPaneFocusWithoutStealingStripFocus(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := base.NewEditor(base.EditorConfig{Initial: "a"})
 	second := base.NewEditor(base.EditorConfig{Initial: "b"})
@@ -167,8 +164,7 @@ func TestTabsPublishBothRelationsBeforeFocusProjection(t *testing.T) {
 }
 
 func TestRefreshingAContainerPreservesFocusInsideItsRetainedPane(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, name := range []string{"tabs", "viewport"} {
 		t.Run(name, func(t *testing.T) {

@@ -99,8 +99,7 @@ func (s *sliderTrack) Element() scene.Element {
 func (s *sliderTrack) Draw(frame scene.Frame) { s.control.Stage(frame, s.rect) }
 
 func TestSliderDragsAgainstCommittedTrackGeometry(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	slider := base.NewSlider(base.SliderConfig{Maximum: 100})
 	root := scenes.Mount(&sliderTrack{control: slider, rect: grid.Area(2, 0, 5, 1)})
@@ -127,8 +126,7 @@ func TestSliderDragsAgainstCommittedTrackGeometry(t *testing.T) {
 }
 
 func TestSliderSemanticsCarryItsMeaning(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	slider := base.NewSlider(base.SliderConfig{Maximum: 10})
 	slider.SetLabel("speed")
@@ -171,8 +169,7 @@ func TestSliderRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestClippedSliderUsesTheWholeTrackForValues(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	slider := base.NewSlider(base.SliderConfig{Maximum: 100})
 	root := scenes.Mount(&sliderTrack{control: slider, rect: grid.Area(0, 0, 11, 1)})
@@ -226,8 +223,7 @@ func TestSliderConfigurationWakesObserversWhenItChanges(t *testing.T) {
 }
 
 func TestSliderDragClampsAnExtremeCapturedCoordinate(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	slider := base.NewSlider(base.SliderConfig{Maximum: 10})
 	scenes.Mount(&sliderTrack{control: slider, rect: image.Rect(2, 0, 8, 1)}).Draw(grid.NewSurface(8, 1).View())

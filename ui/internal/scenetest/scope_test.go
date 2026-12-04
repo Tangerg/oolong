@@ -18,9 +18,7 @@ func (*drawable) HeightForWidth(int) int { return 1 }
 func (*drawable) Draw(view grid.View)    { view.Text(0, 0, "x", grid.Style{}) }
 
 func TestAdapterIdentityBelongsToOneScope(t *testing.T) {
-	first, second := scenetest.New(), scenetest.New()
-	t.Cleanup(first.Close)
-	t.Cleanup(second.Close)
+	first, second := scenetest.For(t), scenetest.For(t)
 	widget := &drawable{}
 	firstElement := first.Element(widget)
 	if first.Element(widget) != firstElement {
@@ -39,8 +37,7 @@ func TestAdapterIdentityBelongsToOneScope(t *testing.T) {
 }
 
 func TestMountedChildrenShareFocusAndFrameSequence(t *testing.T) {
-	scope := scenetest.New()
-	t.Cleanup(scope.Close)
+	scope := scenetest.For(t)
 	first := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	queries := 0
 	second := scene.NewElement(scene.ElementConfig{
@@ -85,8 +82,7 @@ func TestMountedChildrenShareFocusAndFrameSequence(t *testing.T) {
 }
 
 func TestMountFollowsAnElementMovedToAnotherOwnedRoot(t *testing.T) {
-	scope := scenetest.New()
-	t.Cleanup(scope.Close)
+	scope := scenetest.For(t)
 	element := scene.NewElement(scene.ElementConfig{})
 	first := scope.Mount(element)
 	second := scope.Mount(scene.NewElement(scene.ElementConfig{}))
@@ -98,8 +94,7 @@ func TestMountFollowsAnElementMovedToAnotherOwnedRoot(t *testing.T) {
 }
 
 func TestCloseIncludesRootsWhoseContentWasReplaced(t *testing.T) {
-	scope := scenetest.New()
-	t.Cleanup(scope.Close)
+	scope := scenetest.For(t)
 	element := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	first := scope.Mount(element)
 	scope.Focus(element, false)
@@ -214,8 +209,7 @@ func (c *control) Handle(input.Event) bool {
 func (*control) HeightForWidth(width int) int { return width + 1 }
 
 func TestAdapterComposesPaintInputFocusAndMeasurement(t *testing.T) {
-	scope := scenetest.New()
-	t.Cleanup(scope.Close)
+	scope := scenetest.For(t)
 	widget := &control{}
 	root := scope.Mount(widget)
 	if !widget.focused || scope.Element(widget).Measure(layout.Down, 2) != 3 {

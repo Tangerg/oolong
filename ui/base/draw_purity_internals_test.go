@@ -14,8 +14,7 @@ import (
 )
 
 func TestLayoutAndDrawAreObservationallyPure(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	drawtest.Run(t, headlessDrawPurityCases(scenes))
 }
 

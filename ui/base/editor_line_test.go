@@ -12,12 +12,12 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 func TestAFieldGivingUpFocusCancelsItsPartialBinding(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var resolve func()
 	cancelled := false
@@ -69,8 +69,7 @@ func TestAFieldThatHoldsOneLineNeverGetsASecond(t *testing.T) {
 }
 
 func TestAFieldThatHoldsOneLineSlidesSidewaysToKeepTheCursorInView(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.SetSingleLine(true)
@@ -78,48 +77,45 @@ func TestAFieldThatHoldsOneLineSlidesSidewaysToKeepTheCursorInView(t *testing.T)
 
 	// The cursor is at the end, so the window shows the end of the text with room for
 	// the cursor to sit past the last character.
-	rows := paintWidget(scenes, 5, 1, e)
-	equalRows(t, rows, []string{"ghij."})
+	rows := scenes.Paint(5, 1, e)
+	gridtest.RequireRows(t, rows, []string{"ghij."})
 
 	e.Do(base.MoveLineStart)
-	rows = paintWidget(scenes, 5, 1, e)
-	equalRows(t, rows, []string{"abcde"})
+	rows = scenes.Paint(5, 1, e)
+	gridtest.RequireRows(t, rows, []string{"abcde"})
 }
 
 func TestAFieldThatHoldsOneLineComesBackWhenItsTextGetsShorter(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Otherwise a deletion leaves the field showing its end with blank columns to the
 	// right of text that would have fitted.
 	e := &base.Editor{}
 	e.SetSingleLine(true)
 	e.SetText("abcdefghij")
-	paintWidget(scenes, 5, 1, e)
+	scenes.Paint(5, 1, e)
 	for range 8 {
 		e.DeleteBack()
 	}
-	rows := paintWidget(scenes, 5, 1, e)
-	equalRows(t, rows, []string{"ab..."})
+	rows := scenes.Paint(5, 1, e)
+	gridtest.RequireRows(t, rows, []string{"ab..."})
 }
 
 func TestAMaskedFieldShowsNothingItHolds(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.SetMask("•")
 	e.SetText("secret")
-	rows := paintWidget(scenes, 8, 1, e)
-	equalRows(t, rows, []string{"••••••.."})
+	rows := scenes.Paint(8, 1, e)
+	gridtest.RequireRows(t, rows, []string{"••••••.."})
 	if got := e.Text(); got != "secret" {
 		t.Fatalf("the field itself = %q, want what was typed", got)
 	}
 }
 
 func TestAMaskedFieldPutsTheCursorWhereTheMaskIs(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// The mask is one cluster per cluster and a different count of bytes, so every
 	// position has to be translated. A cursor placed from the text's own offsets would
@@ -139,8 +135,7 @@ func TestAMaskedFieldPutsTheCursorWhereTheMaskIs(t *testing.T) {
 }
 
 func TestAnEditorPublishesItsCursorStyleWithItsFrame(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.SetCursorStyle(grid.CursorStyle{Shape: grid.CursorBar, Blink: true})
@@ -153,13 +148,12 @@ func TestAnEditorPublishesItsCursorStyleWithItsFrame(t *testing.T) {
 }
 
 func TestAClickInAMaskedFieldLandsOnTheClusterItIsUnder(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.SetMask("••")
 	e.SetText("abc")
-	paintWidget(scenes, 10, 1, e)
+	scenes.Paint(10, 1, e)
 
 	e.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(4, 0)})
 	if col := e.Cursor().Byte; col != 2 {
@@ -222,16 +216,15 @@ func TestOneLineModeCannotRestoreMultilineHistory(t *testing.T) {
 }
 
 func TestDrawingTextDoesNotChangeItsEditorsHistory(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{})
 	editor := field
 	editor.SetText("one")
 	editor.SetText("one\ntwo")
 
-	rows := paintWidget(scenes, 20, 1, field)
-	equalRows(t, rows, []string{"one two............."})
+	rows := scenes.Paint(20, 1, field)
+	gridtest.RequireRows(t, rows, []string{"one two............."})
 	editor.Do(base.Undo)
 	if got := editor.Text(); got != "one" {
 		t.Fatalf("undo after Draw restored %q, want one", got)
@@ -267,8 +260,7 @@ func TestTextRejectsAnInvalidMaskBeforeDrawing(t *testing.T) {
 }
 
 func TestTextAcceptsAndDrawsAConfiguredMask(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	value := "secret"
 	field := base.NewText(base.TextConfig{Initial: value})
@@ -276,25 +268,24 @@ func TestTextAcceptsAndDrawsAConfiguredMask(t *testing.T) {
 	if got := field.Mask(); got != "*" {
 		t.Fatalf("Mask() = %q, want *", got)
 	}
-	rows := paintWidget(scenes, 8, 1, field)
-	equalRows(t, rows, []string{"******.."})
+	rows := scenes.Paint(8, 1, field)
+	gridtest.RequireRows(t, rows, []string{"******.."})
 }
 
 func TestControlledTextUsesOneProjectionBeforeAndAfterInitialization(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	value := "a\r\nb\x7f"
 	field := base.NewText(base.TextConfig{Initial: value})
 	field.SetGutter(numberedGutter{})
 	field.SetMask("*")
 
-	before := paintWidget(scenes, 8, 1, field)
+	before := scenes.Paint(8, 1, field)
 	scenes.Focus(field, true)
-	after := paintWidget(scenes, 8, 1, field)
+	after := scenes.Paint(8, 1, field)
 
-	equalRows(t, before, []string{"1.***..."})
-	equalRows(t, after, before)
+	gridtest.RequireRows(t, before, []string{"1.***..."})
+	gridtest.RequireRows(t, after, before)
 }
 
 func TestEveryTextEntryPathBuildsTheSameTerminalSafeDocument(t *testing.T) {

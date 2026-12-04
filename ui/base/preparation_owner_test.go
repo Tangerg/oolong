@@ -71,8 +71,7 @@ func TestCollectionPreparationCannotMutateTheSelectionItProjects(t *testing.T) {
 }
 
 func TestDialogResolverCannotCloseANewerOpening(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var dialog *base.Dialog
 	var keys keymap.Map

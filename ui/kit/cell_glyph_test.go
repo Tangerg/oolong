@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/diff"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -37,53 +38,51 @@ func TestCellGlyphKeepsItsCompleteGrapheme(t *testing.T) {
 }
 
 func TestCellGlyphComposesAcrossCellBasedComponents(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	glyphs := kit.ASCII()
 	accent := newCellGlyph(t, "e\u0301")
 	glyphs.BarFull = accent
 	glyphs.BarSteps = []kit.CellGlyph{newCellGlyph(t, "+")}
 	progress := kit.Progress{Glyphs: glyphs, Done: 1, Total: 2}
-	equalRows(t, paint(3, 1, progress.Draw), []string{"e\u0301+-"})
+	gridtest.RequireRows(t, gridtest.Paint(3, 1, progress.Draw), []string{"e\u0301+-"})
 	chart := kit.BarChart{Glyphs: glyphs, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}
-	equalRows(t, paint(3, 1, chart.Draw), []string{"e\u0301+-"})
+	gridtest.RequireRows(t, gridtest.Paint(3, 1, chart.Draw), []string{"e\u0301+-"})
 	glyphs.Sparkline = []kit.CellGlyph{newCellGlyph(t, "+"), accent}
 	sparkline := kit.Sparkline{Glyphs: glyphs, Values: []float64{0, 1}}
-	equalRows(t, paint(2, 1, sparkline.Draw), []string{"+e\u0301"})
+	gridtest.RequireRows(t, gridtest.Paint(2, 1, sparkline.Draw), []string{"+e\u0301"})
 	glyphs.SliderTrack, glyphs.SliderThumb = accent, newCellGlyph(t, "#")
 	slider := kit.NewSlider(kit.SliderConfig{
 		Behavior: base.SliderConfig{Initial: 1, Maximum: 2}, Glyphs: glyphs,
 		Format: func(int) string { return "" },
 	})
-	equalRows(t, paintWidget(scenes, 5, 1, slider), []string{"e\u0301e\u0301#e\u0301e\u0301"})
+	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"e\u0301e\u0301#e\u0301e\u0301"})
 	glyphs.ScrollTrack, glyphs.ScrollThumb = accent, newCellGlyph(t, "#")
 	scrollbar := kit.Scrollbar{Glyphs: glyphs, Total: 6, Window: 2}
-	equalRows(t, paint(1, 3, scrollbar.Draw), []string{"#", "e\u0301", "e\u0301"})
+	gridtest.RequireRows(t, gridtest.Paint(1, 3, scrollbar.Draw), []string{"#", "e\u0301", "e\u0301"})
 }
 
 func TestOmittedCellGlyphDoesNotDisableOtherMarks(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	glyphs := kit.Glyphs{BarFull: newCellGlyph(t, "#")}
 	progress := kit.Progress{Glyphs: glyphs, Done: 1, Total: 2}
-	equalRows(t, paint(4, 1, progress.Draw), []string{"##.."})
+	gridtest.RequireRows(t, gridtest.Paint(4, 1, progress.Draw), []string{"##.."})
 	progress.Glyphs = kit.Glyphs{BarEmpty: newCellGlyph(t, "-")}
-	equalRows(t, paint(4, 1, progress.Draw), []string{"..--"})
+	gridtest.RequireRows(t, gridtest.Paint(4, 1, progress.Draw), []string{"..--"})
 	chart := kit.BarChart{Glyphs: glyphs, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}
-	equalRows(t, paint(4, 1, chart.Draw), []string{"##.."})
+	gridtest.RequireRows(t, gridtest.Paint(4, 1, chart.Draw), []string{"##.."})
 
 	slider := kit.NewSlider(kit.SliderConfig{
 		Behavior: base.SliderConfig{Initial: 1, Maximum: 2},
 		Glyphs:   kit.Glyphs{SliderTrack: newCellGlyph(t, "-")},
 		Format:   func(int) string { return "" },
 	})
-	equalRows(t, paintWidget(scenes, 5, 1, slider), []string{"--.--"})
+	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"--.--"})
 	slider.SetGlyphs(kit.Glyphs{SliderThumb: newCellGlyph(t, "#")})
-	equalRows(t, paintWidget(scenes, 5, 1, slider), []string{"..#.."})
+	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"..#.."})
 	scrollbar := kit.Scrollbar{Glyphs: kit.Glyphs{ScrollTrack: newCellGlyph(t, "-")}, Total: 6, Window: 2}
-	equalRows(t, paint(1, 3, scrollbar.Draw), []string{".", "-", "-"})
+	gridtest.RequireRows(t, gridtest.Paint(1, 3, scrollbar.Draw), []string{".", "-", "-"})
 }
 
 func TestDiffContinuationKeepsItsCellWithAnOmittedGlyph(t *testing.T) {
@@ -96,7 +95,7 @@ func TestDiffContinuationKeepsItsCellWithAnOmittedGlyph(t *testing.T) {
 		if mark == "" {
 			mark = " "
 		}
-		equalRows(t, paint(4, 2, content.Draw), []string{"+abc", mark + "def"})
+		gridtest.RequireRows(t, gridtest.Paint(4, 2, content.Draw), []string{"+abc", mark + "def"})
 	}
 }
 

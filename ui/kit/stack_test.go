@@ -22,14 +22,7 @@ func (u unprojected) Draw(v grid.View) {
 }
 
 func drawn(d grid.Drawable, width int) []string {
-	surface := grid.NewSurface(width, d.HeightForWidth(width))
-	d.Draw(surface.View())
-	_, height := surface.View().Size()
-	rows := make([]string, height)
-	for y := range height {
-		rows[y] = transcriptRow(surface.View(), y)
-	}
-	return rows
+	return grid.Render(width, d.HeightForWidth(width), d.Draw)
 }
 
 func projected(p text.Projector, width int) []string {

@@ -57,8 +57,7 @@ func (d *confirmDomain) publish(value bool) {
 }
 
 func TestConfirmControlPublishesVersionsWithoutALocalMirror(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	domain := &confirmDomain{snapshot: base.ConfirmSnapshot{Revision: 10}}
 	field := base.NewConfirm(base.ConfirmConfig{Label: "Live", Control: domain})
@@ -137,8 +136,7 @@ func TestConfirmCanWithdrawAnUnpublishedAnswer(t *testing.T) {
 }
 
 func TestConfirmControlRejectsPaintRequestsBeforeCallingDomain(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	domain := &confirmDomain{snapshot: base.ConfirmSnapshot{Revision: 1}}
 	field := base.NewConfirm(base.ConfirmConfig{Control: domain})

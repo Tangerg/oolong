@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -19,7 +20,7 @@ func changed(before, after string) []diff.Hunk {
 
 func TestADiffMarksEachLineWithWhatHappenedToIt(t *testing.T) {
 	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Glyphs{}, Hunks: changed("a\nb\nc", "a\nB\nc")})
-	rows := paint(10, d.HeightForWidth(10), func(v grid.View) { d.Draw(v) })
+	rows := gridtest.Paint(10, d.HeightForWidth(10), func(v grid.View) { d.Draw(v) })
 	want := []string{" a........", "-b........", "+B........", " c........"}
 	for i, row := range want {
 		if rows[i] != row {
@@ -36,11 +37,11 @@ func TestADiffColoursTheWholeRowAndNotJustTheText(t *testing.T) {
 	s := grid.NewSurface(10, d.HeightForWidth(10))
 	d.Draw(s.View())
 
-	removed := cellAt(s, 9, 0)
+	removed := gridtest.CellAt(s, 9, 0)
 	if removed.Style.BG != theme.Removed.BG {
 		t.Fatalf("the far end of a removed line is %+v, want the removed background", removed)
 	}
-	added := cellAt(s, 9, 1)
+	added := gridtest.CellAt(s, 9, 1)
 	if added.Style.BG != theme.Added.BG {
 		t.Fatalf("the far end of an added line is %+v, want the added background", added)
 	}
@@ -52,7 +53,7 @@ func TestADiffPutsBothLineNumbersDownTheLeft(t *testing.T) {
 	// blank where the other number would be.
 	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Glyphs{}, Hunks: changed("a\nb\nc", "a\nB\nc")})
 	d.SetNumbers(true)
-	rows := paint(12, d.HeightForWidth(12), func(v grid.View) { d.Draw(v) })
+	rows := gridtest.Paint(12, d.HeightForWidth(12), func(v grid.View) { d.Draw(v) })
 	want := []string{"1 1  a.....", "2   -b.....", "  2 +B.....", "3 3  c....."}
 	for i, row := range want {
 		if !strings.HasPrefix(rows[i], strings.TrimRight(row, ".")) {
@@ -69,7 +70,7 @@ func TestADiffWrapsLongLinesWithoutDiscardingTheirTail(t *testing.T) {
 	if got := d.HeightForWidth(8); got != 3 {
 		t.Fatalf("HeightForWidth(8) = %d, want three wrapped rows", got)
 	}
-	equalRows(t, paint(8, d.HeightForWidth(8), d.Draw), []string{
+	gridtest.RequireRows(t, gridtest.Paint(8, d.HeightForWidth(8), d.Draw), []string{
 		"+alpha..",
 		"│beta...",
 		"│gamma..",
@@ -85,7 +86,7 @@ func TestADiffLineNumbersYieldBeforeTheyCrushTheContent(t *testing.T) {
 	if got := d.HeightForWidth(10); got != 1 {
 		t.Fatalf("HeightForWidth(10) = %d, want the content kept on one row", got)
 	}
-	rows := paint(10, d.HeightForWidth(10), d.Draw)
+	rows := gridtest.Paint(10, d.HeightForWidth(10), d.Draw)
 	if strings.Contains(rows[0], "123") || strings.Contains(rows[0], "456") {
 		t.Fatalf("narrow diff retained line numbers: %q", rows[0])
 	}
@@ -104,7 +105,7 @@ func TestADiffSaysWhereItLeftLinesOut(t *testing.T) {
 
 	two := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Unicode(), Hunks: changed("a\nx\nb\nc\nd\ne\nf\ny\ng", "a\nX\nb\nc\nd\ne\nf\nY\ng")})
 
-	rows := paint(12, two.HeightForWidth(12), func(v grid.View) { two.Draw(v) })
+	rows := gridtest.Paint(12, two.HeightForWidth(12), func(v grid.View) { two.Draw(v) })
 	if got := len(two.Hunks()); got != 2 {
 		t.Fatalf("%d hunks, want two", got)
 	}
@@ -120,7 +121,7 @@ func TestADiffIgnoresAZeroWidthGapGlyph(t *testing.T) {
 	go func() {
 		defer close(drawn)
 		diffView := kit.NewDiff(kit.DiffConfig{Theme: kit.Theme{}, Glyphs: kit.Glyphs{Ellipsis: "\u0301"}, Hunks: hunks})
-		paint(8, diffView.HeightForWidth(8), diffView.Draw)
+		gridtest.Paint(8, diffView.HeightForWidth(8), diffView.Draw)
 	}()
 	select {
 	case <-drawn:
@@ -130,17 +131,16 @@ func TestADiffIgnoresAZeroWidthGapGlyph(t *testing.T) {
 }
 
 func TestADiffTallerThanItsPaneScrolls(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Which is the whole point of the window being a separate thing: a diff knows how
 	// tall it is and nothing else, and something that shows a window onto anything at
 	// all does the rest.
 	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Glyphs{}, Hunks: changed("a\nb\nc\nd", "A\nB\nC\nD")})
 	window := base.NewViewport(base.ViewportConfig{Content: scenes.Element(d)})
-	paintWidget(scenes, 10, 3, window)
+	scenes.Paint(10, 3, window)
 	window.Scroll().ToBottom()
-	rows := paintWidget(scenes, 10, 3, window)
+	rows := scenes.Paint(10, 3, window)
 	if !strings.Contains(strings.Join(rows, "\n"), "D") {
 		t.Fatalf("drawn:\n%s\nwant the end of the change", strings.Join(rows, "\n"))
 	}
@@ -156,7 +156,7 @@ func TestADiffOwnsItsHunksAndInvalidatesLayoutThroughSetHunks(t *testing.T) {
 	source[0].Lines[0].Text = "changed elsewhere"
 	snapshot := d.Hunks()
 	snapshot[0].Lines[0].Text = "changed snapshot"
-	if got := strings.Join(paint(12, 1, d.Draw), ""); !strings.Contains(got, "before") {
+	if got := strings.Join(gridtest.Paint(12, 1, d.Draw), ""); !strings.Contains(got, "before") {
 		t.Fatalf("draw after caller and snapshot mutation = %q, want owned text", got)
 	}
 
@@ -165,7 +165,7 @@ func TestADiffOwnsItsHunksAndInvalidatesLayoutThroughSetHunks(t *testing.T) {
 	if got := d.HeightForWidth(8); got != 2 {
 		t.Fatalf("HeightForWidth(8) after SetHunks = %d, want invalidated two-row layout", got)
 	}
-	if got := strings.Join(paint(10, 1, copied.Draw), ""); !strings.Contains(got, "before") {
+	if got := strings.Join(gridtest.Paint(10, 1, copied.Draw), ""); !strings.Contains(got, "before") {
 		t.Fatalf("copy after changing its source = %q", got)
 	}
 }
@@ -194,7 +194,7 @@ func TestRejectedHunksKeepThePreviousChangeVisible(t *testing.T) {
 			{Lines: diff.Script{{Kind: diff.Kind(255)}}},
 		})
 	})
-	if got := paint(12, view.HeightForWidth(12), view.Draw); len(got) != 1 || !strings.Contains(got[0], "+kept") {
+	if got := gridtest.Paint(12, view.HeightForWidth(12), view.Draw); len(got) != 1 || !strings.Contains(got[0], "+kept") {
 		t.Fatalf("visible change after rejection = %q", got)
 	}
 }

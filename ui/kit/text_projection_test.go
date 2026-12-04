@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -24,8 +25,7 @@ func TestTabsDrawTheirMeasuredTitleProjection(t *testing.T) {
 		{name: "filtered grapheme", title: "❤\n\ufe0fX", shown: "❤X", width: 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			scenes := scenetest.New()
-			t.Cleanup(scenes.Close)
+			scenes := scenetest.For(t)
 			tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: test.title}}}, NoRule: true})
 			if got := tabs.Element().Measure(layout.Across, 1); got != test.width {
 				t.Fatalf("width = %d, want %d", got, test.width)
@@ -54,8 +54,7 @@ func TestButtonKeepsItsBracketsOutsideTheLabelProjection(t *testing.T) {
 		{name: "joining-only ellipsis", label: "❤xx", ellipsis: "\ufe0f", shown: "[  ]", width: 5},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			scenes := scenetest.New()
-			t.Cleanup(scenes.Close)
+			scenes := scenetest.For(t)
 			button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: test.label}, Ellipsis: test.ellipsis})
 			surface := grid.NewSurface(test.width, 1)
 			scenes.Mount(button).Draw(surface.View())
@@ -67,8 +66,7 @@ func TestButtonKeepsItsBracketsOutsideTheLabelProjection(t *testing.T) {
 }
 
 func TestEditorPromptSharesTheBaseEditorInset(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	editor := kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Initial: "Z"}})
 	for _, test := range []struct{ prompt, shown string }{
 		{prompt: "a\tb", shown: "a       bZ"},
@@ -188,8 +186,7 @@ func TestEntryLabelDrawingAndSelectionShareOneProjection(t *testing.T) {
 }
 
 func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	tree := kit.NewTree(kit.TreeConfig[string]{
 		Glyphs: kit.Glyphs{Expanded: "\t+", Collapsed: "❤\n\ufe0fX"},
 		Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{
@@ -248,10 +245,10 @@ func TestLabelProjectionCannotBorrowTheCellBeforeItsAlignment(t *testing.T) {
 	surface := grid.NewSurface(5, 1)
 	surface.View().Text(1, 0, "❤", grid.Style{})
 	kit.Label{Text: "\ufe0fX", Align: layout.Center}.Draw(surface.View())
-	if got := cellAt(surface, 1, 0); got.Content() != "❤" || got.Width() != 1 {
+	if got := gridtest.CellAt(surface, 1, 0); got.Content() != "❤" || got.Width() != 1 {
 		t.Fatalf("label changed its neighbor to %+v", got)
 	}
-	if got := cellAt(surface, 2, 0).Content(); got != "X" {
+	if got := gridtest.CellAt(surface, 2, 0).Content(); got != "X" {
 		t.Fatalf("aligned label = %q, want X at column 2", surface.Rows())
 	}
 }
@@ -260,7 +257,7 @@ func TestBoxLabelProjectionCannotBorrowItsBorder(t *testing.T) {
 	surface := grid.NewSurface(8, 3)
 	kit.Box{Glyphs: kit.ASCII(), Title: "\u0301X", Footer: "\u0301Y"}.Draw(surface.View())
 	for _, row := range []int{0, 2} {
-		if got := cellAt(surface, 1, row).Content(); got != "-" {
+		if got := gridtest.CellAt(surface, 1, row).Content(); got != "-" {
 			t.Fatalf("row %d: label changed its adjacent border to %q", row, got)
 		}
 	}
@@ -287,10 +284,10 @@ func TestLineNumbersKeepTheSeparatorsOwnTextOrigin(t *testing.T) {
 		numbers := kit.LineNumbers{Separator: test.separator}
 		surface := grid.NewSurface(numbers.Width(1), 1)
 		numbers.Draw(surface.View(), []text.Row{{SourceLine: 1}})
-		if got := cellAt(surface, 0, 0); got.Content() != "1" || got.Width() != 1 {
+		if got := gridtest.CellAt(surface, 0, 0); got.Content() != "1" || got.Width() != 1 {
 			t.Fatalf("separator %q: line number became %+v", test.separator, got)
 		}
-		if got := cellAt(surface, test.last, 0).Content(); got != "X" {
+		if got := gridtest.CellAt(surface, test.last, 0).Content(); got != "X" {
 			t.Fatalf("separator %q: drawn %q, want X at column %d", test.separator, surface.Rows(), test.last)
 		}
 	}

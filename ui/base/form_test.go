@@ -62,8 +62,7 @@ func (*observedField) Error() error              { return nil }
 func (f *observedField) Handle(input.Event) bool { f.handled++; return true }
 
 func TestReplacingFormFieldsTransfersKeyboardOwnership(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	old, next := new(observedField), new(observedField)
 	fields := []base.Field{old}
@@ -94,8 +93,7 @@ func TestReplacingFormFieldsTransfersKeyboardOwnership(t *testing.T) {
 // A form that asks only whether to go ahead has no fields; its submit and cancel
 // keys must still reach it.
 func TestAFormWithoutFieldsTakesItsOwnKeys(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	submitted := 0
 	form := base.NewForm(base.FormConfig{Title: "Retry the request?", Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
@@ -137,20 +135,18 @@ func TestTextFieldOwnsItsTypedAnswer(t *testing.T) {
 }
 
 func TestAFieldStartsFromWhatTheCallerAlreadyHas(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	name := "ada"
 	field := base.NewText(base.TextConfig{Label: "Name", Initial: name})
-	rows := paintWidget(scenes, 12, field.HeightForWidth(12), field)
+	rows := scenes.Paint(12, field.HeightForWidth(12), field)
 	if !strings.Contains(strings.Join(rows, "\n"), "ada") {
 		t.Fatalf("drawn:\n%s\nwant what the caller already had", strings.Join(rows, "\n"))
 	}
 }
 
 func TestAnAnswerIsCheckedOnTheWayOutAndNotOnTheWayIn(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	missing := errors.New("required")
 	var name string
@@ -187,8 +183,7 @@ func TestAnAnswerIsCheckedOnTheWayOutAndNotOnTheWayIn(t *testing.T) {
 }
 
 func TestAChoiceFollowsTheCursor(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// There is nothing to press. A list that made somebody move to a row and then take
 	// it is a list that can be left on a row nobody took.
@@ -207,8 +202,7 @@ func TestAChoiceFollowsTheCursor(t *testing.T) {
 }
 
 func TestDrawingAChoiceDoesNotChooseForTheCaller(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	picked := "not an option"
 	field := selectWith(base.Options("fast", "good", "cheap"))
@@ -398,8 +392,7 @@ func TestReplacingChoicesUsesExplicitValueIdentity(t *testing.T) {
 }
 
 func TestAChoiceIsMarkedAsTaken(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var picked []string
 	field := multiWith(base.Options("a", "b"))
@@ -409,7 +402,7 @@ func TestAChoiceIsMarkedAsTaken(t *testing.T) {
 	scenes.Mount(form).Draw(grid.NewSurface(8, 4).View())
 	field.Do(base.Toggle)
 
-	rows := paintWidget(scenes, 8, 4, form)
+	rows := scenes.Paint(8, 4, form)
 
 	if !strings.HasPrefix(rows[0], "x.a") {
 		t.Fatalf("first row = %q, want it marked as taken", rows[0])
@@ -437,8 +430,7 @@ func TestAConfirmAnswersYesOrNo(t *testing.T) {
 }
 
 func TestAFormWalksItsFieldsAndSubmitsWhenEverythingChecksOut(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var name, model string
 	missing := errors.New("required")
@@ -513,8 +505,7 @@ func TestAFormChecksTheAnswersTogetherOnlyOnceEachIsGood(t *testing.T) {
 }
 
 func TestAFieldShowsWhatWasWrongUnderItself(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{
 		Label: "Name",
@@ -529,7 +520,7 @@ func TestAFieldShowsWhatWasWrongUnderItself(t *testing.T) {
 	if after := field.HeightForWidth(20); after != 3 {
 		t.Fatalf("a field with a problem is %d rows, want a row for it", after)
 	}
-	rows := paintWidget(scenes, 20, field.HeightForWidth(20), form)
+	rows := scenes.Paint(20, field.HeightForWidth(20), form)
 	if !strings.HasPrefix(rows[0], "Name") {
 		t.Fatalf("first row = %q, want what the field is asking for", rows[0])
 	}
@@ -539,8 +530,7 @@ func TestAFieldShowsWhatWasWrongUnderItself(t *testing.T) {
 }
 
 func TestAChoiceCanBePressed(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A list could be walked with the arrow keys and not pointed at. The label is a row
 	// of the field and not part of what it holds, so a press under it means a row lower
@@ -567,8 +557,7 @@ func TestAChoiceCanBePressed(t *testing.T) {
 }
 
 func TestAPressAboveTheOptionsIsNotAChoice(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// The label's own row belongs to the label. A field that read it as the first
 	// option would answer a press nobody made.
@@ -590,8 +579,7 @@ func TestAPressAboveTheOptionsIsNotAChoice(t *testing.T) {
 }
 
 func TestAConfirmCanBePressed(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var sure bool
 	field := base.NewConfirm(base.ConfirmConfig{Label: "Delete it?", Initial: sure, Yes: "yes", No: "no"})
@@ -687,8 +675,7 @@ func TestEveryFieldChecksWhatItHolds(t *testing.T) {
 }
 
 func TestAFormPassesTheKeyboardToTheFieldThatHasIt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := base.NewText(base.TextConfig{Label: "One"})
 	second := base.NewText(base.TextConfig{Label: "Two"})
@@ -706,8 +693,7 @@ func TestAFormPassesTheKeyboardToTheFieldThatHasIt(t *testing.T) {
 }
 
 func TestAReleaseOutsideAFieldStillEndsTheSelectionItStarted(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{Label: "Name"})
 	field.SetText("abcdef")
@@ -752,8 +738,7 @@ func TestFormMeasuresTheSameFieldSlotsItLaysOut(t *testing.T) {
 }
 
 func TestZeroFormCanPresentItsStatus(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var f base.Form
 	if f.HeightForWidth(10) != 0 {
@@ -831,8 +816,7 @@ func TestFormAcquiresEachElementOnceAfterMutationAdmission(t *testing.T) {
 }
 
 func TestMultiSelectAliasesShareOneChoiceAcrossInputPaths(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := multiWith([]base.Option[string]{{Label: "A", Value: "a"}, {Label: "B", Value: "b"}, {Label: "Also A", Value: "a"}})
 	field.SetLimit(1)
@@ -885,15 +869,14 @@ func TestSelectRevisionsFollowOptionSelectionAndReplacement(t *testing.T) {
 }
 
 func TestConfirmLabelsAndHitRegionsKeepTheirColumnsWhenTheAnswerChanges(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewConfirm(base.ConfirmConfig{})
 	form := base.NewForm(base.FormConfig{Fields: []base.Field{field}})
 	styleFields(form, base.Look{Taken: "XX"})
 	for _, answer := range []bool{true, false} {
 		field.Say(answer)
-		rows := paintWidget(scenes, 20, 1, form)
+		rows := scenes.Paint(20, 1, form)
 		if strings.Index(rows[0], "yes") != 3 || strings.Index(rows[0], "no") != 11 {
 			t.Fatalf("changed choice moved the labels: %q", rows[0])
 		}
@@ -905,8 +888,7 @@ func TestConfirmLabelsAndHitRegionsKeepTheirColumnsWhenTheAnswerChanges(t *testi
 }
 
 func TestMultiSelectIdentityCannotPaintFromARetainedRow(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var previous grid.View
 	field := base.NewMultiSelect(base.MultiSelectConfig[string]{

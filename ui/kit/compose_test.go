@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -21,8 +22,7 @@ func typeInto(scenes *scenetest.Scope, c *kit.Editor, s string) {
 }
 
 func TestADefaultEditorTakesText(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// An editor configured with nothing but its defaults must still answer keys.
 	// One that looked finished and answered no keys would be the worse kind of broken.
@@ -37,8 +37,7 @@ func TestADefaultEditorTakesText(t *testing.T) {
 }
 
 func TestEditorResetEmptiesTheField(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{})
 	typeInto(scenes, c, "sent")
@@ -49,8 +48,7 @@ func TestEditorResetEmptiesTheField(t *testing.T) {
 }
 
 func TestEditorLeavesEnterToItsInterface(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Whether enter sends or breaks the line is the interface's decision. An editor
 	// that swallowed it would take that decision away from everything embedding one.
@@ -61,12 +59,11 @@ func TestEditorLeavesEnterToItsInterface(t *testing.T) {
 }
 
 func TestEditorDrawsItsPromptAndPlaceholder(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{Prompt: "› "})
 	c.Controller().SetPlaceholder("ask")
-	rows := paintWidget(scenes, 12, 1, c)
+	rows := scenes.Paint(12, 1, c)
 	if !strings.HasPrefix(rows[0], "› ") {
 		t.Fatalf("row = %q, want the prompt marker first", rows[0])
 	}
@@ -76,13 +73,12 @@ func TestEditorDrawsItsPromptAndPlaceholder(t *testing.T) {
 }
 
 func TestEditorPlaceholderGivesWayToText(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{Prompt: "› "})
 	c.Controller().SetPlaceholder("ask")
 	typeInto(scenes, c, "hi")
-	rows := paintWidget(scenes, 12, 1, c)
+	rows := scenes.Paint(12, 1, c)
 	if strings.Contains(rows[0], "ask") {
 		t.Fatalf("row = %q, want the placeholder gone once there is text", rows[0])
 	}
@@ -120,8 +116,7 @@ func sendKeys() *keymap.Map {
 }
 
 func TestEditorGrowsWithItsTextUpToItsCap(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{MaxRows: 2}})
 	typeInto(scenes, c, "one two three four five six seven eight")
@@ -160,23 +155,21 @@ func TestEditorMaxRowsMeansWhatTheBaseEditorsDoes(t *testing.T) {
 }
 
 func TestEditorDrawsTheHintsUnderTheField(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{
 		Prompt: "› ",
 		Hints:  []keymap.Action{"send"},
 	})
 	c.Controller().SetKeys(sendKeys())
-	rows := paintWidget(scenes, 20, 2, c)
+	rows := scenes.Paint(20, 2, c)
 	if !strings.Contains(rows[1], "send") {
 		t.Fatalf("second row = %q, want the hints under the field", rows[1])
 	}
 }
 
 func TestEditorUsesOneDefaultMapForEditingAndHints(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{Hints: []keymap.Action{base.Yank}})
 	c.Controller().SetText("restored")
@@ -189,7 +182,7 @@ func TestEditorUsesOneDefaultMapForEditingAndHints(t *testing.T) {
 	if got := c.Controller().Text(); got != "restored" {
 		t.Fatalf("text = %q, want the default yank binding to restore it", got)
 	}
-	rows := paintWidget(scenes, 24, c.HeightForWidth(24), c)
+	rows := scenes.Paint(24, c.HeightForWidth(24), c)
 	if !strings.Contains(rows[len(rows)-1], "y yank") {
 		t.Fatalf("hint row = %q, want the binding used by the editor", rows[len(rows)-1])
 	}
@@ -199,13 +192,13 @@ func TestStatusAdvancesOnlyWhenTold(t *testing.T) {
 	// It holds no clock, which is what lets a test step it and what keeps an idle
 	// interface from waking up to animate.
 	s := kit.Status{Glyphs: kit.Glyphs{Spinner: []string{"a", "b"}}, Label: "thinking"}
-	first := paint(20, 1, func(v grid.View) { s.Draw(v) })
-	again := paint(20, 1, func(v grid.View) { s.Draw(v) })
+	first := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
+	again := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	if first[0] != again[0] {
 		t.Fatal("drawing twice advanced the spinner")
 	}
 	s.Tick()
-	after := paint(20, 1, func(v grid.View) { s.Draw(v) })
+	after := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	if after[0] == first[0] {
 		t.Fatal("a tick did not advance the spinner")
 	}
@@ -213,7 +206,7 @@ func TestStatusAdvancesOnlyWhenTold(t *testing.T) {
 
 func TestStatusPinsTheElapsedTimeToTheRight(t *testing.T) {
 	s := kit.Status{Glyphs: kit.ASCII(), Label: "thinking", Elapsed: "4s"}
-	rows := paint(20, 1, func(v grid.View) { s.Draw(v) })
+	rows := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	if !strings.HasSuffix(rows[0], "4s") {
 		t.Fatalf("row = %q, want the elapsed time at the right edge", rows[0])
 	}
@@ -225,7 +218,7 @@ func TestStatusPinsTheElapsedTimeToTheRight(t *testing.T) {
 func TestStatusDropsTheElapsedTimeWithNoRoomForIt(t *testing.T) {
 	// A number crushed against a truncated label is worse than no number.
 	s := kit.Status{Glyphs: kit.ASCII(), Label: "thinking", Elapsed: "4s"}
-	rows := paint(3, 1, func(v grid.View) { s.Draw(v) })
+	rows := gridtest.Paint(3, 1, func(v grid.View) { s.Draw(v) })
 	if strings.Contains(rows[0], "4s") {
 		t.Fatalf("row = %q, want the elapsed time dropped when it does not fit", rows[0])
 	}
@@ -236,7 +229,7 @@ func TestAnEntryMeasuresWhatItThenDraws(t *testing.T) {
 	// the block below lands on top of the entry.
 	m := kit.Entry{Label: "build", Body: kit.NewParagraph("one two three four five six seven eight nine", grid.Style{})}
 	width := 20
-	rows := paint(width, m.HeightForWidth(width)+3, func(v grid.View) { m.Draw(v) })
+	rows := gridtest.Paint(width, m.HeightForWidth(width)+3, func(v grid.View) { m.Draw(v) })
 
 	last := -1
 	for i, row := range rows {
@@ -254,7 +247,7 @@ func TestAnEntryWithoutALabelUsesTheWholeWidth(t *testing.T) {
 	if got := entry.HeightForWidth(5); got != 2 { // one body row and the trailing row
 		t.Fatalf("height = %d, want the body to fit one row without a label gutter", got)
 	}
-	rows := paint(5, 2, entry.Draw)
+	rows := gridtest.Paint(5, 2, entry.Draw)
 	if rows[0] != "12345" {
 		t.Fatalf("body row = %q, want it to begin in the first column", rows[0])
 	}
@@ -285,7 +278,7 @@ func TestAnEntryWithNoLabelHasNoLabelRow(t *testing.T) {
 
 func TestAnEntryIndentsItsBodyUnderItsLabel(t *testing.T) {
 	m := kit.Entry{Label: "build", Body: kit.NewParagraph("said", grid.Style{})}
-	rows := paint(20, 3, func(v grid.View) { m.Draw(v) })
+	rows := gridtest.Paint(20, 3, func(v grid.View) { m.Draw(v) })
 	if !strings.HasPrefix(rows[0], "build") {
 		t.Fatalf("first row = %q, want the label", rows[0])
 	}
@@ -302,13 +295,13 @@ func TestAnEntryLeavesItsLabelRoleWithTheCaller(t *testing.T) {
 	}
 	surface := grid.NewSurface(20, e.HeightForWidth(20))
 	e.Draw(surface.View())
-	if got := cellAt(surface, 0, 0).Style; got != emphasis {
+	if got := gridtest.CellAt(surface, 0, 0).Style; got != emphasis {
 		t.Fatalf("label style = %+v, want caller-owned role %+v", got, emphasis)
 	}
 
 	e.LabelStyle = grid.Style{}
 	e.Draw(surface.View())
-	if got := cellAt(surface, 0, 0).Style; got != muted {
+	if got := gridtest.CellAt(surface, 0, 0).Style; got != muted {
 		t.Fatalf("default label style = %+v, want muted role %+v", got, muted)
 	}
 }
@@ -335,7 +328,7 @@ func TestAnEntryCanBeCopiedWithoutCopyingItsVisualGutter(t *testing.T) {
 func TestAnEntryLabelsAnyPassiveBody(t *testing.T) {
 	body := kit.Stack{kit.Label{Text: "first"}, kit.Split{Start: text.Of("second", grid.Style{}), End: text.Of("done", grid.Style{})}}
 	entry := kit.Entry{Label: "build", Body: body}
-	rows := paint(20, entry.HeightForWidth(20), entry.Draw)
+	rows := gridtest.Paint(20, entry.HeightForWidth(20), entry.Draw)
 	if len(rows) != 4 || !strings.HasPrefix(rows[1], "..first") || !strings.HasSuffix(rows[2], "done") {
 		t.Fatalf("entry drew:\n%s", strings.Join(rows, "\n"))
 	}
@@ -373,7 +366,7 @@ func TestAFramedBodyMeasuresDrawsAndCopiesInsideItsFrame(t *testing.T) {
 	if got := framed.HeightForWidth(11); got != 4 {
 		t.Fatalf("height = %d, want two wrapped rows inside a frame of two", got)
 	}
-	rows := paint(11, 4, framed.Draw)
+	rows := gridtest.Paint(11, 4, framed.Draw)
 	if rows[1] != "|.one two.|" || rows[2] != "|.three...|" {
 		t.Fatalf("framed drew:\n%s", strings.Join(rows, "\n"))
 	}
@@ -389,11 +382,11 @@ func TestADisclosureShowsItsDetailsOnlyWhileOpen(t *testing.T) {
 	if got := disclosure.HeightForWidth(20); got != 1 {
 		t.Fatalf("closed height = %d, want the summary alone", got)
 	}
-	if rows := paint(20, 1, disclosure.Draw); rows[0] != "+.read file.....done" {
+	if rows := gridtest.Paint(20, 1, disclosure.Draw); rows[0] != "+.read file.....done" {
 		t.Fatalf("closed row = %q, want the closed marker before the summary", rows[0])
 	}
 	disclosure.Open = true
-	rows := paint(20, 2, disclosure.Draw)
+	rows := gridtest.Paint(20, 2, disclosure.Draw)
 	if rows[0] != "-.read file.....done" || !strings.HasPrefix(rows[1], "..contents") {
 		t.Fatalf("open disclosure drew:\n%s", strings.Join(rows, "\n"))
 	}
@@ -403,7 +396,7 @@ func TestADisclosureShowsItsDetailsOnlyWhileOpen(t *testing.T) {
 	}
 
 	leaf := kit.Disclosure{Glyphs: kit.ASCII(), Summary: summary, Open: true}
-	if rows := paint(20, 1, leaf.Draw); leaf.HeightForWidth(20) != 1 || !strings.HasPrefix(rows[0], "*.read") {
+	if rows := gridtest.Paint(20, 1, leaf.Draw); leaf.HeightForWidth(20) != 1 || !strings.HasPrefix(rows[0], "*.read") {
 		t.Fatalf("a disclosure with nothing to open drew %q", rows[0])
 	}
 }

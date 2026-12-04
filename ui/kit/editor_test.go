@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -46,8 +47,7 @@ func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
 // between the two packages; a selection nobody can see is not that arrangement, it is
 // a feature half finished.
 func TestTheEditorShowsASelection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	th := kit.Dark()
 	c := kit.NewEditor(kit.EditorConfig{Scope: th.Scope(), Prompt: "> "})
@@ -63,7 +63,7 @@ func TestTheEditorShowsASelection(t *testing.T) {
 	marked := 0
 	for y := range 3 {
 		for x := range 30 {
-			if cell := cellAt(s.View(), x, y); cell.Style == th.Text.Merge(th.Selection) {
+			if cell := gridtest.CellAt(s.View(), x, y); cell.Style == th.Text.Merge(th.Selection) {
 				marked++
 			}
 		}
@@ -77,8 +77,7 @@ func TestTheEditorShowsASelection(t *testing.T) {
 // not pass it on would leave the default widget unable to do the first thing anybody
 // tries.
 func TestTheEditorCanBeClickedInto(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark().Scope(), Prompt: "> "})
 	c.Controller().SetText("hello world")
@@ -97,8 +96,7 @@ func TestTheEditorCanBeClickedInto(t *testing.T) {
 }
 
 func TestTheEditorIgnoresAClickBeforeItHasBeenDrawn(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A click is about a frame, and there has not been one.
 	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark().Scope()})

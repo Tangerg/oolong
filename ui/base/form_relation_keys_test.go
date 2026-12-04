@@ -12,8 +12,7 @@ import (
 )
 
 func TestFormFieldReplacementCancelsItsPreviousKeyboardSequence(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, sequence := range []string{"deferred", "partial"} {
 		for _, relation := range []string{"retained focus", "new fields"} {
@@ -61,8 +60,7 @@ func TestFormFieldReplacementCancelsItsPreviousKeyboardSequence(t *testing.T) {
 }
 
 func TestRejectedFormFieldReplacementKeepsItsKeyboardSequence(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	keys, resolve := deferredKeys(base.Submit, base.Cancel)
 	field := base.NewConfirm(base.ConfirmConfig{})
@@ -96,8 +94,7 @@ func TestRejectedFormFieldReplacementKeepsItsKeyboardSequence(t *testing.T) {
 }
 
 func TestFormFieldPublicationPrecedesReentrantResolverCancellation(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	keys, _ := deferredKeys(base.Submit, base.Cancel)
 	first := base.NewConfirm(base.ConfirmConfig{Label: "retained"})

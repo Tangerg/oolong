@@ -26,8 +26,7 @@ func dialogFixture(t *testing.T, scenes *scenetest.Scope, dismissOutside bool) (
 }
 
 func TestDialogOwnsOpenPolicyAndSceneRestoresFocus(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	dialog, trigger, body, root := dialogFixture(t, scenes, true)
 	if dialog.Open() || !trigger.Element().Focused() {
@@ -51,8 +50,7 @@ func TestDialogOwnsOpenPolicyAndSceneRestoresFocus(t *testing.T) {
 // A dialog that opens while someone is typing must not take the key they pressed
 // for what was on screen before it.
 func TestADialogTakesNoKeyTypedBeforeItAppears(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	dialog, trigger, body, root := dialogFixture(t, scenes, false)
 	if _, err := trigger.Press(t.Context()); err != nil {
@@ -71,8 +69,7 @@ func TestADialogTakesNoKeyTypedBeforeItAppears(t *testing.T) {
 }
 
 func TestDialogCanCloseUnderANewerModalWithoutDismissingIt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	firstBody := base.NewEditor(base.EditorConfig{})
 	secondBody := base.NewEditor(base.EditorConfig{})
@@ -91,8 +88,7 @@ func TestDialogCanCloseUnderANewerModalWithoutDismissingIt(t *testing.T) {
 }
 
 func TestDialogTriggerOnlyActivatesOnMatchingRelease(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	dialog, trigger, _, root := dialogFixture(t, scenes, true)
 	root.Handle(regionPress(1, 0))
@@ -121,8 +117,7 @@ func TestDialogTriggerOnlyActivatesOnMatchingRelease(t *testing.T) {
 }
 
 func TestDialogRejectsSemanticMutationDuringPaint(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	body := scene.NewElement(scene.ElementConfig{})
 	var dialog *base.Dialog
@@ -142,8 +137,7 @@ func TestDialogRejectsSemanticMutationDuringPaint(t *testing.T) {
 }
 
 func TestDialogTraversesFocusOncePerKeyGoingDown(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, tc := range []struct {
 		name  string
@@ -189,8 +183,7 @@ func TestDialogTraversesFocusOncePerKeyGoingDown(t *testing.T) {
 }
 
 func TestDialogHonorsExplicitTabBinding(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	keys := base.DefaultDialogKeys()
 	keys.Bind(base.Close, input.Chord{Code: input.Tab})
 	body := base.NewButton(base.ButtonConfig{Label: "inside"})
@@ -203,8 +196,7 @@ func TestDialogHonorsExplicitTabBinding(t *testing.T) {
 }
 
 func TestDeferredDialogTraversalUsesKeyboardLease(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	keys, resolve := deferredKeys(base.FocusNext, base.FocusPrev)
 	first := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	second := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
@@ -223,8 +215,7 @@ func TestDeferredDialogTraversalUsesKeyboardLease(t *testing.T) {
 }
 
 func TestDialogReopenWaitsForDetachedContentCleanup(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	dialog, _, body, root := dialogFixture(t, scenes, true)
 	dialog.Show()

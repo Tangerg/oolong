@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
 type shownAtom struct {
@@ -26,7 +27,7 @@ func shownAtoms(t *testing.T, line text.Line) []shownAtom {
 	}
 	var atoms []shownAtom
 	for column := range width {
-		cell := cellAt(surface, column)
+		cell := gridtest.CellAt(surface, column, 0)
 		if cell.Content() != "" {
 			atoms = append(atoms, shownAtom{column, cell.Content(), cell.Width(), cell.Style, cell.Link})
 		}
@@ -100,15 +101,15 @@ func TestLineDoesNotBorrowCellsForStandaloneModifiers(t *testing.T) {
 			view := surface.View()
 			view.Text(tc.left, 0, "❤", base)
 			view.Link(tc.left, 0, 1, target)
-			before := cellAt(surface, tc.left)
+			before := gridtest.CellAt(surface, tc.left, 0)
 			line := text.Of(tc.value, grid.Style{Attr: grid.Italic})
 			if got := line.Draw(view, tc.origin, 0); got != tc.advance || got != line.Width() {
 				t.Fatalf("advance = %d, width = %d, want %d", got, line.Width(), tc.advance)
 			}
-			if got := cellAt(surface, tc.left); got != before {
+			if got := gridtest.CellAt(surface, tc.left, 0); got != before {
 				t.Fatalf("independent cell changed from %+v to %+v", before, got)
 			}
-			if got := cellAt(surface, tc.origin+tc.advance-1).Content(); got != "x" {
+			if got := gridtest.CellAt(surface, tc.origin+tc.advance-1, 0).Content(); got != "x" {
 				t.Fatalf("following character = %q, want x", got)
 			}
 		})

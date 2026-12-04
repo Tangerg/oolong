@@ -12,8 +12,7 @@ import (
 )
 
 func TestTableSortAvailabilityComesFromTheColumnComparator(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	comparisons := 0
 	columns := []func(int, int) int{

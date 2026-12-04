@@ -7,19 +7,19 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestTheStripSaysWhichPaneIsShowingAndAPressChangesIt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "logs", Content: scenes.Element(kit.Label{Text: "one"})},
 		{Title: "files", Content: scenes.Element(kit.Label{Text: "two"})},
 	}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
-	equalRows(t, paintWidget(scenes, 14, 4, tabs), []string{
+	gridtest.RequireRows(t, scenes.Paint(14, 4, tabs), []string{
 		"logs..files...",
 		"--------------",
 		"one...........",
@@ -40,8 +40,7 @@ func TestTheStripSaysWhichPaneIsShowingAndAPressChangesIt(t *testing.T) {
 }
 
 func TestNewTabsProvidesTheFinishedStripAndItsController(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "logs", Content: scenes.Element(kit.Label{Text: "one"})},
@@ -51,7 +50,7 @@ func TestNewTabsProvidesTheFinishedStripAndItsController(t *testing.T) {
 		t.Fatal("the short constructor omitted its controller or finished default rule")
 	}
 	tabs.Controller().Select(1)
-	if got := paintWidget(scenes, 14, 4, tabs); !strings.Contains(strings.Join(got, "\n"), "two") {
+	if got := scenes.Paint(14, 4, tabs); !strings.Contains(strings.Join(got, "\n"), "two") {
 		t.Fatalf("composed tabs drew %v", got)
 	}
 }

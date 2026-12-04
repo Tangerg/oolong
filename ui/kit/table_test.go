@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -63,7 +64,7 @@ func TestTableLayoutOwnsTheColumnDefinitionItMeasured(t *testing.T) {
 	tableLayout.Titles(surface.View())
 	var rendered strings.Builder
 	for x := range 6 {
-		rendered.WriteString(cellAt(surface, x, 0).Content())
+		rendered.WriteString(gridtest.CellAt(surface, x, 0).Content())
 	}
 	if got := rendered.String(); !strings.HasPrefix(got, "old") || strings.Contains(got, "new") {
 		t.Fatalf("layout drew %q after its source columns changed", got)
@@ -138,7 +139,7 @@ func TestTableFitsAColumnToItsWidestCell(t *testing.T) {
 	if got := layout.Widths(); !reflect.DeepEqual(got, []int{7, 12}) {
 		t.Fatalf("widths = %v, want the first column fitted to %q", got, "longest")
 	}
-	equalRows(t, paint(20, 3, table.Draw), []string{
+	gridtest.RequireRows(t, gridtest.Paint(20, 3, table.Draw), []string{
 		"name....value.......",
 		"a.......one.........",
 		"longest.two.........",
@@ -184,8 +185,8 @@ func TestTableDrawsHeaderAndRows(t *testing.T) {
 			return kit.LabelCell(kit.Label{Text: data[row][col]})
 		},
 	}
-	rows := paint(12, 3, func(v grid.View) { table.Draw(v) })
-	equalRows(t, rows, []string{
+	rows := gridtest.Paint(12, 3, func(v grid.View) { table.Draw(v) })
+	gridtest.RequireRows(t, rows, []string{
 		"id...name...",
 		"a1...alpha..",
 		"b2...bravo..",
@@ -204,7 +205,7 @@ func TestTableCellsAreTruncatedToTheirColumn(t *testing.T) {
 			return kit.LabelCell(kit.Label{Text: "far too long", Ellipsis: "…"})
 		},
 	}
-	rows := paint(12, 1, func(v grid.View) { table.Draw(v) })
+	rows := gridtest.Paint(12, 1, func(v grid.View) { table.Draw(v) })
 	// Neither cell may spill into the other's column.
 	if !strings.HasPrefix(rows[0], "far …") {
 		t.Fatalf("row = %q, want the first cell truncated at its column", rows[0])
@@ -229,7 +230,7 @@ func TestTableRowStyleBandsTheWholeRow(t *testing.T) {
 	s := grid.NewSurface(6, 2)
 	table.Draw(s.View())
 	for x := range 6 {
-		if got := cellAt(s, x, 1).Style.BG; got != selected.BG {
+		if got := gridtest.CellAt(s, x, 1).Style.BG; got != selected.BG {
 			t.Fatalf("column %d of the banded row = %+v, want the row style across the whole row", x, got)
 		}
 	}
@@ -273,7 +274,7 @@ func TestAPressOnAHeadingSortsTheRowsUnderIt(t *testing.T) {
 	}
 	// And the heading says so, which is the only way a reader can tell an order from
 	// a coincidence.
-	if drawn := paint(20, 1, columns.Titles); !strings.Contains(drawn[0], "name^") {
+	if drawn := gridtest.Paint(20, 1, columns.Titles); !strings.Contains(drawn[0], "name^") {
 		t.Fatalf("the heading reads %q, want the mark beside the sorted column", drawn[0])
 	}
 }

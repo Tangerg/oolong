@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
 func TestTruncateKeepsAJoiningSuffixIndependent(t *testing.T) {
@@ -80,11 +81,11 @@ func TestSuffixInheritsOnlyTheRetainedStyle(t *testing.T) {
 		}
 		surface := grid.NewSurface(4, 1)
 		got.Draw(surface.View(), 0, 0)
-		if cell := cellAt(surface, 0); cell.Link != target || cell.Style != style {
+		if cell := gridtest.CellAt(surface, 0, 0); cell.Link != target || cell.Style != style {
 			t.Fatalf("retained cell = %+v, want its original style and link", cell)
 		}
 		for column := 1; column < got.Width(); column++ {
-			if cell := cellAt(surface, column); cell.Link != "" || cell.Style != style {
+			if cell := gridtest.CellAt(surface, column, 0); cell.Link != "" || cell.Style != style {
 				t.Fatalf("suffix cell %d = %+v, want the retained style without a link", column, cell)
 			}
 		}

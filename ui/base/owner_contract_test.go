@@ -207,8 +207,7 @@ func TestFormChecksEveryFieldAndRejectsChangesDuringValidation(t *testing.T) {
 }
 
 func TestFormReplacementPublishesAtomically(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := base.NewText(base.TextConfig{Initial: "first"})
 	next := base.NewText(base.TextConfig{Initial: "next"})
@@ -259,8 +258,7 @@ func TestSliderUsesTheWrittenTrackUntilNewFrameIsWritten(t *testing.T) {
 
 func TestListRejectsAnOldHitAfterCollectionReplacement(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scenes := scenetest.New()
-		t.Cleanup(scenes.Close)
+		scenes := scenetest.For(t)
 
 		list := &base.List[string]{}
 		list.SetItems([]string{"old a", "old b"})
@@ -328,8 +326,7 @@ func TestEditSessionNotificationsKeepCommitOrderUnderReentry(t *testing.T) {
 }
 
 func TestEditSessionPublishesRevisionBeforeInvalidatingScenePredicates(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "old"})
 	editor := base.NewEditor(base.EditorConfig{Session: session})
@@ -350,8 +347,7 @@ func TestEditSessionPublishesRevisionBeforeInvalidatingScenePredicates(t *testin
 }
 
 func TestControllerInputRejectsPurePhaseBeforeAdvancingMatchers(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	type inputOwner interface {
 		Element() scene.Element
@@ -387,8 +383,7 @@ func TestControllerInputRejectsPurePhaseBeforeAdvancingMatchers(t *testing.T) {
 }
 
 func TestFormCancellationRejectsPurePhaseBeforeCallingWorker(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	requests := 0
 	form := base.NewForm(base.FormConfig{Submit: func(base.SubmissionID) (scene.ActionState, error) {

@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -137,11 +138,10 @@ func TestATreeOwnsItsRecursiveNodeCollection(t *testing.T) {
 }
 
 func TestTheArrowsMoveThroughATreeTheWayATreeMoves(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tree := base.NewTree(base.TreeConfig[string]{Nodes: files()})
-	paintWidget(scenes, 12, 6, tree)
+	scenes.Paint(12, 6, tree)
 
 	right := input.Key{Code: input.Right}
 	left := input.Key{Code: input.Left}
@@ -170,8 +170,7 @@ func TestTheArrowsMoveThroughATreeTheWayATreeMoves(t *testing.T) {
 }
 
 func TestATreeDrawsTheRowsThatFit(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tree := base.NewTree(base.TreeConfig[string]{Nodes: files()})
 	tree.SetRow(func(v grid.View, _ int, row base.Shown[string], selected bool) {
@@ -182,8 +181,8 @@ func TestATreeDrawsTheRowsThatFit(t *testing.T) {
 		v.Text(0, 0, mark+strings.Repeat(" ", row.Depth)+row.Item, grid.Style{})
 	})
 	tree.Open(0)
-	rows := paintWidget(scenes, 10, 3, tree)
-	equalRows(t, rows, []string{">core.....", "  grid....", "  term...."})
+	rows := scenes.Paint(10, 3, tree)
+	gridtest.RequireRows(t, rows, []string{">core.....", "  grid....", "  term...."})
 	if tree.HeightForWidth(10) != 4 {
 		t.Fatalf("a tree showing four rows asked for %d", tree.HeightForWidth(10))
 	}

@@ -43,8 +43,7 @@ func TestCompletionCancellationCannotAcceptASupersededOffer(t *testing.T) {
 }
 
 func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	list := &List[string]{}
 	list.SetItems([]string{"one"})
@@ -226,8 +225,7 @@ func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
 }
 
 func TestSemanticActivationReportsOnlyAnAcceptedCompletion(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var completion Completion
 	var keys keymap.Map

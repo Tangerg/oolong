@@ -8,11 +8,12 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 func show(w, h int, draw func(grid.View)) {
-	for _, row := range paint(w, h, draw) {
+	for _, row := range gridtest.Paint(w, h, draw) {
 		fmt.Printf("|%s|\n", strings.ReplaceAll(row, ".", " "))
 	}
 }

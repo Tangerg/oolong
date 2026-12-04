@@ -8,13 +8,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestInputStandaloneUsesOneOwnerForAXKeysAndLiveTheme(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	owner := kit.NewThemeOwner(kit.Dark())
 	field := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Key: "project.name", Label: "Name", Initial: "初始"}, Scope: owner.Scope()})
@@ -45,14 +45,13 @@ func TestInputStandaloneUsesOneOwnerForAXKeysAndLiveTheme(t *testing.T) {
 		t.Fatal("theme did not invalidate standalone input")
 	}
 	root.Draw(surface.View())
-	if cellAt(surface, 0, 1).Style.FG != kit.Light().Text.FG {
+	if gridtest.CellAt(surface, 0, 1).Style.FG != kit.Light().Text.FG {
 		t.Fatal("input retained stale palette")
 	}
 }
 
 func TestInputControllerAsFormFieldUsesTheFormsExplicitPresentation(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	red := grid.Style{FG: grid.RGBColor(255, 0, 0)}
 	input := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Initial: "shared"}, Scope: kit.Theme{}.Scope().With(kit.ThemeOverride{Text: &red})})
@@ -62,7 +61,7 @@ func TestInputControllerAsFormFieldUsesTheFormsExplicitPresentation(t *testing.T
 	if form.Controller().Fields()[0] != input.Controller() || input.Controller().Text() != "shared" {
 		t.Fatal("form introduced another text owner")
 	}
-	if cellAt(surface, 0, 0).Style.FG != kit.Light().Text.FG {
+	if gridtest.CellAt(surface, 0, 0).Style.FG != kit.Light().Text.FG {
 		t.Fatal("standalone override competed with Form's field presentation slot")
 	}
 }

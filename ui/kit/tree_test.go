@@ -6,13 +6,13 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestATreeIsDrawnAsFarInAsItIsDeep(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tree := base.NewTree(base.TreeConfig[string]{Nodes: []base.Node[string]{
 		{Item: "core", Children: []base.Node[string]{{Item: "grid"}}},
@@ -26,7 +26,7 @@ func TestATreeIsDrawnAsFarInAsItIsDeep(t *testing.T) {
 	view.Controller().Open(0)
 	// A leaf starts in the same column as a branch — the mark is a blank as wide as
 	// one — so a tree of files does not read as a tree of two different things.
-	equalRows(t, paintWidget(scenes, 12, 3, view), []string{
+	gridtest.RequireRows(t, scenes.Paint(12, 3, view), []string{
 		"-.core......",
 		".. .grid....",
 		" .README....",
@@ -36,8 +36,7 @@ func TestATreeIsDrawnAsFarInAsItIsDeep(t *testing.T) {
 // Unequal turn marks used to pad leaves to the closed mark only, so an open
 // branch's text started further right than its siblings'.
 func TestATreeAlignsTextAcrossTurnMarksOfDifferentWidths(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	tree := base.NewTree(base.TreeConfig[string]{Nodes: []base.Node[string]{
 		{Item: "core", Children: []base.Node[string]{{Item: "grid"}}},
@@ -51,7 +50,7 @@ func TestATreeAlignsTextAcrossTurnMarksOfDifferentWidths(t *testing.T) {
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)
-	equalRows(t, paintWidget(scenes, 14, 4, view), []string{
+	gridtest.RequireRows(t, scenes.Paint(14, 4, view), []string{
 		"[-].core......",
 		"....   .grid..",
 		"+  .docs......",
@@ -60,8 +59,7 @@ func TestATreeAlignsTextAcrossTurnMarksOfDifferentWidths(t *testing.T) {
 }
 
 func TestATreeIndentsByTheWidthItWasGiven(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Two columns is what the zero value means, not a floor under every width below
 	// it: a caller who asked for one column meant one.
@@ -74,15 +72,14 @@ func TestATreeIndentsByTheWidthItWasGiven(t *testing.T) {
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)
-	equalRows(t, paintWidget(scenes, 12, 2, view), []string{
+	gridtest.RequireRows(t, scenes.Paint(12, 2, view), []string{
 		"core........",
 		".grid.......",
 	})
 }
 
 func TestADressedTreeDoesNotReplaceTheControllersRenderer(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	called := 0
 	dressed := kit.NewTree(kit.TreeConfig[string]{Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root"}}}, Text: func(item string) string { return item }})
@@ -90,12 +87,12 @@ func TestADressedTreeDoesNotReplaceTheControllersRenderer(t *testing.T) {
 	controller.SetRow(func(grid.View, int, base.Shown[string], bool) { called++ })
 	draw := dressed.Draw
 	controller.Element().SetPaint(func(frame scene.Frame) { draw(frame) })
-	paintWidget(scenes, 8, 1, dressed)
+	scenes.Paint(8, 1, dressed)
 	if called != 0 {
 		t.Fatal("skin used the controller's independent renderer")
 	}
 	draw = controller.Draw
-	paintWidget(scenes, 8, 1, dressed)
+	scenes.Paint(8, 1, dressed)
 	if called != 1 {
 		t.Fatal("skin overwrote the controller's renderer")
 	}

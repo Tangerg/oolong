@@ -55,8 +55,7 @@ func TestCommittedEditorChangesReachTheSubscribersThatOwnedTheirDelivery(t *test
 }
 
 func TestCommittedEditorChangeSurvivesAnInterruptedSceneWake(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	s := base.NewEditSession(base.EditSessionConfig{})
 	editor := base.NewEditor(base.EditorConfig{Session: s})

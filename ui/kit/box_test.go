@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -37,11 +38,11 @@ func TestBoxBorderStaysOutsideItsContent(t *testing.T) {
 			points := []image.Point{{0, 0}, {2, 0}, {4, 0}, {0, 1}, {4, 1}, {0, 2}, {2, 2}, {4, 2}}
 			before := make([]grid.Cell, len(points))
 			for i, point := range points {
-				before[i] = cellAt(surface, point.X, point.Y)
+				before[i] = gridtest.CellAt(surface, point.X, point.Y)
 			}
 			inner.Text(0, 0, "界X", grid.Style{})
 			for i, point := range points {
-				if got := cellAt(surface, point.X, point.Y); got != before[i] {
+				if got := gridtest.CellAt(surface, point.X, point.Y); got != before[i] {
 					t.Fatalf("content changed border at %v: got=%+v want=%+v", point, got, before[i])
 				}
 			}
@@ -53,7 +54,7 @@ func TestRulePatternDoesNotChangeBorderGeometry(t *testing.T) {
 	glyphs := kit.ASCII()
 	glyphs.Rule = "界-"
 	box := kit.Box{Glyphs: glyphs}
-	equalRows(t, paint(5, 3, func(view grid.View) {
+	gridtest.RequireRows(t, gridtest.Paint(5, 3, func(view grid.View) {
 		inner := box.Draw(view)
 		inner.Text(0, 0, "abc", grid.Style{})
 	}), []string{"+---+", "|abc|", "+---+"})
@@ -61,7 +62,7 @@ func TestRulePatternDoesNotChangeBorderGeometry(t *testing.T) {
 
 func TestBoxFramesAndReportsWhatIsLeft(t *testing.T) {
 	box := kit.Box{Glyphs: kit.Unicode(), Padding: layout.Uniform(1)}
-	rows := paint(8, 5, func(v grid.View) {
+	rows := gridtest.Paint(8, 5, func(v grid.View) {
 		inner := box.Draw(v)
 		w, h := inner.Size()
 		if w != 4 || h != 1 {
@@ -69,7 +70,7 @@ func TestBoxFramesAndReportsWhatIsLeft(t *testing.T) {
 		}
 		inner.Text(0, 0, "abcd", grid.Style{})
 	})
-	equalRows(t, rows, []string{
+	gridtest.RequireRows(t, rows, []string{
 		"╭──────╮",
 		"│......│",
 		"│.abcd.│",
@@ -80,10 +81,10 @@ func TestBoxFramesAndReportsWhatIsLeft(t *testing.T) {
 
 func TestBoxDrawsAClippedMiddleWithoutInventingEdges(t *testing.T) {
 	box := kit.Box{Glyphs: kit.Unicode()}
-	rows := paint(8, 3, func(view grid.View) {
+	rows := gridtest.Paint(8, 3, func(view grid.View) {
 		box.Draw(view.Sub(grid.Area(0, -50, 8, 100)))
 	})
-	equalRows(t, rows, []string{
+	gridtest.RequireRows(t, rows, []string{
 		"│......│",
 		"│......│",
 		"│......│",
@@ -143,7 +144,7 @@ func TestBoxOverheadMatchesWhatItDraws(t *testing.T) {
 }
 
 func TestBoxTitleSitsInTheBorder(t *testing.T) {
-	rows := paint(12, 2, func(v grid.View) {
+	rows := gridtest.Paint(12, 2, func(v grid.View) {
 		kit.Box{Glyphs: kit.Unicode(), Title: "Plan"}.Draw(v)
 	})
 	if !strings.Contains(rows[0], "Plan") {
@@ -158,7 +159,7 @@ func TestBoxTitleSitsInTheBorder(t *testing.T) {
 func TestBoxSurvivesBeingSqueezed(_ *testing.T) {
 	// A collapsing layout must look small, not corrupted. None of these may panic.
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {2, 1}, {1, 3}, {3, 2}} {
-		paint(size[0], size[1], func(v grid.View) {
+		gridtest.Paint(size[0], size[1], func(v grid.View) {
 			kit.Box{Glyphs: kit.Unicode(), Title: "title", Footer: "footer", Padding: layout.Uniform(1)}.Draw(v)
 		})
 	}

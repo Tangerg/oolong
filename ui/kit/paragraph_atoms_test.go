@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -29,10 +30,10 @@ func TestParagraphProjectionPreservesAtomsAcrossPartialTabs(t *testing.T) {
 		rows := paragraph.Rows(test.width)
 		actual := grid.NewSurface(test.width, len(rows))
 		paragraph.Draw(actual.View())
-		if cell := cellAt(actual, test.column, test.row); cell.Content() != modifier || cell.Width() != 2 || cell.Style != style || cell.Link != target {
+		if cell := gridtest.CellAt(actual, test.column, test.row); cell.Content() != modifier || cell.Width() != 2 || cell.Style != style || cell.Link != target {
 			t.Fatalf("width %d: modifier cell = %+v", test.width, cell)
 		}
-		if cell := cellAt(actual, test.column+1, test.row); cell.Width() != 0 || cell.Link != target {
+		if cell := gridtest.CellAt(actual, test.column+1, test.row); cell.Width() != 0 || cell.Link != target {
 			t.Fatalf("width %d: modifier continuation = %+v", test.width, cell)
 		}
 		projected := grid.NewSurface(test.width, len(rows))
@@ -77,13 +78,13 @@ func TestParagraphLinksUseTheRetainedAtomCoordinates(t *testing.T) {
 	surface := grid.NewSurface(50, 1)
 	paragraph.Draw(surface.View())
 	const firstColumn = 11
-	if cell := cellAt(surface, firstColumn, 0); cell.Content() != "h" || cell.Link != target {
+	if cell := gridtest.CellAt(surface, firstColumn, 0); cell.Content() != "h" || cell.Link != target {
 		t.Fatalf("first link cell = %+v", cell)
 	}
 	if destination, ok := paragraph.LinkAt(firstColumn, 0, 50); !ok || destination.Target != target {
 		t.Fatalf("link hit = %+v, %t", destination, ok)
 	}
-	if _, ok := paragraph.LinkAt(firstColumn-1, 0, 50); ok || cellAt(surface, firstColumn-1, 0).Link != "" {
+	if _, ok := paragraph.LinkAt(firstColumn-1, 0, 50); ok || gridtest.CellAt(surface, firstColumn-1, 0).Link != "" {
 		t.Fatal("the link claimed the space preceding it")
 	}
 }

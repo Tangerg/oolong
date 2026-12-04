@@ -84,8 +84,7 @@ func TestChoiceMarksShareTheirReservedColumns(t *testing.T) {
 		{name: "filtered mark", look: base.Look{Taken: "❤\n\ufe0fX", Free: "-"}, first: "❤X one", last: "-  two"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			scenes := scenetest.New()
-			t.Cleanup(scenes.Close)
+			scenes := scenetest.For(t)
 			field := base.NewSelect(base.SelectConfig[int]{
 				Same: base.Equal[int], Initial: 1,
 				Options: []base.Option[int]{{Label: "one", Value: 1}, {Label: "two", Value: 2}},
@@ -101,8 +100,7 @@ func TestChoiceMarksShareTheirReservedColumns(t *testing.T) {
 }
 
 func TestConfirmTextProjectionOwnsItsPointerSplit(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	field := base.NewConfirm(base.ConfirmConfig{Initial: true, Yes: "a\tb", No: "N"})
 	look := base.Look{Taken: "❤\n\ufe0fX", Free: "-"}
 	field.Element().SetPaint(func(frame scene.Frame) { field.DrawWith(frame, look) })

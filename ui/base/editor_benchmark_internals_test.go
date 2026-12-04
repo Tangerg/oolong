@@ -36,8 +36,7 @@ func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
 			editor.SetCursor(Caret{Line: 512, Byte: 2})
 			editor.InsertElement(1, "notes.md")
 			if name == "presented" {
-				scenes := scenetest.New()
-				b.Cleanup(scenes.Close)
+				scenes := scenetest.For(b)
 				scenes.Mount(&editor).Draw(grid.NewSurface(80, 24).View())
 			}
 			b.ReportAllocs()

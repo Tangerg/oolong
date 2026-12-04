@@ -16,8 +16,7 @@ import (
 )
 
 func TestListDeclinesCoordinatesFromAReplacedCollection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[string]
 	list.SetItems([]string{"old zero", "old one"})
@@ -35,8 +34,7 @@ func TestListDeclinesCoordinatesFromAReplacedCollection(t *testing.T) {
 }
 
 func TestEditorNavigationIsConsumedAndManualScrollingWins(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var editor base.Editor
 	editor.SetText(strings.Repeat("line\n", 30))
@@ -69,8 +67,7 @@ func TestEditorNavigationIsConsumedAndManualScrollingWins(t *testing.T) {
 }
 
 func TestEditorNavigationResolvesAgainstTheNextWrap(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var editor base.Editor
 	editor.SetText(strings.Repeat("a", 100))
@@ -85,12 +82,11 @@ func TestEditorNavigationResolvesAgainstTheNextWrap(t *testing.T) {
 }
 
 func TestEditorReleaseEndsDragWithoutClearingSelection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var editor base.Editor
 	editor.SetText("abcdef")
-	paintWidget(scenes, 12, 1, &editor)
+	scenes.Paint(12, 1, &editor)
 	editor.Handle(regionPress(1, 0))
 	editor.Handle(regionDrag(4, 0))
 	if !editor.Handle(regionRelease(-1, 0)) || editor.Selected() != "bcd" {
@@ -113,8 +109,7 @@ func stagePointer(scenes *scenetest.Scope, p *base.Pointer, area image.Rectangle
 }
 
 func TestPointerFollowsItsControlAndEndsAtAPresentationGap(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var pointer base.Pointer
 	stagePointer(scenes, &pointer, image.Rect(0, 0, 4, 1))
@@ -134,8 +129,7 @@ func TestPointerFollowsItsControlAndEndsAtAPresentationGap(t *testing.T) {
 }
 
 func TestFilterResetReturnsToTheFirstResult(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var filter base.Filter[string]
 	items := make([]string, 30)
@@ -143,32 +137,30 @@ func TestFilterResetReturnsToTheFirstResult(t *testing.T) {
 		items[i] = "matching"
 	}
 	filter.SetItems(items, func(s string) string { return s })
-	paintWidget(scenes, 12, 3, &filter)
+	scenes.Paint(12, 3, &filter)
 	filter.Scroll().By(5)
-	paintWidget(scenes, 12, 3, &filter)
+	scenes.Paint(12, 3, &filter)
 	filter.SetPattern("match")
-	paintWidget(scenes, 12, 3, &filter)
+	scenes.Paint(12, 3, &filter)
 	if filter.Scroll().Offset() != 0 {
 		t.Fatal("new query kept an old result window")
 	}
 }
 
 func TestFirstFrameResolvesTheLogicalCursorAtItsOwnWidth(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	var editor base.Editor
 	editor.SetText("abcdefghij\nend\nnext")
 	editor.HeightForWidth(2)
 	editor.SetCursor(base.Caret{Line: 1, Byte: 1})
-	rows := paintWidget(scenes, 4, 2, &editor)
+	rows := scenes.Paint(4, 2, &editor)
 	if editor.Scroll().Offset() != 2 || !strings.Contains(rows[1], "end") {
 		t.Fatalf("first frame offset = %d, rows = %q", editor.Scroll().Offset(), rows)
 	}
 }
 
 func TestEditorNavigationUsesTheLeastScrollAfterWidening(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var editor base.Editor
 	editor.SetText(strings.Repeat("a", 600))
@@ -183,8 +175,7 @@ func TestEditorNavigationUsesTheLeastScrollAfterWidening(t *testing.T) {
 }
 
 func TestSliderSettlesInvalidatedGestures(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, cause := range []string{"outside press", "hidden track", "focus loss"} {
 		t.Run(cause, func(t *testing.T) {
@@ -254,16 +245,15 @@ func TestDeferredSettingActionCannotEditAnotherRow(t *testing.T) {
 }
 
 func TestListBoundaryNavigationRevealsAnUnmovedCursor(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	list.SetItems(make([]int, 30))
-	paintWidget(scenes, 12, 3, &list)
+	scenes.Paint(12, 3, &list)
 	list.Scroll().By(5)
-	paintWidget(scenes, 12, 3, &list)
+	scenes.Paint(12, 3, &list)
 	list.Do(base.SelectFirst)
-	paintWidget(scenes, 12, 3, &list)
+	scenes.Paint(12, 3, &list)
 	if list.Selected() != 0 || list.Scroll().Offset() != 0 {
 		t.Fatal("explicit navigation left its unchanged cursor off screen")
 	}

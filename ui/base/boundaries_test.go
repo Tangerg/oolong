@@ -12,12 +12,12 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 func TestListNavigationDoesNotOverrideLaterManualScroll(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var list base.List[int]
 	list.SetItems(make([]int, 30))
@@ -132,15 +132,14 @@ func (f *themedExternalField) DrawWith(v scene.Frame, look base.Look) {
 }
 
 func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	completion := base.NewCompletion(base.CompletionConfig{Renderer: alternateCompletion{}})
 	completion.Offer(base.Token{}, []base.Candidate{{Text: "one", Matched: []int{0}}, {Text: "two"}})
 	if completion.Width() != 9 || completion.Element().Measure(layout.Across, 0) != 9 {
 		t.Fatal("custom row width ignored")
 	}
-	equalRows(t, paintWidget(scenes, 9, 1, completion), []string{"+one....."})
+	gridtest.RequireRows(t, scenes.Paint(9, 1, completion), []string{"+one....."})
 	candidate, _ := completion.Current()
 	candidate.Matched[0] = 2
 	again, _ := completion.Current()
@@ -151,7 +150,7 @@ func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
 	form := base.NewForm(base.FormConfig{Fields: []base.Field{external}})
 	look := base.Look{Accent: grid.Style{Attr: grid.Bold}}
 	styleFields(form, look)
-	paintWidget(scenes, 10, 1, form)
+	scenes.Paint(10, 1, form)
 	if external.look != look {
 		t.Fatal("external field could not receive form theme")
 	}
@@ -159,7 +158,7 @@ func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
 		v.Text(0, 0, "/"+o.Value, grid.Style{})
 	}})
 	selected.SetOptions(base.Options("one"))
-	equalRows(t, paintWidget(scenes, 8, 1, selected), []string{"/one...."})
+	gridtest.RequireRows(t, scenes.Paint(8, 1, selected), []string{"/one...."})
 }
 
 func TestTokenLookupSkipsInvalidRepeatedTriggers(t *testing.T) {
@@ -246,8 +245,7 @@ func TestRequiredPresentationOwnersRejectNilReceivers(t *testing.T) {
 }
 
 func TestNewCompletionOfferStartsAtItsFirstRowAfterManualScroll(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	candidates := []base.Candidate{{Text: "one"}, {Text: "two"}, {Text: "three"}, {Text: "four"}, {Text: "five"}}
 	var c base.Completion
@@ -258,7 +256,7 @@ func TestNewCompletionOfferStartsAtItsFirstRowAfterManualScroll(t *testing.T) {
 	c.Handle(input.Mouse{Action: input.WheelDown})
 	root.Draw(surface.View())
 	c.Offer(base.Token{Query: "new"}, candidates)
-	equalRows(t, paintWidget(scenes, 9, 2, &c), []string{"one......", "two......"})
+	gridtest.RequireRows(t, scenes.Paint(9, 2, &c), []string{"one......", "two......"})
 }
 
 // absentList is a nil list the compiler cannot prove nil, so the test reaches the

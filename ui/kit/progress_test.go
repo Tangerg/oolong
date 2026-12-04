@@ -3,15 +3,16 @@ package kit_test
 import (
 	"testing"
 
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestABarSaysHowMuchOfTheWorkIsDone(t *testing.T) {
 	p := kit.Progress{Glyphs: kit.ASCII(), Done: 5, Total: 10}
-	equalRows(t, paint(10, 1, p.Draw), []string{"#####-----"})
+	gridtest.RequireRows(t, gridtest.Paint(10, 1, p.Draw), []string{"#####-----"})
 
 	p.Done = 10
-	equalRows(t, paint(10, 1, p.Draw), []string{"##########"})
+	gridtest.RequireRows(t, gridtest.Paint(10, 1, p.Draw), []string{"##########"})
 	if !p.Finished() {
 		t.Error("work with nothing left is not finished")
 	}
@@ -20,7 +21,7 @@ func TestABarSaysHowMuchOfTheWorkIsDone(t *testing.T) {
 	// nothing has been done, and a bar that read as complete because there was
 	// nothing to do would be the one lie a progress bar must not tell.
 	p = kit.Progress{Glyphs: kit.ASCII(), Done: 3}
-	equalRows(t, paint(6, 1, p.Draw), []string{"------"})
+	gridtest.RequireRows(t, gridtest.Paint(6, 1, p.Draw), []string{"------"})
 	if p.Finished() {
 		t.Error("work with no total finished")
 	}
@@ -30,12 +31,12 @@ func TestTheCellABarEndsInIsDrawnAsAFractionOfItself(t *testing.T) {
 	// Half of eight columns is four cells; half of nine is four and a half, and the
 	// half is what keeps a bar from moving in jumps of a whole column.
 	p := kit.Progress{Glyphs: kit.Unicode(), Done: 1, Total: 2}
-	equalRows(t, paint(9, 1, p.Draw), []string{"████▌░░░░"})
+	gridtest.RequireRows(t, gridtest.Paint(9, 1, p.Draw), []string{"████▌░░░░"})
 
 	// A set with no pieces draws the same bar in whole cells, which is what it
 	// degrades to rather than a different design.
 	p.Glyphs = kit.ASCII()
-	equalRows(t, paint(9, 1, p.Draw), []string{"####-----"})
+	gridtest.RequireRows(t, gridtest.Paint(9, 1, p.Draw), []string{"####-----"})
 }
 
 func TestTheNumberBesideABarDoesNotMoveTheBar(t *testing.T) {
@@ -46,16 +47,16 @@ func TestTheNumberBesideABarDoesNotMoveTheBar(t *testing.T) {
 	hundred := kit.Progress{Glyphs: kit.ASCII(), Done: 100, Total: 100, Percent: true}
 	// Nine per cent of nine columns is less than a whole one, and a set with no
 	// pieces of a cell has nothing to draw for it.
-	equalRows(t, paint(14, 1, nine.Draw), []string{"---------...9%"})
-	equalRows(t, paint(14, 1, hundred.Draw), []string{"#########.100%"})
+	gridtest.RequireRows(t, gridtest.Paint(14, 1, nine.Draw), []string{"---------...9%"})
+	gridtest.RequireRows(t, gridtest.Paint(14, 1, hundred.Draw), []string{"#########.100%"})
 }
 
 func TestTheNumberBesideABarIsNeverClippedIntoAnotherNumber(t *testing.T) {
 	p := kit.Progress{Glyphs: kit.ASCII(), Done: 30, Total: 100, Percent: true}
-	equalRows(t, paint(1, 1, p.Draw), []string{"-"})
-	equalRows(t, paint(2, 1, p.Draw), []string{"--"})
-	equalRows(t, paint(3, 1, p.Draw), []string{"---"})
-	equalRows(t, paint(4, 1, p.Draw), []string{".30%"})
+	gridtest.RequireRows(t, gridtest.Paint(1, 1, p.Draw), []string{"-"})
+	gridtest.RequireRows(t, gridtest.Paint(2, 1, p.Draw), []string{"--"})
+	gridtest.RequireRows(t, gridtest.Paint(3, 1, p.Draw), []string{"---"})
+	gridtest.RequireRows(t, gridtest.Paint(4, 1, p.Draw), []string{".30%"})
 }
 
 func TestABarWithNoGlyphsDrawsNothing(t *testing.T) {
@@ -63,15 +64,15 @@ func TestABarWithNoGlyphsDrawsNothing(t *testing.T) {
 	// because which characters a terminal can draw is a fact about the terminal and
 	// not something to guess at.
 	p := kit.Progress{Done: 1, Total: 2}
-	equalRows(t, paint(6, 1, p.Draw), []string{"......"})
+	gridtest.RequireRows(t, gridtest.Paint(6, 1, p.Draw), []string{"......"})
 }
 
 func TestABarSaysWhatTheWorkIs(t *testing.T) {
 	p := kit.Progress{Glyphs: kit.ASCII(), Label: "fetching", Done: 1, Total: 4, Percent: true}
-	equalRows(t, paint(24, 1, p.Draw), []string{"fetching.##--------..25%"})
+	gridtest.RequireRows(t, gridtest.Paint(24, 1, p.Draw), []string{"fetching.##--------..25%"})
 
 	// The label gives way before the bar does, and never takes more than half the
 	// room: a bar with no columns left says nothing at all.
 	p.Label = "a name much longer than the room there is"
-	equalRows(t, paint(20, 1, p.Draw), []string{"a name ....#---..25%"})
+	gridtest.RequireRows(t, gridtest.Paint(20, 1, p.Draw), []string{"a name ....#---..25%"})
 }

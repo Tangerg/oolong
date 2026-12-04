@@ -9,13 +9,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
 	choice := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Label: "Model", Options: base.Options("fast", "good")})
@@ -24,7 +24,7 @@ func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 	if owner == nil || form.Controller() != owner {
 		t.Fatal("appearance manufactured another controller")
 	}
-	drawn := strings.Join(paintWidget(scenes, 24, form.HeightForWidth(24), form), "\n")
+	drawn := strings.Join(scenes.Paint(24, form.HeightForWidth(24), form), "\n")
 	for _, want := range []string{"New session", "Name", "who?", "Model", "fast", "good", "enter submit", kit.Unicode().Taken} {
 		if !strings.Contains(drawn, want) {
 			t.Fatalf("missing %q in %q", want, drawn)
@@ -36,21 +36,19 @@ func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 }
 
 func TestFormAppearanceDoesNotMutateFieldsConfiguration(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{Initial: "answer", Placeholder: "original"})
 	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark().Scope(), Glyphs: kit.Unicode()})
 	revision := field.Revision()
-	_ = paintWidget(scenes, 20, form.HeightForWidth(20), form)
+	_ = scenes.Paint(20, form.HeightForWidth(20), form)
 	if field.Text() != "answer" || field.Placeholder() != "original" || field.Revision() != revision || field.Keys() != nil {
 		t.Fatal("appearance changed owner configuration")
 	}
 }
 
 func TestFormShowsValidationUsingThemeDangerStyle(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	theme := kit.Dark()
 	field := base.NewText(base.TextConfig{Label: "Name", Check: func(string) error { return errors.New("required") }})
@@ -58,7 +56,7 @@ func TestFormShowsValidationUsingThemeDangerStyle(t *testing.T) {
 	_, _ = form.Controller().Submit()
 	surface := grid.NewSurface(20, form.HeightForWidth(20))
 	scenes.Mount(form).Draw(surface.View())
-	if cell := cellAt(surface, 0, 2); cell.Style.FG != theme.Danger.FG {
+	if cell := gridtest.CellAt(surface, 0, 2); cell.Style.FG != theme.Danger.FG {
 		t.Fatalf("problem style=%+v want danger", cell.Style)
 	}
 }
@@ -90,8 +88,7 @@ func TestAFormCanBeAnsweredWithoutAScreen(t *testing.T) {
 }
 
 func TestFormDisplaysCrossFieldValidationError(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{base.NewText(base.TextConfig{})}, Check: func() error { return errors.New("answers conflict") }}})
 	controller := form.Controller()
@@ -111,12 +108,11 @@ func TestFormDisplaysCrossFieldValidationError(t *testing.T) {
 type elementField struct{ base.Field }
 
 func TestFormPreservesACustomFieldsElementPainter(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	field := elementField{base.NewText(base.TextConfig{Initial: "default"})}
 	field.Element().SetPaint(func(frame scene.Frame) { frame.Text(0, 0, "custom cells", grid.Style{}) })
 	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark().Scope()})
-	if rows := paintWidget(scenes, 20, form.HeightForWidth(20), form); !strings.Contains(strings.Join(rows, "\n"), "custom cells") {
+	if rows := scenes.Paint(20, form.HeightForWidth(20), form); !strings.Contains(strings.Join(rows, "\n"), "custom cells") {
 		t.Fatalf("styled form lost the field's element painter: %q", rows)
 	}
 }

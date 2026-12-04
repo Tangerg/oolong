@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
 func TestTabExpansionCannotGiveInvisibleAtomsASpaceBase(t *testing.T) {
@@ -53,10 +54,10 @@ func TestTabExpansionPreservesFollowingAppearanceAndSourceIntervals(t *testing.T
 	} {
 		surface := grid.NewSurface(text.TabStop+1, 1)
 		projected.Draw(surface.View(), 0, 0)
-		if cell := cellAt(surface, text.TabStop); cell.Content() != "X" || cell.Style != style || cell.Link != target {
+		if cell := gridtest.CellAt(surface, text.TabStop, 0); cell.Content() != "X" || cell.Style != style || cell.Link != target {
 			t.Fatalf("%s: following cell = %+v", name, cell)
 		}
-		if cell := cellAt(surface, text.TabStop-1); cell.Content() != " " || cell.Link != "" {
+		if cell := gridtest.CellAt(surface, text.TabStop-1, 0); cell.Content() != " " || cell.Link != "" {
 			t.Fatalf("%s: expanded tab cell = %+v", name, cell)
 		}
 	}

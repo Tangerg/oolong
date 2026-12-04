@@ -75,8 +75,7 @@ func TestCancelFailureCannotReplaceANewerSubmissionOutcome(t *testing.T) {
 }
 
 func TestFormPaintBelongsToTheFieldRelation(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{Initial: "value"})
 	var painted []string
@@ -88,11 +87,11 @@ func TestFormPaintBelongsToTheFieldRelation(t *testing.T) {
 		painted = append(painted, "form")
 		return base.Look{}
 	}})
-	_ = paintWidget(scenes, 12, 1, form)
+	_ = scenes.Paint(12, 1, form)
 	form.Set()
 	scenes.Mount(form).FlushNotifications()
 	plain := base.NewForm(base.FormConfig{Fields: []base.Field{field}})
-	_ = paintWidget(scenes, 12, 1, plain)
+	_ = scenes.Paint(12, 1, plain)
 	if !slices.Equal(painted, []string{"form", "standalone"}) {
 		t.Fatalf("field painters before and after transfer = %v", painted)
 	}

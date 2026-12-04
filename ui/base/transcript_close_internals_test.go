@@ -8,8 +8,7 @@ import (
 )
 
 func TestTranscriptCloseReleasesItsCommittedContentProjection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	transcript := NewTranscript(TranscriptConfig{})
 	item, err := transcript.Add(&retainedBlock{payload: []byte("retired body")})

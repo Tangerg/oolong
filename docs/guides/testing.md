@@ -49,7 +49,7 @@ For a drawable, pass its draw and measure methods to `drawtest.Run` from `ui/uit
 
 ## Bound repository fixture lifetimes
 
-Tests inside the `ui` module share `ui/internal/scenetest` for component adapters and complete scene frames. Call `scenetest.New()` within each test or fuzz callback, and register the returned scope's `Close` with `t.Cleanup`. Helpers receive that scope explicitly so repeated draws and focus changes use the same component identity and frame sequence. Examples without a test handle use `defer scope.Close()`.
+Tests inside the `ui` module share `ui/internal/scenetest` for component adapters and complete scene frames. Call `scenetest.For(t)` within each test or fuzz callback. It registers cleanup on that invocation. Helpers receive that scope explicitly so repeated draws and focus changes use the same component identity and frame sequence. Examples without a test handle use `defer scope.Close()`.
 
 Create a benchmark scope within `b.Run` when its component is reused across iterations. If an iteration creates fresh components, close that iteration's scope before starting the next one. Closing a scope releases every owned scene root and cached adapter; process-wide fixture registries would retain completed tests and fuzz samples.
 

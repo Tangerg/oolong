@@ -46,8 +46,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 	cursor := grid.CursorStyle{Shape: grid.CursorBar}
 	clipboard := new(directedClipboard)
 	gutter := numberedGutter{}
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	for _, test := range []struct {
 		name    string
 		element scene.Element
@@ -174,8 +173,7 @@ func TestBorrowedKeyMapChecksEveryConsumerAndNotifiesOnlyCurrentBorrowers(t *tes
 	var keys, replacement keymap.Map
 	first := base.NewList(base.ListConfig[int]{Items: []int{1, 2}, Keys: &keys})
 	second := base.NewList(base.ListConfig[int]{Items: []int{1, 2}, Keys: &keys})
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	a, b := scenes.Mount(first), scenes.Mount(second)
 	scenes.Focus(first, true)
 	scenes.Focus(second, true)
@@ -236,8 +234,7 @@ func TestInvalidConfigurationIsRefusedBeforePublication(t *testing.T) {
 	sticky.SetGap(2)
 	sticky.SetMinHeight(2)
 	invalidCursor := grid.CursorStyle{Shape: grid.CursorBar + 1}
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	for _, test := range []struct {
 		name    string
 		element scene.Element

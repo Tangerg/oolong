@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
 func assertIndependentProjection(t *testing.T, left, right string) {
@@ -29,8 +30,8 @@ func assertIndependentProjection(t *testing.T, left, right string) {
 			t.Fatalf("%s changed the width of %q + %q from %d to %d", name, left, right, width, projected.Width())
 		}
 		for column := range max(width, 1) {
-			if cellAt(got, column) != cellAt(want, column) {
-				t.Fatalf("%s changed cell %d of %q + %q: %+v, want %+v", name, column, left, right, cellAt(got, column), cellAt(want, column))
+			if gridtest.CellAt(got, column, 0) != gridtest.CellAt(want, column, 0) {
+				t.Fatalf("%s changed cell %d of %q + %q: %+v, want %+v", name, column, left, right, gridtest.CellAt(got, column, 0), gridtest.CellAt(want, column, 0))
 			}
 		}
 	}
@@ -123,10 +124,10 @@ func TestPartialTabsRetainPositiveAtomColumnsAndProvenance(t *testing.T) {
 		row := rows[1].Line
 		surface := grid.NewSurface(test.width, 1)
 		row.Draw(surface.View(), 0, 0)
-		if cell := cellAt(surface, test.indent); cell.Content() != "🏻" || cell.Width() != 2 {
+		if cell := gridtest.CellAt(surface, test.indent, 0); cell.Content() != "🏻" || cell.Width() != 2 {
 			t.Fatalf("modifier at column %d = %+v", test.indent, cell)
 		}
-		if strings.HasSuffix(test.source, "X") && cellAt(surface, test.indent+2).Content() != "X" {
+		if strings.HasSuffix(test.source, "X") && gridtest.CellAt(surface, test.indent+2, 0).Content() != "X" {
 			t.Fatalf("following atom moved: %q", surface.Rows())
 		}
 		if row.Width() != test.indent+text.Width(strings.TrimPrefix(test.source, "\t")) {
@@ -166,7 +167,7 @@ func TestFillAndPadKeepCompositionBoundaries(t *testing.T) {
 	surface := grid.NewSurface(4, 1)
 	filled.Draw(surface.View(), 0, 0)
 	for column := range 4 {
-		if cell := cellAt(surface, column); cell.Content() != "🇦" || cell.Width() != 1 {
+		if cell := gridtest.CellAt(surface, column, 0); cell.Content() != "🇦" || cell.Width() != 1 {
 			t.Fatalf("fill copy %d rejoined its neighbor: %+v", column, cell)
 		}
 	}

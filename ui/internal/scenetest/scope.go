@@ -5,11 +5,13 @@ package scenetest
 import (
 	"errors"
 	"reflect"
+	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
@@ -27,6 +29,18 @@ func New() *Scope {
 	return &Scope{
 		elements: make(map[any]scene.Element),
 	}
+}
+
+// For keeps the scope alive until the owning test or fuzz invocation ends.
+func For(tb testing.TB) *Scope {
+	tb.Helper()
+	s := New()
+	tb.Cleanup(s.Close)
+	return s
+}
+
+func (s *Scope) Paint(w, h int, widget any) []string {
+	return gridtest.Paint(w, h, s.Mount(widget).Draw)
 }
 
 func (s *Scope) Close() {

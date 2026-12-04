@@ -11,8 +11,7 @@ import (
 )
 
 func TestEditorSelectionWaitsForItsPressedButton(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, release := range []struct {
 		name    string

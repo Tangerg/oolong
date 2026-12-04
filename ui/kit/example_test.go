@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -21,7 +22,7 @@ func show(w, h int, draw func(grid.View)) {
 	for y := range h {
 		var line strings.Builder
 		for x := range w {
-			c := cellAt(s, x, y)
+			c := gridtest.CellAt(s, x, y)
 			switch {
 			case c.Width() == 0:
 			case c.Content() == "":

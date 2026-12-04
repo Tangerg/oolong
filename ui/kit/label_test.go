@@ -5,16 +5,17 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestLabelTruncatesRatherThanWraps(t *testing.T) {
 	// One row is all a label ever has. Folding would push whatever is below it off
 	// the screen.
-	rows := paint(6, 2, func(v grid.View) {
+	rows := gridtest.Paint(6, 2, func(v grid.View) {
 		kit.Label{Text: "far too long", Ellipsis: "…"}.Draw(v)
 	})
-	equalRows(t, rows, []string{"far t…", "......"})
+	gridtest.RequireRows(t, rows, []string{"far t…", "......"})
 }
 
 func TestLabelAlignment(t *testing.T) {
@@ -26,10 +27,10 @@ func TestLabelAlignment(t *testing.T) {
 		{layout.Center, "....ab...."},
 		{layout.End, "........ab"},
 	} {
-		rows := paint(10, 1, func(v grid.View) {
+		rows := gridtest.Paint(10, 1, func(v grid.View) {
 			kit.Label{Text: "ab", Align: tc.align}.Draw(v)
 		})
-		equalRows(t, rows, []string{tc.want})
+		gridtest.RequireRows(t, rows, []string{tc.want})
 	}
 }
 
@@ -41,7 +42,7 @@ func TestLabelCellDoesNotRetainARowStyleBetweenDraws(t *testing.T) {
 	second := grid.NewSurface(1, 1)
 	cell.Draw(second.View(), secondStyle)
 
-	if got := cellAt(second, 0, 0).Style.BG; got != secondStyle.BG {
+	if got := gridtest.CellAt(second, 0, 0).Style.BG; got != secondStyle.BG {
 		t.Fatalf("second row kept background %+v from the first draw", got)
 	}
 }

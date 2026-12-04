@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
 func TestMalformedUTF8PreservesValidNeighbors(t *testing.T) {
@@ -75,7 +76,7 @@ func TestMalformedUTF8KeepsTheFirstByteSpanAsAppearanceOwner(t *testing.T) {
 			if strings.Index(source, cluster) < split {
 				want.Attr = grid.Bold
 			}
-			if got := cellAt(surface, column).Style; got != want {
+			if got := gridtest.CellAt(surface, column, 0).Style; got != want {
 				t.Fatalf("split %d, cluster %q: style = %v, want %v", split, cluster, got, want)
 			}
 		}

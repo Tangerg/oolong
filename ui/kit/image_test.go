@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -16,7 +17,7 @@ func TestAPictureTakesTheRoomItNeedsOrSaysWhatItWas(t *testing.T) {
 	var none kit.Image
 	none.Alt = "a diagram"
 	none.Theme = kit.Dark()
-	equalRows(t, paint(12, 1, none.Draw), []string{"a diagram..."})
+	gridtest.RequireRows(t, gridtest.Paint(12, 1, none.Draw), []string{"a diagram..."})
 	if none.HeightForWidth(12) != 1 {
 		t.Fatalf("a picture that cannot be shown asked for %d rows", none.HeightForWidth(12))
 	}
@@ -34,7 +35,7 @@ func TestAPictureTakesTheRoomItNeedsOrSaysWhatItWas(t *testing.T) {
 	if got := shown.HeightForWidth(40); got != 5 {
 		t.Fatalf("a 200x100 picture in 10x20 cells took %d rows, want five", got)
 	}
-	equalRows(t, paint(8, 2, shown.Draw), []string{"........", "........"})
+	gridtest.RequireRows(t, gridtest.Paint(8, 2, shown.Draw), []string{"........", "........"})
 }
 
 func TestImageMeasuresAndPaintsTheSelectedPixels(t *testing.T) {
@@ -59,7 +60,7 @@ func TestImageMeasuresAndPaintsTheSelectedPixels(t *testing.T) {
 	if got := picture.HeightForWidth(8); got != 1 {
 		t.Fatalf("empty intersection reserved %d rows", got)
 	}
-	equalRows(t, paint(8, 1, picture.Draw), []string{"map....."})
+	gridtest.RequireRows(t, gridtest.Paint(8, 1, picture.Draw), []string{"map....."})
 }
 
 func TestImagePreservesAspectRatioInAShortPane(t *testing.T) {

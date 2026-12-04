@@ -18,3 +18,5 @@
 ## Current pass
 
 The coordinated release index preserves each historical version heading. Its links resolve to the original notes at the archived revision. Module release ledgers remain available to the release tooling.
+
+Scoped widget tests register frame cleanup at construction. Grid, text, base and kit tests share the same dotted representation of unwritten cells. Plain transcript rows use the grid’s text projection, including wide glyphs.

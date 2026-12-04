@@ -52,8 +52,7 @@ func TestTreeCollapseSelectsTheAncestorOfAHiddenNode(t *testing.T) {
 }
 
 func TestTreeBranchChangesCancelDeferredNavigation(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		name string

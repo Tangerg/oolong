@@ -34,8 +34,7 @@ func focusElement(t *testing.T, element scene.Element) {
 }
 
 func TestDeferredScrollCannotOutliveKeyboardOwnership(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, kind := range []string{"transcript", "viewport"} {
 		t.Run(kind, func(t *testing.T) {
@@ -78,8 +77,7 @@ func TestDeferredScrollCannotOutliveKeyboardOwnership(t *testing.T) {
 }
 
 func TestDeferredFormInputTracksContinuousFocusWithin(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, transition := range []string{"within", "leave-return", "close", "remount"} {
 		t.Run(transition, func(t *testing.T) {
@@ -124,8 +122,7 @@ func TestDeferredFormInputTracksContinuousFocusWithin(t *testing.T) {
 }
 
 func TestPartialSequenceCannotResumeAfterFocusReturns(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	keys := &keymap.Map{}
 	keys.Bind(base.Submit, input.Chord{Rune: 'x'}, input.Chord{Rune: 'x'})
@@ -153,8 +150,7 @@ func TestPartialSequenceCannotResumeAfterFocusReturns(t *testing.T) {
 }
 
 func TestDeferredFormNavigationUsesItsKeyboardLifetime(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	keys, resolve := deferredKeys(base.FocusNext, base.FocusPrev)
 	first, second := base.NewConfirm(base.ConfirmConfig{}), base.NewConfirm(base.ConfirmConfig{})
@@ -173,8 +169,7 @@ func TestDeferredFormNavigationUsesItsKeyboardLifetime(t *testing.T) {
 }
 
 func TestDeferredContainerInputCannotOutliveItsRoot(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, kind := range []string{"tabs", "dialog"} {
 		t.Run(kind, func(t *testing.T) {
@@ -213,8 +208,7 @@ func TestDeferredContainerInputCannotOutliveItsRoot(t *testing.T) {
 }
 
 func TestDelegatedCompletionKeepsOnlyItsOriginalKeyboardLifetime(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		name      string

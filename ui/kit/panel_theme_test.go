@@ -13,8 +13,7 @@ import (
 // A panel used to keep a static copy of the palette in its Box. Changing the
 // application theme then restyled its content while its frame stayed behind.
 func TestPanelFollowsItsApplicationTheme(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	if kit.Dark().Border == kit.Light().Border {
 		t.Fatal("the fixture needs palettes with distinct borders")
 	}

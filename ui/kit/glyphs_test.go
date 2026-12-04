@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -177,7 +178,7 @@ func TestBoxDrawsWithTheGlyphsItWasGiven(t *testing.T) {
 func rowOf(v grid.View, y, width int) string {
 	var b strings.Builder
 	for x := range width {
-		if c := cellAt(v, x, y); c.Content() != "" {
+		if c := gridtest.CellAt(v, x, y); c.Content() != "" {
 			b.WriteString(c.Content())
 		} else {
 			b.WriteByte(' ')

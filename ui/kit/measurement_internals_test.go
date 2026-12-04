@@ -22,8 +22,7 @@ func (*maximumWidget) Focus(bool)              {}
 func (*maximumWidget) HeightForWidth(int) int  { return int(^uint(0) >> 1) }
 
 func TestCompositeMeasurementsSaturateAtMaxInt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	maxInt := int(^uint(0) >> 1)
 	child := &maximumWidget{}

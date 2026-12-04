@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -63,7 +64,7 @@ func TestHelpShowsWhatFitsAndDropsTheRest(t *testing.T) {
 	if got := help.HeightForWidth(40); got != 1 {
 		t.Fatalf("Help.HeightForWidth = %d, want its one display row", got)
 	}
-	full := paint(40, 1, func(v grid.View) { help.Draw(v) })
+	full := gridtest.Paint(40, 1, func(v grid.View) { help.Draw(v) })
 	for _, want := range []string{"enter send", "ctrl+c quit", "ctrl+g tasks"} {
 		if !strings.Contains(full[0], want) {
 			t.Fatalf("row = %q, want %q in it", full[0], want)
@@ -71,7 +72,7 @@ func TestHelpShowsWhatFitsAndDropsTheRest(t *testing.T) {
 	}
 	// Half a hint is not a hint, so the ones that do not fit are dropped whole and
 	// the order decides which survive.
-	narrow := paint(14, 1, func(v grid.View) { help.Draw(v) })
+	narrow := gridtest.Paint(14, 1, func(v grid.View) { help.Draw(v) })
 	if !strings.Contains(narrow[0], "enter send") {
 		t.Fatalf("row = %q, want the first hint kept", narrow[0])
 	}
@@ -87,7 +88,7 @@ func TestHelpSkipsAnActionNobodyCanPress(t *testing.T) {
 	keys := &keymap.Map{}
 	keys.Bind("send", input.Chord{Code: input.Enter})
 	help := kit.Help{Keys: keys, Show: []keymap.Action{"send", "secret"}}
-	rows := paint(40, 1, func(v grid.View) { help.Draw(v) })
+	rows := gridtest.Paint(40, 1, func(v grid.View) { help.Draw(v) })
 	if strings.Contains(rows[0], "secret") {
 		t.Fatalf("row = %q, want the unbound action left out", rows[0])
 	}

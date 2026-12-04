@@ -8,14 +8,13 @@ import (
 )
 
 func TestPaintingAnEditorPreservesRedoAndYank(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	editor := &base.Editor{}
 	editor.SetText("one two")
 	editor.KillToStart()
 	editor.Undo()
 
-	paintWidget(scenes, 5, editor.HeightForWidth(5), editor)
+	scenes.Paint(5, editor.HeightForWidth(5), editor)
 	editor.Redo()
 	if got := editor.Text(); got != "" {
 		t.Fatalf("redo after painting = %q, want the deletion", got)

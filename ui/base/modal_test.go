@@ -13,8 +13,7 @@ import (
 )
 
 func TestDialogOutsideDismissPolicyAndCoordinateTranslation(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		name           string
@@ -42,8 +41,7 @@ func TestDialogOutsideDismissPolicyAndCoordinateTranslation(t *testing.T) {
 }
 
 func TestModalContentMayConsumeEscapeAndKeysCanBeRebound(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	consumed := 0
 	body := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }, Handle: func(event scene.Event) scene.EventResult {
@@ -69,13 +67,12 @@ func TestModalContentMayConsumeEscapeAndKeysCanBeRebound(t *testing.T) {
 }
 
 func TestDialogPlacementAndBackdropShareOneSceneFrame(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var backdrop, body image.Rectangle
 	child := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { body = frame.Bounds(); frame.Text(0, 0, "x", grid.Style{}) }})
 	dialog := base.NewDialog(base.DialogConfig{Initial: true, Content: child, Place: func(image.Point) image.Rectangle { return image.Rect(3, 2, 7, 4) }, Backdrop: func(frame scene.Frame) { backdrop = frame.Bounds() }})
-	rows := paintWidget(scenes, 10, 5, dialog)
+	rows := scenes.Paint(10, 5, dialog)
 	if backdrop != image.Rect(0, 0, 10, 5) || body != image.Rect(0, 0, 4, 2) || rows[2] != "...x......" {
 		t.Fatalf("placement backdrop=%v body=%v rows=%v", backdrop, body, rows)
 	}

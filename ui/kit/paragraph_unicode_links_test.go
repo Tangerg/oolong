@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/link"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -20,7 +21,7 @@ func TestParagraphPaintingAndHitTestingShareEveryLinkRange(t *testing.T) {
 		linked := map[string]int{}
 		for y := range height {
 			for x := range width {
-				cell := cellAt(surface.View(), x, y)
+				cell := gridtest.CellAt(surface.View(), x, y)
 				destination, ok := p.LinkAt(x, y, width)
 				if ok != (cell.Link != "") || destination.Target != cell.Link {
 					t.Fatalf("width %d cell (%d,%d) paints %q and hits %+v", width, x, y, cell.Link, destination)
@@ -53,7 +54,7 @@ func TestParagraphKeepsAUnicodeFileIdentityAcrossWrapping(t *testing.T) {
 		for y := range height {
 			for x := range width {
 				destination, ok := paragraph.LinkAt(x, y, width)
-				cell := cellAt(surface.View(), x, y)
+				cell := gridtest.CellAt(surface.View(), x, y)
 				if !ok {
 					if cell.Link != "" {
 						t.Fatalf("unaddressable hyperlink at (%d,%d): %q", x, y, cell.Link)

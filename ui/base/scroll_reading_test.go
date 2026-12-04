@@ -9,8 +9,7 @@ import (
 )
 
 func TestScrollRevealMovesAsLittleAsItCan(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A reader stepping through search results wants the text around them to stay put
 	// where it already fits. Centring every result loses the context that made it
@@ -42,8 +41,7 @@ func TestScrollRevealMovesAsLittleAsItCan(t *testing.T) {
 }
 
 func TestScrollRevealStopsFollowing(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A row was asked for, and following the end would scroll away from it at once.
 	var s base.Scroll
@@ -62,8 +60,7 @@ func TestScrollRevealStopsFollowing(t *testing.T) {
 }
 
 func TestScrollRevealShowsWhereReadingBegins(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A match taller than the window: its start wins, or the reader is shown the end
 	// of something and left to scroll back for what it was part of.
@@ -82,8 +79,7 @@ func TestScrollRevealShowsWhereReadingBegins(t *testing.T) {
 }
 
 func TestScrollRevealBackwardsRangeIsTheSameRange(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var s base.Scroll
 	stageScroll(scenes, &s, 100, 5)
@@ -131,8 +127,7 @@ func TestZeroScrollPreservesPendingReveal(t *testing.T) {
 // times as far on Apple Terminal as on iTerm2, because it moved a fixed number of rows
 // per report and they send a different number of reports.
 func TestScrollTakesTheTerminalsWordForWhatANotchIs(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	notch := func(w input.Wheel) int {
 		var s base.Scroll

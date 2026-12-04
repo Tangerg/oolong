@@ -27,8 +27,7 @@ func FuzzEditorStateTransitions(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		scenes := scenetest.New()
-		t.Cleanup(scenes.Close)
+		scenes := scenetest.For(t)
 
 		const limit = 512
 		if len(data) > limit {
@@ -131,7 +130,7 @@ func FuzzEditorStateTransitions(f *testing.F) {
 		if len(data) > 0 {
 			width += int(data[0] % 12)
 		}
-		paintWidget(scenes, width, max(editor.HeightForWidth(width), 1), editor)
+		scenes.Paint(width, max(editor.HeightForWidth(width), 1), editor)
 	})
 }
 

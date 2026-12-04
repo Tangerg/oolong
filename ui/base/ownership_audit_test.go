@@ -12,8 +12,7 @@ import (
 )
 
 func TestChoiceFieldsEndTheListsAcceptedGesture(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		name     string
@@ -63,8 +62,7 @@ func TestChoiceFieldsEndTheListsAcceptedGesture(t *testing.T) {
 }
 
 func TestClippedFieldsRejectInvisiblePresses(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for name, field := range map[string]base.Field{
 		"text":    base.NewText(base.TextConfig{Label: "Label"}),
@@ -84,8 +82,7 @@ func TestClippedFieldsRejectInvisiblePresses(t *testing.T) {
 }
 
 func TestPrimaryControlsRejectAnotherButtonsDrag(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, name := range []string{"pointer", "slider", "editor"} {
 		t.Run(name, func(t *testing.T) {
@@ -119,8 +116,7 @@ func TestPrimaryControlsRejectAnotherButtonsDrag(t *testing.T) {
 }
 
 func TestChoiceFieldsDoNotScrollThroughTheirLabels(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, multiple := range []bool{false, true} {
 		one := base.NewSelect(base.SelectConfig[string]{Label: "Choice", Same: base.Equal[string]})

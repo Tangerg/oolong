@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -17,7 +18,7 @@ func TestOverlayDrawsIntoWhereItSaidItWould(t *testing.T) {
 	area := o.Area(s.View())
 	o.Draw(s.View()).Text(0, 0, "abcd", grid.Style{})
 
-	rows := paint(10, 3, func(v grid.View) {
+	rows := gridtest.Paint(10, 3, func(v grid.View) {
 		o.Draw(v).Text(0, 0, "abcd", grid.Style{})
 	})
 	if !strings.Contains(rows[area.Min.Y], "abcd") {
@@ -37,10 +38,10 @@ func TestOverlayShadeRecedesWhatIsBehindWithoutErasingIt(t *testing.T) {
 	theme := kit.Theme{Scrim: kit.Scrim{Color: grid.RGBColor(0, 0, 0), Opacity: 0.5}}
 	kit.Overlay{Width: 2, Height: 1, Theme: theme}.Draw(s.View())
 
-	if got := cellAt(s, 0, 0).Content(); got != "b" {
+	if got := gridtest.CellAt(s, 0, 0).Content(); got != "b" {
 		t.Fatalf("cell = %q, want what was behind still there", got)
 	}
-	if got := cellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
+	if got := gridtest.CellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
 		t.Fatalf("what is behind is %+v, want it half way to the shade", got)
 	}
 }
@@ -56,7 +57,7 @@ func TestOverlayShadeNeedsToKnowWhatTheTerminalDrawsOn(t *testing.T) {
 	unasked := grid.NewSurface(8, 2)
 	unasked.View().Text(0, 0, "behind", grid.Style{})
 	overlay.Draw(unasked.View())
-	if got := cellAt(unasked, 0, 0).Style; got != (grid.Style{}) {
+	if got := gridtest.CellAt(unasked, 0, 0).Style; got != (grid.Style{}) {
 		t.Errorf("a cell over an unknown terminal became %+v, want it left alone", got)
 	}
 
@@ -67,10 +68,10 @@ func TestOverlayShadeNeedsToKnowWhatTheTerminalDrawsOn(t *testing.T) {
 	})
 	asked.View().Text(0, 0, "behind", grid.Style{})
 	overlay.Draw(asked.View())
-	if got := cellAt(asked, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
+	if got := gridtest.CellAt(asked, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
 		t.Errorf("text over a known terminal is %+v, want it half way to the shade", got)
 	}
-	if got := cellAt(asked, 0, 0).Style.BG.RGB(); got != (grid.RGB{R: 16, G: 16, B: 16}) {
+	if got := gridtest.CellAt(asked, 0, 0).Style.BG.RGB(); got != (grid.RGB{R: 16, G: 16, B: 16}) {
 		t.Errorf("the background is %+v, want it half way to the shade", got)
 	}
 }

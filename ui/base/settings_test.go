@@ -70,14 +70,13 @@ func TestSettingsNavigationAndEditsCanShareAKeyPrefix(t *testing.T) {
 }
 
 func TestSettingsPointerSelectionUsesTheListCommittedWindow(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	settings := &base.Settings[int]{}
 	settings.SetItems([]int{0, 1, 2, 3})
 	// A nil row still publishes the list window: appearance is optional, pointer
 	// geometry is behaviour.
-	paintWidget(scenes, 8, 2, settings)
+	scenes.Paint(8, 2, settings)
 	if !settings.Handle(input.Mouse{
 		Pos: image.Pt(0, 1), Action: input.MouseDown, Button: input.ButtonLeft,
 	}) {

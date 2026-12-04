@@ -234,8 +234,7 @@ func TestSettingsSemanticActionsKeepAcceptanceSeparateFromDomainChange(t *testin
 }
 
 func TestViewportScrollActionUsesThePresentedScrollOwner(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	viewport := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 10})})
 	root := semanticOwner(t, viewport.Element())
@@ -257,8 +256,7 @@ func TestViewportScrollActionUsesThePresentedScrollOwner(t *testing.T) {
 // A document read beside a decision scrolls by the keys forwarded to it while the
 // decision keeps the arrows.
 func TestAViewportAnswersForwardedKeysFromItsOwnMap(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	pages := &keymap.Map{}
 	pages.Bind(base.ScrollPageDown, input.Chord{Code: input.PageDown})

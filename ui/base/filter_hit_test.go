@@ -10,8 +10,7 @@ import (
 )
 
 func TestFilterHitUsesRankedIndicesWithoutChangingSelectionOrScroll(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var filter base.Filter[string]
 	assertRowHit(t, filter.Hit, image.Pt(0, 0), -1)
@@ -37,8 +36,7 @@ func TestFilterHitUsesRankedIndicesWithoutChangingSelectionOrScroll(t *testing.T
 }
 
 func TestFilterHitSharesTheInnerListClipping(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var filter base.Filter[string]
 	filter.SetItems([]string{"zero", "one", "two", "three", "four"}, func(s string) string { return s })
@@ -60,8 +58,7 @@ func TestFilterHitSharesTheInnerListClipping(t *testing.T) {
 }
 
 func TestFilterHitRejectsUnpresentedMatches(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, replaceSource := range []bool{false, true} {
 		var filter base.Filter[string]

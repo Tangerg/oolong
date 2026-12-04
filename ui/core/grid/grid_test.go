@@ -12,37 +12,8 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
-
-type cellReader interface {
-	CellAt(x, y int) (grid.Cell, bool)
-}
-
-func cellAt(r cellReader, x, y int) grid.Cell {
-	cell, ok := r.CellAt(x, y)
-	if !ok {
-		panic("test read outside grid")
-	}
-	return cell
-}
-
-// text reads back a row as plain characters, with a dot for a blank cell, so a
-// test can state what the grid looks like instead of what it contains.
-func text(s *grid.Surface, y int) string {
-	var b strings.Builder
-	w, _ := s.Size()
-	for x := range w {
-		c := cellAt(s, x, y)
-		switch {
-		case c.Width() == 0:
-		case c.Content() == "":
-			b.WriteByte('.')
-		default:
-			b.WriteString(c.Content())
-		}
-	}
-	return b.String()
-}
 
 func flush(t *testing.T, s *grid.Screen, cursor grid.Cursor, draw func(grid.View)) string {
 	t.Helper()
@@ -78,7 +49,7 @@ func TestZeroCellIsABlankSingleColumn(t *testing.T) {
 	// A freshly sized surface must already be a grid of blanks, not a grid of
 	// orphaned continuation cells.
 	s := grid.NewSurface(3, 1)
-	if got := text(s, 0); got != "..." {
+	if got := gridtest.Row(s, 0); got != "..." {
 		t.Fatalf("new surface row = %q, want blanks", got)
 	}
 }
@@ -141,14 +112,14 @@ func TestTextWritesAndClips(t *testing.T) {
 	if got := v.Text(0, 0, "hello", grid.Style{}); got != 5 {
 		t.Fatalf("advance = %d, want 5", got)
 	}
-	if got := text(s, 0); got != "hello." {
+	if got := gridtest.Row(s, 0); got != "hello." {
 		t.Fatalf("row 0 = %q", got)
 	}
 	// Past the right edge: written where it fits, dropped where it does not.
 	if got := v.Text(4, 1, "abcd", grid.Style{}); got != 4 {
 		t.Fatalf("clipped advance = %d, want the complete 4 columns", got)
 	}
-	if got := text(s, 1); got != "....ab" {
+	if got := gridtest.Row(s, 1); got != "....ab" {
 		t.Fatalf("row 1 = %q, want the overflow dropped", got)
 	}
 	// Off the bottom: no panic, and the advance is still reported so a caller
@@ -163,10 +134,10 @@ func TestWideClustersOccupyTwoColumns(t *testing.T) {
 	if got := s.View().Text(0, 0, "中文", grid.Style{}); got != 4 {
 		t.Fatalf("advance = %d, want 4 columns for two wide clusters", got)
 	}
-	if cellAt(s, 0, 0).Width() != 2 || cellAt(s, 1, 0).Width() != 0 {
+	if gridtest.CellAt(s, 0, 0).Width() != 2 || gridtest.CellAt(s, 1, 0).Width() != 0 {
 		t.Fatal("a wide cluster did not claim a head and a trailing cell")
 	}
-	if got := text(s, 0); got != "中文.." {
+	if got := gridtest.Row(s, 0); got != "中文.." {
 		t.Fatalf("row = %q", got)
 	}
 }
@@ -176,11 +147,11 @@ func TestDisplayAtomsCanOccupyMoreThanTwoColumns(t *testing.T) {
 	if got := s.View().Text(0, 0, "あﾞx", grid.Style{}); got != 4 {
 		t.Fatalf("advance = %d, want a three-column atom and one letter", got)
 	}
-	if got := cellAt(s, 0, 0).Width(); got != 3 {
+	if got := gridtest.CellAt(s, 0, 0).Width(); got != 3 {
 		t.Fatalf("head width = %d, want 3", got)
 	}
 	for x := 1; x < 3; x++ {
-		if got := cellAt(s, x, 0).Width(); got != 0 {
+		if got := gridtest.CellAt(s, x, 0).Width(); got != 0 {
 			t.Fatalf("continuation %d width = %d, want 0", x, got)
 		}
 	}
@@ -196,7 +167,7 @@ func TestInspectionCannotMutateTheSurface(t *testing.T) {
 	s := grid.NewSurface(3, 1)
 	s.View().Text(0, 0, "中x", grid.Style{})
 
-	cell := cellAt(s, 0, 0)
+	cell := gridtest.CellAt(s, 0, 0)
 	cell.Style = grid.Style{Attr: grid.Bold}
 	if !cell.Style.Attr.Has(grid.Bold) {
 		t.Fatal("the detached inspection value could not be changed")
@@ -204,10 +175,10 @@ func TestInspectionCannotMutateTheSurface(t *testing.T) {
 	row := s.Row(0)
 	row[0], row[1] = grid.Cell{}, grid.Cell{}
 
-	if got := text(s, 0); got != "中x" {
+	if got := gridtest.Row(s, 0); got != "中x" {
 		t.Fatalf("mutating inspection results changed the surface to %q", got)
 	}
-	if cellAt(s, 0, 0).Width() != 2 || cellAt(s, 1, 0).Width() != 0 {
+	if gridtest.CellAt(s, 0, 0).Width() != 2 || gridtest.CellAt(s, 1, 0).Width() != 0 {
 		t.Fatal("mutating inspection results broke a wide-cell pair")
 	}
 }
@@ -223,13 +194,13 @@ func TestMergeStyleUsesTheAtomHeadWithoutBreakingIt(t *testing.T) {
 	if v.MergeStyle(1, 0, grid.Style{Attr: grid.Italic}) {
 		t.Fatal("continuation claimed ownership of the atom's appearance")
 	}
-	if cellAt(s, 0, 0).Width() != 2 || cellAt(s, 1, 0).Width() != 0 {
+	if gridtest.CellAt(s, 0, 0).Width() != 2 || gridtest.CellAt(s, 1, 0).Width() != 0 {
 		t.Fatal("restyling broke a wide-cell pair")
 	}
-	if !cellAt(s, 0, 0).Style.Attr.Has(grid.Bold) || !cellAt(s, 1, 0).Style.Attr.Has(grid.Bold) {
+	if !gridtest.CellAt(s, 0, 0).Style.Attr.Has(grid.Bold) || !gridtest.CellAt(s, 1, 0).Style.Attr.Has(grid.Bold) {
 		t.Fatal("style was not merged onto both cells")
 	}
-	if cellAt(s, 0, 0).Style.Attr.Has(grid.Italic) {
+	if gridtest.CellAt(s, 0, 0).Style.Attr.Has(grid.Italic) {
 		t.Fatal("continuation-only style reached the atom head")
 	}
 }
@@ -239,16 +210,16 @@ func TestWideClusterIsNeverSplitAtTheRightEdge(t *testing.T) {
 	// that is left. Half a glyph would be worse than a gap.
 	s := grid.NewSurface(2, 1)
 	s.View().Text(0, 0, "a中", grid.Style{})
-	if got := text(s, 0); got != "a." {
+	if got := gridtest.Row(s, 0); got != "a." {
 		t.Fatalf("row = %q, want the wide cluster dropped and its column blanked", got)
 	}
-	if c := cellAt(s, 1, 0); c.Width() != 1 || !c.Blank() {
+	if c := gridtest.CellAt(s, 1, 0); c.Width() != 1 || !c.Blank() {
 		t.Fatalf("cell 1 = %+v, want a blank single cell", c)
 	}
 	// One more column and it does fit, exactly.
 	wider := grid.NewSurface(3, 1)
 	wider.View().Text(0, 0, "a中", grid.Style{})
-	if got := text(wider, 0); got != "a中" {
+	if got := gridtest.Row(wider, 0); got != "a中" {
 		t.Fatalf("row = %q, want the wide cluster to have fitted", got)
 	}
 }
@@ -267,11 +238,11 @@ func TestOverwritingHalfOfAWidePairBlanksTheOther(t *testing.T) {
 			v := s.View()
 			v.Text(0, 0, "中", grid.Style{})
 			v.Text(tc.at, 0, "x", grid.Style{})
-			if got := text(s, 0); got != tc.want {
+			if got := gridtest.Row(s, 0); got != tc.want {
 				t.Fatalf("row = %q, want %q", got, tc.want)
 			}
 			for x := range 2 {
-				if w := cellAt(s, x, 0).Width(); w == 0 || w == 2 {
+				if w := gridtest.CellAt(s, x, 0).Width(); w == 0 || w == 2 {
 					t.Fatalf("cell %d is still half of a pair (width %d)", x, w)
 				}
 			}
@@ -286,11 +257,11 @@ func TestOverwritingAnyColumnOfAnAtomBlanksTheWholeAtom(t *testing.T) {
 			v := s.View()
 			v.Text(0, 0, "あﾞ", grid.Style{})
 			v.Text(at, 0, "x", grid.Style{})
-			if got := text(s, 0); got != want {
+			if got := gridtest.Row(s, 0); got != want {
 				t.Fatalf("row = %q, want %q", got, want)
 			}
 			for x := range 3 {
-				if width := cellAt(s, x, 0).Width(); width != 1 {
+				if width := gridtest.CellAt(s, x, 0).Width(); width != 1 {
 					t.Fatalf("cell %d width = %d, want an independent cell", x, width)
 				}
 			}
@@ -304,7 +275,7 @@ func TestClippingNeverSplitsAMultiColumnAtom(t *testing.T) {
 	if got := v.Text(-1, 0, "あﾞz", grid.Style{}); got != 4 {
 		t.Fatalf("advance = %d, want the complete 4 columns", got)
 	}
-	if got := text(s, 0); got != "...z." {
+	if got := gridtest.Row(s, 0); got != "...z." {
 		t.Fatalf("row = %q, want the clipped atom blank and the following letter visible", got)
 	}
 }
@@ -324,12 +295,12 @@ func TestSubViewCanOnlyRepairAnIntersectedAtomOutsideItsClip(t *testing.T) {
 	v.Sub(grid.Area(2, 0, 5, 1)).Text(0, 0, "X", newStyle)
 
 	for x := range 2 {
-		cell := cellAt(s, x, 0)
+		cell := gridtest.CellAt(s, x, 0)
 		if !cell.Blank() || cell.Width() != 1 || cell.Style != oldStyle || cell.Link != "" {
 			t.Errorf("repaired column %d = %+v, want an old-style unlinked blank", x, cell)
 		}
 	}
-	if got := cellAt(s, 2, 0); got.Content() != "X" || got.Style != newStyle {
+	if got := gridtest.CellAt(s, 2, 0); got.Content() != "X" || got.Style != newStyle {
 		t.Errorf("written column = %+v, want the child's X and style", got)
 	}
 	if got := s.Row(0)[7:]; !slices.Equal(got, untouched) {
@@ -376,12 +347,12 @@ func TestAppearanceOperationsAreOwnedByTheAtomHead(t *testing.T) {
 			// complete atom, including continuations outside the child's clip.
 			test.apply(s.View().Sub(grid.Area(0, 0, 1, 1)))
 
-			head := cellAt(s, 0, 0)
+			head := gridtest.CellAt(s, 0, 0)
 			if !test.want(head) {
 				t.Fatalf("head = %+v, want the requested appearance", head)
 			}
 			for x := 1; x < 3; x++ {
-				cell := cellAt(s, x, 0)
+				cell := gridtest.CellAt(s, x, 0)
 				if cell.Style != head.Style || cell.Link != head.Link {
 					t.Fatalf("column %d appearance = %+v/%q, head = %+v/%q", x, cell.Style, cell.Link, head.Style, head.Link)
 				}
@@ -431,7 +402,7 @@ func TestAdjacentAppearanceRegionsApplyToEachAtomOnce(t *testing.T) {
 			if got, want := partitioned.Row(0), whole.Row(0); !slices.Equal(got, want) {
 				t.Fatalf("adjacent regions = %+v, one whole region = %+v", got, want)
 			}
-			if got := cellAt(partitioned, 2, 0).Style.FG.RGB(); got != (grid.RGB{R: 100, G: 100, B: 100}) {
+			if got := gridtest.CellAt(partitioned, 2, 0).Style.FG.RGB(); got != (grid.RGB{R: 100, G: 100, B: 100}) {
 				t.Fatalf("atom crossing the partition has foreground %+v, want one application", got)
 			}
 		})
@@ -442,10 +413,10 @@ func TestZeroWidthClusterJoinsTheCellToItsLeft(t *testing.T) {
 	s := grid.NewSurface(3, 1)
 	// A combining acute arriving on its own after the letter it modifies.
 	s.View().Text(0, 0, "éx", grid.Style{})
-	if got := cellAt(s, 0, 0).Content(); got != "é" {
+	if got := gridtest.CellAt(s, 0, 0).Content(); got != "é" {
 		t.Fatalf("cell 0 = %q, want the mark folded into the letter", got)
 	}
-	if got := cellAt(s, 1, 0).Content(); got != "x" {
+	if got := gridtest.CellAt(s, 1, 0).Content(); got != "x" {
 		t.Fatalf("cell 1 = %q, want the next letter to have kept its column", got)
 	}
 }
@@ -454,7 +425,7 @@ func TestZeroWidthClusterOnBlankKeepsItsBaseColumn(t *testing.T) {
 	s := grid.NewSurface(3, 1)
 	v := s.View()
 	v.Text(1, 0, "\u0301x", grid.Style{})
-	row := []grid.Cell{cellAt(s, 0, 0), cellAt(s, 1, 0)}
+	row := []grid.Cell{gridtest.CellAt(s, 0, 0), gridtest.CellAt(s, 1, 0)}
 	if got := grid.EncodeRow(row, grid.NoColor); got != rowAppearanceStart+" \u0301x"+rowAppearanceEnd {
 		t.Fatalf("wire row = %q, want the accented blank before x", got)
 	}
@@ -466,10 +437,10 @@ func TestFillStylesAndBlanks(t *testing.T) {
 	v.Text(0, 0, "abcd", grid.Style{})
 	style := grid.Style{FG: grid.RGBColor(1, 2, 3)}
 	v.Fill(grid.Area(1, 0, 2, 1), style)
-	if got := text(s, 0); got != "a..d" {
+	if got := gridtest.Row(s, 0); got != "a..d" {
 		t.Fatalf("row = %q, want the filled span blanked", got)
 	}
-	if got := cellAt(s, 1, 0).Style; got != style {
+	if got := gridtest.CellAt(s, 1, 0).Style; got != style {
 		t.Fatalf("style = %+v, want the fill's", got)
 	}
 }
@@ -482,13 +453,13 @@ func TestSubViewNarrowsAndKeepsItsOwnCoordinates(t *testing.T) {
 		t.Fatalf("size = %dx%d, want 3x2", w, h)
 	}
 	inner.Text(0, 0, "abcdef", grid.Style{})
-	if got := text(s, 1); got != "..abc....." {
+	if got := gridtest.Row(s, 1); got != "..abc....." {
 		t.Fatalf("row 1 = %q, want the write placed and clipped by the sub-view", got)
 	}
 	// A nested view cannot widen what it was given.
 	wider := inner.Sub(grid.Area(-5, 0, 20, 1))
 	wider.Text(0, 0, "ZZZZZZZZZZ", grid.Style{})
-	if got := text(s, 1); got != "..ZZZ....." {
+	if got := gridtest.Row(s, 1); got != "..ZZZ....." {
 		t.Fatalf("row 1 = %q, want the nested view still clipped to its parent", got)
 	}
 }
@@ -593,15 +564,15 @@ func TestBlendMixesEveryCellItCoversAndKeepsTheContent(t *testing.T) {
 	v.Text(0, 0, "ab", grid.Style{FG: grid.RGBColor(0xFF, 0xFF, 0xFF), BG: grid.RGBColor(0, 0, 0)})
 	v.Blend(grid.Area(0, 0, 1, 1), grid.RGBColor(0, 0, 0), 0.5)
 
-	if got := cellAt(s, 0, 0).Content(); got != "a" {
+	if got := gridtest.CellAt(s, 0, 0).Content(); got != "a" {
 		t.Errorf("content = %q, want the cell mixed rather than erased", got)
 	}
-	if got := cellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
+	if got := gridtest.CellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
 		t.Errorf("foreground = %+v, want it half way to the sheet", got)
 	}
 	// Only what it covers. A sheet is a rectangle, and a cell outside it is not part
 	// of the thing receding.
-	if got := cellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{R: 255, G: 255, B: 255}) {
+	if got := gridtest.CellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{R: 255, G: 255, B: 255}) {
 		t.Errorf("the cell beside the sheet became %+v", got)
 	}
 }
@@ -613,16 +584,16 @@ func TestBlendResolvesThroughTheSurfacesGround(t *testing.T) {
 	s := grid.NewSurface(2, 1)
 	s.View().Text(0, 0, "ab", grid.Style{})
 	s.View().Blend(s.Bounds(), grid.RGBColor(0, 0, 0), 0.5)
-	if got := cellAt(s, 0, 0).Style; got != (grid.Style{}) {
+	if got := gridtest.CellAt(s, 0, 0).Style; got != (grid.Style{}) {
 		t.Fatalf("an unstyled cell over an unknown terminal became %+v", got)
 	}
 
 	s.SetGround(grid.Ground{FG: grid.RGBColor(0xFF, 0xFF, 0xFF), BG: grid.RGBColor(0x20, 0x20, 0x20)})
 	s.View().Blend(s.Bounds(), grid.RGBColor(0, 0, 0), 0.5)
-	if got := cellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
+	if got := gridtest.CellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
 		t.Errorf("foreground = %+v, want the terminal's own colour half way to the sheet", got)
 	}
-	if got := cellAt(s, 0, 0).Style.BG.RGB(); got != (grid.RGB{R: 16, G: 16, B: 16}) {
+	if got := gridtest.CellAt(s, 0, 0).Style.BG.RGB(); got != (grid.RGB{R: 16, G: 16, B: 16}) {
 		t.Errorf("background = %+v, want the terminal's own colour half way to the sheet", got)
 	}
 }
@@ -638,27 +609,27 @@ func TestFadeDissolvesEachCellIntoWhateverItIsDrawnOn(t *testing.T) {
 	v.Text(2, 0, "c", grid.Style{FG: white})
 	v.Fade(s.Bounds(), 0.5)
 
-	if got := cellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
+	if got := gridtest.CellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
 		t.Errorf("over black the text is %+v", got)
 	}
-	if got := cellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{R: 160, G: 160, B: 160}) {
+	if got := gridtest.CellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{R: 160, G: 160, B: 160}) {
 		t.Errorf("over a lighter cell the text is %+v, want it to have gone a shorter way", got)
 	}
 	// The background is what the text dissolves into, so it is not itself moved.
-	if got := cellAt(s, 1, 0).Style.BG.RGB(); got != (grid.RGB{R: 0x40, G: 0x40, B: 0x40}) {
+	if got := gridtest.CellAt(s, 1, 0).Style.BG.RGB(); got != (grid.RGB{R: 0x40, G: 0x40, B: 0x40}) {
 		t.Errorf("the background moved to %+v", got)
 	}
 	// A cell on the terminal's own background over a terminal that never said what
 	// that is has nothing to dissolve into, and keeps what it had.
-	if got := cellAt(s, 2, 0).Style.FG; got != white {
+	if got := gridtest.CellAt(s, 2, 0).Style.FG; got != white {
 		t.Errorf("over an unknown terminal the text became %+v", got.RGB())
 	}
 
 	// Nothing asked for is nothing done, which is what keeps a header that is not
 	// moving from being rewritten every frame.
-	before := cellAt(s, 0, 0)
+	before := gridtest.CellAt(s, 0, 0)
 	v.Fade(s.Bounds(), 0)
-	if got := cellAt(s, 0, 0); got != before {
+	if got := gridtest.CellAt(s, 0, 0); got != before {
 		t.Errorf("fading by nothing changed the cell to %+v", got)
 	}
 }
@@ -673,10 +644,10 @@ func TestBlendClipsToTheViewBecauseADrawingViewIsABox(t *testing.T) {
 	inner := s.View().Sub(grid.Area(0, 0, 2, 1))
 	inner.Blend(grid.Area(0, 0, 100, 100), grid.RGBColor(0, 0, 0), 1)
 
-	if got := cellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{}) {
+	if got := gridtest.CellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{}) {
 		t.Errorf("a cell inside the view is %+v, want it painted", got)
 	}
-	if got := cellAt(s, 2, 0).Style; got != white {
+	if got := gridtest.CellAt(s, 2, 0).Style; got != white {
 		t.Errorf("a cell outside the view is %+v, want it untouched", got)
 	}
 }
@@ -1134,16 +1105,16 @@ func TestCopyRowsLiftsRowsBetweenSurfaces(t *testing.T) {
 	}
 	dst := grid.NewSurface(4, 2)
 	dst.CopyRows(src, 2, 0, 2)
-	if got := text(dst, 0); got != "cccc" {
+	if got := gridtest.Row(dst, 0); got != "cccc" {
 		t.Fatalf("row 0 = %q", got)
 	}
-	if got := text(dst, 1); got != "dddd" {
+	if got := gridtest.Row(dst, 1); got != "dddd" {
 		t.Fatalf("row 1 = %q", got)
 	}
 	// Out-of-range rows are skipped rather than fatal, which is what lets a
 	// caller lift the visible slice of an over-tall item into place.
 	dst.CopyRows(src, 3, 1, 4)
-	if got := text(dst, 1); got != "dddd" {
+	if got := gridtest.Row(dst, 1); got != "dddd" {
 		t.Fatalf("row 1 = %q, want the copy to have stopped at the edge", got)
 	}
 }
@@ -1157,11 +1128,11 @@ func TestControlCharactersNeverReachACell(t *testing.T) {
 	s.View().Text(0, 0, "a\x1b]0;title\x07b\tc\rd", grid.Style{})
 
 	for x := range 20 {
-		if c := cellAt(s, x, 0); strings.ContainsAny(c.Content(), "\x1b\x07\t\r") {
+		if c := gridtest.CellAt(s, x, 0); strings.ContainsAny(c.Content(), "\x1b\x07\t\r") {
 			t.Fatalf("cell %d holds a control character: %q", x, c.Content())
 		}
 	}
-	if got := text(s, 0); got != "a]0;titlebcd........" {
+	if got := gridtest.Row(s, 0); got != "a]0;titlebcd........" {
 		t.Fatalf("row = %q, want only the printable characters, none of them shifted", got)
 	}
 }
@@ -1172,7 +1143,7 @@ func TestControlCharactersAreNotFoldedIntoTheCellBefore(t *testing.T) {
 	// printable.
 	s := grid.NewSurface(4, 1)
 	s.View().Text(0, 0, "a\x1b", grid.Style{})
-	if got := cellAt(s, 0, 0).Content(); got != "a" {
+	if got := gridtest.CellAt(s, 0, 0).Content(); got != "a" {
 		t.Fatalf("cell 0 = %q, want the escape dropped rather than appended", got)
 	}
 }

@@ -45,7 +45,7 @@ func TestTranscriptRetainsNativeImagesThatScrollbackCannotOwn(t *testing.T) {
 		t.Fatal("capacity progress let the suffix overtake unsupported content")
 	}
 	surface := transcriptPaint(t, root, 20, 3, 1)
-	if row := transcriptRow(surface.View(), 2); row != "retained suffix" {
+	if row := surface.Rows()[2]; row != "retained suffix" {
 		t.Fatalf("unsupported native content lost the live suffix: %q", row)
 	}
 }

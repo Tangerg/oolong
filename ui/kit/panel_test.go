@@ -35,8 +35,7 @@ func (*passiveFocusBody) Draw(scene.Frame) {}
 func (p *passiveFocusBody) Focus(bool)     { p.calls++ }
 
 func TestPanelDoesNotFocusAPassiveBody(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	body := &passiveFocusBody{}
 	panel := kit.NewPanel(kit.PanelConfig{Content: scenes.Element(body)})
@@ -56,8 +55,7 @@ func (c *callbackChild) Focus(has bool) {
 }
 
 func TestPanelReplacementCallbackOwnsTheFinalChild(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	a, b, c := &callbackChild{}, &callbackChild{}, &callbackChild{}
 	panel := kit.NewPanel(kit.PanelConfig{Content: scenes.Element(a)})
@@ -94,8 +92,7 @@ func (c *panelChild) Handle(event input.Event) bool {
 }
 
 func TestPanelIsTheLiveCounterpartToBox(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	child := &panelChild{}
 	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
@@ -104,7 +101,7 @@ func TestPanelIsTheLiveCounterpartToBox(t *testing.T) {
 	box.Title = "pane"
 	panel.SetBox(box)
 
-	rows := paintWidget(scenes, 12, 5, panel)
+	rows := scenes.Paint(12, 5, panel)
 	if !strings.Contains(rows[0], "pane") || !strings.Contains(rows[2], "inside") {
 		t.Fatalf("panel drew:\n%s\nwant its title and child inside the frame", strings.Join(rows, "\n"))
 	}
@@ -130,8 +127,7 @@ func TestPanelMeasuresAcrossAroundACompletion(t *testing.T) {
 }
 
 func TestPanelPreservesFocusAndTranslatesPointerCoordinates(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	child := &panelChild{}
 	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
@@ -158,8 +154,7 @@ func TestPanelPreservesFocusAndTranslatesPointerCoordinates(t *testing.T) {
 }
 
 func TestPanelTransfersFocusWhenItsContentChanges(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := &panelChild{}
 	second := &panelChild{}
@@ -194,8 +189,7 @@ func TestPanelTransfersFocusWhenItsContentChanges(t *testing.T) {
 // on every event would stop a selection at the frame and, worse, never deliver the
 // release, leaving the child believing it is still being dragged.
 func TestPanelKeepsAGestureThatLeavesItsInterior(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	child := &panelChild{}
 	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
@@ -227,8 +221,7 @@ func TestPanelKeepsAGestureThatLeavesItsInterior(t *testing.T) {
 // child declined is not an interaction, and holding one would swallow the release
 // belonging to whatever the pointer is really over.
 func TestPanelDoesNotTakeAGestureItsChildRefused(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	child := &panelChild{deaf: true}
 	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})

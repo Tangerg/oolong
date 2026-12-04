@@ -68,8 +68,7 @@ func TestElementPayloadReachabilityIncludesUndoAndRedo(t *testing.T) {
 }
 
 func TestTabReflowRechecksCarriedText(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		source string
@@ -77,7 +76,7 @@ func TestTabReflowRechecksCarriedText(t *testing.T) {
 	}{{"abcd\tZ", 5}, {"a \tZ", 8}} {
 		var e base.Editor
 		e.SetText(test.source)
-		rows := paintWidget(scenes, test.width, e.HeightForWidth(test.width), &e)
+		rows := scenes.Paint(test.width, e.HeightForWidth(test.width), &e)
 		if !strings.Contains(strings.Join(rows, ""), "Z") {
 			t.Fatalf("%q: %q", test.source, rows)
 		}

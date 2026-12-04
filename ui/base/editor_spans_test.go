@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -16,7 +17,7 @@ func selected(v grid.View, w, h int, style grid.Style) [][2]int {
 	var out [][2]int
 	for y := range h {
 		for x := range w {
-			if c := cellAt(v, x, y); c.Style == style {
+			if c := gridtest.CellAt(v, x, y); c.Style == style {
 				out = append(out, [2]int{x, y})
 			}
 		}
@@ -27,8 +28,7 @@ func selected(v grid.View, w, h int, style grid.Style) [][2]int {
 // TestASelectionCanBeSeen is the hole this closes. The behaviour worked, the copy was
 // right, and the screen showed nothing.
 func TestASelectionCanBeSeen(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	mark := grid.Style{Attr: grid.Reverse}
 	e := editorWith("hello world")
@@ -54,8 +54,7 @@ func TestASelectionCanBeSeen(t *testing.T) {
 }
 
 func TestNoSelectionMarksNothing(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	mark := grid.Style{Attr: grid.Reverse}
 	e := editorWith("hello world")
@@ -71,8 +70,7 @@ func TestNoSelectionMarksNothing(t *testing.T) {
 }
 
 func TestAFieldWithoutASelectionStyleDrawsNoSelection(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// The zero value draws none, which is what this had before there was one.
 	e := editorWith("hello world")
@@ -166,8 +164,7 @@ func TestSpansOfNothing(t *testing.T) {
 // cursor is placed from. Two wraps disagree about where the text is exactly when the
 // text is interesting.
 func TestTheSelectionAndTheCursorAgree(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	mark := grid.Style{Attr: grid.Reverse}
 	e := editorWith("the quick brown fox jumps over")
@@ -227,8 +224,7 @@ func mouseAt(scenes *scenetest.Scope, e *base.Editor, ev input.Mouse, width int)
 // TestAFieldCanBeClickedInto. Until this, a text field could be typed into and not
 // clicked into, which is the first thing anybody tries.
 func TestAFieldCanBeClickedInto(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("hello world")
 	if !mouseAt(scenes, e, click(6, 0), 20) {
@@ -240,8 +236,7 @@ func TestAFieldCanBeClickedInto(t *testing.T) {
 }
 
 func TestClickingLandsOnAClusterBoundary(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Column three is the second half of the second wide character, and half of one is
 	// not a place a cursor can be.
@@ -254,8 +249,7 @@ func TestClickingLandsOnAClusterBoundary(t *testing.T) {
 }
 
 func TestClickingAWrappedRow(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("the quick brown fox jumps")
 	// At width 10 the second row begins at "brown".
@@ -267,8 +261,7 @@ func TestClickingAWrappedRow(t *testing.T) {
 }
 
 func TestClickingBelowTheTextMeansTheEnd(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// What a click past the last line means in every editor there is.
 	e := editorWith("one\ntwo")
@@ -280,8 +273,7 @@ func TestClickingBelowTheTextMeansTheEnd(t *testing.T) {
 }
 
 func TestDraggingSelects(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("hello world")
 	mouseAt(scenes, e, click(0, 0), 20)
@@ -298,8 +290,7 @@ func TestDraggingSelects(t *testing.T) {
 // TestAClickThatDidNotMoveSelectsNothing, because an anchor still on the cursor is a
 // click and not a selection.
 func TestAClickThatDidNotMoveSelectsNothing(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("hello world")
 	mouseAt(scenes, e, click(3, 0), 20)
@@ -310,8 +301,7 @@ func TestAClickThatDidNotMoveSelectsNothing(t *testing.T) {
 }
 
 func TestAClickReplacesTheSelectionBefore(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("hello world")
 	e.SelectAll()
@@ -322,8 +312,7 @@ func TestAClickReplacesTheSelectionBefore(t *testing.T) {
 }
 
 func TestTheFieldIgnoresWhatIsNotItsToAnswer(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("hello")
 	for _, ev := range []input.Mouse{
@@ -348,8 +337,7 @@ func TestTheFieldIgnoresWhatIsNotItsToAnswer(t *testing.T) {
 // TestClickingStepsOverAnElement, the same rule moving does: a chip is one thing, and
 // a cursor inside it has no position a reader could account for.
 func TestClickingStepsOverAnElement(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("")
 	e.InsertElement(fileChip, "@main.go")
@@ -364,8 +352,7 @@ func TestClickingStepsOverAnElement(t *testing.T) {
 // A click, a cursor and a selection read the same rows, or they disagree exactly when
 // the text is interesting.
 func TestClickingAgreesWithWhereTheTextWasDrawn(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	const width = 12
 	e := editorWith("中文 mixed 文字 with wide ones")
@@ -419,8 +406,7 @@ func TestSpansOfARangeOutsideTheText(t *testing.T) {
 }
 
 func TestDraggingUpwardsSelects(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// The other direction, which exercises the ordering the anchor is kept for.
 	e := editorWith("hello world")
@@ -432,8 +418,7 @@ func TestDraggingUpwardsSelects(t *testing.T) {
 }
 
 func TestDraggingOffTheFieldChangesNothing(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A drag that leaves the box entirely has no position to move to, and moving the
 	// far end to a guess would select something nobody dragged over.
@@ -454,8 +439,7 @@ func TestDraggingOffTheFieldChangesNothing(t *testing.T) {
 // row's first are one offset with two places on screen; a cursor that arrived by
 // moving belongs to the second, and one that was clicked there belongs to the first.
 func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// At width twelve the first row is "the quick " — ten columns — so the last two
 	// columns of the box are past the end of a row the width broke, which is the only
@@ -487,8 +471,7 @@ func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
 // TestAffinityStopsApplyingWhenTheCursorMoves. It is carried without a flag anyone has
 // to clear: it applies only while the cursor is exactly where the click put it.
 func TestAffinityStopsApplyingWhenTheCursorMoves(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	const width = 12
 	e := editorWith("the quick brown fox jumps")
@@ -513,8 +496,7 @@ func TestAffinityStopsApplyingWhenTheCursorMoves(t *testing.T) {
 // TestTypingAfterClickingPastARowGoesWhereTheCaretIs, which is the point of the
 // affinity: what a user clicked is where the next character appears.
 func TestTypingAfterClickingPastARowGoesWhereTheCaretIs(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := editorWith("the quick brown fox")
 	mouseAt(scenes, e, click(11, 0), 12)
@@ -529,8 +511,7 @@ func TestTypingAfterClickingPastARowGoesWhereTheCaretIs(t *testing.T) {
 }
 
 func TestEditorPressRequiresTheDisplayedDocumentAndPolicy(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, mode := range []string{"multiline edit", "single-line edit", "mask change"} {
 		t.Run(mode, func(t *testing.T) {

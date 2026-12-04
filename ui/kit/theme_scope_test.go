@@ -9,13 +9,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	initial := kit.Dark()
 	owner := kit.NewThemeOwner(initial)
@@ -44,7 +44,7 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	}
 	surface := grid.NewSurface(12, 4)
 	root.Draw(surface.View())
-	if cellAt(surface, 0, 2).Style.FG != grid.RGBColor(1, 2, 3) {
+	if gridtest.CellAt(surface, 0, 2).Style.FG != grid.RGBColor(1, 2, 3) {
 		t.Fatal("subtree override was not used by component")
 	}
 	// Focus style changes accents, so read the explicit override through a separate
@@ -67,10 +67,10 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	root.Draw(surface.View())
-	if cellAt(surface, 0, 3).Style.FG != (grid.Color{}) {
+	if gridtest.CellAt(surface, 0, 3).Style.FG != (grid.Color{}) {
 		t.Fatal("explicit instance terminal default was treated as absent")
 	}
-	if cellAt(surface, 0, 0).Style.FG != updated.Muted.FG {
+	if gridtest.CellAt(surface, 0, 0).Style.FG != updated.Muted.FG {
 		t.Fatal("a component retained an independent live theme copy")
 	}
 }
@@ -95,8 +95,7 @@ func TestScopeInheritsAndOwnsScrimIndependentlyOfStyles(t *testing.T) {
 }
 
 func TestThemeUpdateDuringPaintIsRejectedBeforeVersionOrPaletteChanges(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	initial := kit.Dark()
 	owner := kit.NewThemeOwner(initial)
@@ -117,8 +116,7 @@ func TestThemeUpdateDuringPaintIsRejectedBeforeVersionOrPaletteChanges(t *testin
 }
 
 func TestKitButtonUsesOneControllerForKeysPointerAndAX(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	calls := 0
 	button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "Save", Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
@@ -143,8 +141,7 @@ func TestKitButtonUsesOneControllerForKeysPointerAndAX(t *testing.T) {
 }
 
 func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	owner := kit.NewThemeOwner(kit.Dark())
 	first := kit.NewInput(kit.InputConfig{Scope: owner.Scope()})
@@ -178,8 +175,7 @@ func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing
 }
 
 func TestThemeHandleReassignmentCannotRebindMountedConsumers(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	owner := kit.NewThemeOwner(kit.Dark())
 	branch := owner.Scope()
@@ -193,7 +189,7 @@ func TestThemeHandleReassignmentCannotRebindMountedConsumers(t *testing.T) {
 	}
 	surface := grid.NewSurface(12, 1)
 	root.Draw(surface.View())
-	if cellAt(surface, 0, 0).Style.FG != kit.Dark().Muted.FG {
+	if gridtest.CellAt(surface, 0, 0).Style.FG != kit.Dark().Muted.FG {
 		t.Fatal("button silently changed palette")
 	}
 	wake := root.Changes()
@@ -206,7 +202,7 @@ func TestThemeHandleReassignmentCannotRebindMountedConsumers(t *testing.T) {
 		t.Fatal("original owner no longer wakes the consumer")
 	}
 	root.Draw(surface.View())
-	if cellAt(surface, 0, 0).Style.FG != next.Muted.FG {
+	if gridtest.CellAt(surface, 0, 0).Style.FG != next.Muted.FG {
 		t.Fatal("invalidation and palette came from different owners")
 	}
 }

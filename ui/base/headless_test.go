@@ -3,7 +3,6 @@ package base_test
 import (
 	"image"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,54 +12,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
-
-type cellReader interface {
-	CellAt(x, y int) (grid.Cell, bool)
-}
-
-func cellAt(r cellReader, x, y int) grid.Cell {
-	cell, ok := r.CellAt(x, y)
-	if !ok {
-		panic("test read outside grid")
-	}
-	return cell
-}
 
 var (
 	file    = base.Trigger{Prefix: "@"}
 	command = base.Trigger{Prefix: "/", AtStart: true}
 )
-
-// paint draws a widget into a surface of the given size and returns what it looks
-// like, one string per row with a dot for a blank cell.
-func paint(w, h int, draw func(grid.View)) []string {
-	s := grid.NewSurface(w, h)
-	draw(s.View())
-	rows := make([]string, 0, h)
-	for y := range h {
-		var b strings.Builder
-		for x := range w {
-			c := cellAt(s, x, y)
-			switch {
-			case c.Width() == 0:
-			case c.Content() == "":
-				b.WriteByte('.')
-			default:
-				b.WriteString(c.Content())
-			}
-		}
-		rows = append(rows, b.String())
-	}
-	return rows
-}
-
-// paintWidget draws one complete logical component frame through its composition
-// root, so routing snapshots are committed exactly as they are in a program.
-func paintWidget(scenes *scenetest.Scope, w, h int, widget any) []string {
-	return paint(w, h, scenes.Mount(widget).Draw)
-}
 
 // transcriptFrame is the one test path for establishing and drawing transcript
 // geometry. Tests deliberately go through Root rather than growing privileged
@@ -125,13 +84,6 @@ func stageScroll(scenes *scenetest.Scope, scroll *base.Scroll, total, window int
 	scenes.Mount(scrollFrame{scroll: scroll, total: total, window: window}).Draw(
 		grid.NewSurface(1, max(window, 1)).View(),
 	)
-}
-
-func equalRows(t *testing.T, got, want []string) {
-	t.Helper()
-	if !slices.Equal(got, want) {
-		t.Fatalf("drawn %d rows:\n%q\nwant %d rows:\n%q", len(got), got, len(want), want)
-	}
 }
 
 func key(code input.Code) input.Event { return input.Key{Code: code} }
@@ -478,12 +430,11 @@ func TestTheWidthFitsTheWidestRow(t *testing.T) {
 }
 
 func TestARowShowsItsLabelAndDetail(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var c base.Completion
 	c.Offer(base.Token{}, []base.Candidate{{Text: "src/main.go", Label: "main.go", Detail: "src"}})
-	rows := paintWidget(scenes, 20, 1, &c)
+	rows := scenes.Paint(20, 1, &c)
 	if !strings.Contains(rows[0], "main.go") {
 		t.Fatalf("row = %q, want the label rather than the text", rows[0])
 	}
@@ -493,19 +444,17 @@ func TestARowShowsItsLabelAndDetail(t *testing.T) {
 }
 
 func TestARowWithNoLabelShowsWhatItWouldInsert(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var c base.Completion
 	c.Offer(base.Token{}, []base.Candidate{{Text: "insert-me"}})
-	if rows := paintWidget(scenes, 20, 1, &c); !strings.Contains(rows[0], "insert-me") {
+	if rows := scenes.Paint(20, 1, &c); !strings.Contains(rows[0], "insert-me") {
 		t.Fatalf("row = %q", rows[0])
 	}
 }
 
 func TestTheMatchedCharactersArePickedOut(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var c base.Completion
 	cLook := c.Look()
@@ -516,15 +465,14 @@ func TestTheMatchedCharactersArePickedOut(t *testing.T) {
 	s := grid.NewSurface(20, 1)
 	scenes.Mount(&c).Draw(s.View())
 	for x, want := range []bool{true, true, false, false, false, false} {
-		if got := cellAt(s, x, 0).Style.Attr.Has(grid.Bold); got != want {
+		if got := gridtest.CellAt(s, x, 0).Style.Attr.Has(grid.Bold); got != want {
 			t.Errorf("column %d emphasised = %v, want %v", x, got, want)
 		}
 	}
 }
 
 func TestAMatchInsideAClusterEmphasisesTheWholeCluster(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A pattern character can match a combining mark, whose offset is inside the
 	// cluster rather than at its start. Testing for equality there would leave the
@@ -538,17 +486,16 @@ func TestAMatchInsideAClusterEmphasisesTheWholeCluster(t *testing.T) {
 
 	s := grid.NewSurface(10, 1)
 	scenes.Mount(&c).Draw(s.View())
-	if !cellAt(s, 0, 0).Style.Attr.Has(grid.Bold) {
+	if !gridtest.CellAt(s, 0, 0).Style.Attr.Has(grid.Bold) {
 		t.Fatal("the matched cluster was not emphasised")
 	}
-	if cellAt(s, 1, 0).Style.Attr.Has(grid.Bold) {
+	if gridtest.CellAt(s, 1, 0).Style.Attr.Has(grid.Bold) {
 		t.Fatal("the cluster after the match was emphasised")
 	}
 }
 
 func TestTheSelectedRowIsTheOneUnderTheCursor(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var c base.Completion
 	cLook := c.Look()
@@ -559,35 +506,33 @@ func TestTheSelectedRowIsTheOneUnderTheCursor(t *testing.T) {
 
 	s := grid.NewSurface(20, 2)
 	scenes.Mount(&c).Draw(s.View())
-	if cellAt(s, 0, 0).Style.Attr.Has(grid.Reverse) {
+	if gridtest.CellAt(s, 0, 0).Style.Attr.Has(grid.Reverse) {
 		t.Error("the row that is not selected is drawn as selected")
 	}
-	if !cellAt(s, 0, 1).Style.Attr.Has(grid.Reverse) {
+	if !gridtest.CellAt(s, 0, 1).Style.Attr.Has(grid.Reverse) {
 		t.Error("the selected row is not drawn as selected")
 	}
 }
 
 func TestADetailWithNoRoomIsDropped(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Half a description reads as a broken label. None of this may overflow the row.
 	var c base.Completion
 	c.Offer(base.Token{}, []base.Candidate{{Text: "a-fairly-long-label", Detail: "and a description"}})
-	rows := paintWidget(scenes, 12, 1, &c)
+	rows := scenes.Paint(12, 1, &c)
 	if len(rows[0]) != 12 {
 		t.Fatalf("row = %q, want twelve columns", rows[0])
 	}
 }
 
 func TestACompletionWithNoRoomDrawsNothing(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var c base.Completion
 	offer(&c, "one", "two")
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {4, 1}} {
-		paintWidget(scenes, size[0], size[1], &c)
+		scenes.Paint(size[0], size[1], &c)
 	}
 }
 
@@ -669,8 +614,7 @@ func TestEditorMovesByClusterNotByByteOrRune(t *testing.T) {
 }
 
 func TestEditorCursorSitsOnTheColumnItsCharacterOccupies(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.Insert("中文x")
@@ -866,8 +810,7 @@ func TestEditorUndoAndRedo(t *testing.T) {
 }
 
 func TestEditorVerticalMovementFollowsTheScreenNotTheParagraph(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A field that wraps has to move down the screen. Jumping to the next paragraph
 	// would move the cursor somewhere the user cannot see the reason for.
@@ -892,8 +835,7 @@ func TestEditorVerticalMovementFollowsTheScreenNotTheParagraph(t *testing.T) {
 }
 
 func TestEditorVerticalMovementKeepsItsColumnThroughShortLines(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Travelling down through a short line and out the other side has to come back to
 	// the column it went in at, or the cursor drifts left and stays there.
@@ -914,8 +856,7 @@ func TestEditorVerticalMovementKeepsItsColumnThroughShortLines(t *testing.T) {
 }
 
 func TestEditorVerticalMovementStopsAtTheEnds(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.Insert("one\ntwo")
@@ -948,8 +889,7 @@ func TestEditorMeasuresTheWidthAndItsCap(t *testing.T) {
 }
 
 func TestEditorScrollsToKeepTheCursorVisible(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A field that jumped to the end would lose the line the user is typing on.
 	e := &base.Editor{}
@@ -966,12 +906,11 @@ func TestEditorScrollsToKeepTheCursorVisible(t *testing.T) {
 }
 
 func TestEditorPlaceholderIsNotText(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := &base.Editor{}
 	e.SetPlaceholder("Ask anything")
-	rows := paintWidget(scenes, 20, 1, e)
+	rows := scenes.Paint(20, 1, e)
 	if !strings.Contains(rows[0], "Ask anything") {
 		t.Fatalf("row = %q, want the placeholder", rows[0])
 	}
@@ -979,7 +918,7 @@ func TestEditorPlaceholderIsNotText(t *testing.T) {
 		t.Fatalf("text = %q, want the placeholder to be no part of it", e.Text())
 	}
 	typeText(e, "hi")
-	rows = paintWidget(scenes, 20, 1, e)
+	rows = scenes.Paint(20, 1, e)
 	if strings.Contains(rows[0], "Ask") {
 		t.Fatalf("row = %q, want the placeholder gone once there is text", rows[0])
 	}
@@ -1047,8 +986,7 @@ func TestEditorPrefersTheTextTheTerminalReported(t *testing.T) {
 }
 
 func TestTheZeroEditorIsUsable(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var e base.Editor
 	if !e.Empty() {
@@ -1063,18 +1001,17 @@ func TestTheZeroEditorIsUsable(t *testing.T) {
 	e.MoveDown()
 	e.DeleteBack()
 	e.Handle(input.Key{Code: input.Left})
-	paintWidget(scenes, 10, 2, &e)
+	scenes.Paint(10, 2, &e)
 }
 
 func TestEditorTextAndDrawnRowsAgree(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// The invariant the cursor rests on: what the layout says is what is drawn.
 	e := &base.Editor{}
 	e.Insert("alpha beta gamma delta")
 	const width = 12
-	rows := paintWidget(scenes, width, e.HeightForWidth(width), e)
+	rows := scenes.Paint(width, e.HeightForWidth(width), e)
 	joined := strings.Join(rows, "")
 	for _, word := range []string{"alpha", "beta", "gamma", "delta"} {
 		if !strings.Contains(joined, word) {
@@ -1084,8 +1021,7 @@ func TestEditorTextAndDrawnRowsAgree(t *testing.T) {
 }
 
 func TestAFreshScrollShowsTheStart(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Which is what a list of items wants. Following is asked for, not assumed.
 	var s base.Scroll
@@ -1096,8 +1032,7 @@ func TestAFreshScrollShowsTheStart(t *testing.T) {
 }
 
 func TestAFollowingScrollStaysAtTheEndAsContentArrives(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var s base.Scroll
 	stageScroll(scenes, &s, 10, 5)
@@ -1112,8 +1047,7 @@ func TestAFollowingScrollStaysAtTheEndAsContentArrives(t *testing.T) {
 }
 
 func TestScrollingUpKeepsThePlaceAsContentArrives(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var s base.Scroll
 	stageScroll(scenes, &s, 100, 10)
@@ -1131,8 +1065,7 @@ func TestScrollingUpKeepsThePlaceAsContentArrives(t *testing.T) {
 }
 
 func TestScrollClampsToTheContent(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var s base.Scroll
 	stageScroll(scenes, &s, 10, 5)
@@ -1154,8 +1087,7 @@ func TestScrollClampsToTheContent(t *testing.T) {
 }
 
 func TestScrollMovementCannotWrapPastItsBounds(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	maxInt := int(^uint(0) >> 1)
 	minInt := -maxInt - 1
@@ -1182,8 +1114,7 @@ func TestScrollMovementCannotWrapPastItsBounds(t *testing.T) {
 }
 
 func TestScrollEverythingFitsMeansNoOffset(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var s base.Scroll
 	stageScroll(scenes, &s, 3, 10)
@@ -1197,8 +1128,7 @@ func TestScrollEverythingFitsMeansNoOffset(t *testing.T) {
 }
 
 func TestScrollPagesKeepOneRowOfOverlap(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var s base.Scroll
 	stageScroll(scenes, &s, 100, 10)
@@ -1212,8 +1142,7 @@ func TestScrollPagesKeepOneRowOfOverlap(t *testing.T) {
 }
 
 func TestViewportHandlesKeysAndTheWheel(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	content := scene.NewElement(scene.ElementConfig{Measure: func(layout.Axis, int) int { return 100 }})
 	viewport := base.NewViewport(base.ViewportConfig{Content: content})
@@ -1323,35 +1252,33 @@ func TestListMovementKeepsItsDirectionAtIntegerLimits(t *testing.T) {
 }
 
 func TestListScrollsToKeepTheSelectionVisible(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A selection the user cannot see is one they will act on by mistake.
 	l := newList(20)
-	rows := paintWidget(scenes, 10, 4, l)
+	rows := scenes.Paint(10, 4, l)
 	if !strings.Contains(rows[0], ">item0") {
 		t.Fatalf("first frame = %v, want the selection at the top", rows)
 	}
 	for range 6 {
 		l.Handle(key(input.Down))
 	}
-	rows = paintWidget(scenes, 10, 4, l)
+	rows = scenes.Paint(10, 4, l)
 	if !strings.Contains(rows[3], ">item6") {
 		t.Fatalf("frame = %v, want the selection scrolled into the last row", rows)
 	}
 	l.Handle(key(input.Home))
-	rows = paintWidget(scenes, 10, 4, l)
+	rows = scenes.Paint(10, 4, l)
 	if !strings.Contains(rows[0], ">item0") {
 		t.Fatalf("frame = %v, want the view back at the top", rows)
 	}
 }
 
 func TestListPageMovesByAWindow(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	l := newList(50)
-	paintWidget(scenes, 10, 8, l)
+	scenes.Paint(10, 8, l)
 	l.Handle(key(input.PageDown))
 	if got := l.Selected(); got != 7 {
 		t.Fatalf("selection after a page = %d, want a window's worth less one", got)
@@ -1374,8 +1301,7 @@ func TestListKeepsItsPlaceWhenTheItemsAreRefreshed(t *testing.T) {
 }
 
 func TestListWithNothingInIt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	l := base.NewList(base.ListConfig[string]{Keys: base.DefaultListKeys()})
 	if got := l.Selected(); got != -1 {
@@ -1387,7 +1313,7 @@ func TestListWithNothingInIt(t *testing.T) {
 	// None of this may panic.
 	l.Handle(key(input.Down))
 	l.Handle(key(input.End))
-	paintWidget(scenes, 10, 3, l)
+	scenes.Paint(10, 3, l)
 }
 
 func TestListOwnsItsItemsAndReturnsSnapshots(t *testing.T) {
@@ -1445,8 +1371,7 @@ func TestAZeroEditorAnswersTheKeysItDocuments(t *testing.T) {
 }
 
 func TestPointerTracksWhereItIs(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var p base.Pointer
 	stagePointer(scenes, &p, grid.Area(0, 0, 12, 12))
@@ -1467,8 +1392,7 @@ func TestPointerTracksWhereItIs(t *testing.T) {
 }
 
 func TestPointerHover(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var p base.Pointer
 	box := grid.Area(2, 2, 4, 2)
@@ -1484,8 +1408,7 @@ func TestPointerHover(t *testing.T) {
 }
 
 func TestAClickCommitsOnReleaseOverTheTargetThatTookThePress(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A control that fired on the way down fires when the user was aiming at it and
 	// changed their mind.
@@ -1507,8 +1430,7 @@ func TestAClickCommitsOnReleaseOverTheTargetThatTookThePress(t *testing.T) {
 }
 
 func TestAPressDraggedAwayAndBackIsStillHeld(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// It follows the press, not the pointer: the press was never released.
 	var p base.Pointer
@@ -1528,8 +1450,7 @@ func TestAPressDraggedAwayAndBackIsStillHeld(t *testing.T) {
 }
 
 func TestAReleaseSomewhereElseIsNotAClick(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Which is how a user takes back a press they did not mean.
 	var p base.Pointer
@@ -1543,8 +1464,7 @@ func TestAReleaseSomewhereElseIsNotAClick(t *testing.T) {
 }
 
 func TestAClickIsAnsweredOnce(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A widget asking twice in one frame, or two widgets asking in turn, must not both
 	// act on the same click.
@@ -1563,8 +1483,7 @@ func TestAClickIsAnsweredOnce(t *testing.T) {
 }
 
 func TestAClickIsTheButtonThatWasPressed(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	var p base.Pointer
 	box := grid.Area(0, 0, 4, 1)
@@ -1580,8 +1499,7 @@ func TestAClickIsTheButtonThatWasPressed(t *testing.T) {
 }
 
 func TestLeavingTheInterfaceEndsHoverAndAnyPress(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A hover left highlighted under an unfocused window looks like the interface is
 	// still live.
@@ -1603,13 +1521,12 @@ func TestLeavingTheInterfaceEndsHoverAndAnyPress(t *testing.T) {
 }
 
 func TestAListRowCanBePressed(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A list could be walked with the arrow keys and not pointed at, which is not
 	// something any list anywhere does.
 	l := newList(10)
-	paintWidget(scenes, 12, 4, l)
+	scenes.Paint(12, 4, l)
 	if !l.Handle(press(2, 2, input.MouseDown, input.ButtonLeft)) || l.Selected() != 2 {
 		t.Fatalf("pressing the third row selected %d", l.Selected())
 	}
@@ -1624,15 +1541,14 @@ func TestAListRowCanBePressed(t *testing.T) {
 }
 
 func TestAPressOnAListScrolledDownReachesTheRowUnderIt(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// A press arrives between two frames and is about the one on screen, which is
 	// scrolled — so the row under the pointer is not the row at that index.
 	l := newList(20)
-	paintWidget(scenes, 12, 4, l)
+	scenes.Paint(12, 4, l)
 	l.Select(10)
-	paintWidget(scenes, 12, 4, l)
+	scenes.Paint(12, 4, l)
 	first := l.Scroll().Offset()
 
 	l.Handle(press(2, 1, input.MouseDown, input.ButtonLeft))

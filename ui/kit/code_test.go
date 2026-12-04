@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -68,7 +69,7 @@ func TestCodeNumbersLogicalLinesAndLeavesContinuationsBlank(t *testing.T) {
 	if got := code.HeightForWidth(8); got != 3 {
 		t.Fatalf("HeightForWidth(8) = %d, want 3 wrapped rows", got)
 	}
-	equalRows(t, paint(8, 3, code.Draw), []string{
+	gridtest.RequireRows(t, gridtest.Paint(8, 3, code.Draw), []string{
 		"1│.alpha",
 		"...beta.",
 		"2│.x....",
@@ -105,7 +106,7 @@ func TestLineNumbersCanStartAtASourceOffset(t *testing.T) {
 		{SourceLine: 2},
 		{SourceLine: 3},
 	}
-	equalRows(t, paint(5, 4, func(v grid.View) { numbers.Draw(v, rows) }), []string{
+	gridtest.RequireRows(t, gridtest.Paint(5, 4, func(v grid.View) { numbers.Draw(v, rows) }), []string{
 		" 98│.",
 		".....",
 		" 99│.",

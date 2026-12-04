@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -34,8 +35,7 @@ func (g *recordingGutter) Draw(_ grid.View, rows []text.Row) {
 }
 
 func TestEditorGutterSharesTheEditorsWrapAndGeometry(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	editor := &base.Editor{}
 	editor.SetGutter(numberedGutter{})
@@ -44,7 +44,7 @@ func TestEditorGutterSharesTheEditorsWrapAndGeometry(t *testing.T) {
 	if got := editor.HeightForWidth(7); got != 4 {
 		t.Fatalf("HeightForWidth(7) = %d, want 4 rows including the full-line insertion row", got)
 	}
-	equalRows(t, paintWidget(scenes, 7, 4, editor), []string{
+	gridtest.RequireRows(t, scenes.Paint(7, 4, editor), []string{
 		"1.alpha",
 		".. beta",
 		".......",
@@ -70,15 +70,14 @@ func TestEditorGutterSharesTheEditorsWrapAndGeometry(t *testing.T) {
 }
 
 func TestMaskedEditorDoesNotDiscloseItsValueToAGutter(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	gutter := &recordingGutter{}
 	editor := &base.Editor{}
 	editor.SetGutter(gutter)
 	editor.SetMask("•")
 	editor.SetText("secret")
-	paintWidget(scenes, 10, 1, editor)
+	scenes.Paint(10, 1, editor)
 
 	if len(gutter.rows) != 1 || gutter.rows[0].Content.String() != "••••••" {
 		t.Fatalf("gutter rows = %#v, want only the displayed mask", gutter.rows)
@@ -106,22 +105,20 @@ func (queryingGutter) Width(int) int                { return 1 }
 func (g queryingGutter) Draw(grid.View, []text.Row) { g.editor.HeightForWidth(20) }
 
 func TestGutterMeasurementCannotReplaceThePaintedLayout(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	e := base.NewEditor(base.EditorConfig{Initial: "abcdef"})
 	e.SetGutter(queryingGutter{e})
 	e.SetCursor(base.Caret{})
-	equalRows(t, paintWidget(scenes, 4, 2, e), []string{".abc", ".def"})
+	gridtest.RequireRows(t, scenes.Paint(4, 2, e), []string{".abc", ".def"})
 }
 
 func TestZeroEditorGutterReceivesItsEmptyLogicalLine(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	gutter := new(recordingGutter)
 	e := base.NewEditor(base.EditorConfig{Gutter: gutter})
-	paintWidget(scenes, 8, 1, e)
+	scenes.Paint(8, 1, e)
 	if len(gutter.rows) != 1 || gutter.rows[0].SourceLine != 1 || gutter.rows[0].Content.String() != "" {
 		t.Fatalf("empty editor gutter rows=%v", gutter.rows)
 	}

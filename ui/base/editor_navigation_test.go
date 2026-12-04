@@ -9,8 +9,7 @@ import (
 )
 
 func TestEditorPreservesDesiredColumnAcrossWrappedElement(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		name   string
@@ -53,8 +52,7 @@ func TestEditorPreservesDesiredColumnAcrossWrappedElement(t *testing.T) {
 }
 
 func TestSharedEditorViewsKeepIndependentDesiredColumns(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "a\n\nwxyz"})
 	first := base.NewEditor(base.EditorConfig{Session: session})

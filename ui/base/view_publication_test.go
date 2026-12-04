@@ -150,8 +150,7 @@ func TestEditorPublishesCompletedCommandsAndSharedEdits(t *testing.T) {
 }
 
 func TestEditorNavigationPreservesTheCommittedScrollViewport(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, action := range []string{"bottom", "page"} {
 		t.Run(action, func(t *testing.T) {

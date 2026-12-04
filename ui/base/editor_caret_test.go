@@ -38,8 +38,7 @@ func TestCursorBoundsAreSettledAtAssignmentAndPeerEdits(t *testing.T) {
 }
 
 func TestEditorFullRowsKeepTheInsertionCaretVisible(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, value := range []string{"abcd", "abcdefgh", "界界", "a\u0301bcd"} {
 		t.Run(value, func(t *testing.T) {

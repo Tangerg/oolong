@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -17,7 +18,7 @@ func TestSparklineDrawsTheNewestVisibleSamples(t *testing.T) {
 	if got := chart.HeightForWidth(4); got != 1 {
 		t.Fatalf("HeightForWidth = %d, want one row", got)
 	}
-	equalRows(t, paint(4, 1, chart.Draw), []string{"▁▃▆█"})
+	gridtest.RequireRows(t, gridtest.Paint(4, 1, chart.Draw), []string{"▁▃▆█"})
 }
 
 func TestSparklineCanFixItsDomain(t *testing.T) {
@@ -29,8 +30,8 @@ func TestSparklineCanFixItsDomain(t *testing.T) {
 		Glyphs: kit.Unicode(), Minimum: 0, Maximum: 1,
 		Values: []float64{0.96, 0.965, 0.97, 0.975, 0.98},
 	}
-	equalRows(t, paint(5, 1, barelyStarted.Draw), []string{"▁▁▁▁▁"})
-	equalRows(t, paint(5, 1, nearlyDone.Draw), []string{"█████"})
+	gridtest.RequireRows(t, gridtest.Paint(5, 1, barelyStarted.Draw), []string{"▁▁▁▁▁"})
+	gridtest.RequireRows(t, gridtest.Paint(5, 1, nearlyDone.Draw), []string{"█████"})
 }
 
 func TestSparklineDerivesItsDomainWhenBoundsAreInvalid(t *testing.T) {
@@ -38,7 +39,7 @@ func TestSparklineDerivesItsDomainWhenBoundsAreInvalid(t *testing.T) {
 		Glyphs: kit.Unicode(), Minimum: math.NaN(), Maximum: 10,
 		Values: []float64{4, 6},
 	}
-	equalRows(t, paint(2, 1, chart.Draw), []string{"▁█"})
+	gridtest.RequireRows(t, gridtest.Paint(2, 1, chart.Draw), []string{"▁█"})
 }
 
 func TestSparklineKeepsItsRowBeforeTheFirstSample(t *testing.T) {
@@ -52,10 +53,10 @@ func TestSparklineKeepsInvalidSamplesOutOfItsScale(t *testing.T) {
 		Glyphs: kit.Unicode(),
 		Values: []float64{math.NaN(), 0, math.Inf(1), 1},
 	}
-	equalRows(t, paint(4, 1, chart.Draw), []string{".▁.█"})
+	gridtest.RequireRows(t, gridtest.Paint(4, 1, chart.Draw), []string{".▁.█"})
 
 	constant := kit.Sparkline{Glyphs: kit.ASCII(), Values: []float64{5, 5}}
-	equalRows(t, paint(2, 1, constant.Draw), []string{"@@"})
+	gridtest.RequireRows(t, gridtest.Paint(2, 1, constant.Draw), []string{"@@"})
 }
 
 func TestBarChartSharesStableColumnsAcrossRows(t *testing.T) {
@@ -69,7 +70,7 @@ func TestBarChartSharesStableColumnsAcrossRows(t *testing.T) {
 	if got := chart.HeightForWidth(20); got != 2 {
 		t.Fatalf("HeightForWidth = %d, want two rows", got)
 	}
-	equalRows(t, paint(20, 2, chart.Draw), []string{
+	gridtest.RequireRows(t, gridtest.Paint(20, 2, chart.Draw), []string{
 		"one.######-------..5",
 		"ten.#############.10",
 	})
@@ -84,7 +85,7 @@ func TestBarChartMaximumAndInvalidValuesHaveDefinedGeometry(t *testing.T) {
 			{Label: "bad", Value: math.NaN()},
 		},
 	}
-	equalRows(t, paint(12, 2, chart.Draw), []string{
+	gridtest.RequireRows(t, gridtest.Paint(12, 2, chart.Draw), []string{
 		"half.###----",
 		"bad..-------",
 	})
@@ -95,8 +96,8 @@ func TestBarChartNeverClipsAValueIntoAnotherNumber(t *testing.T) {
 		Glyphs: kit.ASCII(), Maximum: 100,
 		Bars: []kit.Bar{{Label: "q", Value: 5, Text: "7000%"}},
 	}
-	equalRows(t, paint(3, 1, chart.Draw), []string{"q.-"})
-	equalRows(t, paint(5, 1, chart.Draw), []string{"7000%"})
+	gridtest.RequireRows(t, gridtest.Paint(3, 1, chart.Draw), []string{"q.-"})
+	gridtest.RequireRows(t, gridtest.Paint(5, 1, chart.Draw), []string{"7000%"})
 }
 
 var (

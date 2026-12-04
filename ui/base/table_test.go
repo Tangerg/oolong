@@ -82,13 +82,12 @@ func TestATableIsOrderedByTheColumnItWasAsked(t *testing.T) {
 }
 
 func TestTheCursorStaysOnTheRowItWasOnThroughASort(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	// Following it by index would land on whatever moved into that position, which is
 	// how a reader acts on the wrong row.
 	tbl := table()
-	paintWidget(scenes, 20, 3, tbl)
+	scenes.Paint(20, 3, tbl)
 	tbl.Select(2) // beta
 	tbl.SortBy(0)
 	if got, _ := tbl.Current(); got.name != "beta" {

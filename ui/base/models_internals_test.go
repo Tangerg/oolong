@@ -88,8 +88,7 @@ func (*retainedModal) Handle(input.Event) bool            { return false }
 func (*retainedModal) Place(image.Point) layout.Placement { return layout.Placement{} }
 
 func TestComponentCachesReleaseRemovedChildren(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	children := []*retainedWidget{{payload: []byte("one")}, {payload: []byte("two")}, {payload: []byte("three")}}
 	tabs := NewTabs(TabsConfig{Items: makeTabs(scenes, children)})
@@ -142,8 +141,7 @@ func TestTreeReplacementReleasesRemovedHierarchy(t *testing.T) {
 }
 
 func TestOwnedCollectionsReleaseOversizedBackingStorage(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	children := make([]*retainedWidget, 1024)
 	for i := range children {
@@ -200,8 +198,7 @@ func TestOwnedCollectionsReleaseOversizedBackingStorage(t *testing.T) {
 }
 
 func TestLongLivedModelsDetachConcreteStrings(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	backing := strings.Repeat("discarded ", 1024) + "owned"
 	source := backing[len(backing)-len("owned"):]

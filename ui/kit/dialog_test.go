@@ -14,8 +14,7 @@ import (
 )
 
 func TestDialogComposesPanelAndOneBehaviorOwner(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	body := base.NewEditor(base.EditorConfig{Initial: "body"})
 	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "Title", Content: body.Element()}, Glyphs: kit.ASCII(), Where: layout.Placement{Width: 16, Height: 5}})
@@ -23,12 +22,12 @@ func TestDialogComposesPanelAndOneBehaviorOwner(t *testing.T) {
 	if owner != dialog.Controller() || owner.Content() != dialog.Panel().Element() {
 		t.Fatal("dialog appearance is not attached through its controller")
 	}
-	drawn := strings.Join(paintWidget(scenes, 20, 7, dialog), "\n")
+	drawn := strings.Join(scenes.Paint(20, 7, dialog), "\n")
 	if !strings.Contains(drawn, "Title") || !strings.Contains(drawn, "body") {
 		t.Fatalf("missing dialog composition: %s", drawn)
 	}
 	owner.SetTitle("New title")
-	if !strings.Contains(strings.Join(paintWidget(scenes, 20, 7, dialog), "\n"), "New title") {
+	if !strings.Contains(strings.Join(scenes.Paint(20, 7, dialog), "\n"), "New title") {
 		t.Fatal("title paint read a stale duplicate")
 	}
 	root := scenes.Mount(dialog)
@@ -43,8 +42,7 @@ func TestDialogComposesPanelAndOneBehaviorOwner(t *testing.T) {
 }
 
 func TestDialogCanReplaceItsPanelBodyWithoutAnotherRouter(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	first := base.NewEditor(base.EditorConfig{})
 	second := base.NewEditor(base.EditorConfig{})
@@ -59,20 +57,18 @@ func TestDialogCanReplaceItsPanelBodyWithoutAnotherRouter(t *testing.T) {
 }
 
 func TestDialogWithNoBodyAndNoSpaceIsStillDrawable(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Glyphs: kit.ASCII()})
-	paintWidget(scenes, 1, 1, dialog)
+	scenes.Paint(1, 1, dialog)
 	scenes.Mount(dialog).Draw(grid.NewSurface(0, 0).View())
 }
 
 func TestDialogPlacementUsesConfiguredRectangle(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Glyphs: kit.ASCII(), Where: layout.Placement{Width: 4, Height: 3, Anchor: layout.Middle}})
-	rows := paintWidget(scenes, 10, 7, dialog)
+	rows := scenes.Paint(10, 7, dialog)
 	if !strings.Contains(rows[2], "+--+") {
 		t.Fatalf("centered rectangle: %v", rows)
 	}
@@ -86,8 +82,7 @@ func (s *spy) Focus(has bool)          { s.focused = has }
 func (s *spy) Handle(input.Event) bool { return false }
 
 func TestDialogPassesKeyboardOwnershipToItsContent(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	body := &spy{}
 	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "sure?", Content: scenes.Element(body)}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})

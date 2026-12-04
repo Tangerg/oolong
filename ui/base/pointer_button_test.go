@@ -24,8 +24,7 @@ func pointerReport(t *testing.T, parser *input.Parser, report string) input.Mous
 }
 
 func TestPointerReleaseMatchesCapturedButtonSGR(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		name    string
@@ -65,8 +64,7 @@ func TestPointerReleaseMatchesCapturedButtonSGR(t *testing.T) {
 }
 
 func TestPointerUnspecifiedReleaseCompletesCapturedButton(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, test := range []struct {
 		press  string
@@ -91,8 +89,7 @@ func TestPointerUnspecifiedReleaseCompletesCapturedButton(t *testing.T) {
 }
 
 func TestPointerMatchingReleaseCannotReviveEndedCapture(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	for _, end := range []string{"outside", "presentation gap", "left interface"} {
 		t.Run(end, func(t *testing.T) {
@@ -120,8 +117,7 @@ func TestPointerMatchingReleaseCannotReviveEndedCapture(t *testing.T) {
 }
 
 func TestSliderIgnoresAnotherButtonsRelease(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	slider := base.NewSlider(base.SliderConfig{Maximum: 100})
 	scenes.Mount(&sliderTrack{control: slider, rect: image.Rect(0, 0, 5, 1)}).

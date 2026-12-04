@@ -11,13 +11,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
 func TestSettingsComposeASelectableFittedValueList(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	type preference struct{ name string }
 	items := []preference{{"theme"}, {"wrap"}}
@@ -41,7 +41,7 @@ func TestSettingsComposeASelectableFittedValueList(t *testing.T) {
 		},
 	})
 
-	equalRows(t, paintWidget(scenes, 16, 2, settings), []string{
+	gridtest.RequireRows(t, scenes.Paint(16, 2, settings), []string{
 		"theme.......dark",
 		"wrap..........on",
 	})
@@ -49,15 +49,14 @@ func TestSettingsComposeASelectableFittedValueList(t *testing.T) {
 	if !scenes.Mount(settings).Handle(input.Key{Code: input.Right}) || values[1] != "off" {
 		t.Fatalf("right left values %v, want the selected value changed", values)
 	}
-	equalRows(t, paintWidget(scenes, 16, 2, settings), []string{
+	gridtest.RequireRows(t, scenes.Paint(16, 2, settings), []string{
 		"theme.......dark",
 		"wrap.........off",
 	})
 }
 
 func TestSettingsSkinProjectsDomainFailuresOutsideSelectableRows(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 	problem := errors.New("save failed")
 	settings := kit.NewSettings(kit.SettingsConfig[string]{
 		Behavior: base.SettingsConfig[string]{Items: []string{"theme", "wrap"}, Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
@@ -72,7 +71,7 @@ func TestSettingsSkinProjectsDomainFailuresOutsideSelectableRows(t *testing.T) {
 	if height := settings.HeightForWidth(16); height != 3 {
 		t.Fatalf("settings measured %d rows, want two choices and feedback", height)
 	}
-	equalRows(t, paintWidget(scenes, 16, 3, settings), []string{
+	gridtest.RequireRows(t, scenes.Paint(16, 3, settings), []string{
 		"theme...........", "wrap............", "save failed.....",
 	})
 	if fixture.Handle(input.Mouse{Pos: image.Pt(0, 2), Action: input.MouseDown, Button: input.ButtonLeft}) || settings.Controller().Selected() != 0 {

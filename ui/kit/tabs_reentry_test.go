@@ -38,8 +38,7 @@ func (p *cancellingPane) Handle(event input.Event) bool {
 }
 
 func TestTabsCannotFallbackToTheStripAfterReentrantCancellation(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	pane := &cancellingPane{}
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "a", Content: scenes.Element(pane)}, {Title: "b"}}}, NoRule: true})
@@ -56,8 +55,7 @@ func TestTabsCannotFallbackToTheStripAfterReentrantCancellation(t *testing.T) {
 }
 
 func TestTabsRetainTheArrivalFrameDuringCancellationRedraw(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	pane := &cancellingPane{}
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "a", Content: scenes.Element(pane)}, {Title: "b"}}}, NoRule: true})
@@ -75,8 +73,7 @@ func TestTabsRetainTheArrivalFrameDuringCancellationRedraw(t *testing.T) {
 }
 
 func TestTabsCannotFallbackToTheStripAfterReentrantLeave(t *testing.T) {
-	scenes := scenetest.New()
-	t.Cleanup(scenes.Close)
+	scenes := scenetest.For(t)
 
 	pane := &cancellingPane{}
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "a", Content: scenes.Element(pane)}, {Title: "b"}}}, NoRule: true})

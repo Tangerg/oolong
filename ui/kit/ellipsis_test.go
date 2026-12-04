@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -37,7 +38,7 @@ func TestTruncationUsesTheSuppliedGlyphCapability(t *testing.T) {
 				t.Fatal(err)
 			}
 			frame.Commit(1)
-			if got := transcriptRow(surface.View(), 0); got != tc.button {
+			if got := surface.Rows()[0]; got != tc.button {
 				t.Fatalf("button=%q, want %q", got, tc.button)
 			}
 			if got := button.Element().Measure(layout.Across, 1); got != 12 {
@@ -101,11 +102,11 @@ func TestParagraphElisionCannotGiveItsSuffixASourceLink(t *testing.T) {
 	if got := surface.Rows()[0]; got != "x🇧🇨" {
 		t.Fatalf("elided paragraph drew %q, want x🇧🇨", got)
 	}
-	if cell := cellAt(surface.View(), 0, 0); cell.Link != target || cell.Style != style {
+	if cell := gridtest.CellAt(surface.View(), 0, 0); cell.Link != target || cell.Style != style {
 		t.Fatalf("retained cell = %+v, want its original style and link", cell)
 	}
 	for column := 1; column < 3; column++ {
-		if cell := cellAt(surface.View(), column, 0); cell.Link != "" || cell.Style != style {
+		if cell := gridtest.CellAt(surface.View(), column, 0); cell.Link != "" || cell.Style != style {
 			t.Fatalf("suffix cell %d = %+v, want the retained style without a link", column, cell)
 		}
 	}
