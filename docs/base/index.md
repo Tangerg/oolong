@@ -78,6 +78,8 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 `base.Caret{Line, Byte}` addresses a byte offset in a logical line. `base.Point{Row, Col}` addresses terminal cells in a layout. The units remain explicit across wrapping and Unicode text. Vertical movement retains its desired cell column, including zero, while atomic elements snap to a boundary in the movement direction; layout queries do not reset that intent.
 
+Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Keep any application payloads alongside it. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.
+
 Multiline editors opt into `text.LayoutConfig.ReserveCaret`. A full logical line receives an empty continuation row for its final insertion position. Height, scrolling, vertical movement, hit testing and selection all consume that same immutable projection, including gutter and resize handling. Ordinary text layouts keep their existing passive row count unless they request this editing policy.
 
 ## Rich content behavior

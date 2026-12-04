@@ -79,6 +79,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Added
 
+- `base.EditSession.Capture` saves a text range with its atomic element identities. `base.Editor.SetContent` restores it in one undoable revision. The composer uses it to recall a draft with its original paste bytes.
+
 - `core/program.Scope.StartStream` runs a producer with an ordered, bounded writer and delivers its final outcome to the scope's owner. The returned task reports worker completion and delivery separately.
 
 - `core/content.StreamDocument.Abort` closes an unfinished source and settles failed final preparation in one notification. `DocumentChange.Err()` preserves a sole cause unchanged and combines both causes when source and preparation fail independently.

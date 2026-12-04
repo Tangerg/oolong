@@ -148,10 +148,7 @@ func (e *Editor) SetMask(mask string) {
 }
 
 func (e *Editor) SetText(value string) {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
-	e.ensure()
-	e.Session().replace(e, editReplacement{text: value, whole: true}, e.finishReplacement)
+	e.SetContent(EditContent{value: value})
 }
 
 func (e *Editor) Empty() bool {

@@ -21,7 +21,7 @@ type editReplacement struct {
 	history        editHistoryPolicy
 	whole          bool
 	expandClusters bool
-	mark           *elementMark
+	marks          []elementMark
 }
 
 // Text, marks and history settle before the view callback, which may only settle
@@ -41,7 +41,14 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 		start.Byte, end.Byte = completeClusters(s.lines[start.Line], start.Byte, end.Byte)
 	}
 	value := s.canonicalText(replacement.text)
-	changed := replacement.mark != nil || s.replacementChanges(start, end, value)
+	var changed bool
+	var previous string
+	if replacement.whole {
+		previous = s.Text()
+		changed = value != previous || !slices.Equal(s.marks, replacement.marks)
+	} else {
+		changed = len(replacement.marks) != 0 || s.replacementChanges(start, end, value)
+	}
 	if view != nil {
 		// Only a coalesced edit that changes text continues the interaction; a
 		// handled no-op ends it like every other no-op path.
@@ -58,7 +65,6 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	if replacement.whole {
 		// Whole replacements have no edit location; retaining their unchanged edges
 		// keeps peer positions stable. Range edits keep their actual coordinates.
-		previous := s.Text()
 		wholeChange.Start = commonRunePrefix(previous, value)
 		wholeChange.OldEnd, wholeChange.NewEnd = commonRuneSuffixStarts(previous, value, wholeChange.Start)
 	}
@@ -66,13 +72,13 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	if replacement.whole {
 		change = wholeChange
 	}
-	if replacement.mark != nil {
-		mark := *replacement.mark
-		where, _ := slices.BinarySearchFunc(s.marks, mark, func(a, b elementMark) int {
+	if len(replacement.marks) != 0 {
+		where, _ := slices.BinarySearchFunc(s.marks, replacement.marks[0], func(a, b elementMark) int {
 			return a.Start - b.Start
 		})
-		s.marks = slices.Insert(s.marks, where, mark)
+		s.marks = slices.Insert(s.marks, where, replacement.marks...)
 	}
+	s.settleMarks()
 	if settleView != nil {
 		settleView(caret, true)
 	}
@@ -132,7 +138,6 @@ func (s *EditSession) applyRange(start, end Caret, value string) ([]string, Chan
 	copy(lines[last+1:], before[end.Line+1:])
 	s.lines = lines
 	caret := Caret{Line: last, Byte: len(lines[last]) - len(tail)}
-	s.settleMarks()
 	return before, change, caret
 }
 
@@ -186,7 +191,7 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, kind Element
 	at := s.offsetOf(start) + len(lead)
 	mark := elementMark{ID: id, Kind: kind, Start: at, End: at + len(body), Atomic: true}
 	var inserted Element
-	s.replace(view, editReplacement{start: start, end: end, text: lead + body + " ", mark: &mark}, func(caret Caret, changed bool) {
+	s.replace(view, editReplacement{start: start, end: end, text: lead + body + " ", marks: []elementMark{mark}}, func(caret Caret, changed bool) {
 		inserted = s.elementOf(mark)
 		settleView(caret, changed)
 	})

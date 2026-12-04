@@ -1,0 +1,77 @@
+package base
+
+import (
+	"iter"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Tangerg/oolong/ui/core/text"
+)
+
+// EditContent is an immutable range of editor text and its complete atomic elements.
+// Its zero value is empty. Payloads associated with element IDs belong to the host.
+type EditContent struct {
+	value string
+	marks []elementMark
+	owner *byte
+}
+
+// Capture copies the half-open byte range [start, end) of the current text.
+// It panics for out-of-range or split UTF-8 positions. A partially included
+// element, or one whose boundary joins a new grapheme, contributes ordinary
+// text. Capturing does not advance the revision.
+func (s *EditSession) Capture(start, end int) EditContent {
+	value := s.Text()
+	part := value[start:end]
+	if start < len(value) && !utf8.RuneStart(value[start]) || end < len(value) && !utf8.RuneStart(value[end]) {
+		panic("base: edit content range splits a UTF-8 character")
+	}
+	clipped := len(part) != len(value)
+	if clipped {
+		part = strings.Clone(part)
+	}
+	content := EditContent{value: part}
+	for _, mark := range s.marks {
+		if mark.Start < start || mark.End > end {
+			continue
+		}
+		mark.Start -= start
+		mark.End -= start
+		if clipped && (!text.IsClusterBoundary(part, mark.Start) || !text.IsClusterBoundary(part, mark.End)) {
+			continue
+		}
+		content.marks = append(content.marks, mark)
+	}
+	if len(content.marks) != 0 {
+		content.owner = s.elementOwner
+	}
+	return content
+}
+
+// Text returns the captured bytes.
+func (c EditContent) Text() string { return c.value }
+
+// ElementIDs yields each element's starting byte offset in the capture and its
+// original session identity, in document order.
+func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
+	return func(yield func(int, ElementID) bool) {
+		for _, mark := range c.marks {
+			if !yield(mark.Start, ElementID{owner: c.owner, serial: mark.ID}) {
+				return
+			}
+		}
+	}
+}
+
+// SetContent replaces the whole document in one undoable edit using the current
+// line policy. Captured element IDs can only be restored to their original
+// session. Supplying elements from another session panics before any change.
+func (e *Editor) SetContent(content EditContent) {
+	if content.owner != nil && content.owner != e.Session().elementOwner {
+		panic("base: edit content contains elements from another session")
+	}
+	e.beginViewUpdate()
+	defer e.endViewUpdate()
+	e.ensure()
+	e.Session().replace(e, editReplacement{text: content.value, whole: true, marks: content.marks}, e.finishReplacement)
+}
