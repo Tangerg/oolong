@@ -174,8 +174,7 @@ func TestTextThatTurnedOutToBeACommentStopsBeingOnTheScreen(t *testing.T) {
 
 func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 	started := make(chan *agentBridge, 1)
-	host, stop := runAgent(t, captureRuns{started})
-	defer stop()
+	host, _ := runAgent(t, captureRuns{started}, 90, 24)
 	host.Type("verify final document")
 	host.Press(input.Enter)
 	bridge := <-started
@@ -209,8 +208,7 @@ func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 
 func TestSourceErrorDoesNotPoisonTheNextRun(t *testing.T) {
 	started := make(chan *agentBridge, 2)
-	host, stop := runAgent(t, captureRuns{started})
-	defer stop()
+	host, _ := runAgent(t, captureRuns{started}, 90, 24)
 	host.Type("first")
 	host.Press(input.Enter)
 	first := <-started

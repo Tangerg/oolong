@@ -40,8 +40,7 @@ func (h *imageHost) ReleaseImage(resource graphics.Resource) error {
 func TestViewerCropsTheSamePNGAndQuits(t *testing.T) {
 	host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 40, Height: 12})}
 	defer host.resources.RevokeAll()
-	done := make(chan error, 1)
-	go func() { done <- run(t.Context(), filepath.Join("../..", samplePNG), host) }()
+	wait := uitest.Start(t, func(ctx context.Context) error { return run(ctx, filepath.Join("../..", samplePNG), host) })
 	until := func(description, sequence string) {
 		t.Helper()
 		host.Until(t, description, func() bool { return strings.Contains(host.Frames(), sequence) })
@@ -54,9 +53,7 @@ func TestViewerCropsTheSamePNGAndQuits(t *testing.T) {
 	host.Type("1")
 	host.Until(t, "restored whole image", func() bool { return strings.Count(host.Frames(), "a=p,i=1,p=1,c=") >= 2 })
 	host.Send(input.Key{Code: input.Character, Rune: 'с', BaseRune: 'c', Mods: input.Ctrl})
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	wait()
 	if host.image.Live() {
 		t.Fatal("viewer left an image allocated on its caller-owned host")
 	}
@@ -64,13 +61,10 @@ func TestViewerCropsTheSamePNGAndQuits(t *testing.T) {
 
 func TestViewerExplainsUnavailableGraphics(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 48, Height: 5})
-	done := make(chan error, 1)
-	go func() { done <- run(t.Context(), filepath.Join("../..", samplePNG), host) }()
+	wait := uitest.Start(t, func(ctx context.Context) error { return run(ctx, filepath.Join("../..", samplePNG), host) })
 	host.Shows(t, "PNG preview unavailable: oolong-icon.png")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	wait()
 	if strings.Contains(host.Frames(), "\x1b_G") {
 		t.Fatal("plain host received graphics commands")
 	}

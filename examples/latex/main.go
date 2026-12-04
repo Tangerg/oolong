@@ -21,7 +21,7 @@ import (
 )
 
 func main() {
-	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) { return newLatex(runtime).Element(), nil }}
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: buildLatex}
 	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "latex:", err)
 		os.Exit(1)
@@ -29,7 +29,6 @@ func main() {
 }
 
 type latexScreen struct {
-	element scene.Element
 	runtime *program.Runtime
 	theme   kit.Theme
 	formula *latex.Formula
@@ -38,7 +37,7 @@ type latexScreen struct {
 
 const quitLatex keymap.Action = "quit"
 
-func newLatex(runtime *program.Runtime) *latexScreen {
+func buildLatex(runtime *program.Runtime) (scene.Element, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
 	look := latexlook.New(theme, runtime.Environment().Locale())
 	look.Align = layout.Center
@@ -47,10 +46,9 @@ func newLatex(runtime *program.Runtime) *latexScreen {
 		theme:   theme,
 		formula: latex.Render(latexSource, look),
 	}
-	screen.element = drawn.Element("latex", screen)
 	screen.keys.Bind(quitLatex, input.Chord{Rune: 'q'})
 	screen.keys.Bind(quitLatex, input.Ctrl.Rune('c'))
-	return screen
+	return drawn.Element("latex", screen), nil
 }
 
 func (s *latexScreen) Draw(view grid.View) {
@@ -82,5 +80,3 @@ func (s *latexScreen) Handle(event input.Event) bool {
 }
 
 const latexSource = `x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`
-
-func (s *latexScreen) Element() scene.Element { return s.element }

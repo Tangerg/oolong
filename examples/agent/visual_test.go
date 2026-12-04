@@ -1,18 +1,17 @@
 package main
 
 import (
-	"context"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
+
+	"github.com/Tangerg/oolong/ui/uitest"
 
 	"github.com/Tangerg/oolong/examples/internal/visualtest"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
-	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
 var visualGround = grid.Ground{
@@ -20,35 +19,12 @@ var visualGround = grid.Ground{
 	BG: grid.RGBColor(0x18, 0x20, 0x28),
 }
 
-func runVisualAgent(t *testing.T, width, height int, depth grid.Depth) (*visualtest.Host, func()) {
+func runVisualAgent(t *testing.T, width, height int, depth grid.Depth) *visualtest.Host {
 	t.Helper()
 	host := visualtest.New(t, visualtest.Config{Width: width, Height: height, Ground: visualGround})
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{
-			Host:  host,
-			Color: depth, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-				agent, err := newAgent(runtime, mockBackend{})
-				if err != nil {
-					return scene.Element{}, err
-				}
-				return agent.Element(), nil
-			},
-		}
-		done <- app.Run(ctx)
-	}()
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			cancel()
-			if err := <-done; err != nil {
-				t.Errorf("visual agent stopped with %v", err)
-			}
-		})
-	}
-	t.Cleanup(stop)
-	return host, stop
+	app := program.InlineConfig{Host: host, Color: depth, Build: agentBuilder(mockBackend{})}
+	uitest.Start(t, app.Run)
+	return host
 }
 
 func TestReviewScreenAtRepresentativeWidths(t *testing.T) {
@@ -61,8 +37,7 @@ func TestReviewScreenAtRepresentativeWidths(t *testing.T) {
 	} {
 		t.Run(size.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				host, stop := runVisualAgent(t, size.width, size.height, grid.TrueColor)
-				defer stop()
+				host := runVisualAgent(t, size.width, size.height, grid.TrueColor)
 				host.Shows(t, "Ask the mock agent")
 				host.Type("move validation into its owner")
 				host.Press(input.Enter)
@@ -93,10 +68,9 @@ func TestColorDepthChangesEncodingWithoutChangingLayout(t *testing.T) {
 	var rows string
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			host, stop := runVisualAgent(t, 72, 18, tt.depth)
+			host := runVisualAgent(t, 72, 18, tt.depth)
 			host.Shows(t, "Ask the mock agent")
 			capture := host.Capture(t)
-			stop()
 
 			if !strings.Contains(capture.Encoding, tt.want) {
 				t.Errorf("frame at %s depth does not contain %q: %q", tt.name, tt.want, capture.Encoding)

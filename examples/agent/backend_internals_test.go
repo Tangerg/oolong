@@ -133,8 +133,7 @@ func (b captureRuns) Run(ctx context.Context, _ runRequest, output agentOutput) 
 
 func TestLateIngressCannotFinishTheNextAgentRun(t *testing.T) {
 	started := make(chan *agentBridge, 2)
-	host, stop := runAgent(t, captureRuns{started})
-	defer stop()
+	host, _ := runAgent(t, captureRuns{started}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 	host.Type("first")
 	host.Press(input.Enter)
@@ -163,8 +162,7 @@ func TestLateIngressCannotFinishTheNextAgentRun(t *testing.T) {
 
 func TestSemanticDismissAnswersTheWaitingReview(t *testing.T) {
 	started := make(chan *agentBridge, 1)
-	host, stop := runAgent(t, captureRuns{started})
-	defer stop()
+	host, _ := runAgent(t, captureRuns{started}, 90, 24)
 	host.Type("review")
 	host.Press(input.Enter)
 	bridge := <-started
@@ -197,8 +195,7 @@ func TestSemanticDismissAnswersTheWaitingReview(t *testing.T) {
 
 func TestReviewCancellationWithdrawsItsDialog(t *testing.T) {
 	started := make(chan *agentBridge, 1)
-	host, stop := runAgent(t, captureRuns{started})
-	defer stop()
+	host, _ := runAgent(t, captureRuns{started}, 90, 24)
 	host.Type("review")
 	host.Press(input.Enter)
 	bridge := <-started

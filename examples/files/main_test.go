@@ -30,13 +30,10 @@ func tree() []base.Node[entry] {
 
 func TestTheKeyboardMovesBetweenPanesAndTheBranchesOpen(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			return newBrowser(runtime, tree()).Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		return newBrowser(runtime, tree()).Element(), nil
+	}}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "core")
 	host.Shows(t, "README.md")
@@ -53,9 +50,7 @@ func TestTheKeyboardMovesBetweenPanesAndTheBranchesOpen(t *testing.T) {
 	host.Shows(t, "tab focus next")
 
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	wait()
 }
 
 func TestDirectoryReadErrorsReachTheRootAndPreview(t *testing.T) {
@@ -92,23 +87,18 @@ func TestBrowserShowsTheReadFailureAndLoadsTheNextSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := uitest.New(t, uitest.Config{Width: 160, Height: 14})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			root := newBrowser(runtime, []base.Node[entry]{
-				{Item: entry{name: "gone", path: missing}}, {Item: entry{name: "next", path: good}},
-			})
-			return root.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		root := newBrowser(runtime, []base.Node[entry]{
+			{Item: entry{name: "gone", path: missing}}, {Item: entry{name: "next", path: good}},
+		})
+		return root.Element(), nil
+	}}
+	wait := uitest.Start(t, app.Run)
 	host.Shows(t, pathErr.Err.Error())
 	host.Press(input.Down)
 	host.Shows(t, "next selection loaded")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	wait()
 }
 
 func TestPreviewDoesNotFollowASelectedLink(t *testing.T) {

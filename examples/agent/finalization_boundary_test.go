@@ -106,8 +106,7 @@ func (b finalizingBackend) Run(ctx context.Context, _ runRequest, output agentOu
 func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started, sourceDone := make(chan *agentBridge, 1), make(chan struct{})
-		host, stop := runAgent(t, finalizingBackend{started: started, finish: sourceDone})
-		defer stop()
+		host, _ := runAgent(t, finalizingBackend{started: started, finish: sourceDone}, 90, 24)
 		entered, gate := make(chan struct{}), make(chan struct{})
 		release := sync.OnceFunc(func() { close(gate) })
 		defer release()

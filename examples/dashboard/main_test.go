@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"image"
 	"strings"
 	"sync/atomic"
@@ -24,27 +23,17 @@ func TestCompletedDashboardStopsPainting(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
 			var paints atomic.Int64
-			ctx, cancel := context.WithCancel(t.Context())
-			finished := make(chan error, 1)
-			go func() {
-				app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit Run(ctx); the builder has no separate context parameter.
-					d, err := newDashboard(runtime)
-					if err != nil {
-						return scene.Element{}, err
-					}
-					d.motion = motion
-					d.work.rows.SetItems([]task{{name: "last task", total: 1}})
-					d.Element().SetPaint(func(scene.Frame) { paints.Add(1) })
-					return d.Element(), nil
-				}}
-				finished <- app.Run(ctx)
-			}()
-			defer func() {
-				cancel()
-				if err := <-finished; err != nil {
-					t.Error(err)
+			app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+				d, err := newDashboard(runtime)
+				if err != nil {
+					return scene.Element{}, err
 				}
-			}()
+				d.motion = motion
+				d.work.rows.SetItems([]task{{name: "last task", total: 1}})
+				d.Element().SetPaint(func(scene.Frame) { paints.Add(1) })
+				return d.Element(), nil
+			}}
+			uitest.Start(t, app.Run)
 			host.Shows(t, "waiting")
 			host.Shows(t, "done")
 			time.Sleep(dashboardTickInterval)
@@ -59,17 +48,8 @@ func TestCompletedDashboardStopsPainting(t *testing.T) {
 
 func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			d, err := newDashboard(runtime)
-			if err != nil {
-				return scene.Element{}, err
-			}
-			return d.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: buildDashboard}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "tasks")
 	host.Shows(t, "activity")
@@ -116,9 +96,7 @@ func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 	host.Shows(t, "3 tasks/tick")
 
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	wait()
 }
 
 func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
@@ -127,17 +105,8 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 	// begins at zero, so the slider claimed whichever row happened to be first: a
 	// press on the slider did nothing and a press on the row above it moved the rate.
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			d, err := newDashboard(runtime)
-			if err != nil {
-				return scene.Element{}, err
-			}
-			return d.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: buildDashboard}
+	wait := uitest.Start(t, app.Run)
 	host.Type("2")
 	host.Shows(t, "1 tasks/tick")
 
@@ -158,9 +127,7 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 	host.Shows(t, "3 tasks/tick")
 
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	wait()
 }
 
 func TestTaskStatusIsDerivedFromCompletedWork(t *testing.T) {

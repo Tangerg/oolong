@@ -44,32 +44,27 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 	host.Send(input.Key{Rune: 'l', Mods: input.Ctrl})
 	host.Press(input.Enter)
 	host.Shows(t, "sent: @docs/core/architecture.md")
-	quit(t, host, done)
-}
-
-func runPrompt(t *testing.T) (*uitest.Host, <-chan error) {
-	t.Helper()
-	host := uitest.New(t, uitest.Config{Width: 80, Height: 16})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			return newPrompt(runtime).Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
-	return host, done
-}
-
-func quit(t *testing.T, host *uitest.Host, done <-chan error) {
-	t.Helper()
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
 	if err := <-done; err != nil {
-		t.Fatalf("composer stopped with %v", err)
+		t.Fatal(err)
+	}
+}
+
+func runPrompt(t *testing.T) (*uitest.Host, func()) {
+	t.Helper()
+	host := uitest.New(t, uitest.Config{Width: 80, Height: 16})
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		return newPrompt(runtime).Element(), nil
+	}}
+	wait := uitest.Start(t, app.Run)
+	return host, func() {
+		host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+		wait()
 	}
 }
 
 func TestAReferenceCompletionBecomesOrdinaryPromptText(t *testing.T) {
-	host, done := runPrompt(t)
+	host, quit := runPrompt(t)
 	host.Shows(t, "Type @ to reference")
 	host.Type("@arch")
 	host.Shows(t, "ownership and layering")
@@ -77,11 +72,11 @@ func TestAReferenceCompletionBecomesOrdinaryPromptText(t *testing.T) {
 	host.Type(" explain the ownership rule")
 	host.Press(input.Enter)
 	host.Shows(t, "sent: @docs/core/architecture.md explain the ownership rule")
-	quit(t, host, done)
+	quit()
 }
 
 func TestALargePasteIsOneApplicationOwnedElement(t *testing.T) {
-	host, done := runPrompt(t)
+	host, quit := runPrompt(t)
 	host.Shows(t, "Type @ to reference")
 	host.Send(input.Paste{Text: "one\ntwo\nthree\nfour"})
 	host.Shows(t, "[paste 4 lines]")
@@ -89,11 +84,11 @@ func TestALargePasteIsOneApplicationOwnedElement(t *testing.T) {
 	host.Shows(t, "[paste 4 lines]")
 	host.Press(input.Enter)
 	host.Shows(t, "1 attached paste(s)")
-	quit(t, host, done)
+	quit()
 }
 
 func TestUndoRestoresTheOriginalPastePayload(t *testing.T) {
-	host, done := runPrompt(t)
+	host, quit := runPrompt(t)
 	host.Shows(t, "Type @ to reference")
 	host.Send(input.Paste{Text: "one\ntwo\nthree\nfour"})
 	host.Shows(t, "[paste 4 lines]")
@@ -104,11 +99,11 @@ func TestUndoRestoresTheOriginalPastePayload(t *testing.T) {
 	host.Shows(t, "[paste 4 lines]")
 	host.Press(input.Enter)
 	host.Shows(t, "1 attached paste(s)")
-	quit(t, host, done)
+	quit()
 }
 
 func TestHistoryRestoresAnEntryWithoutLosingTheEditingPath(t *testing.T) {
-	host, done := runPrompt(t)
+	host, quit := runPrompt(t)
 	host.Shows(t, "Type @ to reference")
 	host.Type("alpha")
 	host.Press(input.Enter)
@@ -117,7 +112,7 @@ func TestHistoryRestoresAnEntryWithoutLosingTheEditingPath(t *testing.T) {
 	host.Type("-again")
 	host.Press(input.Enter)
 	host.Shows(t, "sent: alpha-again")
-	quit(t, host, done)
+	quit()
 }
 
 func TestRemovedPasteRetainsOriginalIdentityAndBytesThroughUndo(t *testing.T) {
@@ -257,7 +252,7 @@ func TestHistoryDistinguishesAttachmentsWithTheSameLabel(t *testing.T) {
 }
 
 func TestMovingAwayFromAReferenceLeavesTheDraftUntouched(t *testing.T) {
-	host, done := runPrompt(t)
+	host, quit := runPrompt(t)
 	host.Shows(t, "Type @ to reference")
 	host.Type("keep @arch")
 	host.Shows(t, "ownership and layering")
@@ -265,7 +260,7 @@ func TestMovingAwayFromAReferenceLeavesTheDraftUntouched(t *testing.T) {
 	host.Press(input.Tab)
 	host.Press(input.Enter)
 	host.Shows(t, "sent: keep @arch")
-	quit(t, host, done)
+	quit()
 }
 
 func TestLargePasteKeepsPhysicalLineEndingsThroughHistory(t *testing.T) {

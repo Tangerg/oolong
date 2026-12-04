@@ -19,17 +19,19 @@ import (
 )
 
 func main() {
-	app := program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
-		d, err := newDashboard(runtime)
-		if err != nil {
-			return scene.Element{}, err
-		}
-		return d.Element(), nil
-	}}
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: buildDashboard}
 	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "dashboard:", err)
 		os.Exit(1)
 	}
+}
+
+func buildDashboard(runtime *program.Runtime) (scene.Element, error) {
+	d, err := newDashboard(runtime)
+	if err != nil {
+		return scene.Element{}, err
+	}
+	return d.Element(), nil
 }
 
 type dashboard struct {

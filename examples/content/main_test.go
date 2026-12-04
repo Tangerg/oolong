@@ -4,23 +4,13 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/program"
-	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
 func TestThePeerRenderersComposeAndQuit(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 88, Height: 22})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			screen, err := newContent(runtime)
-			if err != nil {
-				return scene.Element{}, err
-			}
-			return screen.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: buildContent}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "Three peers, one document")
 	host.Shows(t, "github-dark")
@@ -34,7 +24,5 @@ func TestThePeerRenderersComposeAndQuit(t *testing.T) {
 	host.Shows(t, "Three peers, one document")
 
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	wait()
 }

@@ -47,18 +47,15 @@ func (h *observedHost) state() (string, int) {
 func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 	host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 72, Height: 10})}
 	started := make(chan *reader, 1)
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-			r, err := newPacedReader(runtime, 64, time.Millisecond)
-			if err != nil {
-				return scene.Element{}, err
-			}
-			started <- r
-			return r.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+		r, err := newPacedReader(runtime, 64, time.Millisecond)
+		if err != nil {
+			return scene.Element{}, err
+		}
+		started <- r
+		return r.Element(), nil
+	}}
+	wait := uitest.Start(t, app.Run)
 
 	host.Until(t, "the Markdown heading to become visible", func() bool {
 		return strings.Contains(host.Frames(), "What is happening here")
@@ -82,9 +79,7 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 	}
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	wait()
 }
 
 func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {

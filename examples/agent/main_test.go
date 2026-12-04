@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"sync"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
-	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
@@ -38,37 +36,15 @@ func TestParseCommandKeepsProductSyntaxInTheApplication(t *testing.T) {
 	}
 }
 
-func runAgent(t *testing.T, backend agentBackend) (*uitest.Host, func()) {
+func runAgent(t *testing.T, backend agentBackend, width, height int) (*uitest.Host, func()) {
 	t.Helper()
-	host := uitest.New(t, uitest.Config{Width: 90, Height: 24})
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Runtime scopes inherit ctx from Run; the app does not own a second parent lifetime.
-			agent, err := newAgent(runtime, backend)
-			if err != nil {
-				return scene.Element{}, err
-			}
-			return agent.Element(), nil
-		}}
-		done <- app.Run(ctx)
-	}()
-
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			cancel()
-			if err := <-done; err != nil {
-				t.Errorf("agent stopped with %v", err)
-			}
-		})
-	}
-	t.Cleanup(stop)
-	return host, stop
+	host := uitest.New(t, uitest.Config{Width: width, Height: height})
+	app := program.InlineConfig{Host: host, Build: agentBuilder(backend)}
+	return host, uitest.Start(t, app.Run)
 }
 
 func TestMockAgentStreamsReviewsAndVerifiesOneRun(t *testing.T) {
-	host, stop := runAgent(t, mockBackend{})
+	host, wait := runAgent(t, mockBackend{}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 
 	host.Type("move validation into its owner")
@@ -86,11 +62,11 @@ func TestMockAgentStreamsReviewsAndVerifiesOneRun(t *testing.T) {
 	host.Shows(t, "complete")
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	stop()
+	wait()
 }
 
 func TestDenyingAToolCallIsAProductResult(t *testing.T) {
-	host, stop := runAgent(t, mockBackend{})
+	host, wait := runAgent(t, mockBackend{}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 	host.Type("make a risky change")
 	host.Press(input.Enter)
@@ -102,11 +78,11 @@ func TestDenyingAToolCallIsAProductResult(t *testing.T) {
 	host.Shows(t, "complete")
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	stop()
+	wait()
 }
 
 func TestSlashCompletionRunsTheRegisteredCommand(t *testing.T) {
-	host, stop := runAgent(t, mockBackend{})
+	host, wait := runAgent(t, mockBackend{}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 	host.Type("/he")
 	host.Shows(t, "show the commands")
@@ -118,7 +94,7 @@ func TestSlashCompletionRunsTheRegisteredCommand(t *testing.T) {
 	host.Shows(t, "/plan <fast|careful>")
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	stop()
+	wait()
 }
 
 type waitingBackend struct{}
@@ -135,7 +111,7 @@ func (waitingBackend) Run(ctx context.Context, _ runRequest, output agentOutput)
 }
 
 func TestCancellingSettlesTheBackgroundRun(t *testing.T) {
-	host, stop := runAgent(t, waitingBackend{})
+	host, wait := runAgent(t, waitingBackend{}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 	host.Type("wait")
 	host.Press(input.Enter)
@@ -145,7 +121,7 @@ func TestCancellingSettlesTheBackgroundRun(t *testing.T) {
 	host.Shows(t, "cancelled")
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	stop()
+	wait()
 }
 
 type failedBackend struct{ err error }
@@ -161,8 +137,7 @@ func TestCancellationCannotHideABackendFailure(t *testing.T) {
 		{name: "wrapped", cause: fmt.Errorf("backend failed: %w", context.Canceled)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			host, stop := runAgent(t, failedBackend{err: tc.cause})
-			defer stop()
+			host, _ := runAgent(t, failedBackend{err: tc.cause}, 90, 24)
 			host.Shows(t, "Ask the mock agent")
 			host.Type("fail")
 			host.Press(input.Enter)
@@ -172,48 +147,24 @@ func TestCancellationCannotHideABackendFailure(t *testing.T) {
 	}
 }
 
-// runAgentAt is runAgent at a size a test chose, for the screens where the size is
-// the thing being tested.
-func runAgentAt(t *testing.T, width, height int) (*uitest.Host, func()) {
-	t.Helper()
-	host := uitest.New(t, uitest.Config{Width: width, Height: height})
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-			agent, err := newAgent(runtime, mockBackend{})
-			if err != nil {
-				return scene.Element{}, err
-			}
-			return agent.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
-	return host, func() {
-		host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-		if err := <-done; err != nil {
-			t.Errorf("the program ended with %v", err)
-		}
-	}
-}
-
 func TestTheChangeUnderReviewCanBeReadOnAShortTerminal(t *testing.T) {
 	// The title takes a row and the change has to have one. Counting only the form
 	// against the pane's height left the change no rows at all, and somebody was
 	// asked to allow a change that was not on the screen.
-	host, stop := runAgentAt(t, 37, 8)
-	defer stop()
+	host, wait := runAgent(t, mockBackend{}, 37, 8)
 	host.Type("move validation into its owner")
 	host.Press(input.Enter)
 	host.Shows(t, "Allow this tool call?")
 	host.Shows(t, "func")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	wait()
 }
 
 func TestTheWheelScrollsTheChangeItLandedOn(t *testing.T) {
 	// A pointer region is staged in the coordinates the report will arrive in.
 	// Handing the report straight to the window aimed it at whatever was at the top
 	// of the pane, so a wheel anywhere over the change did nothing.
-	host, stop := runAgentAt(t, 37, 14)
-	defer stop()
+	host, wait := runAgent(t, mockBackend{}, 37, 14)
 	host.Type("move validation into its owner")
 	host.Press(input.Enter)
 	host.Shows(t, "Allow this tool call?")
@@ -235,6 +186,8 @@ func TestTheWheelScrollsTheChangeItLandedOn(t *testing.T) {
 	host.Press(input.Enter)
 	host.Shows(t, "Allow this tool call?")
 	host.Shows(t, "func parse")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	wait()
 }
 
 type panickingBackend struct{}
@@ -247,8 +200,7 @@ func (panickingBackend) Run(_ context.Context, _ runRequest, output agentOutput)
 }
 
 func TestBackendPanicKeepsTheSessionAndPartialResponse(t *testing.T) {
-	host, stop := runAgent(t, panickingBackend{})
-	defer stop()
+	host, _ := runAgent(t, panickingBackend{}, 90, 24)
 	host.Type("start")
 	host.Press(input.Enter)
 	host.Shows(t, "partial response")
@@ -256,7 +208,7 @@ func TestBackendPanicKeepsTheSessionAndPartialResponse(t *testing.T) {
 }
 
 func TestPlanCommandSelectsThePlanningModeForTheNextRequest(t *testing.T) {
-	host, stop := runAgent(t, mockBackend{})
+	host, _ := runAgent(t, mockBackend{}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 	host.Send(input.Paste{Text: "/plan fast"})
 	host.Press(input.Enter)
@@ -266,5 +218,4 @@ func TestPlanCommandSelectsThePlanningModeForTheNextRequest(t *testing.T) {
 	host.Shows(t, "Review tool call")
 	host.Press(input.Enter)
 	host.Shows(t, "skipped")
-	stop()
 }

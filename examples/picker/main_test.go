@@ -12,13 +12,10 @@ import (
 func TestTypingNarrowsAndEnterPicks(t *testing.T) {
 	chosen := ""
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			return newPicker(runtime, files(), &chosen).Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		return newPicker(runtime, files(), &chosen).Element(), nil
+	}}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "type to narrow")
 	host.Shows(t, "25 of 25")
@@ -32,9 +29,7 @@ func TestTypingNarrowsAndEnterPicks(t *testing.T) {
 	host.Shows(t, "ter.go")
 
 	host.Press(input.Enter)
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	wait()
 	if chosen != "ui/core/term/writer.go" {
 		t.Fatalf("picked %q", chosen)
 	}

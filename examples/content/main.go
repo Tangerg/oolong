@@ -26,13 +26,7 @@ import (
 )
 
 func main() {
-	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
-		screen, err := newContent(runtime)
-		if err != nil {
-			return scene.Element{}, err
-		}
-		return screen.Element(), nil
-	}}
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: buildContent}
 	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "content:", err)
 		os.Exit(1)
@@ -63,6 +57,14 @@ const (
 	showFormula  keymap.Action = "show-formula"
 	quitContent  keymap.Action = "quit"
 )
+
+func buildContent(runtime *program.Runtime) (scene.Element, error) {
+	screen, err := newContent(runtime)
+	if err != nil {
+		return scene.Element{}, err
+	}
+	return screen.element, nil
+}
 
 func newContent(runtime *program.Runtime) (*contentScreen, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
@@ -162,5 +164,3 @@ x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
 $$
 
 The modules share a drawable contract. Each owns its layout and optional text projection.`
-
-func (s *contentScreen) Element() scene.Element { return s.element }

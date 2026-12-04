@@ -22,3 +22,5 @@ The coordinated release index preserves each historical version heading. Its lin
 Scoped widget tests register frame cleanup at construction. Grid, text, base and kit tests share the same dotted representation of unwritten cells. Plain transcript rows use the grid’s text projection, including wide glyphs.
 
 UI tests share the fatal check for an unexpected setup error. Go type checking verified the static error type at every migrated call across macOS, Linux and Windows. An injected failure stopped the test at the original caller.
+
+Interactive tests now start programs with `uitest.Start(t, cfg.Run)`. Receiving a quit event can be verified separately from cleanup cancellation. The Markdown and LaTeX builders hand their only scene element straight to the runtime.

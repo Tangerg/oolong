@@ -14,11 +14,8 @@ import (
 
 func TestExactAndLongerSequencesBothWork(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 12})
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: newKeys}
-		done <- app.Run(t.Context())
-	}()
+	app := program.ScreenConfig{Host: host, Build: newKeys}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "waiting for a shortcut")
 	host.Type("g")
@@ -26,9 +23,7 @@ func TestExactAndLongerSequencesBothWork(t *testing.T) {
 	host.Type("gg")
 	host.Shows(t, "resolved top")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("program: %v", err)
-	}
+	wait()
 }
 
 func TestHelpReadsTheCurrentBindingsAndTimeout(t *testing.T) {

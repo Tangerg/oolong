@@ -21,7 +21,7 @@ import (
 )
 
 func main() {
-	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) { return newMarkdown(runtime).Element(), nil }}
+	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: buildMarkdown}
 	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "markdown:", err)
 		os.Exit(1)
@@ -29,7 +29,6 @@ func main() {
 }
 
 type markdownScreen struct {
-	element   scene.Element
 	runtime   *program.Runtime
 	theme     kit.Theme
 	doc       *markdown.Snapshot
@@ -39,14 +38,13 @@ type markdownScreen struct {
 
 const quitMarkdown keymap.Action = "quit"
 
-func newMarkdown(runtime *program.Runtime) *markdownScreen {
+func buildMarkdown(runtime *program.Runtime) (scene.Element, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
 	screen := &markdownScreen{runtime: runtime, theme: theme}
-	screen.element = drawn.Element("markdown", screen)
 	screen.keys.Bind(quitMarkdown, input.Chord{Rune: 'q'})
 	screen.keys.Bind(quitMarkdown, input.Ctrl.Rune('c'))
 	screen.doc, screen.renderErr = markdown.Render(context.Background(), markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
-	return screen
+	return drawn.Element("markdown", screen), nil
 }
 
 func (s *markdownScreen) Draw(view grid.View) {
@@ -91,5 +89,3 @@ themselves out at the width they finally receive.
 | --- | --- |
 | syntax | Markdown |
 | cells | final grid |`
-
-func (s *markdownScreen) Element() scene.Element { return s.element }
