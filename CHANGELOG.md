@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Move `core/term.Relaunch(argv, env)` to `core/process.Relaunch(argv, env)`. Check the returned error for launch failure and use `errors.Is` for the OS cause. The `core/term.ErrRelaunch` sentinel is removed. Successful Windows launches return the child’s status. Successful Unix launches retain the process ID.
+
 - Use `core/ansi.OSCiTerm2` in place of `core/ansi.OSCInlineFile`. Selector 1337 also carries metadata such as `CurrentDir=`. The `File=` subcommand selects an inline file.
 
 - Custom `base.Field` implementations supply their painter through `Element()`. The separate `base.Field.Draw` requirement and `base.FormConfig.PaintField` override are removed. To accept a form's theme, implement `base.ThemedField.DrawWith`. A base form can supply the live look with `FieldLook: func() base.Look`. A kit form supplies it from its scope and glyphs.

@@ -18,6 +18,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/process"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
@@ -67,7 +68,7 @@ func run(command []string) (int, error) {
 	if view == nil && errors.Is(err, term.ErrNotTerminal) {
 		// Open refused a redirected descriptor before taking terminal ownership.
 		// Inherit the original streams and let the invoked program own the pipeline.
-		code, launchErr := term.Relaunch(command, nil)
+		code, launchErr := process.Relaunch(command, nil)
 		if launchErr != nil {
 			return commandStatus(launchErr), launchErr
 		}

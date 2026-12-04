@@ -48,9 +48,7 @@ func TestRelaunchHelper(t *testing.T) {
 // would keep the terminal too, but it would leave a parent waiting, a shell watching
 // the wrong process, and signals going to something that is no longer drawing.
 func TestRelaunchStartsTheProgramAgain(t *testing.T) {
-	// Bounded by the test's own context, so a relaunch that looped would fail the
-	// test rather than hang the run — which is how the environment bug behind
-	// lastWins was found.
+	// The deadline also bounds a relaunch loop caused by a lost environment override.
 	cmd := exec.CommandContext(t.Context(), os.Args[0], //nolint:gosec // G204: this test binary.
 		"-test.run=TestRelaunchHelper")
 	cmd.Env = append(os.Environ(), stageEnv+"=1")
