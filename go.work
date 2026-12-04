@@ -24,5 +24,5 @@ replace (
 	github.com/Tangerg/oolong/ui v0.31.2-0.20261203073049-994c4c051691 => ./ui
 	github.com/Tangerg/oolong/ui v0.31.2-0.20261203192355-06c52c1654d4 => ./ui
 	github.com/Tangerg/oolong/ui v0.31.2-0.20261204030615-cea599ed281b => ./ui
-	github.com/Tangerg/oolong/ui v0.31.2-0.20261204044855-315d2bf62dc6 => ./ui
+	github.com/Tangerg/oolong/ui v0.31.2-0.20261204045748-f2889cea74a1 => ./ui
 )
