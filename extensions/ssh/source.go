@@ -82,33 +82,35 @@ func (s *eventSource) Close() {
 // Check termination before offering a chunk and before the next read: a select
 // with both a ready send and stop signal could keep consuming caller bytes.
 func (s *eventSource) readInput() {
-	completed := false
+	final := readResult{err: errReadInterrupted}
+	// A panic value can run caller code while being formatted. Settle the
+	// read in its own defer so even an interrupted diagnostic closes input.
 	defer func() {
-		if !completed {
-			// The reader owns the ordered terminal result even when Read unwinds.
-			// Earlier accepted chunks still precede this failure in the raw stream.
-			err := errReadInterrupted
-			if v := recover(); v != nil {
-				cause, ok := v.(error)
-				if !ok {
-					cause = fmt.Errorf("panic: %v", v)
-				}
-				err = errors.Join(err, cause)
-			}
-			s.offer(readResult{at: time.Now(), err: err})
-		}
-	}()
-	s.readChunks()
-	completed = true
-}
-
-func (s *eventSource) readChunks() {
-	buffer := make([]byte, inputChunkBytes)
-	emptyReads := 0
-	for {
-		if s.ending() {
+		if final.err == nil {
 			return
 		}
+		if final.at.IsZero() {
+			final.at = time.Now()
+		}
+		s.offer(final)
+	}()
+	defer func() {
+		if v := recover(); v != nil {
+			cause, ok := v.(error)
+			if !ok {
+				cause = fmt.Errorf("panic: %v", v)
+			}
+			final.err = errors.Join(errReadInterrupted, cause)
+		}
+	}()
+
+	final = s.readChunks()
+}
+
+func (s *eventSource) readChunks() readResult {
+	buffer := make([]byte, inputChunkBytes)
+	emptyReads := 0
+	for !s.ending() {
 		n, err := s.in.Read(buffer)
 		at := time.Now()
 		if n < 0 || n > len(buffer) {
@@ -123,16 +125,18 @@ func (s *eventSource) readChunks() {
 				err = io.ErrNoProgress
 			}
 		}
-		if n > 0 || err != nil {
-			result := readResult{data: append([]byte(nil), buffer[:n]...), at: at, err: err}
-			if !s.offer(result) {
-				return
-			}
+		if n == 0 && err == nil {
+			continue
 		}
+		result := readResult{data: append([]byte(nil), buffer[:n]...), at: at, err: err}
 		if err != nil {
-			return
+			return result
+		}
+		if !s.offer(result) {
+			break
 		}
 	}
+	return readResult{}
 }
 
 // Check ownership before offering a completed read; a select alone could keep

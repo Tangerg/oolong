@@ -2,7 +2,9 @@ package ssh
 
 import (
 	"errors"
+	"io"
 	"runtime"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -22,30 +24,7 @@ func (r *exitingReader) Read(data []byte) (int, error) {
 	return 0, nil
 }
 
-func TestSourceReportsAReaderExitAfterDeliveringAcceptedBytes(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		source := newEventSource(t.Context(), &exitingReader{prefix: "a"}, nil, nil)
-		defer source.Close()
-		select {
-		case event := <-source.Events():
-			if key, ok := event.(input.Key); !ok || key.Rune != 'a' {
-				t.Fatalf("accepted input = %#v, want a key", event)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("reader exit discarded earlier accepted input")
-		}
-		select {
-		case event, ok := <-source.Events():
-			if ok || !errors.Is(source.Err(), errReadInterrupted) {
-				t.Fatalf("reader exit = event %#v, open %t, error %v", event, ok, source.Err())
-			}
-		case <-time.After(time.Second):
-			t.Fatal("input remained open after its reader exited")
-		}
-	})
-}
-
-type panickingReader struct{ cause error }
+type panickingReader struct{ cause any }
 
 func (r panickingReader) Read([]byte) (int, error) { panic(r.cause) }
 
@@ -58,5 +37,45 @@ func TestSSHReaderPanicEndsItsOwnSession(t *testing.T) {
 	}
 	if !errors.Is(source.Err(), cause) || !errors.Is(source.Err(), errReadInterrupted) {
 		t.Fatal("lost read failure", source.Err())
+	}
+}
+
+type exitingReadDiagnostic struct{}
+
+func (exitingReadDiagnostic) String() string {
+	runtime.Goexit()
+	return ""
+}
+
+func TestSourceReportsAReaderExitAfterDeliveringAcceptedBytes(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		reader io.Reader
+	}{
+		{"read", &exitingReader{prefix: "a"}},
+		{"panic diagnostic", io.MultiReader(strings.NewReader("a"), panickingReader{exitingReadDiagnostic{}})},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				source := newEventSource(t.Context(), tt.reader, nil, nil)
+				defer source.Close()
+				select {
+				case event := <-source.Events():
+					if key, ok := event.(input.Key); !ok || !key.IsRune('a', 0) {
+						t.Fatalf("accepted input = %#v, want a key", event)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("reader exit discarded earlier accepted input")
+				}
+				select {
+				case event, open := <-source.Events():
+					if open || !errors.Is(source.Err(), errReadInterrupted) {
+						t.Fatalf("reader exit = event %#v, open %t, error %v", event, open, source.Err())
+					}
+				case <-time.After(time.Second):
+					t.Fatal("input remained open after its reader exited")
+				}
+			})
+		})
 	}
 }
