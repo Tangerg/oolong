@@ -1,6 +1,7 @@
 package uitest_test
 
 import (
+	"context"
 	"io"
 	"strings"
 	"testing"
@@ -246,4 +247,16 @@ func TestPrequeuedRepaintReportsTheCanvasThatReallyDrewIt(t *testing.T) {
 			t.Fatalf("acknowledged the wrong canvas: %+v", snapshot)
 		}
 	})
+}
+
+func TestAwaitRetainsTheLastReplyAfterProgramExit(t *testing.T) {
+	reply := make(chan int, 1)
+	run := uitest.Start(t, func(context.Context) error {
+		reply <- 7
+		return nil
+	})
+	<-run.Done()
+	if got := uitest.Await(run, "the final reply", reply); got != 7 {
+		t.Fatalf("reply = %d, want 7", got)
+	}
 }

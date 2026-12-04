@@ -25,7 +25,7 @@ contentType: How-to
 
 `ptytest.Screen` 按活动滚动区域处理相对光标移动。LF、VT 和 FF 使用相同的换行行为；NUL、BEL 和 DEL 不改变单元格。右边界上的 tab 保留待执行的自动换行。尚未建模的控制字符在应用后续文本之前返回 `ErrUnsupportedOutput`。这个有界模型应与独立终端一致性测试配合使用：静默忽略会影响单元格的未知命令，不能证明帧正确。
 
-用 `uitest.Start(t, cfg.Run)` 在测试的上下文中启动交互程序。发出退出指令后，调用 `run.Wait()` 再读取程序结果。若构造失败，启动阶段的 `select` 也能通过 `run.Done()` 得知程序已退出。测试提前结束时，清理函数也会等到程序退出。
+用 `uitest.Start(t, cfg.Run)` 在测试的上下文中启动交互程序。发出退出指令后，调用 `run.Wait()` 再读取程序结果。用 `uitest.Await(run, "builder", ready)` 接收构造结果，构造失败或停滞时会报告原因。测试提前结束时，清理函数也会等到程序退出。
 
 进程内的 `host.Shows` 和 `host.Hides` 逐行匹配完整重绘后的单元格。光标移动、覆盖和擦除都会反映在结果中。要独立检查一段完整输出，调用 `ptytest.DecodeScreen(size, output)`。同一解码器识别以 BEL 或 ST 结束的 OSC 标题、调色板和选区颜色、OSC 8 超链接、剪贴板元数据和已知的 Shell 集成标记。光标位置已知且处于左边界时，可以接纳提示符起始标记。不透明图像或会影响单元格的未知命令返回 `ptytest.ErrUnsupportedOutput`。需要核对这些原始字节时，使用 `host.Frame()` 或 `host.Frames()`。
 

@@ -35,6 +35,29 @@ func Start(tb testing.TB, run func(context.Context) error) *Run {
 // Done closes when the program returns, including when construction fails.
 func (r *Run) Done() <-chan struct{} { return r.done }
 
+// Await receives a value or closure from signal on the owning test goroutine.
+// It reports the program's exit if the signal never arrived, and bounds a stalled wait.
+func Await[T any](r *Run, what string, signal <-chan T) T {
+	r.tb.Helper()
+	select {
+	case value := <-signal:
+		return value
+	case <-r.done:
+		// The program can publish a final value just before exiting.
+		select {
+		case value := <-signal:
+			return value
+		default:
+		}
+		r.Wait()
+		r.tb.Fatalf("uitest: program exited before %s", what)
+	case <-time.After(assertionTimeout):
+		r.tb.Fatalf("uitest: timed out waiting for %s", what)
+	}
+	var zero T
+	return zero
+}
+
 // Wait requires a successful exit on the owning test goroutine. Repeated waits observe the same exit.
 func (r *Run) Wait() {
 	r.tb.Helper()
