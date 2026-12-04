@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -977,10 +978,6 @@ func TestConfigurationRuleRecognizesInlineFunctionalOptions(t *testing.T) {
 	}
 }
 
-type constructionEntry struct {
-	name, location string
-}
-
 type constructionException struct {
 	names  []string
 	reason string
@@ -1010,7 +1007,9 @@ var constructionExceptions = map[string]constructionException{
 // them; an exception is therefore reviewed and kept live rather than silently skipped.
 func TestConcreteTypesHaveOneConstructor(t *testing.T) {
 	root := repoRoot(t)
-	constructors := make(map[string][]constructionEntry)
+	// A build-tagged implementation is still the same public name. Go rejects
+	// two implementations of that name in any one build.
+	constructors := make(map[string]map[string]string)
 	walk(t, root, func(dir, path string) {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
@@ -1032,21 +1031,21 @@ func TestConcreteTypesHaveOneConstructor(t *testing.T) {
 				t.Fatalf("make %s relative: %v", position.Filename, relErr)
 			}
 			key := dir + ":" + constructed
-			constructors[key] = append(constructors[key],
-				constructionEntry{function.Name.Name, filepath.ToSlash(relative)})
+			if constructors[key] == nil {
+				constructors[key] = make(map[string]string)
+			}
+			constructors[key][function.Name.Name] = filepath.ToSlash(relative)
 		}
 	})
 	for constructed, entries := range constructors {
 		if len(entries) <= 1 || allowedConstruction(constructed, entries) {
 			continue
 		}
-		slices.SortFunc(entries, func(a, b constructionEntry) int {
-			return strings.Compare(a.name+":"+a.location, b.name+":"+b.location)
-		})
-		locations := make([]string, len(entries))
-		for i, entry := range entries {
-			locations[i] = entry.location + ":" + entry.name
+		var locations []string
+		for name, path := range entries {
+			locations = append(locations, path+":"+name)
 		}
+		slices.Sort(locations)
 		t.Errorf("%s has multiple New/Open construction entries %s; keep one entry or declare the distinct ownership or lifecycle boundary",
 			constructed, strings.Join(locations, ", "))
 	}
@@ -1062,19 +1061,12 @@ func TestConcreteTypesHaveOneConstructor(t *testing.T) {
 	}
 }
 
-func allowedConstruction(constructed string, entries []constructionEntry) bool {
+func allowedConstruction(constructed string, entries map[string]string) bool {
 	exception, ok := constructionExceptions[constructed]
 	if !ok || exception.reason == "" || len(entries) != len(exception.names) {
 		return false
 	}
-	names := make([]string, len(entries))
-	for i, entry := range entries {
-		names[i] = entry.name
-	}
-	slices.Sort(names)
-	want := slices.Clone(exception.names)
-	slices.Sort(want)
-	return slices.Equal(names, want)
+	return slices.Equal(slices.Sorted(maps.Keys(entries)), slices.Sorted(slices.Values(exception.names)))
 }
 
 func constructedType(function *ast.FuncDecl) string {
