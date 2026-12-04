@@ -106,11 +106,10 @@ type ThemedField interface {
 // pointer input. Appearance is deliberately absent; a Form passes it as a projection
 // argument while drawing.
 type field struct {
-	key        string
-	geometry   eventGeometry
-	element    scene.Element
-	checked    fieldCheck
-	validation *byte
+	key      string
+	geometry eventGeometry
+	element  scene.Element
+	checked  fieldCheck
 	// focused is scene's last focus notification and focusTurn its identity; nil
 	// means none has arrived. They are recorded before answer or resolver callbacks,
 	// which can neither refuse the notification nor revoke its lifetime.
@@ -124,7 +123,7 @@ type field struct {
 // Error describes the current answer, not a replacement for the one that failed validation.
 func (f *field) Error() error {
 	c := f.checked
-	if c.err == nil || c.validation != f.validation || c.current != nil && !c.current() {
+	if c.err == nil || !c.current() {
 		return nil
 	}
 	return c.err
@@ -133,21 +132,21 @@ func (f *field) Error() error {
 // Validation returns a receipt whose validity belongs to this field's checked answer.
 func (f *field) Validation() func() bool {
 	checked := f.checked
-	if !checked.validated || checked.validation != f.validation || !checked.current() {
+	if !checked.validated || !checked.current() {
 		return nil
 	}
-	return func() bool { return checked.validation == f.validation && checked.current() }
+	turn := checked.turn
+	return func() bool { return f.checked.turn == turn && f.checked.current() }
 }
 
 type fieldCheck struct {
-	validated  bool
-	err        error
-	current    func() bool
-	validation *byte
+	validated bool
+	err       error
+	current   func() bool
+	turn      *byte
 }
 
 func (f *field) invalidateValidation() {
-	f.validation = new(byte)
 	f.checked = fieldCheck{}
 }
 
@@ -205,8 +204,8 @@ type fieldPresentation struct {
 
 func (f *field) validate(prepare func() error, revision func() uint64, check func() error) error {
 	requireMutable(f.element)
-	f.validation = new(byte)
-	turn := f.validation
+	turn := new(byte)
+	f.checked = fieldCheck{turn: turn}
 	// Revocation is observable even when a callback aborts or another request
 	// makes the rest of this validation obsolete.
 	f.element.Invalidate()
@@ -214,7 +213,7 @@ func (f *field) validate(prepare func() error, revision func() uint64, check fun
 	if prepare != nil {
 		err = prepare()
 	}
-	if turn != f.validation || errors.Is(err, ErrValidationSuperseded) {
+	if turn != f.checked.turn || errors.Is(err, ErrValidationSuperseded) {
 		return ErrValidationSuperseded
 	}
 	if errors.Is(err, ErrReplyUnavailable) {
@@ -222,13 +221,13 @@ func (f *field) validate(prepare func() error, revision func() uint64, check fun
 	}
 	version := revision()
 	checked := fieldCheck{
-		err: err, validated: err == nil, validation: turn,
+		err: err, validated: err == nil, turn: turn,
 		current: func() bool { return revision() == version },
 	}
 	if checked.validated {
 		checked.err = check()
 	}
-	if turn != f.validation || errors.Is(checked.err, ErrValidationSuperseded) || !checked.current() {
+	if turn != f.checked.turn || errors.Is(checked.err, ErrValidationSuperseded) || !checked.current() {
 		return ErrValidationSuperseded
 	}
 	f.checked = checked

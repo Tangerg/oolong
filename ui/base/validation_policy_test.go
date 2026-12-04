@@ -2,7 +2,9 @@ package base_test
 
 import (
 	"errors"
+	"runtime"
 	"testing"
+	"weak"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -183,4 +185,33 @@ func TestFieldPolicyCannotChangeDuringProjection(t *testing.T) {
 			})
 		}
 	}
+}
+
+type validationFailure [256]byte
+
+func (*validationFailure) Error() string { return "answer needs attention" }
+
+func TestPendingReplyReleasesThePreviousValidationResult(t *testing.T) {
+	var previous weak.Pointer[validationFailure]
+	field := base.NewConfirm(base.ConfirmConfig{Control: &confirmDomain{asynchronous: true}, Check: func(bool) error {
+		problem := new(validationFailure)
+		previous = weak.Make(problem)
+		return problem
+	}})
+	defer field.Close()
+	if field.Validate() == nil {
+		t.Fatal("expected the initial answer to fail validation")
+	}
+	receipt := field.Validation()
+	if receipt == nil || !receipt() {
+		t.Fatal("lost the completed check")
+	}
+	if err := field.Reply("yes"); !errors.Is(err, base.ErrReplyUnavailable) || receipt() || field.Error() != nil {
+		t.Fatalf("pending reply kept an obsolete result: %v", err)
+	}
+	runtime.GC()
+	if previous.Value() != nil {
+		t.Fatal("the field or an obsolete receipt retained the previous validation error")
+	}
+	runtime.KeepAlive(receipt)
 }
