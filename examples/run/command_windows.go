@@ -9,17 +9,12 @@ import (
 	"os"
 	"os/exec"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/Tangerg/oolong/ui/core/process"
 )
 
-const commandTerminatedExitCode = 1
-
-func (c *commandProcess) run(ctx context.Context) (err error) {
-	job, err := process.NewJob()
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, job.Close()) }()
+func runProcess(ctx context.Context, argv []string, destination io.Writer) (err error) {
 	input, err := os.Open(os.DevNull)
 	if err != nil {
 		return err
@@ -33,49 +28,54 @@ func (c *commandProcess) run(ctx context.Context) (err error) {
 	if cause := context.Cause(ctx); cause != nil {
 		return cause
 	}
-	c.cmd.Process, err = job.Start(process.JobStartConfig{
-		Path: c.cmd.Path, Args: c.cmd.Args,
-		Stdin: input, Stdout: writer, Stderr: writer,
-	})
+	job, err := process.NewJob()
 	if err != nil {
 		return err
 	}
+	child, err := job.Start(process.JobStartConfig{
+		Path: argv[0], Args: argv,
+		Stdin: input, Stdout: writer, Stderr: writer,
+	})
+	if err != nil {
+		return errors.Join(err, job.Close())
+	}
 	if err := writer.Close(); err != nil {
 		closeErr := job.Close()
-		_, waitErr := c.cmd.Process.Wait()
+		_, waitErr := child.Wait()
 		return errors.Join(err, closeErr, waitErr)
 	}
 	copied := make(chan error, 1)
 	go func() {
-		_, err := io.Copy(c.cmd.Stdout, output)
+		_, err := io.Copy(destination, output)
 		copied <- err
 	}()
-	return c.wait(ctx, job, output, copied)
+	return waitCommand(ctx, child, job, output, copied)
 }
 
-func (c *commandProcess) wait(ctx context.Context, job *process.Job, output *os.File, copied <-chan error) error {
+func waitCommand(ctx context.Context, child *os.Process, job *process.Job, output *os.File, copied <-chan error) error {
 	finished := make(chan struct{})
-	cancelled := make(chan error, 1)
+	stopped := make(chan error, 1)
 	go func() {
 		select {
 		case <-ctx.Done():
-			cancelled <- job.Terminate(commandTerminatedExitCode)
 		case <-finished:
-			cancelled <- nil
 		}
+		// Closing the job terminates surviving descendants and waits for them.
+		stopped <- job.Close()
 	}()
-	state, waitErr := c.cmd.Process.Wait()
-	c.cmd.ProcessState = state
+	state, waitErr := child.Wait()
 	close(finished)
-	cancelErr := <-cancelled
-	stopErr := job.Terminate(commandTerminatedExitCode)
-	settledErr := job.Wait()
-	if stopErr != nil || settledErr != nil {
-		settledErr = errors.Join(settledErr, output.Close())
+	stopErr := <-stopped
+	if stopErr != nil {
+		stopErr = errors.Join(stopErr, output.Close())
 	}
 	copyErr := <-copied
 	if waitErr == nil && !state.Success() {
 		waitErr = &exec.ExitError{ProcessState: state}
 	}
-	return errors.Join(waitErr, cancelErr, stopErr, settledErr, copyErr)
+	return errors.Join(waitErr, stopErr, copyErr)
+}
+
+func invalidExecutable(err error) bool {
+	return errors.Is(err, windows.ERROR_BAD_EXE_FORMAT) || errors.Is(err, windows.ERROR_EXE_MACHINE_TYPE_MISMATCH)
 }

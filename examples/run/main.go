@@ -95,7 +95,7 @@ func commandStatus(err error) int {
 		return 0
 	case errors.Is(err, exec.ErrNotFound), errors.Is(err, os.ErrNotExist):
 		return commandUnavailable
-	case errors.Is(err, os.ErrPermission):
+	case errors.Is(err, os.ErrPermission), errors.Is(err, exec.ErrDot), invalidExecutable(err):
 		return commandDenied
 	default:
 		return 1

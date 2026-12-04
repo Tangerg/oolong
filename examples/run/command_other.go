@@ -5,6 +5,9 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 )
 
-func (*commandProcess) run(context.Context) error { return errors.ErrUnsupported }
+func runProcess(context.Context, []string, io.Writer) error { return errors.ErrUnsupported }
+
+func invalidExecutable(error) bool { return false }

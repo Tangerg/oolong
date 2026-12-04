@@ -8,12 +8,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
 
 const (
+	commandEntry                = "--run-entrypoint"
 	commandFixture              = "--command-fixture"
 	commandFixtureEnv           = "OOLONG_COMMAND_FIXTURE"
 	commandFixtureStatus        = 7
@@ -100,8 +102,7 @@ type commandTestWriter func([]byte) (int, error)
 func (write commandTestWriter) Write(data []byte) (int, error) { return write(data) }
 
 func TestRedirectedCLIInheritsBytesArgumentsAndChildStatus(t *testing.T) {
-	const entry = "--run-entrypoint"
-	if i := slices.Index(os.Args, entry); i >= 0 {
+	if i := slices.Index(os.Args, commandEntry); i >= 0 {
 		os.Args = os.Args[i:]
 		main()
 		return
@@ -109,7 +110,7 @@ func TestRedirectedCLIInheritsBytesArgumentsAndChildStatus(t *testing.T) {
 	argument := `spaces & "quotes" and %PATH%`
 	in := []byte{0, 0xff, '\r', '\n', 0x1b, '[', 'm'}
 	//nolint:gosec // G204: both commands are this test binary and all arguments are fixture inputs.
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", entry,
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", commandEntry,
 		"--", os.Args[0], "-test.run=^TestCommandProcessFixture$", "--", commandFixture, "verbatim", argument)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(in), &stdout, &stderr
@@ -117,6 +118,21 @@ func TestRedirectedCLIInheritsBytesArgumentsAndChildStatus(t *testing.T) {
 	exit, ok := errors.AsType[*exec.ExitError](err)
 	if !ok || exit.ExitCode() != commandFixtureStatus || !bytes.Equal(stdout.Bytes(), in) || stderr.String() != argument {
 		t.Fatalf("exit %v, stdout %q, stderr %q", err, stdout.Bytes(), stderr.String())
+	}
+}
+
+func TestCommandRefusesAnInvalidExecutableFormat(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "invalid.exe")
+	if err := os.WriteFile(path, []byte("oolong invalid executable format\n"), 0o700); err != nil { //nolint:gosec // The OS must attempt to execute this fixture to report its format.
+		t.Fatal(err)
+	}
+	if err := runCommand(t.Context(), []string{path}, nil); commandStatus(err) != commandDenied {
+		t.Errorf("inline command returned %d, %v", commandStatus(err), err)
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", commandEntry, "--", path)
+	out, err := cmd.CombinedOutput()
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != commandDenied || len(out) == 0 {
+		t.Fatalf("redirected command returned %v, diagnostic %q", err, out)
 	}
 }
 
