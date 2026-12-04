@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -97,6 +98,16 @@ func TestCommandPreservesOutputFailureAlongsideExitStatus(t *testing.T) {
 	}
 }
 
+func TestRefusedOutputReleasesABlockedProducer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	refused := errors.New("destination closed")
+	err := runCommand(ctx, []string{os.Args[0], "-test.run=^TestCommandProcessFixture$", "--", commandFixture, "bulk-output"}, commandTestWriter(func([]byte) (int, error) { return 0, refused }))
+	if !errors.Is(err, refused) || ctx.Err() != nil {
+		t.Fatalf("producer settlement after output refusal: %v, context %v", err, ctx.Err())
+	}
+}
+
 type commandTestWriter func([]byte) (int, error)
 
 func (write commandTestWriter) Write(data []byte) (int, error) { return write(data) }
@@ -145,6 +156,15 @@ func TestCommandProcessFixture(t *testing.T) {
 	index := slices.Index(os.Args, commandFixture)
 	if index < 0 {
 		return
+	}
+	if os.Args[index+1] == "bulk-output" {
+		var block [8192]byte
+		for range 512 {
+			if _, err := os.Stdout.Write(block[:]); err != nil {
+				break
+			}
+		}
+		os.Exit(0)
 	}
 	if os.Args[index+1] == commandFixtureOutputFailure {
 		// A later write could receive SIGPIPE after the parent refuses this output.
