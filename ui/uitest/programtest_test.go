@@ -76,22 +76,18 @@ func (c *component) Handle(event input.Event) bool {
 
 func TestHostDrivesAProgramWithoutATerminal(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 30, Height: 4})
-	done := make(chan error, 1)
-	go func() {
-		done <- (program.ScreenConfig{
-			Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-				return fixtureElement(&component{runtime: runtime, text: "ready"}), nil
-			},
-		}).Run(t.Context())
-	}()
+	app := program.ScreenConfig{
+		Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+			return fixtureElement(&component{runtime: runtime, text: "ready"}), nil
+		},
+	}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "ready")
 	host.Type("!")
 	host.Shows(t, "ready!")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("program ended with %v", err)
-	}
+	wait()
 }
 
 func TestOnlyTheTestDriverCanSendEventsOrCloseTheHost(t *testing.T) {
@@ -132,13 +128,12 @@ func TestTextAssertionsIgnoreAppearanceButNotGeometryBoundaries(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
-			go func() {
-				_ = (program.ScreenConfig{
-					Host: host, Build: func(*program.Runtime) (scene.Element, error) {
-						return fixtureElement(styledComponent{split: test.split}), nil
-					},
-				}).Run(t.Context())
-			}()
+			app := program.ScreenConfig{
+				Host: host, Build: func(*program.Runtime) (scene.Element, error) {
+					return fixtureElement(styledComponent{split: test.split}), nil
+				},
+			}
+			uitest.Start(t, app.Run)
 			host.Shows(t, "hello")
 			if test.split {
 				host.Hides(t, "hello world")
@@ -177,14 +172,12 @@ func TestResizeUsesTheProgramSurfaceBound(t *testing.T) {
 // widget's typing and none of its navigation.
 func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
-	done := make(chan error, 1)
-	go func() {
-		done <- (program.ScreenConfig{
-			Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-				return fixtureElement(&editable{runtime: runtime, text: "ready"}), nil
-			},
-		}).Run(t.Context())
-	}()
+	app := program.ScreenConfig{
+		Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+			return fixtureElement(&editable{runtime: runtime, text: "ready"}), nil
+		},
+	}
+	wait := uitest.Start(t, app.Run)
 
 	host.Shows(t, "ready")
 	if !host.Press(input.Backspace) {
@@ -194,9 +187,7 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 	// old text, so only the disappearance of the last character says the key landed.
 	host.Hides(t, "ready")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatalf("program ended with %v", err)
-	}
+	wait()
 }
 
 // TestFramesKeepEveryWriteWhileFrameKeepsTheLast separates the two output questions.
@@ -205,13 +196,12 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 // something appeared and then went away rather than never having been drawn.
 func TestFramesKeepEveryWriteWhileFrameKeepsTheLast(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
-	go func() {
-		_ = (program.ScreenConfig{
-			Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-				return fixtureElement(&editable{runtime: runtime, text: "alpha"}), nil
-			},
-		}).Run(t.Context())
-	}()
+	app := program.ScreenConfig{
+		Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+			return fixtureElement(&editable{runtime: runtime, text: "alpha"}), nil
+		},
+	}
+	uitest.Start(t, app.Run)
 
 	host.Shows(t, "alpha")
 	for range len("alpha") {
