@@ -101,6 +101,13 @@ type commandTestWriter func([]byte) (int, error)
 
 func (write commandTestWriter) Write(data []byte) (int, error) { return write(data) }
 
+func redirectedCLI(t *testing.T, argv ...string) *exec.Cmd {
+	t.Helper()
+	args := []string{"-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", commandEntry, "--"}
+	//nolint:gosec // G204: this test binary invokes only the supplied test fixture.
+	return exec.CommandContext(t.Context(), os.Args[0], append(args, argv...)...)
+}
+
 func TestRedirectedCLIInheritsBytesArgumentsAndChildStatus(t *testing.T) {
 	if i := slices.Index(os.Args, commandEntry); i >= 0 {
 		os.Args = os.Args[i:]
@@ -109,9 +116,7 @@ func TestRedirectedCLIInheritsBytesArgumentsAndChildStatus(t *testing.T) {
 	}
 	argument := `spaces & "quotes" and %PATH%`
 	in := []byte{0, 0xff, '\r', '\n', 0x1b, '[', 'm'}
-	//nolint:gosec // G204: both commands are this test binary and all arguments are fixture inputs.
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", commandEntry,
-		"--", os.Args[0], "-test.run=^TestCommandProcessFixture$", "--", commandFixture, "verbatim", argument)
+	cmd := redirectedCLI(t, os.Args[0], "-test.run=^TestCommandProcessFixture$", "--", commandFixture, "verbatim", argument)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(in), &stdout, &stderr
 	err := cmd.Run()
@@ -129,7 +134,7 @@ func TestCommandRefusesAnInvalidExecutableFormat(t *testing.T) {
 	if err := runCommand(t.Context(), []string{path}, nil); commandStatus(err) != commandDenied {
 		t.Errorf("inline command returned %d, %v", commandStatus(err), err)
 	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", commandEntry, "--", path)
+	cmd := redirectedCLI(t, path)
 	out, err := cmd.CombinedOutput()
 	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != commandDenied || len(out) == 0 {
 		t.Fatalf("redirected command returned %v, diagnostic %q", err, out)

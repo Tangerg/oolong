@@ -25,6 +25,13 @@ func TestRelaunchHelper(t *testing.T) {
 	if stage == "" {
 		t.Skip("not the helper: run by TestRelaunch")
 	}
+	if stage == "invalid" {
+		_, err := process.Relaunch([]string{os.Args[0], "-test.run=^$"}, []string{"SETTING=a\x00b"})
+		if err != nil {
+			fmt.Println("refused invalid environment")
+		}
+		return
+	}
 	fmt.Printf("stage=%s pid=%d\n", stage, os.Getpid())
 	if stage != "1" {
 		return
@@ -41,28 +48,22 @@ func TestRelaunchHelper(t *testing.T) {
 	os.Exit(code)
 }
 
-// TestRelaunchStartsTheProgramAgain is the whole claim, checked from outside: the
-// program runs twice, and on Unix it is the same process both times.
-//
-// The pid is what distinguishes this from starting a child. A relaunch that spawned
-// would keep the terminal too, but it would leave a parent waiting, a shell watching
-// the wrong process, and signals going to something that is no longer drawing.
-func TestRelaunchStartsTheProgramAgain(t *testing.T) {
-	// The deadline also bounds a relaunch loop caused by a lost environment override.
-	cmd := exec.CommandContext(t.Context(), os.Args[0], //nolint:gosec // G204: this test binary.
-		"-test.run=TestRelaunchHelper")
-	cmd.Env = append(os.Environ(), stageEnv+"=1")
-	out, err := cmd.Output()
+func relaunchFixture(t *testing.T, stage string) string {
+	t.Helper()
+	//nolint:gosec // G204: the test executable runs only its relaunch fixture.
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRelaunchHelper$")
+	cmd.Env = append(os.Environ(), stageEnv+"="+stage)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
-		var diagnostic []byte
-		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			diagnostic = exit.Stderr
-		}
-		t.Fatalf("the helper failed: %v\nstdout:\n%s\nstderr:\n%s", err, out, diagnostic)
+		t.Fatalf("relaunch fixture: %v\n%s", err, out)
 	}
+	return string(out)
+}
 
+func TestRelaunchStartsTheProgramAgain(t *testing.T) {
+	out := relaunchFixture(t, "1")
 	var stages, pids []string
-	for line := range strings.SplitSeq(string(out), "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		rest, ok := strings.CutPrefix(line, "stage=")
 		if !ok {
 			continue
@@ -107,18 +108,7 @@ func TestRelaunchPreservesLaunchErrors(t *testing.T) {
 }
 
 func TestRelaunchRejectsANulEnvironment(t *testing.T) {
-	const fixture = "OOLONG_INVALID_RELAUNCH_ENV"
-	if os.Getenv(fixture) == "child" {
-		_, err := process.Relaunch([]string{os.Args[0], "-test.run=^$"}, []string{"SETTING=a\x00b"})
-		if err != nil {
-			fmt.Println("refused invalid environment")
-		}
-		return
-	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRelaunchRejectsANulEnvironment$")
-	cmd.Env = append(os.Environ(), fixture+"=child")
-	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "refused invalid environment") {
-		t.Fatalf("invalid environment: %q, %v", out, err)
+	if out := relaunchFixture(t, "invalid"); !strings.Contains(out, "refused invalid environment") {
+		t.Fatalf("invalid environment started a program: %q", out)
 	}
 }
