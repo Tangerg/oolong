@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -184,9 +183,8 @@ func nonPaintingString(piece ansi.Piece) bool {
 	case ansi.APC:
 		return kittyQuery(piece.Body)
 	case ansi.OSC:
-		number, _, _ := strings.Cut(piece.Body, ";")
-		command, err := strconv.Atoi(number)
-		if err != nil {
+		command, _, ok := piece.OSC()
+		if !ok {
 			return false
 		}
 		switch command {

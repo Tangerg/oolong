@@ -8,56 +8,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/graphics"
 )
 
-const (
-	bel = ansi.Bell
-
-	// maxOSCCommand bounds how many digits a command number may have. The longest in
-	// use is four — iTerm2's 1337 — so five is room to spare and a bound all the same.
-	maxOSCCommand = 5
-
-	// maxStringBody bounds what one string's body may accumulate.
-	//
-	// It is far larger than maxParameterBytes because one of these legitimately carries
-	// a clipboard: the answer to a read of the terminal's selection is the whole of
-	// it, base64-encoded. It is a bound all the same, because a terminal that opens a
-	// string and never ends it must not be able to grow memory without limit.
-	maxStringBody = 1 << 20
-)
-
-// The returned size is how many bytes the introducer, the number and its separator
-// took, and its sign is the verdict: positive for a command, zero when too few bytes
-// have arrived to tell, and negative when what follows the introducer is not a number
-// — which means it was the keystroke Alt+] and not an introducer at all.
+// maxStringBody bounds what one string's body may accumulate.
 //
-// A terminator directly after the number is left unconsumed for [Parser.readString] to
-// find, which is what makes a command with no parameters decode as one rather than as
-// two halves of nothing.
-func oscHead(b []byte) (cmd, size int) {
-	i := introducerLen
-	for i < len(b) && b[i] >= '0' && b[i] <= '9' {
-		if i-introducerLen == maxOSCCommand {
-			return 0, -1
-		}
-		cmd = cmd*10 + int(b[i]-'0')
-		i++
-	}
-	if i >= len(b) {
-		// Either nothing followed the introducer yet, or the number may still have
-		// digits to come. Waiting settles both.
-		return 0, 0
-	}
-	if i == introducerLen {
-		return 0, -1 // no number, so no command
-	}
-	switch b[i] {
-	case ';':
-		return cmd, i + 1
-	case bel, esc:
-		return cmd, i
-	default:
-		return 0, -1
-	}
-}
+// It is far larger than maxParameterBytes because one of these legitimately carries
+// a clipboard: the answer to a read of the terminal's selection is the whole of
+// it, base64-encoded. It is a bound all the same, because a terminal that opens a
+// string and never ends it must not be able to grow memory without limit.
+const maxStringBody = 1 << 20
 
 // dcsHead decides whether what follows the device-control introducer is an answer.
 //

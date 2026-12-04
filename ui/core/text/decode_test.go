@@ -439,3 +439,17 @@ func flushDecoder(t *testing.T, decoder *text.Decoder) []text.Line {
 	}
 	return lines
 }
+
+func TestOSC8SelectorAndParametersSurviveNumericSpellingAndReadSplits(t *testing.T) {
+	const link = "https://example.org/a;b"
+	wire := "a\x1b]00008;id=part;" + link + "\x1b\\b\x1b]08;;\ac"
+	for split := range len(wire) + 1 {
+		var decoder text.Decoder
+		lines := feedDecoder(t, &decoder, wire[:split])
+		lines = append(lines, feedDecoder(t, &decoder, wire[split:])...)
+		lines = append(lines, flushDecoder(t, &decoder)...)
+		if len(lines) != 1 || len(lines[0]) != 3 || lines[0][1].Text != "b" || lines[0][1].Link != link || lines[0][2].Link != "" {
+			t.Fatalf("split %d: linked spans = %+v", split, lines)
+		}
+	}
+}

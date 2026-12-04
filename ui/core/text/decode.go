@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -149,23 +148,17 @@ func (d *Decoder) piece(p ansi.Piece) ([]Line, error) {
 			}
 		}
 	case ansi.String:
-		if p.Family == ansi.OSC {
-			return nil, d.osc(p.Body)
+		if command, params, ok := p.OSC(); ok && command == ansi.OSCHyperlink {
+			return nil, d.hyperlink(params)
 		}
 	case ansi.Other, ansi.Malformed:
 	}
 	return nil, nil
 }
 
-var hyperlinkCommand = strconv.Itoa(ansi.OSCHyperlink)
-
-// Output hyperlinks may affect text; terminal metadata commands must not survive into repainted content.
-func (d *Decoder) osc(body string) error {
-	command, rest, found := strings.Cut(body, ";")
-	if !found || command != hyperlinkCommand {
-		return nil
-	}
-	_, target, found := strings.Cut(rest, ";")
+// Only the destination survives repainting. Link parameters belong to the source terminal.
+func (d *Decoder) hyperlink(params string) error {
+	_, target, found := strings.Cut(params, ";")
 	if !found {
 		return nil
 	}

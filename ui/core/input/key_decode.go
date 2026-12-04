@@ -112,7 +112,7 @@ func (p *Parser) decodeIntroduced(b []byte) (n int, ev Event, done bool) {
 	case second == ansi.ControlIntroducer:
 		return p.decodeControl(b)
 	case second == byte(ansi.OSC):
-		cmd, size := oscHead(b)
+		cmd, size := ansi.OSCHeader(b)
 		return p.introduceString(b, ansi.OSC, cmd, size)
 	case second == byte(ansi.DCS):
 		return p.introduceString(b, ansi.DCS, 0, dcsHead(b))

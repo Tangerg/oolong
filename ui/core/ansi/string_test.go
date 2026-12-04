@@ -86,3 +86,35 @@ func scannedText(chunks []string) (string, error) {
 	}
 	return plain.String(), failure
 }
+
+func TestOSCHeaderSeparatesSelectorFromParametersAndTerminator(t *testing.T) {
+	for _, tc := range []struct {
+		wire          string
+		command, size int
+	}{
+		{"", 0, 0},
+		{"\x1b", 0, 0},
+		{"\x1b]", 0, 0},
+		{"\x1b]00008", 0, 0},
+		{"x", 0, -1},
+		{"\x1b[", 0, -1},
+		{"\x1b];", 0, -1},
+		{"\x1b]+8;", 0, -1},
+		{"\x1b]123456", 0, -1},
+		{"\x1b]8x", 0, -1},
+		{"\x1b]0;title", 0, 4},
+		{"\x1b]00008;;target", 8, 8},
+		{"\x1b]104\a", 104, 5},
+		{"\x1b]104\x1b", 104, 5},
+	} {
+		if command, size := ansi.OSCHeader([]byte(tc.wire)); command != tc.command || size != tc.size {
+			t.Errorf("OSCHeader(%q) = %d, %d; want %d, %d", tc.wire, command, size, tc.command, tc.size)
+		}
+	}
+	for _, wire := range []string{"\x1b]104\a", "\x1b]104\x1b\\"} {
+		piece, _, _ := ansi.Next(wire)
+		if cmd, params, ok := piece.OSC(); !ok || cmd != 104 || params != "" {
+			t.Errorf("bare selector %q = %d, %q, %v", wire, cmd, params, ok)
+		}
+	}
+}

@@ -41,6 +41,54 @@ const (
 // caller adds the parameters and a terminator.
 func OSCPrefix(command int) string { return OSCIntroducer + strconv.Itoa(command) + ";" }
 
+// OSCHeader reads a decimal selector from a possibly incomplete OSC sequence.
+// A positive size includes the introducer and any parameter separator, leaving
+// a terminator for StringFamily.Step. Zero means incomplete and -1 means invalid.
+func OSCHeader[S ~string | ~[]byte](s S) (command, size int) {
+	for i := range len(OSCIntroducer) {
+		if i == len(s) {
+			return 0, 0
+		}
+		if s[i] != OSCIntroducer[i] {
+			return 0, -1
+		}
+	}
+	const maxDigits = 5
+	for i := len(OSCIntroducer); i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			if i-len(OSCIntroducer) == maxDigits {
+				return 0, -1
+			}
+			command = command*10 + int(c-'0')
+			continue
+		}
+		if i > len(OSCIntroducer) {
+			switch c {
+			case ';':
+				return command, i + 1
+			case Bell, Escape:
+				return command, i
+			}
+		}
+		return 0, -1
+	}
+	return 0, 0
+}
+
+// OSC returns the numeric selector and the exact parameters of a complete OSC piece.
+func (p Piece) OSC() (command int, params string, ok bool) {
+	if p.Kind != String || p.Family != OSC {
+		return 0, "", false
+	}
+	command, size := OSCHeader(p.Raw)
+	start := size - len(OSCIntroducer)
+	if start < 0 || start > len(p.Body) {
+		return 0, "", false
+	}
+	return command, p.Body[start:], true
+}
+
 func (f StringFamily) Valid() bool {
 	switch f {
 	case OSC, DCS, APC, PM, SOS:
