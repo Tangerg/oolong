@@ -16,6 +16,8 @@ contentType: How-to
 
 应用给编辑器增加快捷键时，通过 `controller.SetKeys(bindings)` 安装绑定，并在每次应用动作或帮助投影中读取 `controller.Keys()`。父对象不要保留另一份可替换的映射。替换编辑器映射时，发送、取消、退出与对应提示必须一起改变。配置为 nil 的映射不提供应用绑定；组件仍可提供自身的默认编辑动作。使用 `ActionFor` 匹配完整的 `input.Key`，包含修饰键和按下、重复、释放状态，不能只对 `Key.Code` 分支。
 
+用 `paragraph.SetLinks(kit.LinkConfig{Enabled: true})` 启用终端超链接。即使输出来自另一种操作系统，POSIX 绝对路径、带盘符的绝对路径和 UNC 共享路径也有对应的文件 URI。例如，`C:\work\a b.go:42` 的链接是 `file:///C:/work/a%20b.go`，`LinkAt` 还会返回行号 42。识别到的相对路径和设备名仍可通过命中测试读取。
+
 ## 回执归签发它的所有者
 
 表单调用 `Submit(id)` 时传入不透明的 `base.SubmissionID`。同步成功返回 `scene.Applied`，已接受的异步任务返回 `scene.Started`。回调返回后，在所有者回合通过 `form.Settle(id, outcome)` 交付结果。其他表单、已被取代的提交以及仍在执行提交回调的请求都不能使用该回执结算。

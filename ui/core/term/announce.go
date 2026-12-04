@@ -1,9 +1,7 @@
 package term
 
 import (
-	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
+	"github.com/Tangerg/oolong/ui/core/link"
 )
 
 // Session metadata is separate from frames because its restoration obligation
@@ -104,45 +103,12 @@ func (t *Terminal) ReportDirectory(path string) error {
 		return fmt.Errorf("term: report the directory: %w", err)
 	}
 	host, _ := os.Hostname()
-	volume := filepath.VolumeName(abs)
-	location, err := directoryURI(host, filepath.ToSlash(volume), filepath.ToSlash(abs[len(volume):]))
+	location, err := link.FileURI(host, filepath.FromSlash(abs))
 	if err != nil {
-		return err
+		return fmt.Errorf("term: file URI for %q: %w", abs, err)
 	}
 	_, err = t.writer.Queue([]byte(ansi.OSCPrefix(ansi.OSCDirectory) + location + ansi.ST))
 	return err
-}
-
-// The native path parser owns volume boundaries. A UNC share names its own
-// host even when the terminal session reached this machine over SSH.
-func directoryURI(host, volume, path string) (string, error) {
-	location := url.URL{Scheme: "file", Host: host, Path: path}
-	if volume == "" {
-		return location.String(), nil
-	}
-	for _, prefix := range []string{"//?/", "//./", "/??/"} {
-		if device, ok := strings.CutPrefix(volume, prefix); ok {
-			namespace, unc, _ := strings.Cut(device, "/")
-			if strings.EqualFold(namespace, "UNC") {
-				volume = "//" + unc
-			} else {
-				volume = device
-			}
-			break
-		}
-	}
-	if unc, ok := strings.CutPrefix(volume, "//"); ok {
-		server, share, found := strings.Cut(unc, "/")
-		if !found || server == "" || share == "" {
-			return "", fmt.Errorf("term: incomplete UNC volume %q: %w", volume, os.ErrInvalid)
-		}
-		location.Host, location.Path = server, "/"+share+path
-	} else if len(volume) == 2 && volume[1] == ':' {
-		location.Path = "/" + volume + path
-	} else {
-		return "", fmt.Errorf("term: no file URI for device volume %q: %w", volume, errors.ErrUnsupported)
-	}
-	return location.String(), nil
 }
 
 // SetTitle retains the title-stack restoration obligation alongside writer

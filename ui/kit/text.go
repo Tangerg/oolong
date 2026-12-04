@@ -2,7 +2,6 @@ package kit
 
 import (
 	"iter"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -269,10 +268,8 @@ func hyperlinkTarget(l link.Link) string {
 	if l.Kind == link.URL {
 		return l.Target
 	}
-	if strings.HasPrefix(l.Target, "/") {
-		return (&url.URL{Scheme: "file", Path: l.Target}).String()
-	}
-	return ""
+	target, _ := link.FileURI("", l.Target)
+	return target
 }
 
 // Rows is what the paragraph says, one entry per drawn row, so a selection over it

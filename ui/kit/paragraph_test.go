@@ -336,25 +336,31 @@ func TestParagraphMakesAPathClickable(t *testing.T) {
 	}
 }
 
-func TestParagraphEscapesAbsoluteFileHyperlinks(t *testing.T) {
-	s := grid.NewSurface(50, 1)
-	p := kit.NewParagraph(`open "/Applications/Demo App.app"`, grid.Style{})
-	p.SetLinks(kit.LinkConfig{Enabled: true})
-	p.Draw(s.View())
-
-	want := "file:///Applications/Demo%20App.app"
-	found := false
-	for _, target := range linkedCells(s.View(), 0, 50) {
-		if target == "" {
-			continue
-		}
-		found = true
-		if target != want {
-			t.Fatalf("file hyperlink = %q, want %q", target, want)
-		}
-	}
-	if !found {
-		t.Fatal("absolute file path was not hyperlinked")
+func TestParagraphFileHyperlinksUseTheSourcePath(t *testing.T) {
+	for _, tc := range []struct{ path, want string }{
+		{`/Applications/Demo App.app`, "file:///Applications/Demo%20App.app"},
+		{`C:\Build Logs\报告.log`, "file:///C:/Build%20Logs/%E6%8A%A5%E5%91%8A.log"},
+		{`d:/logs/report.txt`, "file:///d:/logs/report.txt"},
+		{`\\server\shared logs\report.txt`, "file://server/shared%20logs/report.txt"},
+		{`\\?\UNC\server\share\a#b.txt`, "file://server/share/a%23b.txt"},
+		{`\logs\report.txt`, ""},
+		{`C:logs\report.txt`, ""},
+		{`\\.\pipe\events`, ""},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			const width = 80
+			surface := grid.NewSurface(width, 1)
+			p := kit.NewParagraph(`"`+tc.path+`":42`, grid.Style{})
+			p.SetLinks(kit.LinkConfig{Enabled: true, Exists: func(candidate string) bool { return candidate == tc.path }})
+			p.Draw(surface.View())
+			hit, ok := p.LinkAt(1, 0, width)
+			if !ok || hit.Target != tc.path || hit.Line != 42 {
+				t.Fatalf("hit = %+v, %v", hit, ok)
+			}
+			if got := cellAt(surface.View(), 1, 0).Link; got != tc.want {
+				t.Errorf("painted hyperlink = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

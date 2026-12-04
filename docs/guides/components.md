@@ -16,6 +16,8 @@ Use a controller's typed operations for programmatic changes. For example, `base
 
 When an application adds shortcuts to an editor, install the map with `controller.SetKeys(bindings)` and read `controller.Keys()` for each application action and help projection. Do not retain a second replaceable map in the parent. Replacing the editor's map must change send, cancel and quit together with their displayed hints. A nil configured map has no application bindings; a component may still supply its own default editing actions. Match the complete `input.Key` with `ActionFor`, including its modifiers and transition, rather than switching on `Key.Code` alone.
 
+Enable detected terminal hyperlinks with `paragraph.SetLinks(kit.LinkConfig{Enabled: true})`. Absolute POSIX paths, drive paths and UNC shares have file URIs even when the output originated on another OS. For example, `C:\work\a b.go:42` links to `file:///C:/work/a%20b.go`, and `LinkAt` retains line 42. Relative paths and device names are available through hit testing when detected.
+
 ## Keep receipts with the owner that issued them
 
 A form calls `Submit(id)` with an opaque `base.SubmissionID`. Return `scene.Applied` for synchronous success or `scene.Started` after accepting asynchronous work. Deliver completion on the owner turn with `form.Settle(id, outcome)` after the callback returns. A different form, a superseded attempt, or an attempt still inside its callback cannot consume that receipt.

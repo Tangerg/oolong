@@ -113,22 +113,3 @@ func TestNotificationTextCannotSelectAnOSC9Subcommand(t *testing.T) {
 		}
 	}
 }
-
-func TestDirectoryURIUsesTheFilesystemAuthority(t *testing.T) {
-	for _, tc := range []struct{ volume, path, want string }{
-		{"", "/work/a?#", "file://workstation/work/a%3F%23"},
-		{"C:", "/work/a b", "file://workstation/C:/work/a%20b"},
-		{"//server/share", "", "file://server/share"},
-		{"//?/UNC/server/share", "/a b/%", "file://server/share/a%20b/%25"},
-		{"//./unc/server/share", "/work", "file://server/share/work"},
-		{"/??/D:", "/", "file://workstation/D:/"},
-	} {
-		got, err := directoryURI("workstation", tc.volume, tc.path)
-		if err != nil || got != tc.want {
-			t.Errorf("volume %q path %q: %q, %v; want %q", tc.volume, tc.path, got, err, tc.want)
-		}
-	}
-	if _, err := directoryURI("workstation", "//./PIPE", "/example"); !errors.Is(err, errors.ErrUnsupported) {
-		t.Errorf("named pipe volume: %v", err)
-	}
-}
