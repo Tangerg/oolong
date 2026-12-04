@@ -16,7 +16,7 @@ func FileURI(host, path string) (string, error) {
 	if strings.HasPrefix(path, "/") {
 		return location.String(), nil
 	}
-	if drivePrefixLength(path) == 0 && !strings.HasPrefix(path, `\\`) && !strings.HasPrefix(path, `\??\`) {
+	if pathAnchorLength(path) == 0 {
 		return "", errors.ErrUnsupported
 	}
 	path = strings.ReplaceAll(path, `\`, "/")
@@ -26,7 +26,7 @@ func FileURI(host, path string) (string, error) {
 			switch {
 			case strings.EqualFold(kind, "UNC"):
 				path = "//" + rest
-			case drivePrefixLength(device) == 2:
+			case drivePrefixLength(device) > 0:
 				path = device
 			default:
 				return "", errors.ErrUnsupported
@@ -41,7 +41,7 @@ func FileURI(host, path string) (string, error) {
 		}
 		location.Host, location.Path = server, "/"+shares
 	} else {
-		if drivePrefixLength(path) == 0 || len(path) < 3 || path[2] != '/' {
+		if drive := drivePrefixLength(path); drive == 0 || !strings.HasPrefix(path[drive:], "/") {
 			return "", errors.ErrUnsupported
 		}
 		location.Path = "/" + path
