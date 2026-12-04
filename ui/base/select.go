@@ -30,16 +30,10 @@ func Options[T ~string](values ...T) []Option[T] {
 	return out
 }
 
-// Select is a field holding one choice out of several.
-//
-// The choice follows the cursor: what is under it is what is chosen, and there is
-// nothing to press to confirm. A list that made somebody move to a row and then take it
-// is a list that can be left on a row nobody took.
-//
-// The zero value is empty; non-empty options require NewSelect with Same.
-// A Select must not be copied after first use: its options, local cursor and scroll
-// are one mutable field.
-// Initial selects an available option; later transitions use Choose.
+// Select keeps one choice under the cursor. Moving the cursor selects immediately.
+// The zero value is empty. For non-empty options, supply Same to [NewSelect].
+// Initial selects an available option at construction. [Select.Choose] changes it later.
+// A Select must not be copied after first use.
 type Select[T any] struct {
 	choiceList[T]
 	check func(T) error

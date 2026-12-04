@@ -29,22 +29,10 @@ func (s *Scroll) action(label string, availability func(ScrollRequest) scene.Ava
 	}).Binding()
 }
 
-// Scroll shows a window onto something taller than the space available.
-//
-// It holds two things: how many rows are hidden above the window, and whether the
-// window is following the end of the content.
-//
-// Both are needed, and neither on its own will do. Holding only the offset means a
-// live log stops showing what arrives. Holding only a distance from the end means a
-// reader who scrolled up gets dragged forward every time something is appended:
-// twenty rows from the end becomes thirty rows from the end, and the text under
-// their eyes moves even though they did not ask it to.
-//
-// The zero value shows the start and does not follow, which is what a list of items
-// wants. A transcript asks to follow, once, with [Scroll.ToBottom].
-//
-// A Scroll must not be copied after first use: its committed and staged positions
-// and wheel remainder are one mutable owner.
+// Scroll owns the viewport offset and whether it follows appended rows. A reader who
+// scrolls up keeps the same content in view as more rows arrive. The zero value
+// shows the start. [Scroll.ToBottom] enables following.
+// A Scroll must not be copied after first use.
 type Scroll struct {
 	element scene.Element
 
@@ -147,22 +135,11 @@ func (s *Scroll) discard(rows int) bool {
 	})
 }
 
-// Reveal scrolls as little as it can to bring as much of [first, last] into the
-// window as will fit.
-//
-// As little as it can, rather than centring it: a reader stepping through search
-// results wants the surrounding text to stay put where it already fits, and a view
-// that jumped every time would lose the context that made the result worth finding.
-// A range already visible moves nothing at all. Passing the same row twice reveals
-// one row. The request is applied again against the next complete frame
-// before being consumed, so it also works before the first layout or after a resize.
-// Manual scrolling cancels an uncommitted request.
-//
-// It stops following the end, because a range was asked for and following would
-// immediately scroll away from it.
-// When the range is taller than the window its start wins, because that is where
-// reading begins. Anything else would show the end of a match and leave the reader
-// to scroll backwards to find out what it was part of.
+// Reveal stops following and makes as much of the inclusive range [first, last]
+// visible as fits, with minimal scrolling. A range taller than the window aligns
+// at its start. The next complete frame resolves the request against its actual
+// size, including after a resize or before first layout. Manual scrolling cancels
+// an uncommitted request.
 func (s *Scroll) Reveal(first, last int) {
 	if s.requestReveal(first, last) {
 		s.element.Invalidate()
@@ -233,15 +210,11 @@ func (s *Scroll) Do(action keymap.Action) bool {
 	return true
 }
 
-// Stage derives the scroll layout for a component frame.
-//
-// The returned layout is the one drawing should use. Its bounds and offset become
-// current only when the complete [scene.Root] frame commits, so input during a nested draw
-// continues to see the previous frame. [ScrollLayout.Reveal] updates this staged
-// layout rather than the committed scroll. One Scroll may be staged once per frame;
-// use the returned ScrollLayout to refine that one pending value.
-// It panics during read-only projection or outside the attached owner's scene.
-// An independent Scroll without an Element follows the supplied frame's lifetime.
+// Stage returns the layout to draw for this frame. Its bounds and offset become
+// visible to input when the complete [scene.Root] frame commits. Stage a Scroll
+// once per frame and use [ScrollLayout.Reveal] to refine it.
+// Stage panics during read-only projection or outside the attached owner's scene.
+// A Scroll without an Element follows the supplied frame's lifetime.
 func (s *Scroll) Stage(frame scene.Frame, total, window int) ScrollLayout {
 	if !s.element.IsZero() {
 		requireProjection(s.element, frame)

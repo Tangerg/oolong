@@ -11,20 +11,9 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Sticky pins a block to the top of the view once it has been scrolled past.
-//
-// The thing that gives the rows below their meaning — which section they belong to —
-// is exactly the thing that scrolls away first.
-//
-// The pinned block sits at the top of the view while its own rows are above it. The
-// next pinned block pushes it off rather than appearing over it, so the change reads
-// as one thing replacing another instead of two things flickering.
-//
-// All of it is arithmetic about rows — which block is pinned, how many of its rows are
-// left, how far along the push is — so none of it draws.
-//
-// The zero value has no pinnable blocks. A Sticky must not be copied after first
-// use; its ordered identity set has one mutable owner.
+// Sticky computes the pinned block and visible rows as content scrolls. The next
+// pinnable block pushes the current block off the top. The caller draws the result.
+// The zero value has no pinnable blocks. A Sticky must not be copied after first use.
 type Sticky struct {
 	_       identity.NoCopy
 	element scene.Element

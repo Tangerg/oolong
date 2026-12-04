@@ -12,16 +12,10 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Slider owns one integer constrained to a range and the interactions that change it.
-//
-// It is behavior rather than appearance. An appearance calls [Slider.Stage] with the
-// track it drew, reads [Slider.Position], and chooses its own glyphs and styles. Keys,
-// pointer dragging, value, bounds, and semantics remain one state machine
-// regardless of how the track looks.
-//
-// Construct a slider with [NewSlider]. Its zero value is the inert range [0, 0] with
-// a step of one. A Slider must not be copied after first use: its value,
-// gesture, matcher and committed track are one mutable owner.
+// Slider owns a bounded integer and its keyboard and pointer interactions. A renderer
+// stages its track with [Slider.Stage] and reads [Slider.Position] to draw the thumb.
+// [NewSlider] configures the range. The zero range is [0, 0] with a step of one.
+// A Slider must not be copied after first use.
 type Slider struct {
 	element scene.Element
 

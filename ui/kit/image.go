@@ -9,23 +9,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Image shows a picture the terminal has already been given.
-//
-// The sending happens once in the host adapter, which hands back the handle that
-// goes in [Image.Of]. This value places it: it works out
-// how many cells the picture should have at the width it is drawn in, keeps the room
-// for it, and lets the frame do the rest.
-//
-// # When there is no picture to show
-//
-// Which is often. A terminal may not show pictures at all, may not say how big a
-// cell is, or may be an interface being written to a file. All three end in the same
-// place, and [Image.Alt] is what is drawn there — the alternative text a document
-// gave, which is exactly what it was written for.
-//
-// Whether the terminal can is not this widget's to ask: it is one question at
-// startup and the answer is a program's, so a caller that passes a handle it never
-// obtained gets the alternative and no harm.
+// Image places a resource uploaded by the host. It scales the selected pixels to
+// the available cells. [Image.Alt] supplies the fallback when the resource or cell
+// geometry is unavailable, or the selected rectangle has no drawable area.
 type Image struct {
 	// Of is the picture, as the terminal knows it. The zero value is no picture,
 	// which draws the alternative text.
@@ -53,8 +39,7 @@ type Image struct {
 	Glyphs Glyphs
 }
 
-// defaultMaxRows is how tall a picture is allowed to be when nothing said: about a
-// third of a terminal, which leaves room to read around it.
+// defaultMaxRows bounds an image's share of a typical terminal.
 const defaultMaxRows = 8
 
 func (i Image) HeightForWidth(width int) int {

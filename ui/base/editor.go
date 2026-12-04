@@ -245,13 +245,8 @@ func (e *Editor) SetKeys(keys *keymap.Map) {
 	e.keys.set(e.element, keys)
 }
 
-// Caret is a position in an editor's text: a logical line, and a byte offset into it.
-//
-// It is not a [Point]. A transcript numbers visual rows, because everything it
-// answers is about what is on the screen; an editor's text has lines of its own that
-// wrapping turns into rows, and a position in the text has to survive the window
-// changing width. The two coordinate spaces are different questions, and one type for
-// both would let an answer to one be passed as an answer to the other.
+// Caret identifies a logical line and byte offset in the document. It survives
+// rewrapping. [Point] identifies a visual row and column in a transcript.
 type Caret struct{ Line, Byte int }
 
 func (c Caret) Before(d Caret) bool {

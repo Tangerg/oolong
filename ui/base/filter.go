@@ -15,23 +15,11 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Filter is a list narrowed by a pattern: the items that match it, best first, with
-// the characters that matched marked.
-//
-// It puts together the three pieces that were already here — a list, a fuzzy match,
-// and somewhere to scroll — and it deliberately does not include the fourth. Where
-// the pattern is typed is the caller's: an editor at the bottom of a dialog, one
-// already on screen, a command's argument, or nothing at all in a test.
-// Owning a text field as well would make this two widgets in a trench coat, and
-// would decide where the field goes for everyone.
-//
-//	filter.SetPattern(editor.Controller().Text())
-//
-// A Filter without item text matches nothing, because it cannot guess how to read
-// an item. A Filter must not be
-// copied after first use: its source, ranked list and cursor are one mutable owner.
-// Source and pattern changes prepare their matches before publication. A projection
-// panic leaves the previous state intact; projections cannot reenter either setter.
+// Filter ranks items by fuzzy match and marks the matching characters. The caller
+// supplies the pattern, for example with filter.SetPattern(editor.Controller().Text()).
+// A nil item-text projection matches nothing. Source and pattern changes prepare
+// matches before publication. A projection panic preserves the previous state,
+// and reentering either setter panics. A Filter must not be copied after first use.
 type Filter[T any] struct {
 	element scene.Element
 
@@ -105,16 +93,12 @@ func (f *Filter[T]) SetPattern(pattern string) {
 	})
 }
 
-// SetItems replaces the source: the values there are to choose from and the one
-// projection that says how each value reads for matching. They travel together
-// because ranked matches are a fact about both; separate setters would expose a
-// transient source whose values and projection disagree. Nil text makes no item
-// match. The filter copies items, so the caller may reuse or change its input.
-// text must be observationally pure and stable until the next SetItems.
-// It cannot call SetItems or SetPattern on this filter; doing so panics. If text
-// panics, the previous source, projection, matches and cursor remain intact. The
-// cursor stays on the item [FilterConfig.Same] identifies with the one under it,
-// and otherwise goes to the top of the new matches.
+// SetItems copies the items and installs their text projection together. A nil
+// projection matches nothing. The cursor follows the item identified by
+// [FilterConfig.Same] or moves to the first match.
+// The projection must be pure and stable until the next SetItems. Reentering
+// SetItems or SetPattern panics. A panic leaves the previous source, projection,
+// matches and cursor intact.
 func (f *Filter[T]) SetItems(items []T, text func(item T) string) {
 	requireMutable(f.element)
 	items = slices.Clone(items)

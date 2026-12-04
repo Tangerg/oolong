@@ -276,14 +276,9 @@ func hyperlinkTarget(l link.Link) string {
 	return target
 }
 
-// Rows is what the paragraph says, one entry per drawn row, so a selection over it
-// can be copied.
-//
-// Each row carries what the wrap consumed at the break above it, which is why the
-// wrap records where every row came from. Between words it swallowed a space, and
-// splitting a word too long for the row swallowed nothing; neither is recoverable
-// from the rows afterwards, and guessing wrong either runs two words together or
-// breaks a word in half.
+// Rows returns one entry per drawn row. Each entry records what wrapping consumed
+// at its preceding break so copying across rows preserves word separators and
+// rejoins split words.
 func (p *Paragraph) Rows(width int) []text.Row {
 	return p.projectRows(p.rows(width))
 }

@@ -34,20 +34,10 @@ func (c Candidate) shown() string {
 	return c.Text
 }
 
-// Completion offers candidates for a token someone is typing.
-//
-// It is the list and the keys, not the source: what the candidates are, where they
-// came from and what accepting one means are the caller's. That is the whole of why
-// this is reusable — a file list, a command palette and an emoji picker are this
-// widget with different candidates, and none of them is something a terminal library
-// should know about.
-//
-// It draws itself into the space it is given, and knows nothing about floating. A
-// caller that wants it over the text composes it with an appearance-layer placement
-// wrapper; that wrapper, not completion behavior, owns the geometry.
-//
-// The zero value is closed and ready. A Completion must not be copied after first use:
-// its candidates, matcher and acceptance lifecycle are one mutable owner.
+// Completion displays and navigates candidates for a token. The caller supplies
+// the candidates, implements acceptance and chooses where the list is drawn.
+// The zero value is closed and ready to use. A Completion must not be copied
+// after first use.
 type Completion struct {
 	element scene.Element
 

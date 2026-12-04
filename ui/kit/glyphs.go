@@ -99,16 +99,8 @@ func ASCII() Glyphs {
 	}
 }
 
-// GlyphsFor picks the set a terminal in this locale can draw.
-//
-// The test is the locale, because there is no other. A terminal cannot be asked
-// whether it will render a box-drawing character, and the one thing that reliably
-// decides it is whether the environment says UTF-8: outside it, a multi-byte glyph
-// arrives as bytes the terminal draws one at a time.
-//
-// The resolved locale is passed rather than an environment lookup because choosing
-// which environment belongs to a terminal is a transport concern. This appearance
-// package only interprets the fact it was given.
+// GlyphsFor uses [text.PrefersUnicode] on the locale supplied by the host.
+// An unspecified locale uses Unicode.
 func GlyphsFor(locale string) Glyphs {
 	if text.PrefersUnicode(locale) {
 		return Unicode()

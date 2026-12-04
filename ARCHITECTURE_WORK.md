@@ -30,3 +30,5 @@ The module inventory runs CI commands once per member. It preserves input and ar
 A quoted literal used to trip the shell gate while a second failing substitution on the same line passed it. The gate now reads the shell syntax tree. Repository entry scripts check directory discovery before changing the working directory.
 
 The rendering gate used to type-check valid 32-bit source using 64-bit word sizes. It now reads the target’s typed syntax from Go’s package loader, including build-selected files and dependency diagnostics.
+
+The input decoder produced identical events for 524,288 numbered key reports after the wire tables were consolidated. The Markdown and LaTeX examples shared the same encoded frames and decoded rows as their original screens at five sizes. An injected Markdown error retained its footer. Removing the form exit binding in a test overlay failed both real forms on the primary and alternate keyboard layouts.

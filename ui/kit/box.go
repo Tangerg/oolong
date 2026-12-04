@@ -9,16 +9,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Box frames and pads a region.
-//
-// It is not a container: it does not own a child. A caller draws the box and then
-// draws into the view the box hands back, which keeps the box out of the question
-// of what goes inside it and lets the same box frame a widget, a string, or nothing.
-// A focusable child that must participate in routing inside the frame belongs in a
-// [Panel], which owns that narrower live composition explicitly.
-//
-// Border overrides the frame drawn from Glyphs; a box with neither glyphs nor a
-// border has no frame, and therefore no room for a title or footer.
+// Box draws a frame and returns the padded interior for the caller to paint.
+// Use [Panel] for a focusable child that participates in scene routing.
+// Border overrides Glyphs. A box with neither has no frame, title or footer.
 type Box struct {
 	Theme   Theme
 	Glyphs  Glyphs

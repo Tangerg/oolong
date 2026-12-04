@@ -11,19 +11,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Diff draws a change to a text.
-//
-// It takes hunks rather than lines because a change of three lines in a file of two
-// thousand is a view nobody reads unless the two thousand are left out — and the break
-// between one hunk and the next is how the reader is told they were. [diff.Script.Hunks] is
-// what makes them.
-//
-// Finished content remains a passive [grid.Drawable]; scrolling and input belong to
-// its containing scene.
-//
-// Diff owns its hunks and appearance. Mutations go through its methods so the wrapped
-// representation measured and drawn in one frame cannot describe different inputs.
-// Copies detach their private layout on the next layout or mutation.
+// Diff draws the hunks produced by [diff.Script.Hunks]. Its containing scene owns
+// scrolling and input. Mutate hunks and appearance through Diff's methods so
+// drawing and measurement use the same wrapped content. Copies detach their
+// layout on the next layout or mutation.
 type Diff struct {
 	hunks        []diff.Hunk
 	theme        Theme

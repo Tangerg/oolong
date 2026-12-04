@@ -7,17 +7,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// Overlay floats one thing over another.
-//
-// It is placement and dimming, not a container: it works out where a layer goes and
-// hands back the view to draw it in. What goes inside is the caller's, which is what
-// lets the same overlay carry a dialog, a completion list, or a single line of
-// warning.
-//
-// Where the layer goes is [layout.Placement]'s answer and nothing is added to it
-// here but the part that has an appearance. A hit test that needs the same rectangle
-// a frame later asks the placement, which is why that lives a layer down and holds
-// no styling of its own.
+// Overlay dims the background and returns a view for the caller to draw into.
+// Its [layout.Placement] supplies the same rectangle for drawing and hit testing.
 type Overlay struct {
 	layout.Placement
 	Theme Theme

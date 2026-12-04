@@ -12,15 +12,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Settings is a browsable list whose selected item answers value actions.
-//
-// Its rows own selection, scrolling, navigation and row drawing, exactly as a
-// [List]'s do. Change owns the one behaviour a plain list does not have: left,
-// right or activation changes the selected value. What an item is and how a change is stored
-// remain the caller's domain; this controller only routes an action to it.
-//
-// The zero value is an empty read-only list. A Settings value must not be copied after
-// first use. Its row selection and pending key sequence belong to the same control.
+// Settings uses list navigation and dispatches left, right and activation to the
+// current item's change handler. The caller owns and stores the resulting value.
+// The zero value is an empty read-only list. A Settings value must not be copied
+// after first use.
 type Settings[T any] struct {
 	rows[T]
 

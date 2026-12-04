@@ -10,17 +10,11 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// MultiSelect is a field holding any number of choices out of several.
-//
-// The cursor and the choice are two things here, unlike in a [Select]: moving is not
-// choosing, and something has to be pressed. That is the whole difference between
-// picking one and picking some.
-//
-// The zero value is empty; non-empty options require NewMultiSelect with Same.
-// A MultiSelect must not be copied after first use: its options, chosen set, cursor
-// and matcher are one mutable field. Options with the same identity are aliases of
-// one choice. Its first option supplies the value and position in Taken, and
-// selecting any alias applies to all of them.
+// MultiSelect keeps a set of choices independently of its cursor. Options with
+// the same identity are aliases. Selecting any alias changes all of them, and
+// the first supplies the value and order in [MultiSelect.Taken].
+// The zero value is empty. For non-empty options, supply Same to [NewMultiSelect].
+// A MultiSelect must not be copied after first use.
 type MultiSelect[T any] struct {
 	choiceList[T]
 	// Each selected value is represented by its first equivalent option index.

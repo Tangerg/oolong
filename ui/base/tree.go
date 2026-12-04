@@ -40,16 +40,9 @@ func (r treeRow[T]) shown() Shown[T] {
 	return Shown[T]{Item: r.node.item, Depth: r.depth, Branch: len(r.node.children) > 0, Open: r.node.open}
 }
 
-// Tree is a list of items with items under them, which can be opened and closed.
-//
-// The items are the caller's shape — see [Node] — and how a row looks is the
-// caller's too: a tree that drew its own indentation would have decided what a
-// branch mark is, which is a matter of taste and belongs a layer up. What is here is
-// which branches are open, which row the cursor is on, and what the keys do.
-//
-// The zero Tree shows nothing and answers nothing. A Tree must not be copied after
-// first use: its owned hierarchy, rows and matcher are one mutable
-// owner.
+// Tree owns open branches, the visible cursor and keyboard navigation for a
+// hierarchy of [Node] values. The caller supplies the row painter and branch marks.
+// The zero Tree is empty and ignores input. A Tree must not be copied after first use.
 type Tree[T any] struct {
 	element scene.Element
 
@@ -80,15 +73,10 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	return t
 }
 
-// SetNodes replaces the hierarchy. The tree copies the entire node collection; the
-// caller may reuse or change every input slice after the call. Item values remain
-// caller-owned. Open branches follow their positions where those positions still
-// name branches, and selection stays on the same visible row when possible.
-//
-// A Node graph must be acyclic. Cyclic slice graphs are a programmer error and
-// panic here instead of making an ownership copy run until the stack or heap is
-// exhausted. Traversal itself is iterative, so valid depth is limited by available
-// storage rather than the goroutine stack.
+// SetNodes copies the hierarchy. The caller can reuse every input slice and retains
+// ownership of item values. Branches stay open at positions that still denote
+// branches, and selection stays on the same visible row when possible.
+// Traversal is iterative. Cyclic slice graphs panic.
 func (t *Tree[T]) SetNodes(nodes []Node[T]) {
 	requireMutable(t.element)
 	t.list.keys.Reset(func() {

@@ -117,15 +117,8 @@ const (
 	FocusPrev keymap.Action = "focus-prev"
 )
 
-// DefaultEditorKeys are the keystrokes a terminal text field is expected to answer.
-//
-// The control chords are the ones a terminal has always had, because they are the ones
-// a reader's fingers already know and the ones that still work when the terminal cannot
-// report anything richer.
-//
-// Enter is deliberately unbound. Whether it sends or breaks the line is the interface's
-// decision, and a field that took it would take that decision away from every interface
-// that has one.
+// DefaultEditorKeys binds common terminal editing chords. The application binds Enter
+// according to whether it submits the input or inserts a newline.
 func DefaultEditorKeys() *keymap.Map {
 	m := &keymap.Map{}
 	for _, movement := range editorMovements {
@@ -306,17 +299,8 @@ func DefaultFormKeys() *keymap.Map {
 	return m
 }
 
-// The maps a widget reads through when its caller set none.
-//
-// One apiece for the whole program rather than one per widget: a default map is a
-// table, it is the same table every time, and nothing can reach these to change one.
-// The exported constructors above build a fresh map each call, which is what a caller
-// adding bindings of their own needs.
-//
-// They are not written back into the widget's own field. A read path that changed an
-// exported field would mean the zero value a caller set up survived only until the
-// first keystroke, and a widget compared, copied or logged after that would not be the
-// one they wrote.
+// Widgets with no configured map read these shared defaults. Keys() still returns
+// nil. The exported constructors return fresh maps for callers to customize.
 var (
 	activationKeys  = sync.OnceValue(DefaultActivationKeys)
 	editorKeys      = sync.OnceValue(DefaultEditorKeys)

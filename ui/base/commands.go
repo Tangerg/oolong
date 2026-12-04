@@ -28,23 +28,10 @@ func (c Command) hasSpelling(spelling string) bool {
 	return c.Name == spelling || slices.Contains(c.Aliases, spelling)
 }
 
-// Commands is a set of named commands that can be found by typing part of a name.
-//
-// A user who does not know a command types what they remember, which is rarely the
-// beginning: "sess" for "new-session", "clr" for "clear". So this ranks with [fuzzy]
-// rather than filtering on a prefix.
-//
-// Ties are broken by how recently a command was used, and an empty query lists the
-// recent ones first, because the command somebody ran a moment ago is overwhelmingly
-// the one they want next and no amount of scoring names will discover that.
-//
-// T is the caller-owned meaning associated with a command. The registry keeps and
-// returns it by assignment, as a map does, and never interprets or invokes it, which
-// keeps execution and product syntax outside the component without a second lookup
-// table beside it.
-//
-// The zero value is an empty registry. A Commands value must not be copied after
-// first use; registration and recency are one mutable index.
+// Commands ranks named commands by fuzzy match, using recency to break ties.
+// An empty query lists recently used commands first. The registry stores and
+// returns T by assignment. The caller owns command meaning and execution.
+// The zero value is empty. A Commands value must not be copied after first use.
 type Commands[T any] struct {
 	_ identity.NoCopy
 
