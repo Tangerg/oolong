@@ -55,29 +55,18 @@ jobs:
 
       - name: Build
         shell: bash
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do
-            scripts/build-module.sh "$m"
-          done
+        run: scripts/modules.sh --each "$PWD/scripts/build-module.sh" .
 
       - name: Vet
         shell: bash
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do (cd "$m" && go vet ./...); done
+        run: scripts/modules.sh --each go vet ./...
 
       # The race detector is the point of running the tests at all: the whole
       # concurrency model is "one goroutine owns the state", and the only way
       # that stays true is if something checks.
       - name: Test
         shell: bash
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do (cd "$m" && go test -race -count=1 ./...); done
+        run: scripts/modules.sh --each go test -race -count=1 ./...
 
       - name: Terminal reflow and frame sequences
         if: matrix.go == '1.27.x'
@@ -103,12 +92,7 @@ jobs:
       # imported API. Resolve published versions before checking local integration.
       - name: Test declared published dependencies
         shell: bash
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do
-            (cd "$m" && GOWORK=off go test -mod=readonly -count=1 ./...)
-          done
+        run: scripts/modules.sh --each env GOWORK=off go test -mod=readonly -count=1 ./...
 
       # A workspace can make an undeclared local dependency look healthy. Work in a
       # disposable checkout with the workspace off and local versions of declared
@@ -121,14 +105,10 @@ jobs:
           set -euo pipefail
           standalone_root="$RUNNER_TEMP/oolong-standalone"
           cp -R . "$standalone_root"
-          modules=$(scripts/modules.sh)
-          for m in $modules; do
-            (
-              cd "$standalone_root/$m"
-              "$standalone_root/scripts/replace-local-modules.sh" "$standalone_root"
-              GOWORK=off go test -count=1 ./...
-            )
-          done
+          "$standalone_root/scripts/modules.sh" --each sh -ec '
+            "$1/scripts/replace-local-modules.sh" "$1"
+            GOWORK=off go test -count=1 ./...
+          ' sh "$standalone_root"
 
   floor:
     name: Go 1.27 module floor
@@ -149,18 +129,13 @@ jobs:
           # so one cannot borrow that promise from the repository root. A replacement
           # does not add a requirement: undeclared imports still fail while coordinated
           # unreleased dependencies resolve to this checkout.
-          modules=$(scripts/modules.sh)
-          for module in $modules; do
-            (
-              cd "$module"
-              "$GITHUB_WORKSPACE/scripts/replace-local-modules.sh" "$GITHUB_WORKSPACE"
-              go test -count=1 ./...
-              for os in windows darwin; do
-                GOOS="$os" CGO_ENABLED=0 \
-                  "$GITHUB_WORKSPACE/scripts/build-module.sh" --tests .
-              done
-            )
-          done
+          scripts/modules.sh --each sh -ec '
+            "$GITHUB_WORKSPACE/scripts/replace-local-modules.sh" "$GITHUB_WORKSPACE"
+            go test -count=1 ./...
+            for os in windows darwin; do
+              GOOS="$os" CGO_ENABLED=0 "$GITHUB_WORKSPACE/scripts/build-module.sh" --tests .
+            done
+          '
 
   quality:
     name: lint and vulnerabilities
@@ -187,11 +162,8 @@ jobs:
       - name: golangci-lint
         run: |
           set -euo pipefail
-          modules=$(scripts/modules.sh)
           for os in linux darwin windows; do
-            for m in $modules; do
-              (cd "$m" && GOOS=$os golangci-lint run ./...) || exit 1
-            done
+            GOOS="$os" scripts/modules.sh --each golangci-lint run ./...
           done
 
       # Reachability finds dead private implementation and public contracts without
@@ -212,10 +184,7 @@ jobs:
 
       - run: scripts/tools.sh install govulncheck
       - name: govulncheck
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do (cd "$m" && govulncheck ./...); done
+        run: scripts/modules.sh --each govulncheck ./...
 
   # The committed seed corpus runs as part of `go test`, which only replays inputs
   # somebody already found; tooling/internal/arch also proves every corpus directory
@@ -299,20 +268,15 @@ jobs:
           set -euo pipefail
           tidy_root="$RUNNER_TEMP/oolong-tidy"
           cp -R . "$tidy_root"
-          modules=$(scripts/modules.sh)
-          for m in $modules; do
-            (
-              cd "$tidy_root/$m"
-              "$tidy_root/scripts/replace-local-modules.sh" "$tidy_root"
-              # A local replacement legitimately needs no checksum for the published
-              # module it replaces. Normalize only those lines before comparing.
-              if [ -f go.sum ]; then
-                sed -i.bak '\#^github.com/Tangerg/oolong/#d' go.sum
-                rm go.sum.bak
-              fi
-              GOWORK=off go mod tidy -diff
-            )
-          done
+          "$tidy_root/scripts/modules.sh" --each sh -ec '
+            "$1/scripts/replace-local-modules.sh" "$1"
+            # Local replacements need no published checksums.
+            if [ -f go.sum ]; then
+              sed -i.bak "\#^github.com/Tangerg/oolong/#d" go.sum
+              rm go.sum.bak
+            fi
+            GOWORK=off go mod tidy -diff
+          ' sh "$tidy_root"
 
       # Use the same local replacements as tidy so an older published module
       # cannot reintroduce a dependency removed from the current source tree.
@@ -367,18 +331,10 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do (cd "$m" && go vet ./...); done
+        run: scripts/modules.sh --each go vet ./...
 
       - name: Build
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: |
-          set -euo pipefail
-          modules=$(scripts/modules.sh)
-          for m in $modules; do
-            scripts/build-module.sh "$m"
-          done
+        run: scripts/modules.sh --each "$PWD/scripts/build-module.sh" .

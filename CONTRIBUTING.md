@@ -50,8 +50,7 @@ While iterating:
 set -eu
 gofumpt -w .
 shfmt -w scripts
-modules=$(scripts/modules.sh)
-for m in $modules; do (cd "$m" && go test ./...); done
+scripts/modules.sh --each go test ./...
 ```
 
 Before opening a pull request, run the whole gate CI runs:
@@ -62,11 +61,11 @@ scripts/tools.sh check
 unformatted=$(gofumpt -l .)
 test -z "$unformatted"
 shfmt -d scripts
-modules=$(scripts/modules.sh)
-for m in $modules; do (cd "$m" && \
-  go vet ./... && go test -race -count=1 ./... && \
-  golangci-lint run ./... && govulncheck ./...); done
-for m in $modules; do (cd "$m" && GOWORK=off go test -mod=readonly -count=1 ./...); done
+scripts/modules.sh --each go vet ./...
+scripts/modules.sh --each go test -race -count=1 ./...
+scripts/modules.sh --each golangci-lint run ./...
+scripts/modules.sh --each govulncheck ./...
+scripts/modules.sh --each env GOWORK=off go test -mod=readonly -count=1 ./...
 scripts/check-reachability.sh
 go -C tooling run ./cmd/apiledger -root ..
 scripts/sync-workspace.sh --check

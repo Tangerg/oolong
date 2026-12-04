@@ -24,3 +24,5 @@ Scoped widget tests register frame cleanup at construction. Grid, text, base and
 UI tests share the fatal check for an unexpected setup error. Go type checking verified the static error type at every migrated call across macOS, Linux and Windows. An injected failure stopped the test at the original caller.
 
 Interactive tests now start programs with `uitest.Start(t, cfg.Run)`. Receiving a quit event can be verified separately from cleanup cancellation. The Markdown and LaTeX builders hand their only scene element straight to the runtime.
+
+The module inventory runs CI commands once per member. It preserves input and argument boundaries and stops before dispatch if discovery fails. The independent check compares the actual inventory with Go’s main module directories and build-selected import paths.

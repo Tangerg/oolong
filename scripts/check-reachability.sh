@@ -19,13 +19,13 @@ command -v deadcode >/dev/null || {
 failed=false
 modules=$(scripts/modules.sh)
 for goos in linux darwin windows; do
-	for module in $modules; do
+	while IFS= read -r module; do
 		findings=$(cd "$module" && GOOS="$goos" CGO_ENABLED=0 deadcode -test ./...)
 		if [[ -n "$findings" ]]; then
 			printf '%s (%s):\n%s\n' "$module" "$goos" "$findings" >&2
 			failed=true
 		fi
-	done
+	done <<<"$modules"
 done
 
 if $failed; then

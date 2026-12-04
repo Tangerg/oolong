@@ -4,14 +4,10 @@
 package arch
 
 import (
-	"bytes"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -19,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -331,76 +328,28 @@ func TestModuleScriptCoversEveryDeclaredModule(t *testing.T) {
 		t.Fatalf("scripts/modules.sh = %q, want every go.work use %q", all, workspace)
 	}
 	public := moduleScript(t, root, "--public")
-	if len(public) != len(slices.Compact(slices.Clone(public))) {
-		t.Fatalf("scripts/modules.sh --public contains duplicates: %q", public)
-	}
-	wantPublic := externallyImportableModules(t, root, all)
+	wantPublic := externallyImportableModules(t, root, workspace)
 	if !slices.Equal(public, wantPublic) {
 		t.Fatalf("scripts/modules.sh --public = %q, want modules with an externally importable production package %q", public, wantPublic)
 	}
 }
 
-type workFile struct {
-	Use []struct {
-		DiskPath string
-	}
-}
-
 func workspaceModules(t *testing.T, root string) []string {
 	t.Helper()
-	// The command and go.work path are fixed repository policy, not input.
-	//nolint:gosec // Go's own parser is the independent authority for workspace membership.
-	command := exec.CommandContext(t.Context(), "go", "work", "edit", "-json", filepath.Join(root, "go.work"))
-	out, commandErr := command.Output()
-	if commandErr != nil {
-		var detail string
-		if exit, ok := errors.AsType[*exec.ExitError](commandErr); ok {
-			detail = strings.TrimSpace(string(exit.Stderr))
+	var members []string
+	for line := range strings.Lines(listModuleFacts(t, root, root, "", "-m", "-f", `{{printf "%q" .Dir}}`)) {
+		dir, err := strconv.Unquote(strings.TrimSpace(line))
+		if err != nil {
+			t.Fatal(err)
 		}
-		t.Fatalf("read go.work membership: %v: %s", commandErr, detail)
-	}
-	var work workFile
-	if decodeErr := json.Unmarshal(out, &work); decodeErr != nil {
-		t.Fatalf("decode go.work membership: %v", decodeErr)
-	}
-	if len(work.Use) == 0 {
-		t.Fatal("go.work declares no modules")
-	}
-
-	physicalRoot, rootErr := filepath.EvalSymlinks(root)
-	if rootErr != nil {
-		t.Fatalf("resolve physical repository root: %v", rootErr)
-	}
-	found := make([]string, 0, len(work.Use))
-	for _, use := range work.Use {
-		diskPath := filepath.FromSlash(use.DiskPath)
-		if !filepath.IsAbs(diskPath) {
-			diskPath = filepath.Join(root, diskPath)
+		member, err := filepath.Rel(root, dir)
+		if err != nil {
+			t.Fatal(err)
 		}
-		absolute, pathErr := filepath.Abs(diskPath)
-		if pathErr != nil {
-			t.Fatalf("resolve go.work use %q: %v", use.DiskPath, pathErr)
-		}
-		physical, linkErr := filepath.EvalSymlinks(absolute)
-		if linkErr != nil {
-			t.Fatalf("resolve physical go.work use %q: %v", use.DiskPath, linkErr)
-		}
-		relative, relativeErr := filepath.Rel(physicalRoot, physical)
-		if relativeErr != nil {
-			t.Fatalf("relativize go.work use %q: %v", use.DiskPath, relativeErr)
-		}
-		relative = filepath.ToSlash(relative)
-		if relative == ".." || strings.HasPrefix(relative, "../") {
-			t.Fatalf("go.work use %q is outside the repository", use.DiskPath)
-		}
-		found = append(found, relative)
+		members = append(members, filepath.ToSlash(member))
 	}
-	slices.Sort(found)
-	unique := slices.Compact(found)
-	if len(unique) != len(found) {
-		t.Fatal("go.work declares a module more than once")
-	}
-	return unique
+	slices.Sort(members)
+	return members
 }
 
 func TestModuleScriptFailsClosedWhenPackageFactsAreUnavailable(t *testing.T) {
@@ -460,6 +409,36 @@ func TestModuleInventoryIncludesGroupedAndIndependentUseDirectives(t *testing.T)
 	}
 	if got := moduleScript(t, fixture, "--public"); !slices.Equal(got, []string{"one"}) {
 		t.Fatalf("public module inventory = %q, want the Windows-only library", got)
+	}
+	// The child may read stdin or fail. Neither may consume the next member name.
+	invoke := func(input, script string) (string, error) {
+		t.Helper()
+		//nolint:gosec // The fixture executes only literal scripts supplied by this test.
+		cmd := exec.CommandContext(t.Context(), "sh", filepath.Join(fixture, "scripts", "modules.sh"), "--each", "sh", "-c", script, "sh", "two words*")
+		cmd.Dir = t.TempDir()
+		cmd.Stdin = strings.NewReader(input)
+		output, err := cmd.CombinedOutput()
+		return string(output), err
+	}
+	out, err := invoke("from stdin", `printf "%s|%s\n" "${PWD##*/}" "$1"; cat`)
+	if err != nil || out != "one|two words*\nfrom stdintwo|two words*\n" {
+		t.Fatalf("module directories, arguments and input = %q, %v", out, err)
+	}
+	out, err = invoke("", `printf "%s\n" "${PWD##*/}"; exit 37`)
+	if status, ok := errors.AsType[*exec.ExitError](err); !ok || status.ExitCode() != 37 || !strings.HasPrefix(out, "one\n") || strings.Contains(out, "two\n") {
+		t.Fatalf("member failure = %q, %v", out, err)
+	}
+	write("one[1]/go.mod", []byte("module example.invalid/bracket\n\ngo 1.27.0\n"))
+	write("one1/go.mod", []byte("module example.invalid/decoy\n\ngo 1.27.0\n"))
+	write("go.work", []byte("go 1.27.0\nuse \"./one[1]\"\n"))
+	out, err = invoke("", `printf "%s" "${PWD##*/}"`)
+	if err != nil || out != "one[1]" {
+		t.Fatalf("literal module directory = %q, %v", out, err)
+	}
+	write("go.work", []byte("go 1.27.0\nuse (\n ./one\n ./missing\n)\n"))
+	out, err = invoke("", `echo ran-child`)
+	if err == nil || strings.Contains(out, "ran-child") {
+		t.Fatalf("partial inventory dispatched a command: %q, %v", out, err)
 	}
 }
 
@@ -652,67 +631,46 @@ func commandSubstitution(line string) int {
 	return -1
 }
 
-type listedPackage struct {
-	ImportPath string
-	Name       string
-	GoFiles    []string
-	CgoFiles   []string
-}
-
-func externallyImportableModules(t *testing.T, root string, modules []string) []string {
-	t.Helper()
-	var found []string
-	for _, module := range modules {
-		if moduleHasExternallyImportablePackage(t, root, module) {
-			found = append(found, module)
-		}
-	}
-	return found
-}
-
 var runtimeHostSystems = [...]string{"linux", "darwin", "windows"}
 
-func moduleHasExternallyImportablePackage(t *testing.T, root, module string) bool {
+func externallyImportableModules(t *testing.T, root string, members []string) []string {
 	t.Helper()
-	found := false
-	for _, goos := range runtimeHostSystems {
-		command := exec.CommandContext(t.Context(), "go", "list", "-json", "./...")
-		command.Dir = filepath.Join(root, filepath.FromSlash(module))
-		command.Env = append(os.Environ(),
-			"GOWORK="+filepath.Join(root, "go.work"),
-			"GOOS="+goos,
-			"GOARCH=amd64",
-			"CGO_ENABLED=0",
-		)
-		out, err := command.Output()
-		if err != nil {
-			var detail string
-			if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-				detail = strings.TrimSpace(string(exit.Stderr))
-			}
-			t.Fatalf("go list %s for %s: %v: %s", goos, module, err, detail)
-		}
-		// go list writes one JSON value per package rather than an array, so the
-		// stream is read value by value instead of unmarshalled whole.
-		decoder := jsontext.NewDecoder(bytes.NewReader(out))
-		for {
-			var pkg listedPackage
-			if err := json.UnmarshalDecode(decoder, &pkg); err != nil {
-				if errors.Is(err, io.EOF) {
-					break
+	const productionPaths = `{{if and (ne .Name "main") (or .GoFiles .CgoFiles)}}{{.ImportPath}}{{end}}`
+	var result []string
+	for _, member := range members {
+		public := false
+		for _, system := range runtimeHostSystems {
+			paths := listModuleFacts(t, root, filepath.Join(root, member), system, "-f", productionPaths, "./...")
+			for path := range strings.FieldsSeq(paths) {
+				if !strings.Contains("/"+path+"/", "/internal/") {
+					public = true
 				}
-				t.Fatalf("decode go list %s for %s: %v", goos, module, err)
 			}
-			if pkg.Name != "main" && len(pkg.GoFiles)+len(pkg.CgoFiles) > 0 && !internalImportPath(pkg.ImportPath) {
-				found = true
-			}
+		}
+		if public {
+			result = append(result, member)
 		}
 	}
-	return found
+	return result
 }
 
-func internalImportPath(importPath string) bool {
-	return strings.Contains("/"+importPath+"/", "/internal/")
+func listModuleFacts(t *testing.T, root, directory, system string, args ...string) string {
+	t.Helper()
+	//nolint:gosec // Arguments are fixed Go queries at the repository boundary.
+	cmd := exec.CommandContext(t.Context(), "go", append([]string{"list"}, args...)...)
+	cmd.Dir = directory
+	cmd.Env = append(os.Environ(), "GOWORK="+filepath.Join(root, "go.work"))
+	if system != "" {
+		cmd.Env = append(cmd.Env, "GOOS="+system, "GOARCH=amd64", "CGO_ENABLED=0")
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			t.Fatalf("go list in %s for %s: %v: %s", directory, system, err, exit.Stderr)
+		}
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func moduleScript(t *testing.T, root string, args ...string) []string {

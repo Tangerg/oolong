@@ -24,12 +24,14 @@ if ! public_modules=$("$root/scripts/modules.sh" --public); then
 fi
 
 set --
-for directory in $public_modules; do
+while IFS= read -r directory; do
 	replacement=$(GOWORK=off go -C "$root/$directory" list -m -f '{{.Path}}={{.Dir}}')
 	if [ "${replacement%%=*}" = "$current" ]; then
 		continue
 	fi
 	set -- "$@" "-replace=$replacement"
-done
+done <<EOF
+$public_modules
+EOF
 
 GOWORK=off go mod edit "$@"
