@@ -38,22 +38,15 @@ type Decoder struct {
 	state rendition
 	link  string
 	scan  ansi.Scanner
-	// Mutable runs absorb small chunks; Open publishes an immutable view only when needed.
-	runs  []decodedRun
-	open  Line
-	dirty bool
+	line  Line
+	// Only the last span can grow. Builder strings keep earlier snapshots
+	// immutable across appends, and Reset never reuses a finished span's bytes.
+	tail strings.Builder
 
 	maxLineBytes int
 	maxLineSpans int
 	lineBytes    int
 	failure      error
-}
-
-// Private mutable runs can extend without rebuilding a public immutable string.
-type decodedRun struct {
-	text  []byte
-	style grid.Style
-	link  string
 }
 
 func NewDecoder(cfg DecoderConfig) (*Decoder, error) {
@@ -83,19 +76,7 @@ func (d *Decoder) Feed(chunk string) ([]Line, error) {
 }
 
 // Open returns a detached snapshot of the unfinished line.
-func (d *Decoder) Open() Line { return slices.Clone(d.openLine()) }
-
-func (d *Decoder) openLine() Line {
-	if !d.dirty {
-		return d.open
-	}
-	d.open = make(Line, len(d.runs))
-	for i, run := range d.runs {
-		d.open[i] = Span{Text: string(run.text), Style: run.style, Link: run.link}
-	}
-	d.dirty = false
-	return d.open
-}
+func (d *Decoder) Open() Line { return slices.Clone(d.line) }
 
 // Flush ends the stream. An incomplete escape is discarded; a partial UTF-8
 // character follows the malformed-byte policy and the same admission limits.
@@ -106,7 +87,7 @@ func (d *Decoder) Flush() ([]Line, error) {
 		d.failure = d.append(pending)
 	}
 	d.scan.Reset()
-	if d.failure != nil || len(d.runs) == 0 {
+	if d.failure != nil || len(d.line) == 0 {
 		return nil, d.failure
 	}
 	return []Line{d.takeLine()}, nil
@@ -117,10 +98,7 @@ func (d *Decoder) Reset() {
 	d.state = rendition{}
 	d.link = ""
 	d.scan.Reset()
-	d.runs = nil
-	d.open = nil
-	d.dirty = false
-	d.lineBytes = 0
+	d.takeLine()
 	d.failure = nil
 }
 
@@ -163,8 +141,8 @@ func (d *Decoder) hyperlink(params string) error {
 		return nil
 	}
 	target = grid.LinkTarget(target)
-	if n := len(d.runs); n > 0 && d.runs[n-1].link == target {
-		d.link = d.runs[n-1].link
+	if n := len(d.line); n > 0 && d.line[n-1].Link == target {
+		d.link = d.line[n-1].Link
 		return nil
 	}
 	if d.maxLineBytes > 0 && len(target) > d.maxLineBytes-d.lineBytes {
@@ -195,8 +173,8 @@ func (d *Decoder) write(s string) ([]Line, error) {
 // Chunk boundaries must not create additional style spans.
 func (d *Decoder) append(s string) error {
 	style := d.state.resolve(d.Base)
-	n := len(d.runs)
-	merge := n > 0 && d.runs[n-1].style == style && d.runs[n-1].link == d.link
+	n := len(d.line)
+	merge := n > 0 && d.line[n-1].Style == style && d.line[n-1].Link == d.link
 	available := math.MaxInt
 	if d.maxLineBytes > 0 {
 		available = d.maxLineBytes - d.lineBytes
@@ -210,14 +188,14 @@ func (d *Decoder) append(s string) error {
 	}
 	accepted, refused := printablePrefix(s, max(0, available))
 	if accepted != "" {
-		if merge {
-			d.runs[n-1].text = append(d.runs[n-1].text, accepted...)
-		} else {
-			d.runs = append(d.runs, decodedRun{text: []byte(accepted), style: style, link: d.link})
+		if !merge {
+			d.tail.Reset()
+			d.line = append(d.line, Span{Style: style, Link: d.link})
 			d.lineBytes += len(d.link)
 		}
+		d.tail.WriteString(accepted)
+		d.line[len(d.line)-1].Text = d.tail.String()
 		d.lineBytes += len(accepted)
-		d.dirty = true
 	}
 	if !refused {
 		return nil
@@ -248,13 +226,11 @@ func (d *Decoder) byteLimitError() error {
 	return fmt.Errorf("%w: at most %d bytes", ErrLineLimit, d.maxLineBytes)
 }
 
-// takeLine transfers the current immutable line to the caller and starts a new
-// decoder-owned line. The returned line shares no mutable run storage.
+// takeLine transfers the span slice and all its text to the caller.
 func (d *Decoder) takeLine() Line {
-	line := d.openLine()
-	d.runs = nil
-	d.open = nil
-	d.dirty = false
+	line := d.line
+	d.line = nil
+	d.tail.Reset()
 	d.lineBytes = 0
 	return line
 }

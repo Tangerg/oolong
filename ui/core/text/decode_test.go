@@ -391,9 +391,16 @@ func TestOpenLineCannotRewriteCompletedOutput(t *testing.T) {
 	var d text.Decoder
 	feedDecoder(t, &d, "original")
 	read := d.Open()
+	feedDecoder(t, &d, " tail\x1b[1m!")
+	if read.String() != "original" {
+		t.Fatalf("append rewrote an earlier snapshot: %q", read.String())
+	}
 	read[0].Text = "changed"
-	if got := flushDecoder(t, &d)[0].String(); got != "original" {
-		t.Fatalf("borrower rewrote output: %q", got)
+	completed := flushDecoder(t, &d)[0]
+	d.Reset()
+	feedDecoder(t, &d, "next")
+	if got := completed.String(); got != "original tail!" {
+		t.Fatalf("completed output changed: %q", got)
 	}
 }
 
