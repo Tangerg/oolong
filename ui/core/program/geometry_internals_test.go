@@ -71,7 +71,7 @@ func TestPhysicalGeometryChangesRevokeCaptureAndQueuedCoordinates(t *testing.T) 
 	})
 }
 
-type geometryHandover struct{}
+type geometryHandover struct{ Host }
 
 func (geometryHandover) Hand(prepare, run func() error) error {
 	if err := prepare(); err != nil {
@@ -84,7 +84,8 @@ func TestDisplayHandoverInvalidatesCoordinatesBeforeExternalOutput(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		p, presses, _ := geometryOwner(t)
 		time.Sleep(time.Nanosecond)
-		p.host.Store(&hostServices{handover: geometryHandover{}})
+		var host Host = geometryHandover{}
+		p.host.Store(&host)
 		mouse := input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 0)}
 		old := p.root.CaptureInput(mouse, p.writer.WrittenAt)
 		err := (Session{runtime: &Runtime{p: p}}).Hand(func() error {

@@ -85,12 +85,11 @@ func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 		frameInterval: cmp.Or(cfg.FrameInterval, DefaultFrameInterval),
 		tasks:         newTaskQueue(cfg.Actions, cfg.Resources),
 	}
-	services := hostServicesFor(host)
-	p.host.Store(&services)
+	p.host.Store(&host)
 	defer p.endSession(&err)
 	sessionContext, cancel := context.WithCancel(ctx)
 	p.ctx, p.cancel = sessionContext, cancel
-	p.environment = environmentFor(services)
+	p.environment = environmentFor(host)
 	if err = p.environment.Color().Validate(); err != nil {
 		return fmt.Errorf("program: host color: %w", err)
 	}
@@ -98,7 +97,7 @@ func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 	if depth == grid.Auto {
 		depth = p.environment.Color()
 	}
-	if err = p.buildInterface(cfg, width, height, depth); err != nil {
+	if err = p.buildInterface(cfg, host, width, height, depth); err != nil {
 		return err
 	}
 	p.inputPipe = newInputPipe(sessionContext, p.root, source, events, frames.WrittenAt, cfg.Config)
@@ -113,9 +112,9 @@ func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 	return err
 }
 
-func (p *program) buildInterface(cfg runConfig, width, height int, depth grid.Depth) error {
+func (p *program) buildInterface(cfg runConfig, host Host, width, height int, depth grid.Depth) error {
 	var target grid.NativeTarget
-	if images := p.host.Load().images; images != nil {
+	if images, ok := host.(ImageHost); ok {
 		target = images.NativeTarget()
 	}
 	if cfg.inline {
@@ -162,7 +161,7 @@ type program struct {
 	cancel      context.CancelFunc
 	// A bound host admits runtime operations. Workers may hold the immutable
 	// binding through a call while the owner revokes access during shutdown.
-	host      atomic.Pointer[hostServices]
+	host      atomic.Pointer[Host]
 	inputPipe *inputPipe
 	// Exactly one of screen and inline is set: the interface either has a screen
 	// to itself or draws a block in the terminal's own output, which is what

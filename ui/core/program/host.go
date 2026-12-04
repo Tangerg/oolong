@@ -2,14 +2,12 @@ package program
 
 import (
 	"context"
-	"errors"
 	"image"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
-	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
 // Host is where a program's input comes from and its frames go.
@@ -87,151 +85,4 @@ type ImageHost interface {
 	CellSize() (image.Point, bool)
 	Transmit(ctx context.Context, png []byte) (graphics.Resource, error)
 	ReleaseImage(img graphics.Resource) error
-}
-
-// hostServices is the resolved set of optional host capabilities. It owns the
-// fallback semantics, so the event loop invokes ordinary methods and never repeats
-// type assertions or spreads nil checks through its state machine.
-type hostServices struct {
-	groundHost      GroundHost
-	colorHost       ColorHost
-	wheelHost       WheelHost
-	keyboardHost    KeyboardHost
-	localeHost      LocaleHost
-	directory       DirectoryHost
-	copyHost        CopyHost
-	clipboardReader ClipboardReader
-	handover        HandoverHost
-	titleHost       TitleHost
-	progressHost    ProgressHost
-	bellHost        BellHost
-	notifyHost      NotifyHost
-	images          ImageHost
-}
-
-func hostServicesFor(host Host) hostServices {
-	services := hostServices{}
-	services.groundHost, _ = host.(GroundHost)
-	services.colorHost, _ = host.(ColorHost)
-	services.wheelHost, _ = host.(WheelHost)
-	services.keyboardHost, _ = host.(KeyboardHost)
-	services.localeHost, _ = host.(LocaleHost)
-	services.directory, _ = host.(DirectoryHost)
-	services.copyHost, _ = host.(CopyHost)
-	services.clipboardReader, _ = host.(ClipboardReader)
-	services.handover, _ = host.(HandoverHost)
-	services.titleHost, _ = host.(TitleHost)
-	services.progressHost, _ = host.(ProgressHost)
-	services.bellHost, _ = host.(BellHost)
-	services.notifyHost, _ = host.(NotifyHost)
-	services.images, _ = host.(ImageHost)
-	return services
-}
-
-func (s hostServices) ground() grid.Ground {
-	if s.groundHost == nil {
-		return grid.Ground{}
-	}
-	return s.groundHost.Ground()
-}
-
-func (s hostServices) color() grid.Depth {
-	if s.colorHost == nil {
-		return grid.NoColor
-	}
-	return s.colorHost.Color()
-}
-
-func (s hostServices) wheel() input.Wheel {
-	if s.wheelHost == nil {
-		return input.Wheel{}
-	}
-	return s.wheelHost.Wheel()
-}
-
-func (s hostServices) keyboard() known.Value[input.KeyboardFeatures] {
-	if s.keyboardHost == nil {
-		return known.Value[input.KeyboardFeatures]{}
-	}
-	if features, ok := s.keyboardHost.Keyboard(); ok {
-		return known.Of(features)
-	}
-	return known.Value[input.KeyboardFeatures]{}
-}
-
-func (s hostServices) locale() string {
-	if s.localeHost == nil {
-		return ""
-	}
-	return s.localeHost.Locale()
-}
-
-func (s hostServices) reportDirectory(path string) error {
-	if s.directory == nil {
-		return nil
-	}
-	return s.directory.ReportDirectory(path)
-}
-
-func (s hostServices) copy(text string) error {
-	if s.copyHost == nil {
-		return errors.ErrUnsupported
-	}
-	return s.copyHost.Copy(text)
-}
-
-func (s hostServices) setTitle(title string) error {
-	if s.titleHost == nil {
-		return errors.ErrUnsupported
-	}
-	return s.titleHost.SetTitle(title)
-}
-
-func (s hostServices) setProgress(progress term.Progress) error {
-	if s.progressHost == nil {
-		return errors.ErrUnsupported
-	}
-	return s.progressHost.SetProgress(progress)
-}
-
-func (s hostServices) bell() error {
-	if s.bellHost == nil {
-		return errors.ErrUnsupported
-	}
-	return s.bellHost.Bell()
-}
-
-func (s hostServices) notify(text string) error {
-	if s.notifyHost == nil {
-		return errors.ErrUnsupported
-	}
-	return s.notifyHost.Notify(text)
-}
-
-func (s hostServices) graphics() graphics.Protocol {
-	if s.images == nil {
-		return graphics.None
-	}
-	return s.images.Graphics()
-}
-
-func (s hostServices) cellSize() (image.Point, bool) {
-	if s.images == nil {
-		return image.Point{}, false
-	}
-	return s.images.CellSize()
-}
-
-func (s hostServices) transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
-	if s.images == nil {
-		return graphics.Resource{}, errors.ErrUnsupported
-	}
-	return s.images.Transmit(ctx, png)
-}
-
-func (s hostServices) releaseImage(img graphics.Resource) error {
-	if s.images == nil {
-		return errors.ErrUnsupported
-	}
-	return s.images.ReleaseImage(img)
 }

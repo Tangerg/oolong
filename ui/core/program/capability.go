@@ -24,20 +24,33 @@ type environmentFacts struct {
 	locale   string
 }
 
-func environmentFor(host hostServices) Environment {
-	return Environment{facts: &environmentFacts{
-		ground: host.ground(), color: host.color(), wheel: host.wheel(),
-		keyboard: host.keyboard(), locale: host.locale(),
-	}}
-}
+var unknownEnvironment = environmentFacts{color: grid.NoColor}
 
-// unknownEnvironment is what a host with no optional capabilities reports;
-// hostServices owns those fallbacks, so the zero Environment does not restate them.
-var unknownEnvironment = environmentFor(hostServices{}).facts
+func environmentFor(host Host) Environment {
+	facts := unknownEnvironment
+	if h, ok := host.(GroundHost); ok {
+		facts.ground = h.Ground()
+	}
+	if h, ok := host.(ColorHost); ok {
+		facts.color = h.Color()
+	}
+	if h, ok := host.(WheelHost); ok {
+		facts.wheel = h.Wheel()
+	}
+	if h, ok := host.(KeyboardHost); ok {
+		if features, learned := h.Keyboard(); learned {
+			facts.keyboard = known.Of(features)
+		}
+	}
+	if h, ok := host.(LocaleHost); ok {
+		facts.locale = h.Locale()
+	}
+	return Environment{facts: &facts}
+}
 
 func (e Environment) learned() *environmentFacts {
 	if e.facts == nil {
-		return unknownEnvironment
+		return &unknownEnvironment
 	}
 	return e.facts
 }
@@ -62,11 +75,11 @@ type Clipboard struct{ runtime *Runtime }
 // Copy queues text for the host's clipboard. A nil error means it was queued, not
 // that the terminal accepted it: terminals may refuse clipboard access silently.
 func (c Clipboard) Copy(text string) error {
-	host, err := c.runtime.live()
+	host, err := c.runtime.capability[CopyHost]()
 	if err != nil {
 		return err
 	}
-	return host.copy(text)
+	return host.Copy(text)
 }
 
 // Read reserves completion capacity before starting a host read. receive runs
@@ -74,13 +87,9 @@ func (c Clipboard) Copy(text string) error {
 // shutdown revokes the callback; ctx communicates cancellation to the caller.
 // A returned error means no work was accepted. A nil callback is invalid.
 func (c Clipboard) Read(ctx context.Context, receive func(string, error)) error {
-	host, err := c.runtime.live()
+	reader, err := c.runtime.capability[ClipboardReader]()
 	if err != nil {
 		return err
-	}
-	reader := host.clipboardReader
-	if reader == nil {
-		return errors.ErrUnsupported
 	}
 	if receive == nil {
 		return errors.New("program: clipboard read requires a receiver")
@@ -114,11 +123,14 @@ type Session struct{ runtime *Runtime }
 
 // ReportDirectory tells the host which directory relative links belong to.
 func (s Session) ReportDirectory(path string) error {
-	host, err := s.runtime.live()
+	host, err := s.runtime.capability[DirectoryHost]()
+	if errors.Is(err, errors.ErrUnsupported) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	return host.reportDirectory(path)
+	return host.ReportDirectory(path)
 }
 
 // Hand gives exclusive display ownership to run and repaints after it returns. If
@@ -134,13 +146,9 @@ func (s Session) Hand(run func() error) error {
 	if run == nil {
 		return nil
 	}
-	host, err := s.runtime.live()
+	handover, err := s.runtime.capability[HandoverHost]()
 	if err != nil {
 		return err
-	}
-	handover := host.handover
-	if handover == nil {
-		return errors.ErrUnsupported
 	}
 	p := s.runtime.p
 	if p.frameFailed || p.outputFailed {
@@ -175,11 +183,11 @@ func (s Session) Hand(run func() error) error {
 func (s Session) Suspend() error { return s.Hand(term.Suspend) }
 
 func (s Session) SetTitle(title string) error {
-	host, err := s.runtime.live()
+	host, err := s.runtime.capability[TitleHost]()
 	if err != nil {
 		return err
 	}
-	return host.setTitle(title)
+	return host.SetTitle(title)
 }
 
 // SetProgress presents task progress outside the cell grid when supported. The
@@ -190,27 +198,27 @@ func (s Session) SetProgress(progress term.Progress) error {
 	if err := progress.State.Validate(); err != nil {
 		return err
 	}
-	host, err := s.runtime.live()
+	host, err := s.runtime.capability[ProgressHost]()
 	if err != nil {
 		return err
 	}
-	return host.setProgress(progress)
+	return host.SetProgress(progress)
 }
 
 func (s Session) Bell() error {
-	host, err := s.runtime.live()
+	host, err := s.runtime.capability[BellHost]()
 	if err != nil {
 		return err
 	}
-	return host.bell()
+	return host.Bell()
 }
 
 func (s Session) Notify(text string) error {
-	host, err := s.runtime.live()
+	host, err := s.runtime.capability[NotifyHost]()
 	if err != nil {
 		return err
 	}
-	return host.notify(text)
+	return host.Notify(text)
 }
 
 // Images is the host's image transport. Its zero value, like one whose program has
@@ -221,24 +229,36 @@ func (s Session) Notify(text string) error {
 // uses the host binding it acquired on entry.
 type Images struct{ runtime *Runtime }
 
-func (i Images) Protocol() graphics.Protocol { return i.runtime.services().graphics() }
+func (i Images) Protocol() graphics.Protocol {
+	host, err := i.runtime.capability[ImageHost]()
+	if err != nil {
+		return graphics.None
+	}
+	return host.Graphics()
+}
 
-func (i Images) CellSize() (image.Point, bool) { return i.runtime.services().cellSize() }
+func (i Images) CellSize() (image.Point, bool) {
+	host, err := i.runtime.capability[ImageHost]()
+	if err != nil {
+		return image.Point{}, false
+	}
+	return host.CellSize()
+}
 
 func (i Images) Transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
-	host, err := i.runtime.live()
+	host, err := i.runtime.capability[ImageHost]()
 	if err != nil {
 		return graphics.Resource{}, err
 	}
-	return host.transmit(ctx, png)
+	return host.Transmit(ctx, png)
 }
 
 // Release ends the transmitted image's lifetime. Remove all its placements before
 // calling this; the handle must not be placed again without retransmission.
 func (i Images) Release(img graphics.Resource) error {
-	host, err := i.runtime.live()
+	host, err := i.runtime.capability[ImageHost]()
 	if err != nil {
 		return err
 	}
-	return host.releaseImage(img)
+	return host.ReleaseImage(img)
 }

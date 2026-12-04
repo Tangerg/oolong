@@ -2,6 +2,7 @@ package program
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
@@ -28,32 +29,26 @@ func (r *Runtime) owner() *program {
 	return r.p
 }
 
-func (r *Runtime) boundHost() *hostServices {
+func (r *Runtime) boundHost() *Host {
 	if r == nil || r.p == nil {
 		return nil
 	}
 	return r.p.host.Load()
 }
 
-// live is the host of a running program. A capability that can report failure says
-// ErrStopped once its program has ended rather than errors.ErrUnsupported, which
-// would read as the host lacking the capability.
-func (r *Runtime) live() (*hostServices, error) {
+// One load admits the operation against this session. A worker already inside
+// the host can finish after revocation. Later operations see ErrStopped.
+func (r *Runtime) capability[T any]() (T, error) {
+	var zero T
 	host := r.boundHost()
 	if host == nil {
-		return nil, ErrStopped
+		return zero, ErrStopped
 	}
-	return host, nil
-}
-
-// services answers capability queries, where a missing owner and a host with no
-// optional services give the same answer: nothing to report. Operations that can
-// fail use live instead.
-func (r *Runtime) services() hostServices {
-	if host := r.boundHost(); host != nil {
-		return *host
+	service, ok := (*host).(T)
+	if !ok {
+		return zero, errors.ErrUnsupported
 	}
-	return hostServices{}
+	return service, nil
 }
 
 // Environment returns the immutable startup facts, including after Run ends.
