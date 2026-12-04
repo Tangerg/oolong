@@ -86,16 +86,7 @@ func startChat(t *testing.T, source replySource) (*uitest.Host, *chat) {
 		return c.Element(), nil
 	}}
 	session := uitest.Start(t, app.Run)
-	select {
-	case c := <-started:
-		return host, c
-	case <-session.Done():
-		session.Wait()
-		t.Fatal("chat exited before construction")
-	case <-time.After(3 * time.Second):
-		t.Fatal("the program did not start")
-	}
-	return nil, nil
+	return host, uitest.Await(session, "chat construction", started)
 }
 
 func approve(t *testing.T, h *uitest.Host, c *chat, prompt string) {

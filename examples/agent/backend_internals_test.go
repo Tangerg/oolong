@@ -26,14 +26,7 @@ func runningBridge(t *testing.T) *agentBridge {
 		return scene.NewElement(scene.ElementConfig{}), nil
 	}}
 	session := uitest.Start(t, app.Run)
-	select {
-	case bridge := <-ready:
-		return bridge
-	case <-session.Done():
-		session.Wait()
-		t.Fatal("bridge program exited before construction")
-	}
-	return nil
+	return uitest.Await(session, "bridge construction", ready)
 }
 
 func TestBridgeCancellationWaitsForAClaimedMutation(t *testing.T) {

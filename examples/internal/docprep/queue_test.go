@@ -56,12 +56,7 @@ func newQueueFixture(t *testing.T, resources int) *queueFixture {
 		},
 	}
 	session := uitest.Start(t, app.Run)
-	select {
-	case <-ready:
-	case <-session.Done():
-		session.Wait()
-		t.Fatal("queue program exited before construction")
-	}
+	uitest.Await(session, "queue construction", ready)
 	return fixture
 }
 

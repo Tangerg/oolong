@@ -68,7 +68,7 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 		t.Fatal("the streamed display formula was not rendered through the Markdown extension")
 	}
 	host.Shows(t, "that is the whole answer")
-	r := <-started
+	r := uitest.Await(session, "reader construction", started)
 	if err := r.runtime.Dispatcher().Invoke(t.Context(), func() error {
 		if count := r.view.Controller().Len(); count != 0 {
 			t.Errorf("finished answer still has %d interactive items", count)

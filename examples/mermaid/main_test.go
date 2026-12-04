@@ -12,11 +12,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tangerg/oolong/ui/core/program"
-
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
 	"github.com/Tangerg/oolong/ui/uitest"
@@ -81,21 +80,25 @@ func (h *delayedHost) Transmit(ctx context.Context, data []byte) (graphics.Resou
 	return result, nil
 }
 
+func startDiagram(t *testing.T, host program.Host, source string) *uitest.Run {
+	t.Helper()
+	return uitest.Start(t, func(ctx context.Context) error { return runScreen(ctx, host, source) })
+}
+
 func TestReplacementJoinsRevokedUpload(t *testing.T) {
 	host := &delayedHost{imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 90, Height: 25})}, accepted: make(chan struct{}), resume: make(chan struct{})}
-	done := make(chan error, 1)
-	go func() { done <- runScreen(t.Context(), host, flowchart) }()
-	<-host.accepted
+	session := startDiagram(t, host, flowchart)
+	resume := sync.OnceFunc(func() { close(host.resume) })
+	defer resume()
+	uitest.Await(session, "the first upload", host.accepted)
 	host.Type("r")
 	host.Shows(t, "sequenceDiagram")
-	close(host.resume)
+	resume()
 	host.Until(t, "new source uploaded", func() bool { host.mu.Lock(); defer host.mu.Unlock(); return host.sent == 2 && host.released == 1 })
 	host.Type("t")
 	host.Shows(t, "Prepare source")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 	if host.sent != 2 || host.released != 2 {
 		t.Fatalf("sent=%d released=%d", host.sent, host.released)
 	}
@@ -103,14 +106,11 @@ func TestReplacementJoinsRevokedUpload(t *testing.T) {
 
 func TestParseErrorKeepsTheSourceVisible(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 100, Height: 20})
-	done := make(chan error, 1)
-	go func() { done <- runScreen(t.Context(), host, "unrecognized diagram") }()
+	session := startDiagram(t, host, "unrecognized diagram")
 	host.Shows(t, "No diagram type detected")
 	host.Shows(t, "unrecognized diagram")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 }
 
 func (h *imageHost) Copy(value string) error {
@@ -129,8 +129,7 @@ func TestTextPreviewAndExports(t *testing.T) {
 	}{{"plain", graphics.None, false}, {"printed pictures only", graphics.ITerm2, false}, {"sixel", graphics.Sixel, false}, {"unknown geometry", graphics.Kitty, true}} {
 		t.Run(tt.name, func(t *testing.T) {
 			host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 100, Height: 25}), protocol: tt.protocol, unknownCell: tt.unknown}
-			done := make(chan error, 1)
-			go func() { done <- runScreen(t.Context(), host, source) }()
+			session := startDiagram(t, host, source)
 			host.Shows(t, "│ Parse 中文 │")
 			host.Type("c")
 			host.Shows(t, "Source copied")
@@ -169,9 +168,7 @@ func TestTextPreviewAndExports(t *testing.T) {
 				}
 			}
 			host.Type("q")
-			if err := <-done; err != nil {
-				t.Fatal(err)
-			}
+			session.Wait()
 			if host.sent != 0 {
 				t.Fatalf("%d image uploads", host.sent)
 			}
@@ -181,16 +178,13 @@ func TestTextPreviewAndExports(t *testing.T) {
 
 func TestASCIILocaleShowsSourceAndKeepsExportAvailable(t *testing.T) {
 	host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 100, Height: 15}), locale: "C"}
-	done := make(chan error, 1)
-	go func() { done <- runScreen(t.Context(), host, flowchart) }()
+	session := startDiagram(t, host, flowchart)
 	host.Shows(t, "Showing source for this locale")
 	host.Shows(t, "flowchart LR")
 	host.Type("p")
 	host.Shows(t, "Image path copied")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 	if err := os.Remove(host.copied); err != nil {
 		t.Fatal(err)
 	}
@@ -199,8 +193,7 @@ func TestASCIILocaleShowsSourceAndKeepsExportAvailable(t *testing.T) {
 func TestTextPreviewReflowsAfterResize(t *testing.T) {
 	const src = "flowchart LR\n A[Plan] --> B[Build] --> C[Test] --> D[Review] --> E[Ship]"
 	host := uitest.New(t, uitest.Config{Width: 110, Height: 32})
-	done := make(chan error, 1)
-	go func() { done <- runScreen(t.Context(), host, src) }()
+	session := startDiagram(t, host, src)
 	host.Shows(t, "─►│")
 	host.Resize(22, 32)
 	host.Shows(t, "▼")
@@ -208,9 +201,7 @@ func TestTextPreviewReflowsAfterResize(t *testing.T) {
 	host.Resize(110, 32)
 	host.Shows(t, "─►│")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 }
 
 func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
@@ -225,8 +216,7 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 		screen.show(flowchart)
 		return screen.Element(), r.SetFramePreparation(screen.prepareFrame)
 	}}
-	done := make(chan error, 1)
-	go func() { done <- app.Run(t.Context()) }()
+	session := uitest.Start(t, app.Run)
 	host.Shows(t, "│ Sketch │")
 	host.Shows(t, "[Open SVG (ctrl+o)]")
 	host.Type("p")
@@ -234,9 +224,7 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	host.Pointer(input.Mouse{Pos: image.Pt(3, 0), Action: input.MouseDown, Button: input.ButtonLeft})
 	host.Shows(t, "Opened image")
 	host.Type("q")
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 	if err := screen.close(); err != nil {
 		t.Fatal(err)
 	}

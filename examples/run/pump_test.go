@@ -24,30 +24,22 @@ func TestOutputRefusalPreservesTheAcceptedPrefixDeliveryFailure(t *testing.T) {
 		t.Run(fmt.Sprintf("partial=%v", partial), func(t *testing.T) {
 			host := uitest.New(t, uitest.Config{Width: 40, Height: 4})
 			ready := make(chan struct{})
-			done := make(chan error, 1)
 			var r *runner
-			go func() {
-				app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-					out, buildErr := text.NewDecoder(text.DecoderConfig{MaxLineBytes: 4})
-					if buildErr != nil {
-						return scene.Element{}, buildErr
-					}
-					r = &runner{
-						runtime: runtime, keys: runnerKeys(), out: out,
-						command: []string{os.Args[0], "-test.run=^TestCommandOutputDeliveryFixture$", "--", outputDeliveryFixture},
-					}
-					r.element = drawn.Element("run", r)
-					close(ready)
-					return r.Element(), nil
-				}}
-				done <- app.Run(t.Context())
-			}()
-			<-ready
-			t.Cleanup(func() {
-				if err := <-done; err != nil {
-					t.Error(err)
+			app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+				out, buildErr := text.NewDecoder(text.DecoderConfig{MaxLineBytes: 4})
+				if buildErr != nil {
+					return scene.Element{}, buildErr
 				}
-			})
+				r = &runner{
+					runtime: runtime, keys: runnerKeys(), out: out,
+					command: []string{os.Args[0], "-test.run=^TestCommandOutputDeliveryFixture$", "--", outputDeliveryFixture},
+				}
+				r.element = drawn.Element("run", r)
+				close(ready)
+				return r.Element(), nil
+			}}
+			session := uitest.Start(t, app.Run)
+			uitest.Await(session, "runner construction", ready)
 			progress := make(chan struct{}, 1)
 			pump := r.pump(progress)
 			publicationFailure := errors.New("publication refused the accepted prefix")
@@ -110,37 +102,29 @@ func TestCommandOutputDeliveryFixture(_ *testing.T) {
 func TestOutputLimitKeepsTheAcceptedPrefixUnderPublicationBackpressure(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 6})
 	ready := make(chan struct{})
-	done := make(chan error, 1)
 	progress := make(chan struct{}, 1)
 	var r *runner
-	go func() {
-		app := program.InlineConfig{
-			Host: host, Publication: publication.Limits{MaxItems: 1},
-			Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-				out, buildErr := text.NewDecoder(text.DecoderConfig{MaxLineBytes: 4, MaxLineSpans: 2})
-				if buildErr != nil {
-					return scene.Element{}, buildErr
+	app := program.InlineConfig{
+		Host: host, Publication: publication.Limits{MaxItems: 1},
+		Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+			out, buildErr := text.NewDecoder(text.DecoderConfig{MaxLineBytes: 4, MaxLineSpans: 2})
+			if buildErr != nil {
+				return scene.Element{}, buildErr
+			}
+			r = &runner{runtime: runtime, keys: runnerKeys(), out: out}
+			r.element = drawn.Element("run", r)
+			runtime.Publisher().Subscribe(func() {
+				select {
+				case progress <- struct{}{}:
+				default:
 				}
-				r = &runner{runtime: runtime, keys: runnerKeys(), out: out}
-				r.element = drawn.Element("run", r)
-				runtime.Publisher().Subscribe(func() {
-					select {
-					case progress <- struct{}{}:
-					default:
-					}
-				})
-				close(ready)
-				return r.Element(), nil
-			},
-		}
-		done <- app.Run(t.Context())
-	}()
-	<-ready
-	t.Cleanup(func() {
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	})
+			})
+			close(ready)
+			return r.Element(), nil
+		},
+	}
+	session := uitest.Start(t, app.Run)
+	uitest.Await(session, "runner construction", ready)
 	host.Shows(t, "ctrl+e: editor")
 	pump := r.pump(progress)
 	var published []string
@@ -188,27 +172,19 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 80, Height: 6})}
 			ready := make(chan struct{})
-			done := make(chan error, 1)
 			var r *runner
-			go func() {
-				app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-					var buildErr error
-					r, buildErr = newRunner(runtime, []string{os.Args[0], "-test.run=^TestCommandOutputBudgetFixture$", "--", outputBudgetFixture, mode},
-						text.DecoderConfig{MaxLineBytes: fixtureLineBytes, MaxLineSpans: fixtureLineSpans})
-					if buildErr != nil {
-						return scene.Element{}, buildErr
-					}
-					close(ready)
-					return r.Element(), nil
-				}}
-				done <- app.Run(t.Context())
-			}()
-			<-ready
-			t.Cleanup(func() {
-				if err := <-done; err != nil {
-					t.Error(err)
+			app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+				var buildErr error
+				r, buildErr = newRunner(runtime, []string{os.Args[0], "-test.run=^TestCommandOutputBudgetFixture$", "--", outputBudgetFixture, mode},
+					text.DecoderConfig{MaxLineBytes: fixtureLineBytes, MaxLineSpans: fixtureLineSpans})
+				if buildErr != nil {
+					return scene.Element{}, buildErr
 				}
-			})
+				close(ready)
+				return r.Element(), nil
+			}}
+			session := uitest.Start(t, app.Run)
+			uitest.Await(session, "runner construction", ready)
 			host.Until(t, "the source to stop at its output limit", func() bool {
 				rang, notified := host.attention()
 				return rang == 1 && notified == 1

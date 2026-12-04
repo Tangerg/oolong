@@ -43,16 +43,7 @@ func newTestConversation(t *testing.T, height int, publish bool) *conversationTe
 		return root.Element(), nil
 	}}
 	session := uitest.Start(t, app.Run)
-	select {
-	case fixture := <-started:
-		return fixture
-	case <-session.Done():
-		session.Wait()
-		t.Fatal("conversation exited before construction")
-	case <-t.Context().Done():
-		t.Fatal(t.Context().Err())
-	}
-	return nil
+	return uitest.Await(session, "conversation construction", started)
 }
 
 func (c *conversationTest) apply(t *testing.T, fn func(*conversation) error) {

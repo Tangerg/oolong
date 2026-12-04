@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -58,31 +57,28 @@ func (h *observedHost) attention() (int, int) {
 func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) {
 	host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 60, Height: 8})}
 	var r *runner
-	done := make(chan error, 1)
 	ready := make(chan struct{})
-	go func() {
-		app := program.InlineConfig{
-			Host: host,
-			// The depth is named rather than detected: a host that reports no colour
-			// makes the assertion below unfalsifiable, which is how the colour claim
-			// came to be written as "or the word red".
-			Color: grid.TrueColor, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-				// Not newRunner: that one starts a process, and what is being tested is
-				// what happens to what it says.
-				r = &runner{
-					keys:    runnerKeys(),
-					out:     new(text.Decoder),
-					runtime: runtime,
-					command: []string{"a", "command"},
-				}
-				r.element = drawn.Element("run", r)
-				close(ready)
-				return r.Element(), nil
-			},
-		}
-		done <- app.Run(t.Context())
-	}()
-	<-ready
+	app := program.InlineConfig{
+		Host: host,
+		// The depth is named rather than detected: a host that reports no colour
+		// makes the assertion below unfalsifiable, which is how the colour claim
+		// came to be written as "or the word red".
+		Color: grid.TrueColor, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+			// Not newRunner: that one starts a process, and what is being tested is
+			// what happens to what it says.
+			r = &runner{
+				keys:    runnerKeys(),
+				out:     new(text.Decoder),
+				runtime: runtime,
+				command: []string{"a", "command"},
+			}
+			r.element = drawn.Element("run", r)
+			close(ready)
+			return r.Element(), nil
+		},
+	}
+	session := uitest.Start(t, app.Run)
+	uitest.Await(session, "runner construction", ready)
 	host.Shows(t, "ctrl+e: editor")
 
 	// A chunk boundary can fall anywhere, including inside an escape sequence.
@@ -122,9 +118,7 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 	host.Shows(t, errors.ErrUnsupported.Error())
 	host.Shows(t, "done   ctrl+c: leave")
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	if err := <-done; err != nil {
-		t.Fatalf("the program ended with %v", err)
-	}
+	session.Wait()
 }
 
 func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
@@ -133,27 +127,17 @@ func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
 		os.Exit(0)
 	}
 	host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 60, Height: 6})}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		app := program.InlineConfig{
-			Host: host, Publication: publication.Limits{MaxItems: 1},
-			Build: func(rt *program.InlineRuntime) (scene.Element, error) {
-				runner, err := newRunner(rt, []string{os.Args[0], "-test.run=^TestCommandBurstHonorsPublicationCapacity$", "--", "burst-fixture"}, text.DecoderConfig{})
-				if err != nil {
-					return scene.Element{}, err
-				}
-				return runner.Element(), nil
-			},
-		}
-		done <- app.Run(ctx)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("run: %v", err)
-		}
-	})
+	app := program.InlineConfig{
+		Host: host, Publication: publication.Limits{MaxItems: 1},
+		Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+			runner, err := newRunner(rt, []string{os.Args[0], "-test.run=^TestCommandBurstHonorsPublicationCapacity$", "--", "burst-fixture"}, text.DecoderConfig{})
+			if err != nil {
+				return scene.Element{}, err
+			}
+			return runner.Element(), nil
+		},
+	}
+	uitest.Start(t, app.Run)
 	host.Until(t, "the command to finish", func() bool {
 		rang, notified := host.attention()
 		return rang > 0 && notified > 0

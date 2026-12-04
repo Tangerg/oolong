@@ -27,15 +27,7 @@ func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 		return a.Element(), nil
 	}}
 	session := uitest.Start(t, app.Run)
-	var a *agent
-	select {
-	case a = <-ready:
-	case <-session.Done():
-		session.Wait()
-		t.Fatal("agent exited before construction")
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
+	a := uitest.Await(session, "agent construction", ready)
 	host.Shows(t, "Ask the mock agent")
 	keys := base.DefaultEditorKeys()
 	keys.Bind(sendPrompt, input.Ctrl.Rune('s'))

@@ -20,13 +20,7 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 		return p.Element(), nil
 	}}
 	session := uitest.Start(t, app.Run)
-	var p *prompt
-	select {
-	case p = <-ready:
-	case <-session.Done():
-		session.Wait()
-		t.Fatal("prompt exited before construction")
-	}
+	p := uitest.Await(session, "prompt construction", ready)
 	host.Type("@arch")
 	host.Shows(t, "tab accept")
 	if err := p.runtime.Dispatcher().Invoke(t.Context(), func() error {

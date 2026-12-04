@@ -42,36 +42,27 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			ready := make(chan *program.Task, 1)
-			programDone := make(chan error, 1)
-			go func() {
-				app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) { //nolint:contextcheck // Run(ctx) parents this scope; cancellation through the runtime is under test.
-					r := &runner{
-						keys:    runnerKeys(),
-						out:     new(text.Decoder),
-						runtime: runtime,
-						command: []string{os.Args[0], "-test.run=^TestCommandPipeHolder$", "--", pipeHolderFixture, ending, listener.Addr().String()},
-					}
-					r.element = drawn.Element("run", r)
-					scope, err := runtime.NewScope(program.ScopeConfig{})
-					if err != nil {
-						return scene.Element{}, err
-					}
-					task, err := r.start(scope)
-					ready <- task
-					if err != nil {
-						return scene.Element{}, err
-					}
-					return r.Element(), nil
-				}}
-				programDone <- app.Run(ctx)
-			}()
-			t.Cleanup(func() {
-				cancel()
-				if err := <-programDone; err != nil {
-					t.Errorf("run output program: %v", err)
+			app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+				r := &runner{
+					keys:    runnerKeys(),
+					out:     new(text.Decoder),
+					runtime: runtime,
+					command: []string{os.Args[0], "-test.run=^TestCommandPipeHolder$", "--", pipeHolderFixture, ending, listener.Addr().String()},
 				}
-			})
-			task := <-ready
+				r.element = drawn.Element("run", r)
+				scope, err := runtime.NewScope(program.ScopeConfig{})
+				if err != nil {
+					return scene.Element{}, err
+				}
+				task, err := r.start(scope)
+				if err != nil {
+					return scene.Element{}, err
+				}
+				ready <- task
+				return r.Element(), nil
+			}}
+			session := uitest.Start(t, func(context.Context) error { return app.Run(ctx) })
+			task := uitest.Await(session, "command task startup", ready)
 			sourceDone := task.Done()
 			connection, err := listener.AcceptTCP()
 			if err != nil {

@@ -12,21 +12,13 @@ import (
 func TestHelpAndQuitFollowLiveKeyBindings(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 8})
 	ready := make(chan *hello, 1)
-	done := make(chan error, 1)
-	go func() {
-		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-			h := newHello(runtime)
-			ready <- h
-			return h.Element(), nil
-		}}
-		done <- app.Run(t.Context())
-	}()
-	var h *hello
-	select {
-	case h = <-ready:
-	case err := <-done:
-		t.Fatalf("hello did not start: %v", err)
-	}
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		h := newHello(runtime)
+		ready <- h
+		return h.Element(), nil
+	}}
+	session := uitest.Start(t, app.Run)
+	h := uitest.Await(session, "hello construction", ready)
 	host.Shows(t, "q quit")
 	if err := h.runtime.Dispatcher().Invoke(t.Context(), func() error {
 		h.keys.Unbind(input.Chord{Rune: 'q'})
@@ -41,9 +33,7 @@ func TestHelpAndQuitFollowLiveKeyBindings(t *testing.T) {
 	host.Type("q")
 	host.Shows(t, "1 keys")
 	host.Send(input.Key{Rune: 'x', Mods: input.Alt})
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	session.Wait()
 }
 
 func TestItDrawsAndAnswersAndStops(t *testing.T) {
