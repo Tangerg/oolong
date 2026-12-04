@@ -187,14 +187,14 @@ func TestFieldPolicyCannotChangeDuringProjection(t *testing.T) {
 	}
 }
 
-type validationFailure [256]byte
+type validationError [256]byte
 
-func (*validationFailure) Error() string { return "answer needs attention" }
+func (*validationError) Error() string { return "answer needs attention" }
 
 func TestPendingReplyReleasesThePreviousValidationResult(t *testing.T) {
-	var previous weak.Pointer[validationFailure]
+	var previous weak.Pointer[validationError]
 	field := base.NewConfirm(base.ConfirmConfig{Control: &confirmDomain{asynchronous: true}, Check: func(bool) error {
-		problem := new(validationFailure)
+		problem := new(validationError)
 		previous = weak.Make(problem)
 		return problem
 	}})

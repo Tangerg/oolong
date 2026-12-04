@@ -59,7 +59,7 @@ func TestSessionConfigurationPreflightsTheWholeRun(t *testing.T) {
 		name string
 		cfg  interface {
 			Validate() error
-			Run(context.Context) error
+			Run(ctx context.Context) error
 		}
 	}{
 		{"missing screen builder", program.ScreenConfig{Host: host}},
