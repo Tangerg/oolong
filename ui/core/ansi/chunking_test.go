@@ -71,3 +71,24 @@ func TestASequenceLongerThanTheBoundIsRefusedHoweverItArrives(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingEscapeAtSequenceLimitMayBelongToTheNextCommand(t *testing.T) {
+	const limit = 1 << 16
+	head := "\x1b]2;" + strings.Repeat("x", limit-len("\x1b]2;"))
+	for _, end := range []string{"\x1b[31m", "\x1b\\"} {
+		for split := len(head) - 1; split <= len(head)+2; split++ {
+			var scan ansi.Scanner
+			var pieces []ansi.Piece
+			visit := func(p ansi.Piece) error { pieces = append(pieces, p); return nil }
+			stream := head + end
+			err := errors.Join(scan.Feed(stream[:split], visit), scan.Feed(stream[split:], visit))
+			if end == ansi.ST {
+				if !errors.Is(err, ansi.ErrSequenceTooLong) || len(pieces) != 0 {
+					t.Fatalf("split %d: oversized terminated OSC delivered %d pieces, %v", split, len(pieces), err)
+				}
+			} else if err != nil || len(pieces) != 2 || pieces[0].Kind != ansi.Malformed || pieces[0].Raw != head || pieces[1].Raw != end {
+				t.Fatalf("split %d: cancellation delivered %d pieces, %v", split, len(pieces), err)
+			}
+		}
+	}
+}

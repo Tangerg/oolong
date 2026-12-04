@@ -21,14 +21,12 @@ const maxSequenceBytes = 1 << 16
 // and must not be copied after first use. Visitors may read Pending; reentering
 // Feed or Reset panics.
 type Scanner struct {
-	_             identity.NoCopy
-	active        bool
-	held          strings.Builder
-	scanned       int
-	intermediates bool
-	// Retain refused framing until its terminator; otherwise the next chunk
-	// would expose the remaining control-string body as ordinary text.
-	refusing bool
+	_      identity.NoCopy
+	active bool
+	held   strings.Builder
+	cursor sequenceCursor
+	// The minimal prefix that still recognizes the end of a refused sequence.
+	discarded string
 }
 
 // Feed visits complete pieces in order. Visitor errors stop scanning; panics
@@ -47,89 +45,90 @@ func (s *Scanner) Feed(chunk string, visit func(Piece) error) error {
 	s.active = true
 	defer func() { s.active = false }()
 
-	source := chunk
-	buffered := s.held.Len() > 0
-	if buffered {
-		s.held.WriteString(chunk)
-		source = s.held.String()
-		if s.incomplete(source) {
-			if len(source) > maxSequenceBytes {
-				return s.refuse(source)
-			}
-			return nil
-		}
-	}
-	return s.scan(source, visit)
-}
-
-// scan takes ownership of the buffered input before invoking a semantic consumer.
-// Only an undecided suffix is returned to the scanner; an interrupted delivery cannot
-// replay bytes whose effects the visitor may already have applied.
-func (s *Scanner) scan(source string, visit func(Piece) error) error {
-	refusing := s.refusing
-	s.reset()
 	var refused error
-	for at := 0; at < len(source); {
-		piece, n, ok := Next(source[at:])
-		if !ok {
-			if err := s.unfinished(source[at:]); err != nil {
+	for chunk != "" {
+		prefix := s.held.String()
+		if s.discarded != "" {
+			prefix = s.discarded
+		}
+		source := fragments{prefix: prefix, chunk: chunk}
+		cut := s.boundary(source)
+		if cut.end == 0 {
+			return errors.Join(refused, s.hold(source))
+		}
+
+		used := max(0, cut.end-len(prefix))
+		// On cancellation a trailing ESC in the old prefix starts the next piece.
+		carry := prefix[min(cut.end, len(prefix)):]
+		skip := s.discarded != ""
+		if !skip && cut.kind != Plain && cut.end > maxSequenceBytes {
+			refused, skip = ErrSequenceTooLong, true
+		}
+		var piece Piece
+		if !skip {
+			piece = cut.piece(s.join(source, used, cut.end))
+		}
+		s.reset()
+		if !skip {
+			if err := visit(piece); err != nil {
 				return errors.Join(refused, err)
 			}
-			return refused
 		}
-		at += n
-		if refusing {
-			refusing = false
-			continue
-		}
-		// Plain text is exempt from the bound: it is a run rather than a sequence, and
-		// nothing is waiting on a terminator for it. Everything else is bounded whether
-		// or not it ended, so that a chunk boundary cannot decide the answer.
-		if piece.Kind != Plain && n > maxSequenceBytes {
-			refused = ErrSequenceTooLong
-			continue
-		}
-		if err := visit(piece); err != nil {
-			return errors.Join(refused, err)
-		}
+		s.held.WriteString(carry)
+		chunk = chunk[used:]
 	}
 	return refused
 }
 
-func (s *Scanner) unfinished(tail string) error {
-	// Anything unfinished and this long is an escape sequence: an unfinished character
-	// is three bytes at the outside.
-	if len(tail) > maxSequenceBytes {
-		return s.refuse(tail)
+func (s *Scanner) boundary(source fragments) boundary {
+	if source.at(0) == Escape {
+		return s.cursor.read(source)
 	}
-	s.hold(tail)
-	return nil
+	text := source.chunk
+	if source.prefix != "" {
+		// The only pending plain text is an incomplete UTF-8 character.
+		text = source.prefix + text[:min(len(text), utf8.UTFMax-len(source.prefix))]
+	}
+	return boundary{kind: Plain, end: plainSize(text)}
 }
 
-// Retain the introducer and parameter/intermediate phase while discarding an
-// oversized sequence. Forgetting either changes its terminator across chunk
-// boundaries. Derive them from discarded bytes so single-chunk refusals follow
-// the same rule. Report the error once per sequence.
-func (s *Scanner) refuse(sequence string) error {
-	kept := sequence[:min(len(sequence), 2)]
-	last := sequence[len(sequence)-1]
+func (s *Scanner) join(source fragments, used, end int) string {
 	switch {
-	case len(sequence) == len(kept):
-	case last == Escape:
-		// A string sequence ends at ST, which is two bytes. Dropping the first of
-		// them would make the scan run on to the next terminator it found.
-		kept += string(rune(Escape))
-	case sequence[1] == ControlIntroducer && intermediate(last):
-		kept += string(rune(last))
+	case source.prefix == "":
+		return source.chunk[:used]
+	case used == 0:
+		return source.prefix[:end]
+	default:
+		s.held.WriteString(source.chunk[:used])
+		return s.held.String()
 	}
-	s.held.Reset()
-	s.held.WriteString(kept)
-	s.scanned = min(len(kept), 2)
-	if s.refusing {
+}
+
+func (s *Scanner) hold(source fragments) error {
+	if s.discarded == "" && s.cursor.at <= maxSequenceBytes {
+		s.held.WriteString(source.chunk)
 		return nil
 	}
-	s.refusing = true
-	return ErrSequenceTooLong
+	first := s.discarded == ""
+	// Resume a refused sequence from its introducer and any ambiguous ESC
+	// or CSI intermediate. Its payload can be dropped immediately.
+
+	keep := [3]byte{Escape, source.at(1)}
+	n := 2
+	last := source.at(len(source.prefix) + len(source.chunk) - 1)
+	if last == Escape || keep[1] == ControlIntroducer && intermediate(last) {
+		keep[n] = last
+		n++
+	}
+	if s.discarded != string(keep[:n]) {
+		s.discarded = string(keep[:n])
+	}
+	s.held.Reset()
+	s.cursor = sequenceCursor{}
+	if first {
+		return ErrSequenceTooLong
+	}
+	return nil
 }
 
 // Pending is the undecided suffix waiting for another chunk. The returned string
@@ -139,9 +138,6 @@ func (s *Scanner) refuse(sequence string) error {
 // end of a stream is asking what it still owes its consumer, and a refused sequence
 // is owed to nobody.
 func (s *Scanner) Pending() string {
-	if s.refusing {
-		return ""
-	}
 	return s.held.String()
 }
 
@@ -160,83 +156,6 @@ func (s *Scanner) requireIdle() {
 
 func (s *Scanner) reset() {
 	s.held.Reset()
-	s.scanned = 0
-	s.intermediates = false
-	s.refusing = false
-}
-
-func (s *Scanner) hold(tail string) {
-	s.reset()
-	s.held.Grow(len(tail))
-	s.held.WriteString(tail)
-}
-
-// incomplete scans only the newly arrived suffix. Next constructs the piece once
-// its terminator is known, so one-byte feeds do not repeatedly scan the prefix.
-func (s *Scanner) incomplete(source string) bool {
-	if source[0] != Escape {
-		return !utf8.FullRuneInString(source)
-	}
-	if len(source) < 2 {
-		return true
-	}
-	start := 1
-	if source[1] == ControlIntroducer || StringFamily(source[1]).Valid() {
-		start = 2
-	}
-	s.scanned = max(s.scanned, start)
-	for s.scanned < len(source) {
-		switch s.step(source, s.scanned) {
-		case scanEnded:
-			return false
-		case scanWaiting:
-			return true
-		case scanOn:
-			s.scanned++
-		}
-	}
-	return true
-}
-
-type scanStep int
-
-const (
-	scanOn scanStep = iota
-	scanEnded
-	scanWaiting // it cannot end in what has arrived
-)
-
-func (s *Scanner) step(source string, at int) scanStep {
-	switch b := source[at]; {
-	case source[1] == ControlIntroducer:
-		return s.controlStep(b)
-	case StringFamily(source[1]).Valid():
-		_, result := StringFamily(source[1]).Step(b, source[min(at+1, len(source)-1)], at+1 < len(source))
-		switch result {
-		case StringContent:
-			return scanOn
-		case StringIncomplete:
-			return scanWaiting
-		default:
-			return scanEnded
-		}
-	case intermediate(b):
-		return scanOn
-	default:
-		return scanEnded
-	}
-}
-
-// A parameter after an intermediate cannot extend the parameter section;
-// treating it as completion lets recovery preserve the next byte.
-func (s *Scanner) controlStep(b byte) scanStep {
-	switch {
-	case intermediate(b):
-		s.intermediates = true
-		return scanOn
-	case parameter(b) && !s.intermediates:
-		return scanOn
-	default:
-		return scanEnded
-	}
+	s.cursor = sequenceCursor{}
+	s.discarded = ""
 }

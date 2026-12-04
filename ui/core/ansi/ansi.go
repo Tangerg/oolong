@@ -94,34 +94,24 @@ func Next(s string) (p Piece, n int, ok bool) {
 	if s == "" {
 		return Piece{}, 0, false
 	}
-	if s[0] != Escape {
-		i := strings.IndexByte(s, Escape)
-		if i < 0 {
-			i = len(s)
-			if complete := completeText(s); complete < i {
-				i = complete
-			}
-		}
-		if i == 0 {
-			return Piece{}, 0, false
-		}
-		return Piece{Kind: Plain, Raw: s[:i]}, i, true
+	var cut boundary
+	if s[0] == Escape {
+		var cursor sequenceCursor
+		cut = cursor.read(fragments{chunk: s})
+	} else {
+		cut = boundary{kind: Plain, end: plainSize(s)}
 	}
-	if len(s) < 2 {
+	if cut.end == 0 {
 		return Piece{}, 0, false
 	}
-	switch c := s[1]; {
-	case c == ControlIntroducer:
-		return control(s)
-	case StringFamily(c).Valid():
-		return command(s)
-	case C0(c) || c == Delete:
-		// A control byte cannot continue a sequence, so the escape stood alone and
-		// what follows it is read on its own terms.
-		return Piece{Kind: Malformed, Raw: s[:1]}, 1, true
-	default:
-		return escape(s)
+	return cut.piece(s[:cut.end]), cut.end, true
+}
+
+func plainSize(s string) int {
+	if i := strings.IndexByte(s, Escape); i >= 0 {
+		return i
 	}
+	return completeText(s)
 }
 
 // completeText returns the end of the complete UTF-8 prefix of s. Invalid bytes
@@ -138,58 +128,104 @@ func completeText(s string) int {
 	return start
 }
 
-func control(s string) (Piece, int, bool) {
-	i := 2
-	for i < len(s) && parameter(s[i]) {
-		i++
+// A suspended sequence can end anywhere in the incoming read. Inspect both
+// fragments in place so a short pending prefix never requires copying the read.
+type fragments struct{ prefix, chunk string }
+
+func (s fragments) at(i int) byte {
+	if i < len(s.prefix) {
+		return s.prefix[i]
 	}
-	paramsEnd := i
-	for i < len(s) && intermediate(s[i]) {
-		i++
-	}
-	if i >= len(s) {
-		return Piece{}, 0, false
-	}
-	if !Final(s[i]) {
-		// Leave the byte that proved the sequence malformed for the next read,
-		// otherwise recovery would swallow adjacent input.
-		return Piece{Kind: Malformed, Raw: s[:i]}, i, true
-	}
-	return Piece{
-		Kind:          Control,
-		Raw:           s[:i+1],
-		Parameters:    s[2:paramsEnd],
-		Intermediates: s[paramsEnd:i],
-		Final:         s[i],
-	}, i + 1, true
+	return s.chunk[i-len(s.prefix)]
 }
 
-func command(s string) (Piece, int, bool) {
-	for i := 2; i < len(s); i++ {
-		n, result := StringFamily(s[1]).Step(s[i], s[min(i+1, len(s)-1)], i+1 < len(s))
+type boundary struct {
+	kind   Kind
+	end    int // zero while undecided
+	middle int // first intermediate for CSI, start of terminator for strings
+}
+
+func (b boundary) piece(raw string) Piece {
+	p := Piece{Kind: b.kind, Raw: raw}
+	switch b.kind {
+	case Control:
+		p.Parameters, p.Intermediates = raw[2:b.middle], raw[b.middle:len(raw)-1]
+		p.Final = raw[len(raw)-1]
+	case String:
+		p.Family, p.Body = StringFamily(raw[1]), raw[2:b.middle]
+	case Other:
+		p.Final = raw[len(raw)-1]
+	case Plain, Malformed:
+	}
+	return p
+}
+
+// at counts bytes known to belong to this escape. A trailing ESC in a string
+// remains undecided until the next byte selects ST or starts another sequence.
+type sequenceCursor struct{ at, paramsEnd int }
+
+func (c *sequenceCursor) read(s fragments) boundary {
+	end := len(s.prefix) + len(s.chunk)
+	if end < 2 {
+		c.at = 1
+		return boundary{}
+	}
+	intro := s.at(1)
+	switch {
+	case intro == ControlIntroducer:
+		return c.control(s, end)
+	case StringFamily(intro).Valid():
+		return c.command(s, end, StringFamily(intro))
+	default:
+		c.at = max(c.at, 1)
+		for c.at < end && intermediate(s.at(c.at)) {
+			c.at++
+		}
+		if c.at == end {
+			return boundary{}
+		}
+		if !escapeFinal(s.at(c.at)) {
+			return boundary{kind: Malformed, end: c.at}
+		}
+		return boundary{kind: Other, end: c.at + 1}
+	}
+}
+
+func (c *sequenceCursor) control(s fragments, end int) boundary {
+	c.at = max(c.at, 2)
+	if c.paramsEnd == 0 {
+		for c.at < end && parameter(s.at(c.at)) {
+			c.at++
+		}
+		if c.at == end {
+			return boundary{}
+		}
+		c.paramsEnd = c.at
+	}
+	for c.at < end && intermediate(s.at(c.at)) {
+		c.at++
+	}
+	if c.at == end {
+		return boundary{}
+	}
+	if !Final(s.at(c.at)) {
+		return boundary{kind: Malformed, end: c.at}
+	}
+	return boundary{kind: Control, end: c.at + 1, middle: c.paramsEnd}
+}
+
+func (c *sequenceCursor) command(s fragments, end int, family StringFamily) boundary {
+	for c.at = max(c.at, 2); c.at < end; c.at++ {
+		n, result := family.Step(s.at(c.at), s.at(min(c.at+1, end-1)), c.at+1 < end)
 		switch result {
 		case StringTerminated:
-			return Piece{Kind: String, Raw: s[:i+n], Body: s[2:i], Family: StringFamily(s[1])}, i + n, true
+			return boundary{kind: String, end: c.at + n, middle: c.at}
 		case StringCanceled:
-			return Piece{Kind: Malformed, Raw: s[:i+n]}, i + n, true
+			return boundary{kind: Malformed, end: c.at + n}
 		case StringIncomplete:
-			return Piece{}, 0, false
+			return boundary{}
 		case StringContent:
 		}
 	}
-	return Piece{}, 0, false
-}
-
-func escape(s string) (Piece, int, bool) {
-	i := 1
-	for i < len(s) && intermediate(s[i]) {
-		i++
-	}
-	if i >= len(s) {
-		return Piece{}, 0, false
-	}
-	if !escapeFinal(s[i]) {
-		return Piece{Kind: Malformed, Raw: s[:i]}, i, true
-	}
-	return Piece{Kind: Other, Raw: s[:i+1], Final: s[i]}, i + 1, true
+	return boundary{}
 }
