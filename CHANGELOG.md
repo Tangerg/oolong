@@ -97,6 +97,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Fixed
 
+- `core/term.Terminal.ReportDirectory` emits the share server as the authority of a Windows UNC file URI. For example, the directory `\\server\share\work` now reports `file://server/share/work` over OSC 7. Local drives use the session host. [File URI authority](https://www.rfc-editor.org/rfc/rfc8089.html#appendix-E.3.1)
+
 - `core/program.Runtime.NewScope` refuses an unattached element lease during `Build`. A session-bound scope can still be created during construction.
 - A task snapshot reports `DeliveryDelivered` on entry to `Apply`. `Task.Settled` continues to wait for the callback to unwind.
 - A terminal write failure observed during display handover settles pending inline publication receipts before `Session.Hand` returns.

@@ -1,6 +1,7 @@
 package term
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -94,31 +95,54 @@ func dropControl(r rune) rune {
 
 // ReportDirectory lets the terminal resolve relative paths in output after
 // the program changes directory. The path becomes absolute; empty uses the
-// process working directory. A nil error means queued with the frames, while
+// process working directory. UNC paths report their share server. Device namespaces
+// without a file URI return errors.ErrUnsupported. A nil error means queued with the frames, while
 // Writer reports delivery.
 func (t *Terminal) ReportDirectory(path string) error {
-	if path == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return fmt.Errorf("term: report the directory: %w", err)
-		}
-		path = cwd
-	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("term: report the directory: %w", err)
 	}
-	// The host is part of the form and is what tells a terminal on the other end of an
-	// ssh connection that the path is not one of its own. A machine that cannot name
-	// itself reports none, which is the form's own way of saying "wherever this is".
 	host, _ := os.Hostname()
-	location := (&url.URL{
-		Scheme: "file",
-		Host:   host,
-		Path:   filepath.ToSlash(abs),
-	}).String()
+	volume := filepath.VolumeName(abs)
+	location, err := directoryURI(host, filepath.ToSlash(volume), filepath.ToSlash(abs[len(volume):]))
+	if err != nil {
+		return err
+	}
 	_, err = t.writer.Queue([]byte(ansi.OSCPrefix(ansi.OSCDirectory) + location + ansi.ST))
 	return err
+}
+
+// The native path parser owns volume boundaries. A UNC share names its own
+// host even when the terminal session reached this machine over SSH.
+func directoryURI(host, volume, path string) (string, error) {
+	location := url.URL{Scheme: "file", Host: host, Path: path}
+	if volume == "" {
+		return location.String(), nil
+	}
+	for _, prefix := range []string{"//?/", "//./", "/??/"} {
+		if device, ok := strings.CutPrefix(volume, prefix); ok {
+			namespace, unc, _ := strings.Cut(device, "/")
+			if strings.EqualFold(namespace, "UNC") {
+				volume = "//" + unc
+			} else {
+				volume = device
+			}
+			break
+		}
+	}
+	if unc, ok := strings.CutPrefix(volume, "//"); ok {
+		server, share, found := strings.Cut(unc, "/")
+		if !found || server == "" || share == "" {
+			return "", fmt.Errorf("term: incomplete UNC volume %q: %w", volume, os.ErrInvalid)
+		}
+		location.Host, location.Path = server, "/"+share+path
+	} else if len(volume) == 2 && volume[1] == ':' {
+		location.Path = "/" + volume + path
+	} else {
+		return "", fmt.Errorf("term: no file URI for device volume %q: %w", volume, errors.ErrUnsupported)
+	}
+	return location.String(), nil
 }
 
 // SetTitle retains the title-stack restoration obligation alongside writer
