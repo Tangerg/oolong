@@ -105,3 +105,22 @@ func TestANilMapReadsEmptyAndRefusesChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestBindCommitsTheSequenceAcceptedBeforeConsumerChecks(t *testing.T) {
+	var bindings keymap.Map
+	a, b := input.Chord{Rune: 'a'}, input.Chord{Rune: 'b'}
+	bindings.Bind("old", b)
+	keys := input.Keys{a}
+	sub := bindings.Subscribe(keymap.SubscriptionConfig{
+		Check:   func() error { keys[0] = b; return nil },
+		Changed: func() {},
+	})
+	defer sub.Close()
+	bindings.Bind("new", keys...)
+	for _, want := range []keymap.Binding{{Keys: input.Keys{a}, Action: "new"}, {Keys: input.Keys{b}, Action: "old"}} {
+		got, _ := bindings.Action(want.Keys...)
+		if got != want.Action || !reflect.DeepEqual(bindings.Keys(want.Action), []input.Keys{want.Keys}) {
+			t.Errorf("binding %v: action=%q shortcuts=%v", want, got, bindings.Keys(want.Action))
+		}
+	}
+}

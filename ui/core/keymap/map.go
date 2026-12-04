@@ -50,6 +50,16 @@ type Binding struct {
 
 func (b Binding) String() string { return b.Keys.String() + " " + b.Action.String() }
 
+// Own the validated sequence before admission calls out to consumers.
+func newBinding(action Action, keys input.Keys) Binding {
+	for _, chord := range keys {
+		if err := chord.Validate(); err != nil {
+			panic(err)
+		}
+	}
+	return Binding{Keys: slices.Clone(keys), Action: Action(strings.Clone(action.String()))}
+}
+
 // Map associates chord sequences with actions.
 //
 // The zero value is an empty map. Like a built-in map, a nil *Map reads as empty and
@@ -81,36 +91,28 @@ func (m *Map) Bind(action Action, keys ...input.Chord) {
 	if len(keys) == 0 {
 		return
 	}
-	for _, chord := range keys {
-		if err := chord.Validate(); err != nil {
-			panic(err)
-		}
-	}
-	prior, exists := m.Action(keys...)
-	if prior == action {
+	node := m.follow(keys)
+	if prior, _ := m.actionAt(node); prior == action {
 		return
 	}
+	binding := newBinding(action, keys)
 	subscribers := m.checkSubscribers()
-	binding := Binding{Keys: slices.Clone(keys), Action: Action(strings.Clone(action.String()))}
-	if exists {
-		m.bound = slices.DeleteFunc(m.bound, func(old Binding) bool { return slices.Equal(old.Keys, binding.Keys) })
+	bound, indexed := m.bound, len(m.bound)
+	if node != nil && node.slot != 0 {
+		bound = slices.Delete(bound, node.slot-1, node.slot)
+		indexed = 0
 	}
-	m.bound = append(m.bound, binding)
-	m.root.insert(binding)
-	m.publishChange(subscribers)
+	m.installBindings(append(bound, binding), indexed, subscribers)
 }
 
 func (m *Map) Unbind(keys ...input.Chord) bool {
-	index := slices.IndexFunc(m.bound, func(binding Binding) bool {
-		return slices.Equal(binding.Keys, input.Keys(keys))
-	})
-	if index < 0 {
+	node := m.root.follow(keys)
+	if node == nil || node.slot == 0 {
 		return false
 	}
 	subscribers := m.checkSubscribers()
-	m.bound = retention.Trim(slices.Delete(m.bound, index, index+1))
-	m.rebuild()
-	m.publishChange(subscribers)
+	bound := slices.Delete(m.bound, node.slot-1, node.slot)
+	m.installBindings(retention.Trim(bound), 0, subscribers)
 	return true
 }
 
@@ -125,15 +127,10 @@ func (m *Map) Rebind(action Action, sequences ...input.Keys) {
 	requireAction(action)
 	var replacement []Binding
 	for _, keys := range sequences {
-		for _, chord := range keys {
-			if err := chord.Validate(); err != nil {
-				panic(err)
-			}
-		}
 		if len(keys) == 0 || slices.ContainsFunc(replacement, func(binding Binding) bool { return slices.Equal(binding.Keys, keys) }) {
 			continue
 		}
-		replacement = append(replacement, Binding{Keys: slices.Clone(keys), Action: Action(strings.Clone(action.String()))})
+		replacement = append(replacement, newBinding(action, keys))
 	}
 	bound := slices.DeleteFunc(slices.Clone(m.bound), func(binding Binding) bool {
 		return binding.Action == action || slices.ContainsFunc(replacement, func(next Binding) bool { return slices.Equal(next.Keys, binding.Keys) })
@@ -143,9 +140,7 @@ func (m *Map) Rebind(action Action, sequences ...input.Keys) {
 		return
 	}
 	subscribers := m.checkSubscribers()
-	m.bound = retention.Trim(bound)
-	m.rebuild()
-	m.publishChange(subscribers)
+	m.installBindings(retention.Trim(bound), 0, subscribers)
 }
 
 // Keys returns copies of the sequences bound to action, in binding order.
@@ -197,11 +192,7 @@ func (m *Map) Continuations(prefix input.Keys) []Binding {
 }
 
 func (m *Map) Action(keys ...input.Chord) (Action, bool) {
-	node := m.follow(keys)
-	if node == nil || node.action == "" {
-		return "", false
-	}
-	return node.action, true
+	return m.actionAt(m.follow(keys))
 }
 
 // ActionFor resolves a single press or repeat using the same layout-aware
@@ -211,15 +202,19 @@ func (m *Map) ActionFor(key input.Key) (Action, bool) {
 		return "", false
 	}
 	node, _ := m.matchKey(nil, key)
-	if node == nil || node.action == "" {
+	return m.actionAt(node)
+}
+
+func (m *Map) actionAt(node *trieNode) (Action, bool) {
+	if node == nil || node.slot == 0 {
 		return "", false
 	}
-	return node.action, true
+	return m.bound[node.slot-1].Action, true
 }
 
 type trieNode struct {
-	next   map[input.Chord]*trieNode
-	action Action
+	next map[input.Chord]*trieNode
+	slot int // One-based position in Map.bound. Zero is a prefix without an action.
 }
 
 func (m *Map) matchKey(prefix input.Keys, key input.Key) (*trieNode, input.Chord) {
@@ -237,7 +232,10 @@ func (m *Map) follow(keys input.Keys) *trieNode {
 	if m == nil {
 		return nil
 	}
-	node := &m.root
+	return m.root.follow(keys)
+}
+
+func (node *trieNode) follow(keys input.Keys) *trieNode {
 	for _, chord := range keys {
 		node = node.next[chord]
 		if node == nil {
@@ -247,26 +245,29 @@ func (m *Map) follow(keys input.Keys) *trieNode {
 	return node
 }
 
-func (node *trieNode) insert(binding Binding) {
-	for _, chord := range binding.Keys {
-		if node.next == nil {
-			node.next = make(map[input.Chord]*trieNode)
-		}
-		next := node.next[chord]
-		if next == nil {
-			next = &trieNode{}
-			node.next[chord] = next
-		}
-		node = next
+// The trie indexes the ordered bindings. Appending preserves the existing slots;
+// removing or reordering bindings reindexes the complete result before publication.
+func (m *Map) installBindings(bound []Binding, indexed int, subscribers []SubscriptionConfig) {
+	m.bound = bound
+	if indexed == 0 {
+		m.root = trieNode{}
 	}
-	node.action = binding.Action
-}
-
-func (m *Map) rebuild() {
-	m.root = trieNode{}
-	for _, binding := range m.bound {
-		m.root.insert(binding)
+	for i := indexed; i < len(bound); i++ {
+		node := &m.root
+		for _, chord := range bound[i].Keys {
+			if node.next == nil {
+				node.next = make(map[input.Chord]*trieNode)
+			}
+			child := node.next[chord]
+			if child == nil {
+				child = &trieNode{}
+				node.next[chord] = child
+			}
+			node = child
+		}
+		node.slot = i + 1
 	}
+	m.publishChange(subscribers)
 }
 
 func (m *Map) Timeout() time.Duration {

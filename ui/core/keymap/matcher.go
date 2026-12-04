@@ -148,6 +148,7 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 		return false, false
 	}
 
+	action, exact := bindings.actionAt(node)
 	if !m.Reset(nil) {
 		return true, true
 	}
@@ -155,15 +156,15 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 		return true, true
 	}
 	if len(node.next) == 0 {
-		return true, do(node.action)
+		return true, do(action)
 	}
 
 	m.pending = &sequence{
 		bindings: bindings, version: bindings.version,
 		keys: append(prefix, chord), at: key.At, current: current,
 	}
-	if node.action != "" {
-		m.deferExact(bindings, node.action, do)
+	if exact {
+		m.deferExact(bindings, action, do)
 	}
 	return true, true
 }
