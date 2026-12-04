@@ -144,6 +144,32 @@ func TestScreenIgnoresSessionTrafficThatPaintsNoCells(t *testing.T) {
 	}
 }
 
+func TestScreenReadsShellMetadataBetweenCells(t *testing.T) {
+	for _, body := range []string{
+		"1;icon", "2;window", "4;0;?", "7;file://host/path", "9;4;1;25", "9;9;C:\\work",
+		"10;?", "11;?", "12;?", "52;c;?", "104", "110", "111", "112",
+		"133;A", "133;B", "133;C", "133;D;42", "633;E;an example", "633;P;Cwd=/work",
+		"1337;CurrentDir=/work", "1337;SetMark",
+	} {
+		for _, end := range []string{"\a", "\x1b\\"} {
+			shown, err := ptytest.NewScreen(ptytest.Size{Cols: 3, Rows: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A shell's write and a PTY read can split the selector or terminator.
+			wire := "a\x1b]" + body + end + "b"
+			for i := range len(wire) {
+				if err := shown.Apply([]byte(wire[i : i+1])); err != nil {
+					t.Fatalf("body %q at byte %d: %v", body, i, err)
+				}
+			}
+			if row := shown.Rows()[0]; row != "ab " {
+				t.Fatalf("body %q: row %q", body, row)
+			}
+		}
+	}
+}
+
 func TestScreenAppliesRendererScrollOptimization(t *testing.T) {
 	const width, height = 20, 6
 	renderer := grid.NewScreen(width, height)
@@ -333,7 +359,7 @@ func TestScreenRejectsOutputOutsideItsCellSubset(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, seq := range []string{
-		"\x1b]+8;;invalid\a", "\x1bPimage payload\x1b\\", "\x1b[?6h", "\x1b[?7l", "\x1b[4h", "\x1b[8;1;1t", "\x1b(0",
+		"\x1b]9;8;NAME\a", "\x1b]133;unknown\a", "\x1b]633;unknown\a", "\x1b]7777;opaque\a", "\x1b]+8;;invalid\a", "\x1bPimage payload\x1b\\", "\x1b[?6h", "\x1b[?7l", "\x1b[4h", "\x1b[8;1;1t", "\x1b(0",
 		"\x1b]1337;File=inline=1:AAAA\x07", "\x1b_Ga=q,a=T;AAAA\x1b\\", "\x1b_Ga=p,i=1;\x1b\\",
 	} {
 		if err := shown.Apply([]byte(seq)); !errors.Is(err, ptytest.ErrUnsupportedOutput) {

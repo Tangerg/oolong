@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- Use `core/ansi.OSCiTerm2` in place of `core/ansi.OSCInlineFile`. Selector 1337 also carries metadata such as `CurrentDir=`. The `File=` subcommand selects an inline file.
+
 - Custom `base.Field` implementations supply their painter through `Element()`. The separate `base.Field.Draw` requirement and `base.FormConfig.PaintField` override are removed. To accept a form's theme, implement `base.ThemedField.DrawWith`. A base form can supply the live look with `FieldLook: func() base.Look`. A kit form supplies it from its scope and glyphs.
 
 - Replace `core/program.NewScreen`, `core/program.NewInline` and the one-use `core/program.Screen` and `core/program.Inline` handles with `cfg.Run(ctx)` on `program.ScreenConfig` or `program.InlineConfig`. Each call starts a fresh session, including after cancellation or a build failure. Remove handling of `core/program.ErrAlreadyRun`. For preflight, `cfg.Validate()` checks the builder, host settings and applicable publication limits before terminal I/O.

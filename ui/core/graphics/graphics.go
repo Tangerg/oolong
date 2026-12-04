@@ -251,7 +251,7 @@ func Inline(w io.Writer, data []byte, size image.Point) error {
 	// The payload is base64 for the same reason a clipboard's is: the alphabet holds
 	// neither the escape byte nor the terminator, so image data cannot end the
 	// sequence early and have the rest of itself read as commands.
-	sequence := fmt.Sprintf(ansi.OSCPrefix(ansi.OSCInlineFile)+"File=inline=1;size=%d;width=%s;height=%s;preserveAspectRatio=1:%s%c",
+	sequence := fmt.Sprintf(ansi.OSCPrefix(ansi.OSCiTerm2)+"File=inline=1;size=%d;width=%s;height=%s;preserveAspectRatio=1:%s%c",
 		len(data), inlineExtent(size.X), inlineExtent(size.Y), base64.StdEncoding.EncodeToString(data), ansi.Bell)
 	return writeString(w, sequence)
 }

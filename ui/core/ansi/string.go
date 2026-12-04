@@ -1,6 +1,9 @@
 package ansi
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 type StringFamily byte
 
@@ -33,8 +36,10 @@ const (
 	OSCForeground = 10
 	OSCBackground = 11
 	OSCClipboard  = 52
-	// OSCInlineFile is iTerm2's inline image transfer.
-	OSCInlineFile = 1337
+	// OSCiTerm2 multiplexes iTerm2 metadata and inline files.
+	OSCiTerm2 = 1337
+	// OSC9Progress selects the taskbar progress subcommand inside OSC 9.
+	OSC9Progress = "4;"
 )
 
 // OSCPrefix starts an OSC sequence for command, up to its first parameter. The
@@ -87,6 +92,53 @@ func (p Piece) OSC() (command int, params string, ok bool) {
 		return 0, "", false
 	}
 	return command, p.Body[start:], true
+}
+
+// OSC9Notification reports whether OSC 9 carries notification text. ConEmu
+// reserves numeric-leading bodies for commands, some of which can print text.
+func OSC9Notification(params string) bool {
+	body := strings.TrimSpace(params)
+	return body == "" || body[0] < '0' || body[0] > '9'
+}
+
+// OSCMetadata reports whether a recognized OSC preserves the visible cell text
+// and cursor position. Unknown vendor operations are opaque.
+func (p Piece) OSCMetadata() bool {
+	command, params, ok := p.OSC()
+	if !ok {
+		return false
+	}
+	const (
+		iconTitle        = 1
+		windowTitle      = 2
+		palette          = 4
+		cursorColor      = 12
+		resetPalette     = 104
+		resetForeground  = 110
+		resetBackground  = 111
+		resetCursorColor = 112
+		shellIntegration = 133
+		vsCode           = 633
+	)
+	switch command {
+	case OSCTitle, iconTitle, windowTitle, palette, OSCDirectory, OSCHyperlink,
+		OSCForeground, OSCBackground, cursorColor, OSCClipboard, resetPalette,
+		resetForeground, resetBackground, resetCursorColor:
+		return true
+	case OSCNotify:
+		return OSC9Notification(params) || strings.HasPrefix(params, OSC9Progress) || strings.HasPrefix(params, "9;")
+	case shellIntegration, vsCode:
+		marker, _, _ := strings.Cut(params, ";")
+		switch marker {
+		case "A", "B", "C", "D":
+			return true
+		case "E", "P":
+			return command == vsCode
+		}
+	case OSCiTerm2:
+		return strings.HasPrefix(params, "CurrentDir=") || params == "SetMark"
+	}
+	return false
 }
 
 func (f StringFamily) Valid() bool {

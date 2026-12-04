@@ -183,15 +183,7 @@ func nonPaintingString(piece ansi.Piece) bool {
 	case ansi.APC:
 		return kittyQuery(piece.Body)
 	case ansi.OSC:
-		command, _, ok := piece.OSC()
-		if !ok {
-			return false
-		}
-		switch command {
-		case ansi.OSCTitle, ansi.OSCDirectory, ansi.OSCHyperlink, ansi.OSCNotify,
-			ansi.OSCForeground, ansi.OSCBackground, ansi.OSCClipboard:
-			return true
-		}
+		return piece.OSCMetadata()
 	case ansi.PM, ansi.SOS:
 	}
 	return false

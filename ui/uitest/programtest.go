@@ -7,7 +7,7 @@
 // testable.
 //
 // Frames are terminal escape streams, not a simulated screen. Shows and Hides request
-// a full frame and inspect its appearance-free text runs: style and hyperlink changes
+// a full frame and inspect its appearance-free text runs: style and terminal metadata
 // are transparent, while cursor movement and erasure remain boundaries. Tests that
 // need terminal cell state use package ptytest instead.
 package uitest
@@ -302,8 +302,7 @@ func (h *Host) observeFrame(ctx context.Context, first bool) (frameObservation, 
 }
 
 // visibleRuns projects a renderer frame into contiguous visible text runs without
-// becoming a second terminal model. SGR and OSC hyperlinks change appearance around
-// adjacent cells and therefore disappear. A sequence that changes cell geometry
+// becoming a second terminal model. SGR and known OSC metadata preserve text adjacency. A sequence that changes cell geometry
 // inserts a boundary so text on different rows or across an erasure cannot become a
 // false match merely because its escape bytes were removed.
 func visibleRuns(frame string) (string, error) {
@@ -320,7 +319,7 @@ func visibleRuns(frame string) (string, error) {
 		case ansi.String:
 			// A hyperlink preserves adjacency. An opaque painter (including OSC
 			// inline images) is not evidence that the text on its sides is joined.
-			if command, _, ok := piece.OSC(); !ok || command != ansi.OSCHyperlink {
+			if !piece.OSCMetadata() {
 				visible.WriteByte(0)
 			}
 		case ansi.Control:

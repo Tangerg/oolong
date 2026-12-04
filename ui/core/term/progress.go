@@ -68,7 +68,7 @@ func (p Progress) sequence() string {
 }
 
 // progressPrefix is ConEmu's task progress, the subcommand 4 of OSC 9.
-var progressPrefix = ansi.OSCPrefix(ansi.OSCNotify) + "4;"
+var progressPrefix = ansi.OSCPrefix(ansi.OSCNotify) + ansi.OSC9Progress
 
 const progressKeepalive = time.Second
 

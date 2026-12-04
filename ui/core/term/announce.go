@@ -73,7 +73,7 @@ func notification(text string) string {
 	body := printable(text)
 	// OSC 9 also selects ConEmu commands by the first digit. Frame numeric
 	// text as a bullet so even a notification from an untrusted source stays text.
-	if first := strings.TrimSpace(body); first != "" && first[0] >= '0' && first[0] <= '9' {
+	if !ansi.OSC9Notification(body) {
 		body = "• " + body
 	}
 	return notifySend + body + commandEnd

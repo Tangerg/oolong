@@ -23,6 +23,8 @@ contentType: How-to
 
 `ptytest.Screen` 按活动滚动区域处理相对光标移动。LF、VT 和 FF 使用相同的换行行为；NUL、BEL 和 DEL 不改变单元格。右边界上的 tab 保留待执行的自动换行。尚未建模的控制字符在应用后续文本之前返回 `ErrUnsupportedOutput`。这个有界模型应与独立终端一致性测试配合使用：静默忽略会影响单元格的未知命令，不能证明帧正确。
 
+进程内的帧断言和 `ptytest.Screen` 都会保留标题、调色板、超链接、剪贴板 OSC 以及已识别的 Shell 标记两侧的连续文本。支持 OSC 133 提示符与命令边界、VS Code OSC 633 标记与属性、Windows Terminal 进度与工作目录，以及 iTerm2 的 `CurrentDir=` 和 `SetMark`。OSC 可以用 BEL 或 ST 结束。断言只观察单元格文本。内联图片、未知厂商操作以及会输出环境变量值的 ConEmu 命令会截断帧文本匹配，并让屏幕返回 `ErrUnsupportedOutput`。
+
 需要断言某次重绘时，调用 `host.Repaint(ctx)`。快照包含实际绘制的画布尺寸、完整帧和截至该帧的全部输出；请求之后出现普通写入，并不代表请求的帧已经画好。给上下文设置时限，这样即使程序在接收请求前退出，测试也不会挂起。取消真实 PTY 会话时，即使直接子进程已经退出，同一进程组中仍占用终端的后代也会被终止。若输出结束时仍未出现所等待的内容，`WaitFor` 返回读取错误或 `io.EOF`。`Transcript.Screen` 只解码为会话当前尺寸写出的输出：每次 `Session.Resize` 都开始新的几何，测试无需重复尺寸，也无需截掉按旧尺寸排布的输出。`WaitForScreen` 等待该屏幕出现全部内容，并跳过仍在传输中的帧。
 
 需要点击已确认输出时，在 `Repaint` 返回后调用 `host.Pointer(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: position})`，保持 `At` 为零。`Pointer` 在排队前捕获已完成输出的不可变几何，后续帧不能重新定位这个事件。程序尚未绑定输入会话，或写入、几何仍未稳定时，它返回 false。键盘事件、指针意图和重绘请求共享一条 FIFO。对话框只有在已写出的帧显示它之后才接收键入，所以打开对话框的测试要先等它的帧再发送按键，就像人必须先看到它才能回答。
