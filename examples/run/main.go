@@ -5,9 +5,12 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Tangerg/oolong/examples/internal/drawn"
@@ -23,7 +26,9 @@ import (
 )
 
 const (
-	defaultEditor       = "vi"
+	shellSignalBase     = 128
+	commandUnavailable  = 127
+	commandDenied       = 126
 	spinnerTickInterval = 120 * time.Millisecond
 	// An unfinished line has no publication receipt to bound its retained strings
 	// or style metadata; command admission supplies both budgets.
@@ -35,23 +40,64 @@ const (
 )
 
 func main() {
-	command := os.Args[1:]
+	code, err := run(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "run:", err)
+	}
+	os.Exit(code)
+}
+
+func run(command []string) (int, error) {
 	if len(command) > 0 && command[0] == "--" {
 		command = command[1:]
 	}
 	if len(command) == 0 {
 		command = []string{"go", "version"}
 	}
+	var view *runner
 	app := program.InlineConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-		runner, err := newRunner(runtime, command, text.DecoderConfig{MaxLineBytes: maxCommandLineBytes, MaxLineSpans: maxCommandLineSpans})
+		var err error
+		view, err = newRunner(runtime, command, text.DecoderConfig{MaxLineBytes: maxCommandLineBytes, MaxLineSpans: maxCommandLineSpans})
 		if err != nil {
 			return scene.Element{}, err
 		}
-		return runner.Element(), nil
+		return view.Element(), nil
 	}}
-	if err := app.Run(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, "run:", err)
-		os.Exit(1)
+	err := app.Run(context.Background())
+	if view == nil && errors.Is(err, term.ErrNotTerminal) {
+		// Open refused a redirected descriptor before taking terminal ownership.
+		// Inherit the original streams and let the invoked program own the pipeline.
+		code, launchErr := term.Relaunch(command, nil)
+		if launchErr != nil {
+			return commandStatus(launchErr), launchErr
+		}
+		return code, nil
+	}
+	if err != nil {
+		return 1, err
+	}
+	if view == nil || view.outcome == nil {
+		return shellSignalBase + int(syscall.SIGINT), nil
+	}
+	return commandStatus(view.outcome.err), nil
+}
+
+func commandStatus(err error) int {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			return shellSignalBase + int(status.Signal())
+		}
+		return exit.ExitCode()
+	}
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, os.ErrNotExist):
+		return commandUnavailable
+	case errors.Is(err, os.ErrPermission):
+		return commandDenied
+	default:
+		return 1
 	}
 }
 

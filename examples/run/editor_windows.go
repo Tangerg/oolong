@@ -8,6 +8,8 @@ import (
 	"syscall"
 )
 
+const defaultEditor = "notepad.exe"
+
 const editorFileEnvironment = "OOLONG_EDITOR_FILE"
 
 func editorCommand(ctx context.Context, editor, filename string) (*exec.Cmd, error) {

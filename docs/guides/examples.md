@@ -38,11 +38,13 @@ Run these commands from the repository root. The table follows directories conta
 
 ## Command output admission
 
+Build the command with `go build -o run ./examples/run` (on Windows, use `-o run.exe`). With redirected input or output it passes the original stdin, stdout and stderr to the named executable, preserving binary data, argument boundaries and its exit code. For example, `printf "one\ntwo\n" | ./run -- grep two` prints `two`. Shell built-ins need their interpreter, such as `./run -- sh -c pwd` or `.\run.exe -- cmd.exe /d /c ver`. With a terminal on both input and output, the inline display owns keyboard input and shows merged command output. Ctrl+C leaves the display with the completed command’s status, or 130 while the command is still running.
+
 The `run` command limits an unfinished logical line to 64 KiB of decoded text/link strings and 1,024 style/link spans. These limits bound content that publication cannot see before a newline. The decoder accounts for the line once; CR progress output does not reset the budget, and oversized OSC 8 targets are refused before retention. Exceeding either limit stops the command with an explicit failure while keeping the accepted open prefix visible and draining completed output already accepted by the owner. EOF decoding follows the same limits. See [text decoding](../core/text.md#decoding-bounded-command-output) for the shared decoder contract.
 
 ## Foreground editor
 
-The `run` example interprets `EDITOR` as a command in the host's shell syntax: `sh` on Unix and `cmd.exe` on Windows. Values such as `code --wait` and quoted executable paths can include arguments. Quote a path containing spaces according to that shell's rules; the example does not guess whether the whole value is a path. An empty value selects `vi`. The temporary filename is passed separately from command syntax, and editor failures remain process errors.
+The `run` example interprets `EDITOR` as a command in the host's shell syntax: `sh` on Unix and `cmd.exe` on Windows. Values such as `code --wait` and quoted executable paths can include arguments. Quote a path containing spaces according to that shell's rules; the example does not guess whether the whole value is a path. An empty value selects `vi` on Unix or `notepad.exe` on Windows. The temporary filename is passed separately from command syntax, and editor failures remain process errors.
 
 ## Tests and dependencies
 

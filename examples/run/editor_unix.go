@@ -7,6 +7,8 @@ import (
 	"os/exec"
 )
 
+const defaultEditor = "vi"
+
 func editorCommand(ctx context.Context, editor, filename string) (*exec.Cmd, error) {
 	// EDITOR owns shell syntax; the generated filename must remain an argument even
 	// when its temporary directory contains spaces or shell metacharacters.

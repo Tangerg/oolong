@@ -99,6 +99,27 @@ type commandTestWriter func([]byte) (int, error)
 
 func (write commandTestWriter) Write(data []byte) (int, error) { return write(data) }
 
+func TestRedirectedCLIInheritsBytesArgumentsAndChildStatus(t *testing.T) {
+	const entry = "--run-entrypoint"
+	if i := slices.Index(os.Args, entry); i >= 0 {
+		os.Args = os.Args[i:]
+		main()
+		return
+	}
+	argument := `spaces & "quotes" and %PATH%`
+	in := []byte{0, 0xff, '\r', '\n', 0x1b, '[', 'm'}
+	//nolint:gosec // G204: both commands are this test binary and all arguments are fixture inputs.
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRedirectedCLIInheritsBytesArgumentsAndChildStatus$", "--", entry,
+		"--", os.Args[0], "-test.run=^TestCommandProcessFixture$", "--", commandFixture, "verbatim", argument)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(in), &stdout, &stderr
+	err := cmd.Run()
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok || exit.ExitCode() != commandFixtureStatus || !bytes.Equal(stdout.Bytes(), in) || stderr.String() != argument {
+		t.Fatalf("exit %v, stdout %q, stderr %q", err, stdout.Bytes(), stderr.String())
+	}
+}
+
 func TestCommandProcessFixture(t *testing.T) {
 	index := slices.Index(os.Args, commandFixture)
 	if index < 0 {
@@ -114,6 +135,13 @@ func TestCommandProcessFixture(t *testing.T) {
 	input, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		os.Exit(2)
+	}
+	if os.Args[index+1] == "verbatim" {
+		if _, err = os.Stdout.Write(input); err != nil {
+			os.Exit(2)
+		}
+		fmt.Fprint(os.Stderr, os.Args[index+2])
+		os.Exit(commandFixtureStatus)
 	}
 	directory, err := os.Getwd()
 	if err != nil {
