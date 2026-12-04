@@ -15,6 +15,9 @@ import (
 )
 
 func runProcess(ctx context.Context, argv []string, destination io.Writer) (err error) {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
 	input, err := os.Open(os.DevNull)
 	if err != nil {
 		return err
@@ -25,9 +28,6 @@ func runProcess(ctx context.Context, argv []string, destination io.Writer) (err 
 		return err
 	}
 	defer func() { _ = output.Close(); _ = writer.Close() }()
-	if cause := context.Cause(ctx); cause != nil {
-		return cause
-	}
 	job, err := process.NewJob()
 	if err != nil {
 		return err

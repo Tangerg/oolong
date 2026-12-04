@@ -8,6 +8,11 @@ import (
 	"io"
 )
 
-func runProcess(context.Context, []string, io.Writer) error { return errors.ErrUnsupported }
+func runProcess(ctx context.Context, _ []string, _ io.Writer) error {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	return errors.ErrUnsupported
+}
 
 func invalidExecutable(error) bool { return false }

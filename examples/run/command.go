@@ -31,9 +31,6 @@ func (c *commandOutput) Write(data []byte) (int, error) {
 }
 
 func runCommand(ctx context.Context, arguments []string, output io.Writer) error {
-	if err := context.Cause(ctx); err != nil {
-		return err
-	}
 	if len(arguments) == 0 || arguments[0] == "" {
 		return errors.New("run: command is empty")
 	}
