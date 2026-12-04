@@ -105,6 +105,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Fixed
 
+- The SSH extension now selects `golang.org/x/crypto` v0.59.0. This release excludes the unused OpenPGP package covered by [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932).
+
 - Plain paragraphs, spoken form questions and file previews preserve logical lines across LF, CRLF and CR input. Use `text.LogicalLines` to apply the same rule to plain source, including its final empty line.
 
 - Supervised commands now settle normally on Wine 11. The Windows Job observer begins with limited query access and requests the other documented query right only after a denied membership check. Each handle must establish membership before it is retained. [Win32 membership contract](https://learn.microsoft.com/en-us/windows/win32/api/jobapi/nf-jobapi-isprocessinjob)
