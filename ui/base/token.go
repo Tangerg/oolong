@@ -130,7 +130,7 @@ func tokenEnd(line string, start int) int {
 
 // TokenAtCursor reads the token on the current line. Masked text cannot be offered to a completion provider.
 func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
-	lines := e.document().lines
+	lines := e.Session().lines
 	if e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(lines) {
 		return Token{}, false
 	}

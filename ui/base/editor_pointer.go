@@ -54,7 +54,7 @@ func (e *Editor) hit(x, y, width int) (text.Position, bool) {
 	first := e.geometry.read(&e.presentation).firstRow(width)
 	row := layout.Sum(first, y)
 	position := projection.Hit(image.Pt(x, row))
-	position.Byte = e.document().snapElementBoundary(position.Line, position.Byte, text.Forward)
+	position.Byte = e.Session().snapElementBoundary(position.Line, position.Byte, text.Forward)
 	if row >= projection.Len() {
 		// A click below the document follows its end without pinning a soft break.
 		position.Affinity = text.Forward

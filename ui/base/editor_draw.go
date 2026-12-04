@@ -107,7 +107,7 @@ func (e *Editor) gutterWidth() int {
 	if e.gutter == nil {
 		return 0
 	}
-	return readProjection(e.Element(), func() int { return max(e.gutter.Width(max(len(e.document().lines), 1)), 0) })
+	return readProjection(e.Element(), func() int { return max(e.gutter.Width(max(len(e.Session().lines), 1)), 0) })
 }
 
 func (e *Editor) textWidth(total int) int {
@@ -141,7 +141,7 @@ func (e *Editor) revealCursor() {
 	}
 	e.ensure()
 	// Until a frame supplies a wrap width, each logical line occupies one row.
-	total, row := len(e.document().lines), e.caret.Line
+	total, row := len(e.Session().lines), e.caret.Line
 	if width := e.geometry.read(&e.presentation).width; width > 0 {
 		projection := e.layoutFor(width)
 		total, row = projection.Len(), e.cursorPoint(projection).Y
@@ -187,7 +187,7 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 	if e.Mask() == "" {
 		return shownByte
 	}
-	line := e.document().lines[0]
+	line := e.Session().lines[0]
 	if shownByte <= 0 {
 		return 0
 	}
@@ -204,5 +204,5 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 
 func (e *Editor) caretAtColumn(x int) Caret {
 	byteOffset := e.sourceByteOf(text.OffsetAt(e.shown(), layout.Translate(x, e.geometry.read(&e.presentation).left)))
-	return Caret{Byte: e.document().snapElementBoundary(0, byteOffset, text.Forward)}
+	return Caret{Byte: e.Session().snapElementBoundary(0, byteOffset, text.Forward)}
 }

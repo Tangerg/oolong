@@ -33,7 +33,7 @@ func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, i
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.caret = e.document().stepCaret(e.caret, direction, boundary)
+	e.caret = e.Session().stepCaret(e.caret, direction, boundary)
 }
 
 // Movement and deletion cross the same grapheme, word, element or hard newline.
@@ -73,7 +73,7 @@ func (e *Editor) MoveLineEnd() {
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.caret.Byte = len(e.document().lines[e.caret.Line])
+	e.caret.Byte = len(e.Session().lines[e.caret.Line])
 }
 
 func wordStart(s string, i int) int {
@@ -137,14 +137,14 @@ func (e *Editor) moveRow(delta int) {
 		// Logical lines are the best available answer, but the horizontal coordinate
 		// is still a terminal column rather than a byte offset. Copying the byte offset
 		// to a UTF-8 line can put the cursor in the middle of a rune.
-		column := text.ColumnOf(e.document().lines[e.caret.Line], e.caret.Byte)
+		column := text.ColumnOf(e.Session().lines[e.caret.Line], e.caret.Byte)
 		column = e.desiredColumn.resolve(column)
-		target := min(max(e.caret.Line+delta, 0), len(e.document().lines)-1)
+		target := min(max(e.caret.Line+delta, 0), len(e.Session().lines)-1)
 		if target == e.caret.Line {
 			return
 		}
 		e.caret.Line = target
-		e.caret.Byte = e.document().snapElementBoundary(target, text.OffsetAt(e.document().lines[target], column), affinity)
+		e.caret.Byte = e.Session().snapElementBoundary(target, text.OffsetAt(e.Session().lines[target], column), affinity)
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return
 	}
@@ -156,7 +156,7 @@ func (e *Editor) moveRow(delta int) {
 		return
 	}
 	hit := projection.Hit(image.Pt(column, target))
-	e.caret = Caret{Line: hit.Line, Byte: e.document().snapElementBoundary(hit.Line, hit.Byte, affinity)}
+	e.caret = Caret{Line: hit.Line, Byte: e.Session().snapElementBoundary(hit.Line, hit.Byte, affinity)}
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 

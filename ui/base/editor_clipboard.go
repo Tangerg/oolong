@@ -46,7 +46,7 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	}
 	start, end := e.replacementRange()
 	target := pasteTarget{
-		attachment: element.Attachment(), session: e.document(), revision: e.Revision(),
+		attachment: element.Attachment(), session: e.Session(), revision: e.Revision(),
 		cursor: e.caret, start: start, end: end,
 	}
 	return e.clipboard.Read(ctx, func(value string, err error) {
@@ -65,7 +65,7 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 
 func (p pasteTarget) current(e *Editor) bool {
 	start, end := e.replacementRange()
-	if p.session != e.document() || p.revision != e.Revision() ||
+	if p.session != e.Session() || p.revision != e.Revision() ||
 		p.cursor != e.caret || p.start != start || p.end != end {
 		return false
 	}

@@ -46,7 +46,7 @@ func (e *Editor) publishViewUpdate() {
 
 func (e *Editor) requireMutable() {
 	requireMutable(e.element)
-	e.document().requireMutable()
+	e.Session().requireMutable()
 }
 
 func (e *Editor) replacementRange() (Caret, Caret) {
@@ -73,7 +73,7 @@ func (e *Editor) prepareEdit(continuous bool) {
 
 func (e *Editor) finishReplacement(at Caret, changed bool) {
 	e.selection = editorSelectionNone
-	e.caret = e.document().normalizeCaret(at, text.Forward)
+	e.caret = e.Session().normalizeCaret(at, text.Forward)
 	e.desiredColumn = editorColumn{}
 	if !changed {
 		e.revealCursor()
@@ -89,7 +89,7 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 	if !initiator {
 		cursor := change.Position(offsetInLines(before, e.caret))
 		anchor := change.Position(offsetInLines(before, e.anchor))
-		doc := e.document()
+		doc := e.Session()
 		e.caret = doc.normalizeCaret(doc.caretAt(cursor), text.Forward)
 		e.anchor = doc.normalizeCaret(doc.caretAt(anchor), text.Backward)
 		e.endTyping()

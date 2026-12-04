@@ -32,8 +32,8 @@ func (e *Editor) SelectAll() {
 	e.ensure()
 	e.endTyping()
 	e.anchor, e.selection = Caret{}, editorSelecting
-	e.caret.Line = len(e.document().lines) - 1
-	e.caret.Byte = len(e.document().lines[e.caret.Line])
+	e.caret.Line = len(e.Session().lines) - 1
+	e.caret.Byte = len(e.Session().lines[e.caret.Line])
 	e.desiredColumn = editorColumn{}
 }
 
@@ -62,7 +62,7 @@ func (e *Editor) Selected() string {
 	if !ok {
 		return ""
 	}
-	return e.document().textBetween(start, end)
+	return e.Session().textBetween(start, end)
 }
 
 func (e *Editor) DeleteSelection() bool {
@@ -72,7 +72,7 @@ func (e *Editor) DeleteSelection() bool {
 	if !ok {
 		return false
 	}
-	e.document().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
 	return true
 }
 
@@ -99,7 +99,7 @@ func (e *Editor) copyRange(start, end Caret) (copied bool, err error) {
 	case e.clipboard == nil:
 		return false, errors.ErrUnsupported
 	}
-	if err := e.clipboard.Copy(e.document().textBetween(start, end)); err != nil {
+	if err := e.clipboard.Copy(e.Session().textBetween(start, end)); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -179,7 +179,7 @@ func (e *Editor) spans(from, to Caret, width int) []RowSpan {
 		if lo >= hi {
 			continue
 		}
-		row := e.document().lines[line][bounds.Start.Byte:bounds.End.Byte]
+		row := e.Session().lines[line][bounds.Start.Byte:bounds.End.Byte]
 		column := text.ColumnOf(row, lo-bounds.Start.Byte)
 		end := text.ColumnOf(row, hi-bounds.Start.Byte)
 		out = append(out, RowSpan{Row: i, Col: column, Width: end - column})

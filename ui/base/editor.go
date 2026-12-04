@@ -26,11 +26,9 @@ type Editor struct {
 	gutter      RowGutter
 	cursorStyle grid.CursorStyle
 
-	session    *EditSession
-	local      EditSession
-	registered bool
-	updates    editorViewUpdates
-	caret      Caret
+	session *EditSession
+	updates editorViewUpdates
+	caret   Caret
 	// Short rows and atomic elements must not replace the intended visual column.
 	desiredColumn editorColumn
 
@@ -90,44 +88,42 @@ func NewEditor(config EditorConfig) *Editor {
 	if config.Session != nil && (config.Initial != "" || config.SingleLine || config.Mask != "") {
 		panic("base: editor Session cannot be combined with Initial, SingleLine or Mask")
 	}
-	e := &Editor{session: config.Session, placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, look: config.Look, keys: keyBinding{current: config.Keys}, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
-	if e.session == nil {
-		e.local.initialize(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
-		e.finishReplacement(e.local.end(), true)
+	e := &Editor{placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, look: config.Look, keys: keyBinding{current: config.Keys}, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
+	if config.Session != nil {
+		e.attachSession(config.Session)
+	} else {
+		session := NewEditSession(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
+		e.attachSession(session)
+		e.finishReplacement(session.end(), true)
 		e.revealCursor()
 	}
-	e.connect()
 	return e
 }
 
-func (e *Editor) document() *EditSession {
-	if e.session != nil {
-		return e.session
-	}
-	return &e.local
+func (e *Editor) attachSession(session *EditSession) {
+	e.session = session
+	session.views.Add(e)
 }
 
-// Session returns the document owner used by this view. Its subscriptions observe completed document transactions.
-func (e *Editor) Session() *EditSession { e.connect(); return e.document() }
-
-func (e *Editor) connect() {
-	if e.registered {
-		return
+// Session returns the document shared by this view. Keeping the document alive
+// does not retain its views.
+func (e *Editor) Session() *EditSession {
+	if e.session == nil {
+		e.attachSession(new(EditSession))
 	}
-	e.registered = true
-	e.document().attach(e)
+	return e.session
 }
 
-func (e *Editor) Text() string { return e.document().Text() }
+func (e *Editor) Text() string { return e.Session().Text() }
 
 // Revision advances once per semantic text or element change, including undo and redo.
 // Cursor, selection, scrolling and no-op edits leave it unchanged.
 // Compare tokens only within this editor; they have no persisted or numeric meaning.
-func (e *Editor) Revision() uint64 { return e.document().Revision() }
+func (e *Editor) Revision() uint64 { return e.Session().Revision() }
 
 // SingleLine reports whether this field was explicitly configured to hold one line.
 // A non-empty [Editor.Mask] also makes the effective field one-line.
-func (e *Editor) SingleLine() bool { return e.document().singleLine }
+func (e *Editor) SingleLine() bool { return e.Session().singleLine }
 
 // SetSingleLine changes the explicit one-line setting. Enabling flattens line breaks,
 // retains element identities and translates the cursor as one semantic change.
@@ -136,12 +132,11 @@ func (e *Editor) SingleLine() bool { return e.document().singleLine }
 func (e *Editor) SetSingleLine(enabled bool) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.connect()
-	e.document().setPolicy(e, enabled, e.Mask())
+	e.Session().setPolicy(e, enabled, e.Mask())
 }
 
 // Mask reports the shared session's display mask. Empty means text is shown.
-func (e *Editor) Mask() string { return e.document().mask }
+func (e *Editor) Mask() string { return e.Session().mask }
 
 // SetMask changes how every view of this document draws and redacts its text.
 // A non-empty mask also requires single-line storage for every writer, including
@@ -149,19 +144,18 @@ func (e *Editor) Mask() string { return e.document().mask }
 func (e *Editor) SetMask(mask string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.connect()
-	e.document().setPolicy(e, e.SingleLine(), mask)
+	e.Session().setPolicy(e, e.SingleLine(), mask)
 }
 
 func (e *Editor) SetText(value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	e.document().replace(e, editReplacement{text: value, whole: true}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{text: value, whole: true}, e.finishReplacement)
 }
 
 func (e *Editor) Empty() bool {
-	lines := e.document().lines
+	lines := e.Session().lines
 	return len(lines) == 0 || len(lines) == 1 && lines[0] == ""
 }
 
@@ -169,7 +163,7 @@ func (e *Editor) Clear() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	e.document().replace(e, editReplacement{end: e.document().end()}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{end: e.Session().end()}, e.finishReplacement)
 }
 
 // Cursor is where the next edit happens.
@@ -183,20 +177,19 @@ func (e *Editor) SetCursor(at Caret) {
 	defer e.revealCursor()
 	e.ensure()
 	e.endTyping()
-	e.caret = e.document().normalizeCaret(at, text.Backward)
+	e.caret = e.Session().normalizeCaret(at, text.Backward)
 	e.desiredColumn = editorColumn{}
 }
 
-func (e *Editor) oneLine() bool { return e.document().oneLine() }
+func (e *Editor) oneLine() bool { return e.Session().oneLine() }
 
 func (e *Editor) ensure() {
-	e.connect()
-	e.document().ensure()
+	e.Session().ensure()
 }
 
 // Movement and editing share this boundary so typing, drag and soft-break affinity cannot drift.
 func (e *Editor) endTyping() {
-	e.document().history.endTyping(e)
+	e.Session().history.endTyping(e)
 	e.prepareEdit(false)
 }
 
@@ -270,6 +263,7 @@ func (c Caret) Before(d Caret) bool {
 
 func (e *Editor) Element() scene.Element {
 	if e.element.IsZero() {
+		e.Session()
 		e.element = scene.NewElement(scene.ElementConfig{
 			Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
 			Handle: func(event scene.Event) scene.EventResult { return partEvent(event, e.Handle, &e.geometry) }, Focusable: func() bool { return true }, FocusChanged: e.focusChanged,

@@ -19,7 +19,7 @@ func (e *Editor) insert(value string, typed bool) {
 	if typed {
 		history = coalesceEdit
 	}
-	e.document().replace(e, editReplacement{start: start, end: end, text: value, history: history}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{start: start, end: end, text: value, history: history}, e.finishReplacement)
 }
 
 // Replace swaps the byte range [start, end) of line for value, and leaves the
@@ -35,8 +35,8 @@ func (e *Editor) Replace(line, start, end int, value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	line = min(max(line, 0), len(e.document().lines)-1)
-	e.document().replace(e, editReplacement{
+	line = min(max(line, 0), len(e.Session().lines)-1)
+	e.Session().replace(e, editReplacement{
 		start: Caret{Line: line, Byte: start}, end: Caret{Line: line, Byte: end}, text: value, expandClusters: true,
 	}, e.finishReplacement)
 }
@@ -66,7 +66,7 @@ func (e *Editor) DeleteBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	start := e.document().stepCaret(e.caret, text.Backward, text.PrevCluster)
+	start := e.Session().stepCaret(e.caret, text.Backward, text.PrevCluster)
 	if start == e.caret {
 		e.endTyping()
 		return
@@ -75,7 +75,7 @@ func (e *Editor) DeleteBack() {
 	if start.Line == e.caret.Line {
 		history = coalesceEdit
 	}
-	e.document().replace(e, editReplacement{start: start, end: e.caret, history: history}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{start: start, end: e.caret, history: history}, e.finishReplacement)
 }
 
 // DeleteForward removes the cluster after the cursor, or joins the line below.
@@ -83,32 +83,32 @@ func (e *Editor) DeleteForward() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	end := e.document().stepCaret(e.caret, text.Forward, nextClusterBoundary)
+	end := e.Session().stepCaret(e.caret, text.Forward, nextClusterBoundary)
 	if end == e.caret {
 		e.endTyping()
 		return
 	}
-	e.document().replace(e, editReplacement{start: e.caret, end: end}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{start: e.caret, end: end}, e.finishReplacement)
 }
 
 func (e *Editor) DeleteWordBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	start := e.document().stepCaret(e.caret, text.Backward, wordStart)
+	start := e.Session().stepCaret(e.caret, text.Backward, wordStart)
 	e.killRange(start, e.caret, true)
 }
 
 func (e *Editor) Undo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.document().undo(e)
+	e.Session().undo(e)
 }
 
 func (e *Editor) Redo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.document().redo(e)
+	e.Session().redo(e)
 }
 
 // InsertElement inserts an atomic text unit and returns it. Line breaks become spaces
@@ -119,15 +119,15 @@ func (e *Editor) InsertElement(kind ElementKind, body string) Element {
 	defer e.endViewUpdate()
 	e.ensure()
 	start, end := e.replacementRange()
-	return e.document().insertElement(e, start, end, kind, body, e.finishReplacement)
+	return e.Session().insertElement(e, start, end, kind, body, e.finishReplacement)
 }
 
 // Elements is every element in the text, in the order they appear. The slice is a
 // copy: a caller cannot move an element by writing to it.
 func (e *Editor) Elements() []Element {
-	out := make([]Element, 0, len(e.document().marks))
-	for _, m := range e.document().marks {
-		out = append(out, e.document().elementOf(m))
+	out := make([]Element, 0, len(e.Session().marks))
+	for _, m := range e.Session().marks {
+		out = append(out, e.Session().elementOf(m))
 	}
 	return out
 }
@@ -136,14 +136,14 @@ func (e *Editor) Elements() []Element {
 // exclusive, so the position just after an element is outside it. Out-of-range
 // positions return false.
 func (e *Editor) ElementAt(at Caret) (Element, bool) {
-	lines := e.document().lines
+	lines := e.Session().lines
 	if at.Line < 0 || at.Line >= len(lines) || at.Byte < 0 || at.Byte >= len(lines[at.Line]) {
 		return Element{}, false
 	}
 	offset := offsetInLines(lines, at)
-	for _, m := range e.document().marks {
+	for _, m := range e.Session().marks {
 		if m.Covers(offset) {
-			return e.document().elementOf(m), true
+			return e.Session().elementOf(m), true
 		}
 	}
 	return Element{}, false
@@ -154,11 +154,11 @@ func (e *Editor) ElementAt(at Caret) (Element, bool) {
 func (e *Editor) RemoveElement(id ElementID) bool {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	start, end, found := e.document().elementRemoval(id)
+	start, end, found := e.Session().elementRemoval(id)
 	if !found {
 		return false
 	}
-	e.document().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
 	return true
 }
 
@@ -166,7 +166,7 @@ func (e *Editor) RemoveElement(id ElementID) bool {
 // history. Applications may release associated payloads only after they disappear
 // from this set. The returned slice is owned by the caller.
 func (e *Editor) RetainedElementIDs() []ElementID {
-	return e.document().retainedElementIDs()
+	return e.Session().retainedElementIDs()
 }
 
 // ForgetHistory ends the lifetime of edits no longer available to Undo or Redo.
@@ -175,5 +175,5 @@ func (e *Editor) ForgetHistory() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.endTyping()
-	e.document().forgetHistory()
+	e.Session().forgetHistory()
 }

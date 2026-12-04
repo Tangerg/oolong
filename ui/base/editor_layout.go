@@ -12,7 +12,7 @@ func (e *Editor) layoutFor(width int) *text.Layout {
 	if e.layout != nil && e.layout.Width() == width {
 		return e.layout
 	}
-	lines := e.document().lines
+	lines := e.Session().lines
 	content := make([]text.Line, max(1, len(lines)))
 	for i, line := range lines {
 		content[i] = text.Line{{Text: line}}

@@ -131,8 +131,8 @@ func (e *Editor) KillToEnd() {
 	defer e.endViewUpdate()
 	e.ensure()
 	start := e.caret
-	end := Caret{Line: e.caret.Line, Byte: len(e.document().lines[e.caret.Line])}
-	if start == end && end.Line+1 < len(e.document().lines) {
+	end := Caret{Line: e.caret.Line, Byte: len(e.Session().lines[e.caret.Line])}
+	if start == end && end.Line+1 < len(e.Session().lines) {
 		end = Caret{Line: end.Line + 1}
 	}
 	e.killRange(start, end, false)
@@ -152,8 +152,8 @@ func (e *Editor) killRange(start, end Caret, prepend bool) {
 		e.endTyping()
 		return
 	}
-	killed := e.document().textBetween(start, end)
-	e.document().replace(e, editReplacement{start: start, end: end}, func(at Caret, changed bool) {
+	killed := e.Session().textBetween(start, end)
+	e.Session().replace(e, editReplacement{start: start, end: end}, func(at Caret, changed bool) {
 		e.rememberKill(killed, prepend, join)
 		e.finishReplacement(at, changed)
 	})
@@ -196,7 +196,7 @@ func (e *Editor) YankPop() {
 }
 
 func (e *Editor) applyYank(start, end Caret, killed string, ring int) {
-	e.document().replace(e, editReplacement{start: start, end: end, text: killed}, func(at Caret, changed bool) {
+	e.Session().replace(e, editReplacement{start: start, end: end, text: killed}, func(at Caret, changed bool) {
 		e.finishReplacement(at, changed)
 		e.continuation = editorContinuation{kind: editorContinuationYank, yank: editorYank{start: start, end: at, ring: ring}}
 	})

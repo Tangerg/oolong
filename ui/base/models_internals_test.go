@@ -28,15 +28,15 @@ func TestEditorUndoHistoryIsBounded(t *testing.T) {
 		e.MoveLeft()
 		_ = i
 	}
-	if len(e.document().history.undo) > maxUndo {
-		t.Fatalf("history holds %d steps, want at most %d", len(e.document().history.undo), maxUndo)
+	if len(e.Session().history.undo) > maxUndo {
+		t.Fatalf("history holds %d steps, want at most %d", len(e.Session().history.undo), maxUndo)
 	}
 }
 
 func TestEditorHistoryClearsPoppedSnapshots(t *testing.T) {
 	var editor Editor
 	editor.InsertElement(1, "file")
-	history := &editor.document().history
+	history := &editor.Session().history
 	editor.Undo()
 	if editor.Text() != "" {
 		t.Fatal("undo did not restore the empty document")

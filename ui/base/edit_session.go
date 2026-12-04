@@ -61,8 +61,9 @@ type EditSessionConfig struct {
 // Editor keeps its own selection and scroll intent. It panics for a Mask that is
 // invisible or joins a copy of itself.
 func NewEditSession(config EditSessionConfig) *EditSession {
-	s := &EditSession{}
-	s.initialize(config)
+	requireMaskable(config.Mask)
+	s := &EditSession{singleLine: config.SingleLine, mask: strings.Clone(config.Mask)}
+	s.Reset(config.Initial)
 	return s
 }
 
@@ -123,14 +124,6 @@ func (s *EditSession) Subscribe(callback func(ChangeMap)) func() {
 	}
 	return s.changes.add(callback)
 }
-
-func (s *EditSession) initialize(config EditSessionConfig) {
-	requireMaskable(config.Mask)
-	s.singleLine, s.mask = config.SingleLine, strings.Clone(config.Mask)
-	s.Reset(config.Initial)
-}
-
-func (s *EditSession) attach(view *Editor) { s.views.Add(view) }
 
 func (s *EditSession) ensure() {
 	if len(s.lines) == 0 {
