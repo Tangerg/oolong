@@ -6,10 +6,10 @@ github.com/Tangerg/oolong/extensions/highlight v0.27.2 h1:NhUnr7yn+C4+Jv9xZNVKbL
 github.com/Tangerg/oolong/extensions/highlight v0.27.2/go.mod h1:9yxTOeYZ5xAJ7tkpXV+YF0d+UqC3Z/4DCRRU2xD9BHY=
 github.com/Tangerg/oolong/extensions/latex v0.30.0 h1:9V3SfLuoDqbUIge5+j6pRDYsoaeThPtwSqbD/uzpi2Q=
 github.com/Tangerg/oolong/extensions/latex v0.30.0/go.mod h1:j8MQxzcbY4kspVopv7YoFTNWk5qCqiQNHJIMtU92Ruo=
-github.com/Tangerg/oolong/extensions/markdown v0.30.1-0.20261204020231-27552fa0a6b3 h1:+Kr+9uogShkkTQSuXRWkQqXR9M2UkXK8VSYZS8J2Dgk=
-github.com/Tangerg/oolong/extensions/markdown v0.30.1-0.20261204020231-27552fa0a6b3/go.mod h1:Puh4Z/0V50k5qWDs5JnZpdYYVT4UZzDbU/DJo7nLlU4=
-github.com/Tangerg/oolong/extensions/mermaid v0.29.1-0.20261203094831-d68283c1fab9 h1:kmaK3mXWShyeczR0+Vk5mH8ZkbsGdNN54CH1hGRrSZU=
-github.com/Tangerg/oolong/extensions/mermaid v0.29.1-0.20261203094831-d68283c1fab9/go.mod h1:Qq0FlAXTDZxjjqCcYpaL8BbfarFqnAZTEwFYRKduq8Y=
+github.com/Tangerg/oolong/extensions/markdown v0.31.0 h1:b6XFxzB2RQDjG7AVgM9Cs1aUtvk1e78Yr8BIC4PtewU=
+github.com/Tangerg/oolong/extensions/markdown v0.31.0/go.mod h1:FMKQ9ulJcAhFI8kDNHp/LedTLqh24zKpAx1Pit71ApQ=
+github.com/Tangerg/oolong/extensions/mermaid v0.30.0 h1:qonXFQNW6vhP0J78cq3UttYCH2QstRl+UA2KI/ZZ4co=
+github.com/Tangerg/oolong/extensions/mermaid v0.30.0/go.mod h1:TGAa5GeH7JT697kgME2A6WMsNzSK6uYdt92l1OdIqzw=
 github.com/Tangerg/oolong/ui v0.32.0 h1:37+cmROKnjp5DWf90e5s0b+afFNno5Y8HEByHNBVKvc=
 github.com/Tangerg/oolong/ui v0.32.0/go.mod h1:7h2NYVSzy4j2wtNH+wJ0ZpSADkwHFO50cqc8+gOfe1A=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
