@@ -1,7 +1,6 @@
 package arch
 
 import (
-	"go/ast"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -49,13 +48,26 @@ replace sample.invalid/projection/v2 => ./dependency
 	}
 }
 
+func TestRenderLoaderUsesTargetWordSize(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOOS", "linux")
+	t.Setenv("GOARCH", "386")
+	directory := t.TempDir()
+	writeRenderFixture(t, directory, map[string]string{
+		"go.mod": "module sample.invalid/render\n\ngo 1.27.0\n",
+		"word.go": `package sample
+			import "unsafe"
+			var _ [4 - unsafe.Sizeof(uintptr(0))]byte`,
+	})
+	loadRenderPackage(t, directory, "sample")
+}
+
 func TestRenderLoaderRejectsBrokenImportsAndTypes(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		source string
+		name, source, diagnostic string
 	}{
-		{"import", "package sample\nimport _ \"sample.invalid/unavailable\"\n"},
-		{"type", "package sample\nvar _ int = \"not an integer\"\n"},
+		{"import", "package sample\nimport _ \"sample.invalid/unavailable\"\n", "sample.invalid/unavailable"},
+		{"type", "package sample\nvar _ int = \"not an integer\"\n", "cannot use"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("GOWORK", "off")
@@ -65,7 +77,7 @@ func TestRenderLoaderRejectsBrokenImportsAndTypes(t *testing.T) {
 				"go.mod":    "module sample.invalid/render\n\ngo 1.27.0\n",
 				"broken.go": test.source,
 			})
-			if _, err := readRenderPackage(t.Context(), directory, "sample"); err == nil || !strings.Contains(err.Error(), "go list rendering package") {
+			if _, err := readRenderPackage(t.Context(), directory, "sample"); err == nil || !strings.Contains(err.Error(), test.diagnostic) {
 				t.Fatalf("broken %s load error = %v", test.name, err)
 			}
 		})
@@ -80,8 +92,8 @@ func TestRenderModelRejectsTypeCheckFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = checkRenderPackage(set, []*ast.File{file}, "sample", "sample", types.Config{Importer: importer.Default()})
-	if err == nil || !strings.Contains(err.Error(), "type-check rendering package") {
+	_, err = checkRenderSource(set, file, importer.Default())
+	if err == nil || !strings.Contains(err.Error(), "undefined: missing") {
 		t.Fatalf("type-check error = %v", err)
 	}
 }
@@ -106,9 +118,7 @@ func TestRenderEffectRuleUsesDeclaredPublicationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model, err := checkRenderPackage(set, []*ast.File{file}, "sample", "sample", types.Config{
-		Importer: renderFixtureImporter{dependency: dependency, standard: importer.Default()},
-	})
+	model, err := checkRenderSource(set, file, renderFixtureImporter{dependency: dependency, standard: importer.Default()})
 	if err != nil {
 		t.Fatal(err)
 	}

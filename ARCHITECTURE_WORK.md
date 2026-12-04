@@ -28,3 +28,5 @@ Interactive tests now start programs with `uitest.Start(t, cfg.Run)`. A failed b
 The module inventory runs CI commands once per member. It preserves input and argument boundaries and stops before dispatch if discovery fails. The independent check compares the actual inventory with Go’s main module directories and build-selected import paths.
 
 A quoted literal used to trip the shell gate while a second failing substitution on the same line passed it. The gate now reads the shell syntax tree. Repository entry scripts check directory discovery before changing the working directory.
+
+The rendering gate used to type-check valid 32-bit source using 64-bit word sizes. It now reads the target’s typed syntax from Go’s package loader, including build-selected files and dependency diagnostics.

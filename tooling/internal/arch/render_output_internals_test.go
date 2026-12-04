@@ -1,7 +1,6 @@
 package arch
 
 import (
-	"go/ast"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -47,9 +46,7 @@ func (w Widget) Draw() { w.output.`+test.call+` }
 			if err != nil {
 				t.Fatal(err)
 			}
-			model, err := checkRenderPackage(set, []*ast.File{file}, "sample", "sample", types.Config{
-				Importer: renderFixtureImporter{dependency: dependency, standard: importer.Default()},
-			})
+			model, err := checkRenderSource(set, file, renderFixtureImporter{dependency: dependency, standard: importer.Default()})
 			if err != nil {
 				t.Fatal(err)
 			}
