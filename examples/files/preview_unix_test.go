@@ -18,12 +18,15 @@ func TestPreviewRejectsFIFOWithoutWaitingForAWriter(t *testing.T) {
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan string, 1)
-	go func() { done <- preview(entry{path: path}, kit.Theme{})[0].String() }()
+	done := make(chan error, 1)
+	go func() {
+		_, err := readPreview(t.Context(), path, kit.Theme{})
+		done <- err
+	}()
 	select {
-	case message := <-done:
-		if !strings.Contains(message, "regular file") {
-			t.Fatal(message)
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "regular file") {
+			t.Fatal(err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("preview blocked on FIFO")
@@ -35,7 +38,10 @@ func TestPreviewLimitsASingleLongLine(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("a", 1<<20)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	lines := preview(entry{path: path}, kit.Theme{})
+	lines, err := readPreview(t.Context(), path, kit.Theme{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(lines) != 1 || len(lines[0].String()) != 64<<10 {
 		t.Fatal("preview exceeded byte budget")
 	}

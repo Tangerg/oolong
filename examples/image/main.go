@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Tangerg/oolong/examples/internal/regularfile"
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -20,7 +21,10 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-const samplePNG = "docs/public/brand/oolong-icon.png"
+const (
+	samplePNG       = "docs/public/brand/oolong-icon.png"
+	maxPNGFileBytes = 8 << 20
+)
 
 func main() {
 	path := samplePNG
@@ -39,7 +43,7 @@ func main() {
 }
 
 func run(ctx context.Context, path string, host program.Host) (err error) {
-	data, err := readPNG(ctx, path)
+	data, err := regularfile.ReadFile(ctx, path, maxPNGFileBytes)
 	if err != nil {
 		return err
 	}

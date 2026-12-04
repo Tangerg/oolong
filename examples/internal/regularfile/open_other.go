@@ -2,29 +2,16 @@
 
 package regularfile
 
-import (
-	"errors"
-	"os"
-)
+import "os"
 
-func open(path string) (*os.File, error) {
+func open(path string) (*os.File, os.FileInfo, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("selected path requires a regular file")
+		return nil, nil, errNotRegular
 	}
-	file, err := os.Open(path) //nolint:gosec // The selected file is verified before its contents can be read.
-	if err != nil {
-		return nil, err
-	}
-	opened, err := file.Stat()
-	if err == nil && os.SameFile(info, opened) {
-		return file, nil
-	}
-	if err == nil {
-		err = errors.New("selected file changed while opening")
-	}
-	return nil, errors.Join(err, file.Close())
+	file, err := os.Open(path) //nolint:gosec // The reader verifies this handle against info before reading.
+	return file, info, err
 }

@@ -25,7 +25,7 @@ func TestPNGFileAdmissionNeverWaitsForAFIFOWriter(t *testing.T) {
 		}
 		finished := make(chan error, 1)
 		go func() {
-			_, err := readPNG(ctx, path)
+			err := run(ctx, path, nil)
 			finished <- err
 		}()
 		select {
@@ -52,7 +52,7 @@ func TestPNGFileAdmissionRejectsASymlink(t *testing.T) {
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readPNG(t.Context(), link); err == nil {
+	if err := run(t.Context(), link, nil); err == nil {
 		t.Fatal("symlink was admitted")
 	}
 }

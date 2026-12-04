@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -153,34 +152,28 @@ func (b *browser) show() {
 	}
 	theme := b.theme
 	if selected.dir {
-		b.preview.SetText(preview(selected, theme))
+		b.showPreview([]text.Line{text.Of(selected.path+" is a directory", theme.Muted)}, selected.scanErr)
 		return
 	}
 	b.preview.SetText([]text.Line{text.Of("Loading "+selected.path, theme.Muted)})
 	scope, err := b.runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
-		b.preview.SetText([]text.Line{text.Of(err.Error(), theme.Danger)})
+		b.showPreview(nil, err)
 		return
 	}
 	b.previewScope = scope
 	_, err = scope.Start(program.Work[[]text.Line]{
 		Run: func(ctx context.Context) ([]text.Line, error) {
-			if contextErr := context.Cause(ctx); contextErr != nil {
-				return nil, contextErr
-			}
-			return preview(selected, theme), nil
+			return readPreview(ctx, selected.path, theme)
 		},
 		Apply: func(lines []text.Line, err error) {
 			defer scope.Close()
-			if err != nil {
-				lines = []text.Line{text.Of(err.Error(), theme.Danger)}
-			}
-			b.preview.SetText(lines)
+			b.showPreview(lines, err)
 		},
 	})
 	if err != nil {
 		scope.Close()
-		b.preview.SetText([]text.Line{text.Of(err.Error(), theme.Danger)})
+		b.showPreview(nil, err)
 	}
 }
 
@@ -194,22 +187,17 @@ func (b *browser) Handle(ev input.Event) bool {
 	return false
 }
 
-func preview(of entry, theme kit.Theme) []text.Line {
-	if of.scanErr != nil {
-		return []text.Line{text.Of(of.scanErr.Error(), theme.Danger)}
-	}
-	if of.dir {
-		return []text.Line{text.Of(of.path+" is a directory", theme.Muted)}
-	}
-	// Preview budgets bound retained file content independently of terminal size.
-	file, err := regularfile.Open(of.path)
+func (b *browser) showPreview(lines []text.Line, err error) {
 	if err != nil {
-		return []text.Line{text.Of(err.Error(), theme.Danger)}
+		lines = []text.Line{text.Of(err.Error(), b.theme.Danger)}
 	}
-	defer func() { _ = file.Close() }()
-	body, err := io.ReadAll(io.LimitReader(file, maxPreviewBytes))
+	b.preview.SetText(lines)
+}
+
+func readPreview(ctx context.Context, path string, theme kit.Theme) ([]text.Line, error) {
+	body, err := regularfile.ReadPrefix(ctx, path, maxPreviewBytes)
 	if err != nil {
-		return []text.Line{text.Of(err.Error(), theme.Danger)}
+		return nil, err
 	}
 	var lines []text.Line
 	for row := range text.LogicalLines(string(body)) {
@@ -218,7 +206,7 @@ func preview(of entry, theme kit.Theme) []text.Line {
 		}
 		lines = append(lines, text.Of(row, theme.Text))
 	}
-	return lines
+	return lines, nil
 }
 
 func read(root string, depth int) ([]base.Node[entry], error) {
