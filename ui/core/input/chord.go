@@ -215,7 +215,7 @@ func ParseChord(s string) (Chord, bool) {
 	case spaceName:
 		return Chord{Code: Character, Rune: ' ', Mods: mods}, true
 	}
-	if code, ok := codeNamed(s); ok {
+	if code, ok := codesByName[s]; ok {
 		return Chord{Code: code, Mods: mods}, true
 	}
 	// One character and no more. A name this package does not know is not a key, and
@@ -255,11 +255,6 @@ func modNamed(name string) (Mods, bool) {
 		}
 	}
 	return 0, false
-}
-
-func codeNamed(name string) (Code, bool) {
-	code, ok := codesByName[name]
-	return code, ok
 }
 
 // codesByName is [Code.String] read the other way, built from it rather than

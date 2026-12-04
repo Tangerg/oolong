@@ -9,70 +9,26 @@ const (
 	kittyKeypadBegin      = kittyF1 + int(KeypadBegin-F1)
 )
 
-const (
-	kittyEscape = kittyFunctionKeysFrom + iota
-	kittyEnter
-	kittyTab
-	kittyBackspace
-	kittyInsert
-	kittyDelete
-	kittyLeft
-	kittyRight
-	kittyUp
-	kittyDown
-	kittyPageUp
-	kittyPageDown
-	kittyHome
-	kittyEnd
-)
-
-const (
-	tildeHome = 1 + iota
-	tildeInsert
-	tildeDelete
-	tildeEnd
-	tildePageUp
-	tildePageDown
-	tildeHomeAlternate
-	tildeEndAlternate
-)
-
-const (
-	tildeF1 = 11 + iota
-	tildeF2
-	tildeF3
-	tildeF4
-	tildeF5
-)
-
-const (
-	tildeF6 = 17 + iota
-	tildeF7
-	tildeF8
-	tildeF9
-	tildeF10
-)
-
-const (
-	tildeF11 = 23 + iota
-	tildeF12
-)
-
+// Kitty accepts the control-byte spellings and assigns separate private-use
+// numbers to the same keys. Keep the wire numbers beside the events they emit.
 var kittyKeyNumbers = map[int]Code{
-	'\b': Backspace, ansi.Delete: Backspace, kittyBackspace: Backspace,
-	'\t': Tab, kittyTab: Tab,
-	'\r': Enter, kittyEnter: Enter,
-	esc: Esc, kittyEscape: Esc,
-	kittyInsert:   Insert,
-	kittyDelete:   Delete,
-	kittyLeft:     Left,
-	kittyRight:    Right,
-	kittyUp:       Up,
-	kittyDown:     Down,
-	kittyPageUp:   PageUp,
-	kittyPageDown: PageDown,
-	kittyHome:     Home,
-	kittyEnd:      End,
+	'\b': Backspace, ansi.Delete: Backspace,
+	'\t': Tab, '\r': Enter, esc: Esc,
+
+	57344: Esc,
+	57345: Enter,
+	57346: Tab,
+	57347: Backspace,
+	57348: Insert,
+	57349: Delete,
+	57350: Left,
+	57351: Right,
+	57352: Up,
+	57353: Down,
+	57354: PageUp,
+	57355: PageDown,
+	57356: Home,
+	57357: End,
 }
 
 // SS3 and CSI share final-byte identities, except for cursor-position replies.
@@ -82,24 +38,29 @@ var finalByteKeys = map[byte]Code{
 	'P': F1, 'Q': F2, 'R': F3, 'S': F4,
 }
 
+// CSI tilde numbers have gaps in the function row and alternate encodings for Home and End.
 var tildeKeyNumbers = map[int]Code{
-	tildeHome: Home, tildeHomeAlternate: Home,
-	tildeInsert: Insert,
-	tildeDelete: Delete,
-	tildeEnd:    End, tildeEndAlternate: End,
-	tildePageUp:      PageUp,
-	tildePageDown:    PageDown,
-	tildeF1:          F1,
-	tildeF2:          F2,
-	tildeF3:          F3,
-	tildeF4:          F4,
-	tildeF5:          F5,
-	tildeF6:          F6,
-	tildeF7:          F7,
-	tildeF8:          F8,
-	tildeF9:          F9,
-	tildeF10:         F10,
-	tildeF11:         F11,
-	tildeF12:         F12,
+	1: Home,
+	2: Insert,
+	3: Delete,
+	4: End,
+	5: PageUp,
+	6: PageDown,
+	7: Home,
+	8: End,
+
+	11: F1,
+	12: F2,
+	13: F3,
+	14: F4,
+	15: F5,
+	17: F6,
+	18: F7,
+	19: F8,
+	20: F9,
+	21: F10,
+	23: F11,
+	24: F12,
+
 	kittyKeypadBegin: KeypadBegin,
 }
