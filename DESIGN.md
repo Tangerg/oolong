@@ -113,6 +113,4 @@ Budgets exist at each actual stage: ingress bytes, source bytes, retained refere
 
 Tests cover scene atomicity, stale input, logical text mapping, model reentry, source partition equivalence, retained-heap bounds, publication retries, partial writes, resize behavior and native-resource lifetime. Architecture checks derive imports from Go package facts. Documentation tests compile the tutorial, check translations and resolve repository links. [CONTRIBUTING.md](CONTRIBUTING.md) lists the gates.
 
-The [architecture work record](ARCHITECTURE_WORK.md) links the dependency map to verified migrations and open work.
-
 This version supplies composition primitives rather than a persistent history database, a universal rich-format source map or automatic materialization of every offscreen automation target. Those features require a concrete data owner, storage and loading policy, and useful workload evidence. [ROADMAP.md](ROADMAP.md) describes their acceptance criteria.

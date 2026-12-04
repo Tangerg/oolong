@@ -22,13 +22,13 @@ The old component adapters, independently writable accessor-backed field values,
 
 Actual Go imports define the architectural dependency graph. Comments can mention upper-layer consumers, and documentation can navigate to compositions. A comment mentioning `kit` is not a dependency from core to kit. Gates continue to enforce real import direction, pure rendering, owner lifetimes and API migration evidence.
 
-Physical documentation follows `core`, `base`, `kit`, `guides` and `decisions`; Chinese pages mirror the same structure. The tree documents current contracts only. Audit reports about earlier revisions stay in Git history, and the changelog links to them by commit, so no page needs a caveat that its API statements are out of date.
+The English and Chinese documentation both describe the current contracts under `core`, `base`, `kit`, `guides` and `decisions`.
 
 ## Verification and limits
 
 Observe a fact through its public projection and attempt to violate its boundary: mutate during paint, reuse a detached target, apply stale preparation, admit oversized output, abort a frame, or observe before physical writing. Tests must preserve those failures across refactoring. Performance remains a measured property of a stated workload.
 
-## Boundary decisions from the architecture audit
+## Ownership boundaries
 
 An empty Markdown document has valid geometry with zero rows. Its snapshot owns preparation and readiness, so measurement, painting and copy use the same empty projection before any blocks arrive.
 

@@ -123,14 +123,9 @@ Any exported change must include:
 - A test in the external package (`foo_test`) showing it from a caller's side. Tests go inside a package only
   in `*_internals_test.go`, and only for properties with no public form.
 - Cancellation and concurrency semantics where they apply.
-- A [CHANGELOG.md](./CHANGELOG.md) entry when existing callers must change.
 
 A `deadcode` finding on an export asks for caller-side contract coverage. Removal additionally requires an API
 review showing that the responsibility is misplaced, duplicated, or cannot be given a coherent contract.
-
-Every incompatible API symbol since the preceding published tag must also appear in the Unreleased migration
-ledger, either exactly as `apidiff` reports it or qualified by a root module's ledger name. The pinned gate
-enforces that evidence independently of reachability.
 
 Two changes are compatibility decisions rather than routine cleanup: adding a method to an exported interface
 is breaking, and raising the `go` directive raises every dependent's toolchain floor.
@@ -170,7 +165,7 @@ scripts/release.sh ui 0.1.0
 scripts/release.sh extensions/markdown 0.2.0
 ```
 
-The optional `--execute` flag publishes the selected tag. The script does not edit requirements, bump peers, create implementation commits or coordinate a shared version. Lower dependencies must already be independently resolvable before a higher module is released. The changelog section uses the full module tag, such as `[ui/v0.1.0]`.
+The optional `--execute` flag publishes the selected tag. The script does not edit requirements, bump peers, create implementation commits or coordinate a shared version. Lower dependencies must already be independently resolvable before a higher module is released.
 
 Temporary local replacements are allowed only in disposable verification graphs. No release module may contain a committed `replace`. Tag checks test the selected module against its declared published dependencies; they do not require unrelated extensions to share its version. API comparison remains a pre-publication gate.
 

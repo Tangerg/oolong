@@ -9,7 +9,7 @@ Oolong is a terminal interface library for Go. Its core supplies terminal, text 
 
 Human input and typed automation actions use the same attached elements and controllers. Streamed content remains revisable until its source ends. Permanent output has an explicit admission receipt and physical writer progress, so reading state and source lifetime do not depend on guesses about what reached the terminal.
 
-Oolong is pre-1.0 and requires Go 1.27. Breaking changes are documented in the [changelog](CHANGELOG.md). This redesign deliberately removes the old module paths, component routing and streaming-prefix APIs.
+Oolong is pre-1.0 and requires Go 1.27.
 
 ## Start here
 

@@ -10,7 +10,7 @@ Language: English | [简体中文](../zh/guides/releasing.md)
 
 ## Prepare the release commit
 
-Choose the public module from `scripts/modules.sh --public`. Commit reviewed source, required dependency versions and a `CHANGELOG.md` section named `[module/vX.Y.Z]`. The release tool does not update dependency versions, manufacture commits or publish unrelated modules.
+Choose the public module from `scripts/modules.sh --public`. Commit the reviewed source and required dependency versions. The release script still requires release notes, so both the dry run and publication are blocked in this checkout.
 
 Use a clean `main` matching `origin/main`. Published tags are immutable. Semantic import suffixes and physical module paths must agree; the release tool derives the tag prefix from that relationship.
 
@@ -33,6 +33,6 @@ scripts/release.sh ui 0.1.0 --execute
 
 Execution creates and pushes the one reviewed tag, then verifies its remote commit. Failure does not authorize tag deletion, movement, force-push or another release path. Inspect the actual state before deciding what to do next. See [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md) for exact tool pins and quality gates.
 
-To identify the public directory for an existing tag, run `scripts/module-tag.sh --resolve TAG`. The command validates the forward mapping, including major versions stored in a subdirectory. Each module’s migration check uses its own release section. The published API is exported outside the development workspace, and the current API uses this checkout’s workspace.
+To identify the public directory for an existing tag, run `scripts/module-tag.sh --resolve TAG`. The command validates the forward mapping, including major versions stored in a subdirectory. The published API is exported outside the development workspace, and the current API uses this checkout’s workspace.
 
 After a tag is pushed, CI creates an empty consumer module outside the checkout and builds the exact published version against its resolved dependencies. Manual validation of a proposed version uses the checked-out source.

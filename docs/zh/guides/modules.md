@@ -25,5 +25,3 @@ contentType: Reference
 一次发布指定一个模块与一个语义版本，例如 `ui/v0.1.0` 或 `extensions/markdown/v0.2.0`。独立发布仍要求真实的 `go.mod`：发布上层模块前，应声明并审查公开 API 所需的下层依赖版本。
 
 开发需要比最新 tag 更新的 API 时，先推送下层模块的实现，再在需要该 API 的消费模块中运行 `GOWORK=off go get <module>@<commit>`。Go 会选择规范的伪版本并记录校验和。随后关闭工作区运行 `go mod tidy`，并重新生成工作区替换规则。本地替换不能代替可解析的依赖声明。
-
-不保留原 `core`、`components` 或顶层扩展导入路径作为适配器。此次重新设计有意要求源码迁移。[Changelog](https://github.com/Tangerg/oolong/blob/main/CHANGELOG.md) 记录替代合同。

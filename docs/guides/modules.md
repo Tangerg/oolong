@@ -25,5 +25,3 @@ The `use` directives in `go.work` define workspace membership. `scripts/sync-wor
 A release names one module and one semantic version, for example `ui/v0.1.0` or `extensions/markdown/v0.2.0`. Independent releases still require an honest `go.mod`: declare and review the lower dependency versions needed by the public API before releasing the higher module.
 
 When development needs an API newer than the latest tag, push the lower module's implementation first and use `GOWORK=off go get <module>@<commit>` in each consumer that needs it. Go chooses the canonical pseudo-version and records its checksums. Then run `go mod tidy` with the workspace off and regenerate workspace replacements. A local replacement cannot substitute for a resolvable dependency requirement.
-
-Do not keep the former `core`, `components`, or top-level extension import paths as adapters. This redesign intentionally requires source migration. The [changelog](https://github.com/Tangerg/oolong/blob/main/CHANGELOG.md) records the replacement contracts.
