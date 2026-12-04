@@ -139,9 +139,38 @@ func TestRemovedPasteRetainsOriginalIdentityAndBytesThroughUndo(t *testing.T) {
 	}
 }
 
+func TestHistoryRecallPublishesOneUndoableDraft(t *testing.T) {
+	p := newPrompt(new(program.Runtime))
+	editor := p.composer.Controller()
+	editor.Insert("read ")
+	p.insertPaste("one\ntwo\nthree")
+	editor.Insert("again")
+	original := editor.Elements()[0].ID
+	p.submit()
+	editor.SetText("unsent")
+	var observed []string
+	stop := editor.Session().Subscribe(func(base.ChangeMap) {
+		observed = append(observed, editor.Text())
+		elements := editor.Elements()
+		if len(elements) != 1 || elements[0].ID != original || p.pastes[original] != "one\ntwo\nthree" {
+			t.Errorf("recalled attachment at publication = %v, %q", elements, p.pastes[original])
+		}
+	})
+	p.recallBack()
+	stop()
+	if len(observed) != 1 || observed[0] != "read [paste 3 lines] again" {
+		t.Errorf("recall published %q", observed)
+	}
+	editor.Undo()
+	if editor.Text() != "unsent" {
+		t.Errorf("one undo restored %q", editor.Text())
+	}
+}
+
 func TestAnUnsentDraftKeepsItsAttachmentsThroughHistory(t *testing.T) {
 	p := newPrompt(new(program.Runtime))
-	p.history.Add(draft{text: "something earlier"})
+	p.composer.Controller().SetText("something earlier")
+	p.submit()
 	p.insertPaste("one\ntwo\nthree\nfour")
 	p.composer.Controller().Insert("summarize")
 	before := p.composer.Controller().Text()
@@ -187,12 +216,9 @@ func TestARecalledEntryTakesTheAttachmentsItWasSentWith(t *testing.T) {
 }
 
 func TestRecallingADraftGivesBackTheWordsItHad(t *testing.T) {
-	// InsertElement writes a separator after a chip, so putting a chip back writes
-	// one too. Where the recorded document has a separator that is the one it means;
-	// where the writer deleted it and carried straight on, the one the editor adds is
-	// a word this draft never had.
 	p := newPrompt(new(program.Runtime))
-	p.history.Add(draft{text: "something earlier"})
+	p.composer.Controller().SetText("something earlier")
+	p.submit()
 	p.insertPaste("one\ntwo\nthree")
 	p.composer.Controller().DeleteBack()
 	p.composer.Controller().Insert("suffix")

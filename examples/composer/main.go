@@ -68,7 +68,6 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		runtime: runtime, theme: theme, glyphs: glyphs,
 		status: fmt.Sprintf("paste %d or more lines to make one atomic chip", largePasteLines),
 		history: base.NewHistory(base.HistoryConfig[draft]{
-			Clone: draft.clone,
 			Equal: draft.equal,
 		}),
 		references: []reference{

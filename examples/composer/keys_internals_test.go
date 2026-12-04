@@ -35,7 +35,8 @@ func TestModifiedEnterCannotSubmitThePrompt(t *testing.T) {
 
 func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
 	p := newPrompt(new(program.Runtime))
-	p.history.Add(draft{text: "earlier"})
+	p.composer.Controller().SetText("earlier")
+	p.submit()
 	editor := p.composer.Controller()
 	editor.SetText("draft")
 	keys := &keymap.Map{}
@@ -67,14 +68,15 @@ func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
 			t.Fatalf("ctrl+%c: draft %q, want %q", step.key, got, step.want)
 		}
 	}
-	if sent, ok := p.history.At(1); !ok || sent.text != "draft" {
+	if sent, ok := p.history.At(1); !ok || sent.content.Text() != "draft" {
 		t.Fatalf("rebound submit did not record the draft: %+v", sent)
 	}
 }
 
 func TestCompletionPrecedesPromptNavigationBindings(t *testing.T) {
 	p := newPrompt(new(program.Runtime))
-	p.history.Add(draft{text: "earlier"})
+	p.composer.Controller().SetText("earlier")
+	p.submit()
 	editor := p.composer.Controller()
 	editor.Keys().Bind(previousPrompt, input.Chord{Code: input.Tab})
 	editor.SetText("@rea")

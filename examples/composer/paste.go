@@ -12,15 +12,9 @@ import (
 
 func (p *prompt) insertPaste(body string) {
 	paste := pasteText(body)
-	p.attach(paste)
+	element := p.composer.Controller().InsertElement(pasteElement, paste.label())
+	p.pastes[element.ID] = paste
 	p.status = fmt.Sprintf("%d-line paste attached; backspace removes it atomically", paste.lineCount())
-}
-
-func (p *prompt) attach(body pasteText) {
-	element := p.composer.Controller().InsertElement(pasteElement, body.label())
-	if element.ID != (base.ElementID{}) {
-		p.pastes[element.ID] = body
-	}
 }
 
 type pasteText string

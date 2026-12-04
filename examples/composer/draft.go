@@ -2,87 +2,46 @@ package main
 
 import (
 	"fmt"
-	"slices"
+	"maps"
 	"strings"
 
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
+// History owns immutable snapshots. Offsets associate original paste bytes with
+// their occurrence in that snapshot, even when two labels look identical.
 type draft struct {
-	text  string
-	chips []chip
-}
-
-// History stores payload identity with its offset because equal visible labels
-// can refer to different original pastes.
-type chip struct {
-	at   int
-	body pasteText
-}
-
-func (d draft) clone() draft {
-	d.chips = slices.Clone(d.chips)
-	return d
+	content base.EditContent
+	pastes  map[int]pasteText
 }
 
 func (d draft) equal(other draft) bool {
-	return d.text == other.text && slices.Equal(d.chips, other.chips)
+	return d.content.Text() == other.content.Text() && maps.Equal(d.pastes, other.pastes)
 }
 
-func (p *prompt) current() draft {
-	editor := p.composer.Controller()
-	text := editor.Text()
-	lines := strings.Split(text, "\n")
-	starts := make([]int, len(lines))
-	at := 0
-	for i, line := range lines {
-		starts[i] = at
-		at += len(line) + 1
-	}
-	d := draft{text: text}
-	for _, element := range editor.Elements() {
-		body, ok := p.pastes[element.ID]
-		if !ok {
-			continue
+func (p *prompt) capture(start, end int) draft {
+	d := draft{content: p.composer.Controller().Session().Capture(start, end), pastes: make(map[int]pasteText)}
+	for at, id := range d.content.ElementIDs() {
+		if paste, ok := p.pastes[id]; ok {
+			d.pastes[at] = paste
 		}
-		d.chips = append(d.chips, chip{at: starts[element.Line] + element.Start, body: body})
 	}
 	return d
 }
 
-// History must restore attachment elements, not just their labels, so each
-// recalled draft keeps the original payload and editing behavior.
 func (p *prompt) restore(d draft) {
-	editor := p.composer.Controller()
-	if len(d.chips) == 0 {
-		editor.SetText(d.text)
-		return
-	}
-	editor.SetText("")
-	at := 0
-	for _, c := range d.chips {
-		if c.at < at || c.at > len(d.text) {
-			break
+	// Session observers see the restored IDs synchronously.
+	for at, id := range d.content.ElementIDs() {
+		if paste, ok := d.pastes[at]; ok {
+			p.pastes[id] = paste
 		}
-		editor.Insert(d.text[at:c.at])
-		p.attach(c.body)
-		at = c.at + len(c.body.label())
-		// InsertElement writes the separator that follows a chip. Where the recorded
-		// document has one it is that one, and where it does not — the writer deleted
-		// it and carried straight on — it is a word this draft never had.
-		if at < len(d.text) && d.text[at] == ' ' {
-			at++
-			continue
-		}
-		editor.DeleteBack()
 	}
-	if at <= len(d.text) {
-		editor.Insert(d.text[at:])
-	}
+	p.composer.Controller().SetContent(d.content)
 }
 
 func (p *prompt) recallBack() {
-	if value, moved := p.history.Back(p.current()); moved {
+	if value, moved := p.history.Back(p.capture(0, len(p.composer.Controller().Text()))); moved {
 		p.restore(value)
 	}
 }
@@ -94,29 +53,20 @@ func (p *prompt) recallForward() {
 }
 
 func (p *prompt) submit() {
-	body := strings.TrimSpace(p.composer.Controller().Text())
+	editor := p.composer.Controller()
+	value := editor.Text()
+	body := strings.TrimSpace(value)
 	if body == "" {
 		return
 	}
-	sent := p.current()
-	// The offsets were taken against the whole document and the entry is what is
-	// left of it once the surrounding blank space is gone.
-	lead := strings.Index(sent.text, body)
-	var chips []chip
-	for _, c := range sent.chips {
-		if at := c.at - lead; at >= 0 && at <= len(body) {
-			chips = append(chips, chip{at: at, body: c.body})
-		}
-	}
-	attached := len(chips)
-	p.history.Add(draft{text: body, chips: chips})
+	start := strings.Index(value, body)
+	sent := p.capture(start, start+len(body))
+	p.history.Add(sent)
 	p.output.SetText([]text.Line{
 		text.Of("sent: "+body, p.theme.Text),
-		text.Of(fmt.Sprintf("%d attached paste(s); the application still owns their original bytes", attached), p.theme.Muted),
+		text.Of(fmt.Sprintf("%d attached paste(s); the application still owns their original bytes", len(sent.pastes)), p.theme.Muted),
 	})
 	p.status = "submitted; recall history without losing the current draft"
-	p.composer.Controller().Clear()
-	p.composer.Controller().ForgetHistory()
+	editor.Session().Reset("")
 	p.completion.Dismiss()
-	clear(p.pastes)
 }
