@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tangerg/oolong/examples/internal/formnav/formnavtest"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -55,4 +56,10 @@ func TestTheSameFormCanBeAnsweredInWords(t *testing.T) {
 	if !strings.Contains(out.String(), "Which model?") {
 		t.Fatalf("the conversation was %q", out.String())
 	}
+}
+
+func TestQuitUsesCanonicalShortcuts(t *testing.T) {
+	formnavtest.CheckQuit(t, func(runtime *program.Runtime) (scene.Element, error) {
+		return dress(runtime, ask(new(*answers))), nil
+	})
 }

@@ -1,4 +1,5 @@
-package main
+// Package formnavtest checks exit navigation through a running example.
+package formnavtest
 
 import (
 	"testing"
@@ -10,7 +11,8 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-func TestQuitUsesCanonicalShortcuts(t *testing.T) {
+func CheckQuit(t *testing.T, build func(*program.Runtime) (scene.Element, error)) {
+	t.Helper()
 	for _, test := range []struct {
 		name     string
 		key      input.Key
@@ -26,12 +28,13 @@ func TestQuitUsesCanonicalShortcuts(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				form := ask(new(*answers))
 				host := uitest.New(t, uitest.Config{Width: 50, Height: 20})
-				app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
+				app := program.ScreenConfig{Host: host, Build: build}
 				session := uitest.Start(t, app.Run)
 				synctest.Wait()
-				host.Send(test.key)
+				if !host.Send(test.key) {
+					t.Fatalf("host refused key %+v", test.key)
+				}
 				synctest.Wait()
 				quit := false
 				select {

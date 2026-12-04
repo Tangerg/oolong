@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tangerg/oolong/examples/internal/formnav/formnavtest"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/kit"
 
@@ -95,4 +96,11 @@ func TestDomainRejectsAStaleVersionWithoutOverwritingTheLiveValue(t *testing.T) 
 	if domain.Snapshot() != applied.Value {
 		t.Fatal("stale request advanced the domain")
 	}
+}
+
+func TestQuitUsesCanonicalShortcuts(t *testing.T) {
+	formnavtest.CheckQuit(t, func(runtime *program.Runtime) (scene.Element, error) {
+		form, _ := fields(new(answers), kit.Glyphs{})
+		return dress(runtime, form), nil
+	})
 }

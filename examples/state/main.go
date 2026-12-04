@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Tangerg/oolong/examples/internal/formnav"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/program"
@@ -21,8 +21,6 @@ import (
 )
 
 const maxGuardedRunes = 8
-
-const quitSession keymap.Action = "quit"
 
 func main() {
 	var values answers
@@ -110,24 +108,12 @@ func fields(values *answers, glyphs kit.Glyphs) (*stateForm, *base.Text) {
 func dress(runtime *program.Runtime, form *stateForm) scene.Element {
 	form.done = runtime.Quit
 	form.theme.Set(kit.Suited(runtime.Environment().Ground()))
-	var keys keymap.Map
-	keys.Bind(quitSession, input.Chord{Code: input.Esc})
-	keys.Bind(quitSession, input.Ctrl.Rune('c'))
-	// Quitting bubbles from the focused field: the form answers Cancel while a
-	// submission is pending, and leaving an unsubmitted form is this enclosing
-	// handler's navigation.
 	return scene.NewGroup(scene.GroupConfig{
-		Axis: layout.Down,
-		Element: scene.ElementConfig{Detached: form.confirm.Close, Handle: func(event scene.Event) scene.EventResult {
-			key, ok := event.Input().(input.Key)
-			if !ok {
-				return scene.EventResult{}
-			}
-			if action, bound := keys.ActionFor(key); bound && action == quitSession {
-				runtime.Quit()
-				return scene.EventResult{Consumed: true}
-			}
-			return scene.EventResult{}
-		}}, Items: []scene.Item{{Element: form.view.Element(), Size: layout.Flex(1)}, {Element: form.buttons.Element(), Size: layout.Fixed(1)}},
+		Axis:    layout.Down,
+		Element: scene.ElementConfig{Detached: form.confirm.Close, Handle: formnav.Quit(runtime.Quit)},
+		Items: []scene.Item{
+			{Element: form.view.Element(), Size: layout.Flex(1)},
+			{Element: form.buttons.Element(), Size: layout.Fixed(1)},
+		},
 	}).Element()
 }
