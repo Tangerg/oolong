@@ -1,4 +1,4 @@
-package term_test
+package process_test
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/core/process"
 )
 
 // stageEnv is how the helper below knows which run of itself it is.
@@ -31,7 +31,7 @@ func TestRelaunchHelper(t *testing.T) {
 	}
 
 	env := append(os.Environ(), stageEnv+"=2")
-	code, err := term.Relaunch(os.Args, env)
+	code, err := process.Relaunch(os.Args, env)
 	if err != nil {
 		fmt.Printf("relaunch failed: %v\n", err)
 		os.Exit(1)
@@ -93,21 +93,34 @@ func TestRelaunchStartsTheProgramAgain(t *testing.T) {
 	}
 }
 
-func TestRelaunchRefusesWhatItCannotStart(t *testing.T) {
+func TestRelaunchPreservesLaunchErrors(t *testing.T) {
 	for _, tc := range []struct {
-		name string
 		argv []string
+		want error
 	}{
-		{"nothing at all", nil},
-		{"an empty name", []string{""}},
-		{"a program that is not there", []string{"oolong-no-such-program-anywhere"}},
+		{nil, os.ErrInvalid},
+		{[]string{""}, os.ErrInvalid},
+		{[]string{"oolong-no-such-program-anywhere"}, exec.ErrNotFound},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := term.Relaunch(tc.argv, nil); err == nil {
-				t.Fatal("no error")
-			} else if !strings.Contains(err.Error(), "relaunch") {
-				t.Errorf("error %q does not say what failed", err)
-			}
-		})
+		if _, err := process.Relaunch(tc.argv, nil); !errors.Is(err, tc.want) {
+			t.Errorf("Relaunch(%q) error = %v, want %v", tc.argv, err, tc.want)
+		}
+	}
+}
+
+func TestRelaunchRejectsANulEnvironment(t *testing.T) {
+	const fixture = "OOLONG_INVALID_RELAUNCH_ENV"
+	if os.Getenv(fixture) == "child" {
+		_, err := process.Relaunch([]string{os.Args[0], "-test.run=^$"}, []string{"SETTING=a\x00b"})
+		if err != nil {
+			fmt.Println("refused invalid environment")
+		}
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRelaunchRejectsANulEnvironment$")
+	cmd.Env = append(os.Environ(), fixture+"=child")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "refused invalid environment") {
+		t.Fatalf("invalid environment: %q, %v", out, err)
 	}
 }
