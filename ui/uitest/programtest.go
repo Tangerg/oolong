@@ -6,26 +6,25 @@
 // its own type and implement that capability, keeping absence and partial support
 // testable.
 //
-// Frames are terminal escape streams, not a simulated screen. Shows and Hides request
-// a full frame and inspect its appearance-free text runs: style and terminal metadata
-// are transparent, while cursor movement and erasure remain boundaries. Tests that
-// need terminal cell state use package ptytest instead.
+// Shows and Hides interpret the cell text of a completed full repaint. Frame and
+// Frames expose the encoded output for protocol assertions.
 package uitest
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
 const assertionTimeout = 5 * time.Second
@@ -45,7 +44,7 @@ type Host struct {
 	w, h   int
 
 	visibilityMu sync.Mutex
-	visibility   frameObservation
+	visibility   visibleFrame
 
 	closeOnce sync.Once
 	closeErr  error
@@ -242,16 +241,13 @@ func (h *Host) Until(tb testing.TB, what string, cond func() bool) {
 	}
 }
 
-// Shows waits until one visible text run in a full repaint contains text.
-// Appearance changes do not split a run; terminal geometry operations do. This is a
-// content assertion rather than a raw escape-stream assertion — use Frame or Frames
-// when exact transport bytes are the subject of the test.
+// Shows waits until a row of the completed full repaint contains text.
 func (h *Host) Shows(tb testing.TB, text string) {
 	tb.Helper()
 	h.assertText(tb, text, true)
 }
 
-// Hides waits for a completed full repaint that contains no visible text run matching text.
+// Hides waits until every row of a completed full repaint is free of text.
 func (h *Host) Hides(tb testing.TB, text string) {
 	tb.Helper()
 	h.assertText(tb, text, false)
@@ -266,11 +262,7 @@ func (h *Host) assertText(tb testing.TB, text string, want bool) {
 		if err != nil {
 			tb.Fatalf("uitest: waiting for visibility %t of %q: %v; last frame %q", want, text, err, h.Frame())
 		}
-		visible, err := visibleRuns(snapshot.Frame)
-		if err != nil {
-			tb.Fatal(err)
-		}
-		if strings.Contains(visible, text) == want {
+		if slices.ContainsFunc(snapshot.rows, func(row string) bool { return strings.Contains(row, text) }) == want {
 			return
 		}
 		select {
@@ -283,62 +275,29 @@ func (h *Host) assertText(tb testing.TB, text string, want bool) {
 	}
 }
 
-// Each caller's first request orders its preceding input. After that barrier,
-// simultaneous waiters may share a full frame until a later write invalidates it.
-func (h *Host) observeFrame(ctx context.Context, first bool) (frameObservation, error) {
+type visibleFrame struct {
+	rows    []string
+	changed <-chan struct{}
+}
+
+// Each caller's first request orders its preceding input. Subsequent waiters
+// can share the decoded rows until a new write invalidates this repaint.
+func (h *Host) observeFrame(ctx context.Context, first bool) (visibleFrame, error) {
 	h.visibilityMu.Lock()
 	defer h.visibilityMu.Unlock()
 	if !first && h.visibility.changed == h.out.Changed() {
 		return h.visibility, nil
 	}
 	observation, err := h.repaint(ctx)
-	if err == nil {
-		// Assertions need only the last frame, not the backing transcript.
-		observation.Frame = strings.Clone(observation.Frame)
-		observation.Frames = ""
-		h.visibility = observation
+	if err != nil {
+		return visibleFrame{}, err
 	}
-	return h.visibility, err
-}
-
-// visibleRuns projects a renderer frame into contiguous visible text runs without
-// becoming a second terminal model. SGR and known OSC metadata preserve text adjacency. A sequence that changes cell geometry
-// inserts a boundary so text on different rows or across an erasure cannot become a
-// false match merely because its escape bytes were removed.
-func visibleRuns(frame string) (string, error) {
-	var visible strings.Builder
-	for frame != "" {
-		piece, n, ok := ansi.Next(frame)
-		if !ok {
-			return "", fmt.Errorf("incomplete escape stream %q", frame)
-		}
-		frame = frame[n:]
-		switch piece.Kind {
-		case ansi.Plain:
-			visible.WriteString(piece.Raw)
-		case ansi.String:
-			// A hyperlink preserves adjacency. An opaque painter (including OSC
-			// inline images) is not evidence that the text on its sides is joined.
-			if !piece.OSCPreservesText(false) {
-				visible.WriteByte(0)
-			}
-		case ansi.Control:
-			if piece.Final != 'm' || piece.Intermediates != "" || ansi.Parse(piece.Parameters).Marker() != 0 {
-				visible.WriteByte(0)
-			}
-		case ansi.Other:
-			if piece.Raw == ansi.DesignateASCII {
-				continue
-			}
-			if strings.HasPrefix(piece.Raw, ansi.DesignateG0) {
-				return "", fmt.Errorf("unsupported character set %q", piece.Raw)
-			}
-			visible.WriteByte(0)
-		case ansi.Malformed:
-			return "", fmt.Errorf("malformed escape stream at %q", piece.Raw)
-		}
+	screen, err := ptytest.DecodeScreen(ptytest.Size{Cols: observation.Width, Rows: observation.Height}, observation.Frame)
+	if err != nil {
+		return visibleFrame{}, err
 	}
-	return visible.String(), nil
+	h.visibility = visibleFrame{rows: screen.Rows(), changed: observation.changed}
+	return h.visibility, nil
 }
 
 // Close ends input and stops the frame writer. Concurrent and repeated calls wait

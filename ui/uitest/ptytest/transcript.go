@@ -136,17 +136,8 @@ func (t *Transcript) screen() (*Screen, <-chan struct{}, error) {
 	if err != nil {
 		return nil, grew, fmt.Errorf("%w: %w", ErrUnsupportedOutput, err)
 	}
-	screen, err := NewScreen(size)
-	if err != nil {
-		return nil, grew, err
-	}
-	if err := screen.apply(output); err != nil {
-		return nil, grew, err
-	}
-	if err := screen.Flush(); err != nil {
-		return nil, grew, err
-	}
-	return screen, grew, nil
+	screen, err := DecodeScreen(size, output)
+	return screen, grew, err
 }
 
 // scanned includes any incomplete ANSI or UTF-8 suffix. Only [start:end] is

@@ -125,7 +125,8 @@ var dependencies = map[string][]string{
 	// The in-process harness drives the public runtime from above. Product code has
 	// no path back to it, while the harness may use the standard terminal writer as
 	// the transport implementation hidden behind program's consumer interface.
-	"testharness": {"runtime"},
+	// Both test harnesses interpret cell output with the same screen model.
+	"testharness": {"runtime", "harness"},
 	"scenetest":   {"scene", "drawtest"},
 	"drawtest":    {"foundation"},
 
@@ -1323,7 +1324,7 @@ func TestTheRulesWouldActuallyRefuseSomething(t *testing.T) {
 		{"ui/core/process", "ui/core/grid", true},
 		{"ui/core/process", "ui/core/term", true},
 
-		// Nothing leans on the harness, and nothing imports a demonstration.
+		// Product code stays independent of the harness and demonstrations.
 		{"ui/core/program", "ui/uitest/ptytest", true},
 		{"ui/kit", "ui/uitest/ptytest", true},
 		{"ui/kit", "ui/uitest", true},
@@ -1337,6 +1338,7 @@ func TestTheRulesWouldActuallyRefuseSomething(t *testing.T) {
 		{"ui/kit", "ui/core/layout", false},
 		{"ui/core/program", "ui/core/term", false},
 		{"ui/uitest", "ui/core/program", false},
+		{"ui/uitest", "ui/uitest/ptytest", false},
 		{"ui/core/text", "ui/core/grid", false},
 		{"examples/streaming", "ui/kit", false},
 		{"examples/streaming", "ui/core/program", false},

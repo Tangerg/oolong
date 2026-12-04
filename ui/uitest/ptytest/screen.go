@@ -67,14 +67,27 @@ func NewScreen(size Size) (*Screen, error) {
 	if err := grid.ValidateTerminalSize(size.Cols, size.Rows); err != nil {
 		return nil, err
 	}
-	if err := size.check(); err != nil {
-		return nil, err
-	}
 	return &Screen{
 		size:  size,
 		cells: make([]screenCell, size.Cols*size.Rows),
 		end:   size.Rows,
 	}, nil
+}
+
+// DecodeScreen renders a complete output stream at size. Incomplete final
+// sequences and unsupported painters return an error.
+func DecodeScreen(size Size, output string) (*Screen, error) {
+	screen, err := NewScreen(size)
+	if err != nil {
+		return nil, err
+	}
+	if err := screen.apply(output); err != nil {
+		return nil, err
+	}
+	if err := screen.Flush(); err != nil {
+		return nil, err
+	}
+	return screen, nil
 }
 
 func (s *Screen) Size() Size {

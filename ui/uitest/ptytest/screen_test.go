@@ -392,6 +392,11 @@ func TestScreenRejectsInvalidSizesAndIncompleteOutput(t *testing.T) {
 	if _, err := ptytest.NewScreen(ptytest.Size{}); err == nil {
 		t.Fatal("NewScreen accepted a zero size")
 	}
+	// An in-memory canvas can exceed an ioctl's 16-bit width within the cell budget.
+	virtual, err := ptytest.DecodeScreen(ptytest.Size{Cols: 1 << 16, Rows: 1}, "X")
+	if err != nil || virtual.At(0, 0) != "X" {
+		t.Fatalf("valid virtual geometry: %v", err)
+	}
 	shown, err := ptytest.NewScreen(ptytest.Size{Cols: 8, Rows: 2})
 	if err != nil {
 		t.Fatal(err)

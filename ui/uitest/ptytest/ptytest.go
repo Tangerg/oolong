@@ -32,12 +32,6 @@ const (
 	defaultRows    = 24
 )
 
-// A zero-sized terminal silently draws nothing, hiding the invalid test setup.
-func (s Size) check() error {
-	_, _, err := s.dims()
-	return err
-}
-
 // The bound and narrowing stay together so no caller can bypass the ioctl's limit.
 func (s Size) dims() (cols, rows uint16, err error) {
 	if s.Cols <= 0 || s.Rows <= 0 {
@@ -98,7 +92,7 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	if size == (Size{}) {
 		size = Size{Cols: defaultColumns, Rows: defaultRows}
 	}
-	if err := size.check(); err != nil {
+	if _, _, err := size.dims(); err != nil {
 		return nil, err
 	}
 	if cause := context.Cause(ctx); cause != nil {
