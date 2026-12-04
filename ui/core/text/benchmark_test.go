@@ -11,6 +11,27 @@ import (
 
 var benchmarkCoordinate int
 
+var benchmarkPreview text.Line
+
+func BenchmarkCommandLinePreview(b *testing.B) {
+	chunk := strings.Repeat("x", 32)
+	b.ReportAllocs()
+	for b.Loop() {
+		var decoder text.Decoder
+		for range 256 {
+			if _, err := decoder.Feed(chunk); err != nil {
+				b.Fatal(err)
+			}
+			benchmarkPreview = decoder.Open()
+		}
+		lines, err := decoder.Flush()
+		if err != nil || len(lines) != 1 {
+			b.Fatalf("flush returned %d lines: %v", len(lines), err)
+		}
+		benchmarkPreview = lines[0]
+	}
+}
+
 func BenchmarkWrappedLineQueries(b *testing.B) {
 	line := text.Of(strings.Repeat("file 界面 e\u0301 ", 512), grid.Style{})
 	prepared := text.NewLayout(text.LayoutConfig{Lines: []text.Line{line}, Width: 32, ReserveCaret: true})

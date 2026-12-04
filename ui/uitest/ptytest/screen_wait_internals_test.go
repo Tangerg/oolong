@@ -8,6 +8,25 @@ import (
 	"testing/synctest"
 )
 
+func BenchmarkScreenAfterResize(b *testing.B) {
+	tr := newTranscript(Size{Cols: 40, Rows: 6})
+	tr.append([]byte(strings.Repeat("\x1b[?2026hold\x1b[?2026l", 1<<15)))
+	if err := tr.resize(Size{Cols: 42, Rows: 7}, func() error { return nil }); err != nil {
+		b.Fatal(err)
+	}
+	tr.append([]byte("\x1b[?2026hready\x1b[?2026l"))
+	if _, err := tr.Screen(); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		screen, err := tr.Screen()
+		if err != nil || screen.At(0, 0) != "r" {
+			b.Fatalf("unexpected screen after resize: %v", err)
+		}
+	}
+}
+
 // A resize starts the output for the new size; what came before was laid out for
 // another size and is no longer part of the screen.
 func TestScreenReadsTheOutputForTheCurrentSize(t *testing.T) {
