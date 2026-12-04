@@ -499,3 +499,36 @@ Across this pass, non-test Go sources, including examples and tooling, went from
 All eight modules passed native build, vet and race tests on macOS and Linux with Go 1.27.0 and 1.27.4. All six cross targets passed build and vet. At the language floor, Windows and Darwin test binaries compiled for AMD64 and ARM64. Native Windows execution still requires a Windows runner. Each module passed its standalone tests and tidy check against declared revisions and local replacements. Workspace sync preserved both graphs.
 
 All 32 fuzz targets passed 30 seconds each. All 24 terminal-emulator cases passed on macOS and Linux. The three-platform lint, reachability, pinned tools, formatting, API ledger and bilingual documentation checks passed. On Go 1.27.4, govulncheck found zero reachable vulnerabilities. It reported GO-2026-5932 in the SSH module's dependency graph at module level. [CI workflow](.github/workflows/ci.yml)
+
+### Twenty-second pass
+
+This single-agent pass started at `3c8c7bf5` in the existing main checkout. The workspace contains eight modules, including six public modules. The reviewed command path runs from the terminal and OS process adapters through ANSI framing, decoded text, cell assertions and the standalone example. The remaining package graph and its dependency directions were checked by the repository architecture suite.
+
+| Commits | Change and verification |
+| --- | --- |
+| `194632c5` | Four OSC selector readers now use `ansi.OSCHeader`. The input parser consumes a header as it arrives. Completed pieces expose the same selector and exact parameters. A system `printf` stream and every byte split preserved the link in `OSC 00008;id=p;https://example.org/a;b`. |
+| `d7d22036`, `5de394d8` | The in-process host and PTY screen consult `ansi.Piece.OSCPreservesText`. Tests cover titles, palette queries, hyperlinks, clipboard, progress, directory reports, prompt markers, inline images and unknown operations. A prompt start can select a fresh line in WezTerm. The screen requires a known left margin before accepting it. The xterm check observed the actual title, row text and cursor. [WezTerm terminal implementation](https://github.com/wezterm/wezterm/blob/main/term/src/terminalstate/performer.rs) |
+| `0f79e66b` | When terminal acquisition identifies redirected input or output, the example hands argv and the original descriptors to `term.Relaunch`. With a terminal on both sides it supervises the command and publishes decoded output. Real filters preserved binary data and separate stderr. Four PTY runs covered success, exit 23, SIGTERM and early interruption, including restoration of terminal attributes. |
+| `2b2accae`, `2c72a27c` | `ansi.Next` and `ansi.Scanner.Feed` share a resumable escape grammar. At 65,536 bytes, a following ESC can still belong to the next command. The old scanner rejected an otherwise admissible piece at one read split. Forty thousand deterministic mixed streams produced identical escape pieces, plain text and pending suffixes across whole reads, one-byte reads and irregular reads in both revisions. The separate size-boundary regression verifies the intended correction. |
+| `675241e5` | OSC 7 uses the filesystem volume to choose its URI authority. A UNC share uses its server, and a drive uses the session host. Standard URL escaping preserves reserved characters. A real PTY checked local paths. Portable cases cover drive and UNC volumes, with a Windows wire test for ordinary and extended UNC paths. [File URI authority](https://www.rfc-editor.org/rfc/rfc8089.html#appendix-E.3.1) |
+| `ed2140ae`, `b25bbd98` | The standalone example tracks the verified UI revisions. The final declared dependency is `2c72a27c`. Building outside the workspace and running the resulting executable exercised both pipelines and PTYs. |
+
+The focused checks can be repeated from the repository root.
+
+```sh
+go -C ui test -race -count=1 ./core/ansi ./core/input ./core/clipboard ./core/graphics ./core/text ./core/term ./uitest ./uitest/ptytest
+scripts/local-revisions.sh go -C examples test -mod=readonly -count=1 ./run
+printf 'one\ntwo\n' | go run ./examples/run -- grep two
+```
+
+Run `go -C ui test ./core/ansi -run '^$' -bench '^BenchmarkScannerSplitOSC$'` to repeat the allocation measurement. For an 8 MiB read of text following a fragmented title, the baseline allocated 8,396,835 bytes per operation and the new scanner allocated 16. For an oversized title the measurements were 8,396,810 and 8 bytes. These are scanner allocations on macOS ARM64. The benchmark preallocates its input.
+
+The diff against this pass's starting SHA has one incompatible exported Go symbol across all six public modules. Replace `ansi.OSCInlineFile` with `ansi.OSCiTerm2`. The external Flame CLI is pinned to UI v0.31.1 and has no reference to that symbol. The command example now returns the completed child's status, or 130 when the inline run is interrupted before completion. Redirected output preserves original bytes. No persisted data changes. [Migration ledger](CHANGELOG.md#breaking-api-migration)
+
+Across the repository, tracked non-test Go sources grew from 58,493 to 58,566 physical lines this pass. The last release, `ui/v0.31.1` at `dc450e07`, contained 60,556. Across those release and current snapshots, `apidiff` reports 130 incompatible entries across six public modules, including 102 in UI, 20 in Mermaid, six in Markdown and two in SSH. The two production files implementing ANSI framing lost 45 lines this pass. Future changes to where an OSC ends go through the same rule for complete and partial output. Stream retention, input ambiguity and cancellation remain distinct responsibilities.
+
+All eight modules passed build, vet and race tests on native macOS and Linux with Go 1.27.0 and 1.27.4. Six cross targets passed build and vet. The Windows and Darwin test binaries compiled for AMD64 and ARM64 at the language floor. Windows execution still needs a native runner. The Linux test container used a child reaper after three PTY checks identified exited children left as zombies by its original PID 1.
+
+Each module also passed standalone tests and tidy on macOS and Linux with both declared revisions and local replacements. Workspace synchronization produced a clean diff in the replacement checkouts. One macOS release fixture stalled while loading its temporary shell. The isolated fixture and its complete module both passed on retry.
+
+All 32 fuzz targets ran for 30 seconds each. Both systems passed 24 xterm conformance cases. Three-platform lint, callable reachability, the API ledger, formatting, tool identities and bilingual documentation passed. The SSH dependency graph contains GO-2026-5932 at module level. The scanner reported zero reachable vulnerabilities. [Repository gates](.github/workflows/ci.yml)
