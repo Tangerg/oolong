@@ -21,6 +21,8 @@ contentType: How-to
 
 直接控制器测试验证值与交互策略。`scene.Root` 候选验证挂载、焦点、语义动作、几何和中止行为。`ui/automation` 验证远程代理使用的相同查询与动作。将 `uitest.New` 作为 `program.ScreenConfig` 或 `program.InlineConfig` 的 Host 在进程内运行会话，使用 `uitest/ptytest` 验证终端屏幕或真实 PTY 一致性。
 
+测试进程内的终端适配器时，用 `ptytest.Open()` 打开一对伪终端，把从端传给 `term.OpenOn`，从主端读写。可以在任一端调用 `ptytest.SetSize`。适配器归还终端后，调用方关闭两个文件。Linux 和 macOS 均支持这种测试。
+
 `ptytest.Screen` 按活动滚动区域处理相对光标移动。LF、VT 和 FF 使用相同的换行行为；NUL、BEL 和 DEL 不改变单元格。右边界上的 tab 保留待执行的自动换行。尚未建模的控制字符在应用后续文本之前返回 `ErrUnsupportedOutput`。这个有界模型应与独立终端一致性测试配合使用：静默忽略会影响单元格的未知命令，不能证明帧正确。
 
 进程内的帧断言和 `ptytest.Screen` 都会保留标题、调色板、超链接、剪贴板 OSC 以及已识别的 Shell 标记两侧的连续文本。支持 OSC 133 提示符与命令边界、VS Code OSC 633 标记与属性、Windows Terminal 进度与工作目录，以及 iTerm2 的 `CurrentDir=` 和 `SetMark`。WezTerm 的提示符起始标记可能移动光标。该标记会截断帧文本匹配，屏幕只在已知光标位于左边界时接纳它。OSC 可以用 BEL 或 ST 结束。断言只观察单元格文本。内联图片、未知厂商操作以及会输出环境变量值的 ConEmu 命令会截断帧文本匹配，并让屏幕返回 `ErrUnsupportedOutput`。

@@ -14,8 +14,10 @@ import (
 
 const supported = true
 
-// openPTY leaves only unlocking and naming the replica to each platform.
-func openPTY() (primary, replica *os.File, err error) {
+// Open allocates a raw PTY pair for driving an in-process terminal. The primary
+// supports read deadlines and the replica is blocking. The caller owns both
+// files. On unsupported platforms Open returns [ErrUnsupported].
+func Open() (primary, replica *os.File, err error) {
 	// The primary is opened non-blocking so that os.NewFile registers it with the
 	// runtime's poller. That is what makes a read on it interruptible: Close can
 	// then end a read that the far end is never going to end, instead of waiting
@@ -56,15 +58,17 @@ func attach(cmd *exec.Cmd, replica *os.File) {
 	}
 }
 
+// SetSize changes the PTY window size through either end of the pair.
+//
 // The descriptor is borrowed through the syscall connection rather than taken with
 // Fd: taking it puts the file back into blocking mode and out of the poller, which
 // is the one property Close depends on to end a read nobody else will.
-func setSize(primary *os.File, size Size) error {
+func SetSize(terminal *os.File, size Size) error {
 	cols, rows, err := size.dims()
 	if err != nil {
 		return err
 	}
-	conn, err := primary.SyscallConn()
+	conn, err := terminal.SyscallConn()
 	if err != nil {
 		return fmt.Errorf("ptytest: size the pty: %w", err)
 	}

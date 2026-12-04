@@ -18,7 +18,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/process"
 )
 
-// ErrUnsupported is reported by [Start] on a platform with no pty here.
+// ErrUnsupported is reported by the PTY operations on unsupported platforms.
 var ErrUnsupported = errors.New("ptytest: no pty on this platform")
 
 // Supported lets a test skip before paying to build a child it cannot launch.
@@ -106,7 +106,7 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	}
 	cancelled := ctx.Done()
 
-	primary, replica, err := openPTY()
+	primary, replica, err := Open()
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	// start from leaking a descriptor per attempt.
 	defer func() { _ = replica.Close() }()
 
-	if err := setSize(primary, size); err != nil {
+	if err := SetSize(primary, size); err != nil {
 		_ = primary.Close()
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (s *Session) Write(p []byte) (int, error) { return s.primary.Write(p) }
 // process group when the size changes, even after the original child exits. From
 // then on [Transcript.Screen] reads the output laid out for the new size.
 func (s *Session) Resize(size Size) error {
-	return s.transcript.resize(size, func() error { return setSize(s.primary, size) })
+	return s.transcript.resize(size, func() error { return SetSize(s.primary, size) })
 }
 
 // Wait observes exit without reaping: Close must still release the child identity.

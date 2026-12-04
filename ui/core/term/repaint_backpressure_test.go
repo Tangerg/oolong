@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
 type repaintTerminalSource struct {
@@ -31,7 +32,7 @@ func (h repaintTerminalHost) Input() input.Source { return h.source }
 
 func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 	primary, replica := pty(t)
-	if err := resizePTY(replica, 20, 4); err != nil {
+	if err := ptytest.SetSize(replica, ptytest.Size{Cols: 20, Rows: 4}); err != nil {
 		t.Fatal(err)
 	}
 	tty, err := term.OpenOn(replica, replica, term.Config{}, os.LookupEnv)

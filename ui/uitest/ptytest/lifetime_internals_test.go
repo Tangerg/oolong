@@ -16,7 +16,7 @@ func TestThePrimaryCanBeUnblocked(t *testing.T) {
 	if !Supported() {
 		t.Skip("no pty on this platform")
 	}
-	primary, replica, err := openPTY()
+	primary, replica, err := Open()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,14 +32,14 @@ func TestThePrimaryCanBeUnblocked(t *testing.T) {
 	}
 }
 
-// TestSizingKeepsThePrimaryUnblockable guards the way setSize reaches the
+// TestSizingKeepsThePrimaryUnblockable guards the way SetSize reaches the
 // descriptor. Taking it with Fd would hand the file back to blocking mode, which
 // costs nothing visible until a Close somewhere has to wait for ever.
 func TestSizingKeepsThePrimaryUnblockable(t *testing.T) {
 	if !Supported() {
 		t.Skip("no pty on this platform")
 	}
-	primary, replica, err := openPTY()
+	primary, replica, err := Open()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestSizingKeepsThePrimaryUnblockable(t *testing.T) {
 		_ = replica.Close()
 		_ = primary.Close()
 	}()
-	if err := setSize(primary, Size{Cols: 80, Rows: 24}); err != nil {
+	if err := SetSize(primary, Size{Cols: 80, Rows: 24}); err != nil {
 		t.Fatal(err)
 	}
 	if err := primary.SetReadDeadline(time.Now().Add(time.Hour)); err != nil {

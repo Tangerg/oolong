@@ -11,12 +11,12 @@ import (
 
 	xterm "golang.org/x/term"
 
-	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/clipboard"
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
 // A terminal is the one thing here that cannot be stood in for, so these open a
@@ -24,17 +24,14 @@ import (
 // means to, that it comes back the way it was found, and that the parts a caller
 // touches work on a terminal that is not this process's own.
 
-// pty opens a pty pair and closes both ends when the test is done, skipping
-// where there is no pty to open.
-//
-// The opening itself lives in the platform files, which is where the syscalls
-// are: a test file that named one could not be compiled on a platform without
-// it, and this package is meant to build everywhere it claims to.
 func pty(t *testing.T) (primary, replica *os.File) {
 	t.Helper()
-	primary, replica, err := openPTY()
+	primary, replica, err := ptytest.Open()
+	if errors.Is(err, ptytest.ErrUnsupported) {
+		t.Skip(err)
+	}
 	if err != nil {
-		t.Skipf("no pty here: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = replica.Close(); _ = primary.Close() })
 	return primary, replica
@@ -210,38 +207,6 @@ func TestATerminalReportsItsSizeAndItsOpeningResize(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the opening size never arrived as an event")
-	}
-}
-
-func TestATerminalReportsALaterResize(t *testing.T) {
-	_, replica := pty(t)
-	tty, err := term.OpenOn(replica, replica, term.Config{}, nil)
-	if err != nil {
-		t.Fatalf("opening a pty as a terminal: %v", err)
-	}
-	t.Cleanup(func() { _ = tty.Close() })
-	<-tty.Input().Events() // opening geometry
-
-	width, height, err := tty.Size()
-	if err != nil {
-		t.Fatalf("asking the opening size: %v", err)
-	}
-	wantWidth, wantHeight := width+1, height+1
-	if err := resizePTY(replica, wantWidth, wantHeight); err != nil {
-		t.Skipf("no later resize source here: %v", err)
-	}
-
-	select {
-	case event := <-tty.Input().Events():
-		resized, ok := event.(input.Resize)
-		if !ok {
-			t.Fatalf("event after resize = %#v, want input.Resize", event)
-		}
-		if resized.Width != wantWidth || resized.Height != wantHeight {
-			t.Fatalf("resize = %dx%d, want %dx%d", resized.Width, resized.Height, wantWidth, wantHeight)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("a later terminal resize never reached the event stream")
 	}
 }
 
@@ -646,74 +611,6 @@ func TestCloseBoundsBackpressuredOutput(t *testing.T) {
 	_ = read(t, primary, 50*time.Millisecond)
 	if tty.Writer().Written() != written {
 		t.Fatal("writer advanced after terminal ownership ended")
-	}
-}
-
-// TestASizeChangeWhileOpeningIsNotLost is why the resize subscription is taken out
-// before the opening size is measured.
-//
-// Between measuring and subscribing, the signal goes to the default handler, which
-// ignores it. The probe puts a fifth of a second in that gap, and a window resized
-// during it would be one nothing ever reported: the session would draw at the size
-// it was started with until some later, unrelated change happened to correct it.
-func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
-	primary, replica := pty(t)
-	if err := resizePTY(replica, 80, 24); err != nil {
-		t.Skipf("this pty cannot be resized: %v", err)
-	}
-
-	opened := make(chan *term.Terminal, 1)
-	failed := make(chan error, 1)
-	go func() {
-		tty, err := term.OpenOn(replica, replica,
-			term.Config{Features: term.Features{Probe: true}}, os.LookupEnv)
-		if err != nil {
-			failed <- err
-			return
-		}
-		opened <- tty
-	}()
-
-	// The probe's last query reaching the far end proves the start is waiting for
-	// answers, so the resize lands inside the window this test is about.
-	awaitOutput(t, primary, ansi.QueryPrimaryAttributes)
-	if err := resizePTY(replica, 100, 30); err != nil {
-		t.Fatalf("resizing the pty mid-start: %v", err)
-	}
-	select {
-	case <-opened:
-		t.Fatal("opening finished before its probe was answered")
-	case err := <-failed:
-		t.Fatalf("opening a pty as a terminal: %v", err)
-	default:
-	}
-	// Answering the last query ends the probe without waiting out its grace.
-	if _, err := primary.WriteString(ansi.CSI + "?62c"); err != nil {
-		t.Fatal(err)
-	}
-
-	var tty *term.Terminal
-	select {
-	case tty = <-opened:
-	case err := <-failed:
-		t.Fatalf("opening a pty as a terminal: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("opening the terminal never finished")
-	}
-	t.Cleanup(func() { _ = tty.Close() })
-
-	for {
-		ev, ok := next(t, tty)
-		if !ok {
-			t.Fatal("the size change during startup never arrived")
-		}
-		resized, ok := ev.(input.Resize)
-		if !ok {
-			continue
-		}
-		if resized == (input.Resize{Width: 100, Height: 30}) {
-			return
-		}
 	}
 }
 

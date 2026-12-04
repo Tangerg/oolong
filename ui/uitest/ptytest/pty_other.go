@@ -8,15 +8,14 @@ import (
 )
 
 // The assertions in this package are byte-stream arithmetic and work anywhere. It
-// is only allocating a pty that does not, so the package still builds and only
-// [Start] refuses.
+// is the PTY operations that require platform support.
 
 const supported = false
 
-func openPTY() (primary, replica *os.File, err error) { return nil, nil, ErrUnsupported }
+func Open() (primary, replica *os.File, err error) { return nil, nil, ErrUnsupported }
 
 func attach(*exec.Cmd, *os.File) {}
 
-func setSize(*os.File, Size) error { return ErrUnsupported }
+func SetSize(*os.File, Size) error { return ErrUnsupported }
 
 func readClosed(error) bool { return false }
