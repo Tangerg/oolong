@@ -1,7 +1,8 @@
 #!/bin/sh
 
 set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+script_dir=$(dirname -- "$0")
+root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 case "${1-}" in
 "") set -- ;;
 --check) set -- -check ;;

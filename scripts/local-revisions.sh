@@ -15,7 +15,8 @@ if [ "$#" -eq 0 ]; then
 	exit 2
 fi
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+script_dir=$(dirname -- "$0")
+root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 objects=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
 module=$(GOWORK=off go -C "$root/ui" list -m)
 repository=${module%/ui}

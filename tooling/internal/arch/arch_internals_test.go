@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"mvdan.cc/sh/v3/syntax"
 )
 
 const modulePath = "github.com/Tangerg/oolong"
@@ -486,38 +488,40 @@ func TestRepositoryChecksUseThePhysicalRoot(t *testing.T) {
 	}
 }
 
-func TestModuleInventoryConsumersSeparateAcquisitionFromIteration(t *testing.T) {
-	root := repoRoot(t)
-	paths := []string{
-		filepath.Join(root, "CONTRIBUTING.md"),
-	}
-	for _, directory := range []string{"scripts", ".github/workflows"} {
-		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-			if !entry.IsDir() {
+func filesBelow(t *testing.T, directories ...string) []string {
+	t.Helper()
+	var paths []string
+	for _, dir := range directories {
+		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() {
 				paths = append(paths, path)
 			}
-			return nil
+			return err
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	return paths
+}
+
+func TestModuleInventoryConsumersSeparateAcquisitionFromIteration(t *testing.T) {
+	root := repoRoot(t)
+	paths := filesBelow(t, filepath.Join(root, ".github", "workflows"), filepath.Join(root, "scripts"))
+	paths = append(paths, filepath.Join(root, "CONTRIBUTING.md"))
 
 	invocation := regexp.MustCompile(`(?:\$|[<>])\([^\n)]*modules\.sh`)
 	assignment := regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*=\$\(`)
 	for _, path := range paths {
+		if filepath.Ext(path) == ".sh" {
+			continue
+		} // Parsed by the script status check.
 		body, err := readRepositoryFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := string(body)
 		for number, line := range strings.Split(text, "\n") {
-			if strings.HasSuffix(path, ".sh") {
-				line = shellCode(line)
-			}
 			if invocation.MatchString(line) && !assignment.MatchString(line) {
 				t.Errorf("%s:%d consumes the module inventory inline; acquire it in a checked assignment before interpreting its data", filepath.ToSlash(path), number+1)
 			}
@@ -549,86 +553,88 @@ func assertInventoryAcquisitionsFailFast(t *testing.T, path, text, boundary, gua
 }
 
 func TestRepositoryScriptsAcquireCommandOutputBeforeInterpretingIt(t *testing.T) {
-	root := repoRoot(t)
-	assignment := regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*=["']?$`)
-	err := filepath.WalkDir(filepath.Join(root, "scripts"), func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() || filepath.Ext(path) != ".sh" {
-			return nil
+	for _, path := range filesBelow(t, filepath.Join(repoRoot(t), "scripts")) {
+		if filepath.Ext(path) != ".sh" {
+			continue
 		}
 		body, err := readRepositoryFile(path)
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		text := string(body)
-		if !strings.Contains(text, "\nset -e") {
-			t.Errorf("%s does not make command failure fatal", filepath.ToSlash(path))
+		file, err := syntax.NewParser().Parse(strings.NewReader(string(body)), path)
+		if err != nil {
+			t.Fatal(err)
 		}
-		for number, line := range strings.Split(text, "\n") {
-			line = shellCode(line)
-			if at := processSubstitution(line); at >= 0 {
-				t.Errorf("%s:%d uses process substitution; acquire command output in a checked assignment so producer failure cannot be detached", filepath.ToSlash(path), number+1)
-				continue
+		if !strings.Contains(string(body), "\nset -e") {
+			t.Errorf("%s does not make command failure fatal", path)
+		}
+		for _, at := range uncheckedShellOutputs(file) {
+			t.Errorf("%s:%s: command output is consumed without its exit status", path, at.Pos())
+		}
+	}
+}
+
+// An assignment-only command returns the status of its last command substitution.
+// Commands used as arguments, earlier substitutions and process substitutions cannot pass that status on.
+func uncheckedShellOutputs(file *syntax.File) []syntax.Node {
+	checked := make(map[*syntax.CmdSubst]bool)
+	var unchecked []syntax.Node
+	syntax.Walk(file, func(node syntax.Node) bool {
+		switch n := node.(type) {
+		case *syntax.CallExpr:
+			if len(n.Args) == 0 {
+				var last *syntax.CmdSubst
+				for _, assignment := range n.Assigns {
+					if assignment.Value == nil {
+						continue
+					}
+					syntax.Walk(assignment.Value, func(part syntax.Node) bool {
+						switch sub := part.(type) {
+						case *syntax.CmdSubst:
+							last = sub
+							return false
+						case *syntax.ProcSubst:
+							return false
+						}
+						return true
+					})
+				}
+				if last != nil {
+					checked[last] = true
+				}
 			}
-			at := commandSubstitution(line)
-			if at >= 0 && !assignment.MatchString(strings.TrimSpace(line[:at])) {
-				t.Errorf("%s:%d interprets command output before proving the command succeeded", filepath.ToSlash(path), number+1)
+		case *syntax.CmdSubst:
+			if !checked[n] {
+				unchecked = append(unchecked, n)
 			}
+		case *syntax.ProcSubst:
+			unchecked = append(unchecked, n)
 		}
-		return nil
+		return true
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	return unchecked
 }
 
-// shellCode drops a line's comment: a # that begins a word outside quotes. A
-// comment can mention any syntax without executing it.
-func shellCode(line string) string {
-	var quote rune
-	for at, r := range line {
-		switch {
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			}
-		case r == '\'' || r == '"':
-			quote = r
-		case r == '#' && (at == 0 || line[at-1] == ' ' || line[at-1] == '\t'):
-			return line[:at]
+func TestShellOutputStatusFollowsParsedCommands(t *testing.T) {
+	for _, test := range []struct {
+		script    string
+		unchecked int
+	}{
+		{`value=$(false); printf '%s' "$(false)"`, 1},
+		{`value="$(false)$(true)"`, 1},
+		{`value=$(printf '%s' "$(false)")`, 1},
+		{`cat <(false)`, 1},
+		{`printf '%s' 'literal <(example) and $(false)' # $(comment)`, 0},
+		{`value="$(printf x) suffix"; if value=$(false); then :; fi`, 0},
+	} {
+		file, err := syntax.NewParser().Parse(strings.NewReader(test.script), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(uncheckedShellOutputs(file)); got != test.unchecked {
+			t.Errorf("%q has %d masked statuses, want %d", test.script, got, test.unchecked)
 		}
 	}
-	return line
-}
-
-func processSubstitution(line string) int {
-	input := strings.Index(line, "<(")
-	output := strings.Index(line, ">(")
-	switch {
-	case input < 0:
-		return output
-	case output < 0:
-		return input
-	default:
-		return min(input, output)
-	}
-}
-
-func commandSubstitution(line string) int {
-	for offset := 0; offset < len(line); {
-		at := strings.Index(line[offset:], "$(")
-		if at < 0 {
-			return -1
-		}
-		at += offset
-		if at+2 == len(line) || line[at+2] != '(' {
-			return at
-		}
-		offset = at + 3
-	}
-	return -1
 }
 
 var runtimeHostSystems = [...]string{"linux", "darwin", "windows"}

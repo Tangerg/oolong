@@ -26,3 +26,5 @@ UI tests share the fatal check for an unexpected setup error. Go type checking v
 Interactive tests now start programs with `uitest.Start(t, cfg.Run)`. Receiving a quit event can be verified separately from cleanup cancellation. The Markdown and LaTeX builders hand their only scene element straight to the runtime.
 
 The module inventory runs CI commands once per member. It preserves input and argument boundaries and stops before dispatch if discovery fails. The independent check compares the actual inventory with Go’s main module directories and build-selected import paths.
+
+A quoted literal used to trip the shell gate while a second failing substitution on the same line passed it. The gate now reads the shell syntax tree. Repository entry scripts check directory discovery before changing the working directory.

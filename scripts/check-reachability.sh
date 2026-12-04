@@ -8,7 +8,8 @@
 
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+root=$(cd "$script_dir/.." && pwd -P)
 cd "$root"
 
 command -v deadcode >/dev/null || {

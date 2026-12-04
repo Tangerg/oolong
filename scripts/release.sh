@@ -9,7 +9,8 @@ set -euo pipefail
 MODULE_PATH=github.com/Tangerg/oolong
 export GONOPROXY="$MODULE_PATH/*" GONOSUMDB="$MODULE_PATH/*"
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+root=$(cd "$script_dir/.." && pwd -P)
 
 step() { printf '\n== %s\n' "$*"; }
 # quietly keeps a passing gate's output out of the release log and shows a

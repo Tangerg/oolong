@@ -7,7 +7,8 @@ set -eu
 	echo "usage: scripts/ledger-section.sh MODULE" >&2
 	exit 2
 }
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+script_dir=$(dirname -- "$0")
+root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 cd "$root"
 pattern=$(scripts/module-tag.sh --pattern "$1")
 sections=$(sed -n 's/^## \[\([^]]*\)\].*/\1/p' CHANGELOG.md)
