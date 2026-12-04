@@ -169,7 +169,7 @@ func TestFieldPolicyCannotChangeDuringProjection(t *testing.T) {
 				if phase == "observation" {
 					field.Element().ReadOnly(mutate)
 				} else {
-					field.Element().SetPaint(func(frame scene.Frame) { mutate(); field.Draw(frame) })
+					field.Element().SetPaint(func(scene.Frame) { mutate() })
 					scenes := scenetest.New()
 					t.Cleanup(scenes.Close)
 					scenes.Mount(field).Draw(grid.NewSurface(20, 1).View())

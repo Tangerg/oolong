@@ -84,9 +84,9 @@ func TestFormPaintBelongsToTheFieldRelation(t *testing.T) {
 		painted = append(painted, "standalone")
 		field.Draw(frame)
 	})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{field}, PaintField: func(frame scene.Frame, child base.Field) {
+	form := base.NewForm(base.FormConfig{Fields: []base.Field{field}, FieldLook: func() base.Look {
 		painted = append(painted, "form")
-		child.Draw(frame)
+		return base.Look{}
 	}})
 	_ = paintWidget(scenes, 12, 1, form)
 	form.Set()

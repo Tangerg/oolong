@@ -18,7 +18,6 @@ import (
 
 // FormConfig keeps Submit's accepted effects independent of an accompanying error. Started
 // keeps the attempt pending until Settle, even when a later admission step failed.
-// PaintField must be a pure appearance projection.
 type FormConfig struct {
 	Key, Title string
 	Fields     []Field
@@ -31,8 +30,10 @@ type FormConfig struct {
 	// is left to the enclosing handler. A replacement also requests cancellation for its
 	// predecessor if Submit accepted work, including when acceptance is reported after the
 	// replacement. The superseded attempt can no longer settle or report cancellation errors.
-	Cancel     func(SubmissionID) error
-	PaintField func(scene.Frame, Field)
+	Cancel func(SubmissionID) error
+	// FieldLook supplies the current appearance for a ThemedField during paint.
+	// Other fields always use their own element painter.
+	FieldLook func() Look
 }
 
 // Form owns validation and attempt settlement. Scene owns its mounted fields,
@@ -46,7 +47,7 @@ type Form struct {
 	check          func() error
 	submit         func(SubmissionID) (scene.ActionState, error)
 	cancel         func(SubmissionID) error
-	paintField     func(scene.Frame, Field)
+	fieldLook      func() Look
 	group          *scene.Group
 	status         scene.Item
 	problem        func() error
@@ -59,7 +60,7 @@ type Form struct {
 // owned by an incompatible scene relation.
 func NewForm(config FormConfig) *Form {
 	requireNonNegative("form Gap", config.Gap)
-	f := &Form{key: strings.Clone(config.Key), title: strings.Clone(config.Title), keys: keyBinding{current: config.Keys}, gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel, paintField: config.PaintField}
+	f := &Form{key: strings.Clone(config.Key), title: strings.Clone(config.Title), keys: keyBinding{current: config.Keys}, gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel, fieldLook: config.FieldLook}
 	f.Set(config.Fields...)
 	return f
 }
@@ -121,8 +122,8 @@ func (f *Form) Set(fields ...Field) {
 			panic("base: nil form field")
 		}
 		item := scene.Item{Element: field.Element(), Size: layout.Measured(1, 0)}
-		if f.paintField != nil {
-			item.Paint = func(frame scene.Frame) { f.paintField(frame, field) }
+		if themed, ok := field.(ThemedField); ok && f.fieldLook != nil {
+			item.Paint = func(frame scene.Frame) { themed.DrawWith(frame, f.fieldLook()) }
 		}
 		items = append(items, item)
 	}

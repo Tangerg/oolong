@@ -106,3 +106,17 @@ func TestFormDisplaysCrossFieldValidationError(t *testing.T) {
 		t.Fatalf("error not drawn: %q", rows)
 	}
 }
+
+// Embedding the field contract leaves appearance with the component's element.
+type elementField struct{ base.Field }
+
+func TestFormPreservesACustomFieldsElementPainter(t *testing.T) {
+	scenes := scenetest.New()
+	t.Cleanup(scenes.Close)
+	field := elementField{base.NewText(base.TextConfig{Initial: "default"})}
+	field.Element().SetPaint(func(frame scene.Frame) { frame.Text(0, 0, "custom cells", grid.Style{}) })
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark().Scope()})
+	if rows := paintWidget(scenes, 20, form.HeightForWidth(20), form); !strings.Contains(strings.Join(rows, "\n"), "custom cells") {
+		t.Fatalf("styled form lost the field's element painter: %q", rows)
+	}
+}

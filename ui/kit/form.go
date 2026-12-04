@@ -13,11 +13,9 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// FormConfig carries the base form configuration in Behavior and adds its title,
-// help and field appearance. The skin paints fields, so Behavior.PaintField must be
-// nil. Scope supplies the live application palette. Fields use the form look while
-// attached. Removing a field restores its own presentation; its value and scene
-// identity stay with its controller.
+// FormConfig adds a title, help and theme to a base form. Scope and Glyphs supply
+// the live look for fields implementing [base.ThemedField]. Behavior.FieldLook
+// must be nil. Other fields keep their own element painter.
 type FormConfig struct {
 	Behavior base.FormConfig
 	Scope    *ThemeScope
@@ -37,19 +35,13 @@ type Form struct {
 }
 
 // NewForm panics for negative Gap, invalid fields or scene relations, or a field
-// painter in Behavior.
+// look in Behavior.
 func NewForm(config FormConfig) *Form {
 	look := newAppearance(config.Scope)
-	requireSkinOwned("form Behavior.PaintField", config.Behavior.PaintField == nil)
+	requireSkinOwned("form Behavior.FieldLook", config.Behavior.FieldLook == nil)
 	f := &Form{appearance: look, glyphs: config.Glyphs.clone(), hints: slices.Clone(config.Hints)}
 	behavior := config.Behavior
-	behavior.PaintField = func(frame scene.Frame, field base.Field) {
-		if themed, ok := field.(base.ThemedField); ok {
-			themed.DrawWith(frame, f.appearance.palette().Look(f.glyphs))
-		} else {
-			field.Draw(frame)
-		}
-	}
+	behavior.FieldLook = func() base.Look { return f.appearance.palette().Look(f.glyphs) }
 	f.controller = base.NewForm(behavior)
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: f.controller.Element(), Size: layout.Flex(1)}},

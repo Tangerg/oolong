@@ -32,7 +32,7 @@ Kit retains its controller's typed collection actions and revision-qualified ite
 
 Box title and footer placement derive their minimum width, available text width and aligned origin from one border-label inset. Corners and the adjacent border remain visible under truncation and alignment.
 
-Every kit configuration over a base controller carries that controller's configuration in `Behavior`: `ButtonConfig`, `DialogConfig`, `EditorConfig`, `FormConfig`, `InputConfig`, `SettingsConfig`, `SliderConfig`, `TabsConfig`, `TranscriptConfig` and `TreeConfig`. For example, `kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` defines the value range once, in the controller configuration; the kit adds only appearance and pure formatting. A `Behavior` field naming an appearance slot the skin fills, such as `FormConfig.Behavior.PaintField`, must stay unset, and the constructor panics rather than ignore it.
+Every kit configuration over a base controller carries that controller's configuration in `Behavior`: `ButtonConfig`, `DialogConfig`, `EditorConfig`, `FormConfig`, `InputConfig`, `SettingsConfig`, `SliderConfig`, `TabsConfig`, `TranscriptConfig` and `TreeConfig`. For example, `kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` defines the value range once, in the controller configuration; the kit adds only appearance and pure formatting. A `Behavior` field naming an appearance slot the skin fills, such as `FormConfig.Behavior.FieldLook`, must stay unset, and the constructor panics if it is supplied. A styled form passes its look to fields implementing `base.ThemedField`. Other fields keep their own element painter.
 
 ## Theme ownership
 

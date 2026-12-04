@@ -32,7 +32,7 @@ Kit 替换绘制槽后仍保留控制器的类型化集合动作和带修订的�
 
 Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由同一个边框标签内缩策略推导。截断与对齐始终保留角点及其相邻边框。
 
-所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`InputConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig`、`TranscriptConfig` 和 `TreeConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.PaintField`）必须保持未设置，构造函数会 panic，而不是忽略它。
+所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`InputConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig`、`TranscriptConfig` 和 `TreeConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.FieldLook`）必须留空，设置会触发构造错误。主题表单将配色传给实现 `base.ThemedField` 的字段。其他字段保留自己的元素绘制函数。
 
 ## 主题所有权
 

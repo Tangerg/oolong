@@ -19,16 +19,10 @@ var ErrValidationSuperseded = errors.New("base: validation superseded")
 // ErrInvalidValue reports an answer outside the field's available values.
 var ErrInvalidValue = errors.New("base: invalid field value")
 
-// Field is one thing a [Form] collects.
-//
-// It draws itself, including what it is asking for and what was wrong with the answer.
-// That is not the division this package usually makes, and the reason is that a field
-// is generic over what it holds: a renderer that drew every kind of field would have to
-// name every kind, and there is no way to write down "a select of something". So the
-// look travels the other way, as a [Look] the form hands down.
+// Field supplies its answer and the scene element that presents it to a [Form].
+// Implement [ThemedField] to draw with the containing form's look.
 type Field interface {
 	Element() scene.Element
-	Draw(frame scene.Frame)
 
 	Label() string
 	// Validate checks what has been entered, remembers what was wrong with it, and
