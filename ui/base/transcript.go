@@ -337,7 +337,7 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 // Add takes passive content that is already final. The body must not change behind
 // the transcript's back: revise it with [Transcript.Replace], and give text that is still
 // arriving to AddDocument, whose document owns its revision and completion.
-func (t *Transcript) Add(body Block) (*TranscriptItem, error) {
+func (t *Transcript) Add(body grid.Drawable) (*TranscriptItem, error) {
 	if grid.IsNilDrawable(body) {
 		return nil, errNilContent
 	}
@@ -349,7 +349,7 @@ func (t *Transcript) Add(body Block) (*TranscriptItem, error) {
 // the transcript all stay; a selection touching it ends, because the text it named is
 // gone. Content added with AddDocument belongs to its document and is refused. A retired
 // or never-issued identity returns [ErrNotRetained].
-func (t *Transcript) Replace(id BlockID, body Block) error {
+func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 	t.assertMutable()
 	if grid.IsNilDrawable(body) {
 		return errNilContent
@@ -425,7 +425,7 @@ func (t *Transcript) Close() {
 }
 
 // Block resolves a currently retained identity, returning nil after retirement.
-func (t *Transcript) Block(id BlockID) Block {
+func (t *Transcript) Block(id BlockID) grid.Drawable {
 	item, ok := t.retained(id)
 	if !ok {
 		return nil
@@ -439,13 +439,20 @@ func (t *Transcript) Block(id BlockID) Block {
 // identity that is not retained and before the first frame gives it a width.
 func (t *Transcript) RevealBlock(id BlockID) bool {
 	t.assertMutable()
-	width := t.geometry.Value().Width()
+	committed := t.geometry.Value()
+	width := committed.Width()
 	if _, ok := t.retained(id); !ok || width == 0 {
 		return false
 	}
+	if committed.key.revision == t.revision {
+		top, height, _ := committed.Extent(id)
+		top -= committed.StartRow()
+		t.scroll.Reveal(top, layout.Sum(top, max(height-1, 0)))
+		return true
+	}
 	top := 0
 	for item := range t.entries.Values() {
-		rows := itemRows(item.content().Body, width)
+		rows := itemRows(transcriptBodyAtWidth(item.content().Body, width), width)
 		if item.id == id {
 			t.scroll.Reveal(top, layout.Sum(top, max(rows-1, 0)))
 			return true
@@ -455,9 +462,18 @@ func (t *Transcript) RevealBlock(id BlockID) bool {
 	return false
 }
 
+// A prepared projection pins one presentation for measure, text selection and
+// paint. Direct synchronous callers can still stage a body that has no warm layout.
+func transcriptBodyAtWidth(body grid.Drawable, width int) grid.Drawable {
+	if prepared, ready := grid.PreparedLayout(body, width); ready {
+		return prepared
+	}
+	return body
+}
+
 // itemRows is how tall retained content is at width; a body still being prepared has
 // no rows yet.
-func itemRows(body Block, width int) int {
+func itemRows(body grid.Drawable, width int) int {
 	if body == nil || width <= 0 {
 		return 0
 	}
@@ -465,13 +481,15 @@ func itemRows(body Block, width int) int {
 }
 
 // Last returns the final retained passive result, which can be nil before its first preparation.
-func (t *Transcript) Last() Block {
+func (t *Transcript) Last() grid.Drawable {
 	if t.entries.Len() == 0 {
 		return nil
 	}
 	return t.entries.At(t.entries.Len() - 1).content().Body
 }
 
+// Stage uses a prepared body at this width when available. The chosen drawable
+// supplies both the painted cells and any selectable text through [text.Projector].
 // Stage measures into immutable candidate storage. It never updates content,
 // scroll intention or subscriptions and a failed outer frame discards the layout.
 // It panics if the cumulative row coordinates overflow int, or the frame is expired
@@ -491,17 +509,18 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	top := t.startRow
 	for item := range t.entries.Values() {
 		change := item.content()
-		rows := itemRows(change.Body, width)
+		body := transcriptBodyAtWidth(change.Body, width)
+		rows := itemRows(body, width)
 		end := layout.Sum(top, rows)
 		if end-top != rows {
 			panic("base: transcript row space exhausted")
 		}
 		var mapping *transcriptTextMap
-		if projector, ok := change.Body.(text.Projector); ok && rows > 0 {
+		if projector, ok := body.(text.Projector); ok && rows > 0 {
 			projected := projector.Rows(width)
 			mapping = newTranscriptTextMap(projected[:min(rows, len(projected))])
 		}
-		state.blocks = append(state.blocks, placed{id: item.id, revision: uint64(change.PreparedRevision), mapping: mapping, block: change.Body, top: top, height: rows})
+		state.blocks = append(state.blocks, placed{id: item.id, revision: uint64(change.PreparedRevision), mapping: mapping, block: body, top: top, height: rows})
 		top = end
 	}
 	state.rows = top - state.start

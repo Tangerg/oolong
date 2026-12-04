@@ -3,6 +3,8 @@ package base
 import (
 	"errors"
 
+	"github.com/Tangerg/oolong/ui/core/grid"
+
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/internal/enum"
@@ -46,7 +48,7 @@ type itemSource interface {
 // when the transcript's owner replaces it, which is how a selection over the old text
 // learns that the text it named is gone.
 type passiveContent struct {
-	body     Block
+	body     grid.Drawable
 	revision content.Revision
 }
 

@@ -44,7 +44,7 @@ The compositor observes both drain completion and the writer's error before chan
 
 Table ordering reads its inputs through pure comparators. It publishes the ordered rows and cursor together through the shared collection owner. The workspace command likewise derives the public module set from Go package facts in one scan for each release target.
 
-Transcript uses committed rows for physical cell queries and a logical layout for copy text across wraps. The editor keeps one current layout cache and resolves cursor reveal after a change has settled. A composition copies the rows it places.
+Transcript uses committed rows for physical cell queries and a logical layout for copy text across wraps. A prepared drawable supplies both its cells and its selectable rows. Repainting the committed frame clips at its original width. The editor keeps one current layout cache and resolves cursor reveal after a change has settled. A composition copies the rows it places.
 
 The Markdown width memo publishes geometry before text rows so measuring and clipped drawing can stay cheap. Concurrent work for the cached width reuses its geometry and row memo. Embedded children measure before the memo publication step, so their callbacks can run independently of that step.
 

@@ -20,7 +20,7 @@ type Code struct {
 }
 
 var (
-	_ base.Block     = (*Code)(nil)
+	_ grid.Drawable  = (*Code)(nil)
 	_ text.Projector = (*Code)(nil)
 )
 

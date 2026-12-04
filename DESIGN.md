@@ -81,7 +81,7 @@ The runtime composes scene candidates, publication candidates and exact terminal
 
 `core/text.Layout` owns the mapping between logical text positions and cell geometry. Grapheme clusters, soft wraps and wide cells are resolved once through shared layout atoms. Editors share an `EditSession`; views retain their own reading and composition policy without owning another editable string or undo stack.
 
-Transcript selection uses content identity, source revision and logical positions. A renderer's meaningful rows provide its copy-text interpretation. A width change preserves selection only while that logical text projection remains equivalent. Arbitrary rich-format source maps are not inferred from painted cells; a renderer must provide any stronger semantic mapping it promises.
+A transcript frame retains its width and any prepared drawable selected there. A smaller destination clips those rows. Transcript selection uses content identity, source revision and logical positions. A renderer's meaningful rows provide its copy-text interpretation. A width change preserves selection only while that logical text projection remains equivalent. Arbitrary rich-format source maps are not inferred from painted cells; a renderer must provide any stronger semantic mapping it promises.
 
 ## Source and publication lifetimes
 

@@ -16,9 +16,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Block is passive content that can leave the live scene for a transcript.
-type Block interface{ grid.Drawable }
-
 // RowGutter paints decorations without taking ownership of text or its positions.
 type RowGutter interface {
 	Width(lines int) int

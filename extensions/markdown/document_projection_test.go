@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 type measuringChild func(int) int
@@ -143,5 +144,31 @@ func TestEmptyTableStillBudgetsItsSeparators(t *testing.T) {
 		if row.Content.String() != "" {
 			t.Fatalf("empty cells at width one project decoration past the edge: %q", row.Content.String())
 		}
+	}
+}
+
+func TestPreparedMarkdownRetainsSelectableRowsWhenTheSourceChangesWidth(t *testing.T) {
+	doc := mustRender(t, "abcdef", markdown.Look{})
+	if err := doc.PrepareWidth(t.Context(), 3); err != nil {
+		t.Fatal(err)
+	}
+	pinned, ok := doc.PreparedLayout(3)
+	if !ok {
+		t.Fatal("missing prepared width")
+	}
+	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
+		t.Fatal(err)
+	}
+	projector, ok := pinned.(text.Projector)
+	if !ok {
+		t.Fatal("prepared Markdown lost its row projection")
+	}
+	rows := projector.Rows(20)
+	if len(rows) != 2 || rows[1].Content.String() != "def" {
+		t.Fatalf("reflowed pinned rows: %v", rows)
+	}
+	rows[1].Content = text.Line{}
+	if got := projector.Rows(1)[1].Content.String(); got != "def" {
+		t.Fatalf("caller changed the pinned rows: %q", got)
 	}
 }

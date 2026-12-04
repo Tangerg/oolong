@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -19,7 +18,7 @@ import (
 // between one hunk and the next is how the reader is told they were. [diff.Script.Hunks] is
 // what makes them.
 //
-// Finished content remains a passive [base.Block]; scrolling and input belong to
+// Finished content remains a passive [grid.Drawable]; scrolling and input belong to
 // its containing scene.
 //
 // Diff owns its hunks and appearance. Mutations go through its methods so the wrapped
@@ -34,7 +33,7 @@ type Diff struct {
 	wrapped      memo[int, []diffRow]
 }
 
-var _ base.Block = (*Diff)(nil)
+var _ grid.Drawable = (*Diff)(nil)
 
 // DiffConfig is the complete initial state of a [Diff]. Its zero value constructs
 // an empty, unnumbered diff with the package's zero appearance.

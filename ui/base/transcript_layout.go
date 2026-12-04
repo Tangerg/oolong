@@ -12,7 +12,7 @@ type placed struct {
 	revision    uint64
 	mapping     *transcriptTextMap
 	id          BlockID
-	block       Block
+	block       grid.Drawable
 	height, top int
 }
 
@@ -50,7 +50,7 @@ func (l TranscriptLayout) EndRow() int { return l.start + l.rows }
 func (l TranscriptLayout) FirstBlock() BlockID { return l.first }
 
 // Block resolves the passive content held by this immutable layout, including earlier committed frames.
-func (l TranscriptLayout) Block(id BlockID) Block {
+func (l TranscriptLayout) Block(id BlockID) grid.Drawable {
 	b, _ := l.placed(id)
 	return b.block
 }
@@ -94,8 +94,8 @@ func (l TranscriptLayout) At(row int) (BlockID, int, bool) {
 	return b.id, row - b.top, true
 }
 
+// Draw clips the committed rows to view without reflowing their bodies.
 func (l TranscriptLayout) Draw(view grid.View, from int) {
-	width, _ := view.Size()
 	visible := view.Visible()
 	if visible.Empty() {
 		return
@@ -103,7 +103,7 @@ func (l TranscriptLayout) Draw(view grid.View, from int) {
 	first, last := l.visible(layout.Translate(from, visible.Min.Y), visible.Dy())
 	for _, b := range l.blocks[first:last] {
 		if b.block != nil && b.height > 0 {
-			b.block.Draw(view.Sub(grid.Area(0, b.top-from, width, b.height)))
+			b.block.Draw(view.Sub(grid.Area(0, b.top-from, l.Width(), b.height)))
 		}
 	}
 }

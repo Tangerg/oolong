@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/link"
@@ -106,7 +105,7 @@ type LinkConfig struct {
 	Exists  func(path string) bool
 }
 
-var _ base.Block = (*Paragraph)(nil)
+var _ grid.Drawable = (*Paragraph)(nil)
 
 // row is a wrapped row and which of the paragraph's lines it came from.
 //

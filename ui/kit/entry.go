@@ -1,7 +1,6 @@
 package kit
 
 import (
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
@@ -28,7 +27,7 @@ type Entry struct {
 }
 
 var (
-	_ base.Block     = Entry{}
+	_ grid.Drawable  = Entry{}
 	_ text.Projector = Entry{}
 )
 

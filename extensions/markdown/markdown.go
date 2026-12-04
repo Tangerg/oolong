@@ -86,7 +86,12 @@ func (d *documentLayout) Draw(v grid.View) {
 // Rows returns an owned slice. Memoized text remains immutable after caller edits.
 // It panics if the combined row height does not fit an int.
 func (d *Snapshot) Rows(width int) []text.Row {
-	rows, _ := d.arrange(width).prepareRows(context.Background())
+	return d.arrange(width).Rows(width)
+}
+
+// Rows keeps the same width as the prepared cells, even when the destination clips them.
+func (d *documentLayout) Rows(int) []text.Row {
+	rows, _ := d.prepareRows(context.Background())
 	return text.CloneRows(rows.values)
 }
 

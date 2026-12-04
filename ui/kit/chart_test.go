@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/kit"
 )
@@ -101,8 +100,8 @@ func TestBarChartNeverClipsAValueIntoAnotherNumber(t *testing.T) {
 }
 
 var (
-	_ base.Block = kit.Sparkline{}
-	_ base.Block = kit.BarChart{}
+	_ grid.Drawable = kit.Sparkline{}
+	_ grid.Drawable = kit.BarChart{}
 )
 
 // Samples at the float64 extremes still span the lowest, middle and highest levels:

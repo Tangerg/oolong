@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Tangerg/oolong/ui/core/grid"
+
 	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/markdown"
@@ -101,7 +103,7 @@ func (c *conversation) User(ctx context.Context, prompt string) error {
 	return err
 }
 
-func (c *conversation) Append(ctx context.Context, blocks ...base.Block) error {
+func (c *conversation) Append(ctx context.Context, blocks ...grid.Drawable) error {
 	if err := c.FinishMarkdown(ctx, nil); err != nil {
 		return err
 	}
