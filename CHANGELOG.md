@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 #### ui
 
+- `uitest.Start` returns a `*uitest.Run`. Call `run.Wait()` to require a successful exit, and select on `run.Done()` alongside builder readiness to observe startup failure.
+
 - `uitest.Host.Shows` and `Hides` match the final cell rows of a full repaint, including erasure and overwrite. An unsupported painter fails a cell assertion. Use `host.Frame()` to assert its wire encoding. To decode completed output directly, call `ptytest.DecodeScreen(size, output)`.
 
 - Replace `core/term.Relaunch` with `core/process.Relaunch(argv, env)`. Check the returned error for launch failure and use `errors.Is` for the OS cause. The `core/term.ErrRelaunch` sentinel is removed. Successful Windows launches return the child’s status. Successful Unix launches retain the process ID.

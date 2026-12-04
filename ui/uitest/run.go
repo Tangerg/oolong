@@ -5,36 +5,49 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
+// Run observes one program started by a test. A Run must not be copied.
+type Run struct {
+	_      identity.NoCopy
+	tb     testing.TB
+	done   chan struct{}
+	err    error
+	joined bool
+}
+
 // Start runs a program under the test's context and joins it during cleanup.
-// Pass cfg.Run. After sending a quit event, call the returned function on the
-// test goroutine to require a successful exit before inspecting the result.
-func Start(tb testing.TB, run func(context.Context) error) func() {
+// Pass cfg.Run. After sending quit, call Wait before inspecting the program's results.
+func Start(tb testing.TB, run func(context.Context) error) *Run {
 	tb.Helper()
 	ctx := tb.Context()
-	done := make(chan struct{})
-	err := errors.New("program goroutine exited without returning")
+	r := &Run{tb: tb, done: make(chan struct{}), err: errors.New("program goroutine exited without returning")}
 	go func() {
-		defer close(done)
-		err = run(ctx)
+		defer close(r.done)
+		r.err = run(ctx)
 	}()
-	joined := false
-	wait := func() {
-		tb.Helper()
-		if joined {
-			return
-		}
-		select {
-		case <-done:
-			joined = true
-			if err != nil {
-				tb.Fatalf("uitest: program ended: %v", err)
-			}
-		case <-time.After(assertionTimeout):
-			tb.Fatal("uitest: timed out waiting for program exit")
-		}
+	tb.Cleanup(r.Wait)
+	return r
+}
+
+// Done closes when the program returns, including when construction fails.
+func (r *Run) Done() <-chan struct{} { return r.done }
+
+// Wait requires a successful exit on the owning test goroutine. Repeated waits observe the same exit.
+func (r *Run) Wait() {
+	r.tb.Helper()
+	if r.joined {
+		return
 	}
-	tb.Cleanup(wait)
-	return wait
+	select {
+	case <-r.done:
+		r.joined = true
+		if r.err != nil {
+			r.tb.Fatalf("uitest: program ended: %v", r.err)
+		}
+	case <-time.After(assertionTimeout):
+		r.tb.Fatal("uitest: timed out waiting for program exit")
+	}
 }

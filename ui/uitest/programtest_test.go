@@ -81,13 +81,13 @@ func TestHostDrivesAProgramWithoutATerminal(t *testing.T) {
 			return fixtureElement(&component{runtime: runtime, text: "ready"}), nil
 		},
 	}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "ready")
 	host.Type("!")
 	host.Shows(t, "ready!")
 	host.Type("q")
-	wait()
+	session.Wait()
 }
 
 func TestOnlyTheTestDriverCanSendEventsOrCloseTheHost(t *testing.T) {
@@ -177,7 +177,7 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 			return fixtureElement(&editable{runtime: runtime, text: "ready"}), nil
 		},
 	}
-	wait := uitest.Start(t, app.Run)
+	session := uitest.Start(t, app.Run)
 
 	host.Shows(t, "ready")
 	if !host.Press(input.Backspace) {
@@ -187,7 +187,7 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 	// old text, so only the disappearance of the last character says the key landed.
 	host.Hides(t, "ready")
 	host.Type("q")
-	wait()
+	session.Wait()
 }
 
 // TestFramesKeepEveryWriteWhileFrameKeepsTheLast separates the two output questions.
