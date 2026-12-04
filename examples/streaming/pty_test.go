@@ -113,6 +113,22 @@ func waitForScreen(t *testing.T, s *ptytest.Session, tokens ...string) {
 	}
 }
 
+func approvePromptOnScreen(t *testing.T, s *ptytest.Session) {
+	t.Helper()
+	waitForScreen(t, s, "Approve prompt")
+	// The PTY can receive the entire modal before its Write returns. A redraw
+	// at a new size follows that write in the FIFO, so Enter can answer it.
+	size := openingSize
+	size.Cols++
+	if err := s.Resize(size); err != nil {
+		t.Fatal(err)
+	}
+	waitForScreen(t, s, "Approve prompt", "Send this prompt?")
+	if _, err := io.WriteString(s, "\r"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTypingAndSendingReachesTheTerminal(t *testing.T) {
 	s := start(t)
 	waitForScreen(t, s, "Ask something")
@@ -123,10 +139,7 @@ func TestTypingAndSendingReachesTheTerminal(t *testing.T) {
 	if _, err := io.WriteString(s, "\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitForScreen(t, s, "Approve prompt", "Send this prompt?")
-	if _, err := io.WriteString(s, "\r"); err != nil {
-		t.Fatal(err)
-	}
+	approvePromptOnScreen(t, s)
 	waitForOutput(t, s, "you", "Streaming first")
 }
 
@@ -191,10 +204,7 @@ func TestWhatWasPrintedSurvivesTheProgram(t *testing.T) {
 	if _, err := io.WriteString(s, "hello there\r"); err != nil {
 		t.Fatal(err)
 	}
-	waitForScreen(t, s, "Approve prompt", "Send this prompt?")
-	if _, err := io.WriteString(s, "\r"); err != nil {
-		t.Fatal(err)
-	}
+	approvePromptOnScreen(t, s)
 	// Waiting for the final retained paragraph also means earlier stable blocks have
 	// crossed the bounded window into terminal-owned scrollback.
 	waitForOutput(t, s, "complete", "When this paragraph finishes")
