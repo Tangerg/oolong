@@ -10,10 +10,6 @@ import (
 	"github.com/Tangerg/oolong/examples/internal/drawn"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/markdown"
-	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
-	"github.com/Tangerg/oolong/ui/core/keymap"
-	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
@@ -28,50 +24,12 @@ func main() {
 	}
 }
 
-type markdownScreen struct {
-	runtime   *program.Runtime
-	theme     kit.Theme
-	doc       *markdown.Snapshot
-	renderErr error
-	keys      keymap.Map
-}
-
-const quitMarkdown keymap.Action = "quit"
-
 func buildMarkdown(runtime *program.Runtime) (scene.Element, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
-	screen := &markdownScreen{runtime: runtime, theme: theme}
-	screen.keys.Bind(quitMarkdown, input.Chord{Rune: 'q'})
-	screen.keys.Bind(quitMarkdown, input.Ctrl.Rune('c'))
-	screen.doc, screen.renderErr = markdown.Render(context.Background(), markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
-	return drawn.Element("markdown", screen), nil
-}
-
-func (s *markdownScreen) Draw(view grid.View) {
-	rows := view.Subs((layout.Flow{Axis: layout.Down}).Rects(view.Bounds().Size(), []layout.Slot{
-		{Size: layout.Fixed(1)},
-		{Size: layout.Flex(1)},
-		{Size: layout.Fixed(1)},
-	}))
-	kit.Label{Text: "Markdown", Style: s.theme.Heading}.Draw(rows[0])
-	s.doc.Draw(rows[1])
-	if s.renderErr != nil {
-		kit.Label{Text: s.renderErr.Error(), Style: s.theme.Danger}.Draw(rows[2])
-		return
-	}
-	kit.Help{Theme: s.theme, Keys: &s.keys, Show: []keymap.Action{quitMarkdown}}.Draw(rows[2])
-}
-
-func (s *markdownScreen) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	if action, bound := s.keys.ActionFor(key); !bound || action != quitMarkdown {
-		return false
-	}
-	s.runtime.Quit()
-	return true
+	doc, err := markdown.Render(context.Background(), markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
+	return drawn.Document(drawn.DocumentConfig{
+		Key: "markdown", Title: "Markdown", Theme: theme, Draw: doc.Draw, Err: err, Quit: runtime.Quit,
+	}), nil
 }
 
 const markdownSource = `# Structured text stays structured
