@@ -43,7 +43,7 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 	normalized := normalizeSource(source)
 	kept := earlier.keep(normalized, look)
 	r := &renderer{
-		look: look, source: kept.source(normalized), tail: kept.tail, fence: kept.fence,
+		look: look, source: kept.source(normalized), tail: kept.tail, fence: kept.fence, continued: kept.container,
 		blocks: kept.blocks, diagnostics: kept.diagnostics,
 	}
 	references := gparser.NewContext()
@@ -51,8 +51,9 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 	if err != nil {
 		return nil, err
 	}
-	if kept.tail > 0 && len(references.References()) > 0 {
-		// A definition can resolve a reference in any block, kept ones included.
+	if kept.tail > 0 && len(references.References()) > 0 || !r.fits(root) {
+		// A definition can resolve a reference in any block, kept ones included,
+		// and kept items are drawn for the shape of their list.
 		return render(ctx, source, look, nil)
 	}
 	r.render(ctx, root)
@@ -92,8 +93,11 @@ type settledPrefix struct {
 	tail        int
 	blocks      int
 	diagnostics []*ExtensionError
-	// fence is set when the first unsettled block is an open fence.
-	fence *openFence
+	// fence is set when the first unsettled block is an open fence, and
+	// container when it is a child of a top-level list or quotation whose earlier
+	// children are settled.
+	fence     *openFence
+	container *openContainer
 }
 
 // openFence is a top-level fenced code block shown as written that the source
@@ -105,6 +109,31 @@ type openFence struct {
 	body        codeBody
 }
 
+// openContainer is the settled children of a top-level list or quotation, and
+// what a later render needs to continue it after them: the list's shape, or the
+// quotation's rail mark, which tells its blocks apart from another quotation's.
+type openContainer struct {
+	list  *openList
+	rails *prefixMark
+}
+
+// openList is the settled items of a list, one block each.
+type openList struct {
+	shape listShape
+	items int
+	// loose records whether the settled items, or the blank lines before the
+	// first unsettled one, already make the whole list loose.
+	loose bool
+}
+
+// listShape is what a list's items are drawn for besides their own content: the
+// number the first one shows, whether the list is tight, and the columns every
+// marker takes. An item added later can change it.
+type listShape struct {
+	start, columns int
+	tight          bool
+}
+
 // kept is what a render takes over from an earlier snapshot.
 type kept struct {
 	tail        int
@@ -112,6 +141,7 @@ type kept struct {
 	diagnostics []*ExtensionError
 	layout      *documentLayout
 	fence       *keptFence
+	container   *openContainer
 }
 
 // keptFence is an open fence's ended lines and where the source after them
@@ -127,7 +157,10 @@ func (d *Snapshot) keep(normalized string, look *Look) kept {
 	}
 	s := d.settled
 	// Clipped, so the tail's diagnostics are appended to a copy, not into d's.
-	k := kept{tail: s.tail, blocks: d.blocks.prefix(s.blocks), diagnostics: slices.Clip(s.diagnostics), layout: d.layout.Load()}
+	k := kept{
+		tail: s.tail, blocks: d.blocks.prefix(s.blocks), diagnostics: slices.Clip(s.diagnostics),
+		layout: d.layout.Load(), container: s.container,
+	}
 	if f := s.fence; f != nil {
 		body := codeBody{lines: f.body.lines.prefix(f.lines), wrap: f.body.wrap, grew: k.layout.code(s.blocks), kept: f.lines}
 		k.fence = &keptFence{head: f.head, resume: len(s.source), body: body}
@@ -145,12 +178,31 @@ func (k kept) source(normalized string) []byte {
 	return append(append(make([]byte, 0, len(opening)+len(rest)), opening...), rest...)
 }
 
-// opening records where a top-level block starts and how many blocks precede
-// it. An unknown position is negative.
+// opening records where a top-level block, or a child of a top-level container,
+// starts and how many top-level blocks precede it. An unknown position is
+// negative.
 type opening struct {
 	at, blocks int
-	// fence is set when the block is a fence shown as written.
-	fence *writtenFence
+	// fence is set when the block is a fence shown as written, and container
+	// when it is a list or a quotation.
+	fence     *writtenFence
+	container *writtenContainer
+}
+
+// writtenContainer is a top-level list or quotation and where each of its
+// children opened: the items of a list, or the blocks a quotation encloses.
+type writtenContainer struct {
+	node     ast.Node
+	children []opening
+	// tabbed is set for a quotation parsed from source where a tab follows a
+	// '>'. goldmark can place a block after a tab that follows a quotation
+	// marker as far right as the tab reaches, past the end of its line, so the
+	// positions of its blocks are unknown.
+	tabbed bool
+	// shape is how a list's items were drawn, and rails the mark a quotation's
+	// blocks were drawn with.
+	shape listShape
+	rails *prefixMark
 }
 
 type writtenFence struct {
@@ -161,29 +213,99 @@ type writtenFence struct {
 // settle keeps every block before the last top-level block whose opening line has
 // ended. Markdown decides block structure a line at a time without looking back,
 // so once that line has ended, no later byte can reopen or extend a block before
-// it. A reference definition does reach back, and settle is not asked then.
+// it. A reference definition does reach back, and settle is not asked then. The
+// children of a top-level list or quotation settle likewise.
 func (r *renderer) settle(normalized string) *settledPrefix {
-	if slices.ContainsFunc(r.opened, func(o opening) bool { return o.at < 0 }) {
+	i, line, end := lastEnded(normalized, r.opened)
+	switch {
+	case i < 0:
 		return nil
+	case r.opened[i].fence != nil:
+		return r.settleFence(normalized, r.opened[i], line, end)
+	case r.opened[i].container != nil:
+		return r.settleChildren(normalized, r.opened[i], line, end)
 	}
-	for i := len(r.opened) - 1; i >= 0; i-- {
-		start := r.opened[i].at
-		end := strings.IndexByte(normalized[start:], '\n')
-		if end < 0 {
+	return r.settled(normalized[:end], line, r.opened[i].blocks)
+}
+
+// lastEnded finds the last of openings whose opening line has ended, the line
+// it starts and the end of that line, or none when a position is unknown.
+func lastEnded(normalized string, openings []opening) (i, line, end int) {
+	if slices.ContainsFunc(openings, func(o opening) bool { return o.at < 0 }) {
+		return -1, 0, 0
+	}
+	for i = len(openings) - 1; i >= 0; i-- {
+		start := openings[i].at
+		newline := strings.IndexByte(normalized[start:], '\n')
+		if newline < 0 {
 			continue
 		}
-		line := strings.LastIndexByte(normalized[:start], '\n') + 1
+		line = strings.LastIndexByte(normalized[:start], '\n') + 1
 		// A table keeps the position of the paragraph it was cut from, so every
 		// block opened on this line belongs to the tail.
-		for i > 0 && r.opened[i-1].at >= line {
+		for i > 0 && openings[i-1].at >= line {
 			i--
 		}
-		if r.opened[i].fence != nil {
-			return r.settleFence(normalized, r.opened[i], line, start+end+1)
-		}
-		return r.settled(normalized[:start+end+1], line, r.opened[i].blocks)
+		return i, line, start + newline + 1
 	}
-	return nil
+	return -1, 0, 0
+}
+
+// settleChildren settles the children of a top-level list or quotation as settle
+// does top-level blocks: every one before the last whose opening line has ended.
+// A later render parses the source from that line and continues the container.
+func (r *renderer) settleChildren(normalized string, opened opening, line, end int) *settledPrefix {
+	c := opened.container
+	continued := r.continued != nil && r.continues(c.node)
+	i, childLine, childEnd := lastEnded(normalized, c.children)
+	if i < 0 {
+		// Without the positions of its children, the container's own line stands
+		// for its first child's, the one a continued container goes on from.
+		i, childLine, childEnd = 0, line, end
+	}
+	if i == 0 && !continued {
+		// With no child settled there is nothing to continue. Settled as any
+		// block, a list holds no later render to its shape, which would draw the
+		// earlier blocks again when it changes.
+		return r.settled(normalized[:end], line, opened.blocks)
+	}
+	blocks := opened.blocks
+	if i > 0 {
+		blocks = c.children[i].blocks
+	}
+	settled := r.settled(normalized[:childEnd], childLine, blocks)
+	settled.container = &openContainer{rails: c.rails}
+	if list, ok := c.node.(*ast.List); ok {
+		settled.container.list = r.settledItems(list, i, c.shape, continued)
+	}
+	return settled
+}
+
+// settledItems is what a later render needs to continue list after its first
+// count items. Only their list's shape still depends on items to come, and a
+// render whose list has another shape draws them again.
+func (r *renderer) settledItems(list *ast.List, count int, shape listShape, continued bool) *openList {
+	items, loose := count, false
+	if continued {
+		items, loose = r.continued.list.items+count, r.continued.list.loose
+	}
+	item := list.FirstChild()
+	for range count {
+		loose = loose || spaced(item) || item.NextSibling().HasBlankPreviousLines()
+		item = item.NextSibling()
+	}
+	return &openList{shape: shape, items: items, loose: loose}
+}
+
+// spaced reports whether a blank line separates two blocks of an item. That
+// makes its whole list loose, as a blank line between two items does.
+func spaced(item ast.Node) bool {
+	for child := item.FirstChild(); child != nil; child = child.NextSibling() {
+		if child != item.FirstChild() && child.HasBlankPreviousLines() {
+			return true
+		}
+	}
+	return false
 }
 
 // settleFence settles a fence too once its closing line has ended, since nothing
@@ -193,7 +315,7 @@ func (r *renderer) settle(normalized string) *settledPrefix {
 func (r *renderer) settleFence(normalized string, opened opening, line, content int) *settledPrefix {
 	// A continued fence's parsed lines follow the lines it kept.
 	first, kept := content, 0
-	if r.continues(opened.fence.node) {
+	if r.fence != nil && r.continues(opened.fence.node) {
 		first, kept = r.fence.resume, r.fence.body.kept
 	}
 	lines := opened.fence.node.Lines()
@@ -259,12 +381,24 @@ type renderer struct {
 	look *Look
 	// source is the normalized source from tail on, less the lines it keeps of
 	// an open fence; parser offsets address it.
-	source      []byte
-	tail        int
-	fence       *keptFence
+	source []byte
+	tail   int
+	fence  *keptFence
+	// continued is the top-level list or quotation whose settled children this
+	// render keeps.
+	continued   *openContainer
 	blocks      sequence[Block]
 	opened      []opening
 	diagnostics []*ExtensionError
+}
+
+// position is where a block starts in the normalized source, or negative when
+// the parser does not know.
+func (r *renderer) position(n ast.Node) int {
+	if at := n.Pos(); at >= 0 {
+		return r.offset(at)
+	}
+	return -1
 }
 
 // offset is where a parser offset falls in the normalized source.
@@ -300,11 +434,7 @@ func (r *renderer) render(ctx context.Context, root ast.Node) {
 	in := frame{body: r.look.Text, blocks: &r.blocks}
 	var stack []renderAction
 	for child := root.FirstChild(); child != nil && ctx.Err() == nil; child = child.NextSibling() {
-		at := child.Pos()
-		if at >= 0 {
-			at = r.offset(at)
-		}
-		r.opened = append(r.opened, opening{at: at, blocks: r.blocks.len()})
+		r.opened = append(r.opened, opening{at: r.position(child), blocks: r.blocks.len()})
 		stack = append(stack[:0], renderAction{node: child, frame: in})
 		for len(stack) > 0 && ctx.Err() == nil {
 			last := len(stack) - 1
@@ -329,6 +459,13 @@ func (r *renderer) scheduleChildren(stack *[]renderAction, n ast.Node, in frame)
 // Raw HTML is omitted because interpreting tags would add a second markup engine
 // and printing them verbatim would expose syntax as document content.
 func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]renderAction) {
+	if top := r.opened[len(r.opened)-1].container; top != nil && n.Parent() == top.node {
+		at := -1
+		if !top.tabbed {
+			at = r.position(n)
+		}
+		top.children = append(top.children, opening{at: at, blocks: r.blocks.len()})
+	}
 	switch node := n.(type) {
 	case *ast.Heading:
 		r.push(Block{body: textBody(r.inline(node, r.look.heading(node.Level)))}, in)
@@ -339,16 +476,7 @@ func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]ren
 	case *ast.ListItem:
 		r.listItem(node, in, stack)
 	case *ast.Blockquote:
-		inner := in
-		bar := cmp.Or(r.look.Glyphs.Bar, " ")
-		rail := text.Span{Text: bar + " ", Style: r.look.Rail}
-		inner.rails = inner.place(rail, 0)
-		inner.rails.next = in.rails
-		inner.body = r.look.Quote
-		// A tight list joins only its items' own children; a quotation inside an
-		// item spaces its blocks as any quotation does.
-		inner.dense = false
-		r.scheduleChildren(stack, node, inner)
+		r.quotation(node, in, stack)
 	case *ast.FencedCodeBlock:
 		r.code(ctx, node, r.fenceLanguage(node), in)
 	case *ast.CodeBlock:
@@ -365,23 +493,82 @@ func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]ren
 	}
 }
 
+func (r *renderer) quotation(n *ast.Blockquote, in frame, stack *[]renderAction) {
+	inner := in
+	bar := cmp.Or(r.look.Glyphs.Bar, " ")
+	rail := text.Span{Text: bar + " ", Style: r.look.Rail}
+	inner.rails = inner.place(rail, 0)
+	inner.rails.next = in.rails
+	if n.Parent().Kind() == ast.KindDocument {
+		if c := r.continued; c != nil && c.rails != nil && r.continues(n) {
+			// The quotation goes on from the blocks it keeps, so its blocks share
+			// their mark.
+			inner.rails = c.rails
+		}
+		r.opened[len(r.opened)-1].container = &writtenContainer{
+			node: n, rails: inner.rails, tabbed: bytes.Contains(r.source, []byte(">\t")),
+		}
+	}
+	inner.body = r.look.Quote
+	// A tight list joins only its items' own children; a quotation inside an
+	// item spaces its blocks as any quotation does.
+	inner.dense = false
+	r.scheduleChildren(stack, n, inner)
+}
+
 func (r *renderer) list(n *ast.List, in frame, stack *[]renderAction) {
-	// Zero is a valid ordered-list start; only unordered lists omit numbering.
-	number := max(n.Start, 0)
-	index := n.ChildCount() - 1
-	// Ordinals only grow, so the last item's marker is the widest.
-	columns := text.Width(r.bullet(n, ordinal(number, index)).Text)
+	shape, before := r.shape(n)
+	if n.Parent().Kind() == ast.KindDocument {
+		r.opened[len(r.opened)-1].container = &writtenContainer{node: n, shape: shape}
+	}
+	index := before + n.ChildCount() - 1
 	for item := n.LastChild(); item != nil; item = item.PreviousSibling() {
-		marker := r.bullet(n, ordinal(number, index))
+		marker := r.bullet(n, ordinal(shape.start, index))
 		inner := in
-		inner.marker = inner.place(marker, columns)
+		inner.marker = inner.place(marker, shape.columns)
 		// The first item inherits spacing from the enclosing frame; later items use the
 		// list's own tightness. Otherwise a tight list would join the preceding paragraph.
-		inner.tight = (index == 0 && in.tight) || (index > 0 && n.IsTight)
-		inner.dense = n.IsTight
+		inner.tight = (index == 0 && in.tight) || (index > 0 && shape.tight)
+		inner.dense = shape.tight
 		*stack = append(*stack, renderAction{node: item, frame: inner})
 		index--
 	}
+}
+
+// shape is how a list's items are drawn, and before counts the items kept ahead
+// of its own: a list this render continues starts with the items it keeps, and
+// is loose if they are or its own items are.
+func (r *renderer) shape(n *ast.List) (shape listShape, before int) {
+	// Zero is a valid ordered-list start; only unordered lists omit numbering.
+	shape.start, shape.tight = max(n.Start, 0), n.IsTight
+	if c := r.continued; c != nil && c.list != nil && r.continues(n) {
+		before = c.list.items
+		shape.start, shape.tight = c.list.shape.start, n.IsTight && !c.list.loose
+	}
+	// Ordinals only grow, so the last item's marker is the widest.
+	shape.columns = text.Width(r.bullet(n, ordinal(shape.start, before+n.ChildCount()-1)).Text)
+	return shape, before
+}
+
+// fits reports whether the children this render keeps are drawn as their
+// container is now: the first block it parses continues the container, and a
+// list in the shape it had.
+func (r *renderer) fits(root ast.Node) bool {
+	c := r.continued
+	if c == nil {
+		return true
+	}
+	switch first := root.FirstChild().(type) {
+	case *ast.List:
+		if c.list == nil {
+			return false
+		}
+		shape, _ := r.shape(first)
+		return shape == c.list.shape
+	case *ast.Blockquote:
+		return c.rails != nil
+	}
+	return false
 }
 
 func (r *renderer) listItem(n *ast.ListItem, in frame, stack *[]renderAction) {
@@ -464,7 +651,7 @@ func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
 	fence, top := n.(*ast.FencedCodeBlock)
 	top = top && n.Parent().Kind() == ast.KindDocument
 	body := codeBody{wrap: wrap}
-	if top && r.continues(fence) {
+	if top && r.fence != nil && r.continues(fence) {
 		body = r.fence.body
 	}
 	body = r.lines(body, lines)
@@ -474,10 +661,10 @@ func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
 	r.push(Block{body: body}, in)
 }
 
-// continues reports whether a top-level fence is the open fence whose kept
-// lines this render continues: the first block it parses.
-func (r *renderer) continues(fence *ast.FencedCodeBlock) bool {
-	return r.fence != nil && fence.PreviousSibling() == nil
+// continues reports whether a block is the top-level block whose kept part this
+// render continues: the first block it parses.
+func (r *renderer) continues(n ast.Node) bool {
+	return n.PreviousSibling() == nil && n.Parent().Kind() == ast.KindDocument
 }
 
 // lines appends lines to a code body. A block without any still shows one empty

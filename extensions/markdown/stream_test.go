@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -147,6 +148,40 @@ func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 	}
 	if captured(t, second, 40)[0][0].Link != "" {
 		t.Fatal("references leaked between documents")
+	}
+}
+
+// A streamed reply must not have an extension render code again on every
+// revision: a block can no longer change once the next one has opened, an item
+// of a list once the next item has, whether a blank line inside an item or one
+// between items makes the list loose, and a block in a quotation likewise.
+func TestCodeIsNotRenderedAgainOnceTheNextBlockOrItemOpens(t *testing.T) {
+	var rendered []string
+	look := markdown.Look{RenderCode: func(_ context.Context, _, source string) (grid.Drawable, error) {
+		rendered = append(rendered, source)
+		return nil, markdown.ErrUnhandled
+	}}
+	render := look.Renderer()
+	for _, stream := range []struct{ source, opened string }{
+		{"1. one\n\n   ```go\n   first\n   ```\n2. two\n\n   ```go\n   second\n   ```\n3. three", "2. two\n"},
+		{"1. one\n   ```go\n   first\n   ```\n\n2. two\n   ```go\n   second\n   ```\n\n3. three", "2. two\n"},
+		{"1. one\n   ```go\n   first\n   ```\n2. two\n   ```go\n   second\n   ```\n3. three", "2. two\n"},
+		{"```go\nfirst\n```\n1. one\n\n   two\n2. three\n10. four", "1. one\n"},
+		{"> ```go\n> first\n> ```\n> two\n>\n> ```go\n> second\n> ```\n> three", "> two\n"},
+	} {
+		opened := strings.Index(stream.source, stream.opened) + len(stream.opened)
+		var earlier grid.Drawable
+		for at := 1; at <= len(stream.source); at++ {
+			rendered = rendered[:0]
+			body, err := render(t.Context(), stream.source[:at], earlier)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if at > opened && slices.Contains(rendered, "first") {
+				t.Fatalf("rendering %q rendered the first code again", stream.source[:at])
+			}
+			earlier = body
+		}
 	}
 }
 

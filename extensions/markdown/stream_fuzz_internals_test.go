@@ -22,7 +22,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 		"- ```go\n  x\n  ```\n\nafter\n", "one\n\ntwo\n\nthree\n",
 		"[ref]: /target\n\n[first][ref]\n\n[second][ref]\n\nend\n",
 		"[first][ref]\n\n[ref]: /late\n", "[ref]: https://example.test/a\n\n[x][ref] [https://example.test](https://other.test/b)\n",
-		"| a | b |\n| - | - |\n| 1 | 2 |\n\nafter\n",
+		"| a | b |\n| - | - |\n| 1 | 2 |\n\nafter\n", "9. a\n\n   b\n10. c\n- d\n",
 		strings.Repeat("> ", maxBlockNesting) + "leaf",
 	} {
 		f.Add(source)
@@ -109,6 +109,17 @@ func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 		"```\nfirst\n    ```\n\n*second*\n```\n\nafter\n", "intro\n  ~~~~ go\n   x\n\t\ty\n ~~~\n~~~~~  \nz\n",
 		"```\n```\n```math\nx^2\n```\n", "> ```\n> a\n\n- ```\n  b\n", "```\n" + strings.Repeat("ab\n", 66) + "a long code line that wraps at narrow widths\n```\nend",
 		"    ```\n``` x`y\n````\n```\n````\n\n````\nopen to the end",
+		// Lists whose items settle while later ones change the list's shape.
+		"- a\n- b\n- c\n\n- d\n", "- a\n- b\n\n---\nafter\n", "- a\n\n  b\n- c\n- d\n", "8. a\n9. b\n10. c\n11. d\n",
+		"3) a\n3) b\n3) c\n", "-\n-\n\n- a\n  b\n", "-\n\n  foo\n- b\n", "- a\nlazy\n- b\nlazy\n", " - a\n  - b\n - c\n",
+		"1. a\n   ```\n   x\n\n   ```\n2. b\n\n   - c\n   - d\n3. e\n", "- ```\n  x\n\n- b\n", "- a\n- b\n* * *\n- c\n",
+		"- a\n- b\n---\n", "para\n1. a\n2. b\n", "-\ta\n-\tb\n\t- c\n", "- a\n  - b\n\n  - c\n- d\n",
+		"- ```bad\n  x\n  ```\n- ```bad\n  y\n  ```\n- z\n", strings.Repeat("- item\n", 70) + "- last",
+		"1. 1. a\n2. 1. b\n3. 1. c\n", "- a\n\n  b\n- c\n  ```\n  x\n  ```\n- d\n",
+		// Quotations whose blocks settle while later ones arrive.
+		"> a\n>\n> b\n>\n> c\n", "> a\nlazy\n> b\nlazy\n", "> # h\n> para\n> ```\n> x\n> ```\n> end\n", "> a\n\n> b\n\n> c\n",
+		"> a\n> b | c\n> - | -\n> 1 | 2\n> after\n", "> - a\n> - b\n>\n> c\n", "> > a\n> > b\n> c\n> > d\n", ">\n>\n> a\n> b\n",
+		" > a\n   > b\n>\tc\n", "> ```bad\n> x\n> ```\n> $$\n> y!\n> $$\n> z\n", ">\ta\n>\t#\n> b\n>\t-\n> c\n", "> a\n>\n> b\n>\n>\tc\n>\n> d\n",
 	} {
 		f.Add(source)
 	}

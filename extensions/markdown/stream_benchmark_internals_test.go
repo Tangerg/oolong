@@ -3,6 +3,7 @@ package markdown
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -190,5 +191,37 @@ func BenchmarkMarkdownStreamedFence(b *testing.B) {
 		}
 		source.WriteString("```\n\nAfter the code.\n")
 		benchmarkStream(b, source.String(), width, chunk)
+	}
+}
+
+// A reply that is one long list or quotation grows by items or blocks that never
+// change once the next one opens, so streaming it should cost about each
+// revision's new ones, as a document of separate blocks does.
+func BenchmarkMarkdownStreamedContainer(b *testing.B) {
+	const width, chunk = 100, 64
+	steps := func(i int) string {
+		indent := strings.Repeat(" ", len(strconv.Itoa(i))+2)
+		return fmt.Sprintf("%d. Step %d explains a change with `inline code` and **bold** text, long enough to wrap at a typical width.\n\n"+
+			"%[3]s```go\n%[3]svalue%[1]d := compute(%[1]d)\n%[3]s```\n\n", i, i, indent)
+	}
+	bullets := func(i int) string {
+		return fmt.Sprintf("- item %d with `code`, a [link](https://example.com) and words enough to wrap across the width\n  - nested %d\n", i, i)
+	}
+	quotation := func(i int) string {
+		return fmt.Sprintf("> Paragraph %d of a long quotation with `code` and **bold** words that wrap across the width.\n>\n", i)
+	}
+	for _, stream := range []struct {
+		name string
+		item func(int) string
+	}{{"steps", steps}, {"bullets", bullets}, {"quotation", quotation}} {
+		b.Run(stream.name, func(b *testing.B) {
+			for _, size := range []int{16 << 10, 64 << 10} {
+				var source strings.Builder
+				for i := 1; source.Len() < size; i++ {
+					source.WriteString(stream.item(i))
+				}
+				benchmarkStream(b, source.String(), width, chunk)
+			}
+		})
 	}
 }

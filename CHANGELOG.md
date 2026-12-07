@@ -14,7 +14,7 @@
 #### extensions/markdown
 
 - `Look.RenderMath` is a `content.Renderer` and takes the earlier parameter too; Markdown always passes nil to it.
-- The renderer from `Look.Renderer` keeps the blocks its earlier `Snapshot` had settled and renders only the rest, carrying that snapshot's layout forward. Streaming a 64 KiB reply in 64-byte chunks costs about 150 times less time and 100 times fewer allocated bytes. A fenced code block still open keeps its lines that have ended as well, so a 64 KiB code block streams about 120 times faster with 170 times fewer allocated bytes; once its closing line ends, the block is kept whole. A document with a link reference definition is still rendered whole.
+- The renderer from `Look.Renderer` keeps the blocks its earlier `Snapshot` had settled and renders only the rest, carrying that snapshot's layout forward. Streaming a 64 KiB reply in 64-byte chunks costs about 150 times less time and 100 times fewer allocated bytes. A fenced code block still open keeps its lines that have ended as well, so a 64 KiB code block streams about 120 times faster with 170 times fewer allocated bytes; once its closing line ends, the block is kept whole. A top-level list or quotation keeps its items or blocks before the one still being written, so a 64 KiB list or quotation streams about 60 to 110 times faster with about 90 to 110 times fewer allocated bytes, and an extension no longer renders the code in an item or block again once the next one has opened; an item that changes how all of them are drawn, by making the list loose or widening its numbers, draws them again. A document with a link reference definition is still rendered whole.
 
 #### extensions/highlight
 
