@@ -246,6 +246,9 @@ func TestNewPreparedBodyAtTheSameIdentityCanRecoverFromLayoutFailure(t *testing.
 			if err := document.Append([]byte(" replacement")); err != nil {
 				return err
 			}
+			if ready, err := fixture.queue.Ready(40, transcript); ready || !errors.Is(err, cause) {
+				t.Errorf("pending source lost the displayed body's layout failure: ready=%v, err=%v", ready, err)
+			}
 			if err := document.Accept(document.Snapshot().Prepare(context.Background(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return replacement, nil })); err != nil {
 				return err
 			}
