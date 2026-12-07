@@ -2,8 +2,11 @@ package grid
 
 import (
 	"cmp"
+	"hash/fnv"
 	"image"
+	"io"
 	"slices"
+	"strconv"
 	"unicode"
 	"unicode/utf8"
 
@@ -20,8 +23,10 @@ const (
 )
 
 var (
-	osc8Open  = ansi.OSCPrefix(ansi.OSCHyperlink) + ";"
-	osc8Close = osc8Open + ansi.ST
+	osc8Close = ansi.OSCPrefix(ansi.OSCHyperlink) + ";" + ansi.ST
+	// osc8Named opens a hyperlink up to its id, which the painter derives from the
+	// target. See [appendLinkOpen].
+	osc8Named = ansi.OSCPrefix(ansi.OSCHyperlink) + "id="
 
 	// Synchronized output. A frame wrapped in these is applied by the terminal in
 	// one go, which is what keeps a multiplexer from showing a half-drawn frame.
@@ -285,10 +290,33 @@ func (p *painter) appendLink(target string) {
 	if LinkTarget(target) == "" {
 		return
 	}
-	p.out = append(p.out, osc8Open...)
-	p.out = append(p.out, target...)
-	p.out = append(p.out, ansi.ST...)
+	p.out = appendLinkOpen(p.out, target)
 	p.wire.link = target
+}
+
+// appendLinkOpen writes the OSC 8 that opens target, which [LinkTarget] admitted.
+//
+// The hyperlink specification allows only printable ASCII in a URI, so every other
+// byte is percent-encoded, which is how RFC 3987 maps an IRI to a URI and leaves
+// the destination unchanged. The id ties together every cell that carries the
+// target however the frame reached the terminal: without one VTE and tmux give each
+// OSC 8 an identity of its own, and a link repainted in part or carried onto the
+// next row hovers as separate pieces. Cells with the same target form one link.
+func appendLinkOpen(out []byte, target string) []byte {
+	const hex = "0123456789ABCDEF"
+	id := fnv.New64a()
+	_, _ = io.WriteString(id, target) // A hash never fails to write.
+	out = append(out, osc8Named...)
+	out = strconv.AppendUint(out, id.Sum64(), 36)
+	out = append(out, ';')
+	for i := range len(target) {
+		if c := target[i]; c > ' ' && c < ansi.Delete {
+			out = append(out, c)
+		} else {
+			out = append(out, '%', hex[c>>4], hex[c&0xf])
+		}
+	}
+	return append(out, ansi.ST...)
 }
 
 func (p *painter) closeLink() { p.appendLink("") }
@@ -372,8 +400,10 @@ var attrCodes = [...]struct {
 	{Strike, ansi.SGRStrike},
 }
 
-// LinkTarget preserves an OSC 8 destination verbatim or returns the empty
+// LinkTarget preserves a hyperlink destination verbatim or returns the empty
 // destination. Removing individual controls could create a different address.
+// Other text, such as a path in another script, is kept as written; the painter
+// percent-encodes what the wire cannot carry.
 func LinkTarget(target string) string {
 	if !utf8.ValidString(target) {
 		return ""

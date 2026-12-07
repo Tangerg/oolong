@@ -44,6 +44,8 @@ The caller positions the cursor before writing `EncodeRow` output, ending any pr
 
 `EncodeRow` establishes default SGR rendition and closes any inherited OSC 8 hyperlink before emitting cells. It leaves those defaults in place after the row, including an empty row, so unrelated preceding output cannot change the row's appearance or leak a link into subsequent text.
 
+Every encoder opens a hyperlink with an `id` derived from its target. VTE and tmux otherwise give each OSC 8 an identity of its own, so a link wrapped onto the next row or repainted in part would hover as separate pieces. Cells with the same target form one link. The OSC 8 specification allows only printable ASCII in a URI, so the encoder percent-encodes every other byte, as RFC 3987 maps an IRI to a URI. A cell keeps the target as it was given.
+
 ## Editors and transcripts compose the mapping
 
 `base.EditSession` owns editable text changes and revision maps. Multiple editors can view that document without becoming additional text owners. Selection and caret positions are mapped through edits by the document contract; width changes only rebuild the visual projection.

@@ -881,14 +881,76 @@ func TestHyperlinksOpenAndClose(t *testing.T) {
 		v.Text(0, 0, "link", grid.Style{})
 		v.Link(0, 0, 4, "https://example.test/x")
 	})
-	if !strings.Contains(out, "\x1b]8;;"+"https://example.test/x"+"\x1b\\") {
-		t.Fatalf("frame = %q, want the hyperlink opened", out)
+	opens := hyperlinkOpens(out)
+	if len(opens) != 1 || opens[0].target != "https://example.test/x" || opens[0].id == "" {
+		t.Fatalf("frame = %q, want the hyperlink opened once with an id", out)
 	}
-	if !strings.Contains(out, "\x1b]8;;\x1b\\") {
-		t.Fatalf("frame = %q, want the hyperlink closed", out)
-	}
-	if strings.LastIndex(out, "\x1b]8;;") > strings.LastIndex(out, "\x1b]8;;\x1b\\") {
+	if strings.LastIndex(out, "\x1b]8;id=") > strings.LastIndex(out, "\x1b]8;;\x1b\\") {
 		t.Fatalf("frame = %q, want no hyperlink left open at the end", out)
+	}
+}
+
+type hyperlinkOpen struct{ id, target string }
+
+var hyperlinkOpenPattern = regexp.MustCompile("\x1b\\]8;id=([^;]*);([^\x1b]+)\x1b\\\\")
+
+func hyperlinkOpens(out string) []hyperlinkOpen {
+	var opens []hyperlinkOpen
+	for _, match := range hyperlinkOpenPattern.FindAllStringSubmatch(out, -1) {
+		opens = append(opens, hyperlinkOpen{id: match[1], target: match[2]})
+	}
+	return opens
+}
+
+// A full-screen frame reaches the terminal in pieces: a link broken onto the next
+// row, then only the part a later frame changed. Without an id, VTE and tmux give
+// each OSC 8 an identity of its own and hover underlines the pieces separately.
+func TestAHyperlinkKeepsOneIdentityWhereverItIsPainted(t *testing.T) {
+	const target, other = "https://example.test/wrapped", "https://example.test/other"
+	s := grid.NewScreen(6, 3)
+	draw := func(tail string) func(grid.View) {
+		return func(v grid.View) {
+			v.Text(0, 0, "abcdef", grid.Style{})
+			v.Link(0, 0, 6, target)
+			v.Text(0, 1, tail, grid.Style{})
+			v.Link(0, 1, 2, target)
+			v.Text(0, 2, "zz", grid.Style{})
+			v.Link(0, 2, 2, other)
+		}
+	}
+	opens := hyperlinkOpens(flush(t, s, grid.Cursor{}, draw("gh")))
+	repainted := hyperlinkOpens(flush(t, s, grid.Cursor{}, draw("GH")))
+	if len(repainted) != 1 || repainted[0].target != target {
+		t.Fatalf("the repaint opened %+v, want only the changed piece of %q", repainted, target)
+	}
+	ids := map[string]string{}
+	for _, open := range append(opens, repainted...) {
+		if id, seen := ids[open.target]; seen && id != open.id {
+			t.Fatalf("%q was opened as %q and as %q", open.target, id, open.id)
+		}
+		ids[open.target] = open.id
+	}
+	if ids[target] == "" || ids[target] == ids[other] {
+		t.Fatalf("ids = %v, want one per destination", ids)
+	}
+}
+
+func TestHyperlinkTargetsReachTheWireAsPrintableASCII(t *testing.T) {
+	for _, tc := range []struct{ target, wire string }{
+		{"https://例子.test/终端?q=a b", "https://%E4%BE%8B%E5%AD%90.test/%E7%BB%88%E7%AB%AF?q=a%20b"},
+		// Already a URI: its escapes are not escaped again.
+		{"https://example.test/%E7%BB%88?q=a%20b", "https://example.test/%E7%BB%88?q=a%20b"},
+	} {
+		s := grid.NewSurface(4, 1)
+		v := s.View()
+		v.Text(0, 0, "link", grid.Style{})
+		v.Link(0, 0, 4, tc.target)
+		if opens := hyperlinkOpens(grid.EncodeRow(s.Row(0), grid.TrueColor)); len(opens) != 1 || opens[0].target != tc.wire {
+			t.Errorf("%q opened as %+v, want %q", tc.target, opens, tc.wire)
+		}
+		if got := s.Row(0)[0].Link; got != tc.target {
+			t.Errorf("the cell holds %q, want the destination as given, %q", got, tc.target)
+		}
 	}
 }
 
