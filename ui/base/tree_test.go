@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,13 +13,18 @@ import (
 )
 
 func BenchmarkTreeToggleBranch(b *testing.B) {
-	roots := make([]base.Node[int], 128)
-	roots[0].Children = make([]base.Node[int], 32)
-	tree := base.NewTree(base.TreeConfig[int]{Nodes: roots})
-	b.ReportAllocs()
-	for b.Loop() {
-		tree.Open(0)
-		tree.Close(0)
+	for _, roots := range []int{128, 8_192} {
+		b.Run(fmt.Sprintf("roots=%d", roots), func(b *testing.B) {
+			nodes := make([]base.Node[int], roots)
+			at := roots / 2
+			nodes[at].Children = make([]base.Node[int], 32)
+			tree := base.NewTree(base.TreeConfig[int]{Nodes: nodes})
+			b.ReportAllocs()
+			for b.Loop() {
+				tree.Open(at)
+				tree.Close(at)
+			}
+		})
 	}
 }
 
@@ -134,6 +140,36 @@ func TestATreeOwnsItsRecursiveNodeCollection(t *testing.T) {
 	snapshot[0].Children[0].Item = "changed snapshot"
 	if got := tree.Nodes()[0].Children[0].Item; got != "grid" {
 		t.Fatalf("output mutation changed the tree to %q", got)
+	}
+}
+
+func TestTreeTraversesDeepHierarchies(t *testing.T) {
+	const depth = 32_768
+	var nodes []base.Node[int]
+	for value := depth - 1; value >= 0; value-- {
+		nodes = []base.Node[int]{{Item: value, Children: nodes}}
+	}
+	tree := base.NewTree(base.TreeConfig[int]{Nodes: nodes})
+	for at := range depth - 1 {
+		if !tree.Open(at) {
+			t.Fatalf("could not open level %d", at)
+		}
+	}
+	// Refresh exercises the full projection of a hierarchy already open to its leaves.
+	tree.SetNodes(nodes)
+	rows := tree.Rows()
+	if len(rows) != depth || rows[depth-1].Depth != depth-1 {
+		t.Fatalf("deep refresh returned %d rows; want %d nested levels", len(rows), depth)
+	}
+	snapshot := tree.Nodes()
+	for level := range depth {
+		if len(snapshot) != 1 || snapshot[0].Item != level {
+			t.Fatalf("snapshot lost the node at level %d", level)
+		}
+		snapshot = snapshot[0].Children
+	}
+	if len(snapshot) != 0 {
+		t.Fatalf("deep snapshot has %d trailing nodes", len(snapshot))
 	}
 }
 

@@ -83,3 +83,30 @@ func TestTreeBranchChangesCancelDeferredNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeRejectedReplacementPreservesPendingNavigation(t *testing.T) {
+	keys, resolve := deferredKeys(base.SelectNext, base.SelectLast)
+	tree := base.NewTree(base.TreeConfig[string]{Nodes: files(), Keys: keys})
+	root := scenetest.For(t).Mount(tree.Element())
+	focusElement(t, tree.Element())
+	if !root.Handle(input.Key{Rune: 'x'}) || *resolve == nil {
+		t.Fatal("tree navigation was not deferred")
+	}
+	cyclic := make([]base.Node[string], 1)
+	cyclic[0].Children = cyclic
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("cyclic hierarchy did not panic")
+			}
+		}()
+		tree.SetNodes(cyclic)
+	}()
+	if got := shape(tree); got != "core/README" || tree.Selected() != 0 {
+		t.Fatalf("rejected replacement left %q with row %d selected", got, tree.Selected())
+	}
+	(*resolve)()
+	if got, _ := tree.Current(); got != "README" {
+		t.Fatalf("pending navigation selected %q after the rejected replacement", got)
+	}
+}

@@ -76,12 +76,15 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 // SetNodes copies the hierarchy. The caller can reuse every input slice and retains
 // ownership of item values. Branches stay open at positions that still denote
 // branches, and selection stays on the same visible row when possible.
-// Traversal is iterative. Cyclic slice graphs panic.
+// Traversal is iterative. A cyclic slice graph panics before changing the tree
+// or cancelling pending navigation.
 func (t *Tree[T]) SetNodes(nodes []Node[T]) {
 	requireMutable(t.element)
+	next := copyTree(nodes, t.nodes)
 	t.list.keys.Reset(func() {
-		t.replaceNodes(nodes)
-		t.rebuild(nil)
+		t.nodes = next
+		t.list.installItems(visibleTreeRows(next, 0), t.list.selected)
+		t.list.notifyChange()
 	})
 }
 
@@ -106,39 +109,25 @@ func (t *Tree[T]) Rows() []Shown[T] {
 	return rows
 }
 
-// rebuild is the sole transition from the owned hierarchy and open state into the
-// visible list. Drawing reads that settled list and therefore cannot clamp selection
-// or otherwise change semantic state.
-func (t *Tree[T]) rebuild(selectedNode *treeNode[T]) {
-	rows := t.list.items[:0]
-	selected := t.list.selected
-	type pending struct {
-		node  *treeNode[T]
-		depth int
-	}
-	stack := make([]pending, 0, len(t.nodes))
-	for i := range slices.Backward(t.nodes) {
-		stack = append(stack, pending{node: &t.nodes[i]})
-	}
+// Each stack entry holds the unvisited siblings at one open depth.
+func visibleTreeRows[T any](nodes []treeNode[T], depth int) []treeRow[T] {
+	rows := make([]treeRow[T], 0, len(nodes))
+	stack := [][]treeNode[T]{nodes}
 	for len(stack) > 0 {
 		last := len(stack) - 1
-		current := stack[last]
-		stack = stack[:last]
-		node := current.node
-		if node == selectedNode {
-			selected = len(rows)
-		}
-		rows = append(rows, treeRow[T]{node: node, depth: current.depth})
-		if !node.open {
+		siblings := stack[last]
+		if len(siblings) == 0 {
+			stack = stack[:last]
 			continue
 		}
-		for i := range slices.Backward(node.children) {
-			stack = append(stack, pending{node: &node.children[i], depth: current.depth + 1})
+		node := &siblings[0]
+		stack[last] = siblings[1:]
+		rows = append(rows, treeRow[T]{node: node, depth: depth + last})
+		if node.open {
+			stack = append(stack, node.children)
 		}
 	}
-	clear(rows[len(rows):cap(rows)])
-	t.list.installItems(rows, selected)
-	t.list.notifyChange()
+	return rows
 }
 
 // Selected is the row the cursor is on, or -1 when the tree is showing nothing.
@@ -177,19 +166,26 @@ func (t *Tree[T]) set(at int, open bool) bool {
 	if at < 0 || at >= len(rows) || len(rows[at].node.children) == 0 || rows[at].node.open == open {
 		return false
 	}
-	selected := t.Selected()
-	if !open {
-		for i := at + 1; i < len(rows) && rows[i].depth > rows[at].depth; i++ {
-			if i == selected {
-				selected = at
-				break
-			}
-		}
-	}
-	selectedNode := rows[selected].node
 	t.list.keys.Reset(func() {
-		rows[at].node.open = open
-		t.rebuild(selectedNode)
+		branch := rows[at]
+		branch.node.open = open
+		before := len(rows)
+		if open {
+			children := visibleTreeRows(branch.node.children, branch.depth+1)
+			rows = slices.Insert(rows, at+1, children...)
+		} else {
+			end := at + 1
+			for end < len(rows) && rows[end].depth > branch.depth {
+				end++
+			}
+			rows = slices.Delete(rows, at+1, end)
+		}
+		selected := t.list.selected
+		if selected > at {
+			selected = max(at, selected+(len(rows)-before))
+		}
+		t.list.installItems(rows, selected)
+		t.list.notifyChange()
 	})
 	return true
 }
@@ -279,18 +275,6 @@ func (t *Tree[T]) DrawRows(v scene.Frame, draw func(grid.View, int, Shown[T], bo
 	t.list.DrawRows(v, paint)
 }
 
-// replaceNodes takes ownership of a hierarchy and reconciles it with the previous
-// positional snapshot. The explicit frame stack serves two purposes: arbitrary
-// valid depth cannot exhaust the call stack, and active source slices make a cycle
-// observable before it can become unbounded work.
-func (t *Tree[T]) replaceNodes(nodes []Node[T]) {
-	if len(nodes) == 0 {
-		t.nodes = nil
-		return
-	}
-	t.nodes = copyTree(nodes, t.nodes)
-}
-
 // treeSlice identifies one caller-owned child slice by its first element and
 // length, which is what makes revisiting it detectable.
 type treeSlice[T any] struct {
@@ -315,6 +299,9 @@ type treeCopyFrame[T any] struct {
 }
 
 func copyTree[T any](source []Node[T], old []treeNode[T]) []treeNode[T] {
+	if len(source) == 0 {
+		return nil
+	}
 	target := make([]treeNode[T], len(source))
 	rootKey := treeSlice[T]{&source[0], len(source)}
 	copying := treeCopy[T]{
