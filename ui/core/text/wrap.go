@@ -30,7 +30,9 @@ func (w Wrapped) Width() int { return w.Line.Width() }
 
 func (w Wrapped) Draw(v grid.View, x, y int) int { return w.Line.Draw(v, x, y) }
 
-// Wrap breaks the line into rows of at most width columns.
+// Wrap breaks the line into rows of at most width columns. A grapheme wider than
+// width gets a row of its own and overflows it, since splitting or dropping it
+// would misstate the text.
 //
 // Breaks are preferred at spaces, and a word longer than the width is broken
 // between grapheme clusters instead. The run of spaces at a break is consumed:
