@@ -8,8 +8,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
+// renderer resolves a scheme the test knows is on offer.
+func renderer(t *testing.T, scheme highlight.Scheme) highlight.Renderer {
+	t.Helper()
+	r, err := highlight.New(scheme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 func TestCodeComesBackAsStyledLines(t *testing.T) {
-	lines := highlight.New("github-dark").Lines("go", "func main() {\n\tprintln(\"hi\")\n}")
+	lines := renderer(t, "github-dark").Lines("go", "func main() {\n\tprintln(\"hi\")\n}")
 	if len(lines) != 3 {
 		t.Fatalf("%d lines, want one per line of source", len(lines))
 	}
@@ -44,7 +54,7 @@ func TestCodeNobodyCouldNameIsStillCode(t *testing.T) {
 	// An unknown language is guessed at, and a guess that fails is plain text. The
 	// whole cost of going wrong here is code that is not coloured.
 	for _, language := range []string{"", "not-a-language", "COBOL"} {
-		lines := highlight.New(highlight.Scheme(language)).Lines(language, "one\ntwo")
+		lines := renderer(t, "").Lines(language, "one\ntwo")
 		if len(lines) != 2 || lines[0].String() != "one" || lines[1].String() != "two" {
 			t.Fatalf("%q came out as %v", language, lines)
 		}
@@ -65,14 +75,14 @@ func TestZeroRendererUsesTheFallbackScheme(t *testing.T) {
 func TestASchemeSaysWhatItExpectsToSitOn(t *testing.T) {
 	// A whole picture: light text from a dark scheme on a light terminal is
 	// unreadable, and the pane belongs to the caller.
-	dark, ok := highlight.New("github-dark").Background()
+	dark, ok := renderer(t, "github-dark").Background()
 	if !ok {
 		t.Fatal("a scheme with a background did not say so")
 	}
 	if dark.Default() || !dark.RGB().Dark() {
 		t.Fatalf("the dark scheme expects to sit on %v", dark.RGB())
 	}
-	if light, ok := highlight.New("github").Background(); !ok || light.RGB().Dark() {
+	if light, ok := renderer(t, "github").Background(); !ok || light.RGB().Dark() {
 		t.Fatalf("the light scheme expects to sit on %v (said %v)", light.RGB(), ok)
 	}
 }
@@ -82,7 +92,7 @@ func TestHighlightPreservesEverySourceRow(t *testing.T) {
 		t.Run(language, func(t *testing.T) {
 			for _, source := range []string{"", "x", "x\n", "x\n\n", "\n\n", "x\r\n\r", "x\ry"} {
 				normalized := strings.ReplaceAll(strings.ReplaceAll(source, "\r\n", "\n"), "\r", "\n")
-				lines := highlight.New("").Lines(language, source)
+				lines := renderer(t, "").Lines(language, source)
 				want := strings.Split(normalized, "\n")
 				if len(lines) != len(want) {
 					t.Fatalf("Lines(%q) returned %d rows, want %d", source, len(lines), len(want))
@@ -99,8 +109,18 @@ func TestHighlightPreservesEverySourceRow(t *testing.T) {
 
 func TestStalledLexerReturnsTheCompleteSource(t *testing.T) {
 	const source = "value ^"
-	lines := highlight.New("").Lines("jsonata", source)
+	lines := renderer(t, "").Lines("jsonata", source)
 	if len(lines) != 1 || lines[0].String() != source {
 		t.Fatalf("incomplete highlighting of %q: %v", source, lines)
+	}
+}
+
+// TestAMisspeltSchemeIsRefused: falling back would color every block with a
+// scheme nobody chose and leave the configuration looking accepted.
+func TestAMisspeltSchemeIsRefused(t *testing.T) {
+	for _, scheme := range []highlight.Scheme{"github_dark", "GitHub-Dark", "no such scheme"} {
+		if _, err := highlight.New(scheme); err == nil {
+			t.Errorf("scheme %q was accepted", scheme)
+		}
 	}
 }

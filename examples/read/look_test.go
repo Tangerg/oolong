@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/Tangerg/oolong/examples/internal/codelook"
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -11,7 +12,11 @@ import (
 // The highlighter reaches Markdown through the real registration: a fenced Go
 // block comes back with keyword and identifier styled apart.
 func TestFencedCodeIsHighlightedThroughMarkdown(t *testing.T) {
-	doc, err := markdown.Render(t.Context(), "```go\nvar x = 1\n```", documentLook(kit.Dark(), "en_US.UTF-8"))
+	code, err := codelook.New(grid.Ground{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := markdown.Render(t.Context(), "```go\nvar x = 1\n```", documentLook(kit.Dark(), code, "en_US.UTF-8"))
 	if err != nil {
 		t.Fatal(err)
 	}

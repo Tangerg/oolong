@@ -3,6 +3,7 @@
 package highlight
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/alecthomas/chroma/v2"
@@ -13,8 +14,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Scheme names a color scheme. An unknown name selects the fallback scheme so
-// source remains readable.
+// Scheme names a color scheme from [Schemes]. The empty name selects the
+// dependency's fallback scheme.
 type Scheme string
 
 // Schemes lists the available scheme names in sorted order, so an application
@@ -32,8 +33,19 @@ func Schemes() []Scheme {
 // later configuration. The zero value uses the fallback scheme.
 type Renderer struct{ scheme *chroma.Style }
 
-// New uses a fallback scheme for unknown names so highlighting never hides source.
-func New(scheme Scheme) Renderer { return Renderer{scheme: styles.Get(string(scheme))} }
+// New resolves a scheme [Schemes] offers. Any other name is an error rather than
+// the fallback, because a misspelt configuration would otherwise color every
+// block with a scheme nobody chose.
+func New(scheme Scheme) (Renderer, error) {
+	if scheme == "" {
+		return Renderer{}, nil
+	}
+	style, ok := styles.Registry[string(scheme)]
+	if !ok {
+		return Renderer{}, fmt.Errorf("highlight: unknown scheme %q", scheme)
+	}
+	return Renderer{scheme: style}, nil
+}
 
 // Lines keeps source readable when classification fails by falling back to plain text.
 func (r Renderer) Lines(language, source string) []text.Line {

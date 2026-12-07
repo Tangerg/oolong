@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tangerg/oolong/examples/internal/codelook"
 	"github.com/Tangerg/oolong/examples/internal/latexlook"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/highlight"
@@ -72,6 +73,10 @@ func newReader(runtime *program.InlineRuntime) (*reader, error) {
 func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duration) (*reader, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
 	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
+	code, err := codelook.New(runtime.Environment().Ground())
+	if err != nil {
+		return nil, err
+	}
 
 	r := &reader{
 		runtime: runtime,
@@ -80,8 +85,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		spinner: kit.Spinner{Theme: theme, Glyphs: glyphs, Label: "writing"},
 	}
 	r.keys.Bind(leave, input.Ctrl.Rune('c'))
-	r.render = documentLook(theme, runtime.Environment().Locale()).Renderer()
-	var err error
+	r.render = documentLook(theme, code, runtime.Environment().Locale()).Renderer()
 	r.document, err = content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
 		return nil, err
@@ -219,16 +223,15 @@ func answer() string {
 
 // documentLook is application composition: the three peer modules still share no
 // import edge and expose only their core text boundary to one another.
-func documentLook(theme kit.Theme, locale string) markdown.Look {
+func documentLook(theme kit.Theme, code highlight.Renderer, locale string) markdown.Look {
 	look := markdownlook.New(theme, locale)
 	formulaLook := latexlook.New(theme, locale)
 	look.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
 		formula := latex.Render(source, formulaLook)
 		return formula, formula.Err()
 	}
-	highlighter := highlight.New("github-dark")
 	look.RenderCode = func(_ context.Context, info, source string) (grid.Drawable, error) {
-		return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(info, source), Wrap: true}), nil
+		return text.NewBlock(text.BlockConfig{Lines: code.Lines(info, source), Wrap: true}), nil
 	}
 	return look
 }

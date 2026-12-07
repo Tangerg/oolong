@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Tangerg/oolong/examples/internal/codelook"
 	"github.com/Tangerg/oolong/examples/internal/drawn"
 	"github.com/Tangerg/oolong/examples/internal/latexlook"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
-	"github.com/Tangerg/oolong/extensions/highlight"
 	"github.com/Tangerg/oolong/extensions/latex"
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/content"
@@ -69,7 +69,10 @@ func buildContent(runtime *program.Runtime) (scene.Element, error) {
 func newContent(runtime *program.Runtime) (*contentScreen, error) {
 	theme := kit.Suited(runtime.Environment().Ground())
 	look := markdownlook.New(theme, runtime.Environment().Locale())
-	highlighter := highlight.New("github-dark")
+	highlighter, err := codelook.New(runtime.Environment().Ground())
+	if err != nil {
+		return nil, err
+	}
 	formulaLook := latexlook.New(theme, runtime.Environment().Locale())
 	screen := &contentScreen{runtime: runtime, theme: theme}
 	screen.element = drawn.Element("content", screen)
@@ -156,7 +159,7 @@ const contentSource = `# Three peers, one document
 Markdown recognizes the semantic blocks. The application chooses their renderers.
 
 ~~~go
-highlighter := highlight.New("github-dark")
+highlighter, err := highlight.New("github-dark")
 ~~~
 
 $$
