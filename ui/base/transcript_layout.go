@@ -30,6 +30,27 @@ type transcriptLayoutKey struct {
 	width    int
 }
 
+// Only a committed placement at the same width can lend its measured body and
+// text mapping. Its absolute top belongs to the new frame.
+func (l TranscriptLayout) measure(item *TranscriptItem, width int) (placed, bool) {
+	change := item.content()
+	revision := uint64(change.PreparedRevision)
+	if l.Width() == width {
+		if previous, ok := l.placed(item.id); ok && previous.revision == revision {
+			return previous, true
+		}
+	}
+	body := change.Body
+	if prepared, ready := grid.PreparedLayout(body, width); ready {
+		body = prepared
+	}
+	var height int
+	if body != nil && width > 0 {
+		height = max(body.HeightForWidth(width), 0)
+	}
+	return placed{id: item.id, revision: revision, block: body, height: height}, false
+}
+
 // SameProjection reports whether physical row coordinates refer to the same
 // transcript, content revision and width.
 func (l TranscriptLayout) SameProjection(other TranscriptLayout) bool { return l.key == other.key }

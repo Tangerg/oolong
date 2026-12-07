@@ -21,6 +21,7 @@ var (
 )
 
 // Revision identifies one immutable source version within its document.
+// The initial empty source is revision 1. Zero means no accepted preparation.
 type Revision uint64
 
 type DocumentState uint8
@@ -139,7 +140,7 @@ func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
 	if cfg.MaxSourceBytes < 0 {
 		return nil, errors.New("content: source byte budget cannot be negative")
 	}
-	return &StreamDocument{version: sourceVersion{owner: new(byte)}, limit: cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)}, nil
+	return &StreamDocument{version: sourceVersion{owner: new(byte), revision: 1}, limit: cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)}, nil
 }
 
 func (d *StreamDocument) assertMutable() {
@@ -216,7 +217,7 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 	if prepared.version.owner != d.version.owner {
 		return ErrForeignPreparation
 	}
-	if d.prepared.version.owner != nil && prepared.version.revision <= d.prepared.version.revision {
+	if prepared.version.revision <= d.prepared.version.revision {
 		return ErrStalePreparation
 	}
 	d.prepared = prepared
@@ -237,7 +238,7 @@ func (d *StreamDocument) state() DocumentState {
 		switch {
 		case d.ended:
 			return Finalizing
-		case d.version.revision > 0:
+		case d.source.Len() > 0:
 			return Preparing
 		default:
 			return Receiving

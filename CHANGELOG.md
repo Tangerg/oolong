@@ -8,6 +8,8 @@ Permanent output keeps a captured row as runs of display atoms that share an app
 
 #### ui
 
+- Stream source revisions now begin at 1. Use `DocumentChange.PreparedRevision == 0` to detect a document awaiting its first accepted result. `Transcript.ContentRevision` tracks changes to displayed content. Use `StreamDocument.Current().Revision` to track arriving bytes and EOF.
+
 - Remove `base.(*Scroll).SetWheel` and `core/input.(*WheelAccumulator).SetWheel`. A session stamps its terminal's batching on each wheel report as `input.Mouse.Wheel`, so every scroll view measures a notch the same way without being told. Delete the calls; read `program.Environment.Wheel` only to know the batching before a report arrives.
 - `core/input.(*WheelAccumulator).Accumulate` takes the wheel report itself, `Accumulate(report input.Mouse) int`, in place of a time and a report count. Pass each report once; any other mouse action returns zero and leaves the gesture untouched.
 - `core/content.Renderer` takes the caller's earlier result: `func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error)`. `SourceSnapshot.Prepare` passes the body accepted when the snapshot was taken; `Registry.Render` passes nil. Add the parameter to every renderer; one that keeps nothing ignores it.

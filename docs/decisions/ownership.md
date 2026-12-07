@@ -36,7 +36,9 @@ An external drawable can supply a logical height in one call. Transcript and Mar
 
 Screen and inline canvas operations share drawing leases, the requested cursor and publication admission in the frame buffer. The screen encoder owns its absolute output position. The inline encoder owns its relative anchor and the transition that leaves the live block in terminal history.
 
-The document checks source identity and revision before accepting a prepared result. The scheduler discards a result when the document rejects it as stale. The document retains the complete result, so the displayed body and any preparation error belong to the same revision while newer work is pending. The source identity distinguishes an initial revision of zero from a missing result. Ending the source creates a new revision, even with the same bytes.
+The document checks source identity and revision before accepting a prepared result. The scheduler discards a result when the document rejects it as stale. The document retains the complete result, so the displayed body and any preparation error belong to the same revision while newer work is pending. The initial empty source has revision 1. A prepared revision of zero means the first result is still pending. Ending the source creates a new source revision, even with the same bytes.
+
+Transcript advances its displayed content revision when it accepts a body or its retained collection changes. Pending bytes preserve the reader's search results. At a given width, each retained item keeps the measured drawable and text mapping from its last committed frame while its accepted body revision holds.
 
 A scope validates its attachment against the session once and observes that mount generation's end signal. The scene retains sole control of the generation. Runtime shutdown cancels scopes before stopping the delivery queue. A task records `Delivered` when it claims `Apply` and uses a settlement signal for callback unwind and disposition.
 

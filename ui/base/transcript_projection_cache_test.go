@@ -2,14 +2,76 @@ package base_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
+
+func BenchmarkTranscriptReplaceLastFrame(b *testing.B) {
+	const blocks = 1024
+	m := transcriptModel(b, base.TranscriptConfig{MaxItems: blocks})
+	for i := range blocks - 1 {
+		transcriptAdd(b, m, transcriptBody(fmt.Sprintf("Message %d in the retained history", i)))
+	}
+	labels := [2]string{"Preparing reply", "Updated reply"}
+	tail := [2]grid.Drawable{transcriptBody(labels[0]), transcriptBody(labels[1])}
+	id := transcriptAdd(b, m, tail[0]).ID()
+	root := scenetest.For(b).Mount(m.Element())
+	view := grid.NewSurface(80, 24).View()
+	root.Draw(view)
+	var i int
+	b.ReportAllocs()
+	for b.Loop() {
+		i = 1 - i
+		testcheck.NoError(b, m.Replace(id, tail[i]))
+		root.Draw(view)
+	}
+	if got, want := rowText(view, 23), labels[i]; got != want {
+		b.Fatalf("last painted row = %q, want %q", got, want)
+	}
+}
+
+func TestTranscriptKeepsTheDisplayedProjectionUntilPreparationArrives(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	history := newCountedTextProjection("history")
+	transcriptAdd(t, m, history)
+	d := transcriptDocument(t)
+	live, err := m.AddDocument(d)
+	testcheck.NoError(t, err)
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 20, 3, 1)
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+		return transcriptBody("waiting"), nil
+	})))
+	transcriptCommit(t, root, 20, 3, 2)
+	shown := m.Layout()
+	if got, ok := shown.BlockText(live.ID()); !ok || got != "waiting" {
+		t.Fatalf("initial preparation displayed %q, %t", got, ok)
+	}
+	testcheck.NoError(t, m.SetMatches(shown, []base.Match{{Row: 1, Spans: []base.Span{{Width: 7}}}}))
+	m.SelectMatch(0)
+	revision := m.ContentRevision()
+	testcheck.NoError(t, d.Append([]byte("ready")))
+	testcheck.NoError(t, d.End(nil))
+	transcriptCommit(t, root, 20, 3, 3)
+	if m.ContentRevision() != revision || !m.Layout().SameProjection(shown) || m.CurrentMatch(m.Layout()) != 0 {
+		t.Error("source arrival or EOF invalidated search against the displayed preview")
+	}
+	transcriptPrepare(t, d)
+	transcriptCommit(t, root, 20, 3, 4)
+	if got, _ := m.Layout().BlockText(live.ID()); got != "ready" || m.CurrentMatch(m.Layout()) != -1 || m.ContentRevision() == revision {
+		t.Error("accepted content did not replace the preview and retire its search")
+	}
+	if history.projections != 1 || history.measurements != 1 {
+		t.Fatalf("unchanged history measured %d times and projected %d times", history.measurements, history.projections)
+	}
+}
 
 type countedTextProjection struct {
 	*text.Block

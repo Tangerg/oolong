@@ -306,8 +306,8 @@ func (t *Transcript) SetMaxItems(limit int) error {
 	return nil
 }
 
-// ContentRevision is the content identity used by scene semantics and derived
-// projections. Width changes never advance it.
+// ContentRevision identifies the displayed collection and its accepted bodies.
+// Source bytes awaiting preparation, EOF alone and width changes preserve it.
 func (t *Transcript) ContentRevision() uint64 { return t.revision }
 
 // FirstBlock is the first retained identity, or the next identity when the transcript is empty.
@@ -328,9 +328,8 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	if t.entries.Len() >= t.policy.maxItems {
 		return nil, ErrTranscriptCapacity
 	}
-	item := &TranscriptItem{id: t.next, source: source}
+	item := &TranscriptItem{id: t.next, source: source, observed: source.Current().PreparedRevision}
 	if subscribe != nil {
-		item.observed = source.Current().PreparedRevision
 		item.cancel = subscribe(func(change content.DocumentChange) { t.accept(item, change) })
 	}
 	t.next++
@@ -396,8 +395,10 @@ func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange)
 	if item.observed != change.PreparedRevision {
 		t.selection.contentChanged(item.id, uint64(change.PreparedRevision))
 		item.observed = change.PreparedRevision
+		t.changed()
+	} else {
+		t.element.Invalidate()
 	}
-	t.changed()
 	t.RetryPublication()
 }
 
@@ -467,7 +468,8 @@ func (t *Transcript) revealBlock(id BlockID) (available, changed bool) {
 		top = t.startRow
 		t.element.ReadOnly(func() {
 			for item := range t.entries.Values() {
-				height = itemRows(transcriptBodyAtWidth(item.content().Body, width), width)
+				block, _ := committed.measure(item, width)
+				height = block.height
 				end := transcriptRowEnd(top, height)
 				if item.id == id {
 					break
@@ -478,24 +480,6 @@ func (t *Transcript) revealBlock(id BlockID) (available, changed bool) {
 	}
 	first := top - t.startRow
 	return true, t.scroll.requestReveal(first, first+max(height-1, 0))
-}
-
-// A prepared projection pins one presentation for measure, text selection and
-// paint. Direct synchronous callers can still stage a body that has no warm layout.
-func transcriptBodyAtWidth(body grid.Drawable, width int) grid.Drawable {
-	if prepared, ready := grid.PreparedLayout(body, width); ready {
-		return prepared
-	}
-	return body
-}
-
-// itemRows is how tall retained content is at width; a body still being prepared has
-// no rows yet.
-func itemRows(body grid.Drawable, width int) int {
-	if body == nil || width <= 0 {
-		return 0
-	}
-	return max(body.HeightForWidth(width), 0)
 }
 
 func transcriptRowEnd(top, rows int) int {
@@ -514,8 +498,8 @@ func (t *Transcript) Last() grid.Drawable {
 	return t.entries.At(t.entries.Len() - 1).content().Body
 }
 
-// Stage uses a prepared body at this width when available. The chosen drawable
-// supplies both the painted cells and any selectable text through [text.Projector].
+// Stage pins each accepted body at this width, using its prepared layout when
+// available. The chosen drawable supplies painted cells and selectable text.
 // Stage measures into immutable candidate storage. It never updates content,
 // scroll intention or subscriptions and a failed outer frame discards the layout.
 // It panics if the cumulative row coordinates overflow int, or the frame is expired
@@ -525,7 +509,8 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	requireProjection(t.element, frame)
 	width = max(width, 0)
 	key := transcriptLayoutKey{owner: t.namespace, revision: t.revision, width: width}
-	if previous := t.geometry.Value(); previous.key == key {
+	previous := t.geometry.Value()
+	if previous.key == key {
 		// Only an admitted immutable projection can be reused; an aborted frame
 		// must not replace the geometry or retain a second cache of its content.
 		t.geometry.Stage(frame, previous)
@@ -534,17 +519,14 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	state := TranscriptLayout{key: key, start: t.startRow, first: t.FirstBlock(), blocks: make([]placed, 0, t.entries.Len())}
 	top := t.startRow
 	for item := range t.entries.Values() {
-		change := item.content()
-		body := transcriptBodyAtWidth(change.Body, width)
-		rows := itemRows(body, width)
-		end := transcriptRowEnd(top, rows)
-		var mapping *transcriptTextMap
-		if projector, ok := body.(text.Projector); ok && rows > 0 {
+		placement, reused := previous.measure(item, width)
+		placement.top = top
+		top = transcriptRowEnd(top, placement.height)
+		if projector, ok := placement.block.(text.Projector); !reused && ok && placement.height > 0 {
 			projected := projector.Rows(width)
-			mapping = newTranscriptTextMap(projected[:min(rows, len(projected))])
+			placement.mapping = newTranscriptTextMap(projected[:min(placement.height, len(projected))])
 		}
-		state.blocks = append(state.blocks, placed{id: item.id, revision: uint64(change.PreparedRevision), mapping: mapping, block: body, top: top, height: rows})
-		top = end
+		state.blocks = append(state.blocks, placement)
 	}
 	state.rows = top - state.start
 	t.geometry.Stage(frame, state)

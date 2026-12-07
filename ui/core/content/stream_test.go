@@ -48,11 +48,12 @@ func TestDocumentAcceptsOnlyNewerPreparationsOfItsOwnSource(t *testing.T) {
 func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("one")))
-	preview := d.Snapshot().Prepare(context.Background(), plainRenderer)
+	snapshot := d.Snapshot()
+	preview := snapshot.Prepare(context.Background(), plainRenderer)
 	testcheck.NoError(t, d.Append([]byte(" two")))
 	testcheck.NoError(t, d.Accept(preview))
 	shown := d.Current()
-	if shown.State != content.Preparing || shown.PreparedRevision != 1 || shown.Revision != 2 || shown.Body == nil {
+	if shown.State != content.Preparing || shown.PreparedRevision != snapshot.Revision() || shown.Revision != d.Snapshot().Revision() || shown.Body == nil {
 		t.Fatalf("passed preview: %+v", shown)
 	}
 	var earlier grid.Drawable
@@ -87,7 +88,11 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
 	d := newStream(t, 0)
 	body, cause := new(text.Block), errors.New("partial preview")
-	initial := d.Snapshot().Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+	empty := d.Snapshot()
+	if empty.Revision() != 1 || d.Current().PreparedRevision != 0 || d.Current().State != content.Receiving {
+		t.Fatalf("unprepared empty document = %+v", d.Current())
+	}
+	initial := empty.Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return body, cause
 	})
 	testcheck.NoError(t, d.Accept(initial))
@@ -95,11 +100,11 @@ func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
 		t.Fatalf("duplicate initial result: %v", err)
 	}
 	testcheck.NoError(t, d.Append([]byte("next")))
-	if got := d.Current(); got.State != content.Preparing || got.Revision != 1 || got.PreparedRevision != 0 || got.Body != body || !errors.Is(got.PrepareError, cause) {
+	if got := d.Current(); got.State != content.Preparing || got.Revision != empty.Revision()+1 || got.PreparedRevision != empty.Revision() || got.Body != body || !errors.Is(got.PrepareError, cause) {
 		t.Fatalf("pending result: %+v", got)
 	}
 	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), plainRenderer)))
-	if got := d.Current(); got.State != content.Receiving || got.PreparedRevision != 1 || got.Body == nil || got.Body == body || got.PrepareError != nil {
+	if got := d.Current(); got.State != content.Receiving || got.PreparedRevision != d.Snapshot().Revision() || got.Body == nil || got.Body == body || got.PrepareError != nil {
 		t.Fatalf("replacement result: %+v", got)
 	}
 }
