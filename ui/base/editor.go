@@ -50,6 +50,9 @@ type Editor struct {
 	// Scroll owns request consumption and cancellation; drawing only resolves its visual row.
 	cursorReveal *scrollRange
 	layout       *text.Layout
+	// laidOut is the published session lines layout was built from. Published
+	// lines never change, so the slice identifies the text the rows describe.
+	laidOut      []string
 	presentation scene.Snapshot[editorPresentation]
 }
 

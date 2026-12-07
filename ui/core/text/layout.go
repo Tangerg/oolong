@@ -83,6 +83,7 @@ type Layout struct {
 	lines        []Line
 	rows         []LayoutRow
 	width        int
+	wrap         WrapMode
 	revision     uint64
 	reserveCaret bool
 }
@@ -103,16 +104,55 @@ func NewLayout(cfg LayoutConfig) *Layout {
 	if err := cfg.Wrap.Validate(); err != nil {
 		panic(err)
 	}
-	l := &Layout{width: max(0, cfg.Width), revision: cfg.Revision, reserveCaret: cfg.ReserveCaret && cfg.Wrap != WrapNone && cfg.Width > 0}
+	l := &Layout{
+		width: max(0, cfg.Width), wrap: cfg.Wrap, revision: cfg.Revision,
+		reserveCaret: cfg.ReserveCaret && cfg.Wrap != WrapNone && cfg.Width > 0,
+	}
 	l.lines = make([]Line, len(cfg.Lines))
 	for i, line := range cfg.Lines {
-		l.lines[i] = line.Display().Clone()
-		l.wrapLine(i, cfg.Wrap)
-		if l.reserveCaret && l.rows[len(l.rows)-1].Width() >= l.width {
-			l.appendRow(i, l.lines[i].ByteLen(), l.lines[i].ByteLen())
-		}
+		l.layLine(i, line)
 	}
 	return l
+}
+
+// Splice returns this layout with count lines from first replaced by lines, at the
+// same width and wrapping. Every other line keeps the rows it already has, so an
+// edit costs what it changed rather than the whole document. It panics when the
+// replaced range is outside this layout.
+func (l *Layout) Splice(first, count int, lines []Line, revision uint64) *Layout {
+	if first < 0 || count < 0 || first > len(l.lines)-count {
+		panic("text: layout splice out of range")
+	}
+	head, tail := l.firstRowOfLine(first), l.firstRowOfLine(first+count)
+	next := &Layout{width: l.width, wrap: l.wrap, revision: revision, reserveCaret: l.reserveCaret}
+	next.lines = make([]Line, 0, len(l.lines)-count+len(lines))
+	next.lines = append(next.lines, l.lines[:first]...)
+	next.lines = next.lines[:first+len(lines)]
+	next.lines = append(next.lines, l.lines[first+count:]...)
+	next.rows = make([]LayoutRow, 0, head+len(lines)+len(l.rows)-tail)
+	next.rows = append(next.rows, l.rows[:head]...)
+	for i, line := range lines {
+		next.layLine(first+i, line)
+	}
+	shift := len(lines) - count
+	for _, row := range l.rows[tail:] {
+		row.Line += shift
+		next.rows = append(next.rows, row)
+	}
+	return next
+}
+
+// layLine takes ownership of line as logical line index and appends its rows.
+func (l *Layout) layLine(index int, line Line) {
+	l.lines[index] = line.Display().Clone()
+	l.wrapLine(index, l.wrap)
+	if l.reserveCaret && l.rows[len(l.rows)-1].Width() >= l.width {
+		l.appendRow(index, l.lines[index].ByteLen(), l.lines[index].ByteLen())
+	}
+}
+
+func (l *Layout) firstRowOfLine(line int) int {
+	return sort.Search(len(l.rows), func(i int) bool { return l.rows[i].Line >= line })
 }
 
 func (l *Layout) Revision() uint64 {

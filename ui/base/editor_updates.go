@@ -94,7 +94,6 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 		e.anchor = doc.normalizeCaret(doc.caretAt(anchor), text.Backward)
 		e.endTyping()
 	}
-	e.layout = nil
 	e.desiredColumn = editorColumn{}
 	// A peer's edit moves this view's caret but not its reader. Only a reveal this
 	// view still owes its own cursor follows the caret to its new place; a reader

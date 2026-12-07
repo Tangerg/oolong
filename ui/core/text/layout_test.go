@@ -2,6 +2,7 @@ package text_test
 
 import (
 	"image"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -214,4 +215,62 @@ func FuzzLayoutPositionsRemainGraphemeBoundaries(f *testing.F) {
 			t.Fatalf("wrap changed logical text: %q -> %q", logical, joined.String())
 		}
 	})
+}
+
+// A splice re-wraps only the lines it replaces. Whatever was kept must be exactly
+// what wrapping the whole new document would have produced, wherever the edit is.
+func TestSplicedLayoutMatchesAFreshLayout(t *testing.T) {
+	pieces := []string{"a", "word ", " ", "界", "é", "\t", "\x1b", "👩‍💻", "long-unbroken-token"}
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // reproducibility is the point
+	document := func(n int) []text.Line {
+		lines := make([]text.Line, n)
+		for i := range lines {
+			var b strings.Builder
+			for range random.IntN(6) {
+				b.WriteString(pieces[random.IntN(len(pieces))])
+			}
+			lines[i] = text.Of(b.String(), grid.Style{})
+		}
+		return lines
+	}
+	for _, wrap := range []text.WrapMode{text.WrapWords, text.WrapGraphemes, text.WrapNone} {
+		for _, width := range []int{0, 1, 3, 8} {
+			for _, reserve := range []bool{false, true} {
+				config := text.LayoutConfig{Lines: document(1 + random.IntN(6)), Width: width, Wrap: wrap, ReserveCaret: reserve}
+				layout := text.NewLayout(config)
+				for range 20 {
+					first := random.IntN(len(config.Lines) + 1)
+					count := random.IntN(len(config.Lines) - first + 1)
+					replacement := document(random.IntN(3))
+					config.Lines = slices.Concat(config.Lines[:first], replacement, config.Lines[first+count:])
+					layout = layout.Splice(first, count, replacement, 9)
+					fresh := text.NewLayout(config)
+					if got, want := layout.Rows(), fresh.Rows(); !slices.EqualFunc(got, want, sameRow) {
+						t.Fatalf("wrap %d width %d reserve %t: spliced rows %+v, want %+v", wrap, width, reserve, got, want)
+					}
+					if layout.Revision() != 9 || layout.Width() != fresh.Width() {
+						t.Fatalf("splice changed the layout's identity: revision %d width %d", layout.Revision(), layout.Width())
+					}
+				}
+			}
+		}
+	}
+}
+
+func sameRow(a, b text.LayoutRow) bool {
+	return a.Line == b.Line && a.From == b.From && a.To == b.To && a.Joined == b.Joined && slices.Equal(a.Content, b.Content)
+}
+
+func TestSpliceOutsideTheLayoutPanics(t *testing.T) {
+	layout := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("one", grid.Style{})}})
+	for _, edit := range [][2]int{{-1, 0}, {0, 2}, {2, 0}, {0, -1}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("Splice(%d, %d) did not panic", edit[0], edit[1])
+				}
+			}()
+			layout.Splice(edit[0], edit[1], nil, 0)
+		}()
+	}
 }
