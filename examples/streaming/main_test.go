@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/publication"
@@ -41,6 +43,14 @@ type state struct {
 	prompt               string
 }
 
+// statusLine is the status row as the user sees it, so a settled outcome that
+// still drew a spinner would not compare equal.
+func statusLine(c *chat) string {
+	surface := grid.NewSurface(120, 1)
+	c.drawStatus(surface.View())
+	return strings.TrimSpace(surface.Rows()[0])
+}
+
 func stateOf(t *testing.T, c *chat) state {
 	t.Helper()
 	var result state
@@ -48,7 +58,7 @@ func stateOf(t *testing.T, c *chat) state {
 		result = state{
 			active: c.document != nil, open: c.item != nil && c.item.State() == base.ContentLive,
 			dialog: c.dialog.Controller().Open(), blocks: c.content.Len(), first: c.content.FirstBlock(),
-			status: c.status.Label, prompt: c.composer.Controller().Text(),
+			status: statusLine(c), prompt: c.composer.Controller().Text(),
 			written: c.item != nil && written(c.item),
 		}
 		return nil
@@ -224,6 +234,32 @@ func TestCancellationSettlesSeparatelyFromFailure(t *testing.T) {
 	}
 }
 
+// The status line derives each phase from the reply and its producer, so a
+// spinner is drawn exactly while work is still happening.
+func TestTheStatusLineFollowsTheReplyLifecycle(t *testing.T) {
+	release := make(chan struct{})
+	stop := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(stop)
+	h, c := startChat(t, func(ctx context.Context, _ string, _ io.Writer) error {
+		<-ctx.Done()
+		<-release
+		return context.Cause(ctx)
+	})
+
+	awaitText(t, h, "Ask something")
+	if got := stateOf(t, c); got.status != "ready" {
+		t.Fatalf("idle status is %q", got.status)
+	}
+	approve(t, h, c, "stop slowly")
+	awaitState(t, c, func(s state) bool { return s.active && strings.HasSuffix(s.status, " receiving") })
+	h.Send(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl})
+	awaitState(t, c, func(s state) bool { return s.active && strings.HasSuffix(s.status, " cancelling") })
+	stop()
+	if got := awaitState(t, c, func(s state) bool { return !s.active }); got.status != "cancelled" {
+		t.Fatalf("settled status is %q", got.status)
+	}
+}
+
 func TestCancellationCannotHideASourceFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -298,8 +334,8 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 	<-started
 	<-previousTask.Settled()
 	if err := owner.Dispatch(t.Context(), func() error {
-		if c.document == nil || c.document.Snapshot().Final() || c.document.Snapshot().Text() != "" || !strings.Contains(c.status.Label, "receiving") {
-			t.Errorf("old bytes or EOF changed next reply: %s", c.status.Label)
+		if c.document == nil || c.document.Snapshot().Final() || c.document.Snapshot().Text() != "" || !strings.Contains(statusLine(c), "receiving") {
+			t.Errorf("old bytes or EOF changed next reply: %s", statusLine(c))
 		}
 		return nil
 	}); err != nil {

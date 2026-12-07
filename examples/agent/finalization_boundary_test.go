@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 
 	"github.com/Tangerg/oolong/examples/internal/docprep"
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -138,7 +139,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 			}
 			before := a.run.status.Label
 			a.stopSource()
-			if a.run != bridge.run || a.run.status.Label != before || a.outcome != (sessionOutcome{}) {
+			if a.run != bridge.run || a.run.status.Label != before || a.outcome != (outcome.Outcome{}) {
 				t.Errorf("cancel-source changed finished source: run=%+v outcome=%+v", a.run, a.outcome)
 			}
 			return nil
@@ -149,7 +150,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 		synctest.Wait()
 		if err := bridge.dispatch.Invoke(t.Context(), func() error {
 			a := bridge.owner
-			if a.run != nil || a.outcome.kind != outcomeCompleted {
+			if a.run != nil || a.outcome.Kind != outcome.Completed {
 				t.Errorf("prepared final answer did not complete: run=%+v outcome=%+v", a.run, a.outcome)
 			}
 			return nil

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -75,7 +76,7 @@ type agent struct {
 	// run is the current backend run; outcome reports the last settled one while
 	// no run is current. Exactly one of them owns the status line at a time.
 	run           *agentRun
-	outcome       sessionOutcome
+	outcome       outcome.Outcome
 	progressReset *program.Timer
 
 	review        *reviewRequest
@@ -223,7 +224,7 @@ func (a *agent) inform(message string) {
 		a.run.status.Label = message
 		return
 	}
-	a.outcome = sessionOutcome{detail: message}
+	a.outcome = outcome.Outcome{Detail: message}
 }
 
 // An idle spinner would imply unfinished work, so settled outcomes use a plain
@@ -233,5 +234,5 @@ func (a *agent) drawStatus(view grid.View) {
 		a.run.status.Draw(view)
 		return
 	}
-	a.outcome.label(a.theme, a.glyphs).Draw(view)
+	a.outcome.Label(a.theme, a.glyphs).Draw(view)
 }

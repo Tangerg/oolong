@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -29,7 +30,7 @@ func (c *chat) requestApproval() {
 	}
 	c.pending = prompt
 	if _, err := c.confirm.Request(c.scope.Context(), base.ConfirmRequest{ExpectedRevision: c.confirm.Snapshot().Revision, Value: true}); err != nil {
-		c.status.Label = err.Error()
+		c.outcome = outcome.Of(err)
 		c.takePending()
 		return
 	}

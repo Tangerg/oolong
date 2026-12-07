@@ -11,8 +11,10 @@ import (
 
 	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -68,7 +70,8 @@ type chat struct {
 	content     *base.Transcript
 	view        *kit.Transcript
 	composer    *kit.Editor
-	status      kit.Status
+	spinner     kit.Spinner
+	outcome     outcome.Outcome
 	element     scene.Element
 	confirm     *base.Confirm
 	form        *base.Form
@@ -104,7 +107,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		source:  source,
 		theme:   theme,
 		glyphs:  glyphs,
-		status:  kit.Status{Theme: theme, Glyphs: glyphs, Label: "ready"},
+		spinner: kit.Spinner{Theme: theme, Glyphs: glyphs},
 	}
 	c.preparation = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: c.setOutcome})
 	c.view = kit.NewTranscript(kit.TranscriptConfig{
@@ -136,7 +139,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},
 	})
 	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
-	status := scene.NewElement(scene.Passive(&c.status))
+	status := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { c.drawStatus(frame.View) }})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Size: layout.Flex(1), Element: c.view.Element()},
 		{Size: layout.Fixed(1), Element: status},
@@ -189,4 +192,28 @@ func (c *chat) quitKey(event input.Event) bool {
 	}
 	c.runtime.Quit()
 	return true
+}
+
+// The status line projects facts owned elsewhere: a reply in progress shows the
+// spinner and its phase, and otherwise the last settled outcome shows without a
+// spinner, which would claim work that is no longer happening.
+func (c *chat) drawStatus(view grid.View) {
+	if c.document == nil {
+		c.outcome.Label(c.theme, c.glyphs).Draw(view)
+		return
+	}
+	spinner := c.spinner
+	spinner.Label = c.phase()
+	spinner.Draw(view)
+}
+
+func (c *chat) phase() string {
+	switch {
+	case c.document.Current().State == content.Finalizing:
+		return "preparing final answer"
+	case c.producer != nil && c.producer.Snapshot().CancelRequested:
+		return "cancelling"
+	default:
+		return "receiving"
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -170,8 +171,8 @@ func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 		}
 		a.finishRun(nil)
 		return a.conversation.Settled(func(error) {
-			label := a.outcome.label(a.theme, a.glyphs)
-			if a.run != nil || a.outcome.kind != outcomeFailed || !strings.Contains(label.Text, failure.Error()) {
+			label := a.outcome.Label(a.theme, a.glyphs)
+			if a.run != nil || a.outcome.Kind != outcome.Failed || !strings.Contains(label.Text, failure.Error()) {
 				t.Errorf("failed final renderer produced outcome %+v with run %+v", a.outcome, a.run)
 			}
 			close(settled)
@@ -197,11 +198,11 @@ func TestSourceErrorDoesNotPoisonTheNextRun(t *testing.T) {
 		a := first.owner
 		a.accept(a.run, program.ByteBatch{Data: make([]byte, maxMarkdownSourceBytes+1)})
 		return a.conversation.Settled(func(error) {
-			if a.run != nil || a.outcome.kind != outcomeFailed {
+			if a.run != nil || a.outcome.Kind != outcome.Failed {
 				t.Errorf("oversized first run: outcome=%+v run=%+v", a.outcome, a.run)
 			}
 			a.startRun("independent next run")
-			if a.run == nil || a.outcome != (sessionOutcome{}) {
+			if a.run == nil || a.outcome != (outcome.Outcome{}) {
 				t.Errorf("previous failure leaked to next run: outcome=%+v", a.outcome)
 			}
 			close(settled)

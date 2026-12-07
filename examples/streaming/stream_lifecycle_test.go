@@ -146,8 +146,8 @@ func TestTranscriptRefusalPreservesPromptAndSourceFailure(t *testing.T) {
 		}
 		cause := errors.New("source disconnected")
 		c.setOutcome(cause)
-		if !strings.Contains(c.status.Label, cause.Error()) || !strings.Contains(c.status.Label, base.ErrTranscriptCapacity.Error()) {
-			t.Errorf("lost a failure: %q", c.status.Label)
+		if !strings.Contains(statusLine(c), cause.Error()) || !strings.Contains(statusLine(c), base.ErrTranscriptCapacity.Error()) {
+			t.Errorf("lost a failure: %q", statusLine(c))
 		}
 		return nil
 	}); err != nil {

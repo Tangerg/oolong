@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -45,13 +46,13 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 		<-entered
 		synctest.Wait()
 		if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
-			if c.document != document || document.Current().State != content.Finalizing || c.producer.Snapshot().State != program.TaskSucceeded || c.status.Label != "preparing final answer" {
-				t.Errorf("source EOF did not enter final preparation: document=%+v producer=%+v status=%q", document.Current(), c.producer.Snapshot(), c.status.Label)
+			if c.document != document || document.Current().State != content.Finalizing || c.producer.Snapshot().State != program.TaskSucceeded || !strings.HasSuffix(statusLine(c), " preparing final answer") {
+				t.Errorf("source EOF did not enter final preparation: document=%+v producer=%+v status=%q", document.Current(), c.producer.Snapshot(), statusLine(c))
 			}
-			before := c.status.Label
+			before := statusLine(c)
 			c.stopSource()
-			if c.status.Label != before || c.document != document || document.Current().State != content.Finalizing {
-				t.Errorf("cancel-source changed finished source: document=%+v status=%q", document.Current(), c.status.Label)
+			if statusLine(c) != before || c.document != document || document.Current().State != content.Finalizing {
+				t.Errorf("cancel-source changed finished source: document=%+v status=%q", document.Current(), statusLine(c))
 			}
 			return nil
 		}); err != nil {
@@ -60,8 +61,8 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 		release()
 		synctest.Wait()
 		if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
-			if c.document != nil || c.producer != nil || document.Current().State != content.Final || c.status.Label != "complete" {
-				t.Errorf("prepared final answer did not complete: document=%+v producer=%+v status=%q", document.Current(), c.producer.Snapshot(), c.status.Label)
+			if c.document != nil || c.producer != nil || document.Current().State != content.Final || statusLine(c) != "complete" {
+				t.Errorf("prepared final answer did not complete: document=%+v producer=%+v status=%q", document.Current(), c.producer.Snapshot(), statusLine(c))
 			}
 			return nil
 		}); err != nil {

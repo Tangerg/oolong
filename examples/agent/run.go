@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/term"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -45,7 +46,7 @@ func (a *agent) streaming(run *agentRun) bool {
 func (a *agent) startRun(prompt string) {
 	run := &agentRun{started: time.Now(), status: kit.Status{Theme: a.theme, Glyphs: a.glyphs}}
 	a.run = run
-	a.outcome = sessionOutcome{}
+	a.outcome = outcome.Outcome{}
 	if err := a.conversation.User(a.scope.Context(), prompt); err != nil {
 		a.finishRun(err)
 		return
@@ -122,19 +123,19 @@ func (a *agent) finishRun(err error) {
 func (a *agent) settleRun(err error) {
 	a.run.clock.Stop()
 	a.run = nil
-	outcome := finishedOutcome(err)
-	if outcome.kind == outcomeFailed {
+	settled := outcome.Of(err)
+	if settled.Kind == outcome.Failed {
 		if appendErr := a.conversation.Append(a.scope.Context(), &kit.Entry{Theme: a.theme, Label: "runtime", Body: kit.NewParagraph(err.Error(), a.theme.Text)}); appendErr != nil {
 			err = errors.Join(err, appendErr)
-			outcome = finishedOutcome(err)
+			settled = outcome.Of(err)
 		}
 	}
-	if progressErr := a.settledProgress(outcome.progress()); progressErr != nil {
-		outcome = finishedOutcome(errors.Join(err, progressErr))
-		a.setProgress(outcome.progress())
+	if progressErr := a.settledProgress(settled.Progress()); progressErr != nil {
+		settled = outcome.Of(errors.Join(err, progressErr))
+		a.setProgress(settled.Progress())
 	}
-	a.outcome = outcome
-	if outcome.kind == outcomeCompleted {
+	a.outcome = settled
+	if settled.Kind == outcome.Completed {
 		_ = a.runtime.Session().Notify("mock agent completed")
 	}
 }
