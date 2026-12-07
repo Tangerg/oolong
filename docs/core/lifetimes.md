@@ -89,6 +89,8 @@ Inline shutdown drains the final accepted frame before admitting cursor cleanup,
 
 StreamDocument bounds retained source bytes. Capture bounds retained row and atom storage and the strings it owns while drawing. Publisher bounds complete retained captures. The runtime bounds action and resource admission; the writer bounds encoded bytes and pending transport. These quantities are deliberately not added into a fictitious universal memory number, and caller allocations inside a custom renderer remain the caller's responsibility.
 
+Capture copies a link target only when the clipped range contains an atom head. Measuring the width of a combining sequence also builds a string, so the drawing budget applies even when its head is outside the clip.
+
 An application obtains a producer with `runtime.Publisher()`. Its `TryPublish` checks the live session and writer on every admission, including through a saved handle. A successful admission schedules a frame. A custom compositor constructs its publisher with `publication.New(publication.Config{Viewport: canvas})`. Each capture reads the canvas's current width and colours. The compositor passes `batch.Contents()...` to `canvas.Prepare` and settles the batch with the sequence accepted by its writer.
 
 ## Callback authority

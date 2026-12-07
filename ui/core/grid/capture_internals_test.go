@@ -56,6 +56,18 @@ func TestFrozenStoredBytesCountsWhatItKeeps(t *testing.T) {
 	}
 }
 
+func TestFreezeAdmitsARunBeforeAllocatingIt(t *testing.T) {
+	surface := NewSurface(40, 1)
+	surface.View().Fill(surface.Bounds(), Style{Attr: Bold})
+	b := frozenBuilder{limit: frozenRunBytes - 1}
+	if err := b.freeze(surface.row(0), &captureStorage{}); !errors.Is(err, ErrCaptureLimit) {
+		t.Fatalf("over-budget run: %v", err)
+	}
+	if cap(b.runs) != 0 {
+		t.Fatalf("allocated room for %d runs before refusing the first", cap(b.runs))
+	}
+}
+
 type drawableFunc struct {
 	rows int
 	draw func(View)

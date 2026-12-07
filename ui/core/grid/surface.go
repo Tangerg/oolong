@@ -159,13 +159,11 @@ func (s *Surface) CopyRows(src *Surface, srcTop, dstTop, n int) {
 
 // Only the head owns appearance. A clipped region that starts on a continuation
 // skips its atom, so adjacent regions apply even non-idempotent changes once.
-func (s *Surface) mutateAppearance(area image.Rectangle, mutate func(*Style, *string)) {
+func (s *Surface) restyle(area image.Rectangle, mutate func(*Style)) {
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		row := s.row(y)
-		for x := row.head(area.Min.X); x < area.Max.X; x += row[x].Width() {
-			if x >= area.Min.X {
-				mutate(&row[x].Style, &row[x].Link)
-			}
+		for x := row.firstHead(area.Min.X, area.Max.X); x < area.Max.X; x += row[x].Width() {
+			mutate(&row[x].Style)
 		}
 	}
 }

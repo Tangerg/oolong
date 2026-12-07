@@ -63,6 +63,10 @@ type frozenRun struct {
 	style       Style
 }
 
+func (r *frozenRun) matches(head *Cell) bool {
+	return r.style == head.Style && r.link == head.Link && r.size == len(head.content) && r.span == head.span
+}
+
 // Capture measures once. Content taller than the scratch it draws through is
 // drawn once per window of rows, and each row is visible to exactly one drawing.
 // Failure transfers nothing; the drawing view expires even if the callback exits
@@ -186,30 +190,28 @@ type frozenBuilder struct {
 // sequence of complete atoms, so a head's span says how many cells it covers.
 func (b *frozenBuilder) freeze(cells cellRow, links *captureStorage) error {
 	cells = trimBlankTail(cells)
-	runs := len(b.runs)
-	cost := int64(0)
+	first := len(b.runs)
 	for x := 0; x < len(cells); {
 		head := &cells[x]
 		width := head.Width()
 		x += width
-		cost += int64(len(head.content))
-		b.widest = max(b.widest, width)
-		if last := len(b.runs) - 1; last >= runs {
-			run := &b.runs[last]
-			if run.style == head.Style && run.link == head.Link && run.size == len(head.content) && run.span == head.span {
-				run.atoms++
-				continue
-			}
+		last := len(b.runs) - 1
+		extend := last >= first && b.runs[last].matches(head)
+		cost := int64(len(head.content))
+		if !extend {
+			cost += frozenRunBytes + links.retainedCost(head.Link)
 		}
-		b.runs = append(b.runs, frozenRun{link: head.Link, size: len(head.content), atoms: 1, span: head.span, style: head.Style})
-		cost += frozenRunBytes + links.retainedCost(head.Link)
-	}
-	if cost > b.limit-b.bytes {
-		return ErrCaptureLimit
-	}
-	b.bytes += cost
-	for x := 0; x < len(cells); x += cells[x].Width() {
-		b.content = append(b.content, cells[x].content...)
+		if cost > b.limit-b.bytes {
+			return ErrCaptureLimit
+		}
+		b.bytes += cost
+		b.widest = max(b.widest, width)
+		if extend {
+			b.runs[last].atoms++
+		} else {
+			b.runs = append(b.runs, frozenRun{link: head.Link, size: len(head.content), atoms: 1, span: head.span, style: head.Style})
+		}
+		b.content = append(b.content, head.content...)
 	}
 	b.rows = append(b.rows, frozenRow{text: len(b.content), runs: len(b.runs)})
 	return nil

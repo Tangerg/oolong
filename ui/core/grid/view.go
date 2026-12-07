@@ -152,7 +152,7 @@ func (v View) Blend(r image.Rectangle, over Color, opacity float64) {
 		return
 	}
 	ground := v.surface.ground
-	v.surface.mutateAppearance(area, func(current *Style, _ *string) {
+	v.surface.restyle(area, func(current *Style) {
 		style := ground.Resolve(*current)
 		current.FG = style.FG.mix(over, opacity)
 		current.BG = style.BG.mix(over, opacity)
@@ -174,7 +174,7 @@ func (v View) Fade(r image.Rectangle, amount float64) {
 		return
 	}
 	ground := v.surface.ground
-	v.surface.mutateAppearance(area, func(current *Style, _ *string) {
+	v.surface.restyle(area, func(current *Style) {
 		style := ground.Resolve(*current)
 		current.FG = style.FG.mix(style.BG, amount)
 	})
@@ -287,21 +287,21 @@ func (v View) combine(cx, y int, cluster string) int {
 		// The implicit blank still advances a column on the wire.
 		base = " "
 	}
-	if !image.Pt(head, y).In(v.clipped()) {
-		// A head outside the clip is not repainted, but the join still changes
-		// its width, and the advance reports that whatever was clipped.
-		return graphemeWidth(base+cluster) - prev.Width()
-	}
-	if !v.surface.capture.reserve(int64(len(base) + len(cluster))) {
+	if !v.surface.capture.reserve(int64(len(base)) + int64(len(cluster))) {
 		return 0
 	}
 	combined := prev
 	combined.content = base + cluster
 	width := graphemeWidth(combined.content)
 	delta := width - prev.Width()
+	clip := v.clipped()
+	if !image.Pt(head, y).In(clip) {
+		// Measuring a clipped join still builds the cluster and reports its advance.
+		return delta
+	}
 	end := layout.Translate(head, width)
-	if end > v.clipped().Max.X {
-		row.fill(head, v.clipped().Max.X, combined.Style)
+	if end > clip.Max.X {
+		row.fill(head, clip.Max.X, combined.Style)
 	} else {
 		row.writeAtom(head, width, combined)
 	}
@@ -318,15 +318,16 @@ func (v View) Link(x, y, w int, target string) {
 	if at.Y < clip.Min.Y || at.Y >= clip.Max.Y {
 		return
 	}
-	from := max(at.X, clip.Min.X)
+	row := v.surface.row(at.Y)
 	to := min(layout.Translate(at.X, w), clip.Max.X)
-	if from >= to {
+	from := row.firstHead(max(at.X, clip.Min.X), to)
+	if from == to {
 		return
 	}
 	target = v.surface.ownLink(from, at.Y, LinkTarget(target))
-	v.surface.mutateAppearance(Area(from, at.Y, to-from, 1), func(_ *Style, link *string) {
-		*link = target
-	})
+	for x := from; x < to; x += row[x].Width() {
+		row[x].Link = target
+	}
 }
 
 // Paint registers r in the frame's [Painter] composition. Native content stays

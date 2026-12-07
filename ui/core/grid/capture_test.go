@@ -61,6 +61,23 @@ func TestCaptureRejectsNativePaintBeforePublication(t *testing.T) {
 	}
 }
 
+func TestCaptureChargesLinksOnlyWhenTheClipOwnsAnAtom(t *testing.T) {
+	target := strings.Repeat("unused", 200)
+	body := content(1, func(v grid.View) {
+		v.Text(0, 0, "中a", grid.Style{})
+		v.Link(0, 0, 1, "first")
+		v.Sub(grid.Area(1, 0, 1, 1)).Link(0, 0, 1, target)
+		v.Link(1, 0, 2, "second")
+	})
+	frozen, err := grid.Capture(grid.CaptureConfig{Content: body, Width: 3, MaxBytes: 512})
+	testcheck.NoError(t, err)
+	rows, err := frozen.Rows(3)
+	testcheck.NoError(t, err)
+	if rows[0][0].Link != "first" || rows[0][1].Link != "first" || rows[0][2].Link != "second" {
+		t.Fatalf("captured links = %+v", rows)
+	}
+}
+
 func TestCaptureBudgetsTheOwnedDestinationOnce(t *testing.T) {
 	const width = 256
 	target := strings.Repeat("target", 512)
@@ -115,6 +132,13 @@ func TestCaptureRefusesOversizedStringBeforeCopyingIt(t *testing.T) {
 	})
 	if _, err := grid.Capture(grid.CaptureConfig{Content: joined, Width: 1, MaxBytes: 1024}); !errors.Is(err, grid.ErrCaptureLimit) {
 		t.Fatalf("oversized join: %v", err)
+	}
+	clipped := content(1, func(v grid.View) {
+		v.Text(0, 0, "e", grid.Style{})
+		v.Sub(grid.Area(1, 0, 1, 1)).Text(0, 0, strings.Repeat("\u0301", 1024), grid.Style{})
+	})
+	if _, err := grid.Capture(grid.CaptureConfig{Content: clipped, Width: 2, MaxBytes: 1024}); !errors.Is(err, grid.ErrCaptureLimit) {
+		t.Fatalf("oversized join measured outside the clip: %v", err)
 	}
 	var typedNil *captureBlock
 	if f, err := grid.Capture(grid.CaptureConfig{Content: typedNil, Width: 1}); err != nil || f.RowCount() != 0 {

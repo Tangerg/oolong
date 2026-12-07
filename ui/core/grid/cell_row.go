@@ -6,6 +6,18 @@ type cellRow []Cell
 
 func (r cellRow) head(x int) int { return x + min(int(r[x].span), 0) }
 
+// firstHead returns the first atom owned by [from,to), or to if there is none.
+func (r cellRow) firstHead(from, to int) int {
+	if from >= to {
+		return to
+	}
+	head := r.head(from)
+	if head < from {
+		return min(head+r[head].Width(), to)
+	}
+	return from
+}
+
 func (r cellRow) cell(x int) Cell {
 	c := r[x]
 	if c.span < 0 {
