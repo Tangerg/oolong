@@ -24,13 +24,15 @@ func BenchmarkTranscriptReplaceLastFrame(b *testing.B) {
 	tail := [2]grid.Drawable{transcriptBody(labels[0]), transcriptBody(labels[1])}
 	id := transcriptAdd(b, m, tail[0]).ID()
 	root := scenetest.For(b).Mount(m.Element())
-	view := grid.NewSurface(80, 24).View()
+	screen := grid.NewScreen(80, 24)
+	view := screen.Frame()
 	root.Draw(view)
 	var i int
 	b.ReportAllocs()
 	for b.Loop() {
 		i = 1 - i
 		testcheck.NoError(b, m.Replace(id, tail[i]))
+		view = screen.Frame()
 		root.Draw(view)
 	}
 	if got, want := rowText(view, 23), labels[i]; got != want {

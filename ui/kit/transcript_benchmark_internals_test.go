@@ -29,7 +29,8 @@ func BenchmarkTranscriptSelectedFrame(b *testing.B) {
 	_, err := model.Add(text.NewBlock(text.BlockConfig{Lines: lines}))
 	testcheck.NoError(b, err)
 	root := scenetest.For(b).Mount(reader.Element())
-	view := grid.NewSurface(80, 24).View()
+	screen := grid.NewScreen(80, 24)
+	view := screen.Frame()
 	root.Draw(view)
 	source := model.Layout()
 	first, _ := source.Hit(base.Point{})
@@ -37,7 +38,11 @@ func BenchmarkTranscriptSelectedFrame(b *testing.B) {
 	model.Selection().Set(model.Layout(), base.TextRange{Start: first.Start, End: last.End})
 	b.ReportAllocs()
 	for b.Loop() {
+		view = screen.Frame()
 		root.Draw(view)
+	}
+	if cell, ok := view.CellAt(0, 0); !ok || cell.Style != reader.appearance.palette().Selection {
+		b.Fatal("first visible row lost its selection")
 	}
 }
 
@@ -50,7 +55,8 @@ func BenchmarkTranscriptMatchedFrame(b *testing.B) {
 			_, err := model.Add(transcriptSearchRows(rows))
 			testcheck.NoError(b, err)
 			root := scenetest.For(b).Mount(reader.Element())
-			view := grid.NewSurface(80, 24).View()
+			screen := grid.NewScreen(80, 24)
+			view := screen.Frame()
 			root.Draw(view)
 			spans := make([]base.Span, rows)
 			for i := range spans {
@@ -66,7 +72,11 @@ func BenchmarkTranscriptMatchedFrame(b *testing.B) {
 			model.Scroll().ToBottom()
 			b.ReportAllocs()
 			for b.Loop() {
+				view = screen.Frame()
 				root.Draw(view)
+			}
+			if cell, ok := view.CellAt(0, 23); !ok || cell.Style != reader.appearance.palette().Selection {
+				b.Fatal("last visible row lost its match")
 			}
 		})
 	}
