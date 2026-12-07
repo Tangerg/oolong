@@ -168,7 +168,24 @@ func delimiter(above, below int, glyphs Delimiter, style grid.Style) box {
 }
 
 func radical(content box, glyphs Glyphs, textStyle, ruleStyle grid.Style) box {
-	return horizontal(atom(glyphs.Radical, textStyle), overlined(content, glyphs, ruleStyle))
+	return horizontal(radicalSign(content.above, glyphs, textStyle), overlined(content, glyphs, ruleStyle))
+}
+
+// radicalSign rises through every row the radicand occupies above its baseline.
+// The overline sits one row higher still, diagonally after the sign's top as it
+// is after a one-row sign, so a tall radicand's rule does not float free of it.
+func radicalSign(rise int, glyphs Glyphs, style grid.Style) box {
+	sign := atom(glyphs.Radical, style)
+	if rise == 0 {
+		return sign
+	}
+	stroke := atom(glyphs.Vertical, style)
+	out := box{width: max(sign.width, stroke.width), above: rise}
+	out.add(sign, out.width-sign.width, 0)
+	for y := -rise; y < 0; y++ {
+		out.add(stroke, out.width-stroke.width, y)
+	}
+	return out
 }
 
 func (b *box) lines() ([]text.Line, error) {

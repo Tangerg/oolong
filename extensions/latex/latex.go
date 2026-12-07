@@ -24,16 +24,20 @@ type Delimiter struct {
 type Glyphs struct {
 	Horizontal string
 	Radical    string
-	Ellipsis   string
-	Left       Delimiter
-	Right      Delimiter
-	Plain      bool
+	// Vertical raises the radical sign beside a radicand taller than one row, so
+	// the rule over the radicand still meets its sign.
+	Vertical string
+	Ellipsis string
+	Left     Delimiter
+	Right    Delimiter
+	Plain    bool
 }
 
 func Unicode() Glyphs {
 	return Glyphs{
 		Horizontal: "─",
 		Radical:    "√",
+		Vertical:   "│",
 		Ellipsis:   "…",
 		Left: Delimiter{
 			Single: "(", Top: "⎛", Middle: "⎜", Bottom: "⎝",
@@ -50,6 +54,7 @@ func ASCII() Glyphs {
 	return Glyphs{
 		Horizontal: "-",
 		Radical:    "sqrt",
+		Vertical:   "|",
 		Ellipsis:   "...",
 		Left: Delimiter{
 			Single: "(", Top: "/", Middle: "|", Bottom: "\\",
@@ -77,6 +82,7 @@ func (g Glyphs) normalized() Glyphs {
 	}
 	g.Horizontal = cmp.Or(g.Horizontal, base.Horizontal)
 	g.Radical = cmp.Or(g.Radical, base.Radical)
+	g.Vertical = cmp.Or(g.Vertical, base.Vertical)
 	g.Ellipsis = cmp.Or(g.Ellipsis, base.Ellipsis)
 	g.Left = g.Left.normalized(base.Left)
 	g.Right = g.Right.normalized(base.Right)

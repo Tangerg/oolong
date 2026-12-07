@@ -101,6 +101,29 @@ func TestARootIndexIsNotWhereAPowerWouldBe(t *testing.T) {
 	}
 }
 
+// A radicand taller than a row lifts its rule; the sign rises with it instead of
+// leaving that rule floating rows above the radical it closes.
+func TestATallRadicandKeepsItsRuleOnTheSign(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		look   latex.Look
+		want   []string
+	}{
+		{source: `\sqrt{x}`, want: []string{" ─", "√x"}},
+		{source: `\sqrt{x^2}`, want: []string{" ──", "│ 2", "√x"}},
+		{source: `\sqrt{\frac{a}{b}}`, want: []string{" ───", "│ a", "√───", "  b"}},
+		{source: `\sqrt{x^2}`, look: latex.Look{Glyphs: latex.ASCII()}, want: []string{"    --", "   | 2", "sqrtx"}},
+	} {
+		formula := latex.Render(test.source, test.look)
+		if err := formula.Err(); err != nil {
+			t.Fatalf("Render(%q): %v", test.source, err)
+		}
+		if got := formulaRows(t, formula, 40); !slices.Equal(got, test.want) {
+			t.Errorf("Render(%q, plain=%t) =\n%s\nwant\n%s", test.source, test.look.Glyphs.Plain, strings.Join(got, "\n"), strings.Join(test.want, "\n"))
+		}
+	}
+}
+
 func TestAStructuralMacroReportsTheArgumentsItNeeds(t *testing.T) {
 	for _, source := range []string{`\binom{n}`, `\stackrel{def}`, `\sqrt`} {
 		if err := latex.Render(source, latex.Look{}).Err(); err == nil {
