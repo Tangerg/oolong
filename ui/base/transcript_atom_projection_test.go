@@ -211,23 +211,47 @@ func TestTranscriptRejectsChangedAtomBoundariesWithEqualCopiedBytes(t *testing.T
 	}
 }
 
-type borrowedLineProjection struct {
-	content text.Line
-	offset  int
+type projectedRows []text.Row
+
+func (rows projectedRows) HeightForWidth(int) int { return len(rows) }
+func (rows projectedRows) Rows(int) []text.Row    { return rows }
+func (rows projectedRows) Draw(view grid.View) {
+	for i, row := range rows {
+		row.Content.Draw(view, row.Offset, i)
+	}
 }
 
-func (borrowedLineProjection) HeightForWidth(int) int { return 1 }
-
-func (p borrowedLineProjection) Draw(view grid.View) { p.content.Draw(view, 0, 0) }
-
-func (p borrowedLineProjection) Rows(int) []text.Row {
-	return []text.Row{{Content: p.content, Offset: p.offset}}
+func TestTranscriptCaretResolvesBothSidesOfEmptyJoinedRows(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, projectedRows{
+		{Content: text.Of("a", grid.Style{})},
+		{Joined: true},
+		{Joined: true},
+		{Joined: true, Offset: 3, Content: text.Of("b", grid.Style{})},
+		{},
+	})
+	transcriptCommit(t, transcriptScene(t, m), 8, 5, 1)
+	l := m.Layout()
+	hit, ok := l.Hit(base.Point{})
+	if !ok {
+		t.Fatal("missing first row")
+	}
+	point := hit.End
+	for _, query := range []struct {
+		affinity text.Affinity
+		want     base.Point
+	}{{text.Backward, base.Point{Col: 1}}, {text.Forward, base.Point{Row: 3, Col: 3}}} {
+		point.Position.Affinity = query.affinity
+		if got, found := l.Caret(point); !found || got != query.want {
+			t.Errorf("affinity %v = %v (%v), want %v", query.affinity, got, found, query.want)
+		}
+	}
 }
 
 func TestTranscriptOwnsTheProjectorsSpanStorage(t *testing.T) {
 	content := text.Line{{Text: " "}, {Text: "🏻X", BreakBefore: true}}
 	model := transcriptModel(t, base.TranscriptConfig{})
-	transcriptAdd(t, model, borrowedLineProjection{content: content})
+	transcriptAdd(t, model, projectedRows{{Content: content}})
 	transcriptCommit(t, transcriptScene(t, model), 8, 1, 1)
 	projection := model.Layout()
 	if content[0].BreakBefore {
@@ -253,7 +277,7 @@ func TestTranscriptOwnsTheProjectorsSpanStorage(t *testing.T) {
 
 func TestTranscriptHighlightSaturatesAProjectedColumn(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
-	transcriptAdd(t, m, borrowedLineProjection{content: text.Of("中", grid.Style{}), offset: math.MaxInt - 1})
+	transcriptAdd(t, m, projectedRows{{Content: text.Of("中", grid.Style{}), Offset: math.MaxInt - 1}})
 	transcriptCommit(t, transcriptScene(t, m), 4, 1, 1)
 	l := m.Layout()
 	hit, ok := l.Hit(base.Point{Col: math.MaxInt - 1})
@@ -270,7 +294,7 @@ func TestTranscriptHighlightSaturatesAProjectedColumn(t *testing.T) {
 func TestTranscriptAcceptsSearchAtTheProjectedColumnBoundaries(t *testing.T) {
 	for _, offset := range []int{-1, math.MaxInt - 1} {
 		m := transcriptModel(t, base.TranscriptConfig{})
-		transcriptAdd(t, m, borrowedLineProjection{content: text.Of("中", grid.Style{}), offset: offset})
+		transcriptAdd(t, m, projectedRows{{Content: text.Of("中", grid.Style{}), Offset: offset}})
 		transcriptCommit(t, transcriptScene(t, m), 4, 1, 1)
 		l := m.Layout()
 		result, err := base.Scan(t.Context(), base.ScanConfig{Rows: l.Rows(0, 1), Query: "中"})

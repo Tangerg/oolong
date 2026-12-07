@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"image"
+	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -88,31 +89,27 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 	return text.Range{Start: start, End: end}, true
 }
 
-func (m *transcriptTextMap) caret(position text.Position) (image.Point, bool) {
-	if m == nil {
-		return image.Point{}, false
-	}
+func (m *transcriptTextMap) caret(position text.Position) image.Point {
 	position = m.logical.Normalize(position)
-	for i, start := range m.starts {
+	i := sort.Search(len(m.rows), func(i int) bool {
+		start := m.starts[i]
+		if start.Line != position.Line {
+			return start.Line > position.Line
+		}
 		end := start.Byte + m.rows[i].Content.ByteLen()
-		if start.Line != position.Line || position.Byte > end {
-			continue
+		if end != position.Byte || position.Affinity == text.Backward {
+			return end >= position.Byte
 		}
-		if position.Byte < start.Byte && position.Affinity == text.Backward {
-			// Whitespace consumed by reflow has two visible neighbors.
-			i--
-			start = m.starts[i]
-		} else if position.Byte == end && position.Affinity == text.Forward && i+1 < len(m.rows) {
-			next := m.starts[i+1]
-			if next.Line == start.Line && next.Byte == end {
-				continue
-			}
-		}
-		row := m.rows[i]
-		column := row.Content.ColumnOf(position.Byte - start.Byte)
-		return image.Pt(layout.Translate(row.Offset, column), i), true
+		// A forward caret belongs to the last row sharing this boundary.
+		return i+1 == len(m.rows) || m.starts[i+1].Line != start.Line || m.starts[i+1].Byte != end
+	})
+	if position.Byte < m.starts[i].Byte && position.Affinity == text.Backward {
+		// Whitespace consumed by reflow has two visible neighbors.
+		i--
 	}
-	return image.Point{}, false
+	row := m.rows[i]
+	column := row.Content.ColumnOf(position.Byte - m.starts[i].Byte)
+	return image.Pt(layout.Translate(row.Offset, column), i)
 }
 
 func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to int) []image.Rectangle {
@@ -235,8 +232,8 @@ func (l TranscriptLayout) Caret(point TextPoint) (Point, bool) {
 	if !valid {
 		return Point{}, false
 	}
-	at, ok := block.mapping.caret(point.Position)
-	return Point{Row: block.top + at.Y, Col: at.X}, ok
+	at := block.mapping.caret(point.Position)
+	return Point{Row: block.top + at.Y, Col: at.X}, true
 }
 
 // Layout returns the last committed immutable geometry and logical-text mapping.

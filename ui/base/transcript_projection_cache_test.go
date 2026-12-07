@@ -3,6 +3,7 @@ package base_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -34,6 +35,25 @@ func BenchmarkTranscriptReplaceLastFrame(b *testing.B) {
 	}
 	if got, want := rowText(view, 23), labels[i]; got != want {
 		b.Fatalf("last painted row = %q, want %q", got, want)
+	}
+}
+
+func BenchmarkTranscriptLastCaret(b *testing.B) {
+	const rows = 10_000
+	m := transcriptModel(b, base.TranscriptConfig{})
+	transcriptAdd(b, m, transcriptBody(strings.Repeat("row\n", rows-1)+"row"))
+	transcriptCommit(b, transcriptScene(b, m), 80, 24, 1)
+	source := m.Layout()
+	last, ok := source.Hit(base.Point{Row: rows - 1, Col: 2})
+	if !ok {
+		b.Fatal("missing last row")
+	}
+	want := base.Point{Row: rows - 1, Col: 3}
+	b.ReportAllocs()
+	for b.Loop() {
+		if got, found := source.Caret(last.End); !found || got != want {
+			b.Fatalf("caret = %v (%v), want %v", got, found, want)
+		}
 	}
 }
 
