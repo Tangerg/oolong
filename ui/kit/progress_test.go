@@ -51,6 +51,16 @@ func TestTheNumberBesideABarDoesNotMoveTheBar(t *testing.T) {
 	gridtest.RequireRows(t, gridtest.Paint(14, 1, hundred.Draw), []string{"#########.100%"})
 }
 
+// TestTheNumberBesideABarNeverClaimsUnfinishedWorkIsDone: the bar's last cell
+// stays partial until the work is finished, and the number must not say 100%
+// while it does.
+func TestTheNumberBesideABarNeverClaimsUnfinishedWorkIsDone(t *testing.T) {
+	p := kit.Progress{Glyphs: kit.ASCII(), Done: 999, Total: 1000, Percent: true}
+	gridtest.RequireRows(t, gridtest.Paint(14, 1, p.Draw), []string{"########-..99%"})
+	p.Done = 1000
+	gridtest.RequireRows(t, gridtest.Paint(14, 1, p.Draw), []string{"#########.100%"})
+}
+
 func TestTheNumberBesideABarIsNeverClippedIntoAnotherNumber(t *testing.T) {
 	p := kit.Progress{Glyphs: kit.ASCII(), Done: 30, Total: 100, Percent: true}
 	gridtest.RequireRows(t, gridtest.Paint(1, 1, p.Draw), []string{"-"})

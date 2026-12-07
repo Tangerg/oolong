@@ -132,7 +132,7 @@ func ExampleProgress() {
 	show(28, p.HeightForWidth(28), p.Draw)
 
 	// Output:
-	// |fetching █████▎░░░░░░░░  38%|
+	// |fetching █████▎░░░░░░░░  37%|
 }
 
 func ExampleNewTabs_selection() {

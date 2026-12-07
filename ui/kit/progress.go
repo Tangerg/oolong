@@ -25,8 +25,9 @@ type Progress struct {
 	Done, Total int
 	// Label precedes the bar and is truncated to fit.
 	Label string
-	// Percent appends the fraction as a number. It is omitted rather than clipped
-	// when it does not fit, since a clipped percentage reads as another value.
+	// Percent appends the fraction as a whole number, rounded down as the bar is,
+	// so it reads 100% only once the work is finished. It is omitted rather than
+	// clipped when it does not fit, since a clipped percentage reads as another value.
 	Percent bool
 }
 
@@ -56,7 +57,7 @@ func (p Progress) Draw(v grid.View) {
 			Draw(v.Sub(boxes.label))
 	}
 	if p.Percent {
-		percent := strconv.Itoa(int(math.Round(p.Fraction()*100))) + "%"
+		percent := strconv.Itoa(int(math.Floor(p.Fraction()*100))) + "%"
 		Label{Text: percent, Style: p.Theme.Muted, Align: layout.End}.
 			Draw(v.Sub(boxes.value))
 	}
