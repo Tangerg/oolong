@@ -65,7 +65,7 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 				return pointers, func() { released++ }, nil
 			},
 		}
-		pipe := newInputPipe(ctx, root, source, source.Events(), func(time.Time) (uint64, bool) {
+		pipe := newInputPipe(ctx, root, Environment{}, source, source.Events(), func(time.Time) (uint64, bool) {
 			t.Error("synthetic input was recaptured as physical input")
 			return 0, false
 		}, Config{InputEvents: 1, InputBytes: 1})
@@ -115,7 +115,7 @@ func TestPointerBindingSharesTheInputLifetime(t *testing.T) {
 						return pointers, func() { released++ }, nil
 					},
 				}
-				pipe := newInputPipe(ctx, nil, source, source.Events(), nil, Config{InputBytes: 1})
+				pipe := newInputPipe(ctx, nil, Environment{}, source, source.Events(), nil, Config{InputBytes: 1})
 				defer func() { cancel(); <-pipe.done }()
 				var want error
 				switch ending {
@@ -177,7 +177,7 @@ func TestMalformedPointerBindingIsRejectedAndReleased(t *testing.T) {
 						return stream, release, binding.err
 					},
 				}
-				pipe := newInputPipe(t.Context(), nil, source, source.Events(), nil, Config{})
+				pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{})
 				<-pipe.done
 				err := pipe.takeResult()
 				if err == nil || binding.err != nil && !errors.Is(err, binding.err) {
@@ -212,7 +212,7 @@ func TestPointerBindingFailureUnwindsOnTheProgramOwner(t *testing.T) {
 					},
 				}
 				close(source.events)
-				pipe := newInputPipe(t.Context(), nil, source, source.Events(), nil, Config{})
+				pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{})
 				<-pipe.done
 				var recovered any
 				returned := false
@@ -230,5 +230,32 @@ func TestPointerBindingFailureUnwindsOnTheProgramOwner(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSyntheticWheelReportsCarryTheHostsBatching(t *testing.T) {
+	said := input.Wheel{Reports: 1, Rows: 3, Trackpad: 15}
+	var got input.Wheel
+	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Handle: func(event scene.Event) scene.EventResult {
+		mouse, ok := event.Input().(input.Mouse)
+		got = mouse.Wheel
+		return scene.EventResult{Consumed: ok}
+	}})})
+	testcheck.NoError(t, err)
+	defer root.Close()
+	prepared, err := root.Prepare(grid.NewScreen(1, 1).Frame())
+	testcheck.NoError(t, err)
+	prepared.Commit(1)
+	root.Wrote(1)
+	var capture func(input.Mouse, uint64) scene.CapturedInput
+	source := &pointerBindingSource{bind: func(bound func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error) {
+		capture = bound
+		return make(chan scene.CapturedInput), func() {}, nil
+	}}
+	_, release, err := bindPointerInput(root, Environment{facts: &environmentFacts{wheel: said}}, source)
+	testcheck.NoError(t, err)
+	defer release()
+	if !root.HandleInput(capture(input.Mouse{Action: input.WheelDown, Wheel: input.Wheel{Reports: 3}}, 1)) || got != said {
+		t.Fatalf("synthetic wheel report delivered with batching %+v, want the host's %+v", got, said)
 	}
 }

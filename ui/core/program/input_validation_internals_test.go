@@ -16,7 +16,7 @@ func TestHostRejectsInvalidKeyTransition(t *testing.T) {
 	source := &pipeSource{events: make(chan input.Event, 1)}
 	source.events <- input.Key{Code: input.Enter, Transition: input.Transition(255)}
 	close(source.events)
-	pipe := newInputPipe(t.Context(), nil, source, source.Events(), nil, Config{})
+	pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{})
 	<-pipe.done
 	for item := range pipe.events {
 		key, _ := item.event.Input().(input.Key)

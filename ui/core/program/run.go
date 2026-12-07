@@ -99,7 +99,7 @@ func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 	if err = p.buildInterface(cfg, host, width, height, depth); err != nil {
 		return err
 	}
-	p.inputPipe = newInputPipe(sessionContext, p.root, source, events, frames.WrittenAt, cfg.Config)
+	p.inputPipe = newInputPipe(sessionContext, p.root, p.environment, source, events, frames.WrittenAt, cfg.Config)
 	returned := false
 	defer func() {
 		if !returned {

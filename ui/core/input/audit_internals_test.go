@@ -72,11 +72,10 @@ func TestProtocolIdentity(t *testing.T) {
 
 func TestDefaultWheelReportsClassifyLikeExplicitDefault(t *testing.T) {
 	var a WheelAccumulator
-	a.SetWheel(Wheel{Trackpad: 15})
 	now := time.Now()
 	total := 0
 	for i := range 3 {
-		total += a.Accumulate(now.Add(time.Duration(i)*time.Millisecond), 1)
+		total += a.Accumulate(Mouse{Action: WheelDown, At: now.Add(time.Duration(i) * time.Millisecond), Wheel: Wheel{Trackpad: 15}})
 	}
 	if total != 3 {
 		t.Fatalf("rows=%d", total)

@@ -2344,8 +2344,8 @@ func (h *host) ReportDirectory(path string) error {
 }
 
 func TestAComponentLearnsWhatANotchIs(t *testing.T) {
-	// The fact a scroll cannot work out for itself and a component cannot read from
-	// anywhere else.
+	// Wheel reports carry it, and a component that needs it before any arrives
+	// reads the same answer from the environment.
 	h := newHost(t)
 	h.wheel = input.Wheel{Reports: 1, Rows: 3}
 

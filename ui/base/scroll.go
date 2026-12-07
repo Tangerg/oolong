@@ -47,19 +47,6 @@ type Scroll struct {
 	wheel input.WheelAccumulator
 }
 
-// SetWheel says what the terminal's wheel reports are worth, which is not a constant:
-// terminals disagree about how many of them one notch is. Pass what
-// [input.WheelFor] answered, once.
-//
-// Left alone, the common arrangement is assumed — which is right on most terminals and
-// wrong by at most a factor of three on the rest. That is still better than the fixed
-// number of rows per report this used to scroll, which was wrong by that factor on
-// half of them.
-func (s *Scroll) SetWheel(w input.Wheel) {
-	requireMutable(s.element)
-	s.wheel.SetWheel(w)
-}
-
 // Offset is the current scroll position. Input may change it before another frame
 // commits; use [List.Hit] or [Filter.Hit] to query rows in the presented frame.
 func (s *Scroll) Offset() int { return s.resolved().offset }
@@ -175,18 +162,14 @@ func (s *Scroll) Pages(n int) {
 	}
 }
 
-// HandleWheel consumes vertical wheel reports using the terminal's configured
-// reports per notch. Other mouse actions pass through to the caller.
+// HandleWheel consumes vertical wheel reports, each worth what its
+// [input.Mouse.Wheel] says. Other mouse actions pass through to the caller.
 func (s *Scroll) HandleWheel(mouse input.Mouse) bool {
 	requireMutable(s.element)
-	switch mouse.Action {
-	case input.WheelUp:
-		s.By(s.wheel.Accumulate(mouse.At, -1))
-	case input.WheelDown:
-		s.By(s.wheel.Accumulate(mouse.At, 1))
-	default:
+	if mouse.Action != input.WheelUp && mouse.Action != input.WheelDown {
 		return false
 	}
+	s.By(s.wheel.Accumulate(mouse))
 	return true
 }
 

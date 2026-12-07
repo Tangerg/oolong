@@ -25,7 +25,7 @@ func TestRunSettlesTheSourceResultOnceAcrossEOFAndShutdown(t *testing.T) {
 			close(source.events)
 			owner, runtime, _ := preparationOwner(t, scene.NewElement(scene.ElementConfig{}))
 			owner.cancel = cancel
-			owner.inputPipe = newInputPipe(ctx, owner.root, source, source.Events(), nil, Config{})
+			owner.inputPipe = newInputPipe(ctx, owner.root, Environment{}, source, source.Events(), nil, Config{})
 			<-owner.inputPipe.done
 			switch ending {
 			case "quit":

@@ -61,6 +61,17 @@ func (e Environment) Color() grid.Depth { return e.learned().color }
 
 func (e Environment) Wheel() input.Wheel { return e.learned().wheel }
 
+// batched gives a wheel report the batching its host reported, so every view reads
+// the same measure from the report instead of each being told it separately. The
+// session is the only writer: whatever a source put there is replaced, and a host
+// that reported nothing gives the common arrangement.
+func (e Environment) batched(mouse input.Mouse) input.Mouse {
+	if mouse.Action == input.WheelUp || mouse.Action == input.WheelDown {
+		mouse.Wheel = e.learned().wheel
+	}
+	return mouse
+}
+
 func (e Environment) Keyboard() (input.KeyboardFeatures, bool) { return e.learned().keyboard.Get() }
 
 // Locale reports the character locale of the user-facing terminal. An empty string

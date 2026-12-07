@@ -50,7 +50,7 @@ func TestRepaintPressureRestoresInputProgressThroughSourceTermination(t *testing
 						ctx: ctx, cancel: cancel, tasks: newTaskQueue(0, 0),
 						framePreparation: func(int, int) (bool, error) { return false, nil },
 					}
-					owner.inputPipe = newInputPipe(ctx, root, source, source.Events(), nil, Config{InputEvents: capacity.events, InputBytes: capacity.bytes})
+					owner.inputPipe = newInputPipe(ctx, root, Environment{}, source, source.Events(), nil, Config{InputEvents: capacity.events, InputBytes: capacity.bytes})
 					defer owner.stopFixture()
 					testcheck.NoError(t, owner.answerRepaint(&repaintRequest{reply: func(width, height int, err error) {
 						replies++
@@ -92,7 +92,7 @@ func TestPressureQueryReturnsCreditsBeforeRefusingAdmission(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		source := &pipeSource{events: make(chan input.Event)}
-		pipe := newInputPipe(ctx, nil, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 1})
+		pipe := newInputPipe(ctx, nil, Environment{}, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 1})
 		defer func() { cancel(); <-pipe.done }()
 		source.events <- input.Key{Rune: 'a'}
 		first := <-pipe.events

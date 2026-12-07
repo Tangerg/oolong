@@ -11,7 +11,6 @@ import (
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -30,7 +29,6 @@ const (
 type conversation struct {
 	theme      kit.Theme
 	glyphs     kit.Glyphs
-	wheel      input.Wheel
 	publisher  base.TranscriptPublisher
 	transcript *base.Transcript
 	group      *scene.Group
@@ -46,13 +44,12 @@ type conversationConfig struct {
 	Theme     kit.Theme
 	Glyphs    kit.Glyphs
 	Locale    string
-	Wheel     input.Wheel
 	Publisher base.TranscriptPublisher
 }
 
 func newConversation(cfg conversationConfig) (*conversation, error) {
 	c := &conversation{
-		theme: cfg.Theme, glyphs: cfg.Glyphs, wheel: cfg.Wheel, publisher: cfg.Publisher,
+		theme: cfg.Theme, glyphs: cfg.Glyphs, publisher: cfg.Publisher,
 		render: agentMarkdownLook(cfg.Theme, cfg.Locale).Renderer(),
 	}
 	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: func(err error) { c.prepareErr = errors.Join(c.prepareErr, err) }})
@@ -77,7 +74,6 @@ func (c *conversation) resetView() error {
 	}
 	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: behavior, Scope: c.theme.Scope(), Glyphs: c.glyphs})
 	transcript := view.Controller()
-	transcript.Scroll().SetWheel(c.wheel)
 	transcript.Sticky().SetMinHeight(stickyMinRows)
 	transcript.Sticky().SetGap(stickyGapRows)
 	view.Element().SetFocusable(nil)

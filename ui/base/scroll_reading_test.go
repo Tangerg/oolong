@@ -105,8 +105,7 @@ func TestZeroScrollPreservesPendingReveal(t *testing.T) {
 		{"rows", func(scroll *base.Scroll) { scroll.By(0) }},
 		{"pages", func(scroll *base.Scroll) { scroll.Pages(0) }},
 		{"fractional wheel", func(scroll *base.Scroll) {
-			scroll.SetWheel(input.Wheel{Reports: 3, Rows: 1})
-			scroll.HandleWheel(input.Mouse{Action: input.WheelUp})
+			scroll.HandleWheel(input.Mouse{Action: input.WheelUp, Wheel: input.Wheel{Reports: 3, Rows: 1}})
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -133,9 +132,8 @@ func TestScrollTakesTheTerminalsWordForWhatANotchIs(t *testing.T) {
 		var s base.Scroll
 		stageScroll(scenes, &s, 1000, 10)
 		s.ToTop()
-		s.SetWheel(w)
 		for range w.Reports {
-			s.HandleWheel(input.Mouse{Action: input.WheelDown})
+			s.HandleWheel(input.Mouse{Action: input.WheelDown, Wheel: w})
 		}
 		return s.Offset()
 	}

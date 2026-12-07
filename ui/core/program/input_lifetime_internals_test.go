@@ -17,7 +17,7 @@ func TestInputPipeReturnsCreditsWhileTheOwnerQueueIsFull(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		source := &pipeSource{events: make(chan input.Event)}
-		pipe := newInputPipe(ctx, nil, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 8})
+		pipe := newInputPipe(ctx, nil, Environment{}, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 8})
 		defer func() { cancel(); <-pipe.done }()
 
 		// Delay two valid acknowledgements until the producer is waiting to send
@@ -55,7 +55,7 @@ func TestSmallInputQueueDrainsAContinuousKeyStreamThroughEOF(t *testing.T) {
 		testcheck.NoError(t, err)
 		defer root.Close()
 		source := &pipeSource{events: make(chan input.Event)}
-		pipe := newInputPipe(t.Context(), root, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 8})
+		pipe := newInputPipe(t.Context(), root, Environment{}, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 8})
 		owner := &program{root: root, inputPipe: pipe, tasks: newTaskQueue(0, 0), writer: new(admissionWriter)}
 		go func() {
 			defer close(source.events)

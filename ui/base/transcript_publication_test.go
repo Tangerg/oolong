@@ -51,7 +51,7 @@ func TestTranscriptCaptureRejectsEveryOwnedReadingMutation(t *testing.T) {
 					case "scroll":
 						model.Scroll().ToBottom()
 					case "wheel":
-						model.Scroll().SetWheel(input.Wheel{})
+						model.Scroll().HandleWheel(input.Mouse{Action: input.WheelDown})
 					case "selection":
 						model.Selection().Clear()
 					case "click interval":

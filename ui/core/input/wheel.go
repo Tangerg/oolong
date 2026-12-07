@@ -119,19 +119,21 @@ func terminalWheel(terminal termenv.Terminal) (Wheel, bool) {
 
 // WheelAccumulator converts wheel reports into rows, retaining fractional rows so
 // reports worth less than one row still produce movement after accumulating. Zero
-// rows is a valid intermediate result.
+// rows is a valid intermediate result. Each report says how its terminal batches
+// them, so the zero value is ready for any session.
 type WheelAccumulator struct {
-	wheel   Wheel
 	carried float64
 	gesture wheelGesture
 }
 
-// Timing evidence belongs to one batching policy; changing that policy ends the
-// gesture without discarding the fractional rows already earned by its reports.
+// Timing evidence belongs to one batching policy; a report under another policy
+// ends the gesture without discarding the fractional rows already earned.
 type wheelGesture struct {
 	began, last time.Time
 	reports     int
-	finger      bool
+	// batching is the reports per notch the evidence was gathered under.
+	batching int
+	finger   bool
 }
 
 const (
@@ -149,36 +151,29 @@ const (
 	fingerReports  = 2
 )
 
-// SetWheel replaces what the reports are worth, keeping any part of a row already
-// accumulated. A changed report count starts a new gesture because prior timing
-// evidence described another batching policy. Row-distance changes keep it.
-func (a *WheelAccumulator) SetWheel(w Wheel) {
-	if a.wheel.effectiveReports() != w.effectiveReports() {
-		a.gesture = wheelGesture{}
-	}
-	a.wheel = w
-}
-
-// Accumulate adds reports in one direction at when and returns the whole rows
-// they complete.
+// Accumulate adds one wheel report and returns the whole rows it completes, worth
+// what [Mouse.Wheel] says a report from its terminal is worth. Any other mouse
+// action returns zero and leaves the state unchanged.
 //
-// The time is what tells a finger from the wheel. Both send the same report, and only
-// how fast they arrive is different: a wheel's notches come as far apart as a hand can
-// turn them, and a finger's motion arrives as fast as the terminal can report it. A
-// zero time deliberately disables temporal classification for synthetic input.
-//
-// A negative report count is upwards, which is what a caller already has: a wheel
-// event is one report in a direction, so this is normally called with plus or minus
-// one. Zero reports provide no gesture evidence and leave state unchanged.
-func (a *WheelAccumulator) Accumulate(when time.Time, reports int) int {
-	if reports == 0 {
+// The report's time is what tells a finger from the wheel. Both send the same report,
+// and only how fast they arrive is different: a wheel's notches come as far apart as a
+// hand can turn them, and a finger's motion arrives as fast as the terminal can report
+// it. A zero time deliberately disables temporal classification for synthetic input.
+func (a *WheelAccumulator) Accumulate(report Mouse) int {
+	var direction float64
+	switch report.Action {
+	case WheelUp:
+		direction = -1
+	case WheelDown:
+		direction = 1
+	default:
 		return 0
 	}
-	distance := a.wheel.Distance()
-	if a.gesture.observe(when, reports, a.wheel) {
-		distance = a.wheel.TrackpadDistance()
+	distance := report.Wheel.Distance()
+	if a.gesture.observe(report.At, report.Wheel) {
+		distance = report.Wheel.TrackpadDistance()
 	}
-	a.carried += float64(reports) * distance
+	a.carried += direction * distance
 	// Truncated towards zero, so a direction change never crosses the boundary and
 	// spends a row it did not earn.
 	rows, remainder := wholeRows(a.carried)
@@ -186,10 +181,13 @@ func (a *WheelAccumulator) Accumulate(when time.Time, reports int) int {
 	return rows
 }
 
-// observe advances gesture identity and reports whether the current reports come
+// observe advances gesture identity and reports whether the current report comes
 // from a finger. Classification belongs to the gesture state itself; converting
 // reports to rows only consumes its answer.
-func (g *wheelGesture) observe(when time.Time, reports int, wheel Wheel) bool {
+func (g *wheelGesture) observe(when time.Time, wheel Wheel) bool {
+	if batching := wheel.effectiveReports(); batching != g.batching {
+		*g = wheelGesture{batching: batching}
+	}
 	if when.IsZero() {
 		return false
 	}
@@ -198,11 +196,11 @@ func (g *wheelGesture) observe(when time.Time, reports int, wheel Wheel) bool {
 		g.began, g.reports, g.finger = when, 0, false
 	}
 	g.last = when
-	g.reports = addReportCount(g.reports, reports)
+	g.reports++
 	// A gesture is a finger once it has sent more reports, faster, than a hand
 	// could turn a wheel. It stays one until the gesture ends, because a finger
 	// slowing to a stop is still a finger.
-	if !g.finger && wheel.effectiveReports() == 1 && g.reports > fingerReports {
+	if !g.finger && g.batching == 1 && g.reports > fingerReports {
 		g.finger = withinReportRate(when.Sub(g.began), g.reports)
 	}
 	return g.finger
@@ -215,25 +213,8 @@ func (a *WheelAccumulator) Reset() {
 	a.gesture = wheelGesture{}
 }
 
-// addReportCount records magnitude rather than direction and saturates because the
-// count is evidence for classifying one gesture, not a quantity worth wrapping.
-func addReportCount(total, reports int) int {
-	magnitude := reports
-	if reports < 0 {
-		if reports == math.MinInt {
-			magnitude = math.MaxInt
-		} else {
-			magnitude = -reports
-		}
-	}
-	if magnitude > math.MaxInt-total {
-		return math.MaxInt
-	}
-	return total + magnitude
-}
-
 // withinReportRate compares elapsed <= reports*interval without overflowing the
-// duration multiplication at an extreme public input.
+// duration multiplication in a long gesture.
 func withinReportRate(elapsed time.Duration, reports int) bool {
 	if elapsed < 0 || reports <= 0 {
 		return false
@@ -244,7 +225,7 @@ func withinReportRate(elapsed time.Duration, reports int) bool {
 }
 
 // wholeRows turns the floating remainder into an int without letting a very large
-// public report count reverse direction at the conversion boundary.
+// configured row distance reverse direction at the conversion boundary.
 func wholeRows(distance float64) (int, float64) {
 	if distance >= float64(math.MaxInt) {
 		return math.MaxInt, 0

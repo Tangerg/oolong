@@ -48,7 +48,7 @@ func TestModalInputUsesCompletedWriteBeforeOwnerNotification(t *testing.T) {
 		writer := term.NewWriter(term.WriterConfig{Destination: output})
 		p := &program{root: root, screen: grid.NewScreen(8, 1), writer: writer, tasks: newTaskQueue(0, 0), ctx: ctx, cancel: cancel}
 		source := &pipeSource{events: make(chan input.Event, 1)}
-		p.inputPipe = newInputPipe(ctx, root, source, source.events, writer.WrittenAt, Config{})
+		p.inputPipe = newInputPipe(ctx, root, Environment{}, source, source.events, writer.WrittenAt, Config{})
 		t.Cleanup(func() {
 			p.stopFixture()
 			close(output.release)
@@ -134,7 +134,7 @@ func TestPhysicalInputUsesCompletionEvidenceBeforeOwnerNotification(t *testing.T
 					writer := term.NewWriter(term.WriterConfig{Destination: output})
 					p := &program{root: root, screen: grid.NewScreen(2, 1), writer: writer, tasks: newTaskQueue(0, 0), ctx: ctx, cancel: cancel}
 					source := &pipeSource{events: make(chan input.Event, 1)}
-					p.inputPipe = newInputPipe(ctx, root, source, source.events, writer.WrittenAt, Config{})
+					p.inputPipe = newInputPipe(ctx, root, Environment{}, source, source.events, writer.WrittenAt, Config{})
 					t.Cleanup(func() {
 						p.stopFixture()
 						close(output.release)

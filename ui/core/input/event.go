@@ -303,6 +303,11 @@ type Mouse struct {
 	// split report cannot authorize its old coordinates against a newer frame.
 	// Zero means arrival was not timed.
 	At time.Time
+	// Wheel is how the terminal that sent a wheel report batches them, which the
+	// report itself cannot say. A session fills it in once from what it learned
+	// about its terminal, so every view scrolls by the same measure; the zero value
+	// assumes the common arrangement. Other actions ignore it.
+	Wheel Wheel
 }
 
 func (Mouse) terminalEvent() {}
