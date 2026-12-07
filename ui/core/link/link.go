@@ -100,6 +100,8 @@ const (
 // leaves ambiguous bare filenames out. File names retain their Unicode spelling
 // and original byte ranges; quotes admit spaces and punctuation within a name.
 // Drive and backslash paths retain their source grammar regardless of the host OS.
+// URLs are http, https and www addresses; a reference under any other scheme
+// with an authority is not a link, and no part of it is a local path.
 func Detect(s string, exists func(path string) bool) Links {
 	found := detectURLs(s)
 	found = append(found, detectPaths(s, exists != nil)...)

@@ -233,6 +233,40 @@ func TestAURLIsNotAlsoAPath(t *testing.T) {
 	}
 }
 
+// TestAnAuthorityIsNeverALocalPath: a colon ends a path token, so a scheme's
+// "//host/path" would otherwise read as a rooted file on this machine.
+func TestAnAuthorityIsNeverALocalPath(t *testing.T) {
+	for _, source := range []string{
+		"s3://bucket/key.txt",
+		"ftp://example.com/file.txt",
+		"git+ssh://git@host/x/y.git",
+		"file://server/share/a.txt",
+		"redis://localhost:6379/0",
+		"s3://bucket/key?copy=/tmp/a.txt",
+		"jdbc:mysql://db/schema.sql",
+		"https://例子.测试/a.go",
+		"'s3://bucket/key.txt'",
+	} {
+		found := link.Detect(source, func(path string) bool {
+			t.Errorf("%q asked the filesystem about %q", source, path)
+			return true
+		})
+		if len(found) != 0 {
+			t.Errorf("%q found %v", source, targets(found))
+		}
+	}
+	for _, tc := range []struct{ source, want string }{
+		{"C://x/y.txt", "C://x/y.txt"},
+		{"PATH=/usr/bin:/usr/local/bin", "/usr/local/bin"},
+		{"s3://bucket/key then /tmp/a.txt", "/tmp/a.txt"},
+	} {
+		found := link.Detect(tc.source, nil)
+		if len(found) == 0 || found[len(found)-1].Target != tc.want {
+			t.Errorf("%q found %v, want %q last", tc.source, targets(found), tc.want)
+		}
+	}
+}
+
 func TestLinksComeBackInOrderAndDoNotOverlap(t *testing.T) {
 	got := link.Detect("see /a/b.go then https://x.test/y then ~/c/d.txt", nil)
 	if len(got) != 3 {

@@ -38,9 +38,13 @@ func (s *pathScanner) next() (from, to int, quoted, ok bool) {
 			continue
 		}
 		s.offset = from + max(size, pathPrefixLength(s.source[from:]))
+		continues := unquotedPathRune
+		if authority := authorityLength(s.source[from:]); authority > 0 {
+			s.offset, continues = from+authority, uriRune
+		}
 		for s.offset < len(s.source) {
 			r, size = utf8.DecodeRuneInString(s.source[s.offset:])
-			if !unquotedPathRune(r) {
+			if !continues(r) {
 				break
 			}
 			s.offset += size
@@ -92,6 +96,35 @@ func (s *pathScanner) quoteStarts(at int) bool {
 	return !unquotedPathRune(previous)
 }
 
+// authorityLength measures a leading "scheme://", which starts a reference to a
+// resource on some host, never a local path. A colon ends an unquoted path token,
+// so without this the "//host/path" after the scheme would read as rooted. One
+// letter before the colon is a drive, which pathPrefixLength has already taken.
+func authorityLength(target string) int {
+	scheme := 0
+	for scheme < len(target) && schemeByte(target[scheme]) {
+		scheme++
+	}
+	if scheme < 2 || !unicode.IsLetter(rune(target[0])) || !strings.HasPrefix(target[scheme:], "://") {
+		return 0
+	}
+	return scheme + len("://")
+}
+
+func schemeByte(b byte) bool {
+	return b != '_' && wordByte(b) || strings.IndexByte("+-.", b) >= 0
+}
+
+// uriRune extends a reference through its query and port, so no part of it can
+// be classified on its own. Non-ASCII text continues an internationalized host
+// or path up to the same prose boundaries that end a path.
+func uriRune(r rune) bool {
+	if 0 <= r && r < utf8.RuneSelf {
+		return uriByte(byte(r))
+	}
+	return unquotedPathRune(r)
+}
+
 func unquotedPathRune(r rune) bool {
 	if 0 <= r && r < utf8.RuneSelf {
 		return wordByte(byte(r)) || strings.ContainsRune(unquotedPathPunctuation, r)
@@ -125,7 +158,8 @@ func pathAt(source string, from, to int, quoted, allowBare bool) (Link, bool) {
 		target = trimTrailing(target, false)
 		to = from + len(target)
 	}
-	if _, url := prefixOf(target); url || !pathEvidence(target, quoted, allowBare) || quoted && containsAnchoredWord(target) {
+	if _, url := prefixOf(target); url || authorityLength(target) > 0 || !pathEvidence(target, quoted, allowBare) ||
+		quoted && containsAnchoredWord(target) {
 		return Link{}, false
 	}
 	result := Link{Start: from, End: to, Kind: File, Target: target}
