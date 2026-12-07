@@ -3,6 +3,8 @@ package diff_test
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -207,5 +209,43 @@ func BenchmarkHunksWithOverlappingContext(b *testing.B) {
 	}
 	for b.Loop() {
 		_ = script.Hunks(len(script))
+	}
+}
+
+func TestBetweenKeepsCommonLinesThroughItsEditLimit(t *testing.T) {
+	before := []string{"old", "keep", "old"}
+	for _, length := range []int{511, 512} {
+		after := make([]string, length)
+		after[length/2] = "keep"
+		got := diff.Between(before, after)
+		kept := slices.Contains(got, diff.Line{Kind: diff.Context, Text: "keep", Old: 2, New: length/2 + 1})
+		if kept != (length == 511) {
+			t.Fatalf("%d edits: shared line retained = %t", length+1, kept)
+		}
+	}
+}
+
+func BenchmarkBetween(b *testing.B) {
+	before := make([]string, 1024)
+	for i := range before {
+		before[i] = strconv.Itoa(i)
+	}
+	edits := slices.Clone(before)
+	edits[10], edits[1000] = "changed near start", "changed near end"
+	expanded := append(make([]string, 1024), edits...)
+	for _, tc := range []struct {
+		name  string
+		after []string
+	}{
+		{"two_edits", edits},
+		{"expanded", expanded},
+		{"replaced", make([]string, len(before))},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = diff.Between(before, tc.after)
+			}
+		})
 	}
 }

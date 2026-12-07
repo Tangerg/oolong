@@ -85,19 +85,21 @@ func Between(before, after []string) Script {
 		tail++
 	}
 
-	out := make(Script, 0, len(before)+len(after))
-	for i := range head {
-		out = append(out, Line{Text: before[i], Old: i + 1, New: i + 1})
-	}
 	middle := myers{
 		before: before[head : len(before)-tail],
 		after:  after[head : len(after)-tail],
 		from:   head,
 	}
-	out = append(out, middle.script()...)
+	path, removed := middle.trace()
+	// Every line of after appears once, plus one entry for each removal.
+	out := make(Script, len(after)+removed)
+	for i := range head {
+		out[i] = Line{Text: before[i], Old: i + 1, New: i + 1}
+	}
+	middle.write(out[head:len(out)-tail], path, removed)
 	for i := range tail {
 		at := len(before) - tail + i
-		out = append(out, Line{Text: before[at], Old: at + 1, New: len(after) - tail + i + 1})
+		out[len(out)-tail+i] = Line{Text: before[at], Old: at + 1, New: len(after) - tail + i + 1}
 	}
 	return out
 }
@@ -206,116 +208,82 @@ func (s Script) hunk(start, end int) Hunk {
 // Beyond this limit, the changed middle is represented as removal and addition.
 const maxEdits = 512
 
-// myers retains one frontier history for the forward search and backtracking,
-// preventing the two phases from reconstructing different paths.
+// The common prefix and suffix have already been removed. Both texts start
+// at the same line number and the first edit starts at their origin.
 type myers struct {
 	before, after []string
-	// from is how many lines were the same before these, which is what turns a
-	// position here into a line number there.
-	from int
-
-	// path is where every diagonal had got to before each edit was made. It is what
-	// the answer is reconstructed from: an edit script is a path through a grid, and
-	// this is the grid's frontier at each step.
-	path [][]int
-	// offset is where the diagonal through the origin sits in each snapshot, since
-	// diagonals are numbered from negative to positive and a slice is not.
-	offset int
+	from          int
 }
 
-func (m *myers) script() Script {
-	switch {
-	case len(m.before) == 0 && len(m.after) == 0:
-		return nil
-	case len(m.before) == 0 || len(m.after) == 0 || !m.trace():
-		return m.replaced()
+// After d edits, frontier[r] is the furthest old line reached with r removals
+// and d-r additions. These are the only d+1 reachable diagonals.
+type frontier []int
+
+// parent chooses the previous diagonal. A removal wins ties so searches and
+// reconstructed scripts put the same change first when several paths are shortest.
+func (f frontier) parent(removals int) int {
+	if removals > 0 && (removals == len(f) || f[removals-1] >= f[removals]) {
+		return removals - 1
 	}
-	return m.walk()
+	return removals
 }
 
-func (m *myers) replaced() Script {
-	out := make(Script, 0, len(m.before)+len(m.after))
-	for i, line := range m.before {
-		out = append(out, Line{Kind: Removed, Text: line, Old: m.from + i + 1})
-	}
-	for i, line := range m.after {
-		out = append(out, Line{Kind: Added, Text: line, New: m.from + i + 1})
-	}
-	return out
-}
-
-func (m *myers) trace() bool {
+// trace returns the frontiers preceding the chosen edits and their removal
+// count. A nil path replaces the entire middle.
+func (m myers) trace() ([]frontier, int) {
 	n, size := len(m.before), len(m.after)
-	// Bound each operand before adding it. The limit is deliberately tiny, while
-	// the inputs are caller-sized; their unbounded sum is neither needed nor safe.
-	limit := min(min(n, maxEdits)+min(size, maxEdits), maxEdits)
-	// v holds the furthest x reached on each diagonal k, offset so that k = 0 sits in
-	// the middle.
-	v := make([]int, 2*limit+3)
-	m.offset, m.path = limit+1, nil
-
-	for d := 0; d <= limit; d++ {
-		m.path = append(m.path, slices.Clone(v))
-		for k := -d; k <= d; k += 2 {
-			var x int
-			// Down when the diagonal above has got further, which is an insertion;
-			// right otherwise, which is a deletion. The edges have only one choice.
-			if k == -d || (k != d && v[m.offset+k-1] < v[m.offset+k+1]) {
-				x = v[m.offset+k+1]
-			} else {
-				x = v[m.offset+k-1] + 1
-			}
-			y := x - k
+	if min(n, size) == 0 || max(n, size)-min(n, size) > maxEdits {
+		return nil, n
+	}
+	path := []frontier{{0}}
+	for edits := 1; edits <= maxEdits; edits++ {
+		prev := path[edits-1]
+		next := make(frontier, edits+1)
+		for removals := range next {
+			parent := prev.parent(removals)
+			x := prev[parent] + (removals - parent)
+			y := x + edits - 2*removals
 			for x < n && y < size && m.before[x] == m.after[y] {
 				x, y = x+1, y+1
 			}
-			v[m.offset+k] = x
-			if x >= n && y >= size {
-				return true
+			if x == n && y == size {
+				return path, removals
 			}
+			next[removals] = x
 		}
+		path = append(path, next)
 	}
-	return false
+	return nil, n
 }
 
-func (m *myers) walk() Script {
+func (m myers) write(out Script, path []frontier, removals int) {
+	if path == nil {
+		for i, line := range m.before {
+			out[i] = Line{Kind: Removed, Text: line, Old: m.from + i + 1}
+		}
+		for i, line := range m.after {
+			out[len(m.before)+i] = Line{Kind: Added, Text: line, New: m.from + i + 1}
+		}
+		return
+	}
 	x, y := len(m.before), len(m.after)
-	var reversed Script
-
-	// path[d] is where every diagonal had got to before the d-th edit was made, so a
-	// point reached by the d-th edit came from there.
-	for d := len(m.path) - 1; d > 0; d-- {
-		v := m.path[d]
-		k := x - y
-		prevK := k - 1
-		if k == -d || (k != d && v[m.offset+k-1] < v[m.offset+k+1]) {
-			prevK = k + 1
-		}
-		prevX := v[m.offset+prevK]
-		prevY := prevX - prevK
-
+	at := len(out)
+	for d, prev := range slices.Backward(path) {
+		parent := prev.parent(removals)
+		prevX := prev[parent]
+		prevY := prevX + d - 2*parent
 		for x > prevX && y > prevY {
-			x, y = x-1, y-1
-			reversed = append(reversed, m.kept(x, y))
+			x, y, at = x-1, y-1, at-1
+			out[at] = Line{Text: m.before[x], Old: m.from + x + 1, New: m.from + y + 1}
 		}
-		switch {
-		case x > prevX:
-			x--
-			reversed = append(reversed, Line{Kind: Removed, Text: m.before[x], Old: m.from + x + 1})
-		case y > prevY:
+		at--
+		if removals == parent {
 			y--
-			reversed = append(reversed, Line{Kind: Added, Text: m.after[y], New: m.from + y + 1})
+			out[at] = Line{Kind: Added, Text: m.after[y], New: m.from + y + 1}
+		} else {
+			x--
+			out[at] = Line{Kind: Removed, Text: m.before[x], Old: m.from + x + 1}
 		}
+		removals = parent
 	}
-	for x > 0 && y > 0 {
-		x, y = x-1, y-1
-		reversed = append(reversed, m.kept(x, y))
-	}
-
-	slices.Reverse(reversed)
-	return reversed
-}
-
-func (m *myers) kept(x, y int) Line {
-	return Line{Text: m.before[x], Old: m.from + x + 1, New: m.from + y + 1}
 }
