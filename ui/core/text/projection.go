@@ -4,7 +4,6 @@ import (
 	"iter"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 )
@@ -54,7 +53,7 @@ func (l Line) sectionEnd(start int) int {
 
 func projectDisplay(source string) displayProjection {
 	p := displayProjection{source: source, text: source}
-	if utf8.ValidString(source) && !strings.ContainsFunc(source, droppedRune) {
+	if displayable(source) {
 		return p
 	}
 	var value strings.Builder

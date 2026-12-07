@@ -60,6 +60,27 @@ func dropped(cluster string) bool {
 	return droppedRune(r)
 }
 
+// displayable reports whether display projection keeps every byte of s. Strings
+// that each keep every byte keep them all when joined: valid UTF-8 stays valid
+// under concatenation, and each rune is dropped or kept on its own.
+func displayable(s string) bool {
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			if !plainASCIIByte(b) && b != '\t' {
+				return false
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 || droppedRune(r) {
+			return false
+		}
+		i += size
+	}
+	return true
+}
+
 // Tabs are expanded by layout; other controls must not reach terminal output.
 func droppedRune(r rune) bool { return r != '\t' && unicode.IsControl(r) }
 

@@ -427,16 +427,16 @@ func joins(previous, next string) bool {
 // that one normalizes text somebody will store and hands back a mark where invalid
 // bytes were, and this one answers what was drawn, which is nothing.
 func (l Line) Display() Line {
-	// Long ASCII labels need no segmentation just to establish that every byte
-	// survives. Clipping will segment only the prefix it can retain.
-	ascii := true
+	// A line whose spans each keep every byte needs no segmentation to prove it,
+	// which is every label and every line of ordinary text.
+	kept := true
 	for _, span := range l {
-		if !plainASCII(span.Text) {
-			ascii = false
+		if !displayable(span.Text) {
+			kept = false
 			break
 		}
 	}
-	if ascii {
+	if kept {
 		return l
 	}
 	out := make(Line, 0, len(l))
