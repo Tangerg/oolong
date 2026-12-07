@@ -2,6 +2,7 @@ package grid
 
 import (
 	"strings"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -33,6 +34,41 @@ func ClusterWidth(cluster string) int {
 		}
 		return 0
 	}
+	if r, size := utf8.DecodeRuneInString(cluster); size == len(cluster) && r != utf8.RuneError {
+		// Most clusters of text that is not ASCII are one rune: an ideograph, a kana,
+		// a Hangul syllable. The width table already measures controls and the
+		// spacing marks as clusterWidth does, so one rune needs none of its passes.
+		return runeWidth(r)
+	}
+	return clusterWidth(cluster)
+}
+
+// planeWidths holds the width table for the Basic Multilingual Plane a page of
+// 256 runes at a time, each built the first time one of its runes is measured.
+// Searching the table costs more than drawing the cell, and text in one script
+// keeps to a few pages. Concurrent first uses may each build a page; the pages
+// are equal, so whichever is stored last serves.
+var planeWidths [256]atomic.Pointer[[256]uint8]
+
+func runeWidth(r rune) int {
+	if r > 0xFFFF {
+		return max(columns.RuneWidth(r), 0)
+	}
+	page := planeWidths[r>>8].Load()
+	if page == nil {
+		page = new([256]uint8)
+		first := r &^ 0xFF
+		for i := range page {
+			if width := columns.RuneWidth(first + rune(i)); width > 0 && width <= 2 {
+				page[i] = uint8(width)
+			}
+		}
+		planeWidths[r>>8].Store(page)
+	}
+	return int(page[r&0xFF])
+}
+
+func clusterWidth(cluster string) int {
 	if control(cluster) {
 		return 0
 	}
