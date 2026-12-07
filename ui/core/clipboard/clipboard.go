@@ -151,8 +151,10 @@ func (c *Channel) Read(ctx context.Context, sel Selection, send func(string) err
 
 // Answer consumes a matching query reply, including invalid or empty payloads and
 // replies whose delivery has been revoked. Only consumption releases the wire slot.
-// Foreign selections and bytes not provably received after admission remain
-// unrelated input; equality cannot establish causal order or release the wire slot.
+// A reply matches when it names the queried selection or none: tmux leaves the
+// field empty when the terminal it asked named several, as xterm names "s0" for an
+// unnamed query. Foreign selections and bytes not provably received after admission
+// remain unrelated input; equality cannot establish causal order or release the slot.
 // started is the first reply byte's receive time and completed is the last one's.
 // These are transport observations, not the later time the reply was decoded.
 func (c *Channel) Answer(params string, started, completed time.Time) bool {
@@ -163,7 +165,7 @@ func (c *Channel) Answer(params string, started, completed time.Time) bool {
 // prefix must contain the complete selection and its semicolon. A partial frame
 // is not a reply: only its terminator authorizes this call. Matching and timing
 // follow Answer; a timely live result settles ErrResponse and a revoked result stays
-// revoked. An unrelated or incomplete selection cannot release the wire slot.
+// revoked. A foreign or incomplete selection cannot release the wire slot.
 func (c *Channel) Reject(prefix string, started, completed time.Time) bool {
 	return c.answer(prefix, started, completed, true)
 }
@@ -173,13 +175,13 @@ func (c *Channel) answer(params string, started, completed time.Time, rejected b
 		return false
 	}
 	selection, payload, found := strings.Cut(params, ";")
-	if !found || len(selection) != 1 {
+	if !found {
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	q := c.pending
-	if q == nil || Selection(selection[0]) != q.selection || !started.After(q.started) {
+	if q == nil || selection != "" && selection != string(q.selection) || !started.After(q.started) {
 		return false
 	}
 	c.pending = nil

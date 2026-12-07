@@ -196,6 +196,33 @@ func TestOversizedClipboardRepliesSettleAcrossDecoderBoundaries(t *testing.T) {
 	}
 }
 
+// These are the bytes tmux sends when get-clipboard asks the outer terminal: it
+// leaves the selection empty because xterm named "s0" for tmux's unnamed query.
+func TestAClipboardReplyNamingNoSelectionAnswersTheRead(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload string
+		want          clipboardResult
+	}{
+		{name: "answer", payload: "cGFzdGVk", want: clipboardResult{text: "pasted"}},
+		{name: "oversized", payload: strings.Repeat("A", 1<<20), want: clipboardResult{err: clipboard.ErrResponse}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				channel := &clipboard.Channel{}
+				result := startClipboardRead(t.Context(), t, channel)
+				time.Sleep(time.Nanosecond)
+				stream := input.NewStream(input.StreamConfig{Clipboard: channel})
+				if events := stream.Feed([]byte("\x1b]52;;"+tc.payload+"\x1b\\"), time.Now()); len(events) != 0 {
+					t.Fatalf("the read's answer leaked into input: %+v", events)
+				}
+				if got := <-result; got.text != tc.want.text || !errors.Is(got.err, tc.want.err) {
+					t.Fatalf("read = %+v, want %+v", got, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func TestUnrelatedRejectedOSCLeavesClipboardQueryPending(t *testing.T) {
 	for _, tc := range []struct {
 		name, intro, prefix string

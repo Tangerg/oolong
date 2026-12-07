@@ -112,7 +112,7 @@ func TestUnrelatedRepliesCannotConsumeAQuery(t *testing.T) {
 		sent, result := startRead(t.Context(), channel, clipboard.System)
 		<-sent
 		time.Sleep(time.Nanosecond)
-		for _, params := range []string{"", "c", ";aGk=", "cc;aGk=", "x;aGk=", "p;aGk="} {
+		for _, params := range []string{"", "c", "cc;aGk=", "x;aGk=", "p;aGk="} {
 			if channel.Answer(params, time.Now(), time.Now()) {
 				t.Fatalf("unrelated reply %q consumed query", params)
 			}
@@ -230,6 +230,38 @@ func TestInvalidPayloadSettlesWithAnExplicitFailure(t *testing.T) {
 	})
 }
 
+// tmux leaves the reply's selection empty when the terminal it asked named
+// several, as xterm names "s0" for tmux's unnamed query.
+func TestAReplyNamingNoSelectionAnswersTheQuery(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params string
+		apply  func(*clipboard.Channel, string, time.Time, time.Time) bool
+		want   readResult
+	}{
+		{name: "answer", params: ";aGk=", apply: (*clipboard.Channel).Answer, want: readResult{text: "hi"}},
+		{name: "rejection", params: ";", apply: (*clipboard.Channel).Reject, want: readResult{err: clipboard.ErrResponse}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				channel := &clipboard.Channel{}
+				sent, result := startRead(t.Context(), channel, clipboard.Primary)
+				<-sent
+				time.Sleep(time.Nanosecond)
+				if !tc.apply(channel, tc.params, time.Now(), time.Now()) {
+					t.Fatalf("reply %q naming no selection did not answer the query", tc.params)
+				}
+				if got := <-result; got.text != tc.want.text || !errors.Is(got.err, tc.want.err) {
+					t.Fatalf("read = %+v, want %+v", got, tc.want)
+				}
+				if got := readAnswer(t, channel, clipboard.System, "c;bmV3"); got.err != nil || got.text != "new" {
+					t.Fatalf("answered query kept the wire slot: %+v", got)
+				}
+			})
+		})
+	}
+}
+
 func TestRejectedReplyMatchesTheOutstandingSelectionAndAdmission(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var absent *clipboard.Channel
@@ -244,7 +276,7 @@ func TestRejectedReplyMatchesTheOutstandingSelectionAndAdmission(t *testing.T) {
 		sent, result := startRead(t.Context(), channel, clipboard.Primary)
 		<-sent
 		time.Sleep(time.Nanosecond)
-		for _, prefix := range []string{"", "p", ";", "pp;", "x;", "c;"} {
+		for _, prefix := range []string{"", "p", "pp;", "x;", "c;"} {
 			if channel.Reject(prefix, time.Now(), time.Now()) {
 				t.Fatalf("unrelated rejection %q consumed query", prefix)
 			}
