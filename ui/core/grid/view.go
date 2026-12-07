@@ -221,10 +221,10 @@ func (v View) Text(x, y int, s string, style Style) int {
 	clusters := grapheme.New(s)
 	for clusters.Next() {
 		cluster := clusters.Value()
-		if control(cluster) {
+		w := ClusterWidth(cluster)
+		if w == 0 && control(cluster) {
 			continue
 		}
-		w := ClusterWidth(cluster)
 		if w == 0 {
 			delta := v.combine(cx, p.Y, cluster)
 			cx = layout.Translate(cx, delta)

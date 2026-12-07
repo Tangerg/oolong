@@ -118,20 +118,23 @@ func (s *Screen) paintRegions() error {
 	return nil
 }
 
+// A diff looks only at the band of rows that changed, which is empty for a frame
+// that changed nothing.
 func (s *Screen) paintCells(full bool) {
-	dirty := everything
+	top, bottom, dirty := 0, s.back.h, everything
 	if !full {
-		if shifts := detectShifts(s.front, s.back); len(shifts) > 0 {
-			s.paintShiftOrDiff(shifts)
+		top, bottom = changedBand(s.front, s.back)
+		if shifts := detectShifts(s.front, s.back, top, bottom); len(shifts) > 0 {
+			s.paintShiftOrDiff(shifts, top, bottom)
 			return
 		}
 		dirty = changedAgainst(s.front, s.back)
 	}
-	s.frame.paint(s.back, 0, s.back.h, dirty)
+	s.frame.paint(s.back, top, bottom, dirty)
 	s.frame.end()
 }
 
-func (s *Screen) paintShiftOrDiff(shifts []verticalShift) {
+func (s *Screen) paintShiftOrDiff(shifts []verticalShift, top, bottom int) {
 	for _, shift := range shifts {
 		s.scratch.restart(s.depth)
 		s.scratch.scroll(s.back, shift)
@@ -144,7 +147,7 @@ func (s *Screen) paintShiftOrDiff(shifts []verticalShift) {
 	// Past this length the plain diff cannot win, even before closing its last link.
 	s.scratch.restart(s.depth)
 	dirty := changedAgainst(s.front, s.back)
-	for row := range s.back.h {
+	for row := top; row < bottom; row++ {
 		s.scratch.paint(s.back, row, row+1, dirty)
 		if len(s.scratch.out) >= len(s.frame.out) {
 			return

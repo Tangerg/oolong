@@ -40,7 +40,10 @@ func TestShiftDetectionKeepsTheLongestExactOverlapInEachDirection(t *testing.T) 
 					}
 				}
 			}
-			if got := detectShifts(a, b); !slices.Equal(got, want) {
+			if gotTop, gotEnd := changedBand(a, b); gotTop != top || gotEnd != end {
+				t.Fatalf("%b -> %b: band [%d,%d), want [%d,%d)", previous, current, gotTop, gotEnd, top, end)
+			}
+			if got := detectShifts(a, b, top, end); !slices.Equal(got, want) {
 				t.Fatalf("%b -> %b: %v, want %v", previous, current, got, want)
 			}
 		}
@@ -54,6 +57,7 @@ func BenchmarkShiftWithRepeatedInteriorRows(b *testing.B) {
 	previous.View().Text(0, height-1, "b", Style{})
 	current.View().Text(0, height-1, "c", Style{})
 	for b.Loop() {
-		_ = detectShifts(previous, current)
+		top, bottom := changedBand(previous, current)
+		_ = detectShifts(previous, current, top, bottom)
 	}
 }

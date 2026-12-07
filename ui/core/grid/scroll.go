@@ -14,32 +14,32 @@ type verticalShift struct {
 	delta       int
 }
 
-// detectShifts finds the row shifts that would turn prev into next: at most one
-// upward and one downward candidate.
+// changedBand is the run of rows [top, bottom) outside of which prev and next are
+// identical, and is empty when nothing changed. Both surfaces have one size.
+func changedBand(prev, next *Surface) (top, bottom int) {
+	for top < next.h && rowEqual(prev, top, next, top) {
+		top++
+	}
+	bottom = next.h
+	for bottom > top && rowEqual(prev, bottom-1, next, bottom-1) {
+		bottom--
+	}
+	return top, bottom
+}
+
+// detectShifts finds the row shifts that would turn prev into next within their
+// changed band: at most one upward and one downward candidate.
 //
-// The region considered is the band of rows that actually changed, so everything
-// outside it is known to be identical and can be left out of the scrolling
-// region. Within a direction the smallest shift wins, because it is the one that
-// carries the most rows over and exposes the fewest.
-func detectShifts(prev, next *Surface) []verticalShift {
+// Everything outside the band is known to be identical and can be left out of the
+// scrolling region. Within a direction the smallest shift wins, because it is the
+// one that carries the most rows over and exposes the fewest.
+func detectShifts(prev, next *Surface, top, bottom int) []verticalShift {
 	if !diffable(prev, next) || prev.h <= minShiftOverlap {
 		return nil
 	}
 	// Scrolling would also move terminal-native placements.
 	if len(prev.paints) > 0 || len(next.paints) > 0 {
 		return nil
-	}
-
-	top := 0
-	for top < next.h && rowEqual(prev, top, next, top) {
-		top++
-	}
-	if top == next.h {
-		return nil
-	}
-	bottom := next.h
-	for bottom > top && rowEqual(prev, bottom-1, next, bottom-1) {
-		bottom--
 	}
 	height := bottom - top
 	if height <= minShiftOverlap {

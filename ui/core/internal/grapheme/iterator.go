@@ -36,6 +36,11 @@ func (i *Iterator) Next() bool {
 	}
 	i.start = i.end
 	if i.end == i.validatedEnd {
+		if i.asciiCluster() {
+			i.end++
+			i.validatedEnd = i.end
+			return true
+		}
 		i.windowStart = i.end
 		i.runEnded = false
 		i.validateMore(initialValidationBytes)
@@ -59,6 +64,17 @@ func (i *Iterator) Next() bool {
 		i.validateMore(max(initialValidationBytes, i.validatedEnd-i.start))
 		i.clusters.SetText(i.source[i.windowStart:i.validatedEnd])
 	}
+}
+
+// asciiCluster reports a cluster of the one ASCII byte at the boundary end.
+// Segmentation joins two ASCII bytes only as CR LF, and an ASCII byte to what
+// follows only when that is not ASCII, so neither needs uax29 to rule out.
+func (i *Iterator) asciiCluster() bool {
+	b := i.source[i.end]
+	if b >= utf8.RuneSelf || b == '\r' {
+		return false
+	}
+	return i.end+1 == len(i.source) || i.source[i.end+1] < utf8.RuneSelf
 }
 
 // Start counts original bytes so appearance can follow the cluster's source span.

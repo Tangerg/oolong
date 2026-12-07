@@ -18,7 +18,7 @@ import (
 // row, and a cell diff against the full repaint it replaces. Those are the numbers
 // the design rests on.
 
-func paragraph(s *grid.Screen) {
+func paragraph(s *grid.Screen) grid.View {
 	v := s.Frame()
 	w, h := s.Size()
 	line := strings.Repeat("the quick brown fox jumps over the lazy dog ", 4)
@@ -27,6 +27,7 @@ func paragraph(s *grid.Screen) {
 			FG: grid.RGBColor(uint8(y*7), 0x80, 0xC0),
 		})
 	}
+	return v
 }
 
 func BenchmarkFrameThatChangedNothing(b *testing.B) {
@@ -58,8 +59,7 @@ func BenchmarkFrameThatChangedOneRow(b *testing.B) {
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
-		v := s.Frame()
-		paragraph(s)
+		v := paragraph(s)
 		i++
 		v.Text(0, 20, strings.Repeat("x", i%40+1), grid.Style{})
 		_ = s.Flush(io.Discard)

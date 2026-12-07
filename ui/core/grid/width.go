@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
@@ -24,6 +25,14 @@ func graphemeWidth(s string) int {
 // and halfwidth-katakana sound marks U+FF9E and U+FF9F contribute their own
 // spacing columns. Controls measure zero.
 func ClusterWidth(cluster string) int {
+	if len(cluster) == 1 {
+		// One byte is printable ASCII, an ASCII control or a malformed byte, and
+		// only the first takes a column. Most cells are this case.
+		if b := cluster[0]; b >= ' ' && b < ansi.Delete {
+			return 1
+		}
+		return 0
+	}
 	if control(cluster) {
 		return 0
 	}
