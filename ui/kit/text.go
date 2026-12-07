@@ -280,14 +280,20 @@ func hyperlinkTarget(l link.Link) string {
 // at its preceding break so copying across rows preserves word separators and
 // rejoins split words.
 func (p *Paragraph) Rows(width int) []text.Row {
-	return p.projectRows(p.rows(width))
+	rows := p.projectRows(p.rows(width))
+	for i := range rows {
+		rows[i].Content = rows[i].Content.Clone()
+	}
+	return rows
 }
 
+// projectRows borrows each row's content from the wrap, which a gutter may read
+// while it draws but never keeps.
 func (p *Paragraph) projectRows(rows []row) []text.Row {
 	out := make([]text.Row, len(rows))
 	for i, r := range rows {
 		out[i] = text.Row{
-			Content: r.Line.Clone(), Offset: p.Indent, SourceLine: r.line + 1, Joined: r.Joined, Gap: r.Gap,
+			Content: r.Line, Offset: p.Indent, SourceLine: r.line + 1, Joined: r.Joined, Gap: r.Gap,
 		}
 	}
 	return out

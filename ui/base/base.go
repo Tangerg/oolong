@@ -17,6 +17,8 @@ import (
 )
 
 // RowGutter paints decorations without taking ownership of text or its positions.
+// Draw borrows rows for the call: their content is the drawn text itself, so a
+// gutter neither modifies nor keeps it.
 type RowGutter interface {
 	Width(lines int) int
 	Draw(view grid.View, rows []text.Row)

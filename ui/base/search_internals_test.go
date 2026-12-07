@@ -4,6 +4,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -91,10 +92,21 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 	}
 }
 
+// rowAt finds a location's row by binary search, independently of the forward
+// walk matches makes. A match in consumed wrap whitespace belongs to the next
+// visible row.
+func rowAt(c searchCorpus, offset int) int {
+	row := sort.Search(len(c.starts), func(i int) bool { return c.starts[i] > offset }) - 1
+	if row+1 < len(c.rows) && c.rows[row+1].Joined && offset >= c.rowEnd(row) {
+		return row + 1
+	}
+	return row
+}
+
 func matchesByOffset(c searchCorpus, locations []location) []Match {
 	matches := make([]Match, 0, len(locations))
 	for _, found := range locations {
-		first := c.rowAt(found.from)
+		first := rowAt(c, found.from)
 		var spans []Span
 		for i := first; i < len(c.rows); i++ {
 			start, end := c.starts[i], c.rowEnd(i)

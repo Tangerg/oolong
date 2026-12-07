@@ -3,6 +3,7 @@ package kit_test
 import (
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -19,9 +20,13 @@ type codeGutter struct {
 
 func (g *codeGutter) Width(int) int { return g.width }
 
+// Draw keeps its own copies: a gutter borrows its rows only for the call.
 func (g *codeGutter) Draw(view grid.View, rows []text.Row) {
 	g.painted, _ = view.Size()
-	g.rows = rows
+	g.rows = slices.Clone(rows)
+	for i := range g.rows {
+		g.rows[i].Content = g.rows[i].Content.Clone()
+	}
 }
 
 func TestCodeRowsStartAtThePaintedGutterEdge(t *testing.T) {
@@ -52,9 +57,10 @@ func TestCodeGutterReceivesTheVisibleContinuation(t *testing.T) {
 	if row.SourceLine != 1 || row.Content.String() != "cd" || !row.Joined || row.Gap != "   " {
 		t.Fatalf("clipped continuation = %#v", row)
 	}
-	row.Content[0].Text = "changed"
+	rows := code.Rows(4)
+	rows[1].Content[0].Text = "changed"
 	if got := code.Rows(4)[1].Content.String(); got != "cd" {
-		t.Fatalf("gutter changed the source to %q", got)
+		t.Fatalf("a caller's copy changed the source to %q", got)
 	}
 }
 

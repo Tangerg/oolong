@@ -62,6 +62,15 @@ func TestSearchProjectsLogicalMatchesToVisibleCells(t *testing.T) {
 	}
 }
 
+// A pattern that matches empty text matches an empty corpus, but there is no row
+// to show it in.
+func TestSearchOfNoRowsFindsNothingToShow(t *testing.T) {
+	result, err := base.Scan(t.Context(), base.ScanConfig{Query: "x*", Regex: true})
+	if err != nil || len(result.Matches) != 0 {
+		t.Fatalf("matches=%v err=%v", result.Matches, err)
+	}
+}
+
 func TestSearchReturnsExplicitLimitSyntaxAndCancellationErrors(t *testing.T) {
 	if _, err := base.Scan(t.Context(), base.ScanConfig{Query: "(unclosed", Regex: true}); err == nil {
 		t.Fatal("invalid regex was accepted")

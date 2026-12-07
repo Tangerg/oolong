@@ -68,6 +68,10 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	if err != nil {
 		return result, err
 	}
+	if len(config.Rows) == 0 {
+		// A pattern that matches empty text would still find no row to show in.
+		return result, nil
+	}
 	corpus := newSearchCorpus(config.Rows)
 	if err = context.Cause(ctx); err != nil {
 		return result, err
@@ -203,77 +207,90 @@ func newSearchCorpus(source []text.Row) searchCorpus {
 // columnRequest asks for the terminal column of a byte offset in one row: the
 // start or the end of one span.
 type columnRequest struct {
-	row, at int
-	roundUp bool
-	span    int
-	end     bool
+	row, at, span int
+	roundUp, end  bool
 }
 
-// matches projects byte locations onto visual spans. Every column a row needs is
-// requested first and then resolved in one pass over that row's clusters, since
-// locations arrive in byte order and so do the requests they make.
+// matches projects byte locations onto visual spans.
 func (c searchCorpus) matches(ctx context.Context, locations []location, startRow int) ([]Match, error) {
-	spans := make([]Span, 0, len(locations))
-	requests := make([]columnRequest, 0, 2*len(locations))
-	type spanRange struct{ row, first, last int }
-	ranges := make([]spanRange, 0, len(locations))
+	m := matcher{
+		searchCorpus: c,
+		spans:        make([]Span, 0, len(locations)),
+		ranges:       make([]spanRange, 0, len(locations)),
+		// A row holds two requests for each match in it; size for the average row.
+		requests: make([]columnRequest, 0, 2*len(locations)/len(c.rows)+2),
+	}
 	for _, found := range locations {
 		if err := context.Cause(ctx); err != nil {
 			return nil, err
 		}
-		first := c.rowAt(found.from)
-		if first < 0 {
-			continue
-		}
-		before := len(spans)
-		for i := first; i < len(c.rows); i++ {
-			start, end := c.starts[i], c.rowEnd(i)
-			if start >= found.to {
-				break
-			}
-			lo, hi := max(found.from, start)-start, min(found.to, end)-start
-			if lo > hi {
-				// The match spans this row's break but none of its text, which a row of
-				// nothing between two others produces.
-				lo, hi = 0, 0
-			}
-			span := len(spans)
-			spans = append(spans, Span{})
-			requests = append(requests,
-				columnRequest{row: i, at: lo, roundUp: lo == hi, span: span},
-				columnRequest{row: i, at: hi, roundUp: true, span: span, end: true})
-		}
-		if len(spans) == before {
-			// A real match can live entirely in whitespace consumed by wrapping.
-			spans = append(spans, Span{Col: c.rows[first].Offset})
-		}
-		ranges = append(ranges, spanRange{row: first, first: before, last: len(spans)})
+		m.add(found)
 	}
-	if err := c.resolveColumns(ctx, requests, spans); err != nil {
-		return nil, err
-	}
-	matches := make([]Match, len(ranges))
-	for i, r := range ranges {
-		matches[i] = Match{Row: layout.Sum(r.row, startRow), Spans: spans[r.first:r.last:r.last]}
+	m.resolve()
+	matches := make([]Match, len(m.ranges))
+	for i, r := range m.ranges {
+		matches[i] = Match{Row: layout.Sum(r.row, startRow), Spans: m.spans[r.first:r.last:r.last]}
 	}
 	return matches, nil
 }
 
-// resolveColumns hands each row its run of requests, which arrive grouped by row.
-func (c searchCorpus) resolveColumns(ctx context.Context, requests []columnRequest, spans []Span) error {
-	for from := 0; from < len(requests); {
-		if err := context.Cause(ctx); err != nil {
-			return err
-		}
-		row := requests[from].row
-		to := from + 1
-		for to < len(requests) && requests[to].row == row {
-			to++
-		}
-		resolveRowColumns(c.rows[row], requests[from:to], spans)
-		from = to
+// matcher walks the corpus forward with the locations, which arrive in byte
+// order, so the rows they touch never go back. A row's column requests are
+// answered in one pass over its clusters as soon as a later row is reached.
+type matcher struct {
+	searchCorpus
+	row      int
+	spans    []Span
+	ranges   []spanRange
+	requests []columnRequest
+}
+
+// spanRange is one match's spans in matcher.spans.
+type spanRange struct{ row, first, last int }
+
+func (m *matcher) add(found location) {
+	for m.row+1 < len(m.rows) && m.starts[m.row+1] <= found.from {
+		m.row++
 	}
-	return nil
+	first := m.row
+	if first+1 < len(m.rows) && m.rows[first+1].Joined && found.from >= m.rowEnd(first) {
+		// A match in consumed wrap whitespace belongs to the next visible row;
+		// refusing it loses real source matches.
+		first++
+	}
+	before := len(m.spans)
+	for i := first; i < len(m.rows) && m.starts[i] < found.to; i++ {
+		start := m.starts[i]
+		lo, hi := max(found.from, start)-start, min(found.to, m.rowEnd(i))-start
+		if lo > hi {
+			// The match spans this row's break but none of its text, which a row of
+			// nothing between two others produces.
+			lo, hi = 0, 0
+		}
+		span := len(m.spans)
+		m.spans = append(m.spans, Span{})
+		m.request(columnRequest{row: i, at: lo, roundUp: lo == hi, span: span})
+		m.request(columnRequest{row: i, at: hi, roundUp: true, span: span, end: true})
+	}
+	if len(m.spans) == before {
+		// A real match can live entirely in whitespace consumed by wrapping.
+		m.spans = append(m.spans, Span{Col: m.rows[first].Offset})
+	}
+	m.ranges = append(m.ranges, spanRange{row: first, first: before, last: len(m.spans)})
+}
+
+func (m *matcher) request(r columnRequest) {
+	if len(m.requests) > 0 && m.requests[0].row != r.row {
+		m.resolve()
+	}
+	m.requests = append(m.requests, r)
+}
+
+func (m *matcher) resolve() {
+	if len(m.requests) > 0 {
+		resolveRowColumns(m.rows[m.requests[0].row], m.requests, m.spans)
+		m.requests = m.requests[:0]
+	}
 }
 
 // resolveRowColumns answers one row's requests in offset order. An offset inside
@@ -308,26 +325,6 @@ func resolveRowColumns(row text.Row, requests []columnRequest, spans []Span) {
 	for _, r := range requests {
 		answer(r, right)
 	}
-}
-
-// A match in consumed wrap whitespace belongs to the next visible row; refusing it loses real source matches.
-func (c searchCorpus) rowAt(offset int) int {
-	lo, hi := 0, len(c.starts)-1
-	if hi < 0 {
-		return -1
-	}
-	for lo < hi {
-		mid := (lo + hi + 1) / 2
-		if c.starts[mid] <= offset {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
-	}
-	if lo+1 < len(c.rows) && c.rows[lo+1].Joined && offset >= c.rowEnd(lo) {
-		return lo + 1
-	}
-	return lo
 }
 
 func (c searchCorpus) rowEnd(row int) int {

@@ -58,7 +58,7 @@ func (r Row) Separator() string {
 // control a producer left in cannot become text nobody saw.
 func (r Row) Display() Row {
 	r.Content = r.Content.Display()
-	r.Gap = Line{{Text: r.Gap}}.Display().String()
+	r.Gap = projectDisplay(r.Gap).text
 	return r
 }
 
