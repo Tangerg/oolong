@@ -57,6 +57,8 @@ Create a benchmark scope within `b.Run` when its component is reused across iter
 
 ## Run repository gates
 
+To measure virtual scrolling, run `go -C ui test ./base -run '^$' -bench '^BenchmarkVirtualWindow' -benchmem -benchtime=160x -count=7 -cpu=1`. Both benchmarks use 100,000 items and exclude initial key indexing. `Resolve` measures geometry. `ScrollFrame` mounts the visible rows, paints an 80×24 surface, commits the scene frame and acknowledges it in memory.
+
 Run `go -C ui test ./...` for the UI and `go -C tooling test ./internal/arch` for repository architecture checks. For a cross-module change, run `go test -race ./...` in each module listed by `scripts/modules.sh`. Use `scripts/sync-workspace.sh --check` to verify the derived workspace.
 
 Documentation tests compile the complete bilingual getting-started program, verify paired pages and validate repository links. `npm run docs:lint` checks Markdown, and `npm run docs:build` checks the published documentation graph. Follow [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md) for the complete pinned release gate.

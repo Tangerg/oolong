@@ -329,3 +329,50 @@ func BenchmarkVirtualWindowResolve(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkVirtualWindowScrollFrame(b *testing.B) {
+	const width, height = 80, 24
+	built := 0
+	window := base.NewVirtualWindow(base.VirtualConfig{
+		Source: virtualData(100_000), EstimatedHeight: 2,
+		Build: func(key base.ItemKey) scene.Element {
+			built++
+			return scene.NewElement(scene.ElementConfig{Key: string(key), Paint: func(frame scene.Frame) {
+				_, h := frame.Size()
+				for y := range h {
+					frame.Text(0, y, string(key), grid.Style{})
+				}
+			}})
+		},
+	})
+	root, err := scene.NewRoot(scene.RootConfig{Element: window.Element()})
+	testcheck.NoError(b, err)
+	b.Cleanup(root.Close)
+	surface := grid.NewSurface(width, height)
+	var sequence uint64
+	draw := func(offset int) {
+		if _, err := window.Resolve(width, height, offset); err != nil {
+			b.Fatal(err)
+		}
+		surface.Reset()
+		frame, err := root.Prepare(surface.View())
+		if err != nil {
+			b.Fatal(err)
+		}
+		sequence++
+		frame.Commit(sequence)
+		root.Wrote(sequence)
+		root.FlushNotifications()
+	}
+	draw(0)
+	initial, offset := built, 0
+	b.ReportAllocs()
+	for b.Loop() {
+		offset = (offset + 1) % 1024
+		draw(offset)
+	}
+	items := window.Snapshot().Items
+	if built <= initial || len(items) == 0 || surface.Rows()[0] != string(items[0].Key) {
+		b.Fatal("scroll did not materialize and draw the visible rows")
+	}
+}

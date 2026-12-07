@@ -20,6 +20,8 @@
     "apiledger",
     "Arimo",
     "backpressure",
+    "benchmem",
+    "benchtime",
     "bubbletea",
     "cellbuf",
     "charmbracelet",

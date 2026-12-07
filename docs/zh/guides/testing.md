@@ -57,6 +57,8 @@ contentType: How-to
 
 ## 运行仓库门禁
 
+用 `go -C ui test ./base -run '^$' -bench '^BenchmarkVirtualWindow' -benchmem -benchtime=160x -count=7 -cpu=1` 测量虚拟滚动。两项基准都用十万条数据，初次建立键索引的时间不计入结果。`Resolve` 测量几何计算。`ScrollFrame` 挂载可见行，绘制 80×24 的表面，提交场景帧并在内存中确认写入。
+
 用 `go -C ui test ./...` 测试 UI，用 `go -C tooling test ./internal/arch` 运行仓库架构检查。验证跨模块变更时，在 `scripts/modules.sh` 列出的每个模块中运行 `go test -race ./...`。用 `scripts/sync-workspace.sh --check` 核对派生的工作区配置。
 
 文档测试编译完整双语入门程序、验证配对页面与仓库链接。`npm run docs:lint` 检查 Markdown，`npm run docs:build` 检查发布文档图。完整固定版本门禁见 [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md)。
