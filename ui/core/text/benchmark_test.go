@@ -58,12 +58,19 @@ func BenchmarkWrappedLineQueries(b *testing.B) {
 }
 
 func BenchmarkWrap(b *testing.B) {
-	// What a transcript pays every time it is laid out at a new width.
-	line := text.Of(strings.Repeat("the quick brown fox jumps over the lazy dog ", 20), grid.Style{})
-
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = line.Wrap(80)
+	// What a transcript pays every time it is laid out at a new width. Text without
+	// spaces is one word wider than any row, which must cost no more to hold.
+	for _, c := range []struct{ name, text string }{
+		{"spaced", strings.Repeat("the quick brown fox jumps over the lazy dog ", 20)},
+		{"unspaced", strings.Repeat("终端里的文字需要按宽度换行，每个字占两列。", 40)},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			line := text.Of(c.text, grid.Style{})
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = line.Wrap(80)
+			}
+		})
 	}
 }
 

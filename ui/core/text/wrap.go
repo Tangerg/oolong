@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
 type Wrapped struct {
@@ -43,193 +42,218 @@ func (w Wrapped) Draw(v grid.View, x, y int) int { return w.Line.Draw(v, x, y) }
 // in is better served by text it can measure than by text silently thrown away.
 // Whole, but still laid out, because a row is what a terminal would be shown.
 func (l Line) Wrap(width int) []Wrapped {
-	units := l.units()
-	if width <= 0 || len(units) == 0 {
-		return []Wrapped{{Line: line(units), To: l.ByteLen()}}
+	if width <= 0 {
+		return []Wrapped{{Line: line(l.units()), To: l.ByteLen()}}
 	}
-	rowCapacity := min(len(units), width)
+	size := l.ByteLen()
 	w := wrapper{
 		width: width,
-		rows:  make([]Wrapped, 0, len(units)/width+1),
-		row:   make([]unit, 0, rowCapacity),
+		rows:  make([]Wrapped, 0, size/width+1),
+		units: make([]unit, 0, 2*min(size, width)+1),
 	}
-	for i, n := 0, len(units); i < n; {
-		if units[i].space {
-			w.hold(i, units[i])
-			i++
+	for u := range l.eachUnit() {
+		if u.space {
+			w.endWord()
+			w.hold(u)
 			continue
 		}
-		end, wordWidth := i, 0
-		for end < n && !units[end].space {
-			wordWidth = layout.Sum(wordWidth, units[end].width)
-			end++
+		w.add(u)
+		w.wordWidth += u.width
+		if w.wordWidth > w.width {
+			w.breakWord()
 		}
-		i = w.word(units, i, end, wordWidth)
 	}
-	return w.finish(units)
+	w.endWord()
+	return w.finish(size)
 }
 
-// wrapper accumulates rows. Held spaces are kept out of the current row until
-// something follows them, which is what lets a break consume them.
+// wrapper lays out a line's units in order without keeping them all. Held spaces
+// are kept out of the current row until something follows them, which is what
+// lets a break consume them.
+//
+// Widths add without saturation: every unit is at most a tab stop wide and comes
+// from at least one byte of the line, so no sum can approach the int range.
 type wrapper struct {
 	width int
 	rows  []Wrapped
 
-	row      []unit
-	rowWidth int
-	held     heldRun
-	// rowGap is what was consumed before the row now accumulating; nextGap is what
-	// has been consumed since it started, and belongs to whatever row follows the
-	// break.
-	rowGap  string
-	nextGap string
+	// units is a window onto consecutive units of the line: the row being laid
+	// out, [rowStart, rowEnd); the spaces held after it, [heldStart, heldEnd); and
+	// the word being read, from heldEnd on. Laying out moves these bounds rather
+	// than units, and units before rowStart are done with. A break consumes held
+	// spaces, so heldStart passes rowEnd only until the row starts after them.
+	units                                []unit
+	rowStart, rowEnd, heldStart, heldEnd int
+	rowWidth, heldWidth, wordWidth       int
+	// breaking means the word is wider than a row. Whatever follows, it is broken
+	// between graphemes, which is decided one unit at a time, so its units are laid
+	// out as they arrive rather than kept until the word ends.
+	breaking bool
+
+	// rowGap is what a break consumed before the row now accumulating.
+	rowGap string
 }
 
-// heldRun is the units [from, to) held after the row, and their width.
-type heldRun struct{ from, to, width int }
-
-func (r heldRun) empty() bool { return r.to == r.from }
-
-func (r heldRun) of(units []unit) []unit { return units[r.from:r.to] }
-
-func (w *wrapper) hold(at int, u unit) {
-	if w.held.empty() {
-		w.held.from = at
+// add appends the next unit, first dropping finished units when that saves
+// growing. It compacts only when at least a third of the window is finished, so
+// each unit is moved at most twice on average however long the line.
+func (w *wrapper) add(u unit) {
+	if len(w.units) == cap(w.units) && w.rowStart > 0 {
+		live := w.units[w.rowStart:]
+		units := w.units[:0]
+		if len(live) > 2*w.rowStart {
+			units = make([]unit, 0, 2*cap(w.units))
+		}
+		w.units = append(units, live...)
+		w.rowEnd -= w.rowStart
+		w.heldStart -= w.rowStart
+		w.heldEnd -= w.rowStart
+		w.rowStart = 0
 	}
-	w.held.to = at + 1
-	w.held.width = layout.Sum(w.held.width, u.width)
+	w.units = append(w.units, u)
 }
 
-func (w *wrapper) place(u unit) {
-	w.row = append(w.row, u)
-	w.rowWidth = layout.Sum(w.rowWidth, u.width)
+// hold follows endWord, so the word is empty and the held run ends the window.
+func (w *wrapper) hold(u unit) {
+	w.add(u)
+	w.heldEnd = len(w.units)
+	w.heldWidth += u.width
 }
 
-func (w *wrapper) takeHeld(units []unit) {
-	w.row = append(w.row, w.held.of(units)...)
-	w.rowWidth = layout.Sum(w.rowWidth, w.held.width)
-	w.clearHeld()
+func (w *wrapper) rowEmpty() bool { return w.rowStart == w.rowEnd }
+
+// placeHeld moves the first held space into the row it follows.
+func (w *wrapper) placeHeld() {
+	w.rowWidth += w.units[w.heldStart].width
+	w.heldWidth -= w.units[w.heldStart].width
+	w.heldStart++
+	w.rowEnd = w.heldStart
 }
 
-// discardHeld gives up the spaces a break consumed, keeping them for the row they
-// now precede rather than the one they followed.
-func (w *wrapper) discardHeld(units []unit) {
+func (w *wrapper) takeHeld() {
+	w.rowEnd = w.heldEnd
+	w.heldStart = w.heldEnd
+	w.rowWidth += w.heldWidth
+	w.heldWidth = 0
+}
+
+// breakAtHeld gives the held spaces to a break: the row before them ends, and
+// they become the gap of the row that follows.
+func (w *wrapper) breakAtHeld() {
+	if !w.rowEmpty() {
+		w.breakRow()
+	}
 	var consumed strings.Builder
-	for _, u := range w.held.of(units) {
+	for _, u := range w.units[w.heldStart:w.heldEnd] {
 		consumed.WriteString(u.cluster)
 	}
-	if len(w.row) == 0 {
-		w.rowGap += consumed.String()
-	} else {
-		w.nextGap += consumed.String()
-	}
-	w.clearHeld()
+	w.rowGap += consumed.String()
+	w.heldStart = w.heldEnd
+	w.rowStart, w.rowEnd = w.heldEnd, w.heldEnd
+	w.heldWidth = 0
 }
 
 // atLineStart reports that nothing of the line has been laid out yet. Spaces held
 // there are indentation, not the separator of a break, so they must not become a
 // row's Gap: a gap is reversible only on a row that continues the one above it.
-func (w *wrapper) atLineStart() bool { return len(w.rows) == 0 && len(w.row) == 0 }
+func (w *wrapper) atLineStart() bool { return len(w.rows) == 0 && w.rowEmpty() }
 
 // layHeld places held spaces as content, breaking where they reach the width.
-func (w *wrapper) layHeld(units []unit) {
-	for _, u := range w.held.of(units) {
-		if len(w.row) > 0 && layout.Sum(w.rowWidth, u.width) > w.width {
+func (w *wrapper) layHeld() {
+	for w.heldStart < w.heldEnd {
+		if !w.rowEmpty() && w.rowWidth+w.units[w.heldStart].width > w.width {
 			w.breakRow()
 		}
-		w.place(u)
+		w.placeHeld()
 	}
-	w.clearHeld()
 }
 
-func (w *wrapper) clearHeld() { w.held = heldRun{} }
-
 func (w *wrapper) breakRow() {
-	row := Wrapped{Line: line(w.row), Joined: len(w.rows) > 0, Gap: w.rowGap}
-	if n := len(w.row); n > 0 {
-		first, last := w.row[0], w.row[n-1]
+	units := w.units[w.rowStart:w.rowEnd]
+	row := Wrapped{Line: line(units), Joined: len(w.rows) > 0, Gap: w.rowGap}
+	if n := len(units); n > 0 {
+		first, last := units[0], units[n-1]
 		row.From, row.To = first.at, last.at+last.size
 	}
 	w.rows = append(w.rows, row)
-	w.row = w.row[:0]
+	w.rowStart = w.rowEnd
 	w.rowWidth = 0
-	w.rowGap, w.nextGap = w.nextGap, ""
+	w.rowGap = ""
 }
 
-func (w *wrapper) word(units []unit, from, to, wordWidth int) int {
+// endWord lays out the word that a space or the end of the line just closed.
+func (w *wrapper) endWord() {
 	switch {
-	case layout.Sum(w.rowWidth, w.held.width, wordWidth) <= w.width:
-		w.takeHeld(units)
-		for ; from < to; from++ {
-			w.place(units[from])
+	case w.breaking:
+		w.breaking = false
+	case w.heldEnd == len(w.units):
+		return
+	case w.rowWidth+w.heldWidth+w.wordWidth <= w.width:
+		w.takeHeld()
+		w.placeWord()
+	case w.atLineStart():
+		w.layHeld()
+		if w.rowWidth+w.wordWidth > w.width {
+			w.breakRow()
 		}
-	case wordWidth <= w.width:
-		if w.atLineStart() {
-			w.layHeld(units)
-			if layout.Sum(w.rowWidth, wordWidth) > w.width {
-				w.breakRow()
-			}
-		} else {
-			w.discardHeld(units)
-			if len(w.row) > 0 {
-				w.breakRow()
-			}
-		}
-		for ; from < to; from++ {
-			w.place(units[from])
-		}
+		w.placeWord()
 	default:
-		from = w.hardBreak(units, from, to)
+		w.breakAtHeld()
+		w.placeWord()
 	}
-	return from
+	w.heldStart, w.heldEnd = len(w.units), len(w.units)
+	w.wordWidth = 0
 }
 
-func (w *wrapper) hardBreak(units []unit, from, to int) int {
-	if !w.held.empty() {
+func (w *wrapper) placeWord() {
+	w.rowEnd = len(w.units)
+	w.rowWidth += w.wordWidth
+}
+
+// breakWord lays out the units of a word wider than a row that have arrived so
+// far, first settling the spaces held before it.
+func (w *wrapper) breakWord() {
+	if !w.breaking && w.heldStart < w.heldEnd {
 		switch {
-		case layout.Sum(w.rowWidth, w.held.width, units[from].width) <= w.width:
-			w.takeHeld(units)
+		case w.rowWidth+w.heldWidth+w.units[w.heldEnd].width <= w.width:
+			w.takeHeld()
 		case w.atLineStart():
-			w.layHeld(units)
+			w.layHeld()
 		default:
-			w.discardHeld(units)
-			if len(w.row) > 0 {
-				w.breakRow()
-			}
+			w.breakAtHeld()
 		}
 	}
-	for from < to {
-		u := units[from]
+	w.breaking = true
+	for w.rowEnd < len(w.units) {
+		width := w.units[w.rowEnd].width
 		switch {
-		case layout.Sum(w.rowWidth, u.width) <= w.width:
-			w.place(u)
-			from++
-		case len(w.row) == 0:
+		case w.rowWidth+width <= w.width:
+			w.rowEnd++
+			w.rowWidth += width
+		case w.rowEmpty():
 			// A display atom wider than the whole row gets a row to itself and
 			// overflows it, because the alternative is splitting or dropping it.
-			w.place(u)
-			from++
+			w.rowEnd++
+			w.rowWidth += width
 			w.breakRow()
 		default:
 			// Leaves the row short rather than splitting a display atom.
 			w.breakRow()
 		}
 	}
-	return from
 }
 
-func (w *wrapper) finish(units []unit) []Wrapped {
-	for _, u := range w.held.of(units) {
-		if layout.Sum(w.rowWidth, u.width) > w.width {
-			break
-		}
-		w.place(u)
+// finish lays out the spaces the line ends with as far as they fit. A line with no
+// units at all still has one row, which claims the whole line as its source.
+func (w *wrapper) finish(size int) []Wrapped {
+	for w.heldStart < w.heldEnd && w.rowWidth+w.units[w.heldStart].width <= w.width {
+		w.placeHeld()
 	}
-	if len(w.row) > 0 {
+	if !w.rowEmpty() {
 		w.breakRow()
 	}
 	if len(w.rows) == 0 {
-		w.rows = append(w.rows, Wrapped{})
+		w.rows = append(w.rows, Wrapped{Line: Line{}, To: size})
 	}
 	return w.rows
 }

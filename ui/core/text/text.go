@@ -255,14 +255,7 @@ type unit struct {
 	// instead of copying a Style and string header keeps wrapping proportional to
 	// the text model rather than to the size of its presentation vocabulary.
 	source *Span
-	// linked is false only for a tab expansion. A tab advances through empty cells;
-	// unlike an ordinary space, those cells are not painted and therefore cannot be
-	// part of a terminal hyperlink.
-	linked bool
 	width  int
-	// space marks a break opportunity. A tab is one, and is also the reason a
-	// unit's width is not derivable from its cluster alone.
-	space bool
 	// at is where this cluster started in the line's text, so that a row can say
 	// which part of the line it came from. A tab's expansion carries the tab's own
 	// offset on every space it became.
@@ -270,6 +263,16 @@ type unit struct {
 	// size is how many bytes the cluster took, which is not len(cluster) for a tab
 	// that became a space.
 	size int
+	// linked is false only for a tab expansion. A tab advances through empty cells;
+	// unlike an ordinary space, those cells are not painted and therefore cannot be
+	// part of a terminal hyperlink.
+	linked bool
+	// space marks a break opportunity. A tab is one, and is also the reason a
+	// unit's width is not derivable from its cluster alone.
+	space bool
+	// adjacent means the cluster directly followed the previous unit's in one
+	// segmented display text, so the two cannot join when drawn together again.
+	adjacent bool
 }
 
 func (l Line) units() []unit {
@@ -292,22 +295,28 @@ func (l Line) units() []unit {
 func (l Line) eachUnit() iter.Seq[unit] {
 	return func(yield func(unit) bool) {
 		col := 0
-		for cluster, s := range l.clusters() {
-			switch cluster.Text {
-			case "\t":
-				n := TabStop - col%TabStop
-				for range n {
-					if !yield(unit{cluster: " ", source: s, width: 1, space: true, at: cluster.From, size: cluster.To - cluster.From}) {
+		for offset, section := range l.sections() {
+			adjacent := false
+			for cluster, s := range styledClusters(section, projectDisplay(section.String())) {
+				at, size := offset+cluster.From, cluster.To-cluster.From
+				switch cluster.Text {
+				case "\t":
+					n := TabStop - col%TabStop
+					for range n {
+						if !yield(unit{cluster: " ", source: s, width: 1, space: true, at: at, size: size}) {
+							return
+						}
+					}
+					col = layout.Sum(col, n)
+					adjacent = false
+				default:
+					w := grid.ClusterWidth(cluster.Text)
+					if !yield(unit{cluster: cluster.Text, source: s, linked: true, width: w, space: cluster.Text == " ", at: at, size: size, adjacent: adjacent}) {
 						return
 					}
+					col = layout.Sum(col, w)
+					adjacent = true
 				}
-				col = layout.Sum(col, n)
-			default:
-				w := grid.ClusterWidth(cluster.Text)
-				if !yield(unit{cluster: cluster.Text, source: s, linked: true, width: w, space: cluster.Text == " ", at: cluster.From, size: cluster.To - cluster.From}) {
-					return
-				}
-				col = layout.Sum(col, w)
 			}
 		}
 	}
@@ -321,6 +330,8 @@ func (l Line) ByteLen() int {
 	return n
 }
 
+// line rebuilds text from consecutive units of one line, as eachUnit yields them,
+// since a unit's adjacency speaks of the unit before it.
 func line(units []unit) Line {
 	if len(units) == 0 {
 		return Line{}
@@ -330,10 +341,10 @@ func line(units []unit) Line {
 	out := make(Line, 0, 1)
 	previous := ""
 	for first := 0; first < len(units); {
-		boundary := joins(previous, units[first].cluster)
+		boundary := !units[first].adjacent && joins(previous, units[first].cluster)
 		last := first + 1
 		bytes := len(units[first].cluster)
-		for last < len(units) && units[last].sameRun(units[first]) && !joins(units[last-1].cluster, units[last].cluster) {
+		for last < len(units) && units[last].sameRun(units[first]) && (units[last].adjacent || !joins(units[last-1].cluster, units[last].cluster)) {
 			bytes += len(units[last].cluster)
 			last++
 		}
@@ -364,6 +375,9 @@ func (u unit) link() string {
 }
 
 func (u unit) sameRun(other unit) bool {
+	if u.source == other.source && u.linked == other.linked {
+		return true
+	}
 	return u.style() == other.style() && u.link() == other.link()
 }
 

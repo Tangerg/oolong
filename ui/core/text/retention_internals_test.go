@@ -5,16 +5,17 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+
+	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
 func TestTextExtentArithmeticSaturates(t *testing.T) {
 	if got := Advance("\t", math.MaxInt); got != math.MaxInt {
 		t.Fatalf("tab advanced the largest column to %d", got)
 	}
-	w := wrapper{rowWidth: math.MaxInt}
-	w.place(unit{width: 1})
-	if w.rowWidth != math.MaxInt {
-		t.Fatalf("placing past the largest row width wrapped to %d", w.rowWidth)
+	line := Of("a word\tand another", grid.Style{})
+	if rows := line.Wrap(math.MaxInt); len(rows) != 1 || rows[0].Line.String() != "a word  and another" {
+		t.Fatalf("wrapping at the largest width = %+v, want one row", rows)
 	}
 }
 
