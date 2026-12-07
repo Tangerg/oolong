@@ -86,7 +86,7 @@ func Highlight(value string, offsets []int, normal, matched grid.Style) Line {
 	start := 0
 	style := normal
 	projection := projectDisplay(value)
-	for cluster := range projection.clusters() {
+	for _, cluster := range projection.clusters() {
 		at := cluster.From
 		hit, remaining := projection.match(cluster, offsets)
 		offsets = remaining
@@ -154,25 +154,79 @@ func (l Line) Width() int {
 // The line owns its geometry: a standalone zero-width cluster cannot borrow a
 // preceding canvas cell, including an unpainted cell skipped by a tab.
 func (l Line) Draw(v grid.View, x, y int) int {
-	col, linkStart := 0, 0
-	var target string
-	endLink := func() {
-		if target != "" {
-			v.Link(layout.Translate(x, linkStart), y, col-linkStart, target)
+	d := lineDrawing{view: v, x: x, y: y}
+	for _, section := range l.sections() {
+		display := projectDisplay(section.String())
+		appearance := spanCursor{spans: section, end: len(section[0].Text)}
+		for at, cluster := range display.clusters() {
+			d.cluster(display.text, at, cluster.Text, appearance.at(cluster.From))
 		}
+		d.drawRun()
 	}
-	for u := range l.eachUnit() {
-		if link := u.link(); link != target {
-			endLink()
-			linkStart, target = col, link
-		}
-		if u.linked && u.width > 0 {
-			v.Text(layout.Translate(x, col), y, u.cluster, u.style())
-		}
-		col = layout.Sum(col, u.width)
+	d.link("")
+	return d.col
+}
+
+// lineDrawing hands the grid each run of one span's clusters in one call rather
+// than a cluster at a time. A run holds no tab and no zero-width cluster, the two
+// that the line places differently from View.Text, and it starts and ends at
+// cluster boundaries, so the grid segments and measures it exactly as the line
+// does. Text is drawn before any hyperlink over it is stamped.
+type lineDrawing struct {
+	view grid.View
+	x, y int
+	col  int
+	// The pending run is text[from:to] in source's appearance, from column runCol.
+	source       *Span
+	text         string
+	from, to     int
+	runCol       int
+	target       string
+	targetColumn int
+}
+
+func (d *lineDrawing) cluster(text string, at int, cluster string, source *Span) {
+	tab := cluster == "\t"
+	width := 0
+	if !tab {
+		width = grid.ClusterWidth(cluster)
 	}
-	endLink()
-	return col
+	if tab || width == 0 || source != d.source {
+		d.drawRun()
+	}
+	switch {
+	case tab:
+		// A tab advances through cells it does not paint, which therefore cannot
+		// belong to a hyperlink.
+		d.link("")
+		d.col = layout.Sum(d.col, TabStop-d.col%TabStop)
+	case width == 0:
+		d.link(source.Link)
+	default:
+		d.link(source.Link)
+		if d.source == nil {
+			d.source, d.text, d.from, d.runCol = source, text, at, d.col
+		}
+		d.to = at + len(cluster)
+		d.col = layout.Sum(d.col, width)
+	}
+}
+
+func (d *lineDrawing) drawRun() {
+	if d.source != nil {
+		d.view.Text(layout.Translate(d.x, d.runCol), d.y, d.text[d.from:d.to], d.source.Style)
+		d.source = nil
+	}
+}
+
+func (d *lineDrawing) link(target string) {
+	if target == d.target {
+		return
+	}
+	if d.target != "" {
+		d.view.Link(layout.Translate(d.x, d.targetColumn), d.y, d.col-d.targetColumn, d.target)
+	}
+	d.target, d.targetColumn = target, d.col
 }
 
 // Tile repeats the line across row y of v, as a rule or divider does. Repetitions

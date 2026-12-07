@@ -22,7 +22,7 @@ func Advance(s string, col int) int {
 	if plainASCII(s) {
 		return layout.Sum(col, len(s))
 	}
-	for cluster := range projectDisplay(s).clusters() {
+	for _, cluster := range projectDisplay(s).clusters() {
 		col = advanceCluster(cluster.Text, col)
 	}
 	return col

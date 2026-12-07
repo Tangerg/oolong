@@ -79,8 +79,9 @@ func projectDisplay(source string) displayProjection {
 	return p
 }
 
-func (p displayProjection) clusters() iter.Seq[Cluster] {
-	return func(yield func(Cluster) bool) {
+// clusters yields each display cluster with where its Text starts in the display.
+func (p displayProjection) clusters() iter.Seq2[int, Cluster] {
+	return func(yield func(int, Cluster) bool) {
 		run := 0
 		sourceByte := func(at int) int {
 			if len(p.runs) == 0 {
@@ -98,7 +99,7 @@ func (p displayProjection) clusters() iter.Seq[Cluster] {
 				From: sourceByte(clusters.Start()),
 				To:   sourceByte(clusters.End()-1) + 1,
 			}
-			if !yield(cluster) {
+			if !yield(clusters.Start(), cluster) {
 				return
 			}
 		}
@@ -151,7 +152,7 @@ func (l Line) clusters() iter.Seq2[Cluster, *Span] {
 func styledClusters(line Line, display displayProjection) iter.Seq2[Cluster, *Span] {
 	return func(yield func(Cluster, *Span) bool) {
 		appearance := spanCursor{spans: line, end: len(line[0].Text)}
-		for cluster := range display.clusters() {
+		for _, cluster := range display.clusters() {
 			if !yield(cluster, appearance.at(cluster.From)) {
 				return
 			}
