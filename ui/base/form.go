@@ -114,13 +114,9 @@ func (f *Form) ensure() {
 // the previous questions cannot submit their replacements. It panics for nil or
 // duplicate fields, an invalid attachment relation, or mutation during presentation or observation.
 func (f *Form) Set(fields ...Field) {
-	f.setFields(nil, fields)
-}
-
-func (f *Form) setFields(keep, added []Field) {
 	f.ensure()
 	requireMutable(f.group.Element())
-	fields := slices.Concat(keep, added)
+	fields = slices.Clone(fields)
 	items := make([]scene.Item, 0, len(fields)+1)
 	for _, field := range fields {
 		if identity.IsNil(field) {
@@ -172,7 +168,7 @@ func (f *Form) revoke(id SubmissionID) {
 
 // Add appends fields using the same validation and ownership rules as Set.
 func (f *Form) Add(fields ...Field) *Form {
-	f.setFields(f.fields, fields)
+	f.Set(slices.Concat(f.fields, fields)...)
 	return f
 }
 
