@@ -76,27 +76,32 @@ func (e *Editor) MoveLineEnd() {
 	e.caret.Byte = len(e.Session().lines[e.caret.Line])
 }
 
+// A word is a run of one word class, as [text.Line.WordAt] selects it: Han,
+// Kana and Hangul end where an alphabetic run begins, since no space marks
+// that boundary. Motion skips the spaces and punctuation between words.
 func wordStart(s string, i int) int {
 	start := 0
-	inWord := false
+	var run text.Class
 	for at, cluster := range text.Clusters(s[:i]) {
-		word := text.ClassOf(cluster).InWord()
-		if word && !inWord {
+		class := text.ClassOf(cluster)
+		if class.InWord() && class != run {
 			start = at
 		}
-		inWord = word
+		run = class
 	}
 	return start
 }
 
 func wordEnd(s string, i int) int {
-	found := false
+	var run text.Class
 	for at, cluster := range text.Clusters(s[i:]) {
-		word := text.ClassOf(cluster).InWord()
-		if found && !word {
+		class := text.ClassOf(cluster)
+		switch {
+		case run.InWord() && class != run:
 			return i + at
+		case class.InWord():
+			run = class
 		}
-		found = found || word
 	}
 	return len(s)
 }

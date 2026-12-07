@@ -3,6 +3,7 @@ package base_test
 import (
 	"image"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -709,6 +710,38 @@ func TestEditorWordMotions(t *testing.T) {
 	e.MoveWordRight()
 	if col := e.Cursor().Byte; col != len("alpha beta_two") {
 		t.Fatalf("cursor at %d, want past the identifier", col)
+	}
+}
+
+// TestEditorWordMotionsStopWhereTheScriptChanges: mixed-script text has no
+// space between its words, so the script boundary is the word boundary a
+// double-click selects.
+func TestEditorWordMotionsStopWhereTheScriptChanges(t *testing.T) {
+	const line = "使用go语言, 写代码"
+	e := &base.Editor{}
+	e.Insert(line)
+	e.MoveLineStart()
+	var stops []int
+	for range 4 {
+		e.MoveWordRight()
+		stops = append(stops, e.Cursor().Byte)
+	}
+	if want := []int{len("使用"), len("使用go"), len("使用go语言"), len(line)}; !slices.Equal(stops, want) {
+		t.Fatalf("rightward stops = %v, want %v", stops, want)
+	}
+	stops = stops[:0]
+	for range 4 {
+		e.MoveWordLeft()
+		stops = append(stops, e.Cursor().Byte)
+	}
+	if want := []int{len("使用go语言, "), len("使用go"), len("使用"), 0}; !slices.Equal(stops, want) {
+		t.Fatalf("leftward stops = %v, want %v", stops, want)
+	}
+	e.MoveLineEnd()
+	e.Insert("abc")
+	e.Handle(ctrlKey('w'))
+	if got := e.Text(); got != line {
+		t.Fatalf("deleting the last word left %q", got)
 	}
 }
 
