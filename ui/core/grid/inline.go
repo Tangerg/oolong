@@ -275,7 +275,7 @@ func (i *Inline) composeRows(used, extra int, full bool) int {
 		if !i.rowChanged(y, full) {
 			continue
 		}
-		i.buf = appendCells(i.buf, i.back.row(y), i.depth)
+		i.buf = i.back.row(y).appendTo(i.buf, i.depth)
 		i.buf = append(i.buf, '\r')
 	}
 	for y := used; y < used+extra; y++ {

@@ -62,9 +62,9 @@ The SSH source shares one lifetime for stopping reads and event delivery. The se
 
 The latest example viewport owns queued layout demand, including a request that is already satisfied. Transcript pointer selection derives a logical point from the offset of the selected band of the committed frame.
 
-Frozen terminal cells have one reflow operation. Public row queries return owned cells, and inline preparation decodes each row into scratch only while encoding the frame. The writer reports its confirmed prefix independently of a wait result, so a timeout still advances scene progress and receipts for earlier writes.
+A display atom’s head owns its style and link. Inspecting a continuation column reads that appearance from the head. Frozen rows reflow runs of atoms into public cell snapshots or directly into the inline encoder. The writer reports its confirmed prefix independently of a wait result, so a timeout still advances scene progress and receipts for earlier writes.
 
-Virtual window resolution uses one prefix slice while refining the requested range. Exactness comes from the measured height cache. LaTeX derives clipping and alignment from one row projection shared by paint and selection.
+A virtual window seeks by interval row totals. It reports an exact extent once its row index contains a measurement for every item. LaTeX derives clipping and alignment from one row projection shared by paint and selection.
 
 A publication batch keeps its frozen content readable. Once the writer accepts the frame, the publisher needs only the receipt and byte charge until the writer reports completion. This lets a slow writer exert backpressure while releasing captured cells. During scene frame admission, the candidate holds the previous input history. Abort restores that history and commit publishes its bounded successor. Input arriving in the gap cannot acquire a hit map.
 

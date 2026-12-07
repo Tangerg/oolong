@@ -324,17 +324,16 @@ func (p *painter) closeLink() { p.appendLink("") }
 // Dirty checks must treat a wide glyph and all continuation cells as one atom; continuations alone paint nothing.
 func (p *painter) paint(s *Surface, y0, y1 int, dirty func(i, width int) bool) {
 	for y := max(y0, 0); y < min(y1, s.h); y++ {
-		for x := 0; x < s.w; {
-			i := y*s.w + x
-			unit := paintUnitAt(s.cells, i, s.w-x)
-			if !dirty(i, unit.width) {
-				x += unit.width
-				continue
+		row := s.row(y)
+		for x := 0; x < len(row); {
+			head := &row[x]
+			width := head.Width()
+			if dirty(y*s.w+x, width) {
+				p.begin()
+				p.moveTo(x, y)
+				p.cell(head, width)
 			}
-			p.begin()
-			p.moveTo(x, y)
-			unit.paint(p)
-			x += unit.width
+			x += width
 		}
 	}
 }
@@ -354,36 +353,6 @@ func changedAgainstBlank(next *Surface) func(i, width int) bool {
 		}
 		return false
 	}
-}
-
-// paintUnit is one atom as it can be represented by the cells available to a
-// painter. A complete unit emits its head; a truncated or malformed unit emits
-// styled blanks for exactly the columns it owns. That distinction keeps the
-// painter's cursor accounting and the terminal's advance identical.
-type paintUnit struct {
-	cell  *Cell
-	width int
-}
-
-func paintUnitAt(cells []Cell, i, remaining int) paintUnit {
-	cell := &cells[i]
-	width := 1
-	limit := min(cell.Width(), remaining, len(cells)-i)
-	for width < limit && cells[i+width].span == span(-width) {
-		width++
-	}
-	return paintUnit{cell: cell, width: width}
-}
-
-func (u paintUnit) complete() bool { return u.cell.Width() == u.width }
-
-func (u paintUnit) paint(p *painter) {
-	if u.complete() {
-		p.cell(u.cell, u.width)
-		return
-	}
-	blank := Cell{Style: u.cell.Style}
-	p.cell(&blank, u.width)
 }
 
 func everything(int, int) bool { return true }
@@ -427,17 +396,33 @@ func EncodeRow(cells []Cell, depth Depth) string {
 	}
 	p := painter{depth: depth}
 	p.begin()
-	p.paintCells(trimBlankTail(cells))
+	// A caller can slice or rearrange detached cells, cutting through an atom.
+	for cells = trimBlankTail(cells); len(cells) > 0; {
+		head := &cells[0]
+		width := 1
+		for width < min(head.Width(), len(cells)) && cells[width].span == span(-width) {
+			width++
+		}
+		if width == head.Width() {
+			p.cell(head, width)
+		} else {
+			p.cell(&Cell{Style: head.Style}, width)
+		}
+		cells = cells[width:]
+	}
 	p.end()
 	return string(p.out)
 }
 
-// appendCells preserves the supplied columns. A reflow chunk can end in default
-// blanks that still precede accepted content, so only its caller may trim them.
-// The inline compositor has already established default rendition and closed links.
-func appendCells(out []byte, cells []Cell, depth Depth) []byte {
+// The inline compositor starts each complete row with default rendition and closed links.
+func (row cellRow) appendTo(out []byte, depth Depth) []byte {
 	p := painter{out: out, depth: depth}
-	p.paintCells(cells)
+	for x := 0; x < len(row); {
+		head := &row[x]
+		width := head.Width()
+		p.cell(head, width)
+		x += width
+	}
 	return p.endRow()
 }
 
@@ -449,14 +434,6 @@ func (p *painter) endRow() []byte {
 		p.out = append(p.out, sgrReset...)
 	}
 	return p.out
-}
-
-func (p *painter) paintCells(cells []Cell) {
-	for i := 0; i < len(cells); {
-		unit := paintUnitAt(cells, i, len(cells)-i)
-		unit.paint(p)
-		i += unit.width
-	}
 }
 
 // Trailing default blanks can wrap the terminal cursor. Styled blanks and wide-glyph continuations must remain.

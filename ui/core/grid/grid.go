@@ -74,7 +74,7 @@ func coordinateExtent(from, to int) int {
 }
 
 // span describes one display atom. Zero is an ordinary one-column cell, a
-// positive value is the width stored on an atom's head, and a negative value is
+// positive value counts additional columns after the head, and a negative value is
 // a continuation cell's distance back to that head.
 //
 // It is unexported so an atom cannot be split from outside the package. Unicode
@@ -85,10 +85,7 @@ func coordinateExtent(from, to int) int {
 // they also fit beside Style in the cell's padding.
 type span int32
 
-// cells is how many cells an atom whose head has this span covers. A stray
-// continuation, which View never leaves, counts as one cell of its own, so a
-// walk over a row always advances.
-func (s span) cells() int { return max(int(s), 1) }
+func (s span) width() int { return max(int(s), -1) + 1 }
 
 // Cell content changes only through View so an atom's measured width and
 // continuation cells cannot diverge. Copied rows may change Style and Link
@@ -109,11 +106,6 @@ func (c Cell) Content() string { return c.content }
 
 // Width is how many columns the cell occupies: the complete display width on an
 // atom's head, zero on a continuation cell, and one otherwise.
-func (c Cell) Width() int {
-	if c.span < 0 {
-		return 0
-	}
-	return max(int(c.span), 1)
-}
+func (c Cell) Width() int { return c.span.width() }
 
 func (c Cell) Blank() bool { return c.content == "" && c.span >= 0 }

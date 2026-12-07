@@ -47,7 +47,7 @@ Use the receipt to distinguish responsibility transfer from physical writing. Do
 | Preview preparation | One actual worker, latest pending snapshot per document, explicit finite admission budget |
 | Width layout and text projection | One derived Markdown width cache; frame readiness and immutable capture consume it |
 | Retained active references | `TranscriptConfig.MaxItems`; default 64, no silent eviction |
-| Permanent capture | Publisher cell and item-byte budgets; native paint refused |
+| Permanent capture | Per-item capture byte limit. Native paint requires a live frame. |
 | Pending plus inflight responsibility | Publisher item and total-byte budget, released by writer completion |
 | Encoded terminal frames | Exact encoded-payload admission at the runtime/writer boundary |
 

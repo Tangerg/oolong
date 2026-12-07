@@ -37,7 +37,7 @@ func FuzzSurfaceMaintainsDisplayAtoms(f *testing.F) {
 				span := 1 + int(a)%(width-left)
 				draw = view.Sub(Area(left, 0, span, 2))
 			}
-			before := slices.Clone(surface.cells)
+			before := [][]Cell{surface.Row(0), surface.Row(1)}
 			x := int(a)%24 - 4
 			y := int(b) % 2
 			style := Style{
@@ -147,26 +147,23 @@ func assertDisplayAtoms(t *testing.T, surface *Surface) {
 			}
 			switch {
 			case cell.span == 0:
-			case cell.span >= 2:
-				width := int(cell.span)
+			case cell.span > 0:
+				width := int(cell.span) + 1
 				if x+width > len(row) {
 					t.Fatalf("head (%d,%d) width %d crosses row boundary", x, y, width)
 				}
 				for offset := 1; offset < width; offset++ {
 					continuation := row[x+offset]
-					if continuation.span != span(-offset) || continuation.content != "" ||
-						continuation.Style != cell.Style || continuation.Link != cell.Link {
+					if continuation != (Cell{span: span(-offset)}) {
 						t.Fatalf("head (%d,%d) continuation %d = %+v", x, y, offset, continuation)
 					}
 				}
 			case cell.span < 0:
 				offset := -int(cell.span)
 				head := x - offset
-				if head < 0 || row[head].span < 2 || int(row[head].span) <= offset {
+				if head < 0 || int(row[head].span) < offset {
 					t.Fatalf("continuation (%d,%d) offset %d has no matching head", x, y, offset)
 				}
-			default:
-				t.Fatalf("cell (%d,%d) has invalid span %d", x, y, cell.span)
 			}
 		}
 	}
@@ -176,11 +173,10 @@ func assertDisplayAtoms(t *testing.T, surface *Surface) {
 // content operations may only clear an intersected old atom while preserving its
 // style; appearance operations may only restyle or relink an atom whose head the
 // clip owns.
-func assertClipChanges(t *testing.T, before []Cell, surface *Surface, clip image.Rectangle, kind clipMutation) {
+func assertClipChanges(t *testing.T, before [][]Cell, surface *Surface, clip image.Rectangle, kind clipMutation) {
 	t.Helper()
-	for y := range surface.h {
-		beforeRow := before[y*surface.w : (y+1)*surface.w]
-		afterRow := surface.row(y)
+	for y, beforeRow := range before {
+		afterRow := surface.Row(y)
 		for x, old := range beforeRow {
 			if image.Pt(x, y).In(clip) || afterRow[x] == old {
 				continue
@@ -190,10 +186,10 @@ func assertClipChanges(t *testing.T, before []Cell, surface *Surface, clip image
 			if old.span < 0 {
 				head += int(old.span)
 			}
-			if head < 0 || head >= len(beforeRow) || beforeRow[head].span < 2 {
+			if head < 0 || head >= len(beforeRow) || beforeRow[head].Width() < 2 {
 				t.Fatalf("write changed non-atom cell (%d,%d) outside clip", x, y)
 			}
-			width := min(int(beforeRow[head].span), len(beforeRow)-head)
+			width := beforeRow[head].Width()
 			switch kind {
 			case contentMutation:
 				intersected := false

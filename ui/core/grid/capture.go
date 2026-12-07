@@ -184,15 +184,16 @@ type frozenBuilder struct {
 
 // freeze appends one drawn row within the limit. View keeps every row a
 // sequence of complete atoms, so a head's span says how many cells it covers.
-func (b *frozenBuilder) freeze(cells []Cell, links *captureStorage) error {
+func (b *frozenBuilder) freeze(cells cellRow, links *captureStorage) error {
 	cells = trimBlankTail(cells)
 	runs := len(b.runs)
 	cost := int64(0)
 	for x := 0; x < len(cells); {
 		head := &cells[x]
-		x += head.span.cells()
+		width := head.Width()
+		x += width
 		cost += int64(len(head.content))
-		b.widest = max(b.widest, head.Width())
+		b.widest = max(b.widest, width)
 		if last := len(b.runs) - 1; last >= runs {
 			run := &b.runs[last]
 			if run.style == head.Style && run.link == head.Link && run.size == len(head.content) && run.span == head.span {
@@ -207,7 +208,7 @@ func (b *frozenBuilder) freeze(cells []Cell, links *captureStorage) error {
 		return ErrCaptureLimit
 	}
 	b.bytes += cost
-	for x := 0; x < len(cells); x += cells[x].span.cells() {
+	for x := 0; x < len(cells); x += cells[x].Width() {
 		b.content = append(b.content, cells[x].content...)
 	}
 	b.rows = append(b.rows, frozenRow{text: len(b.content), runs: len(b.runs)})
@@ -287,7 +288,7 @@ func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
 		columns := 0
 		for i := runs; i < row.runs; i++ {
 			run := &f.runs[i]
-			cells := run.span.cells()
+			cells := run.span.width()
 			for atoms := run.atoms; atoms > 0; {
 				fit := min(atoms, (width-columns)/cells)
 				if fit == 0 {
@@ -312,7 +313,7 @@ func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
 func (part frozenPart) paint(p *painter) {
 	run, text := part.run, part.text
 	head := Cell{Style: run.style, span: run.span, Link: run.link}
-	cells := run.span.cells()
+	cells := run.span.width()
 	for range part.atoms {
 		head.content, text = text[:run.size], text[run.size:]
 		p.cell(&head, cells)
@@ -324,7 +325,7 @@ func (part frozenPart) appendCells(dst []Cell) []Cell {
 	for range part.atoms {
 		dst = append(dst, Cell{content: text[:run.size], Style: run.style, span: run.span, Link: run.link})
 		text = text[run.size:]
-		for offset := span(1); offset < run.span; offset++ {
+		for offset := span(1); offset <= run.span; offset++ {
 			dst = append(dst, Cell{Style: run.style, span: -offset, Link: run.link})
 		}
 	}

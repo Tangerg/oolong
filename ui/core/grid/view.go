@@ -114,7 +114,7 @@ func (v View) CellAt(x, y int) (Cell, bool) {
 	if !p.In(v.clipped()) {
 		return Cell{}, false
 	}
-	return v.surface.row(p.Y)[p.X], true
+	return v.surface.row(p.Y).cell(p.X), true
 }
 
 // MergeStyle lays style over the display atom whose head is at local (x, y),
@@ -127,12 +127,11 @@ func (v View) MergeStyle(x, y int, style Style) bool {
 	if !p.In(v.clipped()) {
 		return false
 	}
-	if head, _ := v.surface.atomAt(p.X, p.Y); head != p.X {
+	cell := &v.surface.row(p.Y)[p.X]
+	if cell.span < 0 {
 		return false
 	}
-	v.surface.mutateAppearance(image.Rectangle{Min: p, Max: p.Add(image.Pt(1, 1))}, func(current *Style, _ *string) {
-		*current = current.Merge(style)
-	})
+	cell.Style = cell.Style.Merge(style)
 	return true
 }
 
@@ -187,16 +186,8 @@ func (v View) Fill(r image.Rectangle, style Style) {
 	if area.Empty() {
 		return
 	}
-	s := v.surface
 	for y := area.Min.Y; y < area.Max.Y; y++ {
-		// A fill edge can land inside a multi-column atom, and repairing both edges
-		// first keeps the part outside the fill from being orphaned.
-		s.repairAtom(area.Min.X, y)
-		s.repairAtom(area.Max.X-1, y)
-		row := s.row(y)
-		for x := area.Min.X; x < area.Max.X; x++ {
-			row[x] = Cell{Style: style}
-		}
+		v.surface.row(y).fill(area.Min.X, area.Max.X, style)
 	}
 }
 
@@ -238,39 +229,13 @@ func (v View) Text(x, y int, s string, style Style) int {
 			// The column still advances: a caller measuring what it drew is asking
 			// about the text, not about how much of it landed.
 		case cx < clip.Min.X || end > clip.Max.X:
-			v.blank(min(max(cx, clip.Min.X), clip.Max.X), min(end, clip.Max.X), p.Y, style)
+			v.surface.row(p.Y).fill(max(cx, clip.Min.X), min(end, clip.Max.X), style)
 		default:
-			v.writeAtom(cx, p.Y, w, Cell{content: v.surface.ownCluster(cx, p.Y, cluster), Style: style})
+			v.surface.row(p.Y).writeAtom(cx, w, Cell{content: v.surface.ownCluster(cx, p.Y, cluster), Style: style})
 		}
 		cx = end
 	}
 	return advanced
-}
-
-func (v View) writeAtom(cx, y, w int, head Cell) {
-	surf := v.surface
-	if head.content == "" {
-		return
-	}
-	for offset := range w {
-		surf.repairAtom(layout.Translate(cx, offset), y)
-	}
-	// The head's span counts the cells written, so a one-column atom keeps zero.
-	head.span = 0
-	for offset := span(1); int(offset) < w; offset++ {
-		*surf.cellAt(layout.Translate(cx, int(offset)), y) = Cell{Style: head.Style, Link: head.Link, span: -offset}
-		head.span = offset + 1
-	}
-	*surf.cellAt(cx, y) = head
-}
-
-// blank replaces [from,to) with styled single cells, preserving the atom invariant at
-// both ends. Coordinates are on the surface and already clipped.
-func (v View) blank(from, to, y int, style Style) {
-	for column := from; column < to; column++ {
-		v.surface.repairAtom(column, y)
-		*v.surface.cellAt(column, y) = Cell{Style: style}
-	}
 }
 
 // ownCluster returns the copy of cluster that the cell at (x, y) keeps. Redrawing
@@ -283,7 +248,7 @@ func (s *Surface) ownCluster(x, y int, cluster string) string {
 	}
 	// A one-byte cluster is a shared constant already, so only longer ones look.
 	if len(cluster) > 1 && s.shown != nil {
-		if shown := s.shown.cellAt(x, y); shown != nil && shown.content == cluster {
+		if shown, ok := s.shown.CellAt(x, y); ok && shown.content == cluster {
 			return shown.content
 		}
 	}
@@ -296,7 +261,7 @@ func (s *Surface) ownLink(x, y int, target string) string {
 		return s.capture.ownLink(target)
 	}
 	if s.shown != nil {
-		if shown := s.shown.cellAt(x, y); shown != nil && shown.Link == target {
+		if shown, ok := s.shown.CellAt(x, y); ok && shown.Link == target {
 			return shown.Link
 		}
 	}
@@ -311,15 +276,12 @@ func ownedCluster(cluster string) string {
 }
 
 func (v View) combine(cx, y int, cluster string) int {
-	head := layout.Translate(cx, -1)
-	prev := v.surface.cellAt(head, y)
-	if prev != nil && prev.span < 0 {
-		head = layout.Translate(head, int(prev.span))
-		prev = v.surface.cellAt(head, y)
-	}
-	if prev == nil || prev.span < 0 {
+	row := v.surface.row(y)
+	if cx <= 0 || cx > len(row) {
 		return 0
 	}
+	head := row.head(cx - 1)
+	prev := row[head]
 	base := prev.content
 	if base == "" {
 		// The implicit blank still advances a column on the wire.
@@ -333,15 +295,15 @@ func (v View) combine(cx, y int, cluster string) int {
 	if !v.surface.capture.reserve(int64(len(base) + len(cluster))) {
 		return 0
 	}
-	combined := *prev
+	combined := prev
 	combined.content = base + cluster
 	width := graphemeWidth(combined.content)
 	delta := width - prev.Width()
 	end := layout.Translate(head, width)
 	if end > v.clipped().Max.X {
-		v.blank(head, v.clipped().Max.X, y, combined.Style)
+		row.fill(head, v.clipped().Max.X, combined.Style)
 	} else {
-		v.writeAtom(head, y, width, combined)
+		row.writeAtom(head, width, combined)
 	}
 	return delta
 }

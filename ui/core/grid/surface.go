@@ -3,7 +3,6 @@ package grid
 import (
 	"image"
 	"math"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -112,27 +111,28 @@ func (s *Surface) View() View {
 // CellAt copies the cell at (x, y) and reports whether it is inside the surface.
 // Content changes only through a [View], which preserves complete display atoms.
 func (s *Surface) CellAt(x, y int) (Cell, bool) {
-	c := s.cellAt(x, y)
-	if c == nil {
+	row := s.row(y)
+	if x < 0 || x >= len(row) {
 		return Cell{}, false
 	}
-	return *c, true
-}
-
-func (s *Surface) cellAt(x, y int) *Cell {
-	if x < 0 || x >= s.w || y < 0 || y >= s.h {
-		return nil
-	}
-	return &s.cells[y*s.w+x]
+	return row.cell(x), true
 }
 
 // Row copies one row, or nil when y is outside the surface. A row is an inspection
 // result, not a mutable view into the grid.
 func (s *Surface) Row(y int) []Cell {
-	return slices.Clone(s.row(y))
+	row := s.row(y)
+	if row == nil {
+		return nil
+	}
+	cells := make([]Cell, len(row))
+	for x := range row {
+		cells[x] = row.cell(x)
+	}
+	return cells
 }
 
-func (s *Surface) row(y int) []Cell {
+func (s *Surface) row(y int) cellRow {
 	if y < 0 || y >= s.h {
 		return nil
 	}
@@ -157,59 +157,15 @@ func (s *Surface) CopyRows(src *Surface, srcTop, dstTop, n int) {
 	copy(s.cells[(dstTop+first)*s.w:(dstTop+end)*s.w], src.cells[(srcTop+first)*s.w:(srcTop+end)*s.w])
 }
 
-// repairAtom blanks the whole multi-column atom containing (x, y) so an overwrite
-// leaves no orphaned head or continuation. Each column keeps its own style: an
-// overwrite changes content ownership, not appearance outside the overwritten region.
-func (s *Surface) repairAtom(x, y int) {
-	from, to := s.atomAt(x, y)
-	if to-from < 2 {
-		return
-	}
-	row := s.row(y)
-	for column := from; column < to; column++ {
-		row[column] = Cell{Style: row[column].Style}
-	}
-}
-
-// atomAt is the complete display atom containing (x, y); an ordinary cell is a
-// one-column atom. Invalid private metadata is conservatively one cell, because
-// public drawing never creates it and white-box tests reject it.
-func (s *Surface) atomAt(x, y int) (from, to int) {
-	if x < 0 || x >= s.w || y < 0 || y >= s.h {
-		return x, x
-	}
-	row := s.row(y)
-	from = x
-	if row[x].span < 0 {
-		from = layout.Translate(x, int(row[x].span))
-	}
-	if from < 0 || from >= s.w || row[from].span < 2 {
-		return x, x + 1
-	}
-	to = min(layout.Translate(from, int(row[from].span)), s.w)
-	if x >= to {
-		return x, x + 1
-	}
-	return from, to
-}
-
-// mutateAppearance applies mutate to atoms whose heads are in the view's clipped area, and
-// reaches appearance only. Anchoring ownership at the head makes adjacent areas a
-// true partition — an atom crossing their edge belongs to exactly one — so
-// non-idempotent blends cannot accumulate.
+// Only the head owns appearance. A clipped region that starts on a continuation
+// skips its atom, so adjacent regions apply even non-idempotent changes once.
 func (s *Surface) mutateAppearance(area image.Rectangle, mutate func(*Style, *string)) {
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		row := s.row(y)
-		for x := area.Min.X; x < area.Max.X; {
-			from, to := s.atomAt(x, y)
-			if from != x {
-				x++
-				continue
+		for x := row.head(area.Min.X); x < area.Max.X; x += row[x].Width() {
+			if x >= area.Min.X {
+				mutate(&row[x].Style, &row[x].Link)
 			}
-			for column := from; column < to; column++ {
-				mutate(&row[column].Style, &row[column].Link)
-			}
-			x = max(x+1, to)
 		}
 	}
 }

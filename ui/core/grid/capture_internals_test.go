@@ -2,7 +2,6 @@ package grid
 
 import (
 	"errors"
-	"slices"
 	"testing"
 )
 
@@ -54,20 +53,6 @@ func TestFrozenStoredBytesCountsWhatItKeeps(t *testing.T) {
 	}
 	if got := frozen.StoredBytes(); got != want {
 		t.Fatalf("StoredBytes = %d, want %d", got, want)
-	}
-}
-
-// A continuation without its head never comes out of a View, but freezing one
-// still steps past it instead of stalling, and keeps it as it was.
-func TestFreezeKeepsAStrayContinuation(t *testing.T) {
-	cells := []Cell{{content: "a"}, {span: -1}, {content: "b"}}
-	b := frozenBuilder{limit: 1 << 10}
-	if err := b.freeze(cells, &captureStorage{limit: 1 << 10}); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := b.finish().Rows(len(cells))
-	if err != nil || len(rows) != 1 || !slices.Equal(rows[0], cells) {
-		t.Fatalf("rows = %v, %v", rows, err)
 	}
 }
 

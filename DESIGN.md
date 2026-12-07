@@ -22,7 +22,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | In-flight image requests and allocated images | `term.Terminal` correlates request numbers with the image IDs assigned by the terminal emulator. | Worker calls awaiting confirmation, acknowledged resource handles and ordered deletion |
 | Logical row coordinates | Each layout composer uses `core/layout` arithmetic. | Drawing, clipping, hit testing and text projection |
 | Drawing lease, requested cursor and accepted cells | The grid frame buffer reserves the candidate. `grid.Output` transfers admission or abort back to that canvas. | Screen and inline encoders, committed cell differences and the borrowed view |
-| Frozen terminal cells | The capture viewport owns width and ground. The publisher reads both at admission. `grid.Frozen` owns the accepted cells and their reflow. | Detached public row snapshots and the inline encoder's borrowed rows |
+| Frozen terminal cells | The capture viewport owns width and ground. The publisher reads both at admission. `grid.Frozen` owns the accepted cells and their reflow. | Detached public cell slices and inline encoding of atom runs |
 | Attachment, mount generation, focus, modal eligibility, pointer capture and semantic targets | `scene.Root` owns attachment and revision. A pagination cursor identifies an omitted node in that revision. | `Element`, `Attachment` and `Target` handles, automation, semantic observations and written frame history |
 | Single-child content and focus transfer | The scene group owns the installed child. Panel and viewport use the same internal operation to replace it and to transfer focus from the old subtree. | Panel and viewport content, layout and focus requests |
 | Staged geometry and its revision | The scene frame candidate enlists projections and holds the previous input history during admission. It restores that history on abort and publishes the new revision on commit. | Controller snapshots, hit geometry and routed input |
@@ -91,7 +91,7 @@ Markdown preparation uses the entire immutable source snapshot. Later reference 
 
 Transcript adds a source subscription once. Its retention policy decides when a complete leading reference can leave the interactive surface. `KeepCompleted` retains a bounded recent run; `MaxItems` limits active references. Publication capacity refusal keeps the content and subscriptions available; deferred publisher progress resumes admission. Retirement releases source, body and subscription references while preserving the item identity and receipt.
 
-Publisher captures immutable display atoms with explicit item, cell and storage budgets. One frozen projection reflows those atoms for detached public rows and for the inline compositor, which borrows cells while encoding. Native terminal paint is refused for permanent history because a stable native region cannot be promised there. The compositor, which knows the actual encoding and viewport, checks encoded-payload limits. Accepted, Written, Failed and UnknownPartial remain different receipt outcomes.
+Publisher bounds pending items and bytes. Capture draws through a window of scratch rows and charges storage for retained atom runs, row boundaries, text and link targets. Frozen reflows the runs for public cell snapshots and for the inline compositor, which encodes the runs directly. Native terminal paint is refused for permanent history because a stable native region cannot be promised there. The compositor, which knows the actual encoding and viewport, checks encoded-payload limits. Accepted, Written, Failed and UnknownPartial remain different receipt outcomes.
 
 ## Work, actions and automation
 
@@ -107,7 +107,7 @@ Retained interactive content, permanent terminal history and application archive
 
 VirtualWindow retains a bounded key index and height cache and materializes only its active range. Unknown heights use explicit estimates. Exactness is observable, and source revision changes invalidate stale measurements. Each new source revision validates all keys once. At a given width, a sparse tree stores row totals for measured intervals. A seek skips offscreen intervals by their totals, and a refused resolution discards its candidate root.
 
-Budgets exist at each actual stage: ingress bytes, source bytes, retained references, materialized nodes, captured cells and storage, pending publication, encoded frames and writer queues. A limit produces refusal or backpressure at its owner. It does not silently discard content or switch a format's semantics.
+Budgets exist at each actual stage: ingress bytes, source bytes, retained references, materialized nodes, capture storage, pending publication, encoded frames and writer queues. A limit produces refusal or backpressure at its owner. It does not silently discard content or switch a format's semantics.
 
 ## Verification and remaining limits
 
