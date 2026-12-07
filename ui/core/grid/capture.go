@@ -13,18 +13,19 @@ var ErrCaptureLimit = errors.New("grid: captured content exceeds its budget")
 
 var errScrollbackPaint = fmt.Errorf("grid: scrollback cannot retain native paint regions: %w", errors.ErrUnsupported)
 
-const (
-	defaultCaptureCells = 1 << 18
-	defaultCaptureBytes = 16 << 20
-)
+const defaultCaptureBytes = 16 << 20
 
-// CaptureConfig bounds the cells and owned strings produced by a drawable. The
-// bounds cover framework allocations, not allocations made inside user callbacks.
+// captureWindowCells bounds the scratch surface a capture draws through, so the
+// scratch follows the capture's width rather than its content's height.
+const captureWindowCells = 1 << 16
+
+// CaptureConfig bounds the cells and owned strings a drawable leaves in the
+// capture. The bound covers framework allocations, not allocations made inside
+// user callbacks.
 type CaptureConfig struct {
 	Content  Drawable
 	Width    int
 	Ground   Ground
-	MaxCells int
 	MaxBytes int64
 }
 
@@ -37,9 +38,11 @@ type Frozen struct {
 	bytes int64
 }
 
-// Capture measures and draws once. Failure transfers nothing; the drawing view
-// expires even if the callback exits abnormally. Native paint needs a live frame
-// and cannot be made permanent by copying its cell rectangle.
+// Capture measures once. Content taller than the scratch it draws through is
+// drawn once per window of rows, and each row is visible to exactly one drawing.
+// Failure transfers nothing; the drawing view expires even if the callback exits
+// abnormally. Native paint needs a live frame and cannot be made permanent by
+// copying its cell rectangle.
 func Capture(cfg CaptureConfig) (Frozen, error) {
 	var err error
 	cfg, err = cfg.normalized()
@@ -53,46 +56,63 @@ func Capture(cfg CaptureConfig) (Frozen, error) {
 	if height <= 0 {
 		return Frozen{}, nil
 	}
-	if height > cfg.MaxCells/cfg.Width || int64(height) > cfg.MaxBytes/int64(unsafe.Sizeof([]Cell{})) {
+	rowCost := int64(unsafe.Sizeof([]Cell{}))
+	if int64(height) > cfg.MaxBytes/rowCost {
 		return Frozen{}, ErrCaptureLimit
 	}
-	cellCount := cfg.Width * height
-	if int64(cellCount) > cfg.MaxBytes/int64(unsafe.Sizeof(Cell{})) {
-		return Frozen{}, ErrCaptureLimit
-	}
-	surface := NewSurface(cfg.Width, height)
+	frozen := Frozen{rows: make([][]Cell, 0, height), width: cfg.Width, bytes: int64(height) * rowCost}
+	window := min(height, max(captureWindowCells/cfg.Width, 1))
+	surface := NewSurface(cfg.Width, window)
 	surface.SetGround(cfg.Ground)
-	surface.capture = &captureStorage{limit: cfg.MaxBytes, values: make(map[string]string)}
+	surface.capture = &captureStorage{limit: cfg.MaxBytes, values: make(map[string]capturedString)}
 	defer surface.releaseScratch()
-	cfg.Content.Draw(surface.borrow(nil))
-	surface.endDrawing()
-	if surface.capture.err != nil {
-		return Frozen{}, surface.capture.err
+	for top := 0; top < height; top += window {
+		rows := min(window, height-top)
+		if top > 0 {
+			// Only the rows this window draws are frozen, so only they start blank.
+			clear(surface.cells[:rows*cfg.Width])
+		}
+		cfg.Content.Draw(surface.borrow(nil).Sub(Area(0, -top, cfg.Width, height)))
+		surface.endDrawing()
+		if surface.capture.err != nil {
+			return Frozen{}, surface.capture.err
+		}
+		if err := surface.freeze(&frozen, rows, cfg.MaxBytes); err != nil {
+			return Frozen{}, err
+		}
 	}
-	return surface.freeze(cfg.MaxBytes)
+	return frozen, nil
 }
 
-// A permanent capture owns a distinct string once. Admission happens before
-// copying caller data, including text that a later drawing operation overwrites.
+// A permanent capture owns a distinct string once, whichever window draws it.
+// Admission happens before copying caller data, including text that a later
+// drawing operation overwrites.
 type captureStorage struct {
 	limit, used int64
 	err         error
-	values      map[string]string
+	values      map[string]capturedString
+}
+
+// capturedString is a capture's copy of a string, and whether a frozen row has
+// already paid for it.
+type capturedString struct {
+	owned   string
+	charged bool
 }
 
 func (p *captureStorage) own(value string) string {
 	if value == "" {
 		return ""
 	}
-	if owned, ok := p.values[value]; ok {
-		return owned
+	if captured, ok := p.values[value]; ok {
+		return captured.owned
 	}
 	cost := int64(len(value))
 	if !p.admits(cost) {
 		return ""
 	}
 	owned := ownedCluster(value)
-	p.values[owned] = owned
+	p.values[owned] = capturedString{owned: owned}
 	p.used += cost
 	return owned
 }
@@ -107,42 +127,40 @@ func (p *captureStorage) admits(cost int64) bool {
 	return false
 }
 
-// Once drawing ends, consuming a string from the pool charges only its first
-// retained occurrence. Overwritten data never counts against a published receipt.
+// Once a window's drawing ends, a frozen row charges only the first retained
+// occurrence of each string. Overwritten data never counts against a published
+// receipt.
 func (p *captureStorage) retainedCost(value string) int64 {
-	if _, ok := p.values[value]; !ok {
+	captured, ok := p.values[value]
+	if !ok || captured.charged {
 		return 0
 	}
-	delete(p.values, value)
+	captured.charged = true
+	p.values[value] = captured
 	return int64(len(value))
 }
 
-func (s *Surface) freeze(limit int64) (Frozen, error) {
-	out := Frozen{
-		rows:  make([][]Cell, s.h),
-		width: s.w,
-		bytes: int64(s.h) * int64(unsafe.Sizeof([]Cell{})),
-	}
-	for y := range s.h {
+// freeze appends the surface's first rows to f within limit.
+func (s *Surface) freeze(f *Frozen, rows int, limit int64) error {
+	for y := range rows {
 		row := trimBlankTail(s.row(y))
 		cost := int64(len(row)) * int64(unsafe.Sizeof(Cell{}))
 		for _, cell := range row {
 			cost += s.capture.retainedCost(cell.content) + s.capture.retainedCost(cell.Link)
 		}
-		if cost > limit-out.bytes {
-			return Frozen{}, ErrCaptureLimit
+		if cost > limit-f.bytes {
+			return ErrCaptureLimit
 		}
-		out.bytes += cost
-		out.rows[y] = append([]Cell(nil), row...)
+		f.bytes += cost
+		f.rows = append(f.rows, append([]Cell(nil), row...))
 	}
-	return out, nil
+	return nil
 }
 
 func (cfg CaptureConfig) normalized() (CaptureConfig, error) {
-	if cfg.Width <= 0 || cfg.MaxCells < 0 || cfg.MaxBytes < 0 {
+	if cfg.Width <= 0 || cfg.MaxBytes < 0 {
 		return CaptureConfig{}, errors.New("grid: invalid capture configuration")
 	}
-	cfg.MaxCells = cmp.Or(cfg.MaxCells, defaultCaptureCells)
 	cfg.MaxBytes = cmp.Or(cfg.MaxBytes, defaultCaptureBytes)
 	return cfg, nil
 }

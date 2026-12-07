@@ -38,7 +38,6 @@ type Viewport interface {
 // use conservative defaults for one item and for the session as a whole.
 type Limits struct {
 	MaxItems        int
-	MaxCells        int
 	MaxItemBytes    int64
 	MaxPendingBytes int64
 }
@@ -47,7 +46,6 @@ var errNoCaptureWidth = errors.New("publication: capture requires a positive vie
 
 const (
 	defaultMaxItems        = 128
-	defaultMaxCells        = 1 << 16
 	defaultMaxItemBytes    = 4 << 20
 	defaultMaxPendingBytes = 8 << 20
 )
@@ -166,11 +164,10 @@ func New(cfg Config) (*Publisher, error) {
 func (l Limits) Validate() error { _, err := l.normalized(); return err }
 
 func (l Limits) normalized() (Limits, error) {
-	if l.MaxItems < 0 || l.MaxCells < 0 || l.MaxItemBytes < 0 || l.MaxPendingBytes < 0 {
+	if l.MaxItems < 0 || l.MaxItemBytes < 0 || l.MaxPendingBytes < 0 {
 		return Limits{}, errors.New("publication: invalid configuration")
 	}
 	l.MaxItems = cmp.Or(l.MaxItems, defaultMaxItems)
-	l.MaxCells = cmp.Or(l.MaxCells, defaultMaxCells)
 	l.MaxItemBytes = cmp.Or(l.MaxItemBytes, defaultMaxItemBytes)
 	l.MaxPendingBytes = cmp.Or(l.MaxPendingBytes, defaultMaxPendingBytes)
 	if l.MaxItemBytes > l.MaxPendingBytes {
@@ -204,8 +201,7 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 		return Receipt{}, ErrLayoutNotReady
 	}
 	frozen, err := grid.Capture(grid.CaptureConfig{
-		Content: layout, Width: width, Ground: p.cfg.Viewport.Ground(),
-		MaxCells: p.cfg.MaxCells, MaxBytes: p.cfg.MaxItemBytes,
+		Content: layout, Width: width, Ground: p.cfg.Viewport.Ground(), MaxBytes: p.cfg.MaxItemBytes,
 	})
 	if err != nil {
 		return Receipt{}, err

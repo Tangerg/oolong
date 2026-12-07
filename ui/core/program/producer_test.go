@@ -91,11 +91,12 @@ func TestPublicationRefusalUsesTheCurrentWriterAndSession(t *testing.T) {
 	}
 }
 
-func TestInlinePublicationLimitsUseHostGeometry(t *testing.T) {
+func TestInlinePublicationCapturesAtTheHostWidth(t *testing.T) {
 	host := newHost(t)
 	width, _, sizeErr := host.Size()
 	testcheck.NoError(t, sizeErr)
-	limits := publication.Limits{MaxCells: width - 1}
+	// Too small for even one row, so the capture refuses before drawing.
+	limits := publication.Limits{MaxItemBytes: 1}
 	testcheck.NoError(t, limits.Validate())
 	if err := (program.InlineConfig{Host: host, Publication: publication.Limits{MaxItems: -1}, Build: func(*program.InlineRuntime) (scene.Element, error) {
 		t.Fatal("invalid budget called Build")

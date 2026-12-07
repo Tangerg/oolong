@@ -382,11 +382,15 @@ func (v View) Paint(r image.Rectangle, id uint64, by Painter) {
 		return
 	}
 	area := translateRect(r, v.origin)
-	if !area.In(v.clipped()) {
+	if store := v.surface.capture; store != nil {
+		// A capture draws tall content a window of rows at a time, so a region
+		// can cross the edge of the window being drawn and fit in none of them.
+		if area.Overlaps(v.clipped()) {
+			store.err = errScrollbackPaint
+		}
 		return
 	}
-	if store := v.surface.capture; store != nil {
-		store.err = errScrollbackPaint
+	if !area.In(v.clipped()) {
 		return
 	}
 	v.surface.paints = append(v.surface.paints, painted{rect: area, id: id, by: by})

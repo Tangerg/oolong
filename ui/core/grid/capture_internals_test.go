@@ -1,0 +1,41 @@
+package grid
+
+import (
+	"errors"
+	"testing"
+)
+
+// A native paint region that crosses the edge between two of a capture's
+// drawings fits in neither, and is still native paint the capture cannot keep.
+func TestCaptureRefusesNativePaintAcrossItsDrawings(t *testing.T) {
+	const width = 4
+	window := captureWindowCells / width
+	body := drawableFunc{rows: 2 * window, draw: func(v View) {
+		v.Paint(Area(0, window-1, 1, 2), 1, &retainedPainter{})
+	}}
+	if _, err := Capture(CaptureConfig{Content: body, Width: width}); !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatalf("native paint across drawings=%v", err)
+	}
+}
+
+// The scratch a capture draws through holds one window of cells however tall
+// the content is, so its memory follows the width rather than the height.
+func TestCaptureDrawsThroughAScratchOfOneWindow(t *testing.T) {
+	const width, height = 160, 2000
+	body := drawableFunc{rows: height, draw: func(v View) {
+		if visible := v.Visible(); visible.Dx()*visible.Dy() > captureWindowCells {
+			t.Errorf("drew through %v, more than %d cells", visible, captureWindowCells)
+		}
+	}}
+	if _, err := Capture(CaptureConfig{Content: body, Width: width}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type drawableFunc struct {
+	rows int
+	draw func(View)
+}
+
+func (d drawableFunc) HeightForWidth(int) int { return d.rows }
+func (d drawableFunc) Draw(v View)            { d.draw(v) }

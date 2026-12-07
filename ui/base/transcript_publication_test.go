@@ -5,6 +5,7 @@ import (
 	"errors"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -447,14 +448,17 @@ func admitted(t *testing.T, item *base.TranscriptItem) publication.Status {
 }
 
 func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
-	for _, width := range []int{0, 4} {
+	// One column wraps the text into forty rows, each with its own row storage;
+	// forty columns hold it in one row within the item budget.
+	const wrapped = 40
+	for _, width := range []int{0, 1} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			canvas := grid.NewSurface(width, 1)
-			publisher, err := publication.New(publication.Config{Viewport: canvas, MaxItems: 1, MaxCells: 1})
+			publisher, err := publication.New(publication.Config{Viewport: canvas, MaxItems: 1, MaxItemBytes: 2700})
 			testcheck.NoError(t, err)
 			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 			t.Cleanup(model.Close)
-			item := transcriptAdd(t, model, transcriptBody("x"))
+			item := transcriptAdd(t, model, transcriptBody(strings.Repeat("x", wrapped)))
 			root := transcriptScene(t, model)
 			transcriptCommit(t, root, 20, 4, 1)
 			if item.Err() == nil {
@@ -465,7 +469,7 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 			if root.Progress().ModelRevision != before {
 				t.Error("retrying unchanged geometry published the same failure again")
 			}
-			canvas.Resize(1, 1)
+			canvas.Resize(wrapped, 1)
 			if _, err := publisher.TryPublish(transcriptBody("a")); err != nil {
 				t.Fatal(err)
 			}
@@ -485,5 +489,22 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 				t.Error("capacity recovery did not publish the retained item")
 			}
 		})
+	}
+}
+
+// A reply many rows taller than one screen of a wide terminal still reaches
+// permanent output under the default budget, and does not hold back what follows.
+func TestTranscriptPublishesContentTallerThanTheViewport(t *testing.T) {
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(200, 50)})
+	testcheck.NoError(t, err)
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
+	t.Cleanup(model.Close)
+	tall := transcriptAdd(t, model, transcriptBody(strings.Repeat("a line of a long reply\n", 400)))
+	next := transcriptAdd(t, model, transcriptBody("next"))
+	if err := tall.Err(); err != nil {
+		t.Fatalf("tall content refused: %v", err)
+	}
+	if admitted(t, tall).ID != 1 || admitted(t, next).ID != 2 || model.Len() != 0 {
+		t.Fatal("tall content held back publication")
 	}
 }
