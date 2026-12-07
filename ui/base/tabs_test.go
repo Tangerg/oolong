@@ -3,6 +3,8 @@ package base_test
 import (
 	"image"
 	"math"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -34,6 +36,50 @@ func TestTabsMountOnlyTheSelectedPaneAndPreserveKeyedSelection(t *testing.T) {
 	current, _ := tabs.Current()
 	if current.Title != "two" {
 		t.Fatal("Items exposed owned tab structure")
+	}
+}
+
+func TestTabsKeepKeyedAndPositionalTriggerIdentities(t *testing.T) {
+	items := []base.Tab{{Key: "a", Title: "A"}, {Title: "untitled"}, {Key: "b", Title: "B"}}
+	tabs := base.NewTabs(base.TabsConfig{Items: items, Initial: 2})
+	root := scenetest.For(t).Mount(tabs)
+	target := func(name string) scene.Target {
+		t.Helper()
+		strip, err := root.Observe(scene.Query{Root: tabs.Strip().Target()})
+		testcheck.NoError(t, err)
+		trigger, err := strip.FindUnique(scene.Match{Role: scene.RoleTab, Name: name})
+		testcheck.NoError(t, err)
+		return trigger
+	}
+	b, unnamed := target("B"), target("untitled")
+	tabs.Set(items[2], base.Tab{Title: "renamed"}, items[0])
+	if target("B") != b || tabs.Selected() != 0 || target("renamed") != unnamed {
+		t.Fatal("reordering changed the keyed selection or replaced the unnamed trigger in its slot")
+	}
+	tabs.Select(1)
+	tabs.Set(items[1], items[0])
+	if target("untitled") == unnamed || tabs.Selected() != 1 {
+		t.Fatal("moving an unnamed tab carried its trigger or moved the selected slot")
+	}
+}
+
+func BenchmarkTabsSetKeyedReorder(b *testing.B) {
+	for _, count := range []int{8, 128, 1024} {
+		b.Run(strconv.Itoa(count), func(b *testing.B) {
+			items := make([]base.Tab, count)
+			for i := range items {
+				key := strconv.Itoa(i)
+				items[i] = base.Tab{Key: key, Title: key}
+			}
+			reversed := slices.Clone(items)
+			slices.Reverse(reversed)
+			tabs := base.NewTabs(base.TabsConfig{Items: items, Initial: count / 2})
+			b.ReportAllocs()
+			for b.Loop() {
+				tabs.Set(reversed...)
+				items, reversed = reversed, items
+			}
+		})
 	}
 }
 

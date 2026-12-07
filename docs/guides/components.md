@@ -55,6 +55,8 @@ A `scene.Group` receives keyed `scene.Item` children and a layout function. An o
 
 Construct once and keep the component instance. Repeated calls to `Element()` are safe; reconstructing a controller every paint discards its identity and gestures. Change group membership on the owner before `Prepare`, then render the stable resulting tree.
 
+Give each reorderable tab a unique `base.Tab.Key`. Calling `Tabs.Set` then preserves its trigger and keeps the selected pane attached when it moves. An unnamed tab takes its identity from its position. When the selection disappears, the previous index is clamped to the new range.
+
 ## Replace a skin
 
 Keep the base controller and set its unmounted element's paint or measure slot; setting a slot on a mounted element panics. Draw the supplied `scene.Frame` using core text, grid and layout primitives. Read the controller for value and state. Use the provided candidate geometry for paint; events use the arrival-frame projection through `scene.Event.Read`.

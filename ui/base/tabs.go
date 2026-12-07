@@ -24,8 +24,13 @@ type Tab struct {
 }
 type tabPart struct {
 	matcher keymap.Matcher
-	tab     Tab
 	element scene.Element
+	title   string
+	content scene.Element
+}
+
+func (p *tabPart) tab() Tab {
+	return Tab{Key: p.element.Key(), Title: p.title, Content: p.content}
 }
 
 // TabsConfig supplies the initial pane relation and navigation policy. PaintTab is a pure appearance slot on each owned trigger.
@@ -113,18 +118,10 @@ func (t *Tabs) Panel() scene.Element { t.ensure(); return t.panel.Element() }
 func (t *Tabs) Set(items ...Tab) {
 	t.ensure()
 	requireMutable(t.Element())
-	keys := make(map[string]bool, len(items))
-	for _, item := range items {
-		if item.Key != "" && keys[item.Key] {
-			panic("base: duplicate tab key")
-		}
-		keys[item.Key] = true
-	}
-	parts := t.reconcileParts(items)
-	selected := t.selectionFor(items)
+	parts, selected := t.reconcileParts(items)
 	children := make([]scene.Item, len(parts))
 	for i, part := range parts {
-		children[i] = scene.Item{Key: items[i].Key, Size: layout.Measured(0, 0), Element: part.element}
+		children[i] = scene.Item{Key: part.element.Key(), Size: layout.Measured(0, 0), Element: part.element}
 	}
 	var panel []scene.Item
 	if len(items) > 0 && !items[selected].Content.IsZero() {
@@ -137,9 +134,10 @@ func (t *Tabs) Set(items ...Tab) {
 	focused := t.Panel().FocusedWithin()
 	t.keys.Reset(func() {
 		for i, part := range parts {
-			item := items[i]
-			item.Key, item.Title = strings.Clone(item.Key), strings.Clone(item.Title)
-			part.tab = item
+			if part.title != items[i].Title {
+				part.title = strings.Clone(items[i].Title)
+			}
+			part.content = items[i].Content
 		}
 		t.parts, t.selected = parts, selected
 		if err := t.group.SetChildItems(updates...); err != nil {
@@ -155,7 +153,7 @@ func (t *Tabs) Set(items ...Tab) {
 func (t *Tabs) Items() []Tab {
 	items := make([]Tab, len(t.parts))
 	for i, part := range t.parts {
-		items[i] = part.tab
+		items[i] = part.tab()
 	}
 	return items
 }
@@ -167,7 +165,7 @@ func (t *Tabs) At(index int) (Tab, bool) {
 	if index < 0 || index >= len(t.parts) {
 		return Tab{}, false
 	}
-	return t.parts[index].tab, true
+	return t.parts[index].tab(), true
 }
 
 // Selected is the selected logical index, or -1 when no tabs exist.
@@ -196,8 +194,8 @@ func (t *Tabs) Select(index int) {
 		return
 	}
 	var panel []scene.Item
-	if len(t.parts) > 0 && !t.parts[next].tab.Content.IsZero() {
-		panel = []scene.Item{{Element: t.parts[next].tab.Content, Size: layout.Flex(1)}}
+	if len(t.parts) > 0 && !t.parts[next].content.IsZero() {
+		panel = []scene.Item{{Element: t.parts[next].content, Size: layout.Flex(1)}}
 	}
 	if err := t.panel.CheckSet(panel...); err != nil {
 		panic(err)
@@ -253,21 +251,30 @@ func (t *Tabs) HeightForWidth(width int) int {
 	return rows
 }
 
-func (t *Tabs) reconcileParts(items []Tab) []*tabPart {
+func (t *Tabs) reconcileParts(items []Tab) ([]*tabPart, int) {
+	byKey := make(map[string]*tabPart, len(t.parts))
+	for _, part := range t.parts {
+		if key := part.element.Key(); key != "" {
+			byKey[key] = part
+		}
+	}
+	current := t.selectedPart()
+	selected := min(max(t.selected, 0), max(len(items)-1, 0))
 	parts := make([]*tabPart, len(items))
 	for i, item := range items {
-		old := t.partIndex(item.Key, i)
-		var part *tabPart
-		if old >= 0 && old < len(t.parts) && t.parts[old].tab.Key == item.Key {
-			part = t.parts[old]
-		} else {
-			part = t.newPart(item.Key)
+		part := byKey[item.Key]
+		if item.Key == "" && i < len(t.parts) && t.parts[i].element.Key() == "" {
+			part = t.parts[i]
 		}
-
+		switch part {
+		case nil:
+			part = t.newPart(item.Key)
+		case current:
+			selected = i
+		}
 		parts[i] = part
 	}
-
-	return parts
+	return parts, selected
 }
 
 func (t *Tabs) newPart(key string) *tabPart {
@@ -289,13 +296,13 @@ func (t *Tabs) newPart(key string) *tabPart {
 			if axis == layout.Down {
 				return t.stripHeight()
 			}
-			return text.Width(part.tab.Title)
+			return text.Width(part.title)
 		},
 		Paint: func(frame scene.Frame) {
 			if t.paintTab != nil {
-				t.paintTab(frame, part.tab, t.selectedPart() == part)
+				t.paintTab(frame, part.tab(), t.selectedPart() == part)
 			} else {
-				text.Of(part.tab.Title, Look{}.Text).Draw(frame.View, 0, 0)
+				text.Of(part.title, Look{}.Text).Draw(frame.View, 0, 0)
 			}
 		},
 		Handle: func(event scene.Event) scene.EventResult {
@@ -320,37 +327,11 @@ func (t *Tabs) newPart(key string) *tabPart {
 			if t.selectedPart() == part {
 				state = scene.StateSelected
 			}
-			return scene.Semantic{Role: scene.RoleTab, Name: part.tab.Title, State: state}
+			return scene.Semantic{Role: scene.RoleTab, Name: part.title, State: state}
 		}, Actions: []scene.ActionBinding{choose.Binding()},
 	})
 
 	return part
-}
-
-func (t *Tabs) partIndex(key string, fallback int) int {
-	if key == "" {
-		return fallback
-	}
-	for index, part := range t.parts {
-		if part.tab.Key == key {
-			return index
-		}
-	}
-	return -1
-}
-
-func (t *Tabs) selectionFor(items []Tab) int {
-	selected := min(max(t.selected, 0), max(len(items)-1, 0))
-	previous, ok := t.Current()
-	if !ok || previous.Key == "" {
-		return selected
-	}
-	for index, item := range items {
-		if item.Key == previous.Key {
-			return index
-		}
-	}
-	return selected
 }
 
 func (t *Tabs) NoWrap() bool { return t.noWrap }
