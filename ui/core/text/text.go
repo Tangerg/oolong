@@ -296,30 +296,39 @@ func (l Line) eachUnit() iter.Seq[unit] {
 	return func(yield func(unit) bool) {
 		col := 0
 		for offset, section := range l.sections() {
-			adjacent := false
-			for cluster, s := range styledClusters(section, projectDisplay(section.String())) {
-				at, size := offset+cluster.From, cluster.To-cluster.From
-				switch cluster.Text {
-				case "\t":
-					n := TabStop - col%TabStop
-					for range n {
-						if !yield(unit{cluster: " ", source: s, width: 1, space: true, at: at, size: size}) {
-							return
-						}
-					}
-					col = layout.Sum(col, n)
-					adjacent = false
-				default:
-					w := grid.ClusterWidth(cluster.Text)
-					if !yield(unit{cluster: cluster.Text, source: s, linked: true, width: w, space: cluster.Text == " ", at: at, size: size, adjacent: adjacent}) {
-						return
-					}
-					col = layout.Sum(col, w)
-					adjacent = true
-				}
+			var more bool
+			if col, more = sectionUnits(section, offset, col, yield); !more {
+				return
 			}
 		}
 	}
+}
+
+// sectionUnits yields the units of the section at offset in its line, expanding
+// tabs from col, and returns the column after it and whether to continue.
+func sectionUnits(section Line, offset, col int, yield func(unit) bool) (int, bool) {
+	adjacent := false
+	for cluster, s := range styledClusters(section, projectDisplay(section.String())) {
+		at, size := offset+cluster.From, cluster.To-cluster.From
+		if cluster.Text == "\t" {
+			n := TabStop - col%TabStop
+			for range n {
+				if !yield(unit{cluster: " ", source: s, width: 1, space: true, at: at, size: size}) {
+					return col, false
+				}
+			}
+			col = layout.Sum(col, n)
+			adjacent = false
+			continue
+		}
+		w := grid.ClusterWidth(cluster.Text)
+		if !yield(unit{cluster: cluster.Text, source: s, linked: true, width: w, space: cluster.Text == " ", at: at, size: size, adjacent: adjacent}) {
+			return col, false
+		}
+		col = layout.Sum(col, w)
+		adjacent = true
+	}
+	return col, true
 }
 
 func (l Line) ByteLen() int {

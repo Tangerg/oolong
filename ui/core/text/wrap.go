@@ -100,11 +100,11 @@ type wrapper struct {
 func (w *wrapper) add(u unit) {
 	if len(w.units) == cap(w.units) && w.rowStart > 0 {
 		live := w.units[w.rowStart:]
-		units := w.units[:0]
 		if len(live) > 2*w.rowStart {
-			units = make([]unit, 0, 2*cap(w.units))
+			w.units = append(make([]unit, 0, 2*cap(w.units)), live...)
+		} else {
+			w.units = append(w.units[:0], live...)
 		}
-		w.units = append(units, live...)
 		w.rowEnd -= w.rowStart
 		w.heldStart -= w.rowStart
 		w.heldEnd -= w.rowStart
