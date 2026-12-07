@@ -66,6 +66,14 @@ func TestProbeLearnsTheColoursTheTerminalDrawsWith(t *testing.T) {
 	}
 }
 
+func TestProbeLearnsATranslucentBackground(t *testing.T) {
+	// rxvt-unicode's answer when its window lets the desktop through.
+	tty, _ := answered(t, "\x1b]11;rgba:fdfd/f6f6/e3e3/c8c8\x1b\\\x1b[?62;4;22c")
+	if want := (grid.RGB{R: 0xfd, G: 0xf6, B: 0xe3}); tty.Ground().BG.Default() || tty.Ground().BG.RGB() != want {
+		t.Fatalf("background = %+v, want %+v", tty.Ground().BG, want)
+	}
+}
+
 // TestProbeKeepsHalfAnAnswer because the two colour queries are two questions, and
 // a terminal that answers one and ignores the other is commoner than one that
 // answers neither.

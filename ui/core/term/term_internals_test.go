@@ -381,6 +381,9 @@ func TestParseXParseColor(t *testing.T) {
 		{"rgb:0008/0008/0008", grid.RGB{}},
 		{"rgb:FDFD/F6F6/E3E3", grid.RGB{R: 0xfd, G: 0xf6, B: 0xe3}},
 		{"rgb:0/8/f", grid.RGB{R: 0, G: 136, B: 255}},
+		// rxvt-unicode's answer for a translucent background.
+		{"rgba:1a1a/1b1b/2626/c8c8", grid.RGB{R: 0x1a, G: 0x1b, B: 0x26}},
+		{"rgba:f/f/f/0", grid.RGB{R: 255, G: 255, B: 255}},
 	} {
 		got, ok := parseXParseColor(tc.spec)
 		if !ok {
@@ -400,7 +403,9 @@ func TestParseXParseColorRefusesWhatItCannotRead(t *testing.T) {
 		"",
 		"rgb:",
 		"1a1a/1b1b/2626",
-		"rgba:1/1/1/1",
+		"rgba:1/1/1",
+		"rgba:1/1/1/zz",
+		"rgba:1/1/1/1/1",
 		"rgb:1a1a/1b1b",
 		"rgb:1a/1b/26/ff",
 		"rgb:11111/1/1",
@@ -433,7 +438,7 @@ func FuzzParseXParseColorNeverPanicsAndStaysInRange(f *testing.F) {
 		// A refusal is free; an acceptance has to mean something. Every channel is
 		// already the eight bits a cell holds, so the only way this can be wrong is
 		// by having accepted a specification that says nothing.
-		if !strings.HasPrefix(spec, "rgb:") {
+		if !strings.HasPrefix(spec, "rgb:") && !strings.HasPrefix(spec, "rgba:") {
 			t.Fatalf("accepted %q as the colour %+v", spec, got)
 		}
 	})

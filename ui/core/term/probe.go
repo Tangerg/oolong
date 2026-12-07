@@ -265,14 +265,20 @@ func reportedColor(spec string) grid.Color {
 
 // X color channels encode precision in their digit count: f and ffff both
 // mean full brightness. Scale by each channel's maximum instead of padding it.
+//
+// rxvt-unicode answers for a translucent window as rgba:R/G/B/A. The alpha says
+// how much of the desktop shows through, which no cell color can account for,
+// so the color is read and the alpha only has to be well formed.
 func parseXParseColor(spec string) (grid.RGB, bool) {
+	var channels [4]uint8
+	count := len(channels) - 1
 	body, ok := strings.CutPrefix(spec, "rgb:")
 	if !ok {
-		return grid.RGB{}, false
+		body, ok = strings.CutPrefix(spec, "rgba:")
+		count = len(channels)
 	}
 	parts := strings.Split(body, "/")
-	var channels [3]uint8
-	if len(parts) != len(channels) {
+	if !ok || len(parts) != count {
 		return grid.RGB{}, false
 	}
 	for i, part := range parts {
