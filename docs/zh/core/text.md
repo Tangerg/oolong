@@ -60,7 +60,7 @@ Transcript 端点额外包含 `BlockID`、准备后的内容修订和逻辑投�
 
 ## 阅读与复制
 
-`Transcript.Layout().Hit` 将显示单元格转换为逻辑端点。`Selection.Text(layout)` 从该投影读取可打印文本，`Selection.Rects(layout)` 将高亮投回单元格。选中修订不可用时两者都会拒绝。未知非文本内容保留物理行位置，但不伪造复制文本。
+`Transcript.Layout().Hit` 将显示单元格转换为逻辑端点。用 `Selection.Set(layout, span)` 在该布局上建立选区，拖动时调用 `Begin(point)` 和 `Extend(layout, point)`。用 `Selection.Text(layout)` 复制文字，用 `Selection.RectsIn(layout, from, to)` 绘制指定绝对行区间的高亮，结束行除外。两者都会校验每个选中块的修订和逻辑投影，包括视口之外的块。选区以外的变化允许继续使用原选区。非文本块保留物理行，复制时跳过。
 
 阅读锚点是内容身份、逻辑位置、视口偏移与 scroll 所有者跟随末尾意图的投影。重排据此推导新偏移，锚点不会独立推进滚动状态。固定标题与正文使用同一份候选内容映射。
 

@@ -81,11 +81,9 @@ func (t *Transcript) drag(mouse input.Mouse, p transcriptPresentation) bool {
 		return false
 	}
 	if selected.Start.Before(t.selection.Anchor()) {
-		t.selection.Extend(selected.Start)
-	} else {
-		t.selection.Extend(selected.End)
+		return t.selection.Extend(p.layout, selected.Start)
 	}
-	return true
+	return t.selection.Extend(p.layout, selected.End)
 }
 
 type transcriptPresentation struct {

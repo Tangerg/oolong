@@ -17,7 +17,7 @@ type transcriptTextMap struct {
 	rows        []text.Row
 	starts      []text.Position
 	logical     *text.Layout
-	fingerprint [sha256.Size]byte
+	fingerprint projectionDigest
 }
 
 func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
@@ -56,7 +56,7 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 // Equal copied bytes can describe different cells when an explicit boundary
 // separates a joining grapheme. Length framing retains those boundaries without
 // making appearance or an otherwise redundant span split part of text identity.
-func textFingerprint(lines []text.Line) [sha256.Size]byte {
+func textFingerprint(lines []text.Line) projectionDigest {
 	var encoded []byte
 	for _, line := range lines {
 		for cluster := range line.Clusters() {
@@ -68,8 +68,7 @@ func textFingerprint(lines []text.Line) [sha256.Size]byte {
 	return sha256.Sum256(encoded)
 }
 
-func (m *transcriptTextMap) start() text.Position { return text.Position{} }
-func (m *transcriptTextMap) end() text.Position   { return m.logical.Hit(image.Pt(0, m.logical.Len())) }
+func (m *transcriptTextMap) end() text.Position { return m.logical.Hit(image.Pt(0, m.logical.Len())) }
 
 func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 	if m == nil || row < 0 || row >= len(m.rows) {
@@ -116,11 +115,14 @@ func (m *transcriptTextMap) caret(position text.Position) (image.Point, bool) {
 	return image.Point{}, false
 }
 
-func (m *transcriptTextMap) rects(selected text.Range) []image.Rectangle {
+func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to int) []image.Rectangle {
+	m := b.mapping
 	selected.Start = m.logical.Normalize(selected.Start)
 	selected.End = m.logical.Normalize(selected.End)
-	var out []image.Rectangle
-	for i, row := range m.rows {
+	first := max(from, b.top) - b.top
+	last := min(to-b.top, len(m.rows))
+	for i := first; i < last; i++ {
+		row := m.rows[i]
 		start := m.starts[i]
 		if start.Line < selected.Start.Line || start.Line > selected.End.Line {
 			continue
@@ -135,9 +137,10 @@ func (m *transcriptTextMap) rects(selected text.Range) []image.Rectangle {
 		if to <= from {
 			continue
 		}
-		left, right := row.Content.ColumnOf(from), row.Content.ColumnOf(to)
+		left := layout.Translate(row.Offset, row.Content.ColumnOf(from))
+		right := layout.Translate(row.Offset, row.Content.ColumnOf(to))
 		if left < right {
-			out = append(out, image.Rect(left, i, right, i+1).Add(image.Pt(row.Offset, 0)))
+			out = append(out, image.Rect(left, b.top+i, right, b.top+i+1))
 		}
 	}
 	return out
@@ -146,44 +149,47 @@ func (m *transcriptTextMap) rects(selected text.Range) []image.Rectangle {
 // Text is the logical text of every block, joined as a selection over all of them
 // copies it, so copying with nothing selected copies what selecting all would.
 func (l TranscriptLayout) Text() string {
-	return l.logicalText(func(block placed) (text.Range, bool) { return block.whole(), true })
+	return logicalText(l.blocks, TextRange{})
 }
 
 // BlockText is the logical text of one item, as a selection over all of it copies
 // it, and whether this layout holds the item. Content that projects no text reads
 // as empty. It is what copying the current item takes.
 func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
-	if _, ok := l.placed(id); !ok {
-		return "", false
+	block, ok := l.placed(id)
+	if !ok || block.mapping == nil {
+		return "", ok
 	}
-	return l.logicalText(func(block placed) (text.Range, bool) { return block.whole(), block.id == id }), true
+	return block.mapping.logical.Text(TextRange{}.in(block)), true
 }
 
-// logicalText joins what span takes from each block that projects text, one block
-// per line: the one rule by which a selection and a whole layout become copied text.
-func (l TranscriptLayout) logicalText(span func(placed) (text.Range, bool)) string {
+func logicalText(blocks []placed, selected TextRange) string {
 	var out strings.Builder
 	wrote := false
-	for _, block := range l.blocks {
+	for _, block := range blocks {
 		if block.mapping == nil {
-			continue
-		}
-		taken, ok := span(block)
-		if !ok {
 			continue
 		}
 		if wrote {
 			out.WriteByte('\n')
 		}
 		wrote = true
-		out.WriteString(block.mapping.logical.Text(taken))
+		out.WriteString(block.mapping.logical.Text(selected.in(block)))
 	}
 	return out.String()
 }
 
-// whole is the logical range of all of a block's text.
-func (b placed) whole() text.Range {
-	return text.Range{Start: b.mapping.start(), End: b.mapping.end()}
+func (r TextRange) in(b placed) text.Range {
+	var span text.Range
+	if r.Start.Content == b.id {
+		span.Start = r.Start.Position
+	}
+	if r.End.Content == b.id {
+		span.End = r.End.Position
+	} else {
+		span.End = b.mapping.end()
+	}
+	return span
 }
 
 func (l TranscriptLayout) placed(id BlockID) (placed, bool) {
@@ -198,9 +204,9 @@ func (l TranscriptLayout) point(block placed, position text.Position) TextPoint 
 	return TextPoint{Content: block.id, identity: l.key.owner, Revision: block.revision, Position: position, projection: block.mapping.fingerprint}
 }
 
-func (l TranscriptLayout) valid(point TextPoint) bool {
+func (l TranscriptLayout) resolve(point TextPoint) (placed, bool) {
 	block, ok := l.placed(point.Content)
-	return ok && block.mapping != nil && l.key.owner == point.identity && block.revision == point.Revision && block.mapping.fingerprint == point.projection
+	return block, ok && block.mapping != nil && l.key.owner == point.identity && block.revision == point.Revision && block.mapping.fingerprint == point.projection
 }
 
 // Hit maps a visible cell to a half-open logical range in its content revision.
@@ -225,10 +231,10 @@ func (l TranscriptLayout) Caret(point TextPoint) (Point, bool) {
 	if err := point.Position.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-	if !l.valid(point) {
+	block, valid := l.resolve(point)
+	if !valid {
 		return Point{}, false
 	}
-	block, _ := l.placed(point.Content)
 	at, ok := block.mapping.caret(point.Position)
 	return Point{Row: block.top + at.Y, Col: at.X}, ok
 }
@@ -240,7 +246,7 @@ func (t *Transcript) Layout() TranscriptLayout { return t.geometry.Value() }
 func (s *Selection) SelectWord(layout TranscriptLayout, point Point) bool {
 	selected, ok := layout.wordAt(point)
 	if ok {
-		s.Set(selected)
+		s.Set(layout, selected)
 	}
 	return ok
 }
@@ -267,7 +273,7 @@ func (l TranscriptLayout) wordAt(point Point) (TextRange, bool) {
 func (s *Selection) SelectLine(layout TranscriptLayout, point Point) bool {
 	selected, ok := layout.lineAt(point)
 	if ok {
-		s.Set(selected)
+		s.Set(layout, selected)
 	}
 	return ok
 }

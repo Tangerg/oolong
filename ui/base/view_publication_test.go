@@ -48,7 +48,7 @@ func TestViewOnlyChangesPublishTheirOwningScene(t *testing.T) {
 						if !ok {
 							t.Fatal("missing text point")
 						}
-						model.Selection().Set(selected)
+						model.Selection().Set(model.Layout(), selected)
 					}
 					changed = func() bool { return model.Selection().Active() }
 				}

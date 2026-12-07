@@ -21,7 +21,7 @@ type TextPoint struct {
 	Revision   uint64
 	Position   text.Position
 	identity   *byte // non-retaining identity: a BlockID is local to its transcript
-	projection [32]byte
+	projection projectionDigest
 }
 
 // Before compares logical positions in transcript order; it does not validate revision availability.
@@ -46,6 +46,7 @@ type Selection struct {
 	clicks          Clicks
 	clickProjection selectionClickProjection
 	anchor, extent  TextPoint
+	digest          projectionDigest
 	phase           selectionPhase
 	// pressed is the cell a pointer drag began on. A release that never left it
 	// was a click, which selects nothing.
@@ -72,24 +73,31 @@ const (
 // Begin starts a directional selection anchored to one content revision.
 // It panics for an unknown affinity or during a read-only projection, before changing the selection.
 func (s *Selection) Begin(p TextPoint) {
-	if s.setRange(TextRange{Start: p, End: p}, true) {
-		s.element.Invalidate()
-	}
-}
-
-// Extend moves the active endpoint while preserving the gesture anchor.
-// It panics for an unknown affinity even without an active drag, or during a read-only projection.
-// Refusal leaves the selection unchanged.
-func (s *Selection) Extend(p TextPoint) {
 	requireMutable(s.element)
 	if err := p.Position.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-
-	if s.phase == selectionDragging && s.extent != p {
-		s.extent = p
+	s.pressed = TextRange{}
+	if s.setRange(TextRange{Start: p, End: p}, projectionDigest{}, true) {
 		s.element.Invalidate()
 	}
+}
+
+// Extend moves the active endpoint in l. It returns false if the gesture or its
+// selected content is no longer available. An unknown affinity panics even
+// without an active drag. A refusal preserves the previous range.
+func (s *Selection) Extend(l TranscriptLayout, p TextPoint) bool {
+	requireMutable(s.element)
+	if err := p.Position.Affinity.Validate(); err != nil {
+		panic(err)
+	}
+	if s.phase != selectionDragging {
+		return false
+	}
+	if _, _, err := s.selected(l); err != nil {
+		return false
+	}
+	return s.apply(l, TextRange{Start: s.anchor, End: p}, true)
 }
 
 func (s *Selection) Anchor() TextPoint { return s.anchor }
@@ -137,11 +145,11 @@ func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) 
 	switch s.clicks.Press(mouse) {
 	case wordClicks:
 		if word, ok := source.wordAt(at); ok {
-			return true, s.setRange(word, false)
+			return true, s.setRange(word, projectionDigest{}, false)
 		}
 	case lineClicks:
 		if line, ok := source.lineAt(at); ok {
-			return true, s.setRange(line, false)
+			return true, s.setRange(line, projectionDigest{}, false)
 		}
 	}
 	cell, ok := source.hit(at, true)
@@ -149,7 +157,7 @@ func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) 
 		return false, s.endDrag()
 	}
 	s.pressed = cell
-	return true, s.setRange(cell, true)
+	return true, s.setRange(cell, projectionDigest{}, true)
 }
 
 // cancel ends the gesture together with its click run.
@@ -194,27 +202,37 @@ func (s *Selection) Range() (TextPoint, TextPoint) {
 	return s.anchor, s.extent
 }
 
-// Set replaces the logical range and settles any active drag.
-// It panics for an unknown endpoint affinity or during a read-only projection, before changing the selection.
-func (s *Selection) Set(selected TextRange) {
-	if s.setRange(selected, false) {
-		s.element.Invalidate()
-	}
-}
-
-func (s *Selection) setRange(selected TextRange, dragging bool) bool {
+// Set selects the range as it reads in l and settles any active drag. It returns
+// false if either endpoint is unavailable. An unknown affinity or a read-only
+// scene panics before the selection changes.
+func (s *Selection) Set(l TranscriptLayout, selected TextRange) bool {
 	requireMutable(s.element)
 	for _, point := range [...]TextPoint{selected.Start, selected.End} {
 		if err := point.Position.Affinity.Validate(); err != nil {
 			panic(err)
 		}
 	}
+	return s.apply(l, selected, false)
+}
+
+func (s *Selection) apply(l TranscriptLayout, selected TextRange, dragging bool) bool {
+	_, digest, ok := l.resolveRange(selected)
+	if !ok {
+		return false
+	}
+	if s.setRange(selected, digest, dragging) {
+		s.element.Invalidate()
+	}
+	return true
+}
+
+func (s *Selection) setRange(selected TextRange, digest projectionDigest, dragging bool) bool {
 	phase := selectionHeld
 	if dragging {
 		phase = selectionDragging
 	}
-	changed := s.phase != phase || s.anchor != selected.Start || s.extent != selected.End
-	s.anchor, s.extent, s.phase = selected.Start, selected.End, phase
+	changed := s.phase != phase || s.anchor != selected.Start || s.extent != selected.End || s.digest != digest
+	s.anchor, s.extent, s.digest, s.phase = selected.Start, selected.End, digest, phase
 	return changed
 }
 
@@ -248,56 +266,58 @@ func (s *Selection) discardBefore(id BlockID) bool {
 	return false
 }
 
-// Text copies safe logical text from the supplied projection, joining soft wraps without inventing source syntax.
-func (s *Selection) Text(layout TranscriptLayout) (string, error) {
-	if s.phase == selectionNone {
-		return "", nil
+func (l TranscriptLayout) resolveRange(r TextRange) ([]placed, projectionDigest, bool) {
+	a, ok := l.resolve(r.Start)
+	b, valid := l.resolve(r.End)
+	if !ok || !valid {
+		return nil, projectionDigest{}, false
 	}
-	first, last := s.Range()
-	if !layout.valid(first) || !layout.valid(last) {
-		return "", ErrStaleSelection
+	if a.id > b.id {
+		a, b = b, a
 	}
-	return layout.logicalText(func(block placed) (text.Range, bool) {
-		if block.id < first.Content || block.id > last.Content {
-			return text.Range{}, false
-		}
-		span := block.whole()
-		if block.id == first.Content {
-			span.Start = first.Position
-		}
-		if block.id == last.Content {
-			span.End = last.Position
-		}
-		return span, true
-	}), nil
+	first, last := a.id-l.first, b.id-l.first
+	return l.blocks[first : last+1], l.interior(first, last), true
 }
 
-// Rects projects the logical range into cells for this layout and refuses stale interpretations.
-func (s *Selection) Rects(layout TranscriptLayout) ([]image.Rectangle, error) {
-	if s.phase == selectionNone {
-		return nil, nil
+func (s *Selection) selected(l TranscriptLayout) (TextRange, []placed, error) {
+	if !s.Active() {
+		return TextRange{}, nil, nil
 	}
 	first, last := s.Range()
-	if !layout.valid(first) || !layout.valid(last) {
-		return nil, ErrStaleSelection
+	span := TextRange{Start: first, End: last}
+	blocks, digest, ok := l.resolveRange(span)
+	if !ok || digest != s.digest {
+		return TextRange{}, nil, ErrStaleSelection
 	}
-	var rects []image.Rectangle
-	for _, block := range layout.blocks {
-		if block.id < first.Content || block.id > last.Content || block.mapping == nil {
-			continue
-		}
-		from, to := block.mapping.start(), block.mapping.end()
-		if block.id == first.Content {
-			from = first.Position
-		}
-		if block.id == last.Content {
-			to = last.Position
-		}
-		for _, rect := range block.mapping.rects(text.Range{Start: from, End: to}) {
-			rects = append(rects, rect.Add(image.Pt(0, block.top)))
+	return span, blocks, nil
+}
+
+// Text copies safe logical text from the supplied projection, joining soft wraps without inventing source syntax.
+func (s *Selection) Text(l TranscriptLayout) (string, error) {
+	span, blocks, err := s.selected(l)
+	return logicalText(blocks, span), err
+}
+
+// RectsIn returns selected cells in the half-open absolute row window [from, to).
+// It checks the entire selection even when the changed text lies outside the window.
+func (s *Selection) RectsIn(l TranscriptLayout, from, to int) ([]image.Rectangle, error) {
+	span, blocks, err := s.selected(l)
+	if err != nil || len(blocks) == 0 {
+		return nil, err
+	}
+	from = max(from, l.StartRow())
+	to = min(to, l.EndRow())
+	if from >= to {
+		return nil, nil
+	}
+	var out []image.Rectangle
+	first, last := rowIndices(blocks, from, to)
+	for _, block := range blocks[first:last] {
+		if block.mapping != nil {
+			out = block.appendRects(out, span.in(block), from, to)
 		}
 	}
-	return rects, nil
+	return out, nil
 }
 
 // DefaultMultiClick is how close together two presses have to be to count as one

@@ -89,7 +89,7 @@ func (t *Transcript) mark(view grid.View, from int, content base.TranscriptLayou
 		return
 	}
 	palette := t.appearance.palette()
-	if rects, err := t.controller.Selection().Rects(content); err == nil {
+	if rects, err := t.controller.Selection().RectsIn(content, layout.Sum(from, visible.Min.Y), layout.Sum(from, visible.Max.Y)); err == nil {
 		for _, rect := range rects {
 			restyle(view, rect.Sub(image.Pt(0, from)).Intersect(visible), palette.Selection)
 		}

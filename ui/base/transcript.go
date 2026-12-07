@@ -528,6 +528,9 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 		}
 		state.blocks = append(state.blocks, placement)
 	}
+	if len(state.blocks) > 2 {
+		state.ranges = new(transcriptRangeIndex)
+	}
 	state.rows = top - state.start
 	t.geometry.Stage(frame, state)
 	return state

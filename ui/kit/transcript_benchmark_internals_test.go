@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -14,6 +15,29 @@ type transcriptSearchRows int
 
 func (r transcriptSearchRows) HeightForWidth(int) int { return int(r) }
 func (transcriptSearchRows) Draw(grid.View)           {}
+
+func BenchmarkTranscriptSelectedFrame(b *testing.B) {
+	const count = 10_000
+	lines := make([]text.Line, count)
+	for i := range lines {
+		lines[i] = text.Of("selected row", grid.Style{})
+	}
+	reader := NewTranscript(TranscriptConfig{})
+	model := reader.Controller()
+	_, err := model.Add(text.NewBlock(text.BlockConfig{Lines: lines}))
+	testcheck.NoError(b, err)
+	root := scenetest.For(b).Mount(reader.Element())
+	view := grid.NewSurface(80, 24).View()
+	root.Draw(view)
+	source := model.Layout()
+	first, _ := source.Hit(base.Point{})
+	last, _ := source.Hit(base.Point{Row: count - 1, Col: 11})
+	model.Selection().Set(model.Layout(), base.TextRange{Start: first.Start, End: last.End})
+	b.ReportAllocs()
+	for b.Loop() {
+		root.Draw(view)
+	}
+}
 
 // BenchmarkTranscriptMarkCommittedHistory asks the performance-model question
 // directly: does drawing a fixed viewport become more expensive as search matches

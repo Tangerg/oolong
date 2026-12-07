@@ -95,7 +95,7 @@ func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) 
 	model := skin.Controller()
 	a, _ := model.Layout().Hit(base.Point{Row: 0, Col: 0})
 	b, _ := model.Layout().Hit(base.Point{Row: 0, Col: 2})
-	model.Selection().Set(base.TextRange{Start: a.Start, End: b.End})
+	model.Selection().Set(model.Layout(), base.TextRange{Start: a.Start, End: b.End})
 	surface := transcriptPaint(t, root, 20, 1, 2)
 	for x := range 3 {
 		if gridtest.CellAt(surface.View(), x, 0).Style != theme.Selection {
@@ -129,7 +129,7 @@ func TestTranscriptPinnedHeaderSharesContentAndSelectionCoordinates(t *testing.T
 	transcriptPaint(t, root, 20, 4, 1)
 	a, _ := model.Layout().Hit(base.Point{Row: 0, Col: 0})
 	b, _ := model.Layout().Hit(base.Point{Row: 0, Col: 2})
-	model.Selection().Set(base.TextRange{Start: a.Start, End: b.End})
+	model.Selection().Set(model.Layout(), base.TextRange{Start: a.Start, End: b.End})
 	model.Scroll().By(1)
 	surface := transcriptPaint(t, root, 20, 4, 2)
 	if surface.Rows()[0] != "question" || surface.Rows()[2] != "three" {
@@ -206,7 +206,7 @@ func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t
 	if !ok {
 		t.Fatal("text has no logical selection")
 	}
-	model.Selection().Set(span)
+	model.Selection().Set(model.Layout(), span)
 	owner.Set(kit.Light())
 	surface := transcriptPaint(t, root, 12, 1, 2)
 	if skin.Element() != element || skin.Controller() != model || !model.Selection().Active() {
@@ -287,7 +287,7 @@ func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 	model.Scroll().ToTop()
 	transcriptPaint(t, root, 20, 3, 1)
 	selected, _ := model.Layout().Hit(base.Point{Row: 1})
-	model.Selection().Set(selected)
+	model.Selection().Set(model.Layout(), selected)
 	surface := transcriptPaint(t, root, 20, 3, 2)
 	if gridtest.CellAt(surface.View(), 0, 1).Style != theme.Selection {
 		t.Fatal("the skin's selection was not painted under the decoration")

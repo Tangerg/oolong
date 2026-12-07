@@ -270,7 +270,7 @@ func TestParagraphCopiesAsAParagraph(t *testing.T) {
 		t.Fatal("last rendered cell has no logical text")
 	}
 	var selection base.Selection
-	selection.Set(base.TextRange{Start: first.Start, End: last.End})
+	selection.Set(transcript.Layout(), base.TextRange{Start: first.Start, End: last.End})
 	if got, err := selection.Text(transcript.Layout()); err != nil || got != source {
 		t.Fatalf("copy=%q err=%v", got, err)
 	}
@@ -293,7 +293,7 @@ func TestParagraphCopiesAWordItHadToBreak(t *testing.T) {
 		t.Fatal("last rendered cell has no logical text")
 	}
 	var selection base.Selection
-	selection.Set(base.TextRange{Start: first.Start, End: last.End})
+	selection.Set(transcript.Layout(), base.TextRange{Start: first.Start, End: last.End})
 	if got, err := selection.Text(transcript.Layout()); err != nil || got != word {
 		t.Fatalf("copy=%q err=%v", got, err)
 	}

@@ -1,12 +1,27 @@
 package base
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"sort"
+	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
+
+// XOR of two prefix digests covers the blocks in their half-open interval.
+// Each text digest includes its block ID and revision, so equal or exchanged
+// bodies in different blocks cannot cancel one another. Points retain no bodies.
+type projectionDigest [sha256.Size]byte
+
+func (a projectionDigest) xor(b projectionDigest) projectionDigest {
+	for i := range a {
+		a[i] ^= b[i]
+	}
+	return a
+}
 
 type placed struct {
 	revision    uint64
@@ -20,8 +35,37 @@ type placed struct {
 type TranscriptLayout struct {
 	key         transcriptLayoutKey
 	blocks      []placed
+	ranges      *transcriptRangeIndex
 	rows, start int
 	first       BlockID
+}
+
+// Only selections with interior blocks need this immutable index. A point or
+// range holds its digest alone, so a selection cannot pin historical renderers.
+type transcriptRangeIndex struct {
+	once     sync.Once
+	prefixes []projectionDigest
+}
+
+func (l TranscriptLayout) interior(first, last BlockID) projectionDigest {
+	if last-first <= 1 {
+		return projectionDigest{}
+	}
+	index := l.ranges
+	index.once.Do(func() {
+		prefixes := make([]projectionDigest, len(l.blocks)+1)
+		for i, block := range l.blocks {
+			var data [16 + sha256.Size]byte
+			binary.LittleEndian.PutUint64(data[:8], uint64(block.id))
+			binary.LittleEndian.PutUint64(data[8:16], block.revision)
+			if block.mapping != nil {
+				copy(data[16:], block.mapping.fingerprint[:])
+			}
+			prefixes[i+1] = prefixes[i].xor(sha256.Sum256(data[:]))
+		}
+		index.prefixes = prefixes
+	})
+	return index.prefixes[first+1].xor(index.prefixes[last])
 }
 
 type transcriptLayoutKey struct {
@@ -96,12 +140,12 @@ func (l TranscriptLayout) visible(from, rows int) (first, last int) {
 	if !ok {
 		return len(l.blocks), len(l.blocks)
 	}
-	first = sort.Search(len(l.blocks), func(i int) bool { return l.blocks[i].top+l.blocks[i].height > from })
-	last = first
-	end := from + rows
-	for last < len(l.blocks) && l.blocks[last].top < end {
-		last++
-	}
+	return rowIndices(l.blocks, from, from+rows)
+}
+
+func rowIndices(blocks []placed, from, to int) (first, last int) {
+	first = sort.Search(len(blocks), func(i int) bool { return blocks[i].top+blocks[i].height > from })
+	last = first + sort.Search(len(blocks)-first, func(i int) bool { return blocks[first+i].top >= to })
 	return first, last
 }
 

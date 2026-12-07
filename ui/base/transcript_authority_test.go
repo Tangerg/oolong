@@ -41,7 +41,7 @@ func TestTranscriptQueriesReadOnlyCommittedRows(t *testing.T) {
 	if !ok {
 		t.Fatal("missing last row")
 	}
-	m.Selection().Set(base.TextRange{Start: first.Start, End: last.End})
+	m.Selection().Set(m.Layout(), base.TextRange{Start: first.Start, End: last.End})
 	if got, err := m.Selection().Text(projection); err != nil || got != "hello\nend" {
 		t.Fatalf("copied %q (%v)", got, err)
 	}
@@ -60,7 +60,7 @@ func TestTranscriptPointsCannotResolveInAnotherTranscript(t *testing.T) {
 	_, other := layout("different")
 	start, _ := one.Hit(base.Point{})
 	end, _ := one.Hit(base.Point{Row: 2, Col: 2})
-	a.Selection().Set(base.TextRange{Start: start.Start, End: end.End})
+	a.Selection().Set(a.Layout(), base.TextRange{Start: start.Start, End: end.End})
 	if got, err := a.Selection().Text(other); !errors.Is(err, base.ErrStaleSelection) {
 		t.Errorf("foreign transcript accepted: %q %v", got, err)
 	}

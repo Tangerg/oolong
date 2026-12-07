@@ -18,7 +18,7 @@ func selectRow(t *testing.T, model *base.Transcript, row int) {
 	if !ok {
 		t.Fatalf("row %d has no text to select", row)
 	}
-	model.Selection().Set(selected)
+	model.Selection().Set(model.Layout(), selected)
 }
 
 func TestReplaceRevisesPassiveContentInPlace(t *testing.T) {

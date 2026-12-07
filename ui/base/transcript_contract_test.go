@@ -232,7 +232,7 @@ func TestLogicalSelectionSurvivesWrappingAndCopiesSafeText(t *testing.T) {
 	if err != nil || got != want {
 		t.Fatalf("after resize text=%q err=%v, want %q", got, err, want)
 	}
-	rects, err := selection.Rects(m.Layout())
+	rects, err := selection.RectsIn(m.Layout(), 0, 8)
 	if err != nil || len(rects) == 0 {
 		t.Fatal("logical range lost its visual projection")
 	}
@@ -262,7 +262,7 @@ func TestLogicalSelectionDirectionAndRevisionBelongToOneOwner(t *testing.T) {
 	}
 	selection := m.Selection()
 	selection.Begin(a.End)
-	selection.Extend(b.Start)
+	selection.Extend(m.Layout(), b.Start)
 	first, last := selection.Range()
 	if !reflect.DeepEqual(selection.Anchor(), a.End) || first.Position.Byte != 4 || last.Position.Byte != 9 {
 		t.Fatal("range sorting moved anchor")
@@ -551,7 +551,7 @@ func TestALayoutCopiesAsASelectionOverAllOfItWould(t *testing.T) {
 	if !startOK || !endOK {
 		t.Fatal("fixture text is not hit-testable")
 	}
-	m.Selection().Set(base.TextRange{Start: start.Start, End: end.End})
+	m.Selection().Set(m.Layout(), base.TextRange{Start: start.Start, End: end.End})
 	selected, err := m.Selection().Text(layout)
 	testcheck.NoError(t, err)
 	if got := layout.Text(); got != selected || got != "first line\nsecond line" {

@@ -60,7 +60,7 @@ Transcript endpoints additionally carry `BlockID`, prepared-content revision and
 
 ## Reading and copying
 
-`Transcript.Layout().Hit` creates logical endpoints from displayed cells. `Selection.Text(layout)` reads printable text from that projection, and `Selection.Rects(layout)` projects highlights back to cells. Both refuse unavailable selected revisions. Unknown non-text content keeps physical row slots but supplies no fabricated copy text.
+`Transcript.Layout().Hit` creates logical endpoints from displayed cells. Bind a range to its layout with `Selection.Set(layout, span)`, or drag with `Begin(point)` and `Extend(layout, point)`. Copy with `Selection.Text(layout)` and paint with `Selection.RectsIn(layout, from, to)` using absolute rows and an exclusive end. Both operations check every selected block's revision and logical projection, including blocks outside the viewport. Unselected changes leave the range usable. Non-text blocks keep their physical rows and contribute no copy text.
 
 A reading anchor is a projection of content identity, logical position, viewport offset and the scroll owner's follow-end intent. Reflow derives a new offset from it; the anchor does not independently advance scroll state. A sticky header and its body use the same candidate content map.
 

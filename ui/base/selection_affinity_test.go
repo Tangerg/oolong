@@ -10,8 +10,13 @@ import (
 )
 
 func TestSelectionRejectsUnknownAffinityBeforeChangingGesture(t *testing.T) {
-	first := base.TextPoint{Content: 1, Revision: 1, Position: text.Position{Byte: 1}}
-	last := base.TextPoint{Content: 1, Revision: 1, Position: text.Position{Byte: 4, Affinity: text.Backward}}
+	model := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, model, transcriptBody("12345"))
+	transcriptCommit(t, transcriptScene(t, model), 5, 1, 1)
+	source := model.Layout()
+	a, _ := source.Hit(base.Point{Col: 1})
+	b, _ := source.Hit(base.Point{Col: 3})
+	first, last := a.Start, b.End
 	invalid := first
 	invalid.Position.Affinity = text.Affinity(math.MaxUint8)
 	for _, state := range []struct {
@@ -19,18 +24,18 @@ func TestSelectionRejectsUnknownAffinityBeforeChangingGesture(t *testing.T) {
 		start func(*base.Selection)
 	}{
 		{"zero", func(*base.Selection) {}},
-		{"empty range", func(s *base.Selection) { s.Set(base.TextRange{Start: first, End: first}) }},
-		{"settled", func(s *base.Selection) { s.Set(base.TextRange{Start: last, End: first}) }},
-		{"dragging", func(s *base.Selection) { s.Begin(last); s.Extend(first) }},
+		{"empty range", func(s *base.Selection) { s.Set(source, base.TextRange{Start: first, End: first}) }},
+		{"settled", func(s *base.Selection) { s.Set(source, base.TextRange{Start: last, End: first}) }},
+		{"dragging", func(s *base.Selection) { s.Begin(last); s.Extend(source, first) }},
 	} {
 		for _, operation := range []struct {
 			name  string
 			apply func(*base.Selection)
 		}{
 			{"begin", func(s *base.Selection) { s.Begin(invalid) }},
-			{"set start", func(s *base.Selection) { s.Set(base.TextRange{Start: invalid, End: last}) }},
-			{"set end", func(s *base.Selection) { s.Set(base.TextRange{Start: first, End: invalid}) }},
-			{"extend", func(s *base.Selection) { s.Extend(invalid) }},
+			{"set start", func(s *base.Selection) { s.Set(source, base.TextRange{Start: invalid, End: last}) }},
+			{"set end", func(s *base.Selection) { s.Set(source, base.TextRange{Start: first, End: invalid}) }},
+			{"extend", func(s *base.Selection) { s.Extend(source, invalid) }},
 		} {
 			t.Run(state.name+"/"+operation.name, func(t *testing.T) {
 				var selection base.Selection

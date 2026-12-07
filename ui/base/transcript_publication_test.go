@@ -211,7 +211,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 			if !ok {
 				t.Fatal("first content has no selectable text")
 			}
-			model.Selection().Set(span)
+			model.Selection().Set(model.Layout(), span)
 			model.Sticky().Add(first.ID())
 			publisher.Commit(publisher.Prepare(), 1)
 			publisher.Written(1)
@@ -302,7 +302,7 @@ func TestTranscriptPublicationFailureWakesSceneWithoutChangingContent(t *testing
 	if !ok {
 		t.Fatal("retained content has no selectable text")
 	}
-	model.Selection().Set(span)
+	model.Selection().Set(model.Layout(), span)
 	changed := root.Changes()
 	before := root.Progress().ModelRevision
 	cause := errors.New("terminal output failed")

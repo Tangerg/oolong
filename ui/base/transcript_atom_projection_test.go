@@ -3,7 +3,9 @@ package base_test
 import (
 	"errors"
 	"image"
+	"math"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -53,7 +55,7 @@ func TestTranscriptPreservesTabAtomsAcrossSearchSelectionAndReflow(t *testing.T)
 	if got, err := model.Selection().Text(projection); err != nil || got != "🏻" {
 		t.Fatalf("selected modifier = %q, %v", got, err)
 	}
-	if got, err := model.Selection().Rects(projection); err != nil || !reflect.DeepEqual(got, []image.Rectangle{image.Rect(2, 1, 4, 2)}) {
+	if got, err := model.Selection().RectsIn(projection, projection.StartRow(), projection.EndRow()); err != nil || !reflect.DeepEqual(got, []image.Rectangle{image.Rect(2, 1, 4, 2)}) {
 		t.Fatalf("modifier rectangle = %v, %v", got, err)
 	}
 	rows[1].Content[0].Text = "changed"
@@ -73,9 +75,98 @@ func TestTranscriptPreservesTabAtomsAcrossSearchSelectionAndReflow(t *testing.T)
 			t.Fatalf("width %d copied modifier = %q, %v", expected.width, got, err)
 		}
 		want := []image.Rectangle{image.Rect(expected.start.Col, expected.start.Row, expected.start.Col+2, expected.start.Row+1)}
-		if got, err := model.Selection().Rects(reflowed); err != nil || !reflect.DeepEqual(got, want) {
+		if got, err := model.Selection().RectsIn(reflowed, reflowed.StartRow(), reflowed.EndRow()); err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("width %d modifier rectangle = %v, %v; want %v", expected.width, got, err, want)
 		}
+	}
+}
+
+func TestTranscriptSelectionChecksTheContentsBetweenItsEndpoints(t *testing.T) {
+	for _, middleChanges := range []bool{false, true} {
+		m := transcriptModel(t, base.TranscriptConfig{})
+		clipped := text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("clipped", grid.Style{})}})
+		transcriptAdd(t, m, clipped)
+		transcriptAdd(t, m, transcriptBody("a"))
+		if middleChanges {
+			transcriptAdd(t, m, clipped)
+		} else {
+			transcriptAdd(t, m, transcriptBody("keep"))
+		}
+		transcriptAdd(t, m, transcriptBody("z"))
+		root := transcriptScene(t, m)
+		transcriptCommit(t, root, 10, 5, 1)
+		before := m.Layout()
+		a, _ := before.Hit(base.Point{Row: 1})
+		z, _ := before.Hit(base.Point{Row: 3})
+		m.Selection().Set(m.Layout(), base.TextRange{Start: z.End, End: a.Start})
+		transcriptCommit(t, root, 3, 5, 2)
+		after := m.Layout()
+		got, err := m.Selection().Text(after)
+		rects, rectErr := m.Selection().RectsIn(after, after.StartRow(), after.EndRow())
+		if middleChanges {
+			_, offscreen := m.Selection().RectsIn(after, 0, 1)
+			if !errors.Is(err, base.ErrStaleSelection) || !errors.Is(rectErr, base.ErrStaleSelection) || !errors.Is(offscreen, base.ErrStaleSelection) {
+				t.Errorf("changed interior copied %q (%v) and highlighted %v (%v)", got, err, rects, rectErr)
+			}
+		} else if err != nil || rectErr != nil || got != "a\nkeep\nz" || len(rects) != 4 {
+			t.Errorf("change outside selection invalidated %q (%v), rectangles %v (%v)", got, err, rects, rectErr)
+		}
+	}
+}
+
+func TestTranscriptSelectionResolvesOnlyTheRequestedRows(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	for _, body := range []string{"a", "b\nc", "d"} {
+		transcriptAdd(t, m, transcriptBody(body))
+	}
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 4, 4, 1)
+	l := m.Layout()
+	first, _ := l.Hit(base.Point{})
+	last, _ := l.Hit(base.Point{Row: 3})
+	s := m.Selection()
+	s.Set(l, base.TextRange{Start: first.Start, End: last.End})
+	for _, window := range [][2]int{{math.MinInt, math.MaxInt}, {1, 3}, {2, 3}, {4, math.MaxInt}, {3, 1}} {
+		var want []image.Rectangle
+		for row := range 4 {
+			if row >= window[0] && row < window[1] {
+				want = append(want, image.Rect(0, row, 1, row+1))
+			}
+		}
+		got, err := s.RectsIn(l, window[0], window[1])
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("rows %v highlighted %v (%v), want %v", window, got, err, want)
+		}
+	}
+}
+
+func TestTranscriptRangeRefusesAnUnavailableInteriorRevision(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("a"))
+	middle := transcriptAdd(t, m, &measuredTranscriptBlock{rows: 1})
+	transcriptAdd(t, m, transcriptBody("z"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 4, 3, 1)
+	before := m.Layout()
+	a, _ := before.Hit(base.Point{})
+	z, _ := before.Hit(base.Point{Row: 2})
+	var s base.Selection
+	s.Begin(a.Start)
+	if !s.Extend(before, z.End) {
+		t.Fatal("selection did not reach the last block")
+	}
+	if err := m.Replace(middle.ID(), &measuredTranscriptBlock{rows: 1}); err != nil {
+		t.Fatal(err)
+	}
+	transcriptCommit(t, root, 4, 3, 2)
+	if _, err := s.Text(m.Layout()); !errors.Is(err, base.ErrStaleSelection) || s.Extend(m.Layout(), a.Start) {
+		t.Fatalf("accepted a replaced non-text interior after %v", err)
+	}
+	if !s.Set(m.Layout(), base.TextRange{Start: a.Start, End: z.End}) {
+		t.Fatal("could not establish a fresh range from the surviving endpoints")
+	}
+	if copied, err := s.Text(m.Layout()); copied != "a\nz" || err != nil {
+		t.Fatalf("copied %q (%v)", copied, err)
 	}
 }
 
@@ -106,7 +197,7 @@ func TestTranscriptRejectsChangedAtomBoundariesWithEqualCopiedBytes(t *testing.T
 	if !ok {
 		t.Fatal("missing initial display atom")
 	}
-	model.Selection().Set(selected)
+	model.Selection().Set(model.Layout(), selected)
 	transcriptCommit(t, root, 4, 1, 2)
 	after := model.Layout()
 	if before.Rows(0, 1)[0].Content.String() != after.Rows(0, 1)[0].Content.String() {
@@ -120,14 +211,17 @@ func TestTranscriptRejectsChangedAtomBoundariesWithEqualCopiedBytes(t *testing.T
 	}
 }
 
-type borrowedLineProjection struct{ content text.Line }
+type borrowedLineProjection struct {
+	content text.Line
+	offset  int
+}
 
 func (borrowedLineProjection) HeightForWidth(int) int { return 1 }
 
 func (p borrowedLineProjection) Draw(view grid.View) { p.content.Draw(view, 0, 0) }
 
 func (p borrowedLineProjection) Rows(int) []text.Row {
-	return []text.Row{{Content: p.content}}
+	return []text.Row{{Content: p.content, Offset: p.offset}}
 }
 
 func TestTranscriptOwnsTheProjectorsSpanStorage(t *testing.T) {
@@ -151,8 +245,24 @@ func TestTranscriptOwnsTheProjectorsSpanStorage(t *testing.T) {
 	if got, ok := projection.Caret(selected.End); !ok || got != (base.Point{Col: 3}) {
 		t.Fatalf("projector changed committed geometry: %+v, %v", got, ok)
 	}
-	model.Selection().Set(selected)
+	model.Selection().Set(model.Layout(), selected)
 	if copied, err := model.Selection().Text(projection); err != nil || copied != "🏻" {
 		t.Fatalf("projector changed committed logical text: %q, %v", copied, err)
+	}
+}
+
+func TestTranscriptHighlightSaturatesAProjectedColumn(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, borrowedLineProjection{content: text.Of("中", grid.Style{}), offset: math.MaxInt - 1})
+	transcriptCommit(t, transcriptScene(t, m), 4, 1, 1)
+	l := m.Layout()
+	hit, ok := l.Hit(base.Point{Col: math.MaxInt - 1})
+	if !ok || !m.Selection().Set(l, hit) {
+		t.Fatal("missing wide atom at the last addressable column")
+	}
+	got, err := m.Selection().RectsIn(l, 0, 1)
+	want := []image.Rectangle{image.Rect(math.MaxInt-1, 0, math.MaxInt, 1)}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("highlight %v (%v), want %v", got, err, want)
 	}
 }

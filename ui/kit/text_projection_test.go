@@ -172,7 +172,7 @@ func TestEntryLabelDrawingAndSelectionShareOneProjection(t *testing.T) {
 			if !firstOK || !lastOK {
 				t.Fatal("displayed label endpoints could not be selected")
 			}
-			model.Selection().Set(base.TextRange{Start: first.Start, End: last.End})
+			model.Selection().Set(model.Layout(), base.TextRange{Start: first.Start, End: last.End})
 			sequence := uint64(1)
 			for _, width := range []int{test.width, test.width - 1} {
 				sequence++
