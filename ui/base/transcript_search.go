@@ -3,9 +3,10 @@ package base
 import (
 	"errors"
 	"fmt"
+	"image"
+	"iter"
 	"math"
 	"slices"
-	"sort"
 )
 
 // ErrStaleMatches rejects physical matches from a different transcript, content revision or width.
@@ -17,9 +18,9 @@ var ErrInvalidMatches = errors.New("base: invalid transcript search matches")
 type transcriptSearch struct {
 	source  transcriptLayoutKey
 	matches []Match
-	// Row starts alone cannot locate earlier matches that overlap a later viewport.
-	prefixEnds []int
-	current    int
+	// At the midpoint of each sorted subtree, its greatest exclusive end row.
+	subtreeEnds []int
+	current     int
 }
 
 func newTranscriptSearch(source TranscriptLayout, matches []Match) (transcriptSearch, error) {
@@ -40,13 +41,20 @@ func newTranscriptSearch(source TranscriptLayout, matches []Match) (transcriptSe
 		previousRow = match.Row
 	}
 	search.matches = cloneMatches(matches)
-	search.prefixEnds = make([]int, len(matches))
-	through := source.StartRow()
-	for i, match := range matches {
-		through = max(through, match.Row+len(match.Spans))
-		search.prefixEnds[i] = through
-	}
+	search.subtreeEnds = make([]int, len(matches))
+	search.index(0, len(matches))
 	return search, nil
+}
+
+func (s *transcriptSearch) index(lo, hi int) int {
+	if lo == hi {
+		return 0
+	}
+	mid := lo + (hi-lo)/2
+	m := s.matches[mid]
+	end := max(m.Row+len(m.Spans), s.index(lo, mid), s.index(mid+1, hi))
+	s.subtreeEnds[mid] = end
+	return end
 }
 
 func cloneMatches(matches []Match) []Match {
@@ -65,17 +73,39 @@ func (t *Transcript) Matches() []Match {
 	return cloneMatches(t.search.matches)
 }
 
-// MatchesIn preserves result indices while copying the smallest contiguous range
-// containing every match that intersects [from, to). Its cost is logarithmic in
-// the result count plus the returned range and its spans.
-func (t *Transcript) MatchesIn(source TranscriptLayout, from, to int) (first int, matches []Match) {
-	search := &t.search
-	if search.source != source.key || len(search.matches) == 0 || from >= to {
-		return 0, nil
+// MatchesIn yields accepted result indices and their absolute cell rectangles
+// for rows in [from, to), in result order. Each intersecting row has one
+// rectangle, possibly zero-width. The iterator keeps the search snapshot at
+// call time. A different source projection yields nothing.
+func (t *Transcript) MatchesIn(source TranscriptLayout, from, to int) iter.Seq2[int, image.Rectangle] {
+	search := t.search
+	return func(yield func(int, image.Rectangle) bool) {
+		if search.source == source.key && from < to {
+			search.visit(0, len(search.matches), from, to, yield)
+		}
 	}
-	first = sort.Search(len(search.matches), func(i int) bool { return search.prefixEnds[i] > from })
-	last := sort.Search(len(search.matches), func(i int) bool { return search.matches[i].Row >= to })
-	return first, cloneMatches(search.matches[first:max(first, last)])
+}
+
+func (s *transcriptSearch) visit(lo, hi, from, to int, yield func(int, image.Rectangle) bool) bool {
+	if lo == hi || s.matches[lo].Row >= to {
+		return true
+	}
+	mid := lo + (hi-lo)/2
+	if s.subtreeEnds[mid] <= from {
+		return true
+	}
+	if !s.visit(lo, mid, from, to, yield) {
+		return false
+	}
+	match := s.matches[mid]
+	end := min(to, match.Row+len(match.Spans))
+	for row := max(from, match.Row); row < end; row++ {
+		span := match.Spans[row-match.Row]
+		if !yield(mid, image.Rect(span.Col, row, span.Col+span.Width, row+1)) {
+			return false
+		}
+	}
+	return s.visit(mid+1, hi, from, to, yield)
 }
 
 // CurrentMatch returns the selected match index, or -1 when no match is current.

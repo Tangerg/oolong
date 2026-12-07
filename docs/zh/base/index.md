@@ -110,4 +110,4 @@ Transcript 滚动的是完整视口。固定标题覆盖顶部行，不缩小滚
 
 ## Transcript 搜索
 
-先保留实际搜索的布局：`source := transcript.Layout()`。从 `source.Rows(...)` 计算匹配，再调用 `transcript.SetMatches(source, matches)` 并处理返回错误。宽度变化、正文替换或切换 transcript 都可能让物理行列失效。收到 `base.ErrStaleMatches` 时，取当前布局重新计算。自定义绘制器应向 `MatchesIn(source, from, to)` 和 `CurrentMatch(source)` 传入本次正在绘制的布局。
+先保留实际搜索的布局：`source := transcript.Layout()`。从 `source.Rows(...)` 计算匹配，再调用 `transcript.SetMatches(source, matches)` 并处理返回错误。宽度变化、正文替换或切换 transcript 都可能让物理行列失效。收到 `base.ErrStaleMatches` 时，取当前布局重新计算。自定义绘制器遍历 `MatchesIn(source, from, to)`，取得每个相交行的绝对单元格矩形和原始结果序号。将序号与 `CurrentMatch(source)` 比较即可绘制当前匹配。两处使用本次正在绘制的布局。

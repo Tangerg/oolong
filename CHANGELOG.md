@@ -8,6 +8,7 @@ Permanent output keeps a captured row as runs of display atoms that share an app
 
 #### ui
 
+- Paint search results by ranging over `base.(*Transcript).MatchesIn`. It yields the original result index and one absolute cell rectangle per intersecting row. Use `Matches()` for complete detached results. `base.Scan` returns `base.ErrSearchRows` for a negative absolute start row or an unrepresentable exclusive end.
 - Pass the layout to `base.(*Selection).Set` and `base.(*Selection).Extend` as their first argument. Each returns whether it accepted the range. A change to any selected block can make its range stale. Replace `base.(*Selection).Rects` with `RectsIn(layout, from, to)` with the absolute rows to paint, or with `layout.StartRow(), layout.EndRow()` for the full selection.
 - Stream source revisions now begin at 1. Use `DocumentChange.PreparedRevision == 0` to detect a document awaiting its first accepted result. `Transcript.ContentRevision` tracks changes to displayed content. Use `StreamDocument.Current().Revision` to track arriving bytes and EOF.
 

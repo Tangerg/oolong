@@ -43,6 +43,9 @@ type ScanConfig struct {
 	MaxMatches int
 }
 
+// ErrSearchRows rejects an absolute row window whose start or exclusive end cannot be addressed.
+var ErrSearchRows = errors.New("base: search row window is outside the nonnegative coordinate range")
+
 // ErrSearchLimit reports that a complete result would exceed the configured bound.
 var ErrSearchLimit = errors.New("base: search match limit exceeded")
 
@@ -50,10 +53,14 @@ const defaultSearchMatches = 10_000
 
 // Scan is pure work over an immutable row snapshot. It owns no goroutine or
 // delivery queue; the caller chooses task lifetime and checks Revision on delivery.
-// Zero MaxMatches uses the default budget. Exceeding it returns ErrSearchLimit,
+// StartRow and the exclusive end of Rows must fit nonnegative int coordinates,
+// or Scan returns ErrSearchRows. Zero MaxMatches uses the default budget. Exceeding it returns ErrSearchLimit,
 // never a silently incomplete set which could masquerade as the whole document.
 func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	result := Result{Query: config.Query, Revision: config.Revision}
+	if config.StartRow < 0 || len(config.Rows) > math.MaxInt-config.StartRow {
+		return result, ErrSearchRows
+	}
 	if config.MaxMatches < 0 {
 		return result, errors.New("base: search limit must not be negative")
 	}
@@ -229,7 +236,7 @@ func (c searchCorpus) matches(ctx context.Context, locations []location, startRo
 	m.resolve()
 	matches := make([]Match, len(m.ranges))
 	for i, r := range m.ranges {
-		matches[i] = Match{Row: layout.Sum(r.row, startRow), Spans: m.spans[r.first:r.last:r.last]}
+		matches[i] = Match{Row: startRow + r.row, Spans: m.spans[r.first:r.last:r.last]}
 	}
 	return matches, nil
 }
@@ -274,7 +281,7 @@ func (m *matcher) add(found location) {
 	}
 	if len(m.spans) == before {
 		// A real match can live entirely in whitespace consumed by wrapping.
-		m.spans = append(m.spans, Span{Col: m.rows[first].Offset})
+		m.spans = append(m.spans, Span{Col: max(m.rows[first].Offset, 0)})
 	}
 	m.ranges = append(m.ranges, spanRange{row: first, first: before, last: len(m.spans)})
 }
@@ -303,8 +310,8 @@ func resolveRowColumns(row text.Row, requests []columnRequest, spans []Span) {
 			span.Col = column
 			return
 		}
-		span.Width = column - span.Col
-		span.Col = layout.Sum(row.Offset, span.Col)
+		span.Col = max(layout.Translate(row.Offset, span.Col), 0)
+		span.Width = max(layout.Translate(row.Offset, column), 0) - span.Col
 	}
 	right := 0
 	for cluster := range row.Content.Clusters() {

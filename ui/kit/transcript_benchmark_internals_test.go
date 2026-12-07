@@ -2,6 +2,8 @@ package kit
 
 import (
 	"fmt"
+	"image"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -36,6 +38,37 @@ func BenchmarkTranscriptSelectedFrame(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		root.Draw(view)
+	}
+}
+
+func BenchmarkTranscriptMatchedFrame(b *testing.B) {
+	const rows = 100_000
+	for _, overlap := range []bool{false, true} {
+		b.Run(fmt.Sprintf("overlap=%t", overlap), func(b *testing.B) {
+			reader := NewTranscript(TranscriptConfig{})
+			model := reader.Controller()
+			_, err := model.Add(transcriptSearchRows(rows))
+			testcheck.NoError(b, err)
+			root := scenetest.For(b).Mount(reader.Element())
+			view := grid.NewSurface(80, 24).View()
+			root.Draw(view)
+			spans := make([]base.Span, rows)
+			for i := range spans {
+				spans[i].Width = 1
+			}
+			matches := []base.Match{{Spans: spans}}
+			if overlap {
+				for i := range rows {
+					matches = append(matches, base.Match{Row: i, Spans: spans[i : i+1]})
+				}
+			}
+			testcheck.NoError(b, model.SetMatches(model.Layout(), matches))
+			model.Scroll().ToBottom()
+			b.ReportAllocs()
+			for b.Loop() {
+				root.Draw(view)
+			}
+		})
 	}
 }
 
@@ -82,8 +115,13 @@ func TestVisibleMatchesIncludesTheOneCrossingTheViewportEdge(t *testing.T) {
 	}
 	scenes.Mount(transcript.Element()).Draw(grid.NewSurface(20, 2).View())
 	testcheck.NoError(t, transcript.SetMatches(transcript.Layout(), matches))
-	start, visible := transcript.MatchesIn(transcript.Layout(), 4, 10)
-	if start != 0 || len(visible) != 2 {
-		t.Fatalf("visible range = [%d:%d], want [0:2]", start, start+len(visible))
+	var indices []int
+	var rects []image.Rectangle
+	for index, rect := range transcript.MatchesIn(transcript.Layout(), 4, 10) {
+		indices = append(indices, index)
+		rects = append(rects, rect)
+	}
+	if !slices.Equal(indices, []int{0, 1}) || !slices.Equal(rects, []image.Rectangle{image.Rect(0, 4, 0, 5), image.Rect(0, 6, 1, 7)}) {
+		t.Fatalf("visible search spans = %v %v", indices, rects)
 	}
 }

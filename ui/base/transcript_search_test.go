@@ -2,8 +2,10 @@ package base_test
 
 import (
 	"errors"
+	"image"
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -34,9 +36,14 @@ func TestTranscriptSearchWindowIncludesEveryEarlierOverlappingMatch(t *testing.T
 	if !transcript.RevealMatch(2) {
 		t.Fatal("overlapping match was not revealable")
 	}
-	first, visible := transcript.MatchesIn(layout, 4, 5)
-	if first != 0 || !reflect.DeepEqual(visible, matches[:3]) {
-		t.Fatalf("window lost an earlier overlapping result: first=%d matches=%+v", first, visible)
+	var indices []int
+	var rects []image.Rectangle
+	for index, rect := range transcript.MatchesIn(layout, 4, 5) {
+		indices = append(indices, index)
+		rects = append(rects, rect)
+	}
+	if !slices.Equal(indices, []int{0, 2}) || !slices.Equal(rects, []image.Rectangle{image.Rect(0, 4, 1, 5), image.Rect(4, 4, 5, 5)}) {
+		t.Fatalf("overlapping results at row 4 = %v %v", indices, rects)
 	}
 	if transcript.CurrentMatch(layout) != 2 {
 		t.Fatal("window projection changed the selected match identity")

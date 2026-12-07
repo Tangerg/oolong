@@ -110,4 +110,4 @@ With no Build callback the virtual window can measure a range without mounting a
 
 ## Transcript search
 
-Keep the layout you searched: `source := transcript.Layout()`. Read `source.Rows(...)`, compute matches, then handle the error from `transcript.SetMatches(source, matches)`. A changed width, different transcript or replaced content can make physical rows obsolete. On `base.ErrStaleMatches`, take the current layout and recompute. A custom painter reads `MatchesIn(source, from, to)` and `CurrentMatch(source)` using the layout it is drawing.
+Keep the layout you searched: `source := transcript.Layout()`. Read `source.Rows(...)`, compute matches, then handle the error from `transcript.SetMatches(source, matches)`. A changed width, different transcript or replaced content can make physical rows obsolete. On `base.ErrStaleMatches`, take the current layout and recompute. A custom painter ranges over `MatchesIn(source, from, to)` to receive each intersecting row’s absolute cell rectangle and original result index. Compare that index with `CurrentMatch(source)` to draw the active match. Both reads use the layout being painted.

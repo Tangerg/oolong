@@ -266,3 +266,23 @@ func TestTranscriptHighlightSaturatesAProjectedColumn(t *testing.T) {
 		t.Fatalf("highlight %v (%v), want %v", got, err, want)
 	}
 }
+
+func TestTranscriptAcceptsSearchAtTheProjectedColumnBoundaries(t *testing.T) {
+	for _, offset := range []int{-1, math.MaxInt - 1} {
+		m := transcriptModel(t, base.TranscriptConfig{})
+		transcriptAdd(t, m, borrowedLineProjection{content: text.Of("中", grid.Style{}), offset: offset})
+		transcriptCommit(t, transcriptScene(t, m), 4, 1, 1)
+		l := m.Layout()
+		result, err := base.Scan(t.Context(), base.ScanConfig{Rows: l.Rows(0, 1), Query: "中"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.SetMatches(l, result.Matches); err != nil {
+			t.Errorf("transcript refused its own column %d search: %v", offset, err)
+		}
+		want := []base.Match{{Spans: []base.Span{{Col: max(offset, 0), Width: 1}}}}
+		if !reflect.DeepEqual(result.Matches, want) {
+			t.Errorf("column %d produced %+v, want %+v", offset, result.Matches, want)
+		}
+	}
+}

@@ -89,30 +89,20 @@ func (t *Transcript) mark(view grid.View, from int, content base.TranscriptLayou
 		return
 	}
 	palette := t.appearance.palette()
-	if rects, err := t.controller.Selection().RectsIn(content, layout.Sum(from, visible.Min.Y), layout.Sum(from, visible.Max.Y)); err == nil {
+	first, end := layout.Sum(from, visible.Min.Y), layout.Sum(from, visible.Max.Y)
+	origin := image.Pt(0, from)
+	if rects, err := t.controller.Selection().RectsIn(content, first, end); err == nil {
 		for _, rect := range rects {
-			restyle(view, rect.Sub(image.Pt(0, from)).Intersect(visible), palette.Selection)
+			restyle(view, rect.Sub(origin).Intersect(visible), palette.Selection)
 		}
 	}
-	t.markMatches(view, from, content, palette)
-}
-
-func (t *Transcript) markMatches(view grid.View, from int, content base.TranscriptLayout, palette Theme) {
-	visible := view.Visible()
-	first, matches := t.controller.MatchesIn(content, layout.Sum(from, visible.Min.Y), layout.Sum(from, visible.Max.Y))
-	for i, match := range matches {
+	current := t.controller.CurrentMatch(content)
+	for index, rect := range t.controller.MatchesIn(content, first, end) {
 		style := palette.Selection
-		if first+i == t.controller.CurrentMatch(content) {
+		if index == current {
 			style = palette.Accent
 		}
-		for row, span := range match.Spans {
-			y := layout.Relative(layout.Sum(match.Row, row), from)
-			if y < visible.Min.Y || y >= visible.Max.Y {
-				continue
-			}
-			end := min(layout.Sum(span.Col, span.Width), visible.Max.X)
-			restyle(view, image.Rectangle{Min: image.Pt(max(span.Col, visible.Min.X), y), Max: image.Pt(end, y+1)}, style)
-		}
+		restyle(view, rect.Sub(origin).Intersect(visible), style)
 	}
 }
 

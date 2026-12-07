@@ -340,7 +340,7 @@ func TestTranscriptSelectionUsesItsConfiguredClickInterval(t *testing.T) {
 	}
 }
 
-func TestTranscriptSearchCopiesOnlyVisibleMatches(t *testing.T) {
+func TestTranscriptSearchIteratorOwnsItsVisibleSnapshot(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	matches := make([]base.Match, 10000)
 	for i := range matches {
@@ -349,14 +349,24 @@ func TestTranscriptSearchCopiesOnlyVisibleMatches(t *testing.T) {
 	transcriptAdd(t, m, &plain{lines: len(matches)})
 	transcriptCommit(t, transcriptScene(t, m), 20, 1, 1)
 	testcheck.NoError(t, m.SetMatches(m.Layout(), matches))
-	first, visible := m.MatchesIn(m.Layout(), 9000, 9010)
-	if first != 9000 || len(visible) != 10 {
-		t.Fatalf("visible=%d,%d", first, len(visible))
+	source := m.Layout()
+	visible := m.MatchesIn(source, 9000, 9010)
+	testcheck.NoError(t, m.SetMatches(source, nil))
+	index := 9000
+	for id, rect := range visible {
+		if id != index || rect != image.Rect(0, index, 1, index+1) {
+			t.Fatalf("match %d = %v at row %d", id, rect, index)
+		}
+		index++
 	}
-	visible[0].Spans[0].Width = 999
-	_, again := m.MatchesIn(m.Layout(), 9000, 9001)
-	if again[0].Spans[0].Width != 1 {
-		t.Fatal("read projection advanced match owner")
+	if index != 9010 {
+		t.Fatalf("visible matches stopped at %d", index)
+	}
+	for range visible {
+		break
+	}
+	for range m.MatchesIn(source, 9000, 9010) {
+		t.Fatal("cleared results still visible")
 	}
 }
 

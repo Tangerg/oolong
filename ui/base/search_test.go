@@ -3,6 +3,7 @@ package base_test
 import (
 	"context"
 	"errors"
+	"math"
 	"reflect"
 	"testing"
 
@@ -89,5 +90,19 @@ func TestSearchReturnsExplicitLimitSyntaxAndCancellationErrors(t *testing.T) {
 	result, err := base.Scan(t.Context(), base.ScanConfig{})
 	if err != nil || result.Matches != nil {
 		t.Fatalf("empty search=%+v err=%v", result, err)
+	}
+}
+
+func TestSearchRequiresAnAddressableAbsoluteRowWindow(t *testing.T) {
+	rows := []text.Row{{Content: text.Line{{Text: "x"}}}}
+	for _, origin := range []int{-1, math.MaxInt} {
+		got, err := base.Scan(t.Context(), base.ScanConfig{Rows: rows, Query: "x", StartRow: origin})
+		if !errors.Is(err, base.ErrSearchRows) || len(got.Matches) != 0 {
+			t.Errorf("unaddressable origin %d yielded %+v (%v)", origin, got.Matches, err)
+		}
+	}
+	result, err := base.Scan(t.Context(), base.ScanConfig{Rows: rows, Query: "x", StartRow: math.MaxInt - 1})
+	if err != nil || len(result.Matches) != 1 || result.Matches[0].Row != math.MaxInt-1 {
+		t.Fatalf("last addressable row = %+v (%v)", result.Matches, err)
 	}
 }
