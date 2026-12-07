@@ -63,6 +63,8 @@ func dropped(cluster string) bool {
 // Tabs are expanded by layout; other controls must not reach terminal output.
 func droppedRune(r rune) bool { return r != '\t' && unicode.IsControl(r) }
 
+func printableRune(r rune) bool { return !droppedRune(r) }
+
 // Clusters preserves grapheme boundaries because a cursor between a base and
 // its combining mark has no display position. Malformed bytes remain separate
 // zero-width clusters so later offsets still address the original input.

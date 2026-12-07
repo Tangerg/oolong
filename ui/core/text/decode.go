@@ -27,9 +27,15 @@ var ErrLineLimit = errors.New("text: decoded line limit exceeded")
 // Decoder retains lines, styles and incomplete escapes across output chunks.
 // It belongs to one interface goroutine and must not be copied after first use;
 // background producers post bytes rather than writing into it directly. Supported
-// styles and links become [Span]s; other escapes and carriage returns are discarded
-// so output cannot issue commands when repainted. Named and indexed colors stay
-// palette entries ([grid.PaletteColor]), so they keep the colours of the user's theme.
+// styles and links become [Span]s; other escapes are discarded so output cannot
+// issue commands when repainted. Named and indexed colors stay palette entries
+// ([grid.PaletteColor]), so they keep the colours of the user's theme.
+//
+// A carriage return starts the open line over: the text after it replaces the
+// line, as output that redraws a progress line expects. Erasing escapes are
+// discarded, so replacing the whole line is what keeps a shorter redraw from
+// showing the tail of a longer one. The return waits for that text, so CRLF ends
+// a line wherever a read splits it, and a final return leaves its line shown.
 type Decoder struct {
 	// Base supplies defaults for attributes and colors not explicitly overridden by
 	// SGR. Changes affect subsequent text; existing spans keep their resolved style.
@@ -46,7 +52,9 @@ type Decoder struct {
 	maxLineBytes int
 	maxLineSpans int
 	lineBytes    int
-	failure      error
+	// returned holds a carriage return until text arrives to replace the line.
+	returned bool
+	failure  error
 }
 
 func NewDecoder(cfg DecoderConfig) (*Decoder, error) {
@@ -159,7 +167,7 @@ func (d *Decoder) write(s string) ([]Line, error) {
 	var lines []Line
 	for {
 		before, after, found := strings.Cut(s, "\n")
-		if err := d.append(before); err != nil {
+		if err := d.writeLine(before); err != nil {
 			return lines, err
 		}
 		if !found {
@@ -170,8 +178,27 @@ func (d *Decoder) write(s string) ([]Line, error) {
 	}
 }
 
+// writeLine writes text within one line, where each carriage return starts the
+// line over.
+func (d *Decoder) writeLine(s string) error {
+	for {
+		before, after, returned := strings.Cut(s, "\r")
+		if err := d.append(before); err != nil {
+			return err
+		}
+		if !returned {
+			return nil
+		}
+		d.returned = true
+		s = after
+	}
+}
+
 // Chunk boundaries must not create additional style spans.
 func (d *Decoder) append(s string) error {
+	if d.returned && strings.ContainsFunc(s, printableRune) {
+		d.takeLine()
+	}
 	style := d.state.resolve(d.Base)
 	n := len(d.line)
 	merge := n > 0 && d.line[n-1].Style == style && d.line[n-1].Link == d.link
@@ -232,6 +259,7 @@ func (d *Decoder) takeLine() Line {
 	d.line = nil
 	d.tail.Reset()
 	d.lineBytes = 0
+	d.returned = false
 	return line
 }
 

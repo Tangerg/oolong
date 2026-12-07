@@ -1,6 +1,7 @@
 package text_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -138,9 +139,47 @@ func TestTheStyleAnInterfaceChoseSurvivesTheOutputRecolouringItself(t *testing.T
 func TestASequenceNothingCanShowIsDroppedRatherThanPrinted(t *testing.T) {
 	// A cursor movement, a title, a hyperlink, a charset selection and a sequence
 	// that never ended. None of them is text, and none of them may reach a cell.
-	got := decode(t, "a\x1b[2Kb\x1b]0;title\x07c\x1b(Bd\re\x1b[")
+	got := decode(t, "a\x1b[2Kb\x1b]0;title\x07c\x1b(Bde\x1b[")
 	if len(got) != 1 || got[0] != "[abcde default on default]" {
 		t.Fatalf("read %q", got)
+	}
+}
+
+// TestACarriageReturnStartsTheLineOver: progress output redraws one line, and
+// keeping every redraw would run them together until the line budget refused
+// the command's output.
+func TestACarriageReturnStartsTheLineOver(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		want   []string
+	}{
+		{"progress 1\rprogress 2\rdone\n", []string{"[done default on default]"}},
+		{"a long line\rshort\n", []string{"[short default on default]"}},
+		{"one\r\ntwo\r\n", []string{"[one default on default]", "[two default on default]"}},
+		{"kept\r", []string{"[kept default on default]"}},
+		{"kept\r\x1b[31m\x00\nnext", []string{"[kept default on default]", "[next 800000 on default]"}},
+		{"\x1b[31m10%\r\x1b[2K100%", []string{"[100% 800000 on default]"}},
+	} {
+		for split := 0; split <= len(test.source); split++ {
+			var decoder text.Decoder
+			var got []string
+			for _, chunk := range []string{test.source[:split], test.source[split:]} {
+				lines := feedDecoder(t, &decoder, chunk)
+				for _, line := range lines {
+					got = append(got, styled(line))
+				}
+			}
+			lines, err := decoder.Flush()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range lines {
+				got = append(got, styled(line))
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("%q split at %d read %q, want %q", test.source, split, got, test.want)
+			}
+		}
 	}
 }
 

@@ -28,7 +28,7 @@ func TestDecoderLineAdmissionDoesNotDependOnReadSplits(t *testing.T) {
 		{"bytes", text.DecoderConfig{MaxLineBytes: 4}, "12345", "1234"},
 		{"UTF8", text.DecoderConfig{MaxLineBytes: 4}, "好ab", "好a"},
 		{"malformed UTF8", text.DecoderConfig{MaxLineBytes: 4}, "x\xff\xfe", "x\ufffd"},
-		{"carriage returns", text.DecoderConfig{MaxLineBytes: 4}, "12\r34\r5", "1234"},
+		{"carriage return", text.DecoderConfig{MaxLineBytes: 4}, "12\r34567", "3456"},
 		{"style spans", text.DecoderConfig{MaxLineSpans: 2}, "a\x1b[31mb\x1b[32mc", "a\x1b[31mb"},
 		{"link bytes", text.DecoderConfig{MaxLineBytes: 10}, "\x1b]8;;https://a\x07ab", "\x1b]8;;https://a\x07a"},
 		{"new span link", text.DecoderConfig{MaxLineBytes: 19}, "\x1b]8;;https://a\x07a\x1b[31mb", "\x1b]8;;https://a\x07a"},
@@ -70,7 +70,7 @@ func TestDecoderLineAdmissionDoesNotDependOnReadSplits(t *testing.T) {
 func TestDecoderLimitsReleaseAtNewlineAndMergeEquivalentStyles(t *testing.T) {
 	decoder := newLimitedDecoder(t, text.DecoderConfig{MaxLineBytes: 4, MaxLineSpans: 2})
 	for range 3 {
-		lines := feedDecoder(t, decoder, "a\x1b[31mb\x1b[31mc\rd\x00\n")
+		lines := feedDecoder(t, decoder, "a\x1b[31mb\x1b[31mc\x00d\n")
 		if len(lines) != 1 || lines[0].String() != "abcd" || len(lines[0]) > 2 {
 			t.Fatalf("completed %v", lines)
 		}
