@@ -12,6 +12,7 @@ func BenchmarkLineDraw(b *testing.B) {
 	for name, line := range map[string]text.Line{
 		"ASCII":      text.Of(strings.Repeat("a", 120), grid.Style{}),
 		"CJK":        text.Of(strings.Repeat("中文", 30), grid.Style{}),
+		"CJKProse":   text.Of(strings.Repeat("他说：“请看《指南》——好🙂。”", 3), grid.Style{}),
 		"SplitEmoji": {{Text: "👩"}, {Text: "\u200d💻"}},
 	} {
 		b.Run(name, func(b *testing.B) {
