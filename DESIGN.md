@@ -44,7 +44,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Installed collection rows | The base control admits the replacement. Its row store owns the installed slice, cursor and routing revision. | Sorting, filtering and tree expansion prepare the rows. Public collection views return detached slices. |
 | Table ordering, rows and cursor | `base.Table` owns sort policy. Its shared rows implementation installs the collection and cursor. | Sort comparators, detached `Items` snapshots and table appearance |
 | Command identity and ranking | `base.Commands` owns registered text, spellings and recent use. Its stable query ranks matching registrations. | Palette rows, lookup results and caller-owned alias slices |
-| Virtual item heights and row prefixes | `base.VirtualWindow` owns measured heights for a source revision and width. One resolution builds its ordered row prefixes. | Estimated extent, visible items, materialized scene children and exactness |
+| Virtual item heights and row prefixes | `base.VirtualWindow` owns measured heights for a source revision and width. Its row index sums heights over fixed intervals of source indices. | Estimated extent, visible items, materialized scene children and exactness |
 | Retained content references, their passive revisions, retention and reading intent | `base.Transcript` and its scroll and selection state. Its committed text rows supply cell coordinates. | Transcript layout, logical copy text, search matches, selection rectangles and the transcript skin |
 | Application palette and appearance | `kit.ThemeRoles` defines the roles. `kit.ThemeOwner` advances the palette. | Immutable scopes, instance overrides, resolved palette snapshots and live skins |
 | Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
@@ -105,7 +105,7 @@ A typed scene action describes availability and invokes the same controller comm
 
 Retained interactive content, permanent terminal history and application archives are separate lifetimes. The terminal owns already written history. An application may retain a searchable archive and supply a virtual source; core does not silently duplicate all published source into a second archive.
 
-VirtualWindow retains a bounded key index and height cache and materializes only its active range. Unknown heights use explicit estimates. Exactness is observable, and source revision changes invalidate stale measurements. Key indexing and prefix calculation still take O(N) work within the configured item budget; this implementation does not claim that every history operation is proportional only to visible rows.
+VirtualWindow retains a bounded key index and height cache and materializes only its active range. Unknown heights use explicit estimates. Exactness is observable, and source revision changes invalidate stale measurements. Each new source revision validates all keys once. At a given width, a sparse tree stores row totals for measured intervals. A seek skips offscreen intervals by their totals, and a refused resolution discards its candidate root.
 
 Budgets exist at each actual stage: ingress bytes, source bytes, retained references, materialized nodes, captured cells and storage, pending publication, encoded frames and writer queues. A limit produces refusal or backpressure at its owner. It does not silently discard content or switch a format's semantics.
 

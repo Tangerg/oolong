@@ -4,10 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"image"
-	"maps"
-	"math"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -78,7 +75,7 @@ type VirtualWindow struct {
 	cfg       VirtualConfig
 	width     int
 	keys      []ItemKey
-	heights   map[ItemKey]int
+	heights   *virtualRows
 	window    VirtualRange
 	group     *scene.Group
 	resolving bool
@@ -103,7 +100,7 @@ func NewVirtualWindow(cfg VirtualConfig) *VirtualWindow {
 	cfg.MaxItems = cmp.Or(cfg.MaxItems, defaultVirtualItems)
 	cfg.MaxKeyBytes = cmp.Or(cfg.MaxKeyBytes, defaultVirtualKeyBytes)
 	cfg.MaxMeasurementsPerResolve = cmp.Or(cfg.MaxMeasurementsPerResolve, defaultVirtualMeasurementsPerResolve)
-	v := &VirtualWindow{cfg: cfg, heights: make(map[ItemKey]int)}
+	v := &VirtualWindow{cfg: cfg}
 	v.group = scene.NewGroup(scene.GroupConfig{Layout: func(size image.Point, children []scene.Item) []image.Rectangle {
 		rects := make([]image.Rectangle, len(children))
 		for i := range children {
@@ -128,7 +125,7 @@ func (v *VirtualWindow) Snapshot() VirtualRange {
 
 // Cached includes offscreen measurements needed to keep absolute row positions stable.
 func (v *VirtualWindow) Cached() int {
-	return len(v.heights)
+	return v.heights.count()
 }
 
 // Resolve measures a bounded candidate window and publishes it only after every validation succeeds.
@@ -175,7 +172,7 @@ func (v *VirtualWindow) Resolve(width, height, offset int) (VirtualRange, error)
 
 type virtualCandidate struct {
 	keys    []ItemKey
-	heights map[ItemKey]int
+	heights *virtualRows
 	window  VirtualRange
 }
 
@@ -185,8 +182,12 @@ func (v *VirtualWindow) prepare(width, height, offset int) (virtualCandidate, er
 	if err != nil {
 		return virtualCandidate{}, err
 	}
-	cache := v.cachedHeights(width, revision)
-	result, err := v.measureWindow(keys, cache, width, height, offset)
+	var heights *virtualRows
+	if revision == v.window.Revision && width == v.width {
+		heights = v.heights
+	}
+	measure := virtualMeasure{cfg: &v.cfg, keys: keys, width: width, remaining: v.cfg.MaxMeasurementsPerResolve}
+	result, heights, err := measure.resolve(heights, height, offset)
 	if err != nil {
 		return virtualCandidate{}, err
 	}
@@ -196,17 +197,7 @@ func (v *VirtualWindow) prepare(width, height, offset int) (virtualCandidate, er
 	}
 	// Prefix positions depend on measurements outside the mounted window. Their
 	// lifetime follows the bounded dataset revision and width, not visibility.
-	return virtualCandidate{keys: keys, heights: cache, window: result}, nil
-}
-
-// A candidate can reuse measurements only under the exact source and width key.
-// It receives a separate map so a refused candidate cannot change live geometry.
-func (v *VirtualWindow) cachedHeights(width int, revision uint64) map[ItemKey]int {
-	cache := make(map[ItemKey]int)
-	if revision == v.window.Revision && width == v.width {
-		maps.Copy(cache, v.heights)
-	}
-	return cache
+	return virtualCandidate{keys: keys, heights: heights, window: result}, nil
 }
 
 func (v *VirtualWindow) sameSource(revision uint64, count int) bool {
@@ -239,74 +230,6 @@ func (v *VirtualWindow) sourceKeys(revision uint64, count int) ([]ItemKey, error
 		keys[index] = ItemKey(strings.Clone(string(key)))
 	}
 	return keys, nil
-}
-
-func (v *VirtualWindow) measureWindow(keys []ItemKey, cache map[ItemKey]int, width, height, offset int) (VirtualRange, error) {
-	tops := make([]int, len(keys)+1)
-	measured := 0
-	for {
-		if err := v.estimateTops(keys, cache, tops); err != nil {
-			return VirtualRange{}, err
-		}
-		total := tops[len(keys)]
-		at := min(max(offset, 0), max(total-height, 0))
-		from := max(at-v.cfg.Overscan, 0)
-		through := at + min(height, math.MaxInt-at)
-		through += min(v.cfg.Overscan, math.MaxInt-through)
-		items, changed, err := v.measureRange(keys, tops, cache, width, from, through, &measured)
-		if err != nil {
-			return VirtualRange{}, err
-		}
-		if changed {
-			continue
-		}
-		return VirtualRange{Items: items, Offset: at, Total: total, Exact: len(cache) == len(keys)}, nil
-	}
-}
-
-func (v *VirtualWindow) estimateTops(keys []ItemKey, cache map[ItemKey]int, tops []int) error {
-	for index, key := range keys {
-		rows, measured := cache[key]
-		if !measured {
-			rows = v.cfg.EstimatedHeight
-		}
-		if rows > math.MaxInt-tops[index] {
-			return ErrVirtualLimit
-		}
-		tops[index+1] = tops[index] + rows
-	}
-	return nil
-}
-
-func (v *VirtualWindow) measureRange(keys []ItemKey, tops []int, cache map[ItemKey]int, width, from, through int, measured *int) ([]VirtualItem, bool, error) {
-	if from >= through {
-		return nil, false, nil
-	}
-	var items []VirtualItem
-	changed := false
-	first := sort.Search(len(keys), func(index int) bool { return tops[index+1] > from })
-	for index := first; index < len(keys) && tops[index] < through; index++ {
-		if tops[index+1] == tops[index] {
-			continue
-		}
-		key := keys[index]
-		rows, ok := cache[key]
-		if !ok {
-			if *measured >= v.cfg.MaxMeasurementsPerResolve {
-				return nil, false, ErrVirtualLimit
-			}
-			value := v.cfg.Source.Measure(index, width)
-			if value < 0 {
-				return nil, false, errors.New("base: negative virtual item height")
-			}
-			rows = value
-			cache[key] = rows
-			*measured++
-			changed = changed || value != v.cfg.EstimatedHeight
-		}
-		items = append(items, VirtualItem{Key: key, Index: index, Top: tops[index], Height: rows})
-	}
-	return items, changed, nil
 }
 
 func (v *VirtualWindow) materialize(items []VirtualItem) ([]scene.Item, error) {

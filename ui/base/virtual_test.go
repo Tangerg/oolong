@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"reflect"
 	"testing"
 
@@ -268,5 +269,63 @@ func TestVirtualMeasurementBudgetFailurePreservesGeometry(t *testing.T) {
 	}
 	if !reflect.DeepEqual(window.Snapshot(), before) || window.Cached() != 1 {
 		t.Fatal("failed resolution published partial geometry")
+	}
+}
+
+func TestVirtualWindowMeasuresOnlyUntilTheViewportIsFull(t *testing.T) {
+	data := virtualData(4)
+	data.heights = []int{10, 1, 1, 1}
+	window := base.NewVirtualWindow(base.VirtualConfig{Source: data, MaxMeasurementsPerResolve: 1})
+	got, err := window.Resolve(40, 4, 0)
+	testcheck.NoError(t, err)
+	if data.calls != 1 || len(got.Items) != 1 || got.Items[0].Index != 0 || got.Total != 13 || got.Exact {
+		t.Fatalf("first item fills viewport: range=%+v measurements=%d", got, data.calls)
+	}
+}
+
+func TestVirtualWindowRefusesAnUnrepresentableRowTotalAtomically(t *testing.T) {
+	data := virtualData(2)
+	data.heights = []int{1, math.MaxInt}
+	window := base.NewVirtualWindow(base.VirtualConfig{Source: data})
+	before, err := window.Resolve(40, 1, 0)
+	testcheck.NoError(t, err)
+	if _, err = window.Resolve(40, 1, 1); !errors.Is(err, base.ErrVirtualLimit) {
+		t.Fatalf("overflowing row total: %v", err)
+	}
+	if window.Cached() != 1 || !reflect.DeepEqual(window.Snapshot(), before) {
+		t.Fatal("refused row total changed the accepted measurements or viewport")
+	}
+	data.revision++
+	data.heights[0] = 0
+	last, err := window.Resolve(40, 2, math.MaxInt)
+	testcheck.NoError(t, err)
+	if !last.Exact || last.Total != math.MaxInt || last.Offset != math.MaxInt-2 || len(last.Items) != 1 || last.Items[0].Index != 1 {
+		t.Fatalf("last two rows of representable range: %+v", last)
+	}
+}
+
+func BenchmarkVirtualWindowResolve(b *testing.B) {
+	data := virtualData(100_000)
+	for _, workload := range []string{"scroll", "seek", "resize"} {
+		b.Run(workload, func(b *testing.B) {
+			window := base.NewVirtualWindow(base.VirtualConfig{Source: data, EstimatedHeight: 2})
+			_, err := window.Resolve(80, 24, 0)
+			testcheck.NoError(b, err)
+			width, offset := 80, 0
+			b.ReportAllocs()
+			for b.Loop() {
+				switch workload {
+				case "scroll":
+					offset = (offset + 1) % 1024
+				case "seek":
+					offset = (offset + 7919) % 190_000
+				case "resize":
+					width = 161 - width
+				}
+				if _, err := window.Resolve(width, 24, offset); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

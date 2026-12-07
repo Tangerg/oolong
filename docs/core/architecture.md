@@ -48,7 +48,7 @@ Aborting a candidate preserves the previous complete geometry and terminal basel
 
 Source bytes, prepared cells, key metadata, per-turn measurement work, accepted task resources, publication storage and encoded writer payloads are different budgets. Each is enforced by its owner. A bounded viewport alone does not imply bounded parsing, retained history or queued output.
 
-Full Markdown preparation retains the entire bounded source because later references can change earlier meaning. `VirtualWindow` bounds materialization and its measured cache, while its key index and estimated row pass still depend on the configured dataset size. No end-to-end performance claim is inferred from cell diffing alone.
+Full Markdown preparation retains the entire bounded source because later references can change earlier meaning. `VirtualWindow` bounds materialization and its measured cache, and validates all keys once per source revision. Scroll and resize use row totals to skip offscreen intervals. No end-to-end performance claim is inferred from cell diffing alone.
 
 The [architecture diagram](/diagrams/oolong-architecture.html) is generated from the checked-in diagram source and follows these same owners.
 

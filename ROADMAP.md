@@ -31,7 +31,7 @@ Logical copy text already has stable positions within a content revision. Mappin
 
 ### Indexed large-history navigation
 
-VirtualWindow currently bounds work and memory but scans its retained key metadata and prefix estimates. A tree or indexed external source should be introduced only with a workload that demonstrates the need. Acceptance requires measured random seek and resize costs, stable anchors during estimate refinement, bounded loading and clear incomplete-result semantics for search and automation.
+VirtualWindow indexes measured row intervals for scrolling and seeking within its bounded dataset. A source larger than its key budget would need an external index with its own loading policy. Acceptance requires measured random seek and resize costs, stable anchors during estimate refinement, bounded loading and clear incomplete-result semantics for search and automation.
 
 ### Optional platform capabilities
 
