@@ -39,6 +39,10 @@ func (d *Snapshot) Blocks() []Block {
 type placedBlock struct {
 	top    int
 	layout blockLayout
+	// gap is the quotation that encloses both this block and the one before it,
+	// drawn on the blank row between them so one quotation reads as one. Like a
+	// block's own rails, it leaves the last column to content.
+	gap *prefixMark
 }
 
 type documentLayout struct {
@@ -76,6 +80,9 @@ func (d *documentLayout) Draw(v grid.View) {
 		return placed.top+placed.layout.height > visible.Min.Y
 	})
 	for _, placed := range d.places[first:] {
+		if placed.gap != nil && placed.top-1 < visible.Max.Y {
+			placed.gap.draw(v.Sub(grid.Area(0, placed.top-1, d.width-1, 1)), 0)
+		}
 		if placed.top >= visible.Max.Y {
 			break
 		}
@@ -172,15 +179,30 @@ func (d *documentLayout) place(block blockLayout, blankBefore bool) {
 		return
 	}
 	top := d.height
+	var gap *prefixMark
 	if blankBefore && top > 0 {
 		top = layout.Sum(top, 1)
+		gap = sharedRails(d.places[len(d.places)-1].layout.quotation, block.quotation)
 	}
 	end := layout.Sum(top, block.height)
 	if end-top != block.height {
 		panic("markdown: document row space exhausted")
 	}
-	d.places = append(d.places, placedBlock{top: top, layout: block})
+	d.places = append(d.places, placedBlock{top: top, layout: block, gap: gap})
 	d.height = end
+}
+
+// sharedRails finds the innermost quotation enclosing both neighbours. Each
+// quotation owns its rail mark, so two adjacent quotations never pass for one.
+func sharedRails(previous, next *prefixMark) *prefixMark {
+	for ; previous != nil; previous = previous.next {
+		for mark := next; mark != nil; mark = mark.next {
+			if mark == previous {
+				return previous
+			}
+		}
+	}
+	return nil
 }
 
 func (d *documentLayout) prepareRows(ctx context.Context) (*rowProjection, error) {

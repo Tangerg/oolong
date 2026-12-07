@@ -54,6 +54,7 @@ type blockLayout struct {
 	left, width int
 	height      int
 	prefix      blockPrefix
+	quotation   *prefixMark
 }
 
 func (b Block) prepareLayout(ctx context.Context, width int) (blockLayout, error) {
@@ -68,7 +69,16 @@ func (b Block) prepareLayout(ctx context.Context, width int) (blockLayout, error
 	if err != nil {
 		return blockLayout{}, err
 	}
-	return blockLayout{body: body, left: left, width: room, height: body.height(), prefix: b.prefix}, nil
+	return blockLayout{body: body, left: left, width: room, height: body.height(), prefix: b.prefix, quotation: b.quotation()}, nil
+}
+
+// quotation is the innermost quotation enclosing the block. A list item draws
+// its own rails beside its marker, so its block carries no prefix of its own.
+func (b Block) quotation() *prefixMark {
+	if item, ok := b.body.(*listItem); ok {
+		return item.prefix.rails
+	}
+	return b.prefix.rails
 }
 
 // blockBody is what a block holds. Each kind lays itself out at the width the

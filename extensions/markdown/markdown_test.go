@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -141,9 +142,39 @@ func TestAQuotationKeepsItsBarDownEveryRow(t *testing.T) {
 	equal(t, render(t, 16, source), []string{
 		"│ quoted text",
 		"│ that wraps",
-		"",
+		"│",
 		"│ and carries on",
 	})
+}
+
+func TestAScrolledQuotationDrawsItsBarOnAGapAtTheTopOfTheView(t *testing.T) {
+	doc := mustRender(t, "> one\n>\n> two\n>\n> three", look())
+	for top, want := range []string{"│ one", "│", "│ two", "│", "│ three"} {
+		surface := grid.NewSurface(10, 1)
+		doc.Draw(surface.View().Sub(grid.Area(0, -top, 10, doc.HeightForWidth(10))))
+		var shown strings.Builder
+		for x := range 10 {
+			if cell := cellAt(surface, x, 0); cell.Width() > 0 {
+				shown.WriteString(cmp.Or(cell.Content(), " "))
+			}
+		}
+		if got := strings.TrimRight(shown.String(), " "); got != want {
+			t.Errorf("view from row %d = %q, want %q", top, got, want)
+		}
+	}
+}
+
+func TestOnlyTheQuotationsEnclosingBothNeighboursCrossTheirGap(t *testing.T) {
+	for source, want := range map[string][]string{
+		"> one\n\n> two":                   {"│ one", "", "│ two"},
+		"> > inner\n>\n> outer":            {"│ │ inner", "│", "│ outer"},
+		"> > one\n> >\n> > two":            {"│ │ one", "│ │", "│ │ two"},
+		"> - one\n>\n> - two":              {"│ • one", "│", "│ • two"},
+		"> quoted\n\nplain":                {"│ quoted", "", "plain"},
+		"> ```\n> code\n> ```\n>\n> after": {"│ code", "│", "│ after"},
+	} {
+		equal(t, render(t, 20, source), want)
+	}
 }
 
 func TestNestedQuotationsAdvanceByOneRailPerLevel(t *testing.T) {
@@ -376,7 +407,7 @@ func TestAQuotationKeepsItsBarThroughAListAndTheOtherWayRound(t *testing.T) {
 	for source, want := range map[string][]string{
 		"> - one\n> - two":          {"│ • one", "│ • two"},
 		"- > quoted":                {"• │ quoted"},
-		"> para\n>\n> - a\n>   - b": {"│ para", "", "│ • a", "│   • b"},
+		"> para\n>\n> - a\n>   - b": {"│ para", "│", "│ • a", "│   • b"},
 	} {
 		if got := render(t, 30, source); !slices.Equal(got, want) {
 			t.Errorf("%q drawn as\n%s\nwant\n%s", source, strings.Join(got, "\n"), strings.Join(want, "\n"))
