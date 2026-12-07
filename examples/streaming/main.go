@@ -138,6 +138,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},
 	})
+	c.composer.Controller().Scroll().SetWheel(runtime.Environment().Wheel())
 	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
 	status := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { c.drawStatus(frame.View) }})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{

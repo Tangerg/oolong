@@ -110,6 +110,7 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{sendPrompt, cancelSource, quitAgent},
 	})
+	a.composer.Controller().Scroll().SetWheel(environment.Wheel())
 	a.completion = a.newCommandCompletion()
 	a.registerCommands()
 

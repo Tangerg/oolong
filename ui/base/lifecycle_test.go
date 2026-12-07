@@ -66,6 +66,37 @@ func TestEditorNavigationIsConsumedAndManualScrollingWins(t *testing.T) {
 	}
 }
 
+// TestATallEditorScrollsUnderTheWheel: a field whose text overflows its rows is
+// a scrolled view, so the wheel over it moves its rows as it moves a list's.
+func TestATallEditorScrollsUnderTheWheel(t *testing.T) {
+	scenes := scenetest.For(t)
+
+	var editor base.Editor
+	editor.SetText(strings.Repeat("line\n", 30))
+	root := scenes.Mount(&editor)
+	surface := grid.NewSurface(12, 5)
+	root.Draw(surface.View())
+	if editor.Scroll().Offset() != 26 {
+		t.Fatalf("the cursor at the end was not revealed: offset %d", editor.Scroll().Offset())
+	}
+	if !editor.Handle(input.Mouse{Pos: image.Pt(2, 2), Action: input.WheelUp}) {
+		t.Fatal("the wheel over a tall field was not consumed")
+	}
+	root.Draw(surface.View())
+	if editor.Scroll().Offset() != 25 || editor.Cursor().Line != 30 {
+		t.Fatalf("the wheel left offset %d and moved the cursor to line %d, want offset 25 and the cursor kept", editor.Scroll().Offset(), editor.Cursor().Line)
+	}
+	if editor.Handle(input.Mouse{Pos: image.Pt(2, 7), Action: input.WheelUp}) {
+		t.Fatal("the wheel below the field was consumed")
+	}
+
+	single := base.NewEditor(base.EditorConfig{Initial: "one line", SingleLine: true})
+	scenes.Mount(single).Draw(grid.NewSurface(12, 1).View())
+	if single.Handle(input.Mouse{Pos: image.Pt(2, 0), Action: input.WheelDown}) {
+		t.Fatal("a single line consumed the wheel it has no rows to scroll with")
+	}
+}
+
 func TestEditorNavigationResolvesAgainstTheNextWrap(t *testing.T) {
 	scenes := scenetest.For(t)
 

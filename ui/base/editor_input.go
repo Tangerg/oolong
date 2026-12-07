@@ -25,7 +25,11 @@ func (e *Editor) Handle(ev input.Event) bool {
 		// presentation. A press is aimed at what is on the screen, so that is the
 		// only geometry it can be about — and an editor that has never been drawn
 		// has none, which is how it declines a press it was never shown for.
-		return e.handleMouse(mouse, e.geometry.read(&e.presentation))
+		presented := e.geometry.read(&e.presentation)
+		if mouse.Action == input.WheelUp || mouse.Action == input.WheelDown {
+			return e.handleWheel(mouse, presented)
+		}
+		return e.handleMouse(mouse, presented)
 	}
 	key, ok := ev.(input.Key)
 	if !ok {

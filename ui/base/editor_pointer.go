@@ -112,6 +112,18 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 	return true
 }
 
+// handleWheel scrolls a field whose text overflows its rows, as any scrolled view
+// does. A field showing all of its text leaves the wheel to what encloses it.
+func (e *Editor) handleWheel(ev input.Mouse, presented editorPresentation) bool {
+	if e.oneLine() || !ev.Pos.In(presented.visible) {
+		return false
+	}
+	if shown := e.scroll.resolved(); shown.max() == 0 {
+		return false
+	}
+	return e.scroll.HandleWheel(ev)
+}
+
 func (e *Editor) prefersRowEnd() bool {
 	return e.rowEnd != nil && *e.rowEnd == e.caret
 }
