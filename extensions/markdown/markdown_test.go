@@ -147,6 +147,23 @@ func TestAQuotationKeepsItsBarDownEveryRow(t *testing.T) {
 	})
 }
 
+func TestOrderedItemsShareOneContentColumn(t *testing.T) {
+	// Numbers of different lengths end in one column, so every item, its wrapped
+	// rows and its nested blocks start in the same place.
+	for _, test := range []struct {
+		source string
+		width  int
+		want   []string
+	}{
+		{"9. nine\n10. ten\n11. eleven", 20, []string{" 9. nine", "10. ten", "11. eleven"}},
+		{"9. one two three\n10. four", 11, []string{" 9. one two", "    three", "10. four"}},
+		{"8. a\n9. b\n   - nested\n10. c", 20, []string{" 8. a", " 9. b", "    • nested", "10. c"}},
+		{"> 99. x\n> 100. y", 20, []string{"│  99. x", "│ 100. y"}},
+	} {
+		equal(t, render(t, test.width, test.source), test.want)
+	}
+}
+
 func TestAQuotationInATightListKeepsItsOwnSpacing(t *testing.T) {
 	// Tightness belongs to a list's items: CommonMark joins the blocks an item
 	// holds directly, never the paragraphs of a quotation inside it.

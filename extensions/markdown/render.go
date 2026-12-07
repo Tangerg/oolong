@@ -66,9 +66,14 @@ type frame struct {
 	dense bool
 }
 
-func (f *frame) place(span text.Span) *prefixMark {
-	mark := &prefixMark{column: f.indent, span: span}
-	f.indent = layout.Sum(f.indent, text.Width(span.Text))
+// place reserves the next columns for a mark, at least as many as it needs,
+// and sets the mark against their right edge so that ordered markers of
+// different lengths end in one column and their items start in another.
+func (f *frame) place(span text.Span, columns int) *prefixMark {
+	width := text.Width(span.Text)
+	columns = max(columns, width)
+	mark := &prefixMark{column: layout.Sum(f.indent, columns-width), span: span}
+	f.indent = layout.Sum(f.indent, columns)
 	return mark
 }
 
@@ -138,7 +143,7 @@ func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]ren
 		inner := in
 		bar := cmp.Or(r.look.Glyphs.Bar, " ")
 		rail := text.Span{Text: bar + " ", Style: r.look.Rail}
-		inner.rails = inner.place(rail)
+		inner.rails = inner.place(rail, 0)
 		inner.rails.next = in.rails
 		inner.body = r.look.Quote
 		// A tight list joins only its items' own children; a quotation inside an
@@ -165,10 +170,12 @@ func (r *renderer) list(n *ast.List, in frame, stack *[]renderAction) {
 	// Zero is a valid ordered-list start; only unordered lists omit numbering.
 	number := max(n.Start, 0)
 	index := n.ChildCount() - 1
+	// Ordinals only grow, so the last item's marker is the widest.
+	columns := text.Width(r.bullet(n, ordinal(number, index)).Text)
 	for item := n.LastChild(); item != nil; item = item.PreviousSibling() {
 		marker := r.bullet(n, ordinal(number, index))
 		inner := in
-		inner.marker = inner.place(marker)
+		inner.marker = inner.place(marker, columns)
 		// The first item inherits spacing from the enclosing frame; later items use the
 		// list's own tightness. Otherwise a tight list would join the preceding paragraph.
 		inner.tight = (index == 0 && in.tight) || (index > 0 && n.IsTight)
