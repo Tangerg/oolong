@@ -438,6 +438,12 @@ func EncodeRow(cells []Cell, depth Depth) string {
 func appendCells(out []byte, cells []Cell, depth Depth) []byte {
 	p := painter{out: out, depth: depth}
 	p.paintCells(cells)
+	return p.endRow()
+}
+
+// endRow leaves the wire with no link and the default style, so a standalone
+// row cannot leak its appearance into whatever the terminal writes next.
+func (p *painter) endRow() []byte {
 	p.closeLink()
 	if p.wire.style != (wireStyle{}) {
 		p.out = append(p.out, sgrReset...)

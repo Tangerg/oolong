@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+Permanent output keeps a captured row as runs of display atoms that share an appearance, rather than as a cell for every column, so a captured Markdown reply keeps about a fifteenth of the bytes it did and `core/publication.Limits.MaxItemBytes` admits a reply about fifteen times longer. A cell takes 48 bytes instead of 56, which shrinks every surface's buffers by a seventh.
+
 ### Breaking API migration
 
 #### ui

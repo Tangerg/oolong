@@ -186,13 +186,13 @@ func (m renderPackageModel) collectFieldSources(literal *ast.CompositeLit) {
 		return
 	}
 	for index, element := range literal.Elts {
-		expression := element
-		field := structure.Field(index)
+		// A keyed literal can name promoted fields, so its position says nothing
+		// about which of the struct's own fields an element sets.
 		if keyed, ok := element.(*ast.KeyValueExpr); ok {
-			expression = keyed.Value
-			field = m.variableOf(keyed.Key)
+			m.addSource(m.variableOf(keyed.Key), renderSource{expression: keyed.Value})
+			continue
 		}
-		m.addSource(field, renderSource{expression: expression})
+		m.addSource(structure.Field(index), renderSource{expression: element})
 	}
 }
 

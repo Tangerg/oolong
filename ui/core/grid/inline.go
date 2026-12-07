@@ -3,6 +3,7 @@ package grid
 import (
 	"image"
 	"io"
+	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/internal/identity"
@@ -105,17 +106,14 @@ func (i *Inline) encode(contents []Frozen) ([]byte, func(), error) {
 	if err := i.checkTargets(); err != nil {
 		return nil, nil, err
 	}
-	var rows [][]Cell
-	var err error
 	for _, content := range contents {
-		rows, err = content.appendRows(rows, width)
-		if err != nil {
+		if err := content.fits(width); err != nil {
 			return nil, nil, err
 		}
 	}
 	used := i.used()
 	i.buf = i.buf[:0]
-	at, err := i.compose(used, rows)
+	at, err := i.compose(used, contents)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -201,11 +199,12 @@ func (i *Inline) used() int {
 // compose builds this frame's payload, or leaves it empty when the terminal is
 // already showing this frame. It returns where the payload would leave the cursor,
 // which is the anchor only a completed write may adopt.
-func (i *Inline) compose(used int, contribution [][]Cell) (image.Point, error) {
-	if len(contribution) == 0 && !i.compositionNeeded(used) {
+func (i *Inline) compose(used int, contribution []Frozen) (image.Point, error) {
+	pending := slices.ContainsFunc(contribution, func(f Frozen) bool { return f.RowCount() > 0 })
+	if !pending && !i.compositionNeeded(used) {
 		return i.anchor.at, nil
 	}
-	full := i.anchor.full || used > i.anchor.rows || len(contribution) > 0 || i.regionsNeedRepaint()
+	full := i.anchor.full || used > i.anchor.rows || pending || i.regionsNeedRepaint()
 	if full {
 		if err := eraseRegions(i.target, &i.buf, i.front.regions()); err != nil {
 			return i.anchor.at, err
@@ -221,11 +220,11 @@ func (i *Inline) compose(used int, contribution [][]Cell) (image.Point, error) {
 	if i.anchor.at.Y > 0 {
 		i.csi(ansi.CUU, i.anchor.at.Y)
 	}
-	i.composePending(contribution)
+	written := i.composePending(contribution)
 	// A shorter viewport can strand a prefix in scrollback. Visiting more than
 	// its height would scroll the replacement block out of reach as well.
 	_, height := i.Size()
-	extra := max(min(i.anchor.rows, height)-len(contribution)-used, 0)
+	extra := max(min(i.anchor.rows, height)-written-used, 0)
 	total := i.composeRows(used, extra, full)
 	return i.composeEnd(used, total, full)
 }
@@ -244,16 +243,25 @@ func (i *Inline) compositionNeeded(used int) bool {
 }
 
 // composePending writes each reflowed row before the live block, leaving the
-// cursor at the start of the new block.
-func (i *Inline) composePending(rows [][]Cell) {
+// cursor at the start of the new block, and reports how many rows it wrote.
+func (i *Inline) composePending(contents []Frozen) int {
 	width, _ := i.Size()
-	for _, cells := range rows {
-		i.buf = appendCells(i.buf, cells, i.depth)
-		if len(cells) < width {
-			i.buf = append(i.buf, eraseLine...)
-		}
-		i.buf = append(i.buf, "\r\n"...)
+	written := 0
+	for _, content := range contents {
+		content.reflow(width, func(parts []frozenPart, columns int) {
+			p := painter{out: i.buf, depth: i.depth}
+			for _, part := range parts {
+				part.paint(&p)
+			}
+			i.buf = p.endRow()
+			if columns < width {
+				i.buf = append(i.buf, eraseLine...)
+			}
+			i.buf = append(i.buf, "\r\n"...)
+			written++
+		})
 	}
+	return written
 }
 
 func (i *Inline) composeRows(used, extra int, full bool) int {

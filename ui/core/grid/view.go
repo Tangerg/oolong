@@ -255,14 +255,13 @@ func (v View) writeAtom(cx, y, w int, head Cell) {
 	for offset := range w {
 		surf.repairAtom(layout.Translate(cx, offset), y)
 	}
+	// The head's span counts the cells written, so a one-column atom keeps zero.
 	head.span = 0
-	if w > 1 {
-		head.span = span(w)
+	for offset := span(1); int(offset) < w; offset++ {
+		*surf.cellAt(layout.Translate(cx, int(offset)), y) = Cell{Style: head.Style, Link: head.Link, span: -offset}
+		head.span = offset + 1
 	}
 	*surf.cellAt(cx, y) = head
-	for offset := 1; offset < w; offset++ {
-		*surf.cellAt(layout.Translate(cx, offset), y) = Cell{Style: head.Style, Link: head.Link, span: span(-offset)}
-	}
 }
 
 // blank replaces [from,to) with styled single cells, preserving the atom invariant at
@@ -276,10 +275,11 @@ func (v View) blank(from, to, y int, style Style) {
 
 // ownCluster returns the copy of cluster that the cell at (x, y) keeps. Redrawing
 // the cluster a live frame already shows there reuses that cell's copy, so an
-// unchanged screen copies none of its text.
+// unchanged screen copies none of its text. A capture's scratch keeps the cluster
+// itself, because its frozen rows copy the text they keep.
 func (s *Surface) ownCluster(x, y int, cluster string) string {
 	if s.capture != nil {
-		return s.capture.own(cluster)
+		return cluster
 	}
 	// A one-byte cluster is a shared constant already, so only longer ones look.
 	if len(cluster) > 1 && s.shown != nil {
@@ -293,7 +293,7 @@ func (s *Surface) ownCluster(x, y int, cluster string) string {
 // ownLink is ownCluster for the hyperlink target stamped from (x, y).
 func (s *Surface) ownLink(x, y int, target string) string {
 	if s.capture != nil {
-		return s.capture.own(target)
+		return s.capture.ownLink(target)
 	}
 	if s.shown != nil {
 		if shown := s.shown.cellAt(x, y); shown != nil && shown.Link == target {
@@ -330,7 +330,7 @@ func (v View) combine(cx, y int, cluster string) int {
 		// its width, and the advance reports that whatever was clipped.
 		return graphemeWidth(base+cluster) - prev.Width()
 	}
-	if !v.surface.capture.admits(int64(len(base) + len(cluster))) {
+	if !v.surface.capture.reserve(int64(len(base) + len(cluster))) {
 		return 0
 	}
 	combined := *prev
@@ -341,9 +341,6 @@ func (v View) combine(cx, y int, cluster string) int {
 	if end > v.clipped().Max.X {
 		v.blank(head, v.clipped().Max.X, y, combined.Style)
 	} else {
-		if v.surface.capture != nil {
-			combined.content = v.surface.capture.own(combined.content)
-		}
 		v.writeAtom(head, y, width, combined)
 	}
 	return delta

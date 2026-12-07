@@ -264,6 +264,21 @@ func TestPrintedRowsGoAboveTheBlock(t *testing.T) {
 	}
 }
 
+func TestPrintedRowsEndAtTheDefaultStyleWithNoLinkOpen(t *testing.T) {
+	// The erase after a short printed row paints with whatever the row left
+	// behind, and the terminal keeps the row long after the frame that wrote it.
+	i := grid.NewInline(10, 6)
+	inline(t, i, grid.Cursor{}, lines("prompt"))
+	frozen := captureInline(t, i, content(1, func(v grid.View) {
+		v.Text(0, 0, "said", grid.Style{BG: grid.RGBColor(0x20, 0x40, 0x60)})
+		v.Link(0, 0, 4, "https://example.test/said")
+	}))
+	got := inline(t, i, grid.Cursor{}, lines("prompt"), frozen)
+	if want := "said" + "\x1b]8;;\x1b\\" + "\x1b[0m" + "\x1b[K"; !strings.Contains(got, want) {
+		t.Fatalf("frame = %q, want the printed row to end with %q", got, want)
+	}
+}
+
 func TestPrintedRowsAreWrittenOnce(t *testing.T) {
 	// They belong to the terminal now. Writing them again on the next frame would
 	// print the transcript twice over.

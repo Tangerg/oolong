@@ -454,7 +454,7 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 	for _, width := range []int{0, 1} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			canvas := grid.NewSurface(width, 1)
-			publisher, err := publication.New(publication.Config{Viewport: canvas, MaxItems: 1, MaxItemBytes: 2700})
+			publisher, err := publication.New(publication.Config{Viewport: canvas, MaxItems: 1, MaxItemBytes: 1 << 10})
 			testcheck.NoError(t, err)
 			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 			t.Cleanup(model.Close)

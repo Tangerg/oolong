@@ -62,7 +62,7 @@ The SSH source shares one lifetime for stopping reads and event delivery. The se
 
 The latest example viewport owns queued layout demand, including a request that is already satisfied. Transcript pointer selection derives a logical point from the offset of the selected band of the committed frame.
 
-Frozen terminal cells have one reflow operation. Public row queries return owned cells, and inline preparation borrows them only while encoding the frame. The writer reports its confirmed prefix independently of a wait result, so a timeout still advances scene progress and receipts for earlier writes.
+Frozen terminal cells have one reflow operation. Public row queries return owned cells, and inline preparation decodes each row into scratch only while encoding the frame. The writer reports its confirmed prefix independently of a wait result, so a timeout still advances scene progress and receipts for earlier writes.
 
 Virtual window resolution uses one prefix slice while refining the requested range. Exactness comes from the measured height cache. LaTeX derives clipping and alignment from one row projection shared by paint and selection.
 

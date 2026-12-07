@@ -19,9 +19,14 @@ const defaultCaptureBytes = 16 << 20
 // scratch follows the capture's width rather than its content's height.
 const captureWindowCells = 1 << 16
 
-// CaptureConfig bounds the cells and owned strings a drawable leaves in the
-// capture. The bound covers framework allocations, not allocations made inside
-// user callbacks.
+const (
+	frozenRowBytes = int64(unsafe.Sizeof(frozenRow{}))
+	frozenRunBytes = int64(unsafe.Sizeof(frozenRun{}))
+)
+
+// CaptureConfig bounds what a capture keeps, its rows, text and link targets,
+// together with the strings it allocates while drawing. The bound covers
+// framework allocations, not allocations made inside user callbacks.
 type CaptureConfig struct {
 	Content  Drawable
 	Width    int
@@ -32,10 +37,30 @@ type CaptureConfig struct {
 // Frozen contains only owned cell values. It retains no drawable, painter,
 // borrowed view, or caller-owned slice, so accepted output cannot change later.
 // Its zero value is empty and copies share immutable storage.
+//
+// A row is kept as runs of display atoms that share an appearance and a shape,
+// so it costs about its text rather than a [Cell] per column.
 type Frozen struct {
-	rows  [][]Cell
+	// text is every atom's content, row after row.
+	text string
+	runs []frozenRun
+	// rows are where each row ends in text and runs.
+	rows  []frozenRow
 	width int
-	bytes int64
+	// widest is the widest atom, the narrowest width the rows reflow to.
+	widest int
+	bytes  int64
+}
+
+type frozenRow struct{ text, runs int }
+
+// frozenRun is atoms consecutive display atoms with one appearance. Each takes
+// size bytes of text and has span as its head's span; a blank has no text.
+type frozenRun struct {
+	link        string
+	size, atoms int
+	span        span
+	style       Style
 }
 
 // Capture measures once. Content taller than the scratch it draws through is
@@ -56,15 +81,19 @@ func Capture(cfg CaptureConfig) (Frozen, error) {
 	if height <= 0 {
 		return Frozen{}, nil
 	}
-	rowCost := int64(unsafe.Sizeof([]Cell{}))
-	if int64(height) > cfg.MaxBytes/rowCost {
+	if int64(height) > cfg.MaxBytes/frozenRowBytes {
 		return Frozen{}, ErrCaptureLimit
 	}
-	frozen := Frozen{rows: make([][]Cell, 0, height), width: cfg.Width, bytes: int64(height) * rowCost}
+	b := frozenBuilder{
+		rows:  make([]frozenRow, 0, height),
+		width: cfg.Width,
+		bytes: int64(height) * frozenRowBytes,
+		limit: cfg.MaxBytes,
+	}
 	window := min(height, max(captureWindowCells/cfg.Width, 1))
 	surface := NewSurface(cfg.Width, window)
 	surface.SetGround(cfg.Ground)
-	surface.capture = &captureStorage{limit: cfg.MaxBytes, values: make(map[string]capturedString)}
+	surface.capture = &captureStorage{limit: cfg.MaxBytes, links: make(map[string]capturedLink)}
 	defer surface.releaseScratch()
 	for top := 0; top < height; top += window {
 		rows := min(window, height-top)
@@ -77,84 +106,120 @@ func Capture(cfg CaptureConfig) (Frozen, error) {
 		if surface.capture.err != nil {
 			return Frozen{}, surface.capture.err
 		}
-		if err := surface.freeze(&frozen, rows, cfg.MaxBytes); err != nil {
-			return Frozen{}, err
+		for y := range rows {
+			if err := b.freeze(surface.row(y), surface.capture); err != nil {
+				return Frozen{}, err
+			}
 		}
 	}
-	return frozen, nil
+	return b.finish(), nil
 }
 
-// A permanent capture owns a distinct string once, whichever window draws it.
-// Admission happens before copying caller data, including text that a later
-// drawing operation overwrites.
+// A capture's scratch borrows the text it draws, which Go keeps immutable, and
+// its frozen rows copy what they keep. What it owns while drawing is one copy of
+// each distinct link target, whichever window draws it, and the clusters a
+// zero-width extension joins. Admission happens before copying caller data,
+// including text that a later drawing operation overwrites.
 type captureStorage struct {
 	limit, used int64
 	err         error
-	values      map[string]capturedString
+	links       map[string]capturedLink
 }
 
-// capturedString is a capture's copy of a string, and whether a frozen row has
-// already paid for it.
-type capturedString struct {
+// capturedLink is a capture's copy of a link target, and whether a frozen row
+// has already paid for it.
+type capturedLink struct {
 	owned   string
 	charged bool
 }
 
-func (p *captureStorage) own(value string) string {
-	if value == "" {
+func (p *captureStorage) ownLink(target string) string {
+	if target == "" {
 		return ""
 	}
-	if captured, ok := p.values[value]; ok {
-		return captured.owned
+	if link, ok := p.links[target]; ok {
+		return link.owned
 	}
-	cost := int64(len(value))
-	if !p.admits(cost) {
+	if !p.reserve(int64(len(target))) {
 		return ""
 	}
-	owned := ownedCluster(value)
-	p.values[owned] = capturedString{owned: owned}
-	p.used += cost
+	owned := ownedCluster(target)
+	p.links[owned] = capturedLink{owned: owned}
 	return owned
 }
 
-// admits is the one budget rule for owned strings. Callers ask before building
-// a string so an oversized cluster is refused without first being copied.
-func (p *captureStorage) admits(cost int64) bool {
-	if p == nil || cost <= p.limit-p.used {
+// reserve is the one budget rule for strings a capture allocates while drawing.
+// Callers reserve before building a string, so an oversized one is refused
+// without first being copied.
+func (p *captureStorage) reserve(cost int64) bool {
+	if p == nil {
 		return true
 	}
-	p.err = ErrCaptureLimit
-	return false
+	if cost > p.limit-p.used {
+		p.err = ErrCaptureLimit
+		return false
+	}
+	p.used += cost
+	return true
 }
 
 // Once a window's drawing ends, a frozen row charges only the first retained
-// occurrence of each string. Overwritten data never counts against a published
+// occurrence of each link. Overwritten data never counts against a published
 // receipt.
-func (p *captureStorage) retainedCost(value string) int64 {
-	captured, ok := p.values[value]
-	if !ok || captured.charged {
+func (p *captureStorage) retainedCost(target string) int64 {
+	link, ok := p.links[target]
+	if !ok || link.charged {
 		return 0
 	}
-	captured.charged = true
-	p.values[value] = captured
-	return int64(len(value))
+	link.charged = true
+	p.links[target] = link
+	return int64(len(target))
 }
 
-// freeze appends the surface's first rows to f within limit.
-func (s *Surface) freeze(f *Frozen, rows int, limit int64) error {
-	for y := range rows {
-		row := trimBlankTail(s.row(y))
-		cost := int64(len(row)) * int64(unsafe.Sizeof(Cell{}))
-		for _, cell := range row {
-			cost += s.capture.retainedCost(cell.content) + s.capture.retainedCost(cell.Link)
+type frozenBuilder struct {
+	Frozen
+	content []byte
+	limit   int64
+}
+
+// freeze appends one drawn row within the limit. View keeps every row a
+// sequence of complete atoms, so a head's span says how many cells it covers.
+func (b *frozenBuilder) freeze(cells []Cell, links *captureStorage) error {
+	cells = trimBlankTail(cells)
+	runs := len(b.runs)
+	cost := int64(0)
+	for x := 0; x < len(cells); {
+		head := &cells[x]
+		x += head.span.cells()
+		cost += int64(len(head.content))
+		b.widest = max(b.widest, head.Width())
+		if last := len(b.runs) - 1; last >= runs {
+			run := &b.runs[last]
+			if run.style == head.Style && run.link == head.Link && run.size == len(head.content) && run.span == head.span {
+				run.atoms++
+				continue
+			}
 		}
-		if cost > limit-f.bytes {
-			return ErrCaptureLimit
-		}
-		f.bytes += cost
-		f.rows = append(f.rows, append([]Cell(nil), row...))
+		b.runs = append(b.runs, frozenRun{link: head.Link, size: len(head.content), atoms: 1, span: head.span, style: head.Style})
+		cost += frozenRunBytes + links.retainedCost(head.Link)
 	}
+	if cost > b.limit-b.bytes {
+		return ErrCaptureLimit
+	}
+	b.bytes += cost
+	for x := 0; x < len(cells); x += cells[x].span.cells() {
+		b.content = append(b.content, cells[x].content...)
+	}
+	b.rows = append(b.rows, frozenRow{text: len(b.content), runs: len(b.runs)})
 	return nil
+}
+
+// finish copies what grew by appending, so the frozen rows keep no spare capacity.
+func (b *frozenBuilder) finish() Frozen {
+	f := b.Frozen
+	f.text = string(b.content)
+	f.runs = slices.Clone(f.runs)
+	return f
 }
 
 func (cfg CaptureConfig) normalized() (CaptureConfig, error) {
@@ -171,45 +236,97 @@ func (f Frozen) Width() int { return f.width }
 // RowCount includes intentional empty rows in the complete captured content.
 func (f Frozen) RowCount() int { return len(f.rows) }
 
-// StoredBytes counts owned cell, row-header, text and link storage, excluding caller allocations and encoding.
+// StoredBytes counts owned row, run, text and link storage, excluding caller allocations and encoding.
 func (f Frozen) StoredBytes() int64 { return f.bytes }
 
 // Rows returns owned rows reflowed at width. A complete display atom is never
 // split. An atom wider than the target refuses the whole projection, leaving
 // accepted content available to the compositor at a representable width.
 func (f Frozen) Rows(width int) ([][]Cell, error) {
-	rows, err := f.appendRows(nil, width)
-	if err != nil {
+	if err := f.fits(width); err != nil {
 		return nil, err
 	}
-	for index, row := range rows {
-		rows[index] = slices.Clone(row)
-	}
+	var rows [][]Cell
+	f.reflow(width, func(parts []frozenPart, columns int) {
+		row := make([]Cell, 0, columns)
+		for _, part := range parts {
+			row = part.appendCells(row)
+		}
+		rows = append(rows, row)
+	})
 	return rows, nil
 }
 
-// appendRows borrows the captured cells for package-internal encoding.
-func (f Frozen) appendRows(rows [][]Cell, width int) ([][]Cell, error) {
+func (f Frozen) fits(width int) error {
 	if width <= 0 {
-		return nil, errors.New("grid: frozen rows require a positive width")
+		return errors.New("grid: frozen rows require a positive width")
 	}
-	for _, source := range f.rows {
-		for len(source) > width {
-			end := 0
-			for end < width {
-				unit := paintUnitAt(source, end, len(source)-end)
-				if unit.width > width-end {
-					break
+	if f.widest > width {
+		return fmt.Errorf("grid: captured atom width %d exceeds width %d: %w", f.widest, width, errors.ErrUnsupported)
+	}
+	return nil
+}
+
+// frozenPart is the first atoms of a run, whose content is text.
+type frozenPart struct {
+	run   *frozenRun
+	text  string
+	atoms int
+}
+
+// reflow yields each captured row in pieces no wider than width, which must fit
+// f, filling each piece with whole atoms before starting the next. A piece is
+// the parts of runs it holds and the columns they take; the parts are valid
+// only until yield returns.
+func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
+	var parts []frozenPart
+	text, runs := 0, 0
+	for _, row := range f.rows {
+		content := f.text[text:row.text]
+		parts = parts[:0]
+		columns := 0
+		for i := runs; i < row.runs; i++ {
+			run := &f.runs[i]
+			cells := run.span.cells()
+			for atoms := run.atoms; atoms > 0; {
+				fit := min(atoms, (width-columns)/cells)
+				if fit == 0 {
+					yield(parts, columns)
+					parts, columns = parts[:0], 0
+					continue
 				}
-				end += unit.width
+				size := fit * run.size
+				parts = append(parts, frozenPart{run: run, text: content[:size], atoms: fit})
+				content = content[size:]
+				atoms -= fit
+				columns += fit * cells
 			}
-			if end == 0 {
-				return nil, fmt.Errorf("grid: captured atom width %d exceeds width %d: %w", source[0].Width(), width, errors.ErrUnsupported)
-			}
-			rows = append(rows, source[:end])
-			source = source[end:]
 		}
-		rows = append(rows, source)
+		yield(parts, columns)
+		text, runs = row.text, row.runs
 	}
-	return rows, nil
+}
+
+// paint encodes the part's atoms. Only an atom's head reaches the wire, so the
+// continuation cells a row would hold are never built.
+func (part frozenPart) paint(p *painter) {
+	run, text := part.run, part.text
+	head := Cell{Style: run.style, span: run.span, Link: run.link}
+	cells := run.span.cells()
+	for range part.atoms {
+		head.content, text = text[:run.size], text[run.size:]
+		p.cell(&head, cells)
+	}
+}
+
+func (part frozenPart) appendCells(dst []Cell) []Cell {
+	run, text := part.run, part.text
+	for range part.atoms {
+		dst = append(dst, Cell{content: text[:run.size], Style: run.style, span: run.span, Link: run.link})
+		text = text[run.size:]
+		for offset := span(1); offset < run.span; offset++ {
+			dst = append(dst, Cell{Style: run.style, span: -offset, Link: run.link})
+		}
+	}
+	return dst
 }

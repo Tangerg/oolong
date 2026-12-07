@@ -105,6 +105,17 @@ func TestCaptureRefusesOversizedStringBeforeCopyingIt(t *testing.T) {
 	if _, err := grid.Capture(grid.CaptureConfig{Content: b, Width: 1, MaxBytes: 1024}); !errors.Is(err, grid.ErrCaptureLimit) {
 		t.Fatalf("oversized link: %v", err)
 	}
+	cluster := "e" + strings.Repeat("\u0301", 1<<10)
+	joined := content(1, func(v grid.View) {
+		v.Text(0, 0, cluster, grid.Style{})
+		v.Text(1, 0, "\u0301", grid.Style{})
+		if c, _ := v.CellAt(0, 0); c.Content() != cluster {
+			t.Fatal("over-budget join was built during drawing")
+		}
+	})
+	if _, err := grid.Capture(grid.CaptureConfig{Content: joined, Width: 1, MaxBytes: 1024}); !errors.Is(err, grid.ErrCaptureLimit) {
+		t.Fatalf("oversized join: %v", err)
+	}
 	var typedNil *captureBlock
 	if f, err := grid.Capture(grid.CaptureConfig{Content: typedNil, Width: 1}); err != nil || f.RowCount() != 0 {
 		t.Fatalf("nil body produced content: %v, %v", f, err)
@@ -120,9 +131,13 @@ func TestCaptureOfTallContentMatchesDrawingItWhole(t *testing.T) {
 	draw := func(v grid.View) {
 		visible := v.Visible()
 		for y := visible.Min.Y; y < visible.Max.Y; y++ {
-			x := v.Text(0, y, fmt.Sprintf("row %d 中 é ", y), styles[y%len(styles)])
-			v.Text(x, y, "link", grid.Style{Attr: grid.Underline})
+			x := y % 3
+			x += v.Text(x, y, fmt.Sprintf("row %d 中 é中 ", y), styles[y%len(styles)])
+			x += v.Text(x, y, "👋", grid.Style{})
+			x += v.Text(x, y, "\u200d", grid.Style{})
+			v.Text(x, y, "link text", grid.Style{Attr: grid.Underline})
 			v.Link(x, y, 4, fmt.Sprintf("https://example.test/%d", y%7))
+			v.Fill(grid.Area(x+10, y, 3, 1), styles[1])
 		}
 	}
 	body := content(height, func(v grid.View) {
@@ -157,5 +172,63 @@ func TestCaptureOfTallContentMatchesDrawingItWhole(t *testing.T) {
 		if !slices.Equal(row, want) {
 			t.Fatalf("row %d = %v, want %v", y, row, want)
 		}
+	}
+	// A narrower projection splits each row only between atoms.
+	const narrow = 7
+	pieces, err := frozen.Rows(narrow)
+	testcheck.NoError(t, err)
+	for y, row := range rows {
+		var joined []grid.Cell
+		for len(joined) < len(row) {
+			if len(pieces) == 0 || len(pieces[0]) > narrow {
+				t.Fatalf("row %d split into a piece wider than %d", y, narrow)
+			}
+			joined, pieces = append(joined, pieces[0]...), pieces[1:]
+		}
+		if !slices.Equal(joined, row) {
+			t.Fatalf("row %d reflowed into %v, want %v", y, joined, row)
+		}
+	}
+	if len(pieces) != 0 {
+		t.Fatalf("%d pieces beyond the captured rows", len(pieces))
+	}
+}
+
+// A capture keeps exactly what its budget admits: the budget it reports as
+// stored is enough, and a byte less refuses it.
+func TestCaptureRefusesWhatItCannotKeepWithinItsBudget(t *testing.T) {
+	body := content(3, func(v grid.View) {
+		for y := range 3 {
+			x := v.Text(0, y, "plain 中 text", grid.Style{})
+			x += v.Text(x, y, " styled", grid.Style{Attr: grid.Bold})
+			v.Link(0, y, x, "https://example.test/budget")
+		}
+	})
+	whole, err := grid.Capture(grid.CaptureConfig{Content: body, Width: 40})
+	testcheck.NoError(t, err)
+	stored := whole.StoredBytes()
+	if _, err := grid.Capture(grid.CaptureConfig{Content: body, Width: 40, MaxBytes: stored}); err != nil {
+		t.Fatalf("capture refused the %d bytes it keeps: %v", stored, err)
+	}
+	if _, err := grid.Capture(grid.CaptureConfig{Content: body, Width: 40, MaxBytes: stored - 1}); !errors.Is(err, grid.ErrCaptureLimit) {
+		t.Fatalf("capture kept %d bytes within %d: %v", stored, stored-1, err)
+	}
+}
+
+// A frozen row costs about its text, not a cell per column, so a reply far wider
+// and taller than one screen fits a budget its cells alone would exceed.
+func TestCaptureKeepsAboutItsTextRatherThanACellPerColumn(t *testing.T) {
+	const width, height = 200, 400
+	style := grid.Style{FG: grid.RGBColor(0x70, 0xC0, 0xFF)}
+	body := content(height, func(v grid.View) {
+		visible := v.Visible()
+		for y := visible.Min.Y; y < visible.Max.Y; y++ {
+			v.Text(0, y, strings.Repeat("x", width), style)
+		}
+	})
+	frozen, err := grid.Capture(grid.CaptureConfig{Content: body, Width: width, MaxBytes: 1 << 20})
+	testcheck.NoError(t, err)
+	if stored := frozen.StoredBytes(); stored > 2*width*height {
+		t.Fatalf("kept %d bytes for %d bytes of text", stored, width*height)
 	}
 }

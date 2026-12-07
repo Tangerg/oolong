@@ -80,8 +80,15 @@ func coordinateExtent(from, to int) int {
 // It is unexported so an atom cannot be split from outside the package. Unicode
 // grapheme boundaries and terminal columns are related but not identical: a
 // grapheme containing a spacing modifier can occupy more than two columns, so a
-// head/trail pair is not a sufficient storage model.
-type span int
+// head/trail pair is not a sufficient storage model. An atom is never wider
+// than its row, and no row that wide fits in memory, so 32 bits always suffice;
+// they also fit beside Style in the cell's padding.
+type span int32
+
+// cells is how many cells an atom whose head has this span covers. A stray
+// continuation, which View never leaves, counts as one cell of its own, so a
+// walk over a row always advances.
+func (s span) cells() int { return max(int(s), 1) }
 
 // Cell content changes only through View so an atom's measured width and
 // continuation cells cannot diverge. Copied rows may change Style and Link
@@ -89,12 +96,11 @@ type span int
 type Cell struct {
 	content string
 	Style   Style
+	span    span
 	// Link is an OSC 8 hyperlink target. It is cell metadata rather than part of
 	// Style because a hyperlink has its own open/close protocol on the wire,
 	// while everything in Style is one SGR parameter list.
 	Link string
-
-	span span
 }
 
 // Content is empty for blanks and continuations. Inspect Width for coordinates:
