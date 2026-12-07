@@ -41,7 +41,8 @@ func (n LineNumbers) Draw(view grid.View, rows []text.Row) {
 		return
 	}
 	width, _ := view.Size()
-	digits := layout.Remaining(width, text.Width(n.Separator), n.gap())
+	separator := text.Of(n.Separator, n.Style)
+	digits := layout.Remaining(width, separator.Width(), n.gap())
 	for y := visible.Min.Y; y < min(visible.Max.Y, len(rows)); y++ {
 		row := rows[y]
 		if row.SourceLine <= 0 || row.Joined {
@@ -55,7 +56,7 @@ func (n LineNumbers) Draw(view grid.View, rows []text.Row) {
 		}
 		view.Text(padding, y, number, n.Style)
 		start := layout.Sum(padding, len(number))
-		text.Of(n.Separator, n.Style).Truncate(layout.Remaining(width, start), "").Draw(view, start, y)
+		separator.Truncate(layout.Remaining(width, start), "").Draw(view, start, y)
 	}
 }
 
