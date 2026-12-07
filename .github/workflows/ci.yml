@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # The weekly dependency check can wait for an active run on the same ref.
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 # Every job runs over every module. `go test ./...` covers the module it is
 # standing in and no other, so a workspace has to be walked rather than trusted.
