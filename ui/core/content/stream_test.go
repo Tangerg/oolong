@@ -56,9 +56,9 @@ func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
 		t.Fatalf("passed preview: %+v", shown)
 	}
 	var earlier grid.Drawable
-	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string, body grid.Drawable) (grid.Drawable, error) {
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), func(ctx context.Context, source string, body grid.Drawable) (grid.Drawable, error) {
 		earlier = body
-		return plainRenderer(context.Background(), source, nil)
+		return plainRenderer(ctx, source, nil)
 	})))
 	if earlier != shown.Body || d.Current().State != content.Receiving {
 		t.Fatalf("the next preparation did not build on the accepted body: %v, %+v", earlier, d.Current())
