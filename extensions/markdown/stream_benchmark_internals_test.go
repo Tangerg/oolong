@@ -148,28 +148,47 @@ func benchmarkMixedSource(size int) string {
 func BenchmarkMarkdownStreamedDocument(b *testing.B) {
 	const width, chunk = 100, 64
 	for _, size := range []int{16 << 10, 64 << 10} {
-		source := benchmarkMixedSource(size)
-		b.Run(fmt.Sprintf("bytes=%d", len(source)), func(b *testing.B) {
-			render := Look{}.Renderer()
-			b.SetBytes(int64(len(source)))
-			b.ReportAllocs()
-			for b.Loop() {
-				doc, err := content.NewStreamDocument(content.StreamConfig{})
-				if err != nil {
+		benchmarkStream(b, benchmarkMixedSource(size), width, chunk)
+	}
+}
+
+func benchmarkStream(b *testing.B, source string, width, chunk int) {
+	b.Helper()
+	b.Run(fmt.Sprintf("bytes=%d", len(source)), func(b *testing.B) {
+		render := Look{}.Renderer()
+		b.SetBytes(int64(len(source)))
+		b.ReportAllocs()
+		for b.Loop() {
+			doc, err := content.NewStreamDocument(content.StreamConfig{})
+			if err != nil {
+				b.Fatal(err)
+			}
+			for at := 0; at < len(source); at += chunk {
+				if err := doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
 					b.Fatal(err)
 				}
-				for at := 0; at < len(source); at += chunk {
-					if err := doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
-						b.Fatal(err)
-					}
-					if err := doc.Accept(doc.Snapshot().Prepare(b.Context(), render)); err != nil {
-						b.Fatal(err)
-					}
-					if err := grid.PrepareWidth(b.Context(), doc.Current().Body, width); err != nil {
-						b.Fatal(err)
-					}
+				if err := doc.Accept(doc.Snapshot().Prepare(b.Context(), render)); err != nil {
+					b.Fatal(err)
+				}
+				if err := grid.PrepareWidth(b.Context(), doc.Current().Body, width); err != nil {
+					b.Fatal(err)
 				}
 			}
-		})
+		}
+	})
+}
+
+// An open fence grows by lines that never change, so streaming a long one
+// should cost about each revision's new lines, as any other block's text does.
+func BenchmarkMarkdownStreamedFence(b *testing.B) {
+	const width, chunk = 100, 64
+	for _, size := range []int{16 << 10, 64 << 10} {
+		var source strings.Builder
+		source.WriteString("Intro paragraph.\n\n```go\n")
+		for i := 0; source.Len() < size; i++ {
+			fmt.Fprintf(&source, "\tvalue%d := compute(%d, \"some string literal\") // comment %d\n", i, i, i)
+		}
+		source.WriteString("```\n\nAfter the code.\n")
+		benchmarkStream(b, source.String(), width, chunk)
 	}
 }

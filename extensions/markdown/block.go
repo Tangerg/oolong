@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"context"
+	"sort"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -39,7 +40,7 @@ func (b Block) Draw(v grid.View) {
 func (b Block) Rows(width int) []text.Row {
 	ctx := context.Background()
 	placed, _ := b.prepareLayout(ctx, width)
-	rows, _ := placed.project(ctx)
+	rows, _ := placed.project(ctx, 0)
 	return rows
 }
 
@@ -88,11 +89,12 @@ type blockBody interface {
 }
 
 // placedBody is a body laid out at one width. It draws into a view the size of
-// its own area and reports rows whose offsets start at that area's left edge.
+// its own area and reports its rows from row from on, with offsets that start at
+// that area's left edge.
 type placedBody interface {
 	height() int
 	draw(v grid.View)
-	project(ctx context.Context) ([]text.Row, error)
+	project(ctx context.Context, from int) ([]text.Row, error)
 }
 
 // textBody is wrapped paragraphs and headings.
@@ -126,8 +128,8 @@ func (r wrappedRows) draw(v grid.View) {
 	}
 }
 
-func (r wrappedRows) project(context.Context) ([]text.Row, error) {
-	return publicRows(r, 0), nil
+func (r wrappedRows) project(_ context.Context, from int) ([]text.Row, error) {
+	return publicRows(r[from:], 0), nil
 }
 
 // embeddedBody is an extension's drawable. It keeps its own geometry so text
@@ -147,8 +149,71 @@ func (p placedEmbedded) height() int { return p.rows }
 
 func (p placedEmbedded) draw(v grid.View) { p.child.Draw(v) }
 
-func (p placedEmbedded) project(context.Context) ([]text.Row, error) {
-	return text.ProjectedRows(p.child, p.width, p.rows), nil
+func (p placedEmbedded) project(_ context.Context, from int) ([]text.Row, error) {
+	return text.ProjectedRows(p.child, p.width, p.rows)[from:], nil
+}
+
+// codeBody is the source lines of code or mathematics that no extension draws,
+// shown as written: wrapped, or clipped where wrapping would misplace a formula.
+type codeBody struct {
+	lines sequence[text.Line]
+	wrap  bool
+	// grew is how the body of a streamed fence's earlier render was laid out.
+	// This body starts with that one's first kept lines, and at the same width
+	// their rows are this body's too, so only the lines after them are wrapped.
+	grew *placedCode
+	kept int
+}
+
+func (b codeBody) layout(_ context.Context, width int) (placedBody, error) {
+	placed := &placedCode{width: width}
+	from := 0
+	if b.grew != nil && b.grew.width == width {
+		rows := &b.grew.rows
+		placed.kept = sort.Search(rows.len(), func(i int) bool { return rows.at(i).line >= b.kept })
+		placed.rows, from = rows.prefix(placed.kept), b.kept
+	}
+	for index, line := range b.lines.from(from) {
+		if !b.wrap {
+			placed.rows.push(codeRow{Line: line.Truncate(width, ""), line: index})
+			continue
+		}
+		for _, row := range line.Wrap(width) {
+			placed.rows.push(codeRow{Wrapped: row, line: index})
+		}
+	}
+	return placed, nil
+}
+
+// placedCode is a code body at one width.
+type placedCode struct {
+	rows  sequence[codeRow]
+	width int
+	// kept counts the leading rows shared with the layout its body grew from.
+	kept int
+}
+
+// codeRow is a row of code and the zero-based source line it shows.
+type codeRow struct {
+	text.Wrapped
+	line int
+}
+
+func (p *placedCode) height() int { return p.rows.len() }
+
+func (p *placedCode) draw(v grid.View) {
+	visible := v.Visible()
+	for y := max(0, visible.Min.Y); y < min(p.rows.len(), visible.Max.Y); y++ {
+		p.rows.at(y).Draw(v, 0, y)
+	}
+}
+
+func (p *placedCode) project(_ context.Context, from int) ([]text.Row, error) {
+	rows := make([]text.Row, 0, p.rows.len()-from)
+	for _, row := range p.rows.from(from) {
+		rows = append(rows, text.Row{Content: row.Line.Clone(), SourceLine: row.line + 1, Joined: row.Joined, Gap: row.Gap})
+	}
+	return rows, nil
 }
 
 // ruleBody is a thematic break: one row of a repeated glyph.
@@ -160,7 +225,9 @@ func (ruleBody) height() int { return 1 }
 
 func (b ruleBody) draw(v grid.View) { text.Line{b.glyph}.Tile(v, 0) }
 
-func (ruleBody) project(context.Context) ([]text.Row, error) { return []text.Row{{}}, nil }
+func (ruleBody) project(_ context.Context, from int) ([]text.Row, error) {
+	return []text.Row{{}}[from:], nil
+}
 
 // Nested blocks share the immutable quotation rails; list items own their markers.
 type blockPrefix struct {
@@ -192,11 +259,11 @@ func (p blockLayout) draw(v grid.View) {
 	}
 }
 
-func (p blockLayout) project(ctx context.Context) ([]text.Row, error) {
+func (p blockLayout) project(ctx context.Context, from int) ([]text.Row, error) {
 	if p.body == nil {
 		return nil, nil
 	}
-	rows, err := p.body.project(ctx)
+	rows, err := p.body.project(ctx, from)
 	if err != nil {
 		return nil, err
 	}

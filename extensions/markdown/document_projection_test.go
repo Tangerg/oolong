@@ -3,6 +3,7 @@ package markdown_test
 import (
 	"context"
 	"math"
+	"reflect"
 	"sync"
 	"testing"
 
@@ -135,6 +136,20 @@ func TestNarrowPrefixLeavesRoomForTheBody(t *testing.T) {
 		if len(rows) == 0 || rows[0].Offset != 0 {
 			t.Errorf("%q: no projected body in the visible column: %+v", tc.source, rows)
 		}
+	}
+}
+
+// Code is copied a source line at a time, so each row of a wrapped code line
+// says which line of the block it shows and how it rejoins the row above.
+func TestCodeRowsNameTheirLineInTheBlock(t *testing.T) {
+	doc := mustRender(t, "```\nab cd\nef\n```", markdown.Look{})
+	want := []text.Row{
+		{Content: text.Of("ab", grid.Style{}), SourceLine: 1},
+		{Content: text.Of("cd", grid.Style{}), SourceLine: 1, Joined: true, Gap: " "},
+		{Content: text.Of("ef", grid.Style{}), SourceLine: 2},
+	}
+	if got := doc.Rows(3); !reflect.DeepEqual(got, want) {
+		t.Fatalf("rows = %+v, want %+v", got, want)
 	}
 }
 

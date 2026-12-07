@@ -42,7 +42,10 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 	}
 	normalized := normalizeSource(source)
 	kept := earlier.keep(normalized, look)
-	r := &renderer{look: look, source: []byte(normalized[kept.tail:]), tail: kept.tail, blocks: kept.blocks, diagnostics: kept.diagnostics}
+	r := &renderer{
+		look: look, source: kept.source(normalized), tail: kept.tail, fence: kept.fence,
+		blocks: kept.blocks, diagnostics: kept.diagnostics,
+	}
 	references := gparser.NewContext()
 	root, err := parse(r.source, references)
 	if err != nil {
@@ -63,10 +66,8 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 	if len(references.References()) == 0 {
 		snapshot.settled = r.settle(normalized)
 	}
-	if kept.tail > 0 {
-		if err := snapshot.carry(ctx, kept.layout, kept.blocks.len()); err != nil {
-			return nil, joinDiagnostics(r.diagnostics, err)
-		}
+	if err := snapshot.carry(ctx, kept.layout, kept.blocks.len()); err != nil {
+		return nil, joinDiagnostics(r.diagnostics, err)
 	}
 	return snapshot, joinDiagnostics(r.diagnostics)
 }
@@ -82,14 +83,26 @@ func joinDiagnostics(diagnostics []*ExtensionError, more ...error) error {
 // settledPrefix is the part of a render that a render of a longer source keeps.
 type settledPrefix struct {
 	look *Look
-	// source runs through the line that opened the first unsettled block. A
-	// longer source that starts with it made the same block decisions up to there.
+	// source runs through the line that opened the first unsettled block, or
+	// through the last ended line of an open fence. A longer source that starts
+	// with it made the same block decisions up to there.
 	source string
-	// tail is where that line starts. The settled blocks and their diagnostics all
-	// come from source before it.
+	// tail is where that opening line starts. The settled blocks and their
+	// diagnostics all come from source before it.
 	tail        int
 	blocks      int
 	diagnostics []*ExtensionError
+	// fence is set when the first unsettled block is an open fence.
+	fence *openFence
+}
+
+// openFence is a top-level fenced code block shown as written that the source
+// has not closed. Every line of it that has ended stays its line whatever
+// follows, so a later render keeps them and parses the fence's opening line,
+// head bytes from tail, followed by only the source after them.
+type openFence struct {
+	head, lines int
+	body        codeBody
 }
 
 // kept is what a render takes over from an earlier snapshot.
@@ -98,6 +111,14 @@ type kept struct {
 	blocks      sequence[Block]
 	diagnostics []*ExtensionError
 	layout      *documentLayout
+	fence       *keptFence
+}
+
+// keptFence is an open fence's ended lines and where the source after them
+// resumes.
+type keptFence struct {
+	head, resume int
+	body         codeBody
 }
 
 func (d *Snapshot) keep(normalized string, look *Look) kept {
@@ -106,12 +127,36 @@ func (d *Snapshot) keep(normalized string, look *Look) kept {
 	}
 	s := d.settled
 	// Clipped, so the tail's diagnostics are appended to a copy, not into d's.
-	return kept{tail: s.tail, blocks: d.blocks.prefix(s.blocks), diagnostics: slices.Clip(s.diagnostics), layout: d.layout.Load()}
+	k := kept{tail: s.tail, blocks: d.blocks.prefix(s.blocks), diagnostics: slices.Clip(s.diagnostics), layout: d.layout.Load()}
+	if f := s.fence; f != nil {
+		body := codeBody{lines: f.body.lines.prefix(f.lines), wrap: f.body.wrap, grew: k.layout.code(s.blocks), kept: f.lines}
+		k.fence = &keptFence{head: f.head, resume: len(s.source), body: body}
+	}
+	return k
 }
 
-// opening records where a top-level block starts and how many blocks precede it.
-// An unknown position is negative.
-type opening struct{ at, blocks int }
+// source is what a render parses: the source from tail on, without the lines
+// of an open fence it keeps.
+func (k kept) source(normalized string) []byte {
+	if k.fence == nil {
+		return []byte(normalized[k.tail:])
+	}
+	opening, rest := normalized[k.tail:k.tail+k.fence.head], normalized[k.fence.resume:]
+	return append(append(make([]byte, 0, len(opening)+len(rest)), opening...), rest...)
+}
+
+// opening records where a top-level block starts and how many blocks precede
+// it. An unknown position is negative.
+type opening struct {
+	at, blocks int
+	// fence is set when the block is a fence shown as written.
+	fence *writtenFence
+}
+
+type writtenFence struct {
+	node *ast.FencedCodeBlock
+	body codeBody
+}
 
 // settle keeps every block before the last top-level block whose opening line has
 // ended. Markdown decides block structure a line at a time without looking back,
@@ -133,16 +178,56 @@ func (r *renderer) settle(normalized string) *settledPrefix {
 		for i > 0 && r.opened[i-1].at >= line {
 			i--
 		}
-		blocks := r.opened[i].blocks
-		var diagnostics []*ExtensionError
-		for _, diagnostic := range r.diagnostics {
-			if diagnostic.Block < blocks {
-				diagnostics = append(diagnostics, diagnostic)
-			}
+		if r.opened[i].fence != nil {
+			return r.settleFence(normalized, r.opened[i], line, start+end+1)
 		}
-		return &settledPrefix{look: r.look, source: normalized[:start+end+1], tail: line, blocks: blocks, diagnostics: diagnostics}
+		return r.settled(normalized[:start+end+1], line, r.opened[i].blocks)
 	}
 	return nil
+}
+
+// settleFence settles a fence too once its closing line has ended, since nothing
+// after that line can reach back into it. Until then, each of its lines that has
+// ended is settled as its own. A fence's lines follow its opening line one after
+// another, and content starts after that line.
+func (r *renderer) settleFence(normalized string, opened opening, line, content int) *settledPrefix {
+	// A continued fence's parsed lines follow the lines it kept.
+	first, kept := content, 0
+	if r.continues(opened.fence.node) {
+		first, kept = r.fence.resume, r.fence.body.kept
+	}
+	lines := opened.fence.node.Lines()
+	end := func(parsed int) int {
+		if parsed == 0 {
+			return first
+		}
+		return r.offset(lines.At(parsed - 1).Stop)
+	}
+	parsed := lines.Len()
+	resume := end(parsed)
+	switch {
+	case resume < len(normalized):
+		// The fence's lines are followed by its closing line.
+		if closing := strings.IndexByte(normalized[resume:], '\n'); closing >= 0 {
+			return r.settled(normalized[:resume+closing+1], resume+closing+1, opened.blocks+1)
+		}
+	case parsed > 0 && normalized[resume-1] != '\n':
+		parsed--
+		resume = end(parsed)
+	}
+	settled := r.settled(normalized[:resume], line, opened.blocks)
+	settled.fence = &openFence{head: content - line, lines: kept + parsed, body: opened.fence.body}
+	return settled
+}
+
+func (r *renderer) settled(source string, tail, blocks int) *settledPrefix {
+	var diagnostics []*ExtensionError
+	for _, diagnostic := range r.diagnostics {
+		if diagnostic.Block < blocks {
+			diagnostics = append(diagnostics, diagnostic)
+		}
+	}
+	return &settledPrefix{look: r.look, source: source, tail: tail, blocks: blocks, diagnostics: diagnostics}
 }
 
 type frame struct {
@@ -172,12 +257,22 @@ func (f *frame) place(span text.Span, columns int) *prefixMark {
 
 type renderer struct {
 	look *Look
-	// source is the normalized source from tail on; parser offsets address it.
+	// source is the normalized source from tail on, less the lines it keeps of
+	// an open fence; parser offsets address it.
 	source      []byte
 	tail        int
+	fence       *keptFence
 	blocks      sequence[Block]
 	opened      []opening
 	diagnostics []*ExtensionError
+}
+
+// offset is where a parser offset falls in the normalized source.
+func (r *renderer) offset(at int) int {
+	if r.fence != nil && at >= r.fence.head {
+		return r.fence.resume + at - r.fence.head
+	}
+	return r.tail + at
 }
 
 func (r *renderer) push(b Block, in frame) {
@@ -207,7 +302,7 @@ func (r *renderer) render(ctx context.Context, root ast.Node) {
 	for child := root.FirstChild(); child != nil && ctx.Err() == nil; child = child.NextSibling() {
 		at := child.Pos()
 		if at >= 0 {
-			at += r.tail
+			at = r.offset(at)
 		}
 		r.opened = append(r.opened, opening{at: at, blocks: r.blocks.len()})
 		stack = append(stack[:0], renderAction{node: child, frame: in})
@@ -343,26 +438,61 @@ func (r *renderer) code(ctx context.Context, n ast.Node, language string, in fra
 		r.math(ctx, n, in)
 		return
 	}
-	source := strings.Join(r.sourceLines(n), "\n")
-	var child grid.Drawable
-	err := ErrUnhandled
-	if render := r.look.RenderCode; render != nil {
-		child, err = render(ctx, language, source)
+	lines := r.sourceLines(n)
+	if r.look.RenderCode == nil {
+		r.written(n, lines, true, in)
+		return
 	}
-	r.embed(FencedCode, language, source, in, child, err)
+	child, err := r.look.RenderCode(ctx, language, strings.Join(lines, "\n"))
+	r.embed(FencedCode, language, lines, in, child, err)
 }
 
 func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
-	source := strings.Join(r.sourceLines(n), "\n")
-	var child grid.Drawable
-	err := ErrUnhandled
-	if render := r.look.RenderMath; render != nil {
-		child, err = render(ctx, source, nil)
+	lines := r.sourceLines(n)
+	if r.look.RenderMath == nil {
+		r.written(n, lines, false, in)
+		return
 	}
-	r.embed(DisplayMath, "", source, in, child, err)
+	child, err := r.look.RenderMath(ctx, strings.Join(lines, "\n"), nil)
+	r.embed(DisplayMath, "", lines, in, child, err)
 }
 
-func (r *renderer) embed(kind Extension, info, source string, in frame, child grid.Drawable, err error) {
+// written shows a block's source lines as written. A top-level fence shown this
+// way grows: while the source leaves it open, a later render keeps its lines
+// that have ended and continues them.
+func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
+	fence, top := n.(*ast.FencedCodeBlock)
+	top = top && n.Parent().Kind() == ast.KindDocument
+	body := codeBody{wrap: wrap}
+	if top && r.continues(fence) {
+		body = r.fence.body
+	}
+	body = r.lines(body, lines)
+	if top {
+		r.opened[len(r.opened)-1].fence = &writtenFence{node: fence, body: body}
+	}
+	r.push(Block{body: body}, in)
+}
+
+// continues reports whether a top-level fence is the open fence whose kept
+// lines this render continues: the first block it parses.
+func (r *renderer) continues(fence *ast.FencedCodeBlock) bool {
+	return r.fence != nil && fence.PreviousSibling() == nil
+}
+
+// lines appends lines to a code body. A block without any still shows one empty
+// line.
+func (r *renderer) lines(body codeBody, lines []string) codeBody {
+	if len(lines) == 0 && body.lines.len() == 0 {
+		lines = []string{""}
+	}
+	for _, line := range lines {
+		body.lines.push(text.Of(line, r.look.Block))
+	}
+	return body
+}
+
+func (r *renderer) embed(kind Extension, info string, lines []string, in frame, child grid.Drawable, err error) {
 	if err == ErrUnhandled { //nolint:errorlint // Only an explicit decline suppresses diagnostics; joined failures remain observable.
 		child, err = nil, nil
 	} else if grid.IsNilDrawable(child) {
@@ -375,11 +505,8 @@ func (r *renderer) embed(kind Extension, info, source string, in frame, child gr
 		r.diagnostics = append(r.diagnostics, &ExtensionError{Block: r.blockIndex(in), Extension: kind, Info: info, Err: err})
 	}
 	if child == nil {
-		var lines []text.Line
-		for line := range strings.SplitSeq(source, "\n") {
-			lines = append(lines, text.Of(line, r.look.Block))
-		}
-		child = text.NewBlock(text.BlockConfig{Lines: lines, Wrap: kind != DisplayMath})
+		r.push(Block{body: r.lines(codeBody{wrap: kind != DisplayMath}, lines)}, in)
+		return
 	}
 	r.push(Block{body: embeddedBody{child: child}}, in)
 }

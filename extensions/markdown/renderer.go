@@ -19,7 +19,8 @@ const Format content.Format = "markdown"
 // Given a Snapshot it returned for a source the new one extends, it keeps the
 // blocks that source had settled and renders only the rest, carrying the earlier
 // layout forward at the width it was prepared at. A streamed document therefore
-// costs about its last block per revision instead of its whole length.
+// costs about its last block per revision instead of its whole length, and a
+// fence still open costs about its newest lines.
 func (look Look) Renderer() content.Renderer {
 	frozen := cloneLook(look)
 	return func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error) {

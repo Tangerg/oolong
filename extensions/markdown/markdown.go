@@ -17,8 +17,8 @@ import (
 )
 
 // Snapshot owns the immutable blocks produced by one render and caches layout
-// at one width. It also holds its normalized source through the line its
-// settled blocks end at, which a later render checks before keeping them; for
+// at one width. It also holds its normalized source through the last line it
+// settled, which a later render checks before keeping what it settled; for
 // valid UTF-8 with LF line endings that is the stream's own source, not a copy. Its zero value and a nil pointer both project an empty document.
 // Concurrent projections keep their own layout even when another width replaces
 // the memo. Embedded drawables must support concurrent reads when used this way.
@@ -195,8 +195,9 @@ func (d *documentLayout) extend(ctx context.Context, blocks *sequence[Block], fr
 
 // carry lays this snapshot out at the width of earlier, the layout of the
 // snapshot its first kept blocks came from. Those blocks keep their places and,
-// when earlier had them, their text rows; only the rest is wrapped and projected.
-// A different width later is laid out from scratch as usual.
+// when earlier had them, their text rows; only the rest is wrapped and projected,
+// except the rows a growing fence kept from its earlier place. A different width
+// later is laid out from scratch as usual.
 func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int) error {
 	if earlier == nil {
 		return nil
@@ -207,12 +208,19 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 		last := result.places.at(shared - 1)
 		result.height = last.top + last.layout.height
 	}
-	keptHeight := result.height
+	keptRows := result.height
 	if err := result.extend(ctx, &d.blocks, kept); err != nil {
 		return err
 	}
 	if rows := earlier.rows.Load(); rows != nil {
-		projection := &rowProjection{values: rows.values.prefix(keptHeight)}
+		// A fence that grew kept the rows of its ended lines from earlier, where
+		// it sat in the same place.
+		if shared < result.places.len() {
+			if code, ok := result.places.at(shared).layout.body.(*placedCode); ok && code.kept > 0 {
+				keptRows = result.places.at(shared).top + code.kept
+			}
+		}
+		projection := &rowProjection{values: rows.values.prefix(keptRows)}
 		if err := result.project(ctx, shared, &projection.values); err != nil {
 			return err
 		}
@@ -220,6 +228,19 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 	}
 	d.layout.Store(result)
 	return nil
+}
+
+// code is the layout of a code body for block, if one was placed.
+func (d *documentLayout) code(block int) *placedCode {
+	if d == nil {
+		return nil
+	}
+	at := sort.Search(d.places.len(), func(index int) bool { return d.places.at(index).block >= block })
+	if at == d.places.len() || d.places.at(at).block != block {
+		return nil
+	}
+	code, _ := d.places.at(at).layout.body.(*placedCode)
+	return code
 }
 
 func (d *documentLayout) place(index int, block blockLayout, blankBefore bool) {
@@ -271,19 +292,20 @@ func (d *documentLayout) prepareRows(ctx context.Context) (*rowProjection, error
 }
 
 // project appends the rows of the places from index from on to rows, which
-// already holds every row above them, and a blank row wherever no block is.
-// Each place projects exactly its height in rows.
+// already holds every row above them and can hold the first of that place's
+// own, and a blank row wherever no block is. Each place projects exactly its
+// height in rows.
 func (d *documentLayout) project(ctx context.Context, from int, rows *sequence[text.Row]) error {
 	for _, placed := range d.places.from(from) {
 		if err := context.Cause(ctx); err != nil {
 			return err
 		}
-		projected, err := placed.layout.project(ctx)
-		if err != nil {
-			return err
-		}
 		for rows.len() < placed.top {
 			rows.push(text.Row{})
+		}
+		projected, err := placed.layout.project(ctx, rows.len()-placed.top)
+		if err != nil {
+			return err
 		}
 		rows.pushAll(projected)
 	}

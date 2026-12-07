@@ -105,10 +105,15 @@ func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 		"# h\n\n> - q\n>   - r\n>\n> s\n\n---\n\nend", "a\n\n\n\nb\n\n\n", "- a\n  b\n\n  c\n- d\n",
 		// Enough blocks and rows to fill several shared arrays.
 		strings.Repeat("- item\n\npara with some words\n\n", 30),
+		// Fences that grow while open and settle once their closing line ends.
+		"```\nfirst\n    ```\n\n*second*\n```\n\nafter\n", "intro\n  ~~~~ go\n   x\n\t\ty\n ~~~\n~~~~~  \nz\n",
+		"```\n```\n```math\nx^2\n```\n", "> ```\n> a\n\n- ```\n  b\n", "```\n" + strings.Repeat("ab\n", 66) + "a long code line that wraps at narrow widths\n```\nend",
+		"    ```\n``` x`y\n````\n```\n````\n\n````\nopen to the end",
 	} {
 		f.Add(source)
 	}
-	look := &Look{
+	plain := &Look{Glyphs: Unicode(), Block: grid.Style{Attr: grid.Italic}}
+	extended := &Look{
 		Glyphs: Unicode(), Link: grid.Style{Attr: grid.Underline}, Strong: grid.Style{Attr: grid.Bold},
 		RenderCode: func(_ context.Context, language, source string) (grid.Drawable, error) {
 			if language == "bad" {
@@ -127,38 +132,45 @@ func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 		if len(source) > 2<<10 {
 			t.Skip()
 		}
-		for _, chunk := range []int{1, 5, 23} {
-			var earlier *Snapshot
-			prepared := 61
-			for at := min(chunk, len(source)); ; at = min(at+chunk, len(source)) {
-				prefix := source[:at]
-				got, gotErr := render(t.Context(), prefix, look, earlier)
-				want, wantErr := render(t.Context(), prefix, look, nil)
-				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || (got == nil) != (want == nil) {
-					t.Fatalf("chunk %d at %d: error %v, want %v", chunk, at, gotErr, wantErr)
-				}
-				if got == nil {
-					break
-				}
-				// The carried layout is at the width the earlier snapshot was
-				// prepared at, so that width is read first, before another replaces it.
-				width := 24 + 16*(at/chunk/2%2)
-				for _, w := range []int{prepared, width, 61} {
-					if !reflect.DeepEqual(cells(t, got, w), cells(t, want, w)) || !reflect.DeepEqual(got.Rows(w), want.Rows(w)) {
-						t.Fatalf("chunk %d at %d width %d: kept blocks rendered differently from %q", chunk, at, w, prefix)
-					}
-				}
-				if err := got.PrepareWidth(t.Context(), width); err != nil {
-					t.Fatal(err)
-				}
-				prepared = width
-				if at == len(source) {
-					break
-				}
-				earlier = got
+		for _, look := range []*Look{plain, extended} {
+			for _, chunk := range []int{1, 5, 23} {
+				keepsLikeAWholeRender(t, source, look, chunk)
 			}
 		}
 	})
+}
+
+func keepsLikeAWholeRender(t *testing.T, source string, look *Look, chunk int) {
+	t.Helper()
+	var earlier *Snapshot
+	prepared := 61
+	for at := min(chunk, len(source)); ; at = min(at+chunk, len(source)) {
+		prefix := source[:at]
+		got, gotErr := render(t.Context(), prefix, look, earlier)
+		want, wantErr := render(t.Context(), prefix, look, nil)
+		if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || (got == nil) != (want == nil) {
+			t.Fatalf("chunk %d at %d: error %v, want %v", chunk, at, gotErr, wantErr)
+		}
+		if got == nil {
+			break
+		}
+		// The carried layout is at the width the earlier snapshot was
+		// prepared at, so that width is read first, before another replaces it.
+		width := 24 + 16*(at/chunk/2%2)
+		for _, w := range []int{prepared, width, 61} {
+			if !reflect.DeepEqual(cells(t, got, w), cells(t, want, w)) || !reflect.DeepEqual(got.Rows(w), want.Rows(w)) {
+				t.Fatalf("chunk %d at %d width %d: kept blocks rendered differently from %q", chunk, at, w, prefix)
+			}
+		}
+		if err := got.PrepareWidth(t.Context(), width); err != nil {
+			t.Fatal(err)
+		}
+		prepared = width
+		if at == len(source) {
+			break
+		}
+		earlier = got
+	}
 }
 
 func cells(t *testing.T, body grid.Drawable, width int) [][]grid.Cell {

@@ -46,8 +46,16 @@ func TestMathFenceUsesTheSameRenderer(t *testing.T) {
 	equal(t, rows(t, 20, doc), []string{"formula", "", "formula"})
 }
 
+// The source is clipped like a drawn formula: reflowing it would scatter the
+// columns of an aligned formula across rows.
 func TestMathWithoutARendererShowsItsSource(t *testing.T) {
 	equal(t, render(t, 20, "$$\nx^2 + y^2\n$$"), []string{"x^2 + y^2"})
+	equal(t, render(t, 3, "```math\nx^2+y^2\n```"), []string{"x^2"})
+	declining := look()
+	declining.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+		return nil, markdown.ErrUnhandled
+	}
+	equal(t, rows(t, 3, mustRender(t, "$$\nx^2+y^2\n$$", declining)), []string{"x^2"})
 }
 
 func TestEmptyMathRenderingIsDifferentFromDeclining(t *testing.T) {

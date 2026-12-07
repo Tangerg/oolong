@@ -49,13 +49,13 @@ func (item *listItemLayout) draw(view grid.View) {
 	item.marker.draw(inset, 0)
 }
 
-func (item *listItemLayout) project(ctx context.Context) ([]text.Row, error) {
+func (item *listItemLayout) project(ctx context.Context, from int) ([]text.Row, error) {
 	rows, err := item.body.prepareRows(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if rows.values.len() == 0 {
-		return []text.Row{{Offset: item.inset}}, nil
+		return []text.Row{{Offset: item.inset}}[from:], nil
 	}
-	return rows.clone(), nil
+	return rows.clone()[from:], nil
 }
