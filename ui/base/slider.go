@@ -147,12 +147,15 @@ func (s *Slider) SetLabel(label string) {
 	setting.AssignText(s.element, &s.label, label)
 }
 
-// Position maps the current value onto cells positions from zero through cells-1.
+// Position maps the current value onto the nearest of cells positions, zero
+// through cells-1. A press sets the value nearest its cell, so the two mappings
+// agree: pressing a cell puts the thumb on it whenever the range has a value
+// for every cell.
 func (s *Slider) Position(cells int) int {
 	if cells <= 1 || s.maximum == s.minimum {
 		return 0
 	}
-	return layout.Scale(cells-1, s.Value()-s.minimum, s.maximum-s.minimum)
+	return layout.ScaleNearest(cells-1, s.Value()-s.minimum, s.maximum-s.minimum)
 }
 
 // Stage publishes the track rectangle an appearance drew, in the slider widget's
@@ -210,7 +213,7 @@ func (s *Slider) setAt(x int, track image.Rectangle) {
 		return
 	}
 	at := min(max(layout.Relative(x, track.Min.X), 0), positions-1)
-	s.Set(s.minimum + layout.Scale(s.maximum-s.minimum, at, positions-1))
+	s.Set(s.minimum + layout.ScaleNearest(s.maximum-s.minimum, at, positions-1))
 }
 
 func (s *Slider) focusChanged(has bool) {

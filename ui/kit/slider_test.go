@@ -17,7 +17,7 @@ func TestSliderComposesLabelTrackThumbAndValue(t *testing.T) {
 
 	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Glyphs: kit.Unicode()})
 	slider.Controller().Set(5)
-	gridtest.RequireRows(t, scenes.Paint(20, 1, slider), []string{"speed.─────●──────.5"})
+	gridtest.RequireRows(t, scenes.Paint(20, 1, slider), []string{"speed.──────●─────.5"})
 
 	if !scenes.Mount(slider).Handle(input.Mouse{Pos: image.Pt(17, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("slider declined the end of its visible track")
@@ -36,7 +36,7 @@ func TestSliderMayFormatItsValue(t *testing.T) {
 	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 1, Maximum: 8, Label: "workers"}, Glyphs: kit.ASCII()})
 	slider.Controller().Set(3)
 	slider.SetFormat(func(value int) string { return strconv.Itoa(value) + "x" })
-	gridtest.RequireRows(t, scenes.Paint(18, 1, slider), []string{"workers.-O-----.3x"})
+	gridtest.RequireRows(t, scenes.Paint(18, 1, slider), []string{"workers.--O----.3x"})
 }
 
 func TestSliderNeverClipsAFormattedValueIntoAnotherNumber(t *testing.T) {

@@ -59,22 +59,47 @@ func Remaining(total int, used ...int) int {
 	return total
 }
 
-// Scale returns total*part/whole, capped to [0, total], without overflowing the
-// intermediate product.
+// Scale returns total*part/whole rounded down, capped to [0, total], without
+// overflowing the intermediate product.
 //
 // It is the one proportional-coordinate operation shared by layout allocation and
 // controls that map a bounded value onto an extent. Keeping it here gives both the
 // same endpoint, saturation, and architecture-width semantics instead of two subtly
 // different overflow workarounds.
 func Scale(total, part, whole int) int {
+	quotient, _ := proportion(total, part, whole)
+	return narrow(quotient)
+}
+
+// ScaleNearest is [Scale] rounded to the nearest integer, halves up. A control
+// that maps a value onto cells and a cell back onto a value needs both directions
+// rounded this way: rounding down twice lands a pressed cell's value on the cell
+// before it.
+func ScaleNearest(total, part, whole int) int {
+	quotient, halfway := proportion(total, part, whole)
+	if halfway {
+		quotient++
+	}
+	return narrow(quotient)
+}
+
+// proportion is total*part/whole rounded down, and whether the fraction it drops
+// is at least one half. Inside the cap part is below whole, so the quotient is
+// below total and a rounded-up quotient still fits.
+func proportion(total, part, whole int) (quotient uint64, halfway bool) {
 	if total <= 0 || part <= 0 || whole <= 0 {
-		return 0
+		return 0, false
 	}
 	if part >= whole {
-		return total
+		return uint64(total), false
 	}
 	hi, lo := bits.Mul64(uint64(total), uint64(part))
-	quotient, _ := bits.Div64(hi, lo, uint64(whole))
+	quotient, remainder := bits.Div64(hi, lo, uint64(whole))
+	// Comparing against what is left avoids doubling a remainder near the limit.
+	return quotient, remainder > 0 && remainder >= uint64(whole)-remainder
+}
+
+func narrow(quotient uint64) int {
 	if quotient > uint64(maxInt) {
 		return maxInt
 	}

@@ -126,6 +126,29 @@ func TestSliderDragsAgainstCommittedTrackGeometry(t *testing.T) {
 	}
 }
 
+// TestPressingACellPutsTheThumbOnIt: the value a press chooses must map back to
+// the pressed cell, or the thumb lands beside the pointer.
+func TestPressingACellPutsTheThumbOnIt(t *testing.T) {
+	for _, maximum := range []int{3, 7, 10, 100} {
+		for _, cells := range []int{2, 4, 5, 11} {
+			if maximum < cells-1 {
+				continue
+			}
+			scenes := scenetest.For(t)
+			slider := base.NewSlider(base.SliderConfig{Maximum: maximum})
+			root := scenes.Mount(&sliderTrack{control: slider, rect: grid.Area(0, 0, cells, 1)})
+			root.Draw(grid.NewSurface(cells, 1).View())
+			for cell := range cells {
+				slider.Handle(input.Mouse{Pos: image.Pt(cell, 0), Action: input.MouseDown, Button: input.ButtonLeft})
+				slider.Handle(input.Mouse{Pos: image.Pt(cell, 0), Action: input.MouseUp, Button: input.ButtonLeft})
+				if got := slider.Position(cells); got != cell {
+					t.Fatalf("maximum %d over %d cells: pressing cell %d chose %d, drawn at %d", maximum, cells, cell, slider.Value(), got)
+				}
+			}
+		}
+	}
+}
+
 func TestSliderSemanticsCarryItsMeaning(t *testing.T) {
 	scenes := scenetest.For(t)
 

@@ -111,11 +111,12 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 	host.Shows(t, "1 tasks/tick")
 
 	// The activity pane begins below the two-row strip: the overall progress, then
-	// the rate slider.
-	const progressRow, sliderRow = 2, 3
+	// the rate slider. Its track spans columns 5 through 56, and the column two
+	// thirds along it is nearest the rate of 3.
+	const progressRow, sliderRow, column = 2, 3, 39
 	press := func(y int) {
 		host.Pointer(input.Mouse{
-			Pos:    image.Pt(55, y),
+			Pos:    image.Pt(column, y),
 			Action: input.MouseDown,
 			Button: input.ButtonLeft,
 		})
