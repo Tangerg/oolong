@@ -147,6 +147,18 @@ func TestAQuotationKeepsItsBarDownEveryRow(t *testing.T) {
 	})
 }
 
+func TestAQuotationInATightListKeepsItsOwnSpacing(t *testing.T) {
+	// Tightness belongs to a list's items: CommonMark joins the blocks an item
+	// holds directly, never the paragraphs of a quotation inside it.
+	for source, want := range map[string][]string{
+		"- > one\n  >\n  > two":         {"• │ one", "  │", "  │ two"},
+		"- > one\n  >\n  > two\n- next": {"• │ one", "  │", "  │ two", "• next"},
+		"- item\n  > quoted\n- next":    {"• item", "  │ quoted", "• next"},
+	} {
+		equal(t, render(t, 20, source), want)
+	}
+}
+
 func TestAScrolledQuotationDrawsItsBarOnAGapAtTheTopOfTheView(t *testing.T) {
 	doc := mustRender(t, "> one\n>\n> two\n>\n> three", look())
 	for top, want := range []string{"│ one", "│", "│ two", "│", "│ three"} {

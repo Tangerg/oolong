@@ -141,6 +141,9 @@ func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]ren
 		inner.rails = inner.place(rail)
 		inner.rails.next = in.rails
 		inner.body = r.look.Quote
+		// A tight list joins only its items' own children; a quotation inside an
+		// item spaces its blocks as any quotation does.
+		inner.dense = false
 		r.scheduleChildren(stack, node, inner)
 	case *ast.FencedCodeBlock:
 		r.code(ctx, node, r.fenceLanguage(node), in)
