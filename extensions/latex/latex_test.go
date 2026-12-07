@@ -269,3 +269,24 @@ func TestPhysicalLineEndingsAgreeInCommentsAndFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestAlignmentMovesTheFormulaAsOneBlock(t *testing.T) {
+	const width = 40
+	for _, source := range []string{`x^2`, `\sqrt{x^2}`, `x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, "bad\x00\nlonger line"} {
+		start := formulaRows(t, latex.Render(source, latex.Look{}), width)
+		for _, align := range []layout.Align{layout.Center, layout.End} {
+			formula := latex.Render(source, latex.Look{Align: align})
+			shift := strings.Repeat(" ", align.Offset(width, formula.Width()))
+			for y, row := range formulaRows(t, formula, width) {
+				if want := strings.TrimRight(shift+start[y], " "); row != want {
+					t.Fatalf("Render(%q) align=%v row %d = %q, want %q", source, align, y, row, want)
+				}
+			}
+			for y, row := range formula.Rows(width) {
+				if row.Offset != len(shift) {
+					t.Fatalf("Render(%q) align=%v Rows[%d].Offset = %d, want %d", source, align, y, row.Offset, len(shift))
+				}
+			}
+		}
+	}
+}

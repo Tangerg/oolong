@@ -202,13 +202,14 @@ func (f *Formula) Rows(width int) []text.Row {
 	return rows
 }
 
+// projectRow aligns the formula as one block: its rows carry their columns in
+// leading space, so an offset taken from each row's own width would shear a
+// fraction or radical apart.
 func (f *Formula) projectRow(line text.Line, width int) text.Row {
-	columns := line.Width()
-	if columns > width {
+	if line.Width() > width {
 		line = line.Truncate(width, f.ellipsis)
-		columns = line.Width()
 	}
-	return text.Row{Content: line, Offset: f.align.Offset(width, columns)}
+	return text.Row{Content: line, Offset: f.align.Offset(width, f.width)}
 }
 
 func sourceLines(source string, style grid.Style) []text.Line {
