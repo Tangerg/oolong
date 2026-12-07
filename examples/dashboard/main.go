@@ -142,7 +142,7 @@ func (d *dashboard) drawHelp(frame scene.Frame) {
 	if first != 0 && first == last {
 		prefix = fmt.Sprintf("%c pane  ", first)
 	} else if first != 0 {
-		prefix = fmt.Sprintf("%c–%c pane  ", first, last)
+		prefix = fmt.Sprintf("%c-%c pane  ", first, last)
 	}
 	x := frame.Text(0, 0, prefix, d.theme.Subtle)
 	kit.Help{Theme: d.theme, Keys: kit.KeysFunc(d.tabs.KeysFor), Show: []keymap.Action{base.PrevTab, base.NextTab, quitDashboard}}.

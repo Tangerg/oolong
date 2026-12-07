@@ -163,14 +163,14 @@ func TestNumberedPaneShortcutsAndHelpFollowTheTabOwner(t *testing.T) {
 		d.drawHelp(scene.Frame{View: surface.View()})
 		return surface.Rows()[0]
 	}
-	if help := visible(); !strings.Contains(help, "1–4 pane") {
+	if help := visible(); !strings.Contains(help, "1-4 pane") {
 		t.Fatalf("help does not reflect the fourth pane: %q", help)
 	}
 	d.tabs.Set(base.Tab{Title: "only"})
 	if d.Handle(input.Key{Rune: '4'}) {
 		t.Fatal("removed pane retained a numeric shortcut")
 	}
-	if help := visible(); !strings.Contains(help, "1 pane") || strings.Contains(help, "1–4") {
+	if help := visible(); !strings.Contains(help, "1 pane") || strings.Contains(help, "1-4") {
 		t.Fatalf("help retained a removed pane: %q", help)
 	}
 	keys := new(keymap.Map)
