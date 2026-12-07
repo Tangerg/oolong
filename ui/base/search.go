@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"iter"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -62,50 +64,116 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 		return result, nil
 	}
 	limit := cmp.Or(config.MaxMatches, defaultSearchMatches)
-	re, err := compile(config.Query, config.Regex)
+	find, err := compile(config.Query, config.Regex)
 	if err != nil {
 		return result, err
 	}
 	corpus := newSearchCorpus(config.Rows)
-	if err := context.Cause(ctx); err != nil {
+	if err = context.Cause(ctx); err != nil {
 		return result, err
 	}
 	count := limit
 	if count < math.MaxInt {
 		count++
 	}
-	locations := re.FindAllStringIndex(corpus.text, count)
+	locations := find(corpus.text, count)
 	if len(locations) == 0 {
 		return result, nil
 	}
 	if len(locations) > limit {
 		return result, ErrSearchLimit
 	}
-	spans := make([]Span, 0, len(locations))
-	result.Matches = make([]Match, 0, len(locations))
-	columns := matchColumns{row: -1}
-	defer columns.close()
-	for _, location := range locations {
-		if err := context.Cause(ctx); err != nil {
-			return Result{Query: config.Query, Revision: config.Revision}, err
-		}
-		first := len(spans)
-		row, next, ok := columns.spread(spans, location[0], location[1], corpus)
-		if ok {
-			spans = next
-			last := len(spans)
-			result.Matches = append(result.Matches, Match{Row: layout.Sum(row, config.StartRow), Spans: spans[first:last:last]})
-		}
-	}
-	return result, nil
+	result.Matches, err = corpus.matches(ctx, locations, config.StartRow)
+	return result, err
 }
 
-// Regexp case folding preserves source offsets; lowercasing can change UTF-8 lengths and invalidate matches.
-func compile(query string, regex bool) (*regexp.Regexp, error) {
+// location is one occurrence as a byte interval of the corpus text.
+type location struct{ from, to int }
+
+// compile returns what finds up to limit occurrences in byte order, leftmost first
+// and without overlap. Case folding preserves source offsets where lowercasing
+// could change UTF-8 lengths and invalidate matches.
+func compile(query string, regex bool) (func(text string, limit int) []location, error) {
 	if !regex {
+		if literal, ok := newFoldLiteral(query); ok {
+			return literal.findAll, nil
+		}
 		query = regexp.QuoteMeta(query)
 	}
-	return regexp.Compile("(?i)" + query)
+	re, err := regexp.Compile("(?i)" + query)
+	if err != nil {
+		return nil, err
+	}
+	return func(text string, limit int) []location {
+		found := re.FindAllStringIndex(text, limit)
+		locations := make([]location, len(found))
+		for i, at := range found {
+			locations[i] = location{at[0], at[1]}
+		}
+		return locations
+	}, nil
+}
+
+// foldLiteral finds a literal query as (?i) with QuoteMeta would: each query rune
+// matches any rune in its simple case-folding orbit, so k also matches the Kelvin
+// sign. It exists because regexp cannot search for a literal prefix once case
+// folding is on, and that is every plain search of a long transcript.
+type foldLiteral struct {
+	orbits [][]rune
+	// first holds the leading byte of every rune that can begin a match. None is
+	// a continuation byte, so a byte found here starts a rune.
+	first [256]bool
+}
+
+// newFoldLiteral declines an empty query, which matches between every rune, and
+// one that regexp would match against malformed input, where every invalid byte
+// reads as U+FFFD.
+func newFoldLiteral(query string) (*foldLiteral, bool) {
+	if query == "" || !utf8.ValidString(query) || strings.ContainsRune(query, utf8.RuneError) {
+		return nil, false
+	}
+	f := &foldLiteral{}
+	for _, r := range query {
+		orbit := []rune{r}
+		for folded := unicode.SimpleFold(r); folded != r; folded = unicode.SimpleFold(folded) {
+			orbit = append(orbit, folded)
+		}
+		f.orbits = append(f.orbits, orbit)
+	}
+	var encoded [utf8.UTFMax]byte
+	for _, r := range f.orbits[0] {
+		utf8.EncodeRune(encoded[:], r)
+		f.first[encoded[0]] = true
+	}
+	return f, true
+}
+
+func (f *foldLiteral) findAll(text string, limit int) []location {
+	var found []location
+	for at := 0; at < len(text) && len(found) < limit; at++ {
+		if !f.first[text[at]] {
+			continue
+		}
+		if end, ok := f.matchAt(text, at); ok {
+			found = append(found, location{at, end})
+			at = end - 1
+		}
+	}
+	return found
+}
+
+func (f *foldLiteral) matchAt(text string, at int) (int, bool) {
+	for _, orbit := range f.orbits {
+		if at == len(text) {
+			return 0, false
+		}
+		r, size := utf8.DecodeRuneInString(text[at:])
+		if !slices.Contains(orbit, r) {
+			return 0, false
+		}
+		at += size
+	}
+	return at, true
 }
 
 type searchCorpus struct {
@@ -132,76 +200,114 @@ func newSearchCorpus(source []text.Row) searchCorpus {
 	return corpus
 }
 
-// Regex locations arrive in byte order. Retain the last grapheme so distinct
-// rune matches in the same displayed cell can each project its complete extent.
-type matchColumns struct {
-	row         int
-	start, end  int
-	left, right int
-	next        func() (text.Cluster, bool)
-	stop        func()
+// columnRequest asks for the terminal column of a byte offset in one row: the
+// start or the end of one span.
+type columnRequest struct {
+	row, at int
+	roundUp bool
+	span    int
+	end     bool
 }
 
-func (c *matchColumns) close() {
-	if c.stop != nil {
-		c.stop()
-		c.stop = nil
-	}
-}
-
-func (c *matchColumns) column(row int, value text.Line, offset int, roundUp bool) int {
-	if row != c.row {
-		c.close()
-		next, stop := iter.Pull(value.Clusters())
-		*c = matchColumns{row: row, next: next, stop: stop}
-	}
-	if offset > c.end {
-		for {
-			cluster, ok := c.next()
-			if !ok {
-				return c.right
-			}
-			c.start, c.end = cluster.From, cluster.To
-			c.left = c.right
-			c.right = text.Advance(cluster.Text, c.left)
-			if offset <= c.end {
+// matches projects byte locations onto visual spans. Every column a row needs is
+// requested first and then resolved in one pass over that row's clusters, since
+// locations arrive in byte order and so do the requests they make.
+func (c searchCorpus) matches(ctx context.Context, locations []location, startRow int) ([]Match, error) {
+	spans := make([]Span, 0, len(locations))
+	requests := make([]columnRequest, 0, 2*len(locations))
+	type spanRange struct{ row, first, last int }
+	ranges := make([]spanRange, 0, len(locations))
+	for _, found := range locations {
+		if err := context.Cause(ctx); err != nil {
+			return nil, err
+		}
+		first := c.rowAt(found.from)
+		if first < 0 {
+			continue
+		}
+		before := len(spans)
+		for i := first; i < len(c.rows); i++ {
+			start, end := c.starts[i], c.rowEnd(i)
+			if start >= found.to {
 				break
 			}
+			lo, hi := max(found.from, start)-start, min(found.to, end)-start
+			if lo > hi {
+				// The match spans this row's break but none of its text, which a row of
+				// nothing between two others produces.
+				lo, hi = 0, 0
+			}
+			span := len(spans)
+			spans = append(spans, Span{})
+			requests = append(requests,
+				columnRequest{row: i, at: lo, roundUp: lo == hi, span: span},
+				columnRequest{row: i, at: hi, roundUp: true, span: span, end: true})
 		}
+		if len(spans) == before {
+			// A real match can live entirely in whitespace consumed by wrapping.
+			spans = append(spans, Span{Col: c.rows[first].Offset})
+		}
+		ranges = append(ranges, spanRange{row: first, first: before, last: len(spans)})
 	}
-	if offset > c.start && (offset == c.end || roundUp) {
-		return c.right
+	if err := c.resolveColumns(ctx, requests, spans); err != nil {
+		return nil, err
 	}
-	return c.left
+	matches := make([]Match, len(ranges))
+	for i, r := range ranges {
+		matches[i] = Match{Row: layout.Sum(r.row, startRow), Spans: spans[r.first:r.last:r.last]}
+	}
+	return matches, nil
 }
 
-func (c *matchColumns) spread(dst []Span, from, to int, corpus searchCorpus) (int, []Span, bool) {
-	first := corpus.rowAt(from)
-	if first < 0 {
-		return 0, dst, false
-	}
-	rows, starts := corpus.rows, corpus.starts
-	before := len(dst)
-	for i := first; i < len(rows); i++ {
-		start, end := starts[i], corpus.rowEnd(i)
-		if start >= to {
-			break
+// resolveColumns hands each row its run of requests, which arrive grouped by row.
+func (c searchCorpus) resolveColumns(ctx context.Context, requests []columnRequest, spans []Span) error {
+	for from := 0; from < len(requests); {
+		if err := context.Cause(ctx); err != nil {
+			return err
 		}
-		lo, hi := max(from, start)-start, min(to, end)-start
-		if lo > hi {
-			// The match spans this row's break but none of its text, which a row of
-			// nothing between two others produces.
-			lo, hi = 0, 0
+		row := requests[from].row
+		to := from + 1
+		for to < len(requests) && requests[to].row == row {
+			to++
 		}
-		startCol := c.column(i, rows[i].Content, lo, lo == hi)
-		endCol := c.column(i, rows[i].Content, hi, true)
-		dst = append(dst, Span{Col: layout.Sum(rows[i].Offset, startCol), Width: endCol - startCol})
+		resolveRowColumns(c.rows[row], requests[from:to], spans)
+		from = to
 	}
-	if len(dst) == before {
-		// A real match can live entirely in whitespace consumed by wrapping.
-		dst = append(dst, Span{Col: rows[first].Offset})
+	return nil
+}
+
+// resolveRowColumns answers one row's requests in offset order. An offset inside
+// a grapheme reports the cluster's left edge unless it rounds up, so distinct rune
+// matches in one displayed cell each cover the whole cell.
+func resolveRowColumns(row text.Row, requests []columnRequest, spans []Span) {
+	answer := func(r columnRequest, column int) {
+		span := &spans[r.span]
+		if !r.end {
+			span.Col = column
+			return
+		}
+		span.Width = column - span.Col
+		span.Col = layout.Sum(row.Offset, span.Col)
 	}
-	return first, dst, true
+	right := 0
+	for cluster := range row.Content.Clusters() {
+		if len(requests) == 0 {
+			return
+		}
+		left := right
+		right = text.Advance(cluster.Text, left)
+		for ; len(requests) > 0 && requests[0].at < cluster.To; requests = requests[1:] {
+			r := requests[0]
+			column := left
+			if r.roundUp && r.at > cluster.From {
+				column = right
+			}
+			answer(r, column)
+		}
+	}
+	for _, r := range requests {
+		answer(r, right)
+	}
 }
 
 // A match in consumed wrap whitespace belongs to the next visible row; refusing it loses real source matches.
