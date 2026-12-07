@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func itemKeys() *keymap.Map {
@@ -83,6 +84,64 @@ func TestPressingAnItemMakesItCurrent(t *testing.T) {
 	root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 1)})
 	if current(t, transcript) != second {
 		t.Fatal("a press on an item did not make it current")
+	}
+}
+
+func TestTranscriptNavigationPublishesTheCompleteGesture(t *testing.T) {
+	for _, gesture := range []string{"item", "match", "press"} {
+		t.Run(gesture, func(t *testing.T) {
+			m := transcriptModel(t, base.TranscriptConfig{Keys: itemKeys()})
+			transcriptAdd(t, m, transcriptBody("first"))
+			second := transcriptAdd(t, m, transcriptBody("second")).ID()
+			last := transcriptAdd(t, m, transcriptBody("last")).ID()
+			m.Scroll().ToTop()
+			var watched, observed bool
+			m.Element().SetFocusable(func() bool {
+				if watched {
+					id, _ := m.Current()
+					switch gesture {
+					case "item":
+						if id == last {
+							observed = true
+							if m.Scroll().Offset() != 1 {
+								t.Error("item became current before its reveal")
+							}
+						}
+					case "match":
+						if m.CurrentMatch(m.Layout()) == 0 {
+							observed = true
+							if m.Scroll().Offset() != 1 {
+								t.Error("match became current before its reveal")
+							}
+						}
+					case "press":
+						if id == second {
+							observed = true
+							if !m.Selection().Dragging() || m.Selection().Anchor().Content != second {
+								t.Error("pressed item became current before its text selection")
+							}
+						}
+					}
+				}
+				return true
+			})
+			root := transcriptScene(t, m)
+			transcriptCommit(t, root, 20, 2, 1)
+			testcheck.NoError(t, m.SetMatches(m.Layout(), []base.Match{{Row: 2, Spans: []base.Span{{Width: 1}}}}))
+			watched = true
+			switch gesture {
+			case "item":
+				root.Handle(input.Key{Code: input.End})
+			case "match":
+				m.RevealMatch(0)
+			case "press":
+				root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(0, 1)})
+			}
+			watched = false
+			if !observed {
+				t.Fatal("scene never observed the navigation")
+			}
+		})
 	}
 }
 

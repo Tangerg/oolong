@@ -116,22 +116,29 @@ func (t *Transcript) SetMatches(source TranscriptLayout, matches []Match) error 
 
 // SelectMatch marks a match as current while leaving the reader's scroll position alone.
 func (t *Transcript) SelectMatch(index int) bool {
-	t.assertMutable()
-	if t.search.source != t.Layout().key || index < 0 || index >= len(t.search.matches) {
-		return false
-	}
-	t.search.current = index
-	t.element.Invalidate()
-	return true
+	return t.selectMatch(index, false)
 }
 
 // RevealMatch selects a valid match and asks the scroll owner to reveal its complete row span.
 func (t *Transcript) RevealMatch(index int) bool {
-	if !t.SelectMatch(index) {
+	return t.selectMatch(index, true)
+}
+
+func (t *Transcript) selectMatch(index int, reveal bool) bool {
+	t.assertMutable()
+	source := t.Layout()
+	if t.search.source != source.key || index < 0 || index >= len(t.search.matches) {
 		return false
 	}
-	match := t.search.matches[index]
-	first := match.Row - t.Layout().StartRow()
-	t.scroll.requestReveal(first, first+len(match.Spans)-1)
+	var scrolled bool
+	if reveal {
+		match := t.search.matches[index]
+		first := match.Row - source.StartRow()
+		scrolled = t.scroll.requestReveal(first, first+(len(match.Spans)-1))
+	}
+	if index != t.search.current || scrolled {
+		t.search.current = index
+		t.element.Invalidate()
+	}
 	return true
 }

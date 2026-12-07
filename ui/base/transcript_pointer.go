@@ -52,45 +52,24 @@ func (t *Transcript) handleInput(event input.Event, presented transcriptPresenta
 }
 
 func (t *Transcript) press(mouse input.Mouse, p transcriptPresentation) bool {
-	t.selection.Done()
-	if mouse.Button != input.ButtonLeft {
-		return false
-	}
-	if p.revision != t.revision {
-		return false
-	}
 	at, ok := p.pointAt(mouse.Pos, false)
-	if !ok {
+	if mouse.Button != input.ButtonLeft || p.layout.key.revision != t.revision || !ok {
+		t.selection.Done()
 		return false
 	}
-	if pressed, _, found := p.layout.At(at.Row); found {
-		t.SetCurrent(pressed)
-	}
-	switch t.selection.press(mouse, p.layout.key, at) {
-	case wordClicks:
-		if t.selection.SelectWord(p.layout, at) {
-			return true
-		}
-	case lineClicks:
-		if t.selection.SelectLine(p.layout, at) {
-			return true
-		}
-	}
-	selected, ok := p.layout.hit(at, true)
-	if !ok {
-		return false
-	}
-	if t.selection.pressAt(selected) {
+	handled, changed := t.selection.press(mouse, p.layout, at)
+	pressed, _, found := p.layout.At(at.Row)
+	if found && t.setCurrent(pressed) || changed {
 		t.element.Invalidate()
 	}
-	return true
+	return handled
 }
 
 func (t *Transcript) drag(mouse input.Mouse, p transcriptPresentation) bool {
 	if !t.selection.Dragging() || !mouse.Drags(input.ButtonLeft) {
 		return false
 	}
-	if p.revision != t.revision {
+	if p.layout.key.revision != t.revision {
 		return false
 	}
 	at, ok := p.pointAt(mouse.Pos, true)
@@ -111,7 +90,6 @@ func (t *Transcript) drag(mouse input.Mouse, p transcriptPresentation) bool {
 
 type transcriptPresentation struct {
 	layout                TranscriptLayout
-	revision              uint64
 	body, header, visible image.Rectangle
 	bodyFrom, headerFrom  int
 }

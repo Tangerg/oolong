@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"errors"
 	"math"
 	"runtime"
 	"testing"
@@ -34,6 +35,31 @@ func (widthDependentTranscriptBlock) HeightForWidth(width int) int {
 }
 
 func (widthDependentTranscriptBlock) Draw(grid.View) {}
+
+func TestTranscriptNavigationRefusesMutationDuringFreshMeasurement(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	first := transcriptAdd(t, m, transcriptBody("first")).ID()
+	m.Scroll().ToTop()
+	m.SetCurrent(first)
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 20, 1, 1)
+	last := transcriptAdd(t, m, &measuredTranscriptBlock{rows: 1, measure: m.Scroll().ToBottom}).ID()
+	func() {
+		defer func() {
+			if got, _ := recover().(error); !errors.Is(got, scene.ErrBusy) {
+				t.Fatalf("mutation during measurement returned %v, want ErrBusy", got)
+			}
+		}()
+		m.Do(base.SelectLast)
+	}()
+	if id, _ := m.Current(); id != first || m.Scroll().FollowingEnd() {
+		t.Fatal("refused measurement changed the current item or reading intent")
+	}
+	testcheck.NoError(t, m.Replace(last, transcriptBody("last")))
+	if !m.Do(base.SelectLast) || current(t, m) != last {
+		t.Fatal("valid navigation after refused measurement failed")
+	}
+}
 
 func TestTranscriptStageRejectsUnrepresentableRows(t *testing.T) {
 	for _, mode := range []string{"retained prefix", "retired prefix"} {
@@ -82,6 +108,19 @@ func TestTranscriptStageAllowsTheLastRepresentableEnd(t *testing.T) {
 	geometry := transcript.Layout()
 	if id, offset, ok := geometry.At(math.MaxInt - 1); geometry.EndRow() != math.MaxInt || id != item.ID() || offset != 0 || !ok {
 		t.Fatalf("end row %d, last row = %d, %d, %v", geometry.EndRow(), id, offset, ok)
+	}
+}
+
+func TestTranscriptRevealRejectsAnUnrepresentableTargetBeforeNavigation(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	first := transcriptAdd(t, m, transcriptBody("first")).ID()
+	m.SetCurrent(first)
+	transcriptCommit(t, transcriptScene(t, m), 20, 1, 1)
+	last := transcriptAdd(t, m, &measuredTranscriptBlock{rows: math.MaxInt}).ID()
+	mustPanic(t, func() { m.RevealBlock(last) })
+	mustPanic(t, func() { m.Do(base.SelectLast) })
+	if current(t, m) != first || !m.Scroll().FollowingEnd() {
+		t.Fatal("unrepresentable navigation changed the current item or scroll intent")
 	}
 }
 

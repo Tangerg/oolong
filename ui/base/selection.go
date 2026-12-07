@@ -94,13 +94,6 @@ func (s *Selection) Extend(p TextPoint) {
 
 func (s *Selection) Anchor() TextPoint { return s.anchor }
 
-// pressAt starts a pointer drag on the pressed cell.
-func (s *Selection) pressAt(cell TextRange) bool {
-	changed := s.setRange(cell, true)
-	s.pressed = cell
-	return changed
-}
-
 // release ends a pointer drag and reports whether one was in progress. A drag that
 // never left the cell it began on was a click, so it leaves nothing selected rather
 // than that one cell; the click run survives, so a second press can still select
@@ -122,20 +115,41 @@ func (s *Selection) release() bool {
 // Done ends dragging while retaining the selected logical range.
 func (s *Selection) Done() {
 	requireMutable(s.element)
-	if s.phase == selectionDragging {
-		s.phase = selectionHeld
+	if s.endDrag() {
 		s.element.Invalidate()
 	}
 }
 
-func (s *Selection) press(mouse input.Mouse, source transcriptLayoutKey, at Point) int {
-	requireMutable(s.element)
-	projection := selectionClickProjection{layout: source, origin: mouse.Pos.Sub(image.Pt(at.Col, at.Row))}
+func (s *Selection) endDrag() bool {
+	if s.phase != selectionDragging {
+		return false
+	}
+	s.phase = selectionHeld
+	return true
+}
+
+func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) (handled, changed bool) {
+	projection := selectionClickProjection{layout: source.key, origin: mouse.Pos.Sub(image.Pt(at.Col, at.Row))}
 	if s.clickProjection != projection {
 		s.clicks.Reset()
 		s.clickProjection = projection
 	}
-	return s.clicks.Press(mouse)
+	switch s.clicks.Press(mouse) {
+	case wordClicks:
+		if word, ok := source.wordAt(at); ok {
+			return true, s.setRange(word, false)
+		}
+	case lineClicks:
+		if line, ok := source.lineAt(at); ok {
+			return true, s.setRange(line, false)
+		}
+	}
+	cell, ok := source.hit(at, true)
+	if !ok {
+		return false, s.endDrag()
+	}
+	s.pressed = cell
+	return true, s.setRange(cell, true)
 }
 
 // cancel ends the gesture together with its click run.

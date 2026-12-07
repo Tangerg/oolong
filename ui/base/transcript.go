@@ -225,17 +225,23 @@ func (t *Transcript) SetCurrent(id BlockID) bool {
 	if _, ok := t.retained(id); !ok {
 		return false
 	}
-	if t.current != id {
-		t.current = id
+	if t.setCurrent(id) {
 		t.element.Invalidate()
 	}
 	return true
+}
+
+func (t *Transcript) setCurrent(id BlockID) bool {
+	changed := t.current != id
+	t.current = id
+	return changed
 }
 
 // Do moves the current item for SelectPrev, SelectNext, SelectFirst and SelectLast,
 // revealing where it lands, and scrolls for the scroll actions. A step with no
 // current item lands on what the reader can see: SelectPrev on the last item in
 // view and SelectNext on the first, or on the last and first item before any frame.
+// Like RevealBlock, navigation panics if reaching its target exceeds the row space.
 func (t *Transcript) Do(action keymap.Action) bool {
 	t.assertMutable()
 	if t.entries.Len() == 0 {
@@ -263,8 +269,10 @@ func (t *Transcript) Do(action keymap.Action) bool {
 	default:
 		return t.scroll.Do(action)
 	}
-	t.SetCurrent(next)
-	t.RevealBlock(next)
+	_, scrolled := t.revealBlock(next)
+	if t.setCurrent(next) || scrolled {
+		t.element.Invalidate()
+	}
 	return true
 }
 
@@ -435,29 +443,41 @@ func (t *Transcript) Block(id BlockID) grid.Drawable {
 // the current content at the width last drawn, so a revision since that frame, such
 // as a replacement that grew the item, is what gets revealed. It reports false for an
 // identity that is not retained and before the first frame gives it a width.
+// It panics if reaching the item exceeds the transcript's row space.
 func (t *Transcript) RevealBlock(id BlockID) bool {
 	t.assertMutable()
+	ok, changed := t.revealBlock(id)
+	if changed {
+		t.element.Invalidate()
+	}
+	return ok
+}
+
+// A stale frame requires measuring current bodies under the same read barrier as paint.
+func (t *Transcript) revealBlock(id BlockID) (available, changed bool) {
 	committed := t.geometry.Value()
 	width := committed.Width()
 	if _, ok := t.retained(id); !ok || width == 0 {
-		return false
+		return false, false
 	}
+	var top, height int
 	if committed.key.revision == t.revision {
-		top, height, _ := committed.Extent(id)
-		top -= committed.StartRow()
-		t.scroll.Reveal(top, layout.Sum(top, max(height-1, 0)))
-		return true
+		top, height, _ = committed.Extent(id)
+	} else {
+		top = t.startRow
+		t.element.ReadOnly(func() {
+			for item := range t.entries.Values() {
+				height = itemRows(transcriptBodyAtWidth(item.content().Body, width), width)
+				end := transcriptRowEnd(top, height)
+				if item.id == id {
+					break
+				}
+				top = end
+			}
+		})
 	}
-	top := 0
-	for item := range t.entries.Values() {
-		rows := itemRows(transcriptBodyAtWidth(item.content().Body, width), width)
-		if item.id == id {
-			t.scroll.Reveal(top, layout.Sum(top, max(rows-1, 0)))
-			return true
-		}
-		top = layout.Sum(top, rows)
-	}
-	return false
+	first := top - t.startRow
+	return true, t.scroll.requestReveal(first, first+max(height-1, 0))
 }
 
 // A prepared projection pins one presentation for measure, text selection and
@@ -476,6 +496,14 @@ func itemRows(body grid.Drawable, width int) int {
 		return 0
 	}
 	return max(body.HeightForWidth(width), 0)
+}
+
+func transcriptRowEnd(top, rows int) int {
+	end := layout.Sum(top, rows)
+	if end-top != rows {
+		panic("base: transcript row space exhausted")
+	}
+	return end
 }
 
 // Last returns the final retained passive result, which can be nil before its first preparation.
@@ -509,10 +537,7 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 		change := item.content()
 		body := transcriptBodyAtWidth(change.Body, width)
 		rows := itemRows(body, width)
-		end := layout.Sum(top, rows)
-		if end-top != rows {
-			panic("base: transcript row space exhausted")
-		}
+		end := transcriptRowEnd(top, rows)
 		var mapping *transcriptTextMap
 		if projector, ok := body.(text.Projector); ok && rows > 0 {
 			projected := projector.Rows(width)
@@ -614,6 +639,6 @@ func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	if window.pinned.Visible() > 0 {
 		view.Header = grid.Area(0, 0, width, window.pinned.Visible())
 	}
-	t.presentation.Stage(frame, transcriptPresentation{layout: state, revision: t.revision, visible: frame.Visible(), body: body, header: view.Header, bodyFrom: view.BodyFrom, headerFrom: view.HeaderFrom})
+	t.presentation.Stage(frame, transcriptPresentation{layout: state, visible: frame.Visible(), body: body, header: view.Header, bodyFrom: view.BodyFrom, headerFrom: view.HeaderFrom})
 	return view
 }

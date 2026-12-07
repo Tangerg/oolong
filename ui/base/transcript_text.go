@@ -238,43 +238,57 @@ func (t *Transcript) Layout() TranscriptLayout { return t.geometry.Value() }
 
 // SelectWord selects the logical word at a projected cell using the shared text layout.
 func (s *Selection) SelectWord(layout TranscriptLayout, point Point) bool {
-	selected, ok := layout.Hit(point)
-	if !ok {
-		return false
+	selected, ok := layout.wordAt(point)
+	if ok {
+		s.Set(selected)
 	}
-	block, _ := layout.placed(selected.Start.Content)
+	return ok
+}
+
+func (l TranscriptLayout) wordAt(point Point) (TextRange, bool) {
+	selected, ok := l.Hit(point)
+	if !ok {
+		return TextRange{}, false
+	}
+	block, _ := l.placed(selected.Start.Content)
 	line, ok := block.mapping.logical.Row(selected.Start.Position.Line)
 	if !ok {
-		return false
+		return TextRange{}, false
 	}
 	start, end, ok := line.Content.WordAt(selected.Start.Position.Byte)
 	if !ok {
-		return false
+		return TextRange{}, false
 	}
 	selected.Start.Position.Byte, selected.End.Position.Byte = start, end
-	s.Set(selected)
-	return true
+	return selected, true
 }
 
 // SelectLine selects the displayed row as logical endpoints, preserving the source revision.
 func (s *Selection) SelectLine(layout TranscriptLayout, point Point) bool {
-	id, row, ok := layout.At(point.Row)
-	if !ok {
-		return false
+	selected, ok := layout.lineAt(point)
+	if ok {
+		s.Set(selected)
 	}
-	block, _ := layout.placed(id)
+	return ok
+}
+
+func (l TranscriptLayout) lineAt(point Point) (TextRange, bool) {
+	id, row, ok := l.At(point.Row)
+	if !ok {
+		return TextRange{}, false
+	}
+	block, _ := l.placed(id)
 	if block.mapping == nil || row >= len(block.mapping.rows) {
-		return false
+		return TextRange{}, false
 	}
 	start := block.mapping.starts[row]
 	end := start
 	end.Byte += block.mapping.rows[row].Content.ByteLen()
 	end.Affinity = text.Backward
 	if end.Byte == start.Byte {
-		return false
+		return TextRange{}, false
 	}
-	s.Set(TextRange{Start: layout.point(block, start), End: layout.point(block, end)})
-	return true
+	return TextRange{Start: l.point(block, start), End: l.point(block, end)}, true
 }
 
 // ReadingAnchor is a projection of reading intent into content coordinates, not another scroll owner.
