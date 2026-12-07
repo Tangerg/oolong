@@ -69,6 +69,32 @@ func TestEditorDefaultBindingsExtendSelection(t *testing.T) {
 	}
 }
 
+// TestEditorAnswersTheKeysThatNameItsMovements: a field that answers only to
+// readline chords ignores the Home, End and Ctrl+arrow keys most users reach for.
+func TestEditorAnswersTheKeysThatNameItsMovements(t *testing.T) {
+	e := editorWith("hello world")
+	for _, step := range []struct {
+		key      input.Key
+		want     int
+		selected string
+	}{
+		{key: input.Key{Code: input.End}, want: 11},
+		{key: input.Key{Code: input.Left, Mods: input.Ctrl}, want: 6},
+		{key: input.Key{Code: input.Home}, want: 0},
+		{key: input.Key{Code: input.Right, Mods: input.Ctrl}, want: 5},
+		{key: shift(input.End), want: 11, selected: " world"},
+		{key: input.Key{Code: input.Left, Mods: input.Ctrl | input.Shift}, want: 6, selected: " "},
+		{key: shift(input.Home), want: 0, selected: "hello"},
+	} {
+		if !e.Handle(step.key) {
+			t.Fatalf("%+v was not consumed", step.key)
+		}
+		if got := e.Cursor().Byte; got != step.want || e.Selected() != step.selected {
+			t.Fatalf("after %+v the cursor is at %d selecting %q, want %d selecting %q", step.key, got, e.Selected(), step.want, step.selected)
+		}
+	}
+}
+
 func TestEditorHonorsExplicitShiftBinding(t *testing.T) {
 	keys := base.DefaultEditorKeys()
 	keys.Bind(base.DeleteForward, input.Shift.With(input.Left))

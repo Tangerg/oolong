@@ -122,10 +122,12 @@ const (
 func DefaultEditorKeys() *keymap.Map {
 	m := &keymap.Map{}
 	for _, movement := range editorMovements {
-		m.Bind(movement.move, movement.chord)
-		extend := movement.chord
-		extend.Mods |= input.Shift
-		m.Bind(movement.extend, extend)
+		for _, chord := range movement.chords {
+			m.Bind(movement.move, chord)
+			extend := chord
+			extend.Mods |= input.Shift
+			m.Bind(movement.extend, extend)
+		}
 	}
 
 	m.Bind(DeleteBack, input.Chord{Code: input.Backspace})

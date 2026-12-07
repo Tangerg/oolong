@@ -166,22 +166,25 @@ func (e *Editor) moveRow(delta int) {
 }
 
 // editorMovement is one caret movement: the action that moves, the action that
-// extends the selection by the same movement, and the chord both answer to by
+// extends the selection by the same movement, and the chords both answer to by
 // default, with Shift added for extension. Do and DefaultEditorKeys both read this
 // one table, so a movement cannot be bound without being runnable or the reverse.
+//
+// A movement answers to the readline chord a terminal has always sent for it and to
+// the key the keyboard in front of the user labels it with, in that order.
 type editorMovement struct {
 	move, extend keymap.Action
-	chord        input.Chord
+	chords       []input.Chord
 	run          func(*Editor)
 }
 
 var editorMovements = [...]editorMovement{
-	{MoveLeft, ExtendLeft, input.Chord{Code: input.Left}, (*Editor).MoveLeft},
-	{MoveRight, ExtendRight, input.Chord{Code: input.Right}, (*Editor).MoveRight},
-	{MoveUp, ExtendUp, input.Chord{Code: input.Up}, (*Editor).MoveUp},
-	{MoveDown, ExtendDown, input.Chord{Code: input.Down}, (*Editor).MoveDown},
-	{MoveWordLeft, ExtendWordLeft, input.Alt.Rune('b'), (*Editor).MoveWordLeft},
-	{MoveWordRight, ExtendWordRight, input.Alt.Rune('f'), (*Editor).MoveWordRight},
-	{MoveLineStart, ExtendLineStart, input.Ctrl.Rune('a'), (*Editor).MoveLineStart},
-	{MoveLineEnd, ExtendLineEnd, input.Ctrl.Rune('e'), (*Editor).MoveLineEnd},
+	{MoveLeft, ExtendLeft, []input.Chord{{Code: input.Left}}, (*Editor).MoveLeft},
+	{MoveRight, ExtendRight, []input.Chord{{Code: input.Right}}, (*Editor).MoveRight},
+	{MoveUp, ExtendUp, []input.Chord{{Code: input.Up}}, (*Editor).MoveUp},
+	{MoveDown, ExtendDown, []input.Chord{{Code: input.Down}}, (*Editor).MoveDown},
+	{MoveWordLeft, ExtendWordLeft, []input.Chord{input.Alt.Rune('b'), input.Ctrl.With(input.Left)}, (*Editor).MoveWordLeft},
+	{MoveWordRight, ExtendWordRight, []input.Chord{input.Alt.Rune('f'), input.Ctrl.With(input.Right)}, (*Editor).MoveWordRight},
+	{MoveLineStart, ExtendLineStart, []input.Chord{input.Ctrl.Rune('a'), {Code: input.Home}}, (*Editor).MoveLineStart},
+	{MoveLineEnd, ExtendLineEnd, []input.Chord{input.Ctrl.Rune('e'), {Code: input.End}}, (*Editor).MoveLineEnd},
 }
