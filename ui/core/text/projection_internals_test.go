@@ -1,6 +1,7 @@
 package text
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -31,6 +32,35 @@ func FuzzDisplayableSpansJoinIntoDisplayableText(f *testing.F) {
 		for _, cluster := range Clusters(a + b) {
 			if dropped(cluster) {
 				t.Fatalf("%q and %q each keep every byte, but joined display drops %q", a, b, cluster)
+			}
+		}
+	})
+}
+
+// A separable section is walked rune by rune instead of being joined and
+// segmented. Every walk of a line's clusters must see the same clusters either way.
+func FuzzSeparableSectionsWalkTheirSegmentedClusters(f *testing.F) {
+	for _, seed := range []string{
+		"plain ASCII", "tab\there\x01linked\ttab", "中文：“引号”\x01《书名》\t——…\x02宽\x03字",
+		"a\x01́ joins across spans", "中\x02́ does not join across a break", "\xe4\xb8\x01\xad",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, data string) {
+		for _, section := range fuzzLine(data).sections() {
+			type walked struct {
+				cluster Cluster
+				span    *Span
+			}
+			var got, want []walked
+			for cluster, span := range sectionClusters(section) {
+				got = append(got, walked{cluster, span})
+			}
+			for cluster, span := range styledClusters(section, projectDisplay(section.String())) {
+				want = append(want, walked{cluster, span})
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("section %q walks %v, want %v", section, got, want)
 			}
 		}
 	})

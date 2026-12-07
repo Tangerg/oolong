@@ -58,7 +58,7 @@ func TestMalformedBytesCloseValidationWindows(t *testing.T) {
 func TestStandaloneRunesNeverJoinSimpleNeighbours(t *testing.T) {
 	neighbours := []string{"a", " ", "\t", "\n", "\r", "\x01", "\x7f", "\u4e2d", "\u3400", "\uff0c", "\u3001"}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if !standalone(r) {
+		if !Standalone(r) {
 			continue
 		}
 		if encoded := string(r); len(encoded) != 3 || encoded[0] < 0xE2 || encoded[0] > 0xEF {

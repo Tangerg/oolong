@@ -124,15 +124,15 @@ func (i *Iterator) standaloneAt(offset int) int {
 	if b := i.source[offset]; b < 0xE2 || b > 0xEF {
 		return 0
 	}
-	if r, size := utf8.DecodeRuneInString(i.source[offset:]); standalone(r) {
+	if r, size := utf8.DecodeRuneInString(i.source[offset:]); Standalone(r) {
 		return size
 	}
 	return 0
 }
 
-// standalone reports a non-ASCII rune whose Grapheme_Cluster_Break is Other: the
+// Standalone reports a non-ASCII rune whose Grapheme_Cluster_Break is Other: the
 // ideographs and common punctuation of CJK text.
-func standalone(r rune) bool {
+func Standalone(r rune) bool {
 	switch {
 	case r >= 0x4E00 && r <= 0x9FFF, // CJK Unified Ideographs
 		r >= 0x3400 && r <= 0x4DBF, // CJK Unified Ideographs Extension A

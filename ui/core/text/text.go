@@ -156,12 +156,11 @@ func (l Line) Width() int {
 func (l Line) Draw(v grid.View, x, y int) int {
 	d := lineDrawing{view: v, x: x, y: y}
 	for _, section := range l.sections() {
-		display := projectDisplay(section.String())
-		appearance := spanCursor{spans: section, end: len(section[0].Text)}
-		for at, cluster := range display.clusters() {
-			d.cluster(display.text, at, cluster.Text, appearance.at(cluster.From))
+		if separable(section) {
+			d.spans(section)
+		} else {
+			d.clusters(section)
 		}
-		d.drawRun()
 	}
 	d.link("")
 	return d.col
@@ -172,6 +171,10 @@ func (l Line) Draw(v grid.View, x, y int) int {
 // that the line places differently from View.Text, and it starts and ends at
 // cluster boundaries, so the grid segments and measures it exactly as the line
 // does. Text is drawn before any hyperlink over it is stamped.
+//
+// Only a section that is not separable is segmented by the line to find its
+// runs. A separable one is divided into runs by its spans and tabs alone, so its
+// text is segmented once, by the grid.
 type lineDrawing struct {
 	view grid.View
 	x, y int
@@ -209,6 +212,37 @@ func (d *lineDrawing) cluster(text string, at int, cluster string, source *Span)
 		}
 		d.to = at + len(cluster)
 		d.col = layout.Sum(d.col, width)
+	}
+}
+
+// clusters draws a section by segmenting its display text into runs.
+func (d *lineDrawing) clusters(section Line) {
+	display := projectDisplay(section.String())
+	appearance := spanCursor{spans: section, end: len(section[0].Text)}
+	for at, cluster := range display.clusters() {
+		d.cluster(display.text, at, cluster.Text, appearance.at(cluster.From))
+	}
+	d.drawRun()
+}
+
+// spans draws a separable section. Each tab-free piece of a span is exactly the
+// run clusters would build there, and the grid's advance over it is the sum of
+// the widths clusters would add.
+func (d *lineDrawing) spans(section Line) {
+	for i := range section {
+		span := &section[i]
+		for rest := span.Text; rest != ""; {
+			piece, after, tab := strings.Cut(rest, "\t")
+			if piece != "" {
+				d.link(span.Link)
+				d.col = layout.Sum(d.col, d.view.Text(layout.Translate(d.x, d.col), d.y, piece, span.Style))
+			}
+			if tab {
+				d.link("")
+				d.col = layout.Sum(d.col, TabStop-d.col%TabStop)
+			}
+			rest = after
+		}
 	}
 }
 
@@ -308,7 +342,7 @@ func (l Line) eachUnit() iter.Seq[unit] {
 // tabs from col, and returns the column after it and whether to continue.
 func sectionUnits(section Line, offset, col int, yield func(unit) bool) (int, bool) {
 	adjacent := false
-	for cluster, s := range styledClusters(section, projectDisplay(section.String())) {
+	for cluster, s := range sectionClusters(section) {
 		at, size := offset+cluster.From, cluster.To-cluster.From
 		if cluster.Text == "\t" {
 			n := TabStop - col%TabStop

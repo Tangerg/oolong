@@ -3,10 +3,34 @@ package text
 import (
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
+
+// A separable section is drawn without segmenting it, which is sound only while
+// every standalone rune is kept by display and takes columns, as printable ASCII
+// does: a zero-width or dropped one would need the line's own placement.
+func TestStandaloneRunesAreDrawnAsTheyAre(t *testing.T) {
+	for r := rune(0x80); r <= unicode.MaxRune; r++ {
+		if !grapheme.Standalone(r) {
+			continue
+		}
+		if droppedRune(r) || grid.ClusterWidth(string(r)) == 0 {
+			t.Fatalf("standalone %U is dropped or takes no column", r)
+		}
+		if !separable(Line{{Text: string(r)}}) {
+			t.Fatalf("%U is standalone but its section is not separable", r)
+		}
+	}
+	for _, text := range []string{"a\u0301", "中\u0301", "\r\n", "👩", "\x1b", "\xff", "ｶﾞ"} {
+		if separable(Line{{Text: text}}) {
+			t.Fatalf("%q is separable, but the line must segment it", text)
+		}
+	}
+}
 
 // drawByCluster is how Line.Draw worked before it drew runs: one View.Text call
 // per unit. It is the reference the run drawing must reproduce cell for cell.
@@ -78,6 +102,8 @@ func FuzzLineDrawRunsMatchClusterDrawing(f *testing.F) {
 		"क्\x01क conjunct",
 		"zero\u200bwidth\x01\u200b",
 		"plain\x05linked\x04plain\x05again",
+		"中文：“引号”\x01《书名》\t——…\x02宽\x03字\t",
+		"code\tcolumn\x01\tlinked tab\x05中\x04文",
 	} {
 		f.Add(seed, 4, 24) // drawn from the view's left edge
 		f.Add(seed, 1, 9)  // starting left of the view and cut on its right

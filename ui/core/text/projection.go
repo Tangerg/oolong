@@ -4,6 +4,7 @@ import (
 	"iter"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 )
@@ -137,7 +138,7 @@ func (p displayProjection) match(cluster Cluster, offsets []int) (bool, []int) {
 func (l Line) clusters() iter.Seq2[Cluster, *Span] {
 	return func(yield func(Cluster, *Span) bool) {
 		for offset, section := range l.sections() {
-			for cluster, span := range styledClusters(section, projectDisplay(section.String())) {
+			for cluster, span := range sectionClusters(section) {
 				cluster.From += offset
 				cluster.To += offset
 				if !yield(cluster, span) {
@@ -145,6 +146,41 @@ func (l Line) clusters() iter.Seq2[Cluster, *Span] {
 				}
 			}
 		}
+	}
+}
+
+// sectionClusters yields a section's display clusters with the span each starts
+// in. A separable section's clusters are its runes, so it is neither joined into
+// one string nor segmented.
+func sectionClusters(section Line) iter.Seq2[Cluster, *Span] {
+	return func(yield func(Cluster, *Span) bool) {
+		if separable(section) {
+			runeClusters(section, yield)
+			return
+		}
+		for cluster, span := range styledClusters(section, projectDisplay(section.String())) {
+			if !yield(cluster, span) {
+				return
+			}
+		}
+	}
+}
+
+func runeClusters(section Line, yield func(Cluster, *Span) bool) {
+	offset := 0
+	for i := range section {
+		span := &section[i]
+		for at := 0; at < len(span.Text); {
+			size := 1
+			if span.Text[at] >= utf8.RuneSelf {
+				_, size = utf8.DecodeRuneInString(span.Text[at:])
+			}
+			if !yield(Cluster{Text: span.Text[at : at+size], From: offset + at, To: offset + at + size}, span) {
+				return
+			}
+			at += size
+		}
+		offset += len(span.Text)
 	}
 }
 
