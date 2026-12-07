@@ -27,3 +27,11 @@ func (b Block) rule() *text.Span {
 	}
 	return &rule.glyph
 }
+
+func sequenceOf[T any](values ...T) sequence[T] {
+	var s sequence[T]
+	for _, value := range values {
+		s.push(value)
+	}
+	return s
+}

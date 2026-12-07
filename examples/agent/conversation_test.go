@@ -163,7 +163,7 @@ func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 	settled := make(chan struct{})
 	if err := bridge.dispatch.Invoke(t.Context(), func() error {
 		a := bridge.owner
-		a.conversation.render = func(context.Context, string) (grid.Drawable, error) {
+		a.conversation.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 			return nil, failure
 		}
 		if err := a.conversation.Markdown(t.Context(), "retained source"); err != nil {

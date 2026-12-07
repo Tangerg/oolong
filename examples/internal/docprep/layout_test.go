@@ -227,7 +227,7 @@ func TestNewPreparedBodyAtTheSameIdentityCanRecoverFromLayoutFailure(t *testing.
 		var identity base.BlockID
 		var revision uint64
 		fixture.apply(t, func() error {
-			if err := document.Accept(document.Snapshot().Prepare(context.Background(), func(context.Context, string) (grid.Drawable, error) { return old, nil })); err != nil {
+			if err := document.Accept(document.Snapshot().Prepare(context.Background(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return old, nil })); err != nil {
 				return err
 			}
 			item, err := transcript.AddDocument(document)
@@ -246,7 +246,7 @@ func TestNewPreparedBodyAtTheSameIdentityCanRecoverFromLayoutFailure(t *testing.
 			if err := document.Append([]byte(" replacement")); err != nil {
 				return err
 			}
-			if err := document.Accept(document.Snapshot().Prepare(context.Background(), func(context.Context, string) (grid.Drawable, error) { return replacement, nil })); err != nil {
+			if err := document.Accept(document.Snapshot().Prepare(context.Background(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return replacement, nil })); err != nil {
 				return err
 			}
 			if transcript.FirstBlock() != identity || transcript.ContentRevision() == revision {
@@ -339,9 +339,9 @@ func TestReturningToTheReadyWidthRevokesAQueuedLayout(t *testing.T) {
 			if _, err := transcript.Add(body); err != nil {
 				return err
 			}
-			return fixture.queue.Prepare(document, func(ctx context.Context, source string) (grid.Drawable, error) {
+			return fixture.queue.Prepare(document, func(ctx context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 				<-gate
-				return plain(ctx, source)
+				return plain(ctx, source, nil)
 			}, nil)
 		})
 		if !fixture.host.Resize(20, 8) {

@@ -14,10 +14,10 @@ import (
 
 // Source and preparation errors preserve the failed stage without advancing it.
 var (
-	ErrSourceClosed     = errors.New("content: source already ended")
-	ErrSourceLimit      = errors.New("content: source exceeds its byte budget")
-	ErrStalePreparation = errors.New("content: preparation does not match the current source")
-	ErrAlreadyPrepared  = errors.New("content: revision already prepared")
+	ErrSourceClosed       = errors.New("content: source already ended")
+	ErrSourceLimit        = errors.New("content: source exceeds its byte budget")
+	ErrStalePreparation   = errors.New("content: preparation is not newer than the accepted one")
+	ErrForeignPreparation = errors.New("content: preparation belongs to another document")
 )
 
 // Revision identifies one immutable source version within its document.
@@ -53,6 +53,9 @@ type SourceSnapshot struct {
 	version sourceVersion
 	source  string
 	final   bool
+	// earlier is the body accepted when the snapshot was taken, which the
+	// renderer may build on. Bodies are immutable once accepted.
+	earlier grid.Drawable
 }
 
 func (s SourceSnapshot) Revision() Revision { return s.version.revision }
@@ -72,12 +75,14 @@ type Prepared struct {
 	err     error
 }
 
-// Prepare renders this complete snapshot and may run on a worker; it changes no document state.
+// Prepare renders this complete snapshot, handing the renderer the body accepted
+// when the snapshot was taken to build on. It may run on a worker and changes no
+// document state.
 func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
 	if err := context.Cause(ctx); err != nil {
 		return Prepared{version: s.version, err: err}
 	}
-	body, err := checkedResult(render(ctx, s.source))
+	body, err := checkedResult(render(ctx, s.source, s.earlier))
 	return Prepared{version: s.version, body: body, err: err}
 }
 
@@ -199,18 +204,20 @@ func (d *StreamDocument) Abort(cause error) DocumentChange {
 // Snapshot shares an immutable prefix of the append-only source. New bytes
 // extend the builder beyond this string, even when its backing allocation is reused.
 func (d *StreamDocument) Snapshot() SourceSnapshot {
-	return SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended}
+	return SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended, earlier: d.prepared.body}
 }
 
-// Accept transfers a result prepared for the current version of this document.
-// End starts a new version, so a preview cannot settle a final document.
+// Accept transfers a result prepared for any version of this document newer than
+// the accepted one. A preview of a version that later source has already passed
+// is still progress, so source arriving faster than preparation cannot keep every
+// result out. Only a result for the version End started settles the document.
 func (d *StreamDocument) Accept(prepared Prepared) error {
 	d.assertMutable()
-	if prepared.version != d.version {
-		return ErrStalePreparation
+	if prepared.version.owner != d.version.owner {
+		return ErrForeignPreparation
 	}
-	if d.prepared.version == d.version {
-		return ErrAlreadyPrepared
+	if d.prepared.version.owner != nil && prepared.version.revision <= d.prepared.version.revision {
+		return ErrStalePreparation
 	}
 	d.prepared = prepared
 	d.notify()

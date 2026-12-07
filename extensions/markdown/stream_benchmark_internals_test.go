@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
@@ -25,7 +26,7 @@ func BenchmarkMarkdownSnapshotParsing(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				var err error
-				benchmarkDocument, err = renderer(context.Background(), source)
+				benchmarkDocument, err = renderer(context.Background(), source, nil)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -42,7 +43,7 @@ func BenchmarkMarkdownPreparationPhases(b *testing.B) {
 			render := Look{}.Renderer()
 			parse := func(b *testing.B) *Snapshot {
 				b.Helper()
-				body, err := render(b.Context(), source)
+				body, err := render(b.Context(), source, nil)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -140,4 +141,35 @@ func benchmarkMixedSource(size int) string {
 		source.WriteString(section)
 	}
 	return source.String()
+}
+
+// Streaming a whole document in transport-sized chunks, preparing each revision
+// at the reader's width as a UI owner would, measures what a reply costs end to end.
+func BenchmarkMarkdownStreamedDocument(b *testing.B) {
+	const width, chunk = 100, 64
+	for _, size := range []int{16 << 10, 64 << 10} {
+		source := benchmarkMixedSource(size)
+		b.Run(fmt.Sprintf("bytes=%d", len(source)), func(b *testing.B) {
+			render := Look{}.Renderer()
+			b.SetBytes(int64(len(source)))
+			b.ReportAllocs()
+			for b.Loop() {
+				doc, err := content.NewStreamDocument(content.StreamConfig{})
+				if err != nil {
+					b.Fatal(err)
+				}
+				for at := 0; at < len(source); at += chunk {
+					if err := doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
+						b.Fatal(err)
+					}
+					if err := doc.Accept(doc.Snapshot().Prepare(b.Context(), render)); err != nil {
+						b.Fatal(err)
+					}
+					if err := grid.PrepareWidth(b.Context(), doc.Current().Body, width); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
 }

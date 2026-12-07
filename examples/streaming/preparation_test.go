@@ -38,7 +38,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 				return err
 			}
 			c.item, err = c.content.AddDocument(c.document)
-			c.render = func(_ context.Context, source string) (grid.Drawable, error) {
+			c.render = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 				n := active.Add(1)
 				defer active.Add(-1)
 				for previous := peak.Load(); n > previous; previous = peak.Load() {

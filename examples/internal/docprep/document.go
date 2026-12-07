@@ -17,10 +17,13 @@ type documentRequest struct {
 }
 
 func (request *documentRequest) start(q *Queue, active *execution) (*program.Task, error) {
+	// A snapshot taken now covers the latest source and builds on the body the
+	// work that just finished had accepted, not on whatever was shown at Prepare.
+	request.source = request.document.Snapshot()
 	source, render := request.source, request.render
 	width, _ := q.runtime.Size()
-	prepare := func(ctx context.Context, sourceText string) (grid.Drawable, error) {
-		body, err := render(ctx, sourceText)
+	prepare := func(ctx context.Context, sourceText string, earlier grid.Drawable) (grid.Drawable, error) {
+		body, err := render(ctx, sourceText, earlier)
 		if grid.IsNilDrawable(body) {
 			return body, err
 		}

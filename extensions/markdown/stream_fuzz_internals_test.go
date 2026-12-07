@@ -3,12 +3,14 @@ package markdown
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 // Comparing complete cells includes links and styles, not just visible text.
@@ -89,4 +91,85 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A render that keeps an earlier snapshot's settled blocks must equal rendering
+// the same source from scratch: cells, text rows and diagnostics, both at the
+// width the earlier layout was carried from and at another.
+func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
+	for _, source := range []string{
+		"para\n#\n\nnext\n", "para\n#foo\nmore\n", "a\n---\nb\n", "intro\n| a | b |\n| - | - |\n| 1 | 2 |\n\nafter\n",
+		"- a\n\n- b\n\nc\n", "> a\nb\n\nc\n", "    code\n\n    more\n\nend\n", "<!--\n\nx\n-->\n\nafter\n",
+		"```go\ncode\n```\ntext\n\n```bad\nx\n```\n", "[x]\n\nmid\n\n[x]: https://example.test/u\n\nend\n", "$$\na!\n$$\n\n$$\nb\n$$\n", "1. a\n2) b\n",
+		"* a\n* * *\n", "a  \nb\n", "text\r\nmore\r\n\r\nnext\r\n", "\xff\xfe\n\nx\n", "<div\nx\n\ny\n", "<divx>\n\ny\n",
+		"# h\n\n> - q\n>   - r\n>\n> s\n\n---\n\nend", "a\n\n\n\nb\n\n\n", "- a\n  b\n\n  c\n- d\n",
+		// Enough blocks and rows to fill several shared arrays.
+		strings.Repeat("- item\n\npara with some words\n\n", 30),
+	} {
+		f.Add(source)
+	}
+	look := &Look{
+		Glyphs: Unicode(), Link: grid.Style{Attr: grid.Underline}, Strong: grid.Style{Attr: grid.Bold},
+		RenderCode: func(_ context.Context, language, source string) (grid.Drawable, error) {
+			if language == "bad" {
+				return nil, errors.New("bad fence")
+			}
+			return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of(language+":"+source, grid.Style{})}}), nil
+		},
+		RenderMath: func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
+			if strings.Contains(source, "!") {
+				return nil, errors.New("bad formula")
+			}
+			return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("math:"+source, grid.Style{})}}), nil
+		},
+	}
+	f.Fuzz(func(t *testing.T, source string) {
+		if len(source) > 2<<10 {
+			t.Skip()
+		}
+		for _, chunk := range []int{1, 5, 23} {
+			var earlier *Snapshot
+			prepared := 61
+			for at := min(chunk, len(source)); ; at = min(at+chunk, len(source)) {
+				prefix := source[:at]
+				got, gotErr := render(t.Context(), prefix, look, earlier)
+				want, wantErr := render(t.Context(), prefix, look, nil)
+				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || (got == nil) != (want == nil) {
+					t.Fatalf("chunk %d at %d: error %v, want %v", chunk, at, gotErr, wantErr)
+				}
+				if got == nil {
+					break
+				}
+				// The carried layout is at the width the earlier snapshot was
+				// prepared at, so that width is read first, before another replaces it.
+				width := 24 + 16*(at/chunk/2%2)
+				for _, w := range []int{prepared, width, 61} {
+					if !reflect.DeepEqual(cells(t, got, w), cells(t, want, w)) || !reflect.DeepEqual(got.Rows(w), want.Rows(w)) {
+						t.Fatalf("chunk %d at %d width %d: kept blocks rendered differently from %q", chunk, at, w, prefix)
+					}
+				}
+				if err := got.PrepareWidth(t.Context(), width); err != nil {
+					t.Fatal(err)
+				}
+				prepared = width
+				if at == len(source) {
+					break
+				}
+				earlier = got
+			}
+		}
+	})
+}
+
+func cells(t *testing.T, body grid.Drawable, width int) [][]grid.Cell {
+	t.Helper()
+	captured, err := grid.Capture(grid.CaptureConfig{Content: body, Width: width})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := captured.Rows(width)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
 }

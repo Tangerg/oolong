@@ -18,7 +18,13 @@ type Format string
 // Renderer prepares passive content. The caller chooses the execution goroutine.
 // A readable result and an error may coexist. Results must remain semantically
 // stable while displayed; context does not make a renderer cancellable by itself.
-type Renderer func(ctx context.Context, source string) (grid.Drawable, error)
+//
+// earlier is the caller's result for an earlier source of the same content, or
+// nil. A renderer may keep the parts of it that the new source still determines,
+// so a growing document costs its new tail instead of its whole length. It reads
+// earlier concurrently with its display and never mutates it, and anything it
+// does not recognize as its own work gives it nothing to keep.
+type Renderer func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error)
 
 // Binding associates one format with its sole renderer.
 type Binding struct {
@@ -60,9 +66,10 @@ func New(cfg Config) (*Registry, error) {
 	return r, nil
 }
 
-// Render selects exactly one renderer. Cancellation before dispatch prevents the
-// call; after dispatch the renderer owns cancellation. Errors preserve their
-// identity for errors.Is/As. No alternative renderer is tried after failure.
+// Render selects exactly one renderer for a one-shot result, so the renderer has
+// nothing earlier to keep. Cancellation before dispatch prevents the call; after
+// dispatch the renderer owns cancellation. Errors preserve their identity for
+// errors.Is/As. No alternative renderer is tried after failure.
 func (r *Registry) Render(ctx context.Context, format Format, source string) (grid.Drawable, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
@@ -75,7 +82,7 @@ func (r *Registry) Render(ctx context.Context, format Format, source string) (gr
 	if render == nil {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownFormat, name)
 	}
-	result, err := checkedResult(render(ctx, source))
+	result, err := checkedResult(render(ctx, source, nil))
 	if err != nil {
 		return result, fmt.Errorf("content: render %q: %w", name, err)
 	}

@@ -22,12 +22,12 @@ func TestRendererDepthUsesAnExplicitStackAndPersistentRails(t *testing.T) {
 	parent.AppendChild(parent, paragraph)
 	paragraph.AppendChild(paragraph, sourceText(0, len("deep")))
 
-	rendered := renderer{source: []byte("deep"), look: Look{Glyphs: Glyphs{Bar: "|"}}}
-	rendered.render(t.Context(), root, frame{})
-	if len(rendered.blocks) != 1 {
-		t.Fatalf("blocks = %d, want 1", len(rendered.blocks))
+	rendered := renderer{source: []byte("deep"), look: &Look{Glyphs: Glyphs{Bar: "|"}}}
+	rendered.render(t.Context(), root)
+	if rendered.blocks.len() != 1 {
+		t.Fatalf("blocks = %d, want 1", rendered.blocks.len())
 	}
-	block := rendered.blocks[0]
+	block := rendered.blocks.at(0)
 	if block.prefix.indent != depth*2 {
 		t.Fatalf("indent = %d, want %d", block.prefix.indent, depth*2)
 	}
@@ -54,7 +54,7 @@ func TestInlineAndPlainWalkArbitraryASTDepthWithoutRecursion(t *testing.T) {
 	}
 	parent.AppendChild(parent, sourceText(0, len("deep")))
 
-	rendered := renderer{source: []byte("deep")}
+	rendered := renderer{source: []byte("deep"), look: &Look{}}
 	lines := rendered.inline(root, grid.Style{})
 	if len(lines) != 1 || lines[0].String() != "deep" {
 		t.Fatalf("inline rendering = %v", lines)
@@ -76,7 +76,7 @@ func TestInlineRenderingDoesNotAllocatePerAdjacentNode(t *testing.T) {
 	}
 	allocations := func(document ast.Node) float64 {
 		return testing.AllocsPerRun(3, func() {
-			lines := (&renderer{source: []byte("x")}).inline(document, grid.Style{})
+			lines := (&renderer{source: []byte("x"), look: &Look{}}).inline(document, grid.Style{})
 			if len(lines) != 1 || len(lines[0]) != 1 {
 				panic("inline writer did not compact adjacent nodes")
 			}

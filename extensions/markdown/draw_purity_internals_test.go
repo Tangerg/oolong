@@ -95,22 +95,22 @@ func markdownDrawPurityCases() []drawtest.Case {
 	// also stops part way through — the path that would tempt an implementation to
 	// trim the memo it just built.
 	item := &listItem{
-		body: Snapshot{blocks: []Block{{
+		body: Snapshot{blocks: sequenceOf(Block{
 			body:   textBody{plain("an item long enough to wrap twice over")},
 			prefix: blockPrefix{indent: 2},
-		}}},
+		})},
 		prefix: blockPrefix{indent: 2},
 		marker: &prefixMark{span: text.Span{Text: "- "}},
 	}
-	prepared := &Snapshot{blocks: []Block{
-		{body: textBody{plain("a heading")}},
-		{body: item, blankBefore: true},
-		{
+	prepared := &Snapshot{blocks: sequenceOf(
+		Block{body: textBody{plain("a heading")}},
+		Block{body: item, blankBefore: true},
+		Block{
 			body:   textBody{plain("a quotation that also wraps")},
 			prefix: blockPrefix{indent: 2, rails: &prefixMark{span: text.Span{Text: "| "}}}, blankBefore: true,
 		},
-		{body: ruleBody{glyph: text.Span{Text: "-"}}, blankBefore: true},
-		{
+		Block{body: ruleBody{glyph: text.Span{Text: "-"}}, blankBefore: true},
+		Block{
 			body: &table{
 				rows: [][]text.Line{
 					{plain("name"), plain("description")},
@@ -120,8 +120,8 @@ func markdownDrawPurityCases() []drawtest.Case {
 			},
 			blankBefore: true,
 		},
-		{body: textBody{plain("after the rule")}, blankBefore: true},
-	}}
+		Block{body: textBody{plain("after the rule")}, blankBefore: true},
+	)}
 	projection := prepared.arrange(14)
 	return append(cases, drawtest.Case{
 		Name: "*Snapshot", Width: 14, Height: 6,

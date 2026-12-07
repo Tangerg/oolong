@@ -96,7 +96,9 @@ type line string
 func (line) HeightForWidth(int) int   { return 1 }
 func (body line) Draw(view grid.View) { view.Text(0, 0, string(body), grid.Style{}) }
 
-func plain(_ context.Context, source string) (grid.Drawable, error) { return line(source), nil }
+func plain(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
+	return line(source), nil
+}
 
 func newGate(t *testing.T) (<-chan struct{}, func()) {
 	t.Helper()
@@ -113,7 +115,7 @@ func TestQueueCoalescesSourceRevisionsAndPreservesEOF(t *testing.T) {
 		gate, release := newGate(t)
 		sources := make(chan string, 4)
 		var running, peak atomic.Int32
-		var render content.Renderer = func(_ context.Context, source string) (grid.Drawable, error) {
+		var render content.Renderer = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			active := running.Add(1)
 			defer running.Add(-1)
 			if active > peak.Load() {
@@ -179,31 +181,47 @@ func TestQueueCoalescesSourceRevisionsAndPreservesEOF(t *testing.T) {
 	})
 }
 
-func TestSupersededSourceCannotPublishAnOldPreparation(t *testing.T) {
+// Source that arrives while a preview is prepared neither cancels that preview nor
+// keeps it out: it lands as progress, and the newest revision is prepared after it
+// on top of the body it left.
+func TestNewerSourceLetsTheRunningPreviewLandFirst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newQueueFixture(t, 0)
 		gate, release := newGate(t)
-		document := newDocument(t, "a", false)
-		fixture.apply(t, func() error {
-			return fixture.queue.Prepare(document, func(_ context.Context, source string) (grid.Drawable, error) {
+		var cancelled bool
+		var earlier []grid.Drawable
+		var render content.Renderer = func(ctx context.Context, source string, body grid.Drawable) (grid.Drawable, error) {
+			earlier = append(earlier, body)
+			if source == "a" {
 				<-gate
-				return line(source), nil
-			}, nil)
+				cancelled = ctx.Err() != nil
+			}
+			return line(source), nil
+		}
+		document := newDocument(t, "a", false)
+		var shown []grid.Drawable
+		document.Subscribe(func(change content.DocumentChange) {
+			if change.Body != nil && (len(shown) == 0 || shown[len(shown)-1] != change.Body) {
+				shown = append(shown, change.Body)
+			}
 		})
+		fixture.apply(t, func() error { return fixture.queue.Prepare(document, render, nil) })
 		synctest.Wait()
-		fixture.apply(t, func() error { return document.Append([]byte("b")) })
+		fixture.apply(t, func() error {
+			if err := document.Append([]byte("b")); err != nil {
+				return err
+			}
+			return fixture.queue.Prepare(document, render, nil)
+		})
 		release()
 		synctest.Wait()
 		fixture.apply(t, func() error {
-			if change := document.Current(); change.State != content.Preparing || change.Body != nil || len(fixture.failures) != 0 {
-				t.Errorf("stale result changed the document: %+v, diagnostics %v", change, fixture.failures)
+			change := document.Current()
+			if cancelled || change.State != content.Receiving || !slices.Equal(shown, []grid.Drawable{line("a"), line("ab")}) {
+				t.Errorf("cancelled=%v shown=%v final=%+v", cancelled, shown, change)
 			}
-			return fixture.queue.Prepare(document, plain, nil)
-		})
-		synctest.Wait()
-		fixture.apply(t, func() error {
-			if change := document.Current(); change.State != content.Receiving || change.Body != line("ab") {
-				t.Errorf("latest revision was not prepared: %+v", change)
+			if !slices.Equal(earlier, []grid.Drawable{nil, line("a")}) || len(fixture.failures) != 0 {
+				t.Errorf("preparations built on %v, diagnostics %v", earlier, fixture.failures)
 			}
 			return nil
 		})
@@ -218,7 +236,7 @@ func TestClearWaitsForNoncooperativeWorkerBeforeReplacement(t *testing.T) {
 		oldFinished, oldAfter, newFinished := false, false, false
 		old := newDocument(t, "old", true)
 		fresh := newDocument(t, "fresh", true)
-		var render content.Renderer = func(_ context.Context, source string) (grid.Drawable, error) {
+		var render content.Renderer = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			started <- source
 			if source == "old" {
 				<-gate
@@ -264,13 +282,13 @@ func TestFinalPreparationFailuresHaveOneCompletionOwner(t *testing.T) {
 		render content.Renderer
 		want   error
 	}{
-		{"returned error", func(context.Context, string) (grid.Drawable, error) { return nil, cause }, cause},
-		{"panic", func(context.Context, string) (grid.Drawable, error) { panic(cause) }, program.ErrTaskAborted},
-		{"Goexit", func(context.Context, string) (grid.Drawable, error) {
+		{"returned error", func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return nil, cause }, cause},
+		{"panic", func(context.Context, string, grid.Drawable) (grid.Drawable, error) { panic(cause) }, program.ErrTaskAborted},
+		{"Goexit", func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 			runtime.Goexit()
 			return nil, program.ErrTaskAborted
 		}, program.ErrTaskAborted},
-		{"cancellation outcome", func(context.Context, string) (grid.Drawable, error) { return nil, context.Canceled }, context.Canceled},
+		{"cancellation outcome", func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return nil, context.Canceled }, context.Canceled},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -325,7 +343,11 @@ func TestStartRejectionSettlesAnAcceptedFinalRequest(t *testing.T) {
 					started := make(chan struct{})
 					previous := newDocument(t, "old", false)
 					fixture.apply(t, func() error {
-						return fixture.queue.Prepare(previous, func(context.Context, string) (grid.Drawable, error) { close(started); <-gate; return line("old"), nil }, nil)
+						return fixture.queue.Prepare(previous, func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+							close(started)
+							<-gate
+							return line("old"), nil
+						}, nil)
 					})
 					<-started
 				}
@@ -365,7 +387,7 @@ func TestPendingCapacityStillAcceptsTheLatestEOFForAnAdmittedDocument(t *testing
 		started := make(chan struct{})
 		old := newDocument(t, "active", false)
 		fixture.apply(t, func() error {
-			return fixture.queue.Prepare(old, func(context.Context, string) (grid.Drawable, error) {
+			return fixture.queue.Prepare(old, func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 				close(started)
 				<-gate
 				return line("active"), nil
@@ -413,7 +435,7 @@ func TestAfterClearRevokesRemainingCallbacksAndPreparedFinalCompletesSynchronous
 		document := newDocument(t, "final", true)
 		var callbacks []string
 		fixture.apply(t, func() error {
-			if err := fixture.queue.Prepare(document, func(context.Context, string) (grid.Drawable, error) { <-gate; return line("final"), nil }, nil); err != nil {
+			if err := fixture.queue.Prepare(document, func(context.Context, string, grid.Drawable) (grid.Drawable, error) { <-gate; return line("final"), nil }, nil); err != nil {
 				return err
 			}
 			if err := fixture.queue.After(func() { callbacks = append(callbacks, "first"); fixture.queue.Clear() }); err != nil {
@@ -483,7 +505,10 @@ func TestOnlyUnpreparedRevisionsStartWork(t *testing.T) {
 		}
 		provisional := newDocument(t, "partial", false)
 		started := 0
-		count := func(ctx context.Context, source string) (grid.Drawable, error) { started++; return plain(ctx, source) }
+		count := func(ctx context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
+			started++
+			return plain(ctx, source, nil)
+		}
 		fixture.apply(t, func() error {
 			if err := provisional.Accept(provisional.Snapshot().Prepare(context.Background(), plain)); err != nil {
 				return err

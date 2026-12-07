@@ -14,7 +14,7 @@ import (
 )
 
 func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
-	body, err := markdown.Look{}.Renderer()(t.Context(), "alpha beta gamma")
+	body, err := markdown.Look{}.Renderer()(t.Context(), "alpha beta gamma", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
 }
 
 func TestPreparedRowsCanBeReadWhileAnotherWidthIsPrepared(t *testing.T) {
-	body, err := markdown.Look{}.Renderer()(t.Context(), "alpha beta gamma")
+	body, err := markdown.Look{}.Renderer()(t.Context(), "alpha beta gamma", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestMeasurementKeepsReadyRowsAtTheSameWidth(t *testing.T) {
 				return 1
 			}), nil
 		}
-		body, err := look.Renderer()(t.Context(), "~~~custom\ncontent\n~~~")
+		body, err := look.Renderer()(t.Context(), "~~~custom\ncontent\n~~~", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

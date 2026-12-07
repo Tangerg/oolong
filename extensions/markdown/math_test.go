@@ -13,7 +13,7 @@ import (
 func TestDisplayMathUsesTheConsumerRenderer(t *testing.T) {
 	var source string
 	appearance := look()
-	appearance.RenderMath = func(_ context.Context, got string) (grid.Drawable, error) {
+	appearance.RenderMath = func(_ context.Context, got string, _ grid.Drawable) (grid.Drawable, error) {
 		source = got
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{
 			text.Of("numerator", grid.Style{}),
@@ -34,7 +34,7 @@ func TestDisplayMathUsesTheConsumerRenderer(t *testing.T) {
 func TestMathFenceUsesTheSameRenderer(t *testing.T) {
 	var calls []string
 	appearance := look()
-	appearance.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
+	appearance.RenderMath = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		calls = append(calls, source)
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("formula", grid.Style{})}}), nil
 	}
@@ -52,7 +52,7 @@ func TestMathWithoutARendererShowsItsSource(t *testing.T) {
 
 func TestEmptyMathRenderingIsDifferentFromDeclining(t *testing.T) {
 	appearance := look()
-	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{}}), nil
 	}
 	doc := mustRender(t, "$$\nx^2 + y^2\n$$", appearance)
@@ -71,7 +71,7 @@ func TestEmptyMathRenderingIsDifferentFromDeclining(t *testing.T) {
 
 func TestDisplayMathDelimitersOccupyTheirOwnLines(t *testing.T) {
 	appearance := look()
-	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("formula", grid.Style{})}}), nil
 	}
 	// Inline dollars and four-space indentation remain ordinary Markdown. Treating
@@ -82,7 +82,7 @@ func TestDisplayMathDelimitersOccupyTheirOwnLines(t *testing.T) {
 
 func TestMathLayoutIsClippedRatherThanReflowed(t *testing.T) {
 	appearance := look()
-	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("abcdef", grid.Style{})}}), nil
 	}
 	doc := mustRender(t, "$$\nx\n$$", appearance)
@@ -96,7 +96,7 @@ func TestMathLayoutIsClippedRatherThanReflowed(t *testing.T) {
 func TestMathRendererOutputIsOwned(t *testing.T) {
 	line := text.Of("formula", grid.Style{})
 	appearance := look()
-	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{line}}), nil
 	}
 	doc := mustRender(t, "$$\nx\n$$", appearance)
@@ -113,7 +113,7 @@ func TestDisplayMathChecksEachFenceAtItsOwnIndent(t *testing.T) {
 	} {
 		var body string
 		var look markdown.Look
-		look.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
+		look.RenderMath = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			body = source
 			return nil, markdown.ErrUnhandled
 		}

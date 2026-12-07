@@ -169,7 +169,7 @@ func TestNestedParserFailurePreservesOuterDocument(t *testing.T) {
 		return nil, markdown.ErrBlockNestingLimit
 	}
 	render := look.Renderer()
-	body, err := render(t.Context(), "before\n\n```custom\nsource\n```")
+	body, err := render(t.Context(), "before\n\n```custom\nsource\n```", nil)
 	var located *markdown.ExtensionError
 	if !errors.As(err, &located) || located.Block != 1 || !errors.Is(err, markdown.ErrBlockNestingLimit) {
 		t.Fatalf("extension diagnostic = %v", err)
@@ -193,11 +193,11 @@ func TestCancelledRenderStopsBeforeTheNextPeer(t *testing.T) {
 		return nil, failure
 	}
 	mathCalls := 0
-	appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+	appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		mathCalls++
 		return drawing{}, nil
 	}
-	body, err := appearance.Renderer()(ctx, "```go\nx\n```\n\n$$\ny\n$$")
+	body, err := appearance.Renderer()(ctx, "```go\nx\n```\n\n$$\ny\n$$", nil)
 	if body != nil || mathCalls != 0 || !errors.Is(err, stopped) || !errors.Is(err, failure) {
 		t.Fatalf("body %T, math calls %d, error %v", body, mathCalls, err)
 	}

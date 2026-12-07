@@ -30,7 +30,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 		defer release()
 		var document *content.StreamDocument
 		if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
-			c.render = func(_ context.Context, source string) (grid.Drawable, error) {
+			c.render = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 				close(entered)
 				<-gate
 				return preparedText(source), nil

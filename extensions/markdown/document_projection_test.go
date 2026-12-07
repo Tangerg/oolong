@@ -74,7 +74,7 @@ func TestDocumentRejectsUnrepresentableRowsWithoutReplacingItsLayout(t *testing.
 }
 
 func TestPreparedWidthsCanBeReadConcurrently(t *testing.T) {
-	body, err := markdown.Look{}.Renderer()(t.Context(), "one two")
+	body, err := markdown.Look{}.Renderer()(t.Context(), "one two", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

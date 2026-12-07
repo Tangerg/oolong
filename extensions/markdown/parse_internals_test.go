@@ -114,7 +114,7 @@ func TestParsePropagatesUnexpectedPanics(t *testing.T) {
 func TestRendererMarksBlockNestingFailureAsFailed(t *testing.T) {
 	source := "before\n\n" + strings.Repeat("> ", maxBlockNesting) + "leaf"
 	renderer := Look{}.Renderer()
-	body, err := renderer(t.Context(), source)
+	body, err := renderer(t.Context(), source, nil)
 	if !errors.Is(err, ErrBlockNestingLimit) || body != nil {
 		t.Errorf("renderer body=%T error=%v", body, err)
 	}

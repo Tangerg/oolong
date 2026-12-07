@@ -84,7 +84,7 @@ func TestStreamingFinalSemanticsEqualWholeSource(t *testing.T) {
 	}
 	renderer := look().Renderer()
 	for _, source := range sources {
-		whole, err := renderer(context.Background(), source)
+		whole, err := renderer(context.Background(), source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,11 +134,11 @@ func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 	appearance := markdown.Look{Headings: headings}
 	renderer := appearance.Renderer()
 	headings[0] = grid.Style{Attr: grid.Italic}
-	first, err := renderer(context.Background(), "# first\n\n[ref]: /previous\n")
+	first, err := renderer(context.Background(), "# first\n\n[ref]: /previous\n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := renderer(context.Background(), "[link][ref]\n")
+	second, err := renderer(context.Background(), "[link][ref]\n", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

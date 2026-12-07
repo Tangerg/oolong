@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"sync/atomic"
 
@@ -18,13 +17,17 @@ import (
 )
 
 // Snapshot owns the immutable blocks produced by one render and caches layout
-// at one width. Its zero value and a nil pointer both project an empty document.
+// at one width. It also holds its normalized source through the line its
+// settled blocks end at, which a later render checks before keeping them; for
+// valid UTF-8 with LF line endings that is the stream's own source, not a copy. Its zero value and a nil pointer both project an empty document.
 // Concurrent projections keep their own layout even when another width replaces
 // the memo. Embedded drawables must support concurrent reads when used this way.
 // A Snapshot must not be copied after first use.
 type Snapshot struct {
-	blocks []Block
-	layout atomic.Pointer[documentLayout]
+	blocks sequence[Block]
+	// settled is what a render of a longer source may keep, or nil for nothing.
+	settled *settledPrefix
+	layout  atomic.Pointer[documentLayout]
 }
 
 // Blocks returns the top-level blocks in source order. Editing the returned
@@ -33,10 +36,12 @@ func (d *Snapshot) Blocks() []Block {
 	if d == nil {
 		return nil
 	}
-	return slices.Clone(d.blocks)
+	return d.blocks.slice()
 }
 
 type placedBlock struct {
+	// block indexes the snapshot's blocks; a block with no rows has no place.
+	block  int
 	top    int
 	layout blockLayout
 	// gap is the quotation that encloses both this block and the one before it,
@@ -46,14 +51,23 @@ type placedBlock struct {
 }
 
 type documentLayout struct {
-	places []placedBlock
+	places sequence[placedBlock]
 	// Measuring an embedded drawable must not allocate its complete text extent.
 	// Explicit preparation warms this separate memo before a UI owner needs rows.
 	rows          atomic.Pointer[rowProjection]
 	width, height int
 }
 
-type rowProjection struct{ values []text.Row }
+type rowProjection struct{ values sequence[text.Row] }
+
+// clone returns the rows as an owned slice whose text a caller may edit.
+func (p *rowProjection) clone() []text.Row {
+	rows := make([]text.Row, 0, p.values.len())
+	for _, row := range p.values.from(0) {
+		rows = append(rows, row.Clone())
+	}
+	return rows
+}
 
 // HeightForWidth prepares missing geometry without materializing text rows.
 // It panics if the combined row height does not fit an int.
@@ -75,11 +89,11 @@ func (d *documentLayout) Draw(v grid.View) {
 	if visible.Empty() {
 		return
 	}
-	first := sort.Search(len(d.places), func(index int) bool {
-		placed := d.places[index]
+	first := sort.Search(d.places.len(), func(index int) bool {
+		placed := d.places.at(index)
 		return placed.top+placed.layout.height > visible.Min.Y
 	})
-	for _, placed := range d.places[first:] {
+	for _, placed := range d.places.from(first) {
 		if placed.gap != nil && placed.top-1 < visible.Max.Y {
 			placed.gap.draw(v.Sub(grid.Area(0, placed.top-1, d.width-1, 1)), 0)
 		}
@@ -99,7 +113,7 @@ func (d *Snapshot) Rows(width int) []text.Row {
 // Rows keeps the same width as the prepared cells, even when the destination clips them.
 func (d *documentLayout) Rows(int) []text.Row {
 	rows, _ := d.prepareRows(context.Background())
-	return text.CloneRows(rows.values)
+	return rows.clone()
 }
 
 func (d *Snapshot) arrange(width int) *documentLayout {
@@ -150,18 +164,8 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	if previous != nil && previous.width == width {
 		return previous, nil
 	}
-	result := &documentLayout{width: width, places: make([]placedBlock, 0, len(d.blocks))}
-	for _, block := range d.blocks {
-		if err := context.Cause(ctx); err != nil {
-			return nil, err
-		}
-		placed, err := block.prepareLayout(ctx, width)
-		if err != nil {
-			return nil, err
-		}
-		result.place(placed, block.blankBefore)
-	}
-	if err := context.Cause(ctx); err != nil {
+	result := &documentLayout{width: width, places: sequenceFor[placedBlock](d.blocks.len())}
+	if err := result.extend(ctx, &d.blocks, 0); err != nil {
 		return nil, err
 	}
 	// A competing measurement may already have published this width and its rows.
@@ -174,7 +178,51 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	return result, nil
 }
 
-func (d *documentLayout) place(block blockLayout, blankBefore bool) {
+// extend places blocks from index from on below the blocks already placed.
+func (d *documentLayout) extend(ctx context.Context, blocks *sequence[Block], from int) error {
+	for index, block := range blocks.from(from) {
+		if err := context.Cause(ctx); err != nil {
+			return err
+		}
+		placed, err := block.prepareLayout(ctx, d.width)
+		if err != nil {
+			return err
+		}
+		d.place(index, placed, block.blankBefore)
+	}
+	return context.Cause(ctx)
+}
+
+// carry lays this snapshot out at the width of earlier, the layout of the
+// snapshot its first kept blocks came from. Those blocks keep their places and,
+// when earlier had them, their text rows; only the rest is wrapped and projected.
+// A different width later is laid out from scratch as usual.
+func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int) error {
+	if earlier == nil {
+		return nil
+	}
+	shared := sort.Search(earlier.places.len(), func(index int) bool { return earlier.places.at(index).block >= kept })
+	result := &documentLayout{width: earlier.width, places: earlier.places.prefix(shared)}
+	if shared > 0 {
+		last := result.places.at(shared - 1)
+		result.height = last.top + last.layout.height
+	}
+	keptHeight := result.height
+	if err := result.extend(ctx, &d.blocks, kept); err != nil {
+		return err
+	}
+	if rows := earlier.rows.Load(); rows != nil {
+		projection := &rowProjection{values: rows.values.prefix(keptHeight)}
+		if err := result.project(ctx, shared, &projection.values); err != nil {
+			return err
+		}
+		result.rows.Store(projection)
+	}
+	d.layout.Store(result)
+	return nil
+}
+
+func (d *documentLayout) place(index int, block blockLayout, blankBefore bool) {
 	if block.height == 0 {
 		return
 	}
@@ -182,13 +230,13 @@ func (d *documentLayout) place(block blockLayout, blankBefore bool) {
 	var gap *prefixMark
 	if blankBefore && top > 0 {
 		top = layout.Sum(top, 1)
-		gap = sharedRails(d.places[len(d.places)-1].layout.quotation, block.quotation)
+		gap = sharedRails(d.places.at(d.places.len()-1).layout.quotation, block.quotation)
 	}
 	end := layout.Sum(top, block.height)
 	if end-top != block.height {
 		panic("markdown: document row space exhausted")
 	}
-	d.places = append(d.places, placedBlock{top: top, layout: block, gap: gap})
+	d.places.push(placedBlock{block: index, top: top, layout: block, gap: gap})
 	d.height = end
 }
 
@@ -212,24 +260,37 @@ func (d *documentLayout) prepareRows(ctx context.Context) (*rowProjection, error
 	if previous := d.rows.Load(); previous != nil {
 		return previous, nil
 	}
-	result := &rowProjection{values: make([]text.Row, d.height)}
-	for _, placed := range d.places {
-		if err := context.Cause(ctx); err != nil {
-			return nil, err
-		}
-		rows, err := placed.layout.project(ctx)
-		if err != nil {
-			return nil, err
-		}
-		copy(result.values[placed.top:], rows)
-	}
-	if err := context.Cause(ctx); err != nil {
+	result := &rowProjection{values: sequenceFor[text.Row](d.height)}
+	if err := d.project(ctx, 0, &result.values); err != nil {
 		return nil, err
 	}
 	if d.rows.CompareAndSwap(nil, result) {
 		return result, nil
 	}
 	return d.rows.Load(), nil
+}
+
+// project appends the rows of the places from index from on to rows, which
+// already holds every row above them, and a blank row wherever no block is.
+// Each place projects exactly its height in rows.
+func (d *documentLayout) project(ctx context.Context, from int, rows *sequence[text.Row]) error {
+	for _, placed := range d.places.from(from) {
+		if err := context.Cause(ctx); err != nil {
+			return err
+		}
+		projected, err := placed.layout.project(ctx)
+		if err != nil {
+			return err
+		}
+		for rows.len() < placed.top {
+			rows.push(text.Row{})
+		}
+		rows.pushAll(projected)
+	}
+	for rows.len() < d.height {
+		rows.push(text.Row{})
+	}
+	return context.Cause(ctx)
 }
 
 // Look uses terminal-default appearance at its zero value so this parser module need not

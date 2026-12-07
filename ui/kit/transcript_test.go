@@ -231,7 +231,9 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 	}
 	prepare := func(body string) {
 		testcheck.NoError(t, d.Append([]byte(body)))
-		testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), func(_ context.Context, _ string) (grid.Drawable, error) { return &said{[]string{body}}, nil })))
+		testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), func(_ context.Context, _ string, _ grid.Drawable) (grid.Drawable, error) {
+			return &said{[]string{body}}, nil
+		})))
 	}
 	prepare("former")
 	transcriptPaint(t, r, 20, 1, 1)

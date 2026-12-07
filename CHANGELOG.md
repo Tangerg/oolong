@@ -8,6 +8,13 @@
 
 - Remove `base.(*Scroll).SetWheel` and `core/input.(*WheelAccumulator).SetWheel`. A session stamps its terminal's batching on each wheel report as `input.Mouse.Wheel`, so every scroll view measures a notch the same way without being told. Delete the calls; read `program.Environment.Wheel` only to know the batching before a report arrives.
 - `core/input.(*WheelAccumulator).Accumulate` takes the wheel report itself, `Accumulate(report input.Mouse) int`, in place of a time and a report count. Pass each report once; any other mouse action returns zero and leaves the gesture untouched.
+- `core/content.Renderer` takes the caller's earlier result: `func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error)`. `SourceSnapshot.Prepare` passes the body accepted when the snapshot was taken; `Registry.Render` passes nil. Add the parameter to every renderer; one that keeps nothing ignores it.
+- `core/content.(*StreamDocument).Accept` takes any preparation newer than the accepted one, not only one for the current revision, so source that arrives faster than preparation no longer keeps every preview out. Only a result for the revision `End` started settles the document. `core/content.ErrAlreadyPrepared` is removed: a repeated or older result returns `ErrStalePreparation`, and one from another document returns the new `ErrForeignPreparation`.
+
+#### extensions/markdown
+
+- `Look.RenderMath` is a `content.Renderer` and takes the earlier parameter too; Markdown always passes nil to it.
+- The renderer from `Look.Renderer` keeps the blocks its earlier `Snapshot` had settled and renders only the rest, carrying that snapshot's layout forward. Streaming a 64 KiB reply in 64-byte chunks costs about 150 times less time and 100 times fewer allocated bytes. A document with a link reference definition is still rendered whole.
 
 #### extensions/highlight
 

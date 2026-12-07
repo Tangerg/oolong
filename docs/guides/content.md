@@ -12,11 +12,11 @@ Language: English | [简体中文](../zh/guides/content.md)
 
 Run `go run ./examples/content`; the [content example](https://github.com/Tangerg/oolong/tree/main/examples/content) composes independent Markdown, highlighting and mathematics renderers. `core/content.Registry` dispatches an explicit format to a registered renderer. It never guesses syntax from incoming text.
 
-A renderer consumes context and a complete source string, returning a passive `grid.Drawable` and an error. Useful content may accompany an error. The application decides whether a failed preparation is displayed as partial content; ignoring the error would erase a real failure fact.
+A renderer consumes context, a complete source string and the caller's earlier result for the same content, returning a passive `grid.Drawable` and an error. A one-shot render, such as `Registry.Render`, passes nil; a renderer that keeps nothing ignores it. Useful content may accompany an error. The application decides whether a failed preparation is displayed as partial content; ignoring the error would erase a real failure fact.
 
 ## Prepare complete snapshots
 
-`look.Renderer()` captures its appearance and returns a neutral `content.Renderer`. Set `Look.Glyphs` from `markdown.GlyphsFor(locale)` with the locale the host reports, as `latex.GlyphsFor` does for formulas: an explicit non-UTF locale receives ASCII marks. Each preparation renders the whole source. The returned document view can be drawn and reflowed, but it does not expose semantic setters that could revise an accepted result.
+`look.Renderer()` captures its appearance and returns a neutral `content.Renderer`. Set `Look.Glyphs` from `markdown.GlyphsFor(locale)` with the locale the host reports, as `latex.GlyphsFor` does for formulas: an explicit non-UTF locale receives ASCII marks. A preparation keeps the blocks its earlier result had settled and renders the rest, as [Stream bounded content](streaming.md) describes. The returned document view can be drawn and reflowed, but it does not expose semantic setters that could revise an accepted result.
 
 `SourceSnapshot.Prepare` may run as `program.Work[content.Prepared]`. `StreamDocument.Accept` validates the originating identity, revision and EOF state. A late worker cannot replace newer content. Custom renderers must transfer read-only semantic results; layout caches do not authorize source mutation.
 

@@ -57,7 +57,7 @@ func TestTranscriptDocumentChangeReplacesCachedProjection(t *testing.T) {
 	before := model.ContentRevision()
 	testcheck.NoError(t, document.Append([]byte("new text")))
 	body := newCountedTextProjection(document.Snapshot().Text())
-	prepared := document.Snapshot().Prepare(context.Background(), func(context.Context, string) (grid.Drawable, error) { return body, nil })
+	prepared := document.Snapshot().Prepare(context.Background(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, nil })
 	testcheck.NoError(t, document.Accept(prepared))
 	if model.ContentRevision() == before {
 		t.Fatal("accepted document content did not advance its public revision")

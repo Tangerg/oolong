@@ -16,11 +16,11 @@ contentType: How-to
 
 `scope.StartStream(program.StreamWork{Limit: limit, Produce: produce, Consume: consume})` 启动字节生产任务。生产者向传入的 `io.Writer` 写入，再返回源错误。作用域存续期间，UI 按序接收字节和唯一的结束批次。关闭作用域会唤醒阻塞写入并撤销待交付批次。生产者和它的缓冲区各占一个资源名额。
 
-共享的 `examples/internal/docprep` 组合最多准入一个实际执行中的准备任务，每个文档只保留最新待处理快照。`Task.Cancel` 请求取消，不能证明已进入的解析器已经退出。只有前一个 `Run` 真正返回并交付所有者侧完成回调，才启动下一个准备。关闭作用域会撤销交付，不能用每个 chunk 都关闭并重建作用域的方式代替执行准入。
+共享的 `examples/internal/docprep` 组合最多准入一个实际执行中的准备任务，每个文档只保留最新待处理快照。新源不会取消已在运行的准备：它的结果仍比屏幕上的正文新，因此照常落地，之后再取最新快照继续准备。如果每个 chunk 都取消，源到达快于一次准备时，所有预览都会被挡在外面。`Task.Cancel` 请求取消，不能证明已进入的解析器已经退出。只有前一个 `Run` 真正返回并交付所有者侧完成回调，才启动下一个准备。关闭作用域会撤销交付，不能用每个 chunk 都关闭并重建作用域的方式代替执行准入。
 
 ## 绘制前准备目标宽度
 
-`markdown.Look.Renderer` 创建的渲染器会返回被动的 `markdown.Snapshot`，它实现了 `grid.WidthPreparer`。解析本身不代表宽度相关工作已经完成。在 worker 中调用 `grid.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`grid.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此同一个调度器适用于所有渲染器。
+`markdown.Look.Renderer` 创建的渲染器会返回被动的 `markdown.Snapshot`，它实现了 `grid.WidthPreparer`。每次准备都会收到快照创建时已接受的正文。Markdown 渲染器保留该正文中已定型的块，即最后一个开头行已经结束的顶层块之前的全部块，只渲染其余部分，并按该正文已准备的宽度沿用之前的排版。因此流式回复每个修订的开销约为最后一个块，而不是全文长度。链接引用定义可能改变任何块，含有引用定义的文档会整篇渲染。解析本身不代表宽度相关工作已经完成。在 worker 中调用 `grid.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`grid.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此同一个调度器适用于所有渲染器。
 
 安装一个签名为 `func(width, height int) (bool, error)` 的 `Runtime.SetFramePreparation` 检查，使用 compositor 提供的尺寸检查 Transcript 保留的正文。宽度变化时调度后台准备并返回 `(false, nil)`，由任务交付或 `Refresh` 唤醒所有者再试。就绪时返回 `(true, nil)`；不可恢复的准备失败返回 error，让 `Run` 结束并报告原因。检查不能阻塞，只负责就绪条件：scene 仍拥有候选几何和帧的原子准入，`StreamDocument` 仍拥有源修订与 EOF。旧宽度结果可以保留已解析语法，由队列准备请求的宽度，无需制造新的源修订或重新解析。
 
@@ -30,7 +30,7 @@ contentType: How-to
 
 传输 chunk 是任意字节切分，可以截断 UTF-8、围栏、列表、原始 HTML 块或前向引用。因此完整 Markdown 在源 EOF 和最终准备前始终是预览。无论 chunk 如何切分，最终单元格、链接和样式都必须与整源渲染一致。
 
-即使没有新字节，`End` 也推进修订。接受先前预览不能最终化文档。`ErrStalePreparation` 表示结果已过时，应被丢弃，不能绕过验证安装结果。将准备合并到最新快照属于调度选择，不改变文档语义。
+即使没有新字节，`End` 也推进修订。`Accept` 接受任何比已接受结果更新的准备，因此源已继续增长的预览仍会替换更旧的预览，但只有 `End` 开启的修订的结果才能最终化文档。`ErrStalePreparation` 表示结果不比已接受的更新，应被丢弃，不能绕过验证安装结果。`ErrForeignPreparation` 表示结果来自另一个文档的快照。将准备合并到最新快照属于调度选择，不改变文档语义。
 
 ## 保留策略组合发布准入
 

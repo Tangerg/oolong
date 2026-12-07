@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -25,31 +26,123 @@ import (
 // and cancellation return nil. Cancellation between blocks stops further peer
 // calls. Extension errors accompany a completed snapshot with readable content.
 func Render(ctx context.Context, source string, look Look) (*Snapshot, error) {
-	return render(ctx, source, cloneLook(look))
+	frozen := cloneLook(look)
+	return render(ctx, source, &frozen, nil)
 }
 
-// render only reads look, so a bound renderer can share the copy it froze at
-// construction across every snapshot instead of copying it again per call.
-func render(ctx context.Context, source string, look Look) (*Snapshot, error) {
+// render only reads look, so a bound renderer shares the copy it froze at
+// construction across every snapshot. That copy's address also tells render
+// whether earlier came from the same look and so has blocks it may keep.
+func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (*Snapshot, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
 	if source == "" {
 		return &Snapshot{}, nil
 	}
-	r := &renderer{look: look, source: []byte(normalizeSource(source))}
-	root, err := parse(r.source, gparser.NewContext())
+	normalized := normalizeSource(source)
+	kept := earlier.keep(normalized, look)
+	r := &renderer{look: look, source: []byte(normalized[kept.tail:]), tail: kept.tail, blocks: kept.blocks, diagnostics: kept.diagnostics}
+	references := gparser.NewContext()
+	root, err := parse(r.source, references)
 	if err != nil {
 		return nil, err
 	}
-	r.render(ctx, root, frame{body: look.Text})
+	if kept.tail > 0 && len(references.References()) > 0 {
+		// A definition can resolve a reference in any block, kept ones included.
+		return render(ctx, source, look, nil)
+	}
+	r.render(ctx, root)
 	if cause := context.Cause(ctx); cause != nil {
-		if len(r.errors) == 0 {
+		if len(r.diagnostics) == 0 {
 			return nil, cause
 		}
-		return nil, errors.Join(append(r.errors, cause)...)
+		return nil, joinDiagnostics(r.diagnostics, cause)
 	}
-	return &Snapshot{blocks: r.blocks}, errors.Join(r.errors...)
+	snapshot := &Snapshot{blocks: r.blocks}
+	if len(references.References()) == 0 {
+		snapshot.settled = r.settle(normalized)
+	}
+	if kept.tail > 0 {
+		if err := snapshot.carry(ctx, kept.layout, kept.blocks.len()); err != nil {
+			return nil, joinDiagnostics(r.diagnostics, err)
+		}
+	}
+	return snapshot, joinDiagnostics(r.diagnostics)
+}
+
+func joinDiagnostics(diagnostics []*ExtensionError, more ...error) error {
+	all := make([]error, 0, len(diagnostics)+len(more))
+	for _, diagnostic := range diagnostics {
+		all = append(all, diagnostic)
+	}
+	return errors.Join(append(all, more...)...)
+}
+
+// settledPrefix is the part of a render that a render of a longer source keeps.
+type settledPrefix struct {
+	look *Look
+	// source runs through the line that opened the first unsettled block. A
+	// longer source that starts with it made the same block decisions up to there.
+	source string
+	// tail is where that line starts. The settled blocks and their diagnostics all
+	// come from source before it.
+	tail        int
+	blocks      int
+	diagnostics []*ExtensionError
+}
+
+// kept is what a render takes over from an earlier snapshot.
+type kept struct {
+	tail        int
+	blocks      sequence[Block]
+	diagnostics []*ExtensionError
+	layout      *documentLayout
+}
+
+func (d *Snapshot) keep(normalized string, look *Look) kept {
+	if d == nil || d.settled == nil || d.settled.look != look || !strings.HasPrefix(normalized, d.settled.source) {
+		return kept{}
+	}
+	s := d.settled
+	// Clipped, so the tail's diagnostics are appended to a copy, not into d's.
+	return kept{tail: s.tail, blocks: d.blocks.prefix(s.blocks), diagnostics: slices.Clip(s.diagnostics), layout: d.layout.Load()}
+}
+
+// opening records where a top-level block starts and how many blocks precede it.
+// An unknown position is negative.
+type opening struct{ at, blocks int }
+
+// settle keeps every block before the last top-level block whose opening line has
+// ended. Markdown decides block structure a line at a time without looking back,
+// so once that line has ended, no later byte can reopen or extend a block before
+// it. A reference definition does reach back, and settle is not asked then.
+func (r *renderer) settle(normalized string) *settledPrefix {
+	if slices.ContainsFunc(r.opened, func(o opening) bool { return o.at < 0 }) {
+		return nil
+	}
+	for i := len(r.opened) - 1; i >= 0; i-- {
+		start := r.opened[i].at
+		end := strings.IndexByte(normalized[start:], '\n')
+		if end < 0 {
+			continue
+		}
+		line := strings.LastIndexByte(normalized[:start], '\n') + 1
+		// A table keeps the position of the paragraph it was cut from, so every
+		// block opened on this line belongs to the tail.
+		for i > 0 && r.opened[i-1].at >= line {
+			i--
+		}
+		blocks := r.opened[i].blocks
+		var diagnostics []*ExtensionError
+		for _, diagnostic := range r.diagnostics {
+			if diagnostic.Block < blocks {
+				diagnostics = append(diagnostics, diagnostic)
+			}
+		}
+		return &settledPrefix{look: r.look, source: normalized[:start+end+1], tail: line, blocks: blocks, diagnostics: diagnostics}
+	}
+	return nil
 }
 
 type frame struct {
@@ -58,7 +151,7 @@ type frame struct {
 	marker *prefixMark
 	body   grid.Style
 	tight  bool
-	blocks *[]Block
+	blocks *sequence[Block]
 	// Nested extension failures identify their containing public result block.
 	topBlock *int
 	// Nested blocks inherit list tightness so a tight item cannot become loose
@@ -78,23 +171,26 @@ func (f *frame) place(span text.Span, columns int) *prefixMark {
 }
 
 type renderer struct {
-	look   Look
-	source []byte
-	blocks []Block
-	errors []error
+	look *Look
+	// source is the normalized source from tail on; parser offsets address it.
+	source      []byte
+	tail        int
+	blocks      sequence[Block]
+	opened      []opening
+	diagnostics []*ExtensionError
 }
 
 func (r *renderer) push(b Block, in frame) {
 	b.prefix = blockPrefix{indent: in.indent, rails: in.rails}
 	b.blankBefore = !in.tight
-	*in.blocks = append(*in.blocks, b)
+	in.blocks.push(b)
 }
 
 func (r *renderer) blockIndex(in frame) int {
 	if in.topBlock != nil {
 		return *in.topBlock
 	}
-	return len(r.blocks)
+	return r.blocks.len()
 }
 
 type renderAction struct {
@@ -103,16 +199,24 @@ type renderAction struct {
 }
 
 // Markdown nesting is untrusted input, so an explicit action stack bounds
-// goroutine stack usage independently of document depth.
-func (r *renderer) render(ctx context.Context, root ast.Node, in frame) {
-	in.blocks = &r.blocks
+// goroutine stack usage independently of document depth. Top-level blocks are
+// rendered one at a time so each records where it opened.
+func (r *renderer) render(ctx context.Context, root ast.Node) {
+	in := frame{body: r.look.Text, blocks: &r.blocks}
 	var stack []renderAction
-	r.scheduleChildren(&stack, root, in)
-	for len(stack) > 0 && ctx.Err() == nil {
-		last := len(stack) - 1
-		action := stack[last]
-		stack = stack[:last]
-		r.block(ctx, action.node, action.frame, &stack)
+	for child := root.FirstChild(); child != nil && ctx.Err() == nil; child = child.NextSibling() {
+		at := child.Pos()
+		if at >= 0 {
+			at += r.tail
+		}
+		r.opened = append(r.opened, opening{at: at, blocks: r.blocks.len()})
+		stack = append(stack[:0], renderAction{node: child, frame: in})
+		for len(stack) > 0 && ctx.Err() == nil {
+			last := len(stack) - 1
+			action := stack[last]
+			stack = stack[:last]
+			r.block(ctx, action.node, action.frame, &stack)
+		}
 	}
 }
 
@@ -191,7 +295,7 @@ func (r *renderer) listItem(n *ast.ListItem, in frame, stack *[]renderAction) {
 		marker: in.marker,
 	}
 	index := r.blockIndex(in)
-	*in.blocks = append(*in.blocks, Block{body: item, blankBefore: !in.tight})
+	in.blocks.push(Block{body: item, blankBefore: !in.tight})
 	in.blocks, in.topBlock, in.marker = &item.body.blocks, &index, nil
 	r.scheduleChildren(stack, n, in)
 }
@@ -253,7 +357,7 @@ func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
 	var child grid.Drawable
 	err := ErrUnhandled
 	if render := r.look.RenderMath; render != nil {
-		child, err = render(ctx, source)
+		child, err = render(ctx, source, nil)
 	}
 	r.embed(DisplayMath, "", source, in, child, err)
 }
@@ -268,7 +372,7 @@ func (r *renderer) embed(kind Extension, info, source string, in frame, child gr
 		}
 	}
 	if err != nil {
-		r.errors = append(r.errors, &ExtensionError{Block: r.blockIndex(in), Extension: kind, Info: info, Err: err})
+		r.diagnostics = append(r.diagnostics, &ExtensionError{Block: r.blockIndex(in), Extension: kind, Info: info, Err: err})
 	}
 	if child == nil {
 		var lines []text.Line
@@ -302,10 +406,16 @@ const (
 
 // CommonMark normalization precedes parsing so code, references and extension
 // bodies share the same characters and all parser offsets address that source.
+// Every revision of a stream normalizes its whole source, so each step first
+// checks with a fast scan whether it has anything to change.
 func normalizeSource(source string) string {
 	const replacement = string(utf8.RuneError)
-	source = strings.ToValidUTF8(source, replacement)
-	source = strings.ReplaceAll(source, "\x00", replacement)
+	if !utf8.ValidString(source) {
+		source = strings.ToValidUTF8(source, replacement)
+	}
+	if strings.IndexByte(source, 0) >= 0 {
+		source = strings.ReplaceAll(source, "\x00", replacement)
+	}
 	return text.NormalizeLineEndings(source)
 }
 

@@ -87,14 +87,14 @@ func newContent(runtime *program.Runtime) (*contentScreen, error) {
 		}
 		return screen.registry.Render(ctx, goFormat, source)
 	}
-	look.RenderMath = func(ctx context.Context, source string) (grid.Drawable, error) {
+	look.RenderMath = func(ctx context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		return screen.registry.Render(ctx, latexFormat, source)
 	}
 	registry, err := content.New(content.Config{Bindings: []content.Binding{
-		{Format: goFormat, Render: func(_ context.Context, source string) (grid.Drawable, error) {
+		{Format: goFormat, Render: func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			return text.NewBlock(text.BlockConfig{Lines: highlighter.Lines(string(goFormat), source), Wrap: true}), nil
 		}},
-		{Format: latexFormat, Render: func(_ context.Context, source string) (grid.Drawable, error) {
+		{Format: latexFormat, Render: func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			formula := latex.Render(source, formulaLook)
 			return formula, formula.Err()
 		}},

@@ -11,7 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func plainRenderer(_ context.Context, source string) (grid.Drawable, error) {
+func plainRenderer(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 	return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of(source, grid.Style{})}}), nil
 }
 
@@ -22,24 +22,46 @@ func newStream(t *testing.T, limit int) *content.StreamDocument {
 	return d
 }
 
-func TestDocumentRejectsStaleAndForeignPreparations(t *testing.T) {
+func TestDocumentAcceptsOnlyNewerPreparationsOfItsOwnSource(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("one")))
 	old := d.Snapshot().Prepare(context.Background(), plainRenderer)
 	testcheck.NoError(t, d.Append([]byte(" two")))
-	if err := d.Accept(old); !errors.Is(err, content.ErrStalePreparation) {
-		t.Fatal(err)
+	current := d.Snapshot().Prepare(context.Background(), plainRenderer)
+	testcheck.NoError(t, d.Accept(current))
+	for _, repeated := range []content.Prepared{old, current} {
+		if err := d.Accept(repeated); !errors.Is(err, content.ErrStalePreparation) {
+			t.Fatal(err)
+		}
 	}
 	other := newStream(t, 0)
 	testcheck.NoError(t, other.Append([]byte("first")))
 	testcheck.NoError(t, other.Append([]byte("second")))
-	if err := d.Accept(other.Snapshot().Prepare(context.Background(), plainRenderer)); !errors.Is(err, content.ErrStalePreparation) {
+	testcheck.NoError(t, other.Append([]byte("third")))
+	if err := d.Accept(other.Snapshot().Prepare(context.Background(), plainRenderer)); !errors.Is(err, content.ErrForeignPreparation) {
 		t.Fatal(err)
 	}
-	current := d.Snapshot().Prepare(context.Background(), plainRenderer)
-	testcheck.NoError(t, d.Accept(current))
-	if err := d.Accept(current); !errors.Is(err, content.ErrAlreadyPrepared) {
-		t.Fatal(err)
+}
+
+// Source that keeps arriving while a preview is prepared must not hold every
+// preview out: the passed one is still newer than what the reader sees.
+func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
+	d := newStream(t, 0)
+	testcheck.NoError(t, d.Append([]byte("one")))
+	preview := d.Snapshot().Prepare(context.Background(), plainRenderer)
+	testcheck.NoError(t, d.Append([]byte(" two")))
+	testcheck.NoError(t, d.Accept(preview))
+	shown := d.Current()
+	if shown.State != content.Preparing || shown.PreparedRevision != 1 || shown.Revision != 2 || shown.Body == nil {
+		t.Fatalf("passed preview: %+v", shown)
+	}
+	var earlier grid.Drawable
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string, body grid.Drawable) (grid.Drawable, error) {
+		earlier = body
+		return plainRenderer(context.Background(), source, nil)
+	})))
+	if earlier != shown.Body || d.Current().State != content.Receiving {
+		t.Fatalf("the next preparation did not build on the accepted body: %v, %+v", earlier, d.Current())
 	}
 }
 
@@ -47,14 +69,11 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("useful")))
 	preview := d.Snapshot().Prepare(context.Background(), plainRenderer)
-	testcheck.NoError(t, d.Accept(preview))
 	cause := errors.New("source cancelled")
 	testcheck.NoError(t, d.End(cause))
+	testcheck.NoError(t, d.Accept(preview))
 	if d.Current().State != content.Finalizing || d.Current().State.Settled() {
-		t.Fatal("EOF reused provisional parse")
-	}
-	if err := d.Accept(preview); !errors.Is(err, content.ErrStalePreparation) {
-		t.Fatal(err)
+		t.Fatal("a provisional parse settled the final revision")
 	}
 	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), plainRenderer)))
 	if d.Current().State != content.Partial || !d.Current().State.Settled() || !errors.Is(d.Current().SourceError, cause) {
@@ -68,11 +87,11 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 func TestInitialPreparationSurvivesUntilTheNextResultIsAccepted(t *testing.T) {
 	d := newStream(t, 0)
 	body, cause := new(text.Block), errors.New("partial preview")
-	initial := d.Snapshot().Prepare(t.Context(), func(context.Context, string) (grid.Drawable, error) {
+	initial := d.Snapshot().Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return body, cause
 	})
 	testcheck.NoError(t, d.Accept(initial))
-	if err := d.Accept(initial); !errors.Is(err, content.ErrAlreadyPrepared) {
+	if err := d.Accept(initial); !errors.Is(err, content.ErrStalePreparation) {
 		t.Fatalf("duplicate initial result: %v", err)
 	}
 	testcheck.NoError(t, d.Append([]byte("next")))
@@ -140,22 +159,23 @@ func TestDocumentNotificationsCannotCreateReentrantSourceOwner(t *testing.T) {
 func TestRegistryPreparationKeepsDispatchAndDocumentIdentityTogether(t *testing.T) {
 	renderFailure := errors.New("render stopped after readable output")
 	calls := 0
-	registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "text", Render: func(ctx context.Context, source string) (grid.Drawable, error) {
+	registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "text", Render: func(ctx context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		calls++
-		body, renderErr := plainRenderer(ctx, source)
+		body, renderErr := plainRenderer(ctx, source, nil)
 		return body, errors.Join(renderErr, renderFailure)
 	}}}})
 	testcheck.NoError(t, err)
 	document := newStream(t, 0)
 	testcheck.NoError(t, document.Append([]byte("readable")))
 	format := content.Format("text")
-	render := func(ctx context.Context, source string) (grid.Drawable, error) {
+	render := func(ctx context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		return registry.Render(ctx, format, source)
 	}
 	preview := document.Snapshot().Prepare(t.Context(), render)
 	testcheck.NoError(t, document.End(nil))
-	if err := document.Accept(preview); !errors.Is(err, content.ErrStalePreparation) {
-		t.Fatalf("registry result bypassed final revision: %v", err)
+	testcheck.NoError(t, document.Accept(preview))
+	if state := document.Current().State; state != content.Finalizing {
+		t.Fatalf("registry preview settled the final revision as %v", state)
 	}
 	testcheck.NoError(t, document.Accept(document.Snapshot().Prepare(t.Context(), render)))
 	change := document.Current()
@@ -213,11 +233,12 @@ func BenchmarkSnapshotOfLiveDocument(b *testing.B) {
 func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("partial")))
-	stale := d.Snapshot().Failed(errors.New("late"))
+	preview := d.Snapshot().Failed(errors.New("late"))
 	cause, refused := errors.New("source cancelled"), errors.New("worker refused")
 	testcheck.NoError(t, d.End(cause))
-	if err := d.Accept(stale); !errors.Is(err, content.ErrStalePreparation) {
-		t.Fatal(err)
+	testcheck.NoError(t, d.Accept(preview))
+	if d.Current().State != content.Finalizing {
+		t.Fatalf("a failed preview settled the final revision: %+v", d.Current())
 	}
 	testcheck.NoError(t, d.Accept(d.Snapshot().Failed(refused)))
 	current := d.Current()

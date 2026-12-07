@@ -26,7 +26,7 @@ func TestFinalPreparationRefusalSettlesItsDocument(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return fixture.conversation.prepare.Prepare(document, func(context.Context, string) (grid.Drawable, error) {
+			return fixture.conversation.prepare.Prepare(document, func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 				close(entered)
 				<-gate
 				return preparedAnswer{}, nil
@@ -45,7 +45,7 @@ func TestFinalPreparationRefusalSettlesItsDocument(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				err = c.prepare.Prepare(document, func(context.Context, string) (grid.Drawable, error) { return preparedAnswer{}, nil }, nil)
+				err = c.prepare.Prepare(document, func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return preparedAnswer{}, nil }, nil)
 				if errors.Is(err, docprep.ErrCapacity) {
 					full = true
 					break
@@ -116,7 +116,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 		bridge := <-started
 		if err := bridge.dispatch.Invoke(t.Context(), func() error {
 			c := bridge.owner.conversation
-			c.render = func(context.Context, string) (grid.Drawable, error) {
+			c.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 				close(entered)
 				<-gate
 				return preparedAnswer{}, nil

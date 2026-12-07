@@ -12,13 +12,19 @@ import (
 // Format is the label a content.Registry binds to a Markdown renderer.
 const Format content.Format = "markdown"
 
-// Renderer captures this look for repeated whole-document preparation.
-// Each result owns its immutable blocks and width cache. Blocks are rendered
-// on the caller's goroutine and can be laid out later with Snapshot.PrepareWidth.
+// Renderer captures this look for repeated preparation. Each result owns its
+// immutable blocks and width cache. Blocks are rendered on the caller's goroutine
+// and can be laid out later with Snapshot.PrepareWidth.
+//
+// Given a Snapshot it returned for a source the new one extends, it keeps the
+// blocks that source had settled and renders only the rest, carrying the earlier
+// layout forward at the width it was prepared at. A streamed document therefore
+// costs about its last block per revision instead of its whole length.
 func (look Look) Renderer() content.Renderer {
-	look = cloneLook(look)
-	return func(ctx context.Context, source string) (grid.Drawable, error) {
-		snapshot, err := render(ctx, source, look)
+	frozen := cloneLook(look)
+	return func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error) {
+		previous, _ := earlier.(*Snapshot)
+		snapshot, err := render(ctx, source, &frozen, previous)
 		if snapshot == nil {
 			return nil, err
 		}

@@ -12,11 +12,11 @@ contentType: How-to
 
 运行 `go run ./examples/content`；[内容示例](https://github.com/Tangerg/oolong/tree/main/examples/content) 组合独立的 Markdown、高亮和数学渲染器。`core/content.Registry` 将显式格式分派给已注册渲染器，不根据输入文本猜测语法。
 
-渲染器消费 context 与完整源字符串，返回被动 `grid.Drawable` 和错误。有用内容可以伴随错误返回。应用决定是否展示准备失败的部分内容；忽略错误会抹掉真实失败事实。
+渲染器消费 context、完整源字符串和调用方此前对同一内容的结果，返回被动 `grid.Drawable` 和错误。`Registry.Render` 这类一次性渲染传入 nil；不保留任何内容的渲染器忽略该参数。有用内容可以伴随错误返回。应用决定是否展示准备失败的部分内容；忽略错误会抹掉真实失败事实。
 
 ## 准备完整快照
 
-`look.Renderer()` 固定外观并返回中性的 `content.Renderer`。`Look.Glyphs` 取自 `markdown.GlyphsFor(locale)`，locale 使用宿主报告的值，与公式使用的 `latex.GlyphsFor` 一致：明确的非 UTF locale 得到 ASCII 标记。每次准备都渲染完整源。结果文档可以绘制和重排，但不暴露会修订已接受结果的语义 setter。
+`look.Renderer()` 固定外观并返回中性的 `content.Renderer`。`Look.Glyphs` 取自 `markdown.GlyphsFor(locale)`，locale 使用宿主报告的值，与公式使用的 `latex.GlyphsFor` 一致：明确的非 UTF locale 得到 ASCII 标记。每次准备保留先前结果中已定型的块，只渲染其余部分，详见[流式内容](streaming.md)。结果文档可以绘制和重排，但不暴露会修订已接受结果的语义 setter。
 
 `SourceSnapshot.Prepare` 可作为 `program.Work[content.Prepared]` 执行。`StreamDocument.Accept` 验证来源身份、修订与 EOF 状态，迟到的工作线程不能覆盖新内容。自定义渲染器必须移交只读语义结果；布局缓存不授予修改源的权限。
 

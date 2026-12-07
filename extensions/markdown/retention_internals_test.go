@@ -12,8 +12,8 @@ import (
 
 func TestWrappingReleasesRowsRemovedFromTheDocument(t *testing.T) {
 	doc := &Snapshot{}
-	doc.layout.Store(&documentLayout{width: 8, places: []placedBlock{{layout: blockLayout{body: wrappedRows{{Line: text.Of("old", grid.Style{})}}, height: 1}}}})
-	if len(doc.arrange(10).places) != 0 {
+	doc.layout.Store(&documentLayout{width: 8, places: sequenceOf(placedBlock{layout: blockLayout{body: wrappedRows{{Line: text.Of("old", grid.Style{})}}, height: 1}})})
+	if doc.arrange(10).places.len() != 0 {
 		t.Fatal("removed block still retained")
 	}
 }
@@ -27,7 +27,7 @@ func TestRenderOwnsLookGlyphsAndHighlighterResults(t *testing.T) {
 		return text.NewBlock(text.BlockConfig{Lines: provided}), nil
 	}
 
-	rule := mustRender(t, "---", look).blocks[0].rule()
+	rule := mustRender(t, "---", look).blocks.at(0).rule()
 	code := mustRender(t, "```go\nx\n```", look)
 	provided[0][0].Text = "changed"
 	if got := rule.Text; got != "kept" {
@@ -51,7 +51,7 @@ func TestNestedListItemsOwnMarkersAndShareQuotationRails(t *testing.T) {
 	indent := strings.Repeat("  ", depth)
 	source := strings.Repeat("- ", depth) + "> first\n" + indent + ">\n" +
 		indent + "> again\n" + indent + ">\n" + indent + "> - child\n" + indent + "> - next"
-	blocks := mustRender(t, source, Look{Glyphs: Glyphs{Bullet: "-", Bar: "|"}}).blocks
+	blocks := mustRender(t, source, Look{Glyphs: Glyphs{Bullet: "-", Bar: "|"}}).Blocks()
 	for level := range depth {
 		if len(blocks) != 1 {
 			t.Fatalf("level %d has %d blocks, want one nested item", level, len(blocks))
@@ -60,7 +60,7 @@ func TestNestedListItemsOwnMarkersAndShareQuotationRails(t *testing.T) {
 		if item == nil || item.marker == nil || item.marker.next != nil {
 			t.Fatalf("level %d does not own exactly its marker", level)
 		}
-		blocks = item.body.blocks
+		blocks = item.body.Blocks()
 	}
 	if len(blocks) != 4 || blocks[0].prefix.rails == nil {
 		t.Fatalf("expected four quoted blocks, got %d", len(blocks))

@@ -53,7 +53,7 @@ func TestExtensionPreparationReceivesTheNormalizedSource(t *testing.T) {
 			language, code = info, source
 			return nil, markdown.ErrUnhandled
 		},
-		RenderMath: func(_ context.Context, source string) (grid.Drawable, error) {
+		RenderMath: func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			formula = source
 			return nil, markdown.ErrUnhandled
 		},
@@ -119,7 +119,7 @@ func TestFenceInfoDispatchesOnTheFirstWord(t *testing.T) {
 			calls = append(calls, call{markdown.FencedCode, info})
 			return nil, markdown.ErrUnhandled
 		}
-		appearance.RenderMath = func(context.Context, string) (grid.Drawable, error) {
+		appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 			calls = append(calls, call{kind: markdown.DisplayMath})
 			return nil, markdown.ErrUnhandled
 		}

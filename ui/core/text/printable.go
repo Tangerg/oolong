@@ -30,8 +30,14 @@ var (
 
 // NormalizeLineEndings turns CRLF and lone CR into LF. Every source format reads
 // lines the same way, so a document written on any platform splits into the same
-// lines everywhere it is parsed or edited.
-func NormalizeLineEndings(s string) string { return lineEndings.Replace(s) }
+// lines everywhere it is parsed or edited. Source without CR is returned as is:
+// a replacer with two patterns copies its whole input even when nothing matches.
+func NormalizeLineEndings(s string) string {
+	if strings.IndexByte(s, '\r') < 0 {
+		return s
+	}
+	return lineEndings.Replace(s)
+}
 
 // LogicalLines splits plain source at LF, CRLF and CR. Empty source yields one
 // empty line, and a final line ending leaves an empty line after it.

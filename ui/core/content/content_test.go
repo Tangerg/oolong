@@ -13,7 +13,7 @@ import (
 
 func BenchmarkFormatDispatch(b *testing.B) {
 	body := new(text.Block)
-	render := func(context.Context, string) (grid.Drawable, error) { return body, nil }
+	render := func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, nil }
 	registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "text", Render: render}}})
 	testcheck.NoError(b, err)
 	b.ReportAllocs()
@@ -26,7 +26,7 @@ func BenchmarkFormatDispatch(b *testing.B) {
 
 func TestRegistryOwnsBindingsAndDispatchesExactlyOnce(t *testing.T) {
 	calls := 0
-	renderer := func(_ context.Context, source string) (grid.Drawable, error) {
+	renderer := func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		calls++
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{{{Text: source}}}}), nil
 	}
@@ -49,7 +49,7 @@ func TestRegistryOwnsBindingsAndDispatchesExactlyOnce(t *testing.T) {
 }
 
 func TestRegistryRejectsAmbiguousAndInvalidBindings(t *testing.T) {
-	render := func(context.Context, string) (grid.Drawable, error) { return new(text.Block), nil }
+	render := func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return new(text.Block), nil }
 	for _, bindings := range [][]content.Binding{
 		{{Format: "go", Render: render}, {Format: " GO ", Render: render}},
 		{{Format: "bad/format", Render: render}},
@@ -76,7 +76,7 @@ func TestRegistryPreservesPartialResultsAndRejectsTypedNil(t *testing.T) {
 		{name: "partial", value: new(text.Block), err: failure, errorWant: failure},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "test", Render: func(context.Context, string) (grid.Drawable, error) { return tt.value, tt.err }}}})
+			registry, err := content.New(content.Config{Bindings: []content.Binding{{Format: "test", Render: func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return tt.value, tt.err }}}})
 			testcheck.NoError(t, err)
 			result, err := registry.Render(t.Context(), "test", "")
 			if !errors.Is(err, tt.errorWant) {

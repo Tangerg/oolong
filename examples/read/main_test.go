@@ -89,7 +89,7 @@ func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
 		if err != nil {
 			return scene.Element{}, err
 		}
-		r.render = func(context.Context, string) (grid.Drawable, error) {
+		r.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 			return nil, errors.New("renderer unavailable")
 		}
 		r.finish(nil)

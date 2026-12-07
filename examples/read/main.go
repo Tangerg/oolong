@@ -226,7 +226,7 @@ func answer() string {
 func documentLook(theme kit.Theme, code highlight.Renderer, locale string) markdown.Look {
 	look := markdownlook.New(theme, locale)
 	formulaLook := latexlook.New(theme, locale)
-	look.RenderMath = func(_ context.Context, source string) (grid.Drawable, error) {
+	look.RenderMath = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		formula := latex.Render(source, formulaLook)
 		return formula, formula.Err()
 	}

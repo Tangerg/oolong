@@ -54,8 +54,8 @@ func (item *listItemLayout) project(ctx context.Context) ([]text.Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(rows.values) == 0 {
+	if rows.values.len() == 0 {
 		return []text.Row{{Offset: item.inset}}, nil
 	}
-	return text.CloneRows(rows.values), nil
+	return rows.clone(), nil
 }

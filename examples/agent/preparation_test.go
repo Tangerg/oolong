@@ -18,7 +18,7 @@ func TestMarkdownPreparationLeavesTheOwnerResponsive(t *testing.T) {
 		returned := make(chan error, 1)
 		go func() {
 			returned <- c.runtime.Dispatcher().Invoke(t.Context(), func() error {
-				c.conversation.render = func(context.Context, string) (grid.Drawable, error) {
+				c.conversation.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 					entered <- struct{}{}
 					<-release
 					return preparedAnswer{}, nil
@@ -105,7 +105,7 @@ func TestResizePreparesTheNewWidthBeforePainting(t *testing.T) {
 		}()
 		body := &gatedLayout{resize: make(chan int, 1), release: release}
 		c.apply(t, func(c *conversation) error {
-			c.render = func(context.Context, string) (grid.Drawable, error) { return body, nil }
+			c.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, nil }
 			return c.Markdown(t.Context(), "retained answer")
 		})
 		c.host.Resize(20, 8)

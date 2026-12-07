@@ -22,7 +22,7 @@ func TestFailedPreparationDoesNotStrandAnAllowedPublicationPrefix(t *testing.T) 
 		testcheck.NoError(t, addErr)
 		failure := errors.New("final renderer failed")
 		testcheck.NoError(t, document.End(nil))
-		prepared := document.Snapshot().Prepare(t.Context(), func(context.Context, string) (grid.Drawable, error) { return nil, failure })
+		prepared := document.Snapshot().Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return nil, failure })
 		testcheck.NoError(t, document.Accept(prepared))
 		if document.Current().State != content.Failed || !errors.Is(item.Err(), failure) {
 			t.Fatal("retention changed or lost the failed source outcome")

@@ -83,16 +83,17 @@ func (q *Queue) Prepare(document *content.StreamDocument, render content.Rendere
 	return err
 }
 
+// enqueue lets work in flight finish even when its source has moved on: its
+// result is still newer than what the document shows, and cancelling it for each
+// new revision would keep every preview out while source arrives faster than one
+// preparation. The newest revision waits as the document's one pending request.
 func (q *Queue) enqueue(next *documentRequest) error {
 	if active := q.active; active != nil && !active.discard {
-		if request, ok := active.request.(*documentRequest); ok && request.document == next.document {
-			if request.source.Revision() == next.source.Revision() {
-				if next.finished != nil {
-					request.finished = next.finished
-				}
-				return nil
+		if request, ok := active.request.(*documentRequest); ok && request.document == next.document && request.source.Revision() == next.source.Revision() {
+			if next.finished != nil {
+				request.finished = next.finished
 			}
-			active.task.Cancel()
+			return nil
 		}
 	}
 	for index, pending := range q.documents {

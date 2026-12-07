@@ -69,7 +69,9 @@ func transcriptDocument(tb testing.TB) *content.StreamDocument {
 
 func transcriptPrepare(tb testing.TB, d *content.StreamDocument) {
 	tb.Helper()
-	testcheck.NoError(tb, d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string) (grid.Drawable, error) { return transcriptBody(source), nil })))
+	testcheck.NoError(tb, d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
+		return transcriptBody(source), nil
+	})))
 }
 
 func TestTranscriptFrameAbortPreservesGeometryWithoutRollingBackContent(t *testing.T) {
