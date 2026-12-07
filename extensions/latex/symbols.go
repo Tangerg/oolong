@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"codeberg.org/go-latex/latex/drawtex"
 	"codeberg.org/go-latex/latex/font"
@@ -34,7 +35,7 @@ func (p *formulaParser) namedMacro(name string, context formulaContext) (item, e
 	case grid.ClusterWidth(symbol) == 0:
 		return item{}, fmt.Errorf("unsupported combining accent %q", name)
 	case p.look.Glyphs.Plain:
-		symbol = asciiSymbol(name)
+		symbol = asciiSymbol(name, symbol)
 		spelled = true
 	}
 	return symbolItem(context.mode.glyph(name, symbol, p.look.Glyphs.Plain), context.mode.class(name), spelled, context.cell), nil
@@ -110,6 +111,10 @@ func resolveSymbol(name string) (value string, err error) {
 			value, err = "", fmt.Errorf("symbol lookup failed: %v", recovered)
 		}
 	}()
+	if name == `\|` {
+		// go-latex reads \| as a single bar; TeX's \| is the double bar \Vert.
+		name = `\Vert`
+	}
 	canvas := drawtex.New()
 	backend := ttf.New(canvas)
 	backend.RenderGlyph(0, 0, font.Font{Name: defaultSymbolFont, Type: romanSymbolFont, Size: symbolFontSize}, name, symbolDPI)
@@ -122,36 +127,58 @@ func resolveSymbol(name string) (value string, err error) {
 	return "", fmt.Errorf("no terminal glyph for %s", name)
 }
 
-func asciiSymbol(name string) string {
-	switch name {
-	case `\cdot`, `\ast`, `\star`, `\bullet`:
-		return "*"
-	case `\times`:
-		return "x"
-	case `\div`:
-		return "/"
-	case `\pm`:
-		return "+/-"
-	case `\mp`:
-		return "-/+"
-	case `\leq`:
-		return "<="
-	case `\geq`:
-		return ">="
-	case `\neq`:
-		return "!="
-	case `\rightarrow`, `\longrightarrow`, `\Rightarrow`, `\Longrightarrow`:
-		return "->"
-	case `\leftarrow`, `\longleftarrow`, `\Leftarrow`, `\Longleftarrow`:
-		return "<-"
-	case `\leftrightarrow`, `\longleftrightarrow`, `\Leftrightarrow`, `\Longleftrightarrow`:
-		return "<->"
-	case `\in`:
-		return "in"
-	case `\notin`:
-		return "notin"
-	case `\infty`:
-		return "infinity"
+// asciiGlyphs spells the glyphs that have an ASCII form. It is keyed by glyph
+// rather than macro, so aliases agree: \to spells as \rightarrow does.
+var asciiGlyphs = spellingsByGlyph(map[string]string{
+	"*":        "⋅∗⋆∙",
+	"x":        "×",
+	"/":        "÷",
+	"+/-":      "±",
+	"-/+":      "∓",
+	"<=":       "≤",
+	">=":       "≥",
+	"!=":       "≠",
+	"->":       "→⟶⇒⟹",
+	"<-":       "←⟵⇐⟸",
+	"<->":      "↔⟷⇔⟺",
+	"in":       "∈",
+	"notin":    "∉",
+	"infinity": "∞",
+	"|":        "∣",
+	"||":       "‖",
+	"<":        "⟨",
+	">":        "⟩",
+	"...":      "…⋯",
+	"'":        "′",
+})
+
+func spellingsByGlyph(glyphsBySpelling map[string]string) map[string]string {
+	spellings := make(map[string]string)
+	for spelled, glyphs := range glyphsBySpelling {
+		for _, glyph := range glyphs {
+			spellings[string(glyph)] = spelled
+		}
+	}
+	return spellings
+}
+
+// asciiSymbol keeps a glyph that is already ASCII and spells by name only a
+// glyph without an ASCII form.
+func asciiSymbol(name, glyph string) string {
+	if isASCII(glyph) {
+		return glyph
+	}
+	if spelled, ok := asciiGlyphs[glyph]; ok {
+		return spelled
 	}
 	return strings.TrimPrefix(name, `\`)
+}
+
+func isASCII(value string) bool {
+	for i := range len(value) {
+		if value[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
