@@ -976,7 +976,8 @@ func TestModifyOtherKeysReportsTheKeyItModifies(t *testing.T) {
 		{"\x1b[27;5;13~", input.Key{Code: input.Enter, Mods: input.Ctrl}},
 		{"\x1b[27;5;9~", input.Key{Code: input.Tab, Mods: input.Ctrl}},
 		{"\x1b[27;3;127~", input.Key{Code: input.Backspace, Mods: input.Alt}},
-		{"\x1b[27;6;97~", input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl | input.Shift}},
+		{"\x1b[27;6;65~", input.Key{Code: input.Character, Rune: 'a', ShiftedRune: 'A', Mods: input.Ctrl | input.Shift}},
+		{"\x1b[27;6;33~", input.Key{Code: input.Character, Rune: '!', ShiftedRune: '!', Mods: input.Ctrl | input.Shift}},
 		{"\x1b[27;9;97~", input.Key{Code: input.Character, Rune: 'a', Mods: input.Meta}},
 	} {
 		for _, dialect := range []input.KeyboardDialect{input.XTermKeyboard, input.KittyKeyboard} {
@@ -985,6 +986,11 @@ func TestModifyOtherKeysReportsTheKeyItModifies(t *testing.T) {
 				t.Errorf("dialect %d, %q = %+v; want %+v", dialect, test.sequence, events, test.want)
 			}
 		}
+	}
+	// The same keystroke reported by Kitty: one binding identity either way.
+	xterm, kitty := feed("\x1b[27;6;65~"), feed("\x1b[97:65;6u")
+	if len(xterm) != 1 || len(kitty) != 1 || xterm[0] != kitty[0] {
+		t.Errorf("Ctrl+Shift+A = %+v from XTerm, %+v from Kitty", xterm, kitty)
 	}
 	for _, sequence := range []string{"\x1b[27~", "\x1b[27;5~", "\x1b[27;5;13;1~", "\x1b[27;65;13~", "\x1b[27;5;0~", "\x1b[27;5;1~", "\x1b[27^"} {
 		if events := feed(sequence); len(events) != 0 {

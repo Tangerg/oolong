@@ -357,7 +357,15 @@ func (ps params) otherKey() Event {
 	if !ok {
 		return nil
 	}
-	return Key{Code: code, Rune: r, Mods: mods}
+	key := Key{Code: code, Rune: r, Mods: mods}
+	if code == Character && mods.Has(Shift) {
+		// XTerm reports the character Shift produced, where Kitty names the key
+		// and its shifted character apart. One keystroke keeps one binding
+		// identity whichever terminal reported it; only a letter's unshifted
+		// key is known without the layout.
+		key.Rune, key.ShiftedRune = unicode.ToLower(r), r
+	}
+	return key
 }
 
 // characterKey names the key a code point reports: a control character that is
