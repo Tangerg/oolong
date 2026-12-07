@@ -3,7 +3,7 @@ module github.com/Tangerg/oolong/examples
 go 1.27.0
 
 require (
-	github.com/Tangerg/oolong/extensions/highlight v0.27.2
+	github.com/Tangerg/oolong/extensions/highlight v0.27.3-0.20261207060433-67028c5b2cfd
 	github.com/Tangerg/oolong/extensions/latex v0.30.0
 	github.com/Tangerg/oolong/extensions/markdown v0.31.0
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.0

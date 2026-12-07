@@ -2,8 +2,8 @@ codeberg.org/go-fonts/dejavu v0.4.0 h1:2yn58Vkh4CFK3ipacWUAIE3XVBGNa0y1bc95Bmfx9
 codeberg.org/go-fonts/dejavu v0.4.0/go.mod h1:abni088lmhQJvso2Lsb7azCKzwkfcnttl6tL1UTWKzg=
 codeberg.org/go-latex/latex v0.3.0 h1:LKTaDHFbEC2PH1sh0sYv6PZ1pzs/g2aoeV1HItWj/bg=
 codeberg.org/go-latex/latex v0.3.0/go.mod h1:8ETijTpK2bFtwRAXLXe1RZJrYxnc5pibibZfQBj+Lk4=
-github.com/Tangerg/oolong/extensions/highlight v0.27.2 h1:NhUnr7yn+C4+Jv9xZNVKbLDV5GW2zZF/Tswi9pmvXM8=
-github.com/Tangerg/oolong/extensions/highlight v0.27.2/go.mod h1:9yxTOeYZ5xAJ7tkpXV+YF0d+UqC3Z/4DCRRU2xD9BHY=
+github.com/Tangerg/oolong/extensions/highlight v0.27.3-0.20261207060433-67028c5b2cfd h1:HDit0QWmmPbjIFHkoIPbI6Z+R2ymI8bTOWOegau5ys4=
+github.com/Tangerg/oolong/extensions/highlight v0.27.3-0.20261207060433-67028c5b2cfd/go.mod h1:kh295WJ2Y5JWT/H0EnlyOK1Kyy+F6KJemh8PS+oOf2I=
 github.com/Tangerg/oolong/extensions/latex v0.30.0 h1:9V3SfLuoDqbUIge5+j6pRDYsoaeThPtwSqbD/uzpi2Q=
 github.com/Tangerg/oolong/extensions/latex v0.30.0/go.mod h1:j8MQxzcbY4kspVopv7YoFTNWk5qCqiQNHJIMtU92Ruo=
 github.com/Tangerg/oolong/extensions/markdown v0.31.0 h1:b6XFxzB2RQDjG7AVgM9Cs1aUtvk1e78Yr8BIC4PtewU=
