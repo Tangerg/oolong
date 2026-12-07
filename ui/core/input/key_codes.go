@@ -9,12 +9,15 @@ const (
 	kittyKeypadBegin      = kittyF1 + int(KeypadBegin-F1)
 )
 
-// Kitty accepts the control-byte spellings and assigns separate private-use
-// numbers to the same keys. Keep the wire numbers beside the events they emit.
-var kittyKeyNumbers = map[int]Code{
+// A key report names these keys by the control character each one sends.
+var controlCharacterKeys = map[rune]Code{
 	'\b': Backspace, ansi.Delete: Backspace,
 	'\t': Tab, '\r': Enter, esc: Esc,
+}
 
+// Kitty also assigns private-use numbers to the same keys and to keys that send
+// no character. Keep the wire numbers beside the events they emit.
+var kittyKeyNumbers = map[int]Code{
 	57344: Esc,
 	57345: Enter,
 	57346: Tab,

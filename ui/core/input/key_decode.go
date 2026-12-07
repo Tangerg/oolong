@@ -281,7 +281,7 @@ func (p *Parser) controlEvent(ps params, final byte) Event {
 	case kittyKeyFinal:
 		return ps.extendedKey()
 	case numberedKeyFinal:
-		return ps.numberedKey(p.keyboard, 0)
+		return ps.tildeKey(p.keyboard)
 	case rxvtControl, rxvtControlShifted:
 		return ps.numberedKey(p.keyboard, rxvtModifiers(final))
 	case backtabFinal:
@@ -317,6 +317,15 @@ func rxvtKeyNumber(body []byte) bool {
 	return true
 }
 
+// tildeKey reads XTerm's tilde form, which also carries modifyOtherKeys. The
+// rxvt finals that replace the tilde have no such form.
+func (ps params) tildeKey(dialect KeyboardDialect) Event {
+	if ps.At(keyField) == otherKeyNumber {
+		return ps.otherKey()
+	}
+	return ps.numberedKey(dialect, 0)
+}
+
 func (ps params) numberedKey(dialect KeyboardDialect, extra Mods) Event {
 	code, ok := tildeKeyNumbers[ps.At(keyField)]
 	if !ok || ps.Group(keyField).Len() != 1 {
@@ -325,21 +334,66 @@ func (ps params) numberedKey(dialect KeyboardDialect, extra Mods) Event {
 	return ps.functionalKey(code, extra, dialect)
 }
 
+// XTerm's modifyOtherKeys reports a modified key that has no escape sequence of
+// its own, such as Shift+Enter, under the unused function-key number 27:
+// CSI 27 ; modifiers ; character ~. Terminals and multiplexers may send it
+// unrequested, so it is decoded in either dialect. Its modifiers are always
+// XTerm's, as CSI u's are always Kitty's.
+const (
+	otherKeyNumber    = 27
+	otherKeyCharacter = textField
+	otherKeyFields    = keyReportFields
+)
+
+func (ps params) otherKey() Event {
+	if !ps.scalars(otherKeyFields) {
+		return nil
+	}
+	mods, _, ok := ps.keyMeta(XTermKeyboard)
+	if !ok {
+		return nil
+	}
+	code, r, ok := characterKey(ps.At(otherKeyCharacter))
+	if !ok {
+		return nil
+	}
+	return Key{Code: code, Rune: r, Mods: mods}
+}
+
+// characterKey names the key a code point reports: a control character that is
+// a key of its own, or the printable character typed.
+func characterKey(cp int) (Code, rune, bool) {
+	r, ok := codePoint(cp)
+	if !ok {
+		return 0, 0, false
+	}
+	if code, named := controlCharacterKeys[r]; named {
+		return code, 0, true
+	}
+	if unicode.IsControl(r) {
+		return 0, 0, false
+	}
+	return Character, r, true
+}
+
 // Unknown Kitty private-use key numbers are refused so unsupported keys do not
-// insert glyphs the user never typed.
+// insert glyphs the user never typed. Zero names no key: the report carries
+// only text, which [params.extendedKey] requires.
 func extendedKeyCode(num int) (Code, rune, bool) {
 	if code, ok := kittyKeyNumbers[num]; ok {
 		return code, 0, true
 	}
-	// Kitty numbers the function row and then the keypad consecutively.
-	if num >= kittyF1 && num <= kittyKeypadBegin {
+	switch {
+	case num >= kittyF1 && num <= kittyKeypadBegin:
+		// Kitty numbers the function row and then the keypad consecutively.
 		return F1 + Code(num-kittyF1), 0, true
-	}
-	// The private use area is where a terminal puts keys that are not characters,
-	// and this function has already taken the ones it knows about.
-	r, ok := codePoint(num)
-	if !ok || r != 0 && unicode.IsControl(r) || (num >= kittyFunctionKeysFrom && num <= kittyFunctionKeysTo) {
+	case num >= kittyFunctionKeysFrom && num <= kittyFunctionKeysTo:
+		// The private use area is where a terminal puts keys that are not
+		// characters, and the cases above have taken the ones known here.
 		return 0, 0, false
+	case num == 0:
+		return Character, 0, true
+	default:
+		return characterKey(num)
 	}
-	return Character, r, true
 }

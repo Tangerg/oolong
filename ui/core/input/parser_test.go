@@ -964,6 +964,35 @@ func TestFunctionalKeyModifiersBelongToTheirKeyboardDialect(t *testing.T) {
 	}
 }
 
+// TestModifyOtherKeysReportsTheKeyItModifies: XTerm and multiplexers following
+// it report Shift+Enter and similar chords only in this form, so dropping it
+// loses the keystroke.
+func TestModifyOtherKeysReportsTheKeyItModifies(t *testing.T) {
+	for _, test := range []struct {
+		sequence string
+		want     input.Key
+	}{
+		{"\x1b[27;2;13~", input.Key{Code: input.Enter, Mods: input.Shift}},
+		{"\x1b[27;5;13~", input.Key{Code: input.Enter, Mods: input.Ctrl}},
+		{"\x1b[27;5;9~", input.Key{Code: input.Tab, Mods: input.Ctrl}},
+		{"\x1b[27;3;127~", input.Key{Code: input.Backspace, Mods: input.Alt}},
+		{"\x1b[27;6;97~", input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl | input.Shift}},
+		{"\x1b[27;9;97~", input.Key{Code: input.Character, Rune: 'a', Mods: input.Meta}},
+	} {
+		for _, dialect := range []input.KeyboardDialect{input.XTermKeyboard, input.KittyKeyboard} {
+			p := input.NewParser(input.ParserConfig{Keyboard: dialect})
+			if events := p.Feed([]byte(test.sequence)); len(events) != 1 || events[0] != test.want {
+				t.Errorf("dialect %d, %q = %+v; want %+v", dialect, test.sequence, events, test.want)
+			}
+		}
+	}
+	for _, sequence := range []string{"\x1b[27~", "\x1b[27;5~", "\x1b[27;5;13;1~", "\x1b[27;65;13~", "\x1b[27;5;0~", "\x1b[27;5;1~", "\x1b[27^"} {
+		if events := feed(sequence); len(events) != 0 {
+			t.Errorf("%q = %+v; want nothing", sequence, events)
+		}
+	}
+}
+
 func TestEnhancedModifiersAndTransitionsKeepTheirProtocolMeaning(t *testing.T) {
 	for _, test := range []struct {
 		sequence string
