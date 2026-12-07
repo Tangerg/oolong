@@ -7,18 +7,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-func (p *formulaParser) control(context formulaContext) (box, error) {
+func (p *formulaParser) control(context formulaContext) (item, error) {
 	if p.at == len(p.source) {
-		return box{}, errors.New("source ends with an incomplete control sequence")
+		return item{}, errors.New("source ends with an incomplete control sequence")
 	}
 	start := p.at - 1
 	value, width := utf8.DecodeRuneInString(p.source[p.at:])
 	if isFormulaSpace(value) {
 		p.at += width
-		return atom(" ", context.cell), nil
+		return glueItem(1), nil
 	}
 	if value == '(' || value == ')' || value == '[' || value == ']' {
-		return box{}, errMathDelimiter
+		return item{}, errMathDelimiter
 	}
 	for p.at < len(p.source) && controlLetter(p.source[p.at]) {
 		p.at++
@@ -29,10 +29,15 @@ func (p *formulaParser) control(context formulaContext) (box, error) {
 	name := p.source[start:p.at]
 	if inner, ok := argumentContext(name); ok {
 		inner.cell = context.cell.Merge(inner.cell)
+		inner.script = context.script
 		if inner.mode == mathMode && context.mode == operatorMode {
 			inner.mode = operatorMode
 		}
-		return p.argument(inner)
+		argument, err := p.argument(inner)
+		if name == `\operatorname` {
+			argument.class = op
+		}
+		return argument, err
 	}
 	return p.command(name, context)
 }
@@ -41,7 +46,10 @@ func controlLetter(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
 }
 
-func (p *formulaParser) command(name string, context formulaContext) (box, error) {
+// Structures are ordinary atoms, as in TeX, except \stackrel, which forms a
+// relation. Explicit spaces are glue: one column for each of TeX's thin,
+// medium and thick spaces, which a terminal cannot tell apart.
+func (p *formulaParser) command(name string, context formulaContext) (item, error) {
 	switch name {
 	case `\frac`, `\dfrac`, `\tfrac`:
 		return p.fraction(context)
@@ -53,60 +61,74 @@ func (p *formulaParser) command(name string, context formulaContext) (box, error
 		return p.squareRoot(context)
 	case `\overline`:
 		content, err := p.argument(context)
-		return overlined(content, p.look.Glyphs, p.look.Rule), err
+		return item{box: overlined(content.box, p.look.Glyphs, p.look.Rule)}, err
 	case `\,`, `\:`, `\;`:
-		return atom(" ", context.cell), nil
+		return glueItem(1), nil
 	case `\quad`:
-		return atom("  ", context.cell), nil
+		return glueItem(2), nil
 	case `\qquad`:
-		return atom("    ", context.cell), nil
+		return glueItem(4), nil
 	case `\!`:
-		return box{}, nil
+		return glueItem(-1), nil
 	default:
 		return p.namedMacro(name, context)
 	}
 }
 
-func (p *formulaParser) fraction(context formulaContext) (box, error) {
+func (p *formulaParser) fraction(context formulaContext) (item, error) {
 	numerator, denominator, err := p.pair(context)
 	if err != nil {
-		return box{}, err
+		return item{}, err
 	}
-	return stack(numerator, denominator, true, p.look.Glyphs, p.look.Rule), nil
+	return item{box: stack(numerator.box, denominator.box, true, p.look.Glyphs, p.look.Rule)}, nil
 }
 
-func (p *formulaParser) binomial(context formulaContext) (box, error) {
+func (p *formulaParser) binomial(context formulaContext) (item, error) {
 	top, bottom, err := p.pair(context)
 	if err != nil {
-		return box{}, err
+		return item{}, err
 	}
-	return delimited(stack(top, bottom, false, p.look.Glyphs, p.look.Rule), p.look.Glyphs.Left, p.look.Glyphs.Right, context.cell), nil
+	pair := stack(top.box, bottom.box, false, p.look.Glyphs, p.look.Rule)
+	return item{box: delimited(pair, p.look.Glyphs.Left, p.look.Glyphs.Right, context.cell)}, nil
 }
 
-func (p *formulaParser) stackedRelation(context formulaContext) (box, error) {
-	annotation, base, err := p.pair(context)
+func (p *formulaParser) stackedRelation(context formulaContext) (item, error) {
+	above := context
+	above.script = true
+	annotation, err := p.argument(above)
 	if err != nil {
-		return box{}, err
+		return item{}, err
 	}
-	return annotated(base, annotation), nil
+	base, err := p.argument(context)
+	if err != nil {
+		return item{}, err
+	}
+	return item{box: annotated(base.box, annotation.box), class: rel}, nil
 }
 
-func (p *formulaParser) squareRoot(context formulaContext) (box, error) {
+func (p *formulaParser) squareRoot(context formulaContext) (item, error) {
 	p.skipTrivia(mathMode)
-	var index box
+	var index item
 	if p.at < len(p.source) && p.source[p.at] == '[' {
 		p.at++
+		indexContext := context
+		indexContext.script = true
 		var err error
-		index, err = p.sequence(']', context)
+		index, err = p.sequence(']', indexContext)
 		if err != nil {
-			return box{}, err
+			return item{}, err
 		}
 	}
 	content, err := p.argument(context)
 	if err != nil {
-		return box{}, err
+		return item{}, err
 	}
-	return indexed(radical(content, p.look.Glyphs, context.cell, p.look.Rule), index), nil
+	root := item{box: indexed(radical(content.box, p.look.Glyphs, context.cell, p.look.Rule), index.box)}
+	if index.empty() {
+		// An ASCII radical is spelled, and must not run into a letter before it.
+		root.leading, _ = edges(p.look.Glyphs.Radical, true)
+	}
+	return root, nil
 }
 
 func argumentContext(name string) (formulaContext, bool) {

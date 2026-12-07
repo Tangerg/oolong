@@ -20,35 +20,38 @@ const (
 	symbolDPI         = 72
 )
 
-func (p *formulaParser) namedMacro(name string, context formulaContext) (box, error) {
+func (p *formulaParser) namedMacro(name string, context formulaContext) (item, error) {
 	// Repertoire chooses spelling only after support has been established; otherwise
 	// the ASCII path would silently accept unknown commands as their bare names.
 	symbol, err := symbolsForTerminal.resolve(name)
+	spelled := false
 	switch {
 	case err != nil:
 		if !symbols.FunctionNames.Has(strings.TrimPrefix(name, `\`)) {
-			return box{}, fmt.Errorf("unsupported macro %q", name)
+			return item{}, fmt.Errorf("unsupported macro %q", name)
 		}
 		symbol = strings.TrimPrefix(name, `\`)
 	case grid.ClusterWidth(symbol) == 0:
-		return box{}, fmt.Errorf("unsupported combining accent %q", name)
+		return item{}, fmt.Errorf("unsupported combining accent %q", name)
 	case p.look.Glyphs.Plain:
 		symbol = asciiSymbol(name)
+		spelled = true
 	}
-	return atom(context.mode.symbol(name, symbol, p.look.Glyphs.Plain), context.cell), nil
+	return symbolItem(context.mode.glyph(name, symbol, p.look.Glyphs.Plain), context.mode.class(name), spelled, context.cell), nil
 }
 
-func (mode formulaMode) symbol(name, value string, plain bool) string {
-	if mode.textSymbol(name) {
-		return value
-	}
-	if name == "-" && !plain {
-		value = "−"
-	}
-	if symbols.IsSpaced(name) {
-		return " " + value + " "
+func (mode formulaMode) glyph(name, value string, plain bool) string {
+	if name == "-" && !plain && !mode.textSymbol(name) {
+		return "−"
 	}
 	return value
+}
+
+func (mode formulaMode) class(name string) class {
+	if mode.textSymbol(name) {
+		return ord
+	}
+	return classOf(name)
 }
 
 func (mode formulaMode) textSymbol(name string) bool {

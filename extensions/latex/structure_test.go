@@ -72,8 +72,8 @@ func TestAStackedRelationSitsOverItsRelationRatherThanBesideIt(t *testing.T) {
 	// A superscript is beside its base and reads as a second symbol; an annotation
 	// belongs over the relation it qualifies so the two read as one.
 	want := []string{
-		" def",
-		"a = b",
+		"  def",
+		"a  =  b",
 	}
 	if got := rendered(t, `a \stackrel{def}{=} b`); !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)

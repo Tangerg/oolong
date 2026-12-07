@@ -86,6 +86,8 @@ const (
 type formulaContext struct {
 	cell grid.Style
 	mode formulaMode
+	// script drops the spaces TeX reserves for unscripted lists.
+	script bool
 }
 
 func render(source string, look Look) (box, error) {
@@ -97,45 +99,47 @@ func render(source string, look Look) (box, error) {
 	if err != nil {
 		return box{}, &formulaError{message: err.Error()}
 	}
-	return result, nil
+	return result.box, nil
 }
 
-func (p *formulaParser) sequence(closing byte, context formulaContext) (box, error) {
+// sequence reads a math list into one ordinary atom. Every atom keeps its own
+// class until the list is set, so spacing is decided once for the whole list.
+func (p *formulaParser) sequence(closing byte, context formulaContext) (item, error) {
 	if p.depth >= maxFormulaDepth {
-		return box{}, fmt.Errorf("formula nesting exceeds %d groups", maxFormulaDepth)
+		return item{}, fmt.Errorf("formula nesting exceeds %d groups", maxFormulaDepth)
 	}
 	p.depth++
 	defer func() { p.depth-- }()
-	var parts []box
+	var atoms list
 	for {
 		p.skipTrivia(context.mode)
 		if p.at == len(p.source) {
 			if closing != 0 {
-				return box{}, errors.New("source has an unclosed group")
+				return item{}, errors.New("source has an unclosed group")
 			}
-			return horizontal(parts...), nil
+			return atoms.set(context.script), nil
 		}
 		if closing != 0 && p.source[p.at] == closing {
 			p.at++
-			return horizontal(parts...), nil
+			return atoms.set(context.script), nil
 		}
-		base, err := p.atom(context, false)
+		next, err := p.atom(context)
 		if err != nil {
-			return box{}, err
+			return item{}, err
 		}
-		if context.mode != textMode {
-			base, err = p.scripts(base, context)
+		if next.class != glue && context.mode != textMode {
+			next, err = p.scripts(next, context)
 			if err != nil {
-				return box{}, err
+				return item{}, err
 			}
 		}
-		parts = append(parts, base)
+		atoms.add(next)
 	}
 }
 
-func (p *formulaParser) atom(context formulaContext, single bool) (box, error) {
+func (p *formulaParser) atom(context formulaContext) (item, error) {
 	if p.at == len(p.source) {
-		return box{}, errors.New("missing formula atom")
+		return item{}, errors.New("missing formula atom")
 	}
 	value, size := utf8.DecodeRuneInString(p.source[p.at:])
 	p.at += size
@@ -143,33 +147,32 @@ func (p *formulaParser) atom(context formulaContext, single bool) (box, error) {
 	case formulaGroupOpen:
 		return p.sequence('}', context)
 	case formulaGroupClose:
-		return box{}, errors.New("source has an unmatched closing brace")
+		return item{}, errors.New("source has an unmatched closing brace")
 	case formulaControl:
 		return p.control(context)
 	case formulaScript:
 		if context.mode == textMode {
-			return box{}, errors.New("scripts require a mathematical argument")
+			return item{}, errors.New("scripts require a mathematical argument")
 		}
-		return box{}, errors.New("script has no base or atom")
+		return item{}, errors.New("script has no base or atom")
 	case formulaMathDelimiter:
-		return box{}, errMathDelimiter
+		return item{}, errMathDelimiter
 	case formulaUnsupported, formulaComment:
-		return box{}, fmt.Errorf("unsupported formula character %q", value)
+		return item{}, fmt.Errorf("unsupported formula character %q", value)
 	case formulaSpace:
-		return atom(" ", context.cell), nil
+		return glueItem(1), nil
 	case formulaControlCharacter:
-		return box{}, fmt.Errorf("source contains control character %U", value)
+		return item{}, fmt.Errorf("source contains control character %U", value)
 	default:
-		return p.literal(size, context, single), nil
+		return p.literal(size, context), nil
 	}
 }
 
-func (p *formulaParser) literal(size int, context formulaContext, single bool) box {
+// literal reads one grapheme, since each is its own atom with its own class. A
+// grapheme stops at formula syntax so a Prepend character cannot hide a brace.
+func (p *formulaParser) literal(size int, context formulaContext) item {
 	start := p.at - size
-	end := len(p.source)
-	if single {
-		end = start + text.NextCluster(p.source[start:], 0)
-	}
+	end := start + text.NextCluster(p.source[start:], 0)
 	for p.at < end {
 		value, width := utf8.DecodeRuneInString(p.source[p.at:end])
 		if classifyFormulaRune(value) != formulaLiteral {
@@ -177,12 +180,8 @@ func (p *formulaParser) literal(size int, context formulaContext, single bool) b
 		}
 		p.at += width
 	}
-	var shown strings.Builder
-	shown.Grow(p.at - start)
-	for _, cluster := range text.Clusters(p.source[start:p.at]) {
-		shown.WriteString(context.mode.symbol(cluster, cluster, p.look.Glyphs.Plain))
-	}
-	return atom(shown.String(), context.cell)
+	name := p.source[start:p.at]
+	return symbolItem(context.mode.glyph(name, name, p.look.Glyphs.Plain), context.mode.class(name), false, context.cell)
 }
 
 func isFormulaSpace(value rune) bool {
@@ -209,7 +208,7 @@ func (p *formulaParser) skipTrivia(mode formulaMode) {
 	}
 }
 
-func (p *formulaParser) scripts(base box, context formulaContext) (box, error) {
+func (p *formulaParser) scripts(base item, context formulaContext) (item, error) {
 	var upper, lower box
 	hasUpper, hasLower := false, false
 	for {
@@ -220,50 +219,64 @@ func (p *formulaParser) scripts(base box, context formulaContext) (box, error) {
 		switch p.source[p.at] {
 		case '^':
 			if hasUpper {
-				return box{}, errors.New("base has two superscripts")
+				return item{}, errors.New("base has two superscripts")
 			}
 			hasUpper = true
 			value, err := p.scriptAtom(context)
 			if err != nil {
-				return box{}, err
+				return item{}, err
 			}
 			upper = value
 		case '_':
 			if hasLower {
-				return box{}, errors.New("base has two subscripts")
+				return item{}, errors.New("base has two subscripts")
 			}
 			hasLower = true
 			value, err := p.scriptAtom(context)
 			if err != nil {
-				return box{}, err
+				return item{}, err
 			}
 			lower = value
 		default:
-			return scripted(base, upper, lower), nil
+			return withScripts(base, upper, lower), nil
 		}
 	}
-	return scripted(base, upper, lower), nil
+	return withScripts(base, upper, lower), nil
+}
+
+// withScripts keeps the base's class, as a scripted operator still spaces as
+// an operator, but its right edge is now the scripts rather than its glyph.
+func withScripts(base item, upper, lower box) item {
+	if upper.empty() && lower.empty() {
+		return base
+	}
+	base.box = scripted(base.box, upper, lower)
+	base.trailing = blank
+	return base
 }
 
 func (p *formulaParser) scriptAtom(context formulaContext) (box, error) {
 	p.at++
 	p.skipTrivia(mathMode)
-	return p.atom(context, true)
+	context.script = true
+	// Glue in a script position is an empty script, as {} would be.
+	value, err := p.atom(context)
+	return value.box, err
 }
 
-func (p *formulaParser) argument(context formulaContext) (box, error) {
+func (p *formulaParser) argument(context formulaContext) (item, error) {
 	p.skipTrivia(mathMode)
 	if p.at == len(p.source) || p.source[p.at] != '{' {
-		return box{}, errors.New("control sequence needs a braced argument")
+		return item{}, errors.New("control sequence needs a braced argument")
 	}
 	p.at++
 	return p.sequence('}', context)
 }
 
-func (p *formulaParser) pair(context formulaContext) (box, box, error) {
+func (p *formulaParser) pair(context formulaContext) (item, item, error) {
 	first, err := p.argument(context)
 	if err != nil {
-		return box{}, box{}, err
+		return item{}, item{}, err
 	}
 	second, err := p.argument(context)
 	return first, second, err
