@@ -45,6 +45,8 @@ for _, form := range forms {
 
 Here `forms` is the application's ordered `[]*base.Form`; a styled `kit.Form` supplies its existing owner through `Controller()`. The fields provide their own `Ask` and `Reply` behavior, and the form owns validation receipts and submission. The prompter keeps no second answer model. See the [form example](https://github.com/Tangerg/oolong/tree/main/examples/form) for screen and textual flows sharing the same fields.
 
+When installing fields, the form snapshots their order and asks each field for its element once. A validation error focuses the element installed for that field. Call `Form.Set` to install a replacement element.
+
 `PrompterConfig.MaxAnswerBytes` is an explicit transport budget in bytes. Zero imposes no size limit; a positive value excludes the LF or CRLF line ending. A final unterminated answer is accepted, with an optional trailing CR removed. An oversized line is discarded through its ending before `Ask` returns `kit.ErrAnswerTooLong`; the next call can read the following answer. Empty input before an answer returns `io.ErrUnexpectedEOF`, and a read failure cannot commit an unfinished answer. Failure to print a prompt leaves its answer unread.
 
 Use `Ask` serially and keep the prompter's pointer: copying it or reading the borrowed input through another reader breaks ownership of buffered bytes. A callback attempting another `Ask` on the same prompter receives `kit.ErrPromptActive`. The caller owns closing both streams.

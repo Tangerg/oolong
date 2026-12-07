@@ -254,9 +254,9 @@ func (f *Form) fieldProblem() error {
 func (f *Form) validateSubmission(id SubmissionID, collect func(Field) error) ([]fieldVersion, error) {
 	var validations []func() bool
 	var versions []fieldVersion
-	var firstInvalid Field
+	var firstInvalid scene.Element
 	var problem error
-	for _, field := range f.fields {
+	for i, field := range f.fields {
 		err := f.checkSubmissionField(field, collect)
 		if f.attempt.ID != id {
 			return nil, ErrSubmissionStale
@@ -264,8 +264,9 @@ func (f *Form) validateSubmission(id SubmissionID, collect func(Field) error) ([
 		if err != nil && (collect != nil || errors.Is(err, ErrValidationSuperseded)) {
 			return nil, err
 		}
-		if err != nil && firstInvalid == nil {
-			firstInvalid, problem = field, err
+		if err != nil && problem == nil {
+			item, _ := f.group.At(i)
+			firstInvalid, problem = item.Element, err
 		}
 		f.group.Element().ReadOnly(func() {
 			validations = append(validations, field.Validation())
@@ -275,9 +276,9 @@ func (f *Form) validateSubmission(id SubmissionID, collect func(Field) error) ([
 	if !f.currentValidations(validations) {
 		return nil, ErrValidationSuperseded
 	}
-	if firstInvalid != nil {
+	if problem != nil {
 		f.problem = f.fieldProblem
-		_ = firstInvalid.Element().RequestFocusFirst()
+		_ = firstInvalid.RequestFocusFirst()
 		return nil, problem
 	}
 	if err := f.checkDraft(id, validations); err != nil {

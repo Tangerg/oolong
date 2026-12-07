@@ -816,6 +816,46 @@ func TestFormAcquiresEachElementOnceAfterMutationAdmission(t *testing.T) {
 	}
 }
 
+type customFieldElement struct {
+	base.Field
+	element func() scene.Element
+}
+
+func (f *customFieldElement) Element() scene.Element { return f.element() }
+
+func TestFormMountsTheFieldsItAcceptsBeforeCallingTheirElements(t *testing.T) {
+	first, next := new(observedField), new(observedField)
+	offered := []base.Field{nil, first}
+	field := &customFieldElement{Field: new(observedField)}
+	field.element = func() scene.Element {
+		offered[0], offered[1] = first, next
+		return field.Field.Element()
+	}
+	offered[0] = field
+	form := base.NewForm(base.FormConfig{Fields: offered})
+	scenetest.For(t).Mount(form)
+	if got := form.Fields(); got[0] != field || got[1] != first || !field.Field.Element().Alive() || !first.Element().Alive() || next.Element().Alive() {
+		t.Fatal("field registration changed with the caller's slice during element acquisition")
+	}
+}
+
+func TestFormUsesTheMountedElementForValidationFocus(t *testing.T) {
+	problem := errors.New("invalid answer")
+	answer := base.NewText(base.TextConfig{Check: func(string) error { return problem }})
+	field := &customFieldElement{Field: answer, element: answer.Element}
+	first := new(observedField)
+	form := base.NewForm(base.FormConfig{Fields: []base.Field{first, field}})
+	scenetest.For(t).Mount(form)
+	field.element = new(observedField).Element
+	focusElement(t, first.Element())
+	if _, err := form.Submit(); !errors.Is(err, problem) {
+		t.Fatalf("validation returned %v", err)
+	}
+	if !answer.Element().FocusedWithin() || form.Focused() != field {
+		t.Fatal("validation did not focus the field element registered with the scene")
+	}
+}
+
 func TestMultiSelectAliasesShareOneChoiceAcrossInputPaths(t *testing.T) {
 	scenes := scenetest.For(t)
 

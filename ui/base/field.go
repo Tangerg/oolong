@@ -22,6 +22,8 @@ var ErrInvalidValue = errors.New("base: invalid field value")
 // Field supplies its answer and the scene element that presents it to a [Form].
 // Implement [ThemedField] to draw with the containing form's look.
 type Field interface {
+	// Form acquires the element when installing the field. Focus and validation
+	// use that attachment until the next field replacement.
 	Element() scene.Element
 
 	Label() string
