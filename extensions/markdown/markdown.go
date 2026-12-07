@@ -150,7 +150,7 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	if previous != nil && previous.width == width {
 		return previous, nil
 	}
-	result := &documentLayout{width: width}
+	result := &documentLayout{width: width, places: make([]placedBlock, 0, len(d.blocks))}
 	for _, block := range d.blocks {
 		if err := context.Cause(ctx); err != nil {
 			return nil, err

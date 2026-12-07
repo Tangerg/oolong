@@ -101,7 +101,11 @@ type textBody []text.Line
 func (b textBody) layout(_ context.Context, width int) (placedBody, error) {
 	var rows wrappedRows
 	for _, line := range b {
-		rows = append(rows, line.Wrap(width)...)
+		if wrapped := line.Wrap(width); rows == nil {
+			rows = wrapped
+		} else {
+			rows = append(rows, wrapped...)
+		}
 	}
 	return rows, nil
 }

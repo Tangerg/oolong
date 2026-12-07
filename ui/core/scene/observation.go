@@ -191,7 +191,7 @@ func (r *Root) Observe(query Query) (Observation, error) {
 		return Observation{}, err
 	}
 	builder := observationBuilder{
-		root: r, query: query, result: Observation{Progress: r.Progress()},
+		root: r, query: query, result: Observation{Progress: r.Progress(), Nodes: make([]SemanticNode, 0, min(query.Limit, len(r.nodes)))},
 		budget: observationBudget{bytes: query.ByteLimit, details: query.DetailLimit},
 	}
 	if cursor := query.Cursor.next; cursor == nil {

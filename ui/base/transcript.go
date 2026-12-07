@@ -503,7 +503,7 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 		t.geometry.Stage(frame, previous)
 		return previous
 	}
-	state := TranscriptLayout{key: key, start: t.startRow, first: t.FirstBlock()}
+	state := TranscriptLayout{key: key, start: t.startRow, first: t.FirstBlock(), blocks: make([]placed, 0, t.entries.Len())}
 	top := t.startRow
 	for item := range t.entries.Values() {
 		change := item.content()
