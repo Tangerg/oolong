@@ -184,8 +184,8 @@ func (r *Root) Observe(query Query) (Observation, error) {
 	if err != nil {
 		return Observation{}, err
 	}
-	r.observing = true
-	defer func() { r.observing = false }()
+	r.observing++
+	defer func() { r.observing-- }()
 	origin, err := r.traversal(query)
 	if err != nil {
 		return Observation{}, err

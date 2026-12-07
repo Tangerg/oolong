@@ -42,7 +42,7 @@ type Root struct {
 	notifications         fifo.Queue[lifecycleCall]
 	flushing              bool
 	preparing             bool
-	observing             bool
+	observing             int
 	closed                bool
 	pending               *Prepared
 	layout                *layoutSnapshot
@@ -99,7 +99,7 @@ func (r *Root) mutable() error {
 }
 
 // projecting reports a pure phase: a frame being painted or a read-only observation.
-func (r *Root) projecting() bool { return r.preparing || r.observing }
+func (r *Root) projecting() bool { return r.preparing || r.observing != 0 }
 
 // settling reports that the model is not the root's to change: it is being
 // projected, or a prepared frame still awaits its commit or abort.
@@ -225,13 +225,13 @@ func (r *Root) project[T any](read func() T) T {
 	if r.pending != nil {
 		panic(ErrBusy)
 	}
-	return r.readOnly(read)
+	return readOnly(&r.observing, read)
 }
 
-func (r *Root) readOnly[T any](read func() T) T {
-	previous := r.observing
-	r.observing = true
-	defer func() { r.observing = previous }()
+// Nesting distinguishes the owner's settlement borrow from projections entered inside it.
+func readOnly[T any](depth *int, read func() T) T {
+	*depth++
+	defer func() { *depth-- }()
 	return read()
 }
 

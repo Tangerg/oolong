@@ -99,14 +99,6 @@ func (g *Group) At(index int) (Item, bool) {
 	return g.items[index], true
 }
 
-// CheckSet validates a proposed child relation without publishing it. Owners that
-// compose several groups may preflight all relations before changing their model.
-// It does not reserve children; each subsequent Set validates its current state.
-func (g *Group) CheckSet(items ...Item) error {
-	_, err := g.checkSet(items)
-	return err
-}
-
 func (g *Group) checkSet(items []Item) (map[*node]bool, error) {
 	if g.element.IsZero() {
 		return nil, ErrInvalid
@@ -115,7 +107,7 @@ func (g *Group) checkSet(items []Item) (map[*node]bool, error) {
 	if err := g.element.CheckMutation(); err != nil {
 		return nil, err
 	}
-	keys := make(map[string]bool, len(items))
+	keys := make(map[string]bool)
 	children := make(map[*node]bool, len(items))
 	for _, item := range items {
 		child := item.Element.node
@@ -125,7 +117,10 @@ func (g *Group) checkSet(items []Item) (map[*node]bool, error) {
 		if children[child] || item.Key != "" && keys[item.Key] {
 			return nil, ErrDuplicate
 		}
-		children[child], keys[item.Key] = true, true
+		children[child] = true
+		if item.Key != "" {
+			keys[item.Key] = true
+		}
 		if err := checkChild(n, child); err != nil {
 			return nil, err
 		}
@@ -155,15 +150,7 @@ func checkChild(parent, child *node) error {
 // children keeps their attachment; removal immediately revokes its generation.
 // Attaching a child whose previous callbacks have not settled returns [ErrCleanupPending].
 func (g *Group) Set(items ...Item) error {
-	children, err := g.checkSet(items)
-	if err != nil {
-		return err
-	}
-	g.install(items, children)
-	if r := g.element.node.root; r != nil {
-		r.Changed()
-	}
-	return nil
+	return g.Replace(nil, GroupItems{Group: g, Items: items})
 }
 
 func (g *Group) install(items []Item, children map[*node]bool) {
@@ -196,27 +183,71 @@ type GroupItems struct {
 	Items []Item
 }
 
-// CheckChildItems validates replacements for this group's direct child groups.
-// It does not reserve children. Each group may appear once and each element may
-// have only one parent. Moving between groups requires detachment first.
-func (g *Group) CheckChildItems(updates ...GroupItems) error {
-	_, err := g.checkChildItems(updates)
-	return err
+// Replace installs either this group's relation or several of its direct child
+// groups' relations together. Rejection changes nothing and never calls settle.
+// Groups and children must be unique. A cross-parent move requires detaching first.
+// An empty update list is a no-op.
+//
+// With the complete tree installed, settle may assign its controller's model.
+// Further scene mutation and frame preparation are refused until notification.
+// Scene observation runs on return, including during panic unwinding. Call notify
+// inside settle to publish the completed model before running reentrant effects
+// such as resolver cancellation. Repeated notifications have no effect. Like all
+// scene mutation, settle and notify run synchronously on the owner goroutine.
+// Calling notify inside a nested read-only projection panics with ErrBusy.
+func (g *Group) Replace(settle func(notify func()), updates ...GroupItems) error {
+	if err := g.replaceRelations(updates); err != nil || len(updates) == 0 {
+		return err
+	}
+	r := g.element.node.root
+	if settle == nil {
+		if r != nil {
+			r.Changed()
+		}
+		return nil
+	}
+	var depth *int
+	if r != nil {
+		depth = &r.observing
+	} else {
+		depth = &g.element.detachedOwner().observing
+	}
+	*depth++
+	notify := func() {
+		if depth == nil {
+			return
+		}
+		if *depth != 1 {
+			panic(ErrBusy)
+		}
+		*depth = 0
+		depth = nil
+		if owner := r; owner != nil {
+			r = nil
+			owner.Changed()
+		}
+	}
+	defer notify()
+	settle(notify)
+	return nil
 }
 
-// SetChildItems replaces the specified sibling relations together. All checks
-// finish before any detach or attach; focus predicates observe the complete tree.
-// It accepts direct child groups of this parent only, including before mounting.
-func (g *Group) SetChildItems(updates ...GroupItems) error {
+func (g *Group) replaceRelations(updates []GroupItems) error {
+	if len(updates) == 1 && updates[0].Group == g {
+		items := updates[0].Items
+		children, err := g.checkSet(items)
+		if err != nil {
+			return err
+		}
+		g.install(items, children)
+		return nil
+	}
 	children, err := g.checkChildItems(updates)
 	if err != nil {
 		return err
 	}
 	for i, update := range updates {
 		update.Group.install(update.Items, children[i])
-	}
-	if r := g.element.node.root; r != nil && len(updates) > 0 {
-		r.Changed()
 	}
 	return nil
 }

@@ -823,6 +823,34 @@ type customFieldElement struct {
 
 func (f *customFieldElement) Element() scene.Element { return f.element() }
 
+func BenchmarkFormReplaceFields(b *testing.B) {
+	fields := make([]base.Field, 128)
+	for i := range fields {
+		fields[i] = new(observedField)
+	}
+	form := base.NewForm(base.FormConfig{Fields: fields})
+	scenetest.For(b).Mount(form)
+	b.ReportAllocs()
+	for b.Loop() {
+		form.Set(fields...)
+	}
+}
+
+func TestFormReadsFieldIdentitiesBeforePublishingAReplacement(t *testing.T) {
+	original := new(observedField)
+	form := base.NewForm(base.FormConfig{Title: "original", Fields: []base.Field{original}})
+	scenetest.For(t).Mount(form)
+	field := &customFieldElement{Field: new(observedField)}
+	field.element = func() scene.Element {
+		form.SetTitle("partial replacement")
+		return field.Field.Element()
+	}
+	failure, _ := configurationFailure(func() { form.Set(field) }).(error)
+	if !errors.Is(failure, scene.ErrBusy) || form.Title() != "original" || form.Fields()[0] != original || !original.Element().Alive() {
+		t.Fatalf("field projection published a partial replacement: error %v, title %q", failure, form.Title())
+	}
+}
+
 func TestFormMountsTheFieldsItAcceptsBeforeCallingTheirElements(t *testing.T) {
 	first, next := new(observedField), new(observedField)
 	offered := []base.Field{nil, first}

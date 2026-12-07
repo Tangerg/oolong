@@ -128,25 +128,25 @@ func (t *Tabs) Set(items ...Tab) {
 		panel = []scene.Item{{Element: items[selected].Content, Size: layout.Flex(1)}}
 	}
 	updates := []scene.GroupItems{{Group: t.strip, Items: children}, {Group: t.panel, Items: panel}}
-	if err := t.group.CheckChildItems(updates...); err != nil {
+	focused := t.Panel().FocusedWithin()
+	err := t.group.Replace(func(notify func()) {
+		t.keys.Reset(func() {
+			for i, part := range parts {
+				if part.title != items[i].Title {
+					part.title = strings.Clone(items[i].Title)
+				}
+				part.content = items[i].Content
+			}
+			t.parts, t.selected = parts, selected
+			notify()
+			if focused && !t.Panel().FocusedWithin() {
+				_ = t.Panel().RequestFocusFirst()
+			}
+		})
+	}, updates...)
+	if err != nil {
 		panic(err)
 	}
-	focused := t.Panel().FocusedWithin()
-	t.keys.Reset(func() {
-		for i, part := range parts {
-			if part.title != items[i].Title {
-				part.title = strings.Clone(items[i].Title)
-			}
-			part.content = items[i].Content
-		}
-		t.parts, t.selected = parts, selected
-		if err := t.group.SetChildItems(updates...); err != nil {
-			panic(err)
-		}
-		if focused && !t.Panel().FocusedWithin() {
-			_ = t.Panel().RequestFocusFirst()
-		}
-	})
 }
 
 // Items returns detached tab descriptors in their current order.
@@ -197,12 +197,9 @@ func (t *Tabs) Select(index int) {
 	if len(t.parts) > 0 && !t.parts[next].content.IsZero() {
 		panel = []scene.Item{{Element: t.parts[next].content, Size: layout.Flex(1)}}
 	}
-	if err := t.panel.CheckSet(panel...); err != nil {
-		panic(err)
-	}
 	focused := t.Panel().FocusedWithin()
-	t.selected = next
-	if err := t.panel.Set(panel...); err != nil {
+	err := t.panel.Replace(func(_ func()) { t.selected = next }, scene.GroupItems{Group: t.panel, Items: panel})
+	if err != nil {
 		panic(err)
 	}
 	if focused && !t.Panel().FocusedWithin() {

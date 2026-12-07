@@ -118,32 +118,34 @@ func (f *Form) Set(fields ...Field) {
 	requireMutable(f.group.Element())
 	fields = slices.Clone(fields)
 	items := make([]scene.Item, 0, len(fields)+1)
-	for _, field := range fields {
-		if identity.IsNil(field) {
-			panic("base: nil form field")
+	f.group.Element().ReadOnly(func() {
+		for _, field := range fields {
+			if identity.IsNil(field) {
+				panic("base: nil form field")
+			}
+			item := scene.Item{Element: field.Element(), Size: layout.Measured(1, 0)}
+			if themed, ok := field.(ThemedField); ok && f.fieldLook != nil {
+				item.Paint = func(frame scene.Frame) { themed.DrawWith(frame, f.fieldLook()) }
+			}
+			items = append(items, item)
 		}
-		item := scene.Item{Element: field.Element(), Size: layout.Measured(1, 0)}
-		if themed, ok := field.(ThemedField); ok && f.fieldLook != nil {
-			item.Paint = func(frame scene.Frame) { themed.DrawWith(frame, f.fieldLook()) }
-		}
-		items = append(items, item)
-	}
+	})
 	items = append(items, f.status)
-	if err := f.group.CheckSet(items...); err != nil {
+	err := f.group.Replace(func(notify func()) {
+		f.supersede(func() {
+			f.keys.Reset(func() {
+				f.fields = fields
+				f.attempt = Submission{}
+				f.submitted = nil
+				f.problem = nil
+				f.cancelFeedback.clear()
+				notify()
+			})
+		})
+	}, scene.GroupItems{Group: f.group, Items: items})
+	if err != nil {
 		panic(err)
 	}
-	f.supersede(func() {
-		f.keys.Reset(func() {
-			f.fields = fields
-			f.attempt = Submission{}
-			f.submitted = nil
-			f.problem = nil
-			f.cancelFeedback.clear()
-			if err := f.group.Set(items...); err != nil {
-				panic(err)
-			}
-		})
-	})
 }
 
 // Once replacement revokes an attempt, publication and resolver cleanup cannot

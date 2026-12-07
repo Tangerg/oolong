@@ -156,16 +156,11 @@ func (v *VirtualWindow) Resolve(width, height, offset int) (VirtualRange, error)
 	if !readProjection(v.Element(), func() bool { return v.sameSource(candidate.window.Revision, len(candidate.keys)) }) {
 		return VirtualRange{}, ErrVirtualSourceChanged
 	}
-	if err = v.group.CheckSet(children...); err != nil {
+	err = v.group.Replace(func(_ func()) {
+		v.keys, v.heights, v.width, v.window = candidate.keys, candidate.heights, width, candidate.window
+	}, scene.GroupItems{Group: v.group, Items: children})
+	if err != nil {
 		return VirtualRange{}, err
-	}
-	// Installing children invokes scene predicates after attachment. They must
-	// already observe the range to which those children belong.
-	v.keys, v.heights, v.width, v.window = candidate.keys, candidate.heights, width, candidate.window
-	// CheckSet admitted exactly these children, so a refusal now would leave the
-	// committed range describing children that were never installed.
-	if err = v.group.Set(children...); err != nil {
-		panic(err)
 	}
 	return v.Snapshot(), nil
 }

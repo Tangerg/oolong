@@ -99,7 +99,7 @@ type node struct {
 	generation    Generation
 	done          chan struct{}
 	keyboardEpoch *byte
-	observing     bool
+	observing     int
 	// lifecycle counts callbacks queued or running for this node's generation.
 	lifecycle int
 }
@@ -308,7 +308,7 @@ func (e Element) CheckMutation() error {
 	if e.node.root != nil {
 		return e.node.root.mutable()
 	}
-	if e.detachedOwner().observing {
+	if e.detachedOwner().observing != 0 {
 		return ErrBusy
 	}
 	return nil
@@ -322,12 +322,12 @@ func (e Element) CheckProjection(frame Frame) error {
 		return ErrDetached
 	}
 	if e.node.root == nil {
-		if e.detachedOwner().observing {
+		if e.detachedOwner().observing != 0 {
 			return ErrBusy
 		}
 		return ErrDetached
 	}
-	if e.node.root.observing || e.node.root.pending != nil {
+	if e.node.root.observing != 0 || e.node.root.pending != nil {
 		return ErrBusy
 	}
 	if err := frame.checkProjection(); err != nil {
@@ -355,11 +355,7 @@ func (e Element) project[T any](read func() T) T {
 	if e.node.root != nil {
 		return e.node.root.project(read)
 	}
-	owner := e.detachedOwner()
-	previous := owner.observing
-	owner.observing = true
-	defer func() { owner.observing = previous }()
-	return read()
+	return readOnly(&e.detachedOwner().observing, read)
 }
 
 func (e Element) detachedOwner() *node {

@@ -110,7 +110,7 @@ type transaction struct {
 type paintLease struct{ tx *transaction }
 
 func (p *paintLease) check(write bool) error {
-	if write && p.tx.root != nil && p.tx.root.observing {
+	if write && p.tx.root != nil && p.tx.root.observing != 0 {
 		return ErrBusy
 	}
 	if p.tx.painter != p {
