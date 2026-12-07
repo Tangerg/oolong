@@ -245,7 +245,7 @@ func (p *Prepared) requireSettlement() {
 	if p.root.pending != p {
 		panic("scene: candidate is not owned by this root")
 	}
-	if p.root.preparing || p.root.observing {
+	if p.root.projecting() {
 		panic(ErrBusy)
 	}
 }

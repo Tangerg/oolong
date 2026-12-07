@@ -179,7 +179,7 @@ func (a *agent) Handle(event input.Event) bool {
 
 func (a *agent) sessionKey(event input.Event) bool {
 	key, ok := event.(input.Key)
-	if !ok || !key.Down() {
+	if !ok {
 		return false
 	}
 	action, _ := a.composer.Controller().Keys().ActionFor(key)

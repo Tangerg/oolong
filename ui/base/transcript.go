@@ -72,7 +72,6 @@ type Transcript struct {
 	search          transcriptSearch
 	policy          transcriptPolicy
 	keys            keyBinding
-	initialized     bool
 	closed          bool
 	entries         fifo.Queue[*TranscriptItem]
 	next            BlockID
@@ -147,10 +146,9 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 func (t *Transcript) initialize() { t.initializeAs("") }
 
 func (t *Transcript) initializeAs(key string) {
-	if t.initialized {
+	if !t.element.IsZero() {
 		return
 	}
-	t.initialized = true
 	t.namespace = new(byte)
 	t.policy.maxItems = itemBudget(t.policy.maxItems)
 	t.next = 1

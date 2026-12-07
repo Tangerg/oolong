@@ -106,7 +106,7 @@ func (l *rows[T]) Selected() int {
 	if len(l.items) == 0 {
 		return -1
 	}
-	return l.clampIndex(l.selected)
+	return l.selected
 }
 
 // Current is the item under the cursor, and whether there was one.
