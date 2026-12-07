@@ -126,6 +126,26 @@ func BenchmarkComplexFrameThatChangedNothing(b *testing.B) {
 	b.ReportMetric(float64(written)/float64(b.N), "wire-bytes/frame")
 }
 
+// A screen of wide text redrawn unchanged, which is every frame of a transcript
+// in a CJK language that only moved its cursor.
+func BenchmarkCJKFrameThatChangedNothing(b *testing.B) {
+	s := grid.NewScreen(120, 40)
+	row := strings.Repeat("终端界面框架", 10)
+	draw := func() {
+		v := s.Frame()
+		for y := range 40 {
+			v.Text(0, y, row, grid.Style{})
+		}
+	}
+	draw()
+	testcheck.NoError(b, s.Flush(io.Discard))
+	b.ReportAllocs()
+	for b.Loop() {
+		draw()
+		testcheck.NoError(b, s.Flush(io.Discard))
+	}
+}
+
 func complexFrame(s *grid.Screen, picture benchmarkPicture) {
 	v := s.Frame()
 	line := coretext.Line{

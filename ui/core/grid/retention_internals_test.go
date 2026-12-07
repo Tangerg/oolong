@@ -2,6 +2,7 @@ package grid
 
 import (
 	"errors"
+	"io"
 	"runtime"
 	"strings"
 	"testing"
@@ -126,6 +127,25 @@ func TestCellsOwnTextAndLinksAtTheDrawingBoundary(t *testing.T) {
 		if at >= sourceStart && at < sourceEnd {
 			t.Errorf("cell %s still shares the caller's source allocation", name)
 		}
+	}
+}
+
+// A live frame that redraws what is on display takes the displayed copies, so an
+// unchanged screen copies none of its text however often it is drawn.
+func TestRedrawnCellsKeepTheDisplayedCopies(t *testing.T) {
+	screen := NewScreen(4, 1)
+	draw := func() Cell {
+		view := screen.Frame()
+		view.Text(0, 0, strings.Clone("\u7ec8\u7aef"), Style{})
+		view.Link(0, 0, 4, strings.Clone("https://example.test"))
+		testcheck.NoError(t, screen.Flush(io.Discard))
+		cell, _ := screen.front.CellAt(0, 0)
+		return cell
+	}
+	first, second := draw(), draw()
+	//nolint:gosec // Allocation identity is compared without dereferencing either address.
+	if unsafe.StringData(first.content) != unsafe.StringData(second.content) || unsafe.StringData(first.Link) != unsafe.StringData(second.Link) {
+		t.Fatal("an unchanged cell copied its text again")
 	}
 }
 

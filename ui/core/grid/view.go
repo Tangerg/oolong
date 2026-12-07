@@ -240,7 +240,7 @@ func (v View) Text(x, y int, s string, style Style) int {
 		case cx < clip.Min.X || end > clip.Max.X:
 			v.blank(min(max(cx, clip.Min.X), clip.Max.X), min(end, clip.Max.X), p.Y, style)
 		default:
-			v.writeAtom(cx, p.Y, w, Cell{content: v.surface.capture.own(cluster), Style: style})
+			v.writeAtom(cx, p.Y, w, Cell{content: v.surface.ownCluster(cx, p.Y, cluster), Style: style})
 		}
 		cx = end
 	}
@@ -272,6 +272,35 @@ func (v View) blank(from, to, y int, style Style) {
 		v.surface.repairAtom(column, y)
 		*v.surface.cellAt(column, y) = Cell{Style: style}
 	}
+}
+
+// ownCluster returns the copy of cluster that the cell at (x, y) keeps. Redrawing
+// the cluster a live frame already shows there reuses that cell's copy, so an
+// unchanged screen copies none of its text.
+func (s *Surface) ownCluster(x, y int, cluster string) string {
+	if s.capture != nil {
+		return s.capture.own(cluster)
+	}
+	// A one-byte cluster is a shared constant already, so only longer ones look.
+	if len(cluster) > 1 && s.shown != nil {
+		if shown := s.shown.cellAt(x, y); shown != nil && shown.content == cluster {
+			return shown.content
+		}
+	}
+	return ownedCluster(cluster)
+}
+
+// ownLink is ownCluster for the hyperlink target stamped from (x, y).
+func (s *Surface) ownLink(x, y int, target string) string {
+	if s.capture != nil {
+		return s.capture.own(target)
+	}
+	if s.shown != nil {
+		if shown := s.shown.cellAt(x, y); shown != nil && shown.Link == target {
+			return shown.Link
+		}
+	}
+	return ownedCluster(target)
 }
 
 func ownedCluster(cluster string) string {
@@ -335,7 +364,7 @@ func (v View) Link(x, y, w int, target string) {
 	if from >= to {
 		return
 	}
-	target = v.surface.capture.own(LinkTarget(target))
+	target = v.surface.ownLink(from, at.Y, LinkTarget(target))
 	v.surface.mutateAppearance(Area(from, at.Y, to-from, 1), func(_ *Style, link *string) {
 		*link = target
 	})

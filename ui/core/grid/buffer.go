@@ -13,7 +13,10 @@ type frameBuffer struct {
 }
 
 func newFrameBuffer(w, h int, target NativeTarget) frameBuffer {
-	return frameBuffer{target: target, front: NewSurface(w, h), back: NewSurface(w, h)}
+	front, back := NewSurface(w, h), NewSurface(w, h)
+	// Whichever way the two have swapped, the one drawn is over the one shown.
+	front.shown, back.shown = back, front
+	return frameBuffer{target: target, front: front, back: back}
 }
 
 // Size returns the canvas dimensions in cells.

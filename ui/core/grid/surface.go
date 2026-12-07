@@ -27,6 +27,10 @@ type Surface struct {
 	ground Ground
 	// Painter regions belong to one frame and expire when its cells reset.
 	paints []painted
+	// shown is the surface on display while a live frame draws into this one.
+	// Strings in its cells are already owned, so a cell redrawn unchanged can take
+	// its copy instead of making another.
+	shown *Surface
 }
 
 // NewSurface returns a blank surface. Negative dimensions collapse to zero, and a

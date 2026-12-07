@@ -81,8 +81,8 @@ type captureStorage struct {
 }
 
 func (p *captureStorage) own(value string) string {
-	if p == nil || value == "" {
-		return ownedCluster(value)
+	if value == "" {
+		return ""
 	}
 	if owned, ok := p.values[value]; ok {
 		return owned
