@@ -84,7 +84,7 @@ func (p *program) compose(full bool) (uint64, error) {
 		return 0, err
 	}
 	defer prepared.Abort()
-	var output *grid.Output
+	var output grid.Output
 	var batch publication.Batch
 	if p.inline != nil {
 		batch = p.inline.publisher.Prepare()
@@ -100,12 +100,12 @@ func (p *program) compose(full bool) (uint64, error) {
 
 // The terminal baseline, scene geometry and publications advance together after
 // admission. Cleanup can have output without a scene or publications.
-func (p *program) commitOutput(output *grid.Output, frame *scene.Prepared, batch publication.Batch) (uint64, error) {
+func (p *program) commitOutput(output grid.Output, frame *scene.Prepared, batch publication.Batch) (uint64, error) {
 	defer output.Abort()
 	var seq uint64
-	if output.Len() > 0 {
+	if payload := output.TakeBytes(); len(payload) > 0 {
 		var err error
-		seq, err = p.queue(output.Bytes(), batch)
+		seq, err = p.queue(payload, batch)
 		if err != nil {
 			return 0, err
 		}

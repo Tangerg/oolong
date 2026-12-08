@@ -80,22 +80,22 @@ func (b *frameBuffer) Frame() View {
 
 // prepareOutput transfers the drawing lease to an encoded candidate. If encoding
 // unwinds, the canvas becomes available again without advancing its baseline.
-func (b *frameBuffer) prepareOutput(encode func() ([]byte, func(), error)) (output *Output, err error) {
+func (b *frameBuffer) prepareOutput(encode func() ([]byte, func(), error)) (output Output, err error) {
 	b.publication.begin()
 	b.back.endDrawing()
 	defer func() {
-		if output == nil {
+		if output.state == nil {
 			b.publication.end()
 		}
 	}()
 	if b.publication.failure != nil {
-		return nil, b.publication.failure
+		return Output{}, b.publication.failure
 	}
 	payload, apply, err := encode()
 	if err != nil {
-		return nil, err
+		return Output{}, err
 	}
-	return &Output{payload: payload, publication: &b.publication, apply: apply}, nil
+	return Output{state: &outputState{payload: payload, owner: &b.publication, apply: apply}}, nil
 }
 
 func (b *frameBuffer) swap() { b.front, b.back = b.back, b.front }

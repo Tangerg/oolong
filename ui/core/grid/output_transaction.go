@@ -1,45 +1,46 @@
 package grid
 
-import "slices"
+// Output is a prepared terminal transaction. Copies refer to the same candidate
+// on its canvas goroutine. Take its bytes for writer admission, then Commit on
+// success or Abort on refusal. The canvas stays busy until settlement.
+type Output struct{ state *outputState }
 
-// Output is a prepared terminal transaction. Preparation does not advance the
-// diff baseline or inline anchor. The caller admits Bytes to its one writer and
-// then commits, or aborts without accepting any bytes. Settlement runs no user code.
-// While an Output is unsettled its canvas cannot begin another operation.
-type Output struct {
+type outputState struct {
 	payload []byte
-	// publication is nil once the transaction has been committed or aborted.
-	publication *publication
-	apply       func()
+	owner   *publication
+	apply   func()
 }
 
-// Bytes returns a detached payload which an asynchronous writer may own.
-func (o *Output) Bytes() []byte { return slices.Clone(o.payload) }
+// TakeBytes transfers the encoded buffer to the caller. It returns nil for an
+// empty frame, after the first transfer or after settlement. The transferred
+// bytes remain valid across subsequent frames.
+func (o Output) TakeBytes() []byte {
+	if o.state == nil {
+		return nil
+	}
+	payload := o.state.payload
+	o.state.payload = nil
+	return payload
+}
 
-// Len is zero for a settled output; it does not allocate a payload copy.
-func (o *Output) Len() int { return len(o.payload) }
-
-// Commit panics if this output was already committed or aborted. It runs only
-// after the writer has accepted Bytes, so settlement cannot call user code.
-func (o *Output) Commit() {
-	if o.publication == nil {
+// Commit publishes the accepted display. It panics if this candidate has
+// already settled or is the zero Output.
+func (o Output) Commit() {
+	if o.state == nil || o.state.owner == nil {
 		panic("grid: output already settled")
 	}
-	o.settle(true)
+	o.state.apply()
+	o.state.release()
 }
 
-// Abort is idempotent and releases the candidate without advancing the canvas.
-func (o *Output) Abort() {
-	if o.publication != nil {
-		o.settle(false)
+// Abort releases the candidate without advancing the canvas. It is idempotent.
+func (o Output) Abort() {
+	if o.state != nil && o.state.owner != nil {
+		o.state.release()
 	}
 }
 
-func (o *Output) settle(commit bool) {
-	owner, apply := o.publication, o.apply
-	o.payload, o.publication, o.apply = nil, nil, nil
-	if commit {
-		apply()
-	}
-	owner.end()
+func (s *outputState) release() {
+	s.owner.end()
+	*s = outputState{}
 }

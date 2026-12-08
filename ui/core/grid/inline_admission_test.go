@@ -22,7 +22,7 @@ func TestInlineRefusesPublicationAfterDestinationFailure(t *testing.T) {
 	}
 	frozen := captureInline(t, canvas, content(1, lines("later")))
 	candidate, err := canvas.Prepare(frozen)
-	if candidate != nil || !errors.Is(err, errNope) {
+	if candidate != (grid.Output{}) || !errors.Is(err, errNope) {
 		t.Fatalf("failed session accepted candidate=%v err=%v", candidate, err)
 	}
 }
@@ -88,18 +88,18 @@ func TestInlineCandidateAbortPreservesBothAnchorAndLiveBaseline(t *testing.T) {
 	canvas.Frame().Text(0, 0, "prompt", grid.Style{})
 	candidate, err := canvas.Prepare(frozen)
 	testcheck.NoError(t, err)
-	original := candidate.Bytes()
-	mutated := candidate.Bytes()
-	mutated[0] = 'x'
-	if !bytes.Equal(candidate.Bytes(), original) {
-		t.Fatal("candidate leaked writer payload")
+	payload := candidate.TakeBytes()
+	original := bytes.Clone(payload)
+	payload[0] = 'x'
+	if candidate.TakeBytes() != nil {
+		t.Fatal("candidate transferred a writer payload twice")
 	}
 	rejectsPublicationReentry(t, func() { canvas.Frame() })
 	rejectsPublicationReentry(t, func() { canvas.Resize(10, 3) })
 	candidate.Abort()
 	retry, err := canvas.Prepare(frozen)
 	testcheck.NoError(t, err)
-	if !bytes.Equal(retry.Bytes(), original) {
+	if !bytes.Equal(retry.TakeBytes(), original) {
 		t.Fatal("aborted candidate advanced inline anchor or diff baseline")
 	}
 	retry.Commit()
@@ -123,6 +123,34 @@ func TestInlineUnrepresentableWidthRefusesBeforeOutput(t *testing.T) {
 	}
 }
 
+func TestSettledOutputCannotReleaseTheNextFrame(t *testing.T) {
+	canvas := grid.NewScreen(12, 2)
+	canvas.Frame().Text(0, 0, "first", grid.Style{})
+	first, err := canvas.Prepare()
+	testcheck.NoError(t, err)
+	alias := first
+	wire := alias.TakeBytes()
+	if len(wire) == 0 || first.TakeBytes() != nil {
+		t.Fatal("copies did not share the byte transfer")
+	}
+	first.Commit()
+
+	canvas.Frame().Text(0, 0, "second", grid.Style{})
+	second, err := canvas.Prepare()
+	testcheck.NoError(t, err)
+	defer second.Abort()
+	alias.Abort()
+	rejectsPublicationReentry(t, func() { canvas.Frame() })
+	rejectsPublicationReentry(t, alias.Commit)
+	second.Commit()
+	if !bytes.Contains(wire, []byte("first")) {
+		t.Fatalf("next frame overwrote the writer's bytes: %q", wire)
+	}
+	if got := flush(t, canvas, grid.Cursor{}, func(v grid.View) { v.Text(0, 0, "second", grid.Style{}) }); got != "" {
+		t.Fatalf("settled output changed the next frame's baseline: %q", got)
+	}
+}
+
 func TestSparseInlineGroupCannotAdvanceOnWriterBudgetRefusal(t *testing.T) {
 	canvas := grid.NewInline(100, 40)
 	inline(t, canvas, grid.Cursor{}, lines("accepted"))
@@ -130,15 +158,16 @@ func TestSparseInlineGroupCannotAdvanceOnWriterBudgetRefusal(t *testing.T) {
 	candidate, err := canvas.Prepare()
 	testcheck.NoError(t, err)
 	defer candidate.Abort()
+	payload := candidate.TakeBytes()
 	writer := term.NewWriter(term.WriterConfig{
-		Destination: io.Discard, MaxFrameBytes: candidate.Len() - 1,
+		Destination: io.Discard, MaxFrameBytes: len(payload) - 1,
 	})
 	t.Cleanup(func() {
 		if closeErr := writer.Close(); closeErr != nil {
 			t.Error(closeErr)
 		}
 	})
-	if sequence, queueErr := writer.Queue(candidate.Bytes()); sequence != 0 || !errors.Is(queueErr, term.ErrPayloadTooLarge) {
+	if sequence, queueErr := writer.Queue(payload); sequence != 0 || !errors.Is(queueErr, term.ErrPayloadTooLarge) {
 		t.Fatalf("oversized group admission = (%d, %v)", sequence, queueErr)
 	}
 	candidate.Abort()

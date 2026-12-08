@@ -68,7 +68,7 @@ func (s *Screen) invalidate() {
 }
 
 // Prepare encodes a candidate frame without changing the accepted display.
-func (s *Screen) Prepare() (*Output, error) {
+func (s *Screen) Prepare() (Output, error) {
 	return s.prepareOutput(s.encode)
 }
 

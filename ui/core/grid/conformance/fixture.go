@@ -144,7 +144,7 @@ func publicationScenario() scenario {
 	draw(canvas, replacement, cursor, nil)
 	candidate, err := canvas.Prepare(contribution)
 	check(err)
-	if candidate.Len() == 0 {
+	if len(candidate.TakeBytes()) == 0 {
 		log.Fatal("aborted publication produced no candidate")
 	}
 	candidate.Abort()
@@ -153,7 +153,7 @@ func publicationScenario() scenario {
 		view.Paint(grid.Area(0, 0, 1, 1), 1, failedPainter{})
 	})
 	candidate, err = canvas.Prepare(contribution)
-	if candidate != nil || !errors.Is(err, errPaint) {
+	if candidate != (grid.Output{}) || !errors.Is(err, errPaint) {
 		log.Fatalf("failed preparation: candidate %v, error %v", candidate, err)
 	}
 	test.Steps = append(test.Steps, step{Name: "failed preparation writes nothing", Unchanged: true})

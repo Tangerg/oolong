@@ -1,6 +1,7 @@
 package grid_test
 
 import (
+	"bytes"
 	"io"
 	"strings"
 	"testing"
@@ -9,6 +10,42 @@ import (
 	coretext "github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
+
+func BenchmarkInlineScrollbackFrame(b *testing.B) {
+	const width, rows = 80, 1024
+	for _, tc := range []struct{ name, line string }{
+		{"ASCII", strings.Repeat("one line of output. ", 4)},
+		{"CJK", strings.Repeat("终端输出", 10)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			frozen, err := grid.Capture(grid.CaptureConfig{Width: width, Content: content(rows, func(v grid.View) {
+				visible := v.Visible()
+				for y := visible.Min.Y; y < visible.Max.Y; y++ {
+					v.Text(0, y, tc.line, grid.Style{})
+				}
+			})})
+			testcheck.NoError(b, err)
+			canvas := grid.NewInline(width, 24)
+			prepare := func() []byte {
+				canvas.Frame()
+				frame, err := canvas.Prepare(frozen)
+				testcheck.NoError(b, err)
+				payload := frame.TakeBytes()
+				frame.Commit()
+				return payload
+			}
+			if got := bytes.Count(prepare(), []byte(tc.line)); got != rows {
+				b.Fatalf("encoded %d complete rows, want %d", got, rows)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if len(prepare()) < len(tc.line)*rows {
+					b.Fatal("short scrollback frame")
+				}
+			}
+		})
+	}
+}
 
 // The positioning claims three things about what a frame costs, and none of them
 // was measured. These measure them.

@@ -34,17 +34,17 @@ func TestInlineAbortedFinishLeavesItsAnchorAndCleanupAvailable(t *testing.T) {
 	inline(t, canvas, grid.Cursor{Visible: true}, lines("one", "two"))
 	candidate, err := canvas.PrepareFinish()
 	testcheck.NoError(t, err)
-	original := candidate.Bytes()
+	original := candidate.TakeBytes()
 	candidate.Abort()
 	retry, err := canvas.PrepareFinish()
 	testcheck.NoError(t, err)
-	if !bytes.Equal(retry.Bytes(), original) {
+	if !bytes.Equal(retry.TakeBytes(), original) {
 		t.Fatal("aborted finish advanced anchor")
 	}
 	retry.Commit()
 	last, err := canvas.PrepareFinish()
 	testcheck.NoError(t, err)
-	if last.Len() != 0 {
+	if len(last.TakeBytes()) != 0 {
 		t.Fatal("committed finish emitted cleanup twice")
 	}
 	last.Commit()

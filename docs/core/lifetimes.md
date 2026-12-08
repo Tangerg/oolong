@@ -79,6 +79,8 @@ Read-only borrows also refuse snapshot staging and refinement. A pending candida
 
 `Publisher.Prepare` reads an immutable pending prefix. `grid.Inline.Prepare` composes that prefix with the live frame without advancing the anchor. The runtime checks the complete encoded payload and writer capacity, then commits publication, output and scene candidates without running application callbacks between them. Refusal aborts the candidate and keeps the previous complete projection authoritative.
 
+The canvas returns a `grid.Output` value. Copies share one settlement and one byte transfer. Call `payload := output.TakeBytes()` to own the buffer and pass it to the writer. A subsequent frame can start after commit or abort even while the writer still holds those bytes.
+
 `CloseAdmission` prevents new publication while preserving accepted content for the final frame and drain. `Written` settles actual progress. Terminal failure settles remaining responsibility with its real cause. Deferred `FlushNotifications` runs after all owners settle, allowing Transcript to resume capacity-blocked publication in a later owner turn. Custom `base.TranscriptPublisher` implementations follow the same notification contract defined by `publication.Publisher.Subscribe`: the caller must finish settling the returned receipt before a subscriber reenters the model. An adapter finishing its own capture does not end the caller's read-only borrow.
 
 Inline shutdown drains the final accepted frame before admitting cursor cleanup, then waits for cleanup itself. A one-frame writer budget therefore preserves output order and cursor restoration without relying on a background writer winning a scheduling race.

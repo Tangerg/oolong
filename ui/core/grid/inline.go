@@ -92,7 +92,7 @@ type inlineAnchor struct {
 // Prepare composes immutable permanent contributions and the live frame together.
 // Only Commit advances their shared terminal anchor and diff baseline. Refusal
 // leaves the caller's publication queue untouched and the old display authoritative.
-func (i *Inline) Prepare(contents ...Frozen) (*Output, error) {
+func (i *Inline) Prepare(contents ...Frozen) (Output, error) {
 	return i.prepareOutput(func() ([]byte, func(), error) { return i.encode(contents) })
 }
 
@@ -131,13 +131,13 @@ func (i *Inline) encode(contents []Frozen) ([]byte, func(), error) {
 // Flush writes and commits one synchronous transaction. A failed write poisons
 // this canvas; asynchronous runtimes use Prepare and settle after admission.
 func (i *Inline) Flush(w io.Writer, contents ...Frozen) error {
-	return i.publication.commit(w, func() (*Output, error) { return i.Prepare(contents...) })
+	return i.publication.commit(w, func() (Output, error) { return i.Prepare(contents...) })
 }
 
 // PrepareFinish leaves the accepted live block behind. It uses the same writer
 // admission transaction as ordinary output, so a refused cleanup does not move
 // the remembered anchor.
-func (i *Inline) PrepareFinish() (*Output, error) {
+func (i *Inline) PrepareFinish() (Output, error) {
 	return i.prepareOutput(i.encodeFinish)
 }
 

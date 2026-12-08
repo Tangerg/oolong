@@ -105,7 +105,7 @@ func TestReusableFrameStorageReleasesDiscardedPayloads(t *testing.T) {
 	candidate, err := inline.Prepare(frozen)
 	testcheck.NoError(t, err)
 	candidate.Commit()
-	if candidate.payload != nil || candidate.apply != nil || candidate.publication != nil {
+	if candidate.state.payload != nil || candidate.state.apply != nil || candidate.state.owner != nil {
 		t.Fatal("settled output retains its payload or canvas")
 	}
 }

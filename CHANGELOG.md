@@ -8,6 +8,8 @@ Permanent output keeps a captured row as runs of display atoms that share an app
 
 #### ui
 
+- `core/grid.(*Screen).Prepare`, `core/grid.(*Inline).Prepare` and `core/grid.(*Inline).PrepareFinish` return a `grid.Output` value. Copies share settlement. Replace `core/grid.(*Output).Bytes` and `core/grid.(*Output).Len` with `payload := output.TakeBytes()` and `len(payload)`. Take the buffer once, pass it to the writer, then commit on acceptance or abort on refusal.
+
 - Replace `core/scene.(*Group).CheckSet`, `core/scene.(*Group).CheckChildItems` and `core/scene.(*Group).SetChildItems` with `Group.Replace(settle, updates...)`. Update accompanying state inside `settle` after admission. Pass nil for a structural edit, or use `Group.Set` to set one group directly.
 - Paint search results by ranging over `base.(*Transcript).MatchesIn`. It yields the original result index and one absolute cell rectangle per intersecting row. Use `Matches()` for complete detached results. `base.Scan` returns `base.ErrSearchRows` for a negative absolute start row or an unrepresentable exclusive end.
 - Pass the layout to `base.(*Selection).Set` and `base.(*Selection).Extend` as their first argument. Each returns whether it accepted the range. A change to any selected block can make its range stale. Replace `base.(*Selection).Rects` with `RectsIn(layout, from, to)` with the absolute rows to paint, or with `layout.StartRow(), layout.EndRow()` for the full selection.
