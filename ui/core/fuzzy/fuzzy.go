@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"iter"
 	"slices"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -52,21 +53,40 @@ func Score(pattern, candidate string) (Match, bool) {
 	if pattern == "" {
 		return Match{}, true
 	}
-	firstRune, _ := utf8.DecodeRuneInString(pattern)
-	var needle []rune
+	q := newQuery(pattern)
+	return q.score(candidate)
+}
+
+// A query reuses its alignment scratch across candidates. Match.At belongs
+// to the returned match and stays valid when the next candidate is scored.
+type query struct {
+	pattern string
+	first   rune
+	literal bool
+	needle  []rune
+	scratch []matchPoint
+}
+
+func newQuery(pattern string) query {
+	first, _ := utf8.DecodeRuneInString(pattern)
+	return query{pattern: pattern, first: first, literal: unicode.SimpleFold(first) == first}
+}
+
+func (q *query) score(candidate string) (Match, bool) {
+	if q.literal && !strings.ContainsRune(candidate, q.first) {
+		return Match{}, false
+	}
 	var points []matchPoint
 	var best Match
-	for first := range anchors(candidate, firstRune) {
+	for first := range anchors(candidate, q.first) {
 		if points == nil {
-			length := utf8.RuneCountInString(pattern)
-			if length > len(candidate)-first.offset {
+			points = q.positions(len(candidate) - first.offset)
+			if points == nil {
 				break
 			}
-			needle = []rune(pattern)
-			points = make([]matchPoint, length)
 		}
 		points[0] = first
-		score, ok := extend(candidate, needle, points)
+		score, ok := extend(candidate, q.needle, points)
 		if !ok {
 			// Every later anchor starts inside this failed suffix.
 			break
@@ -85,6 +105,23 @@ func Score(pattern, candidate string) (Match, bool) {
 	return best, best.Score != 0
 }
 
+func (q *query) positions(available int) []matchPoint {
+	if q.scratch != nil {
+		if len(q.scratch) > available {
+			return nil
+		}
+		clear(q.scratch)
+		return q.scratch
+	}
+	n := utf8.RuneCountInString(q.pattern)
+	if n > available {
+		return nil
+	}
+	q.needle = []rune(q.pattern)
+	q.scratch = make([]matchPoint, n)
+	return q.scratch
+}
+
 type matchPoint struct {
 	offset, index int
 	char          rune
@@ -95,11 +132,12 @@ func anchors(candidate string, first rune) iter.Seq[matchPoint] {
 	return func(yield func(matchPoint) bool) {
 		prev, index, found := rune(-1), 0, false
 		for offset, char := range candidate {
-			wordStart := opensWord(prev)
-			if (!found || wordStart) && folds(char, first) {
-				found = true
-				if !yield(matchPoint{offset, index, char, wordStart}) {
-					return
+			if folds(char, first) {
+				if wordStart := opensWord(prev); !found || wordStart {
+					found = true
+					if !yield(matchPoint{offset, index, char, wordStart}) {
+						return
+					}
 				}
 			}
 			prev = char
@@ -166,6 +204,12 @@ func folds(a, b rune) bool {
 	if a == b {
 		return true
 	}
+	if a < utf8.RuneSelf && b < utf8.RuneSelf {
+		if a > b {
+			a, b = b, a
+		}
+		return 'A' <= a && a <= 'Z' && b == a+('a'-'A')
+	}
 	for folded := unicode.SimpleFold(a); folded != a; folded = unicode.SimpleFold(folded) {
 		if folded == b {
 			return true
@@ -203,12 +247,24 @@ func Filter(pattern string, candidates []string) []Ranked {
 	return FilterFunc(pattern, candidates, func(s string) string { return s })
 }
 
-// FilterFunc ranks caller-owned items directly so a parallel string slice
-// cannot drift from the records addressed by Ranked.Index.
+// FilterFunc ranks caller-owned items directly. An empty pattern keeps source
+// order with no highlights and does not call text.
 func FilterFunc[T any](pattern string, items []T, text func(T) string) []Ranked {
-	out := make([]Ranked, 0, len(items))
+	if pattern == "" {
+		all := make([]Ranked, len(items))
+		for i := range all {
+			all[i].Index = i
+		}
+		return all
+	}
+	out := []Ranked{}
+	q := newQuery(pattern)
 	for i, item := range items {
-		if m, ok := Score(pattern, text(item)); ok {
+		if m, ok := q.score(text(item)); ok {
+			if len(out) == cap(out) {
+				// Double on demand, bounded by the candidates still able to match.
+				out = slices.Grow(out, min(len(out)+1, len(items)-i))
+			}
 			out = append(out, Ranked{Index: i, Match: m})
 		}
 	}

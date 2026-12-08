@@ -23,10 +23,9 @@ import (
 type Filter[T any] struct {
 	element scene.Element
 
-	// items are private because replacing them must invalidate the ranked matches.
-	// A public slice let the source change while the filter kept results from its old
-	// contents.
+	// Ranked rows index this owned source. Both are published together.
 	items []T
+	same  func(a, b T) bool
 	// text is what an item reads as, which is what the pattern is matched against. A
 	// filter with none matches nothing, because there is nothing to match: an item is
 	// whatever the caller says it is, and this cannot guess how to read one.
@@ -35,12 +34,7 @@ type Filter[T any] struct {
 
 	pattern string
 
-	list rows[hit[T]]
-}
-
-type hit[T any] struct {
-	item  T
-	match fuzzy.Match
+	list rows[fuzzy.Ranked]
 }
 
 type FilterConfig[T any] struct {
@@ -60,13 +54,10 @@ type FilterConfig[T any] struct {
 }
 
 func NewFilter[T any](config FilterConfig[T]) *Filter[T] {
-	f := &Filter[T]{rowPainter: config.Row}
-	list := ListConfig[hit[T]]{Keys: config.Keys}
+	f := &Filter[T]{rowPainter: config.Row, same: config.Same}
+	list := ListConfig[fuzzy.Ranked]{Keys: config.Keys}
 	if config.Activate != nil {
-		list.Activate = func(at int, got hit[T]) { config.Activate(at, got.item) }
-	}
-	if config.Same != nil {
-		list.Same = func(a, b hit[T]) bool { return config.Same(a.item, b.item) }
+		list.Activate = func(at int, got fuzzy.Ranked) { config.Activate(at, f.item(got)) }
 	}
 	f.list.configure(list, f.Element)
 	return f
@@ -103,7 +94,14 @@ func (f *Filter[T]) SetItems(items []T, text func(item T) string) {
 	requireMutable(f.element)
 	items = slices.Clone(items)
 	hits := f.matches(items, text, f.pattern)
-	at := f.list.followed(hits, 0)
+	at := 0
+	if current, ok := f.Current(); ok && f.same != nil {
+		at = readProjection(f.Element(), func() int {
+			return max(0, slices.IndexFunc(hits, func(hit fuzzy.Ranked) bool {
+				return f.same(current, items[hit.Index])
+			}))
+		})
+	}
 	f.list.keys.Reset(func() {
 		f.items = items
 		f.text = text
@@ -133,8 +131,14 @@ func (f *Filter[T]) Selected() int {
 // Current is the item under the cursor and whether there is one.
 func (f *Filter[T]) Current() (T, bool) {
 	got, ok := f.list.Current()
-	return got.item, ok
+	if !ok {
+		var zero T
+		return zero, false
+	}
+	return f.item(got), true
 }
+
+func (f *Filter[T]) item(hit fuzzy.Ranked) T { return f.items[hit.Index] }
 
 // Hit returns the index among ranked matches at point in the filter's local
 // coordinates, in the same order as Selected and Row, not the source Items order.
@@ -173,16 +177,16 @@ func (f *Filter[T]) Draw(v scene.Frame) {
 	f.list.DrawRows(v, f.row)
 }
 
-func (f *Filter[T]) row(v grid.View, at int, got hit[T], selected bool) {
+func (f *Filter[T]) row(v grid.View, at int, got fuzzy.Ranked, selected bool) {
 	if f.rowPainter != nil {
-		got.match.At = slices.Clone(got.match.At)
-		f.rowPainter(v, at, got.item, got.match, selected)
+		got.Match.At = slices.Clone(got.Match.At)
+		f.rowPainter(v, at, f.item(got), got.Match, selected)
 	}
 }
 
 // replaceMatches installs ranked matches with the cursor at at. A cursor kept on
 // the same item keeps it in view; one sent to the top shows the best matches.
-func (f *Filter[T]) replaceMatches(hits []hit[T], at int) {
+func (f *Filter[T]) replaceMatches(hits []fuzzy.Ranked, at int) {
 	f.list.installItems(hits, at)
 	if at == 0 {
 		f.list.scroll.toTop()
@@ -191,25 +195,11 @@ func (f *Filter[T]) replaceMatches(hits []hit[T], at int) {
 }
 
 // Preparation borrows complete inputs and leaves the last publication readable.
-func (f *Filter[T]) matches(items []T, project func(T) string, pattern string) []hit[T] {
+func (f *Filter[T]) matches(items []T, project func(T) string, pattern string) []fuzzy.Ranked {
 	if project == nil {
 		return nil
 	}
-	if pattern == "" {
-		hits := make([]hit[T], 0, len(items))
-		for _, item := range items {
-			hits = append(hits, hit[T]{item: item})
-		}
-		return hits
-	}
-
-	var ranked []fuzzy.Ranked
-	f.Element().ReadOnly(func() { ranked = fuzzy.FilterFunc(pattern, items, project) })
-	hits := make([]hit[T], 0, len(ranked))
-	for _, r := range ranked {
-		hits = append(hits, hit[T]{item: items[r.Index], match: r.Match})
-	}
-	return hits
+	return readProjection(f.Element(), func() []fuzzy.Ranked { return fuzzy.FilterFunc(pattern, items, project) })
 }
 
 func (f *Filter[T]) Row() func(grid.View, int, T, fuzzy.Match, bool) { return f.rowPainter }
@@ -234,7 +224,7 @@ func (f *Filter[T]) Element() scene.Element {
 			}, Focusable: func() bool { return true }, FocusChanged: f.focusChanged,
 			Semantics: func() scene.Semantic {
 				return scene.Semantic{Role: scene.RoleList, ContentRevision: f.list.contentRevision, Name: f.Pattern(), Value: strconv.Itoa(f.Selected())}
-			}, Actions: append(collectionActions(&f.list, func(row hit[T]) T { return row.item }), collectionActivateAction(&f.list), f.patternAction()),
+			}, Actions: append(collectionActions(&f.list, f.item), collectionActivateAction(&f.list), f.patternAction()),
 		})
 		f.list.adopt(f.element)
 	}

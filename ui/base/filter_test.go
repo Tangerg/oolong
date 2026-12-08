@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,6 +10,37 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
+
+func BenchmarkFilterFilePaths(b *testing.B) {
+	paths := make([]string, 10_000)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("src/project-%05d/main.go", i)
+	}
+	paths[0] = "src/@tag/main.go"
+	for _, tc := range []struct {
+		name, query, next string
+		matches           int
+	}{
+		{"absent", "#", "%", 0},
+		{"absent-letters", "z", "x", 0},
+		{"selective", "@", "@g", 1},
+		{"dense", "ma", "mai", len(paths)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var filter base.Filter[string]
+			filter.SetItems(paths, func(s string) string { return s })
+			query, next := tc.query, tc.next
+			b.ReportAllocs()
+			for b.Loop() {
+				filter.SetPattern(query)
+				query, next = next, query
+			}
+			if filter.Matched() != tc.matches {
+				b.Fatalf("matched %d paths, want %d", filter.Matched(), tc.matches)
+			}
+		})
+	}
+}
 
 func filtered() *base.Filter[string] {
 	f := new(base.Filter[string])

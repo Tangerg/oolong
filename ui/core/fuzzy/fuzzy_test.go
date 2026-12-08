@@ -1,6 +1,7 @@
 package fuzzy_test
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -105,9 +106,11 @@ func TestTheSameCaseIsWorthALittleMore(t *testing.T) {
 func TestCaseInsensitiveMeansUnicodeCaseFolding(t *testing.T) {
 	// Capital sigma and final sigma have different lowercase forms, but Unicode
 	// defines them as members of the same case-folding class.
-	m, ok := fuzzy.Score("ς", "Σ")
-	if !ok || !slices.Equal(m.At, []int{0}) {
-		t.Fatalf("fuzzy.Score(%q, %q) = %+v, %v; want one folded match", "ς", "Σ", m, ok)
+	for _, pair := range [][2]string{{"ς", "Σ"}, {"K", "K"}, {"ſ", "S"}, {"A", "a"}} {
+		m, ok := fuzzy.Score(pair[0], pair[1])
+		if !ok || !slices.Equal(m.At, []int{0}) {
+			t.Fatalf("fuzzy.Score(%q, %q) = %+v, %v; want one folded match", pair[0], pair[1], m, ok)
+		}
 	}
 }
 
@@ -147,8 +150,12 @@ func TestAnEmptyPatternMatchesEverythingAndHighlightsNothing(t *testing.T) {
 	if !ok || len(m.At) != 0 || m.Score != 0 {
 		t.Fatalf("fuzzy.Score(\"\", …) = %+v, %v", m, ok)
 	}
-	if got := fuzzy.Filter("", []string{"a", "b"}); len(got) != 2 {
-		t.Fatalf("%d matched an empty pattern, want everything", len(got))
+	all := fuzzy.FilterFunc("", []string{"a", "b"}, func(string) string {
+		t.Fatal("empty pattern requested candidate text")
+		return ""
+	})
+	if len(all) != 2 || all[0].Index != 0 || all[1].Index != 1 {
+		t.Fatalf("empty pattern changed source order: %v", all)
 	}
 }
 
@@ -185,16 +192,22 @@ func TestFilterFuncRanksItemsThatAreNotStrings(t *testing.T) {
 	}
 }
 
-func TestFilterIsFilterFuncOverStrings(t *testing.T) {
-	candidates := []string{"main.go", "readme", "makefile"}
-	plain := fuzzy.Filter("ma", candidates)
-	byText := fuzzy.FilterFunc("ma", candidates, func(s string) string { return s })
-	same := slices.EqualFunc(plain, byText, func(a, b fuzzy.Ranked) bool {
-		return a.Index == b.Index && a.Match.Score == b.Match.Score &&
-			slices.Equal(a.Match.At, b.Match.At)
-	})
-	if !same {
-		t.Fatalf("Filter = %+v, FilterFunc = %+v", plain, byText)
+func TestFilterPreservesEachCandidatesScoreAndOffsets(t *testing.T) {
+	candidates := []string{"many maps", "map", "m", "readme", "made in MAPS", "ςσ", "Σ", "中.文", "\xff"}
+	for _, pattern := range []string{"ma", "maps", "Σ", "中文", ".", "\xff", "absent"} {
+		var want []fuzzy.Ranked
+		for i, candidate := range candidates {
+			if m, ok := fuzzy.Score(pattern, candidate); ok {
+				want = append(want, fuzzy.Ranked{Index: i, Match: m})
+			}
+		}
+		slices.SortStableFunc(want, func(a, b fuzzy.Ranked) int { return cmp.Compare(b.Match.Score, a.Match.Score) })
+		got := fuzzy.Filter(pattern, candidates)
+		if !slices.EqualFunc(got, want, func(a, b fuzzy.Ranked) bool {
+			return a.Index == b.Index && a.Match.Score == b.Match.Score && slices.Equal(a.Match.At, b.Match.At)
+		}) {
+			t.Fatalf("Filter(%q) = %+v, independent scores = %+v", pattern, got, want)
+		}
 	}
 }
 

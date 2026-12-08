@@ -8,6 +8,7 @@ Permanent output keeps a captured row as runs of display atoms that share an app
 
 #### ui
 
+- `core/fuzzy.FilterFunc` returns all source indices in order for an empty query and skips the text projection. Perform any required per-item work when loading the source.
 - `core/grid.(*Screen).Prepare`, `core/grid.(*Inline).Prepare` and `core/grid.(*Inline).PrepareFinish` return a `grid.Output` value. Copies share settlement. Replace `core/grid.(*Output).Bytes` and `core/grid.(*Output).Len` with `payload := output.TakeBytes()` and `len(payload)`. Take the buffer once, pass it to the writer, then commit on acceptance or abort on refusal.
 
 - Replace `core/scene.(*Group).CheckSet`, `core/scene.(*Group).CheckChildItems` and `core/scene.(*Group).SetChildItems` with `Group.Replace(settle, updates...)`. Update accompanying state inside `settle` after admission. Pass nil for a structural edit, or use `Group.Set` to set one group directly.
