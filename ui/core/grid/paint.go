@@ -126,7 +126,9 @@ func (p *painter) cell(c *Cell, width int) {
 // run emits equal-sized atoms of one appearance whose internal boundaries are
 // already known to survive concatenation. An empty payload denotes blanks.
 func (p *painter) run(content string, atomSize, columns int, style Style, link string) {
-	if grapheme.Joins(p.wire.previous, cmp.Or(content[:atomSize], " ")) {
+	// Every one-byte cell is printable ASCII, including the space for a blank.
+	previous := p.wire.previous
+	if (len(previous) > 1 || atomSize > 1) && grapheme.Joins(previous, cmp.Or(content[:atomSize], " ")) {
 		p.out = append(p.out, atomBoundary...)
 	}
 	if style != p.wire.sourceStyle {
@@ -137,14 +139,19 @@ func (p *painter) run(content string, atomSize, columns int, style Style, link s
 		}
 	}
 	p.appendLink(link)
-	if content == "" {
+	switch len(content) {
+	case 0:
 		for range columns {
 			p.out = append(p.out, ' ')
 		}
-	} else {
+		p.wire.previous = " "
+	case 1:
+		p.out = append(p.out, content[0])
+		p.wire.previous = content
+	default:
 		p.out = append(p.out, content...)
+		p.wire.previous = content[len(content)-atomSize:]
 	}
-	p.wire.previous = cmp.Or(content[len(content)-atomSize:], " ")
 	p.wire.at.X += columns
 }
 
