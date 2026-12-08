@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [extensions/markdown/v0.32.0] — 2026-12-08
+
+Streaming Markdown reuses settled blocks, ended fence lines and settled list or quotation children. Quotation bars, tight-list spacing and ordered-list marker widths retain their displayed geometry. Requires ui v0.33.0.
+
 ### Breaking API migration
 
 #### extensions/markdown
@@ -12,13 +16,3 @@
 ## [extensions/latex/v0.31.0] — 2026-12-08
 
 Formula atoms use TeX spacing classes, including operators, relations, scripts and explicit spaces. Fractions and radicals align as one block, tall radicals keep their sign connected to the rule, and ASCII symbols retain readable glyphs. `latex.Glyphs.Vertical` customizes the tall radical stem; its empty value uses the selected glyph set.
-
-## [extensions/highlight/v0.28.0] — 2026-12-08
-
-Unknown highlighting schemes are rejected instead of silently selecting a fallback.
-
-### Breaking API migration
-
-#### extensions/highlight
-
-- `highlight.New` returns `(Renderer, error)` and refuses a scheme `highlight.Schemes` does not offer, matching how `mermaid.Parse` treats an unknown theme. The empty scheme still selects the fallback, as the zero `Renderer` does. Handle the error where a scheme comes from configuration.
