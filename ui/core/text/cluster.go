@@ -81,32 +81,11 @@ func displayable(s string) bool {
 	return true
 }
 
-// separable reports that every rune of a section is a cluster of its own that
-// display keeps and that takes columns, or a tab: printable ASCII and the
-// standalone runes of CJK text. Only CR LF joins two such runes, so no span
-// boundary falls inside a cluster and the grid segments each span as the line
-// would.
+// A separable section can be drawn span by span without changing its clusters.
 func separable(section Line) bool {
 	for _, span := range section {
-		s := span.Text
-		for i := 0; i < len(s); {
-			b := s[i]
-			if b < utf8.RuneSelf {
-				if !plainASCIIByte(b) && b != '\t' {
-					return false
-				}
-				i++
-				continue
-			}
-			// Every standalone rune takes three bytes led by E2 through EF.
-			if b < 0xE2 || b > 0xEF {
-				return false
-			}
-			r, size := utf8.DecodeRuneInString(s[i:])
-			if !grapheme.Standalone(r) {
-				return false
-			}
-			i += size
+		if !grapheme.Separable(span.Text) {
+			return false
 		}
 	}
 	return true

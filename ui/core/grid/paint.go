@@ -120,27 +120,32 @@ func (p *painter) moveTo(x, y int) {
 
 // The cursor must already be positioned at this atom's head.
 func (p *painter) cell(c *Cell, width int) {
-	content := cmp.Or(c.content, " ")
-	if grapheme.Joins(p.wire.previous, content) {
+	p.run(c.content, len(c.content), width, c.Style, c.Link)
+}
+
+// run emits equal-sized atoms of one appearance whose internal boundaries are
+// already known to survive concatenation. An empty payload denotes blanks.
+func (p *painter) run(content string, atomSize, columns int, style Style, link string) {
+	if grapheme.Joins(p.wire.previous, cmp.Or(content[:atomSize], " ")) {
 		p.out = append(p.out, atomBoundary...)
 	}
-	if c.Style != p.wire.sourceStyle {
-		p.wire.sourceStyle = c.Style
-		next := styleOnWire(c.Style, p.depth)
+	if style != p.wire.sourceStyle {
+		p.wire.sourceStyle = style
+		next := styleOnWire(style, p.depth)
 		if next != p.wire.style {
 			p.appendStyle(next)
 		}
 	}
-	p.appendLink(c.Link)
-	if c.content == "" {
-		for range width {
+	p.appendLink(link)
+	if content == "" {
+		for range columns {
 			p.out = append(p.out, ' ')
 		}
 	} else {
-		p.out = append(p.out, c.content...)
+		p.out = append(p.out, content...)
 	}
-	p.wire.previous = content
-	p.wire.at.X += width
+	p.wire.previous = cmp.Or(content[len(content)-atomSize:], " ")
+	p.wire.at.X += columns
 }
 
 // Reset complete styles because terminals disagree on per-attribute reset behavior.

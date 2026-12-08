@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"unsafe"
+
+	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 )
 
 // ErrCaptureLimit refuses content before a permanent-output owner accepts it.
@@ -310,15 +312,18 @@ func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
 	}
 }
 
-// paint encodes the part's atoms. Only an atom's head reaches the wire, so the
-// continuation cells a row would hold are never built.
+// One-byte cell content is printable ASCII. Other multi-atom runs can be
+// written together only if the terminal will preserve every internal boundary.
 func (part frozenPart) paint(p *painter) {
 	run, text := part.run, part.text
-	head := Cell{Style: run.style, span: run.span, Link: run.link}
 	cells := run.span.width()
-	for range part.atoms {
-		head.content, text = text[:run.size], text[run.size:]
-		p.cell(&head, cells)
+	if part.atoms == 1 || run.size <= 1 || grapheme.Separable(text) {
+		p.run(text, run.size, cells*part.atoms, run.style, run.link)
+		return
+	}
+	for len(text) > 0 {
+		p.run(text[:run.size], run.size, cells, run.style, run.link)
+		text = text[run.size:]
 	}
 }
 

@@ -2,6 +2,26 @@ package grapheme
 
 import "unicode/utf8"
 
+// Separable reports a run of printable ASCII, tabs and standalone CJK runes.
+// Each rune is a complete cluster even where two such runs meet.
+func Separable(s string) bool {
+	for len(s) > 0 {
+		if b := s[0]; b < utf8.RuneSelf {
+			if b != '\t' && (b < ' ' || b > '~') {
+				return false
+			}
+			s = s[1:]
+			continue
+		}
+		size := standaloneSize(s)
+		if size == 0 {
+			return false
+		}
+		s = s[size:]
+	}
+	return true
+}
+
 // certainBreak recognizes boundaries that hold in every surrounding context.
 // Other pairs need the iterator, including CR LF, combining marks and flags.
 func certainBreak(left, right string) bool {

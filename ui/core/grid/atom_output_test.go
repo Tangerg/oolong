@@ -76,15 +76,20 @@ func TestIndependentCellAtomsPreserveTheirWireCoordinates(t *testing.T) {
 
 func TestFrozenAtomBoundariesSurviveInlineReflow(t *testing.T) {
 	frozen, err := grid.Capture(grid.CaptureConfig{
-		Width: 5,
-		Content: content(1, func(view grid.View) {
+		Width: 11,
+		Content: content(2, func(view grid.View) {
 			view.Text(0, 0, "👋", grid.Style{})
 			view.Text(2, 0, "🏽", grid.Style{})
 			view.Text(4, 0, "X", grid.Style{})
+			style := grid.Style{Attr: grid.Bold}
+			view.Fill(grid.Area(0, 1, 2, 1), style)
+			view.Text(2, 1, "abcd中文", style)
+			view.Link(6, 1, 4, "https://example.test/words")
+			view.Text(10, 1, "ﾞ", grid.Style{})
 		}),
 	})
 	testcheck.NoError(t, err)
-	for _, width := range []int{3, 5} {
+	for _, width := range []int{3, 5, 11} {
 		rows, err := frozen.Rows(width)
 		testcheck.NoError(t, err)
 		inline := grid.NewInline(width, len(rows)+1)
