@@ -35,12 +35,22 @@ func BenchmarkEditorInsertAndBackspace(b *testing.B) {
 }
 
 func BenchmarkEditorCursorOnLongLine(b *testing.B) {
-	var editor Editor
-	editor.SetText(strings.Repeat("a", 10_000))
-	b.ReportAllocs()
-	for b.Loop() {
-		editor.SetCursor(Caret{Byte: 5_000})
-		editor.MoveRight()
+	for _, tc := range []struct{ name, atom string }{
+		{"ASCII", "a"}, {"CJK", "界"}, {"emoji", "👩‍💻"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var editor Editor
+			editor.SetText(strings.Repeat(tc.atom, 10_000))
+			at := 5_000 * len(tc.atom)
+			b.ReportAllocs()
+			for b.Loop() {
+				editor.SetCursor(Caret{Byte: at})
+				editor.MoveRight()
+			}
+			if editor.Cursor().Byte != at+len(tc.atom) {
+				b.Fatal("cursor did not step one grapheme")
+			}
+		})
 	}
 }
 

@@ -11,7 +11,7 @@ func maskable(mask string) bool {
 	return text.Printable(mask) == mask &&
 		!strings.Contains(mask, "\t") &&
 		text.Width(mask) > 0 &&
-		text.IsClusterBoundary(mask+mask, len(mask))
+		!text.Joins(mask, mask)
 }
 
 func commonRunePrefix(a, b string) int {

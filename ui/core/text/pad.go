@@ -14,11 +14,10 @@ func (l Line) Field() Line {
 	out := line(l.units())
 	if len(out) > 0 {
 		out[0].BreakBefore = true
-		value := out.String()
-		if NextCluster(" "+value, 0) > 1 {
+		if Joins(" ", out[0].Text) {
 			out[0].Text = " " + out[0].Text
 		}
-		if PrevCluster(value+" ", len(value)+1) < len(value) {
+		if Joins(out[len(out)-1].Text, " ") {
 			out[len(out)-1].Text += " "
 		}
 	}

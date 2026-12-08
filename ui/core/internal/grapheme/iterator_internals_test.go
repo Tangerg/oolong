@@ -54,7 +54,7 @@ func TestMalformedBytesCloseValidationWindows(t *testing.T) {
 // The runes the fast path lets stand alone are checked against the segmentation
 // tables rather than trusted: beside ASCII of every break class and beside each
 // other, each must form a cluster of its own in either order, and each must have
-// the encoding standaloneAt looks for.
+// the encoding standaloneSize looks for.
 func TestStandaloneRunesNeverJoinSimpleNeighbours(t *testing.T) {
 	neighbours := []string{"a", " ", "\t", "\n", "\r", "\x01", "\x7f", "\u4e2d", "\u3400", "\uff0c", "\u3001"}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
@@ -62,7 +62,7 @@ func TestStandaloneRunesNeverJoinSimpleNeighbours(t *testing.T) {
 			continue
 		}
 		if encoded := string(r); len(encoded) != 3 || encoded[0] < 0xE2 || encoded[0] > 0xEF {
-			t.Fatalf("standalone %U is not three bytes led by E2 through EF, so standaloneAt never sees it", r)
+			t.Fatalf("standalone %U is not three bytes led by E2 through EF, so standaloneSize never sees it", r)
 		}
 		for _, neighbour := range append(neighbours, string(r)) {
 			for _, pair := range []string{string(r) + neighbour, neighbour + string(r)} {

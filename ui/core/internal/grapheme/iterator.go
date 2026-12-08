@@ -100,7 +100,7 @@ func (i *Iterator) standaloneCluster() int {
 	if b := i.source[i.end]; b >= utf8.RuneSelf {
 		if i.knownEnd > i.end {
 			size = i.knownEnd - i.end
-		} else if size = i.standaloneAt(i.end); size == 0 {
+		} else if size = standaloneSize(i.source[i.end:]); size == 0 {
 			return 0
 		}
 	} else if b == '\r' {
@@ -110,21 +110,21 @@ func (i *Iterator) standaloneCluster() int {
 	if next == len(i.source) || i.source[next] < utf8.RuneSelf {
 		return size
 	}
-	if n := i.standaloneAt(next); n > 0 {
+	if n := standaloneSize(i.source[next:]); n > 0 {
 		i.knownEnd = next + n
 		return size
 	}
 	return 0
 }
 
-// standaloneAt returns the size of the standalone rune at offset, or zero.
-func (i *Iterator) standaloneAt(offset int) int {
+// standaloneSize returns the size of the first standalone rune, or zero.
+func standaloneSize(s string) int {
 	// Every standalone rune takes three bytes led by E2 through EF, so other
 	// scripts are turned away before decoding.
-	if b := i.source[offset]; b < 0xE2 || b > 0xEF {
+	if b := s[0]; b < 0xE2 || b > 0xEF {
 		return 0
 	}
-	if r, size := utf8.DecodeRuneInString(i.source[offset:]); Standalone(r) {
+	if r, size := utf8.DecodeRuneInString(s); Standalone(r) {
 		return size
 	}
 	return 0

@@ -50,7 +50,7 @@ Every encoder opens a hyperlink with an `id` derived from its target. VTE and tm
 
 `base.EditSession` owns editable text changes and revision maps. Multiple editors can view that document without becoming additional text owners. Selection and caret positions are mapped through edits by the document contract; width changes only rebuild the visual projection.
 
-`text.IsClusterBoundary(source, byteOffset)` checks the complete string. Counting clusters before and after a join is insufficient: regional indicators can pair with different neighbours while keeping the same count. Atomic element insertion and repeated masks use the actual joining boundary before publishing document changes.
+`text.IsClusterBoundary(source, byteOffset)` checks a position in one string. For two pieces, `text.Joins(left, right)` reports whether a grapheme spans their join. It accounts for regional indicators pairing with different neighbours and for a split inside a UTF-8 encoding. The editor uses it before inserting atomic elements or repeating a mask.
 
 `LayoutConfig.ReserveCaret` reserves an insertion row after a wrapped logical line whose final row fills the width. Carets, hit testing, selection and row measurement then share that projection; backward affinity cannot place an insertion caret outside its allocated columns. The default stays false, and unwrapped layouts ignore the option, so passive text gains no trailing rows.
 

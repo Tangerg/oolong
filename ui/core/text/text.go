@@ -384,10 +384,10 @@ func line(units []unit) Line {
 	out := make(Line, 0, 1)
 	previous := ""
 	for first := 0; first < len(units); {
-		boundary := !units[first].adjacent && joins(previous, units[first].cluster)
+		boundary := !units[first].adjacent && Joins(previous, units[first].cluster)
 		last := first + 1
 		bytes := len(units[first].cluster)
-		for last < len(units) && units[last].sameRun(units[first]) && (units[last].adjacent || !joins(units[last-1].cluster, units[last].cluster)) {
+		for last < len(units) && units[last].sameRun(units[first]) && (units[last].adjacent || !Joins(units[last-1].cluster, units[last].cluster)) {
 			bytes += len(units[last].cluster)
 			last++
 		}
@@ -436,21 +436,12 @@ type displayFilter struct {
 }
 
 func (d *displayFilter) hides(cluster string) bool {
-	if dropped(cluster) || d.removed && grid.ClusterWidth(cluster) == 0 && joins(d.previous, cluster) {
+	if dropped(cluster) || d.removed && grid.ClusterWidth(cluster) == 0 && Joins(d.previous, cluster) {
 		d.removed = true
 		return true
 	}
 	d.previous, d.removed = cluster, false
 	return false
-}
-
-// joins reports whether segmentation would make next part of previous once the
-// two are adjacent.
-func joins(previous, next string) bool {
-	if previous == "" || next == "" || plainASCIIByte(previous[len(previous)-1]) && plainASCIIByte(next[0]) {
-		return false
-	}
-	return !IsClusterBoundary(previous+next, len(previous))
 }
 
 // Display removes controls and malformed bytes while preserving independent

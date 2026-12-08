@@ -138,59 +138,19 @@ func IsClusterBoundary(s string, at int) bool {
 	return at >= 0 && at <= len(s) && (at == 0 || NextCluster(s, at-1) == at)
 }
 
+// Joins reports whether there is a grapheme spanning the seam between left and
+// right when read as one string, including when the seam cuts a UTF-8 encoding.
+func Joins(left, right string) bool { return grapheme.Joins(left, right) }
+
 // NextCluster is the byte offset after the grapheme cluster at i, or len(s) at the
 // end. Like [Clusters] and [PrevCluster] it segments the source text as written; a
 // [Line] steps display clusters instead, after dropping controls that draw nothing,
 // so the two agree on text [Printable] has already cleaned.
-func NextCluster(s string, i int) int {
-	if i < 0 {
-		return 0
-	}
-	if i >= len(s) {
-		return len(s)
-	}
-	// Plain ASCII is one cluster per byte. Requiring ASCII on both sides keeps this
-	// fast path out of the cases where adjacent Unicode can join it (Prepend, Extend
-	// and ZWJ sequences). CRLF is the one multi-byte ASCII cluster.
-	if s[i] < utf8.RuneSelf && (i == 0 || s[i-1] < utf8.RuneSelf) &&
-		(i+1 == len(s) || s[i+1] < utf8.RuneSelf) {
-		if s[i] == '\r' && i+1 < len(s) && s[i+1] == '\n' {
-			return i + 2
-		}
-		return i + 1
-	}
-	for at, cluster := range Clusters(s) {
-		if after := at + len(cluster); i < after {
-			return after
-		}
-	}
-	return len(s)
-}
+func NextCluster(s string, i int) int { return grapheme.Next(s, i) }
 
 // PrevCluster is the byte offset of the grapheme cluster ending at i, or zero at the
 // start. It segments the source text as written, as [NextCluster] does.
-func PrevCluster(s string, i int) int {
-	if i <= 0 {
-		return 0
-	}
-	i = min(i, len(s))
-	if i == 0 {
-		return 0
-	}
-	last := i - 1
-	if s[last] < utf8.RuneSelf && (last == 0 || s[last-1] < utf8.RuneSelf) {
-		if s[last] == '\n' && last > 0 && s[last-1] == '\r' {
-			return last - 1
-		}
-		return last
-	}
-	for at, cluster := range Clusters(s) {
-		if i <= at+len(cluster) {
-			return at
-		}
-	}
-	return len(s)
-}
+func PrevCluster(s string, i int) int { return grapheme.Prev(s, i) }
 
 // ColumnOf maps original bytes onto the filtered display. An offset inside a
 // display grapheme maps after the whole atom, even when filtering joined it.

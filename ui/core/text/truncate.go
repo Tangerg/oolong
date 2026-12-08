@@ -54,7 +54,7 @@ func (l Line) WithSuffix(width int, suffix string) Line {
 	}
 	// Only the final cluster carries context across its trailing edge. The next
 	// rune decides that edge, so neither the prefix nor a long suffix is rescanned.
-	for len(kept) > 0 && joins(kept[len(kept)-1].cluster, ending.firstRune) {
+	for len(kept) > 0 && Joins(kept[len(kept)-1].cluster, ending.firstRune) {
 		kept = kept[:len(kept)-1]
 	}
 	out := line(kept)

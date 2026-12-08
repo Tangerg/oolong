@@ -121,8 +121,7 @@ func (p *painter) moveTo(x, y int) {
 // The cursor must already be positioned at this atom's head.
 func (p *painter) cell(c *Cell, width int) {
 	content := cmp.Or(c.content, " ")
-	if previous := p.wire.previous; previous != "" &&
-		(previous[len(previous)-1] >= utf8.RuneSelf || content[0] >= utf8.RuneSelf) && joinsAtoms(previous, content) {
+	if grapheme.Joins(p.wire.previous, content) {
 		p.out = append(p.out, atomBoundary...)
 	}
 	if c.Style != p.wire.sourceStyle {
@@ -142,16 +141,6 @@ func (p *painter) cell(c *Cell, width int) {
 	}
 	p.wire.previous = content
 	p.wire.at.X += width
-}
-
-func joinsAtoms(left, right string) bool {
-	clusters := grapheme.New(left + right)
-	for clusters.Next() {
-		if clusters.End() >= len(left) {
-			return clusters.End() > len(left)
-		}
-	}
-	return false
 }
 
 // Reset complete styles because terminals disagree on per-attribute reset behavior.

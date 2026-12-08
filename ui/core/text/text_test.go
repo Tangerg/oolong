@@ -775,6 +775,7 @@ func FuzzClusterSteppingMatchesCompleteSegmentation(f *testing.F) {
 		"\u0605a",
 		"👩‍💻x",
 		"🇨🇳🇬🇧x",
+		"界\u0301中文，👨\u200d👩\u200d👦क्\u200dक",
 		"\xffa\x00",
 	} {
 		f.Add(seed)
@@ -784,6 +785,12 @@ func FuzzClusterSteppingMatchesCompleteSegmentation(f *testing.F) {
 			s = s[:512]
 		}
 		for at := -1; at <= len(s)+1; at++ {
+			if at >= 0 && at <= len(s) {
+				want := nextClusterByIteration(s, at-1) > at
+				if got := text.Joins(s[:at], s[at:]); got != want {
+					t.Fatalf("Joins at byte %d of %q = %v, want %v", at, s, got, want)
+				}
+			}
 			if got, want := text.NextCluster(s, at), nextClusterByIteration(s, at); got != want {
 				t.Fatalf("NextCluster(%q, %d) = %d, want %d", s, at, got, want)
 			}

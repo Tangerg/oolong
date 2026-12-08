@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/text"
 )
@@ -46,22 +45,17 @@ type Element struct {
 // edits cannot make an old snapshot read a replacement range.
 func (el Element) Text() string { return el.body }
 
-// Sentinel spaces expose the edge clusters that would absorb a separator. One
-// segmentation removes both edges without rescanning the body for each removed rune.
-// Actual neighboring text may still join the body; insertion checks that boundary.
+// A separator must stay outside the atomic element. Trim an edge cluster if
+// it would absorb that space. Insertion checks the actual neighboring text.
 func elementBody(body string) string {
 	body = oneLineText(body)
-	framed := " " + body + " "
-	start, end := 0, len(body)
-	for at, cluster := range text.Clusters(framed) {
-		if at == 0 {
-			start = len(cluster) - 1
-		}
-		if at+len(cluster) == len(framed) {
-			end = at - 1
-		}
+	if text.Joins(" ", body) {
+		body = body[text.NextCluster(" "+body, 0)-1:]
 	}
-	return body[start:end]
+	if text.Joins(body, " ") {
+		body = body[:text.PrevCluster(body+" ", len(body)+1)]
+	}
+	return body
 }
 
 // clusterPosition is the closest caret position toward affinity when at falls
@@ -69,28 +63,11 @@ func elementBody(body string) string {
 // so start+len(inserted) is not by itself proof that a cursor can still sit there.
 func clusterPosition(line string, at int, affinity text.Affinity) int {
 	at = min(max(at, 0), len(line))
-	if at == 0 || at == len(line) {
-		return at
+	end := text.NextCluster(line, at-1)
+	if end == at || affinity == text.Forward {
+		return end
 	}
-	// Editor storage contains no ASCII controls other than tab, so two adjacent ASCII
-	// bytes always have a grapheme boundary between them. This is the ordinary typing
-	// path and avoids walking the line from its start on every keystroke.
-	if line[at-1] < utf8.RuneSelf && line[at] < utf8.RuneSelf {
-		return at
-	}
-	for start, cluster := range text.Clusters(line) {
-		after := start + len(cluster)
-		if at == start || at == after {
-			return at
-		}
-		if at < after {
-			if affinity == text.Forward {
-				return after
-			}
-			return start
-		}
-	}
-	return len(line)
+	return text.PrevCluster(line, at)
 }
 
 // offsetInLines is the read-only form used by render projections that must not
@@ -113,10 +90,7 @@ func (s *EditSession) joinsWhatPrecedes(at Caret, body string) bool {
 	}
 	line := s.lines[at.Line]
 	before := line[:min(max(at.Byte, 0), len(line))]
-	if before == "" {
-		return false
-	}
-	return !text.IsClusterBoundary(before+body, len(before))
+	return text.Joins(before, body)
 }
 
 func (s *EditSession) normalizeCaret(at Caret, affinity text.Affinity) Caret {
