@@ -26,7 +26,7 @@ func atom(value string, style grid.Style) box {
 	if value == "" {
 		return box{}
 	}
-	line := text.Of(value, style).Wrap(0)[0].Line
+	line := text.Of(value, style).ExpandTabs()
 	return box{width: line.Width(), marks: []mark{{value: line}}}
 }
 
@@ -150,19 +150,20 @@ func delimiter(above, below int, glyphs Delimiter, style grid.Style) box {
 	if above == 0 && below == 0 {
 		return atom(glyphs.Single, style)
 	}
-	width := max(text.Width(glyphs.Top), text.Width(glyphs.Middle), text.Width(glyphs.Bottom))
+	top := atom(glyphs.Top, style)
+	middle := atom(glyphs.Middle, style)
+	bottom := atom(glyphs.Bottom, style)
+	width := max(top.width, middle.width, bottom.width)
 	out := box{width: width, above: above, below: below}
 	for y := -above; y <= below; y++ {
-		value := glyphs.Middle
+		part := middle
 		switch y {
 		case -above:
-			value = glyphs.Top
+			part = top
 		case below:
-			value = glyphs.Bottom
+			part = bottom
 		}
-		out.marks = append(out.marks, mark{
-			x: (width - text.Width(value)) / 2, y: y, value: text.Of(value, style).Wrap(0)[0].Line,
-		})
+		out.add(part, (width-part.width)/2, y)
 	}
 	return out
 }
