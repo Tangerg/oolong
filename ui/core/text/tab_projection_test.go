@@ -10,6 +10,29 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
+func TestExpandTabsOwnsSpansAndKeepsSpacesOutsideLinks(t *testing.T) {
+	style := grid.Style{Attr: grid.Bold}
+	for _, value := range []string{"name", "a\tb"} {
+		span := text.Span{Text: value, Style: style, Link: "https://example.test"}
+		source := text.Line{span}
+		row := source.ExpandTabs()
+		if value == "a\tb" {
+			want := text.Line{
+				{Text: "a", Style: style, Link: span.Link},
+				{Text: strings.Repeat(" ", text.TabStop-1), Style: style},
+				{Text: "b", Style: style, Link: span.Link},
+			}
+			if !slices.Equal(row, want) {
+				t.Fatalf("expanded = %+v, want %+v", row, want)
+			}
+		}
+		row[0].Text = "edited"
+		if source[0] != span {
+			t.Fatalf("expanded row changed %q", value)
+		}
+	}
+}
+
 func TestTabExpansionCannotGiveInvisibleAtomsASpaceBase(t *testing.T) {
 	for _, modifier := range []string{"\u0301", "\ufe0f", "\u200d", "\u200b\u0301"} {
 		for _, prefix := range []string{"", "a", "界", "a\tb"} {
@@ -22,6 +45,7 @@ func TestTabExpansionCannotGiveInvisibleAtomsASpaceBase(t *testing.T) {
 						"truncate": line.Truncate(budget, ""),
 						"suffix":   line.WithSuffix(budget, ""),
 						"wrap":     line.Wrap(0)[0].Line,
+						"expanded": line.ExpandTabs(),
 					} {
 						got := grid.Render(budget, 1, func(view grid.View) { projected.Draw(view, 0, 0) })
 						if !slices.Equal(got, want) {

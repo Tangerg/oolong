@@ -11,7 +11,7 @@ import (
 // so padding or a separator cannot take its width, style or link. That completion
 // can increase the natural width: measure or wrap the field, not l.
 func (l Line) Field() Line {
-	out := line(l.units())
+	out := l.ExpandTabs()
 	if len(out) > 0 {
 		out[0].BreakBefore = true
 		if Joins(" ", out[0].Text) {

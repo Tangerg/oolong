@@ -57,6 +57,25 @@ func BenchmarkWrappedLineQueries(b *testing.B) {
 	})
 }
 
+func BenchmarkExpandTabs(b *testing.B) {
+	for _, sample := range []struct{ name, value string }{
+		{"atom", "x"},
+		{"label", strings.Repeat("abc中文", 1024)},
+		{"tabs", strings.Repeat("a\tb\t", 1024)},
+	} {
+		b.Run(sample.name, func(b *testing.B) {
+			source := text.Of(sample.value, grid.Style{Attr: grid.Bold})
+			b.ReportAllocs()
+			for b.Loop() {
+				benchmarkPreview = source.ExpandTabs()
+			}
+			if benchmarkPreview.Width() != source.Width() || strings.Contains(benchmarkPreview.String(), "\t") {
+				b.Fatal("expansion lost columns or left a tab")
+			}
+		})
+	}
+}
+
 func BenchmarkWrap(b *testing.B) {
 	// What a transcript pays every time it is laid out at a new width. Text without
 	// spaces is one word wider than any row, which must cost no more to hold.

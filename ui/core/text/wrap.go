@@ -43,7 +43,7 @@ func (w Wrapped) Draw(v grid.View, x, y int) int { return w.Line.Draw(v, x, y) }
 // Whole, but still laid out, because a row is what a terminal would be shown.
 func (l Line) Wrap(width int) []Wrapped {
 	if width <= 0 {
-		return []Wrapped{{Line: line(l.units()), To: l.ByteLen()}}
+		return []Wrapped{{Line: l.ExpandTabs(), To: l.ByteLen()}}
 	}
 	size := l.ByteLen()
 	w := wrapper{

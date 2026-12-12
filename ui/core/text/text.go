@@ -318,21 +318,32 @@ type unit struct {
 	adjacent bool
 }
 
-func (l Line) units() []unit {
-	capacity := 0
-	for _, span := range l {
-		for _, r := range span.Text {
-			capacity = layout.Sum(capacity, 1)
-			if r == '\t' {
-				capacity = layout.Sum(capacity, TabStop-1)
-			}
+// ExpandTabs returns a single display row with tabs expanded from column
+// zero. Expanded spaces keep their style but carry no link. The returned
+// spans are independent of the input, including when it has no tabs.
+func (l Line) ExpandTabs() Line {
+	if len(l) == 1 && !strings.Contains(l[0].Text, "\t") {
+		span := l[0]
+		value := projectDisplay(span.Text).text
+		if value == "" {
+			return Line{}
 		}
+		span.Text, span.BreakBefore = strings.Clone(value), false
+		return Line{span}
 	}
-	units := make([]unit, 0, capacity)
+	size := 0
+	for _, span := range l {
+		size += len(span.Text) + (TabStop-1)*strings.Count(span.Text, "\t")
+	}
+	b := rowBuilder{line: Line{}}
+	b.body.Grow(size)
+	var previous unit
 	for u := range l.eachUnit() {
-		units = append(units, u)
+		b.add(&u, &previous)
+		previous = u
 	}
-	return units
+	b.endSpan()
+	return b.line
 }
 
 func (l Line) eachUnit() iter.Seq[unit] {
@@ -382,39 +393,44 @@ func (l Line) ByteLen() int {
 	return n
 }
 
-// line rebuilds text from consecutive units of one line, as eachUnit yields them,
-// since a unit's adjacency speaks of the unit before it.
 func line(units []unit) Line {
-	if len(units) == 0 {
-		return Line{}
+	size := 0
+	for i := range units {
+		size += len(units[i].cluster)
 	}
-	// Every non-empty row has one style run. Let uncommon additional runs grow the
-	// slice instead of reserving one Span for every grapheme in ordinary plain text.
-	out := make(Line, 0, 1)
-	previous := ""
-	for first := 0; first < len(units); {
-		boundary := !units[first].adjacent && Joins(previous, units[first].cluster)
-		last := first + 1
-		bytes := len(units[first].cluster)
-		for last < len(units) && units[last].sameRun(units[first]) && (units[last].adjacent || !Joins(units[last-1].cluster, units[last].cluster)) {
-			bytes += len(units[last].cluster)
-			last++
-		}
-		var text strings.Builder
-		text.Grow(bytes)
-		for _, u := range units[first:last] {
-			text.WriteString(u.cluster)
-		}
-		out = append(out, Span{
-			Text:        text.String(),
-			Style:       units[first].style(),
-			Link:        units[first].link(),
-			BreakBefore: boundary,
-		})
-		previous = units[last-1].cluster
-		first = last
+	b := rowBuilder{line: Line{}}
+	b.body.Grow(size)
+	previous := &unit{}
+	for i := range units {
+		b.add(&units[i], previous)
+		previous = &units[i]
 	}
-	return out
+	b.endSpan()
+	return b.line
+}
+
+// Consecutive units share a row buffer. A non-adjacent pair can join after
+// filtering or tab expansion, even if its style and link did not change.
+type rowBuilder struct {
+	line  Line
+	body  strings.Builder
+	start int
+}
+
+func (b *rowBuilder) add(u, previous *unit) {
+	boundary := !u.adjacent && Joins(previous.cluster, u.cluster)
+	if len(b.line) == 0 || boundary || !u.sameRun(*previous) {
+		b.endSpan()
+		b.line = append(b.line, Span{Style: u.style(), Link: u.link(), BreakBefore: boundary})
+		b.start = b.body.Len()
+	}
+	b.body.WriteString(u.cluster)
+}
+
+func (b *rowBuilder) endSpan() {
+	if len(b.line) != 0 {
+		b.line[len(b.line)-1].Text = b.body.String()[b.start:]
+	}
 }
 
 func (u unit) style() grid.Style { return u.source.Style }

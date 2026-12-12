@@ -10,7 +10,7 @@ func (l Line) Fill(width int) Line {
 	if width <= 0 {
 		return nil
 	}
-	pattern := line(l.units())
+	pattern := l.ExpandTabs()
 	columns := pattern.Width()
 	if columns == 0 || columns > width {
 		return Line{{Text: strings.Repeat(" ", width), BreakBefore: true}}

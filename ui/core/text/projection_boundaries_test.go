@@ -23,7 +23,9 @@ func assertIndependentProjection(t *testing.T, left, right string) {
 	last.Draw(want.View(), first.Width(), 0)
 	for name, projected := range map[string]text.Line{
 		"source": line, "clone": line.Clone(), "display": line.Display(),
-		"wrapped": line.Wrap(0)[0].Line, "truncated": line.Truncate(width, ""), "suffix": line.WithSuffix(width, ""),
+		"wrapped":   line.Wrap(0)[0].Line,
+		"expanded":  line.ExpandTabs(),
+		"truncated": line.Truncate(width, ""), "suffix": line.WithSuffix(width, ""),
 	} {
 		got := grid.NewSurface(max(width, 1), 1)
 		if projected.Width() != width || projected.Draw(got.View(), 0, 0) != width {
