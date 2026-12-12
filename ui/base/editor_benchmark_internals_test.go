@@ -56,6 +56,21 @@ func BenchmarkEditorCursorOnLongLine(b *testing.B) {
 	}
 }
 
+func BenchmarkEditorReplaceInsideCluster(b *testing.B) {
+	const atom = "👩‍💻"
+	const at = 5000 * len(atom)
+	var editor Editor
+	editor.SetText(strings.Repeat(atom, 10000))
+	b.ReportAllocs()
+	for b.Loop() {
+		editor.Replace(0, at+1, at+2, "x")
+		editor.Undo()
+	}
+	if got := editor.Text(); got != strings.Repeat(atom, 10000) {
+		b.Fatal("undo did not restore the complete cluster")
+	}
+}
+
 func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
 	for _, name := range []string{"before-frame", "presented"} {
 		b.Run(name, func(b *testing.B) {

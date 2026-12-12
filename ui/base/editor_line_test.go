@@ -316,6 +316,8 @@ func TestReplaceCannotSplitAGraphemeCluster(t *testing.T) {
 		want       string
 	}{
 		{"insertion lands before the cluster", 2, 2, "aX中文b"},
+		{"reversed range inserts at the start", 5, 2, "a中X文b"},
+		{"out of bounds covers the line", -2, 99, "X"},
 		{"replacement covers touched clusters", 2, 6, "aXb"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

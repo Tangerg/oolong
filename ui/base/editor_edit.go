@@ -35,10 +35,15 @@ func (e *Editor) Replace(line, start, end int, value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	line = min(max(line, 0), len(e.Session().lines)-1)
-	e.Session().replace(e, editReplacement{
-		start: Caret{Line: line, Byte: start}, end: Caret{Line: line, Byte: end}, text: value, expandClusters: true,
-	}, e.finishReplacement)
+	session := e.Session()
+	line = min(max(line, 0), len(session.lines)-1)
+	source := session.lines[line]
+	from := Caret{Line: line, Byte: clusterPosition(source, start, text.Backward)}
+	to := from
+	if end > start {
+		to.Byte = clusterPosition(source, end, text.Forward)
+	}
+	session.replace(e, editReplacement{start: from, end: to, text: value}, e.finishReplacement)
 }
 
 func (e *Editor) InsertRune(r rune) {

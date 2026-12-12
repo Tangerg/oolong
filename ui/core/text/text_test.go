@@ -756,14 +756,7 @@ func TestClusterSteppingFastPathsMatchCompleteSegmentation(t *testing.T) {
 		"👩‍💻x",
 		"🇨🇳🇬🇧x",
 	} {
-		for at := -1; at <= len(s)+1; at++ {
-			if got, want := text.NextCluster(s, at), nextClusterByIteration(s, at); got != want {
-				t.Fatalf("NextCluster(%q, %d) = %d, want %d", s, at, got, want)
-			}
-			if got, want := text.PrevCluster(s, at), prevClusterByIteration(s, at); got != want {
-				t.Fatalf("PrevCluster(%q, %d) = %d, want %d", s, at, got, want)
-			}
-		}
+		checkClusterSteps(t, s)
 	}
 }
 
@@ -777,6 +770,11 @@ func FuzzClusterSteppingMatchesCompleteSegmentation(f *testing.F) {
 		"🇨🇳🇬🇧x",
 		"界\u0301中文，👨\u200d👩\u200d👦क्\u200dक",
 		"\xffa\x00",
+		strings.Repeat("👩‍💻", 20),
+		strings.Repeat("🇨🇳🇬", 12),
+		strings.Repeat("क्\u200dक", 16),
+		"👩" + strings.Repeat("\u0301", 80) + "\u200d💻🇬🇧",
+		strings.Repeat("\xff\x80\xe4界\r\n", 13),
 	} {
 		f.Add(seed)
 	}
@@ -784,49 +782,36 @@ func FuzzClusterSteppingMatchesCompleteSegmentation(f *testing.F) {
 		if len(s) > 512 {
 			s = s[:512]
 		}
-		for at := -1; at <= len(s)+1; at++ {
-			if at >= 0 && at <= len(s) {
-				want := nextClusterByIteration(s, at-1) > at
-				if got := text.Joins(s[:at], s[at:]); got != want {
-					t.Fatalf("Joins at byte %d of %q = %v, want %v", at, s, got, want)
-				}
-			}
-			if got, want := text.NextCluster(s, at), nextClusterByIteration(s, at); got != want {
-				t.Fatalf("NextCluster(%q, %d) = %d, want %d", s, at, got, want)
-			}
-			if got, want := text.PrevCluster(s, at), prevClusterByIteration(s, at); got != want {
-				t.Fatalf("PrevCluster(%q, %d) = %d, want %d", s, at, got, want)
-			}
-		}
+		checkClusterSteps(t, s)
 	})
 }
 
-func nextClusterByIteration(s string, at int) int {
-	if at < 0 {
-		return 0
-	}
-	if at >= len(s) {
-		return len(s)
-	}
-	for start, cluster := range text.Clusters(s) {
-		if after := start + len(cluster); at < after {
-			return after
+func checkClusterSteps(t *testing.T, s string) {
+	t.Helper()
+	check := func(at, prev, next int, joins bool) {
+		if got := text.NextCluster(s, at); got != next {
+			t.Fatalf("NextCluster(%q, %d) = %d, want %d", s, at, got, next)
+		}
+		if got := text.PrevCluster(s, at); got != prev {
+			t.Fatalf("PrevCluster(%q, %d) = %d, want %d", s, at, got, prev)
+		}
+		if at >= 0 && at <= len(s) {
+			if got := text.Joins(s[:at], s[at:]); got != joins {
+				t.Fatalf("Joins at byte %d of %q = %v, want %v", at, s, got, joins)
+			}
 		}
 	}
-	return len(s)
-}
-
-func prevClusterByIteration(s string, at int) int {
-	if at <= 0 {
-		return 0
-	}
-	at = min(at, len(s))
+	check(-1, 0, 0, false)
+	prev := 0
 	for start, cluster := range text.Clusters(s) {
-		if at <= start+len(cluster) {
-			return start
+		end := start + len(cluster)
+		for at := start; at < end; at++ {
+			check(at, prev, end, at > start)
+			prev = start
 		}
 	}
-	return len(s)
+	check(len(s), prev, len(s), false)
+	check(len(s)+1, prev, len(s), false)
 }
 
 // TestWrapRecordsWhereEachRowCameFrom is what makes the wrap invertible. Anything

@@ -40,23 +40,6 @@ func commonRuneSuffixStarts(a, b string, prefix int) (int, int) {
 	return aEnd, bEnd
 }
 
-func completeClusters(line string, start, end int) (int, int) {
-	empty := start == end
-	for at, cluster := range text.Clusters(line) {
-		after := at + len(cluster)
-		if start > at && start < after {
-			start = at
-		}
-		if end > at && end < after {
-			end = after
-		}
-	}
-	if empty {
-		end = start
-	}
-	return start, end
-}
-
 // Pure projections share one-line normalization without constructing or mutating an Editor.
 func oneLineText(s string) string { return text.Printable(text.SingleLine(s)) }
 

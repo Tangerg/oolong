@@ -1,6 +1,9 @@
 package grapheme
 
-import "unicode/utf8"
+import (
+	"unicode"
+	"unicode/utf8"
+)
 
 // Separable reports a run of printable ASCII, tabs and standalone CJK runes.
 // Each rune is a complete cluster even where two such runs meet.
@@ -71,15 +74,42 @@ func Prev(s string, at int) int {
 	return start
 }
 
-// A byte inside a rune can be up to UTFMax-1 bytes past its start. If that
-// neighbourhood has no proven break, preserve the complete preceding context.
+// A byte inside a rune can be up to UTFMax-1 bytes past its start.
 func nearbyBreak(s string, at int) int {
 	for start := at; start > 0 && at-start < utf8.UTFMax; start-- {
 		if certainBreak(s[:start], s[start:]) {
 			return start
 		}
 	}
-	return 0
+	if at <= initialValidationBytes {
+		return 0
+	}
+
+	// A window can start inside a cluster. Missing left context can hide
+	// a join before a pictograph (GB11) or consonant (GB9c), but consuming
+	// that rune restores the context. Only regional indicators can shift
+	// every subsequent pair, so retain their full prefix.
+	start, end := at-initialValidationBytes, at
+	for start < end && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	for start < end && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	window := s[start:end]
+	first, _ := utf8.DecodeRuneInString(window)
+	if unicode.Is(unicode.Regional_Indicator, first) {
+		return 0
+	}
+	// Require a second break inside the window. Its end alone proves
+	// nothing, especially when Joins is about to complete a split rune.
+	it := New(window)
+	for range 2 {
+		if !it.Next() || it.End() == len(window) {
+			return 0
+		}
+	}
+	return start + it.End()
 }
 
 func bounds(s string, at, start int) (int, int) {

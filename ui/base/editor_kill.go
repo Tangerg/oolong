@@ -169,10 +169,7 @@ func (e *Editor) Yank() {
 		return
 	}
 	e.ensure()
-	start, end := e.caret, e.caret
-	if first, last, selected := e.Selection(); selected {
-		start, end = first, last
-	}
+	start, end := e.replacementRange()
 	e.applyYank(start, end, killed, 0)
 }
 

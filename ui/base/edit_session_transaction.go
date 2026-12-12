@@ -15,13 +15,15 @@ const (
 	discardEdits
 )
 
+// Ranges already address ordered document bytes. Only the public Replace
+// boundary expands arbitrary offsets: a yank must keep its own bytes even
+// when they join an adjacent grapheme.
 type editReplacement struct {
-	start, end     Caret
-	text           string
-	history        editHistoryPolicy
-	whole          bool
-	expandClusters bool
-	marks          []elementMark
+	start, end Caret
+	text       string
+	history    editHistoryPolicy
+	whole      bool
+	marks      []elementMark
 }
 
 // Text, marks and history settle before the view callback, which may only settle
@@ -33,12 +35,6 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	start, end := replacement.start, replacement.end
 	if replacement.whole {
 		start, end = Caret{}, s.end()
-	}
-	start, end = s.replacementBounds(start, end)
-	// Yank owns inserted bytes even when they join a preceding or following grapheme.
-	// Only an arbitrary caller-supplied replacement range needs outward expansion.
-	if replacement.expandClusters {
-		start.Byte, end.Byte = completeClusters(s.lines[start.Line], start.Byte, end.Byte)
 	}
 	value := s.canonicalText(replacement.text)
 	var changed bool
@@ -83,17 +79,6 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 		settleView(caret, true)
 	}
 	s.commit(view, before, change, replacement.history != discardEdits)
-}
-
-func (s *EditSession) replacementBounds(start, end Caret) (Caret, Caret) {
-	start.Line = min(max(start.Line, 0), len(s.lines)-1)
-	end.Line = min(max(end.Line, start.Line), len(s.lines)-1)
-	start.Byte = min(max(start.Byte, 0), len(s.lines[start.Line]))
-	end.Byte = min(max(end.Byte, 0), len(s.lines[end.Line]))
-	if start.Line == end.Line {
-		end.Byte = max(start.Byte, end.Byte)
-	}
-	return start, end
 }
 
 // Equal text can still replace an atomic identity; an empty insertion cannot.
@@ -178,7 +163,6 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, kind Element
 	}
 	s.requireMutable()
 	s.ensure()
-	start, end = s.replacementBounds(start, end)
 	s.lastElementID++
 	id := s.lastElementID
 	if s.elementOwner == nil {

@@ -63,11 +63,10 @@ func elementBody(body string) string {
 // so start+len(inserted) is not by itself proof that a cursor can still sit there.
 func clusterPosition(line string, at int, affinity text.Affinity) int {
 	at = min(max(at, 0), len(line))
-	end := text.NextCluster(line, at-1)
-	if end == at || affinity == text.Forward {
-		return end
+	if affinity == text.Backward && at < len(line) {
+		return text.PrevCluster(line, at+1)
 	}
-	return text.PrevCluster(line, at)
+	return text.NextCluster(line, at-1)
 }
 
 // offsetInLines is the read-only form used by render projections that must not
