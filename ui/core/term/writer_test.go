@@ -302,20 +302,8 @@ func (r *refusing) Write(p []byte) (int, error) {
 }
 
 func TestARefusedFrameIsNotADestinationThatWentAway(t *testing.T) {
-	// A destination that cannot carry one frame can carry the next, and the frames
-	// after a refusal include the ones that give the terminal back. Nothing else can
-	// send those: the program is on its way out by then.
 	dst := &refusing{deny: "second"}
-	w := newTestWriter(t, dst)
-	if _, err := w.Queue([]byte("first")); err != nil {
-		t.Error(err)
-	}
-	if _, err := w.Queue([]byte("second")); err != nil {
-		t.Error(err)
-	}
-	if _, err := w.Queue([]byte("third")); err != nil {
-		t.Error(err)
-	}
+	w := queueBeforeDelivery(t, dst, "first", "second", "third")
 	if err := w.Drain(time.Second); err != nil {
 		t.Fatalf("frames never settled: %v", err)
 	}
@@ -325,6 +313,18 @@ func TestARefusedFrameIsNotADestinationThatWentAway(t *testing.T) {
 	}
 	if got := dst.b.String(); got != "firstthird" {
 		t.Fatalf("terminal received %q, want everything but the refused frame", got)
+	}
+	if seq, err := w.Queue([]byte("late")); seq != 0 || !errors.Is(err, errUnsupported) {
+		t.Fatalf("ordinary admission after refusal = (%d, %v), want the refusal", seq, err)
+	}
+	if seq, err := w.QueueControl([]byte("restore")); seq != 4 || err != nil {
+		t.Fatalf("restoration after refusal = (%d, %v), want (4, nil)", seq, err)
+	}
+	if err := w.Drain(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := dst.b.String(); got != "firstthirdrestore" {
+		t.Fatalf("terminal received %q, want restoration after the accepted frames", got)
 	}
 	// The refused frame never reached the terminal, so the watermark may not claim
 	// it did — it is what a caller waits on to know its output arrived.
