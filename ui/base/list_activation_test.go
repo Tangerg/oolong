@@ -61,7 +61,7 @@ func TestListActivationIsASemanticAction(t *testing.T) {
 	root := scenes.Mount(list)
 	observed, err := root.Observe(scene.Query{})
 	testcheck.NoError(t, err)
-	address := base.CollectionIndex{ContentRevision: observed.Nodes[0].ContentRevision, Index: 1}
+	address := base.CollectionIndex{ContentRevision: observed.Nodes[0].Content.Revision, Index: 1}
 	result, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionActivate, address)
 	if err != nil || result.State != scene.Applied || list.Selected() != 1 || !slices.Equal(activated, []int{1}) {
 		t.Fatalf("activate = %+v, %v; cursor %d; activated %v", result, err, list.Selected(), activated)

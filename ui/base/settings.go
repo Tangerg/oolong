@@ -184,8 +184,9 @@ func (s *Settings[T]) Element() scene.Element {
 			Handle: func(e scene.Event) scene.EventResult {
 				return partEvent(e, s.Handle, &s.geometry, &s.pointer.geometry)
 			}, Focusable: func() bool { return true }, FocusChanged: s.focusChanged,
+			Content: s.contentVersion,
 			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleList, ContentRevision: s.contentRevision, Value: strconv.Itoa(s.Selected())}, s.ChangeError())
+				return withFeedback(scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(s.Selected())}, s.ChangeError())
 			}, Actions: append(collectionActions(&s.rows, unchangedItem[T]), s.valueActions()...),
 		})
 		s.adopt(s.element)

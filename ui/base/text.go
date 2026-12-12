@@ -168,8 +168,9 @@ func (t *Text) Element() scene.Element {
 		t.element = scene.NewElement(scene.ElementConfig{
 			Key: t.key, Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
 			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, t.Handle, &t.geometry, &t.editor.geometry) }, Focusable: func() bool { return true }, FocusChanged: t.focusChanged,
+			Content: t.editor.contentVersion,
 			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: t.label, Value: t.editor.semanticValue(), Sensitive: t.Mask() != "", ContentRevision: t.Revision()}, t.feedbackError(t.ClipboardError()))
+				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: t.label, Value: t.editor.semanticValue(), Sensitive: t.Mask() != ""}, t.feedbackError(t.ClipboardError()))
 			}, Actions: []scene.ActionBinding{t.editor.fillAction()},
 		})
 		t.editor.element = t.element

@@ -10,7 +10,7 @@ import (
 type capture struct {
 	target  Target
 	button  input.Button
-	content contentVersion
+	content ContentVersion
 	press   *byte
 	phase   capturePhase
 }
@@ -138,10 +138,6 @@ func (r *Root) revokeCapture(mouse input.Mouse, held capture, n *node) {
 	}
 }
 
-func (r *Root) currentContent(n *node, placement geometry) bool {
-	return r.contentVersion(n) == placement.content
-}
-
 func (r *Root) hitMouse(mouse input.Mouse, snapshot *layoutSnapshot) bool {
 	turn := r.inputTurn
 	for _, placement := range slices.Backward(snapshot.geometry) {
@@ -194,7 +190,7 @@ func (r *Root) currentGeometry(n *node, snapshot *layoutSnapshot) bool {
 		return false
 	}
 	p, ok := snapshot.lookup(n.target())
-	return ok && r.currentContent(n, p)
+	return ok && r.contentVersion(n) == p.content
 }
 
 func (r *Root) hoverTo(target Target, mouse input.Mouse, snapshot *layoutSnapshot) {

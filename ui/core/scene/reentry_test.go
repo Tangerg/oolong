@@ -149,7 +149,7 @@ func TestContentRevocationCannotClearACaptureStartedByItsCancelCallback(t *testi
 	var r *scene.Root
 	var revision uint64
 	var released bool
-	first := scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{ContentRevision: revision} }, Handle: func(event scene.Event) scene.EventResult {
+	first := scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{Revision: revision} }, Handle: func(event scene.Event) scene.EventResult {
 		mouse, ok := event.Input().(input.Mouse)
 		if !ok {
 			return scene.EventResult{}

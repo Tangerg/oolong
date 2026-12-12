@@ -21,11 +21,11 @@ func TestGestureEndsWhenReleaseValidationUnwinds(t *testing.T) {
 					}
 					return true
 				},
-				Semantics: func() scene.Semantic {
+				Content: func() scene.ContentVersion {
 					if interrupt && phase == "content" {
 						panic("policy failed")
 					}
-					return scene.Semantic{ContentID: "item"}
+					return scene.ContentVersion{ID: "item"}
 				},
 				Handle: func(e scene.Event) scene.EventResult {
 					mouse := e.Input().(input.Mouse)

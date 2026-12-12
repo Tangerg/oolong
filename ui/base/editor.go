@@ -256,14 +256,19 @@ func (c Caret) Before(d Caret) bool {
 	return c.Line < d.Line || (c.Line == d.Line && c.Byte < d.Byte)
 }
 
+func (e *Editor) contentVersion() scene.ContentVersion {
+	return scene.ContentVersion{Revision: e.Revision()}
+}
+
 func (e *Editor) Element() scene.Element {
 	if e.element.IsZero() {
 		e.Session()
 		e.element = scene.NewElement(scene.ElementConfig{
 			Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
 			Handle: func(event scene.Event) scene.EventResult { return partEvent(event, e.Handle, &e.geometry) }, Focusable: func() bool { return true }, FocusChanged: e.focusChanged,
+			Content: e.contentVersion,
 			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != "", ContentRevision: e.Revision()}, e.ClipboardError())
+				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != ""}, e.ClipboardError())
 			}, Actions: []scene.ActionBinding{e.fillAction()},
 		})
 		e.scroll.element = e.element

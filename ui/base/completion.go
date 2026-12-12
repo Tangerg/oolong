@@ -412,11 +412,14 @@ func (c *Completion) Element() scene.Element {
 			state := scene.AppliedIf(c.Dismiss())
 			return scene.ActionResult[struct{}]{State: state}, nil
 		}})
-		c.element = scene.NewElement(scene.ElementConfig{Enabled: c.Open, Measure: c.measure, Paint: c.Draw, Handle: func(event scene.Event) scene.EventResult {
-			return partEvent(event, c.Handle, &c.list.geometry, &c.list.pointer.geometry)
-		}, Semantics: func() scene.Semantic {
-			return scene.Semantic{Role: scene.RoleList, ContentRevision: c.list.contentRevision, Value: strconv.Itoa(c.list.Selected())}
-		}, Actions: append([]scene.ActionBinding{accept.Binding(), dismiss.Binding()}, collectionActions(&c.list, Candidate.snapshot)...)})
+		c.element = scene.NewElement(scene.ElementConfig{
+			Enabled: c.Open, Measure: c.measure, Paint: c.Draw, Handle: func(event scene.Event) scene.EventResult {
+				return partEvent(event, c.Handle, &c.list.geometry, &c.list.pointer.geometry)
+			}, Content: c.list.contentVersion,
+			Semantics: func() scene.Semantic {
+				return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
+			}, Actions: append([]scene.ActionBinding{accept.Binding(), dismiss.Binding()}, collectionActions(&c.list, Candidate.snapshot)...),
+		})
 		c.list.adopt(c.element)
 	}
 	return c.element

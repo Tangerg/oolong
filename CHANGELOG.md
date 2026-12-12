@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Breaking API migration
+
+#### ui
+
+- Move `core/scene.Semantic.ContentID` and `core/scene.Semantic.ContentRevision` to `ElementConfig.Content`, returning `scene.ContentVersion{ID: id, Revision: revision}`. Frame preparation and pointer routing read only this version. Replace `core/scene.SemanticNode.ContentID` and `core/scene.SemanticNode.ContentRevision` in observers with `node.Content.ID` and `node.Content.Revision`.
+
 ## [extensions/markdown/v0.32.0] — 2026-12-08
 
 Streaming Markdown reuses settled blocks, ended fence lines and settled list or quotation children. Quotation bars, tight-list spacing and ordered-list marker widths retain their displayed geometry. Requires ui v0.33.0.

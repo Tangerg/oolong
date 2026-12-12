@@ -35,9 +35,9 @@ func TestSnapshotRevisionProjectsTheOwningLayout(t *testing.T) {
 
 func TestSettlementNeverCallsApplicationProjections(t *testing.T) {
 	reads := 0
-	r, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic {
+	r, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion {
 		reads++
-		return scene.Semantic{}
+		return scene.ContentVersion{}
 	}})})
 	testcheck.NoError(t, err)
 	defer r.Close()

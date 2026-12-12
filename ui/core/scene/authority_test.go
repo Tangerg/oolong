@@ -32,7 +32,7 @@ func TestPointerRouteRequiresTheOriginalContentAtDelivery(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				id, rev := "a", uint64(1)
 				delivered := 0
-				leaf := scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{ContentID: id, ContentRevision: rev} }, Handle: func(scene.Event) scene.EventResult { delivered++; return scene.EventResult{Consumed: true} }})
+				leaf := scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id, Revision: rev} }, Handle: func(scene.Event) scene.EventResult { delivered++; return scene.EventResult{Consumed: true} }})
 				var r *scene.Root
 				g := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Preview: func(scene.Event) scene.EventResult {
 					switch mutate {
@@ -222,7 +222,7 @@ func TestCaptureCancellationCannotResumePointerRoutingInAPreparedFrame(t *testin
 	var r *scene.Root
 	var pending *scene.Prepared
 	presses := 0
-	e := scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{} }, Handle: func(e scene.Event) scene.EventResult {
+	e := scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{} }, Handle: func(e scene.Event) scene.EventResult {
 		action := e.Input().(input.Mouse).Action
 		if action == input.MouseDown {
 			presses++
@@ -253,7 +253,7 @@ func TestPointerCannotClaimNewContentFromInsideItsHandler(t *testing.T) {
 			id := "original"
 			var focus, capture error
 			current := true
-			button := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }, Semantics: func() scene.Semantic { return scene.Semantic{ContentID: id} }, Handle: func(e scene.Event) scene.EventResult {
+			button := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }, Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id} }, Handle: func(e scene.Event) scene.EventResult {
 				if m, ok := e.Input().(input.Mouse); !ok || m.Action != input.MouseDown {
 					return scene.EventResult{}
 				}
@@ -275,5 +275,33 @@ func TestPointerCannotClaimNewContentFromInsideItsHandler(t *testing.T) {
 				t.Errorf("current=%t, focus=%v, capture=%v", current, focus, capture)
 			}
 		})
+	}
+}
+
+func TestPaintAndPointerRoutingDoNotReadSemanticValues(t *testing.T) {
+	reads := 0
+	version := scene.ContentVersion{ID: "item", Revision: 3}
+	control := scene.NewElement(scene.ElementConfig{
+		Content: func() scene.ContentVersion { return version },
+		Semantics: func() scene.Semantic {
+			reads++
+			return scene.Semantic{Role: scene.RoleTextBox, Value: "document"}
+		},
+		Handle: func(scene.Event) scene.EventResult { return scene.EventResult{Consumed: true} },
+	})
+	r := root(t, control)
+	draw(t, r, 3, 1, 0)
+	if !r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) {
+		t.Fatal("click did not reach the painted content")
+	}
+	if reads != 0 {
+		t.Fatalf("painting or routing a click read the document %d times", reads)
+	}
+	version.Revision++
+	control.Invalidate()
+	observed, err := r.Observe(scene.Query{})
+	testcheck.NoError(t, err)
+	if reads != 1 || len(observed.Nodes) != 1 || observed.Nodes[0].Value != "document" || observed.Nodes[0].Content != version {
+		t.Fatalf("observation read the document %d times: %+v", reads, observed.Nodes)
 	}
 }

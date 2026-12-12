@@ -18,7 +18,7 @@ func TestAncestorCannotClaimAfterTheHitContentIsReplaced(t *testing.T) {
 		armed := true
 		var focusErr, captureErr error
 		var drags int
-		child := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }, Semantics: func() scene.Semantic { return scene.Semantic{ContentID: id} }, Handle: func(scene.Event) scene.EventResult { return scene.EventResult{} }})
+		child := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }, Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id} }, Handle: func(scene.Event) scene.EventResult { return scene.EventResult{} }})
 		parent := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Focusable: func() bool { return true }, Preview: func(e scene.Event) scene.EventResult {
 			m, ok := e.Input().(input.Mouse)
 			if !ok {
@@ -63,7 +63,7 @@ func TestPointerChecksEachReceiverAndTheArrivalOfCapturedRelease(t *testing.T) {
 		}
 		return scene.EventResult{Consumed: true, Capture: m.Action == input.MouseDown}
 	}})
-	p := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{ContentID: id} }, Preview: func(scene.Event) scene.EventResult {
+	p := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id} }, Preview: func(scene.Event) scene.EventResult {
 		if id == "new" {
 			stalePreviews++
 		}
@@ -102,7 +102,7 @@ func TestKeyboardFallbackUsesTheActiveModalWithoutInventingFocus(t *testing.T) {
 func TestGestureCannotTransferToAReplacementBodyAfterRepaint(t *testing.T) {
 	id := "first"
 	ups, cancels := 0, 0
-	c := scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{ContentID: id} }, Handle: func(e scene.Event) scene.EventResult {
+	c := scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id} }, Handle: func(e scene.Event) scene.EventResult {
 		m := e.Input().(input.Mouse)
 		if m.Action == input.MouseCancel {
 			cancels++

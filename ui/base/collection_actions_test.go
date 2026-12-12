@@ -30,7 +30,7 @@ func semanticRevision(t *testing.T, root *scene.Root, element scene.Element) uin
 	if err != nil || len(observation.Nodes) == 0 {
 		t.Fatalf("observe collection: %+v, %v", observation, err)
 	}
-	return observation.Nodes[0].ContentRevision
+	return observation.Nodes[0].Content.Revision
 }
 
 func TestCollectionActionsUseBoundedSnapshotsAndRevisionQualifiedAddresses(t *testing.T) {

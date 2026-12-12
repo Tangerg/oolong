@@ -190,9 +190,10 @@ func (s *Select[T]) Element() scene.Element {
 			Handle: func(e scene.Event) scene.EventResult {
 				return partEvent(e, s.Handle, &s.geometry, &s.list.geometry, &s.list.pointer.geometry)
 			}, Focusable: func() bool { return true }, FocusChanged: s.focusChanged,
+			Content: s.list.contentVersion,
 			Semantics: func() scene.Semantic {
 				choice, _ := s.Chosen()
-				return withFeedback(scene.Semantic{Role: scene.RoleList, Name: s.label, Value: choice.Label, ContentRevision: s.list.contentRevision}, s.Error())
+				return withFeedback(scene.Semantic{Role: scene.RoleList, Name: s.label, Value: choice.Label}, s.Error())
 			}, Actions: []scene.ActionBinding{selectValue.Binding(), collectionReadAction(&s.list, unchangedItem[Option[T]])},
 		}))
 	}

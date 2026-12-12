@@ -81,8 +81,12 @@ type ElementConfig struct {
 	// autofocus element, ahead of every focusable element outside one. An editor
 	// below a scrolling log, or a form below the document it concerns, starts
 	// with the keys while what precedes it stays focusable.
-	Autofocus    bool
-	Enabled      func() bool
+	Autofocus bool
+	Enabled   func() bool
+	// Content supplies the same identity to frame preparation, pointer
+	// routing and observation. Omit it when the attachment alone suffices.
+	Content func() ContentVersion
+	// Semantics is evaluated only during observation.
 	Semantics    func() Semantic
 	Actions      []ActionBinding
 	FocusChanged func(bool)

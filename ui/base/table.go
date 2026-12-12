@@ -217,8 +217,9 @@ func (t *Table[T]) Element() scene.Element {
 				return partEvent(event, t.Handle, &t.geometry, &t.pointer.geometry)
 			},
 			Focusable: func() bool { return true }, FocusChanged: t.focusChanged,
+			Content: t.contentVersion,
 			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleTable, ContentRevision: t.contentRevision, Value: strconv.Itoa(t.Selected())}
+				return scene.Semantic{Role: scene.RoleTable, Value: strconv.Itoa(t.Selected())}
 			}, Actions: append(collectionActions(&t.rows, unchangedItem[T]), collectionActivateAction(&t.rows), t.sortAction(), t.clearSortAction()),
 		})
 		t.adopt(t.element)

@@ -50,7 +50,7 @@ func TestObservationNeverTruncatesIdentityToFitItsBudget(t *testing.T) {
 			case "key":
 				cfg.Key = oversized
 			case "content":
-				cfg.Semantics = func() scene.Semantic { return scene.Semantic{ContentID: oversized} }
+				cfg.Content = func() scene.ContentVersion { return scene.ContentVersion{ID: oversized} }
 			case "action":
 				cfg.Actions = []scene.ActionBinding{observationAction(scene.ActionID(oversized)).Binding()}
 			case "part":
@@ -70,7 +70,7 @@ func TestObservationNeverTruncatesIdentityToFitItsBudget(t *testing.T) {
 			case "key":
 				identity = full.Nodes[0].Key
 			case "content":
-				identity = full.Nodes[0].ContentID
+				identity = full.Nodes[0].Content.ID
 			case "action":
 				identity = string(full.Nodes[0].Actions[0].ID)
 			case "part":

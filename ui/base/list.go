@@ -438,13 +438,18 @@ func (l *rows[T]) SetKeys(keys *keymap.Map) {
 	l.keys.set(l.element, keys)
 }
 
+func (l *rows[T]) contentVersion() scene.ContentVersion {
+	return scene.ContentVersion{Revision: l.contentRevision}
+}
+
 func (l *List[T]) Element() scene.Element {
 	if l.element.IsZero() {
 		l.element = scene.NewElement(scene.ElementConfig{
 			Measure: layout.MeasureRows(l.HeightForWidth), Paint: l.Draw,
 			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, l.Handle, &l.geometry, &l.pointer.geometry) }, Focusable: func() bool { return true }, FocusChanged: l.focusChanged,
+			Content: l.contentVersion,
 			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleList, ContentRevision: l.contentRevision, Value: strconv.Itoa(l.Selected())}
+				return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(l.Selected())}
 			}, Actions: append(collectionActions(&l.rows, unchangedItem[T]), collectionActivateAction(&l.rows)),
 		})
 		l.adopt(l.element)

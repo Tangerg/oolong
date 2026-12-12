@@ -222,8 +222,9 @@ func (f *Filter[T]) Element() scene.Element {
 			Handle: func(e scene.Event) scene.EventResult {
 				return partEvent(e, f.Handle, &f.list.geometry, &f.list.pointer.geometry)
 			}, Focusable: func() bool { return true }, FocusChanged: f.focusChanged,
+			Content: f.list.contentVersion,
 			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleList, ContentRevision: f.list.contentRevision, Name: f.Pattern(), Value: strconv.Itoa(f.Selected())}
+				return scene.Semantic{Role: scene.RoleList, Name: f.Pattern(), Value: strconv.Itoa(f.Selected())}
 			}, Actions: append(collectionActions(&f.list, f.item), collectionActivateAction(&f.list), f.patternAction()),
 		})
 		f.list.adopt(f.element)

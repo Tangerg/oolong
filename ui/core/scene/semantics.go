@@ -107,19 +107,16 @@ func (s Semantic) validate() error {
 	return nil
 }
 
-// Semantic is a read projection from the behavior owner. There is no independent
-// semantic tree to edit. ContentRevision guards interpretation of old text hits.
+// Semantic describes the behavior owner for observation.
 type Semantic struct {
-	Role            Role
-	Name            string
-	Description     string
-	Value           string
-	State           SemanticState
-	Sensitive       bool
-	Relations       []Relation
-	ContentID       string
-	ContentRevision uint64
-	Availability    ContentAvailability
+	Role         Role
+	Name         string
+	Description  string
+	Value        string
+	State        SemanticState
+	Sensitive    bool
+	Relations    []Relation
+	Availability ContentAvailability
 }
 
 // ActionDescription is a read-only operation signature and availability projection.
@@ -150,9 +147,10 @@ const (
 
 // SemanticNode combines model meaning with geometry from the admitted frame.
 type SemanticNode struct {
-	Target Target
-	Parent Target
-	Key    string
+	Target  Target
+	Parent  Target
+	Key     string
+	Content ContentVersion
 	Semantic
 	Bounds        image.Rectangle
 	HasBounds     bool

@@ -38,6 +38,8 @@ contentType: Conceptual
 
 中止候选保留此前完整几何与终端基线，但不回滚已经接受的模型变更。指针事件使用与到达时刻关联的帧几何，也包括 `scene.Snapshot` 保存的局部投影。缩放使不再匹配的几何失效；卸载目标永远不能指向其替代者。
 
+内容变动可能使旧命中失效时，由控制器提供 `ElementConfig.Content`，返回含标识、修订号或两者的 `scene.ContentVersion`。绘制与指针路由直接读取该版本。`Root.Observe` 通过 `SemanticNode.Content` 返回当前版本，另调用 `ElementConfig.Semantics` 读取描述与值。
+
 ## 组合只有一种实际结构机制
 
 `scene.Group` 拥有实际子节点挂载，覆盖层和模态边界分别由 `GroupConfig.Overlay` 与 `GroupConfig.Modal` 配置。Base 选择行为并装配这些原子能力；kit 填入外观槽，或围绕相同行为部件组合更多原子能力。焦点和自动化不各自维护另一棵可写组件树。

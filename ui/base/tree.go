@@ -411,8 +411,9 @@ func (t *Tree[T]) Element() scene.Element {
 				return partEvent(event, t.Handle, &t.list.geometry, &t.list.pointer.geometry)
 			},
 			Focusable: func() bool { return true }, FocusChanged: t.list.focusChanged,
+			Content: t.list.contentVersion,
 			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleTree, ContentRevision: t.list.contentRevision, Value: strconv.Itoa(t.Selected())}
+				return scene.Semantic{Role: scene.RoleTree, Value: strconv.Itoa(t.Selected())}
 			}, Actions: append(collectionActions(&t.list, treeRow[T].shown), t.branchAction(true), t.branchAction(false)),
 		})
 		t.list.adopt(t.element)

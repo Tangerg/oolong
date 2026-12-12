@@ -38,6 +38,8 @@ An input or typed action advances the model. `Root.Prepare` stages geometry in i
 
 Aborting a candidate preserves the previous complete geometry and terminal baseline, while leaving already accepted model changes intact. Pointer events use the geometry of the frame associated with their arrival, including the local projections saved in `scene.Snapshot`. A resize invalidates incompatible geometry; a detached target never identifies its replacement.
 
+When a change can invalidate earlier hits, supply `ElementConfig.Content` from the controller. It returns a `scene.ContentVersion` with an ID, a revision or both. Painting and pointer routing read this identity directly. `Root.Observe` reports the current version in `SemanticNode.Content` and calls `ElementConfig.Semantics` for descriptions and values.
+
 ## Composition has one structural mechanism
 
 `scene.Group` owns actual child attachment, including overlays and modal boundaries configured by `GroupConfig.Overlay` and `GroupConfig.Modal`. Base components choose behavior and assemble these primitives. Kit components fill appearance slots or compose more primitives around the same behavior parts. There is no independently mutable widget tree for focus and another one for automation.

@@ -252,8 +252,9 @@ func (m *MultiSelect[T]) Element() scene.Element {
 			Handle: func(e scene.Event) scene.EventResult {
 				return partEvent(e, m.Handle, &m.geometry, &m.list.geometry, &m.list.pointer.geometry)
 			}, Focusable: func() bool { return true }, FocusChanged: m.focusChanged,
+			Content: m.list.contentVersion,
 			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleList, Name: m.label, Value: m.takenLabels(), ContentRevision: m.list.contentRevision}, m.Error())
+				return withFeedback(scene.Semantic{Role: scene.RoleList, Name: m.label, Value: m.takenLabels()}, m.Error())
 			}, Actions: append(collectionActions(&m.list, m.choiceState), m.setTakenAction()),
 		}))
 	}

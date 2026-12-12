@@ -144,20 +144,21 @@ type geometry struct {
 	target  Target
 	area    image.Rectangle
 	clip    image.Rectangle
-	content contentVersion
+	content ContentVersion
 }
 
-type contentVersion struct {
-	id       string
-	revision uint64
+// ContentVersion identifies the model content addressed by a pointer hit.
+// A change to either field revokes hits on earlier content.
+type ContentVersion struct {
+	ID       string
+	Revision uint64
 }
 
-func (r *Root) contentVersion(n *node) contentVersion {
-	if n.config.Semantics == nil {
-		return contentVersion{}
+func (r *Root) contentVersion(n *node) ContentVersion {
+	if n.config.Content == nil {
+		return ContentVersion{}
 	}
-	s := r.project(n.config.Semantics)
-	return contentVersion{s.ContentID, s.ContentRevision}
+	return r.project(n.config.Content)
 }
 
 type layoutSnapshot struct {
