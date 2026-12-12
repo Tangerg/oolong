@@ -16,6 +16,18 @@ type documentRequest struct {
 	finished func(error)
 }
 
+// Resolve at admission and again when the worker is free. The document may
+// have accepted a result or been aborted while another request was running.
+func (request *documentRequest) resolve(current content.DocumentChange) bool {
+	if !current.State.Settled() {
+		return current.State == content.Receiving
+	}
+	if request.finished != nil {
+		request.finished(current.Err())
+	}
+	return true
+}
+
 func (request *documentRequest) start(q *Queue, active *execution) (*program.Task, error) {
 	// A snapshot taken now covers the latest source and builds on the body the
 	// work that just finished had accepted, not on whatever was shown at Prepare.
@@ -40,33 +52,25 @@ func (request *documentRequest) start(q *Queue, active *execution) (*program.Tas
 }
 
 func (request *documentRequest) reject(q *Queue, err error) {
-	if !request.accept(q, content.Prepared{}, err) {
-		q.report(err)
+	if !request.accept(q, content.Prepared{}, err) && request.document != nil {
+		q.failed(err)
 	}
 }
 
 func (request *documentRequest) accept(q *Queue, prepared content.Prepared, workErr error) bool {
-	if request.document == nil {
-		return false
-	}
 	if workErr != nil {
 		prepared = request.source.Failed(workErr)
 	}
-	if err := request.document.Accept(prepared); err != nil {
-		if errors.Is(err, content.ErrStalePreparation) {
-			return false
-		}
-		q.report(err)
+	if err := request.document.Accept(prepared); err != nil && !errors.Is(err, content.ErrStalePreparation) {
+		q.failed(err)
 		return true
 	}
 	if request.source.Final() && request.finished != nil {
-		request.finished(request.document.Current().Err())
-		return true
+		return request.resolve(request.document.Current())
 	}
 	return false
 }
 
 func (request *documentRequest) release() {
-	request.document, request.finished = nil, nil
-	request.source, request.render = content.SourceSnapshot{}, nil
+	*request = documentRequest{}
 }

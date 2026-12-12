@@ -37,7 +37,7 @@ func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 		return false, nil
 	default:
 	}
-	if active := q.activeLayout(); active != nil && active.transcript == transcript && active.width == width && !q.active.discard {
+	if active := q.activeLayout(); active != nil && active.transcript == transcript && active.width == width {
 		return false, nil
 	}
 	q.layout = &layoutRequest{transcript: transcript, revision: transcript.ContentRevision(), bodies: pending, width: width}

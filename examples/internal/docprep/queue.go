@@ -1,5 +1,5 @@
 // Package docprep admits one actual worker at a time. Cancellation cannot release
-// that admission; pending source snapshots coalesce within their document owner.
+// that admission; pending render requests coalesce by document.
 package docprep
 
 import (
@@ -20,10 +20,19 @@ type request interface {
 	release()
 }
 
+// Clearing callbacks leaves the worker kind visible until it exits: a layout
+// may still be changing a cache required by the next frame.
 type execution struct {
-	request request
-	task    *program.Task
-	discard bool
+	request  request
+	task     *program.Task
+	released bool
+}
+
+func (e *execution) release() {
+	if !e.released {
+		e.request.release()
+		e.released = true
+	}
 }
 
 // Queue belongs to the UI owner. Runtime owns worker outcomes and delivery;
@@ -66,16 +75,11 @@ func (q *Queue) Prepare(document *content.StreamDocument, render content.Rendere
 	current := document.Current()
 	err := q.openError()
 	if err == nil {
-		switch {
-		case current.State == content.Receiving:
-			return nil
-		case current.State.Settled():
-			if finished != nil {
-				finished(current.Err())
-			}
+		next := &documentRequest{document: document, render: render, finished: finished}
+		if next.resolve(current) {
 			return nil
 		}
-		err = q.enqueue(&documentRequest{document: document, source: document.Snapshot(), render: render, finished: finished})
+		err = q.enqueue(next, current.Revision)
 	}
 	if err != nil && current.State == content.Finalizing {
 		return document.Abort(err).Err()
@@ -87,9 +91,9 @@ func (q *Queue) Prepare(document *content.StreamDocument, render content.Rendere
 // result is still newer than what the document shows, and cancelling it for each
 // new revision would keep every preview out while source arrives faster than one
 // preparation. The newest revision waits as the document's one pending request.
-func (q *Queue) enqueue(next *documentRequest) error {
-	if active := q.active; active != nil && !active.discard {
-		if request, ok := active.request.(*documentRequest); ok && request.document == next.document && request.source.Revision() == next.source.Revision() {
+func (q *Queue) enqueue(next *documentRequest, revision content.Revision) error {
+	if active := q.active; active != nil {
+		if request, ok := active.request.(*documentRequest); ok && request.document == next.document && request.source.Revision() == revision {
 			if next.finished != nil {
 				request.finished = next.finished
 			}
@@ -144,47 +148,45 @@ func (q *Queue) start() {
 			active.task = task
 			return
 		}
-		q.active = nil
-		next.reject(q, err)
-		next.release()
+		q.deliver(active, func() { next.reject(q, err) })
 	}
 }
 
 func (q *Queue) take() request {
+	for q.layout == nil && len(q.documents) > 0 {
+		next := q.documents[0]
+		q.documents[0], q.documents = nil, q.documents[1:]
+		if !next.resolve(next.document.Current()) {
+			return next
+		}
+	}
 	if q.layout != nil {
 		next := q.layout
 		q.layout = nil
 		return next
 	}
-	if len(q.documents) == 0 {
-		return nil
-	}
-	next := q.documents[0]
-	q.documents[0], q.documents = nil, q.documents[1:]
-	return next
+	return nil
 }
 
 func (q *Queue) launch[T any](active *execution, run func(context.Context) (T, error), apply func(T, error)) (*program.Task, error) {
 	return q.scope.Start(program.Work[T]{
 		Run: run,
 		Apply: func(result T, err error) {
-			func() {
-				defer func() {
-					q.active = nil
-					active.request.release()
-				}()
-				if !q.closed && !active.discard {
-					apply(result, err)
-				}
-			}()
+			q.deliver(active, func() { apply(result, err) })
 			q.start()
 		},
 	})
 }
 
-func (q *Queue) report(err error) {
-	if !q.closed {
-		q.failed(err)
+// Even synchronous refusal can notify a subscriber that clears the queue.
+// Keep the request revocable until its entire delivery has returned.
+func (q *Queue) deliver(active *execution, apply func()) {
+	defer func() {
+		active.release()
+		q.active = nil
+	}()
+	if !active.released {
+		apply()
 	}
 }
 
@@ -221,8 +223,7 @@ func (q *Queue) After(fn func()) error {
 func (q *Queue) Clear() {
 	q.documents, q.after, q.layout = nil, nil, nil
 	if q.active != nil {
-		q.active.discard = true
-		q.active.request.release()
+		q.active.release()
 		q.active.task.Cancel()
 	}
 }

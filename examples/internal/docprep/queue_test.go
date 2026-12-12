@@ -472,26 +472,37 @@ func TestAfterClearRevokesRemainingCallbacksAndPreparedFinalCompletesSynchronous
 }
 
 func TestDocumentNotificationCanRevokeTheRemainingCompletionCallback(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		fixture := newQueueFixture(t, 0)
-		document := newDocument(t, "final", true)
-		finished := false
-		fixture.apply(t, func() error {
-			document.Subscribe(func(change content.DocumentChange) {
-				if change.State == content.Final {
-					fixture.queue.Clear()
-				}
+	for _, test := range []struct {
+		name      string
+		resources int
+		want      content.DocumentState
+	}{
+		{"accepted", 0, content.Final},
+		{"refused", 1, content.Failed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fixture := newQueueFixture(t, test.resources)
+				document := newDocument(t, "final", true)
+				finished := false
+				fixture.apply(t, func() error {
+					document.Subscribe(func(change content.DocumentChange) {
+						if change.State.Settled() {
+							fixture.queue.Clear()
+						}
+					})
+					return fixture.queue.Prepare(document, plain, func(error) { finished = true })
+				})
+				synctest.Wait()
+				fixture.apply(t, func() error {
+					if state := document.Current().State; state != test.want || finished || len(fixture.failures) != 0 {
+						t.Errorf("state=%v completion after Clear=%v failures=%v", state, finished, fixture.failures)
+					}
+					return nil
+				})
 			})
-			return fixture.queue.Prepare(document, plain, func(error) { finished = true })
 		})
-		synctest.Wait()
-		fixture.apply(t, func() error {
-			if document.Current().State != content.Final || finished {
-				t.Errorf("accepted state=%v completion after Clear=%v", document.Current().State, finished)
-			}
-			return nil
-		})
-	})
+	}
 }
 
 // The document's state alone decides whether a revision needs work: an empty open
@@ -523,4 +534,51 @@ func TestOnlyUnpreparedRevisionsStartWork(t *testing.T) {
 			t.Fatalf("settled revisions started %d workers", started)
 		}
 	})
+}
+
+func TestAbortDuringPreparationDeliversTheDocumentOutcomeOnce(t *testing.T) {
+	for _, queued := range []bool{true, false} {
+		name := "running"
+		if queued {
+			name = "queued"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fixture := newQueueFixture(t, 0)
+				gate, release := newGate(t)
+				blocker := newDocument(t, "blocker", true)
+				document := newDocument(t, "target", true)
+				cause := errors.New("aborted")
+				var rendered []string
+				render := func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error) {
+					rendered = append(rendered, source)
+					<-gate
+					return plain(ctx, source, earlier)
+				}
+				var outcomes []error
+				fixture.apply(t, func() error {
+					if queued {
+						if err := fixture.queue.Prepare(blocker, render, nil); err != nil {
+							return err
+						}
+					}
+					return fixture.queue.Prepare(document, render, func(err error) { outcomes = append(outcomes, err) })
+				})
+				synctest.Wait()
+				fixture.apply(t, func() error {
+					document.Abort(cause)
+					return fixture.queue.After(func() { outcomes = append(outcomes, nil) })
+				})
+				release()
+				synctest.Wait()
+				want := "target"
+				if queued {
+					want = "blocker"
+				}
+				if !slices.Equal(rendered, []string{want}) || !slices.Equal(outcomes, []error{cause, nil}) || len(fixture.failures) != 0 {
+					t.Fatalf("rendered=%v outcomes=%v failures=%v", rendered, outcomes, fixture.failures)
+				}
+			})
+		})
+	}
 }

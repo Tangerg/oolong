@@ -402,6 +402,10 @@ func TestRevokedDeliveryWaitsForActualLayoutExitBeforeTheShutdownFrame(t *testin
 		})
 		<-body.started
 		fixture.apply(t, func() error {
+			fixture.queue.Clear()
+			if frameReady(t, fixture.queue, 40, transcript) {
+				t.Error("Clear was mistaken for worker exit")
+			}
 			fixture.scope.Close()
 			return nil
 		})
