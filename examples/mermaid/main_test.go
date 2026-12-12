@@ -18,6 +18,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
@@ -147,8 +148,18 @@ func (h *exportHost) copiedPath(t *testing.T, session *uitest.Run, ext string) s
 	return path
 }
 
+func exportFixture(t *testing.T) (string, uitest.Config) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, dir)
+	}
+	// The path fits on its own row but not beside the clipboard status.
+	return dir, uitest.Config{Width: text.Width(dir) + 36, Height: 25}
+}
+
 func TestTextPreviewAndExports(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	_, cfg := exportFixture(t)
 	const source = "flowchart LR\n A[Parse 中文] --> B[Display]"
 	for _, tt := range []struct {
 		name     string
@@ -156,12 +167,12 @@ func TestTextPreviewAndExports(t *testing.T) {
 		unknown  bool
 	}{{"plain", graphics.None, false}, {"printed pictures only", graphics.ITerm2, false}, {"sixel", graphics.Sixel, false}, {"unknown geometry", graphics.Kitty, true}} {
 		t.Run(tt.name, func(t *testing.T) {
-			host := newExportHost(t, uitest.Config{Width: 100, Height: 25})
+			host := newExportHost(t, cfg)
 			host.protocol, host.unknownCell = tt.protocol, tt.unknown
 			session := startDiagram(t, host, source)
 			host.Shows(t, "│ Parse 中文 │")
 			host.Type("c")
-			host.Shows(t, "Source copied")
+			host.Shows(t, "Source copy queued")
 			if copied := uitest.Await(session, "source copied", host.copied); copied != source {
 				t.Fatalf("copied %q", copied)
 			}
@@ -172,7 +183,8 @@ func TestTextPreviewAndExports(t *testing.T) {
 				}
 				host.Type(key)
 				path := host.copiedPath(t, session, ext)
-				host.Shows(t, filepath.Base(path))
+				host.Shows(t, "Image path copy queued")
+				host.Shows(t, path)
 				data, err := os.ReadFile(path) //nolint:gosec // The application's copied export is the subject of this check.
 				if err != nil {
 					t.Fatal(err)
@@ -195,6 +207,25 @@ func TestTextPreviewAndExports(t *testing.T) {
 	}
 }
 
+func TestExportWithoutClipboardShowsTheSavedPath(t *testing.T) {
+	dir, cfg := exportFixture(t)
+	host := &imageHost{Host: uitest.New(t, cfg)}
+	session := startDiagram(t, host, flowchart)
+	host.Shows(t, "│ Sketch │")
+	host.Type("p")
+	host.Shows(t, "Clipboard unavailable")
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.Ext(files[0].Name()) != ".svg" {
+		t.Fatalf("want one exported SVG, got %v", files)
+	}
+	host.Shows(t, filepath.Join(dir, files[0].Name()))
+	host.Type("q")
+	session.Wait()
+}
+
 func TestASCIILocaleShowsSourceAndKeepsExportAvailable(t *testing.T) {
 	host := newExportHost(t, uitest.Config{Width: 100, Height: 15})
 	host.locale = "C"
@@ -203,7 +234,7 @@ func TestASCIILocaleShowsSourceAndKeepsExportAvailable(t *testing.T) {
 	host.Shows(t, "flowchart LR")
 	host.Type("p")
 	host.copiedPath(t, session, ".svg")
-	host.Shows(t, "Image path copied")
+	host.Shows(t, "Image path copy queued")
 	host.Type("q")
 	session.Wait()
 }
@@ -239,7 +270,7 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	host.Shows(t, "[Open SVG (ctrl+o)]")
 	host.Type("p")
 	copied := host.copiedPath(t, session, ".svg")
-	host.Shows(t, "Image path copied")
+	host.Shows(t, "Image path copy queued")
 	host.Pointer(input.Mouse{Pos: image.Pt(3, 0), Action: input.MouseDown, Button: input.ButtonLeft})
 	host.Shows(t, "Opened image: "+filepath.Base(copied))
 	host.Type("q")

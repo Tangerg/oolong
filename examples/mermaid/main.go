@@ -105,17 +105,22 @@ func (s *diagramScreen) paint(frame scene.Frame) {
 	}
 	_, pictures := s.pictureCell()
 	s.toolbar.Stage(frame, drawToolbar(view, s.keys, s.theme.Accent, pictures))
-	s.doc.Draw(view.Sub(grid.Area(0, 1, width, max(0, height-2))))
-	footer := view.Sub(grid.Area(0, height-1, width, 1))
+	footer := s.footer()
+	top := max(1, height-footer.HeightForWidth(width))
+	s.doc.Draw(view.Sub(grid.Area(0, 1, width, top-1)))
+	footer.Draw(view.Sub(grid.Area(0, top, width, height-top)))
+}
+
+func (s *diagramScreen) footer() grid.Drawable {
 	switch {
 	case s.current.notice != "":
-		kit.Label{Text: s.current.notice, Style: s.theme.Subtle}.Draw(footer)
+		return kit.NewParagraph(s.current.notice, s.theme.Subtle)
 	case s.current.failure != nil:
-		kit.Label{Text: s.current.failure.Error(), Style: s.theme.Danger}.Draw(footer)
+		return kit.NewParagraph(s.current.failure.Error(), s.theme.Danger)
 	case s.current.preparing:
-		kit.Label{Text: "Preparing Mermaid…", Style: s.theme.Subtle}.Draw(footer)
+		return kit.Label{Text: "Preparing Mermaid…", Style: s.theme.Subtle}
 	default:
-		kit.Help{Theme: s.theme, Keys: s.keys, Show: []keymap.Action{replaceDiagramSource, quitDiagram}}.Draw(footer)
+		return kit.Help{Theme: s.theme, Keys: s.keys, Show: []keymap.Action{replaceDiagramSource, quitDiagram}}
 	}
 }
 
@@ -156,7 +161,7 @@ func (s *diagramScreen) act(action keymap.Action) bool {
 			s.show(sequence)
 		}
 	case copyDiagramSource:
-		s.copy(s.current.source, "Source copied", "Clipboard unavailable")
+		s.current.notice = s.copy(s.current.source, "Source")
 	case copyDiagramPath, openDiagram:
 		s.export(".svg", action == openDiagram)
 	case copyPNGPath:
@@ -172,12 +177,11 @@ func (s *diagramScreen) act(action keymap.Action) bool {
 	return true
 }
 
-func (s *diagramScreen) copy(value, copied, unavailable string) {
+func (s *diagramScreen) copy(value, subject string) string {
 	if err := s.runtime.Clipboard().Copy(value); err != nil {
-		s.current.notice = unavailable
-		return
+		return "Clipboard unavailable"
 	}
-	s.current.notice = copied
+	return subject + " copy queued"
 }
 
 // close runs after Run has returned, when the program has already revoked every

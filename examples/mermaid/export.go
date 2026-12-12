@@ -21,7 +21,7 @@ func (s *diagramScreen) export(ext string, open bool) {
 		if open {
 			s.openExported(path)
 		} else {
-			s.copy(path, "Image path copied: "+filepath.Base(path), "Clipboard unavailable: "+path)
+			d.notice = s.copy(path, "Image path") + "\n" + path
 		}
 	}
 	switch {
