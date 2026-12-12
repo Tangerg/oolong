@@ -28,7 +28,6 @@ type imageHost struct {
 	sent, released uint32
 	protocol       graphics.Protocol
 	unknownCell    bool
-	copied         string
 	locale         string
 }
 
@@ -113,14 +112,43 @@ func TestParseErrorKeepsTheSourceVisible(t *testing.T) {
 	session.Wait()
 }
 
-func (h *imageHost) Copy(value string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.copied = value
-	return nil
+// Two paths can have the same visible prefix, so a frame write cannot
+// acknowledge clipboard delivery.
+type exportHost struct {
+	*imageHost
+	copied chan string
+}
+
+func newExportHost(t *testing.T, cfg uitest.Config) *exportHost {
+	t.Helper()
+	return &exportHost{imageHost: &imageHost{Host: uitest.New(t, cfg)}, copied: make(chan string, 1)}
+}
+
+func (h *exportHost) Copy(value string) error {
+	select {
+	case h.copied <- value:
+		return nil
+	default:
+		return term.ErrQueueFull
+	}
+}
+
+func (h *exportHost) copiedPath(t *testing.T, session *uitest.Run, ext string) string {
+	t.Helper()
+	path := uitest.Await(session, ext+" path copied", h.copied)
+	if !filepath.IsAbs(path) || filepath.Ext(path) != ext {
+		t.Fatalf("copied %q, want an absolute %s path", path, ext)
+	}
+	t.Cleanup(func() {
+		if err := os.Remove(path); err != nil {
+			t.Error(err)
+		}
+	})
+	return path
 }
 
 func TestTextPreviewAndExports(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
 	const source = "flowchart LR\n A[Parse 中文] --> B[Display]"
 	for _, tt := range []struct {
 		name     string
@@ -128,15 +156,13 @@ func TestTextPreviewAndExports(t *testing.T) {
 		unknown  bool
 	}{{"plain", graphics.None, false}, {"printed pictures only", graphics.ITerm2, false}, {"sixel", graphics.Sixel, false}, {"unknown geometry", graphics.Kitty, true}} {
 		t.Run(tt.name, func(t *testing.T) {
-			host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 100, Height: 25}), protocol: tt.protocol, unknownCell: tt.unknown}
+			host := newExportHost(t, uitest.Config{Width: 100, Height: 25})
+			host.protocol, host.unknownCell = tt.protocol, tt.unknown
 			session := startDiagram(t, host, source)
 			host.Shows(t, "│ Parse 中文 │")
 			host.Type("c")
 			host.Shows(t, "Source copied")
-			host.mu.Lock()
-			copied := host.copied
-			host.mu.Unlock()
-			if copied != source {
+			if copied := uitest.Await(session, "source copied", host.copied); copied != source {
 				t.Fatalf("copied %q", copied)
 			}
 			for _, ext := range []string{".svg", ".png"} {
@@ -145,15 +171,8 @@ func TestTextPreviewAndExports(t *testing.T) {
 					key = "n"
 				}
 				host.Type(key)
-				host.Until(t, ext+" path copied", func() bool { host.mu.Lock(); defer host.mu.Unlock(); return filepath.Ext(host.copied) == ext })
-				host.mu.Lock()
-				path := host.copied
-				host.mu.Unlock()
-				t.Cleanup(func() {
-					if err := os.Remove(path); err != nil {
-						t.Error(err)
-					}
-				})
+				path := host.copiedPath(t, session, ext)
+				host.Shows(t, filepath.Base(path))
 				data, err := os.ReadFile(path) //nolint:gosec // The application's copied export is the subject of this check.
 				if err != nil {
 					t.Fatal(err)
@@ -177,17 +196,16 @@ func TestTextPreviewAndExports(t *testing.T) {
 }
 
 func TestASCIILocaleShowsSourceAndKeepsExportAvailable(t *testing.T) {
-	host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 100, Height: 15}), locale: "C"}
+	host := newExportHost(t, uitest.Config{Width: 100, Height: 15})
+	host.locale = "C"
 	session := startDiagram(t, host, flowchart)
 	host.Shows(t, "Showing source for this locale")
 	host.Shows(t, "flowchart LR")
 	host.Type("p")
+	host.copiedPath(t, session, ".svg")
 	host.Shows(t, "Image path copied")
 	host.Type("q")
 	session.Wait()
-	if err := os.Remove(host.copied); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestTextPreviewReflowsAfterResize(t *testing.T) {
@@ -205,7 +223,7 @@ func TestTextPreviewReflowsAfterResize(t *testing.T) {
 }
 
 func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
-	host := &imageHost{Host: uitest.New(t, uitest.Config{Width: 110, Height: 15})}
+	host := newExportHost(t, uitest.Config{Width: 110, Height: 15})
 	opened := make(chan string, 1)
 	var screen *diagramScreen
 	app := program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
@@ -220,20 +238,17 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	host.Shows(t, "│ Sketch │")
 	host.Shows(t, "[Open SVG (ctrl+o)]")
 	host.Type("p")
+	copied := host.copiedPath(t, session, ".svg")
 	host.Shows(t, "Image path copied")
 	host.Pointer(input.Mouse{Pos: image.Pt(3, 0), Action: input.MouseDown, Button: input.ButtonLeft})
-	host.Shows(t, "Opened image")
+	host.Shows(t, "Opened image: "+filepath.Base(copied))
 	host.Type("q")
 	session.Wait()
 	if err := screen.close(); err != nil {
 		t.Fatal(err)
 	}
-	path := <-opened
-	if path != host.copied {
-		t.Fatalf("opened %q, copied %q", path, host.copied)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
+	if path := uitest.Await(session, "opened SVG", opened); path != copied {
+		t.Fatalf("opened %q, copied %q", path, copied)
 	}
 }
 

@@ -21,7 +21,7 @@ func (s *diagramScreen) export(ext string, open bool) {
 		if open {
 			s.openExported(path)
 		} else {
-			s.copy(path, "Image path copied: "+path, "Clipboard unavailable: "+path)
+			s.copy(path, "Image path copied: "+filepath.Base(path), "Clipboard unavailable: "+path)
 		}
 	}
 	switch {
@@ -107,7 +107,7 @@ func (s *diagramScreen) openExported(path string) {
 			if err != nil {
 				s.current.notice = err.Error()
 			} else {
-				s.current.notice = "Opened image: " + path
+				s.current.notice = "Opened image: " + filepath.Base(path)
 			}
 		},
 		// Join the platform launcher before the session returns to the shell.
