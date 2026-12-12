@@ -17,8 +17,8 @@ use (
 // Required metadata is local even before a module has its first tag.
 replace (
 	github.com/Tangerg/oolong/extensions/highlight v0.28.0 => ./extensions/highlight
-	github.com/Tangerg/oolong/extensions/latex v0.31.1-0.20261212190731-f53b70fa89d0 => ./extensions/latex
-	github.com/Tangerg/oolong/extensions/markdown v0.32.1-0.20261212190731-f53b70fa89d0 => ./extensions/markdown
+	github.com/Tangerg/oolong/extensions/latex v0.31.1 => ./extensions/latex
+	github.com/Tangerg/oolong/extensions/markdown v0.32.1 => ./extensions/markdown
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.0 => ./extensions/mermaid
 	github.com/Tangerg/oolong/ui v0.32.0 => ./ui
 	github.com/Tangerg/oolong/ui v0.34.0 => ./ui

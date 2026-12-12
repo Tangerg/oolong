@@ -4,10 +4,10 @@ codeberg.org/go-latex/latex v0.3.0 h1:LKTaDHFbEC2PH1sh0sYv6PZ1pzs/g2aoeV1HItWj/b
 codeberg.org/go-latex/latex v0.3.0/go.mod h1:8ETijTpK2bFtwRAXLXe1RZJrYxnc5pibibZfQBj+Lk4=
 github.com/Tangerg/oolong/extensions/highlight v0.28.0 h1:ST2HMDXCvNH3yWnmPAWspgFcYXD640L+DIqVKfUn3Uc=
 github.com/Tangerg/oolong/extensions/highlight v0.28.0/go.mod h1:kh295WJ2Y5JWT/H0EnlyOK1Kyy+F6KJemh8PS+oOf2I=
-github.com/Tangerg/oolong/extensions/latex v0.31.1-0.20261212190731-f53b70fa89d0 h1:X8JPONYCWTkOydsuerpKrRkeevFerO1VnRRC2npYDpU=
-github.com/Tangerg/oolong/extensions/latex v0.31.1-0.20261212190731-f53b70fa89d0/go.mod h1:juP3BXvF6xy0ogQYBx8ltW4Y1dhlbeNXlv8v7Q5u9M4=
-github.com/Tangerg/oolong/extensions/markdown v0.32.1-0.20261212190731-f53b70fa89d0 h1:k8qD5pv8e/pDLwlOZefB4WCKsIo/yujac+NqzlWo+Oc=
-github.com/Tangerg/oolong/extensions/markdown v0.32.1-0.20261212190731-f53b70fa89d0/go.mod h1:xfor47YGi/jumONH6wdhDbXt6hveydsKHkEMTfYXT0M=
+github.com/Tangerg/oolong/extensions/latex v0.31.1 h1:ZN0rv7ZxTLCS7/8dqgbcO5QwyqmpwiOGWIfHu0zOgCI=
+github.com/Tangerg/oolong/extensions/latex v0.31.1/go.mod h1:B8LJQOgRdftPGvn6Sq5g7XWIMtedD3iCowSqQkk4RPM=
+github.com/Tangerg/oolong/extensions/markdown v0.32.1 h1:W2/BFdcsb9xgiiyRTIxT4jiGLD56IvsB8xm4V7DsZUg=
+github.com/Tangerg/oolong/extensions/markdown v0.32.1/go.mod h1:n+xMCR0Naffy3h6dMmThGt9mzPS2+5GMBTO/USp0sdE=
 github.com/Tangerg/oolong/extensions/mermaid v0.30.0 h1:qonXFQNW6vhP0J78cq3UttYCH2QstRl+UA2KI/ZZ4co=
 github.com/Tangerg/oolong/extensions/mermaid v0.30.0/go.mod h1:TGAa5GeH7JT697kgME2A6WMsNzSK6uYdt92l1OdIqzw=
 github.com/Tangerg/oolong/ui v0.34.0 h1:oFyi2dHlkRNWRyAUziZXEwwU065hJ/kkEwRAuphrrJY=
