@@ -22,7 +22,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.30 // indirect
 	github.com/yuin/goldmark v1.8.6 // indirect
 	golang.org/x/image v0.46.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 // indirect
