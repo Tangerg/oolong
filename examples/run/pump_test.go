@@ -171,7 +171,6 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 	for _, mode := range []string{"bytes", "exit", "spans", "EOF"} {
 		t.Run(mode, func(t *testing.T) {
 			host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 80, Height: 6})}
-			ready := make(chan struct{})
 			var r *runner
 			app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				var buildErr error
@@ -180,35 +179,25 @@ func TestCommandOutputLimitsStopTheSourceAndReportFailure(t *testing.T) {
 				if buildErr != nil {
 					return scene.Element{}, buildErr
 				}
-				close(ready)
 				return r.Element(), nil
 			}}
 			session := uitest.Start(t, app.Run)
-			uitest.Await(session, "runner construction", ready)
-			host.Until(t, "the source to stop at its output limit", func() bool {
-				rang, notified := host.attention()
-				return rang == 1 && notified == 1
-			})
 			host.Shows(t, "failed:")
 			host.Shows(t, text.ErrLineLimit.Error())
 			host.Shows(t, "open-prefix")
 			if !strings.Contains(host.Frames(), "accepted-before-limit") {
 				t.Fatal("completed prefix was lost")
 			}
-			if err := r.runtime.Dispatcher().Invoke(t.Context(), func() error {
-				if r.outcome == nil || !errors.Is(r.outcome.err, text.ErrLineLimit) {
-					return fmt.Errorf("final outcome lost admission cause: %v", r.outcome)
-				}
-				if strings.Count(r.outcome.err.Error(), text.ErrLineLimit.Error()) != 1 {
-					return fmt.Errorf("final outcome duplicated admission cause: %w", r.outcome.err)
-				}
-				line := r.out.Open()
-				if len(line.String()) > fixtureLineBytes || len(line) > fixtureLineSpans {
-					return fmt.Errorf("retained %d bytes in %d spans", len(line.String()), len(line))
-				}
-				return nil
-			}); err != nil {
-				t.Fatal(err)
+			host.leaveAndCheckAttention(t, session)
+			if r.outcome == nil || !errors.Is(r.outcome.err, text.ErrLineLimit) {
+				t.Fatalf("final outcome lost admission cause: %v", r.outcome)
+			}
+			if strings.Count(r.outcome.err.Error(), text.ErrLineLimit.Error()) != 1 {
+				t.Fatalf("final outcome duplicated admission cause: %v", r.outcome.err)
+			}
+			line := r.out.Open()
+			if len(line.String()) > fixtureLineBytes || len(line) > fixtureLineSpans {
+				t.Fatalf("retained %d bytes in %d spans", len(line.String()), len(line))
 			}
 		})
 	}

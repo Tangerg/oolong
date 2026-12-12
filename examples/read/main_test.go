@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,29 +18,23 @@ import (
 // Embedding the minimal public test host keeps capability absence testable.
 type observedHost struct {
 	*uitest.Host
-	mu       sync.Mutex
 	title    string
 	notified []string
 }
 
+var (
+	_ program.TitleHost  = (*observedHost)(nil)
+	_ program.NotifyHost = (*observedHost)(nil)
+)
+
 func (h *observedHost) SetTitle(title string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.title = title
 	return nil
 }
 
 func (h *observedHost) Notify(text string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.notified = append(h.notified, text)
 	return nil
-}
-
-func (h *observedHost) state() (string, int) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.title, len(h.notified)
 }
 
 func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
@@ -60,14 +53,10 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 	host.Until(t, "the Markdown heading to become visible", func() bool {
 		return strings.Contains(host.Frames(), "What is happening here")
 	})
-	host.Until(t, "the answer to finish", func() bool {
-		title, notified := host.state()
-		return title == "" && notified == 1
-	})
+	host.Shows(t, "that is the whole answer")
 	if frames := host.Frames(); !strings.Contains(frames, "√") {
 		t.Fatal("the streamed display formula was not rendered through the Markdown extension")
 	}
-	host.Shows(t, "that is the whole answer")
 	r := uitest.Await(session, "reader construction", started)
 	if err := r.runtime.Dispatcher().Invoke(t.Context(), func() error {
 		if count := r.view.Controller().Len(); count != 0 {
@@ -80,6 +69,9 @@ func TestWhatIsFinishedIsPrintedAndWhatIsNotIsDrawn(t *testing.T) {
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
 	session.Wait()
+	if host.title != "" || len(host.notified) != 1 || host.notified[0] != "the answer is finished" {
+		t.Fatalf("finished with title %q and notifications %q", host.title, host.notified)
+	}
 }
 
 func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
@@ -95,16 +87,11 @@ func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
 		r.finish(nil)
 		return r.Element(), nil
 	}}
-	uitest.Start(t, app.Run)
-	host.Until(t, "the final outcome to be reported", func() bool {
-		_, notified := host.state()
-		return notified > 0
-	})
-	host.mu.Lock()
-	message := host.notified[0]
-	host.mu.Unlock()
-	if !strings.Contains(message, "renderer unavailable") {
-		t.Errorf("notification lost final preparation error: %q", message)
-	}
+	session := uitest.Start(t, app.Run)
 	host.Shows(t, "renderer unavailable")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	session.Wait()
+	if len(host.notified) != 1 || !strings.Contains(host.notified[0], "renderer unavailable") {
+		t.Errorf("want one notification with the final preparation error, got %q", host.notified)
+	}
 }

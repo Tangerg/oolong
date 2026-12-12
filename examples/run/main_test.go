@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/Tangerg/oolong/examples/internal/drawn"
@@ -21,37 +20,39 @@ import (
 // observedHost adds exactly the session capabilities this example exercises.
 type observedHost struct {
 	*uitest.Host
-	mu       sync.Mutex
 	title    string
 	rang     int
-	notified []string
+	notified int
 }
 
+var (
+	_ program.TitleHost  = (*observedHost)(nil)
+	_ program.BellHost   = (*observedHost)(nil)
+	_ program.NotifyHost = (*observedHost)(nil)
+)
+
 func (h *observedHost) SetTitle(title string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.title = title
 	return nil
 }
 
 func (h *observedHost) Bell() error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.rang++
 	return nil
 }
 
-func (h *observedHost) Notify(text string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.notified = append(h.notified, text)
+func (h *observedHost) Notify(string) error {
+	h.notified++
 	return nil
 }
 
-func (h *observedHost) attention() (int, int) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.rang, len(h.notified)
+func (h *observedHost) leaveAndCheckAttention(t *testing.T, session *uitest.Run) {
+	t.Helper()
+	h.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	session.Wait()
+	if h.title != "" || h.rang != 1 || h.notified != 1 {
+		t.Fatalf("command left title %q, rang %d times and sent %d notifications", h.title, h.rang, h.notified)
+	}
 }
 
 func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) {
@@ -109,16 +110,10 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 	if err := r.runtime.Dispatcher().Invoke(t.Context(), func() error { r.finish(nil); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	host.Until(t, "the run to be said to be over", func() bool {
-		rang, notified := host.attention()
-		return rang == 1 && notified == 1
-	})
-
 	host.Send(input.Key{Code: input.Character, Rune: 'e', Mods: input.Ctrl})
 	host.Shows(t, errors.ErrUnsupported.Error())
 	host.Shows(t, "done   ctrl+c: leave")
-	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
-	session.Wait()
+	host.leaveAndCheckAttention(t, session)
 }
 
 func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
@@ -137,18 +132,12 @@ func TestCommandBurstHonorsPublicationCapacity(t *testing.T) {
 			return runner.Element(), nil
 		},
 	}
-	uitest.Start(t, app.Run)
-	host.Until(t, "the command to finish", func() bool {
-		rang, notified := host.attention()
-		return rang > 0 && notified > 0
-	})
+	session := uitest.Start(t, app.Run)
 	host.Shows(t, "done   ctrl+c: leave")
 	for _, line := range []string{"burst-first", "burst-middle", "burst-last"} {
 		if !strings.Contains(host.Frames(), line) {
 			t.Errorf("command completed without publishing %q", line)
 		}
 	}
-	if rang, notified := host.attention(); rang != 1 || notified != 1 {
-		t.Fatalf("command announced %d bells and %d notifications", rang, notified)
-	}
+	host.leaveAndCheckAttention(t, session)
 }

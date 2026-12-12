@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -62,16 +63,12 @@ func (h *imageHost) ReleaseImage(resource graphics.Resource) error {
 // source is replaced. A revoked worker still owns the resulting image.
 type delayedHost struct {
 	*imageHost
-	accepted chan struct{}
-	resume   chan struct{}
+	accepted, resume, discarded chan struct{}
 }
 
 func (h *delayedHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
 	result, err := h.imageHost.Transmit(ctx, data)
-	h.mu.Lock()
-	first := h.sent == 1
-	h.mu.Unlock()
-	if err != nil || !first {
+	if err != nil || result.ID() != 1 {
 		return result, err
 	}
 	close(h.accepted)
@@ -80,21 +77,40 @@ func (h *delayedHost) Transmit(ctx context.Context, data []byte) (graphics.Resou
 	return result, nil
 }
 
+func (h *delayedHost) ReleaseImage(resource graphics.Resource) error {
+	err := h.imageHost.ReleaseImage(resource)
+	if err == nil && resource.ID() == 1 {
+		close(h.discarded)
+	}
+	return err
+}
+
 func startDiagram(t *testing.T, host program.Host, source string) *uitest.Run {
 	t.Helper()
 	return uitest.Start(t, func(ctx context.Context) error { return runScreen(ctx, host, source) })
 }
 
 func TestReplacementJoinsRevokedUpload(t *testing.T) {
-	host := &delayedHost{imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 90, Height: 25})}, accepted: make(chan struct{}), resume: make(chan struct{})}
+	host := &delayedHost{
+		imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 90, Height: 25})},
+		accepted:  make(chan struct{}), resume: make(chan struct{}), discarded: make(chan struct{}),
+	}
 	session := startDiagram(t, host, flowchart)
 	resume := sync.OnceFunc(func() { close(host.resume) })
 	defer resume()
 	uitest.Await(session, "the first upload", host.accepted)
 	host.Type("r")
-	host.Shows(t, "sequenceDiagram")
+	host.Until(t, "replacement image placement", func() bool {
+		return strings.Contains(host.Frames(), "a=p,i=2,")
+	})
+	if !strings.Contains(host.Frames(), "sequenceDiagram") {
+		t.Fatal("replacement source was missing while its image was pending")
+	}
 	resume()
-	host.Until(t, "new source uploaded", func() bool { host.mu.Lock(); defer host.mu.Unlock(); return host.sent == 2 && host.released == 1 })
+	uitest.Await(session, "release of the revoked image", host.discarded)
+	if host.images.Contains(1) || !host.images.Contains(2) {
+		t.Fatal("only the replacement image should remain live")
+	}
 	host.Type("t")
 	host.Shows(t, "Prepare source")
 	host.Type("q")
