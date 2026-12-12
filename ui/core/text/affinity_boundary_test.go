@@ -26,6 +26,7 @@ func TestLayoutRejectsUnknownAffinityBeforeProjection(t *testing.T) {
 		name   string
 		layout *text.Layout
 	}{
+		{name: "nil"},
 		{name: "empty", layout: text.NewLayout(text.LayoutConfig{})},
 		{name: "grapheme", layout: text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("e\u0301x", grid.Style{})}, Width: 1})},
 	} {
@@ -38,6 +39,7 @@ func TestLayoutRejectsUnknownAffinityBeforeProjection(t *testing.T) {
 				{"Caret", func() { fixture.layout.Caret(invalid) }},
 				{"RectsStart", func() { fixture.layout.Rects(text.Range{Start: invalid}) }},
 				{"RectsEnd", func() { fixture.layout.Rects(text.Range{End: invalid}) }},
+				{"TextRects", func() { fixture.layout.TextRects(text.Range{End: invalid}, 0, 1) }},
 				{"TextStart", func() { fixture.layout.Text(text.Range{Start: invalid}) }},
 				{"TextEnd", func() { fixture.layout.Text(text.Range{End: invalid}) }},
 			} {

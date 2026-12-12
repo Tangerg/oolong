@@ -1,10 +1,12 @@
 package base
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -69,6 +71,31 @@ func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
 			for b.Loop() {
 				editor.Undo()
 				editor.Redo()
+			}
+		})
+	}
+}
+
+func BenchmarkEditorSelectedFrame(b *testing.B) {
+	for _, rows := range []int{24, 10_000, 100_000} {
+		b.Run(strconv.Itoa(rows), func(b *testing.B) {
+			mark := grid.Style{Attr: grid.Reverse}
+			editor := NewEditor(EditorConfig{
+				Initial: strings.Repeat("hello 世界\n", rows-1) + "last",
+				Look:    Look{Selection: mark},
+			})
+			editor.SelectAll()
+			root := scenetest.For(b).Mount(editor)
+			screen := grid.NewScreen(80, 24)
+			view := screen.Frame()
+			root.Draw(view)
+			b.ReportAllocs()
+			for b.Loop() {
+				view = screen.Frame()
+				root.Draw(view)
+			}
+			if cell := gridtest.CellAt(view, 3, 23); cell.Content() != "t" || cell.Style != mark {
+				b.Fatalf("last selected cell = %+v", cell)
 			}
 		})
 	}

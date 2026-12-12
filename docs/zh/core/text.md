@@ -54,6 +54,8 @@ contentType: Reference
 
 `LayoutConfig.ReserveCaret` 为末行填满宽度的已折行逻辑行保留插入续行。光标、命中、选区与行数测量共用该投影；向后亲和性也不能将插入光标放到分配列宽之外。该选项默认关闭，不折行布局忽略它，因此被动文字不会额外增加尾行。
 
+用 `Layout.TextRects(selection, first, limit)` 仅绘制可见行中的选中文字。它按绝对坐标返回矩形，不包含结束行，水平裁剪由视图负责。`Layout.Rects` 则包含硬换行标记，并按布局宽度裁剪。
+
 `text.Row.Content` 保存实际绘制的 Line，`SourceLine` 是可选的、从一开始计数的逻辑源行号。`Offset` 将装饰排除在可复制内容之外，同时保留内容的位置。生产者和留存快照复制自有 Line 存储，不暴露内部可写的 span 切片。
 
 Transcript 端点额外包含 `BlockID`、准备后的内容修订和逻辑投影指纹。`text.Row.Joined` 与 `Gap` 的软折行元数据重建可复制逻辑文本，并保留有效原子边界。指纹忽略外观，但会区分字节相同、原子几何不同的内容。如果宽度相关渲染器改变了逻辑投影，旧选区将返回 `ErrStaleSelection`；库不会编造并不存在的源映射。

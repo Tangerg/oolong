@@ -82,19 +82,15 @@ func (e *Editor) drawMultiline(
 		return presentation
 	}
 
-	visible := view.Visible()
-	projection.Draw(view.Sub(grid.Area(0, -first, width, projection.Len())), look.Text)
-	// The selection is laid over the text rather than drawn into it, so a run that
-	// crosses a style boundary keeps whatever was underneath — and so that the rows
-	// above did not have to be told which of them was selected.
-	for _, span := range e.spansOfSelection(width) {
-		y := span.Row - first
-		if y < visible.Min.Y || y >= visible.Max.Y {
-			continue
-		}
-		end := min(layout.Sum(span.Col, span.Width), visible.Max.X)
-		for x := max(span.Col, visible.Min.X); x < end; x++ {
-			view.MergeStyle(x, y, look.Selection)
+	document := view.Sub(grid.Area(0, -first, width, projection.Len()))
+	projection.Draw(document, look.Text)
+	if start, end, ok := e.Selection(); ok {
+		visible := document.Visible()
+		for rect := range projection.TextRects(editorRange(start, end), visible.Min.Y, visible.Max.Y) {
+			rect = rect.Intersect(visible)
+			for x := rect.Min.X; x < rect.Max.X; x++ {
+				document.MergeStyle(x, rect.Min.Y, look.Selection)
+			}
 		}
 	}
 	if y := cursor.Y - first; y >= 0 && y < height {

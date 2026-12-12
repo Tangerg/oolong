@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"iter"
+	"math"
 	"sort"
 	"strings"
 
@@ -250,7 +252,7 @@ func (l *Layout) Normalize(position Position) Position {
 	if err := position.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-	if len(l.lines) == 0 {
+	if l == nil || len(l.lines) == 0 {
 		return Position{}
 	}
 	if position.Line < 0 {
@@ -329,34 +331,65 @@ func (l *Layout) normalizeRange(selected Range) Range {
 // newline has one marker cell after its line when the width leaves room for it.
 // An unknown endpoint affinity panics, including on a nil or empty layout.
 func (l *Layout) Rects(selected Range) []image.Rectangle {
-	selected = l.normalizeRange(selected)
-	if selected.Start.Line == selected.End.Line && selected.Start.Byte == selected.End.Byte {
-		return nil
-	}
 	var rectangles []image.Rectangle
-	first, lastRow := l.firstRowAt(selected.Start), l.firstRowAt(selected.End)
-	for i := first; i <= lastRow; i++ {
-		row := &l.rows[i]
-		from, to := row.From, row.To
-		if row.Line == selected.Start.Line {
-			from = max(from, selected.Start.Byte)
-		}
-		if row.Line == selected.End.Line {
-			to = min(to, selected.End.Byte)
-		}
-		left, right := row.Content.ColumnOf(from-row.From), row.Content.ColumnOf(to-row.From)
-		last := i == len(l.rows)-1 || l.rows[i+1].Line != row.Line
-		if last && row.Line < selected.End.Line {
-			right++
+	for rect, newline := range l.selectedRows(selected, 0, math.MaxInt) {
+		if newline {
+			rect.Max.X++
 		}
 		if l.width > 0 {
-			left, right = min(left, l.width), min(right, l.width)
+			rect.Max.X = min(rect.Max.X, l.width)
 		}
-		if right > left {
-			rectangles = append(rectangles, image.Rect(left, i, right, i+1))
+		if !rect.Empty() {
+			rectangles = append(rectangles, rect)
 		}
 	}
 	return rectangles
+}
+
+// TextRects yields the cells occupied by the selected text in visual rows
+// [first, limit). Coordinates are absolute. The view clips columns and
+// hard line breaks occupy no cells.
+func (l *Layout) TextRects(selected Range, first, limit int) iter.Seq[image.Rectangle] {
+	rows := l.selectedRows(selected, first, limit)
+	return func(yield func(image.Rectangle) bool) {
+		for rect := range rows {
+			if !rect.Empty() && !yield(rect) {
+				return
+			}
+		}
+	}
+}
+
+// A hard newline may be the only selected character on a row, even an empty
+// insertion row. Keep it separate from the columns occupied by the text.
+func (l *Layout) selectedRows(selected Range, first, limit int) iter.Seq2[image.Rectangle, bool] {
+	selected = l.normalizeRange(selected)
+	return func(yield func(image.Rectangle, bool) bool) {
+		if !before(selected.Start, selected.End) {
+			return
+		}
+		end := min(limit, l.firstRowAt(selected.End)+1)
+		for i := max(first, l.firstRowAt(selected.Start)); i < end; i++ {
+			row := &l.rows[i]
+			left, right := row.columns(selected)
+			newline := row.Line < selected.End.Line && (i+1 == len(l.rows) || l.rows[i+1].Line != row.Line)
+			if !yield(image.Rect(left, i, right, i+1), newline) {
+				return
+			}
+		}
+	}
+}
+
+func (r LayoutRow) columns(selected Range) (left, right int) {
+	if r.Line == selected.Start.Line && selected.Start.Byte > r.From {
+		left = r.Content.ColumnOf(selected.Start.Byte - r.From)
+	}
+	if r.Line == selected.End.Line && selected.End.Byte < r.To {
+		right = r.Content.ColumnOf(selected.End.Byte - r.From)
+	} else {
+		right = r.Width()
+	}
+	return left, right
 }
 
 // Text copies logical text, preserving hard newlines and omitting soft wraps.

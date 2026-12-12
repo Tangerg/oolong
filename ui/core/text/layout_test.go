@@ -274,3 +274,29 @@ func TestSpliceOutsideTheLayoutPanics(t *testing.T) {
 		}()
 	}
 }
+
+func TestTextRectsClipRowsAndLeaveNewlineMarkersToRects(t *testing.T) {
+	l := text.NewLayout(text.LayoutConfig{
+		Lines: []text.Line{text.Of("ab界x", grid.Style{}), nil, text.Of("t\t", grid.Style{}), text.Of("end", grid.Style{})},
+		Width: 4, Wrap: text.WrapGraphemes, ReserveCaret: true,
+	})
+	selection := text.Range{Start: text.Position{Line: 3, Byte: 1}, End: text.Position{Byte: 2}}
+	want := []image.Rectangle{image.Rect(2, 0, 4, 1), image.Rect(0, 1, 1, 2), image.Rect(0, 3, 1, 4), image.Rect(0, 4, text.TabStop, 5), image.Rect(0, 6, 1, 7)}
+	if got := slices.Collect(l.TextRects(selection, 1, 6)); !slices.Equal(got, want[1:4]) {
+		t.Fatalf("clipped selection = %v, want %v", got, want[1:4])
+	}
+	rects := l.TextRects(selection, -1, l.Len()+1)
+	for rect := range rects {
+		if rect != want[0] {
+			t.Fatalf("first rectangle = %v", rect)
+		}
+		break
+	}
+	if got := slices.Collect(rects); !slices.Equal(got, want) {
+		t.Fatalf("repeated selection = %v, want %v", got, want)
+	}
+	withBreaks := []image.Rectangle{want[0], image.Rect(0, 1, 2, 2), image.Rect(0, 2, 1, 3), want[2], image.Rect(0, 4, 4, 5), image.Rect(0, 5, 1, 6), want[4]}
+	if got := l.Rects(selection); !slices.Equal(got, withBreaks) {
+		t.Fatalf("marked selection = %v, want %v", got, withBreaks)
+	}
+}

@@ -54,6 +54,8 @@ Every encoder opens a hyperlink with an `id` derived from its target. VTE and tm
 
 `LayoutConfig.ReserveCaret` reserves an insertion row after a wrapped logical line whose final row fills the width. Carets, hit testing, selection and row measurement then share that projection; backward affinity cannot place an insertion caret outside its allocated columns. The default stays false, and unwrapped layouts ignore the option, so passive text gains no trailing rows.
 
+Use `Layout.TextRects(selection, first, limit)` to paint only the selected text in the visible rows. It yields absolute rectangles up to the exclusive row limit, leaving horizontal clipping to the view. `Layout.Rects` includes hard newline markers and clips to the layout width.
+
 `text.Row.Content` carries the line that was drawn; `SourceLine` is its optional one-based logical source number. `Offset` excludes decoration from copyable content while retaining its position. Producers and retained snapshots clone owned line storage rather than exposing their internal span slices.
 
 Transcript endpoints additionally carry `BlockID`, prepared-content revision and a logical-projection fingerprint. Soft-wrap metadata from `text.Row.Joined` and `Gap` reconstructs copyable logical text while retaining its effective atom boundaries. The fingerprint ignores appearance but distinguishes equal text with different atom geometry. A width-dependent renderer that changes this logical projection invalidates old selection coordinates with `ErrStaleSelection`; the library does not invent a source map it does not possess.

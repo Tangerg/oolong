@@ -133,58 +133,39 @@ func (e *Editor) Cut() error {
 // graphemes cannot acquire different screen positions.
 func (e *Editor) Spans(from, to Caret, width int) []RowSpan {
 	gutter := e.gutterWidth()
-	out := e.spans(from, to, layout.Remaining(width, gutter))
-	for i := range out {
-		out[i].Col = layout.Sum(out[i].Col, gutter)
-	}
-	return out
-}
-
-func (e *Editor) spans(from, to Caret, width int) []RowSpan {
+	width = layout.Remaining(width, gutter)
 	if width <= 0 {
 		return nil
 	}
-	e.ensure()
-	if to.Before(from) {
-		from, to = to, from
-	}
 	if e.Mask() != "" {
-		view := e.lineView()
-		shown := view.shown()
 		if from.Line != 0 || to.Line != 0 {
 			return nil
 		}
+		if to.Before(from) {
+			from, to = to, from
+		}
+		view := e.lineView()
+		shown := view.shown()
 		start := text.ColumnOf(shown, view.shownAt(from.Byte))
 		end := text.ColumnOf(shown, view.shownAt(to.Byte))
 		if end <= start {
 			return nil
 		}
-		return []RowSpan{{Row: 0, Col: start, Width: end - start}}
+		return []RowSpan{{Col: layout.Sum(gutter, start), Width: end - start}}
 	}
 	projection := e.layoutFor(width)
 	var out []RowSpan
-	for i := range projection.Len() {
-		bounds, _ := projection.RowRange(i)
-		line := bounds.Start.Line
-		if line < from.Line || line > to.Line {
-			continue
-		}
-		lo, hi := bounds.Start.Byte, bounds.End.Byte
-		if line == from.Line {
-			lo = max(lo, from.Byte)
-		}
-		if line == to.Line {
-			hi = min(hi, to.Byte)
-		}
-		if lo >= hi {
-			continue
-		}
-		row := e.Session().lines[line][bounds.Start.Byte:bounds.End.Byte]
-		column := text.ColumnOf(row, lo-bounds.Start.Byte)
-		end := text.ColumnOf(row, hi-bounds.Start.Byte)
-		out = append(out, RowSpan{Row: i, Col: column, Width: end - column})
+	for rect := range projection.TextRects(editorRange(from, to), 0, projection.Len()) {
+		out = append(out, RowSpan{Row: rect.Min.Y, Col: layout.Sum(gutter, rect.Min.X), Width: rect.Dx()})
 	}
 	return out
+}
+
+func editorRange(from, to Caret) text.Range {
+	return text.Range{
+		Start: text.Position{Line: from.Line, Byte: from.Byte},
+		End:   text.Position{Line: to.Line, Byte: to.Byte},
+	}
 }
 
 func (e *Editor) SelectionSpans(width int) []RowSpan {
@@ -193,14 +174,6 @@ func (e *Editor) SelectionSpans(width int) []RowSpan {
 		return nil
 	}
 	return e.Spans(start, end, width)
-}
-
-func (e *Editor) spansOfSelection(width int) []RowSpan {
-	start, end, ok := e.Selection()
-	if !ok {
-		return nil
-	}
-	return e.spans(start, end, width)
 }
 
 // RowSpan is a visual column run. Row is relative to the whole wrapped text so
