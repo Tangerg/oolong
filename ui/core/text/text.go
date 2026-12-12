@@ -155,15 +155,7 @@ func (l Line) Width() int {
 // preceding canvas cell, including an unpainted cell skipped by a tab.
 func (l Line) Draw(v grid.View, x, y int) int {
 	d := lineDrawing{view: v, x: x, y: y}
-	for _, section := range l.sections() {
-		if separable(section) {
-			d.spans(section)
-		} else {
-			d.clusters(section)
-		}
-	}
-	d.link("")
-	return d.col
+	return d.draw(l)
 }
 
 // lineDrawing hands the grid each run of one span's clusters in one call rather
@@ -177,6 +169,7 @@ func (l Line) Draw(v grid.View, x, y int) int {
 // text is segmented once, by the grid.
 type lineDrawing struct {
 	view grid.View
+	base grid.Style
 	x, y int
 	col  int
 	// The pending run is text[from:to] in source's appearance, from column runCol.
@@ -186,6 +179,22 @@ type lineDrawing struct {
 	runCol       int
 	target       string
 	targetColumn int
+}
+
+func (d *lineDrawing) draw(line Line) int {
+	for _, section := range line.sections() {
+		if separable(section) {
+			d.spans(section)
+		} else {
+			d.clusters(section)
+		}
+	}
+	d.link("")
+	return d.col
+}
+
+func (d *lineDrawing) paint(col int, text string, style grid.Style) int {
+	return d.view.Text(layout.Translate(d.x, col), d.y, text, d.base.Merge(style))
 }
 
 func (d *lineDrawing) cluster(text string, at int, cluster string, source *Span) {
@@ -235,7 +244,7 @@ func (d *lineDrawing) spans(section Line) {
 			piece, after, tab := strings.Cut(rest, "\t")
 			if piece != "" {
 				d.link(span.Link)
-				d.col = layout.Sum(d.col, d.view.Text(layout.Translate(d.x, d.col), d.y, piece, span.Style))
+				d.col = layout.Sum(d.col, d.paint(d.col, piece, span.Style))
 			}
 			if tab {
 				d.link("")
@@ -248,7 +257,7 @@ func (d *lineDrawing) spans(section Line) {
 
 func (d *lineDrawing) drawRun() {
 	if d.source != nil {
-		d.view.Text(layout.Translate(d.x, d.runCol), d.y, d.text[d.from:d.to], d.source.Style)
+		d.paint(d.runCol, d.text[d.from:d.to], d.source.Style)
 		d.source = nil
 	}
 }

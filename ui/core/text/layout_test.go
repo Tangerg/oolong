@@ -128,6 +128,27 @@ func TestLayoutOwnsSourceAndNeverCopiesHiddenControlBytes(t *testing.T) {
 	}
 }
 
+func TestLayoutInheritsStylePerDrawWithoutChangingPreparedRows(t *testing.T) {
+	ink := grid.PaletteColor(2)
+	const target = "https://example.test"
+	var lines []text.Line
+	for _, value := range []string{"界", "👩‍💻"} {
+		lines = append(lines, text.Line{{Text: value, Style: grid.Style{FG: ink, Attr: grid.Bold}, Link: target}})
+	}
+	l := text.NewLayout(text.LayoutConfig{Lines: lines, Width: 4})
+	for _, base := range []grid.Style{{FG: grid.PaletteColor(3), BG: grid.PaletteColor(4), Attr: grid.Italic}, {}} {
+		surface := grid.NewSurface(4, len(lines))
+		l.Draw(surface.View(), base)
+		want := grid.Style{FG: ink, BG: base.BG, Attr: grid.Bold | base.Attr}
+		for y, line := range lines {
+			cell, ok := surface.CellAt(0, y)
+			if !ok || cell.Content() != line.String() || cell.Style != want || cell.Link != target {
+				t.Fatalf("row %d with base %+v: got %+v, want style %+v and link %q", y, base, cell, want, target)
+			}
+		}
+	}
+}
+
 func TestLayoutPreservesWhitespaceAndClipsSelectionWithoutSplittingAtoms(t *testing.T) {
 	l := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("word   next", grid.Style{})}, Width: 5})
 	var joined strings.Builder

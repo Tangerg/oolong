@@ -420,11 +420,7 @@ func (l *Layout) Text(selected Range) string {
 func (l *Layout) Draw(view grid.View, style grid.Style) {
 	visible := view.Visible()
 	for y := max(0, visible.Min.Y); y < min(len(l.rows), visible.Max.Y); y++ {
-		content := make(Line, len(l.rows[y].Content))
-		for i, span := range l.rows[y].Content {
-			span.Style = style.Merge(span.Style)
-			content[i] = span
-		}
-		content.Draw(view, 0, y)
+		d := lineDrawing{view: view, base: style, y: y}
+		d.draw(l.rows[y].Content)
 	}
 }
