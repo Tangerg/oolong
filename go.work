@@ -18,7 +18,7 @@ use (
 replace (
 	github.com/Tangerg/oolong/extensions/highlight v0.28.0 => ./extensions/highlight
 	github.com/Tangerg/oolong/extensions/latex v0.31.1 => ./extensions/latex
-	github.com/Tangerg/oolong/extensions/markdown v0.32.2 => ./extensions/markdown
+	github.com/Tangerg/oolong/extensions/markdown v0.33.0 => ./extensions/markdown
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.0 => ./extensions/mermaid
 	github.com/Tangerg/oolong/ui v0.36.0 => ./ui
 )
