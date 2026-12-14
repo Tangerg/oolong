@@ -519,6 +519,7 @@ func (c *Completion) Element() scene.Element {
 // The lookup runs on the owner and may Resolve immediately or return a function
 // cancelling its outstanding work. Acceptance does not reopen its own replacement.
 // The returned function detaches the lookup and revokes its outstanding offer.
+// Bind panics for a nil editor, lookup or CurrentToken, or a second active binding.
 func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) func()) func() {
 	requireMutable(c.element)
 	if editor == nil || lookup == nil || c.currentToken == nil || c.binding != nil {
