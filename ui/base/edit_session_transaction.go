@@ -182,20 +182,27 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, kind Element
 	return inserted
 }
 
+func elementRemovalEnd(value string, marks []elementMark, index int) int {
+	end := marks[index].End
+	if index+1 < len(marks) && marks[index+1].Start == end {
+		return end
+	}
+	if end < len(value) && value[end] == ' ' {
+		return end + 1
+	}
+	return end
+}
+
 func (s *EditSession) elementRemoval(id ElementID) (Caret, Caret, bool) {
 	if id.owner != s.elementOwner || id.owner == nil {
 		return Caret{}, Caret{}, false
 	}
-	for _, mark := range s.marks {
+	for i, mark := range s.marks {
 		if mark.ID != id.serial {
 			continue
 		}
-		element := s.elementRange(mark)
-		end := element.End
-		if line := s.lines[element.Line]; end < len(line) && line[end] == ' ' {
-			end++
-		}
-		return Caret{Line: element.Line, Byte: element.Start}, Caret{Line: element.Line, Byte: end}, true
+		end := elementRemovalEnd(s.Text(), s.marks, i)
+		return s.caretAt(mark.Start), s.caretAt(end), true
 	}
 	return Caret{}, Caret{}, false
 }

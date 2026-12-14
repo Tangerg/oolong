@@ -239,3 +239,22 @@ func TestDialogReopenWaitsForDetachedContentCleanup(t *testing.T) {
 		t.Fatal("reopen after cleanup did not restore content")
 	}
 }
+
+func TestReusedDialogCannotAnswerAnEarlierPresentation(t *testing.T) {
+	dialog, _, body, root := dialogFixture(t, scenetest.For(t), true)
+	dialog.Show()
+	root.Draw(grid.NewSurface(12, 5).View())
+	old := dialog.Presentation()
+	dialog.Show()
+	current := dialog.Presentation()
+	root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
+	root.Handle(input.Key{Rune: 'x'})
+	if old.Valid() || !current.Valid() || body.Text() != "body" {
+		t.Fatal("a previous click, key or callback reached the new presentation")
+	}
+	root.Draw(grid.NewSurface(12, 5).View())
+	root.Handle(input.Key{Code: input.Esc})
+	if current.Valid() || dialog.Open() {
+		t.Fatal("the visible presentation did not close")
+	}
+}

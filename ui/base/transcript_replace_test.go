@@ -1,10 +1,12 @@
 package base_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
@@ -192,5 +194,46 @@ func TestDiscardBeforePublishesFinishedContentItExposes(t *testing.T) {
 	}
 	if finished.State() != base.ContentRetired || admitted(t, finished).State != publication.Accepted {
 		t.Fatal("finished content left at the front was not published")
+	}
+}
+
+func TestDocumentRefreshRevisesTheSameItemAfterEOF(t *testing.T) {
+	model := transcriptModel(t, base.TranscriptConfig{})
+	doc := transcriptDocument(t)
+	item, err := model.AddDocument(doc)
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, doc.Append([]byte("source")))
+	transcriptPrepare(t, doc)
+	root := transcriptScene(t, model)
+	transcriptCommit(t, root, 12, 3, 1)
+	render := func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+		return transcriptBody("collapsed"), nil
+	}
+	obsolete := doc.Refresh().Prepare(t.Context(), render)
+	current := doc.Refresh()
+	if err := doc.Accept(obsolete); !errors.Is(err, content.ErrStalePreparation) {
+		t.Fatalf("previous display choice accepted: %v", err)
+	}
+	testcheck.NoError(t, doc.Accept(current.Prepare(t.Context(), render)))
+	if got := rowText(transcriptCommit(t, root, 12, 3, 2).View(), 0); got != "collapsed" {
+		t.Fatalf("unchanged source did not redraw: %q", got)
+	}
+	testcheck.NoError(t, doc.End(nil))
+	transcriptPrepare(t, doc)
+	transcriptCommit(t, root, 12, 3, 3)
+	selectRow(t, model, 0)
+	before := doc.Current()
+	late := doc.Refresh().Prepare(t.Context(), render)
+	if !model.Selection().Active() || item.State() != base.ContentRetained {
+		t.Fatal("requesting a new rendering changed the visible item")
+	}
+	testcheck.NoError(t, doc.Accept(late))
+	after := doc.Current()
+	if model.Selection().Active() || after.Revision != before.Revision || after.State != content.Final || after.BodyRevision == before.BodyRevision {
+		t.Fatalf("new rendering changed source or retained an obsolete selection: %+v", after)
+	}
+	transcriptCommit(t, root, 12, 3, 4)
+	if text, ok := model.Layout().BlockText(item.ID()); !ok || text != "collapsed" {
+		t.Fatalf("same item after EOF = %q, %v", text, ok)
 	}
 }

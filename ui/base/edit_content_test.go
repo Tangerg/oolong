@@ -83,3 +83,36 @@ func TestCaptureKeepsOnlyElementBoundariesPresentInItsOwnText(t *testing.T) {
 		t.Fatalf("capture marked half of the new flag %q: %v", part.Text(), ids)
 	}
 }
+
+func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
+	editor := new(base.Editor)
+	editor.Insert("中 ")
+	first := editor.InsertElement(1, "[one]")
+	second := editor.InsertElement(1, "[two]")
+	editor.Insert(" tail\n")
+	last := editor.InsertElement(2, "[three]")
+	capture := editor.Session().Capture(0, len(editor.Text()))
+	revision := editor.Revision()
+	got := capture.Project(func(id base.ElementID, kind base.ElementKind, body string) string {
+		if kind == 1 {
+			return ""
+		}
+		if id != last.ID || body != "[three]" {
+			t.Fatalf("unexpected element %q", body)
+		}
+		return "三"
+	})
+	if got != "中  tail\n三 " || editor.Revision() != revision || editor.Text() != capture.Text() {
+		t.Fatalf("projection %q changed document %q", got, editor.Text())
+	}
+	editor.RemoveElement(first.ID)
+	editor.RemoveElement(second.ID)
+	if plain := capture.Project(func(_ base.ElementID, kind base.ElementKind, body string) string {
+		if kind == 1 {
+			return ""
+		}
+		return body
+	}); plain != editor.Text() {
+		t.Fatalf("snapshot projection = %q, removal = %q", plain, editor.Text())
+	}
+}

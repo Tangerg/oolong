@@ -47,8 +47,10 @@ type Completion struct {
 	maxRows      int
 	accept       func(c Candidate, t Token)
 
-	list  rows[Candidate]
-	token Token
+	list       rows[Candidate]
+	token      Token
+	pending    CompletionRequest
+	suppressed bool
 }
 
 // DefaultCompletionRows is how many candidates are shown at once when nothing says
@@ -75,6 +77,9 @@ type CompletionConfig struct {
 	// the token came from. Without it there is nothing accepting could do, and the
 	// keystroke is left for whatever else might want it rather than swallowed.
 	Accept func(Candidate, Token)
+	// ClickAccept lets a click accept the addressed row with the same validity
+	// checks as keyboard and semantic activation. By default a click selects.
+	ClickAccept bool
 }
 
 // NewCompletion panics for negative MaxRows; zero selects DefaultCompletionRows.
@@ -84,8 +89,50 @@ func NewCompletion(config CompletionConfig) *Completion {
 		look: config.Look, currentToken: config.CurrentToken, renderer: config.Renderer,
 		maxRows: config.MaxRows, accept: config.Accept,
 	}
+	if config.ClickAccept {
+		c.list.activate = func(at int, _ Candidate) { c.acceptIndex(at) }
+	}
 	c.list.keys.current = config.Keys
 	return c
+}
+
+// CompletionRequest identifies one query, even when another query uses
+// exactly the same token. Its zero value cannot deliver candidates.
+type CompletionRequest struct{ id *byte }
+
+// Begin replaces any pending or open offer. Automatic queries stay dismissed
+// for the same token after a user dismissal. Dismiss resets that decision
+// when the host changes context. The host owns the lookup and its cancellation.
+func (c *Completion) Begin(t Token) (CompletionRequest, bool) {
+	requireMutable(c.element)
+	if c.suppressed && c.token == t {
+		return CompletionRequest{}, false
+	}
+	request := CompletionRequest{id: new(byte)}
+	if !c.reset(t, request, false) {
+		return CompletionRequest{}, false
+	}
+	return request, true
+}
+
+// Pending reports whether the live token is waiting for a result.
+func (c *Completion) Pending() bool {
+	return c.pending.id != nil && c.valid(c.token)
+}
+
+// Resolve delivers one result on the UI owner. A superseded request, even
+// for an identical token, cannot close or replace a newer offer.
+func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) bool {
+	requireMutable(c.element)
+	if request.id == nil || c.pending != request {
+		return false
+	}
+	if !c.valid(c.token) {
+		c.Dismiss()
+		return false
+	}
+	c.Offer(c.token, candidates)
+	return true
 }
 
 // Offer opens the completion on a token, or closes it when there is nothing to offer.
@@ -102,7 +149,7 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 		return
 	}
 	c.list.keys.Reset(func() {
-		c.token = t.clone()
+		c.token, c.pending, c.suppressed = t.clone(), CompletionRequest{}, false
 		c.list.installItems(own(c.list.items, candidates), 0)
 		for i := range c.list.items {
 			c.list.items[i] = c.list.items[i].clone()
@@ -116,8 +163,12 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 // ownership through resolver cancellation. A newer Offer or Dismiss revokes it.
 func (c *Completion) Dismiss() bool {
 	requireMutable(c.element)
+	return c.reset(Token{}, CompletionRequest{}, false)
+}
+
+func (c *Completion) reset(t Token, pending CompletionRequest, suppressed bool) bool {
 	return c.list.keys.Reset(func() {
-		c.token = Token{}
+		c.token, c.pending, c.suppressed = t.clone(), pending, suppressed
 		c.list.installItems(nil, 0)
 		c.list.notifyChange()
 	})
@@ -169,15 +220,12 @@ func (c Candidate) clone() Candidate {
 	return c
 }
 
-// Handle answers movement, acceptance and dismissal while the completion is open, and
-// nothing at all while it is closed.
-//
-// A closed completion consuming keys would be a completion that had opinions about
-// text it is not offering anything for.
+// Handle routes navigation and acceptance to a visible list. Dismissal is
+// also available while a query is pending.
 func (c *Completion) Handle(ev input.Event) bool {
 	requireMutable(c.element)
 	if !c.Open() {
-		return false
+		return c.Pending() && c.list.handleKey(ev, completionKeys, c.Do)
 	}
 	if mouse, ok := ev.(input.Mouse); ok {
 		return c.list.Handle(mouse)
@@ -192,14 +240,14 @@ func (c *Completion) Handle(ev input.Event) bool {
 // would know nothing about the first.
 func (c *Completion) Do(action keymap.Action) bool {
 	requireMutable(c.element)
+	if action == Dismiss && (c.Open() || c.Pending()) {
+		c.reset(c.token, CompletionRequest{}, true)
+		return true
+	}
 	if !c.Open() {
 		return false
 	}
-	switch action {
-	case Dismiss:
-		c.Dismiss()
-		return true
-	case Accept:
+	if action == Accept {
 		_, handled := c.acceptIndex(c.list.Selected())
 		return handled
 	}
@@ -355,6 +403,7 @@ func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	requireMutable(element)
 	c.list.keys.Reset(func() {
 		c.currentToken = value
+		c.pending, c.suppressed = CompletionRequest{}, false
 		element.Invalidate()
 	})
 }
@@ -409,7 +458,7 @@ func (c *Completion) Element() scene.Element {
 			return result, nil
 		}})
 		dismiss := scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss completion", Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
-			state := scene.AppliedIf(c.Dismiss())
+			state := scene.AppliedIf(c.reset(c.token, CompletionRequest{}, true))
 			return scene.ActionResult[struct{}]{State: state}, nil
 		}})
 		c.element = scene.NewElement(scene.ElementConfig{

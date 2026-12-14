@@ -78,7 +78,7 @@ type transcriptLayoutKey struct {
 // text mapping. Its absolute top belongs to the new frame.
 func (l TranscriptLayout) measure(item *TranscriptItem, width int) (placed, bool) {
 	change := item.content()
-	revision := uint64(change.PreparedRevision)
+	revision := uint64(change.BodyRevision)
 	if l.Width() == width {
 		if previous, ok := l.placed(item.id); ok && previous.revision == revision {
 			return previous, true

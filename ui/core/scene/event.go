@@ -351,10 +351,12 @@ func (q inputRoute) shortcuts(event input.Event) bool {
 	return false
 }
 
-// presented reports whether a confirmed frame carried every child of modal under
-// its current attachment. Opening a layer or replacing its content attaches a child
-// anew, so either one waits for the frame that shows it.
+// A modal can reuse the same children for a new decision. Both its content
+// version and the child attachments must have reached the writer.
 func (r *Root) presented(modal *node) bool {
+	if shown, ok := r.frames.written.lookup(modal.target()); !ok || shown.content != r.contentVersion(modal) {
+		return false
+	}
 	for _, item := range modal.group.items {
 		if _, ok := r.frames.written.lookup(item.Element.node.target()); !ok {
 			return false
@@ -369,6 +371,9 @@ func (q inputRoute) preview(start *node, event input.Event) bool {
 	}
 	var path []*node
 	modal := q.root.modal()
+	if q.pointer && modal != nil && !q.root.currentGeometry(modal, q.layout) {
+		return true
+	}
 	for n := start; n != nil; n = n.parent {
 		path = append(path, n)
 		if n == modal {

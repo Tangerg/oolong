@@ -23,7 +23,10 @@ type DialogConfig struct {
 	DismissOutside     bool
 	// Dismissed runs once after the dialog actually closes, including semantic dismissal.
 	Dismissed func()
-	Keys      *keymap.Map
+	// Preview receives input for this dialog before the body, after the
+	// scene has checked that the input addresses this presentation.
+	Preview func(scene.Event) scene.EventResult
+	Keys    *keymap.Map
 }
 
 // Dialog owns its open policy. The private modal group is its only attachment
@@ -36,6 +39,7 @@ type Dialog struct {
 	backdrop       func(scene.Frame)
 	dismissOutside bool
 	dismissed      func()
+	version        uint64
 	keys           keyBinding
 
 	group        *scene.Group
@@ -52,14 +56,14 @@ func NewDialog(config DialogConfig) *Dialog {
 		panic(errNoDialogContent)
 	}
 	d := &Dialog{title: strings.Clone(config.Title), detail: strings.Clone(config.Description), parked: config.Content, place: config.Place, backdrop: config.Backdrop, dismissOutside: config.DismissOutside, dismissed: config.Dismissed, keys: keyBinding{current: config.Keys}}
-	d.ensure()
+	d.ensure(config.Preview)
 	if config.Initial {
 		d.Show()
 	}
 	return d
 }
 
-func (d *Dialog) ensure() {
+func (d *Dialog) ensure(preview func(scene.Event) scene.EventResult) {
 	if d.group != nil {
 		return
 	}
@@ -74,7 +78,8 @@ func (d *Dialog) ensure() {
 	d.group = scene.NewGroup(scene.GroupConfig{
 		Overlay: true, Modal: true,
 		Element: scene.ElementConfig{
-			Enabled: d.Open, Handle: d.handleEvent,
+			Enabled: d.Open, Handle: d.handleEvent, Preview: preview,
+			Content: func() scene.ContentVersion { return scene.ContentVersion{Revision: d.version} },
 			Paint: func(frame scene.Frame) {
 				if !d.Open() {
 					return
@@ -110,7 +115,7 @@ func (d *Dialog) placement(space image.Point) image.Rectangle {
 }
 
 func (d *Dialog) Element() scene.Element {
-	d.ensure()
+	d.ensure(nil)
 	return d.group.Element()
 }
 
@@ -120,20 +125,46 @@ func (d *Dialog) Open() bool {
 	return open
 }
 
-// Show opens the content, requests modal focus settlement and reports whether the
-// dialog was closed before. It panics for missing or foreign-owned content, or during presentation or observation.
+// DialogPresentation identifies one showing of a dialog, including when
+// the host reuses the same mounted controls for another decision.
+type DialogPresentation struct {
+	dialog  *Dialog
+	version uint64
+}
+
+// Presentation captures the current showing for a delayed callback.
+func (d *Dialog) Presentation() DialogPresentation {
+	if !d.Open() {
+		return DialogPresentation{}
+	}
+	return DialogPresentation{dialog: d, version: d.version}
+}
+
+// Valid reports whether the same showing is still open on the UI owner.
+func (p DialogPresentation) Valid() bool {
+	return p.dialog != nil && p.dialog.version == p.version && p.dialog.Open()
+}
+
+// Show begins a new presentation, even if the content is already mounted.
+// It reports whether the dialog was closed before. It panics for missing or foreign-owned content, or during presentation or observation.
 // It also panics with [scene.ErrCleanupPending] when the content was detached in the same owner turn and its
 // lifecycle callbacks have not been flushed: reopening must wait for that cleanup, and an open dialog replaces
 // its content through [Dialog.SetContent] instead of Dismiss followed by Show.
 func (d *Dialog) Show() bool {
 	if d.Open() {
+		requireMutable(d.Element())
+		d.keys.Reset(func() {
+			d.version++
+			d.Element().Invalidate()
+		})
 		return false
 	}
-	d.ensure()
+	d.ensure(nil)
 	if d.parked.IsZero() {
 		panic(errNoDialogContent)
 	}
 	requireMutable(d.Element())
+	d.version++
 	child := d.parked
 	d.parked = scene.Element{}
 	if err := d.group.Set(scene.Item{Element: child, Size: layout.Flex(1)}); err != nil {
@@ -183,9 +214,13 @@ func (d *Dialog) SetContent(content scene.Element) {
 		panic(errNoDialogContent)
 	}
 	if d.Open() {
+		if d.Content() == content {
+			return
+		}
 		if err := d.group.Set(scene.Item{Element: content, Size: layout.Flex(1)}); err != nil {
 			panic(err)
 		}
+		d.version++
 		return
 	}
 	d.parked = content

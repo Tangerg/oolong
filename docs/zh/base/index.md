@@ -30,6 +30,12 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `Group` 和 `Overlay` 始终是 scene 机制。对话框焦点策略、标签激活和列表选择复用这些机制，不另建挂载或路由树。更换外观保留行为部件的元素身份与动作绑定。
 
+通过 `Filter.Subscribe` 在选中项、列表内容或筛选条件变化后更新预览。点击、键盘和语义动作通过 `FilterConfig.Activate` 激活条目。
+
+自动补全先调用 `request, start := popup.Begin(token)`，仅当 `start` 为真时发起查询，回到 UI 所有者后调用 `popup.Resolve(request, candidates)`。即使两次查询的文本相同，新请求也会撤销旧请求。`Pending` 表示正在等待结果。关闭动作会抑制同一词元的自动查询，直到词元变化。离开编辑上下文时调用 `Dismiss`。宿主决定如何取消查询和保留哪些按键。同步结果可以直接调用 `Offer`。设置 `ClickAccept` 可让点击直接接受候选项。
+
+每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。`DialogConfig.Preview` 可以在内容之前处理输入。
+
 ## 类型化集合与控制器动作
 
 List、Filter、Select、MultiSelect、Tree、Table、Settings 和 Completion 在已有元素上提供 `base.ActionReadItems`。传入 `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}`，得到复制的 `CollectionPage[T]`、当前选择与总条数。零 limit 使用 `DefaultCollectionPageSize`，超过 `MaxCollectionPageSize` 的请求不可用。条目内部引用沿用控制器普通快照 API 的所有权合同。Tree 返回当前显示的 `Shown[T]`，Filter 返回排序后的匹配项，MultiSelect 返回包含选项值、标签和已选状态的 `ChoiceState[T]`。Completion 返回 `Candidate`，其匹配偏移切片与所有者存储分离。
@@ -80,11 +86,15 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 用 `session.Capture(start, end)` 保存草稿，两个参数都是整个文档中的字节偏移。返回的快照保存文本和完整原子元素的 ID，应用负责另存这些 ID 对应的原始数据。在同一会话调用 `editor.SetContent(draft)` 会一次恢复文本和元素身份。订阅者能直接读到完整草稿，用户撤销一次即可返回召回前的文档。
 
+用 `draft.Project` 把捕获范围投影为字符串。回调收到完整元素的身份、类型和文本。返回原文会保留元素，返回替换文本会转换元素，返回空字符串则按 `RemoveElement` 的间隔规则省略元素。投影不改变编辑历史。`RetainedElementIDs` 覆盖当前文档和撤销、重做历史。宿主还需保留独立快照引用的载荷。
+
 多行编辑器启用 `text.LayoutConfig.ReserveCaret`。逻辑行恰好填满末行时，投影添加空续行容纳末尾插入位置。高度、滚动、垂直移动、命中和选区共用该不可变投影，行号槽和缩放同样遵守此映射。普通文本布局仅在明确请求这项编辑策略时才改变被动行数。
 
 ## 富内容行为
 
 `Transcript.AddDocument` 只连接一次 `StreamDocument`。此后的变更、EOF 准备、部分结果策略、发布准入、退休和订阅清理，由所属对象推进。调用方无需重复 Feed/Changed/Finish/Commit 协议。
+
+显示条件变化时，用 `document.Refresh()` 返回的新快照准备内容，再交给 `Accept`。流式接收期间和 EOF 后均可使用。刷新会撤销先前的准备结果，新内容被接受之前仍然显示原有内容。`DocumentChange.BodyRevision` 标识显示版本，`PreparedRevision` 标识对应的源版本。`Transcript.ClearCurrent` 可以清除当前条目，同时保持视口位置和文本选区。
 
 被动内容通过 Transcript 修改，而不是绕过它。`Transcript.Replace` 在同一身份下替换条目内容：展开的详情或到达的结果保持原位，阅读位置也保持不变，只有触及该条目的选区会结束。由所有者而非发布者决定保留哪些内容时，`Transcript.DiscardBefore` 释放已经稳定的内容；`Transcript.RevealBlock` 按条目当前高度把它滚入视野。离开末尾阅读时，上方任何内容变化都不会移动正在阅读的文字。为显示变化而重建 Transcript 会一次性丢掉这些保证。
 

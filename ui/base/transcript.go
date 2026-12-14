@@ -218,6 +218,15 @@ func (t *Transcript) Current() (BlockID, bool) {
 	return max(t.current, t.FirstBlock()), true
 }
 
+// ClearCurrent leaves the reading position and text selection intact. The
+// next navigation step starts in the visible window.
+func (t *Transcript) ClearCurrent() {
+	t.assertMutable()
+	if t.setCurrent(0) {
+		t.element.Invalidate()
+	}
+}
+
 // SetCurrent makes a retained item current, reporting whether id is retained. It
 // does not scroll; [Transcript.RevealBlock] does. It panics if the transcript is
 // closed or its scene forbids model mutation.
@@ -329,7 +338,7 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	if t.entries.Len() >= t.policy.maxItems {
 		return nil, ErrTranscriptCapacity
 	}
-	item := &TranscriptItem{id: t.next, source: source, observed: source.Current().PreparedRevision}
+	item := &TranscriptItem{id: t.next, source: source, observed: source.Current().BodyRevision}
 	if subscribe != nil {
 		item.cancel = subscribe(func(change content.DocumentChange) { t.accept(item, change) })
 	}
@@ -393,9 +402,9 @@ func (t *Transcript) AddDocument(document *content.StreamDocument) (*TranscriptI
 
 func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange) {
 	t.assertMutable()
-	if item.observed != change.PreparedRevision {
-		t.selection.contentChanged(item.id, uint64(change.PreparedRevision))
-		item.observed = change.PreparedRevision
+	if item.observed != change.BodyRevision {
+		t.selection.contentChanged(item.id, uint64(change.BodyRevision))
+		item.observed = change.BodyRevision
 		t.changed()
 	} else {
 		t.element.Invalidate()

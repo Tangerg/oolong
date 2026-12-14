@@ -50,6 +50,7 @@ var renderingCallbacks = map[string]callbackRule{
 	"ui/base:ButtonConfig.Activate":         {callbackEvent, "keyboard, pointer and semantic invocation enter the same typed action"},
 	"ui/base:ButtonConfig.Availability":     {callbackProjection, "appearance and invocation read the same pure eligibility policy"},
 	"ui/base:Dialog.dismissed":              {callbackEvent, "the settled close releases application work, including semantic dismissals"},
+	"ui/base:DialogConfig.Preview":          {callbackEvent, "the modal inspects routed input before the body handles it"},
 	"ui/base:DialogConfig.Dismissed":        {callbackEvent, "construction retains the owner-side dismissal notification"},
 	"ui/kit:KeysFunc":                       {callbackProjection, "help reads the bound chords of a controller's effective key map without changing it"},
 	"ui/kit:Panel.title":                    {callbackProjection, "a dialog's panel reads its controller's semantic title while painting"},

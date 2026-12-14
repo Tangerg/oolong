@@ -44,8 +44,9 @@ type StreamConfig struct {
 }
 
 type sourceVersion struct {
-	owner    *byte
-	revision Revision
+	owner      *byte
+	revision   Revision
+	projection *byte
 }
 
 // SourceSnapshot is immutable input for worker-side preparation. Its identity
@@ -99,10 +100,12 @@ func (s SourceSnapshot) Failed(err error) Prepared {
 type DocumentChange struct {
 	Revision         Revision
 	PreparedRevision Revision
-	State            DocumentState
-	Body             grid.Drawable
-	SourceError      error
-	PrepareError     error
+	// BodyRevision advances for each accepted body, including a new rendering of unchanged source.
+	BodyRevision Revision
+	State        DocumentState
+	Body         grid.Drawable
+	SourceError  error
+	PrepareError error
 }
 
 // Err reports both stages of this revision. A single cause is returned unchanged
@@ -123,15 +126,16 @@ func (c DocumentChange) Err() error {
 // Construct it with NewStreamDocument; the zero value is not usable.
 // A StreamDocument must not be copied after first use.
 type StreamDocument struct {
-	_         identity.NoCopy
-	limit     int
-	source    strings.Builder
-	version   sourceVersion
-	ended     bool
-	sourceErr error
-	prepared  Prepared
-	notifying bool
-	listeners []*documentListener
+	_            identity.NoCopy
+	limit        int
+	source       strings.Builder
+	version      sourceVersion
+	ended        bool
+	sourceErr    error
+	prepared     Prepared
+	bodyRevision Revision
+	notifying    bool
+	listeners    []*documentListener
 }
 
 type documentListener struct{ fn func(DocumentChange) }
@@ -197,6 +201,7 @@ func (d *StreamDocument) Abort(cause error) DocumentChange {
 			d.end(nil)
 		}
 		d.prepared = d.Snapshot().Failed(cause)
+		d.bodyRevision++
 		d.notify()
 	}
 	return d.Current()
@@ -208,6 +213,16 @@ func (d *StreamDocument) Snapshot() SourceSnapshot {
 	return SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended, earlier: d.prepared.body}
 }
 
+// Refresh starts a new rendering of the current source, even after EOF.
+// Use it when a display choice or external resource changes. It revokes
+// outstanding preparations without changing the source, the visible body
+// or its settlement. Only Accept publishes the replacement.
+func (d *StreamDocument) Refresh() SourceSnapshot {
+	d.assertMutable()
+	d.version.projection = new(byte)
+	return d.Snapshot()
+}
+
 // Accept transfers a result prepared for any version of this document newer than
 // the accepted one. A preview of a version that later source has already passed
 // is still progress, so source arriving faster than preparation cannot keep every
@@ -217,10 +232,12 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 	if prepared.version.owner != d.version.owner {
 		return ErrForeignPreparation
 	}
-	if prepared.version.revision <= d.prepared.version.revision {
+	if prepared.version.projection != d.version.projection ||
+		prepared.version.revision < d.prepared.version.revision || prepared.version == d.prepared.version {
 		return ErrStalePreparation
 	}
 	d.prepared = prepared
+	d.bodyRevision++
 	d.notify()
 	return nil
 }
@@ -228,13 +245,13 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 // Current returns the settled source and prepared-result projection without triggering work.
 func (d *StreamDocument) Current() DocumentChange {
 	return DocumentChange{
-		Revision: d.version.revision, PreparedRevision: d.prepared.version.revision, State: d.state(),
+		Revision: d.version.revision, PreparedRevision: d.prepared.version.revision, State: d.state(), BodyRevision: d.bodyRevision,
 		Body: d.prepared.body, SourceError: d.sourceErr, PrepareError: d.prepared.err,
 	}
 }
 
 func (d *StreamDocument) state() DocumentState {
-	if d.prepared.version != d.version {
+	if d.prepared.version.revision != d.version.revision {
 		switch {
 		case d.ended:
 			return Finalizing

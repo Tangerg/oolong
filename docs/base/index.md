@@ -30,6 +30,12 @@ Use `NewCompletion(CompletionConfig)`, `NewList(ListConfig[T])`, `NewSettings(Se
 
 `Group` and `Overlay` remain scene mechanisms. Dialog focus policy, tab activation and list selection reuse those mechanisms without creating another attachment or routing tree. Replacing appearance preserves the behavior part's element identity and action binding.
 
+Use `Filter.Subscribe` to update a preview after the selection, items or pattern change. Bind `FilterConfig.Activate` for clicks, keyboard activation and semantic actions.
+
+For automatic completion call `request, start := popup.Begin(token)`. Only start a lookup when `start` is true. Return to the UI owner to call `popup.Resolve(request, candidates)`. Even a later query with identical text revokes the earlier request. `Pending` covers the time before results arrive. The dismissal action suppresses automatic queries for that token until it changes. Call `Dismiss` when leaving the editing context. The host decides how to cancel the lookup and which keys to reserve. `Offer` explicitly opens a synchronous result. Set `ClickAccept` to let clicking a candidate accept it.
+
+Each `Dialog.Show` begins a new presentation. A repeated call leaves the body mounted and returns false. Check `dialog.Presentation().Valid()` on a presentation captured before delayed work. The scene waits for a confirmed frame of the new presentation before routing ordinary keys or paste. `DialogConfig.Preview` can handle input before the body.
+
 ## Typed collection and controller actions
 
 List, Filter, Select, MultiSelect, Tree, Table, Settings and Completion expose `base.ActionReadItems` on their existing element. Pass `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}` to read a copied `CollectionPage[T]`, including the current selection and total count. A zero limit uses `DefaultCollectionPageSize`; requests beyond `MaxCollectionPageSize` are unavailable. Item values keep the same reference ownership as the controller's ordinary snapshot API. Tree pages contain the currently shown `Shown[T]` rows, filter pages contain ranked matches, and multi-select pages contain `ChoiceState[T]` with each option's value, label and chosen state. Completion pages contain `Candidate` values with detached match offsets.
@@ -80,11 +86,15 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Keep any application payloads alongside it. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.
 
+Use `draft.Project` to render a string from a captured range. The callback receives each complete element's identity, kind and text. Return the text to keep it, a replacement to transform it, or an empty string to omit it with the same spacing as `RemoveElement`. Projection leaves history untouched. `RetainedElementIDs` covers the live document and undo history in both directions. Also retain payloads referenced by separately saved captures.
+
 Multiline editors opt into `text.LayoutConfig.ReserveCaret`. A full logical line receives an empty continuation row for its final insertion position. Height, scrolling, vertical movement, hit testing and selection all consume that same immutable projection, including gutter and resize handling. Ordinary text layouts keep their existing passive row count unless they request this editing policy.
 
 ## Rich content behavior
 
 `Transcript.AddDocument` connects a `StreamDocument` once. Changes, EOF preparation, partial-result policy, publication admission, retirement and subscription cleanup then follow the owning objects. A caller does not repeat a Feed/Changed/Finish/Commit protocol.
+
+When presentation inputs change, prepare the snapshot from `document.Refresh()` and pass the result to `Accept`. This works during streaming and after EOF. Refresh revokes earlier preparations. The accepted body stays visible until the replacement arrives. `DocumentChange.BodyRevision` identifies the displayed body, while `PreparedRevision` identifies the source it used. `Transcript.ClearCurrent` drops the active item without moving the viewport or clearing a text selection.
 
 Passive content changes through the transcript, not around it. `Transcript.Replace` gives an item a new body under the same identity: an opened disclosure or an arrived result keeps its place, the reader keeps theirs, and only a selection touching that item ends. `Transcript.DiscardBefore` releases settled content when the owner, not a publisher, decides what is kept, and `Transcript.RevealBlock` scrolls an item into view at its current height. A reader scrolled away from the end stays on the same text when anything above it changes. Rebuilding a transcript to show a change discards all of these at once.
 

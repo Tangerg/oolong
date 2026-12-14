@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"image"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -90,5 +91,23 @@ func TestFilterHitRejectsUnpresentedMatches(t *testing.T) {
 		if calls != before || filter.Selected() != 0 || filter.Scroll().Offset() != 0 {
 			t.Fatal("hit queries or drawing rebuilt matches or advanced filter state")
 		}
+	}
+}
+
+func TestFilterObserverFollowsChangesToTheCurrentMatch(t *testing.T) {
+	var filter base.Filter[string]
+	var seen []string
+	stop := filter.Subscribe(func() {
+		item, _ := filter.Current()
+		seen = append(seen, item)
+	})
+	filter.SetItems([]string{"red", "green"}, func(s string) string { return s })
+	filter.Select(1)
+	filter.SetPattern("r")
+	filter.SetPattern("z")
+	stop()
+	filter.SetPattern("")
+	if !slices.Equal(seen, []string{"red", "green", "red", ""}) {
+		t.Fatalf("current matches %q", seen)
 	}
 }

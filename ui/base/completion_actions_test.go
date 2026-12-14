@@ -2,11 +2,15 @@ package base_test
 
 import (
 	"errors"
+	"image"
 	"strconv"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
@@ -105,5 +109,55 @@ func TestCompletionActivationAcceptsTheAddressedCandidate(t *testing.T) {
 	}
 	if candidate := result.Value.(base.Candidate); candidate.Text != "alpha" || candidate.Matched[0] != 0 {
 		t.Fatalf("acceptance callback changed the result: %+v", candidate)
+	}
+}
+
+func TestCompletionRejectsStaleQueriesAndRespectsDismissal(t *testing.T) {
+	token := base.Token{Query: "a"}
+	c := base.NewCompletion(base.CompletionConfig{CurrentToken: func() (base.Token, bool) { return token, true }})
+	old, _ := c.Begin(token)
+	token.Query = "b"
+	c.Begin(token)
+	token.Query = "a"
+	latest, ok := c.Begin(token)
+	results := []base.Candidate{{Text: "answer"}}
+	if !ok || !c.Pending() || c.Resolve(old, results) || !c.Pending() {
+		t.Fatal("an older, identical token displaced the active query")
+	}
+	if !c.Handle(input.Key{Code: input.Esc}) || c.Pending() || c.Resolve(latest, results) || c.Open() {
+		t.Fatal("a dismissed lookup reopened the popup")
+	}
+	if _, start := c.Begin(token); start {
+		t.Fatal("dismissed token queried again without an edit")
+	}
+	token.Query = "ab"
+	next, start := c.Begin(token)
+	if !start || !c.Resolve(next, results) || c.Pending() || !c.Open() || c.Resolve(next, nil) {
+		t.Fatal("new token did not accept exactly one result")
+	}
+	stale, _ := c.Begin(token)
+	token.Query = "other"
+	if c.Resolve(stale, results) || c.Open() {
+		t.Fatal("moving away from the query accepted the late result")
+	}
+}
+
+func TestCompletionClickAcceptsOnlyThePressedOffer(t *testing.T) {
+	var got []string
+	c := base.NewCompletion(base.CompletionConfig{ClickAccept: true, Accept: func(candidate base.Candidate, _ base.Token) { got = append(got, candidate.Text) }})
+	offer(c, "one", "two")
+	root := scenetest.For(t).Mount(c)
+	draw := func() { root.Draw(grid.NewSurface(12, 3).View()) }
+	down := input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 1)}
+	up := input.Mouse{Action: input.MouseUp, Pos: down.Pos}
+	draw()
+	root.Handle(down)
+	offer(c, "three", "four")
+	draw()
+	root.Handle(up)
+	root.Handle(down)
+	root.Handle(up)
+	if c.Open() || len(got) != 1 || got[0] != "four" {
+		t.Fatalf("clicked candidates = %q, open = %v", got, c.Open())
 	}
 }

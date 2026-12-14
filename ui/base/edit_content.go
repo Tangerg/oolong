@@ -51,6 +51,28 @@ func (s *EditSession) Capture(start, end int) EditContent {
 // Text returns the captured bytes.
 func (c EditContent) Text() string { return c.value }
 
+// Project renders a detached string, visiting complete elements in document order.
+// Return the original text to keep an element or an empty string to omit it
+// with the same separator rule as Editor.RemoveElement. A nil callback keeps all text.
+func (c EditContent) Project(render func(ElementID, ElementKind, string) string) string {
+	if render == nil || len(c.marks) == 0 {
+		return c.value
+	}
+	var result strings.Builder
+	from := 0
+	for i, mark := range c.marks {
+		result.WriteString(c.value[from:mark.Start])
+		body := render(ElementID{owner: c.owner, serial: mark.ID}, mark.Kind, c.value[mark.Start:mark.End])
+		result.WriteString(body)
+		from = mark.End
+		if body == "" {
+			from = elementRemovalEnd(c.value, c.marks, i)
+		}
+	}
+	result.WriteString(c.value[from:])
+	return result.String()
+}
+
 // ElementIDs yields each element's starting byte offset in the capture and its
 // original session identity, in document order.
 func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {

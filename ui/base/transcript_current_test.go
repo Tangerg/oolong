@@ -163,3 +163,16 @@ func TestTheFirstStepLandsInView(t *testing.T) {
 		t.Fatal("the first step scrolled away from where the reader was")
 	}
 }
+
+func TestClearingCurrentRestartsNavigationInsideTheWindow(t *testing.T) {
+	model := transcriptModel(t, base.TranscriptConfig{})
+	first := transcriptAdd(t, model, transcriptBody("one"))
+	transcriptAdd(t, model, transcriptBody("two"))
+	last := transcriptAdd(t, model, transcriptBody("three"))
+	transcriptCommit(t, transcriptScene(t, model), 12, 1, 1)
+	model.SetCurrent(first.ID())
+	model.ClearCurrent()
+	if _, ok := model.Current(); ok || !model.Do(base.SelectNext) || current(t, model) != last.ID() {
+		t.Fatal("navigation resumed from the old item instead of the visible one")
+	}
+}

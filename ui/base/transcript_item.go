@@ -53,7 +53,7 @@ type passiveContent struct {
 }
 
 func (p passiveContent) Current() content.DocumentChange {
-	return content.DocumentChange{Body: p.body, PreparedRevision: p.revision, State: content.Final}
+	return content.DocumentChange{Body: p.body, BodyRevision: p.revision, State: content.Final}
 }
 
 // ID survives retirement without keeping the document or body alive.

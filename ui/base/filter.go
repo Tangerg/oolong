@@ -122,6 +122,12 @@ func (f *Filter[T]) Matched() int {
 	return f.list.Len()
 }
 
+// Subscribe observes completed changes to the matches or selection. The
+// callback may read Current even when a new pattern cleared all matches.
+func (f *Filter[T]) Subscribe(callback func()) func() {
+	return f.list.Subscribe(callback)
+}
+
 // Selected is the row the cursor is on among the matches, or -1 when nothing
 // matched.
 func (f *Filter[T]) Selected() int {
