@@ -16,7 +16,7 @@ function color(cell, foreground) {
 function snapshot(terminal) {
   const buffer = terminal.buffer.active;
   const core = terminal._core;
-  // Headless's public API omits OSC 8 targets and cursor visibility. The pinned
+  // Headless's public API omits OSC 8 targets and live cursor modes. The pinned
   // emulator owns those facts; an upstream contract change must fail this test.
   assert.equal(typeof core._oscLinkService.getLinkData, 'function');
   assert.equal(typeof core.coreService.isCursorHidden, 'boolean');
@@ -45,9 +45,10 @@ function snapshot(terminal) {
   });
   const cursor = { visible: !core.coreService.isCursorHidden };
   if (cursor.visible) {
+    const { cursorStyle, cursorBlink } = core.coreService.decPrivateModes;
     Object.assign(cursor, {
       x: buffer.cursorX, y: buffer.cursorY,
-      shape: terminal.options.cursorStyle, blink: terminal.options.cursorBlink,
+      shape: cursorStyle, blink: cursorBlink,
     });
   }
   return {

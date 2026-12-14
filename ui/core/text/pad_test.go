@@ -26,9 +26,9 @@ func TestPaddedFieldsKeepIndependentGraphemes(t *testing.T) {
 		{"negative", "abc", -1, layout.Center, "abc"},
 		{"tabs", "a\tb", 10, layout.End, " a       b"},
 		{"leading combining", "\u0301", 0, layout.Start, " \u0301"},
-		{"leading modifier", "🏻", 4, layout.End, "   🏻"},
+		{"leading modifier", "🏻", 4, layout.End, "  🏻"},
 		{"trailing prepend", "\u0600", 0, layout.Start, "\u0600 "},
-		{"joining padding", "\u0600\u0600", 4, layout.Center, " \u0600\u0600  "},
+		{"joining padding", "\u0600\u0600", 4, layout.Center, "\u0600\u0600  "},
 		{"complete grapheme", "👩‍💻", 2, layout.End, "👩‍💻"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

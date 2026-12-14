@@ -21,12 +21,11 @@ A copy of the Apache License, Version 2.0 is available at
 https://www.apache.org/licenses/LICENSE-2.0
 
 This product includes Unicode 17 emoji variation data in
-ui/core/grid/testdata/emoji-variation-sequences.txt and a table generated from
-that data in ui/core/grid/emoji_table.go. The copyright and permission notice
+ui/core/grid/testdata/emoji-variation-sequences.txt. The copyright and permission notice
 is preserved in ui/core/grid/UNICODE_LICENSE.
 
 The optional Mermaid extension uses Sketch, Gaurav Gosain's Go port of
 kepano's Pele, under the MIT License. Sketch's raster package embeds Arimo
 and Go Mono. Their license texts and copyright notices accompany Sketch:
-https://github.com/Gaurav-Gosain/tuios/blob/daf6adf5b5fe11e95feae49c87b1791ed5cd723e/sketch/LICENSE
-https://github.com/Gaurav-Gosain/tuios/blob/daf6adf5b5fe11e95feae49c87b1791ed5cd723e/sketch/raster/fonts/NOTICE
+https://github.com/Gaurav-Gosain/tuios/blob/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch/LICENSE
+https://github.com/Gaurav-Gosain/tuios/blob/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch/raster/fonts/NOTICE

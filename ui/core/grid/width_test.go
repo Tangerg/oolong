@@ -42,11 +42,12 @@ func TestTheWidthTableHasNotChangedItsMind(t *testing.T) {
 		{"precomposed e-acute", "é", 1},
 		{"decomposed e-acute", "é", 1},
 		{"han with a combining mark", "中́", 2},
-		// Some spacing combining marks are grouped with their base but still hit
-		// go-runewidth's two-column grapheme cap. Terminals do not agree enough to
-		// replace that answer with a general rune-sum rule without breaking emoji;
-		// pinning the dependency's answer makes this known boundary reviewable.
-		{"han with a devanagari spacing mark", "中ा", 2},
+		// Spacing marks outside a joined glyph contribute their own columns.
+		{"han with a devanagari spacing mark", "中ा", 3},
+		{"space with a skin tone modifier", " 🏻", 3},
+		{"joined skin tone modifier", "👍🏻", 2},
+		{"bidi isolate", "\u2066", 0},
+		{"bidi isolate terminator", "\u2069", 0},
 
 		// Unicode groups halfwidth katakana sound marks with their base, while
 		// terminals still give each mark a column. A display atom can therefore

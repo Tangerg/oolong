@@ -20,8 +20,6 @@ Before changing behaviour or an exported API, read the boundaries in the
   is in `package-lock.json`.
 - Tests use the standard `testing` package.
 
-Two pins are deliberate and must not be floated. The gofumpt pseudo-version is the first upstream revision
-that understands Go 1.27 methods with type parameters; keep it exact until that support has a tagged release.
 The VitePress preview pin is held because the current stable line still resolves to dependencies with
 published advisories above our audit threshold. Re-evaluate the pin rather than suppressing the audit.
 Markdown checks call the pinned `markdownlint` API and Node's native file glob with the rules in

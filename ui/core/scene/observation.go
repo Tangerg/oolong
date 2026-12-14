@@ -305,14 +305,15 @@ func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
 			return false
 		}
 	}
-	if n.group != nil {
-		for child := first; child < len(n.group.items); child++ {
-			if !b.visit(n.group.items[child].Element.node, parent, depth+1) {
-				if b.path != nil {
-					b.path[depth] = observationStep{child: child, parent: parent}
-				}
-				return false
+	if n.group == nil {
+		return true
+	}
+	for child := first; child < len(n.group.items); child++ {
+		if !b.visit(n.group.items[child].Element.node, parent, depth+1) {
+			if b.path != nil {
+				b.path[depth] = observationStep{child: child, parent: parent}
 			}
+			return false
 		}
 	}
 	return true

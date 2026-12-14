@@ -139,22 +139,22 @@ func TestPartialTabsRetainPositiveAtomColumnsAndProvenance(t *testing.T) {
 }
 
 func TestLayoutCoordinatesAndSnapshotsRetainExplicitBoundaries(t *testing.T) {
-	line := text.Line{{Text: "   "}, {Text: "🏻X", BreakBefore: true}}
+	line := text.Line{{Text: " 👍"}, {Text: "🏻X", BreakBefore: true}}
 	projection := text.NewLayout(text.LayoutConfig{Lines: []text.Line{line}, Width: 6, Wrap: text.WrapNone})
 	line[1].BreakBefore = false
 	row, _ := projection.Row(0)
-	if row.Width() != 6 || text.Width(row.Content.String()) != 5 {
+	if row.Width() != 6 || text.Width(row.Content.String()) != 4 {
 		t.Fatalf("line and serialized geometry = %d/%d", row.Width(), text.Width(row.Content.String()))
 	}
-	for _, test := range []struct{ byte, column int }{{3, 3}, {7, 5}, {8, 6}} {
+	for _, test := range []struct{ byte, column int }{{5, 3}, {9, 5}, {10, 6}} {
 		if got := projection.Caret(text.Position{Byte: test.byte}); got != image.Pt(test.column, 0) {
 			t.Fatalf("caret byte %d = %v", test.byte, got)
 		}
 	}
-	if hit := projection.Hit(image.Pt(4, 0)); hit.Byte != 3 {
+	if hit := projection.Hit(image.Pt(4, 0)); hit.Byte != 5 {
 		t.Fatalf("hit split the modifier: %+v", hit)
 	}
-	selected := text.Range{Start: text.Position{Byte: 3}, End: text.Position{Byte: 7}}
+	selected := text.Range{Start: text.Position{Byte: 5}, End: text.Position{Byte: 9}}
 	if got := projection.Rects(selected); !slices.Equal(got, []image.Rectangle{image.Rect(3, 0, 5, 1)}) || projection.Text(selected) != "🏻" {
 		t.Fatalf("selected geometry/content = %v/%q", got, projection.Text(selected))
 	}

@@ -5,13 +5,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestEmojiPresentationTableMatchesUnicodeData(t *testing.T) {
+func TestEmojiPresentationMatchesUnicodeData(t *testing.T) {
 	data, err := os.ReadFile("testdata/emoji-variation-sequences.txt")
 	testcheck.NoError(t, err)
 	bases := make(map[rune]bool)
@@ -26,7 +25,7 @@ func TestEmojiPresentationTableMatchesUnicodeData(t *testing.T) {
 		}
 		base := rune(value)
 		bases[base] = true
-		if width := ClusterWidth(string(base) + string(emojiPresentationSelector)); width != 2 {
+		if width := ClusterWidth(string(base) + "\ufe0f"); width != 2 {
 			t.Errorf("Unicode emoji presentation %U has width %d, want 2", base, width)
 		}
 	}
@@ -34,8 +33,12 @@ func TestEmojiPresentationTableMatchesUnicodeData(t *testing.T) {
 		t.Fatal("Unicode data supplied no emoji presentation sequences")
 	}
 	for base := rune(0); base <= utf8.MaxRune; base++ {
-		if got := unicode.Is(emojiPresentationBases, base); got != bases[base] {
-			t.Fatalf("generated presentation membership for %U = %v, source data = %v", base, got, bases[base])
+		if !utf8.ValidRune(base) || bases[base] {
+			continue
+		}
+		plain := ClusterWidth(string(base))
+		if got := ClusterWidth(string(base) + "\ufe0f"); got != plain {
+			t.Fatalf("selector changed width of ineligible %U from %d to %d", base, plain, got)
 		}
 	}
 }

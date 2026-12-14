@@ -318,6 +318,19 @@ type unit struct {
 	adjacent bool
 }
 
+// VisibleText returns the text occupying cells when the line is drawn from
+// column zero. Tabs contribute spaces. A standalone zero-width cluster has
+// no cell, while marks within a visible cluster stay with their base.
+func (l Line) VisibleText() string {
+	var visible strings.Builder
+	for u := range l.eachUnit() {
+		if u.width > 0 {
+			visible.WriteString(u.cluster)
+		}
+	}
+	return visible.String()
+}
+
 // ExpandTabs returns a single display row with tabs expanded from column
 // zero. Expanded spaces keep their style but carry no link. The returned
 // spans are independent of the input, including when it has no tabs.

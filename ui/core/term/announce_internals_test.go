@@ -31,7 +31,7 @@ func TestTitleOwnsTheTextItRetainsAcrossHandover(t *testing.T) {
 func TestConcurrentTitlesPublishInTheirRetainedOrder(t *testing.T) {
 	var state title
 	var written []string
-	queue := func(data []byte) (uint64, error) { //nolint:unparam // The successful callback must implement the admission signature.
+	queue := func(data []byte) (uint64, error) {
 		written = append(written, string(data))
 		return uint64(len(written)), nil
 	}

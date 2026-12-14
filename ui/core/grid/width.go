@@ -1,7 +1,6 @@
 package grid
 
 import (
-	"strings"
 	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
@@ -72,23 +71,16 @@ func clusterWidth(cluster string) int {
 	if control(cluster) {
 		return 0
 	}
-	marks := 0
-	// The dependency caps a cluster at two columns. Count spacing marks as they
-	// leave the base so the same classification owns their additional columns.
-	base := strings.Map(func(r rune) rune {
+	// A halfwidth sound mark occupies its own column even after an emoji.
+	// Measuring the parts in place preserves variation-selector adjacency.
+	width, start := 0, 0
+	for at, r := range cluster {
 		if r == halfwidthKatakanaVoicedSoundMark || r == halfwidthKatakanaSemivoicedSoundMark {
-			marks++
-			return -1
+			width = layout.Sum(width, columns.StringWidth(cluster[start:at]), 1)
+			start = at + utf8.RuneLen(r)
 		}
-		return r
-	}, cluster)
-	width := max(columns.StringWidth(base), 0)
-	// Test the original adjacency: removing a spacing mark cannot turn a
-	// selector after that mark into a presentation request for an earlier base.
-	if hasEmojiPresentation(cluster) {
-		width = max(width, 2)
 	}
-	return layout.Sum(width, marks)
+	return layout.Sum(width, columns.StringWidth(cluster[start:]))
 }
 
 // Reject control bytes before they enter a cell: repaint writes cell content

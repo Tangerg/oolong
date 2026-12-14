@@ -18,12 +18,12 @@ pins() {
 			printf '%s\t%s\t%s\t%s\n' "${package##*/}" "$module" "$version" "$package"
 		done
 	done <<'EOF'
-github.com/golangci/golangci-lint/v2 v2.14.0 cmd/golangci-lint
-golang.org/x/tools v0.50.0 cmd/deadcode
-golang.org/x/exp v0.0.0-20261007192929-f45ad48fbe92 cmd/apidiff cmd/gorelease
-golang.org/x/vuln v1.8.0 cmd/govulncheck
-mvdan.cc/gofumpt v0.11.1-0.20260820074422-a2bc6805583d .
-mvdan.cc/sh/v3 v3.13.1 cmd/shfmt
+github.com/golangci/golangci-lint/v2 v2.16.0 cmd/golangci-lint
+golang.org/x/tools v0.54.0 cmd/deadcode
+golang.org/x/exp v0.0.0-20261211212107-2c960c75c82f cmd/apidiff cmd/gorelease
+golang.org/x/vuln v1.11.0 cmd/govulncheck
+mvdan.cc/gofumpt v0.12.0 .
+mvdan.cc/sh/v3 v3.15.0 cmd/shfmt
 EOF
 }
 

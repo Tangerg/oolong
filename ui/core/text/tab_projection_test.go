@@ -10,6 +10,34 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
+func TestVisibleTextMatchesDrawnCells(t *testing.T) {
+	for _, tc := range []struct {
+		line text.Line
+		want string
+	}{
+		{text.Line{{Text: "a\u2066b\u2069\u200bc"}}, "abc"},
+		{text.Line{{Text: "\u0301x\u200d"}, {Text: "y\x01z"}}, "x\u200dyz"},
+		{text.Line{{Text: "界\t"}, {Text: "\u0301🙂"}}, "界      🙂"},
+		{text.Line{{Text: "a"}, {Text: "\u0301", BreakBefore: true}}, "a"},
+		{text.Line{{Text: "a"}, {Text: "\u0301"}}, "a\u0301"},
+	} {
+		surface := grid.NewSurface(tc.line.Width(), 1)
+		tc.line.Draw(surface.View(), 0, 0)
+		var cells strings.Builder
+		for x := range tc.line.Width() {
+			cell := gridtest.CellAt(surface, x, 0)
+			if cell.Blank() {
+				cells.WriteByte(' ')
+			} else {
+				cells.WriteString(cell.Content())
+			}
+		}
+		if got := tc.line.VisibleText(); got != tc.want || got != cells.String() {
+			t.Errorf("VisibleText(%q) = %q, cells %q, want %q", tc.line, got, cells.String(), tc.want)
+		}
+	}
+}
+
 func TestExpandTabsOwnsSpansAndKeepsSpacesOutsideLinks(t *testing.T) {
 	style := grid.Style{Attr: grid.Bold}
 	for _, value := range []string{"name", "a\tb"} {
