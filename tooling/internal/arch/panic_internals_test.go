@@ -20,6 +20,8 @@ import (
 // a panic that moves into caller-reachable code fails this test until it is either
 // documented on the exported API or explained here.
 var internalAssertions = map[string]string{
+	"ui/base:Editor.applyContent":                             "SetContent and Restore document the foreign element panic before changing the document or undo history",
+	"ui/base:rows.configure":                                  "NewList and NewTable document the mutually exclusive row painters before building any items",
 	"ui/core/keymap:newBinding":                               "Map.Bind and Map.Rebind document the invalid-chord panic before consumer checks or changes to the ordered bindings",
 	"ui/core/keymap:requireAction":                            "Map.Bind and Map.Rebind document that an empty action panics before any consumer check or mutation",
 	"ui/core/keymap:Map.checkSubscribers":                     "SubscriptionConfig.Check documents consumer refusal before binding or policy mutation; the original refusal is propagated unchanged",

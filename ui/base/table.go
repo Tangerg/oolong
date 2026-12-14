@@ -27,6 +27,7 @@ type SortOrder struct {
 	Descending bool
 }
 
+// NewTable panics when both Row and InteractiveRow supply a painter.
 func NewTable[T any](config ListConfig[T]) *Table[T] {
 	t := &Table[T]{}
 	t.configure(config, t.Element)

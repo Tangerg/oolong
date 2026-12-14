@@ -99,6 +99,7 @@ type ListConfig[T any] struct {
 	Same func(a, b T) bool
 }
 
+// NewList panics when both Row and InteractiveRow supply a painter.
 func NewList[T any](config ListConfig[T]) *List[T] {
 	l := &List[T]{}
 	l.configure(config, l.Element)

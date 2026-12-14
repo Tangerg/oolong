@@ -105,7 +105,7 @@ func (e *Editor) Snapshot() EditorSnapshot {
 }
 
 // Restore starts a fresh undo history and settles the caret before notifying
-// observers. Like SetContent it rejects foreign atomic identities.
+// observers. Like SetContent it panics for foreign atomic identities.
 func (e *Editor) Restore(snapshot EditorSnapshot) {
 	e.applyContent(snapshot.Content, discardEdits, func(_ Caret, changed bool) { e.finishReplacement(snapshot.Cursor, changed) })
 }

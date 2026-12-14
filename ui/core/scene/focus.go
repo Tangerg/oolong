@@ -320,6 +320,7 @@ func (e Element) RememberFocus() FocusBookmark {
 
 // Restore requests focus through the new attachment. Removed or disabled
 // descendants and descendants outside the active modal cannot claim focus.
+// It panics if the attached scene forbids mutation.
 func (b FocusBookmark) Restore() bool {
 	if b.scope == nil || b.scope.root == nil || !containsNode(b.scope, b.focused) {
 		return false
