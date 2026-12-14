@@ -55,6 +55,7 @@
     "ptytest",
     "ratatui",
     "Rects",
+    "runewidth",
     "scenetest",
     "shfmt",
     "SIGCHLD",

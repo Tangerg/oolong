@@ -30,7 +30,7 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `Group` 和 `Overlay` 始终是 scene 机制。对话框焦点策略、标签激活和列表选择复用这些机制，不另建挂载或路由树。更换外观保留行为部件的元素身份与动作绑定。
 
-通过 `Filter.Subscribe` 在选中项、列表内容或筛选条件变化后更新预览。点击、键盘和语义动作通过 `FilterConfig.Activate` 激活条目。
+通过 `Filter.Subscribe` 在选中项、列表内容或筛选条件变化后更新预览。如果一次查询同时改变数据源和筛选词，用 `Filter.Reset` 一次提交，观察者只会看到新结果的首个匹配项。点击、键盘和语义动作通过 `FilterConfig.Activate` 激活条目。
 
 自动补全先调用 `request, start := popup.Begin(token)`，仅当 `start` 为真时发起查询，回到 UI 所有者后调用 `popup.Resolve(request, candidates)`。即使两次查询的文本相同，新请求也会撤销旧请求。`Pending` 表示正在等待结果。关闭动作会抑制同一词元的自动查询，直到词元变化。离开编辑上下文时调用 `Dismiss`。宿主决定如何取消查询和保留哪些按键。同步结果可以直接调用 `Offer`。设置 `ClickAccept` 可让点击直接接受候选项。
 

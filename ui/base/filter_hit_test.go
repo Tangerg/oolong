@@ -111,3 +111,22 @@ func TestFilterObserverFollowsChangesToTheCurrentMatch(t *testing.T) {
 		t.Fatalf("current matches %q", seen)
 	}
 }
+
+func TestFilterResetPublishesOneMatchFromTheNewSource(t *testing.T) {
+	filter := base.NewFilter(base.FilterConfig[string]{Same: func(a, b string) bool { return a == b }})
+	project := func(s string) string { return s }
+	filter.SetItems([]string{"red", "green"}, project)
+	filter.Select(1)
+	var seen []string
+	filter.Subscribe(func() {
+		item, _ := filter.Current()
+		seen = append(seen, filter.Pattern()+" "+item)
+	})
+	filter.Reset("b", []string{"blue", "black"}, project)
+	filter.Select(1)
+	filter.Reset("b", []string{"blue", "black"}, project)
+	filter.SetItems([]string{"black", "blue"}, project)
+	if !slices.Equal(seen, []string{"b blue", "b black", "b blue", "b blue"}) {
+		t.Fatalf("observed matches %q", seen)
+	}
+}

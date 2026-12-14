@@ -19,7 +19,7 @@ import (
 // supplies the pattern, for example with filter.SetPattern(editor.Controller().Text()).
 // A nil item-text projection matches nothing. Source and pattern changes prepare
 // matches before publication. A projection panic preserves the previous state,
-// and reentering either setter panics. A Filter must not be copied after first use.
+// and reentering a setter panics. A Filter must not be copied after first use.
 type Filter[T any] struct {
 	element scene.Element
 
@@ -87,22 +87,32 @@ func (f *Filter[T]) SetPattern(pattern string) {
 // SetItems copies the items and installs their text projection together. A nil
 // projection matches nothing. The cursor follows the item identified by
 // [FilterConfig.Same] or moves to the first match.
-// The projection must be pure and stable until the next SetItems. Reentering
-// SetItems or SetPattern panics. A panic leaves the previous source, projection,
-// matches and cursor intact.
+// The projection must be pure and stable until replaced. Reentering a setter
+// panics. A panic leaves the previous source, projection, matches and cursor intact.
 func (f *Filter[T]) SetItems(items []T, text func(item T) string) {
+	f.setSource(f.pattern, items, text, f.same)
+}
+
+// Reset publishes a new pattern and source together, starting at the first
+// match. Observers never see the new pattern applied to the old source.
+func (f *Filter[T]) Reset(pattern string, items []T, text func(item T) string) {
+	f.setSource(strings.Clone(pattern), items, text, nil)
+}
+
+func (f *Filter[T]) setSource(pattern string, items []T, text func(T) string, same func(T, T) bool) {
 	requireMutable(f.element)
 	items = slices.Clone(items)
-	hits := f.matches(items, text, f.pattern)
+	hits := f.matches(items, text, pattern)
 	at := 0
-	if current, ok := f.Current(); ok && f.same != nil {
+	if current, ok := f.Current(); ok && same != nil {
 		at = readProjection(f.Element(), func() int {
 			return max(0, slices.IndexFunc(hits, func(hit fuzzy.Ranked) bool {
-				return f.same(current, items[hit.Index])
+				return same(current, items[hit.Index])
 			}))
 		})
 	}
 	f.list.keys.Reset(func() {
+		f.pattern = pattern
 		f.items = items
 		f.text = text
 		f.replaceMatches(hits, at)

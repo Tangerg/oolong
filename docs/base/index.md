@@ -30,7 +30,7 @@ Use `NewCompletion(CompletionConfig)`, `NewList(ListConfig[T])`, `NewSettings(Se
 
 `Group` and `Overlay` remain scene mechanisms. Dialog focus policy, tab activation and list selection reuse those mechanisms without creating another attachment or routing tree. Replacing appearance preserves the behavior part's element identity and action binding.
 
-Use `Filter.Subscribe` to update a preview after the selection, items or pattern change. Bind `FilterConfig.Activate` for clicks, keyboard activation and semantic actions.
+Use `Filter.Subscribe` to update a preview after the selection, items or pattern change. Use `Filter.Reset` when a single query changes both the source and pattern. Observers see only the first match of the new result. Bind `FilterConfig.Activate` for clicks, keyboard activation and semantic actions.
 
 For automatic completion call `request, start := popup.Begin(token)`. Only start a lookup when `start` is true. Return to the UI owner to call `popup.Resolve(request, candidates)`. Even a later query with identical text revokes the earlier request. `Pending` covers the time before results arrive. The dismissal action suppresses automatic queries for that token until it changes. Call `Dismiss` when leaving the editing context. The host decides how to cancel the lookup and which keys to reserve. `Offer` explicitly opens a synchronous result. Set `ClickAccept` to let clicking a candidate accept it.
 

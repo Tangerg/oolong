@@ -44,7 +44,7 @@ func newHyperlink(destination, label string) hyperlink {
 	}
 	// Drawing may remove both controls and adjacent zero-width clusters. Trust
 	// must use that same projection, not a second character-filtering policy.
-	shown := text.Line{{Text: label}}.ExpandTabs().String()
+	shown := text.Line{{Text: label}}.VisibleText()
 	h.disguised = disguises(shown, address)
 	return h
 }
