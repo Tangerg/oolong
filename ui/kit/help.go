@@ -81,6 +81,31 @@ func (h Help) hints() iter.Seq2[keymap.Action, input.Keys] {
 // bindings are listed in the order they matter so the ones that survive a narrow
 // terminal are the ones worth keeping.
 func (h Help) Draw(v grid.View) {
+	line := Hints{Theme: h.Theme, Separator: h.Separator}
+	for action, binding := range h.hints() {
+		line.Add(binding.String(), actionLabel(action))
+	}
+	line.Draw(v)
+}
+
+// Hints holds context-specific key labels in display priority order.
+type Hints struct {
+	Theme     Theme
+	Separator string
+	items     []hint
+}
+
+type hint struct{ key, label string }
+
+// Add omits an unbound key.
+func (h *Hints) Add(key, label string) {
+	if key != "" {
+		h.items = append(h.items, hint{key: key, label: label})
+	}
+}
+
+// Draw fits whole key and label pairs into one row.
+func (h *Hints) Draw(v grid.View) {
 	w, height := v.Size()
 	if w <= 0 || height <= 0 {
 		return
@@ -89,9 +114,9 @@ func (h Help) Draw(v grid.View) {
 	gap := text.Of(separator, h.Theme.Subtle)
 
 	x := 0
-	for action, binding := range h.hints() {
-		key := text.Of(binding.String(), h.Theme.Accent)
-		does := text.Of(actionLabel(action), h.Theme.Muted)
+	for _, item := range h.items {
+		key := text.Of(item.key, h.Theme.Accent)
+		does := text.Of(item.label, h.Theme.Muted)
 		need := layout.Sum(key.Width(), 1, does.Width())
 		if x > 0 {
 			need = layout.Sum(need, gap.Width())

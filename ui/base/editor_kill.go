@@ -18,8 +18,8 @@ type editorKillRing struct {
 	entries []editorKill
 }
 
-func (r *editorKillRing) add(text string, prepend, join bool) {
-	if text == "" {
+func (r *editorKillRing) add(text EditContent, prepend, join bool) {
+	if text.value == "" {
 		return
 	}
 	if join && len(r.entries) > 0 {
@@ -34,16 +34,16 @@ func (r *editorKillRing) add(text string, prepend, join bool) {
 	r.entries[0] = newEditorKill(text)
 }
 
-func (r *editorKillRing) newest() (string, bool) {
+func (r *editorKillRing) newest() (EditContent, bool) {
 	if len(r.entries) == 0 {
-		return "", false
+		return EditContent{}, false
 	}
 	return r.entries[0].materialise(), true
 }
 
-func (r *editorKillRing) older(at int) (text string, next int, ok bool) {
+func (r *editorKillRing) older(at int) (text EditContent, next int, ok bool) {
 	if len(r.entries) < 2 || at < 0 || at >= len(r.entries) {
-		return "", 0, false
+		return EditContent{}, 0, false
 	}
 	next = (at + 1) % len(r.entries)
 	return r.entries[next].materialise(), next, true
@@ -57,44 +57,55 @@ func (r *editorKillRing) older(at int) (text string, next int, ok bool) {
 // interaction quadratic. Prepended pieces are stored in arrival order and read in
 // reverse, while appended pieces keep their arrival order.
 type editorKill struct {
-	value  string
-	before []string
-	after  []string
+	value  EditContent
+	before []EditContent
+	after  []EditContent
 	bytes  int
 }
 
-func newEditorKill(text string) editorKill {
-	text = strings.Clone(text)
-	return editorKill{value: text, bytes: len(text)}
+func newEditorKill(text EditContent) editorKill {
+	text.value = strings.Clone(text.value)
+	return editorKill{value: text, bytes: len(text.value)}
 }
 
-func (k *editorKill) join(text string, prepend bool) {
-	text = strings.Clone(text)
+func (k *editorKill) join(text EditContent, prepend bool) {
+	text.value = strings.Clone(text.value)
 	if prepend {
 		k.before = append(k.before, text)
 	} else {
 		k.after = append(k.after, text)
 	}
-	k.bytes += len(text)
+	k.bytes += len(text.value)
 }
 
 // materialise settles the pieces into one owned value. It also releases their
 // slice storage, so reading a kill does not leave both the assembled text and
 // every source allocation alive.
-func (k *editorKill) materialise() string {
+func (k *editorKill) materialise() EditContent {
 	if len(k.before) == 0 && len(k.after) == 0 {
 		return k.value
 	}
 	var out strings.Builder
 	out.Grow(k.bytes)
+	var joined EditContent
+	appendPart := func(part EditContent) {
+		for _, m := range part.marks {
+			m.Start += out.Len()
+			m.End += out.Len()
+			joined.marks = append(joined.marks, m)
+			joined.owner = part.owner
+		}
+		out.WriteString(part.value)
+	}
 	for _, text := range slices.Backward(k.before) {
-		out.WriteString(text)
+		appendPart(text)
 	}
-	out.WriteString(k.value)
+	appendPart(k.value)
 	for _, text := range k.after {
-		out.WriteString(text)
+		appendPart(text)
 	}
-	k.value = out.String()
+	joined.value = out.String()
+	k.value = joined
 	clear(k.before)
 	clear(k.after)
 	k.before = nil
@@ -152,7 +163,11 @@ func (e *Editor) killRange(start, end Caret, prepend bool) {
 		e.endTyping()
 		return
 	}
-	killed := e.Session().textBetween(start, end)
+	s := e.Session()
+	killed := EditContent{value: s.textBetween(start, end)}
+	if len(s.marks) != 0 {
+		killed = s.Capture(s.offsetOf(start), s.offsetOf(end))
+	}
 	e.Session().replace(e, editReplacement{start: start, end: end}, func(at Caret, changed bool) {
 		e.rememberKill(killed, prepend, join)
 		e.finishReplacement(at, changed)
@@ -192,8 +207,18 @@ func (e *Editor) YankPop() {
 	e.applyYank(previous.yank.start, previous.yank.end, killed, next)
 }
 
-func (e *Editor) applyYank(start, end Caret, killed string, ring int) {
-	e.Session().replace(e, editReplacement{start: start, end: end, text: killed}, func(at Caret, changed bool) {
+func (e *Editor) applyYank(start, end Caret, killed EditContent, ring int) {
+	s := e.Session()
+	// Each insertion is a new occurrence, even if an earlier yank is still present.
+	marks := slices.Clone(killed.marks)
+	offset := s.offsetOf(start)
+	for i := range marks {
+		s.lastElementID++
+		marks[i].ID = s.lastElementID
+		marks[i].Start += offset
+		marks[i].End += offset
+	}
+	s.replace(e, editReplacement{start: start, end: end, text: killed.value, marks: marks}, func(at Caret, changed bool) {
 		e.finishReplacement(at, changed)
 		e.continuation = editorContinuation{kind: editorContinuationYank, yank: editorYank{start: start, end: at, ring: ring}}
 	})
@@ -203,7 +228,7 @@ func (e *Editor) breakContinuation() {
 	e.continuation = editorContinuation{}
 }
 
-func (e *Editor) rememberKill(text string, prepend, join bool) {
+func (e *Editor) rememberKill(text EditContent, prepend, join bool) {
 	e.kills.add(text, prepend, join)
 	e.continuation = editorContinuation{kind: editorContinuationKill}
 }

@@ -99,6 +99,7 @@ func (e *Editor) focusChanged(has bool) {
 		e.endTyping()
 		e.keys.Clear()
 	}
+	e.updates.changes.publish(struct{}{}, func() {})
 }
 
 var editorActions = map[keymap.Action]func(*Editor){

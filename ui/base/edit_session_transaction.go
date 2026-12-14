@@ -55,6 +55,9 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 		if settleView != nil {
 			settleView(end, false)
 		}
+		if replacement.history == discardEdits {
+			invalidateViews(s.views.Live())
+		}
 		return
 	}
 	var wholeChange ChangeMap
@@ -101,6 +104,13 @@ func (s *EditSession) replacementChanges(start, end Caret, value string) bool {
 func (s *EditSession) applyRange(start, end Caret, value string) ([]string, ChangeMap, Caret) {
 	before := s.lines
 	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
+	// Inserting at the boundary or consuming the separator revokes its ownership,
+	// even when another space subsequently occupies the same offset.
+	for i, m := range s.marks {
+		if m.End == edit.Start {
+			s.marks[i].Kind.space = false
+		}
+	}
 	s.marks = edit.Shift(s.marks, s.byteLength())
 	change := ChangeMap{Start: edit.Start, OldEnd: edit.End, NewEnd: edit.Start + len(value)}
 
@@ -163,28 +173,37 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, spec Element
 	}
 	s.requireMutable()
 	s.ensure()
-	s.lastElementID++
-	id := s.lastElementID
-	if s.elementOwner == nil {
-		s.elementOwner = new(byte)
-	}
 	lead := ""
 	if s.joinsWhatPrecedes(start, body) {
 		lead = " "
 	}
 	at := s.offsetOf(start) + len(lead)
-	mark := elementMark{ID: id, Kind: &elementData{kind: spec.Kind, value: spec.Value}, Start: at, End: at + len(body), Atomic: true}
+	space := spec.SpaceAfter || text.Joins(body, s.lines[end.Line][end.Byte:])
+	mark := s.newMark(at, body, spec, space)
+	insertedText := lead + body
+	if space {
+		insertedText += " "
+	}
 	var inserted Element
-	s.replace(view, editReplacement{start: start, end: end, text: lead + body + " ", marks: []elementMark{mark}}, func(caret Caret, changed bool) {
+	s.replace(view, editReplacement{start: start, end: end, text: insertedText, marks: []elementMark{mark}}, func(caret Caret, changed bool) {
 		inserted = s.elementOf(mark)
 		settleView(caret, changed)
 	})
 	return inserted
 }
 
+func (s *EditSession) newMark(at int, body string, spec ElementSpec, space bool) elementMark {
+	s.lastElementID++
+	if s.elementOwner == nil {
+		s.elementOwner = new(byte)
+	}
+	binding := elementBinding{elementData: &elementData{kind: spec.Kind, value: spec.Value}, space: space}
+	return elementMark{ID: s.lastElementID, Kind: binding, Start: at, End: at + len(body), Atomic: true}
+}
+
 func elementRemovalEnd(value string, marks []elementMark, index int) int {
 	end := marks[index].End
-	if index+1 < len(marks) && marks[index+1].Start == end {
+	if !marks[index].Kind.space {
 		return end
 	}
 	if end < len(value) && value[end] == ' ' {

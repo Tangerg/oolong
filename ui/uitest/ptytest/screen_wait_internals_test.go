@@ -130,10 +130,10 @@ func TestWaitForScreenSeesTextTheRawOutputSplits(t *testing.T) {
 		}
 		done := make(chan result, 1)
 		go func() {
-			screen, err := tr.WaitForScreen(t.Context(), "Ask flame", "ready")
+			screen, err := tr.WaitForScreen(t.Context(), "Enter name", "ready")
 			done <- result{screen, err}
 		}()
-		for _, piece := range []string{"Ask \x1b[1mfla", "me\x1b[", "0m"} {
+		for _, piece := range []string{"Enter \x1b[1mna", "me\x1b[", "0m"} {
 			tr.append([]byte(piece))
 			synctest.Wait()
 			select {
@@ -147,7 +147,7 @@ func TestWaitForScreenSeesTextTheRawOutputSplits(t *testing.T) {
 		if got.err != nil {
 			t.Fatal(got.err)
 		}
-		if !strings.Contains(got.screen.Rows()[0], "Ask flame ready") {
+		if !strings.Contains(got.screen.Rows()[0], "Enter name ready") {
 			t.Fatalf("returned screen = %q", got.screen.Rows())
 		}
 	})

@@ -27,7 +27,7 @@ func TestEditorPreservesDesiredColumnAcrossWrappedElement(t *testing.T) {
 			var editor base.Editor
 			editor.SetText("a\n\nwxyz")
 			editor.SetCursor(base.Caret{Line: 1})
-			editor.InsertElement(base.ElementSpec{Kind: 1, Text: "abcdefg"})
+			editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "abcdefg"})
 			editor.SetCursor(base.Caret{Line: test.from, Byte: test.column})
 			fixture := scenes.Mount(&editor)
 			t.Cleanup(fixture.Root.Close)
@@ -57,7 +57,7 @@ func TestSharedEditorViewsKeepIndependentDesiredColumns(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "a\n\nwxyz"})
 	first := base.NewEditor(base.EditorConfig{Session: session})
 	first.SetCursor(base.Caret{Line: 1})
-	first.InsertElement(base.ElementSpec{Kind: 1, Text: "abcdefg"})
+	first.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "abcdefg"})
 	views := []*base.Editor{first, base.NewEditor(base.EditorConfig{Session: session})}
 	for column, editor := range views {
 		editor.SetCursor(base.Caret{Byte: column})

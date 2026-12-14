@@ -121,6 +121,11 @@ func (s *EditSession) forgetHistory() {
 func (s *EditSession) prepareHistory(view *Editor, policy editHistoryPolicy, changed bool) {
 	if policy == discardEdits {
 		s.history.clear()
+		for _, peer := range s.views.Live() {
+			peer.kills = editorKillRing{}
+			peer.breakContinuation()
+			peer.editLifetime = new(byte)
+		}
 		return
 	}
 	if !changed {

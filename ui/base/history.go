@@ -201,3 +201,46 @@ type Recalled[T any] struct {
 	// At holds byte offsets in the projected search text for highlighting.
 	At []int
 }
+
+// HistoryCursor borrows an immutable oldest-first sequence for a single walk.
+// The starting draft can carry richer state than a stored entry. Copying a
+// cursor copies its position without duplicating the entries.
+type HistoryCursor[T, D any] struct {
+	entries []T
+	draft   D
+	offset  int
+}
+
+// BrowseHistory starts at the draft. The entries and draft are borrowed until
+// the cursor is discarded.
+func BrowseHistory[T, D any](entries []T, draft D) HistoryCursor[T, D] {
+	return HistoryCursor[T, D]{entries: entries, draft: draft}
+}
+
+// Position counts entries back from the draft, zero at the draft.
+func (c HistoryCursor[T, D]) Position() (offset, total int) { return c.offset, len(c.entries) }
+
+// Draft returns the original draft.
+func (c HistoryCursor[T, D]) Draft() D { return c.draft }
+
+// Back visits the next older entry. A boundary leaves the cursor unchanged.
+func (c *HistoryCursor[T, D]) Back() (T, bool) {
+	if c.offset >= len(c.entries) {
+		var zero T
+		return zero, false
+	}
+	c.offset++
+	return c.entries[len(c.entries)-c.offset], true
+}
+
+// Forward visits the next newer entry, returning false upon reaching the draft.
+func (c *HistoryCursor[T, D]) Forward() (T, bool) {
+	if c.offset > 0 {
+		c.offset--
+	}
+	if c.offset == 0 {
+		var zero T
+		return zero, false
+	}
+	return c.entries[len(c.entries)-c.offset], true
+}

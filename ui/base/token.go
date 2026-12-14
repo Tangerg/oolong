@@ -131,20 +131,29 @@ func tokenEnd(line string, start int) int {
 // TokenAtCursor reads the token on the current line. Masked text and tokens intersecting atomic elements are never offered.
 func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
 	lines := e.Session().lines
-	if e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(lines) {
+	if _, _, selected := e.Selection(); selected || e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(lines) {
 		return Token{}, false
 	}
 	token, ok := TokenAt(lines[e.caret.Line], e.caret.Byte, triggers...)
 	if ok {
 		line := e.Session().offsetOf(Caret{Line: e.caret.Line})
 		for _, mark := range e.Session().marks {
-			if mark.Start < line+token.End && line+token.Start-len(token.Trigger.Prefix) < mark.End {
+			if mark.Start < line+token.End && line+token.PrefixStart() < mark.End {
 				return Token{}, false
 			}
 		}
 		token.Line = e.caret.Line
 	}
 	return token, ok
+}
+
+// PrefixStart is the byte offset including the trigger, in the token's line.
+func (t Token) PrefixStart() int { return t.Start - len(t.Trigger.Prefix) }
+
+// EndsLine reports whether the replacement reaches the end of its logical line.
+func (t Token) EndsLine(e *Editor) bool {
+	lines := e.Session().lines
+	return t.Line >= 0 && t.Line < len(lines) && t.End == len(lines[t.Line])
 }
 
 // clone owns every string a caller supplied, so an offer cannot retain a much

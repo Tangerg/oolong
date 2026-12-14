@@ -161,6 +161,7 @@ func DefaultListKeys() *keymap.Map {
 		pageUp: SelectPageUp, pageDown: SelectPageDown,
 		first: SelectFirst, last: SelectLast,
 	})
+	m.SetPressOnly(Activate, true)
 	m.Bind(Activate, input.Chord{Code: input.Enter})
 	return m
 }
@@ -197,6 +198,7 @@ func verticalKeys(actions verticalActions) *keymap.Map {
 // the list's, because the candidates are a list, and the two of its own.
 func DefaultCompletionKeys() *keymap.Map {
 	m := DefaultListKeys()
+	m.SetPressOnly(Accept, true)
 	m.Bind(Accept, input.Chord{Code: input.Tab})
 	m.Bind(Dismiss, input.Chord{Code: input.Esc})
 	return m
@@ -210,6 +212,7 @@ func DefaultDialogKeys() *keymap.Map {
 
 func DefaultActivationKeys() *keymap.Map {
 	m := &keymap.Map{}
+	m.SetPressOnly(Activate, true)
 	m.Bind(Activate, input.Chord{Code: input.Enter})
 	m.Bind(Activate, input.Chord{Code: input.Character, Rune: ' '})
 	return m
@@ -296,6 +299,7 @@ func DefaultConfirmKeys() *keymap.Map {
 // its own use for enter keeps it, since a field is asked first.
 func DefaultFormKeys() *keymap.Map {
 	m := DefaultFocusKeys()
+	m.SetPressOnly(Submit, true)
 	m.Bind(Submit, input.Chord{Code: input.Enter})
 	m.Bind(Cancel, input.Chord{Code: input.Esc})
 	return m

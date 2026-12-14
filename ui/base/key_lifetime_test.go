@@ -225,10 +225,11 @@ func TestDelegatedCompletionKeepsOnlyItsOriginalKeyboardLifetime(t *testing.T) {
 			other := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 			group := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Preview: func(event scene.Event) scene.EventResult {
 				return scene.EventResult{Consumed: completion.Handle(event.Input())}
-			}}, Items: []scene.Item{{Element: editor.Element()}, {Element: completion.Element()}, {Element: other}}})
+			}}, Items: []scene.Item{{Element: editor.Element()}, {Element: completion.Element(), Size: layout.Flex(1)}, {Element: other}}})
 			fixture := scenes.Mount(group.Element())
 			t.Cleanup(fixture.Root.Close)
 			focusElement(t, editor.Element())
+			fixture.Draw(grid.NewSurface(40, 10).View())
 			fixture.Handle(input.Key{Rune: 'x'})
 			if *resolve == nil {
 				t.Fatal("preview could not delegate a key to its completion")

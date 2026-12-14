@@ -273,11 +273,8 @@ func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 	current := model.FirstBlock() + 1
 	skin.Element().SetPaint(func(frame scene.Frame) {
 		window := skin.Draw(frame)
-		top, height, ok := window.Content.Extent(current)
-		if !ok {
-			return
-		}
-		for row := top - window.BodyFrom; row < top-window.BodyFrom+height; row++ {
+		visible := window.VisibleBlock(current)
+		for row := visible.Min.Y; row < visible.Max.Y; row++ {
 			window.Body.Text(19, row, "<", theme.Accent)
 		}
 	})

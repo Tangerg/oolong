@@ -20,6 +20,9 @@ type PanelConfig struct {
 	Scope   *ThemeScope
 	Box     Box
 	Content scene.Element
+	// Title and Footer project live edge labels at paint time. Leave the
+	// corresponding Box field empty when providing a projection.
+	Title, Footer func() string
 }
 
 // Panel combines box geometry with one scene child. It owns appearance; the scene
@@ -31,19 +34,19 @@ type Panel struct {
 	box        Box
 	// title, when set, projects a title owned by another controller. The box then
 	// carries no title of its own, so the two can never disagree.
-	title func() string
-	group *scene.Group
+	title, footer func() string
+	group         *scene.Group
 }
 
 // NewPanel composes box geometry with a child. It panics for invalid box alignment,
 // a Box.Theme or a child already owned by an incompatible scene relation.
 func NewPanel(config PanelConfig) *Panel {
 	look := newAppearance(config.Scope)
-	return newPanel(look, config.Box, config.Content, nil)
+	return newPanel(look, config.Box, config.Content, config.Title, config.Footer)
 }
 
-func newPanel(look appearance, box Box, content scene.Element, title func() string) *Panel {
-	p := &Panel{appearance: look, title: title}
+func newPanel(look appearance, box Box, content scene.Element, title, footer func() string) *Panel {
+	p := &Panel{appearance: look, title: title, footer: footer}
 	if err := p.admit(box); err != nil {
 		panic(err)
 	}
@@ -72,6 +75,9 @@ func (p *Panel) admit(box Box) error {
 	if p.title != nil && box.Title != "" {
 		return errPanelTitle
 	}
+	if p.footer != nil && box.Footer != "" {
+		return errors.New("kit: this panel's footer belongs to its controller")
+	}
 	return nil
 }
 
@@ -86,6 +92,9 @@ func (p *Panel) presented() Box {
 	}
 	if p.title != nil {
 		box.Title = p.title()
+	}
+	if p.footer != nil {
+		box.Footer = p.footer()
 	}
 	return box
 }
@@ -116,8 +125,8 @@ func (p *Panel) measure(axis layout.Axis, across int) int {
 // from the panel's scope when painting.
 func (p *Panel) Box() Box { return p.box.clone() }
 
-// SetBox panics for invalid title or footer alignment, a Box.Theme, a title on a
-// panel whose title has another owner, or with scene.ErrBusy outside owner
+// SetBox panics for invalid title or footer alignment, a Box.Theme, a label on a
+// panel whose label has another owner, or with scene.ErrBusy outside owner
 // mutation, before the retained presentation can change.
 func (p *Panel) SetBox(value Box) {
 	element := p.Element()

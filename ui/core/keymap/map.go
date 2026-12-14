@@ -72,6 +72,7 @@ func newBinding(action Action, keys input.Keys) Binding {
 type Map struct {
 	_ identity.NoCopy
 
+	pressOnly       map[Action]bool
 	sequenceTimeout time.Duration
 	resolver        Resolver
 	bound           []Binding
@@ -202,7 +203,34 @@ func (m *Map) ActionFor(key input.Key) (Action, bool) {
 		return "", false
 	}
 	node, _ := m.matchKey(nil, key)
-	return m.actionAt(node)
+	action, matched := m.actionAt(node)
+	if matched && m.suppresses(key, action) {
+		return "", false
+	}
+	return action, matched
+}
+
+func (m *Map) suppresses(key input.Key, action Action) bool {
+	return key.Transition == input.Repeat && m.pressOnly[action]
+}
+
+// SetPressOnly makes a repeated stroke consume its binding without running the
+// action. A terminal must report repeat transitions to distinguish a held key.
+func (m *Map) SetPressOnly(action Action, enabled bool) {
+	requireAction(action)
+	if m.pressOnly[action] == enabled {
+		return
+	}
+	subscribers := m.checkSubscribers()
+	if enabled {
+		if m.pressOnly == nil {
+			m.pressOnly = make(map[Action]bool)
+		}
+		m.pressOnly[Action(strings.Clone(action.String()))] = true
+	} else {
+		delete(m.pressOnly, action)
+	}
+	m.publishChange(subscribers)
 }
 
 func (m *Map) actionAt(node *trieNode) (Action, bool) {

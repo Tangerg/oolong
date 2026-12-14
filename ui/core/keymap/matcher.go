@@ -149,6 +149,9 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 	}
 
 	action, exact := bindings.actionAt(node)
+	if bindings.suppresses(key, action) {
+		return true, true
+	}
 	if !m.Reset(nil) {
 		return true, true
 	}

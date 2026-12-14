@@ -5,8 +5,9 @@ import "github.com/Tangerg/oolong/ui/core/text"
 // Nested commands publish only after cursor, selection and scroll agree. Document
 // commits reset this baseline after mapping every shared view, before observers run.
 type editorViewUpdates struct {
-	depth  int
-	before editorViewState
+	changes subscriptions[struct{}]
+	depth   int
+	before  editorViewState
 }
 
 type editorViewState struct {
@@ -41,7 +42,7 @@ func (e *Editor) endViewUpdate() {
 
 func (e *Editor) publishViewUpdate() {
 	e.updates.before = e.viewState()
-	e.element.Invalidate()
+	e.updates.changes.publish(struct{}{}, e.element.Invalidate)
 }
 
 func (e *Editor) requireMutable() {

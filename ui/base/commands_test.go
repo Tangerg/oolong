@@ -126,7 +126,7 @@ func TestCommandsBreakEqualSearchScoresByRecency(t *testing.T) {
 	}
 }
 
-func TestCommandsRankAliasMatchesWithoutPuttingThemBeforeNames(t *testing.T) {
+func TestCommandsPreferExactSpellingsThenVisibleNames(t *testing.T) {
 	var commands base.Commands[struct{}]
 	commands.Add(base.Command{Name: "first", Aliases: []string{"far-a-b"}}, struct{}{})
 	commands.Add(base.Command{Name: "second", Aliases: []string{"ab"}}, struct{}{})
@@ -138,8 +138,8 @@ func TestCommandsRankAliasMatchesWithoutPuttingThemBeforeNames(t *testing.T) {
 
 	commands.Add(base.Command{Name: "a---b"}, struct{}{})
 	got = names(commands.Find("ab"))
-	if len(got) != 3 || got[0] != "a---b" {
-		t.Fatalf("name and alias search order = %v, want every name match before aliases", got)
+	if len(got) != 3 || got[0] != "second" || got[1] != "a---b" || got[2] != "first" {
+		t.Fatalf("name and alias search order = %v, want exact alias then name then partial alias", got)
 	}
 }
 
@@ -264,5 +264,18 @@ func TestCommandsRememberOnlyRecently(t *testing.T) {
 	// The most recent is still first, however many were used.
 	if got[0] != string(rune('a'+39%26))+string(rune('0'+39/26)) {
 		t.Errorf("the list starts with %q, want the last one used", got[0])
+	}
+}
+
+func TestCommandClearReleasesAliasesAndRecency(t *testing.T) {
+	c := registry()
+	c.Used("clear")
+	c.Clear()
+	if len(c.Find("")) > 0 {
+		t.Fatal("clear retained a command")
+	}
+	c.Add(base.Command{Name: "cls"}, "new")
+	if len(c.Find("cls")) != 1 {
+		t.Fatal("clear retained the alias")
 	}
 }

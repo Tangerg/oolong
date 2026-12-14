@@ -86,11 +86,17 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 Use `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
 
-Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Keep any application payloads alongside it. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.
+Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Read the value through the captured identity. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.
 
 Use `draft.Project` to render a string from a captured range. The callback receives each complete element's identity, kind and text. Return the text to keep it, a replacement to transform it, or an empty string to omit it with the same spacing as `RemoveElement`. Projection leaves history untouched. Read each caller value with `id.Value()`. Treat values as immutable because captures, undo and redo share them. `editor.Snapshot()` saves content and caret. `editor.Restore(snapshot)` publishes both together and discards the previous undo history. `TokenAtCursor` excludes tokens intersecting atomic elements.
 
 Multiline editors opt into `text.LayoutConfig.ReserveCaret`. A full logical line receives an empty continuation row for its final insertion position. Height, scrolling, vertical movement, hit testing and selection all consume that same immutable projection, including gutter and resize handling. Ordinary text layouts keep their existing passive row count unless they request this editing policy.
+
+Request a removable trailing space with `ElementSpec.SpaceAfter`. A space retyped by the user belongs to the text. `EditContent.Split` returns text and byte-positioned elements. `Editor.ResetContent` rebuilds them with fresh identities in one publication. `RemoveElements` takes one undo step. Internal yanks preserve values. The external clipboard carries plain text. `Text.Reset` and editor resets drop undo and kill history and invalidate any previously captured `Editor.Target`.
+
+`Completion.Bind` follows cursor, selection, focus and document changes. The lookup may call `Resolve` immediately or return a function to cancel outstanding work. Use `Submit` for the host submission key. Mounted keyboard acceptance requires a visible selection in the written frame. `Map.SetPressOnly` suppresses repeats reported by the terminal. `Commands.Find` prioritizes exact names and aliases.
+
+`BrowseHistory` borrows read-only entries and keeps a separately typed starting draft. When replacing reading content, pass the old-to-new block correspondence to `TranscriptSearch.Restore` to preserve the selected occurrence and reading intent. Decorate visible body rows with `TranscriptView.VisibleBlock`.
 
 ## Interactive rows and dialogs
 

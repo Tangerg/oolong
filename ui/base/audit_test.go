@@ -50,7 +50,7 @@ func TestTreeAcceptsAcyclicSharedPrefix(t *testing.T) {
 
 func TestElementPayloadReachabilityIncludesUndoAndRedo(t *testing.T) {
 	var e base.Editor
-	element := e.InsertElement(base.ElementSpec{Kind: 1, Text: "label", Value: "original"})
+	element := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "label", Value: "original"})
 	e.RemoveElement(element.ID)
 	e.Undo()
 	if got := e.Elements(); len(got) != 1 || got[0].ID != element.ID || got[0].ID.Value() != "original" {

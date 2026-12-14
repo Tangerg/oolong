@@ -41,6 +41,7 @@ type Editor struct {
 	// for subsequent movement and edits. Nil when no click asked for it.
 	rowEnd *Caret
 
+	editLifetime *byte
 	kills        editorKillRing
 	continuation editorContinuation
 

@@ -340,7 +340,7 @@ func TestClickingStepsOverAnElement(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	e := editorWith("")
-	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
+	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	mouseAt(scenes, e, click(3, 0), 40)
 	col := e.Cursor().Byte
 	if col != len("@main.go") {

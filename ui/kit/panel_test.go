@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -253,5 +254,25 @@ func TestPanelKeepsFocusedDescendantWhenReinstallingContent(t *testing.T) {
 	}
 	if !second.Focused() {
 		t.Fatal("unchanged panel content moved focus away from its selected descendant")
+	}
+}
+
+func TestPanelProjectsCurrentEdgeLabels(t *testing.T) {
+	label := "old"
+	p := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Title: func() string { return label }, Footer: func() string { return label }})
+	root := scenetest.For(t).Mount(p.Element())
+	v := grid.NewSurface(20, 4).View()
+	root.Draw(v)
+	label = "new"
+	p.Element().Invalidate()
+	root.Draw(v)
+	for _, y := range []int{0, 3} {
+		var row strings.Builder
+		for x := range 20 {
+			row.WriteString(gridtest.CellAt(v, x, y).Content())
+		}
+		if !strings.Contains(row.String(), label) {
+			t.Fatalf("stale edge %q", row.String())
+		}
 	}
 }

@@ -21,9 +21,8 @@ type Candidate struct {
 	// offered and what it inserts are usually the same thing.
 	Label  string
 	Detail string
-	// Matched are byte offsets in the label that the query matched, picked out as the
-	// row is drawn. It is what [fuzzy.Match.At] returns, and leaving it nil simply
-	// highlights nothing.
+	// Matched contains byte offsets in the displayed label, one space and Detail.
+	// A match against only the label is also valid.
 	Matched []int
 }
 
@@ -47,10 +46,14 @@ type Completion struct {
 	maxRows      int
 	accept       func(c Candidate, t Token)
 
-	list       rows[Candidate]
-	token      Token
-	pending    CompletionRequest
-	suppressed bool
+	list         rows[Candidate]
+	token        Token
+	pending      CompletionRequest
+	suppressed   bool
+	accepting    bool
+	cancelLookup func()
+	binding      *byte
+	refresh      func(bool)
 }
 
 // DefaultCompletionRows is how many candidates are shown at once when nothing says
@@ -131,6 +134,7 @@ func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) 
 		c.Dismiss()
 		return false
 	}
+	c.cancelLookup = nil
 	c.Offer(c.token, candidates)
 	return true
 }
@@ -148,7 +152,12 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 		c.Dismiss()
 		return
 	}
+	cancel := c.cancelLookup
+	if cancel != nil {
+		defer cancel()
+	}
 	c.list.keys.Reset(func() {
+		c.cancelLookup = nil
 		c.token, c.pending, c.suppressed = t.clone(), CompletionRequest{}, false
 		c.list.installItems(own(c.list.items, candidates), 0)
 		for i := range c.list.items {
@@ -167,11 +176,18 @@ func (c *Completion) Dismiss() bool {
 }
 
 func (c *Completion) reset(t Token, pending CompletionRequest, suppressed bool) bool {
-	return c.list.keys.Reset(func() {
+	cancel := c.cancelLookup
+	c.cancelLookup = nil
+	retained := c.list.keys.Reset(func() {
 		c.token, c.pending, c.suppressed = t.clone(), pending, suppressed
 		c.list.installItems(nil, 0)
 		c.list.notifyChange()
 	})
+	revision := c.list.contentRevision
+	if cancel != nil {
+		cancel()
+	}
+	return retained && revision == c.list.contentRevision
 }
 
 // Open reports whether anything is being offered, which is what tells the interface
@@ -225,12 +241,12 @@ func (c Candidate) clone() Candidate {
 func (c *Completion) Handle(ev input.Event) bool {
 	requireMutable(c.element)
 	if !c.Open() {
-		return c.Pending() && c.list.handleKey(ev, completionKeys, c.Do)
+		return c.Pending() && c.list.handleKey(ev, completionKeys, c.keyboardAction)
 	}
 	if mouse, ok := ev.(input.Mouse); ok {
 		return c.list.Handle(mouse)
 	}
-	return c.list.handleKey(ev, completionKeys, c.Do)
+	return c.list.handleKey(ev, completionKeys, c.keyboardAction)
 }
 
 // Do runs the completion's actions and the list's.
@@ -268,6 +284,8 @@ func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool
 	if !c.valid(token) {
 		return scene.ActionResult[Candidate]{}, true
 	}
+	c.accepting = true
+	defer func() { c.accepting = false }()
 	accept(candidate.snapshot(), token)
 	return scene.ActionResult[Candidate]{State: scene.Applied, Value: candidate}, true
 }
@@ -316,11 +334,23 @@ type CompletionRenderer interface {
 	Width(candidate Candidate) int
 }
 
-type DefaultCompletionRenderer struct{}
+// DefaultCompletionRenderer shares the same field layout with filtered choices.
+// Marker reserves a leading selection column. Indicator always precedes the label.
+type DefaultCompletionRenderer struct {
+	Marker    string
+	Indicator text.Line
+}
+
+func (r DefaultCompletionRenderer) prefix() int {
+	if r.Marker == "" {
+		return r.Indicator.Width()
+	}
+	return layout.Sum(text.Width(r.Marker), 1, r.Indicator.Width())
+}
 
 // Width includes the label, the detail and their gap.
-func (DefaultCompletionRenderer) Width(candidate Candidate) int {
-	width := text.Width(candidate.shown())
+func (r DefaultCompletionRenderer) Width(candidate Candidate) int {
+	width := layout.Sum(r.prefix(), text.Width(candidate.shown()))
 	if candidate.Detail != "" {
 		width = layout.Sum(width, detailGap, text.Width(candidate.Detail))
 	}
@@ -354,24 +384,36 @@ func (c *Completion) Draw(v scene.Frame) {
 	})
 }
 
-func (DefaultCompletionRenderer) DrawRow(v grid.View, candidate Candidate, selected bool, look Look) {
+func (r DefaultCompletionRenderer) DrawRow(v grid.View, candidate Candidate, selected bool, look Look) {
 	width, _ := v.Size()
-	base := look.Text
+	style := look.Text
 	if selected {
-		base = base.Merge(look.Selection)
-		v.Fill(v.Bounds(), base)
+		style = style.Merge(look.Selection)
+		v.Fill(v.Bounds(), style)
+		if r.Marker != "" {
+			v.Text(0, 0, r.Marker, style.Merge(look.Accent))
+		}
 	}
-	label := text.Highlight(candidate.shown(), candidate.Matched, base, base.Merge(look.Accent))
-	at := label.Draw(v, 0, 0)
-
-	if candidate.Detail == "" {
+	at := r.prefix()
+	r.Indicator.Draw(v, at-r.Indicator.Width(), 0)
+	if at >= width {
 		return
 	}
+	shown := candidate.shown()
+	accent := style.Merge(look.Accent)
+	label := text.Highlight(shown, candidate.Matched, style, accent).Truncate(width-at, look.Ellipsis)
+	at += label.Draw(v, at, 0)
 	room := layout.Remaining(width, at, detailGap)
-	if room <= 0 {
+	if room == 0 || candidate.Detail == "" {
 		return
 	}
-	detail := text.Of(candidate.Detail, base.Merge(look.Subtle)).Truncate(room, look.Ellipsis)
+	var offsets []int
+	for _, pos := range candidate.Matched {
+		if pos > len(shown) {
+			offsets = append(offsets, pos-len(shown)-1)
+		}
+	}
+	detail := text.Highlight(candidate.Detail, offsets, style.Merge(look.Subtle), accent).Truncate(room, look.Ellipsis)
 	detail.Draw(v, width-detail.Width(), 0)
 }
 
@@ -401,11 +443,10 @@ func (c *Completion) CurrentToken() (Token, bool) {
 func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	element := c.element
 	requireMutable(element)
-	c.list.keys.Reset(func() {
-		c.currentToken = value
-		c.pending, c.suppressed = CompletionRequest{}, false
-		element.Invalidate()
-	})
+	c.currentToken = value
+	if c.Dismiss() && c.binding != nil {
+		c.Refresh()
+	}
 }
 
 func (c *Completion) Renderer() CompletionRenderer { return c.renderer }
@@ -472,4 +513,100 @@ func (c *Completion) Element() scene.Element {
 		c.list.adopt(c.element)
 	}
 	return c.element
+}
+
+// Bind follows document, cursor, selection and focus changes through CurrentToken.
+// The lookup runs on the owner and may Resolve immediately or return a function
+// cancelling its outstanding work. Acceptance does not reopen its own replacement.
+// The returned function detaches the lookup and revokes its outstanding offer.
+func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) func()) func() {
+	requireMutable(c.element)
+	if editor == nil || lookup == nil || c.currentToken == nil || c.binding != nil {
+		panic("base: invalid completion binding")
+	}
+	binding := new(byte)
+	c.binding = binding
+	var last Token
+	var target EditTarget
+	var active bool
+	c.refresh = func(force bool) {
+		token, ok := c.CurrentToken()
+		if !force && ok == active && token == last && target.Current(editor) {
+			return
+		}
+		last, active, target = token.clone(), ok, editor.Target()
+		if c.accepting {
+			return
+		}
+		if !ok {
+			c.Dismiss()
+			return
+		}
+		c.startLookup(token, lookup)
+	}
+	stop := editor.updates.changes.add(func(struct{}) {
+		if c.binding == binding {
+			c.refresh(false)
+		}
+	})
+	c.Refresh()
+	return func() {
+		if c.binding != binding {
+			return
+		}
+		stop()
+		c.binding, c.refresh = nil, nil
+		c.Dismiss()
+	}
+}
+
+func (c *Completion) startLookup(token Token, lookup func(CompletionRequest, Token) func()) {
+	request, start := c.Begin(token)
+	if !start {
+		return
+	}
+	cancel := lookup(request, token)
+	if c.pending == request {
+		c.cancelLookup = cancel
+	} else if cancel != nil {
+		cancel()
+	}
+}
+
+// Refresh repeats a bound lookup after a change to the candidate source.
+// An explicitly dismissed token stays dismissed.
+func (c *Completion) Refresh() {
+	requireMutable(c.element)
+	if c.refresh != nil {
+		c.refresh(true)
+	}
+}
+
+// Submit resolves the host's submission key. A true result consumes it, including
+// when a lookup is pending or the selected row has not reached the terminal.
+// A complete input may pass through without accepting any suggestion.
+func (c *Completion) Submit(complete bool) bool {
+	if !c.Open() {
+		return c.Pending()
+	}
+	if complete {
+		return !c.Dismiss()
+	}
+	return c.keyboardAction(Accept)
+}
+
+func (c *Completion) keyboardAction(action keymap.Action) bool {
+	if action != Accept && action != Activate {
+		return c.Do(action)
+	}
+	if c.Pending() {
+		return true
+	}
+	if c.element.HasBeenAttached() {
+		p, ok := c.list.presentation.Presented(c.element)
+		if !ok || p.visible.Empty() || p.selected != c.list.Selected() || p.selected-p.first < p.visible.Min.Y || p.selected-p.first >= p.visible.Max.Y {
+			return true
+		}
+	}
+	return c.Do(Accept)
 }

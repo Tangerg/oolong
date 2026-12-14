@@ -439,7 +439,7 @@ func (l *rows[T]) DrawRows(v scene.Frame, draw func(grid.View, int, T, bool)) {
 	}
 	first := scroll.Offset()
 	visible := v.Visible()
-	p := listPresentation{visible: visible, window: height, first: first, total: total, contentRevision: l.contentRevision}
+	p := listPresentation{selected: selected, visible: visible, window: height, first: first, total: total, contentRevision: l.contentRevision}
 	if l.interactive != nil && draw == nil {
 		p.targets = make(map[int][]RowTarget)
 	}
@@ -487,10 +487,10 @@ func (l *rows[T]) rowState(index int, selected bool) RowState {
 }
 
 type listPresentation struct {
-	targets              map[int][]RowTarget
-	contentRevision      uint64
-	visible              image.Rectangle
-	window, first, total int
+	targets                        map[int][]RowTarget
+	contentRevision                uint64
+	visible                        image.Rectangle
+	window, first, total, selected int
 }
 
 func (l *rows[T]) clampIndex(i int) int {

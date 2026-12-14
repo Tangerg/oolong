@@ -2,6 +2,7 @@ package kit
 
 import (
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -17,4 +18,13 @@ type Status struct {
 
 func (s *Status) Draw(v grid.View) {
 	Split{Start: s.line(), End: text.Of(s.Elapsed, s.Theme.Subtle), Ellipsis: s.Glyphs.Ellipsis}.Draw(v)
+}
+
+// Width is the number of columns required to show all fields together.
+func (s *Status) Width() int {
+	width := s.line().Width()
+	if elapsed := text.Width(s.Elapsed); elapsed > 0 {
+		return layout.Sum(max(width, 1), 1, elapsed)
+	}
+	return width
 }

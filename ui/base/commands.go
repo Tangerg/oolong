@@ -84,6 +84,12 @@ func (c *Commands[T]) Remove(name string) bool {
 	return false
 }
 
+// Clear releases every registration and its usage history.
+func (c *Commands[T]) Clear() {
+	c.list = nil
+	c.used = nil
+}
+
 func (c *Commands[T]) Len() int { return len(c.list) }
 
 // Lookup returns a command snapshot and its caller-owned value for exactly this name or alias.
@@ -140,6 +146,7 @@ func (c *Commands[T]) Find(query string) []Found {
 	for i := range c.list {
 		command := &c.list[i].command
 		if match, ok := matchCommand(command, query); ok {
+			match.exact = command.hasSpelling(query)
 			if recent := slices.Index(c.used, command.Name); recent >= 0 {
 				match.recency = len(c.used) - recent
 			}
@@ -162,6 +169,7 @@ type commandMatch struct {
 	command *Command
 	match   fuzzy.Match
 	recency int
+	exact   bool
 	alias   bool
 }
 
@@ -180,9 +188,14 @@ func matchCommand(c *Command, query string) (commandMatch, bool) {
 	return commandMatch{command: c, match: best, alias: true}, found
 }
 
-// compare orders every name match before an alias match, because what is shown is
-// a name, and then by fuzzy score and recency.
+// Exact spelling agrees with Lookup. Other matches prefer a visible name, then score and recency.
 func (a commandMatch) compare(b commandMatch) int {
+	if a.exact != b.exact {
+		if a.exact {
+			return -1
+		}
+		return 1
+	}
 	if a.alias != b.alias {
 		if a.alias {
 			return 1

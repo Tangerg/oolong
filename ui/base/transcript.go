@@ -417,6 +417,23 @@ func (t *Transcript) Complete(id BlockID) bool {
 	return true
 }
 
+// BlockAt returns the retained block at a zero-based display index, or zero.
+func (t *Transcript) BlockAt(index int) BlockID {
+	if index < 0 || index >= t.Len() {
+		return 0
+	}
+	return t.entries.At(index).id
+}
+
+// BlockIndex returns the current display index, or -1 for an absent block.
+func (t *Transcript) BlockIndex(id BlockID) int {
+	first := t.FirstBlock()
+	if id < first || id >= t.next {
+		return -1
+	}
+	return int(id - first) //nolint:gosec // G115: bounded by the number of retained entries.
+}
+
 // BlockIDs returns retained identities in display order, independent of future edits.
 func (t *Transcript) BlockIDs() []BlockID {
 	ids := make([]BlockID, 0, t.Len())
@@ -454,11 +471,11 @@ func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 // retained resolves an identity in O(1): identities are issued in order and leave
 // only from the start, so the retained ones are exactly [FirstBlock, next).
 func (t *Transcript) retained(id BlockID) (*TranscriptItem, bool) {
-	first := t.FirstBlock()
-	if id < first || id >= t.next {
+	index := t.BlockIndex(id)
+	if index < 0 {
 		return nil, false
 	}
-	return t.entries.At(int(id - first)), true //nolint:gosec // G115: below next, so within the retained length.
+	return t.entries.At(index), true
 }
 
 // AddDocument subscribes once to source revisions, final preparation and automatic retention transitions.
@@ -629,6 +646,16 @@ type TranscriptView struct {
 	Header     image.Rectangle
 	HeaderFrom int
 	Pinned     Pinned
+}
+
+// VisibleBlock clips a retained block to the visible body, excluding sticky
+// headers. The rectangle uses Body coordinates and is empty off screen.
+func (v TranscriptView) VisibleBlock(id BlockID) image.Rectangle {
+	top, height, ok := v.Content.Extent(id)
+	if !ok {
+		return image.Rectangle{}
+	}
+	return grid.Area(0, top-v.BodyFrom, v.Content.Width(), height).Intersect(v.Body.Visible())
 }
 
 // Sticky furniture covers part of the full scroll viewport; it never changes the

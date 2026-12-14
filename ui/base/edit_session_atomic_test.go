@@ -53,7 +53,7 @@ func TestElementInsertionPublishesIdentityBeforeSubscribersRun(t *testing.T) {
 		}
 	})
 	defer unsubscribe()
-	element := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "tag"})
+	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "tag"})
 	if len(beforeReset) != 1 || beforeReset[0].ID != element.ID {
 		t.Errorf("subscriber saw elements %+v before replacing insertion %+v", beforeReset, element)
 	}
@@ -224,7 +224,7 @@ func TestEditingAfterUndoKeepsEarlierTextAndElementPositions(t *testing.T) {
 	s := base.NewEditSession(base.EditSessionConfig{Initial: "tail"})
 	writer := base.NewEditor(base.EditorConfig{Session: s})
 	peer := base.NewEditor(base.EditorConfig{Session: s})
-	chip := writer.InsertElement(base.ElementSpec{Kind: fileChip, Text: "chip"})
+	chip := writer.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "chip"})
 	insertAtStart := func(value string) {
 		peer.SetCursor(base.Caret{})
 		peer.Insert(value)

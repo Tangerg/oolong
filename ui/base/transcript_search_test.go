@@ -140,3 +140,44 @@ func TestTranscriptSearchRejectsLateLimitAndFollowsTheSelectedOccurrence(t *test
 		t.Fatal("cleared matches remained navigable")
 	}
 }
+
+func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	item := transcriptAdd(t, m, transcriptBody("x\nx"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 8, 1, 1)
+	var s base.TranscriptSearch
+	s.Find(m, "x")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := s.Watch(ctx, base.SearchWatch{
+		Dispatch: func(ctx context.Context, fn func() error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fn()
+		},
+		Content: func() *base.Transcript { return m }, Changes: func() <-chan struct{} { return root.Changes() },
+		Updated: func(update base.SearchUpdate) {
+			if !update.Initial {
+				cancel()
+				return
+			}
+			if !s.Step(m, 1) {
+				t.Fatal("second occurrence unavailable")
+			}
+			m = transcriptModel(t, base.TranscriptConfig{})
+			transcriptAdd(t, m, transcriptBody("x"))
+			target := transcriptAdd(t, m, transcriptBody("x\nx"))
+			root = transcriptScene(t, m)
+			transcriptCommit(t, root, 6, 1, 2)
+			if m.BlockAt(1) != target.ID() || m.BlockIndex(target.ID()) != 1 || m.BlockIndex(m.BlockAt(2)) != -1 {
+				t.Fatal("block lookup")
+			}
+			s.Restore(m, &s, map[base.BlockID]base.BlockID{item.ID(): target.ID()})
+		},
+	})
+	if !errors.Is(err, context.Canceled) || m.CurrentMatch(m.Layout()) != 2 {
+		t.Fatalf("restored occurrence=%d, error=%v", m.CurrentMatch(m.Layout()), err)
+	}
+}

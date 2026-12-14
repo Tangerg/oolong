@@ -48,6 +48,26 @@ func (s *Snapshot[T]) Revision() uint64 { return s.revision }
 
 func (s *Snapshot[T]) prepared() any { return s.pending }
 
+// Presented reads a projection from the last written frame for this attachment
+// and content. A resize, detach or content replacement revokes that evidence.
+func (s *Snapshot[T]) Presented(element Element) (T, bool) {
+	var zero T
+	if !element.Alive() {
+		return zero, false
+	}
+	n := element.node
+	frame := n.root.writtenGeometry()
+	if frame == nil || !n.root.currentGeometry(n, frame) {
+		return zero, false
+	}
+	value, ok := frame.projections[s]
+	if value == nil {
+		return zero, ok
+	}
+	projection, ok := value.(T)
+	return projection, ok
+}
+
 // Stage reserves the sole producer of this snapshot in a candidate frame.
 // The returned handle can refine that producer's value until its paint callback returns.
 // It panics outside an active Prepare, during a read-only projection, or when a

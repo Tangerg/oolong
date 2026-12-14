@@ -37,6 +37,7 @@ func (s *EditSession) Capture(start, end int) EditContent {
 		}
 		mark.Start -= start
 		mark.End -= start
+		mark.Kind.space = mark.Kind.space && mark.End < len(part)
 		if clipped && (!text.IsClusterBoundary(part, mark.Start) || !text.IsClusterBoundary(part, mark.End)) {
 			continue
 		}
@@ -62,7 +63,7 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 	from := 0
 	for i, mark := range c.marks {
 		result.WriteString(c.value[from:mark.Start])
-		body := render(ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind}, mark.Kind.kind, c.value[mark.Start:mark.End])
+		body := render(ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind.elementData}, mark.Kind.kind, c.value[mark.Start:mark.End])
 		result.WriteString(body)
 		from = mark.End
 		if body == "" {
@@ -78,7 +79,7 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
 	return func(yield func(int, ElementID) bool) {
 		for _, mark := range c.marks {
-			if !yield(mark.Start, ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind}) {
+			if !yield(mark.Start, ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind.elementData}) {
 				return
 			}
 		}

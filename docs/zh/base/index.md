@@ -86,11 +86,17 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 用 `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` 一次将指定行内的字节范围替换为原子元素。补全时可以直接替换词元，无需先移动光标创建选区，一次撤销即可恢复。
 
-用 `session.Capture(start, end)` 保存草稿，两个参数都是整个文档中的字节偏移。返回的快照保存文本和完整原子元素的 ID，应用负责另存这些 ID 对应的原始数据。在同一会话调用 `editor.SetContent(draft)` 会一次恢复文本和元素身份。订阅者能直接读到完整草稿，用户撤销一次即可返回召回前的文档。
+用 `session.Capture(start, end)` 保存草稿，两个参数都是整个文档中的字节偏移。返回的快照保存文本和完整原子元素的 ID，值可以通过 ID 读取。在同一会话调用 `editor.SetContent(draft)` 会一次恢复文本和元素身份。订阅者能直接读到完整草稿，用户撤销一次即可返回召回前的文档。
 
 用 `draft.Project` 把捕获范围投影为字符串。回调收到完整元素的身份、类型和文本。返回原文会保留元素，返回替换文本会转换元素，返回空字符串则按 `RemoveElement` 的间隔规则省略元素。投影不改变编辑历史。用 `id.Value()` 读取调用方提供的值。快照、撤销和重做共享该值，应将其视为不可变数据。`editor.Snapshot()` 同时保存内容和光标。`editor.Restore(snapshot)` 一次发布两者并清除旧撤销历史。`TokenAtCursor` 排除与原子元素相交的词元。
 
 多行编辑器启用 `text.LayoutConfig.ReserveCaret`。逻辑行恰好填满末行时，投影添加空续行容纳末尾插入位置。高度、滚动、垂直移动、命中和选区共用该不可变投影，行号槽和缩放同样遵守此映射。普通文本布局仅在明确请求这项编辑策略时才改变被动行数。
+
+用 `ElementSpec.SpaceAfter` 显式请求可移除的尾空格。用户重新输入的空格归正文所有。`EditContent.Split` 返回正文和按字节定位的元素，`Editor.ResetContent` 一次重建文档并赋予新身份。`RemoveElements` 可以一次撤销。内部剪回保留元素值，外部剪贴板只传递文本。`Text.Reset` 和编辑器重置会清空撤销与剪回历史，并使原有的 `Editor.Target` 失效。
+
+`Completion.Bind` 在光标、选区、焦点或文档改变时重新读取词元。查询函数可同步调用 `Resolve`，也可返回取消异步工作的函数。用 `Submit` 处理宿主的提交键。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
+
+`BrowseHistory` 借用只读记录并保留不同类型的起始草稿。替换阅读内容时，用 `TranscriptSearch.Restore` 传入旧块到新块的对应关系，保持当前匹配和阅读意图。用 `TranscriptView.VisibleBlock` 在本帧的可见正文内绘制装饰。
 
 ## 行内操作和对话框
 

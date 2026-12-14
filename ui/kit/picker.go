@@ -69,19 +69,14 @@ func (p *Picker[T]) HandleKey(key input.Key) bool {
 	if !key.Down() {
 		return false
 	}
-	switch key.Code {
-	case input.Enter:
-		p.filter.Do(base.Activate)
+	if p.filter.Handle(key) {
 		return true
-	case input.Esc:
-		if p.cancel == nil {
-			return false
-		}
-		p.cancel()
-		return true
-	case input.Up, input.Down, input.PageUp, input.PageDown, input.Home, input.End:
-		return p.filter.Handle(key)
-	default:
-		return false
 	}
+	if key.Is(input.Esc, 0) && p.cancel != nil {
+		if key.Transition == input.Press {
+			p.cancel()
+		}
+		return true
+	}
+	return false
 }

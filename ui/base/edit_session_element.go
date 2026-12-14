@@ -20,6 +20,8 @@ type ElementSpec struct {
 	Kind  ElementKind
 	Text  string
 	Value any
+	// SpaceAfter inserts a removable space. Editing that boundary releases the space.
+	SpaceAfter bool
 }
 
 type elementData struct {
@@ -172,7 +174,12 @@ func (s *EditSession) caretAt(at int) Caret {
 	return s.end()
 }
 
-type elementMark = text.Mark[*elementData]
+type elementBinding struct {
+	*elementData
+	space bool
+}
+
+type elementMark = text.Mark[elementBinding]
 
 func (s *EditSession) elementOf(m elementMark) Element {
 	el := s.elementRange(m)
@@ -183,7 +190,7 @@ func (s *EditSession) elementOf(m elementMark) Element {
 func (s *EditSession) elementRange(m elementMark) Element {
 	start := s.caretAt(m.Start)
 	return Element{
-		ID:    ElementID{owner: s.elementOwner, serial: m.ID, data: m.Kind},
+		ID:    ElementID{owner: s.elementOwner, serial: m.ID, data: m.Kind.elementData},
 		Kind:  m.Kind.kind,
 		Line:  start.Line,
 		Start: start.Byte,

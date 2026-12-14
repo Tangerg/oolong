@@ -10,7 +10,11 @@ import (
 // ErrPasteStale reports a read whose original edit location no longer exists.
 var ErrPasteStale = errors.New("base: clipboard read target changed")
 
-type pasteTarget struct {
+// EditTarget binds a delayed insertion to one edit lifetime and replacement range.
+// The zero target is invalid. Losing focus alone does not invalidate a target.
+type EditTarget struct {
+	view       *Editor
+	lifetime   *byte
 	attachment scene.Attachment
 	session    *EditSession
 	revision   uint64
@@ -44,16 +48,12 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	if !element.Alive() && element.HasBeenAttached() {
 		return scene.ErrDetached
 	}
-	start, end := e.replacementRange()
-	target := pasteTarget{
-		attachment: element.Attachment(), session: e.Session(), revision: e.Revision(),
-		cursor: e.caret, start: start, end: end,
-	}
+	target := e.Target()
 	return e.clipboard.Read(ctx, func(value string, err error) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err == nil && !target.current(e) {
+		if err == nil && !target.Current(e) {
 			err = ErrPasteStale
 		}
 		if err == nil && value != "" {
@@ -63,7 +63,20 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	})
 }
 
-func (p pasteTarget) current(e *Editor) bool {
+// Target captures the current recipient before starting asynchronous work.
+func (e *Editor) Target() EditTarget {
+	start, end := e.replacementRange()
+	return EditTarget{
+		view: e, attachment: e.element.Attachment(), session: e.Session(), lifetime: e.editLifetime,
+		revision: e.Revision(), cursor: e.caret, start: start, end: end,
+	}
+}
+
+// Current checks the document, position and attachment on the UI owner.
+func (p EditTarget) Current(e *Editor) bool {
+	if p.view == nil || p.view != e || p.lifetime != e.editLifetime {
+		return false
+	}
 	start, end := e.replacementRange()
 	if p.session != e.Session() || p.revision != e.Revision() ||
 		p.cursor != e.caret || p.start != start || p.end != end {

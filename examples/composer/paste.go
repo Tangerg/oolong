@@ -10,7 +10,7 @@ import (
 
 func (p *prompt) insertPaste(body string) {
 	paste := pasteText(body)
-	p.composer.Controller().InsertElement(base.ElementSpec{Kind: pasteElement, Text: paste.label(), Value: paste})
+	p.composer.Controller().InsertElement(base.ElementSpec{SpaceAfter: true, Kind: pasteElement, Text: paste.label(), Value: paste})
 	p.status = fmt.Sprintf("%d-line paste attached; backspace removes it atomically", paste.lineCount())
 }
 

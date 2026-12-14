@@ -96,3 +96,20 @@ func TestHelpSkipsAnActionNobodyCanPress(t *testing.T) {
 		t.Fatalf("row = %q, want the bound one shown", rows[0])
 	}
 }
+
+func TestContextualHintsAndStatusMeasurement(t *testing.T) {
+	var hints kit.Hints
+	hints.Add("", "unbound")
+	hints.Add("F2", "open")
+	hints.Add("F3", "remove")
+	got := gridtest.Paint(10, 1, hints.Draw)
+	if got[0] != "F2 open..." {
+		t.Fatal(got)
+	}
+	status := kit.Status{Label: "开", Elapsed: "2s"}
+	v := grid.NewSurface(status.Width(), 1).View()
+	status.Draw(v)
+	if status.Width() != 5 || gridtest.CellAt(v, 4, 0).Content() != "s" {
+		t.Fatalf("status width=%d", status.Width())
+	}
+}

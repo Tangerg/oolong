@@ -54,6 +54,9 @@ func (t *Text) Text() string { return t.editor.Text() }
 // SetText replaces the owned answer and records one document edit. It panics during presentation or observation.
 func (t *Text) SetText(value string) { t.editor.SetText(value) }
 
+// Reset starts a fresh answer without retaining undo or killed text.
+func (t *Text) Reset(value string) { t.editor.Session().Reset(value) }
+
 // Cursor returns the caret's byte offset in the answer.
 func (t *Text) Cursor() int { return t.editor.Cursor().Byte }
 

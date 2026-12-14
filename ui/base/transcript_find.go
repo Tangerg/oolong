@@ -56,6 +56,19 @@ func (s *TranscriptSearch) Find(t *Transcript, query string) {
 	t.element.Invalidate()
 }
 
+// Restore carries a search across a replacement without a second initial reveal.
+// targets maps previous block identities to corresponding new blocks. Without
+// a corresponding occurrence the walk keeps its ordinal, clamped to the results.
+// previous may be s when an existing Watch follows the replacement.
+func (s *TranscriptSearch) Restore(t *Transcript, previous *TranscriptSearch, targets map[BlockID]BlockID) {
+	point, index, initial := previous.point, previous.index, previous.initial
+	s.Find(t, previous.query)
+	s.initial, s.index = initial, index
+	if target := targets[point.Content]; target != 0 {
+		s.point = TextPoint{Content: target, Position: point.Position}
+	}
+}
+
 // Step wraps around the admitted matches and reveals the destination.
 func (s *TranscriptSearch) Step(t *Transcript, delta int) bool {
 	layout := t.Layout()
@@ -81,7 +94,13 @@ func (s *TranscriptSearch) remember(l TranscriptLayout, m Match, index int) {
 }
 
 func (s *TranscriptSearch) preferred(l TranscriptLayout, matches []Match) int {
-	if at, ok := l.Caret(s.point); ok {
+	point := s.point
+	if point.identity == nil && point.Content != 0 {
+		if block, ok := l.placed(point.Content); ok && block.mapping != nil {
+			point = l.point(block, point.Position)
+		}
+	}
+	if at, ok := l.Caret(point); ok {
 		for i, m := range matches {
 			if m.Row == at.Row && m.Spans[0].Col == at.Col {
 				return i

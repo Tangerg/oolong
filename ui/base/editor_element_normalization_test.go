@@ -26,7 +26,7 @@ func TestAtomicElementNormalizationPreservesIndependentGraphemes(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var editor base.Editor
-			element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: test.body})
+			element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: test.body})
 			if element.Text() != test.want {
 				t.Fatalf("normalized %q to %q; want %q", test.body, element.Text(), test.want)
 			}
@@ -52,7 +52,7 @@ func BenchmarkAtomicElementLeadingCombiningRun(b *testing.B) {
 			b.ResetTimer()
 			for range b.N {
 				editor := base.NewEditor(base.EditorConfig{})
-				if element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: body}); element.Text() != "x" {
+				if element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: body}); element.Text() != "x" {
 					b.Fatalf("element=%q", element.Text())
 				}
 			}

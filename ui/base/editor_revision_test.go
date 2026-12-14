@@ -93,7 +93,7 @@ func TestEditorRevisionIncludesElementsAndHistory(t *testing.T) {
 	editor := &base.Editor{}
 
 	before := editor.Revision()
-	element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
+	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	if got := editor.Revision(); got != before+1 {
 		t.Fatalf("element insertion revision = %d, want %d", got, before+1)
 	}
@@ -182,7 +182,7 @@ func TestEditorRevisionIgnoresInteractionAndPresentationState(t *testing.T) {
 
 func TestReplacingVisibleTextStillReportsElementChanges(t *testing.T) {
 	editor := &base.Editor{}
-	editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
+	editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 
 	before := editor.Revision()
 	editor.SetText(editor.Text())
@@ -315,7 +315,7 @@ func TestSettingTheSamePlainTextDoesNotAdvanceRevisionOrAddHistory(t *testing.T)
 
 func TestEmptyReplacementInsideAnElementIsANoOp(t *testing.T) {
 	editor := &base.Editor{}
-	element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
+	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	before := editor.Revision()
 
 	editor.Replace(0, 3, 3, "")

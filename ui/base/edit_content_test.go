@@ -10,9 +10,9 @@ import (
 func TestCapturedRangePreservesTextAndOnlyCompleteElements(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
 	editor.Insert("外 ")
-	first := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "[a]"})
+	first := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "[a]"})
 	editor.Insert("\n")
-	second := editor.InsertElement(base.ElementSpec{Kind: 2, Text: "[b]"})
+	second := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 2, Text: "[b]"})
 	editor.Insert(" tail")
 	session := editor.Session()
 	part := session.Capture(first.Start+1, len(editor.Text())-len(" tail"))
@@ -52,7 +52,7 @@ func TestCapturedRangePreservesTextAndOnlyCompleteElements(t *testing.T) {
 func TestCaptureBoundariesAndElementSessionOwnership(t *testing.T) {
 	from := base.NewEditor(base.EditorConfig{})
 	from.Insert("界")
-	from.InsertElement(base.ElementSpec{Kind: 1, Text: "x"})
+	from.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "x"})
 	for _, bounds := range [][2]int{{0, 1}, {1, 3}, {-1, 0}, {3, 2}, {0, 100}} {
 		if configurationFailure(func() { from.Session().Capture(bounds[0], bounds[1]) }) == nil {
 			t.Errorf("capture accepted invalid bounds %v", bounds)
@@ -74,7 +74,7 @@ func TestCaptureBoundariesAndElementSessionOwnership(t *testing.T) {
 func TestCaptureKeepsOnlyElementBoundariesPresentInItsOwnText(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
 	editor.Insert("🇦🇧")
-	mark := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "🇨"})
+	mark := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "🇨"})
 	if mark.Start != len("🇦🇧") {
 		t.Fatalf("element starts at %d", mark.Start)
 	}
@@ -87,10 +87,10 @@ func TestCaptureKeepsOnlyElementBoundariesPresentInItsOwnText(t *testing.T) {
 func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
 	editor := new(base.Editor)
 	editor.Insert("中 ")
-	first := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "[one]"})
-	second := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "[two]"})
+	first := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "[one]"})
+	second := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "[two]"})
 	editor.Insert(" tail\n")
-	last := editor.InsertElement(base.ElementSpec{Kind: 2, Text: "[three]"})
+	last := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 2, Text: "[three]"})
 	capture := editor.Session().Capture(0, len(editor.Text()))
 	revision := editor.Revision()
 	got := capture.Project(func(id base.ElementID, kind base.ElementKind, body string) string {
@@ -126,7 +126,7 @@ func TestRestorePublishesBoundElementsAndCaretWithoutAnotherDocumentsUndo(t *tes
 			t.Fatalf("published without value: %v", elements)
 		}
 	})
-	e.InsertElement(base.ElementSpec{Kind: 1, Text: "@name", Value: "opaque"})
+	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "@name", Value: "opaque"})
 	e.DeleteBack()
 	if _, ok := e.TokenAtCursor(base.Trigger{Prefix: "@"}); ok {
 		t.Fatal("atomic label opened a completion")
