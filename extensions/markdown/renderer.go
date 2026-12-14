@@ -12,7 +12,11 @@ import (
 // Format is the label a content.Registry binds to a Markdown renderer.
 const Format content.Format = "markdown"
 
-// Renderer captures this look for repeated preparation. Each result owns its
+// IncrementalRenderer prepares snapshots with one frozen look. The earlier
+// snapshot may be nil. An extension error can accompany a readable result.
+type IncrementalRenderer func(context.Context, string, *Snapshot) (*Snapshot, error)
+
+// Incremental captures this look for repeated preparation. Each result owns its
 // immutable blocks and width cache. Blocks are rendered on the caller's goroutine
 // and can be laid out later with Snapshot.PrepareWidth.
 //
@@ -22,11 +26,19 @@ const Format content.Format = "markdown"
 // costs about its last block per revision instead of its whole length, a fence
 // still open about its newest lines, and a top-level list or quotation about its
 // last item or block.
-func (look Look) Renderer() content.Renderer {
+func (look Look) Incremental() IncrementalRenderer {
 	frozen := cloneLook(look)
+	return func(ctx context.Context, source string, earlier *Snapshot) (*Snapshot, error) {
+		return render(ctx, source, &frozen, earlier)
+	}
+}
+
+// Renderer prepares Markdown for a content registry or stream document.
+func (look Look) Renderer() content.Renderer {
+	prepare := look.Incremental()
 	return func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error) {
 		previous, _ := earlier.(*Snapshot)
-		snapshot, err := render(ctx, source, &frozen, previous)
+		snapshot, err := prepare(ctx, source, previous)
 		if snapshot == nil {
 			return nil, err
 		}

@@ -42,6 +42,8 @@ Markdown 表格在测量前，将单元格与配置的规则图案准备为独�
 
 同步调用 `doc, err := markdown.Render(ctx, source, look)` 得到与注册渲染器相同类型的不可变快照。调用 `doc.Draw(view)` 即可绘制。
 
+用 `prepare := look.Incremental()` 保留同一份外观。第一次调用 `prepare(ctx, source, nil)`，后续传入上次返回的 `*markdown.Snapshot`。扩展失败时可以同时得到可读内容和错误。将正文组合进其他部件时也要传递错误，便于流式文档记录不完整的结果。
+
 返回的每个列表项 `Block` 将子内容和标记保存在一起。高度为零的扩展不会消耗标记；标记会出现在当前宽度下第一个可见子块旁边。整项不可见时，仍保留一行标记。嵌套的 `ExtensionError.Block` 是外层块在 `doc.Blocks()` 中的下标。`Rows` 保留标记对应的列偏移，不把列表装饰加入可搜索或复制的正文。
 
 对于异步准备的扩展内容，用 `children := snapshot.Embedded()` 按源码顺序获取可绘制对象，包括嵌套列表中的对象。替换已完成的项后，调用 `snapshot.WithEmbedded(children)` 生成新的展示快照，无需重新解析源码。保留原快照用于增量渲染，早先的帧仍使用各自的布局。

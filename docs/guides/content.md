@@ -42,6 +42,8 @@ Native terminal images remain live resources. Capturing their cell rectangle is 
 
 For synchronous rendering, `doc, err := markdown.Render(ctx, source, look)` returns the same immutable snapshot type as the registered renderer. Call `doc.Draw(view)` to paint it.
 
+Capture `prepare := look.Incremental()` once. Call `prepare(ctx, source, nil)` initially and pass the previous `*markdown.Snapshot` on later calls. An extension failure can return both a readable snapshot and an error. Return that error alongside any decorated body so a stream document records the partial result.
+
 Each returned list-item `Block` retains its children and marker together. A zero-height extension does not consume the marker; it appears beside the first visible child at the current width. An entirely invisible item still occupies one marker row. A nested `ExtensionError.Block` indexes the containing block in `doc.Blocks()`. `Rows` preserves the marker's column offset without adding list furniture to searchable or copied text.
 
 For delayed extension content, take `children := snapshot.Embedded()` and replace the completed occurrences in source order, including those in nested lists. `snapshot.WithEmbedded(children)` creates a new presentation without parsing the source again. Keep the original snapshot for incremental rendering. Earlier frames retain their own layout.

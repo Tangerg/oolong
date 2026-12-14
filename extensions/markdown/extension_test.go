@@ -235,3 +235,29 @@ func TestReplacingNestedEmbedsPreservesTheSourceAndPreparedLayout(t *testing.T) 
 		}
 	}
 }
+
+func TestIncrementalRetainsSettledExtensionAndItsError(t *testing.T) {
+	failure := errors.New("extension failed")
+	appearance := look()
+	calls := 0
+	appearance.RenderCode = func(context.Context, string, string) (grid.Drawable, error) {
+		calls++
+		return drawing{}, failure
+	}
+	prepare := appearance.Incremental()
+	const prefix = "~~~custom\nvalue\n~~~\n\nnext\n"
+	first, err := prepare(t.Context(), prefix, nil)
+	if !errors.Is(err, failure) || first == nil {
+		t.Fatalf("first render: %v", err)
+	}
+	before := first.HeightForWidth(20)
+	next, err := prepare(t.Context(), prefix+"\n\nmore", first)
+	if !errors.Is(err, failure) || calls != 1 || next == nil || next.HeightForWidth(20) <= before || first.HeightForWidth(20) != before {
+		t.Fatalf("extended render calls=%d err=%v", calls, err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if result, err := prepare(canceled, "", next); result != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled render: %v", err)
+	}
+}
