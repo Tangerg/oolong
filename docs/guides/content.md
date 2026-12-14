@@ -44,6 +44,8 @@ For synchronous rendering, `doc, err := markdown.Render(ctx, source, look)` retu
 
 Each returned list-item `Block` retains its children and marker together. A zero-height extension does not consume the marker; it appears beside the first visible child at the current width. An entirely invisible item still occupies one marker row. A nested `ExtensionError.Block` indexes the containing block in `doc.Blocks()`. `Rows` preserves the marker's column offset without adding list furniture to searchable or copied text.
 
+For delayed extension content, take `children := snapshot.Embedded()` and replace the completed occurrences in source order, including those in nested lists. `snapshot.WithEmbedded(children)` creates a new presentation without parsing the source again. Keep the original snapshot for incremental rendering. Earlier frames retain their own layout.
+
 ## Preview and export a Mermaid diagram
 
 Parse the complete source with `mermaid.Parse(source, mermaid.Config{})`. Call `diagram.Text(columns)` for Unicode lines, `diagram.SVG()` for a standalone vector, or `diagram.WritePNG(w)` for a transparent image. Calls share the parsed model. SVG export and PNG encoding share its vector layout. Set `Config.Theme` to a named Sketch palette when drawing for a light or dark terminal. Source links and external images are disabled in exports.

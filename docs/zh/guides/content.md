@@ -44,6 +44,8 @@ Markdown 表格在测量前，将单元格与配置的规则图案准备为独�
 
 返回的每个列表项 `Block` 将子内容和标记保存在一起。高度为零的扩展不会消耗标记；标记会出现在当前宽度下第一个可见子块旁边。整项不可见时，仍保留一行标记。嵌套的 `ExtensionError.Block` 是外层块在 `doc.Blocks()` 中的下标。`Rows` 保留标记对应的列偏移，不把列表装饰加入可搜索或复制的正文。
 
+对于异步准备的扩展内容，用 `children := snapshot.Embedded()` 按源码顺序获取可绘制对象，包括嵌套列表中的对象。替换已完成的项后，调用 `snapshot.WithEmbedded(children)` 生成新的展示快照，无需重新解析源码。保留原快照用于增量渲染，早先的帧仍使用各自的布局。
+
 ## 预览与导出 Mermaid 图表
 
 用 `mermaid.Parse(source, mermaid.Config{})` 解析完整源码。`diagram.Text(columns)` 生成适合当前列宽的 Unicode 字符图，`diagram.SVG()` 返回独立矢量图，`diagram.WritePNG(w)` 写出透明 PNG。三种输出共用解析结果，SVG 和 PNG 共用矢量布局。`Config.Theme` 可指定适合终端明暗背景的 Sketch 主题。导出时禁用源码中的链接和外部图片。

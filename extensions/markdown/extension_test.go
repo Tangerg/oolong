@@ -202,3 +202,36 @@ func TestCancelledRenderStopsBeforeTheNextPeer(t *testing.T) {
 		t.Fatalf("body %T, math calls %d, error %v", body, mathCalls, err)
 	}
 }
+
+func TestReplacingNestedEmbedsPreservesTheSourceAndPreparedLayout(t *testing.T) {
+	calls := 0
+	block := func(value string) grid.Drawable {
+		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of(value, grid.Style{})}, Wrap: true})
+	}
+	appearance := look()
+	appearance.RenderCode = func(_ context.Context, _, source string) (grid.Drawable, error) { calls++; return block(source), nil }
+	doc, err := markdown.Render(t.Context(), "- ~~~a\n  first\n  ~~~\n\n> ~~~b\n> second\n> ~~~\n", appearance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := strings.Join(rows(t, 24, doc), "\n")
+	parts := doc.Embedded()
+	if len(parts) != 2 || calls != 2 || !strings.Contains(before, "first") {
+		t.Fatalf("embeds=%d calls=%d before=%q", len(parts), calls, before)
+	}
+	parts[0] = block("changed")
+	next, err := doc.WithEmbedded(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts[0] = nil
+	after := strings.Join(rows(t, 24, next), "\n")
+	if calls != 2 || strings.Replace(before, "first", "changed", 1) != after || strings.Join(rows(t, 24, doc), "\n") != before {
+		t.Fatalf("before=%q after=%q calls=%d", before, after, calls)
+	}
+	for _, invalid := range [][]grid.Drawable{parts, nil, append(doc.Embedded(), drawing{})} {
+		if partial, err := doc.WithEmbedded(invalid); err == nil || partial != nil {
+			t.Fatalf("accepted invalid replacement %v", invalid)
+		}
+	}
+}
