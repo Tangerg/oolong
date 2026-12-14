@@ -36,6 +36,10 @@ Every kit configuration over a base controller carries that controller's configu
 
 `NewPicker` combines a single-line editor with a filter. Navigation and activation address the matches while the query keeps focus. Supply `QueryChanged` for an external source. `Reset` starts a fresh search with no previous undo history.
 
+`PickerConfig.Source` receives each new query, including a reset. Deliver once on the UI owner with a local filter pattern or an empty pattern for ordered results. Pending lookups clear the list. Observe `Status` to display progress or failure. Call `Picker.Stop` on dismissal to revoke late results and cancel pending work.
+
+`DiffCode` renders `DiffRow` values with old and new line numbers and optional note rows. Copy and search use the same rendered rows.
+
 ## Theme ownership
 
 Every live skin takes its palette from one `Scope` field. Create `kit.NewThemeOwner(initial)` for a live application palette, pass `owner.Scope()` through component Config values, and call `owner.Set(next)` on the UI owner turn. The owner invalidates attached consumers without rebuilding their elements or controllers. `scope.With(kit.ThemeOverride{...})` creates an immutable branch, for a subtree or a single component. Resolution is application → ancestor scopes → local scope. A fixed palette is `theme.Scope()`, the scope of a private owner nobody else can change; a nil `Scope` keeps terminal default colours.

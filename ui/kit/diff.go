@@ -255,6 +255,35 @@ func (g diffGutter) mark(kind diff.Kind) string {
 	return kind.String()
 }
 
+// DiffRow represents a precomputed review row. A nil line is a heading or
+// annotation. Old and New on a line are authoritative even for partial hunks.
+type DiffRow struct {
+	Line *diff.Line
+	Note string
+}
+
+// DiffCode projects precomputed rows into one searchable, copyable code block.
+// It panics on invalid line kinds, just like NewDiff.
+func DiffCode(theme Theme, rows []DiffRow) *Code {
+	d := Diff{theme: theme}
+	var numbers margin
+	for _, row := range rows {
+		if l := row.Line; l != nil {
+			numbers.each = max(numbers.each, decimalWidth(l.Old), decimalWidth(l.New))
+		}
+	}
+	lines := make([]text.Line, 0, len(rows))
+	for _, row := range rows {
+		if row.Line == nil {
+			lines = append(lines, text.Of(row.Note, theme.Subtle))
+			continue
+		}
+		l := *row.Line
+		lines = append(lines, text.Line{{Text: numbers.of(l), Style: theme.Subtle}, {Text: l.String(), Style: d.style(l.Kind)}})
+	}
+	return NewCode(lines)
+}
+
 func (d *Diff) style(kind diff.Kind) grid.Style {
 	switch kind {
 	case diff.Added:

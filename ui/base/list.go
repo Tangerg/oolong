@@ -149,6 +149,20 @@ func (l *rows[T]) Current() (T, bool) {
 	return l.items[i], true
 }
 
+// PresentedCurrent returns the selection only if the last written frame showed
+// this row selected in the current collection. Use it for keyboard commands
+// targeting a visible item. Current remains independent of presentation.
+func (l *rows[T]) PresentedCurrent() (T, bool) {
+	p, ok := l.presentation.Presented(l.element)
+	if ok && p.contentRevision == l.contentRevision && p.selected == l.Selected() && !p.visible.Empty() {
+		if row := p.selected - p.first; row >= p.visible.Min.Y && row < p.visible.Max.Y {
+			return l.At(p.selected)
+		}
+	}
+	var zero T
+	return zero, false
+}
+
 // Select moves the cursor to an index, clamped to the list.
 func (l *rows[T]) Select(i int) {
 	requireMutable(l.element)
@@ -248,7 +262,14 @@ func (l *rows[T]) Handle(ev input.Event) bool {
 	if mouse, ok := ev.(input.Mouse); ok {
 		return l.mouse(mouse, l.Select)
 	}
-	return l.handleKey(ev, listKeys, l.Do)
+	return l.handleKey(ev, listKeys, func(action keymap.Action) bool {
+		if action == Activate && l.activate != nil && l.element.HasBeenAttached() {
+			if _, ok := l.PresentedCurrent(); !ok {
+				return true
+			}
+		}
+		return l.Do(action)
+	})
 }
 
 func (l *rows[T]) handleKey(ev input.Event, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {

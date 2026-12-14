@@ -1,13 +1,42 @@
 package program
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
+	"image/png"
 	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 )
+
+// ImagePNG prepares encoded image data for an ImageBatch on a worker.
+// The caller registers accepted decoders and supplies a positive pixel limit.
+// An existing PNG is borrowed after its header is checked. Otherwise only
+// the first image is decoded and encoded.
+func ImagePNG(data []byte, maxPixels int) ([]byte, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("program: read image dimensions: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPixels/cfg.Height {
+		return nil, errors.New("program: image exceeds pixel budget")
+	}
+	if format == "png" {
+		return data, nil
+	}
+	decoded, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("program: decode image: %w", err)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, decoded); err != nil {
+		return nil, fmt.Errorf("program: encode PNG: %w", err)
+	}
+	return buf.Bytes(), nil
+}
 
 // LiveCell reports whether the current terminal can place live images with
 // known positive pixel dimensions for each cell.

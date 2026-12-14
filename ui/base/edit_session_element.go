@@ -137,13 +137,13 @@ func (s *EditSession) snapElementBoundary(line, byteOffset int, affinity text.Af
 	return byteOffset
 }
 
-func (s *EditSession) settleMarks() {
+func (s *editBuffer) settleMarks() {
 	s.marks = slices.DeleteFunc(s.marks, func(m elementMark) bool {
 		return !s.spansWholeClusters(m)
 	})
 }
 
-func (s *EditSession) spansWholeClusters(m elementMark) bool {
+func (s *editBuffer) spansWholeClusters(m elementMark) bool {
 	start, end := s.caretAt(m.Start), s.caretAt(m.End)
 	if start.Line != end.Line {
 		return false
@@ -152,7 +152,7 @@ func (s *EditSession) spansWholeClusters(m elementMark) bool {
 	return text.IsClusterBoundary(line, start.Byte) && text.IsClusterBoundary(line, end.Byte)
 }
 
-func (s *EditSession) byteLength() int {
+func (s *editBuffer) byteLength() int {
 	n := max(len(s.lines)-1, 0)
 	for _, line := range s.lines {
 		n += len(line)
@@ -160,11 +160,11 @@ func (s *EditSession) byteLength() int {
 	return n
 }
 
-func (s *EditSession) offsetOf(c Caret) int {
+func (s *editBuffer) offsetOf(c Caret) int {
 	return offsetInLines(s.lines, c)
 }
 
-func (s *EditSession) caretAt(at int) Caret {
+func (s *editBuffer) caretAt(at int) Caret {
 	for i, line := range s.lines {
 		if at <= len(line) {
 			return Caret{Line: i, Byte: max(at, 0)}

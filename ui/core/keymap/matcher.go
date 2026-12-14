@@ -39,9 +39,10 @@ type sequence struct {
 	cancel func()
 }
 
-// Keys returns a copy of the chords typed so far.
+// Keys returns the live prefix. Revoked lifetimes and superseded bindings
+// cannot provide hints while a delayed resolver waits for its turn.
 func (m *Matcher) Keys() input.Keys {
-	if m.pending == nil {
+	if p := m.pending; p == nil || p.bindings.version != p.version || !lifetimeCurrent(p.current) {
 		return nil
 	}
 	return slices.Clone(m.pending.keys)
@@ -148,7 +149,7 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 		return false, false
 	}
 
-	action, exact := bindings.actionAt(node)
+	action, _ := bindings.actionAt(node)
 	if bindings.suppresses(key, action) {
 		return true, true
 	}
@@ -166,9 +167,7 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 		bindings: bindings, version: bindings.version,
 		keys: append(prefix, chord), at: key.At, current: current,
 	}
-	if exact {
-		m.deferExact(bindings, action, do)
-	}
+	m.schedulePrefix(bindings, action, do)
 	return true, true
 }
 
@@ -201,9 +200,9 @@ func (m *Matcher) expired(timeout time.Duration, now time.Time) bool {
 	return elapsed < 0 || elapsed > timeout
 }
 
-// deferExact remembers the action at an ambiguous node and asks the map's policy to
-// settle it. The ticket makes a late callback from a cancelled resolver inert.
-func (m *Matcher) deferExact(bindings *Map, action Action, do func(Action) bool) {
+// A prefix with no shorter action also expires, so a view never has to
+// schedule an independent timeout for its continuation hints.
+func (m *Matcher) schedulePrefix(bindings *Map, action Action, do func(Action) bool) {
 	m.pending.exact, m.pending.do = action, do
 	if bindings.resolver == nil {
 		return

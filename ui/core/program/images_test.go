@@ -1,9 +1,12 @@
 package program_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
+	"image/jpeg"
+	"image/png"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
@@ -22,6 +25,29 @@ func (h *batchHost) CellSize() (image.Point, bool) { return image.Pt(8, 16), tru
 func (h *batchHost) Transmit(context.Context, []byte) (graphics.Resource, error) {
 	h.uploads++
 	return h.imageOwner.Bind(graphics.Image{ID: h.uploads}), nil
+}
+
+func TestImagePNGRespectsDecodedDimensions(t *testing.T) {
+	var buf bytes.Buffer
+	testcheck.NoError(t, jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 2, 3)), nil))
+	if _, err := program.ImagePNG(buf.Bytes(), 5); err == nil {
+		t.Fatal("decoded image exceeded its budget")
+	}
+	data, err := program.ImagePNG(buf.Bytes(), 6)
+	testcheck.NoError(t, err)
+	pic, err := png.Decode(bytes.NewReader(data))
+	testcheck.NoError(t, err)
+	if pic.Bounds().Size() != image.Pt(2, 3) {
+		t.Fatal("dimensions changed")
+	}
+	again, err := program.ImagePNG(data, 6)
+	testcheck.NoError(t, err)
+	if !bytes.Equal(data, again) {
+		t.Fatal("PNG was re-encoded")
+	}
+	if _, err := program.ImagePNG([]byte("bad data"), 6); err == nil {
+		t.Fatal("unknown format accepted")
+	}
 }
 
 func TestImageBatchSharesUploadsAndSeparatesPlacements(t *testing.T) {

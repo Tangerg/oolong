@@ -72,6 +72,9 @@ func TestInterruptedResolverPreservesANewerInputSequence(t *testing.T) {
 	dispatch := func(action keymap.Action) bool { actions = append(actions, action); return true }
 	var resolve func()
 	bindings.SetResolver(func(_ time.Duration, callback func()) func() {
+		if matcher.Keys().String() == "y" {
+			return nil
+		}
 		resolve = callback
 		matcher.Clear()
 		matcher.Handle(&bindings, input.Key{Rune: 'y'}, nil, dispatch)

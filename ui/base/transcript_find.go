@@ -56,17 +56,33 @@ func (s *TranscriptSearch) Find(t *Transcript, query string) {
 	t.element.Invalidate()
 }
 
-// Restore carries a search across a replacement without a second initial reveal.
-// targets maps previous block identities to corresponding new blocks. Without
-// a corresponding occurrence the walk keeps its ordinal, clamped to the results.
-// previous may be s when an existing Watch follows the replacement.
-func (s *TranscriptSearch) Restore(t *Transcript, previous *TranscriptSearch, targets map[BlockID]BlockID) {
-	point, index, initial := previous.point, previous.index, previous.initial
-	s.Find(t, previous.query)
-	s.initial, s.index = initial, index
-	if target := targets[point.Content]; target != 0 {
-		s.point = TextPoint{Content: target, Position: point.Position}
+// ReadingState captures logical positions without retaining the document,
+// scanner or subscription. Its zero value starts a new reading session.
+type ReadingState struct {
+	anchor   ReadingAnchor
+	anchored bool
+	query    string
+	point    TextPoint
+	index    int
+	initial  bool
+}
+
+// Capture saves reading and search intent before replacing t.
+func (s *TranscriptSearch) Capture(t *Transcript) ReadingState {
+	anchor, ok := t.ReadingAnchor()
+	return ReadingState{anchor: anchor, anchored: ok, query: s.query, point: s.point, index: s.index, initial: s.initial}
+}
+
+// Restore maps the viewport and selected occurrence through the same block
+// correspondence, without a second initial reveal. It reports whether scroll
+// intent survived. An unmapped search occurrence retains its ordinal.
+func (s *TranscriptSearch) Restore(t *Transcript, state ReadingState, targets map[BlockID]BlockID) bool {
+	s.Find(t, state.query)
+	s.initial, s.index = state.initial, state.index
+	if target := targets[state.point.Content]; target != 0 {
+		s.point = TextPoint{Content: target, Position: state.point.Position}
 	}
+	return state.anchored && t.RestoreReading(state.anchor, targets[state.anchor.Point.Content])
 }
 
 // Step wraps around the admitted matches and reveals the destination.

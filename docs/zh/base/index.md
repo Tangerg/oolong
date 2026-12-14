@@ -96,7 +96,11 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `Completion.Bind` 在光标、选区、焦点或文档改变时重新读取词元。查询函数可同步调用 `Resolve`，也可返回取消异步工作的函数。用 `Submit` 处理宿主的提交键。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
 
-`BrowseHistory` 借用只读记录并保留不同类型的起始草稿。替换阅读内容时，用 `TranscriptSearch.Restore` 传入旧块到新块的对应关系，保持当前匹配和阅读意图。用 `TranscriptView.VisibleBlock` 在本帧的可见正文内绘制装饰。
+用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或筛选行。`Commands.Candidates` 一并排序名称、别名和可见详情。`Candidate.WithPrefix` 会移动显示的匹配位置。
+
+`EditSessionConfig.AcceptElements` 在插入结构化元素前检查完整的候选内容，包括粘回和恢复。回调不能修改该会话。拒绝插入会保留视图和编辑历史。
+
+`BrowseHistory` 借用只读记录并保留不同类型的起始草稿。替换阅读内容前用 `TranscriptSearch.Capture` 保存 `ReadingState`。将它和新旧块映射传给 `TranscriptSearch.Restore`，恢复搜索并获知阅读位置是否保留。用 `TranscriptView.VisibleBlock` 在本帧的可见正文内绘制装饰。
 
 ## 行内操作和对话框
 

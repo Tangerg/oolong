@@ -20,6 +20,7 @@ func TestPickerKeepsEditingFocusAndResetsTheQueryHistory(t *testing.T) {
 	root.Draw(grid.NewSurface(20, 4).View())
 	root.Handle(input.Key{Code: input.Character, Rune: 'b'})
 	p.HandleKey(input.Key{Code: input.Down})
+	root.Draw(grid.NewSurface(20, 4).View())
 	root.Handle(input.Key{Code: input.Enter})
 	got, ok := p.Current()
 	if !ok || got != picked || got != "black" || p.Filter().Matched() != 2 || !p.Query().Element().Focused() {
@@ -29,6 +30,46 @@ func TestPickerKeepsEditingFocusAndResetsTheQueryHistory(t *testing.T) {
 	p.Query().Undo()
 	if !p.Query().Empty() || p.Filter().Matched() != 3 || p.Filter().Selected() != 0 {
 		t.Fatal("old picker session resurfaced")
+	}
+}
+
+func TestPickerSupersedesPendingSourcesEvenForRepeatedQueries(t *testing.T) {
+	var replies []func(string, []string, error)
+	canceled := 0
+	pending := false
+	p := kit.NewPicker(kit.PickerConfig[string]{
+		Text: func(s string) string { return s },
+		Source: func(q string, reply func(string, []string, error)) func() {
+			if q == "sync" {
+				reply("ed", []string{"blue", "red"}, nil)
+				return nil
+			}
+			replies = append(replies, reply)
+			return func() { canceled++; reply("", []string{"obsolete"}, nil) }
+		},
+		Status: func(wait bool, _ error) { pending = wait },
+	})
+	p.Reset()
+	p.Query().Insert("a")
+	p.Reset()
+	if !pending || len(replies) != 3 || canceled != 2 || p.Filter().Matched() != 0 {
+		t.Fatal("pending results were not superseded")
+	}
+	replies[0]("", []string{"old"}, nil)
+	replies[2]("", []string{"new"}, nil)
+	replies[2]("", []string{"again"}, nil)
+	if v, _ := p.Current(); pending || v != "new" {
+		t.Fatalf("unowned result: %q", v)
+	}
+	p.Query().Insert("sync")
+	if v, _ := p.Current(); pending || v != "red" || p.Filter().Matched() != 1 {
+		t.Fatal("synchronous lookup did not publish its filter")
+	}
+	p.Reset()
+	p.Stop()
+	replies[3]("", []string{"late"}, nil)
+	if _, ok := p.Current(); ok || canceled != 3 {
+		t.Fatal("dismissed picker accepted stale data")
 	}
 }
 

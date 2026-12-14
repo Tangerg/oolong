@@ -45,6 +45,15 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	} else {
 		changed = len(replacement.marks) != 0 || s.replacementChanges(start, end, value)
 	}
+	var next editBuffer
+	var change ChangeMap
+	var caret Caret
+	if changed {
+		next, change, caret = replacingBuffer(s.editBuffer, start, end, value, replacement.marks)
+		if len(replacement.marks) > 0 && !s.admitElements(next) {
+			return
+		}
+	}
 	if view != nil {
 		// Only a coalesced edit that changes text continues the interaction; a
 		// handled no-op ends it like every other no-op path.
@@ -60,28 +69,26 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 		}
 		return
 	}
-	var wholeChange ChangeMap
 	if replacement.whole {
-		// Whole replacements have no edit location; retaining their unchanged edges
-		// keeps peer positions stable. Range edits keep their actual coordinates.
-		wholeChange.Start = commonRunePrefix(previous, value)
-		wholeChange.OldEnd, wholeChange.NewEnd = commonRuneSuffixStarts(previous, value, wholeChange.Start)
+		// A whole replacement has no edit location. Keep unchanged edges stable for peer views.
+		change.Start = commonRunePrefix(previous, value)
+		change.OldEnd, change.NewEnd = commonRuneSuffixStarts(previous, value, change.Start)
 	}
-	before, change, caret := s.applyRange(start, end, value)
-	if replacement.whole {
-		change = wholeChange
-	}
-	if len(replacement.marks) != 0 {
-		where, _ := slices.BinarySearchFunc(s.marks, replacement.marks[0], func(a, b elementMark) int {
-			return a.Start - b.Start
-		})
-		s.marks = slices.Insert(s.marks, where, replacement.marks...)
-	}
-	s.settleMarks()
+	before := s.lines
+	s.editBuffer = next
 	if settleView != nil {
 		settleView(caret, true)
 	}
 	s.commit(view, before, change, replacement.history != discardEdits)
+}
+
+func (s *EditSession) admitElements(next editBuffer) bool {
+	if s.acceptElements == nil {
+		return true
+	}
+	s.checking = true
+	defer func() { s.checking = false }()
+	return s.acceptElements(EditContent{owner: s.elementOwner, value: strings.Join(next.lines, "\n"), marks: slices.Clone(next.marks)})
 }
 
 // Equal text can still replace an atomic identity; an empty insertion cannot.
@@ -101,7 +108,8 @@ func (s *EditSession) replacementChanges(start, end Caret, value string) bool {
 	return false
 }
 
-func (s *EditSession) applyRange(start, end Caret, value string) ([]string, ChangeMap, Caret) {
+func replacingBuffer(s editBuffer, start, end Caret, value string, insert []elementMark) (editBuffer, ChangeMap, Caret) {
+	s.marks = slices.Clone(s.marks)
 	before := s.lines
 	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
 	// Inserting at the boundary or consuming the separator revokes its ownership,
@@ -133,7 +141,12 @@ func (s *EditSession) applyRange(start, end Caret, value string) ([]string, Chan
 	copy(lines[last+1:], before[end.Line+1:])
 	s.lines = lines
 	caret := Caret{Line: last, Byte: len(lines[last]) - len(tail)}
-	return before, change, caret
+	if len(insert) > 0 {
+		where, _ := slices.BinarySearchFunc(s.marks, insert[0], func(a, b elementMark) int { return a.Start - b.Start })
+		s.marks = slices.Insert(s.marks, where, insert...)
+	}
+	s.settleMarks()
+	return s, change, caret
 }
 
 func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {

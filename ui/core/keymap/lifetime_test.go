@@ -8,6 +8,37 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 )
 
+func TestHintsFollowEffectiveBindingsAndPrefixExpiration(t *testing.T) {
+	var outer, inner keymap.Map
+	a, b := input.Chord{Rune: 'a'}, input.Chord{Rune: 'b'}
+	outer.Bind("long", a, b)
+	inner.Bind("choose", a)
+	inner.Bind("choose", b)
+	if keys := inner.KeysAfter("choose", &outer); len(keys) != 1 || keys[0].String() != "b" {
+		t.Fatalf("advertised shadowed key: %v", keys)
+	}
+	var resolve func()
+	outer.SetResolver(func(_ time.Duration, fn func()) func() { resolve = fn; return nil })
+	var m keymap.Matcher
+	valid := true
+	press := func() {
+		m.Handle(&outer, input.Key{Rune: 'a'}, func() bool { return valid }, func(keymap.Action) bool { t.Fatal("partial prefix ran"); return false })
+	}
+	press()
+	if resolve == nil || m.Keys().String() != "a" {
+		t.Fatal("prefix not scheduled")
+	}
+	resolve()
+	if len(m.Keys()) != 0 {
+		t.Fatal("expired prefix still offered")
+	}
+	press()
+	valid = false
+	if len(m.Keys()) != 0 {
+		t.Fatal("revoked prefix still offered")
+	}
+}
+
 func TestQueuedResolutionChecksItsInputLifetime(t *testing.T) {
 	var matcher keymap.Matcher
 	var resolve func()

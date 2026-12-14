@@ -2,23 +2,20 @@
 
 ## [Unreleased]
 
-## [extensions/markdown/v0.34.0] — 2026-12-14
+## [ui/v0.38.0] — 2026-12-14
 
-Use `Look.Incremental` to prepare typed snapshots with the same block reuse, cancellation and extension diagnostics as registry rendering. Consumers now require UI v0.37.0.
-
-## [ui/v0.37.0] — 2026-12-14
-
-Editors can install structured baselines, remove a family of elements in one edit and split a draft into plain text and positioned values. Internal yanks retain values and create new identities. Resetting a document ends its undo, kill and delayed insertion lifetime.
-
-Completion follows editing positions and checks the last written selection before accepting keyboard input. Exact aliases rank ahead of partial names. Key maps can reserve actions for a fresh press. Search and reading positions survive a caller-defined block mapping.
-
-Updated the Go dependencies of the extensions, examples and tooling along with the pinned checkers, documentation tools, CI actions and xterm emulator.
+Use `base.EditSessionConfig.AcceptElements` to check proposed structured edits before publication. Command candidates can match secondary fields and preserve match positions across prefixes. Key hints can follow priority and pending sequences. Diff rows retain both source coordinates. Text previews wrap by cell width and image conversion accepts a pixel budget.
 
 ### Breaking changes
 
 #### ui
 
-- Set `base.ElementSpec.SpaceAfter` explicitly for a removable trailing space. Element removal no longer consumes a space supplied by the user.
-- Compare individual fields of the now non-comparable `base.DefaultCompletionRenderer`. The marker and indicator now participate in measurement.
-- Use `base.(*Completion).Do` for headless activation. Mounted keyboard acceptance requires a visible selection in the written frame.
-- Use `base.(*Editor).SetText` for undoable replacement. Reset and restore now discard the editor's internal kill ring as well as undo.
+- Use keyed literals for `base.EditSessionConfig` and compare individual settings. The optional admission function makes the configuration non-comparable.
+- Replace `kit.PickerConfig.QueryChanged` with `kit.PickerConfig.Source`. Return a cancellation function for pending work, observe `Status` and call `Stop` on dismissal.
+- Capture a `base.ReadingState` before replacing a transcript. Pass it to `base.(*TranscriptSearch).Restore` with the block mapping. The result reports whether the reading position was restored.
+- Keyboard activation of a mounted list requires a visible selection in the last written frame. Use `PresentedCurrent` for additional shortcuts and explicit actions for programmatic selection.
+- `core/scene.(*Root).Handle` consumes a reported repeat without a matching press in the current focus lifetime. `core/keymap.(*Map).SetResolver` schedules expiry for every pending prefix.
+
+## [extensions/markdown/v0.34.0] — 2026-12-14
+
+Use `Look.Incremental` to prepare typed snapshots with the same block reuse, cancellation and extension diagnostics as registry rendering. Consumers now require UI v0.37.0.

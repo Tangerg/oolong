@@ -136,7 +136,7 @@ func TestDialogRejectsSemanticMutationDuringPaint(t *testing.T) {
 	}
 }
 
-func TestDialogTraversesFocusOncePerKeyGoingDown(t *testing.T) {
+func TestDialogTraversesFocusOncePerFreshPress(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	for _, tc := range []struct {
@@ -168,10 +168,12 @@ func TestDialogTraversesFocusOncePerKeyGoingDown(t *testing.T) {
 				root.Handle(input.Key{Code: input.Tab, Mods: tc.mods, Transition: transition})
 				root.FlushNotifications()
 			}
-			for step, transition := range []input.Transition{input.Press, input.Repeat, input.Repeat} {
-				press(transition)
-				if got, want := focused(), tc.steps[step]; got != want {
-					t.Fatalf("transition %d moved focus to %d, want %d", transition, got, want)
+			for step, want := range tc.steps {
+				for _, transition := range []input.Transition{input.Press, input.Repeat, input.Repeat} {
+					press(transition)
+					if got := focused(); got != want {
+						t.Fatalf("step %d transition %d moved focus to %d, want %d", step, transition, got, want)
+					}
 				}
 			}
 			press(input.Release)

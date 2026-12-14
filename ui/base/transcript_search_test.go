@@ -166,6 +166,7 @@ func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
 			if !s.Step(m, 1) {
 				t.Fatal("second occurrence unavailable")
 			}
+			state := s.Capture(m)
 			m = transcriptModel(t, base.TranscriptConfig{})
 			transcriptAdd(t, m, transcriptBody("x"))
 			target := transcriptAdd(t, m, transcriptBody("x\nx"))
@@ -174,7 +175,9 @@ func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
 			if m.BlockAt(1) != target.ID() || m.BlockIndex(target.ID()) != 1 || m.BlockIndex(m.BlockAt(2)) != -1 {
 				t.Fatal("block lookup")
 			}
-			s.Restore(m, &s, map[base.BlockID]base.BlockID{item.ID(): target.ID()})
+			if !s.Restore(m, state, map[base.BlockID]base.BlockID{item.ID(): target.ID()}) {
+				t.Fatal("mapped viewport lost")
+			}
 		},
 	})
 	if !errors.Is(err, context.Canceled) || m.CurrentMatch(m.Layout()) != 2 {

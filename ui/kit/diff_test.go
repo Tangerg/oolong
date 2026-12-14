@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -16,6 +17,18 @@ import (
 
 func changed(before, after string) []diff.Hunk {
 	return diff.Between(strings.Split(before, "\n"), strings.Split(after, "\n")).Hunks(1)
+}
+
+func TestPartialDiffPreservesNumbersAndNotesInText(t *testing.T) {
+	code := kit.DiffCode(kit.Theme{}, []kit.DiffRow{
+		{Note: "header"},
+		{Line: &diff.Line{Kind: diff.Removed, Old: 107, Text: "before"}},
+		{Line: &diff.Line{Kind: diff.Added, New: 9, Text: "after"}},
+		{Note: "end"},
+	})
+	if got := text.JoinRows(code.Rows(40)); got != "header\n107     -before\n      9 +after\nend" {
+		t.Fatalf("review text = %q", got)
+	}
 }
 
 func TestADiffMarksEachLineWithWhatHappenedToIt(t *testing.T) {

@@ -53,6 +53,7 @@ var internalAssertions = map[string]string{
 	"ui/base:Transcript.assertMutable":             "Transcript documents its closed lifetime and uses the scene-owned read-only phase during content capture",
 	"ui/base:transcriptRowEnd":                     "Transcript.Stage, RevealBlock and Do document refusal when measured rows exceed the transcript coordinate space",
 	"ui/kit:Paragraph.requireIdle":                 "Paragraph, SetText and SetLinks document that link detection cannot reenter either setter",
+	"ui/base:EditSession.requireMutable":           "EditSessionConfig.AcceptElements forbids reentrant edits during admission before history or views can advance",
 	"ui/base:requireMutable":                       "all live controllers require owner-phase mutation; this common guard checks scene phase before any controller state changes",
 	"ui/base:requireProjection":                    "Stage and drawing require the controller's mounted scene and refuse geometry writes during its read-only phase",
 	"ui/base:requireStickyOrder":                   "Sticky.SetBlocks and Add document strict nonzero identity ordering and validate the entire batch before mutation",

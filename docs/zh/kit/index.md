@@ -36,6 +36,10 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 `NewPicker` 组合单行编辑器和过滤器。导航和激活针对匹配列表，查询框保持焦点。使用外部数据源时提供 `QueryChanged`。`Reset` 启动新搜索并清除旧撤销历史。
 
+`PickerConfig.Source` 接收每次查询，包括重置。在界面线程交付一次结果，同时传入本地筛选模式，已排序时传空模式。等待期间清空列表。用 `Status` 显示进度或错误。关闭时调用 `Picker.Stop` 撤销迟到的结果并取消等待中的工作。
+
+`DiffCode` 渲染包含新旧行号和可选注释行的 `DiffRow`。复制与搜索使用同一组渲染行。
+
 ## 主题所有权
 
 每个动态皮肤只从一个 `Scope` 字段获取调色板。通过 `kit.NewThemeOwner(initial)` 创建应用的动态调色板，将 `owner.Scope()` 传入组件 Config，并在 UI owner turn 调用 `owner.Set(next)`。所有者使已挂载消费者失效重绘，不重建元素或控制器。`scope.With(kit.ThemeOverride{...})` 创建不可变分支，可用于子树或单个组件。解析顺序为应用 → 祖先 scope → 当前 scope。固定调色板使用 `theme.Scope()`，即一个他人无法修改的私有所有者的 scope；`Scope` 为 nil 时保持终端默认颜色。

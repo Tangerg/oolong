@@ -9,6 +9,17 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
+func TestPreviewMarksHiddenRowsAfterWideCharactersWrap(t *testing.T) {
+	line := text.Of("界界界", grid.Style{})
+	shown := line.Preview(3, 2, "…")
+	if len(shown) != 2 || shown[1].String() != "界…" {
+		t.Fatalf("clipped = %v", shown)
+	}
+	if all := line.Preview(3, 3, "…"); len(all) != 3 || all[2].String() != "界" {
+		t.Fatalf("complete = %v", all)
+	}
+}
+
 func TestTruncateKeepsAJoiningSuffixIndependent(t *testing.T) {
 	for _, tc := range []struct{ source, suffix string }{
 		{"❤x", "\ufe0f"},

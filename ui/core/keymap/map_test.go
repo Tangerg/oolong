@@ -545,6 +545,9 @@ func TestResolverCancellationCannotOverwriteAReentrantSequence(t *testing.T) {
 	var actions []keymap.Action
 	do := func(action keymap.Action) bool { actions = append(actions, action); return true }
 	bindings.SetResolver(func(time.Duration, func()) func() {
+		if matcher.Keys().String() == "h" {
+			return nil
+		}
 		return func() { matcher.Handle(&bindings, input.Key{Rune: 'h'}, nil, do) }
 	})
 	matcher.Handle(&bindings, input.Key{Rune: 'g'}, nil, do)

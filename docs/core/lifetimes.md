@@ -24,6 +24,8 @@ Stopping task admission precedes final inline presentation. Final preparation an
 
 ## Delayed keyboard input
 
+A reported repeat requires a matching press on the same continuous keyboard target. Use `Map.SetPressOnly` for actions that must run once per press. A configured resolver expires even a prefix without an exact action. Read `Matcher.Keys` when drawing and use `Map.KeysAfter` to exclude keys claimed by earlier maps.
+
 A key sequence captures `element.KeyboardLease()` and passes `lease.Valid` to `Matcher.Handle`. The scene owns the continuous keyboard route, including modal or content fallback when nothing is focused. Moving focus between descendants preserves an ancestor's lease; leaving its route, detaching or closing the root permanently revokes it. Returning later cannot revive an old prefix or queued resolver. A deferred traversal uses `lease.FocusNext` or `lease.FocusPrev`, since the originating event's imperative methods have already expired.
 
 If a resolver retains its callback and then panics or exits its goroutine, the matcher revokes that unfinished dispatch before unwinding. Resolver reentry can begin a newer sequence; cleanup of the abandoned dispatch cannot revoke it.

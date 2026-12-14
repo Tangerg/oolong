@@ -24,6 +24,8 @@ UI 所有者通过 `Runtime.NewScope` 创建 `Scope`。`ScopeConfig.Attachment` 
 
 ## 延迟键盘输入
 
+终端报告的重复按键必须匹配同一连续键盘目标上的首次按下。每次按下只执行一次的动作使用 `Map.SetPressOnly`。配置解析器后，没有精确动作的前缀也会过期。绘制时读取 `Matcher.Keys`，用 `Map.KeysAfter` 排除前序键表已占用的按键。
+
 按键序列通过 `element.KeyboardLease()` 捕获凭证，并向 `Matcher.Handle` 传入 `lease.Valid`。场景拥有连续的键盘路由事实，包括无焦点时的模态层或内容节点回退路由。焦点在子节点之间移动时，祖先凭证继续有效；离开其路由、卸载或关闭根节点则永久撤销。稍后返回也不能复活旧前缀或排队中的解析回调。延迟焦点遍历通过 `lease.FocusNext` 或 `lease.FocusPrev` 执行，因为原始事件的命令方法此时已过期。
 
 如果 resolver 保存回调后发生 panic 或退出 goroutine，matcher 会在展开调用栈前撤销未完成的派发。resolver 重入可以开始更新的序列；废弃派发的清理不能撤销新序列。

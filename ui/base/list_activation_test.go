@@ -28,6 +28,7 @@ func TestListActivationFollowsTheKeyAndAClickOnOneRow(t *testing.T) {
 	}
 
 	root.Handle(input.Key{Code: input.Down})
+	root.Draw(grid.NewSurface(10, 3).View())
 	root.Handle(input.Key{Code: input.Enter})
 	press(input.MouseDown, 2)
 	press(input.MouseUp, 2)

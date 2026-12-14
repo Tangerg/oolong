@@ -96,7 +96,11 @@ Request a removable trailing space with `ElementSpec.SpaceAfter`. A space retype
 
 `Completion.Bind` follows cursor, selection, focus and document changes. The lookup may call `Resolve` immediately or return a function to cancel outstanding work. Use `Submit` for the host submission key. Mounted keyboard acceptance requires a visible selection in the written frame. `Map.SetPressOnly` suppresses repeats reported by the terminal. `Commands.Find` prioritizes exact names and aliases.
 
-`BrowseHistory` borrows read-only entries and keeps a separately typed starting draft. When replacing reading content, pass the old-to-new block correspondence to `TranscriptSearch.Restore` to preserve the selected occurrence and reading intent. Decorate visible body rows with `TranscriptView.VisibleBlock`.
+Use `PresentedCurrent` to direct a keyboard shortcut at a list or filter row in the last written frame. `Commands.Candidates` ranks visible details with names and aliases. `Candidate.WithPrefix` shifts the displayed matches.
+
+`EditSessionConfig.AcceptElements` can decline the complete proposed content before a structured insertion, including a yank or restore. The callback must leave the session untouched. Refusal preserves the view and edit history.
+
+`BrowseHistory` borrows read-only entries and keeps a separately typed starting draft. Before replacing reading content, call `TranscriptSearch.Capture`. Pass the resulting `ReadingState` and the old-to-new block correspondence to `TranscriptSearch.Restore`. It restores search and reports whether the reading position survived. Decorate visible body rows with `TranscriptView.VisibleBlock`.
 
 ## Interactive rows and dialogs
 

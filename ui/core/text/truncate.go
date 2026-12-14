@@ -26,6 +26,24 @@ func (l Line) Truncate(width int, ellipsis string) Line {
 	return l.Display()
 }
 
+// Preview wraps a line into a bounded display area. Only a hidden row adds
+// the suffix. Measuring the real breaks accounts for wide glyphs and words
+// that leave space at the end of an earlier row.
+func (l Line) Preview(width, height int, suffix string) []Line {
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+	rows := l.Wrap(width)
+	shown := make([]Line, min(len(rows), height))
+	for i := range shown {
+		shown[i] = rows[i].Line
+	}
+	if len(rows) > height {
+		shown[height-1] = shown[height-1].WithSuffix(width, suffix)
+	}
+	return shown
+}
+
 // WithSuffix appends suffix within width columns, shortening the line as needed.
 // It preserves the longest drawable prefix that both fits and has a grapheme
 // boundary before the suffix. This boundary keeps the suffix from modifying source

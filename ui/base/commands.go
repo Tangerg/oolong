@@ -139,22 +139,7 @@ type Found struct {
 // An empty query is every command, most recently used first, which is what a palette
 // shows when it opens.
 func (c *Commands[T]) Find(query string) []Found {
-	var matches []commandMatch
-	if query == "" {
-		matches = make([]commandMatch, 0, len(c.list))
-	}
-	for i := range c.list {
-		command := &c.list[i].command
-		if match, ok := matchCommand(command, query); ok {
-			match.exact = command.hasSpelling(query)
-			if recent := slices.Index(c.used, command.Name); recent >= 0 {
-				match.recency = len(c.used) - recent
-			}
-			matches = append(matches, match)
-		}
-	}
-	// Stable ties keep registration order, including commands outside the recent list.
-	slices.SortStableFunc(matches, commandMatch.compare)
+	matches := c.rank(query, nil)
 	out := make([]Found, len(matches))
 	for i, found := range matches {
 		out[i].Command = found.command.snapshot()
@@ -165,12 +150,60 @@ func (c *Commands[T]) Find(query string) []Found {
 	return out
 }
 
+// Candidates projects the registry into completion rows. Name and alias matches
+// precede matches in the optional detail. The pure projection supplies the exact
+// string shown, so all highlight offsets belong to the displayed fields.
+func (c *Commands[T]) Candidates(query string, detail func(Command) string) []Candidate {
+	matches := c.rank(query, detail)
+	rows := make([]Candidate, len(matches))
+	for i, found := range matches {
+		row := Candidate{Text: found.command.Name, Detail: found.detail}
+		if !found.alias {
+			row.Matched = found.match.At
+		}
+		if found.secondary {
+			for j := range row.Matched {
+				row.Matched[j] += len(row.Text) + 1
+			}
+		}
+		rows[i] = row
+	}
+	return rows
+}
+
+func (c *Commands[T]) rank(query string, detail func(Command) string) []commandMatch {
+	var matches []commandMatch
+	for i := range c.list {
+		cmd := &c.list[i].command
+		match, ok := matchCommand(cmd, query)
+		if detail != nil {
+			match.detail = detail(cmd.snapshot())
+			if !ok {
+				match.match, ok = fuzzy.Score(query, match.detail)
+				match.secondary, match.alias = true, false
+			}
+		}
+		if !ok {
+			continue
+		}
+		match.exact = cmd.hasSpelling(query)
+		if recent := slices.Index(c.used, cmd.Name); recent >= 0 {
+			match.recency = len(c.used) - recent
+		}
+		matches = append(matches, match)
+	}
+	slices.SortStableFunc(matches, commandMatch.compare)
+	return matches
+}
+
 type commandMatch struct {
-	command *Command
-	match   fuzzy.Match
-	recency int
-	exact   bool
-	alias   bool
+	detail    string
+	secondary bool
+	command   *Command
+	match     fuzzy.Match
+	recency   int
+	exact     bool
+	alias     bool
 }
 
 // matchCommand scores the name first; an alias matches only when the name does not,
@@ -195,6 +228,12 @@ func (a commandMatch) compare(b commandMatch) int {
 			return -1
 		}
 		return 1
+	}
+	if a.secondary != b.secondary {
+		if a.secondary {
+			return 1
+		}
+		return -1
 	}
 	if a.alias != b.alias {
 		if a.alias {

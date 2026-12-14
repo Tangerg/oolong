@@ -34,6 +34,7 @@ type Root struct {
 	nextID                uint64
 	modelRevision         uint64
 	focus                 Target
+	repeat                repeatOrigin
 	previousKeyboardRoute []Target
 	capture               capture
 	hover                 Target

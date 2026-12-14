@@ -8,26 +8,35 @@ import (
 )
 
 // PickerConfig combines a one-line search field, ranked choices and an optional
-// single-row footer. QueryChanged replaces local matching for external sources.
+// single-row footer. Without Source, the query locally ranks the supplied items.
 type PickerConfig[T any] struct {
-	Scope        *ThemeScope
-	Glyphs       Glyphs
-	Placeholder  string
-	Filter       base.FilterConfig[T]
-	Text         func(T) string
-	QueryChanged func(string)
-	Cancel       func()
-	Footer       scene.Element
+	Scope       *ThemeScope
+	Glyphs      Glyphs
+	Placeholder string
+	Filter      base.FilterConfig[T]
+	Text        func(T) string
+	// Source runs on Reset and query edits. Deliver once on the UI owner.
+	// Use an empty pattern for pre-ranked items, or supply a local filter.
+	// The returned cancellation runs on supersession or Stop while pending.
+	Source func(query string, deliver func(pattern string, items []T, err error)) func()
+	// Status observes a pending request, or its accepted result or error.
+	Status func(pending bool, err error)
+	Cancel func()
+	Footer scene.Element
 }
 
 // Picker keeps editing focus on the query while routing navigation and
 // activation to the matches. Its source and selection live in Filter.
 type Picker[T any] struct {
-	query  *base.Editor
-	filter *base.Filter[T]
-	text   func(T) string
-	cancel func()
-	group  *scene.Group
+	query         *base.Editor
+	filter        *base.Filter[T]
+	text          func(T) string
+	cancel        func()
+	group         *scene.Group
+	source        func(string, func(string, []T, error)) func()
+	status        func(bool, error)
+	request       *byte
+	cancelRequest func()
 }
 
 func NewPicker[T any](cfg PickerConfig[T]) *Picker[T] {
@@ -36,11 +45,8 @@ func NewPicker[T any](cfg PickerConfig[T]) *Picker[T] {
 		Scope:    cfg.Scope, Glyphs: cfg.Glyphs, Prompt: cfg.Glyphs.Marker + " ",
 	})
 	p := &Picker[T]{query: editor.Controller(), filter: base.NewFilter(cfg.Filter), text: cfg.Text, cancel: cfg.Cancel}
-	changed := cfg.QueryChanged
-	if changed == nil {
-		changed = p.filter.SetPattern
-	}
-	p.query.Session().Subscribe(func(base.ChangeMap) { changed(p.query.Text()) })
+	p.source, p.status = cfg.Source, cfg.Status
+	p.query.Session().Subscribe(func(base.ChangeMap) { p.refresh() })
 	p.filter.Element().SetFocusable(func() bool { return false })
 	items := []scene.Item{{Element: editor.Element(), Size: layout.Fixed(1)}, {Element: p.filter.Element(), Size: layout.Flex(1)}}
 	if !cfg.Footer.IsZero() {
@@ -60,8 +66,69 @@ func (p *Picker[T]) Current() (T, bool)      { return p.filter.Current() }
 
 // Reset starts a new query without exposing the previous search through undo.
 func (p *Picker[T]) Reset() {
+	empty := p.query.Empty()
 	p.query.Session().Reset("")
-	p.filter.Select(0)
+	if p.source == nil {
+		p.filter.Select(0)
+	} else if empty {
+		p.refresh()
+	}
+}
+
+// Stop revokes the current lookup before cancellation can reenter the picker.
+// Call Stop on dismissal. A new Reset or query edit starts another lookup.
+func (p *Picker[T]) Stop() {
+	cancel := p.cancelRequest
+	p.request, p.cancelRequest = nil, nil
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (p *Picker[T]) refresh() {
+	query := p.query.Text()
+	if p.source == nil {
+		p.filter.SetPattern(query)
+		return
+	}
+	request := new(byte)
+	cancel := p.cancelRequest
+	p.request, p.cancelRequest = request, nil
+	if cancel != nil {
+		cancel()
+	}
+	if p.request != request {
+		return
+	}
+	delivered := false
+	stop := p.source(query, func(pattern string, items []T, err error) {
+		if p.request != request || delivered {
+			return
+		}
+		delivered = true
+		p.cancelRequest = nil
+		if err != nil {
+			items = nil
+		}
+		p.filter.Reset(pattern, items, p.text)
+		if p.request == request && p.status != nil {
+			p.status(false, err)
+		}
+	})
+	if delivered {
+		return
+	}
+	if p.request != request {
+		if stop != nil {
+			stop()
+		}
+		return
+	}
+	p.cancelRequest = stop
+	p.filter.Reset("", nil, p.text)
+	if p.request == request && p.status != nil {
+		p.status(true, nil)
+	}
 }
 
 // HandleKey accepts navigation forwarded from a sibling focus target.

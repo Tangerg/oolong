@@ -303,6 +303,29 @@ func (r *Root) HandleInput(event CapturedInput) bool {
 	return consumed || r.inputTurn != turn
 }
 
+// A reported repeat belongs to the press that started it. Keep only the
+// repeating key, without retaining a detached node or arbitrary input text.
+type repeatOrigin struct {
+	target Target
+	epoch  *byte
+	chord  input.Chord
+}
+
+func (r *Root) foreignRepeat(origin *node, key input.Key) bool {
+	stroke := repeatOrigin{origin.target(), origin.keyboardEpoch, key.Chord()}
+	switch key.Transition {
+	case input.Press:
+		r.repeat = stroke
+	case input.Release:
+		if r.repeat.chord == stroke.chord {
+			r.repeat = repeatOrigin{}
+		}
+	case input.Repeat:
+		return r.repeat != stroke
+	}
+	return false
+}
+
 // keyboard routes input that follows focus. Shortcuts see a key first. A modal
 // layer that has not reached the screen as it is now composed takes nothing typed,
 // because the key or paste was meant for what the user could see; terminal reports
@@ -312,7 +335,11 @@ func (r *Root) keyboard(event input.Event) bool {
 	if len(route) == 0 {
 		return false
 	}
-	q := r.route(r.resolve(route[0]), event, nil)
+	origin := r.resolve(route[0])
+	if key, ok := event.(input.Key); ok && r.foreignRepeat(origin, key) {
+		return true
+	}
+	q := r.route(origin, event, nil)
 	if q.shortcuts(event) {
 		return true
 	}

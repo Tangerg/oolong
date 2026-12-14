@@ -9,6 +9,61 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
+func TestCommandCandidatesRankVisibleFieldsAndPreserveHighlights(t *testing.T) {
+	var commands base.Commands[int]
+	commands.Add(base.Command{Name: "open", Title: "状态"}, 1)
+	commands.Add(base.Command{Name: "状态", Title: "状态"}, 2)
+	commands.Add(base.Command{Name: "status", Aliases: []string{"形态"}}, 3)
+	rows := commands.Candidates("态", func(c base.Command) string { return c.Title })
+	if len(rows) != 3 || rows[0].Text != "状态" || rows[1].Text != "status" || rows[2].Text != "open" {
+		t.Fatalf("ranking = %v", rows)
+	}
+	row := rows[2].WithPrefix("›")
+	if row.Detail != "状态" || row.Label != "›open" || row.Text != "open" || len(row.Matched) != 1 || row.Matched[0] != len("›open 状") || rows[2].Matched[0] != len("open 状") {
+		t.Fatalf("highlight = %v", row)
+	}
+}
+
+func TestKeyboardActivationRequiresTheWrittenRow(t *testing.T) {
+	var chosen string
+	list := base.NewList(base.ListConfig[string]{Items: []string{"first", "second"}, Activate: func(_ int, item string) { chosen = item }})
+	root := scenetest.For(t).Mount(list.Element())
+	enter := input.Key{Code: input.Enter}
+	blocked := func() {
+		t.Helper()
+		if _, ok := list.PresentedCurrent(); ok || !list.Handle(enter) || chosen != "" {
+			t.Fatalf("unseen item available or key leaked: %q", chosen)
+		}
+	}
+	blocked()
+	view := grid.NewSurface(12, 2).View()
+	root.Draw(view)
+	list.Select(1)
+	blocked()
+	root.Draw(view)
+	list.SetItems([]string{"A", "B"})
+	blocked()
+	root.Draw(grid.NewSurface(12, 0).View())
+	blocked()
+	root.Draw(view)
+	if !list.Handle(enter) || chosen != "B" {
+		t.Fatalf("chosen %q", chosen)
+	}
+
+	filter := base.NewFilter(base.FilterConfig[string]{Activate: func(_ int, item string) { chosen = item }})
+	filter.SetItems([]string{"red", "green"}, func(s string) string { return s })
+	f := scenetest.For(t).Mount(filter.Element())
+	f.Draw(view)
+	filter.SetPattern("gr")
+	if _, ok := filter.PresentedCurrent(); ok || !filter.Handle(enter) || chosen != "B" {
+		t.Fatal("unpainted match accepted")
+	}
+	f.Draw(view)
+	if v, ok := filter.PresentedCurrent(); !ok || v != "green" || !filter.Handle(enter) || chosen != v {
+		t.Fatalf("filtered selection = %q, chosen = %q", v, chosen)
+	}
+}
+
 func TestStructuredBaselineAndRemoval(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
 	n := 0
@@ -34,6 +89,59 @@ func TestStructuredBaselineAndRemoval(t *testing.T) {
 	e.Undo()
 	if e.Text() != "αA\nBC b" || len(e.Elements()) != 3 {
 		t.Fatal("removal did not undo together")
+	}
+}
+
+func TestElementAdmissionCannotReenterTheDocument(t *testing.T) {
+	var e *base.Editor
+	s := base.NewEditSession(base.EditSessionConfig{AcceptElements: func(base.EditContent) bool { e.Insert("interrupted"); return true }})
+	e = base.NewEditor(base.EditorConfig{Session: s})
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("reentrant edit was admitted")
+			}
+		}()
+		e.InsertElement(base.ElementSpec{Text: "outside"})
+	}()
+	e.Insert("after")
+	if e.Text() != "after" || len(e.Elements()) != 0 {
+		t.Fatalf("incomplete transaction: %q", e.Text())
+	}
+}
+
+func TestRejectedStructuredEditLeavesHistoryAndSelectionIntact(t *testing.T) {
+	var refused int
+	doc := base.NewEditSession(base.EditSessionConfig{AcceptElements: func(content base.EditContent) bool {
+		_, items := content.Split()
+		if len(items) > 1 {
+			refused++
+			return false
+		}
+		return true
+	}})
+	e := base.NewEditor(base.EditorConfig{Session: doc})
+	e.InsertElement(base.ElementSpec{Text: "node", Value: 7})
+	e.KillToStart()
+	e.Yank()
+	e.Insert("!")
+	before := e.Snapshot()
+	revision := doc.Revision()
+	updates := 0
+	defer doc.Subscribe(func(base.ChangeMap) { updates++ })()
+	e.Yank()
+	e.ResetContent("other", []base.InlineElement{{Spec: base.ElementSpec{Text: "A"}}, {Spec: base.ElementSpec{Text: "B"}}})
+	if updates != 0 || doc.Revision() != revision || e.Text() != before.Content.Text() || e.Cursor() != before.Cursor || refused != 2 {
+		t.Fatalf("rejected edits changed document: %q, %d notifications, %d refusals", e.Text(), updates, refused)
+	}
+	e.Undo()
+	if e.Text() != "node" {
+		t.Fatalf("rejected edit took an undo step: %q", e.Text())
+	}
+	e.SelectAll()
+	e.Yank()
+	if len(e.Elements()) != 1 || e.Text() != "node" || refused != 2 {
+		t.Fatal("replacement counted an element it removed")
 	}
 }
 

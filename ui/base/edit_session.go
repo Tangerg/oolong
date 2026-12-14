@@ -34,24 +34,36 @@ func (c ChangeMap) Position(offset int) int {
 // the revision and one undo sequence. Editors own their caret, selection and scroll.
 // It is used on one UI owner sequence and must not be copied after first use.
 type EditSession struct {
-	changes       subscriptions[ChangeMap]
-	_             identity.NoCopy
-	lines         []string
-	marks         []elementMark
-	lastElementID uint64
-	elementOwner  *byte
-	history       editHistory
-	singleLine    bool
-	mask          string
-	views         weakset.Set[Editor]
-	lastChange    ChangeMap
+	changes subscriptions[ChangeMap]
+	_       identity.NoCopy
+	editBuffer
+	acceptElements func(EditContent) bool
+	checking       bool
+	lastElementID  uint64
+	elementOwner   *byte
+	history        editHistory
+	singleLine     bool
+	mask           string
+	views          weakset.Set[Editor]
+	lastChange     ChangeMap
+}
+
+type editBuffer struct {
+	lines []string
+	marks []elementMark
 }
 
 // EditSessionConfig supplies the initial document and its single-line and masking
 // policy. Views sharing a session cannot configure a second document policy.
 type EditSessionConfig struct {
-	Initial    string
-	SingleLine bool
+	// AcceptElements checks the resulting document before inserting structured
+	// content, including yanks and whole-document restores. A false result leaves
+	// text, selection, history and observers untouched. The callback runs on the
+	// UI owner. Editing the same session during admission panics before any
+	// document change. Nil accepts every insertion.
+	AcceptElements func(EditContent) bool
+	Initial        string
+	SingleLine     bool
 	// Mask presents every character as itself, for a password; empty shows the text.
 	// A masked document holds one line.
 	Mask string
@@ -62,7 +74,7 @@ type EditSessionConfig struct {
 // invisible or joins a copy of itself.
 func NewEditSession(config EditSessionConfig) *EditSession {
 	requireMaskable(config.Mask)
-	s := &EditSession{singleLine: config.SingleLine, mask: strings.Clone(config.Mask)}
+	s := &EditSession{acceptElements: config.AcceptElements, singleLine: config.SingleLine, mask: strings.Clone(config.Mask)}
 	s.Reset(config.Initial)
 	return s
 }
@@ -110,6 +122,9 @@ func invalidateViews(views []*Editor) {
 }
 
 func (s *EditSession) requireMutable() {
+	if s.checking {
+		panic("base: edit during element admission")
+	}
 	for _, view := range s.views.Live() {
 		requireMutable(view.element)
 	}
@@ -131,7 +146,7 @@ func (s *EditSession) ensure() {
 	}
 }
 
-func (s *EditSession) end() Caret {
+func (s *editBuffer) end() Caret {
 	if len(s.lines) == 0 {
 		return Caret{}
 	}

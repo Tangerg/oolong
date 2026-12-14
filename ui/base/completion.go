@@ -26,6 +26,17 @@ type Candidate struct {
 	Matched []int
 }
 
+// WithPrefix decorates the displayed label without changing the inserted text.
+// Highlight offsets follow the original fields, including multibyte labels.
+func (c Candidate) WithPrefix(prefix string) Candidate {
+	c.Label = prefix + c.shown()
+	c.Matched = slices.Clone(c.Matched)
+	for i := range c.Matched {
+		c.Matched[i] += len(prefix)
+	}
+	return c
+}
+
 func (c Candidate) shown() string {
 	if c.Label != "" {
 		return c.Label
@@ -604,8 +615,7 @@ func (c *Completion) keyboardAction(action keymap.Action) bool {
 		return true
 	}
 	if c.element.HasBeenAttached() {
-		p, ok := c.list.presentation.Presented(c.element)
-		if !ok || p.visible.Empty() || p.selected != c.list.Selected() || p.selected-p.first < p.visible.Min.Y || p.selected-p.first >= p.visible.Max.Y {
+		if _, ok := c.list.PresentedCurrent(); !ok {
 			return true
 		}
 	}

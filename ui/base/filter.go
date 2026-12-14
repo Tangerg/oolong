@@ -154,6 +154,15 @@ func (f *Filter[T]) Current() (T, bool) {
 	return f.item(got), true
 }
 
+// PresentedCurrent applies [List.PresentedCurrent] to the ranked matches.
+func (f *Filter[T]) PresentedCurrent() (T, bool) {
+	if hit, ok := f.list.PresentedCurrent(); ok {
+		return f.item(hit), true
+	}
+	var zero T
+	return zero, false
+}
+
 func (f *Filter[T]) item(hit fuzzy.Ranked) T { return f.items[hit.Index] }
 
 // Hit returns the index among ranked matches at point in the filter's local

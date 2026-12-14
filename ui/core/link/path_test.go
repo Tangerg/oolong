@@ -37,7 +37,7 @@ func TestPathsWhoseShapeIsEvidenceEnough(t *testing.T) {
 		{"see /usr/local/bin/go for it", "/usr/local/bin/go"},
 		{"in ~/.config/oolong/settings.toml", "~/.config/oolong/settings.toml"},
 		{"edited src/main.go today", "src/main.go"},
-		{"under .grok/sessions/x.json", ".grok/sessions/x.json"},
+		{"under .cache/items/x.json", ".cache/items/x.json"},
 		{"the file images/1.png", "images/1.png"},
 		{"edit view/main.storyboard", "view/main.storyboard"},
 		{"an encoded one /tmp/%2Fa/b.txt", "/tmp/%2Fa/b.txt"},

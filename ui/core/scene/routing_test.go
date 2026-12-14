@@ -85,6 +85,28 @@ func TestKeysUseOneFocusAndOnlyDeclinedKeysReachParentPolicy(t *testing.T) {
 	}
 }
 
+func TestRepeatBelongsToTheOriginalKeyboardLifetime(t *testing.T) {
+	a, b := control(), control()
+	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a.element), item("b", b.element)}})
+	r := root(t, g.Element())
+	r.FlushNotifications()
+	key := input.Key{Code: input.Enter}
+	r.Handle(key)
+	key.Transition = input.Repeat
+	r.Handle(key)
+	if !r.FocusNext() || !r.Handle(key) || len(b.events) != 0 {
+		t.Fatal("a held key reached the next control")
+	}
+	if !r.FocusPrev() || !r.Handle(key) || len(a.events) != 2 {
+		t.Fatal("returning focus revived a held key")
+	}
+	key.Transition = input.Press
+	r.Handle(key)
+	if len(a.events) != 3 {
+		t.Fatal("a new press was lost")
+	}
+}
+
 func TestReorderAndUnrelatedChildrenDoNotReassignFocus(t *testing.T) {
 	a, b, unrelated := control(), control(), control()
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a.element), item("b", b.element)}})
