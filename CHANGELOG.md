@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [extensions/markdown/v0.34.0] — 2026-12-14
+
+Use `Look.Incremental` to prepare typed snapshots with the same block reuse, cancellation and extension diagnostics as registry rendering. Consumers now require UI v0.37.0.
+
 ## [ui/v0.37.0] — 2026-12-14
 
 Editors can install structured baselines, remove a family of elements in one edit and split a draft into plain text and positioned values. Internal yanks retain values and create new identities. Resetting a document ends its undo, kill and delayed insertion lifetime.
@@ -18,7 +22,3 @@ Updated the Go dependencies of the extensions, examples and tooling along with t
 - Compare individual fields of the now non-comparable `base.DefaultCompletionRenderer`. The marker and indicator now participate in measurement.
 - Use `base.(*Completion).Do` for headless activation. Mounted keyboard acceptance requires a visible selection in the written frame.
 - Use `base.(*Editor).SetText` for undoable replacement. Reset and restore now discard the editor's internal kill ring as well as undo.
-
-## [extensions/markdown/v0.33.0] — 2026-12-14
-
-Use `Snapshot.Embedded` and `Snapshot.WithEmbedded` to replace embedded content in source order without parsing the document again. Nested list geometry and existing snapshots stay independent.

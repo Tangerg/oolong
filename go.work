@@ -20,5 +20,5 @@ replace (
 	github.com/Tangerg/oolong/extensions/latex v0.31.1 => ./extensions/latex
 	github.com/Tangerg/oolong/extensions/markdown v0.33.0 => ./extensions/markdown
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.0 => ./extensions/mermaid
-	github.com/Tangerg/oolong/ui v0.36.0 => ./ui
+	github.com/Tangerg/oolong/ui v0.37.0 => ./ui
 )

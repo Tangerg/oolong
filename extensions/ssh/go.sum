@@ -1,7 +1,7 @@
 charm.land/ssh v0.4.3 h1:hr5cYmlUYsP+KxyG/ug7ZMzKKN9f6VOD9yPpcGqdzzM=
 charm.land/ssh v0.4.3/go.mod h1:so/3IECPNlYZSnE7JKn7NFmcUyyxJqIAeM4TJy35qPk=
-github.com/Tangerg/oolong/ui v0.36.0 h1:2VF8fc+URkRKGsycqo4Xt3o1OP8PnydZ1gVIFLHJGX8=
-github.com/Tangerg/oolong/ui v0.36.0/go.mod h1:jkIxaTlNMmOGKIEExjUPkxbIfyCLeSGYHDy7iB8LA+k=
+github.com/Tangerg/oolong/ui v0.37.0 h1:Qp1f8jJ7PlBY+d5jtUFBnnqffYpGWl5YMFodExfyBCQ=
+github.com/Tangerg/oolong/ui v0.37.0/go.mod h1:jkIxaTlNMmOGKIEExjUPkxbIfyCLeSGYHDy7iB8LA+k=
 github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be h1:9AeTilPcZAjCFIImctFaOjnTIavg87rW78vTPkQqLI8=
 github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be/go.mod h1:ySMOLuWl6zY27l47sB3qLNK6tF2fkHG55UZxx8oIVo4=
 github.com/charmbracelet/x/conpty v0.2.0 h1:eKtA2hm34qNfgJCDp/M6Dc0gLy7e07YEK4qAdNGOvVY=
