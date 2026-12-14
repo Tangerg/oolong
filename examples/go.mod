@@ -7,7 +7,7 @@ require (
 	github.com/Tangerg/oolong/extensions/latex v0.31.1
 	github.com/Tangerg/oolong/extensions/markdown v0.32.2
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.0
-	github.com/Tangerg/oolong/ui v0.35.0
+	github.com/Tangerg/oolong/ui v0.35.1-0.20261214050517-58a4ad01a0af
 	golang.org/x/sys v0.51.0
 )
 

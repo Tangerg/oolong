@@ -115,12 +115,10 @@ func TestRemovedPasteRetainsOriginalIdentityAndBytesThroughUndo(t *testing.T) {
 	if len(editor.Elements()) != 0 {
 		t.Fatal("attachment was not removed")
 	}
-	p.releaseRemovedPastes()
 	editor.Undo()
-	p.releaseRemovedPastes()
 	elements := editor.Elements()
-	if len(elements) != 1 || elements[0].ID != id || string(p.pastes[id]) != body {
-		t.Fatalf("elements=%v payload=%q", elements, p.pastes[id])
+	if len(elements) != 1 || elements[0].ID != id || string(originalPaste(id)) != body {
+		t.Fatalf("elements=%v payload=%q", elements, originalPaste(id))
 	}
 }
 
@@ -137,8 +135,8 @@ func TestHistoryRecallPublishesOneUndoableDraft(t *testing.T) {
 	stop := editor.Session().Subscribe(func(base.ChangeMap) {
 		observed = append(observed, editor.Text())
 		elements := editor.Elements()
-		if len(elements) != 1 || elements[0].ID != original || p.pastes[original] != "one\ntwo\nthree" {
-			t.Errorf("recalled attachment at publication = %v, %q", elements, p.pastes[original])
+		if len(elements) != 1 || elements[0].ID != original || originalPaste(original) != "one\ntwo\nthree" {
+			t.Errorf("recalled attachment at publication = %v, %q", elements, originalPaste(original))
 		}
 	})
 	p.recallBack()
@@ -170,7 +168,7 @@ func TestAnUnsentDraftKeepsItsAttachmentsThroughHistory(t *testing.T) {
 	if len(elements) != 1 {
 		t.Fatalf("the draft came back with %d attachments, want the one it had", len(elements))
 	}
-	if got := p.pastes[elements[0].ID]; got != "one\ntwo\nthree\nfour" {
+	if got := originalPaste(elements[0].ID); got != "one\ntwo\nthree\nfour" {
 		t.Fatalf("the attachment stands for %q", got)
 	}
 }
@@ -235,7 +233,7 @@ func TestHistoryDistinguishesAttachmentsWithTheSameLabel(t *testing.T) {
 		if len(elements) != 1 {
 			t.Fatalf("recalled attachments = %v, want one", elements)
 		}
-		if got := string(p.pastes[elements[0].ID]); got != want {
+		if got := string(originalPaste(elements[0].ID)); got != want {
 			t.Fatalf("recalled payload = %q, want %q", got, want)
 		}
 	}
@@ -269,7 +267,7 @@ func TestLargePasteKeepsPhysicalLineEndingsThroughHistory(t *testing.T) {
 			if len(elements) != 1 {
 				t.Fatalf("recalled attachments = %v", elements)
 			}
-			if got := string(p.pastes[elements[0].ID]); got != body {
+			if got := string(originalPaste(elements[0].ID)); got != body {
 				t.Fatalf("recalled paste = %q, want original %q", got, body)
 			}
 		})

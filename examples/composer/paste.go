@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -12,8 +10,7 @@ import (
 
 func (p *prompt) insertPaste(body string) {
 	paste := pasteText(body)
-	element := p.composer.Controller().InsertElement(pasteElement, paste.label())
-	p.pastes[element.ID] = paste
+	p.composer.Controller().InsertElement(base.ElementSpec{Kind: pasteElement, Text: paste.label(), Value: paste})
 	p.status = fmt.Sprintf("%d-line paste attached; backspace removes it atomically", paste.lineCount())
 }
 
@@ -27,9 +24,10 @@ func (p pasteText) label() string {
 	return fmt.Sprintf("[paste %d lines]", p.lineCount())
 }
 
-// releaseRemovedPastes forgets a payload once the editor retains its element
-// neither in the document nor in undo history.
-func (p *prompt) releaseRemovedPastes() {
-	retained := p.composer.Controller().RetainedElementIDs()
-	maps.DeleteFunc(p.pastes, func(id base.ElementID, _ pasteText) bool { return !slices.Contains(retained, id) })
+func originalPaste(id base.ElementID) pasteText {
+	paste, ok := id.Value().(pasteText)
+	if !ok {
+		panic("composer: paste element has no source")
+	}
+	return paste
 }

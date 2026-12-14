@@ -51,8 +51,8 @@ type prompt struct {
 	output     kit.Paragraph
 	status     string
 	references []reference
-	pastes     map[base.ElementID]pasteText
-	element    scene.Element
+
+	element scene.Element
 }
 
 func newPrompt(runtime *program.Runtime) *prompt {
@@ -76,7 +76,6 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			{name: "ui/core/program", detail: "runtime and ingress"},
 			{name: "ui/base", detail: "behavior without appearance"},
 		},
-		pastes: make(map[base.ElementID]pasteText),
 	}
 	p.composer = kit.NewEditor(kit.EditorConfig{
 		Behavior: base.EditorConfig{
@@ -105,7 +104,6 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),
 	})
 	unsubscribe := p.composer.Controller().Session().Subscribe(func(base.ChangeMap) {
-		p.releaseRemovedPastes()
 		p.refreshCompletion()
 	})
 	body := scene.NewGroup(scene.GroupConfig{
