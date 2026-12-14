@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+The standalone examples and extensions now require UI v0.38.0.
+
 ## [ui/v0.38.0] — 2026-12-14
 
 Use `base.EditSessionConfig.AcceptElements` to check proposed structured edits before publication. Command candidates can match secondary fields and preserve match positions across prefixes. Key hints can follow priority and pending sequences. Diff rows retain both source coordinates. Text previews wrap by cell width and image conversion accepts a pixel budget.
