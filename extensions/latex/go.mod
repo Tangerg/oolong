@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	codeberg.org/go-latex/latex v0.3.0
-	github.com/Tangerg/oolong/ui v0.34.0
+	github.com/Tangerg/oolong/ui v0.35.0
 )
 
 require (
