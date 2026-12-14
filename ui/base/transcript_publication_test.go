@@ -269,7 +269,6 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 func TestTranscriptPublicationSettingsRequirePublication(t *testing.T) {
 	for _, cfg := range []base.TranscriptConfig{
 		{PublishPartial: true},
-		{KeepCompleted: 1},
 	} {
 		if err := cfg.Validate(); err == nil {
 			t.Fatalf("accepted publication settings without publication: %+v", cfg)

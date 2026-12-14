@@ -128,7 +128,7 @@ func tokenEnd(line string, start int) int {
 	return len(line)
 }
 
-// TokenAtCursor reads the token on the current line. Masked text cannot be offered to a completion provider.
+// TokenAtCursor reads the token on the current line. Masked text and tokens intersecting atomic elements are never offered.
 func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
 	lines := e.Session().lines
 	if e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(lines) {
@@ -136,6 +136,12 @@ func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
 	}
 	token, ok := TokenAt(lines[e.caret.Line], e.caret.Byte, triggers...)
 	if ok {
+		line := e.Session().offsetOf(Caret{Line: e.caret.Line})
+		for _, mark := range e.Session().marks {
+			if mark.Start < line+token.End && line+token.Start-len(token.Trigger.Prefix) < mark.End {
+				return Token{}, false
+			}
+		}
 		token.Line = e.caret.Line
 	}
 	return token, ok

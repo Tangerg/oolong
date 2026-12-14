@@ -34,6 +34,8 @@ Box title and footer placement derive their minimum width, available text width 
 
 Every kit configuration over a base controller carries that controller's configuration in `Behavior`: `ButtonConfig`, `DialogConfig`, `EditorConfig`, `FormConfig`, `InputConfig`, `SettingsConfig`, `SliderConfig`, `TabsConfig`, `TranscriptConfig` and `TreeConfig`. For example, `kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` defines the value range once, in the controller configuration; the kit adds only appearance and pure formatting. A `Behavior` field naming an appearance slot the skin fills, such as `FormConfig.Behavior.FieldLook`, must stay unset, and the constructor panics if it is supplied. A styled form passes its look to fields implementing `base.ThemedField`. Other fields keep their own element painter.
 
+`NewPicker` combines a single-line editor with a filter. Navigation and activation address the matches while the query keeps focus. Supply `QueryChanged` for an external source. `Reset` starts a fresh search with no previous undo history.
+
 ## Theme ownership
 
 Every live skin takes its palette from one `Scope` field. Create `kit.NewThemeOwner(initial)` for a live application palette, pass `owner.Scope()` through component Config values, and call `owner.Set(next)` on the UI owner turn. The owner invalidates attached consumers without rebuilding their elements or controllers. `scope.With(kit.ThemeOverride{...})` creates an immutable branch, for a subtree or a single component. Resolution is application → ancestor scopes → local scope. A fixed palette is `theme.Scope()`, the scope of a private owner nobody else can change; a nil `Scope` keeps terminal default colours.

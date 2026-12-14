@@ -44,10 +44,14 @@ type TranscriptPublisher interface {
 const defaultTranscriptItems = 64
 
 // TranscriptConfig combines reading policy, bounded retention and an optional publication owner.
-// A Publisher transfers completed items to permanent output; without one every
-// item stays interactive. PublishPartial and KeepCompleted configure that
-// transfer, so each requires a Publisher.
+// A Publisher transfers completed items to permanent output. Without one,
+// a positive KeepCompleted retires the surplus of the settled prefix locally.
 type TranscriptConfig struct {
+	// Gesture runs on the UI owner once a primary gesture completes.
+	Gesture func(TranscriptGesture)
+	// Retired runs once per removed identity, including on Close. It may release
+	// host resources but must not mutate this transcript.
+	Retired   func(BlockID)
 	Key       string
 	Name      string
 	Publisher TranscriptPublisher
@@ -55,7 +59,8 @@ type TranscriptConfig struct {
 	// body transfers an empty capture while its item retains the failure cause.
 	PublishPartial bool
 	// KeepCompleted retains this many trailing items of the complete leading run.
-	// It must leave at least one reference available within MaxItems.
+	// With a positive KeepCompleted, zero MaxItems leaves room for all outstanding
+	// work. A nonzero hard limit must leave room for one more reference.
 	KeepCompleted int
 	MaxItems      int
 	Keys          *keymap.Map
@@ -80,7 +85,12 @@ type Transcript struct {
 	stopPublication func()
 	element         scene.Element
 	scroll          Scroll
-	selection       Selection
+	restore         struct {
+		request *scrollRange
+		target  BlockID
+		anchor  ReadingAnchor
+	}
+	selection Selection
 	// current is the item the reader acts on. Retention can retire it; Current reads
 	// the oldest retained item in its place, so retirement needs no second update.
 	current BlockID
@@ -94,6 +104,8 @@ type Transcript struct {
 // the element and its key map to the binding, so neither is retained here. A
 // publisher is present exactly when the transcript publishes completed items.
 type transcriptPolicy struct {
+	gesture        func(TranscriptGesture)
+	retired        func(BlockID)
 	name           string
 	publisher      TranscriptPublisher
 	publishPartial bool
@@ -110,17 +122,21 @@ func (c TranscriptConfig) Validate() error {
 	if c.MaxItems < 0 || c.KeepCompleted < 0 {
 		return errors.New("base: invalid transcript configuration")
 	}
+	limit := c.MaxItems
+	if limit == 0 && c.Publisher != nil {
+		limit = itemBudget(0)
+	}
+	if limit > 0 && c.KeepCompleted >= limit {
+		return errors.New("base: recent completion retention requires space for new content")
+	}
 	if c.Publisher == nil {
-		if c.PublishPartial || c.KeepCompleted > 0 {
+		if c.PublishPartial {
 			return errors.New("base: publication settings require a publisher")
 		}
 		return nil
 	}
 	if identity.IsNil(c.Publisher) {
 		return errors.New("base: transcript publisher is a nil implementation")
-	}
-	if c.KeepCompleted >= itemBudget(c.MaxItems) {
-		return errors.New("base: recent completion retention requires space for new content")
 	}
 	return nil
 }
@@ -133,7 +149,7 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	}
 	t := &Transcript{
 		policy: transcriptPolicy{
-			name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
+			gesture: cfg.Gesture, retired: cfg.Retired, name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
 			publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.MaxItems,
 		},
 		keys: keyBinding{current: cfg.Keys},
@@ -150,7 +166,9 @@ func (t *Transcript) initializeAs(key string) {
 		return
 	}
 	t.namespace = new(byte)
-	t.policy.maxItems = itemBudget(t.policy.maxItems)
+	if t.policy.publisher != nil || t.policy.keepCompleted == 0 {
+		t.policy.maxItems = itemBudget(t.policy.maxItems)
+	}
 	t.next = 1
 	t.scroll.ToBottom()
 	t.element = scene.NewElement(scene.ElementConfig{
@@ -286,6 +304,19 @@ func (t *Transcript) Do(action keymap.Action) bool {
 	return true
 }
 
+// Visible returns the first and last retained body blocks under current scroll
+// intent, inclusive, or two zeroes when the body has no visible blocks.
+func (t *Transcript) Visible() (BlockID, BlockID) {
+	l := t.Layout()
+	s := t.scroll.resolved()
+	window := t.viewport(l, layout.Sum(s.offset, t.startRow-l.StartRow()), s.window)
+	first, end := l.Visible(window.bodyFrom(), s.window-window.pinned.Rows)
+	if first >= end {
+		return 0, 0
+	}
+	return first, end - 1
+}
+
 // inView is the retained span the last presented frame showed in its body, or the
 // whole retained span before a frame has shown any of it.
 func (t *Transcript) inView(first, last BlockID) (BlockID, BlockID) {
@@ -335,7 +366,7 @@ func (t *Transcript) FirstBlock() BlockID {
 // which its later revisions reach the transcript; passive content has none.
 func (t *Transcript) add(source itemSource, subscribe func(func(content.DocumentChange)) func()) (*TranscriptItem, error) {
 	t.assertMutable()
-	if t.entries.Len() >= t.policy.maxItems {
+	if t.policy.maxItems > 0 && t.entries.Len() >= t.policy.maxItems {
 		return nil, ErrTranscriptCapacity
 	}
 	item := &TranscriptItem{id: t.next, source: source, observed: source.Current().BodyRevision}
@@ -359,6 +390,42 @@ func (t *Transcript) Add(body grid.Drawable) (*TranscriptItem, error) {
 	return t.add(passiveContent{body: body, revision: 1}, nil)
 }
 
+// AddPending appends a revisable passive block. It protects the block and
+// everything after it from automatic retirement until Complete.
+func (t *Transcript) AddPending(body grid.Drawable) (*TranscriptItem, error) {
+	if grid.IsNilDrawable(body) {
+		return nil, errNilContent
+	}
+	return t.add(passiveContent{body: body, revision: 1, pending: true}, nil)
+}
+
+// Complete settles a pending block and releases the protected prefix. A document
+// settles through its own source. False reports an absent or nonpending block.
+func (t *Transcript) Complete(id BlockID) bool {
+	t.assertMutable()
+	item, ok := t.retained(id)
+	if !ok {
+		return false
+	}
+	passive, ok := item.source.(passiveContent)
+	if !ok || !passive.pending {
+		return false
+	}
+	passive.pending = false
+	item.source = passive
+	t.RetryPublication()
+	return true
+}
+
+// BlockIDs returns retained identities in display order, independent of future edits.
+func (t *Transcript) BlockIDs() []BlockID {
+	ids := make([]BlockID, 0, t.Len())
+	for item := range t.entries.Values() {
+		ids = append(ids, item.id)
+	}
+	return ids
+}
+
 // Replace gives retained passive content a new body in place, such as a disclosure
 // opening or a result arriving. Its identity, its position and the reader's place in
 // the transcript all stay; a selection touching it ends, because the text it named is
@@ -377,7 +444,9 @@ func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 	if !ok {
 		return errors.New("base: document content is revised by its document")
 	}
-	item.source = passiveContent{body: body, revision: passive.revision + 1}
+	passive.revision++
+	passive.body = body
+	item.source = passive
 	t.accept(item, item.content())
 	return nil
 }
@@ -429,6 +498,9 @@ func (t *Transcript) Close() {
 	}
 	for item := range t.entries.Values() {
 		item.retire()
+		if t.policy.retired != nil {
+			t.policy.retired(item.id)
+		}
 	}
 	t.entries.Clear()
 	t.current = 0
@@ -600,13 +672,55 @@ func (t *Transcript) offsetForBodyRow(content TranscriptLayout, relativeRow, hei
 	return low
 }
 
+// RestoreReading positions the mapped target block at the logical point of
+// anchor. The caller establishes the correspondence across transcripts. A zero
+// anchor requests the start of target. FollowingEnd ignores target. Only an
+// admitted nonempty window consumes the request. Manual scrolling supersedes it.
+func (t *Transcript) RestoreReading(anchor ReadingAnchor, target BlockID) bool {
+	t.assertMutable()
+	if anchor.FollowingEnd {
+		t.scroll.ToBottom()
+		return true
+	}
+	if _, ok := t.retained(target); !ok || anchor.Point.Position.Affinity.Validate() != nil {
+		return false
+	}
+	t.scroll.toTop()
+	t.scroll.requestReveal(0, 0)
+	t.restore.request, t.restore.target, t.restore.anchor = t.scroll.reveal, target, anchor
+	t.element.Invalidate()
+	return true
+}
+
+func (t *Transcript) restoreOffset(state TranscriptLayout, height int) int {
+	block, ok := state.placed(t.restore.target)
+	if !ok {
+		return 0
+	}
+	row := block.top
+	if block.mapping != nil {
+		row += block.mapping.caret(t.restore.anchor.Point.Position).Y
+	}
+	relative := row - state.StartRow()
+	offset := layout.Remaining(relative, max(t.restore.anchor.ViewportOffset, 0))
+	if t.viewport(state, offset, height).bodyFrom() == row {
+		return offset
+	}
+	return t.offsetForBodyRow(state, relative, height)
+}
+
 // StageWindow composes layout, reading anchor, sticky header and pointer mapping into one frame candidate.
 // It has the same frame-owner and panic contract as Stage.
 func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	width, height := frame.Size()
 	state := t.Stage(frame, width)
 	scroll := t.scroll.Stage(frame, state.Height(), height)
-	if reveal := scroll.reveal; reveal != nil {
+	if reveal := scroll.reveal; reveal != nil && reveal == t.restore.request {
+		value := scroll.staged.Value()
+		value.geometry.offset = t.restoreOffset(state, height)
+		value.geometry.clamp()
+		scroll.staged.Set(value)
+	} else if reveal != nil {
 		first, last := min(reveal.first, reveal.last), max(reveal.first, reveal.last)
 		scroll.Reveal(t.offsetForBodyRow(state, first, height), last)
 	}

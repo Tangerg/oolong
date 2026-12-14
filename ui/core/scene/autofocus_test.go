@@ -53,3 +53,22 @@ func TestFocusFallsBackToTreeOrderWithoutAnAutofocusTarget(t *testing.T) {
 		t.Fatal("an autofocus element with nothing focusable kept focus from the first focusable element")
 	}
 }
+
+func TestFocusBookmarkCannotFollowAnElementOutOfItsScope(t *testing.T) {
+	field, other := focusable(), focusable()
+	scope := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("field", field)}})
+	outer := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("scope", scope.Element()), item("other", other)}})
+	r := root(t, outer.Element())
+	r.Changed()
+	bookmark := scope.Element().RememberFocus()
+	testcheck.NoError(t, other.RequestFocus())
+	if !bookmark.Restore() || !field.Focused() {
+		t.Fatal("lost descendant focus")
+	}
+	testcheck.NoError(t, scope.Set())
+	r.FlushNotifications()
+	testcheck.NoError(t, outer.Set(item("scope", scope.Element()), item("other", other), item("field", field)))
+	if bookmark.Restore() {
+		t.Fatal("a moved field reclaimed focus")
+	}
+}

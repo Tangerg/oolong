@@ -12,7 +12,7 @@ const fileChip base.ElementKind = 1
 
 func TestElementIsInsertedWithASeparator(t *testing.T) {
 	e := editorWith("")
-	el := e.InsertElement(fileChip, "@main.go")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 
 	if got, want := e.Text(), "@main.go "; got != want {
 		t.Errorf("text = %q, want %q", got, want)
@@ -32,7 +32,7 @@ func TestReplaceElementCommitsOneRangeAndRestoresTheOriginalViewOnUndo(t *testin
 	e.SetCursor(base.Caret{Byte: 2})
 	before := e.Cursor()
 	revision := e.Session().Revision()
-	element := e.ReplaceElement(1, len("see ")+1, len("see 界x"), fileChip, "@one")
+	element := e.ReplaceElement(1, len("see ")+1, len("see 界x"), base.ElementSpec{Kind: fileChip, Text: "@one"})
 	if e.Text() != "first\nsee @one !" || element.Line != 1 || element.Start != len("see ") || e.Session().Revision() != revision+1 {
 		t.Fatalf("replacement = %q, element %+v, revision %d", e.Text(), element, e.Session().Revision())
 	}
@@ -48,9 +48,9 @@ func TestReplaceElementCommitsOneRangeAndRestoresTheOriginalViewOnUndo(t *testin
 
 func TestElementLookupRejectsCoordinatesOutsideTheDocument(t *testing.T) {
 	var editor base.Editor
-	first := editor.InsertElement(fileChip, "@first")
+	first := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@first"})
 	editor.Newline()
-	last := editor.InsertElement(fileChip, "@last")
+	last := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@last"})
 	for _, element := range []base.Element{first, last} {
 		if found, ok := editor.ElementAt(base.Caret{Line: element.Line, Byte: element.Start}); !ok || found.ID != element.ID {
 			t.Fatalf("element lookup at its own start = %+v, %v; want %+v", found, ok, element)
@@ -77,7 +77,7 @@ func TestAnElementBodyIsAlwaysOneRunOfCells(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := editorWith("")
 			e.SetSingleLine(tc.singleLine)
-			el := e.InsertElement(fileChip, tc.body)
+			el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: tc.body})
 
 			if got := e.Text(); got != tc.want+" " {
 				t.Fatalf("text = %q, want the element and its separator %q", got, tc.want+" ")
@@ -97,7 +97,7 @@ func TestAnElementBodyIsAlwaysOneRunOfCells(t *testing.T) {
 
 func TestAnElementCannotOwnInvisibleTerminalInstructions(t *testing.T) {
 	var editor base.Editor
-	element := editor.InsertElement(fileChip, "a\x00\x1bb")
+	element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "a\x00\x1bb"})
 	if got := element.Text(); got != "ab" {
 		t.Fatalf("element text = %q, want ab", got)
 	}
@@ -109,7 +109,7 @@ func TestAnElementCannotOwnInvisibleTerminalInstructions(t *testing.T) {
 func TestElementsSurviveAOneLineModeTransition(t *testing.T) {
 	var editor base.Editor
 	editor.SetText("before\n")
-	element := editor.InsertElement(fileChip, "@main.go")
+	element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	editor.SetSingleLine(true)
 
 	got := editor.Elements()
@@ -122,7 +122,7 @@ func TestElementsSurviveAOneLineModeTransition(t *testing.T) {
 // has no position a reader could account for.
 func TestTheCursorStepsOverAnElement(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.Insert("and more")
 	e.SetCursor(base.Caret{})
 
@@ -139,7 +139,7 @@ func TestTheCursorStepsOverAnElement(t *testing.T) {
 func TestWordMovementCannotLandInsideAnElement(t *testing.T) {
 	var editor base.Editor
 	editor.SetText("go")
-	element := editor.InsertElement(fileChip, "$name")
+	element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "$name"})
 	editor.MoveWordLeft()
 	if line, col := editor.Cursor().Line, editor.Cursor().Byte; line != element.Line || col != element.Start {
 		t.Fatalf("word-left cursor = (%d,%d), want before %+v", line, col, element)
@@ -154,7 +154,7 @@ func TestWordMovementCannotLandInsideAnElement(t *testing.T) {
 // thing and no longer is.
 func TestBackspaceTakesAWholeElement(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	// Past the separator, then back over it and over the element.
 	e.Handle(input.Key{Code: input.Backspace})
 	e.Handle(input.Key{Code: input.Backspace})
@@ -169,7 +169,7 @@ func TestBackspaceTakesAWholeElement(t *testing.T) {
 
 func TestDeleteForwardTakesAWholeElement(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(base.Caret{})
 	e.Handle(input.Key{Code: input.Delete})
 
@@ -183,9 +183,9 @@ func TestDeleteForwardTakesAWholeElement(t *testing.T) {
 
 func TestMovingAndDeletingAtAdjacentElementBoundaries(t *testing.T) {
 	e := editorWith("字\n")
-	first := e.InsertElement(fileChip, "ab")
+	first := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "ab"})
 	e.SetCursor(base.Caret{Line: first.Line, Byte: first.End})
-	second := e.InsertElement(fileChip, "界👩‍💻")
+	second := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "界👩‍💻"})
 	start := base.Caret{Line: first.Line, Byte: first.Start}
 	shared := base.Caret{Line: second.Line, Byte: second.Start}
 	end := base.Caret{Line: second.Line, Byte: second.End}
@@ -213,7 +213,7 @@ func TestMovingAndDeletingAtAdjacentElementBoundaries(t *testing.T) {
 // record by, so it has to survive the text around it changing.
 func TestEditingAroundAnElementMovesIt(t *testing.T) {
 	e := editorWith("")
-	el := e.InsertElement(fileChip, "@main.go")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(base.Caret{})
 	e.Insert("look at ")
 
@@ -266,7 +266,7 @@ func TestAnElementCoversTheSameWordsAfterEveryKindOfEdit(t *testing.T) {
 	} {
 		e := editorWith("look ")
 		e.SetCursor(base.Caret{Byte: len("look ")})
-		el := e.InsertElement(fileChip, "@main.go")
+		el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 		e.Insert("\ntail")
 		tc.does(e)
 
@@ -286,7 +286,7 @@ func TestAnElementCoversTheSameWordsAfterEveryKindOfEdit(t *testing.T) {
 
 func TestElementsSurviveALineBreakAboveThem(t *testing.T) {
 	e := editorWith("")
-	el := e.InsertElement(fileChip, "@main.go")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(base.Caret{})
 	e.Insert("first\n")
 
@@ -307,7 +307,7 @@ func TestElementsSurviveALineBreakAboveThem(t *testing.T) {
 // than no chip.
 func TestTypingIntoAnElementDropsIt(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	// SetCursor snaps out of an element, so the text goes in through the API that
 	// does not.
 	e.Replace(0, 3, 3, "XX")
@@ -322,8 +322,8 @@ func TestTypingIntoAnElementDropsIt(t *testing.T) {
 
 func TestRemoveElement(t *testing.T) {
 	e := editorWith("")
-	first := e.InsertElement(fileChip, "@one.go")
-	e.InsertElement(fileChip, "@two.go")
+	first := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@one.go"})
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@two.go"})
 
 	if !e.RemoveElement(first.ID) {
 		t.Fatal("removing an element that is there reported false")
@@ -344,7 +344,7 @@ func TestRemoveElement(t *testing.T) {
 // identity would be given back the wrong record.
 func TestUndoGivesBackTheSameElement(t *testing.T) {
 	e := editorWith("")
-	el := e.InsertElement(fileChip, "@main.go")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.RemoveElement(el.ID)
 	if got := e.Elements(); len(got) != 0 {
 		t.Fatalf("the element survived being removed: %+v", got)
@@ -362,9 +362,9 @@ func TestUndoGivesBackTheSameElement(t *testing.T) {
 
 func TestElementsAreReportedInOrder(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@b.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@b.go"})
 	e.SetCursor(base.Caret{})
-	e.InsertElement(fileChip, "@a.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@a.go"})
 
 	got := e.Elements()
 	if len(got) != 2 {
@@ -377,7 +377,7 @@ func TestElementsAreReportedInOrder(t *testing.T) {
 
 func TestElementsAreACopy(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	got := e.Elements()
 	got[0].Start = 99
 
@@ -388,7 +388,7 @@ func TestElementsAreACopy(t *testing.T) {
 
 func TestInsertingNoElementDoesNothing(t *testing.T) {
 	e := editorWith("text")
-	if el := e.InsertElement(fileChip, ""); el.ID != (base.ElementID{}) {
+	if el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: ""}); el.ID != (base.ElementID{}) {
 		t.Errorf("an element of no text was given identity %v", el.ID)
 	}
 	if got := e.Text(); got != "text" {
@@ -413,7 +413,7 @@ func TestElementTextOfSomethingThatIsNotThere(t *testing.T) {
 // these has to leave the element where it is and the identity as it was.
 func TestElementsSurviveEveryWayOfMoving(t *testing.T) {
 	e := editorWith("")
-	el := e.InsertElement(fileChip, "@main.go")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.Insert("tail\nsecond line")
 
 	for _, key := range []input.Key{
@@ -440,7 +440,7 @@ func TestElementsSurviveEveryWayOfMoving(t *testing.T) {
 
 func TestKillingALineTakesTheElementsOnIt(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(base.Caret{})
 	e.KillToEnd()
 
@@ -451,7 +451,7 @@ func TestKillingALineTakesTheElementsOnIt(t *testing.T) {
 
 func TestDeletingAWordTakesAnAtomicElementWhole(t *testing.T) {
 	e := editorWith("")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.DeleteWordBack()
 
 	if got := e.Text(); got != "" {
@@ -465,7 +465,7 @@ func TestDeletingAWordTakesAnAtomicElementWhole(t *testing.T) {
 func TestJoiningLinesKeepsAnElementBelow(t *testing.T) {
 	e := editorWith("first\n")
 	e.SetCursor(base.Caret{Line: 1})
-	el := e.InsertElement(fileChip, "@main.go")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 
 	// Backspace at the start of the second line joins it onto the first.
 	e.SetCursor(base.Caret{Line: 1})
@@ -486,7 +486,7 @@ func TestJoiningLinesKeepsAnElementBelow(t *testing.T) {
 func TestTheCursorCanSitOnEitherSideOfAnElement(t *testing.T) {
 	e := editorWith("")
 	e.Insert("say ")
-	e.InsertElement(fileChip, "@main.go")
+	e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(base.Caret{})
 
 	// Right along "say " lands on the element's near side, not past it.
@@ -512,7 +512,7 @@ func TestReplacingTheWholeTextReleasesItsElements(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := editorWith("")
-			before := e.InsertElement(fileChip, "@main.go")
+			before := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@main.go"})
 
 			replace(e)
 			if got := e.Elements(); len(got) != 0 {
@@ -576,7 +576,7 @@ func TestAnElementBeginsWhereACellBegins(t *testing.T) {
 				}
 			})
 			defer unsubscribe()
-			element := e.InsertElement(0, tc.body)
+			element := e.InsertElement(base.ElementSpec{Kind: 0, Text: tc.body})
 			if e.Text() != tc.want {
 				t.Fatalf("text = %q, want %q", e.Text(), tc.want)
 			}
@@ -604,7 +604,7 @@ func TestAnElementHasABoundaryAtBothEnds(t *testing.T) {
 	// The front was checked and the back was not, so a label ending in a prepended
 	// mark took the separator after it into its own cluster.
 	e := editorWith("")
-	el := e.InsertElement(fileChip, "1\u0605")
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "1\u0605"})
 
 	if got := el.Text(); got != "1" {
 		t.Fatalf("element text = %q, want the part of the label that can end a run of cells", got)
@@ -615,7 +615,7 @@ func TestAnElementHasABoundaryAtBothEnds(t *testing.T) {
 		}
 	}
 	// A label that is nothing but such a mark is no label at all.
-	if got := e.InsertElement(fileChip, "\u0605"); got.ID != (base.ElementID{}) {
+	if got := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "\u0605"}); got.ID != (base.ElementID{}) {
 		t.Fatalf("a label with no run of cells in it became element %+v", got)
 	}
 }
@@ -626,7 +626,7 @@ func TestAnEditThatJoinsAnElementToWhatIsBesideItLeavesNoFragment(t *testing.T) 
 	// indicators does the same thing without touching a byte of the element.
 	e := editorWith("\U0001F1EF") // a lone regional indicator, J
 	e.SetCursor(base.Caret{Byte: len("\U0001F1EF")})
-	el := e.InsertElement(fileChip, "\U0001F1F5x") // P and a letter
+	el := e.InsertElement(base.ElementSpec{Kind: fileChip, Text: "\U0001F1F5x"}) // P and a letter
 	if got := e.Text(); got != "\U0001F1EF \U0001F1F5x " {
 		t.Fatalf("text = %q, want the element kept apart from what precedes it", got)
 	}

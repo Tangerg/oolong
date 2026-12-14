@@ -1,6 +1,9 @@
 package scene
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 func (r *Root) enabled(n *node) bool {
 	if n == nil || n.root != r {
@@ -299,6 +302,34 @@ func (r *Root) walk(n *node, visit func(*node) bool) bool {
 				return false
 			}
 		}
+	}
+	return true
+}
+
+// FocusBookmark remembers the focused element under a subtree across detachment.
+// It carries no authority to address the old presentation.
+type FocusBookmark struct{ scope, focused *node }
+
+// RememberFocus records focus only when it is inside this element.
+func (e Element) RememberFocus() FocusBookmark {
+	if !e.FocusedWithin() {
+		return FocusBookmark{}
+	}
+	return FocusBookmark{scope: e.node, focused: e.node.root.resolve(e.node.root.focus)}
+}
+
+// Restore requests focus through the new attachment. Removed or disabled
+// descendants and descendants outside the active modal cannot claim focus.
+func (b FocusBookmark) Restore() bool {
+	if b.scope == nil || b.scope.root == nil || !containsNode(b.scope, b.focused) {
+		return false
+	}
+	err := b.scope.root.RequestFocus(b.focused.target())
+	if errors.Is(err, ErrUnavailable) || errors.Is(err, ErrStale) {
+		return false
+	}
+	if err != nil {
+		panic(err)
 	}
 	return true
 }

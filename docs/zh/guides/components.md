@@ -88,6 +88,8 @@ features := term.Features{
 
 把 `features` 传给 `program.Config.Terminal`；`program.ScreenConfig` 和 `program.InlineConfig` 都嵌入了这组会话设置。启动时，一张 1 像素 PNG 的查询和设备属性请求共用一次往返。与请求 ID 匹配的成功回复确认可以直接传输 PNG。终端已回复设备属性却没有答复图像查询，或明确拒绝查询时，终端名称不能单独启用 Kitty 图像。探测未完成时仍可参考名称和环境提示。传图前检查 `runtime.Images().Protocol().Supports(graphics.Live)` 和 `runtime.Images().CellSize()`。控件无法显示图片时会显示 `Alt`。
 
+在界面所有者上，使用 `runtime.PrepareImages` 和 `ImageBatch` 准备多个放置位置。每次出现提供一个键。工作协程对每个不同的键调用一次 `PNG` 并上传成功结果。`Ready` 按原顺序接收结果，每次出现有独立放置标识和错误。通过 `runtime.Images().LiveCell()` 获取单元格尺寸。移除放置后调用 `ImageSet.Close`。提前关闭会撤销交付并清理已上传的资源。
+
 在 `program.Work.Run` 中调用 `resource, err := runtime.Images().Transmit(ctx, png)` 等待终端确认，再在 UI 所有者的 `Apply` 中安装资源。PNG 查看器在 `Work.Discard` 中通过调用方提供的宿主释放被撤销交付的资源。会话会等待释放完成，并返回释放错误。取消只结束未完成的请求。已返回的资源会一直存活到显式释放、终端交接或关闭。
 
 Oolong 发送 Kitty 图片编号 `I`，并接收终端分配的物理图片 ID `i`，不再以本地计数器选择物理 ID。请求关联有容量上限，同一进程内不同 Terminal 实例不复用编号；取消后保留关联，才能在迟到回复到达时删除那张已分配的图片。删除命令因写端背压被拒绝时，在写端重新有容量后重试。终端拒绝、匹配但格式错误的回复、输入输出失败、取消与响应超时都会明确结算上传结果。终端会话要求独占前台输入与输出；请求关联的作用域是当前进程，协议本身无法认证任意残留或外部字节。

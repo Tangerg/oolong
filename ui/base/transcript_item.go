@@ -39,21 +39,26 @@ type TranscriptItem struct {
 }
 
 // itemSource is a live stream document, which can still revise, or passive
-// content, which is final from the moment it is added.
+// content whose owner may explicitly defer completion.
 type itemSource interface {
 	Current() content.DocumentChange
 }
 
-// passiveContent is final from the moment it is added. Its revision advances only
+// A passive block’s revision advances only
 // when the transcript's owner replaces it, which is how a selection over the old text
 // learns that the text it named is gone.
 type passiveContent struct {
 	body     grid.Drawable
+	pending  bool
 	revision content.Revision
 }
 
 func (p passiveContent) Current() content.DocumentChange {
-	return content.DocumentChange{Body: p.body, BodyRevision: p.revision, State: content.Final}
+	state := content.Final
+	if p.pending {
+		state = content.Receiving
+	}
+	return content.DocumentChange{Body: p.body, BodyRevision: p.revision, State: state}
 }
 
 // ID survives retirement without keeping the document or body alive.

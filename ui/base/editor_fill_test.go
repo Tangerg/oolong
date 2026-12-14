@@ -11,7 +11,7 @@ func TestFillReplacesAtomicIdentityThroughTheSharedDocument(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{})
 	editor := base.NewEditor(base.EditorConfig{Session: session})
 	peer := base.NewEditor(base.EditorConfig{Session: session})
-	element := editor.InsertElement(fileChip, "@document")
+	element := editor.InsertElement(base.ElementSpec{Kind: fileChip, Text: "@document"})
 	value, before := editor.Text(), editor.Revision()
 	root := semanticOwner(t, editor.Element())
 

@@ -69,7 +69,7 @@ func FuzzEditorStateTransitions(f *testing.F) {
 			case 12:
 				editor.SelectAll()
 			case 13:
-				editor.InsertElement(base.ElementKind(b), fragment)
+				editor.InsertElement(base.ElementSpec{Kind: base.ElementKind(b), Text: fragment})
 			case 14:
 				elements := editor.Elements()
 				if len(elements) > 0 {

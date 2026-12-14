@@ -156,8 +156,8 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 	invalidateViews(views)
 }
 
-func (s *EditSession) insertElement(view *Editor, start, end Caret, kind ElementKind, body string, settleView func(Caret, bool)) Element {
-	body = elementBody(body)
+func (s *EditSession) insertElement(view *Editor, start, end Caret, spec ElementSpec, settleView func(Caret, bool)) Element {
+	body := elementBody(spec.Text)
 	if body == "" {
 		return Element{}
 	}
@@ -173,7 +173,7 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, kind Element
 		lead = " "
 	}
 	at := s.offsetOf(start) + len(lead)
-	mark := elementMark{ID: id, Kind: kind, Start: at, End: at + len(body), Atomic: true}
+	mark := elementMark{ID: id, Kind: &elementData{kind: spec.Kind, value: spec.Value}, Start: at, End: at + len(body), Atomic: true}
 	var inserted Element
 	s.replace(view, editReplacement{start: start, end: end, text: lead + body + " ", marks: []elementMark{mark}}, func(caret Caret, changed bool) {
 		inserted = s.elementOf(mark)

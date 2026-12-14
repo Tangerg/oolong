@@ -62,7 +62,7 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 	from := 0
 	for i, mark := range c.marks {
 		result.WriteString(c.value[from:mark.Start])
-		body := render(ElementID{owner: c.owner, serial: mark.ID}, mark.Kind, c.value[mark.Start:mark.End])
+		body := render(ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind}, mark.Kind.kind, c.value[mark.Start:mark.End])
 		result.WriteString(body)
 		from = mark.End
 		if body == "" {
@@ -78,7 +78,7 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
 	return func(yield func(int, ElementID) bool) {
 		for _, mark := range c.marks {
-			if !yield(mark.Start, ElementID{owner: c.owner, serial: mark.ID}) {
+			if !yield(mark.Start, ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind}) {
 				return
 			}
 		}
@@ -89,11 +89,33 @@ func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
 // line policy. Captured element IDs can only be restored to their original
 // session. Supplying elements from another session panics before any change.
 func (e *Editor) SetContent(content EditContent) {
+	e.applyContent(content, recordEdit, e.finishReplacement)
+}
+
+// EditorSnapshot retains a document and caret, without carrying its undo history.
+type EditorSnapshot struct {
+	Content EditContent
+	Cursor  Caret
+}
+
+// Snapshot captures the current view and its atomic identities.
+func (e *Editor) Snapshot() EditorSnapshot {
+	s := e.Session()
+	return EditorSnapshot{Content: s.Capture(0, s.byteLength()), Cursor: e.Cursor()}
+}
+
+// Restore starts a fresh undo history and settles the caret before notifying
+// observers. Like SetContent it rejects foreign atomic identities.
+func (e *Editor) Restore(snapshot EditorSnapshot) {
+	e.applyContent(snapshot.Content, discardEdits, func(_ Caret, changed bool) { e.finishReplacement(snapshot.Cursor, changed) })
+}
+
+func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, settle func(Caret, bool)) {
 	if content.owner != nil && content.owner != e.Session().elementOwner {
 		panic("base: edit content contains elements from another session")
 	}
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	e.Session().replace(e, editReplacement{text: content.value, whole: true, marks: content.marks}, e.finishReplacement)
+	e.Session().replace(e, editReplacement{text: content.value, whole: true, marks: content.marks, history: history}, settle)
 }

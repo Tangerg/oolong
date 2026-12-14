@@ -185,6 +185,27 @@ func (d *StreamDocument) End(cause error) error {
 	return nil
 }
 
+// Finish seals the source with its complete authoritative text. Over-budget
+// input leaves the stream open. A corrected source revokes provisional work
+// even before the final body arrives. Existing snapshots stay immutable.
+func (d *StreamDocument) Finish(source string) error {
+	d.assertMutable()
+	if d.ended {
+		return ErrSourceClosed
+	}
+	if len(source) > d.limit {
+		return ErrSourceLimit
+	}
+	if source != d.source.String() {
+		d.source.Reset()
+		d.source.WriteString(source)
+	}
+	d.version.projection = new(byte)
+	d.end(nil)
+	d.notify()
+	return nil
+}
+
 func (d *StreamDocument) end(cause error) {
 	d.ended, d.sourceErr = true, cause
 	d.version.revision++

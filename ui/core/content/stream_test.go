@@ -289,3 +289,21 @@ func TestAbortPublishesOneFinalRevisionAndPreservesStageIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishRevokesStaleWorkAndOwnsTheCorrectedSource(t *testing.T) {
+	d := newStream(t, 5)
+	testcheck.NoError(t, d.Append([]byte("draft")))
+	old := d.Snapshot()
+	if err := d.Finish("longer"); !errors.Is(err, content.ErrSourceLimit) || d.Snapshot().Final() {
+		t.Fatalf("refusal: %v", err)
+	}
+	testcheck.NoError(t, d.Finish("final"))
+	if err := d.Accept(old.Prepare(t.Context(), plainRenderer)); !errors.Is(err, content.ErrStalePreparation) {
+		t.Fatal(err)
+	}
+	final := d.Snapshot()
+	testcheck.NoError(t, d.Accept(final.Prepare(t.Context(), plainRenderer)))
+	if old.Text() != "draft" || final.Text() != "final" || d.Current().State != content.Final {
+		t.Fatal("final and provisional bytes disagree")
+	}
+}

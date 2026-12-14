@@ -45,7 +45,11 @@ type rows[T any] struct {
 	indexOf  func(T, []T) int
 	// pressedRow is the row a captured left press began on. A drag to another row
 	// clears it, so a press that moved the cursor cannot also activate.
-	pressedRow int
+	pressedRow      int
+	pressedAction   keymap.Action
+	interactive     func(grid.View, int, T, RowState) []RowTarget
+	onAction        func(int, T, keymap.Action)
+	followSelection bool
 
 	// Cursor movement revokes delayed row actions without changing row addresses.
 	version         *byte
@@ -58,11 +62,32 @@ type rows[T any] struct {
 	pointer      Pointer
 }
 
+// RowTarget is a local hit region within one painted row. Later targets take
+// precedence. A blank action is the row's ordinary activation.
+type RowTarget struct {
+	Area   image.Rectangle
+	Action keymap.Action
+}
+
+// RowState describes the cursor and pointer relative to one row.
+type RowState struct {
+	Selected, Hovered, Pressed bool
+	HoverAction, PressAction   keymap.Action
+}
+
 type ListConfig[T any] struct {
-	Items []T
-	Row   func(grid.View, int, T, bool)
-	Keys  *keymap.Map
-	Wrap  bool
+	// InteractiveRow paints a row and returns its targets in row coordinates.
+	// Its targets are admitted with the frame. It is exclusive with Row.
+	InteractiveRow func(grid.View, int, T, RowState) []RowTarget
+	// Action receives a press and release on the same row target.
+	Action func(int, T, keymap.Action)
+	// FollowSelection keeps the cursor visible through resize and moves the
+	// cursor with the wheel instead of scrolling independently.
+	FollowSelection bool
+	Items           []T
+	Row             func(grid.View, int, T, bool)
+	Keys            *keymap.Map
+	Wrap            bool
 	// Activate opens or chooses an item: the [Activate] key on the item under the
 	// cursor, or a click that presses and releases the same row. It runs on the UI
 	// owner and may change the list. Nil leaves the list to selection alone, and
@@ -84,6 +109,10 @@ func NewList[T any](config ListConfig[T]) *List[T] {
 // configure installs construction settings before the rows have an identity.
 func (l *rows[T]) configure(config ListConfig[T], owner func() scene.Element) {
 	l.rowPainter, l.keys.current, l.wrap = config.Row, config.Keys, config.Wrap
+	if config.InteractiveRow != nil && config.Row != nil {
+		panic("base: list has two row painters")
+	}
+	l.interactive, l.onAction, l.followSelection = config.InteractiveRow, config.Action, config.FollowSelection
 	l.activate = config.Activate
 	if same := config.Same; same != nil {
 		l.indexOf = func(current T, items []T) int {
@@ -283,16 +312,47 @@ func (l *rows[T]) target(action keymap.Action, from int) (int, bool) {
 	return moveIndex(from, delta, len(l.items), l.wrap), true
 }
 
+func (l *rows[T]) actionAt(at int, pos image.Point) keymap.Action {
+	p := l.geometry.read(&l.presentation)
+	if targets, ok := p.targets[at]; ok {
+		for _, target := range slices.Backward(targets) {
+			if image.Pt(pos.X, 0).In(target.Area) {
+				return target.Action
+			}
+		}
+	}
+	return ""
+}
+
+func (l *rows[T]) wheel(ev input.Mouse, choose func(int)) bool {
+	if !ev.Pos.In(l.geometry.read(&l.presentation).visible) {
+		return false
+	}
+	l.pointer.Left()
+	if l.followSelection {
+		choose(moveIndex(l.selected, l.scroll.wheel.Accumulate(ev), len(l.items), l.wrap))
+		return true
+	}
+	return l.scroll.HandleWheel(ev)
+}
+
 func (l *rows[T]) mouse(ev input.Mouse, choose func(int)) bool {
+	if l.interactive != nil {
+		defer l.element.Invalidate()
+		if ev.Action == input.MouseLeave || ev.Action == input.MouseMove {
+			return l.pointer.Handle(ev)
+		}
+	}
+	return l.routeMouse(ev, choose)
+}
+
+func (l *rows[T]) routeMouse(ev input.Mouse, choose func(int)) bool {
 	switch ev.Action {
 	case input.MouseCancel:
 		l.pointer.Left()
 		return false
 	case input.WheelUp, input.WheelDown:
-		if !ev.Pos.In(l.geometry.read(&l.presentation).visible) {
-			return false
-		}
-		return l.scroll.HandleWheel(ev)
+		return l.wheel(ev, choose)
 	case input.MouseDown:
 		l.pointer.Left()
 		if ev.Button != input.ButtonLeft {
@@ -303,11 +363,12 @@ func (l *rows[T]) mouse(ev input.Mouse, choose func(int)) bool {
 			return false
 		}
 		l.pressedRow = at
+		l.pressedAction = l.actionAt(at, ev.Pos)
 	case input.MouseDrag:
 		if !ev.Drags(input.ButtonLeft) {
 			return false
 		}
-		if at, hit := l.Hit(ev.Pos); !hit || at != l.pressedRow {
+		if at, hit := l.Hit(ev.Pos); !hit || at != l.pressedRow || l.actionAt(at, ev.Pos) != l.pressedAction {
 			l.pressedRow = -1
 		}
 	case input.MouseUp:
@@ -332,8 +393,14 @@ func (l *rows[T]) release(ev input.Mouse) bool {
 		return false
 	}
 	if l.pointer.Clicked(input.ButtonLeft) {
-		if at, hit := l.Hit(ev.Pos); hit && at == l.pressedRow {
+		at, hit := l.Hit(ev.Pos)
+		if !hit || at != l.pressedRow || l.actionAt(at, ev.Pos) != l.pressedAction {
+			return true
+		}
+		if l.pressedAction == "" {
 			l.activateAt(at)
+		} else if l.onAction != nil {
+			l.onAction(at, l.items[at], l.pressedAction)
 		}
 	}
 	return true
@@ -366,20 +433,33 @@ func (l *rows[T]) DrawRows(v scene.Frame, draw func(grid.View, int, T, bool)) {
 	total := len(l.items)
 	scroll := l.scroll.Stage(v, total, height)
 	selected := l.Selected()
+	if l.followSelection && selected >= 0 {
+		scroll.Reveal(selected, selected)
+	}
 	first := scroll.Offset()
 	visible := v.Visible()
-	l.presentation.Stage(v, listPresentation{
-		visible: visible, window: height, first: first, total: total, contentRevision: l.contentRevision,
-	})
+	p := listPresentation{visible: visible, window: height, first: first, total: total, contentRevision: l.contentRevision}
+	if l.interactive != nil && draw == nil {
+		p.targets = make(map[int][]RowTarget)
+	}
+	defer func() { l.presentation.Stage(v, p) }()
 	l.pointer.Stage(v, v.Bounds())
-	if draw == nil || visible.Empty() {
+	if draw == nil && l.interactive == nil || visible.Empty() {
 		return
 	}
 	end := min(visible.Max.Y, total-first)
 	for y := visible.Min.Y; y < end; y++ {
 		index := first + y
 		row := v.Sub(grid.Area(0, y, width, 1)).View
-		draw(row, index, l.items[index], index == selected)
+		if draw != nil {
+			draw(row, index, l.items[index], index == selected)
+			continue
+		}
+		state := l.rowState(index, index == selected)
+		targets := l.interactive(row, index, l.items[index], state)
+		if len(targets) > 0 {
+			p.targets[index] = slices.Clone(targets)
+		}
 	}
 }
 
@@ -390,7 +470,23 @@ func (l *rows[T]) reveal(at int) bool {
 	return l.scroll.revealContent(len(l.items), at, at)
 }
 
+func (l *rows[T]) rowState(index int, selected bool) RowState {
+	s := RowState{Selected: selected}
+	if pos, inside := l.pointer.Position(); inside {
+		if at, hit := l.Hit(pos); hit && at == index {
+			s.Hovered = true
+			s.HoverAction = l.actionAt(index, pos)
+		}
+	}
+	if l.pointer.Pressing() && l.pressedRow == index {
+		s.Pressed = true
+		s.PressAction = l.pressedAction
+	}
+	return s
+}
+
 type listPresentation struct {
+	targets              map[int][]RowTarget
 	contentRevision      uint64
 	visible              image.Rectangle
 	window, first, total int
@@ -420,6 +516,8 @@ func (l *rows[T]) notifyChange() {
 func (l *rows[T]) Row() func(grid.View, int, T, bool) { return l.rowPainter }
 
 func (l *rows[T]) SetRow(value func(grid.View, int, T, bool)) {
+	requireMutable(l.element)
+	l.interactive = nil
 	setting.Replace(l.element, &l.rowPainter, value)
 }
 

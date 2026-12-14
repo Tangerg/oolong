@@ -15,6 +15,11 @@ import (
 
 // DialogConfig supplies open state, semantic text and one content relation. Place and Backdrop are pure presentation callbacks; keys and outside presses request the same Dismiss transition.
 type DialogConfig struct {
+	// Layers, when supplied, mounts the dialog only while open and raises it on Show.
+	Layers *Layers
+	// CloseRequest handles Escape, outside dismissal and semantic dismissal.
+	// A callback may decline, navigate or call Dismiss. Nil dismisses directly.
+	CloseRequest       func()
 	Initial            bool
 	Title, Description string
 	Content            scene.Element
@@ -39,6 +44,9 @@ type Dialog struct {
 	backdrop       func(scene.Frame)
 	dismissOutside bool
 	dismissed      func()
+	closeRequest   func()
+	layers         *Layers
+	focus          scene.FocusBookmark
 	version        uint64
 	keys           keyBinding
 
@@ -55,7 +63,7 @@ func NewDialog(config DialogConfig) *Dialog {
 	if config.Content.IsZero() {
 		panic(errNoDialogContent)
 	}
-	d := &Dialog{title: strings.Clone(config.Title), detail: strings.Clone(config.Description), parked: config.Content, place: config.Place, backdrop: config.Backdrop, dismissOutside: config.DismissOutside, dismissed: config.Dismissed, keys: keyBinding{current: config.Keys}}
+	d := &Dialog{layers: config.Layers, closeRequest: config.CloseRequest, title: strings.Clone(config.Title), detail: strings.Clone(config.Description), parked: config.Content, place: config.Place, backdrop: config.Backdrop, dismissOutside: config.DismissOutside, dismissed: config.Dismissed, keys: keyBinding{current: config.Keys}}
 	d.ensure(config.Preview)
 	if config.Initial {
 		d.Show()
@@ -73,7 +81,7 @@ func (d *Dialog) ensure(preview func(scene.Event) scene.EventResult) {
 		}
 		return scene.Availability{}
 	}, Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
-		return scene.ActionResult[struct{}]{State: scene.AppliedIf(d.Dismiss())}, nil
+		return scene.ActionResult[struct{}]{State: scene.AppliedIf(d.requestClose())}, nil
 	}})
 	d.group = scene.NewGroup(scene.GroupConfig{
 		Overlay: true, Modal: true,
@@ -157,6 +165,9 @@ func (d *Dialog) Show() bool {
 			d.version++
 			d.Element().Invalidate()
 		})
+		if d.layers != nil {
+			d.layers.Show(d.Element())
+		}
 		return false
 	}
 	d.ensure(nil)
@@ -171,7 +182,43 @@ func (d *Dialog) Show() bool {
 		d.parked = child
 		panic(err)
 	}
+	if d.layers != nil {
+		d.layers.Show(d.Element())
+	}
+	focus := d.focus
+	d.focus = scene.FocusBookmark{}
+	focus.Restore()
 	return true
+}
+
+// Foreground reports whether this dialog is open at the top of its layer stack.
+// An unstacked dialog has no overlays to compare.
+func (d *Dialog) Foreground() bool {
+	if d.layers == nil {
+		return d.Open()
+	}
+	top, ok := d.layers.Top()
+	return ok && top == d.Element() && d.Open()
+}
+
+// Pause dismisses the presentation and remembers the focused descendant for
+// the next Show. A removed or disabled field cannot reclaim focus.
+func (d *Dialog) Pause() bool {
+	if !d.Open() {
+		return false
+	}
+	requireMutable(d.Element())
+	d.focus = d.Content().RememberFocus()
+	return d.Dismiss()
+}
+
+func (d *Dialog) requestClose() bool {
+	if d.closeRequest == nil {
+		return d.Dismiss()
+	}
+	showing := d.Presentation()
+	d.closeRequest()
+	return !showing.Valid()
 }
 
 // Dismiss closes the modal group, lets scene restore valid focus and reports
@@ -185,13 +232,17 @@ func (d *Dialog) Dismiss() bool {
 		d.parked = d.Content()
 		// Focus settlement can unwind after the child relation has been removed.
 		// The domain waiting for this dismissal must still be released in that case.
-		if d.dismissed != nil {
-			defer func() {
-				if !d.Open() {
-					d.dismissed()
-				}
-			}()
-		}
+		defer func() {
+			if d.Open() {
+				return
+			}
+			if d.layers != nil {
+				d.layers.Dismiss(d.Element())
+			}
+			if d.dismissed != nil {
+				d.dismissed()
+			}
+		}()
 		if err := d.group.Set(); err != nil {
 			panic(err)
 		}
@@ -223,6 +274,7 @@ func (d *Dialog) SetContent(content scene.Element) {
 		d.version++
 		return
 	}
+	d.focus = scene.FocusBookmark{}
 	d.parked = content
 	d.Element().Invalidate()
 }
@@ -255,12 +307,16 @@ func (d *Dialog) handleEvent(event scene.Event) scene.EventResult {
 	if mouse, ok := event.Input().(input.Mouse); ok {
 		area, valid := event.Read(&d.presentation)
 		if valid && mouse.Presses(input.ButtonLeft) && !mouse.Pos.In(area) && d.dismissOutside {
-			d.Dismiss()
+			d.requestClose()
 			return scene.EventResult{Consumed: true}
 		}
 		return scene.EventResult{}
 	}
 	return d.keys.containerKey(event, d.Element(), dialogKeys, func(action keymap.Action) bool {
-		return action == Close && d.Dismiss()
+		if action != Close {
+			return false
+		}
+		d.requestClose()
+		return true
 	})
 }

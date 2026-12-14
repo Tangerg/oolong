@@ -39,7 +39,7 @@ func TestPresentedEditorLayoutIsTheLayoutOfItsText(t *testing.T) {
 				editor.DeleteSelection()
 			}
 		case 8:
-			editor.InsertElement(1, "note")
+			editor.InsertElement(ElementSpec{Kind: 1, Text: "note"})
 		}
 		mounted.Draw(surface.View())
 		got := editor.layout

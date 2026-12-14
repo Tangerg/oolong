@@ -84,15 +84,25 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 `base.Caret{Line, Byte}` addresses a byte offset in a logical line. `base.Point{Row, Col}` addresses terminal cells in a layout. The units remain explicit across wrapping and Unicode text. Vertical movement retains its desired cell column, including zero, while atomic elements snap to a boundary in the movement direction; layout queries do not reset that intent.
 
-Use `editor.ReplaceElement(line, start, end, kind, body)` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
+Use `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
 
 Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Keep any application payloads alongside it. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.
 
-Use `draft.Project` to render a string from a captured range. The callback receives each complete element's identity, kind and text. Return the text to keep it, a replacement to transform it, or an empty string to omit it with the same spacing as `RemoveElement`. Projection leaves history untouched. `RetainedElementIDs` covers the live document and undo history in both directions. Also retain payloads referenced by separately saved captures.
+Use `draft.Project` to render a string from a captured range. The callback receives each complete element's identity, kind and text. Return the text to keep it, a replacement to transform it, or an empty string to omit it with the same spacing as `RemoveElement`. Projection leaves history untouched. Read each caller value with `id.Value()`. Treat values as immutable because captures, undo and redo share them. `editor.Snapshot()` saves content and caret. `editor.Restore(snapshot)` publishes both together and discards the previous undo history. `TokenAtCursor` excludes tokens intersecting atomic elements.
 
 Multiline editors opt into `text.LayoutConfig.ReserveCaret`. A full logical line receives an empty continuation row for its final insertion position. Height, scrolling, vertical movement, hit testing and selection all consume that same immutable projection, including gutter and resize handling. Ordinary text layouts keep their existing passive row count unless they request this editing policy.
 
+## Interactive rows and dialogs
+
+Use `ListConfig.InteractiveRow` to draw row actions. Return rectangles in row coordinates. The last target covering a cell wins. Moving across targets during a press cancels activation. `FollowSelection` keeps the cursor visible on resize and routes wheel movement to the cursor.
+
+Attach a dialog to `DialogConfig.Layers` to mount it when shown. `CloseRequest` decides how to handle dismissal through input or semantic actions. Call `Dismiss` to close unconditionally or `Pause` to resume at the same field on the next `Show`.
+
 ## Rich content behavior
+
+Use `StreamDocument.Finish(source)` when the final source can correct earlier chunks. It revokes obsolete preparations before closing. To retire content locally, set `KeepCompleted` without a publisher. `AddPending` protects unfinished passive content until `Complete`. `Retired` can release associated resources. Give `MaxItems` an explicit hard limit to bound unfinished references.
+
+`TranscriptConfig.Gesture` distinguishes a click from drag, word and line selections. `Visible` includes both endpoints. To restore a rebuilt view, map the old reading anchor to a retained block and call `RestoreReading` before the first frame.
 
 `Transcript.AddDocument` connects a `StreamDocument` once. Changes, EOF preparation, partial-result policy, publication admission, retirement and subscription cleanup then follow the owning objects. A caller does not repeat a Feed/Changed/Finish/Commit protocol.
 
@@ -121,5 +131,7 @@ Estimated total height remains marked inexact until all relevant heights are kno
 With no Build callback the virtual window can measure a range without mounting any rows. Its scene layout describes only actual children. An explicit scroll offset remains the request while estimated heights are refined; consult the resulting range for the final offset.
 
 ## Transcript search
+
+Run `TranscriptSearch.Watch` on a worker with the dispatcher, change subscription and current transcript. Call `Find` and `Step` on the UI owner. Reflow keeps the selected occurrence when possible. Replaced queries and projections cannot deliver old matches or errors.
 
 Keep the layout you searched: `source := transcript.Layout()`. Read `source.Rows(...)`, compute matches, then handle the error from `transcript.SetMatches(source, matches)`. A changed width, different transcript or replaced content can make physical rows obsolete. On `base.ErrStaleMatches`, take the current layout and recompute. A custom painter ranges over `MatchesIn(source, from, to)` to receive each intersecting row’s absolute cell rectangle and original result index. Compare that index with `CurrentMatch(source)` to draw the active match. Both reads use the layout being painted.

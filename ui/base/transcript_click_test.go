@@ -69,3 +69,37 @@ func TestATranscriptClickSelectsNothingAndADragSelects(t *testing.T) {
 		t.Fatalf("dragged selection = %q, %v", got, err)
 	}
 }
+
+func TestTranscriptReportsCompletedGesturesOnce(t *testing.T) {
+	var got []base.TranscriptGesture
+	model := transcriptModel(t, base.TranscriptConfig{Gesture: func(g base.TranscriptGesture) { got = append(got, g) }})
+	id := transcriptAdd(t, model, transcriptBody("alpha beta")).ID()
+	root := transcriptScene(t, model)
+	transcriptCommit(t, root, 20, 2, 1)
+	mouse := input.Mouse{At: time.Now(), Button: input.ButtonLeft}
+	send := func(action input.MouseAction, x int) {
+		mouse.Action, mouse.Pos = action, image.Pt(x, 0)
+		root.Handle(mouse)
+	}
+	for range 3 {
+		send(input.MouseDown, 1)
+		send(input.MouseUp, 1)
+		mouse.At = mouse.At.Add(50 * time.Millisecond)
+	}
+	mouse.At = mouse.At.Add(time.Second)
+	send(input.MouseDown, 1)
+	send(input.MouseDrag, 6)
+	send(input.MouseUp, 6)
+	send(input.MouseDown, 2)
+	send(input.MouseCancel, 2)
+	send(input.MouseUp, 2)
+	want := []base.GestureKind{base.TranscriptClick, base.TranscriptWord, base.TranscriptLine, base.TranscriptDrag}
+	if len(got) != len(want) {
+		t.Fatalf("gestures: %v", got)
+	}
+	for i, g := range got {
+		if g.Kind != want[i] || g.Block != id || g.Row != 0 || (i > 0 && !g.Range.Start.Before(g.Range.End)) {
+			t.Fatalf("gesture %d: %+v", i, g)
+		}
+	}
+}

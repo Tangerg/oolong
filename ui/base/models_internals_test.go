@@ -35,7 +35,7 @@ func TestEditorUndoHistoryIsBounded(t *testing.T) {
 
 func TestEditorHistoryClearsPoppedSnapshots(t *testing.T) {
 	var editor Editor
-	editor.InsertElement(1, "file")
+	editor.InsertElement(ElementSpec{Kind: 1, Text: "file"})
 	history := &editor.Session().history
 	editor.Undo()
 	if editor.Text() != "" {

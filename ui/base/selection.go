@@ -51,6 +51,7 @@ type Selection struct {
 	// pressed is the cell a pointer drag began on. A release that never left it
 	// was a click, which selects nothing.
 	pressed TextRange
+	gesture TranscriptGesture
 }
 
 // A repaint preserves a click run; reflow or scrolling can give the same screen
@@ -123,6 +124,7 @@ func (s *Selection) release() bool {
 // Done ends dragging while retaining the selected logical range.
 func (s *Selection) Done() {
 	requireMutable(s.element)
+	s.gesture = TranscriptGesture{}
 	if s.endDrag() {
 		s.element.Invalidate()
 	}
@@ -178,6 +180,7 @@ func (s *Selection) clear() bool {
 	changed := s.phase != selectionNone || s.anchor != (TextPoint{}) || s.extent != (TextPoint{})
 	s.anchor, s.extent = TextPoint{}, TextPoint{}
 	s.phase = selectionNone
+	s.gesture = TranscriptGesture{}
 	s.clicks.Reset()
 	return changed
 }

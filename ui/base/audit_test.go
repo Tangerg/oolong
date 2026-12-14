@@ -1,7 +1,6 @@
 package base_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -51,19 +50,17 @@ func TestTreeAcceptsAcyclicSharedPrefix(t *testing.T) {
 
 func TestElementPayloadReachabilityIncludesUndoAndRedo(t *testing.T) {
 	var e base.Editor
-	element := e.InsertElement(1, "attachment")
+	element := e.InsertElement(base.ElementSpec{Kind: 1, Text: "label", Value: "original"})
 	e.RemoveElement(element.ID)
-	if !slices.Contains(e.RetainedElementIDs(), element.ID) {
-		t.Fatal("history lost payload ownership")
-	}
 	e.Undo()
-	if len(e.Elements()) != 1 {
-		t.Fatal("undo failed to restore element")
+	if got := e.Elements(); len(got) != 1 || got[0].ID != element.ID || got[0].ID.Value() != "original" {
+		t.Fatalf("undo lost element: %v", got)
 	}
 	e.Redo()
 	e.ForgetHistory()
-	if len(e.RetainedElementIDs()) != 0 {
-		t.Fatal("discarded history retained payload")
+	e.Undo()
+	if len(e.Elements()) != 0 {
+		t.Fatal("discarded history revived an element")
 	}
 }
 

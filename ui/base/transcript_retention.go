@@ -28,7 +28,7 @@ func (t *Transcript) DiscardBefore(id BlockID) int {
 }
 
 func (t *Transcript) publicationCount() int {
-	if t.closed || t.policy.publisher == nil {
+	if t.closed || t.policy.publisher == nil && t.policy.keepCompleted == 0 {
 		return 0
 	}
 	completed := 0
@@ -43,7 +43,7 @@ func (t *Transcript) publicationCount() int {
 
 func (t *Transcript) publishable(item *TranscriptItem) bool {
 	state := item.content().State
-	return state == content.Final || t.policy.publishPartial && state.Settled()
+	return state == content.Final || (t.policy.publisher == nil || t.policy.publishPartial) && state.Settled()
 }
 
 // RetryPublication offers the completed prefix again after a content-side
@@ -56,6 +56,10 @@ func (t *Transcript) RetryPublication() {
 	}
 	t.assertMutable()
 	for range count {
+		if t.policy.publisher == nil {
+			t.retireHead(t.headRows())
+			continue
+		}
 		item := t.entries.At(0)
 		rows := t.headRows()
 		var receipt publication.Receipt
@@ -89,10 +93,17 @@ func (t *Transcript) headRows() int {
 func (t *Transcript) retireHead(rows int) {
 	item := t.entries.At(0)
 	t.startRow += rows
+	restoring := t.scroll.revealPending(t.restore.request)
 	t.scroll.discard(rows)
+	if restoring {
+		t.restore.request = t.scroll.reveal
+	}
 	t.selection.discardBefore(item.id + 1)
 	item.retire()
 	t.entries.Discard(1)
 	t.sticky.discardBefore(t.FirstBlock())
 	t.changed()
+	if t.policy.retired != nil {
+		t.element.ReadOnly(func() { t.policy.retired(item.id) })
+	}
 }

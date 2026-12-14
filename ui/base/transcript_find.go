@@ -1,0 +1,189 @@
+package base
+
+import (
+	"context"
+	"errors"
+)
+
+// TranscriptSearch tracks a query across reflow and transcript replacement.
+// The zero value is ready. Use one Watch worker and call Find, Step and Query
+// on the UI owner. The transcript remains the sole owner of visible matches.
+type TranscriptSearch struct {
+	query   string
+	change  chan struct{}
+	cancel  context.CancelFunc
+	point   TextPoint
+	index   int
+	initial bool
+}
+
+// SearchWatch connects a single serial scanner to the owner's event loop.
+// Dispatch must synchronously run the callback on the owner without causing
+// an unconditional redraw. Changes observes the next scene transition.
+// Content returns the current transcript, which may change between callbacks.
+type SearchWatch struct {
+	Dispatch func(context.Context, func() error) error
+	Changes  func() <-chan struct{}
+	Content  func() *Transcript
+	Updated  func(SearchUpdate)
+}
+
+// SearchUpdate describes a result admitted against the current projection.
+// Initial identifies the first result since Find, including a failed scan.
+type SearchUpdate struct {
+	Query   string
+	Count   int
+	Initial bool
+	Err     error
+}
+
+func (s *TranscriptSearch) Query() string { return s.query }
+
+// Find resets the cursor and revokes outstanding work, including for the
+// same query. An empty query stops scanning and clears the highlights.
+func (s *TranscriptSearch) Find(t *Transcript, query string) {
+	t.assertMutable()
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	if s.change != nil {
+		close(s.change)
+		s.change = nil
+	}
+	s.query, s.initial, s.point, s.index = query, true, TextPoint{}, 0
+	t.search = transcriptSearch{}
+	t.element.Invalidate()
+}
+
+// Step wraps around the admitted matches and reveals the destination.
+func (s *TranscriptSearch) Step(t *Transcript, delta int) bool {
+	layout := t.Layout()
+	count := t.MatchCount(layout)
+	if count == 0 {
+		return false
+	}
+	i := (t.CurrentMatch(layout) + delta%count) % count
+	if i < 0 {
+		i += count
+	}
+	if !t.RevealMatch(i) {
+		return false
+	}
+	s.remember(layout, t.search.matches[i], i)
+	return true
+}
+
+func (s *TranscriptSearch) remember(l TranscriptLayout, m Match, index int) {
+	s.index = index
+	hit, _ := l.Hit(Point{Row: m.Row, Col: m.Spans[0].Col})
+	s.point = hit.Start
+}
+
+func (s *TranscriptSearch) preferred(l TranscriptLayout, matches []Match) int {
+	if at, ok := l.Caret(s.point); ok {
+		for i, m := range matches {
+			if m.Row == at.Row && m.Spans[0].Col == at.Col {
+				return i
+			}
+		}
+	}
+	return min(s.index, len(matches)-1)
+}
+
+type transcriptScan struct {
+	layout TranscriptLayout
+	query  string
+	change chan struct{}
+}
+
+func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result Result, err error) error {
+	t := cfg.Content()
+	if s.change != scan.change || t == nil || t.closed {
+		return nil
+	}
+	if e := t.SetMatches(scan.layout, result.Matches); e != nil {
+		if errors.Is(e, ErrStaleMatches) {
+			return nil
+		}
+		return e
+	}
+	initial := s.initial
+	s.initial = false
+	if len(result.Matches) > 0 {
+		i := s.preferred(scan.layout, result.Matches)
+		s.remember(scan.layout, result.Matches[i], i)
+		if initial {
+			t.RevealMatch(i)
+		} else {
+			t.SelectMatch(i)
+		}
+	}
+	if cfg.Updated != nil {
+		cfg.Updated(SearchUpdate{Query: scan.query, Count: len(result.Matches), Initial: initial, Err: err})
+	}
+	return nil
+}
+
+// Watch scans off the owner until cancellation or dispatch failure. It holds
+// at most one projection for a scan. Neither obsolete hits nor obsolete errors
+// reach Updated. Cancel the context when the event loop stops.
+func (s *TranscriptSearch) Watch(ctx context.Context, cfg SearchWatch) error {
+	var last searchProjection
+	for {
+		if err := s.watchOnce(ctx, cfg, &last); err != nil {
+			return err
+		}
+	}
+}
+
+type searchProjection struct {
+	key   transcriptLayoutKey
+	query chan struct{}
+}
+
+func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch, last *searchProjection) error {
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var changes <-chan struct{}
+	var scan transcriptScan
+	err := cfg.Dispatch(ctx, func() error {
+		if s.change == nil {
+			s.change = make(chan struct{})
+		}
+		if last.query != s.change {
+			*last = searchProjection{query: s.change}
+		}
+		if s.query == "" {
+			return nil
+		}
+		changes = cfg.Changes()
+		t := cfg.Content()
+		if t == nil || t.closed {
+			return nil
+		}
+		l := t.Layout()
+		if l.Width() == 0 || l.key == last.key || l.key.revision != t.revision {
+			return nil
+		}
+		last.key = l.key
+		scan = transcriptScan{layout: l, query: s.query, change: last.query}
+		s.cancel = cancel
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if scan.change != nil {
+		l := scan.layout
+		result, scanErr := Scan(work, ScanConfig{Query: scan.query, Rows: l.Rows(l.StartRow(), l.Height()), StartRow: l.StartRow()})
+		return cfg.Dispatch(ctx, func() error { return s.admit(cfg, scan, result, scanErr) })
+	}
+	select {
+	case <-changes:
+	case <-last.query:
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+	return nil
+}

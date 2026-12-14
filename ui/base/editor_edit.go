@@ -124,22 +124,22 @@ func (e *Editor) Redo() {
 // InsertElement inserts an atomic text unit and returns it. Line breaks become spaces
 // so its line-local range remains valid. An ordinary separator follows; a leading
 // separator prevents joining the preceding grapheme. Empty bodies insert nothing.
-func (e *Editor) InsertElement(kind ElementKind, body string) Element {
+func (e *Editor) InsertElement(spec ElementSpec) Element {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
 	start, end := e.replacementRange()
-	return e.Session().insertElement(e, start, end, kind, body, e.finishReplacement)
+	return e.Session().insertElement(e, start, end, spec, e.finishReplacement)
 }
 
 // ReplaceElement uses the range rules of [Editor.Replace] and the separator
 // rules of [Editor.InsertElement]. It replaces the range in a single undo
 // step without first moving the cursor or changing the selection.
-func (e *Editor) ReplaceElement(line, start, end int, kind ElementKind, body string) Element {
+func (e *Editor) ReplaceElement(line, start, end int, spec ElementSpec) Element {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	from, to := e.lineRange(line, start, end)
-	return e.Session().insertElement(e, from, to, kind, body, e.finishReplacement)
+	return e.Session().insertElement(e, from, to, spec, e.finishReplacement)
 }
 
 // Elements is every element in the text, in the order they appear. The slice is a
@@ -180,13 +180,6 @@ func (e *Editor) RemoveElement(id ElementID) bool {
 	}
 	e.Session().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
 	return true
-}
-
-// RetainedElementIDs returns identities reachable from the document or undo/redo
-// history. Applications may release associated payloads only after they disappear
-// from this set. The returned slice is owned by the caller.
-func (e *Editor) RetainedElementIDs() []ElementID {
-	return e.Session().retainedElementIDs()
 }
 
 // ForgetHistory ends the lifetime of edits no longer available to Undo or Redo.

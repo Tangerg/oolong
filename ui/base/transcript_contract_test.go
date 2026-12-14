@@ -596,3 +596,63 @@ func TestResizeTranscriptBudgetPreservesRetainedReferences(t *testing.T) {
 		t.Fatalf("new limit not enforced: %v", err)
 	}
 }
+
+func TestTranscriptDefersRestorationUntilAdmission(t *testing.T) {
+	old := transcriptModel(t, base.TranscriptConfig{})
+	source := transcriptBody("zero\none\ntwo\nthree\nfour")
+	transcriptAdd(t, old, source)
+	root := transcriptScene(t, old)
+	old.Scroll().ToTop()
+	transcriptCommit(t, root, 12, 2, 1)
+	old.Scroll().HalfPages(1)
+	a, ok := old.ReadingAnchor()
+	if !ok || a.Point.Position.Line != 1 {
+		t.Fatalf("anchor=%+v", a)
+	}
+	next := transcriptModel(t, base.TranscriptConfig{})
+	head := transcriptAdd(t, next, transcriptBody("a\nb"))
+	target := transcriptAdd(t, next, source).ID()
+	newRoot := transcriptScene(t, next)
+	if !next.RestoreReading(a, target) {
+		t.Fatal("valid target refused")
+	}
+	candidate, err := newRoot.Prepare(grid.NewSurface(12, 2).View())
+	testcheck.NoError(t, err)
+	candidate.Abort()
+	transcriptCommit(t, newRoot, 10, 3, 1)
+	first, last := next.Visible()
+	if first != target || last != target || next.Scroll().Offset() != 3 {
+		t.Fatalf("window=%d..%d offset=%d", first, last, next.Scroll().Offset())
+	}
+	next.RestoreReading(a, head.ID())
+	next.Scroll().ToBottom()
+	transcriptCommit(t, newRoot, 10, 3, 2)
+	if !next.Scroll().FollowingEnd() || next.Scroll().Offset() != 4 {
+		t.Fatal("restore overrode manual scroll")
+	}
+}
+
+func TestLocalRetentionWaitsForPendingPrefix(t *testing.T) {
+	var released []base.BlockID
+	m := transcriptModel(t, base.TranscriptConfig{KeepCompleted: 1, MaxItems: 3, Retired: func(id base.BlockID) { released = append(released, id) }})
+	head, err := m.AddPending(transcriptBody("pending"))
+	testcheck.NoError(t, err)
+	second := transcriptAdd(t, m, transcriptBody("second"))
+	last := transcriptAdd(t, m, transcriptBody("last"))
+	before := m.BlockIDs()
+	if _, err := m.Add(transcriptBody("more")); !errors.Is(err, base.ErrTranscriptCapacity) {
+		t.Fatalf("capacity: %v", err)
+	}
+	if len(released) != 0 || m.Complete(second.ID()) {
+		t.Fatal("retired a blocked prefix")
+	}
+	testcheck.NoError(t, m.Replace(head.ID(), transcriptBody("done")))
+	if !m.Complete(head.ID()) || m.Complete(head.ID()) || m.FirstBlock() != last.ID() || len(released) != 2 {
+		t.Fatalf("settled %v retained %v", released, m.BlockIDs())
+	}
+	m.Close()
+	m.Close()
+	if !reflect.DeepEqual(before, released) || len(before) != 3 {
+		t.Fatalf("retired %v, want %v", released, before)
+	}
+}

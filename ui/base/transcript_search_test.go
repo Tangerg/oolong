@@ -1,11 +1,13 @@
 package base_test
 
 import (
+	"context"
 	"errors"
 	"image"
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -86,5 +88,55 @@ func TestTranscriptRejectsInvalidSearchMatchesBeforePublication(t *testing.T) {
 			default:
 			}
 		})
+	}
+}
+
+func TestTranscriptSearchRejectsLateLimitAndFollowsTheSelectedOccurrence(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	item := transcriptAdd(t, m, transcriptBody(strings.Repeat("x", 10_001)))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 80, 4, 1)
+	var s base.TranscriptSearch
+	s.Find(m, "x")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var updates []base.SearchUpdate
+	calls := 0
+	err := s.Watch(ctx, base.SearchWatch{
+		Dispatch: func(ctx context.Context, fn func() error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			calls++
+			if calls == 2 {
+				testcheck.NoError(t, m.Replace(item.ID(), transcriptBody("first x\nsecond x")))
+				transcriptCommit(t, root, 32, 2, 2)
+			}
+			if calls == 5 {
+				transcriptCommit(t, root, 6, 2, 3)
+			}
+			return fn()
+		},
+		Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(update base.SearchUpdate) {
+			updates = append(updates, update)
+			if update.Err != nil || update.Count != 2 || update.Query != s.Query() {
+				t.Fatalf("late result %+v", update)
+			}
+			if update.Initial {
+				if !s.Step(m, -1) {
+					t.Fatal("could not wrap search")
+				}
+				return
+			}
+			cancel()
+		},
+	})
+	if !errors.Is(err, context.Canceled) || len(updates) != 2 || m.CurrentMatch(m.Layout()) != 1 {
+		t.Fatalf("updates=%+v, current=%d, err=%v", updates, m.CurrentMatch(m.Layout()), err)
+	}
+	s.Find(m, "")
+	if s.Step(m, 1) {
+		t.Fatal("cleared matches remained navigable")
 	}
 }

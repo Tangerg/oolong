@@ -84,15 +84,25 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `base.Caret{Line, Byte}` 表示逻辑行内的字节偏移；`base.Point{Row, Col}` 表示布局中的终端单元格。折行和 Unicode 文本都保持这两个单位明确。垂直移动保留希望到达的单元格列，包括零列；遇到原子元素时按移动方向吸附到边界，布局查询不会重置该意图。
 
-用 `editor.ReplaceElement(line, start, end, kind, body)` 一次将指定行内的字节范围替换为原子元素。补全时可以直接替换词元，无需先移动光标创建选区，一次撤销即可恢复。
+用 `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` 一次将指定行内的字节范围替换为原子元素。补全时可以直接替换词元，无需先移动光标创建选区，一次撤销即可恢复。
 
 用 `session.Capture(start, end)` 保存草稿，两个参数都是整个文档中的字节偏移。返回的快照保存文本和完整原子元素的 ID，应用负责另存这些 ID 对应的原始数据。在同一会话调用 `editor.SetContent(draft)` 会一次恢复文本和元素身份。订阅者能直接读到完整草稿，用户撤销一次即可返回召回前的文档。
 
-用 `draft.Project` 把捕获范围投影为字符串。回调收到完整元素的身份、类型和文本。返回原文会保留元素，返回替换文本会转换元素，返回空字符串则按 `RemoveElement` 的间隔规则省略元素。投影不改变编辑历史。`RetainedElementIDs` 覆盖当前文档和撤销、重做历史。宿主还需保留独立快照引用的载荷。
+用 `draft.Project` 把捕获范围投影为字符串。回调收到完整元素的身份、类型和文本。返回原文会保留元素，返回替换文本会转换元素，返回空字符串则按 `RemoveElement` 的间隔规则省略元素。投影不改变编辑历史。用 `id.Value()` 读取调用方提供的值。快照、撤销和重做共享该值，应将其视为不可变数据。`editor.Snapshot()` 同时保存内容和光标。`editor.Restore(snapshot)` 一次发布两者并清除旧撤销历史。`TokenAtCursor` 排除与原子元素相交的词元。
 
 多行编辑器启用 `text.LayoutConfig.ReserveCaret`。逻辑行恰好填满末行时，投影添加空续行容纳末尾插入位置。高度、滚动、垂直移动、命中和选区共用该不可变投影，行号槽和缩放同样遵守此映射。普通文本布局仅在明确请求这项编辑策略时才改变被动行数。
 
+## 行内操作和对话框
+
+用 `ListConfig.InteractiveRow` 绘制行内操作并返回行内坐标矩形。同一单元格由最后一个覆盖它的目标处理。按下后拖过其他目标会取消激活。`FollowSelection` 在调整大小后保持选中行可见，并让滚轮移动选中行。
+
+设置 `DialogConfig.Layers` 后，对话框在显示时自动挂载。`CloseRequest` 统一处理输入和语义动作发起的关闭请求。调用 `Dismiss` 直接关闭，或调用 `Pause` 以便下次 `Show` 时恢复原字段的焦点。
+
 ## 富内容行为
+
+当最终文本可能修正先前片段时，调用 `StreamDocument.Finish(source)` 撤销过期准备并关闭输入。省略发布器并设置 `KeepCompleted` 即可在本地回收内容。`AddPending` 保护未完成的被动内容，直到调用 `Complete`。可在 `Retired` 中释放关联资源。显式设置 `MaxItems` 可限制未完成的引用数量。
+
+`TranscriptConfig.Gesture` 区分单击、拖选、选词和选行。`Visible` 返回含首尾的可见范围。重建时将旧阅读锚点映射到保留的块，在首帧前调用 `RestoreReading`。
 
 `Transcript.AddDocument` 只连接一次 `StreamDocument`。此后的变更、EOF 准备、部分结果策略、发布准入、退休和订阅清理，由所属对象推进。调用方无需重复 Feed/Changed/Finish/Commit 协议。
 
@@ -121,5 +131,7 @@ Transcript 滚动的是完整视口。固定标题覆盖顶部行，不缩小滚
 未配置 Build 时，虚拟窗口可以只测量范围，不挂载行，scene 布局也只描述真实子项。高度估算被修正时，原始滚动请求保持不变；最终 offset 从计算出的范围读取。
 
 ## Transcript 搜索
+
+在工作协程中运行 `TranscriptSearch.Watch`，提供调度器、场景变化订阅和当前文本记录。在界面所有者上调用 `Find` 和 `Step`。重排时尽量保留当前命中项。更换查询或投影后，旧匹配和错误均不会送达。
 
 先保留实际搜索的布局：`source := transcript.Layout()`。从 `source.Rows(...)` 计算匹配，再调用 `transcript.SetMatches(source, matches)` 并处理返回错误。宽度变化、正文替换或切换 transcript 都可能让物理行列失效。收到 `base.ErrStaleMatches` 时，取当前布局重新计算。自定义绘制器遍历 `MatchesIn(source, from, to)`，取得每个相交行的绝对单元格矩形和原始结果序号。将序号与 `CurrentMatch(source)` 比较即可绘制当前匹配。两处使用本次正在绘制的布局。

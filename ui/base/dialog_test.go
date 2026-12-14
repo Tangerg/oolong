@@ -258,3 +258,32 @@ func TestReusedDialogCannotAnswerAnEarlierPresentation(t *testing.T) {
 		t.Fatal("the visible presentation did not close")
 	}
 }
+
+func TestLayeredDialogDelegatesCloseAndResumesAtThePreviousField(t *testing.T) {
+	layers := base.NewLayers(base.LayersConfig{})
+	root := scenetest.For(t).Mount(layers.Element())
+	first, second := base.NewEditor(base.EditorConfig{}), base.NewEditor(base.EditorConfig{})
+	body := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: first.Element()}, {Element: second.Element()}}})
+	calls := 0
+	dialog := base.NewDialog(base.DialogConfig{Content: body.Element(), Layers: layers, CloseRequest: func() { calls++ }})
+	dialog.Show()
+	root.Draw(grid.NewSurface(30, 6).View())
+	if err := second.Element().RequestFocus(); err != nil {
+		t.Fatal(err)
+	}
+	if !root.Handle(input.Key{Code: input.Esc}) || calls != 1 || !dialog.Foreground() {
+		t.Fatalf("close requests=%d open=%v", calls, dialog.Open())
+	}
+	if !dialog.Pause() || len(layers.Overlays()) != 0 {
+		t.Fatal("parked dialog remained mounted")
+	}
+	root.FlushNotifications()
+	dialog.Show()
+	if !second.Element().Focused() {
+		t.Fatal("focused field lost on resume")
+	}
+	dialog.Dismiss()
+	if calls != 1 || dialog.Foreground() {
+		t.Fatal("direct dismissal requested permission again")
+	}
+}

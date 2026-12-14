@@ -51,7 +51,7 @@ func FuzzSharedEditorStateTransitions(f *testing.F) {
 				}
 				view.SetMask(mask)
 			case 11:
-				view.InsertElement(1, fragment)
+				view.InsertElement(base.ElementSpec{Kind: 1, Text: fragment})
 			case 12:
 				session.Reset(fragment)
 			case 13:

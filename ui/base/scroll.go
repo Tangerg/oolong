@@ -152,6 +152,11 @@ func (s *Scroll) setReveal(first, last int) {
 	s.current.revealRange(first, last)
 }
 
+// HalfPages scrolls by half the admitted viewport for each step.
+func (s *Scroll) HalfPages(n int) {
+	s.By(scrollPages(n, s.resolved().window/2))
+}
+
 // Pages scrolls whole windows, keeping one row of overlap so the reader has
 // something to recognise on the other side of the jump.
 func (s *Scroll) Pages(n int) {

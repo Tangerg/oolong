@@ -7,6 +7,25 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
+// GestureKind identifies the completed operation, independent of the binding.
+type GestureKind uint8
+
+const (
+	TranscriptClick GestureKind = iota + 1
+	TranscriptDrag
+	TranscriptWord
+	TranscriptLine
+)
+
+// TranscriptGesture names the pressed block and zero-based visual row within it.
+// Range is the committed selection for drag, word and line gestures.
+type TranscriptGesture struct {
+	Kind  GestureKind
+	Block BlockID
+	Row   int
+	Range TextRange
+}
+
 func (t *Transcript) handle(event scene.Event) scene.EventResult {
 	if t.closed {
 		return scene.EventResult{}
@@ -28,6 +47,7 @@ func (t *Transcript) handleInput(event input.Event, presented transcriptPresenta
 		return t.keys.handle(event, &t.element, scrollKeys, t.Do)
 	}
 	if t.scroll.HandleWheel(mouse) {
+		t.selection.cancel()
 		return true
 	}
 	switch mouse.Action {
@@ -35,7 +55,7 @@ func (t *Transcript) handleInput(event input.Event, presented transcriptPresenta
 		t.selection.cancel()
 		return false
 	case input.MouseUp:
-		return mouse.Releases(input.ButtonLeft) && t.selection.release()
+		return mouse.Releases(input.ButtonLeft) && t.release(mouse, presented, valid)
 	case input.MouseDown:
 		if !valid {
 			return false
@@ -58,11 +78,54 @@ func (t *Transcript) press(mouse input.Mouse, p transcriptPresentation) bool {
 		return false
 	}
 	handled, changed := t.selection.press(mouse, p.layout, at)
-	pressed, _, found := p.layout.At(at.Row)
+	pressed, row, found := p.layout.At(at.Row)
+	t.selection.gesture = TranscriptGesture{}
+	if found && handled {
+		kind := TranscriptClick
+		if !t.selection.Dragging() {
+			kind = TranscriptWord
+			if t.selection.clicks.count == lineClicks {
+				kind = TranscriptLine
+			}
+		}
+		t.selection.gesture = TranscriptGesture{Kind: kind, Block: pressed, Row: row}
+	}
 	if found && t.setCurrent(pressed) || changed {
 		t.element.Invalidate()
 	}
 	return handled
+}
+
+func (t *Transcript) release(mouse input.Mouse, p transcriptPresentation, valid bool) bool {
+	s := &t.selection
+	g := s.gesture
+	s.gesture = TranscriptGesture{}
+	released := s.release()
+	if g.Block == 0 {
+		return released
+	}
+	if !valid || p.layout.key.revision != t.revision {
+		return true
+	}
+	if s.Active() {
+		if g.Kind == TranscriptClick {
+			g.Kind = TranscriptDrag
+		}
+		if _, _, err := s.selected(p.layout); err != nil {
+			return true
+		}
+		g.Range.Start, g.Range.End = s.Range()
+	} else {
+		at, hit := p.pointAt(mouse.Pos, false)
+		id, row, found := p.layout.At(at.Row)
+		if !hit || !found || id != g.Block || row != g.Row || g.Kind != TranscriptClick {
+			return true
+		}
+	}
+	if t.policy.gesture != nil {
+		t.policy.gesture(g)
+	}
+	return true
 }
 
 func (t *Transcript) drag(mouse input.Mouse, p transcriptPresentation) bool {
@@ -76,6 +139,7 @@ func (t *Transcript) drag(mouse input.Mouse, p transcriptPresentation) bool {
 	if !ok {
 		return false
 	}
+	t.selection.gesture.Kind = TranscriptDrag
 	selected, ok := p.layout.hit(at, true)
 	if !ok {
 		return false

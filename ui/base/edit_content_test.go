@@ -10,9 +10,9 @@ import (
 func TestCapturedRangePreservesTextAndOnlyCompleteElements(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
 	editor.Insert("外 ")
-	first := editor.InsertElement(1, "[a]")
+	first := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "[a]"})
 	editor.Insert("\n")
-	second := editor.InsertElement(2, "[b]")
+	second := editor.InsertElement(base.ElementSpec{Kind: 2, Text: "[b]"})
 	editor.Insert(" tail")
 	session := editor.Session()
 	part := session.Capture(first.Start+1, len(editor.Text())-len(" tail"))
@@ -52,7 +52,7 @@ func TestCapturedRangePreservesTextAndOnlyCompleteElements(t *testing.T) {
 func TestCaptureBoundariesAndElementSessionOwnership(t *testing.T) {
 	from := base.NewEditor(base.EditorConfig{})
 	from.Insert("界")
-	from.InsertElement(1, "x")
+	from.InsertElement(base.ElementSpec{Kind: 1, Text: "x"})
 	for _, bounds := range [][2]int{{0, 1}, {1, 3}, {-1, 0}, {3, 2}, {0, 100}} {
 		if configurationFailure(func() { from.Session().Capture(bounds[0], bounds[1]) }) == nil {
 			t.Errorf("capture accepted invalid bounds %v", bounds)
@@ -74,7 +74,7 @@ func TestCaptureBoundariesAndElementSessionOwnership(t *testing.T) {
 func TestCaptureKeepsOnlyElementBoundariesPresentInItsOwnText(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
 	editor.Insert("🇦🇧")
-	mark := editor.InsertElement(1, "🇨")
+	mark := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "🇨"})
 	if mark.Start != len("🇦🇧") {
 		t.Fatalf("element starts at %d", mark.Start)
 	}
@@ -87,10 +87,10 @@ func TestCaptureKeepsOnlyElementBoundariesPresentInItsOwnText(t *testing.T) {
 func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
 	editor := new(base.Editor)
 	editor.Insert("中 ")
-	first := editor.InsertElement(1, "[one]")
-	second := editor.InsertElement(1, "[two]")
+	first := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "[one]"})
+	second := editor.InsertElement(base.ElementSpec{Kind: 1, Text: "[two]"})
 	editor.Insert(" tail\n")
-	last := editor.InsertElement(2, "[three]")
+	last := editor.InsertElement(base.ElementSpec{Kind: 2, Text: "[three]"})
 	capture := editor.Session().Capture(0, len(editor.Text()))
 	revision := editor.Revision()
 	got := capture.Project(func(id base.ElementID, kind base.ElementKind, body string) string {
@@ -114,5 +114,32 @@ func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
 		return body
 	}); plain != editor.Text() {
 		t.Fatalf("snapshot projection = %q, removal = %q", plain, editor.Text())
+	}
+}
+
+func TestRestorePublishesBoundElementsAndCaretWithoutAnotherDocumentsUndo(t *testing.T) {
+	var e base.Editor
+	e.Insert("first ")
+	var seen base.Caret
+	stop := e.Session().Subscribe(func(base.ChangeMap) {
+		if elements := e.Elements(); len(elements) != 1 || elements[0].ID.Value() != "opaque" {
+			t.Fatalf("published without value: %v", elements)
+		}
+	})
+	e.InsertElement(base.ElementSpec{Kind: 1, Text: "@name", Value: "opaque"})
+	e.DeleteBack()
+	if _, ok := e.TokenAtCursor(base.Trigger{Prefix: "@"}); ok {
+		t.Fatal("atomic label opened a completion")
+	}
+	stop()
+	e.SetCursor(base.Caret{Byte: 2})
+	snapshot := e.Snapshot()
+	e.SetText("another")
+	stop = e.Session().Subscribe(func(base.ChangeMap) { seen = e.Cursor() })
+	e.Restore(snapshot)
+	stop()
+	e.Undo()
+	if seen != snapshot.Cursor || e.Text() != "first @name" || e.Elements()[0].ID.Value() != "opaque" {
+		t.Fatalf("restore at %v, undo gave %q", seen, e.Text())
 	}
 }

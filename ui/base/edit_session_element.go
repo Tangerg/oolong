@@ -1,7 +1,6 @@
 package base
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 
@@ -15,20 +14,40 @@ import (
 // what is this package's business is that the text behaves as one thing.
 type ElementKind uint8
 
+// ElementSpec binds a label to an optional host value before the edit is published.
+// Values are shared with snapshots and undo history. Treat them as immutable.
+type ElementSpec struct {
+	Kind  ElementKind
+	Text  string
+	Value any
+}
+
+type elementData struct {
+	kind  ElementKind
+	value any
+}
+
 // ElementID names a retained mark within its originating edit session, including
 // its undo history. It is comparable and does not retain the document.
 type ElementID struct {
 	owner  *byte
 	serial uint64
+	data   *elementData
+}
+
+// Value returns the host value captured by this identity, or nil for the zero ID.
+func (id ElementID) Value() any {
+	if id.data == nil {
+		return nil
+	}
+	return id.data.value
 }
 
 // Element is an atomic run of editor text: movement skips it and deletion removes
 // it whole. Editing may join its boundary to a neighboring grapheme, ending its
-// identity without removing the text. Undo restores that identity; payload owners
-// can track its lifetime with [Editor.RetainedElementIDs].
+// identity without removing the text. Undo restores the identity and its value together.
 type Element struct {
 	// ID is unique to the edit session and stable for as long as the element exists.
-	// It is what a program keys its own record of the element by.
 	ID   ElementID
 	Kind ElementKind
 	// Line is the logical line the element sits on, and Start and End its byte range
@@ -153,8 +172,7 @@ func (s *EditSession) caretAt(at int) Caret {
 	return s.end()
 }
 
-// elementMark is an element's place in the text; its Kind is the element kind.
-type elementMark = text.Mark[ElementKind]
+type elementMark = text.Mark[*elementData]
 
 func (s *EditSession) elementOf(m elementMark) Element {
 	el := s.elementRange(m)
@@ -165,8 +183,8 @@ func (s *EditSession) elementOf(m elementMark) Element {
 func (s *EditSession) elementRange(m elementMark) Element {
 	start := s.caretAt(m.Start)
 	return Element{
-		ID:    ElementID{owner: s.elementOwner, serial: m.ID},
-		Kind:  m.Kind,
+		ID:    ElementID{owner: s.elementOwner, serial: m.ID, data: m.Kind},
+		Kind:  m.Kind.kind,
 		Line:  start.Line,
 		Start: start.Byte,
 		End:   start.Byte + (m.End - m.Start),
@@ -186,24 +204,4 @@ func (s *EditSession) textBetween(start, end Caret) string {
 	b.WriteByte('\n')
 	b.WriteString(s.lines[end.Line][:end.Byte])
 	return b.String()
-}
-
-func (s *EditSession) retainedElementIDs() []ElementID {
-	ids := make(map[uint64]struct{})
-	for _, mark := range s.marks {
-		ids[mark.ID] = struct{}{}
-	}
-	for _, stack := range [][]editSnapshot{s.history.undo, s.history.redo} {
-		for _, state := range stack {
-			for _, mark := range state.marks {
-				ids[mark.ID] = struct{}{}
-			}
-		}
-	}
-	out := make([]ElementID, 0, len(ids))
-	for id := range ids {
-		out = append(out, ElementID{owner: s.elementOwner, serial: id})
-	}
-	slices.SortFunc(out, func(a, b ElementID) int { return cmp.Compare(a.serial, b.serial) })
-	return out
 }

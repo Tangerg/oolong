@@ -34,6 +34,8 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`InputConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig`、`TranscriptConfig` 和 `TreeConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.FieldLook`）必须留空，设置会触发构造错误。主题表单将配色传给实现 `base.ThemedField` 的字段。其他字段保留自己的元素绘制函数。
 
+`NewPicker` 组合单行编辑器和过滤器。导航和激活针对匹配列表，查询框保持焦点。使用外部数据源时提供 `QueryChanged`。`Reset` 启动新搜索并清除旧撤销历史。
+
 ## 主题所有权
 
 每个动态皮肤只从一个 `Scope` 字段获取调色板。通过 `kit.NewThemeOwner(initial)` 创建应用的动态调色板，将 `owner.Scope()` 传入组件 Config，并在 UI owner turn 调用 `owner.Set(next)`。所有者使已挂载消费者失效重绘，不重建元素或控制器。`scope.With(kit.ThemeOverride{...})` 创建不可变分支，可用于子树或单个组件。解析顺序为应用 → 祖先 scope → 当前 scope。固定调色板使用 `theme.Scope()`，即一个他人无法修改的私有所有者的 scope；`Scope` 为 nil 时保持终端默认颜色。
