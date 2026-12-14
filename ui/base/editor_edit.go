@@ -34,6 +34,11 @@ func (e *Editor) insert(value string, typed bool) {
 func (e *Editor) Replace(line, start, end int, value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
+	from, to := e.lineRange(line, start, end)
+	e.Session().replace(e, editReplacement{start: from, end: to, text: value}, e.finishReplacement)
+}
+
+func (e *Editor) lineRange(line, start, end int) (Caret, Caret) {
 	e.ensure()
 	session := e.Session()
 	line = min(max(line, 0), len(session.lines)-1)
@@ -43,7 +48,7 @@ func (e *Editor) Replace(line, start, end int, value string) {
 	if end > start {
 		to.Byte = clusterPosition(source, end, text.Forward)
 	}
-	session.replace(e, editReplacement{start: from, end: to, text: value}, e.finishReplacement)
+	return from, to
 }
 
 func (e *Editor) InsertRune(r rune) {
@@ -125,6 +130,16 @@ func (e *Editor) InsertElement(kind ElementKind, body string) Element {
 	e.ensure()
 	start, end := e.replacementRange()
 	return e.Session().insertElement(e, start, end, kind, body, e.finishReplacement)
+}
+
+// ReplaceElement uses the range rules of [Editor.Replace] and the separator
+// rules of [Editor.InsertElement]. It replaces the range in a single undo
+// step without first moving the cursor or changing the selection.
+func (e *Editor) ReplaceElement(line, start, end int, kind ElementKind, body string) Element {
+	e.beginViewUpdate()
+	defer e.endViewUpdate()
+	from, to := e.lineRange(line, start, end)
+	return e.Session().insertElement(e, from, to, kind, body, e.finishReplacement)
 }
 
 // Elements is every element in the text, in the order they appear. The slice is a

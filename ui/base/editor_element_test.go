@@ -27,6 +27,25 @@ func TestElementIsInsertedWithASeparator(t *testing.T) {
 	}
 }
 
+func TestReplaceElementCommitsOneRangeAndRestoresTheOriginalViewOnUndo(t *testing.T) {
+	e := editorWith("first\nsee 界x!")
+	e.SetCursor(base.Caret{Byte: 2})
+	before := e.Cursor()
+	revision := e.Session().Revision()
+	element := e.ReplaceElement(1, len("see ")+1, len("see 界x"), fileChip, "@one")
+	if e.Text() != "first\nsee @one !" || element.Line != 1 || element.Start != len("see ") || e.Session().Revision() != revision+1 {
+		t.Fatalf("replacement = %q, element %+v, revision %d", e.Text(), element, e.Session().Revision())
+	}
+	e.Undo()
+	if e.Text() != "first\nsee 界x!" || e.Cursor() != before || len(e.Elements()) != 0 {
+		t.Fatalf("undo = %q at %+v, elements %v", e.Text(), e.Cursor(), e.Elements())
+	}
+	e.Redo()
+	if got := e.Elements(); len(got) != 1 || got[0].ID != element.ID {
+		t.Fatalf("redo lost element identity: %v", got)
+	}
+}
+
 func TestElementLookupRejectsCoordinatesOutsideTheDocument(t *testing.T) {
 	var editor base.Editor
 	first := editor.InsertElement(fileChip, "@first")

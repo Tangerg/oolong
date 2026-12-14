@@ -84,6 +84,8 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 `base.Caret{Line, Byte}` addresses a byte offset in a logical line. `base.Point{Row, Col}` addresses terminal cells in a layout. The units remain explicit across wrapping and Unicode text. Vertical movement retains its desired cell column, including zero, while atomic elements snap to a boundary in the movement direction; layout queries do not reset that intent.
 
+Use `editor.ReplaceElement(line, start, end, kind, body)` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
+
 Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Keep any application payloads alongside it. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.
 
 Use `draft.Project` to render a string from a captured range. The callback receives each complete element's identity, kind and text. Return the text to keep it, a replacement to transform it, or an empty string to omit it with the same spacing as `RemoveElement`. Projection leaves history untouched. `RetainedElementIDs` covers the live document and undo history in both directions. Also retain payloads referenced by separately saved captures.
