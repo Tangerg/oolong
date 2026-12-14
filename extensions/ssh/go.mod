@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	charm.land/ssh v0.4.3
-	github.com/Tangerg/oolong/ui v0.35.0
+	github.com/Tangerg/oolong/ui v0.36.0
 	golang.org/x/crypto v0.61.0
 )
 
