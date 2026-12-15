@@ -19,14 +19,14 @@ import (
 
 var (
 	ErrImageNumbersExhausted  = errors.New("term: image request numbers exhausted")
-	ErrImageUploadCapacity    = errors.New("term: too many unanswered image uploads")
+	ErrImageUploadCapacity    = errors.New("term: too many pending image operations")
 	ErrImageResponseTimeout   = errors.New("term: image creation was not acknowledged")
 	ErrImageCleanupIncomplete = errors.New("term: image cleanup is incomplete")
 )
 
 const (
-	// Cancelled requests retain capacity until a late allocation is deleted, so
-	// silence and output backpressure cannot turn abandonment into unbounded state.
+	// Pending deletions retain capacity until the writer accepts them, so
+	// an unresponsive terminal cannot admit unbounded further uploads.
 	maxImageUploads      = 32
 	imageResponseTimeout = 10 * time.Second
 )
@@ -58,7 +58,13 @@ type imageUpload struct {
 	size   image.Point
 	result chan uploadResult
 	done   chan struct{}
-	image  graphics.Image
+}
+
+// A cancelled allocation and an explicitly retired resource both reserve their
+// physical ID until the ordered writer takes the deletion.
+type imageDeletion struct {
+	wire graphics.Image
+	done chan struct{}
 }
 
 type uploadResult struct {
@@ -126,7 +132,7 @@ func (t *Terminal) imageAdmission(sourceBytes int) error {
 		return io.EOF
 	default:
 	}
-	if len(t.uploads) >= maxImageUploads {
+	if len(t.uploads)+len(t.deletions) >= maxImageUploads {
 		return ErrImageUploadCapacity
 	}
 	// The frame carries at least the base64 of the source. Refusing on that lower
@@ -197,9 +203,12 @@ func (t *Terminal) cancelUploads(cause error) {
 // Ordinary writer admission must be sealed before this snapshot: no later
 // upload may cross the boundary after its outstanding obligations were checked.
 // Input stays owned and active until every request has a resource or deletion.
-func (t *Terminal) awaitUploads() error {
+func (t *Terminal) awaitImageCleanup() error {
 	t.modeMu.Lock()
-	pending := make([]<-chan struct{}, 0, len(t.uploads))
+	pending := make([]<-chan struct{}, 0, len(t.uploads)+len(t.deletions))
+	for _, deletion := range t.deletions {
+		pending = append(pending, deletion.done)
+	}
 	for _, upload := range t.uploads {
 		pending = append(pending, upload.done)
 	}
@@ -213,7 +222,7 @@ func (t *Terminal) awaitUploads() error {
 		select {
 		case <-done:
 		case <-grace.C:
-			return t.uploadCleanupError()
+			return t.imageCleanupError()
 		case <-t.stop:
 			return ErrClosed
 		}
@@ -221,14 +230,14 @@ func (t *Terminal) awaitUploads() error {
 	return nil
 }
 
-func (t *Terminal) uploadCleanupError() error {
+func (t *Terminal) imageCleanupError() error {
 	t.modeMu.Lock()
-	pending := len(t.uploads)
+	pending := len(t.uploads) + len(t.deletions)
 	t.modeMu.Unlock()
 	if pending == 0 {
 		return nil
 	}
-	return errors.Join(fmt.Errorf("%w: %d pending upload(s)", ErrImageCleanupIncomplete, pending), t.writer.Err())
+	return errors.Join(fmt.Errorf("%w: %d pending image operation(s)", ErrImageCleanupIncomplete, pending), t.writer.Err())
 }
 
 func (t *Terminal) retireUpload(number uint32) {
@@ -236,7 +245,10 @@ func (t *Terminal) retireUpload(number uint32) {
 	delete(t.uploads, number)
 }
 
-func (t *Terminal) revokeUploads() {
+func (t *Terminal) revokePendingImages() {
+	for id := range t.deletions {
+		t.retireDeletion(id)
+	}
 	for number := range t.uploads {
 		t.retireUpload(number)
 	}
@@ -254,9 +266,6 @@ func (t *Terminal) takeImageReply(event input.Event) (bool, error) {
 	if upload == nil {
 		return false, nil
 	}
-	if upload.image.ID != 0 {
-		return true, graphics.ErrMalformedReply
-	}
 	upload.expire()
 	if parseErr != nil || reply.Placement != 0 {
 		upload.settle(graphics.Resource{}, graphics.ErrMalformedReply)
@@ -271,7 +280,7 @@ func (t *Terminal) takeImageReply(event input.Event) (bool, error) {
 }
 
 func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error {
-	if t.imageOwner.Contains(reply.ID) || t.deletingImage(reply.ID) {
+	if _, pending := t.deletions[reply.ID]; pending || t.imageOwner.Contains(reply.ID) {
 		upload.settle(graphics.Resource{}, graphics.ErrMalformedReply)
 		return nil
 	}
@@ -281,65 +290,74 @@ func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error 
 		t.retireUpload(reply.Number)
 		return nil
 	}
-	upload.image = wire
+
+	// Transfer the existing completion signal so a handover already waiting
+	// for this upload cannot miss the deletion.
+	delete(t.uploads, reply.Number)
 	err := deleteImage(wire, t.writer.QueueControl)
 	if err == nil {
-		t.retireUpload(reply.Number)
+		close(upload.done)
 		return nil
 	}
+	t.retainDeletion(wire, upload.done, err)
 	if errors.Is(err, ErrQueueFull) {
-		go t.retryImageDelete(reply.Number, upload.done)
 		return nil
 	}
 	return fmt.Errorf("term: release cancelled image: %w", err)
 }
 
-func (t *Terminal) deletingImage(id uint32) bool {
-	for _, upload := range t.uploads {
-		if upload.image.ID == id {
-			return true
-		}
+func (t *Terminal) retainDeletion(wire graphics.Image, done chan struct{}, refusal error) {
+	if t.deletions == nil {
+		t.deletions = make(map[uint32]imageDeletion)
 	}
-	return false
+	t.deletions[wire.ID] = imageDeletion{wire: wire, done: done}
+	if len(t.deletions) == 1 && errors.Is(refusal, ErrQueueFull) {
+		go t.retryImageDeletes()
+	}
 }
 
-func (t *Terminal) retryImageDelete(number uint32, done <-chan struct{}) {
+func (t *Terminal) retireDeletion(id uint32) {
+	close(t.deletions[id].done)
+	delete(t.deletions, id)
+}
+
+// One worker shares the writer's progress broadcast. The interface loop
+// remains the only consumer of Writer.Changes.
+func (t *Terminal) retryImageDeletes() {
 	for {
 		advanced := t.writer.advanceSignal()
 		t.modeMu.Lock()
-		upload := t.uploads[number]
-		if upload == nil {
-			t.modeMu.Unlock()
-			return
-		}
-		err := deleteImage(upload.image, t.writer.QueueControl)
-		if err == nil {
-			t.retireUpload(number)
+		var blocked <-chan struct{}
+		for id, deletion := range t.deletions {
+			if err := deleteImage(deletion.wire, t.writer.QueueControl); err != nil {
+				if errors.Is(err, ErrQueueFull) {
+					blocked = deletion.done
+				}
+				break
+			}
+			t.retireDeletion(id)
 		}
 		t.modeMu.Unlock()
-		if !errors.Is(err, ErrQueueFull) {
+		if blocked == nil {
 			return
 		}
 		select {
 		case <-advanced:
-		case <-done:
+		case <-blocked:
 			return
 		}
 	}
 }
 
 func (t *Terminal) releasePendingImages() error {
-	for number, upload := range t.uploads {
-		if upload.image.ID == 0 {
-			continue
-		}
+	for id, deletion := range t.deletions {
 		if err := t.writer.Drain(DrainGrace); err != nil {
 			return err
 		}
-		if err := deleteImage(upload.image, t.writer.QueueControl); err != nil {
+		if err := deleteImage(deletion.wire, t.writer.QueueControl); err != nil {
 			return err
 		}
-		t.retireUpload(number)
+		t.retireDeletion(id)
 	}
 	return nil
 }
@@ -363,12 +381,19 @@ func (t *Terminal) CellSize() (image.Point, bool) {
 }
 
 // ReleaseImage queues deletion of transmitted image data and all its placements.
-// The caller must stop drawing the image before releasing it.
+// The caller must stop drawing the image before releasing it. On success the
+// handle is retired, including when the terminal must wait for output capacity.
+// Refused admission during handover or closure leaves the handle with the caller.
 func (t *Terminal) ReleaseImage(resource graphics.Resource) error {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	return t.imageOwner.Release(resource, func(img graphics.Image) error {
-		return deleteImage(img, t.writer.Queue)
+		err := deleteImage(img, t.writer.Queue)
+		if errors.Is(err, ErrQueueFull) {
+			t.retainDeletion(img, make(chan struct{}), err)
+			return nil
+		}
+		return err
 	})
 }
 

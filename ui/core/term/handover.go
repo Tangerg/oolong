@@ -144,7 +144,7 @@ func (t *Terminal) release() error {
 	if err := t.writer.Err(); err != nil {
 		return errors.Join(fmt.Errorf("term: drain before handover: %w", err), t.resumeOutput())
 	}
-	if err := t.awaitUploads(); err != nil {
+	if err := t.awaitImageCleanup(); err != nil {
 		return errors.Join(err, t.resumeOutput())
 	}
 

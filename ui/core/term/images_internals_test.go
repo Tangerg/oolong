@@ -34,7 +34,7 @@ func uploadTerminal(t *testing.T, destination io.Writer) *Terminal {
 	t.Cleanup(func() {
 		terminal.cancelUploads(ErrClosed)
 		terminal.modeMu.Lock()
-		terminal.revokeUploads()
+		terminal.revokePendingImages()
 		terminal.modeMu.Unlock()
 		_ = terminal.writer.Close()
 	})
@@ -243,7 +243,7 @@ func TestImageCleanupContinuesAfterApplicationDeliveryStops(t *testing.T) {
 				if !sameRead {
 					raw <- readResult{data: []byte(ack), at: time.Now()}
 				}
-				testcheck.NoError(t, terminal.awaitUploads())
+				testcheck.NoError(t, terminal.awaitImageCleanup())
 				testcheck.NoError(t, terminal.writer.Drain(time.Second))
 				if strings.Count(wire.String(), "a=d,d=I,i=77,") != 1 {
 					t.Fatalf("cleanup lost the acknowledged allocation: %q", wire.String())
@@ -271,7 +271,7 @@ func TestCancelledImageRetainsItsCleanupObligation(t *testing.T) {
 			}
 			uploadOutcome(t, result, cause)
 			terminal.writer.CloseAdmission()
-			if waitErr := terminal.awaitUploads(); !errors.Is(waitErr, ErrImageCleanupIncomplete) {
+			if waitErr := terminal.awaitImageCleanup(); !errors.Is(waitErr, ErrImageCleanupIncomplete) {
 				t.Fatalf("unconfirmed cleanup = %v", waitErr)
 			}
 			if pendingImageNumber(t, terminal) != number {
@@ -280,7 +280,7 @@ func TestCancelledImageRetainsItsCleanupObligation(t *testing.T) {
 			if consumed, replyErr := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=77,I=%d;OK", number)}); !consumed || replyErr != nil {
 				t.Fatalf("late allocation = %t, %v", consumed, replyErr)
 			}
-			testcheck.NoError(t, terminal.awaitUploads())
+			testcheck.NoError(t, terminal.awaitImageCleanup())
 			testcheck.NoError(t, terminal.writer.Drain(time.Second))
 			if strings.Count(wire.String(), "a=d,d=I,i=77,") != 1 {
 				t.Fatalf("cleanup did not delete the exact allocation once: %q", wire.String())
@@ -309,7 +309,7 @@ func TestImageCleanupWaitsForAnAllocationWhileInputRemainsOwned(t *testing.T) {
 			_, replyErr := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=77,I=%d;OK", number)})
 			replied <- replyErr
 		}()
-		testcheck.NoError(t, terminal.awaitUploads())
+		testcheck.NoError(t, terminal.awaitImageCleanup())
 		testcheck.NoError(t, <-replied)
 		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		if strings.Count(wire.String(), "a=d,d=I,i=77,") != 1 {
@@ -430,23 +430,23 @@ func TestCancelledImageDeletionRetriesBoundedOutputBackpressure(t *testing.T) {
 			}
 		}
 		terminal.writer.CloseAdmission()
-		if err := terminal.awaitUploads(); !errors.Is(err, ErrImageCleanupIncomplete) {
+		if err := terminal.awaitImageCleanup(); !errors.Is(err, ErrImageCleanupIncomplete) {
 			t.Fatalf("blocked deletion lost its cleanup obligation: %v", err)
 		}
 		terminal.modeMu.Lock()
-		retained := len(terminal.uploads)
+		retained := len(terminal.uploads) + len(terminal.deletions)
 		terminal.modeMu.Unlock()
 		if retained == 0 || retained > count {
 			t.Fatalf("blocked cleanup lost bounded ownership: %d", retained)
 		}
 		close(release)
 		released = true
-		if err := terminal.awaitUploads(); err != nil {
+		if err := terminal.awaitImageCleanup(); err != nil {
 			t.Fatal("sealed admission prevented exact cleanup:", err)
 		}
 		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		terminal.modeMu.Lock()
-		retained = len(terminal.uploads)
+		retained = len(terminal.uploads) + len(terminal.deletions)
 		terminal.modeMu.Unlock()
 		if retained != 0 {
 			t.Fatalf("cleanup retained %d completed requests", retained)
@@ -468,4 +468,37 @@ type imageGatedWriter struct {
 func (w imageGatedWriter) Write(data []byte) (int, error) {
 	<-w.release
 	return w.destination.Write(data)
+}
+
+func TestReleaseOwnsDeletionUntilOutputCapacityReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var wire bytes.Buffer
+		writer := NewWriter(WriterConfig{Destination: imageGatedWriter{release: release, destination: &wire}, MaxFrames: 1})
+		terminal := &Terminal{writer: writer}
+		defer func() { _ = writer.Close() }()
+		unblock := sync.OnceFunc(func() { close(release) })
+		defer unblock()
+		_, err := writer.Queue([]byte("last-frame"))
+		testcheck.NoError(t, err)
+		for id := uint32(1); id <= 8; id++ {
+			resource := terminal.imageOwner.Bind(graphics.Image{ID: id})
+			testcheck.NoError(t, terminal.ReleaseImage(resource))
+			if resource.Live() {
+				t.Fatal("released image remained usable")
+			}
+		}
+		synctest.Wait()
+		unblock()
+		synctest.Wait()
+		testcheck.NoError(t, writer.Drain(time.Second))
+		if !strings.HasPrefix(wire.String(), "last-frame") {
+			t.Fatal("deletion overtook its last frame")
+		}
+		for id := uint32(1); id <= 8; id++ {
+			if strings.Count(wire.String(), fmt.Sprintf("a=d,d=I,i=%d,", id)) != 1 {
+				t.Fatalf("image %d was not deleted exactly once after output resumed", id)
+			}
+		}
+	})
 }

@@ -113,6 +113,7 @@ type Terminal struct {
 	// pauses it whenever another process owns the terminal.
 	task       *taskProgress
 	uploads    map[uint32]*imageUpload
+	deletions  map[uint32]imageDeletion
 	imageOwner graphics.ImageOwner
 
 	resized  chan input.Resize
@@ -433,7 +434,7 @@ func (t *Terminal) Close() error {
 		close(t.deliveryStopped)
 		t.clipboard.Interrupt()
 		t.cancelUploads(ErrClosed)
-		uploadErr := t.awaitUploads()
+		uploadErr := t.awaitImageCleanup()
 		close(t.stop)
 		// Wake both kernel waits and handover parking so shutdown can join the
 		// reader without requiring input or a child to return.
@@ -458,7 +459,7 @@ func (t *Terminal) closeOutput() error {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	defer t.imageOwner.RevokeAll()
-	defer t.revokeUploads()
+	defer t.revokePendingImages()
 	// One deadline bounds the queued frames, image release and leave sequences, so
 	// raw mode is still restored when the display stops draining. It is restored
 	// last, in reverse acquisition order: cooked mode while mouse, paste and screen
