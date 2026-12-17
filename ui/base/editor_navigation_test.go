@@ -161,3 +161,26 @@ func TestSoftBreakPositionSurvivesSnapshotAndUndo(t *testing.T) {
 	editor.Undo()
 	check("second undo", margin)
 }
+
+func TestVerticalSelectionCanReachAFullRowAfterNarrowing(t *testing.T) {
+	const value = "中abcde👩🏽‍🚀fghij"
+	editor := base.NewEditor(base.EditorConfig{Initial: value})
+	editor.SetCursor(base.Caret{Byte: len(value)})
+	fixture := scenetest.For(t).Mount(editor)
+	wide, narrow := grid.NewScreen(8, 3), grid.NewScreen(6, 3)
+	fixture.Draw(wide.Frame())
+	editor.Handle(shift(input.Up))
+	fixture.Draw(narrow.Frame())
+	editor.Handle(shift(input.Up))
+	fixture.Draw(narrow.Frame())
+	if cursor := narrow.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(5, 0) || editor.Selected() != "de👩🏽‍🚀fghij" {
+		t.Fatalf("after narrowing, cursor = %+v and selection = %q", cursor, editor.Selected())
+	}
+
+	fixture.Draw(wide.Frame())
+	editor.Handle(shift(input.Down))
+	fixture.Draw(wide.Frame())
+	if cursor := wide.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(7, 1) || editor.Selected() != "" {
+		t.Fatalf("after widening, cursor = %+v and selection = %q", cursor, editor.Selected())
+	}
+}

@@ -174,7 +174,10 @@ func (e *Editor) moveRow(delta int) {
 	if target < 0 || target >= projection.Len() {
 		return
 	}
-	e.setVisualCaret(e.visualHit(projection, image.Pt(column, target), affinity))
+	// After a resize the desired column can fall beyond a full row, where
+	// the insertion point belongs to the next row. Limit only this hit.
+	point = image.Pt(min(column, width-1), target)
+	e.setVisualCaret(e.visualHit(projection, point, affinity))
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 
