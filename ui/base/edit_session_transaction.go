@@ -55,9 +55,7 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 		}
 	}
 	if view != nil {
-		// Only a coalesced edit that changes text continues the interaction; a
-		// handled no-op ends it like every other no-op path.
-		view.prepareEdit(replacement.history == coalesceEdit && changed)
+		view.prepareEdit()
 	}
 	s.prepareHistory(view, replacement.history, changed)
 	if !changed {

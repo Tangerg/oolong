@@ -95,20 +95,26 @@ func (e *Editor) SetContent(content EditContent) {
 
 // EditorSnapshot retains a document and caret, without carrying its undo history.
 type EditorSnapshot struct {
-	Content EditContent
-	Cursor  Caret
+	Content  EditContent
+	Cursor   Caret
+	Affinity text.Affinity
 }
 
 // Snapshot captures the current view and its atomic identities.
 func (e *Editor) Snapshot() EditorSnapshot {
 	s := e.Session()
-	return EditorSnapshot{Content: s.Capture(0, s.byteLength()), Cursor: e.Cursor()}
+	return EditorSnapshot{Content: s.Capture(0, s.byteLength()), Cursor: e.Cursor(), Affinity: e.affinity}
 }
 
 // Restore starts a fresh undo history and settles the caret before notifying
-// observers. Like SetContent it panics for foreign atomic identities.
+// observers. It panics for foreign atomic identities or an invalid affinity.
 func (e *Editor) Restore(snapshot EditorSnapshot) {
-	e.applyContent(snapshot.Content, discardEdits, func(_ Caret, changed bool) { e.finishReplacement(snapshot.Cursor, changed) })
+	if err := snapshot.Affinity.Validate(); err != nil {
+		panic(err)
+	}
+	e.applyContent(snapshot.Content, discardEdits, func(_ Caret, changed bool) {
+		e.finishReplacementAt(snapshot.Cursor, snapshot.Affinity, changed)
+	})
 }
 
 func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, settle func(Caret, bool)) {

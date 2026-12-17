@@ -13,14 +13,14 @@ type editorViewUpdates struct {
 type editorViewState struct {
 	cursor, anchor Caret
 	selection      editorSelection
-	rowEnd         bool
+	affinity       text.Affinity
 	scrollVersion  *byte
 }
 
 func (e *Editor) viewState() editorViewState {
 	return editorViewState{
 		cursor: e.caret, anchor: e.anchor,
-		selection: e.selection, rowEnd: e.prefersRowEnd(),
+		selection: e.selection, affinity: e.affinity,
 		scrollVersion: e.scroll.version,
 	}
 }
@@ -63,25 +63,25 @@ func (e *Editor) replacementRange() (Caret, Caret) {
 // prepareEdit settles interaction state before an edit. Any edit ends a pointer
 // drag: the edit replaces the selection the drag was extending, and a drag left
 // running would move the caret with no selection to extend.
-func (e *Editor) prepareEdit(keepRowEnd bool) {
+func (e *Editor) prepareEdit() {
 	e.endDrag()
-	if !keepRowEnd {
-		e.rowEnd = nil
-	}
 	e.breakContinuation()
 }
 
 func (e *Editor) finishReplacement(at Caret, changed bool) {
-	e.selection = editorSelectionNone
-	e.caret = e.Session().normalizeCaret(at, text.Forward)
-	e.desiredColumn = editorColumn{}
+	e.finishReplacementAt(at, text.Forward, changed)
+}
+
+func (e *Editor) finishReplacementAt(at Caret, affinity text.Affinity, changed bool) {
+	e.restoreCaret(e.Session().normalizeCaret(at, text.Forward), affinity)
 	if !changed {
 		e.revealCursor()
 	}
 }
 
-func (e *Editor) restoreCaret(at Caret) {
-	e.caret = at
+func (e *Editor) restoreCaret(at Caret, affinity text.Affinity) {
+	e.caret, e.affinity = at, affinity
+	e.desiredColumn = editorColumn{}
 	e.selection = editorSelectionNone
 }
 
@@ -91,6 +91,7 @@ func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bo
 		anchor := change.Position(offsetInLines(before, e.anchor))
 		doc := e.Session()
 		e.caret = doc.normalizeCaret(doc.caretAt(cursor), text.Forward)
+		e.affinity = text.Forward
 		e.anchor = doc.normalizeCaret(doc.caretAt(anchor), text.Backward)
 		e.endTyping()
 	}

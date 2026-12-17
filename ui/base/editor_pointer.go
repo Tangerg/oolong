@@ -98,7 +98,7 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 	}
 	e.setVisualCaret(position)
 	if ev.Action == input.MouseDown {
-		e.endGesture()
+		e.endTyping()
 		e.anchor, e.selection = e.caret, editorDragging
 	}
 	e.desiredColumn = editorColumn{}
@@ -116,8 +116,4 @@ func (e *Editor) handleWheel(ev input.Mouse, presented editorPresentation) bool 
 		return false
 	}
 	return e.scroll.HandleWheel(ev)
-}
-
-func (e *Editor) prefersRowEnd() bool {
-	return e.rowEnd != nil && *e.rowEnd == e.caret
 }

@@ -33,6 +33,7 @@ func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, i
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
+	e.affinity = text.Forward
 	e.caret = e.Session().stepCaret(e.caret, direction, boundary)
 }
 
@@ -63,6 +64,7 @@ func (e *Editor) MoveLineStart() {
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
+	e.affinity = text.Forward
 	e.caret.Byte = 0
 }
 
@@ -73,6 +75,7 @@ func (e *Editor) MoveLineEnd() {
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
+	e.affinity = text.Forward
 	e.caret.Byte = len(e.Session().lines[e.caret.Line])
 }
 
@@ -113,11 +116,7 @@ func nextClusterBoundary(s string, at int) int {
 
 // A soft break has two visual positions at one byte offset; affinity chooses the row.
 func (e *Editor) cursorPoint(projection *text.Layout) image.Point {
-	affinity := text.Forward
-	if e.prefersRowEnd() {
-		affinity = text.Backward
-	}
-	return projection.Caret(text.Position{Line: e.caret.Line, Byte: e.caret.Byte, Affinity: affinity})
+	return projection.Caret(text.Position{Line: e.caret.Line, Byte: e.caret.Byte, Affinity: e.affinity})
 }
 
 // A snapped element boundary can belong to a different row from the hit.
@@ -130,12 +129,8 @@ func (e *Editor) visualHit(projection *text.Layout, point image.Point, direction
 }
 
 func (e *Editor) setVisualCaret(position text.Position) {
-	at := Caret{Line: position.Line, Byte: position.Byte}
-	e.caret = at
-	e.rowEnd = nil
-	if position.Affinity == text.Backward {
-		e.rowEnd = &at
-	}
+	e.caret = Caret{Line: position.Line, Byte: position.Byte}
+	e.affinity = position.Affinity
 }
 
 func (e *Editor) MoveUp() { e.moveRow(-1) }
@@ -148,7 +143,7 @@ func (e *Editor) moveRow(delta int) {
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.ensure()
-	e.endGesture()
+	e.endTyping()
 	width := e.geometry.read(&e.presentation).width
 	// Snapping toward the movement avoids returning to the same wrapped atomic row.
 	affinity := text.Backward
@@ -167,6 +162,7 @@ func (e *Editor) moveRow(delta int) {
 			return
 		}
 		e.caret.Line = target
+		e.affinity = text.Forward
 		e.caret.Byte = e.Session().snapElementBoundary(target, text.OffsetAt(e.Session().lines[target], column), affinity)
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return

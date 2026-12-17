@@ -96,7 +96,7 @@ func (e *Editor) KeysFor(action keymap.Action) []input.Keys { return e.keys.boun
 // Losing the keyboard ends transient input. Cursor painting reads scene focus directly.
 func (e *Editor) focusChanged(has bool) {
 	if !has {
-		e.endGesture()
+		e.endTyping()
 		e.keys.Clear()
 	}
 	e.updates.changes.publish(struct{}{}, func() {})

@@ -84,7 +84,7 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `base.Caret{Line, Byte}` 表示逻辑行内的字节偏移；`base.Point{Row, Col}` 表示布局中的终端单元格。折行和 Unicode 文本都保持这两个单位明确。垂直移动保留希望到达的单元格列，包括零列；遇到原子元素时按移动方向吸附到边界，布局查询不会重置该意图。
 
-当行尾只剩一格，宽字符会折到下一行。上一行的行尾和下一行的行首共用同一个字节偏移。上下移动和拖选会把光标留在目标行，焦点移开再回来时也会保留这个位置。
+当行尾只剩一格，宽字符会折到下一行。上一行的行尾和下一行的行首共用同一个字节偏移。上下移动和拖选会把光标留在目标行，焦点移开再回来时也会保留这个位置。快照、撤销和重做也会保留这个位置。用 `editor.SetCursorWithAffinity(snapshot.Cursor, snapshot.Affinity)` 可以只恢复光标。在软换行处，`text.Backward` 会在上一行还有空位时优先停在行尾，默认的 `text.Forward` 则停在下一行行首。
 
 用 `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` 一次将指定行内的字节范围替换为原子元素。补全时可以直接替换词元，无需先移动光标创建选区，一次撤销即可恢复。
 

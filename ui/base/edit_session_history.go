@@ -3,6 +3,8 @@ package base
 import (
 	"slices"
 	"weak"
+
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 const maxUndo = 200
@@ -10,11 +12,12 @@ const maxUndo = 200
 // Replaying the initiating view restores its caret; peers use change instead.
 // Marks preserve identities that plain text cannot reconstruct.
 type editSnapshot struct {
-	view   weak.Pointer[Editor]
-	change ChangeMap
-	lines  []string
-	marks  []elementMark
-	caret  Caret
+	view     weak.Pointer[Editor]
+	change   ChangeMap
+	lines    []string
+	marks    []elementMark
+	caret    Caret
+	affinity text.Affinity
 }
 
 // A discarded snapshot must release its text and marks even when the stack keeps
@@ -71,7 +74,7 @@ func (h *editHistory) endTyping(view *Editor) {
 func (s *EditSession) snapshot(view *Editor) editSnapshot {
 	return editSnapshot{
 		view: weak.Make(view), lines: s.lines, marks: s.marks,
-		caret: view.caret,
+		caret: view.caret, affinity: view.affinity,
 	}
 }
 
@@ -105,7 +108,7 @@ func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 	s.lines, s.marks = snapshot.lines, snapshot.marks
 	var restored *Editor
 	if snapshot.view.Value() == view {
-		view.restoreCaret(snapshot.caret)
+		view.restoreCaret(snapshot.caret, snapshot.affinity)
 		restored = view
 	}
 	if changed {

@@ -84,7 +84,7 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 `base.Caret{Line, Byte}` addresses a byte offset in a logical line. `base.Point{Row, Col}` addresses terminal cells in a layout. The units remain explicit across wrapping and Unicode text. Vertical movement retains its desired cell column, including zero, while atomic elements snap to a boundary in the movement direction; layout queries do not reset that intent.
 
-When a wide character wraps with one cell left, the end of the first row and the start of the next share one byte offset. Vertical movement and dragging keep the caret on the target row. Moving focus away and back preserves that position.
+When a wide character wraps with one cell left, the end of the first row and the start of the next share one byte offset. Vertical movement and dragging keep the caret on the target row. Moving focus away and back preserves that position. Snapshots, undo and redo preserve it too. Use `editor.SetCursorWithAffinity(snapshot.Cursor, snapshot.Affinity)` to restore just the cursor. At a soft wrap, `text.Backward` prefers the earlier row when it has room. The default `text.Forward` uses the next row.
 
 Use `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
 

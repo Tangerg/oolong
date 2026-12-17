@@ -32,8 +32,8 @@ func (e *Editor) SelectAll() {
 	e.ensure()
 	e.endTyping()
 	e.anchor, e.selection = Caret{}, editorSelecting
-	e.caret.Line = len(e.Session().lines) - 1
-	e.caret.Byte = len(e.Session().lines[e.caret.Line])
+	e.caret = e.Session().end()
+	e.affinity = text.Forward
 	e.desiredColumn = editorColumn{}
 }
 

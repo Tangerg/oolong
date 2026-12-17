@@ -29,16 +29,14 @@ type Editor struct {
 	session *EditSession
 	updates editorViewUpdates
 	caret   Caret
+	// The byte offset alone cannot distinguish the two sides of a soft wrap.
+	affinity text.Affinity
 	// Short rows and atomic elements must not replace the intended visual column.
 	desiredColumn editorColumn
 
 	// The cursor is the other endpoint, so movement cannot leave a stale selection end.
 	anchor    Caret
 	selection editorSelection
-
-	// A visual hit can choose the earlier of two rows sharing one byte offset.
-	// The preference belongs only to that caret, even during continuous edits.
-	rowEnd *Caret
 
 	editLifetime *byte
 	kills        editorKillRing
@@ -172,12 +170,22 @@ func (e *Editor) Cursor() Caret { return e.caret }
 // SetCursor moves the cursor to at, clamped into the text and snapped backward to a
 // grapheme and element boundary.
 func (e *Editor) SetCursor(at Caret) {
+	e.SetCursorWithAffinity(at, text.Forward)
+}
+
+// SetCursorWithAffinity snaps like [Editor.SetCursor]. At a soft wrap, Backward
+// prefers the previous row if it has space for the caret. An invalid affinity panics.
+func (e *Editor) SetCursorWithAffinity(at Caret, affinity text.Affinity) {
+	if err := affinity.Validate(); err != nil {
+		panic(err)
+	}
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.ensure()
 	e.endTyping()
 	e.caret = e.Session().normalizeCaret(at, text.Backward)
+	e.affinity = affinity
 	e.desiredColumn = editorColumn{}
 }
 
@@ -187,16 +195,9 @@ func (e *Editor) ensure() {
 	e.Session().ensure()
 }
 
-// A change of focus or a vertical move ends the gesture without changing
-// which visual row the current insertion position belongs to.
-func (e *Editor) endGesture() {
-	e.Session().history.endTyping(e)
-	e.prepareEdit(true)
-}
-
 func (e *Editor) endTyping() {
-	e.endGesture()
-	e.rowEnd = nil
+	e.Session().history.endTyping(e)
+	e.prepareEdit()
 }
 
 func (e *Editor) Placeholder() string { return e.placeholder }

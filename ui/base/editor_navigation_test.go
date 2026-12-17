@@ -127,3 +127,37 @@ func TestDragToASoftBreakKeepsTheCaretWithThePointer(t *testing.T) {
 		t.Fatalf("down from the margin landed at %v", editor.Cursor())
 	}
 }
+
+func TestSoftBreakPositionSurvivesSnapshotAndUndo(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{Initial: "中abc👩🏽‍🚀end"})
+	fixture := scenetest.For(t).Mount(editor)
+	screen := grid.NewScreen(6, 2)
+	check := func(action string, want image.Point) {
+		t.Helper()
+		fixture.Draw(screen.Frame())
+		if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos != want {
+			t.Fatalf("cursor after %s = %+v, want %v", action, cursor, want)
+		}
+	}
+
+	margin := image.Pt(5, 0)
+	fixture.Draw(screen.Frame())
+	editor.Handle(click(5, 0))
+	editor.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: margin})
+	saved := editor.Snapshot()
+	editor.Clear()
+	editor.Restore(saved)
+	check("restore", margin)
+	editor.SetCursor(saved.Cursor)
+	check("logical movement", image.Pt(0, 1))
+	editor.SetCursorWithAffinity(saved.Cursor, saved.Affinity)
+	check("cursor restore", margin)
+
+	editor.Insert("x")
+	editor.Undo()
+	check("undo", margin)
+	editor.Redo()
+	check("redo", image.Pt(0, 1))
+	editor.Undo()
+	check("second undo", margin)
+}
