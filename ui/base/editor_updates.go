@@ -62,11 +62,10 @@ func (e *Editor) replacementRange() (Caret, Caret) {
 // cannot end a typing group or lose a view's drag and yank continuation.
 // prepareEdit settles interaction state before an edit. Any edit ends a pointer
 // drag: the edit replaces the selection the drag was extending, and a drag left
-// running would move the caret with no selection to extend. Only continuous typing
-// keeps the caret's row-end affinity.
-func (e *Editor) prepareEdit(continuous bool) {
+// running would move the caret with no selection to extend.
+func (e *Editor) prepareEdit(keepRowEnd bool) {
 	e.endDrag()
-	if !continuous {
+	if !keepRowEnd {
 		e.rowEnd = nil
 	}
 	e.breakContinuation()

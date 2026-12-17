@@ -36,9 +36,8 @@ type Editor struct {
 	anchor    Caret
 	selection editorSelection
 
-	// Soft breaks share a byte offset with two visual rows. A click past the end
-	// of the earlier row places the caret there; endTyping clears this affinity
-	// for subsequent movement and edits. Nil when no click asked for it.
+	// A visual hit can choose the earlier of two rows sharing one byte offset.
+	// The preference belongs only to that caret, even during continuous edits.
 	rowEnd *Caret
 
 	editLifetime *byte
@@ -188,10 +187,16 @@ func (e *Editor) ensure() {
 	e.Session().ensure()
 }
 
-// Movement and editing share this boundary so typing, drag and soft-break affinity cannot drift.
-func (e *Editor) endTyping() {
+// A change of focus or a vertical move ends the gesture without changing
+// which visual row the current insertion position belongs to.
+func (e *Editor) endGesture() {
 	e.Session().history.endTyping(e)
-	e.prepareEdit(false)
+	e.prepareEdit(true)
+}
+
+func (e *Editor) endTyping() {
+	e.endGesture()
+	e.rowEnd = nil
 }
 
 func (e *Editor) Placeholder() string { return e.placeholder }

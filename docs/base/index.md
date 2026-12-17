@@ -84,6 +84,8 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 `base.Caret{Line, Byte}` addresses a byte offset in a logical line. `base.Point{Row, Col}` addresses terminal cells in a layout. The units remain explicit across wrapping and Unicode text. Vertical movement retains its desired cell column, including zero, while atomic elements snap to a boundary in the movement direction; layout queries do not reset that intent.
 
+When a wide character wraps with one cell left, the end of the first row and the start of the next share one byte offset. Vertical movement and dragging keep the caret on the target row. Moving focus away and back preserves that position.
+
 Use `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
 
 Save a draft with `session.Capture(start, end)`, using byte offsets in the complete document. The immutable result contains the text and the IDs of complete atomic elements. Read the value through the captured identity. Calling `editor.SetContent(draft)` on the same session restores the text and IDs in a single edit. Observers see the complete draft and one undo returns to the preceding document.

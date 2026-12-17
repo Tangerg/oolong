@@ -53,8 +53,7 @@ func (e *Editor) hit(x, y, width int) (text.Position, bool) {
 	projection := e.layoutFor(width)
 	first := e.geometry.read(&e.presentation).firstRow(width)
 	row := layout.Sum(first, y)
-	position := projection.Hit(image.Pt(x, row))
-	position.Byte = e.Session().snapElementBoundary(position.Line, position.Byte, text.Forward)
+	position := e.visualHit(projection, image.Pt(x, row), text.Forward)
 	if row >= projection.Len() {
 		// A click below the document follows its end without pinning a soft break.
 		position.Affinity = text.Forward
@@ -97,16 +96,11 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 	if !ok {
 		return false
 	}
-	at := Caret{Line: position.Line, Byte: position.Byte}
+	e.setVisualCaret(position)
 	if ev.Action == input.MouseDown {
-		e.endTyping()
-		e.anchor, e.selection = at, editorDragging
-		e.rowEnd = nil
-		if position.Affinity == text.Backward {
-			e.rowEnd = &at
-		}
+		e.endGesture()
+		e.anchor, e.selection = e.caret, editorDragging
 	}
-	e.caret = at
 	e.desiredColumn = editorColumn{}
 	e.revealCursor()
 	return true

@@ -111,13 +111,31 @@ func nextClusterBoundary(s string, at int) int {
 	return at + text.NextCluster(s[at:], 0)
 }
 
-// A soft break has two visual positions at one byte offset; pointer affinity chooses the earlier row.
+// A soft break has two visual positions at one byte offset; affinity chooses the row.
 func (e *Editor) cursorPoint(projection *text.Layout) image.Point {
 	affinity := text.Forward
 	if e.prefersRowEnd() {
 		affinity = text.Backward
 	}
 	return projection.Caret(text.Position{Line: e.caret.Line, Byte: e.caret.Byte, Affinity: affinity})
+}
+
+// A snapped element boundary can belong to a different row from the hit.
+func (e *Editor) visualHit(projection *text.Layout, point image.Point, direction text.Affinity) text.Position {
+	hit := projection.Hit(point)
+	if snapped := e.Session().snapElementBoundary(hit.Line, hit.Byte, direction); snapped != hit.Byte {
+		hit.Byte, hit.Affinity = snapped, text.Forward
+	}
+	return hit
+}
+
+func (e *Editor) setVisualCaret(position text.Position) {
+	at := Caret{Line: position.Line, Byte: position.Byte}
+	e.caret = at
+	e.rowEnd = nil
+	if position.Affinity == text.Backward {
+		e.rowEnd = &at
+	}
 }
 
 func (e *Editor) MoveUp() { e.moveRow(-1) }
@@ -130,7 +148,7 @@ func (e *Editor) moveRow(delta int) {
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.ensure()
-	e.endTyping()
+	e.endGesture()
 	width := e.geometry.read(&e.presentation).width
 	// Snapping toward the movement avoids returning to the same wrapped atomic row.
 	affinity := text.Backward
@@ -160,8 +178,7 @@ func (e *Editor) moveRow(delta int) {
 	if target < 0 || target >= projection.Len() {
 		return
 	}
-	hit := projection.Hit(image.Pt(column, target))
-	e.caret = Caret{Line: hit.Line, Byte: e.Session().snapElementBoundary(hit.Line, hit.Byte, affinity)}
+	e.setVisualCaret(e.visualHit(projection, image.Pt(column, target), affinity))
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 

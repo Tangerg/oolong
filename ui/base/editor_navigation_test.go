@@ -1,10 +1,12 @@
 package base_test
 
 import (
+	"image"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -76,5 +78,52 @@ func TestSharedEditorViewsKeepIndependentDesiredColumns(t *testing.T) {
 		if line, byteOffset := editor.Cursor().Line, editor.Cursor().Byte; line != 2 || byteOffset != column {
 			t.Fatalf("view %d cursor = (%d,%d), want (2,%d)", column, line, byteOffset, column)
 		}
+	}
+}
+
+func TestVerticalSelectionKeepsTheTargetRowAtASoftBreak(t *testing.T) {
+	const prefix = "中abc"
+	const suffix = "👩🏽‍🚀e\u0301尾"
+	editor := base.NewEditor(base.EditorConfig{Initial: "首aaa\n" + prefix + suffix})
+	editor.SetCursor(base.Caret{Line: 1, Byte: len(prefix + suffix)})
+	scenes := scenetest.For(t)
+	screen := grid.NewScreen(6, 3)
+	check := func(row int, selected string) {
+		t.Helper()
+		scenes.Mount(editor).Draw(screen.Frame())
+		if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(5, row) || editor.Selected() != selected {
+			t.Fatalf("cursor %+v and selection %q, want column 5 on row %d and %q", cursor, editor.Selected(), row, selected)
+		}
+	}
+	check(2, "")
+	editor.Handle(shift(input.Up))
+	check(1, suffix)
+	scenes.Focus(editor, false)
+	scenes.Focus(editor, true)
+	check(1, suffix)
+	editor.Handle(shift(input.Up))
+	check(0, "\n"+prefix+suffix)
+	editor.Handle(shift(input.Down))
+	check(1, suffix)
+	editor.Handle(shift(input.Down))
+	check(2, "")
+}
+
+func TestDragToASoftBreakKeepsTheCaretWithThePointer(t *testing.T) {
+	const prefix = "中abc"
+	const emoji = "👩🏽‍🚀"
+	editor := base.NewEditor(base.EditorConfig{Initial: prefix + emoji + "end"})
+	fixture := scenetest.For(t).Mount(editor)
+	screen := grid.NewScreen(6, 2)
+	fixture.Draw(screen.Frame())
+	editor.Handle(click(2, 1))
+	editor.Handle(drag(5))
+	fixture.Draw(screen.Frame())
+	if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(5, 0) || editor.Selected() != emoji {
+		t.Fatalf("drag to the right margin left cursor %+v and selected %q", cursor, editor.Selected())
+	}
+	editor.MoveDown()
+	if editor.Cursor().Byte != len(editor.Text()) {
+		t.Fatalf("down from the margin landed at %v", editor.Cursor())
 	}
 }
