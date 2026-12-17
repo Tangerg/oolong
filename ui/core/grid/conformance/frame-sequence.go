@@ -105,7 +105,7 @@ type screenSequence struct {
 }
 
 func screenSequences() []screenSequence {
-	sequences := []screenSequence{screenTransitions()}
+	sequences := []screenSequence{screenTransitions(), emojiTransitions()}
 	const seeds, frames = 16, 64
 	for seed := range uint64(seeds) {
 		random := rand.New(rand.NewPCG(seed, seed+91)) //nolint:gosec // G404: a seeded generator keeps every oracle sequence reproducible; nothing here is secret.
@@ -149,6 +149,48 @@ func screenSequences() []screenSequence {
 		sequences[index].encode()
 	}
 	return sequences
+}
+
+func emojiTransitions() screenSequence {
+	sequence := screenSequence{Name: "screen edits with a legacy Unicode width table"}
+	frame := screenFrame{
+		Name: "mixed text and a family near the bottom right", Size: dimensions{10, 2},
+		Cursor: frameCursor{Visible: true, X: 5, Shape: barCursor},
+		Rows: [][]frameAtom{
+			{
+				{Text: "中", Columns: 2},
+				{Text: "e\u0301", Columns: 1},
+				{Text: "▪️", Columns: 2},
+				{Text: "🧑‍💻", Columns: 2},
+				{Text: "界", Columns: 2},
+				{Text: "|", Columns: 1},
+			},
+			{
+				{Text: "👩🏽‍💻", Columns: 2},
+				{Text: "界", Columns: 2},
+				{Text: "😀", Columns: 2},
+				{Text: "x\u1ab0", Columns: 1},
+				{Text: "👨‍👩‍👧‍👦", Columns: 2},
+				{Text: "|", Columns: 1},
+			},
+		},
+	}
+	sequence.add(frame)
+	frame.Name = "change selection without changing the adjacent cells"
+	frame.Rows[0][3].Style.Reverse = true
+	frame.Rows[1][0].Style.Reverse = true
+	frame.Rows[1][3].Style.Reverse = true
+	sequence.add(frame)
+	frame.Name = "replace the selected cluster"
+	frame.Rows[0] = slices.Replace(frame.Rows[0], 3, 4, frameAtom{Text: "O", Columns: 1}, frameAtom{Text: "K", Columns: 1})
+	frame.Cursor.X = 7
+	sequence.add(frame)
+	frame.Name = "restore a cluster that takes only one legacy column"
+	frame.Rows[0] = slices.Replace(frame.Rows[0], 3, 5, frameAtom{Text: "❤️", Columns: 2, Style: frameStyle{Reverse: true}})
+	sequence.add(frame)
+	frame.Name, frame.Unchanged = "idle", true
+	sequence.add(frame)
+	return sequence
 }
 
 func screenTransitions() screenSequence {

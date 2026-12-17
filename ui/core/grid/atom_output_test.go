@@ -74,6 +74,21 @@ func TestIndependentCellAtomsPreserveTheirWireCoordinates(t *testing.T) {
 	}
 }
 
+func TestScreenKeepsCompoundGlyphsIntactAtTheMargin(t *testing.T) {
+	const width = 9
+	canvas := grid.NewScreen(width, 1)
+	terminal := atomTerminal(t, width, 1)
+	for _, text := range []string{"中e\u0301▪️👩🏽‍💻👨‍👩‍👧‍👦", "中e\u0301▪️OK👨‍👩‍👧‍👦"} {
+		canvas.Frame().Text(0, 0, text, grid.Style{})
+		var output bytes.Buffer
+		testcheck.NoError(t, canvas.Flush(&output))
+		applyAtoms(t, terminal, output.Bytes())
+		if got := terminal.Rows()[0]; got != text {
+			t.Fatalf("row = %q, want %q", got, text)
+		}
+	}
+}
+
 func TestFrozenAtomBoundariesSurviveInlineReflow(t *testing.T) {
 	frozen, err := grid.Capture(grid.CaptureConfig{
 		Width: 11,

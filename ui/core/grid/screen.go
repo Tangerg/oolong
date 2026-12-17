@@ -11,6 +11,10 @@ import (
 // frames write nothing so cursor blinking is undisturbed. A Screen must not be copied
 // after first use and belongs to one goroutine. Flush callbacks may read the canvas
 // but cannot mutate it or retained frame views; reentrant mutations panic.
+//
+// Screen expects normal terminal autowrap. It suspends wrapping while a
+// split glyph could cross the right margin, then restores it. Terminals
+// with older width tables may display only part of a compound glyph.
 type Screen struct {
 	_ identity.NoCopy
 	frameBuffer

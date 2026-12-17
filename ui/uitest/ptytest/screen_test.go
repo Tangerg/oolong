@@ -65,6 +65,15 @@ func TestScreenModelsEraseAtAPendingWrapMargin(t *testing.T) {
 	assertScreenRows(t, shown, "abc ")
 }
 
+func TestScreenClipsAtTheRightMarginUntilAutowrapResumes(t *testing.T) {
+	shown, err := ptytest.NewScreen(ptytest.Size{Cols: 4, Rows: 2})
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, shown.Apply([]byte("abc\x1b[?7l界")))
+	assertScreenRows(t, shown, "abc ", "    ")
+	testcheck.NoError(t, shown.Apply([]byte("de\x1b[?7hfg")))
+	assertScreenRows(t, shown, "abce", "fg  ")
+}
+
 func TestInlineKeepsFullWidthASCIIAndWideText(t *testing.T) {
 	const width = 8
 	renderer := grid.NewInline(width, 2)
@@ -304,7 +313,7 @@ func TestScreenRejectsOutputOutsideItsCellSubset(t *testing.T) {
 	shown, err := ptytest.NewScreen(ptytest.Size{Cols: 8, Rows: 2})
 	testcheck.NoError(t, err)
 	for _, seq := range []string{
-		"\x1b]9;8;NAME\a", "\x1b]133;unknown\a", "\x1b]633;unknown\a", "\x1b]50;change-font\a", "\x1b]107;opaque\a", "\x1b]120;opaque\a", "\x1b]7777;opaque\a", "\x1b]+8;;invalid\a", "\x1bPimage payload\x1b\\", "\x1b[?6h", "\x1b[?7l", "\x1b[4h", "\x1b[8;1;1t", "\x1b(0",
+		"\x1b]9;8;NAME\a", "\x1b]133;unknown\a", "\x1b]633;unknown\a", "\x1b]50;change-font\a", "\x1b]107;opaque\a", "\x1b]120;opaque\a", "\x1b]7777;opaque\a", "\x1b]+8;;invalid\a", "\x1bPimage payload\x1b\\", "\x1b[?6h", "\x1b[?3l", "\x1b[4h", "\x1b[8;1;1t", "\x1b(0",
 		"\x1b]1337;File=inline=1:AAAA\x07", "\x1b_Ga=q,a=T;AAAA\x1b\\", "\x1b_Ga=p,i=1;\x1b\\",
 	} {
 		if err := shown.Apply([]byte(seq)); !errors.Is(err, ptytest.ErrUnsupportedOutput) {

@@ -35,6 +35,8 @@ var (
 
 	showCursor = ansi.ModeCursorVisible.Set()
 	hideCursor = ansi.ModeCursorVisible.Reset()
+	wrapOn     = ansi.ModeAutoWrap.Set()
+	wrapOff    = ansi.ModeAutoWrap.Reset()
 )
 
 // synchronized wraps a frame body so the terminal applies it in one go. An empty
@@ -326,17 +328,58 @@ func (p *painter) closeLink() { p.appendLink("") }
 func (p *painter) paint(s *Surface, y0, y1 int, dirty func(i, width int) bool) {
 	for y := max(y0, 0); y < min(y1, s.h); y++ {
 		row := s.row(y)
+		repairTo := 0
 		for x := 0; x < len(row); {
 			head := &row[x]
 			width := head.Width()
-			if dirty(y*s.w+x, width) {
+			if x < repairTo || dirty(y*s.w+x, width) {
 				p.begin()
 				p.moveTo(x, y)
-				p.cell(head, width)
+				if extent := splitColumns(head.content, width); extent > 0 {
+					repairTo = max(repairTo, x+extent)
+					p.paintCluster(head, width, x+extent > len(row))
+				} else {
+					p.cell(head, width)
+				}
 			}
 			x += width
 		}
 	}
+}
+
+// Bound the damage from a different width table, without changing layout.
+// Even a combining mark unknown to a terminal can occupy its own cell.
+// Each separately printed code point advances at most two columns.
+func splitColumns(cluster string, width int) int {
+	if len(cluster) <= 1 {
+		return 0
+	}
+	first, size := utf8.DecodeRuneInString(cluster)
+	if size < len(cluster) {
+		return 2 * utf8.RuneCountInString(cluster)
+	}
+	if width > 1 && unicode.IsSymbol(first) {
+		return width
+	}
+	return 0
+}
+
+func (p *painter) paintCluster(head *Cell, width int, crossesMargin bool) {
+	// Fill the entire selection or background even if the glyph ends early.
+	// Anchor both ends independently of the terminal's width estimate.
+	if width > 1 {
+		at := p.wire.at
+		p.run("", 0, width, head.Style, head.Link)
+		p.moveToPoint(at)
+	}
+	if crossesMargin {
+		p.out = append(p.out, wrapOff...)
+	}
+	p.cell(head, width)
+	if crossesMargin {
+		p.out = append(p.out, wrapOn...)
+	}
+	p.forcePos()
 }
 
 func changedAgainst(prev, next *Surface) func(i, width int) bool {

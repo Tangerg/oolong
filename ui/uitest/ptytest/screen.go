@@ -55,6 +55,7 @@ type Screen struct {
 	cells       []screenCell
 	at          image.Point
 	pendingWrap bool
+	noWrap      bool
 	top         int
 	end         int
 	scan        ansi.Scanner
@@ -231,6 +232,8 @@ func (s *Screen) control(piece ansi.Piece) error {
 	if modes := privateModes(piece); modes.Len() != 0 {
 		for i := range modes.Len() {
 			switch modes.At(i) {
+			case int(ansi.ModeAutoWrap):
+				s.noWrap = ansi.Function(piece.Final) == ansi.RM
 			case int(ansi.ModeCursorVisible), int(ansi.ModeAnyEventMouse), int(ansi.ModeFocusReports), int(ansi.ModeSGRMouse),
 				int(ansi.ModeAltScreen), int(ansi.ModeBracketedPaste), int(ansi.ModeSynchronizedOutput):
 			default:
@@ -444,7 +447,7 @@ func (s *Screen) settleGrapheme() {
 }
 
 func (s *Screen) projected() *Screen {
-	projection := &Screen{size: s.size, cells: slices.Clone(s.cells), at: s.at, pendingWrap: s.pendingWrap, top: s.top, end: s.end}
+	projection := &Screen{size: s.size, cells: slices.Clone(s.cells), at: s.at, pendingWrap: s.pendingWrap, noWrap: s.noWrap, top: s.top, end: s.end}
 	projection.putText(s.grapheme)
 	return projection
 }
@@ -455,7 +458,11 @@ func (s *Screen) putText(raw string) {
 		if width <= 0 || width > s.size.Cols {
 			continue
 		}
-		if s.pendingWrap || s.at.X >= s.size.Cols || s.at.X+width > s.size.Cols {
+		overflows := s.at.X+width > s.size.Cols
+		if s.noWrap && overflows {
+			continue
+		}
+		if !s.noWrap && (s.pendingWrap || overflows) {
 			s.at.X = 0
 			s.lineFeed()
 			s.pendingWrap = false

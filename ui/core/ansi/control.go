@@ -51,6 +51,8 @@ func AppendCSI(dst []byte, function Function, params ...int) []byte {
 type Mode uint16
 
 const (
+	// ModeAutoWrap is DECAWM.
+	ModeAutoWrap Mode = 7
 	// ModeCursorVisible is DECTCEM.
 	ModeCursorVisible Mode = 25
 	// ModeAnyEventMouse reports motion without a button, so hover is visible.
