@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestCapturedRangePreservesTextAndOnlyCompleteElements(t *testing.T) {
@@ -120,7 +121,7 @@ func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
 func TestRestorePublishesBoundElementsAndCaretWithoutAnotherDocumentsUndo(t *testing.T) {
 	var e base.Editor
 	e.Insert("first ")
-	var seen base.Caret
+	var seen text.Position
 	stop := e.Session().Subscribe(func(base.ChangeMap) {
 		if elements := e.Elements(); len(elements) != 1 || elements[0].ID.Value() != "opaque" {
 			t.Fatalf("published without value: %v", elements)
@@ -132,7 +133,7 @@ func TestRestorePublishesBoundElementsAndCaretWithoutAnotherDocumentsUndo(t *tes
 		t.Fatal("atomic label opened a completion")
 	}
 	stop()
-	e.SetCursor(base.Caret{Byte: 2})
+	e.SetCursor(text.Position{Byte: 2})
 	snapshot := e.Snapshot()
 	e.SetText("another")
 	stop = e.Session().Subscribe(func(base.ChangeMap) { seen = e.Cursor() })

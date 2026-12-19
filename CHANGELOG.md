@@ -4,6 +4,13 @@
 
 The standalone examples and extensions now require UI v0.38.0.
 
+### Breaking changes
+
+#### ui
+
+- Replace `base.Caret` with `text.Position` in `base.(*Editor).Cursor`, `base.(*Editor).At`, `base.(*Editor).SetCursor`, `base.(*Editor).Selection`, `base.(*Editor).Spans` and `base.(*Editor).ElementAt`. Use `a.Compare(b) < 0` for logical order in place of `base.Caret.Before`.
+- `base.EditorSnapshot.Cursor` now includes the old `base.EditorSnapshot.Affinity`. Use `editor.SetCursor(snapshot.Cursor)` in place of `base.(*Editor).SetCursorWithAffinity`. Hits, shared views and undo now preserve the side of a soft wrap. Resetting a document during a clipboard copy prevents the old cut from deleting the new selection.
+
 ## [ui/v0.38.3] — 2026-12-17
 
 The editor keeps the caret on the intended row when a wide character wraps to the next line. Arrow keys, selection drags and returning from a dialog preserve the visual end of a short row. Snapshots, undo and redo now restore the same side of the wrap. Vertical movement also stays within the visible columns after narrowing the terminal.

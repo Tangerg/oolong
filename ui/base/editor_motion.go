@@ -33,12 +33,12 @@ func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, i
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.affinity = text.Forward
 	e.caret = e.Session().stepCaret(e.caret, direction, boundary)
 }
 
 // Movement and deletion cross the same grapheme, word, element or hard newline.
-func (s *EditSession) stepCaret(at Caret, direction text.Affinity, boundary func(string, int) int) Caret {
+func (s *EditSession) stepCaret(at text.Position, direction text.Affinity, boundary func(string, int) int) text.Position {
+	at.Affinity = text.Forward
 	line := s.lines[at.Line]
 	switch {
 	case direction == text.Backward && at.Byte == 0:
@@ -64,8 +64,7 @@ func (e *Editor) MoveLineStart() {
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.affinity = text.Forward
-	e.caret.Byte = 0
+	e.caret = text.Position{Line: e.caret.Line}
 }
 
 func (e *Editor) MoveLineEnd() {
@@ -75,8 +74,7 @@ func (e *Editor) MoveLineEnd() {
 	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.affinity = text.Forward
-	e.caret.Byte = len(e.Session().lines[e.caret.Line])
+	e.caret = text.Position{Line: e.caret.Line, Byte: len(e.Session().lines[e.caret.Line])}
 }
 
 // A word is a run of one word class, as [text.Line.WordAt] selects it: Han,
@@ -114,11 +112,6 @@ func nextClusterBoundary(s string, at int) int {
 	return at + text.NextCluster(s[at:], 0)
 }
 
-// A soft break has two visual positions at one byte offset; affinity chooses the row.
-func (e *Editor) cursorPoint(projection *text.Layout) image.Point {
-	return projection.Caret(text.Position{Line: e.caret.Line, Byte: e.caret.Byte, Affinity: e.affinity})
-}
-
 // A snapped element boundary can belong to a different row from the hit.
 func (e *Editor) visualHit(projection *text.Layout, point image.Point, direction text.Affinity) text.Position {
 	hit := projection.Hit(point)
@@ -126,11 +119,6 @@ func (e *Editor) visualHit(projection *text.Layout, point image.Point, direction
 		hit.Byte, hit.Affinity = snapped, text.Forward
 	}
 	return hit
-}
-
-func (e *Editor) setVisualCaret(position text.Position) {
-	e.caret = Caret{Line: position.Line, Byte: position.Byte}
-	e.affinity = position.Affinity
 }
 
 func (e *Editor) MoveUp() { e.moveRow(-1) }
@@ -161,23 +149,19 @@ func (e *Editor) moveRow(delta int) {
 		if target == e.caret.Line {
 			return
 		}
-		e.caret.Line = target
-		e.affinity = text.Forward
-		e.caret.Byte = e.Session().snapElementBoundary(target, text.OffsetAt(e.Session().lines[target], column), affinity)
+		at := text.OffsetAt(e.Session().lines[target], column)
+		e.caret = text.Position{Line: target, Byte: e.Session().snapElementBoundary(target, at, affinity)}
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return
 	}
 	projection := e.layoutFor(width)
-	point := e.cursorPoint(projection)
+	point := projection.Caret(e.caret)
 	column := e.desiredColumn.resolve(point.X)
 	target := point.Y + delta
 	if target < 0 || target >= projection.Len() {
 		return
 	}
-	// After a resize the desired column can fall beyond a full row, where
-	// the insertion point belongs to the next row. Limit only this hit.
-	point = image.Pt(min(column, width-1), target)
-	e.setVisualCaret(e.visualHit(projection, point, affinity))
+	e.caret = e.visualHit(projection, image.Pt(column, target), affinity)
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 

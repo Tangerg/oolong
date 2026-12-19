@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -28,9 +29,9 @@ func TestEditorPreservesDesiredColumnAcrossWrappedElement(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var editor base.Editor
 			editor.SetText("a\n\nwxyz")
-			editor.SetCursor(base.Caret{Line: 1})
+			editor.SetCursor(text.Position{Line: 1})
 			editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "abcdefg"})
-			editor.SetCursor(base.Caret{Line: test.from, Byte: test.column})
+			editor.SetCursor(text.Position{Line: test.from, Byte: test.column})
 			fixture := scenes.Mount(&editor)
 			t.Cleanup(fixture.Root.Close)
 			fixture.Draw(grid.NewSurface(4, 8).View())
@@ -58,11 +59,11 @@ func TestSharedEditorViewsKeepIndependentDesiredColumns(t *testing.T) {
 
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "a\n\nwxyz"})
 	first := base.NewEditor(base.EditorConfig{Session: session})
-	first.SetCursor(base.Caret{Line: 1})
+	first.SetCursor(text.Position{Line: 1})
 	first.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "abcdefg"})
 	views := []*base.Editor{first, base.NewEditor(base.EditorConfig{Session: session})}
 	for column, editor := range views {
-		editor.SetCursor(base.Caret{Byte: column})
+		editor.SetCursor(text.Position{Byte: column})
 		fixture := scenes.Mount(editor)
 		t.Cleanup(fixture.Root.Close)
 		fixture.Draw(grid.NewSurface(4, 8).View())
@@ -85,7 +86,7 @@ func TestVerticalSelectionKeepsTheTargetRowAtASoftBreak(t *testing.T) {
 	const prefix = "中abc"
 	const suffix = "👩🏽‍🚀e\u0301尾"
 	editor := base.NewEditor(base.EditorConfig{Initial: "首aaa\n" + prefix + suffix})
-	editor.SetCursor(base.Caret{Line: 1, Byte: len(prefix + suffix)})
+	editor.SetCursor(text.Position{Line: 1, Byte: len(prefix + suffix)})
 	scenes := scenetest.For(t)
 	screen := grid.NewScreen(6, 3)
 	check := func(row int, selected string) {
@@ -148,9 +149,9 @@ func TestSoftBreakPositionSurvivesSnapshotAndUndo(t *testing.T) {
 	editor.Clear()
 	editor.Restore(saved)
 	check("restore", margin)
-	editor.SetCursor(saved.Cursor)
+	editor.SetCursor(text.Position{Byte: saved.Cursor.Byte})
 	check("logical movement", image.Pt(0, 1))
-	editor.SetCursorWithAffinity(saved.Cursor, saved.Affinity)
+	editor.SetCursor(saved.Cursor)
 	check("cursor restore", margin)
 
 	editor.Insert("x")
@@ -165,7 +166,7 @@ func TestSoftBreakPositionSurvivesSnapshotAndUndo(t *testing.T) {
 func TestVerticalSelectionCanReachAFullRowAfterNarrowing(t *testing.T) {
 	const value = "中abcde👩🏽‍🚀fghij"
 	editor := base.NewEditor(base.EditorConfig{Initial: value})
-	editor.SetCursor(base.Caret{Byte: len(value)})
+	editor.SetCursor(text.Position{Byte: len(value)})
 	fixture := scenetest.For(t).Mount(editor)
 	wide, narrow := grid.NewScreen(8, 3), grid.NewScreen(6, 3)
 	fixture.Draw(wide.Frame())
@@ -182,5 +183,66 @@ func TestVerticalSelectionCanReachAFullRowAfterNarrowing(t *testing.T) {
 	fixture.Draw(wide.Frame())
 	if cursor := wide.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(7, 1) || editor.Selected() != "" {
 		t.Fatalf("after widening, cursor = %+v and selection = %q", cursor, editor.Selected())
+	}
+}
+
+func TestSoftWrapHitSurvivesCursorAssignmentAndPeerEdits(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{Initial: "中abc界end\ntail"})
+	peer := base.NewEditor(base.EditorConfig{Session: editor.Session()})
+	fixture := scenetest.For(t).Mount(editor)
+	screen := grid.NewScreen(6, 3)
+	fixture.Draw(screen.Frame())
+	check := func(action string) {
+		t.Helper()
+		fixture.Draw(screen.Frame())
+		if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(5, 0) {
+			t.Errorf("%s moved the cursor away from the hit: %+v", action, cursor)
+		}
+	}
+
+	at, ok := editor.At(5, 0, 6)
+	if !ok {
+		t.Fatal("missed the margin of the first row")
+	}
+	editor.SetCursor(at)
+	check("SetCursor")
+	peer.SetCursor(text.Position{Line: 1})
+	peer.Insert("x")
+	check("edit on another line")
+	peer.Undo()
+	check("peer undo")
+}
+
+func TestSoftWrapSidesAreOneEditLocation(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{Initial: "中abc界end"})
+	left, _ := editor.At(5, 0, 6)
+	right, _ := editor.At(0, 1, 6)
+	if left == right || left.Compare(right) != 0 {
+		t.Fatalf("wrap sides = %+v and %+v", left, right)
+	}
+	editor.SetCursor(left)
+	target := editor.Target()
+	editor.Anchor()
+	editor.SetCursor(right)
+	if !target.Current(editor) {
+		t.Fatal("changing affinity revoked a pending insertion at the same offset")
+	}
+	if _, _, selected := editor.Selection(); selected || editor.DeleteSelection() {
+		t.Fatal("moving between two sides of one offset selected text")
+	}
+	editor.DeleteBack()
+	if got := editor.Text(); got != "中ab界end" {
+		t.Fatalf("backspace across wrap = %q", got)
+	}
+}
+
+func TestEditorRejectsUnknownAffinityBeforeMovingOrRestoring(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{Initial: "unchanged"})
+	before := editor.Cursor()
+	invalid := text.Position{Affinity: 99}
+	assertInvalidAffinity(t, func() { editor.SetCursor(invalid) })
+	assertInvalidAffinity(t, func() { editor.Restore(base.EditorSnapshot{Cursor: invalid}) })
+	if editor.Cursor() != before || editor.Text() != "unchanged" {
+		t.Fatalf("rejected position changed the document to %q at %+v", editor.Text(), editor.Cursor())
 	}
 }

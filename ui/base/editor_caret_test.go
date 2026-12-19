@@ -6,21 +6,22 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 func TestCursorBoundsAreSettledAtAssignmentAndPeerEdits(t *testing.T) {
 	var e base.Editor
-	e.SetCursor(base.Caret{Line: 10, Byte: 30})
-	if got := e.Cursor(); got != (base.Caret{}) {
+	e.SetCursor(text.Position{Line: 10, Byte: 30})
+	if got := e.Cursor(); got != (text.Position{}) {
 		t.Fatalf("empty document cursor = %v", got)
 	}
 	peer := base.NewEditor(base.EditorConfig{Session: e.Session()})
 	peer.SetText("a\n界z")
-	for _, tc := range []struct{ input, want base.Caret }{
-		{base.Caret{Line: -1, Byte: 20}, base.Caret{Byte: 1}},
-		{base.Caret{Line: 10, Byte: 2}, base.Caret{Line: 1}},
-		{base.Caret{Line: 10, Byte: 20}, base.Caret{Line: 1, Byte: 4}},
+	for _, tc := range []struct{ input, want text.Position }{
+		{text.Position{Line: -1, Byte: 20}, text.Position{Byte: 1}},
+		{text.Position{Line: 10, Byte: 2}, text.Position{Line: 1}},
+		{text.Position{Line: 10, Byte: 20}, text.Position{Line: 1, Byte: 4}},
 	} {
 		e.SetCursor(tc.input)
 		if got := e.Cursor(); got != tc.want {
@@ -28,11 +29,11 @@ func TestCursorBoundsAreSettledAtAssignmentAndPeerEdits(t *testing.T) {
 		}
 	}
 	peer.SetText("x")
-	if got := e.Cursor(); got != (base.Caret{Byte: 1}) {
+	if got := e.Cursor(); got != (text.Position{Byte: 1}) {
 		t.Fatalf("cursor after peer edit = %v", got)
 	}
 	e.DeleteBack()
-	if e.Text() != "" || e.Cursor() != (base.Caret{}) {
+	if e.Text() != "" || e.Cursor() != (text.Position{}) {
 		t.Fatalf("delete after peer edit: %q at %v", e.Text(), e.Cursor())
 	}
 }
@@ -44,7 +45,7 @@ func TestEditorFullRowsKeepTheInsertionCaretVisible(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			editor := &base.Editor{}
 			editor.SetText(value)
-			editor.SetCursor(base.Caret{Byte: len(value)})
+			editor.SetCursor(text.Position{Byte: len(value)})
 			fixture := scenes.Mount(editor)
 			t.Cleanup(fixture.Root.Close)
 			screen := grid.NewScreen(4, 1)
@@ -52,7 +53,7 @@ func TestEditorFullRowsKeepTheInsertionCaretVisible(t *testing.T) {
 			if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(0, 0) {
 				t.Fatalf("full-row insertion cursor = %+v", cursor)
 			}
-			if at, ok := editor.At(0, 0, 4); !ok || at != (base.Caret{Byte: len(value)}) {
+			if at, ok := editor.At(0, 0, 4); !ok || at != (text.Position{Byte: len(value)}) {
 				t.Fatalf("scrolled insertion row hit = %+v, %t", at, ok)
 			}
 			editor.MoveUp()

@@ -32,7 +32,7 @@ func TestPresentedEditorLayoutIsTheLayoutOfItsText(t *testing.T) {
 		case 5:
 			editor.Redo()
 		case 6:
-			editor.SetCursor(Caret{Line: random.IntN(8), Byte: random.IntN(12)})
+			editor.SetCursor(text.Position{Line: random.IntN(8), Byte: random.IntN(12)})
 		case 7:
 			editor.SelectAll()
 			if random.IntN(4) == 0 {

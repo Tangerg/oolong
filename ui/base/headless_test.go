@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
@@ -875,7 +876,7 @@ func TestEditorVerticalMovementKeepsItsColumnThroughShortLines(t *testing.T) {
 	e := &base.Editor{}
 	e.Insert("aaaaaaaa\nbb\ncccccccc")
 	e.MoveLineStart()
-	e.SetCursor(base.Caret{Byte: 6})
+	e.SetCursor(text.Position{Byte: 6})
 	cursorAt(scenes, e, 20, 5)
 
 	e.MoveDown()
@@ -931,7 +932,7 @@ func TestEditorScrollsToKeepTheCursorVisible(t *testing.T) {
 	if row < 0 || row > 2 {
 		t.Fatalf("cursor is on visible row %d of a 3-row field", row)
 	}
-	e.SetCursor(base.Caret{})
+	e.SetCursor(text.Position{})
 	row, _ = cursorAt(scenes, e, 20, 3)
 	if row != 0 {
 		t.Fatalf("after moving to the top the cursor is on row %d", row)
@@ -1597,20 +1598,20 @@ func TestCompletionTracksTheEditorsLiveToken(t *testing.T) {
 		CurrentToken: func() (base.Token, bool) { return editor.TokenAtCursor(base.Trigger{Prefix: "@"}) },
 		Accept:       func(base.Candidate, base.Token) { accepted = true },
 	})
-	editor.SetCursor(base.Caret{Byte: 4})
+	editor.SetCursor(text.Position{Byte: 4})
 	token, ok := completion.CurrentToken()
 	if !ok {
 		t.Fatal("missing initial token")
 	}
 	completion.Offer(token, []base.Candidate{{Text: "one"}})
-	editor.SetCursor(base.Caret{Line: 1, Byte: 4})
+	editor.SetCursor(text.Position{Line: 1, Byte: 4})
 	if completion.Open() || completion.Width() != 0 || completion.Do(base.Accept) || accepted {
 		t.Fatal("an offer from another line remained actionable")
 	}
 	if stale, open := completion.Token(); open || stale != (base.Token{}) {
 		t.Fatalf("inactive completion exposed %v", stale)
 	}
-	editor.SetCursor(base.Caret{Byte: 4})
+	editor.SetCursor(text.Position{Byte: 4})
 	if !completion.Do(base.Accept) || !accepted {
 		t.Fatal("the matching offer could not be accepted")
 	}
@@ -1619,7 +1620,7 @@ func TestCompletionTracksTheEditorsLiveToken(t *testing.T) {
 func TestMaskedEditorDoesNotOfferCompletionText(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{Initial: "@secret"})
 	editor.SetMask("*")
-	editor.SetCursor(base.Caret{Byte: len(editor.Text())})
+	editor.SetCursor(text.Position{Byte: len(editor.Text())})
 	token, ok := editor.TokenAtCursor(base.Trigger{Prefix: "@"})
 	if ok || token != (base.Token{}) {
 		t.Fatal("masked text escaped through a completion token")

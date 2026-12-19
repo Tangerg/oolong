@@ -3,6 +3,8 @@ package base
 import (
 	"testing"
 	"unicode/utf8"
+
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestEditSessionMapsCursorThroughDocumentReplacement(t *testing.T) {
@@ -61,8 +63,8 @@ func mappedSessionOffset(before, after string, at int) int {
 	session := NewEditSession(EditSessionConfig{Initial: before})
 	view := NewEditor(EditorConfig{Session: session})
 	position := session.caretAt(min(max(at, 0), len(before)))
-	view.SetCursor(Caret{Line: position.Line, Byte: position.Byte})
+	view.SetCursor(text.Position{Line: position.Line, Byte: position.Byte})
 	session.Reset(after)
 	line, byteOffset := view.Cursor().Line, view.Cursor().Byte
-	return session.offsetOf(Caret{Line: line, Byte: byteOffset})
+	return session.offsetOf(text.Position{Line: line, Byte: byteOffset})
 }

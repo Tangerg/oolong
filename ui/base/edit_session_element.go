@@ -92,7 +92,7 @@ func clusterPosition(line string, at int, affinity text.Affinity) int {
 
 // offsetInLines is the read-only form used by render projections that must not
 // initialize or otherwise mutate the editor they reflect.
-func offsetInLines(lines []string, c Caret) int {
+func offsetInLines(lines []string, c text.Position) int {
 	if len(lines) == 0 {
 		return 0
 	}
@@ -104,7 +104,7 @@ func offsetInLines(lines []string, c Caret) int {
 	return at + min(max(c.Byte, 0), len(lines[line]))
 }
 
-func (s *EditSession) joinsWhatPrecedes(at Caret, body string) bool {
+func (s *EditSession) joinsWhatPrecedes(at text.Position, body string) bool {
 	if at.Line < 0 || at.Line >= len(s.lines) {
 		return false
 	}
@@ -113,7 +113,7 @@ func (s *EditSession) joinsWhatPrecedes(at Caret, body string) bool {
 	return text.Joins(before, body)
 }
 
-func (s *EditSession) normalizeCaret(at Caret, affinity text.Affinity) Caret {
+func (s *EditSession) normalizeCaret(at text.Position, affinity text.Affinity) text.Position {
 	at.Line = min(max(at.Line, 0), len(s.lines)-1)
 	at.Byte = clusterPosition(s.lines[at.Line], at.Byte, affinity)
 	at.Byte = s.snapElementBoundary(at.Line, at.Byte, affinity)
@@ -124,7 +124,7 @@ func (s *EditSession) snapElementBoundary(line, byteOffset int, affinity text.Af
 	if len(s.marks) == 0 {
 		return byteOffset
 	}
-	lineStart := s.offsetOf(Caret{Line: line})
+	lineStart := s.offsetOf(text.Position{Line: line})
 	for _, mark := range s.marks {
 		if mark.Within(lineStart + byteOffset) {
 			// Committed elements are disjoint and end on grapheme boundaries.
@@ -160,14 +160,14 @@ func (s *editBuffer) byteLength() int {
 	return n
 }
 
-func (s *editBuffer) offsetOf(c Caret) int {
+func (s *editBuffer) offsetOf(c text.Position) int {
 	return offsetInLines(s.lines, c)
 }
 
-func (s *editBuffer) caretAt(at int) Caret {
+func (s *editBuffer) caretAt(at int) text.Position {
 	for i, line := range s.lines {
 		if at <= len(line) {
-			return Caret{Line: i, Byte: max(at, 0)}
+			return text.Position{Line: i, Byte: max(at, 0)}
 		}
 		at -= len(line) + 1
 	}
@@ -198,7 +198,7 @@ func (s *EditSession) elementRange(m elementMark) Element {
 	}
 }
 
-func (s *EditSession) textBetween(start, end Caret) string {
+func (s *EditSession) textBetween(start, end text.Position) string {
 	if start.Line == end.Line {
 		return s.lines[start.Line][start.Byte:end.Byte]
 	}

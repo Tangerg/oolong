@@ -69,7 +69,10 @@ func textFingerprint(lines []text.Line) projectionDigest {
 	return sha256.Sum256(encoded)
 }
 
-func (m *transcriptTextMap) end() text.Position { return m.logical.Hit(image.Pt(0, m.logical.Len())) }
+func (m *transcriptTextMap) end() text.Position {
+	last, _ := m.logical.RowRange(m.logical.Len() - 1)
+	return last.End
+}
 
 func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 	if m == nil || row < 0 || row >= len(m.rows) {

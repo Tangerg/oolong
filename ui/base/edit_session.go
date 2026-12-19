@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
@@ -146,12 +147,12 @@ func (s *EditSession) ensure() {
 	}
 }
 
-func (s *editBuffer) end() Caret {
+func (s *editBuffer) end() text.Position {
 	if len(s.lines) == 0 {
-		return Caret{}
+		return text.Position{}
 	}
 	last := len(s.lines) - 1
-	return Caret{Line: last, Byte: len(s.lines[last])}
+	return text.Position{Line: last, Byte: len(s.lines[last])}
 }
 
 func (s *EditSession) oneLine() bool { return s.singleLine || s.mask != "" }

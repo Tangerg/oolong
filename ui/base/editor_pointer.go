@@ -33,13 +33,12 @@ func (p editorPresentation) textPoint(point image.Point) (image.Point, bool) {
 
 // At maps field-local coordinates to a caret, accounting for scrolling and gutter.
 // It shares the cursor and selection wrap so hit testing agrees with rendering.
-func (e *Editor) At(x, y, width int) (Caret, bool) {
+func (e *Editor) At(x, y, width int) (text.Position, bool) {
 	gutter := e.gutterWidth()
 	if x < gutter {
-		return Caret{}, false
+		return text.Position{}, false
 	}
-	position, ok := e.hit(x-gutter, y, layout.Remaining(width, gutter))
-	return Caret{Line: position.Line, Byte: position.Byte}, ok
+	return e.hit(x-gutter, y, layout.Remaining(width, gutter))
 }
 
 func (e *Editor) hit(x, y, width int) (text.Position, bool) {
@@ -48,17 +47,12 @@ func (e *Editor) hit(x, y, width int) (text.Position, bool) {
 	}
 	e.ensure()
 	if e.oneLine() {
-		return text.Position{Byte: e.caretAtColumn(x).Byte}, true
+		return e.caretAtColumn(x), true
 	}
 	projection := e.layoutFor(width)
 	first := e.geometry.read(&e.presentation).firstRow(width)
 	row := layout.Sum(first, y)
-	position := e.visualHit(projection, image.Pt(x, row), text.Forward)
-	if row >= projection.Len() {
-		// A click below the document follows its end without pinning a soft break.
-		position.Affinity = text.Forward
-	}
-	return position, true
+	return e.visualHit(projection, image.Pt(x, row), text.Forward), true
 }
 
 func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool {
@@ -96,7 +90,7 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 	if !ok {
 		return false
 	}
-	e.setVisualCaret(position)
+	e.caret = position
 	if ev.Action == input.MouseDown {
 		e.endTyping()
 		e.anchor, e.selection = e.caret, editorDragging

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -43,7 +44,7 @@ func TestConsecutiveBackwardKillsAccumulateInReadingOrder(t *testing.T) {
 func TestConsecutiveForwardKillsAccumulateAcrossALineBreak(t *testing.T) {
 	editor := &base.Editor{}
 	editor.SetText("keep one\ntwo")
-	editor.SetCursor(base.Caret{Byte: len("keep ")})
+	editor.SetCursor(text.Position{Byte: len("keep ")})
 	editor.Do(base.KillToEnd)
 	editor.Do(base.KillToEnd)
 	editor.Do(base.KillToEnd)

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestEditorKillRingIsBoundedAndDropsItsOldestEntry(t *testing.T) {
@@ -88,7 +90,7 @@ func TestEditorKillsDetachTheSurvivingHalfLine(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			editor := &Editor{}
 			editor.SetText(tc.text)
-			editor.SetCursor(Caret{Byte: tc.col})
+			editor.SetCursor(text.Position{Byte: tc.col})
 			source := editor.Session().lines[0]
 			sourceStart := uintptr(unsafe.Pointer(unsafe.StringData(source))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
 			sourceEnd := sourceStart + uintptr(len(source))

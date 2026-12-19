@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -17,19 +18,23 @@ func (callbackClipboard) Read(context.Context, func(string, error)) error {
 }
 
 func TestCutCannotDeleteASelectionChangedDuringCopy(t *testing.T) {
-	for _, change := range []string{"content", "selection"} {
+	for _, change := range []string{"content", "selection", "reset"} {
 		t.Run(change, func(t *testing.T) {
 			var e base.Editor
 			e.SetText("first second")
 			e.SelectAll()
 			copied := ""
-			e.SetClipboard(callbackClipboard{copy: func(text string) error {
-				copied = text
-				if change == "content" {
+			e.SetClipboard(callbackClipboard{copy: func(value string) error {
+				copied = value
+				switch change {
+				case "content":
 					e.SetText("replacement")
 					e.SelectAll()
-				} else {
-					e.SetCursor(base.Caret{Byte: len("first")})
+				case "selection":
+					e.SetCursor(text.Position{Byte: len("first")})
+				case "reset":
+					e.Session().Reset(value)
+					e.SelectAll()
 				}
 				return nil
 			}})

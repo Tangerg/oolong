@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func FuzzSharedEditorStateTransitions(f *testing.F) {
@@ -32,7 +33,7 @@ func FuzzSharedEditorStateTransitions(f *testing.F) {
 			case 3:
 				view.DeleteForward()
 			case 4:
-				view.SetCursor(base.Caret{Line: int(operation)%5 - 1, Byte: int(operation) % 17})
+				view.SetCursor(text.Position{Line: int(operation)%5 - 1, Byte: int(operation) % 17})
 			case 5:
 				view.Anchor()
 				view.MoveRight()

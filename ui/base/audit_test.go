@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -15,7 +16,7 @@ func TestYankPopOwnsInsertedBytesRatherThanSnappedCursor(t *testing.T) {
 		e.KillToStart()
 	}
 	e.SetText("🇧")
-	e.SetCursor(base.Caret{})
+	e.SetCursor(text.Position{})
 	e.Yank()
 	e.YankPop()
 	if got := e.Text(); got != "X🇧" {
@@ -31,7 +32,7 @@ func TestMaskedSpansUseDisplayedGeometry(t *testing.T) {
 	var e base.Editor
 	e.SetText("中文")
 	e.SetMask("*")
-	spans := e.Spans(base.Caret{}, base.Caret{Byte: len("中文")}, 12)
+	spans := e.Spans(text.Position{}, text.Position{Byte: len("中文")}, 12)
 	if len(spans) != 1 || spans[0].Width != 2 {
 		t.Fatalf("masked spans: %#v", spans)
 	}

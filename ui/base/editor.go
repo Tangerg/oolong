@@ -28,14 +28,12 @@ type Editor struct {
 
 	session *EditSession
 	updates editorViewUpdates
-	caret   Caret
-	// The byte offset alone cannot distinguish the two sides of a soft wrap.
-	affinity text.Affinity
+	caret   text.Position
 	// Short rows and atomic elements must not replace the intended visual column.
 	desiredColumn editorColumn
 
 	// The cursor is the other endpoint, so movement cannot leave a stale selection end.
-	anchor    Caret
+	anchor    text.Position
 	selection editorSelection
 
 	editLifetime *byte
@@ -165,18 +163,13 @@ func (e *Editor) Clear() {
 }
 
 // Cursor is where the next edit happens.
-func (e *Editor) Cursor() Caret { return e.caret }
+func (e *Editor) Cursor() text.Position { return e.caret }
 
 // SetCursor moves the cursor to at, clamped into the text and snapped backward to a
-// grapheme and element boundary.
-func (e *Editor) SetCursor(at Caret) {
-	e.SetCursorWithAffinity(at, text.Forward)
-}
-
-// SetCursorWithAffinity snaps like [Editor.SetCursor]. At a soft wrap, Backward
-// prefers the previous row if it has space for the caret. An invalid affinity panics.
-func (e *Editor) SetCursorWithAffinity(at Caret, affinity text.Affinity) {
-	if err := affinity.Validate(); err != nil {
+// grapheme and element boundary. At a soft wrap, [text.Backward] prefers the
+// previous row if it has space for the caret. An unknown affinity panics.
+func (e *Editor) SetCursor(at text.Position) {
+	if err := at.Affinity.Validate(); err != nil {
 		panic(err)
 	}
 	e.beginViewUpdate()
@@ -185,7 +178,6 @@ func (e *Editor) SetCursorWithAffinity(at Caret, affinity text.Affinity) {
 	e.ensure()
 	e.endTyping()
 	e.caret = e.Session().normalizeCaret(at, text.Backward)
-	e.affinity = affinity
 	e.desiredColumn = editorColumn{}
 }
 
@@ -253,14 +245,6 @@ func (e *Editor) Keys() *keymap.Map { return e.keys.current }
 
 func (e *Editor) SetKeys(keys *keymap.Map) {
 	e.keys.set(e.element, keys)
-}
-
-// Caret identifies a logical line and byte offset in the document. It survives
-// rewrapping. [Point] identifies a visual row and column in a transcript.
-type Caret struct{ Line, Byte int }
-
-func (c Caret) Before(d Caret) bool {
-	return c.Line < d.Line || (c.Line == d.Line && c.Byte < d.Byte)
 }
 
 func (e *Editor) contentVersion() scene.ContentVersion {

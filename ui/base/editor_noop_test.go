@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 // Backspace at the start of the document is a handled no-op. It used to leave
@@ -12,7 +13,7 @@ import (
 func TestBackspaceAtTheStartClosesTheTypingRun(t *testing.T) {
 	editor := &base.Editor{}
 	editor.SetText("hello")
-	editor.SetCursor(base.Caret{Byte: 2})
+	editor.SetCursor(text.Position{Byte: 2})
 	editor.InsertRune('x')
 	for range 4 {
 		editor.DeleteBack()

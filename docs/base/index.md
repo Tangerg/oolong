@@ -82,9 +82,11 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 ## Editor insertion positions
 
-`base.Caret{Line, Byte}` addresses a byte offset in a logical line. `base.Point{Row, Col}` addresses terminal cells in a layout. The units remain explicit across wrapping and Unicode text. Vertical movement retains its desired cell column, including zero, while atomic elements snap to a boundary in the movement direction; layout queries do not reset that intent.
+`text.Position` holds a logical line, a byte offset and an affinity. `base.Point` addresses a terminal row and column. Pass the result of `editor.At(x, y, width)`, `editor.Cursor()` or `snapshot.Cursor` directly to `editor.SetCursor`. The editor keeps the position through focus changes, edits on other lines by a shared view, undo and redo.
 
-When a wide character wraps with one cell left, the end of the first row and the start of the next share one byte offset. Vertical movement and dragging keep the caret on the target row. Moving focus away and back preserves that position. Snapshots, undo and redo preserve it too. Use `editor.SetCursorWithAffinity(snapshot.Cursor, snapshot.Affinity)` to restore just the cursor. At a soft wrap, `text.Backward` prefers the earlier row when it has room. The default `text.Forward` uses the next row. If the terminal shrinks, vertical movement stops at the last available cell and remembers the original column for when the terminal widens again.
+When a wide character wraps with one cell left, the previous row’s end and the next row’s start share a byte offset. At that offset, `text.Backward` prefers the earlier row when it has room. The default `text.Forward` uses the next row. Use `a.Compare(b)` for logical order. Changing affinity alone selects no text and leaves a pending paste at the same location. A document reset revokes pending clipboard edits even when the new text matches the old text.
+
+Vertical movement remembers the target cell column across short rows and terminal resizes. It stops at the last available cell on a narrower row and snaps past an atomic element in the direction of motion.
 
 Use `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` to turn a byte range into an atomic element in one undo step. A completion can replace its token without moving the cursor to select it first.
 

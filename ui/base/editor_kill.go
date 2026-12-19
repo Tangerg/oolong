@@ -3,6 +3,8 @@ package base
 import (
 	"slices"
 	"strings"
+
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 // editorKillRingLimit bounds text retained outside the document. A kill ring is
@@ -131,7 +133,7 @@ const (
 )
 
 type editorYank struct {
-	start, end Caret
+	start, end text.Position
 	ring       int
 }
 
@@ -142,9 +144,9 @@ func (e *Editor) KillToEnd() {
 	defer e.endViewUpdate()
 	e.ensure()
 	start := e.caret
-	end := Caret{Line: e.caret.Line, Byte: len(e.Session().lines[e.caret.Line])}
-	if start == end && end.Line+1 < len(e.Session().lines) {
-		end = Caret{Line: end.Line + 1}
+	end := text.Position{Line: e.caret.Line, Byte: len(e.Session().lines[e.caret.Line])}
+	if start.Compare(end) == 0 && end.Line+1 < len(e.Session().lines) {
+		end = text.Position{Line: end.Line + 1}
 	}
 	e.killRange(start, end, false)
 }
@@ -154,12 +156,12 @@ func (e *Editor) KillToStart() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.ensure()
-	e.killRange(Caret{Line: e.caret.Line}, e.caret, true)
+	e.killRange(text.Position{Line: e.caret.Line}, e.caret, true)
 }
 
-func (e *Editor) killRange(start, end Caret, prepend bool) {
+func (e *Editor) killRange(start, end text.Position, prepend bool) {
 	join := e.continuation.kind == editorContinuationKill
-	if start == end {
+	if start.Compare(end) == 0 {
 		e.endTyping()
 		return
 	}
@@ -168,7 +170,7 @@ func (e *Editor) killRange(start, end Caret, prepend bool) {
 	if len(s.marks) != 0 {
 		killed = s.Capture(s.offsetOf(start), s.offsetOf(end))
 	}
-	e.Session().replace(e, editReplacement{start: start, end: end}, func(at Caret, changed bool) {
+	e.Session().replace(e, editReplacement{start: start, end: end}, func(at text.Position, changed bool) {
 		e.rememberKill(killed, prepend, join)
 		e.finishReplacement(at, changed)
 	})
@@ -207,7 +209,7 @@ func (e *Editor) YankPop() {
 	e.applyYank(previous.yank.start, previous.yank.end, killed, next)
 }
 
-func (e *Editor) applyYank(start, end Caret, killed EditContent, ring int) {
+func (e *Editor) applyYank(start, end text.Position, killed EditContent, ring int) {
 	s := e.Session()
 	// Each insertion is a new occurrence, even if an earlier yank is still present.
 	marks := slices.Clone(killed.marks)
@@ -218,7 +220,7 @@ func (e *Editor) applyYank(start, end Caret, killed EditContent, ring int) {
 		marks[i].Start += offset
 		marks[i].End += offset
 	}
-	s.replace(e, editReplacement{start: start, end: end, text: killed.value, marks: marks}, func(at Caret, changed bool) {
+	s.replace(e, editReplacement{start: start, end: end, text: killed.value, marks: marks}, func(at text.Position, changed bool) {
 		e.finishReplacement(at, changed)
 		e.continuation = editorContinuation{kind: editorContinuationYank, yank: editorYank{start: start, end: at, ring: ring}}
 	})

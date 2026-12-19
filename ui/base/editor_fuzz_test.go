@@ -55,7 +55,7 @@ func FuzzEditorStateTransitions(f *testing.F) {
 			case 5:
 				editor.DeleteWordBack()
 			case 6:
-				editor.SetCursor(base.Caret{Line: int(b)%7 - 3, Byte: int(b)%13 - 4})
+				editor.SetCursor(text.Position{Line: int(b)%7 - 3, Byte: int(b)%13 - 4})
 			case 7:
 				editor.MoveLeft()
 			case 8:

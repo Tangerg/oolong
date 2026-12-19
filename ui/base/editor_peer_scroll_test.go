@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -17,14 +18,14 @@ func TestAPeerEditKeepsAnotherReadersScroll(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: strings.Repeat("line\n", 200)})
 	writer := base.NewEditor(base.EditorConfig{Session: session})
 	reader := base.NewEditor(base.EditorConfig{Session: session})
-	reader.SetCursor(base.Caret{Line: 199})
+	reader.SetCursor(text.Position{Line: 199})
 	scenes.Paint(20, 5, reader)
 	reader.Scroll().ToTop()
 	scenes.Paint(20, 5, reader)
 	if reader.Scroll().Offset() != 0 {
 		t.Fatalf("fixture offset = %d", reader.Scroll().Offset())
 	}
-	writer.SetCursor(base.Caret{})
+	writer.SetCursor(text.Position{})
 	writer.InsertRune('x')
 	scenes.Paint(20, 5, reader)
 	if got := reader.Scroll().Offset(); got != 0 {
@@ -40,7 +41,7 @@ func TestPeerEditsOnlyRefineAnUnconsumedCursorReveal(t *testing.T) {
 			writer := base.NewEditor(base.EditorConfig{Session: session})
 			reader := base.NewEditor(base.EditorConfig{Session: session})
 			scenes.Paint(20, 3, reader)
-			reader.SetCursor(base.Caret{Line: 10})
+			reader.SetCursor(text.Position{Line: 10})
 			switch mode {
 			case "committed":
 				scenes.Paint(20, 3, reader)

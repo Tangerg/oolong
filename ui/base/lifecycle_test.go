@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -38,7 +39,7 @@ func TestEditorNavigationIsConsumedAndManualScrollingWins(t *testing.T) {
 
 	var editor base.Editor
 	editor.SetText(strings.Repeat("line\n", 30))
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	root := scenes.Mount(&editor)
 	surface := grid.NewSurface(12, 5)
 	root.Draw(surface.View())
@@ -48,12 +49,12 @@ func TestEditorNavigationIsConsumedAndManualScrollingWins(t *testing.T) {
 	if editor.Scroll().Offset() != 3 {
 		t.Fatal("draw or resize replayed cursor navigation")
 	}
-	editor.SetCursor(base.Caret{Line: 20})
+	editor.SetCursor(text.Position{Line: 20})
 	root.Draw(surface.View())
 	if editor.Scroll().Offset() != 16 {
 		t.Fatalf("cursor navigation was not revealed: %d", editor.Scroll().Offset())
 	}
-	editor.SetCursor(base.Caret{Line: 25})
+	editor.SetCursor(text.Position{Line: 25})
 	editor.Scroll().ToTop()
 	root.Draw(surface.View())
 	if editor.Scroll().Offset() != 0 {
@@ -102,10 +103,10 @@ func TestEditorNavigationResolvesAgainstTheNextWrap(t *testing.T) {
 
 	var editor base.Editor
 	editor.SetText(strings.Repeat("a", 100))
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	root := scenes.Mount(&editor)
 	root.Draw(grid.NewSurface(20, 3).View())
-	editor.SetCursor(base.Caret{Byte: 90})
+	editor.SetCursor(text.Position{Byte: 90})
 	root.Draw(grid.NewSurface(10, 3).View())
 	if editor.Scroll().Offset() != 7 {
 		t.Fatalf("navigation used the old wrap: offset %d, want 7", editor.Scroll().Offset())
@@ -183,7 +184,7 @@ func TestFirstFrameResolvesTheLogicalCursorAtItsOwnWidth(t *testing.T) {
 	var editor base.Editor
 	editor.SetText("abcdefghij\nend\nnext")
 	editor.HeightForWidth(2)
-	editor.SetCursor(base.Caret{Line: 1, Byte: 1})
+	editor.SetCursor(text.Position{Line: 1, Byte: 1})
 	rows := scenes.Paint(4, 2, &editor)
 	if editor.Scroll().Offset() != 2 || !strings.Contains(rows[1], "end") {
 		t.Fatalf("first frame offset = %d, rows = %q", editor.Scroll().Offset(), rows)
@@ -195,10 +196,10 @@ func TestEditorNavigationUsesTheLeastScrollAfterWidening(t *testing.T) {
 
 	var editor base.Editor
 	editor.SetText(strings.Repeat("a", 600))
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	root := scenes.Mount(&editor)
 	root.Draw(grid.NewSurface(10, 3).View())
-	editor.SetCursor(base.Caret{Byte: 200})
+	editor.SetCursor(text.Position{Byte: 200})
 	root.Draw(grid.NewSurface(20, 3).View())
 	if editor.Scroll().Offset() != 8 {
 		t.Fatalf("old wrap over-scrolled new layout: %d, want 8", editor.Scroll().Offset())

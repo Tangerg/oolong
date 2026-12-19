@@ -8,6 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 // clip stands in for a system clipboard, and can refuse the way a terminal does.
@@ -46,10 +47,10 @@ func shift(code input.Code) input.Key {
 	return input.Key{Code: code, Mods: input.Shift}
 }
 
-func editorWith(text string) *base.Editor {
+func editorWith(value string) *base.Editor {
 	e := &base.Editor{}
-	e.SetText(text)
-	e.SetCursor(base.Caret{})
+	e.SetText(value)
+	e.SetCursor(text.Position{})
 	return e
 }
 
@@ -100,7 +101,7 @@ func TestEditorHonorsExplicitShiftBinding(t *testing.T) {
 	keys.Bind(base.DeleteForward, input.Shift.With(input.Left))
 	editor := base.NewEditor(base.EditorConfig{Initial: "abcd"})
 	editor.SetKeys(keys)
-	editor.SetCursor(base.Caret{Byte: 2})
+	editor.SetCursor(text.Position{Byte: 2})
 	if !editor.Handle(shift(input.Left)) || editor.Text() != "abd" {
 		t.Fatalf("explicit shifted deletion produced %q, want abd", editor.Text())
 	}
@@ -111,7 +112,7 @@ func TestEditorShiftPrefixReachesMatcher(t *testing.T) {
 	keys.Bind(base.SelectAll, input.Shift.With(input.Left), input.Ctrl.Rune('a'))
 	editor := base.NewEditor(base.EditorConfig{Initial: "abcd"})
 	editor.SetKeys(keys)
-	editor.SetCursor(base.Caret{Byte: 2})
+	editor.SetCursor(text.Position{Byte: 2})
 	editor.Handle(shift(input.Left))
 	if offset := editor.Cursor().Byte; offset != 2 || editor.Selected() != "" {
 		t.Fatal("unfinished shifted sequence changed the selection")
@@ -128,7 +129,7 @@ func TestEditorSelectionExtensionBelongsToTheAction(t *testing.T) {
 	keys.Bind(base.ExtendLeft, input.Ctrl.Rune('b'))
 	editor := base.NewEditor(base.EditorConfig{Initial: "abcd"})
 	editor.SetKeys(keys)
-	editor.SetCursor(base.Caret{Byte: 2})
+	editor.SetCursor(text.Position{Byte: 2})
 	if editor.Handle(shift(input.Left)) {
 		t.Fatal("unbound shifted movement was consumed")
 	}
@@ -145,7 +146,7 @@ func TestEditorSelectionExtensionBelongsToTheAction(t *testing.T) {
 
 func TestEditorSelectsBackwards(t *testing.T) {
 	e := editorWith("hello world")
-	e.SetCursor(base.Caret{Byte: 5})
+	e.SetCursor(text.Position{Byte: 5})
 	for range 5 {
 		e.Handle(shift(input.Left))
 	}
@@ -156,7 +157,7 @@ func TestEditorSelectsBackwards(t *testing.T) {
 
 func TestEditorSelectsAcrossLines(t *testing.T) {
 	e := editorWith("first\nsecond\nthird")
-	e.SetCursor(base.Caret{Byte: 2})
+	e.SetCursor(text.Position{Byte: 2})
 	e.Handle(shift(input.Down))
 	e.Handle(shift(input.Down))
 	if got, want := e.Selected(), "rst\nsecond\nth"; got != want {
@@ -222,7 +223,7 @@ func TestEditorSelectAll(t *testing.T) {
 // always put it and a text field that moved it would be wrong everywhere at once.
 func TestSelectAllDoesNotTakeTheStartOfTheLine(t *testing.T) {
 	e := editorWith("hello")
-	e.SetCursor(base.Caret{Byte: 5})
+	e.SetCursor(text.Position{Byte: 5})
 	e.Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl})
 	if col := e.Cursor().Byte; col != 0 {
 		t.Errorf("the cursor is at column %d, want the start of the line", col)
@@ -284,7 +285,7 @@ func TestDeletingWithASelectionTakesTheSelection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := editorWith("hello world")
-			e.SetCursor(base.Caret{Byte: 6})
+			e.SetCursor(text.Position{Byte: 6})
 			for range 5 {
 				e.Handle(shift(input.Right))
 			}

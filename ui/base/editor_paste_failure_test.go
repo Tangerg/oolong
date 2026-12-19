@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -15,7 +16,7 @@ func TestKeyboardPastePreservesReadFailureAfterItsEditLocationChanges(t *testing
 		change func(*base.Editor)
 	}{
 		{"document", func(editor *base.Editor) { editor.SetText("replacement") }},
-		{"cursor", func(editor *base.Editor) { editor.SetCursor(base.Caret{Byte: 1}) }},
+		{"cursor", func(editor *base.Editor) { editor.SetCursor(text.Position{Byte: 1}) }},
 		{"selection", (*base.Editor).SelectAll},
 		{"shared session", func(editor *base.Editor) { editor.Session().Reset("shared change") }},
 	} {

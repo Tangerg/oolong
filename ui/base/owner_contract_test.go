@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -59,8 +60,8 @@ func TestSharedEditSessionHasOneTextRevisionAndUndoHistory(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "你好 world"})
 	left := base.NewEditor(base.EditorConfig{Session: session})
 	right := base.NewEditor(base.EditorConfig{Session: session})
-	left.SetCursor(base.Caret{Byte: len("你好 ")})
-	right.SetCursor(base.Caret{Byte: len("你好 world")})
+	left.SetCursor(text.Position{Byte: len("你好 ")})
+	right.SetCursor(text.Position{Byte: len("你好 world")})
 	right.Anchor()
 	right.MoveLeft()
 	revision := session.Revision()
@@ -273,7 +274,7 @@ func TestEditSessionResetPublishesOnlyAfterHistoryIsSettled(t *testing.T) {
 			return
 		}
 		edited = true
-		view.SetCursor(base.Caret{Byte: len(view.Text())})
+		view.SetCursor(text.Position{Byte: len(view.Text())})
 		view.Insert(" newer")
 	})
 	defer unsubscribe()

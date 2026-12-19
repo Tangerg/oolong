@@ -99,5 +99,5 @@ func (e *Editor) RemoveElements(kind ElementKind) {
 	}
 	out.WriteString(full.value[from:])
 	next.value = out.String()
-	e.applyContent(next, recordEdit, func(_ Caret, changed bool) { e.finishReplacement(s.caretAt(cursor), changed) })
+	e.applyContent(next, recordEdit, func(_ text.Position, changed bool) { e.finishReplacement(s.caretAt(cursor), changed) })
 }

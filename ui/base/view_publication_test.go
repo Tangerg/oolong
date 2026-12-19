@@ -6,6 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -19,7 +20,7 @@ func TestViewOnlyChangesPublishTheirOwningScene(t *testing.T) {
 			switch name {
 			case "cursor", "selection", "scroll":
 				editor := base.NewEditor(base.EditorConfig{Initial: "zero\none\ntwo\nthree\nfour\nfive"})
-				editor.SetCursor(base.Caret{})
+				editor.SetCursor(text.Position{})
 				element = editor.Element()
 				switch name {
 				case "cursor":
@@ -76,12 +77,12 @@ func TestViewOnlyChangesPublishTheirOwningScene(t *testing.T) {
 
 func TestUnchangedViewOperationsDoNotPublish(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{Initial: "text", SingleLine: true})
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	root, err := scene.NewRoot(scene.RootConfig{Element: editor.Element()})
 	testcheck.NoError(t, err)
 	defer root.Close()
 	before := root.Progress().ModelRevision
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	editor.MoveLeft()
 	editor.SelectNone()
 	if root.Progress().ModelRevision != before {
@@ -108,8 +109,8 @@ func TestEditorPublishesCompletedCommandsAndSharedEdits(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "abc"})
 	first := base.NewEditor(base.EditorConfig{Session: session})
 	second := base.NewEditor(base.EditorConfig{Session: session})
-	first.SetCursor(base.Caret{})
-	second.SetCursor(base.Caret{Byte: 2})
+	first.SetCursor(text.Position{})
+	second.SetCursor(text.Position{Byte: 2})
 	observe := func() {}
 	group := scene.NewGroup(scene.GroupConfig{
 		Element: scene.ElementConfig{Enabled: func() bool { observe(); return true }},
@@ -148,11 +149,11 @@ func TestEditorNavigationPreservesTheCommittedScrollViewport(t *testing.T) {
 	for _, action := range []string{"bottom", "page"} {
 		t.Run(action, func(t *testing.T) {
 			editor := base.NewEditor(base.EditorConfig{Initial: "0\n1\n2\n3\n4\n5\n6\n7\n8\n9"})
-			editor.SetCursor(base.Caret{})
+			editor.SetCursor(text.Position{})
 			root := scenes.Mount(editor)
 			t.Cleanup(root.Root.Close)
 			root.Draw(grid.NewSurface(12, 4).View())
-			editor.SetCursor(base.Caret{})
+			editor.SetCursor(text.Position{})
 			want := 6
 			if action == "bottom" {
 				editor.Scroll().ToBottom()

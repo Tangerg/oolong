@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -52,7 +53,7 @@ func TestTheEditorShowsASelection(t *testing.T) {
 	th := kit.Dark()
 	c := kit.NewEditor(kit.EditorConfig{Scope: th.Scope(), Prompt: "> "})
 	c.Controller().SetText("hello world")
-	c.Controller().SetCursor(base.Caret{})
+	c.Controller().SetCursor(text.Position{})
 	for range 5 {
 		scenes.Mount(c).Handle(input.Key{Code: input.Right, Mods: input.Shift})
 	}
@@ -81,7 +82,7 @@ func TestTheEditorCanBeClickedInto(t *testing.T) {
 
 	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark().Scope(), Prompt: "> "})
 	c.Controller().SetText("hello world")
-	c.Controller().SetCursor(base.Caret{})
+	c.Controller().SetCursor(text.Position{})
 
 	s := grid.NewSurface(30, 3)
 	scenes.Mount(c).Draw(s.View())

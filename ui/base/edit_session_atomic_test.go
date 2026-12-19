@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -13,7 +14,7 @@ func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
 	s := base.NewEditSession(base.EditSessionConfig{Initial: "aaa"})
 	writer := base.NewEditor(base.EditorConfig{Session: s})
 	reader := base.NewEditor(base.EditorConfig{Session: s})
-	reader.SetCursor(base.Caret{Byte: 1})
+	reader.SetCursor(text.Position{Byte: 1})
 	reader.Anchor()
 	reader.MoveRight()
 	check := func(text string, caret, start, oldEnd, newEnd int) {
@@ -35,7 +36,7 @@ func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
 	check("aaa", 2, 0, 2, 0)
 	writer.Redo()
 	check("aaaaa", 4, 0, 0, 2)
-	writer.SetCursor(base.Caret{})
+	writer.SetCursor(text.Position{})
 	writer.DeleteForward()
 	check("aaaa", 3, 0, 1, 0)
 }
@@ -201,7 +202,7 @@ func TestPeerUndoRedoPreservesItsOwnSelection(t *testing.T) {
 	s := base.NewEditSession(base.EditSessionConfig{Initial: "abc"})
 	writer := base.NewEditor(base.EditorConfig{Session: s})
 	reader := base.NewEditor(base.EditorConfig{Session: s})
-	reader.SetCursor(base.Caret{Byte: 1})
+	reader.SetCursor(text.Position{Byte: 1})
 	reader.Anchor()
 	reader.MoveRight()
 	writer.Insert("x")
@@ -226,7 +227,7 @@ func TestEditingAfterUndoKeepsEarlierTextAndElementPositions(t *testing.T) {
 	peer := base.NewEditor(base.EditorConfig{Session: s})
 	chip := writer.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "chip"})
 	insertAtStart := func(value string) {
-		peer.SetCursor(base.Caret{})
+		peer.SetCursor(text.Position{})
 		peer.Insert(value)
 	}
 	check := func(want string, line int) {

@@ -175,6 +175,12 @@ func TestReservedInsertionCaretSharesLayoutHitAndSelection(t *testing.T) {
 			if editable.Len() != passive.Len()+1 {
 				t.Fatalf("full final row lacks its insertion row: %v", editable.Rows())
 			}
+			for y := range editable.Len() {
+				hit := editable.Hit(image.Pt(8, y))
+				if point := editable.Caret(hit); point.Y != y || point.X >= editable.Width() {
+					t.Fatalf("hit beyond row %d placed the caret at %v", y, point)
+				}
+			}
 			for _, affinity := range []text.Affinity{text.Forward, text.Backward} {
 				end := text.Position{Byte: len(value), Affinity: affinity}
 				point := editable.Caret(end)

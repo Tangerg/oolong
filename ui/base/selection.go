@@ -29,7 +29,7 @@ func (p TextPoint) Before(q TextPoint) bool {
 	if p.Content != q.Content {
 		return p.Content < q.Content
 	}
-	return p.Position.Line < q.Position.Line || p.Position.Line == q.Position.Line && p.Position.Byte < q.Position.Byte
+	return p.Position.Compare(q.Position) < 0
 }
 
 // TextRange uses half-open logical endpoints; layout projection never rewrites its anchor.

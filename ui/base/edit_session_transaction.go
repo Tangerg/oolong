@@ -19,7 +19,7 @@ const (
 // boundary expands arbitrary offsets: a yank must keep its own bytes even
 // when they join an adjacent grapheme.
 type editReplacement struct {
-	start, end Caret
+	start, end text.Position
 	text       string
 	history    editHistoryPolicy
 	whole      bool
@@ -29,12 +29,12 @@ type editReplacement struct {
 // Text, marks and history settle before the view callback, which may only settle
 // its local interaction state. Publication is last so a subscriber's newer edit
 // cannot be overwritten by unfinished work from this transaction.
-func (s *EditSession) replace(view *Editor, replacement editReplacement, settleView func(Caret, bool)) {
+func (s *EditSession) replace(view *Editor, replacement editReplacement, settleView func(text.Position, bool)) {
 	s.requireMutable()
 	s.ensure()
 	start, end := replacement.start, replacement.end
 	if replacement.whole {
-		start, end = Caret{}, s.end()
+		start, end = text.Position{}, s.end()
 	}
 	value := s.canonicalText(replacement.text)
 	var changed bool
@@ -47,7 +47,7 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	}
 	var next editBuffer
 	var change ChangeMap
-	var caret Caret
+	var caret text.Position
 	if changed {
 		next, change, caret = replacingBuffer(s.editBuffer, start, end, value, replacement.marks)
 		if len(replacement.marks) > 0 && !s.admitElements(next) {
@@ -90,11 +90,11 @@ func (s *EditSession) admitElements(next editBuffer) bool {
 }
 
 // Equal text can still replace an atomic identity; an empty insertion cannot.
-func (s *EditSession) replacementChanges(start, end Caret, value string) bool {
+func (s *EditSession) replacementChanges(start, end text.Position, value string) bool {
 	if s.textBetween(start, end) != value {
 		return true
 	}
-	if start == end && value == "" {
+	if start.Compare(end) == 0 && value == "" {
 		return false
 	}
 	from, to := s.offsetOf(start), s.offsetOf(end)
@@ -106,7 +106,7 @@ func (s *EditSession) replacementChanges(start, end Caret, value string) bool {
 	return false
 }
 
-func replacingBuffer(s editBuffer, start, end Caret, value string, insert []elementMark) (editBuffer, ChangeMap, Caret) {
+func replacingBuffer(s editBuffer, start, end text.Position, value string, insert []elementMark) (editBuffer, ChangeMap, text.Position) {
 	s.marks = slices.Clone(s.marks)
 	before := s.lines
 	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
@@ -138,7 +138,7 @@ func replacingBuffer(s editBuffer, start, end Caret, value string, insert []elem
 	}
 	copy(lines[last+1:], before[end.Line+1:])
 	s.lines = lines
-	caret := Caret{Line: last, Byte: len(lines[last]) - len(tail)}
+	caret := text.Position{Line: last, Byte: len(lines[last]) - len(tail)}
 	if len(insert) > 0 {
 		where, _ := slices.BinarySearchFunc(s.marks, insert[0], func(a, b elementMark) int { return a.Start - b.Start })
 		s.marks = slices.Insert(s.marks, where, insert...)
@@ -177,7 +177,7 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 	invalidateViews(views)
 }
 
-func (s *EditSession) insertElement(view *Editor, start, end Caret, spec ElementSpec, settleView func(Caret, bool)) Element {
+func (s *EditSession) insertElement(view *Editor, start, end text.Position, spec ElementSpec, settleView func(text.Position, bool)) Element {
 	body := elementBody(spec.Text)
 	if body == "" {
 		return Element{}
@@ -196,7 +196,7 @@ func (s *EditSession) insertElement(view *Editor, start, end Caret, spec Element
 		insertedText += " "
 	}
 	var inserted Element
-	s.replace(view, editReplacement{start: start, end: end, text: insertedText, marks: []elementMark{mark}}, func(caret Caret, changed bool) {
+	s.replace(view, editReplacement{start: start, end: end, text: insertedText, marks: []elementMark{mark}}, func(caret text.Position, changed bool) {
 		inserted = s.elementOf(mark)
 		settleView(caret, changed)
 	})
@@ -223,9 +223,9 @@ func elementRemovalEnd(value string, marks []elementMark, index int) int {
 	return end
 }
 
-func (s *EditSession) elementRemoval(id ElementID) (Caret, Caret, bool) {
+func (s *EditSession) elementRemoval(id ElementID) (text.Position, text.Position, bool) {
 	if id.owner != s.elementOwner || id.owner == nil {
-		return Caret{}, Caret{}, false
+		return text.Position{}, text.Position{}, false
 	}
 	for i, mark := range s.marks {
 		if mark.ID != id.serial {
@@ -234,7 +234,7 @@ func (s *EditSession) elementRemoval(id ElementID) (Caret, Caret, bool) {
 		end := elementRemovalEnd(s.Text(), s.marks, i)
 		return s.caretAt(mark.Start), s.caretAt(end), true
 	}
-	return Caret{}, Caret{}, false
+	return text.Position{}, text.Position{}, false
 }
 
 // requireMaskable refuses a mask that would hide how many characters were typed:

@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
@@ -91,7 +92,7 @@ func TestSpansFollowTheWrap(t *testing.T) {
 	// At width 10 the first row is "the quick " — the break takes the space with the
 	// row it ends, so the row is ten columns wide and the second begins at "brown".
 	const secondRow = len("the quick ")
-	spans := e.Spans(base.Caret{Byte: 4}, base.Caret{Byte: 15}, 10)
+	spans := e.Spans(text.Position{Byte: 4}, text.Position{Byte: 15}, 10)
 	if len(spans) != 2 {
 		t.Fatalf("the range covers %d rows, want 2: %+v", len(spans), spans)
 	}
@@ -107,7 +108,7 @@ func TestSpansFollowTheWrap(t *testing.T) {
 
 func TestSpansAcrossLines(t *testing.T) {
 	e := editorWith("first\nsecond\nthird")
-	spans := e.Spans(base.Caret{Byte: 2}, base.Caret{Line: 2, Byte: 3}, 20)
+	spans := e.Spans(text.Position{Byte: 2}, text.Position{Line: 2, Byte: 3}, 20)
 	if len(spans) != 3 {
 		t.Fatalf("got %+v, want three rows", spans)
 	}
@@ -123,7 +124,7 @@ func TestSpansAcrossLines(t *testing.T) {
 // a highlight is painted in columns.
 func TestSpansAreInColumnsAndNotBytes(t *testing.T) {
 	e := editorWith("中文ab")
-	spans := e.Spans(base.Caret{}, base.Caret{Byte: len("中文")}, 20)
+	spans := e.Spans(text.Position{}, text.Position{Byte: len("中文")}, 20)
 	if len(spans) != 1 {
 		t.Fatalf("got %+v", spans)
 	}
@@ -134,8 +135,8 @@ func TestSpansAreInColumnsAndNotBytes(t *testing.T) {
 
 func TestSpansOfABackwardsRangeAreTheSameRange(t *testing.T) {
 	e := editorWith("hello")
-	forward := e.Spans(base.Caret{Byte: 1}, base.Caret{Byte: 4}, 20)
-	back := e.Spans(base.Caret{Byte: 4}, base.Caret{Byte: 1}, 20)
+	forward := e.Spans(text.Position{Byte: 1}, text.Position{Byte: 4}, 20)
+	back := e.Spans(text.Position{Byte: 4}, text.Position{Byte: 1}, 20)
 	if len(forward) != 1 || len(back) != 1 || forward[0] != back[0] {
 		t.Errorf("forward %+v, backwards %+v", forward, back)
 	}
@@ -145,11 +146,11 @@ func TestSpansOfNothing(t *testing.T) {
 	e := editorWith("hello")
 	for _, tc := range []struct {
 		name     string
-		from, to base.Caret
+		from, to text.Position
 		width    int
 	}{
-		{name: "no width", from: base.Caret{}, to: base.Caret{Byte: 3}, width: 0},
-		{name: "an empty range", from: base.Caret{Byte: 2}, to: base.Caret{Byte: 2}, width: 20},
+		{name: "no width", from: text.Position{}, to: text.Position{Byte: 3}, width: 0},
+		{name: "an empty range", from: text.Position{Byte: 2}, to: text.Position{Byte: 2}, width: 20},
 	} {
 		if got := e.Spans(tc.from, tc.to, tc.width); len(got) != 0 {
 			t.Errorf("%s covered %+v", tc.name, got)
@@ -171,7 +172,7 @@ func TestTheSelectionAndTheCursorAgree(t *testing.T) {
 	eLook := e.Look()
 	eLook.Selection = mark
 	e.SetLook(eLook)
-	e.SetCursor(base.Caret{})
+	e.SetCursor(text.Position{})
 	for range 25 {
 		e.Handle(shift(input.Right))
 	}
@@ -391,7 +392,7 @@ func TestClickingAnEmptyField(t *testing.T) {
 	if !ok {
 		t.Fatal("a click in an empty field found nothing")
 	}
-	if at != (base.Caret{}) {
+	if at != (text.Position{}) {
 		t.Errorf("it landed at %+v, want the start", at)
 	}
 }
@@ -400,7 +401,7 @@ func TestSpansOfARangeOutsideTheText(t *testing.T) {
 	e := editorWith("one\ntwo")
 	// A range whose lines are not there covers nothing rather than indexing past the
 	// end.
-	if got := e.Spans(base.Caret{Line: 5}, base.Caret{Line: 9}, 20); len(got) != 0 {
+	if got := e.Spans(text.Position{Line: 5}, text.Position{Line: 9}, 20); len(got) != 0 {
 		t.Errorf("covered %+v", got)
 	}
 }
@@ -458,7 +459,7 @@ func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
 	// makes this an affinity and not a rule about offsets.
 	// To the break itself: the row is "the quick " including the space the wrap took,
 	// so the boundary is one past what the row draws.
-	e.SetCursor(base.Caret{})
+	e.SetCursor(text.Position{})
 	for range len("the quick ") {
 		e.Handle(input.Key{Code: input.Right})
 	}

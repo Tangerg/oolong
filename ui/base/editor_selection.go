@@ -31,9 +31,8 @@ func (e *Editor) SelectAll() {
 	defer e.revealCursor()
 	e.ensure()
 	e.endTyping()
-	e.anchor, e.selection = Caret{}, editorSelecting
+	e.anchor, e.selection = text.Position{}, editorSelecting
 	e.caret = e.Session().end()
-	e.affinity = text.Forward
 	e.desiredColumn = editorColumn{}
 }
 
@@ -42,18 +41,18 @@ func (e *Editor) SelectAll() {
 // It reports false for a selection of nothing, which is what a shift-arrow pressed
 // and then taken back leaves: an anchor at the cursor is not a selection, and
 // treating it as one would make a copy put an empty string on the clipboard.
-func (e *Editor) Selection() (start, end Caret, ok bool) {
+func (e *Editor) Selection() (start, end text.Position, ok bool) {
 	if e.selection == editorSelectionNone {
-		return Caret{}, Caret{}, false
+		return text.Position{}, text.Position{}, false
 	}
-	cursor := e.caret
-	if cursor == e.anchor {
-		return Caret{}, Caret{}, false
+	switch e.caret.Compare(e.anchor) {
+	case -1:
+		return e.caret, e.anchor, true
+	case 1:
+		return e.anchor, e.caret, true
+	default:
+		return text.Position{}, text.Position{}, false
 	}
-	if cursor.Before(e.anchor) {
-		return cursor, e.anchor, true
-	}
-	return e.anchor, cursor, true
 }
 
 // Selected is the selected text, or empty when nothing is selected.
@@ -92,7 +91,7 @@ func (e *Editor) Copy() error {
 	return err
 }
 
-func (e *Editor) copyRange(start, end Caret) (copied bool, err error) {
+func (e *Editor) copyRange(start, end text.Position) (copied bool, err error) {
 	switch {
 	case e.Mask() != "":
 		return false, nil
@@ -107,8 +106,7 @@ func (e *Editor) copyRange(start, end Caret) (copied bool, err error) {
 
 // Cut copies and removes the selection only after clipboard acceptance, and
 // fails as [Editor.Copy] does. Clipboard callbacks that change content or the
-// selected range revoke the removal, so an older copy cannot authorize deleting
-// newer text.
+// selected range, reset the document or end the attachment revoke the removal.
 func (e *Editor) Cut() error {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -117,12 +115,11 @@ func (e *Editor) Cut() error {
 	if !selected {
 		return nil
 	}
-	revision := e.Revision()
+	target := e.Target()
 	if copied, err := e.copyRange(start, end); !copied {
 		return err
 	}
-	currentStart, currentEnd, current := e.Selection()
-	if e.Revision() == revision && current && currentStart == start && currentEnd == end {
+	if target.Current(e) {
 		e.DeleteSelection()
 	}
 	return nil
@@ -131,7 +128,7 @@ func (e *Editor) Cut() error {
 // Spans returns visual column runs covered by two carets. Width and columns include
 // [Editor.Gutter]. Cursor placement and selection painting share the same wrap so
 // graphemes cannot acquire different screen positions.
-func (e *Editor) Spans(from, to Caret, width int) []RowSpan {
+func (e *Editor) Spans(from, to text.Position, width int) []RowSpan {
 	gutter := e.gutterWidth()
 	width = layout.Remaining(width, gutter)
 	if width <= 0 {
@@ -141,7 +138,7 @@ func (e *Editor) Spans(from, to Caret, width int) []RowSpan {
 		if from.Line != 0 || to.Line != 0 {
 			return nil
 		}
-		if to.Before(from) {
+		if to.Compare(from) < 0 {
 			from, to = to, from
 		}
 		view := e.lineView()
@@ -155,17 +152,10 @@ func (e *Editor) Spans(from, to Caret, width int) []RowSpan {
 	}
 	projection := e.layoutFor(width)
 	var out []RowSpan
-	for rect := range projection.TextRects(editorRange(from, to), 0, projection.Len()) {
+	for rect := range projection.TextRects(text.Range{Start: from, End: to}, 0, projection.Len()) {
 		out = append(out, RowSpan{Row: rect.Min.Y, Col: layout.Sum(gutter, rect.Min.X), Width: rect.Dx()})
 	}
 	return out
-}
-
-func editorRange(from, to Caret) text.Range {
-	return text.Range{
-		Start: text.Position{Line: from.Line, Byte: from.Byte},
-		End:   text.Position{Line: to.Line, Byte: to.Byte},
-	}
 }
 
 func (e *Editor) SelectionSpans(width int) []RowSpan {

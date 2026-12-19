@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -61,7 +62,7 @@ func (t *Text) Reset(value string) { t.editor.Session().Reset(value) }
 func (t *Text) Cursor() int { return t.editor.Cursor().Byte }
 
 // SetCursor moves the view caret to a valid boundary. It does not change document revision.
-func (t *Text) SetCursor(byteOffset int) { t.editor.SetCursor(Caret{Byte: byteOffset}) }
+func (t *Text) SetCursor(byteOffset int) { t.editor.SetCursor(text.Position{Byte: byteOffset}) }
 
 // Revision is the answer's document revision, independent of caret and scroll state.
 func (t *Text) Revision() uint64 { return t.editor.Revision() }

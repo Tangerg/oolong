@@ -95,29 +95,28 @@ func (e *Editor) SetContent(content EditContent) {
 
 // EditorSnapshot retains a document and caret, without carrying its undo history.
 type EditorSnapshot struct {
-	Content  EditContent
-	Cursor   Caret
-	Affinity text.Affinity
+	Content EditContent
+	Cursor  text.Position
 }
 
 // Snapshot captures the current view and its atomic identities.
 func (e *Editor) Snapshot() EditorSnapshot {
 	s := e.Session()
-	return EditorSnapshot{Content: s.Capture(0, s.byteLength()), Cursor: e.Cursor(), Affinity: e.affinity}
+	return EditorSnapshot{Content: s.Capture(0, s.byteLength()), Cursor: e.Cursor()}
 }
 
 // Restore starts a fresh undo history and settles the caret before notifying
 // observers. It panics for foreign atomic identities or an invalid affinity.
 func (e *Editor) Restore(snapshot EditorSnapshot) {
-	if err := snapshot.Affinity.Validate(); err != nil {
+	if err := snapshot.Cursor.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-	e.applyContent(snapshot.Content, discardEdits, func(_ Caret, changed bool) {
-		e.finishReplacementAt(snapshot.Cursor, snapshot.Affinity, changed)
+	e.applyContent(snapshot.Content, discardEdits, func(_ text.Position, changed bool) {
+		e.finishReplacement(snapshot.Cursor, changed)
 	})
 }
 
-func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, settle func(Caret, bool)) {
+func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, settle func(text.Position, bool)) {
 	if content.owner != nil && content.owner != e.Session().elementOwner {
 		panic("base: edit content contains elements from another session")
 	}

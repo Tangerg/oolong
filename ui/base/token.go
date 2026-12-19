@@ -136,7 +136,7 @@ func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
 	}
 	token, ok := TokenAt(lines[e.caret.Line], e.caret.Byte, triggers...)
 	if ok {
-		line := e.Session().offsetOf(Caret{Line: e.caret.Line})
+		line := e.Session().offsetOf(text.Position{Line: e.caret.Line})
 		for _, mark := range e.Session().marks {
 			if mark.Start < line+token.End && line+token.PrefixStart() < mark.End {
 				return Token{}, false

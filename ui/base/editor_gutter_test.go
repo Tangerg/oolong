@@ -54,16 +54,16 @@ func TestEditorGutterSharesTheEditorsWrapAndGeometry(t *testing.T) {
 	if _, ok := editor.At(0, 0, 7); ok {
 		t.Fatal("At accepted a point in the gutter")
 	}
-	if at, ok := editor.At(2, 0, 7); !ok || at != (base.Caret{}) {
+	if at, ok := editor.At(2, 0, 7); !ok || at != (text.Position{}) {
 		t.Fatalf("At(2, 0) = %#v, %v; want the start of the text", at, ok)
 	}
 
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	if editor.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("mouse press in the committed gutter was consumed")
 	}
 
-	spans := editor.Spans(base.Caret{}, base.Caret{Byte: 2}, 7)
+	spans := editor.Spans(text.Position{}, text.Position{Byte: 2}, 7)
 	if len(spans) != 1 || spans[0].Col != 2 {
 		t.Fatalf("Spans = %#v, want columns aligned past the gutter", spans)
 	}
@@ -109,7 +109,7 @@ func TestGutterMeasurementCannotReplaceThePaintedLayout(t *testing.T) {
 
 	e := base.NewEditor(base.EditorConfig{Initial: "abcdef"})
 	e.SetGutter(queryingGutter{e})
-	e.SetCursor(base.Caret{})
+	e.SetCursor(text.Position{})
 	gridtest.RequireRows(t, scenes.Paint(4, 2, e), []string{".abc", ".def"})
 }
 

@@ -123,7 +123,7 @@ func TestAMaskedFieldPutsTheCursorWhereTheMaskIs(t *testing.T) {
 	e := &base.Editor{}
 	e.SetMask("••")
 	e.SetText("ab")
-	e.SetCursor(base.Caret{Byte: 1})
+	e.SetCursor(text.Position{Byte: 1})
 
 	// A screen rather than a bare surface, because the cursor is only observable
 	// through one.
@@ -182,7 +182,7 @@ func TestEnablingOneLineModeSettlesExistingContent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			editor := editorWith("first\nsecond")
-			editor.SetCursor(base.Caret{Line: 1, Byte: len("second")})
+			editor.SetCursor(text.Position{Line: 1, Byte: len("second")})
 			before := editor.Revision()
 			tc.enable(editor)
 
@@ -335,7 +335,7 @@ func TestReplaceCannotSplitAGraphemeCluster(t *testing.T) {
 
 func TestVerticalMovementBeforeTheFirstFrameKeepsAClusterBoundary(t *testing.T) {
 	editor := editorWith("中文\nabc")
-	editor.SetCursor(base.Caret{Line: 1, Byte: 2})
+	editor.SetCursor(text.Position{Line: 1, Byte: 2})
 	editor.MoveUp()
 	line, col := editor.Cursor().Line, editor.Cursor().Byte
 	if line != 0 || col != len("中") {
@@ -349,7 +349,7 @@ func TestVerticalMovementBeforeTheFirstFrameKeepsAClusterBoundary(t *testing.T) 
 
 func TestInsertionSettlesAGraphemeThatReformsAcrossItsBoundary(t *testing.T) {
 	editor := editorWith("a\u0605")
-	editor.SetCursor(base.Caret{Byte: 1})
+	editor.SetCursor(text.Position{Byte: 1})
 	editor.Insert("\u0605")
 
 	line, col := editor.Cursor().Line, editor.Cursor().Byte

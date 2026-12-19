@@ -5,21 +5,20 @@ import (
 	"errors"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 // ErrPasteStale reports a read whose original edit location no longer exists.
 var ErrPasteStale = errors.New("base: clipboard read target changed")
 
-// EditTarget binds a delayed insertion to one edit lifetime and replacement range.
+// EditTarget binds an edit to one lifetime and directed replacement range.
 // The zero target is invalid. Losing focus alone does not invalidate a target.
 type EditTarget struct {
-	view       *Editor
-	lifetime   *byte
-	attachment scene.Attachment
-	session    *EditSession
-	revision   uint64
-	cursor     Caret
-	start, end Caret
+	view           *Editor
+	lifetime       *byte
+	mount          scene.Target
+	revision       uint64
+	anchor, cursor text.Position
 }
 
 // Paste binds the read to this editor's document, caret, replacement range and attachment.
@@ -63,30 +62,29 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	})
 }
 
-// Target captures the current recipient before starting asynchronous work.
+// Target captures the current recipient. Changing sides of a wrap leaves the
+// replacement bytes and the direction of the selection unchanged.
 func (e *Editor) Target() EditTarget {
-	start, end := e.replacementRange()
-	return EditTarget{
-		view: e, attachment: e.element.Attachment(), session: e.Session(), lifetime: e.editLifetime,
-		revision: e.Revision(), cursor: e.caret, start: start, end: end,
+	target := EditTarget{
+		view: e, mount: e.element.Target(), lifetime: e.editLifetime,
+		revision: e.Revision(), cursor: e.caret, anchor: e.caret,
 	}
+	if e.selection != editorSelectionNone {
+		target.anchor = e.anchor
+	}
+	target.anchor.Affinity, target.cursor.Affinity = text.Forward, text.Forward
+	return target
 }
 
 // Current checks the document, position and attachment on the UI owner.
 func (p EditTarget) Current(e *Editor) bool {
-	if p.view == nil || p.view != e || p.lifetime != e.editLifetime {
+	if p.view == nil || p.view != e || p != e.Target() {
 		return false
 	}
-	start, end := e.replacementRange()
-	if p.session != e.Session() || p.revision != e.Revision() ||
-		p.cursor != e.caret || p.start != start || p.end != end {
-		return false
-	}
-	target := p.attachment.Target()
-	if target.IsZero() {
+	if p.mount.IsZero() {
 		return !e.element.HasBeenAttached()
 	}
-	return target.Valid() && e.element.Target() == target
+	return p.mount.Valid()
 }
 
 // ClipboardError belongs to the latest keyboard copy, cut or paste; an older

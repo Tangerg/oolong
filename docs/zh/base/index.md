@@ -82,9 +82,11 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 ## 编辑器的插入位置
 
-`base.Caret{Line, Byte}` 表示逻辑行内的字节偏移；`base.Point{Row, Col}` 表示布局中的终端单元格。折行和 Unicode 文本都保持这两个单位明确。垂直移动保留希望到达的单元格列，包括零列；遇到原子元素时按移动方向吸附到边界，布局查询不会重置该意图。
+`text.Position` 保存逻辑行、字节偏移和换行方向。`base.Point` 表示终端行列。可以把 `editor.At(x, y, width)` 的命中结果、`editor.Cursor()` 或 `snapshot.Cursor` 直接传给 `editor.SetCursor`。切换焦点、在共享视图中编辑其他行、撤销和重做都会保留光标所在的换行侧。
 
-当行尾只剩一格，宽字符会折到下一行。上一行的行尾和下一行的行首共用同一个字节偏移。上下移动和拖选会把光标留在目标行，焦点移开再回来时也会保留这个位置。快照、撤销和重做也会保留这个位置。用 `editor.SetCursorWithAffinity(snapshot.Cursor, snapshot.Affinity)` 可以只恢复光标。在软换行处，`text.Backward` 会在上一行还有空位时优先停在行尾，默认的 `text.Forward` 则停在下一行行首。窗口缩窄时，上下移动最多到达当前行的最后一格。重新拉宽后，上下移动仍会使用原来的目标列。
+当行尾只剩一格，宽字符会折到下一行。上一行的行尾和下一行的行首共用同一个字节偏移。`text.Backward` 在上一行还有空位时优先停在行尾，默认的 `text.Forward` 停在下一行行首。用 `a.Compare(b)` 比较逻辑顺序。只改变换行方向不会选中文字，也不会取消同一位置等待中的粘贴。重置文档则会撤销尚未完成的剪贴板编辑，即使新旧文本相同。
+
+上下移动经过短行或窗口缩放时会保留目标列。在变窄的行上，光标最多到达最后一格。遇到原子元素时，光标沿移动方向吸附到元素边界。
 
 用 `editor.ReplaceElement(line, start, end, base.ElementSpec{Kind: kind, Text: body, Value: value})` 一次将指定行内的字节范围替换为原子元素。补全时可以直接替换词元，无需先移动光标创建选区，一次撤销即可恢复。
 

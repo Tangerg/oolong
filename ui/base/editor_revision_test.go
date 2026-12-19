@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -52,9 +53,9 @@ func TestEveryEditorContentOperationAdvancesRevisionOnce(t *testing.T) {
 		{"rune", nil, func(e *base.Editor) { e.InsertRune('x') }},
 		{"newline", nil, func(e *base.Editor) { e.Newline() }},
 		{"backspace", func(e *base.Editor) { e.SetText("x") }, func(e *base.Editor) { e.DeleteBack() }},
-		{"forward delete", func(e *base.Editor) { e.SetText("x"); e.SetCursor(base.Caret{}) }, func(e *base.Editor) { e.DeleteForward() }},
+		{"forward delete", func(e *base.Editor) { e.SetText("x"); e.SetCursor(text.Position{}) }, func(e *base.Editor) { e.DeleteForward() }},
 		{"word delete", func(e *base.Editor) { e.SetText("a word") }, func(e *base.Editor) { e.DeleteWordBack() }},
-		{"kill to end", func(e *base.Editor) { e.SetText("text"); e.SetCursor(base.Caret{}) }, func(e *base.Editor) { e.KillToEnd() }},
+		{"kill to end", func(e *base.Editor) { e.SetText("text"); e.SetCursor(text.Position{}) }, func(e *base.Editor) { e.KillToEnd() }},
 		{"kill to start", func(e *base.Editor) { e.SetText("text") }, func(e *base.Editor) { e.KillToStart() }},
 		{"selection delete", func(e *base.Editor) { e.SetText("text"); e.SelectAll() }, func(e *base.Editor) { e.DeleteSelection() }},
 		{"paste event", nil, func(e *base.Editor) { e.Handle(input.Paste{Text: "text"}) }},
@@ -139,7 +140,7 @@ func TestEditorRevisionIgnoresNonContentOperationsAndNoOps(t *testing.T) {
 		{"undo", func(e *base.Editor) { e.Undo() }},
 		{"redo", func(e *base.Editor) { e.Redo() }},
 		{"unknown element", func(e *base.Editor) { e.RemoveElement(base.ElementID{}) }},
-		{"cursor", func(e *base.Editor) { e.SetCursor(base.Caret{Line: 3, Byte: 8}) }},
+		{"cursor", func(e *base.Editor) { e.SetCursor(text.Position{Line: 3, Byte: 8}) }},
 		{"movement", func(e *base.Editor) { e.MoveRight() }},
 		{"selection", func(e *base.Editor) { e.SelectAll() }},
 		{"focus", func(e *base.Editor) { scenes.Focus(e, false) }},
@@ -166,7 +167,7 @@ func TestEditorRevisionIgnoresInteractionAndPresentationState(t *testing.T) {
 	editor.SetText("first\nsecond\nthird")
 	before := editor.Revision()
 
-	editor.SetCursor(base.Caret{})
+	editor.SetCursor(text.Position{})
 	editor.Anchor()
 	editor.MoveRight()
 	editor.Scroll().By(1)
@@ -258,7 +259,7 @@ func TestHandledNoOpEditorActionsCloseTheTypingRun(t *testing.T) {
 
 func TestVerticalMovementClosesTheTypingRun(t *testing.T) {
 	editor := editorWith("first\nsecond")
-	editor.SetCursor(base.Caret{Byte: len("first")})
+	editor.SetCursor(text.Position{Byte: len("first")})
 	editor.InsertRune('x')
 	editor.MoveDown()
 	editor.InsertRune('y')

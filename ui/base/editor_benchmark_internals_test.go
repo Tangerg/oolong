@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
@@ -25,7 +26,7 @@ func BenchmarkEditorInsertAndBackspace(b *testing.B) {
 	b.Run("presented-document", func(b *testing.B) {
 		var editor Editor
 		editor.SetText(strings.Repeat("a line of text\n", 1024))
-		editor.SetCursor(Caret{Line: 512, Byte: 2})
+		editor.SetCursor(text.Position{Line: 512, Byte: 2})
 		scenes := scenetest.For(b)
 		scenes.Mount(&editor).Draw(grid.NewSurface(80, 24).View())
 		b.ReportAllocs()
@@ -46,7 +47,7 @@ func BenchmarkEditorCursorOnLongLine(b *testing.B) {
 			at := 5_000 * len(tc.atom)
 			b.ReportAllocs()
 			for b.Loop() {
-				editor.SetCursor(Caret{Byte: at})
+				editor.SetCursor(text.Position{Byte: at})
 				editor.MoveRight()
 			}
 			if editor.Cursor().Byte != at+len(tc.atom) {
@@ -76,7 +77,7 @@ func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			var editor Editor
 			editor.SetText(strings.Repeat("a line of text\n", 1024))
-			editor.SetCursor(Caret{Line: 512, Byte: 2})
+			editor.SetCursor(text.Position{Line: 512, Byte: 2})
 			editor.InsertElement(ElementSpec{SpaceAfter: true, Kind: 1, Text: "notes.md"})
 			if name == "presented" {
 				scenes := scenetest.For(b)

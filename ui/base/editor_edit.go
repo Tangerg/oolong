@@ -38,12 +38,12 @@ func (e *Editor) Replace(line, start, end int, value string) {
 	e.Session().replace(e, editReplacement{start: from, end: to, text: value}, e.finishReplacement)
 }
 
-func (e *Editor) lineRange(line, start, end int) (Caret, Caret) {
+func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) {
 	e.ensure()
 	session := e.Session()
 	line = min(max(line, 0), len(session.lines)-1)
 	source := session.lines[line]
-	from := Caret{Line: line, Byte: clusterPosition(source, start, text.Backward)}
+	from := text.Position{Line: line, Byte: clusterPosition(source, start, text.Backward)}
 	to := from
 	if end > start {
 		to.Byte = clusterPosition(source, end, text.Forward)
@@ -77,7 +77,7 @@ func (e *Editor) DeleteBack() {
 	defer e.endViewUpdate()
 	e.ensure()
 	start := e.Session().stepCaret(e.caret, text.Backward, text.PrevCluster)
-	if start == e.caret {
+	if start.Compare(e.caret) == 0 {
 		e.endTyping()
 		return
 	}
@@ -94,7 +94,7 @@ func (e *Editor) DeleteForward() {
 	defer e.endViewUpdate()
 	e.ensure()
 	end := e.Session().stepCaret(e.caret, text.Forward, nextClusterBoundary)
-	if end == e.caret {
+	if end.Compare(e.caret) == 0 {
 		e.endTyping()
 		return
 	}
@@ -155,7 +155,7 @@ func (e *Editor) Elements() []Element {
 // ElementAt is the element covering a position, and whether there is one. The end is
 // exclusive, so the position just after an element is outside it. Out-of-range
 // positions return false.
-func (e *Editor) ElementAt(at Caret) (Element, bool) {
+func (e *Editor) ElementAt(at text.Position) (Element, bool) {
 	lines := e.Session().lines
 	if at.Line < 0 || at.Line >= len(lines) || at.Byte < 0 || at.Byte >= len(lines[at.Line]) {
 		return Element{}, false

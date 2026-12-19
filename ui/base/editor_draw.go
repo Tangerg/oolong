@@ -63,7 +63,7 @@ func (e *Editor) drawMultiline(
 	width, height, gutter int,
 ) editorPresentation {
 	projection := e.layoutFor(width)
-	cursor := e.cursorPoint(projection)
+	cursor := projection.Caret(e.caret)
 
 	scroll := e.scroll.Stage(frame, projection.Len(), height)
 	if e.scroll.revealPending(e.cursorReveal) {
@@ -86,7 +86,7 @@ func (e *Editor) drawMultiline(
 	projection.Draw(document, look.Text)
 	if start, end, ok := e.Selection(); ok {
 		visible := document.Visible()
-		for rect := range projection.TextRects(editorRange(start, end), visible.Min.Y, visible.Max.Y) {
+		for rect := range projection.TextRects(text.Range{Start: start, End: end}, visible.Min.Y, visible.Max.Y) {
 			rect = rect.Intersect(visible)
 			for x := rect.Min.X; x < rect.Max.X; x++ {
 				document.MergeStyle(x, rect.Min.Y, look.Selection)
@@ -140,7 +140,7 @@ func (e *Editor) revealCursor() {
 	total, row := len(e.Session().lines), e.caret.Line
 	if width := e.geometry.read(&e.presentation).width; width > 0 {
 		projection := e.layoutFor(width)
-		total, row = projection.Len(), e.cursorPoint(projection).Y
+		total, row = projection.Len(), projection.Caret(e.caret).Y
 	}
 	e.scroll.revealContent(total, row, row)
 	e.cursorReveal = e.scroll.reveal
@@ -198,7 +198,7 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 	return len(line)
 }
 
-func (e *Editor) caretAtColumn(x int) Caret {
+func (e *Editor) caretAtColumn(x int) text.Position {
 	byteOffset := e.sourceByteOf(text.OffsetAt(e.shown(), layout.Translate(x, e.geometry.read(&e.presentation).left)))
-	return Caret{Byte: e.Session().snapElementBoundary(0, byteOffset, text.Forward)}
+	return text.Position{Byte: e.Session().snapElementBoundary(0, byteOffset, text.Forward)}
 }

@@ -1,6 +1,7 @@
 package text
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -37,6 +38,15 @@ type Position struct {
 	Line     int
 	Byte     int
 	Affinity Affinity
+}
+
+// Compare orders logical offsets within a document. The two sides of a soft
+// break are the same offset, so changing affinity alone selects no text.
+func (p Position) Compare(q Position) int {
+	if p.Line != q.Line {
+		return cmp.Compare(p.Line, q.Line)
+	}
+	return cmp.Compare(p.Byte, q.Byte)
 }
 
 // Range identifies two logical document positions; projection orders its endpoints.
@@ -242,7 +252,7 @@ func (l *Layout) wrapLine(index int, policy WrapMode) {
 func (l *Layout) firstRowAt(position Position) int {
 	return sort.Search(len(l.rows), func(i int) bool {
 		row := &l.rows[i]
-		return row.Line > position.Line || row.Line == position.Line && row.To >= position.Byte
+		return (Position{Line: row.Line, Byte: row.To}).Compare(position) >= 0
 	})
 }
 
@@ -299,14 +309,19 @@ func (l *Layout) Caret(position Position) image.Point {
 	return image.Pt(row.Content.ColumnOf(position.Byte-row.From), i)
 }
 
-// Hit maps visual cell coordinates to a grapheme-aligned logical position.
+// Hit maps visual cell coordinates to a grapheme-aligned position. With
+// ReserveCaret, even a column beyond the right edge stays on the requested row.
+// A hit below the last row addresses the end of the document.
 func (l *Layout) Hit(point image.Point) Position {
 	if len(l.rows) == 0 {
 		return Position{}
 	}
 	if point.Y >= len(l.rows) {
 		last := l.rows[len(l.rows)-1]
-		return Position{Line: last.Line, Byte: last.To, Affinity: Backward}
+		return Position{Line: last.Line, Byte: last.To}
+	}
+	if l.reserveCaret {
+		point.X = min(point.X, l.width-1)
 	}
 	index := max(0, point.Y)
 	row := l.rows[index]
@@ -317,11 +332,9 @@ func (l *Layout) Hit(point image.Point) Position {
 	return position
 }
 
-func before(a, b Position) bool { return a.Line < b.Line || a.Line == b.Line && a.Byte < b.Byte }
-
 func (l *Layout) normalizeRange(selected Range) Range {
 	selected.Start, selected.End = l.Normalize(selected.Start), l.Normalize(selected.End)
-	if before(selected.End, selected.Start) {
+	if selected.End.Compare(selected.Start) < 0 {
 		selected.Start, selected.End = selected.End, selected.Start
 	}
 	return selected
@@ -365,7 +378,7 @@ func (l *Layout) TextRects(selected Range, first, limit int) iter.Seq[image.Rect
 func (l *Layout) selectedRows(selected Range, first, limit int) iter.Seq2[image.Rectangle, bool] {
 	selected = l.normalizeRange(selected)
 	return func(yield func(image.Rectangle, bool) bool) {
-		if !before(selected.Start, selected.End) {
+		if selected.Start.Compare(selected.End) >= 0 {
 			return
 		}
 		end := min(limit, l.firstRowAt(selected.End)+1)

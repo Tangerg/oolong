@@ -11,16 +11,15 @@ type editorViewUpdates struct {
 }
 
 type editorViewState struct {
-	cursor, anchor Caret
+	cursor, anchor text.Position
 	selection      editorSelection
-	affinity       text.Affinity
 	scrollVersion  *byte
 }
 
 func (e *Editor) viewState() editorViewState {
 	return editorViewState{
 		cursor: e.caret, anchor: e.anchor,
-		selection: e.selection, affinity: e.affinity,
+		selection:     e.selection,
 		scrollVersion: e.scroll.version,
 	}
 }
@@ -50,7 +49,7 @@ func (e *Editor) requireMutable() {
 	e.Session().requireMutable()
 }
 
-func (e *Editor) replacementRange() (Caret, Caret) {
+func (e *Editor) replacementRange() (text.Position, text.Position) {
 	if start, end, selected := e.Selection(); selected {
 		return start, end
 	}
@@ -68,31 +67,31 @@ func (e *Editor) prepareEdit() {
 	e.breakContinuation()
 }
 
-func (e *Editor) finishReplacement(at Caret, changed bool) {
-	e.finishReplacementAt(at, text.Forward, changed)
-}
-
-func (e *Editor) finishReplacementAt(at Caret, affinity text.Affinity, changed bool) {
-	e.restoreCaret(e.Session().normalizeCaret(at, text.Forward), affinity)
+func (e *Editor) finishReplacement(at text.Position, changed bool) {
+	e.restoreCaret(e.Session().normalizeCaret(at, text.Forward))
 	if !changed {
 		e.revealCursor()
 	}
 }
 
-func (e *Editor) restoreCaret(at Caret, affinity text.Affinity) {
-	e.caret, e.affinity = at, affinity
+func (e *Editor) restoreCaret(at text.Position) {
+	e.caret = at
 	e.desiredColumn = editorColumn{}
 	e.selection = editorSelectionNone
 }
 
 func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bool) {
 	if !initiator {
-		cursor := change.Position(offsetInLines(before, e.caret))
-		anchor := change.Position(offsetInLines(before, e.anchor))
 		doc := e.Session()
-		e.caret = doc.normalizeCaret(doc.caretAt(cursor), text.Forward)
-		e.affinity = text.Forward
-		e.anchor = doc.normalizeCaret(doc.caretAt(anchor), text.Backward)
+		remap := func(at text.Position, snap text.Affinity) text.Position {
+			next := doc.caretAt(change.Position(offsetInLines(before, at)))
+			next.Affinity = at.Affinity
+			return doc.normalizeCaret(next, snap)
+		}
+		e.caret = remap(e.caret, text.Forward)
+		if e.selection != editorSelectionNone {
+			e.anchor = remap(e.anchor, text.Backward)
+		}
 		e.endTyping()
 	}
 	e.desiredColumn = editorColumn{}

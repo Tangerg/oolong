@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
@@ -38,7 +39,7 @@ func meaningOfEditor(e *Editor) any {
 	return struct {
 		text, selection string
 		revision        uint64
-		caret           Caret
+		caret           text.Position
 		elements        []Element
 	}{e.Text(), e.Selected(), e.Revision(), e.Cursor(), e.Elements()}
 }

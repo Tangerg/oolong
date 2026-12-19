@@ -12,6 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/clipboard"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -229,7 +230,7 @@ func TestEditorClipboardReplyRequiresItsOriginalEditLocation(t *testing.T) {
 		change func(*base.Editor)
 	}{
 		{"document", func(e *base.Editor) { e.SetText("replacement") }},
-		{"cursor", func(e *base.Editor) { e.SetCursor(base.Caret{Byte: 1}) }},
+		{"cursor", func(e *base.Editor) { e.SetCursor(text.Position{Byte: 1}) }},
 		{"selection", func(e *base.Editor) { e.SelectAll() }},
 		{"shared session", func(e *base.Editor) { e.Session().Reset("shared change") }},
 	} {
