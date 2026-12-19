@@ -10,6 +10,8 @@ LaTeX now spaces custom radical signs using their displayed text. A completely f
 
 Image uploads check the full Kitty frame size before encoding. A cancellation observed before admission leaves no pending reply. A reply with a unique request number but no status reports a malformed reply immediately. Custom hosts can pass `writer.MaxFrameBytes()` to `core/graphics.UploadFrame` to prepare an owned frame within the configured limit.
 
+Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.WritePNG` reports `io.ErrShortWrite` when a destination silently accepts only part of the image.
+
 ### Breaking changes
 
 #### ui

@@ -153,3 +153,36 @@ func TestOversizedRasterLeavesVectorAvailable(t *testing.T) {
 		t.Fatalf("lost the vector after PNG refusal: %v", err)
 	}
 }
+
+func TestSourceLimitUsesUTF8Bytes(t *testing.T) {
+	const prefix = "flowchart LR\n A --> B\n%% "
+	const limit = 64 << 10
+	for _, r := range []string{"x", "界", "🗺"} {
+		source := prefix + strings.Repeat(r, (limit-len(prefix))/len(r))
+		source += strings.Repeat(" ", limit-len(source))
+		d, err := mermaid.Parse(source, mermaid.Config{})
+		if err != nil {
+			t.Errorf("%q at %d bytes: %v", r, len(source), err)
+		} else if lines, err := d.Text(60); err != nil || len(lines) == 0 {
+			t.Errorf("%q text: %q %v", r, lines, err)
+		}
+		var diagnostic *sketch.Error
+		if d, err := mermaid.Parse(source+"x", mermaid.Config{}); d != nil || !errors.As(err, &diagnostic) || diagnostic.Code != sketch.CodeLimit {
+			t.Errorf("%q over budget: %v", r, err)
+		}
+	}
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) { return max(0, len(p)-1), nil }
+
+func TestWritePNGRejectsIncompleteOutput(t *testing.T) {
+	d, err := mermaid.Parse("flowchart LR\n A --> B", mermaid.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.WritePNG(shortWriter{}); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("short write reported %v", err)
+	}
+}

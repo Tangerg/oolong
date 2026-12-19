@@ -54,11 +54,13 @@ For delayed extension content, take `children := snapshot.Embedded()` and replac
 
 Parse the complete source with `mermaid.Parse(source, mermaid.Config{})`. Call `diagram.Text(columns)` for Unicode lines, `diagram.SVG()` for a standalone vector, or `diagram.WritePNG(w)` for a transparent image. Calls share the parsed model. SVG export and PNG encoding share its vector layout. Set `Config.Theme` to a named Sketch palette when drawing for a light or dark terminal. Source links and external images are disabled in exports.
 
+The source limit is 64 KiB of UTF-8, including comments. Flowcharts may have up to 500 edges. Both limits return a `*sketch.Error` with `CodeLimit`. If the drawing exceeds 16 million pixels, `WritePNG` returns `raster.ErrTooLarge` and the SVG remains available. A short write without an error from the destination returns `io.ErrShortWrite`.
+
 Run `go run ./examples/mermaid`. A terminal with live Kitty graphics and known cell dimensions receives a PNG. Other terminals receive a character drawing fitted to their width. An explicit non-UTF locale shows source and keeps both exports available. Press **t** to read the labels as text on a graphics terminal, **c** to copy source, **o** to open the SVG, **p** to copy its path, or **n** to export a PNG and copy its path. Exported files survive exit.
 
 Prepare output on a scoped worker. Closing the scope revokes delivery. A Sketch parse, layout or raster operation already running returns synchronously. The example bounds concurrent previews and waits for workers and accepted image uploads at shutdown.
 
-Sketch follows Pele 1.13.0. Its vector layout measures wide characters and its text output retains Chinese labels. SVG viewers use their own fonts. The embedded PNG fonts lack CJK glyphs and draw boxes for them. Use text or SVG for those labels. Sketch supplies the diagram syntax, layout, named themes and resource limits. [Sketch source and compatibility notes](https://github.com/Gaurav-Gosain/tuios/tree/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch)
+Sketch follows Pele 1.13.0. Its vector layout measures wide characters and its text output retains Chinese labels. SVG viewers use their own fonts. The embedded PNG fonts lack CJK glyphs and draw boxes for them. Use text or SVG for those labels. Sketch supplies the diagram syntax, layout and named themes. [Sketch source and compatibility notes](https://github.com/Gaurav-Gosain/tuios/tree/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch)
 
 ## Keep copying honest
 

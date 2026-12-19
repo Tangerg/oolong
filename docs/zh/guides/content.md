@@ -54,11 +54,13 @@ Markdown 表格在测量前，将单元格与配置的规则图案准备为独�
 
 用 `mermaid.Parse(source, mermaid.Config{})` 解析完整源码。`diagram.Text(columns)` 生成适合当前列宽的 Unicode 字符图，`diagram.SVG()` 返回独立矢量图，`diagram.WritePNG(w)` 写出透明 PNG。三种输出共用解析结果，SVG 和 PNG 共用矢量布局。`Config.Theme` 可指定适合终端明暗背景的 Sketch 主题。导出时禁用源码中的链接和外部图片。
 
+源码按 UTF-8 字节计，含注释最多 64 KiB。流程图最多允许 500 条边。超过任一上限，解析会返回错误码为 `CodeLimit` 的 `*sketch.Error`。图片超过 1600 万像素时，`WritePNG` 返回 `raster.ErrTooLarge`，仍可导出 SVG。若目标只写入部分字节却没有报告错误，`WritePNG` 返回 `io.ErrShortWrite`。
+
 运行 `go run ./examples/mermaid`。支持 Kitty 活动图像且已知单元格像素尺寸的终端显示 PNG，其余终端按宽度显示字符图。显式使用非 UTF 编码的终端显示源码，两种格式均可导出。按 **t** 可在图形终端切换到字符预览，**c** 复制源码，**o** 打开 SVG，**p** 复制 SVG 路径，**n** 导出 PNG 并复制路径。退出后仍可使用已导出的文件。
 
 在作用域工作线程中准备输出。关闭作用域会撤销结果交付。已经执行的 Sketch 解析、布局或栅格化调用会同步运行到返回。示例限制同时计算的预览数量，退出时等待工作线程和已受理的图片上传结束。
 
-Sketch 跟随 Pele 1.13.0。矢量布局会度量宽字符，字符图保留中文标签。SVG 的字形由查看器提供。PNG 的内置字体缺少中日韩字形，会将缺字绘制为方框。需要阅读这些标签时可使用字符图或 SVG。图表语法、布局、命名主题和引擎资源限额由 Sketch 提供。[Sketch 源码与兼容说明](https://github.com/Gaurav-Gosain/tuios/tree/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch)
+Sketch 跟随 Pele 1.13.0。矢量布局会度量宽字符，字符图保留中文标签。SVG 的字形由查看器提供。PNG 的内置字体缺少中日韩字形，会将缺字绘制为方框。需要阅读这些标签时可使用字符图或 SVG。图表语法、布局和命名主题由 Sketch 提供。[Sketch 源码与兼容说明](https://github.com/Gaurav-Gosain/tuios/tree/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch)
 
 ## 如实表达复制能力
 

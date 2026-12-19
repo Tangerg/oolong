@@ -31,11 +31,13 @@ type Diagram struct {
 	svg   string
 }
 
+const maxSourceBytes = 64 << 10
+
 // Parse reads a complete UTF-8 source. Sketch reports syntax and limit errors
 // as *sketch.Error. The terminal budget admits 64 KiB and 500 flowchart edges.
 func Parse(source string, cfg Config) (*Diagram, error) {
-	if len(source) > 64<<10 {
-		return nil, &sketch.Error{Code: sketch.CodeLimit, Message: "mermaid: source exceeds 64 KiB"}
+	if len(source) > maxSourceBytes {
+		return nil, &sketch.Error{Code: sketch.CodeLimit, Message: fmt.Sprintf("mermaid: source exceeds %d bytes", maxSourceBytes)}
 	}
 	if !utf8.ValidString(source) {
 		return nil, errors.New("mermaid: source must be UTF-8")
@@ -47,7 +49,9 @@ func Parse(source string, cfg Config) (*Diagram, error) {
 			return nil, fmt.Errorf("mermaid: unknown Sketch theme %q", cfg.Theme)
 		}
 	}
-	model, err := sketch.Parse(source, sketch.ParseOptions{MaxEdges: 500})
+	// Sketch counts UTF-16 units. For valid UTF-8 that count never exceeds
+	// the byte length, so this keeps the byte budget authoritative.
+	model, err := sketch.Parse(source, sketch.ParseOptions{Limit: maxSourceBytes, MaxEdges: 500})
 	if err != nil {
 		return nil, err
 	}
@@ -89,5 +93,17 @@ func (d *Diagram) WritePNG(w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return png.Encode(w, img)
+	return png.Encode(pngOutput{dst: w}, img)
+}
+
+// image/png checks write errors but ignores short counts. A missing part of
+// a chunk makes the entire export unusable.
+type pngOutput struct{ dst io.Writer }
+
+func (w pngOutput) Write(data []byte) (int, error) {
+	n, err := w.dst.Write(data)
+	if err == nil && n != len(data) {
+		err = io.ErrShortWrite
+	}
+	return n, err
 }
