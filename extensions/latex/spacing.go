@@ -8,6 +8,7 @@ import (
 	"codeberg.org/go-latex/latex/mtex/symbols"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 // class is a TeX math atom class. Space between neighbouring atoms belongs to
@@ -78,8 +79,7 @@ func classOf(name string) class {
 		return opening
 	case symbols.RightDelim.Has(name):
 		return closing
-	case symbols.OverUnderSymbols.Has(name), symbols.DropSubSymbols.Has(name),
-		strings.HasPrefix(name, `\`) && symbols.FunctionNames.Has(name[1:]):
+	case symbols.OverUnderSymbols.Has(name), symbols.DropSubSymbols.Has(name):
 		return op
 	default:
 		return ord
@@ -123,13 +123,15 @@ type item struct {
 	box
 	class             class
 	leading, trailing edge
-	// skip is a glue item's width in columns; \! makes it negative.
+	// Explicit spacing before this item, in columns. Glue contributes
+	// spacing to the next item without placing a symbol of its own.
 	skip int
 }
 
 func symbolItem(shown string, class class, spelled bool, style grid.Style) item {
 	leading, trailing := edges(shown, spelled)
-	return item{box: atom(shown, style), class: class, leading: leading, trailing: trailing}
+	// The parser has already separated whitespace and validated the formula.
+	return item{box: atom(text.Of(shown, style)), class: class, leading: leading, trailing: trailing}
 }
 
 func glueItem(columns int) item {
@@ -139,9 +141,8 @@ func glueItem(columns int) item {
 // list is one math list as the parser reads it: its atoms, the explicit glue
 // written before each of them, and the glue after the last.
 type list struct {
-	atoms  []item
-	before []int
-	after  int
+	atoms []item
+	after int
 }
 
 func (l *list) add(next item) {
@@ -149,32 +150,35 @@ func (l *list) add(next item) {
 		l.after += next.skip
 		return
 	}
+	next.skip = l.after
 	l.atoms = append(l.atoms, next)
-	l.before = append(l.before, l.after)
 	l.after = 0
 }
 
 // set places the atoms on one baseline as a single ordinary atom.
 func (l *list) set(script bool) item {
+	// Braces around a single atom reset its class but keep its layout.
+	if len(l.atoms) == 1 && l.atoms[0].skip <= 0 && l.after <= 0 {
+		a := l.atoms[0]
+		return item{box: a.box, leading: a.leading, trailing: a.trailing}
+	}
 	l.reclassify()
 	out := item{}
+	n := 0
 	for _, atom := range l.atoms {
-		out.above = max(out.above, atom.above)
-		out.below = max(out.below, atom.below)
+		n += len(atom.marks)
 	}
-	x := 0
+	out.marks = make([]mark, 0, n)
 	for i, atom := range l.atoms {
-		gap := l.before[i]
+		gap := atom.skip
 		if i > 0 {
-			gap = gapBetween(l.atoms[i-1], atom, gap, script)
+			gap = gapBetween(l.atoms[i-1], atom, script)
 		}
-		x += max(gap, 0)
-		out.add(atom.box, x, 0)
-		x += atom.width
+		out.add(atom.box, out.width+max(gap, 0), 0)
 	}
-	out.width = x + max(l.after, 0)
+	out.width += max(l.after, 0)
 	if len(l.atoms) > 0 {
-		if l.before[0] <= 0 {
+		if l.atoms[0].skip <= 0 {
 			out.leading = l.atoms[0].leading
 		}
 		if l.after <= 0 {
@@ -216,8 +220,8 @@ func (l *list) reclassify() {
 // gapBetween adds the space the classes of two neighbours call for to the glue
 // written between them. A word keeps a column from an adjacent letter even
 // against negative glue, since nothing else would tell the two apart.
-func gapBetween(left, right item, written int, script bool) int {
-	gap := written
+func gapBetween(left, right item, script bool) int {
+	gap := right.skip
 	switch spacing[left.class][right.class] {
 	case spaced:
 		gap++

@@ -1,6 +1,9 @@
 package text
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Fill repeats independent copies of the line and fills unused columns with
 // unlinked, default-appearance spaces. Tabs keep their in-pattern columns. A
@@ -16,13 +19,8 @@ func (l Line) Fill(width int) Line {
 		return Line{{Text: strings.Repeat(" ", width), BreakBefore: true}}
 	}
 	pattern[0].BreakBefore = true
-	var out Line
-	remaining := width
-	for remaining >= columns {
-		out = append(out, pattern...)
-		remaining -= columns
-	}
-	if remaining > 0 {
+	out := slices.Repeat(pattern, width/columns)
+	if remaining := width % columns; remaining > 0 {
 		out = append(out, Span{Text: strings.Repeat(" ", remaining), BreakBefore: true})
 	}
 	return out

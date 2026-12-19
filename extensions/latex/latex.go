@@ -138,17 +138,17 @@ func Render(source string, look Look) *Formula {
 	}
 
 	// Keep exact source for callers while parsing and fallback share physical line boundaries.
-	source = text.NormalizeLineEndings(source)
+	source = text.NormalizeLineEndings(f.source)
 	laidOut, err := render(source, look)
 	if err == nil {
-		f.lines, err = laidOut.lines()
+		f.lines, f.width, err = laidOut.lines()
 	}
 	if err != nil {
 		f.err = err
 		f.lines = sourceLines(source, look.Error)
-	}
-	for _, line := range f.lines {
-		f.width = max(f.width, line.Width())
+		for _, line := range f.lines {
+			f.width = max(f.width, line.Width())
+		}
 	}
 	return f
 }
@@ -206,7 +206,7 @@ func (f *Formula) Rows(width int) []text.Row {
 // leading space, so an offset taken from each row's own width would shear a
 // fraction or radical apart.
 func (f *Formula) projectRow(line text.Line, width int) text.Row {
-	if line.Width() > width {
+	if f.width > width {
 		line = line.Truncate(width, f.ellipsis)
 	}
 	return text.Row{Content: line, Offset: f.align.Offset(width, f.width)}
@@ -216,7 +216,7 @@ func sourceLines(source string, style grid.Style) []text.Line {
 	parts := strings.Split(source, "\n")
 	lines := make([]text.Line, 0, len(parts))
 	for _, part := range parts {
-		lines = append(lines, text.Of(strings.Clone(text.Printable(part)), style))
+		lines = append(lines, text.Of(text.Printable(part), style))
 	}
 	return lines
 }

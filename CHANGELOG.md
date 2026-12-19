@@ -6,6 +6,8 @@ The SSH extension and standalone examples pin UI commit `b17f2f73774d` for frame
 
 Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find out whether more follow. Capped paragraphs and line previews stop laying out rows once they know there is hidden content. Long separators keep their copyable spaces without storing a styled unit for every column.
 
+LaTeX now spaces custom radical signs using their displayed text. A completely filtered sign or delimiter no longer adds empty rows to a formula. A fraction keeps space for its numerator and denominator.
+
 ### Breaking changes
 
 #### ui

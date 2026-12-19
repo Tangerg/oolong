@@ -16,36 +16,44 @@ type box struct {
 }
 
 type mark struct {
-	x, y  int
-	value text.Line
+	x, y, width int
+	value       text.Line
 }
 
 func (b *box) empty() bool { return len(b.marks) == 0 }
 
-func atom(value string, style grid.Style) box {
-	if value == "" {
+// Structural glyphs belong to the caller and can contain tabs or controls.
+func glyph(value string, style grid.Style) box {
+	return atom(text.Of(value, style).ExpandTabs())
+}
+
+func atom(line text.Line) box {
+	if len(line) == 0 {
 		return box{}
 	}
-	line := text.Of(value, style).ExpandTabs()
-	return box{width: line.Width(), marks: []mark{{value: line}}}
+	line[0].BreakBefore = true
+	w := line.Width()
+	return box{width: w, marks: []mark{{value: line, width: w}}}
 }
 
 func horizontal(parts ...box) box {
 	var out box
 	for _, part := range parts {
-		out.above = max(out.above, part.above)
-		out.below = max(out.below, part.below)
+		out.add(part, out.width, 0)
 	}
-	x := 0
-	for _, part := range parts {
-		out.add(part, x, 0)
-		x += part.width
-	}
-	out.width = x
 	return out
 }
 
+// A placement owns its bounds. Explicit glue advances the baseline even
+// without ink. A filtered glyph cannot introduce a row above or below it.
 func (b *box) add(part box, dx, dy int) {
+	b.width = max(b.width, dx+part.width)
+	if part.empty() {
+		return
+	}
+	b.above = max(b.above, part.above-dy)
+	b.below = max(b.below, part.below+dy)
+	b.marks = slices.Grow(b.marks, len(part.marks))
 	for _, placed := range part.marks {
 		placed.x += dx
 		placed.y += dy
@@ -58,39 +66,29 @@ func stack(numerator, denominator box, rule bool, glyphs Glyphs, style grid.Styl
 	if rule {
 		width += 2
 	}
-	var out box
-	out.width = width
-	out.above = numerator.above + numerator.below + 1
-	out.below = denominator.above + denominator.below + 1
+	// Even an empty numerator or denominator has its own place.
+	out := box{width: width, above: 1, below: 1}
 	out.add(numerator, (width-numerator.width)/2, -1-numerator.below)
 	out.add(denominator, (width-denominator.width)/2, 1+denominator.above)
 	if rule {
 		out.marks = append(out.marks, mark{
-			value: text.Of(glyphs.Horizontal, style).Fill(width),
+			width: width, value: text.Of(glyphs.Horizontal, style).Fill(width),
 		})
 	}
 	return out
 }
 
-func scripted(base, superscript, subscript box) box {
-	if superscript.empty() && subscript.empty() {
+// A scripted operator keeps its class. Its right edge now belongs to
+// the scripts, even when the base was a spelled name.
+func (base item) withScripts(upper, lower box) item {
+	if upper.empty() && lower.empty() {
 		return base
 	}
-	out := box{
-		width: base.width + max(superscript.width, subscript.width),
-		above: base.above,
-		below: base.below,
-	}
-	out.add(base, 0, 0)
-	if !superscript.empty() {
-		out.above = max(out.above, superscript.above+superscript.below+1)
-		out.add(superscript, base.width, -1-superscript.below)
-	}
-	if !subscript.empty() {
-		out.below = max(out.below, subscript.above+subscript.below+1)
-		out.add(subscript, base.width, 1+subscript.above)
-	}
-	return out
+	x := base.width
+	base.add(upper, x, -1-upper.below)
+	base.add(lower, x, 1+lower.above)
+	base.trailing = blank
+	return base
 }
 
 // A stacked relation needs its annotation above the relation; a superscript
@@ -100,11 +98,7 @@ func annotated(base, annotation box) box {
 		return base
 	}
 	width := max(base.width, annotation.width)
-	out := box{
-		width: width,
-		above: base.above + annotation.above + annotation.below + 1,
-		below: base.below,
-	}
+	var out box
 	out.add(base, (width-base.width)/2, 0)
 	out.add(annotation, (width-annotation.width)/2, -base.above-1-annotation.below)
 	return out
@@ -112,17 +106,13 @@ func annotated(base, annotation box) box {
 
 // A terminal cannot tuck an index into a radical. Placing it before the sign
 // keeps a root index distinct from a power of the radicand.
-func indexed(root, index box) box {
+func indexed(root item, index box) item {
 	if index.empty() {
 		return root
 	}
-	out := box{
-		width: index.width + root.width,
-		above: max(root.above, index.above+index.below+1),
-		below: root.below,
-	}
+	var out item
 	out.add(index, 0, -1-index.below)
-	out.add(root, index.width, 0)
+	out.add(root.box, index.width, 0)
 	return out
 }
 
@@ -130,12 +120,11 @@ func overlined(content box, glyphs Glyphs, style grid.Style) box {
 	if content.width == 0 {
 		return content
 	}
-	out := box{width: content.width, above: content.above + 1, below: content.below}
-	out.add(content, 0, 0)
-	out.marks = append(out.marks, mark{
-		y: -out.above, value: text.Of(glyphs.Horizontal, style).Fill(content.width),
+	content.above++
+	content.marks = append(content.marks, mark{
+		y: -content.above, width: content.width, value: text.Of(glyphs.Horizontal, style).Fill(content.width),
 	})
-	return out
+	return content
 }
 
 func delimited(content box, left, right Delimiter, style grid.Style) box {
@@ -148,13 +137,13 @@ func delimited(content box, left, right Delimiter, style grid.Style) box {
 
 func delimiter(above, below int, glyphs Delimiter, style grid.Style) box {
 	if above == 0 && below == 0 {
-		return atom(glyphs.Single, style)
+		return glyph(glyphs.Single, style)
 	}
-	top := atom(glyphs.Top, style)
-	middle := atom(glyphs.Middle, style)
-	bottom := atom(glyphs.Bottom, style)
+	top := glyph(glyphs.Top, style)
+	middle := glyph(glyphs.Middle, style)
+	bottom := glyph(glyphs.Bottom, style)
 	width := max(top.width, middle.width, bottom.width)
-	out := box{width: width, above: above, below: below}
+	var out box
 	for y := -above; y <= below; y++ {
 		part := middle
 		switch y {
@@ -168,62 +157,69 @@ func delimiter(above, below int, glyphs Delimiter, style grid.Style) box {
 	return out
 }
 
-func radical(content box, glyphs Glyphs, textStyle, ruleStyle grid.Style) box {
-	return horizontal(radicalSign(content.above, glyphs, textStyle), overlined(content, glyphs, ruleStyle))
+// A radical sign rises to the top of its content. The overline sits
+// one row higher. The displayed sign also determines whether the radical
+// starts with a word that needs separating from the previous operand.
+func radical(content box, glyphs Glyphs, textStyle, ruleStyle grid.Style) item {
+	shown := text.Of(glyphs.Radical, textStyle).ExpandTabs()
+	leading, _ := edges(shown.String(), true)
+	sign := atom(shown)
+	if content.above > 0 {
+		stroke := glyph(glyphs.Vertical, textStyle)
+		width := max(sign.width, stroke.width)
+		if width > sign.width {
+			leading = blank
+		}
+		var tall box
+		tall.add(sign, width-sign.width, 0)
+		for y := -content.above; y < 0; y++ {
+			tall.add(stroke, width-stroke.width, y)
+		}
+		sign = tall
+	}
+	return item{box: horizontal(sign, overlined(content, glyphs, ruleStyle)), leading: leading}
 }
 
-// radicalSign rises through every row the radicand occupies above its baseline.
-// The overline sits one row higher still, diagonally after the sign's top as it
-// is after a one-row sign, so a tall radicand's rule does not float free of it.
-func radicalSign(rise int, glyphs Glyphs, style grid.Style) box {
-	sign := atom(glyphs.Radical, style)
-	if rise == 0 {
-		return sign
-	}
-	stroke := atom(glyphs.Vertical, style)
-	out := box{width: max(sign.width, stroke.width), above: rise}
-	out.add(sign, out.width-sign.width, 0)
-	for y := -rise; y < 0; y++ {
-		out.add(stroke, out.width-stroke.width, y)
-	}
-	return out
-}
-
-func (b *box) lines() ([]text.Line, error) {
+// Horizontal composition appends left to right. Stacking, scripts and
+// annotations place their children on disjoint rows or after the base,
+// so each row is already in column order.
+func (b *box) lines() ([]text.Line, int, error) {
 	if len(b.marks) == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
-	rows := make([][]mark, b.above+b.below+1)
-	for _, placed := range b.marks {
-		row := placed.y + b.above
-		if row < 0 || row >= len(rows) || len(placed.value) == 0 {
+	type row struct{ capacity, end int }
+	rows := make([]row, b.above+b.below+1)
+	// Each mark away from column zero may need one extra span of padding.
+	for _, m := range b.marks {
+		r := &rows[m.y+b.above]
+		r.capacity += len(m.value)
+		if m.x > 0 {
+			r.capacity++
+		}
+	}
+	lines := make([]text.Line, len(rows))
+	width := 0
+	for _, m := range b.marks {
+		y := m.y + b.above
+		r := &rows[y]
+		gap := m.x - r.end
+		if gap < 0 {
+			return nil, 0, &formulaError{message: "formula atoms overlap in terminal columns"}
+		}
+		r.end = m.x + m.width
+		width = max(width, r.end)
+		if r.capacity == len(m.value) {
+			lines[y] = m.value
 			continue
 		}
-		rows[row] = append(rows[row], placed)
-	}
-
-	out := make([]text.Line, len(rows))
-	for y, placed := range rows {
-		slices.SortStableFunc(placed, func(a, b mark) int { return a.x - b.x })
-		var line text.Line
-		at := 0
-		for _, item := range placed {
-			if item.x > at {
-				line = append(line, text.Span{Text: strings.Repeat(" ", item.x-at), BreakBefore: true})
-				at = item.x
-			}
-			// The box owns column placement; an overlap cannot be repaired by
-			// clipping an independently prepared mathematical atom.
-			if item.x < at {
-				return nil, &formulaError{message: "formula atoms overlap in terminal columns"}
-			}
-			for i, span := range item.value {
-				span.BreakBefore = span.BreakBefore || i == 0
-				line = append(line, span)
-			}
-			at += item.value.Width()
+		line := lines[y]
+		if line == nil {
+			line = make(text.Line, 0, r.capacity)
 		}
-		out[y] = line
+		if gap > 0 {
+			line = append(line, text.Span{Text: strings.Repeat(" ", gap), BreakBefore: true})
+		}
+		lines[y] = append(line, m.value...)
 	}
-	return out, nil
+	return lines, width, nil
 }

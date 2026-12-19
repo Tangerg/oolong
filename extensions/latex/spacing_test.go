@@ -105,3 +105,26 @@ func TestASCIISpellingsStayApartFromNeighbouringLetters(t *testing.T) {
 		t.Fatalf("an ASCII radical after a letter = %q, want %q", got, want)
 	}
 }
+
+func TestOnlyPreparedGlyphsContributeSpacingAndHeight(t *testing.T) {
+	for _, g := range []string{"\x1bsqrt", "s\x00qrt", "sqrt\xff"} {
+		f := latex.Render(`x\sqrt{y}`, latex.Look{Glyphs: latex.Glyphs{Radical: g}})
+		if got := formulaRows(t, f, 40); f.Err() != nil || !slices.Equal(got, []string{"      ─", "x sqrty"}) || f.Width() != 7 {
+			t.Errorf("radical %q: width %d, rows %q, error %v", g, f.Width(), got, f.Err())
+		}
+	}
+	tall := latex.Render(`x\sqrt{\frac{a}{b}}`, latex.Look{Glyphs: latex.Glyphs{Radical: "sqrt", Vertical: "|||||"}})
+	if got := formulaRows(t, tall, 40); tall.Err() != nil || !slices.Equal(got, []string{"      ───", " ||||| a", "x sqrt───", "       b"}) {
+		t.Errorf("radical with a wider stem = %q, error %v", got, tall.Err())
+	}
+	for _, g := range []string{"\x1b", "\xff"} {
+		empty := latex.Delimiter{Top: g, Middle: g, Bottom: g}
+		look := latex.Look{Glyphs: latex.Glyphs{Radical: g, Left: empty, Right: empty}}
+		for _, source := range []string{`x^{\sqrt{}}`, `x\binom{}{}`, `\binom{}{}x`} {
+			f := latex.Render(source, look)
+			if got := formulaRows(t, f, 40); f.Err() != nil || !slices.Equal(got, []string{"x"}) || f.HeightForWidth(40) != 1 {
+				t.Errorf("filtered glyph %q in %q left rows %q, error %v", g, source, got, f.Err())
+			}
+		}
+	}
+}

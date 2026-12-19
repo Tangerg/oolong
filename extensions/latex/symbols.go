@@ -2,6 +2,7 @@ package latex
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -22,30 +23,27 @@ const (
 )
 
 func (p *formulaParser) namedMacro(name string, context formulaContext) (item, error) {
-	// Repertoire chooses spelling only after support has been established; otherwise
-	// the ASCII path would silently accept unknown commands as their bare names.
-	symbol, err := symbolsForTerminal.resolve(name)
-	spelled := false
-	switch {
-	case err != nil:
-		if !symbols.FunctionNames.Has(strings.TrimPrefix(name, `\`)) {
-			return item{}, fmt.Errorf("unsupported macro %q", name)
+	// TeX functions display their names. Asking the symbol backend for
+	// a function glyph panics even for ordinary input such as \sin.
+	if function := name[1:]; symbols.FunctionNames.Has(function) {
+		kind := op
+		if context.mode == textMode {
+			kind = ord
 		}
-		symbol = strings.TrimPrefix(name, `\`)
-	case grid.ClusterWidth(symbol) == 0:
+		return symbolItem(function, kind, false, context.cell), nil
+	}
+	symbol, err := symbolsForTerminal.resolve(name)
+	if err != nil {
+		return item{}, fmt.Errorf("unsupported macro %q", name)
+	}
+	if grid.ClusterWidth(symbol) == 0 {
 		return item{}, fmt.Errorf("unsupported combining accent %q", name)
-	case p.look.Glyphs.Plain:
+	}
+	spelled := p.look.Glyphs.Plain
+	if spelled {
 		symbol = asciiSymbol(name, symbol)
-		spelled = true
 	}
-	return symbolItem(context.mode.glyph(name, symbol, p.look.Glyphs.Plain), context.mode.class(name), spelled, context.cell), nil
-}
-
-func (mode formulaMode) glyph(name, value string, plain bool) string {
-	if name == "-" && !plain && !mode.textSymbol(name) {
-		return "−"
-	}
-	return value
+	return symbolItem(symbol, context.mode.class(name), spelled, context.cell), nil
 }
 
 func (mode formulaMode) class(name string) class {
@@ -106,17 +104,25 @@ func (r *symbolResolver) resolve(name string) (string, error) {
 }
 
 func resolveSymbol(name string) (value string, err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			value, err = "", fmt.Errorf("symbol lookup failed: %v", recovered)
-		}
-	}()
 	if name == `\|` {
 		// go-latex reads \| as a single bar; TeX's \| is the double bar \Vert.
 		name = `\Vert`
 	}
 	canvas := drawtex.New()
 	backend := ttf.New(canvas)
+	// go-latex v0.3.0 reports unknown symbols by panicking with an
+	// error. Do not turn a runtime fault into an unsupported macro.
+	defer func() {
+		switch failure := recover().(type) {
+		case nil:
+		case runtime.Error:
+			panic(failure)
+		case error:
+			err = failure
+		default:
+			panic(failure)
+		}
+	}()
 	backend.RenderGlyph(0, 0, font.Font{Name: defaultSymbolFont, Type: romanSymbolFont, Size: symbolFontSize}, name, symbolDPI)
 	for _, operation := range canvas.Ops() {
 		glyph, ok := operation.(drawtex.GlyphOp)

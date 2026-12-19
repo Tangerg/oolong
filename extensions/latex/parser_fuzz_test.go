@@ -1,6 +1,7 @@
 package latex_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/extensions/latex"
@@ -34,9 +35,22 @@ func FuzzGlyphsChooseSpellingAndNotSupport(f *testing.F) {
 var benchmarkFormula *latex.Formula
 
 func BenchmarkRender(b *testing.B) {
-	const source = `\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`
-	b.ReportAllocs()
-	for b.Loop() {
-		benchmarkFormula = latex.Render(source, latex.Look{})
+	for _, tc := range []struct{ name, source string }{
+		{"quadratic", `\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`},
+		{"functions", `\sin x+\cos y+\lim_{x\to 0}{\log x}`},
+		{"nested", strings.Repeat(`\overline{`, 16) + strings.Repeat(`\frac{x}{y}+`, 100) + "0" + strings.Repeat("}", 16)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				benchmarkFormula = latex.Render(tc.source, latex.Look{})
+			}
+			if err := benchmarkFormula.Err(); err != nil {
+				b.Fatal(err)
+			}
+			if benchmarkFormula.Width() < 1 {
+				b.Fatal("empty formula")
+			}
+		})
 	}
 }

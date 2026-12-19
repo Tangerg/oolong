@@ -181,7 +181,11 @@ func (p *formulaParser) literal(size int, context formulaContext) item {
 		p.at += width
 	}
 	name := p.source[start:p.at]
-	return symbolItem(context.mode.glyph(name, name, p.look.Glyphs.Plain), context.mode.class(name), false, context.cell)
+	shown := name
+	if name == "-" && !p.look.Glyphs.Plain && !context.mode.textSymbol(name) {
+		shown = "−"
+	}
+	return symbolItem(shown, context.mode.class(name), false, context.cell)
 }
 
 func isFormulaSpace(value rune) bool {
@@ -209,59 +213,44 @@ func (p *formulaParser) skipTrivia(mode formulaMode) {
 }
 
 func (p *formulaParser) scripts(base item, context formulaContext) (item, error) {
-	var upper, lower box
-	hasUpper, hasLower := false, false
+	// An empty script still occupies its slot, so its presence cannot
+	// be inferred from the number of marks in its box.
+	type script struct {
+		written bool
+		body    box
+	}
+	var upper, lower script
+	context.script = true
+scripts:
 	for {
 		p.skipTrivia(context.mode)
 		if p.at == len(p.source) {
 			break
 		}
+		var dst *script
 		switch p.source[p.at] {
 		case '^':
-			if hasUpper {
+			if upper.written {
 				return item{}, errors.New("base has two superscripts")
 			}
-			hasUpper = true
-			value, err := p.scriptAtom(context)
-			if err != nil {
-				return item{}, err
-			}
-			upper = value
+			dst = &upper
 		case '_':
-			if hasLower {
+			if lower.written {
 				return item{}, errors.New("base has two subscripts")
 			}
-			hasLower = true
-			value, err := p.scriptAtom(context)
-			if err != nil {
-				return item{}, err
-			}
-			lower = value
+			dst = &lower
 		default:
-			return withScripts(base, upper, lower), nil
+			break scripts
 		}
+		p.at++
+		p.skipTrivia(mathMode)
+		value, err := p.atom(context)
+		if err != nil {
+			return item{}, err
+		}
+		*dst = script{written: true, body: value.box}
 	}
-	return withScripts(base, upper, lower), nil
-}
-
-// withScripts keeps the base's class, as a scripted operator still spaces as
-// an operator, but its right edge is now the scripts rather than its glyph.
-func withScripts(base item, upper, lower box) item {
-	if upper.empty() && lower.empty() {
-		return base
-	}
-	base.box = scripted(base.box, upper, lower)
-	base.trailing = blank
-	return base
-}
-
-func (p *formulaParser) scriptAtom(context formulaContext) (box, error) {
-	p.at++
-	p.skipTrivia(mathMode)
-	context.script = true
-	// Glue in a script position is an empty script, as {} would be.
-	value, err := p.atom(context)
-	return value.box, err
+	return base.withScripts(upper.body, lower.body), nil
 }
 
 func (p *formulaParser) argument(context formulaContext) (item, error) {

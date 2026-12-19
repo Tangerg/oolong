@@ -27,6 +27,7 @@ var internalAssertions = map[string]string{
 	"ui/core/keymap:requireAction":                            "Map.Bind and Map.Rebind document that an empty action panics before any consumer check or mutation",
 	"ui/core/keymap:Map.checkSubscribers":                     "SubscriptionConfig.Check documents consumer refusal before binding or policy mutation; the original refusal is propagated unchanged",
 	"ui/core/keymap:Map.requireIdle":                          "Map documents the nil receiver and phase requirements before binding and policy requests. SubscriptionConfig prohibits registration during checks or publication",
+	"extensions/latex:resolveSymbol":                          "go-latex reports missing glyphs as errors during RenderGlyph. Only runtime faults and unexpected non-error panics are rethrown",
 	"extensions/markdown:blockNestingContext.SetOpenedBlocks": "Goldmark has no error return here; parse catches this private budget termination and public renderers return ErrBlockNestingLimit",
 	"extensions/markdown:parse":                               "only unexpected panic values are rethrown; the private block nesting termination becomes an explicit parse error",
 	"extensions/markdown:documentLayout.place":                "Doc and Snapshot projection methods and Snapshot.PrepareWidth document refusal when combined block heights cannot fit an int",

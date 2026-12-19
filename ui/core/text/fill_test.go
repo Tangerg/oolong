@@ -67,3 +67,15 @@ func FuzzFillUsesExactlyTheRequestedColumns(f *testing.F) {
 		}
 	})
 }
+
+func TestFillKeepsEachPatternAndPaddingIndependent(t *testing.T) {
+	pattern := text.Line{{Text: "界", Style: grid.Style{Attr: grid.Bold}, Link: "https://example.test"}}
+	filled := pattern.Fill(5)
+	if len(filled) != 3 || filled[0] != filled[1] || !filled[0].BreakBefore || filled[2] != (text.Span{Text: " ", BreakBefore: true}) {
+		t.Fatalf("filled line = %+v", filled)
+	}
+	filled[0].Text = "changed"
+	if pattern[0].Text != "界" || pattern[0].BreakBefore || filled[1].Text != "界" || filled[1].Link != pattern[0].Link || filled[1].Style != pattern[0].Style {
+		t.Fatal("editing one repetition changed another or the input")
+	}
+}

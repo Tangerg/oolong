@@ -42,3 +42,21 @@ func TestFormulaDetachesConstructionGlyphStorage(t *testing.T) {
 		})
 	}
 }
+
+func TestFormulaAtomsDetachFromTheInputBuffer(t *testing.T) {
+	const source = `\sin x`
+	formula, buffer := func() (*latex.Formula, weak.Pointer[byte]) {
+		storage := source + strings.Repeat("unused input", 4096)
+		reference := weak.Make(unsafe.StringData(storage)) //nolint:gosec // Observe allocation identity without reading through the pointer.
+		return latex.Render(storage[:len(source)], latex.Look{}), reference
+	}()
+	runtime.GC()
+	retained := buffer.Value() != nil
+	if lines := formula.Lines(); formula.Err() != nil || formula.Source() != source || len(lines) != 1 || lines[0].String() != "sin x" {
+		t.Fatal("formula lost its source or atoms")
+	}
+	runtime.KeepAlive(formula)
+	if retained {
+		t.Fatal("formula retained the caller's input allocation")
+	}
+}

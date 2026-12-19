@@ -38,6 +38,8 @@ These modes intentionally replace the earlier whitespace-only distinction. Exist
 
 Mathematical syntax atoms keep their independent cell placement through explicit `text.Line` boundaries. In `👩{‍💻}^2`, the woman and laptop occupy separate two-column atoms and the superscript follows the grouped laptop; a complete `👩‍💻` within one atom remains one joined grapheme. `Formula.Source` retains the original expression, while `Rows` preserves the rendered atom geometry. Serializing those rows with `Line.String()` supplies copyable text without promising to retain that geometry. Named operators such as `\exp` share the same grammar; they do not require a braced argument or consume a following script as an argument.
 
+For custom `latex.Glyphs`, spacing follows the displayed sign. If a radical reads `sqrt` after control characters are removed, it keeps its space after a preceding letter. A sign or delimiter that disappears during filtering cannot add a blank row to an empty script. A fraction still reserves space for both arguments, even when one is empty.
+
 Native terminal images remain live resources. Capturing their cell rectangle is not a permanent image publication protocol: `grid.Capture` refuses native painters with `errors.ErrUnsupported`. Applications may select a textual final representation explicitly.
 
 For synchronous rendering, `doc, err := markdown.Render(ctx, source, look)` returns the same immutable snapshot type as the registered renderer. Call `doc.Draw(view)` to paint it.

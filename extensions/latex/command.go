@@ -123,12 +123,8 @@ func (p *formulaParser) squareRoot(context formulaContext) (item, error) {
 	if err != nil {
 		return item{}, err
 	}
-	root := item{box: indexed(radical(content.box, p.look.Glyphs, context.cell, p.look.Rule), index.box)}
-	if index.empty() {
-		// An ASCII radical is spelled, and must not run into a letter before it.
-		root.leading, _ = edges(p.look.Glyphs.Radical, true)
-	}
-	return root, nil
+	root := radical(content.box, p.look.Glyphs, context.cell, p.look.Rule)
+	return indexed(root, index.box), nil
 }
 
 func argumentContext(name string) (formulaContext, bool) {
