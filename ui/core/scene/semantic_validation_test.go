@@ -3,6 +3,7 @@ package scene_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -21,6 +22,8 @@ func TestObserveRefusesUninterpretableSemantics(t *testing.T) {
 			r := root(t, scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic { return semantic }}))
 			if _, err := r.Observe(scene.Query{}); !errors.Is(err, scene.ErrInvalid) {
 				t.Fatalf("Observe = %v, want ErrInvalid", err)
+			} else if semantic.State != 0 && !strings.Contains(err.Error(), semantic.State.String()) {
+				t.Errorf("missing invalid state %s in %v", semantic.State, err)
 			}
 		})
 	}

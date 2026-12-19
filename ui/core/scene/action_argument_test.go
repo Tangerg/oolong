@@ -2,6 +2,7 @@ package scene_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -69,4 +70,43 @@ func TestAnUnavailableOperationAlwaysExplainsItself(t *testing.T) {
 		}
 	}()
 	scene.Unavailable("")
+}
+
+func TestNamedUnitActionChecksOnlyItsOwnArgument(t *testing.T) {
+	type activate struct{}
+	checks := 0
+	action := scene.NewAction(scene.ActionConfig[activate, bool]{
+		ID: scene.ActionActivate,
+		Availability: func(activate) scene.Availability {
+			checks++
+			return scene.Unavailable("busy")
+		},
+		Run: func(context.Context, activate) (scene.ActionResult[bool], error) {
+			t.Fatal("a refused operation reached its owner")
+			return scene.ActionResult[bool]{}, nil
+		},
+	})
+	e := scene.NewElement(scene.ElementConfig{Actions: []scene.ActionBinding{action.Binding()}})
+	r := root(t, e)
+	o, err := r.Observe(scene.Query{})
+	if err != nil || len(o.Nodes) != 1 || len(o.Nodes[0].Actions) != 1 {
+		t.Fatal(o, err)
+	}
+	description := o.Nodes[0].Actions[0]
+	if description.RequiresParameters || !description.Disabled || description.Reason != "busy" || checks != 1 {
+		t.Fatalf("description = %+v, checks = %d", description, checks)
+	}
+	if _, err := r.Invoke(t.Context(), e.Target(), action.ID(), struct{}{}); !errors.Is(err, scene.ErrArgument) || checks != 1 {
+		t.Fatalf("wrong type reached availability, checks = %d, error = %v", checks, err)
+	}
+	for _, arg := range []any{nil, activate{}} {
+		result, err := r.Invoke(t.Context(), e.Target(), action.ID(), arg)
+		var denied *scene.UnavailableError
+		if !errors.As(err, &denied) || denied.Action != action.ID() || denied.Reason != "busy" || result != (scene.Invocation{}) {
+			t.Fatalf("refused %T: %+v, %v", arg, result, err)
+		}
+	}
+	if checks != 3 {
+		t.Fatalf("availability checks = %d, want one discovery and two invocations", checks)
+	}
 }

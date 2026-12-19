@@ -66,7 +66,7 @@ func TestContinuationResumesWithoutReplayingEarlierSiblings(t *testing.T) {
 			break
 		}
 	}
-	if reads > count*2 {
+	if reads != count {
 		t.Fatalf("pagination projected %d siblings %d times", count, reads)
 	}
 }
@@ -102,5 +102,53 @@ func TestNestedContinuationCanBeReplayedWithDifferentPageSizes(t *testing.T) {
 		if got := replay.Nodes[i]; got.Target != want.Target || got.Parent != want.Parent {
 			t.Fatalf("node %d = %+v, want %+v", i, got, want)
 		}
+	}
+}
+
+func TestObservationKeepsDeclaredSemanticsWhenValuesHaveNoRoleOrName(t *testing.T) {
+	value := "42"
+	field := scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic {
+		return scene.Semantic{Value: value}
+	}})
+	container := scene.NewGroup(scene.GroupConfig{
+		Element: scene.ElementConfig{Semantics: func() scene.Semantic {
+			return scene.Semantic{Description: "sensor readings"}
+		}},
+		Items: []scene.Item{{Element: field}},
+	})
+	r := root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: container.Element()}}}).Element())
+	query := scene.Query{Limit: 1}
+	first, err := r.Observe(query)
+	testcheck.NoError(t, err)
+	if len(first.Nodes) != 1 || first.Nodes[0].Description != "sensor readings" || first.Next == (scene.Cursor{}) {
+		t.Fatalf("lost semantic parent: %+v", first)
+	}
+	query.Cursor = first.Next
+	second, err := r.Observe(query)
+	testcheck.NoError(t, err)
+	if len(second.Nodes) != 1 || second.Nodes[0].Value != "42" || second.Nodes[0].Parent != container.Element().Target() || second.Next != (scene.Cursor{}) {
+		t.Fatalf("lost semantic child: %+v", second)
+	}
+	value = ""
+	field.Invalidate()
+	empty, err := r.Observe(scene.Query{})
+	testcheck.NoError(t, err)
+	if len(empty.Nodes) != 2 || empty.Nodes[1].Target != field.Target() || empty.Nodes[1].Value != "" || empty.Nodes[1].Parent != container.Element().Target() {
+		t.Fatalf("empty value changed node membership: %+v", empty)
+	}
+}
+
+func TestFullObservationPageDefersLaterValidation(t *testing.T) {
+	bad := scene.NewElement(scene.ElementConfig{Semantics: func() scene.Semantic {
+		return scene.Semantic{State: scene.StateFocused}
+	}})
+	r := root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: scene.NewElement(scene.ElementConfig{Key: "valid"})}, {Element: bad}}}).Element())
+	first, err := r.Observe(scene.Query{Limit: 1})
+	testcheck.NoError(t, err)
+	if len(first.Nodes) != 1 || first.Nodes[0].Key != "valid" || first.Next == (scene.Cursor{}) {
+		t.Fatalf("first page: %+v", first)
+	}
+	if _, err := r.Observe(scene.Query{Cursor: first.Next}); !errors.Is(err, scene.ErrInvalid) {
+		t.Fatalf("invalid next page = %v", err)
 	}
 }

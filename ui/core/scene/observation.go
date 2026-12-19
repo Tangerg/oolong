@@ -102,7 +102,8 @@ type Observation struct {
 	Next      Cursor
 }
 
-// Match filters by key, role and name; empty fields impose no condition.
+// Match filters by key, role and name. Empty fields impose no condition.
+// An unknown role returns ErrInvalid, including on a partial observation.
 type Match struct {
 	Key  string
 	Role Role
@@ -139,6 +140,9 @@ func (m Match) evaluate(node SemanticNode) matchEvidence {
 
 // FindUnique rejects absent, ambiguous or truncated results instead of guessing a target.
 func (o Observation) FindUnique(match Match) (Target, error) {
+	if err := match.Role.validate(); err != nil {
+		return Target{}, err
+	}
 	var found Target
 	incomplete := o.Truncated
 	for _, node := range o.Nodes {
@@ -174,7 +178,9 @@ func (r *Root) Progress() Progress {
 }
 
 // Observe returns a bounded detached projection without changing model, layout
-// or focus. Pagination is pinned to the model revision that produced its cursor.
+// or focus. Each element with a Semantics callback, key or actions contributes
+// a node. Other elements pass their semantic parent on to their children.
+// Pagination is pinned to the model revision that produced its cursor.
 // An unsettled frame candidate returns ErrBusy before any projection callback runs.
 func (r *Root) Observe(query Query) (Observation, error) {
 	if err := r.mutable(); err != nil {
@@ -320,19 +326,19 @@ func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
 }
 
 func (b *observationBuilder) project(n *node, parent Target) (Target, bool) {
-	var semantic Semantic
-	if n.config.Semantics != nil {
-		semantic = n.config.Semantics()
-	}
-	if err := semantic.validate(); err != nil {
-		b.err = err
-		return parent, false
-	}
-	if semantic.Role == RoleNone && semantic.Name == "" && n.config.Key == "" && len(n.config.Actions) == 0 {
+	if n.config.Semantics == nil && n.config.Key == "" && len(n.config.Actions) == 0 {
 		return parent, true
 	}
 	if len(b.result.Nodes) == b.query.Limit {
 		return parent, false
+	}
+	var semantic Semantic
+	if n.config.Semantics != nil {
+		semantic = n.config.Semantics()
+		if err := semantic.validate(); err != nil {
+			b.err = err
+			return parent, false
+		}
 	}
 	remaining := b.budget
 	entry := b.semanticNode(n, parent, semantic, &remaining)
@@ -409,11 +415,11 @@ func (b *observationBuilder) relations(relations []Relation, budget *observation
 
 func (b *observationBuilder) actionDescription(action ActionBinding, access eligibility, budget *observationBudget) ActionDescription {
 	var available Availability
-	needs := !unitParameter(action.parameter)
+	needs := action.discover == nil
 	if access != eligible {
 		available = Unavailable(access.reason())
 	} else if !needs {
-		available, _ = action.availability(nil)
+		available = action.discover()
 	}
 	var truncated TextTruncation
 	if len(action.label) > b.query.TextLimit {

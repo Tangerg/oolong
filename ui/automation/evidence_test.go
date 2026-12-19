@@ -38,6 +38,8 @@ func TestLocatorRequiresEvidenceForTheWholeNameAndSearch(t *testing.T) {
 		match scene.Match
 		want  error
 	}{
+		{"invalid role", scene.Query{}, scene.Match{Role: scene.Role(200)}, scene.ErrInvalid},
+		{"invalid role on a partial page", scene.Query{Limit: 1}, scene.Match{Role: scene.Role(200)}, scene.ErrInvalid},
 		{"last page omits another button", scene.Query{Limit: 1, Cursor: page.Next}, scene.Match{Role: scene.RoleButton}, scene.ErrIncompleteObservation},
 		{"displayed prefix is not an exact name", scene.Query{Root: second.Target(), TextLimit: 4}, scene.Match{Name: "Save"}, scene.ErrNotFound},
 		{"hidden suffix cannot prove absence", scene.Query{Root: second.Target(), TextLimit: 4}, scene.Match{Name: "Save draft"}, scene.ErrIncompleteObservation},
@@ -45,6 +47,9 @@ func TestLocatorRequiresEvidenceForTheWholeNameAndSearch(t *testing.T) {
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			before := called
+			if _, findErr := d.Find(t.Context(), tc.query, tc.match); !errors.Is(findErr, tc.want) {
+				t.Fatalf("find = %v, want %v", findErr, tc.want)
+			}
 			_, invokeErr := d.Locate(tc.query, tc.match).Invoke(t.Context(), scene.ActionActivate, nil)
 			if invokeErr == nil || called != before {
 				t.Fatalf("action ran on partial evidence: calls=%d err=%v", called-before, invokeErr)

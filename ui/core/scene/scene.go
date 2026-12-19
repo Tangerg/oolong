@@ -86,7 +86,9 @@ type ElementConfig struct {
 	// Content supplies the same identity to frame preparation, pointer
 	// routing and observation. Omit it when the attachment alone suffices.
 	Content func() ContentVersion
-	// Semantics is evaluated only during observation.
+	// Semantics declares an observable node even when it returns a zero
+	// Semantic. Omit the callback, key and actions for structural elements.
+	// Observation calls it only while projecting this node.
 	Semantics    func() Semantic
 	Actions      []ActionBinding
 	FocusChanged func(bool)

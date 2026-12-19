@@ -3,6 +3,7 @@ package scene_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -16,8 +17,8 @@ func TestObservationRefusesSceneOwnedStateFromABehavior(t *testing.T) {
 		}})
 		root, err := scene.NewRoot(scene.RootConfig{Element: element})
 		testcheck.NoError(t, err)
-		if _, err := root.Observe(scene.Query{}); !errors.Is(err, scene.ErrInvalid) {
-			t.Errorf("observing a behavior that reports scene state %#x = %v, want ErrInvalid", state, err)
+		if _, err := root.Observe(scene.Query{}); !errors.Is(err, scene.ErrInvalid) || !strings.Contains(err.Error(), state.String()) {
+			t.Errorf("observing a behavior that reports scene state %s = %v, want ErrInvalid", state, err)
 		}
 		root.Close()
 	}

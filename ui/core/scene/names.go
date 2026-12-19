@@ -10,7 +10,7 @@ import (
 // Observations reach automation clients and test failures as values; these names
 // keep a role or state readable there instead of a bare number.
 
-var roleNames = [...]string{
+var roleNames = [roleLimit]string{
 	RoleNone:     "none",
 	RoleButton:   "button",
 	RoleDialog:   "dialog",

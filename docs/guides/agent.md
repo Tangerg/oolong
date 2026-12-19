@@ -18,9 +18,13 @@ Use `/plan fast` or `/plan careful` to choose the planning depth for the next re
 
 Construct the driver with `driver, err := automation.NewDriver(runtime)` and handle the error before retaining it. A missing session, scene or dispatcher returns `automation.ErrInvalid` at construction. The driver schedules queries and actions onto the UI owner. Its semantic handle may be retained from Build; queries run after attachment. It cannot prepare frames, advance a transport watermark, or close the program’s root. `Observe` reads the existing semantic projection and does not start painting, populate hidden content or create background work.
 
+An element contributes an observation node if it declares a `Semantics` callback, a key or actions. A callback that supplies only a value or description still identifies a node, even when that field is temporarily empty. Omit all three on a structural group to expose its children directly under the nearest observed ancestor. When a page reaches its node limit, the next node's callback runs on the next page.
+
 A `scene.Query` bounds depth and node count. `TextLimit` bounds each display field, `ByteLimit` bounds all returned node and action strings together, and `DetailLimit` bounds actions plus live relations. Zero limits select package defaults and positive limits are capped by the corresponding package maximum. These are projection budgets; allocations inside application callbacks and transport serialization have their own owners.
 
 Pass the opaque `Observation.Next` back as `Query.Cursor`. It identifies the same scene, model revision, resolved subtree and depth; mixing traversals returns `ErrObservationChanged`. Page budgets can change. Each node, including its action and relation lists, is admitted as a whole. If the first node cannot fit, `ErrObservationBudget` asks the caller to increase the relevant budget instead of presenting an incomplete node as complete evidence. Keys, target parts, content IDs, action IDs and type names are never truncated. Action label and availability-reason clipping is recorded in `ActionDescription.TruncatedText`.
+
+For `scene.Match`, use `scene.RoleNone` to accept any role. An unknown role returns `scene.ErrInvalid` from `FindUnique`, even on an incomplete page.
 
 A zero cursor starts a new traversal. Sensitive values are redacted. `Progress` separately reports model, prepared layout and written-frame progress. An observation is not proof that its model has already appeared on the terminal.
 

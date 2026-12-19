@@ -116,10 +116,17 @@ func (a *Action[P, R]) Invoke(ctx context.Context, params P) (ActionResult[R], e
 	if err := context.Cause(ctx); err != nil {
 		return zero, err
 	}
-	if available := a.Availability(params); available.Disabled() {
-		return zero, &UnavailableError{Action: a.ID(), Reason: available.Reason()}
+	if err := a.check(params); err != nil {
+		return zero, err
 	}
 	return a.run(ctx, params)
+}
+
+func (a *Action[P, R]) check(params P) error {
+	if available := a.Availability(params); available.Disabled() {
+		return &UnavailableError{Action: a.ID(), Reason: available.Reason()}
+	}
+	return nil
 }
 
 func (a *Action[P, R]) run(ctx context.Context, params P) (ActionResult[R], error) {
@@ -139,12 +146,13 @@ func (a *Action[P, R]) ID() ActionID { return a.config.ID }
 // ActionBinding is the single heterogeneous boundary used by discovery and AX.
 // Ordinary application calls retain Action[P,R] and its compile-time types.
 type ActionBinding struct {
-	id           ActionID
-	label        string
-	parameter    reflect.Type
-	result       reflect.Type
-	availability func(any) (Availability, error)
-	invoke       func(context.Context, any) (Invocation, error)
+	id        ActionID
+	label     string
+	parameter reflect.Type
+	result    reflect.Type
+	// Only a parameterless action can report availability during discovery.
+	discover func() Availability
+	invoke   func(context.Context, *Root, any) (Invocation, error)
 }
 
 // Invocation is the erased result used only at the heterogeneous automation boundary.
@@ -172,19 +180,24 @@ func (e *UnavailableError) Unwrap() error { return ErrUnavailable }
 
 // Binding erases an action once for heterogeneous scene discovery while retaining exact runtime types.
 func (a *Action[P, R]) Binding() ActionBinding {
+	parameter := reflect.TypeFor[P]()
+	var discover func() Availability
+	if parameter.Kind() == reflect.Struct && parameter.NumField() == 0 {
+		discover = func() Availability {
+			var unit P
+			return a.Availability(unit)
+		}
+	}
+	acceptsNil := discover != nil || nilable(parameter.Kind())
 	return ActionBinding{
 		id: a.config.ID, label: a.config.Label,
-		parameter: reflect.TypeFor[P](), result: reflect.TypeFor[R](),
-		availability: func(value any) (Availability, error) {
-			params, err := actionParameter[P](value)
-			if err != nil {
-				return Availability{}, err
+		parameter: parameter, result: reflect.TypeFor[R](), discover: discover,
+		invoke: func(ctx context.Context, root *Root, value any) (Invocation, error) {
+			params, ok := value.(P)
+			if !ok && (value != nil || !acceptsNil) {
+				return Invocation{}, fmt.Errorf("%w: expected %s, got %T", ErrArgument, parameter, value)
 			}
-			return a.Availability(params), nil
-		},
-		invoke: func(ctx context.Context, value any) (Invocation, error) {
-			params, err := actionParameter[P](value)
-			if err != nil {
+			if err := root.project(func() error { return a.check(params) }); err != nil {
 				return Invocation{}, err
 			}
 			result, err := a.run(ctx, params)
@@ -192,8 +205,6 @@ func (a *Action[P, R]) Binding() ActionBinding {
 		},
 	}
 }
-
-func unitParameter(t reflect.Type) bool { return t.Kind() == reflect.Struct && t.NumField() == 0 }
 
 // nilable reports whether an untyped nil names this kind's zero value.
 func nilable(kind reflect.Kind) bool {
@@ -203,19 +214,6 @@ func nilable(kind reflect.Kind) bool {
 	default:
 		return false
 	}
-}
-
-func actionParameter[T any](value any) (T, error) {
-	var zero T
-	if value == nil {
-		if typ := reflect.TypeFor[T](); unitParameter(typ) || nilable(typ.Kind()) {
-			return zero, nil
-		}
-	}
-	if typed, ok := value.(T); ok {
-		return typed, nil
-	}
-	return zero, fmt.Errorf("%w: expected %s, got %T", ErrArgument, reflect.TypeFor[T](), value)
 }
 
 func (a ActionBinding) ID() ActionID { return a.id }
@@ -240,19 +238,7 @@ func (r *Root) Invoke(ctx context.Context, target Target, action ActionID, param
 		if binding.id != action {
 			continue
 		}
-		var queryErr error
-		availability := r.project(func() Availability {
-			available, err := binding.availability(params)
-			queryErr = err
-			return available
-		})
-		if queryErr != nil {
-			return Invocation{}, queryErr
-		}
-		if availability.Disabled() {
-			return Invocation{}, &UnavailableError{Action: action, Reason: availability.Reason()}
-		}
-		result, err := binding.invoke(ctx, params)
+		result, err := binding.invoke(ctx, r, params)
 		// A changed outcome always settles here, even when the action already
 		// advanced the revision: moving focus does so without settling modal
 		// layers and eligibility, and a revision cannot tell the two apart.

@@ -8,6 +8,7 @@ The extensions require UI v0.38.0. The standalone examples pin UI commit `3e7902
 
 #### ui
 
+- An element with a `core/scene.ElementConfig.Semantics` callback always contributes an observation node, including when its role and name are empty. For a structural group, omit the callback, key and actions. A full node page defers later callbacks to the next page. An unknown role in a match now returns `scene.ErrInvalid` from `FindUnique`.
 - Calls to change bindings or policies on a `core/keymap.Map` require a non-nil, idle map, even when the request would leave the map unchanged. Use a zero-value map for new bindings. From a subscription, make changes in `Changed` after checks and publication finish.
 - After `core/content.(*StreamDocument).Refresh` or `core/content.(*StreamDocument).Finish`, renderers receive a nil earlier body until a replacement is accepted. Rebuild all blocks on that call. The displayed body stays visible during preparation.
 - Writers passed to `core/program.(*Scope).StartStream` stop accepting bytes on `Task.Cancel`. Return the write error from `Produce` to report cancellation. Bytes already accepted still reach the live scope before or with the final batch.

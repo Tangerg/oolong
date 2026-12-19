@@ -34,7 +34,15 @@ const (
 	RoleLink
 	RoleMenu
 	RoleMenuItem
+	roleLimit
 )
+
+func (r Role) validate() error {
+	if r >= roleLimit {
+		return fmt.Errorf("%w: semantic role %d", ErrInvalid, r)
+	}
+	return nil
+}
 
 type SemanticState uint16
 
@@ -51,16 +59,13 @@ const (
 	StateBusy
 	StateExpanded
 	StateChecked
+	knownStates SemanticState = 1<<iota - 1
 )
 
 func (state SemanticState) Has(flags SemanticState) bool { return flags != 0 && state&flags == flags }
 
-const (
-	knownStates = StateChecked<<1 - 1
-	// sceneStates are facts the scene owns. A behavior owner cannot report them;
-	// observation derives them from actual focus and eligibility.
-	sceneStates = StateFocused | StateDisabled
-)
+// Observation derives these flags from actual focus and eligibility.
+const sceneStates = StateFocused | StateDisabled
 
 type ContentAvailability uint8
 
@@ -89,13 +94,14 @@ type Relation struct {
 // validate refuses values no automation client can interpret. The behavior owner
 // supplies them, so Observe checks them where they cross into an observation.
 func (s Semantic) validate() error {
+	if err := s.Role.validate(); err != nil {
+		return err
+	}
 	switch {
-	case s.Role > RoleMenuItem:
-		return fmt.Errorf("%w: semantic role %d", ErrInvalid, s.Role)
 	case s.State&^knownStates != 0:
-		return fmt.Errorf("%w: semantic state %#x", ErrInvalid, s.State)
+		return fmt.Errorf("%w: semantic state %s", ErrInvalid, s.State)
 	case s.State&sceneStates != 0:
-		return fmt.Errorf("%w: semantic state %#x belongs to the scene", ErrInvalid, s.State&sceneStates)
+		return fmt.Errorf("%w: semantic state %s belongs to the scene", ErrInvalid, s.State&sceneStates)
 	case s.Availability > ContentRetired:
 		return fmt.Errorf("%w: content availability %d", ErrInvalid, s.Availability)
 	}
