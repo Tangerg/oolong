@@ -331,7 +331,12 @@ func TestRenderingTracksSourceAndDisplayChangesIndependently(t *testing.T) {
 		t.Fatal("refresh changed the visible result or failed to request a replacement")
 	}
 	cause := errors.New("new renderer failed")
-	testcheck.NoError(t, d.Accept(replacement.Failed(cause)))
+	testcheck.NoError(t, d.Accept(replacement.Prepare(t.Context(), func(_ context.Context, _ string, earlier grid.Drawable) (grid.Drawable, error) {
+		if earlier != nil {
+			t.Error("refresh reused the visible result from a different presentation")
+		}
+		return nil, cause
+	})))
 	if got := d.Current(); d.NeedsPreparation() || got.Revision != shown.Revision || got.State != content.Failed || !errors.Is(got.Err(), cause) {
 		t.Fatalf("failed replacement: %+v", got)
 	}

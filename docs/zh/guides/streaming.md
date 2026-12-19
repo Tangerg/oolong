@@ -26,7 +26,7 @@ contentType: How-to
 
 ## 绘制前准备目标宽度
 
-`markdown.Look.Renderer` 创建的渲染器会返回被动的 `markdown.Snapshot`，它实现了 `grid.WidthPreparer`。每次准备都会收到快照创建时已接受的正文。Markdown 渲染器保留该正文中已定型的块，即最后一个开头行已经结束的顶层块之前的全部块，只渲染其余部分，并按该正文已准备的宽度沿用之前的排版。因此流式回复每个修订的开销约为最后一个块，而不是全文长度。链接引用定义可能改变任何块，含有引用定义的文档会整篇渲染。解析本身不代表宽度相关工作已经完成。在 worker 中调用 `grid.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`grid.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此同一个调度器适用于所有渲染器。
+`markdown.Look.Renderer` 创建的渲染器会返回被动的 `markdown.Snapshot`，它实现了 `grid.WidthPreparer`。调用 `Append` 或 `End` 后，渲染器可复用最近一次仍有效的正文。`Refresh` 和 `Finish` 会清除这项复用依据，让外部资源变化或源内容修正能更新任意块。Markdown 渲染器保留该正文中已定型的块，即最后一个开头行已经结束的顶层块之前的全部块，只渲染其余部分，并按该正文已准备的宽度沿用之前的排版。因此流式回复每个修订的开销约为最后一个块，而不是全文长度。链接引用定义可能改变任何块，含有引用定义的文档会整篇渲染。解析本身不代表宽度相关工作已经完成。在 worker 中调用 `grid.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`grid.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此同一个调度器适用于所有渲染器。
 
 安装一个签名为 `func(width, height int) (bool, error)` 的 `Runtime.SetFramePreparation` 检查，使用 compositor 提供的尺寸检查 Transcript 保留的正文。宽度变化时调度后台准备并返回 `(false, nil)`，由任务交付或 `Refresh` 唤醒所有者再试。就绪时返回 `(true, nil)`；不可恢复的准备失败返回 error，让 `Run` 结束并报告原因。检查不能阻塞，只负责就绪条件：scene 仍拥有候选几何和帧的原子准入，`StreamDocument` 仍拥有源修订与 EOF。旧宽度结果可以保留已解析语法，由队列准备请求的宽度，无需制造新的源修订或重新解析。
 
