@@ -70,9 +70,12 @@ func (s *Snapshot[T]) Presented(element Element) (T, bool) {
 
 // Stage reserves the sole producer of this snapshot in a candidate frame.
 // The returned handle can refine that producer's value until its paint callback returns.
-// It panics outside an active Prepare, during a read-only projection, or when a
-// second producer stages the same snapshot.
+// It panics for a nil snapshot, outside an active Prepare, during read-only
+// projection, or when a second producer stages the same snapshot.
 func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
+	if s == nil {
+		panic(ErrInvalid)
+	}
 	if err := frame.checkProjection(); err != nil {
 		panic(err)
 	}
@@ -130,6 +133,9 @@ type transaction struct {
 type paintLease struct{ tx *transaction }
 
 func (p *paintLease) check(write bool) error {
+	if p == nil {
+		return ErrInvalid
+	}
 	if write && p.tx.root != nil && p.tx.root.observing != 0 {
 		return ErrBusy
 	}

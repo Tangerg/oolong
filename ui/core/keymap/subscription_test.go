@@ -203,6 +203,7 @@ func TestConsumerChecksCannotReenterMapMutationOrRegistration(t *testing.T) {
 		reenter func(*keymap.Map)
 	}{
 		{"bind", func(m *keymap.Map) { m.Bind("inner", input.Chord{Rune: 'y'}) }},
+		{"unchanged timeout", func(m *keymap.Map) { m.SetTimeout(m.Timeout()) }},
 		{"subscribe", func(m *keymap.Map) {
 			m.Subscribe(keymap.SubscriptionConfig{Check: func() error { return nil }, Changed: func() {}})
 		}},
@@ -293,6 +294,7 @@ func TestConsumerPublicationCannotReenterMapMutationOrRegistration(t *testing.T)
 		reenter func(*keymap.Map)
 	}{
 		{"bind", func(m *keymap.Map) { m.Bind("inner", input.Chord{Rune: 'y'}) }},
+		{"unchanged timeout", func(m *keymap.Map) { m.SetTimeout(m.Timeout()) }},
 		{"subscribe", func(m *keymap.Map) {
 			m.Subscribe(keymap.SubscriptionConfig{Check: func() error { return nil }, Changed: func() {}})
 		}},

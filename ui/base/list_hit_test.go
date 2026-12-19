@@ -246,8 +246,12 @@ func TestListHitPreservesTheCommittedFrameWhenDrawingFails(t *testing.T) {
 		probe.inspect = func() { panic("aborted hit frame") }
 		func() {
 			defer func() {
-				if recover() == nil {
-					t.Fatal("invalid draw did not panic")
+				var want any = "aborted hit frame"
+				if invalidFrame {
+					want = scene.ErrInvalid
+				}
+				if got := recover(); got != want {
+					t.Fatalf("draw panic = %v, want %v", got, want)
 				}
 			}()
 			if invalidFrame {

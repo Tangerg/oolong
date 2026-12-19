@@ -85,8 +85,12 @@ func TestTranscriptPlacementRequiresOneLiveFrameOwner(t *testing.T) {
 			}
 			func() {
 				defer func() {
-					if recover() == nil {
+					got := recover()
+					failure, _ := got.(error)
+					if got == nil {
 						t.Error("accepted invalid frame owner")
+					} else if (test == "zero frame" || test == "expired frame" || test == "two roots") && !errors.Is(failure, scene.ErrInvalid) {
+						t.Errorf("invalid frame panic = %v, want ErrInvalid", got)
 					}
 				}()
 				_, _ = root.Prepare(grid.NewSurface(10, 1).View())

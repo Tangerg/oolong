@@ -68,7 +68,6 @@ func (s *Subscription) Close() {
 }
 
 func (m *Map) checkSubscribers() []SubscriptionConfig {
-	m.requireIdle()
 	m.phase = mapChecking
 	defer func() { m.phase = mapIdle }()
 	var subscribers []SubscriptionConfig
@@ -88,6 +87,9 @@ func (m *Map) checkSubscribers() []SubscriptionConfig {
 }
 
 func (m *Map) requireIdle() {
+	if m == nil {
+		panic("keymap: nil map")
+	}
 	switch m.phase {
 	case mapIdle:
 		return

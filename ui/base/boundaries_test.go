@@ -226,20 +226,20 @@ func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 	}
 }
 
-func TestRequiredPresentationOwnersRejectNilReceivers(t *testing.T) {
-	for name, call := range map[string]func(){
-		"Snapshot.Stage":   func() { var s *scene.Snapshot[int]; s.Stage(scene.Frame{}, 1) },
-		"List.Len":         func() { absentList().Len() },
-		"List.At":          func() { absentList().At(0) },
-		"List.At negative": func() { absentList().At(-1) },
+func TestListQueriesRequireAnOwner(t *testing.T) {
+	var l *base.List[int]
+	for name, read := range map[string]func(){
+		"Len":         func() { l.Len() },
+		"At":          func() { l.At(0) },
+		"At negative": func() { l.At(-1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
-				if recover() == nil {
-					t.Fatal("nil owner silently accepted operation")
+				if got := recover(); got != "base: nil list" {
+					t.Fatalf("nil list query panic = %v", got)
 				}
 			}()
-			call()
+			read()
 		})
 	}
 }
@@ -258,7 +258,3 @@ func TestNewCompletionOfferStartsAtItsFirstRowAfterManualScroll(t *testing.T) {
 	c.Offer(base.Token{Query: "new"}, candidates)
 	gridtest.RequireRows(t, scenes.Paint(9, 2, &c), []string{"one......", "two......"})
 }
-
-// absentList is a nil list the compiler cannot prove nil, so the test reaches the
-// method rather than a vet diagnostic.
-func absentList() *base.List[int] { return nil }

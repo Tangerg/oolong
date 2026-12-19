@@ -21,6 +21,21 @@ type List[T any] struct {
 	rows[T]
 }
 
+// A promoted method would fault on the embedded field before checking its owner.
+func (l *List[T]) requiredRows() *rows[T] {
+	if l == nil {
+		panic("base: nil list")
+	}
+	return &l.rows
+}
+
+// Len returns the item count. It panics on a nil List.
+func (l *List[T]) Len() int { return l.requiredRows().Len() }
+
+// At returns the item and whether index is in bounds. It panics on a nil List
+// even when index is negative.
+func (l *List[T]) At(index int) (T, bool) { return l.requiredRows().At(index) }
+
 // rows is what every list-shaped controller shares: owned items, the cursor,
 // scrolling, pointer routing and navigation keys. It has no element of its own;
 // the controller that embeds it supplies the one identity its scene sees, so no

@@ -76,11 +76,13 @@ func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
 	m.replace(options, m.list.selected, revision, func() { m.taken = taken })
 }
 
-// SetLimit changes how many choices may be taken at once. Zero allows every option;
-// a negative limit is a programmer error and panics, because zero already means "no
-// limit" and there is no smaller quantity of choices for a negative one to name.
-// Lowering the limit keeps the earliest choices in option order.
+// SetLimit changes how many choices may be taken at once. Zero allows every option.
+// Lowering the limit keeps the earliest choices in option order. SetLimit panics
+// if the receiver is nil or the limit is negative.
 func (m *MultiSelect[T]) SetLimit(limit int) {
+	if m == nil {
+		panic("base: nil multi-select")
+	}
 	requireMutable(m.element)
 	requireNonNegative("multi-select Limit", limit)
 	if m.limit == limit {

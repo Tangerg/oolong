@@ -89,16 +89,19 @@ func TestANilMapReadsEmptyAndRefusesChanges(t *testing.T) {
 		t.Fatal("a nil map did not read as empty")
 	}
 	for name, change := range map[string]func(){
-		"Bind":        func() { absent.Bind("action", input.Chord{Rune: 'a'}) },
-		"Unbind":      func() { absent.Unbind(input.Chord{Rune: 'a'}) },
-		"Rebind":      func() { absent.Rebind("action", input.Keys{{Rune: 'a'}}) },
-		"SetTimeout":  func() { absent.SetTimeout(keymap.DefaultTimeout + time.Second) },
-		"SetResolver": func() { absent.SetResolver(func(time.Duration, func()) func() { return func() {} }) },
+		"Bind no keys":       func() { absent.Bind("action") },
+		"SetTimeout default": func() { absent.SetTimeout(0) },
+		"SetPressOnly":       func() { absent.SetPressOnly("action", true) },
+		"Bind":               func() { absent.Bind("action", input.Chord{Rune: 'a'}) },
+		"Unbind":             func() { absent.Unbind(input.Chord{Rune: 'a'}) },
+		"Rebind":             func() { absent.Rebind("action", input.Keys{{Rune: 'a'}}) },
+		"SetTimeout":         func() { absent.SetTimeout(keymap.DefaultTimeout + time.Second) },
+		"SetResolver":        func() { absent.SetResolver(func(time.Duration, func()) func() { return func() {} }) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
-				if recover() == nil {
-					t.Fatal("a nil map accepted a change")
+				if got := recover(); got != "keymap: nil map" {
+					t.Fatalf("nil map mutation panic = %v", got)
 				}
 			}()
 			change()

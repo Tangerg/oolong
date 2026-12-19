@@ -326,8 +326,8 @@ func TestMultipleChoiceLimitClampsTheInitialBoundValue(t *testing.T) {
 
 func TestMultipleChoiceLimitRejectsNegativeValues(t *testing.T) {
 	defer func() {
-		if recover() == nil {
-			t.Fatal("SetLimit accepted a negative limit")
+		if got := recover(); got != "base: multi-select Limit cannot be negative" {
+			t.Fatalf("negative limit panic = %v", got)
 		}
 	}()
 	new(base.MultiSelect[string]).SetLimit(-1)
@@ -335,12 +335,12 @@ func TestMultipleChoiceLimitRejectsNegativeValues(t *testing.T) {
 
 func TestNilMultipleChoiceRejectsLimitChanges(t *testing.T) {
 	defer func() {
-		if recover() == nil {
-			t.Fatal("nil MultiSelect silently ignored mutation")
+		if got := recover(); got != "base: nil multi-select" {
+			t.Fatalf("nil MultiSelect.SetLimit panic = %v", got)
 		}
 	}()
 	var field *base.MultiSelect[string]
-	field.SetLimit(-1)
+	field.SetLimit(1)
 }
 
 func TestReplacingMultipleChoicesMovesTheTakenSetByValue(t *testing.T) {

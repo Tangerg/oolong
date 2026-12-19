@@ -62,8 +62,9 @@ func newBinding(action Action, keys input.Keys) Binding {
 
 // Map associates chord sequences with actions.
 //
-// The zero value is an empty map. Like a built-in map, a nil *Map reads as empty and
-// panics when changed. A Map must not be copied after first use: a copy
+// The zero value is an empty map. A nil *Map reads as empty. Binding and
+// policy setters panic on a nil or busy map even for an unchanged request.
+// A Map must not be copied after first use: a copy
 // would share the binding store and lookup tree while rebuilding only one of them.
 // Binding and policy changes require every consumer's Check to succeed before
 // commit; a refusal panics with that error. All consumers Publish the committed
@@ -88,6 +89,7 @@ type Map struct {
 // which is reserved for no action, and an invalid chord panic before any consumer
 // checks or mutation.
 func (m *Map) Bind(action Action, keys ...input.Chord) {
+	m.requireIdle()
 	requireAction(action)
 	if len(keys) == 0 {
 		return
@@ -107,6 +109,7 @@ func (m *Map) Bind(action Action, keys ...input.Chord) {
 }
 
 func (m *Map) Unbind(keys ...input.Chord) bool {
+	m.requireIdle()
 	node := m.root.follow(keys)
 	if node == nil || node.slot == 0 {
 		return false
@@ -125,6 +128,7 @@ func (m *Map) Unbind(keys ...input.Chord) bool {
 // before any consumer checks or mutation. A result equal to the current bindings
 // changes nothing.
 func (m *Map) Rebind(action Action, sequences ...input.Keys) {
+	m.requireIdle()
 	requireAction(action)
 	var replacement []Binding
 	for _, keys := range sequences {
@@ -227,6 +231,7 @@ func (m *Map) suppresses(key input.Key, action Action) bool {
 // SetPressOnly makes a repeated stroke consume its binding without running the
 // action. A terminal must report repeat transitions to distinguish a held key.
 func (m *Map) SetPressOnly(action Action, enabled bool) {
+	m.requireIdle()
 	requireAction(action)
 	if m.pressOnly[action] == enabled {
 		return
@@ -318,6 +323,7 @@ func (m *Map) Timeout() time.Duration {
 // SetTimeout invalidates pending sequences with the old timing policy. Nonpositive
 // durations select DefaultTimeout, including for the zero Map.
 func (m *Map) SetTimeout(timeout time.Duration) {
+	m.requireIdle()
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
@@ -339,6 +345,7 @@ func (m *Map) Resolver() Resolver {
 // SetResolver replaces prefix scheduling and revokes old pending sequences.
 // Nil waits for a further key to settle an exact prefix.
 func (m *Map) SetResolver(resolver Resolver) {
+	m.requireIdle()
 	if m.resolver == nil && resolver == nil {
 		return
 	}

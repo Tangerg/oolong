@@ -1,6 +1,7 @@
 package scene_test
 
 import (
+	"errors"
 	"image"
 	"testing"
 	"testing/synctest"
@@ -127,5 +128,37 @@ func TestSnapshotProducerAndBorrowLifetimeAreExplicit(t *testing.T) {
 	panics(func() { _, _ = r.Prepare(grid.NewSurface(1, 1).View()) })
 	if snapshot.Value() != 2 {
 		t.Fatal("duplicate producer partially committed")
+	}
+}
+
+func TestProjectionRequiresALiveLeaseAndSnapshot(t *testing.T) {
+	var absent *scene.Snapshot[int]
+	var current scene.Snapshot[int]
+	var expired scene.Frame
+	e := scene.NewElement(scene.ElementConfig{Paint: func(f scene.Frame) {
+		expired = f
+		defer func() {
+			if got, _ := recover().(error); !errors.Is(got, scene.ErrInvalid) {
+				t.Fatalf("nil snapshot panic = %v", got)
+			}
+		}()
+		absent.Stage(f, 1)
+	}})
+	r := root(t, e)
+	p, err := r.Prepare(grid.NewSurface(1, 1).View())
+	testcheck.NoError(t, err)
+	p.Commit(0)
+	for _, f := range []scene.Frame{{}, expired} {
+		if err := e.CheckProjection(f); !errors.Is(err, scene.ErrInvalid) {
+			t.Errorf("invalid frame error = %v", err)
+		}
+		func() {
+			defer func() {
+				if got, _ := recover().(error); !errors.Is(got, scene.ErrInvalid) {
+					t.Errorf("invalid frame panic = %v", got)
+				}
+			}()
+			current.Stage(f, 2)
+		}()
 	}
 }

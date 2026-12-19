@@ -22,10 +22,11 @@ import (
 var internalAssertions = map[string]string{
 	"ui/base:Editor.applyContent":                             "SetContent and Restore document the foreign element panic before changing the document or undo history",
 	"ui/base:rows.configure":                                  "NewList and NewTable document the mutually exclusive row painters before building any items",
+	"ui/base:List.requiredRows":                               "List.Len and List.At document the nil receiver panic before any access to the embedded rows, including for an invalid index",
 	"ui/core/keymap:newBinding":                               "Map.Bind and Map.Rebind document the invalid-chord panic before consumer checks or changes to the ordered bindings",
 	"ui/core/keymap:requireAction":                            "Map.Bind and Map.Rebind document that an empty action panics before any consumer check or mutation",
 	"ui/core/keymap:Map.checkSubscribers":                     "SubscriptionConfig.Check documents consumer refusal before binding or policy mutation; the original refusal is propagated unchanged",
-	"ui/core/keymap:Map.requireIdle":                          "Map and SubscriptionConfig prohibit reentrant mutation or subscription during consumer checks and publication; the phase guard runs before any binding, policy or subscriber change",
+	"ui/core/keymap:Map.requireIdle":                          "Map documents the nil receiver and phase requirements before binding and policy requests. SubscriptionConfig prohibits registration during checks or publication",
 	"extensions/markdown:blockNestingContext.SetOpenedBlocks": "Goldmark has no error return here; parse catches this private budget termination and public renderers return ErrBlockNestingLimit",
 	"extensions/markdown:parse":                               "only unexpected panic values are rethrown; the private block nesting termination becomes an explicit parse error",
 	"extensions/markdown:documentLayout.place":                "Doc and Snapshot projection methods and Snapshot.PrepareWidth document refusal when combined block heights cannot fit an int",
