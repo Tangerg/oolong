@@ -90,20 +90,6 @@ func clusterPosition(line string, at int, affinity text.Affinity) int {
 	return text.NextCluster(line, at-1)
 }
 
-// offsetInLines is the read-only form used by render projections that must not
-// initialize or otherwise mutate the editor they reflect.
-func offsetInLines(lines []string, c text.Position) int {
-	if len(lines) == 0 {
-		return 0
-	}
-	line := min(max(c.Line, 0), len(lines)-1)
-	at := 0
-	for i := range line {
-		at += len(lines[i]) + 1
-	}
-	return at + min(max(c.Byte, 0), len(lines[line]))
-}
-
 func (s *EditSession) joinsWhatPrecedes(at text.Position, body string) bool {
 	if at.Line < 0 || at.Line >= len(s.lines) {
 		return false
@@ -152,28 +138,6 @@ func (s *editBuffer) spansWholeClusters(m elementMark) bool {
 	return text.IsClusterBoundary(line, start.Byte) && text.IsClusterBoundary(line, end.Byte)
 }
 
-func (s *editBuffer) byteLength() int {
-	n := max(len(s.lines)-1, 0)
-	for _, line := range s.lines {
-		n += len(line)
-	}
-	return n
-}
-
-func (s *editBuffer) offsetOf(c text.Position) int {
-	return offsetInLines(s.lines, c)
-}
-
-func (s *editBuffer) caretAt(at int) text.Position {
-	for i, line := range s.lines {
-		if at <= len(line) {
-			return text.Position{Line: i, Byte: max(at, 0)}
-		}
-		at -= len(line) + 1
-	}
-	return s.end()
-}
-
 type elementBinding struct {
 	*elementData
 	space bool
@@ -196,19 +160,4 @@ func (s *EditSession) elementRange(m elementMark) Element {
 		Start: start.Byte,
 		End:   start.Byte + (m.End - m.Start),
 	}
-}
-
-func (s *EditSession) textBetween(start, end text.Position) string {
-	if start.Line == end.Line {
-		return s.lines[start.Line][start.Byte:end.Byte]
-	}
-	var b strings.Builder
-	b.WriteString(s.lines[start.Line][start.Byte:])
-	for i := start.Line + 1; i < end.Line; i++ {
-		b.WriteByte('\n')
-		b.WriteString(s.lines[i])
-	}
-	b.WriteByte('\n')
-	b.WriteString(s.lines[end.Line][:end.Byte])
-	return b.String()
 }

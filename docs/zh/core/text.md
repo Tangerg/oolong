@@ -58,6 +58,8 @@ contentType: Reference
 
 `text.IsClusterBoundary(source, byteOffset)` 检查一个字符串中的字节位置。对于两段文本，`text.Joins(left, right)` 判断是否有字素跨越拼接点。它会考虑区域指示符重新配对，也能处理从 UTF-8 编码中间切开的文本。编辑器在插入原子元素或重复密码掩码前使用这项判断。
 
+独占布局时，用 `layout.ReplaceLines(first, count, lines, revision)` 原地替换逻辑行。布局按当前宽度重新排版替换的行。修改前需要结束所有读取，包括 `TextRects` 的迭代。`Row` 和 `Rows` 返回的行在后续修改后仍然有效。
+
 `LayoutConfig.ReserveCaret` 为末行填满宽度的已折行逻辑行保留插入续行。光标、命中、选区与行数测量共用该投影；向后亲和性也不能将插入光标放到分配列宽之外。该选项默认关闭，不折行布局忽略它，因此被动文字不会额外增加尾行。
 
 用 `Layout.TextRects(selection, first, limit)` 仅绘制可见行中的选中文字。它按绝对坐标返回矩形，不包含结束行，水平裁剪由视图负责。`Layout.Rects` 则包含硬换行标记，并按布局宽度裁剪。

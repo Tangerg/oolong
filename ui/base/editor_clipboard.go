@@ -110,7 +110,7 @@ func (e *Editor) recordClipboard(err error) {
 }
 
 func (e *Editor) finishClipboardFeedback(turn *byte, err error) {
-	e.requireMutable()
+	e.Session().requireMutable()
 	if e.clipboardFeedback.finish(turn, err) {
 		e.element.Invalidate()
 	}

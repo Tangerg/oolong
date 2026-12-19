@@ -2,6 +2,7 @@ package weakset_test
 
 import (
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/internal/weakset"
@@ -15,6 +16,9 @@ func TestLiveMembersKeepRegistrationOrder(t *testing.T) {
 	s.Add(first)
 	s.Add(second)
 	live := s.Live()
+	if !slices.Equal(slices.Collect(s.All()), live) {
+		t.Fatal("iteration and snapshot have different registration orders")
+	}
 	if len(live) != 2 || live[0] != first || live[1] != second {
 		t.Fatalf("live = %v, want first then second", live)
 	}
@@ -30,6 +34,9 @@ func TestCollectedMembersLeaveTheRegistry(t *testing.T) {
 	var s weakset.Set[member]
 	s.Add(&member{"transient"})
 	runtime.GC()
+	for range s.All() {
+		t.Fatal("iteration visited a collected member")
+	}
 	if live := s.Live(); len(live) != 0 {
 		t.Fatalf("a collected member is still live: %v", live)
 	}

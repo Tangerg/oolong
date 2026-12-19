@@ -52,8 +52,6 @@ func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) 
 }
 
 func (e *Editor) InsertRune(r rune) {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
 	// InsertRune cannot create logical lines; Printable preserves tabs but not line breaks.
 	e.insert(text.Printable(string(r)), true)
 }
@@ -160,7 +158,7 @@ func (e *Editor) ElementAt(at text.Position) (Element, bool) {
 	if at.Line < 0 || at.Line >= len(lines) || at.Byte < 0 || at.Byte >= len(lines[at.Line]) {
 		return Element{}, false
 	}
-	offset := offsetInLines(lines, at)
+	offset := e.Session().offsetOf(at)
 	for _, m := range e.Session().marks {
 		if m.Covers(offset) {
 			return e.Session().elementOf(m), true

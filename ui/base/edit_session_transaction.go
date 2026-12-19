@@ -30,7 +30,6 @@ type editReplacement struct {
 // its local interaction state. Publication is last so a subscriber's newer edit
 // cannot be overwritten by unfinished work from this transaction.
 func (s *EditSession) replace(view *Editor, replacement editReplacement, settleView func(text.Position, bool)) {
-	s.requireMutable()
 	s.ensure()
 	start, end := replacement.start, replacement.end
 	if replacement.whole {
@@ -45,19 +44,29 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 	} else {
 		changed = len(replacement.marks) != 0 || s.replacementChanges(start, end, value)
 	}
+	var undo editPatch
 	var next editBuffer
 	var change ChangeMap
 	var caret text.Position
 	if changed {
-		next, change, caret = replacingBuffer(s.editBuffer, start, end, value, replacement.marks)
-		if len(replacement.marks) > 0 && !s.admitElements(next) {
+		var patch editPatch
+		patch, change, caret = s.replacement(start, end, value, replacement.marks)
+		admit := len(replacement.marks) > 0 && s.acceptElements != nil
+		next, undo = patch.exchange(s.editBuffer, admit)
+		next.settleMarks()
+		if admit && !s.admitElements(next) {
 			return
+		}
+		if replacement.whole {
+			// A whole replacement has no edit location. Keep unchanged edges stable for peer views.
+			change.Start = commonRunePrefix(previous, value)
+			change.OldEnd, change.NewEnd = commonRuneSuffixStarts(previous, value, change.Start)
 		}
 	}
 	if view != nil {
 		view.prepareEdit()
 	}
-	s.prepareHistory(view, replacement.history, changed)
+	s.prepareHistory(view, replacement.history, undo, change)
 	if !changed {
 		if settleView != nil {
 			settleView(end, false)
@@ -67,23 +76,14 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 		}
 		return
 	}
-	if replacement.whole {
-		// A whole replacement has no edit location. Keep unchanged edges stable for peer views.
-		change.Start = commonRunePrefix(previous, value)
-		change.OldEnd, change.NewEnd = commonRuneSuffixStarts(previous, value, change.Start)
-	}
-	before := s.lines
 	s.editBuffer = next
 	if settleView != nil {
 		settleView(caret, true)
 	}
-	s.commit(view, before, change, replacement.history != discardEdits)
+	s.commit(view, undo, change)
 }
 
 func (s *EditSession) admitElements(next editBuffer) bool {
-	if s.acceptElements == nil {
-		return true
-	}
 	s.checking = true
 	defer func() { s.checking = false }()
 	return s.acceptElements(EditContent{owner: s.elementOwner, value: strings.Join(next.lines, "\n"), marks: slices.Clone(next.marks)})
@@ -106,75 +106,31 @@ func (s *EditSession) replacementChanges(start, end text.Position, value string)
 	return false
 }
 
-func replacingBuffer(s editBuffer, start, end text.Position, value string, insert []elementMark) (editBuffer, ChangeMap, text.Position) {
-	s.marks = slices.Clone(s.marks)
-	before := s.lines
-	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
-	// Inserting at the boundary or consuming the separator revokes its ownership,
-	// even when another space subsequently occupies the same offset.
-	for i, m := range s.marks {
-		if m.End == edit.Start {
-			s.marks[i].Kind.space = false
-		}
-	}
-	s.marks = edit.Shift(s.marks, s.byteLength())
-	change := ChangeMap{Start: edit.Start, OldEnd: edit.End, NewEnd: edit.Start + len(value)}
-
-	last := start.Line + strings.Count(value, "\n")
-	lines := make([]string, len(before)+last-end.Line)
-	copy(lines, before[:start.Line])
-	tail := before[end.Line][end.Byte:]
-	line := start.Line
-	for part := range strings.SplitSeq(value, "\n") {
-		var prefix, suffix string
-		if line == start.Line {
-			prefix = before[start.Line][:start.Byte]
-		}
-		if line == last {
-			suffix = tail
-		}
-		lines[line] = ownedEditLine(prefix, part, suffix)
-		line++
-	}
-	copy(lines[last+1:], before[end.Line+1:])
-	s.lines = lines
-	caret := text.Position{Line: last, Byte: len(lines[last]) - len(tail)}
-	if len(insert) > 0 {
-		where, _ := slices.BinarySearchFunc(s.marks, insert[0], func(a, b elementMark) int { return a.Start - b.Start })
-		s.marks = slices.Insert(s.marks, where, insert...)
-	}
-	s.settleMarks()
-	return s, change, caret
-}
-
 func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
-	s.requireMutable()
 	requireMaskable(mask)
 	if s.singleLine == singleLine && s.mask == mask {
 		return
 	}
 	entering := !s.oneLine() && (singleLine || mask != "")
 	s.singleLine, s.mask = singleLine, strings.Clone(mask)
+	for current := range s.views.All() {
+		current.policyChanged()
+	}
 	if entering {
 		// Clearing history also prevents a later undo from restoring old line breaks.
-		s.history.clear()
+		s.forgetHistory()
 		if len(s.lines) > 1 {
-			before := s.lines
-			at := offsetInLines(before, view.caret)
+			before := editPatch{lines: s.lines, count: 1}
+			at := s.offsetOf(view.caret)
 			flattened := text.SingleLine(s.Text())
-			s.lines = []string{flattened}
+			s.editBuffer = editBuffer{lines: []string{flattened}, marks: s.marks}
 			s.settleMarks()
-			view.endTyping()
 			view.finishReplacement(s.caretAt(at), true)
-			s.commit(view, before, ChangeMap{OldEnd: len(flattened), NewEnd: len(flattened)}, false)
+			s.commit(view, before, ChangeMap{OldEnd: len(flattened), NewEnd: len(flattened)})
 			return
 		}
 	}
-	views := s.views.Live()
-	for _, current := range views {
-		current.policyChanged()
-	}
-	invalidateViews(views)
+	invalidateViews(s.views.Live())
 }
 
 func (s *EditSession) insertElement(view *Editor, start, end text.Position, spec ElementSpec, settleView func(text.Position, bool)) Element {
@@ -182,7 +138,6 @@ func (s *EditSession) insertElement(view *Editor, start, end text.Position, spec
 	if body == "" {
 		return Element{}
 	}
-	s.requireMutable()
 	s.ensure()
 	lead := ""
 	if s.joinsWhatPrecedes(start, body) {

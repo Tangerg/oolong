@@ -42,7 +42,7 @@ func TestEditorHistoryClearsPoppedSnapshots(t *testing.T) {
 		t.Fatal("undo did not restore the empty document")
 	}
 	for i, state := range history.undo[:cap(history.undo)] {
-		if state.lines != nil || state.marks != nil {
+		if state.patch.lines != nil || state.patch.marks != nil {
 			t.Fatalf("popped undo slot %d retained %+v", i, state)
 		}
 	}
@@ -51,7 +51,7 @@ func TestEditorHistoryClearsPoppedSnapshots(t *testing.T) {
 		t.Fatal("redo did not restore the element")
 	}
 	for i, state := range history.redo[:cap(history.redo)] {
-		if state.lines != nil || state.marks != nil {
+		if state.patch.lines != nil || state.patch.marks != nil {
 			t.Fatalf("popped redo slot %d retained %+v", i, state)
 		}
 	}

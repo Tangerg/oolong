@@ -41,6 +41,56 @@ func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
 	check("aaaa", 3, 0, 1, 0)
 }
 
+func TestTypingAcrossLinesPreservesUnchangedTextAndPeerSelection(t *testing.T) {
+	const original = "start\nabc\nxyz\nlast"
+	const edited = "start\na界yz\nlast"
+	s := base.NewEditSession(base.EditSessionConfig{Initial: original})
+	writer := base.NewEditor(base.EditorConfig{Session: s})
+	reader := base.NewEditor(base.EditorConfig{Session: s})
+	before := reader.Snapshot()
+	reader.SetCursor(text.Position{Line: 2, Byte: 2})
+	reader.Anchor()
+	reader.SetCursor(text.Position{Line: 3, Byte: 2})
+	writer.SetCursor(text.Position{Line: 1, Byte: 1})
+	writer.Anchor()
+	writer.SetCursor(text.Position{Line: 2, Byte: 1})
+	check := func(want string, last int) {
+		t.Helper()
+		if s.Text() != want || reader.Selected() != "z\nla" || reader.Cursor() != (text.Position{Line: last, Byte: 2}) {
+			t.Fatalf("text %q, selection %q, peer caret %+v", s.Text(), reader.Selected(), reader.Cursor())
+		}
+	}
+	writer.InsertRune('界')
+	writer.InsertRune('!')
+	writer.DeleteBack()
+	check(edited, 2)
+	writer.Undo()
+	check(original, 3)
+	writer.Redo()
+	check(edited, 2)
+	writer.Restore(before)
+	check(original, 3)
+}
+
+func TestElementAdmissionSeesCurrentAndProposedLinesSeparately(t *testing.T) {
+	const initial = "one\ntwo\nthree"
+	var session *base.EditSession
+	var candidate base.EditContent
+	session = base.NewEditSession(base.EditSessionConfig{Initial: initial, AcceptElements: func(content base.EditContent) bool {
+		candidate = content
+		if session.Text() != initial {
+			t.Fatalf("proposed edit became visible during admission: %q", session.Text())
+		}
+		return false
+	}})
+	e := base.NewEditor(base.EditorConfig{Session: session})
+	e.SetCursor(text.Position{Line: 1, Byte: 1})
+	e.InsertElement(base.ElementSpec{Text: "[tag]"})
+	if e.Text() != initial || candidate.Text() != "one\nt[tag]wo\nthree" {
+		t.Fatalf("rejected edit left %q, proposed %q", e.Text(), candidate.Text())
+	}
+}
+
 func TestElementInsertionPublishesIdentityBeforeSubscribersRun(t *testing.T) {
 	s := base.NewEditSession(base.EditSessionConfig{})
 	editor := base.NewEditor(base.EditorConfig{Session: s})

@@ -25,7 +25,7 @@ func (e *Editor) viewState() editorViewState {
 }
 
 func (e *Editor) beginViewUpdate() {
-	e.requireMutable()
+	e.Session().requireMutable()
 	if e.updates.depth == 0 {
 		e.updates.before = e.viewState()
 	}
@@ -42,11 +42,6 @@ func (e *Editor) endViewUpdate() {
 func (e *Editor) publishViewUpdate() {
 	e.updates.before = e.viewState()
 	e.updates.changes.publish(struct{}{}, e.element.Invalidate)
-}
-
-func (e *Editor) requireMutable() {
-	requireMutable(e.element)
-	e.Session().requireMutable()
 }
 
 func (e *Editor) replacementRange() (text.Position, text.Position) {
@@ -80,11 +75,26 @@ func (e *Editor) restoreCaret(at text.Position) {
 	e.selection = editorSelectionNone
 }
 
-func (e *Editor) documentChanged(before []string, change ChangeMap, initiator bool) {
+func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator bool) {
+	doc := e.Session()
+	first := previous.start.line
+	if e.layout != nil {
+		lines := doc.lines[first : first+previous.count]
+		e.layout.ReplaceLines(first, len(previous.lines), editorLines(lines), change.After)
+	}
 	if !initiator {
-		doc := e.Session()
 		remap := func(at text.Position, snap text.Affinity) text.Position {
-			next := doc.caretAt(change.Position(offsetInLines(before, at)))
+			// Positions outside the run retain their line-local coordinates.
+			line := at.Line - first
+			if line < 0 {
+				return at
+			}
+			if line >= len(previous.lines) {
+				at.Line += previous.count - len(previous.lines)
+				return at
+			}
+			inside := offsetInLines(previous.lines, text.Position{Line: line, Byte: at.Byte})
+			next := doc.caretAt(change.Position(previous.start.offset + inside))
 			next.Affinity = at.Affinity
 			return doc.normalizeCaret(next, snap)
 		}

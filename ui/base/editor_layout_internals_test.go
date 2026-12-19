@@ -43,6 +43,9 @@ func TestPresentedEditorLayoutIsTheLayoutOfItsText(t *testing.T) {
 		}
 		mounted.Draw(surface.View())
 		got := editor.layout
+		if got.Revision() != editor.Revision() {
+			t.Fatalf("step %d: layout revision %d, document revision %d", step, got.Revision(), editor.Revision())
+		}
 		want := text.NewLayout(text.LayoutConfig{Lines: editorLines(editor.Session().lines), Width: got.Width(), ReserveCaret: true})
 		if !slices.EqualFunc(got.Rows(), want.Rows(), func(a, b text.LayoutRow) bool {
 			return a.Line == b.Line && a.From == b.From && a.To == b.To && a.Joined == b.Joined && slices.Equal(a.Content, b.Content)

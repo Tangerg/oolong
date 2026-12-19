@@ -3,6 +3,7 @@
 package weakset
 
 import (
+	"iter"
 	"weak"
 
 	"github.com/Tangerg/oolong/ui/internal/retention"
@@ -19,6 +20,18 @@ func (s *Set[T]) Add(member *T) {
 		s.Prune(nil)
 	}
 	s.members = append(s.members, weak.Make(member))
+}
+
+// All visits live members in registration order without retaining a snapshot.
+// Use Live instead if visiting a member can change the set.
+func (s *Set[T]) All() iter.Seq[*T] {
+	return func(yield func(*T) bool) {
+		for _, reference := range s.members {
+			if member := reference.Value(); member != nil && !yield(member) {
+				return
+			}
+		}
+	}
 }
 
 // Prune drops collected members and, when keep is not nil, the live members keep

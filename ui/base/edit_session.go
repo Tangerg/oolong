@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
@@ -47,11 +46,6 @@ type EditSession struct {
 	mask           string
 	views          weakset.Set[Editor]
 	lastChange     ChangeMap
-}
-
-type editBuffer struct {
-	lines []string
-	marks []elementMark
 }
 
 // EditSessionConfig supplies the initial document and its single-line and masking
@@ -98,20 +92,18 @@ func (s *EditSession) LastChange() ChangeMap {
 // Reset replaces the document and starts a new undo sequence. Existing views are
 // mapped by the same transaction as a normal edit, never synchronized afterward.
 func (s *EditSession) Reset(value string) {
+	s.requireMutable()
 	s.replace(nil, editReplacement{text: value, whole: true, history: discardEdits}, nil)
 }
 
-func (s *EditSession) commit(initiator *Editor, oldLines []string, change ChangeMap, extendHistory bool) {
+func (s *EditSession) commit(initiator *Editor, previous editPatch, change ChangeMap) {
 	change.Before = s.Revision()
 	change.After = change.Before + 1
-	if extendHistory {
-		s.history.extend(change)
-	}
+	s.lastChange = change
 	views := s.views.Live()
 	for _, view := range views {
-		view.documentChanged(oldLines, change, view == initiator)
+		view.documentChanged(previous, change, view == initiator)
 	}
-	s.lastChange = change
 	s.changes.publish(change, func() { invalidateViews(views) })
 }
 
@@ -126,7 +118,7 @@ func (s *EditSession) requireMutable() {
 	if s.checking {
 		panic("base: edit during element admission")
 	}
-	for _, view := range s.views.Live() {
+	for view := range s.views.All() {
 		requireMutable(view.element)
 	}
 }
@@ -145,14 +137,6 @@ func (s *EditSession) ensure() {
 	if len(s.lines) == 0 {
 		s.lines = []string{""}
 	}
-}
-
-func (s *editBuffer) end() text.Position {
-	if len(s.lines) == 0 {
-		return text.Position{}
-	}
-	last := len(s.lines) - 1
-	return text.Position{Line: last, Byte: len(s.lines[last])}
 }
 
 func (s *EditSession) oneLine() bool { return s.singleLine || s.mask != "" }

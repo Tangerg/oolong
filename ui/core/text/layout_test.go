@@ -244,9 +244,23 @@ func FuzzLayoutPositionsRemainGraphemeBoundaries(f *testing.F) {
 	})
 }
 
-// A splice re-wraps only the lines it replaces. Whatever was kept must be exactly
-// what wrapping the whole new document would have produced, wherever the edit is.
-func TestSplicedLayoutMatchesAFreshLayout(t *testing.T) {
+func TestReplaceLinesKeepsDetachedRowsAndOwnsTheReplacement(t *testing.T) {
+	layout := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("before", grid.Style{}), text.Of("tail", grid.Style{})}})
+	old, _ := layout.Row(0)
+	rows := layout.Rows()
+	lines := []text.Line{text.Of("after", grid.Style{}), nil}
+	layout.ReplaceLines(0, 1, lines, 2)
+	lines[0][0].Text = "mutated"
+	if old.Content.String() != "before" || rows[1].Line != 1 || rows[1].Content.String() != "tail" {
+		t.Fatalf("replacement changed prior snapshots: %+v, %+v", old, rows)
+	}
+	rows[1].Content[0].Text = "changed"
+	if got := layout.Text(text.Range{End: text.Position{Line: 3}}); got != "after\n\ntail" {
+		t.Fatalf("layout aliases input or old rows: %q", got)
+	}
+}
+
+func TestReplaceLinesMatchesAFreshLayout(t *testing.T) {
 	pieces := []string{"a", "word ", " ", "界", "é", "\t", "\x1b", "👩‍💻", "long-unbroken-token"}
 	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // reproducibility is the point
 	document := func(n int) []text.Line {
@@ -265,18 +279,18 @@ func TestSplicedLayoutMatchesAFreshLayout(t *testing.T) {
 			for _, reserve := range []bool{false, true} {
 				config := text.LayoutConfig{Lines: document(1 + random.IntN(6)), Width: width, Wrap: wrap, ReserveCaret: reserve}
 				layout := text.NewLayout(config)
-				for range 20 {
+				for revision := range uint64(20) {
 					first := random.IntN(len(config.Lines) + 1)
 					count := random.IntN(len(config.Lines) - first + 1)
 					replacement := document(random.IntN(3))
 					config.Lines = slices.Concat(config.Lines[:first], replacement, config.Lines[first+count:])
-					layout = layout.Splice(first, count, replacement, 9)
+					layout.ReplaceLines(first, count, replacement, revision)
 					fresh := text.NewLayout(config)
 					if got, want := layout.Rows(), fresh.Rows(); !slices.EqualFunc(got, want, sameRow) {
-						t.Fatalf("wrap %d width %d reserve %t: spliced rows %+v, want %+v", wrap, width, reserve, got, want)
+						t.Fatalf("wrap %d width %d reserve %t: updated rows %+v, want %+v", wrap, width, reserve, got, want)
 					}
-					if layout.Revision() != 9 || layout.Width() != fresh.Width() {
-						t.Fatalf("splice changed the layout's identity: revision %d width %d", layout.Revision(), layout.Width())
+					if layout.Revision() != revision || layout.Width() != fresh.Width() {
+						t.Fatalf("after replacement: revision %d width %d", layout.Revision(), layout.Width())
 					}
 				}
 			}
@@ -288,16 +302,16 @@ func sameRow(a, b text.LayoutRow) bool {
 	return a.Line == b.Line && a.From == b.From && a.To == b.To && a.Joined == b.Joined && slices.Equal(a.Content, b.Content)
 }
 
-func TestSpliceOutsideTheLayoutPanics(t *testing.T) {
+func TestReplaceLinesOutsideTheLayoutPanics(t *testing.T) {
 	layout := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("one", grid.Style{})}})
 	for _, edit := range [][2]int{{-1, 0}, {0, 2}, {2, 0}, {0, -1}} {
 		func() {
 			defer func() {
 				if recover() == nil {
-					t.Errorf("Splice(%d, %d) did not panic", edit[0], edit[1])
+					t.Errorf("ReplaceLines(%d, %d) did not panic", edit[0], edit[1])
 				}
 			}()
-			layout.Splice(edit[0], edit[1], nil, 0)
+			layout.ReplaceLines(edit[0], edit[1], nil, 0)
 		}()
 	}
 }

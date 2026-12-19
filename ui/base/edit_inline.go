@@ -41,7 +41,6 @@ func (e *Editor) ResetContent(value string, elements []InlineElement) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	s := e.Session()
-	s.requireMutable()
 	var out strings.Builder
 	var content EditContent
 	from := 0

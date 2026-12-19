@@ -1,0 +1,153 @@
+package base
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/retention"
+)
+
+type editBuffer struct {
+	lines  []string
+	marks  []elementMark
+	origin lineOrigin
+}
+
+// The first replaced line starts at the same document byte before and
+// after an edit. Nearby edits and mark lookups can start their scan there.
+type lineOrigin struct {
+	line, offset int
+}
+
+// An edit replaces one run of logical lines and the document-wide marks.
+// The session owns the only mutable line table. History retains just the
+// displaced strings and takes ownership of the previous marks.
+type editPatch struct {
+	start lineOrigin
+	count int
+	lines []string
+	marks []elementMark
+}
+
+// exchange transfers whole tables when the edit spans the document.
+// For a partial edit, only element admission can still observe or reject
+// the proposed change, so only that path needs a separate line table.
+func (p editPatch) exchange(b editBuffer, preview bool) (editBuffer, editPatch) {
+	next := editBuffer{origin: p.start, lines: p.lines, marks: p.marks}
+	undo := editPatch{start: p.start, count: len(p.lines), lines: b.lines, marks: b.marks}
+	if p.count == len(b.lines) {
+		return next, undo
+	}
+	first, limit := p.start.line, p.start.line+p.count
+	undo.lines = slices.Clone(b.lines[first:limit])
+	if preview {
+		next.lines = slices.Concat(b.lines[:first], p.lines, b.lines[limit:])
+	} else {
+		next.lines = retention.Trim(slices.Replace(b.lines, first, limit, p.lines...))
+	}
+	return next, undo
+}
+
+func (s *editBuffer) replacement(start, end text.Position, value string, insert []elementMark) (editPatch, ChangeMap, text.Position) {
+	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
+	change := ChangeMap{Start: edit.Start, OldEnd: edit.End, NewEnd: edit.Start + len(value)}
+	patch := editPatch{
+		start: lineOrigin{line: start.Line, offset: edit.Start - start.Byte},
+		count: end.Line - start.Line + 1,
+		lines: make([]string, strings.Count(value, "\n")+1),
+		marks: slices.Clone(s.marks),
+	}
+	// Inserting at the boundary or consuming the separator revokes its ownership,
+	// even when another space subsequently occupies the same offset.
+	for i, m := range patch.marks {
+		if m.End == edit.Start {
+			patch.marks[i].Kind.space = false
+		}
+	}
+	if len(patch.marks) > 0 {
+		patch.marks = edit.Shift(patch.marks, s.byteLength())
+	}
+	if len(insert) > 0 {
+		where, _ := slices.BinarySearchFunc(patch.marks, insert[0], func(a, b elementMark) int { return a.Start - b.Start })
+		patch.marks = slices.Insert(patch.marks, where, insert...)
+	}
+	last := len(patch.lines) - 1
+	tail := s.lines[end.Line][end.Byte:]
+	line := 0
+	for part := range strings.SplitSeq(value, "\n") {
+		var prefix, suffix string
+		if line == 0 {
+			prefix = s.lines[start.Line][:start.Byte]
+		}
+		if line == last {
+			suffix = tail
+		}
+		patch.lines[line] = ownedEditLine(prefix, part, suffix)
+		line++
+	}
+	caret := text.Position{Line: start.Line + last, Byte: len(patch.lines[last]) - len(tail)}
+	return patch, change, caret
+}
+
+func (s *editBuffer) end() text.Position {
+	if len(s.lines) == 0 {
+		return text.Position{}
+	}
+	last := len(s.lines) - 1
+	return text.Position{Line: last, Byte: len(s.lines[last])}
+}
+
+func (s *editBuffer) byteLength() int {
+	return s.offsetOf(s.end())
+}
+
+func (s *editBuffer) offsetOf(c text.Position) int {
+	if c.Line < s.origin.line {
+		return offsetInLines(s.lines, c)
+	}
+	c.Line -= s.origin.line
+	return s.origin.offset + offsetInLines(s.lines[s.origin.line:], c)
+}
+
+func (s *editBuffer) caretAt(at int) text.Position {
+	first := 0
+	if at >= s.origin.offset {
+		first = s.origin.line
+		at -= s.origin.offset
+	}
+	for i, line := range s.lines[first:] {
+		if at <= len(line) {
+			return text.Position{Line: first + i, Byte: max(at, 0)}
+		}
+		at -= len(line) + 1
+	}
+	return s.end()
+}
+
+func offsetInLines(lines []string, c text.Position) int {
+	if len(lines) == 0 {
+		return 0
+	}
+	line := min(max(c.Line, 0), len(lines)-1)
+	at := 0
+	for i := range line {
+		at += len(lines[i]) + 1
+	}
+	return at + min(max(c.Byte, 0), len(lines[line]))
+}
+
+func (s *editBuffer) textBetween(start, end text.Position) string {
+	if start.Line == end.Line {
+		return s.lines[start.Line][start.Byte:end.Byte]
+	}
+	var b strings.Builder
+	b.WriteString(s.lines[start.Line][start.Byte:])
+	for i := start.Line + 1; i < end.Line; i++ {
+		b.WriteByte('\n')
+		b.WriteString(s.lines[i])
+	}
+	b.WriteByte('\n')
+	b.WriteString(s.lines[end.Line][:end.Byte])
+	return b.String()
+}

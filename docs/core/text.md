@@ -58,6 +58,8 @@ Every encoder opens a hyperlink with an `id` derived from its target. VTE and tm
 
 `text.IsClusterBoundary(source, byteOffset)` checks a position in one string. For two pieces, `text.Joins(left, right)` reports whether a grapheme spans their join. It accounts for regional indicators pairing with different neighbours and for a split inside a UTF-8 encoding. The editor uses it before inserting atomic elements or repeating a mask.
 
+Use `layout.ReplaceLines(first, count, lines, revision)` to update an exclusively owned layout in place. It rewraps the replacement at the existing width. Finish all reads, including `TextRects` iteration, before editing. The rows returned by `Row` and `Rows` remain valid across edits.
+
 `LayoutConfig.ReserveCaret` reserves an insertion row after a wrapped logical line whose final row fills the width. Carets, hit testing, selection and row measurement then share that projection; backward affinity cannot place an insertion caret outside its allocated columns. The default stays false, and unwrapped layouts ignore the option, so passive text gains no trailing rows.
 
 Use `Layout.TextRects(selection, first, limit)` to paint only the selected text in the visible rows. It yields absolute rectangles up to the exclusive row limit, leaving horizontal clipping to the view. `Layout.Rects` includes hard newline markers and clips to the layout width.

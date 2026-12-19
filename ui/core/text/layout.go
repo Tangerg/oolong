@@ -7,10 +7,13 @@ import (
 	"image"
 	"iter"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/internal/identity"
+	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
 // Affinity distinguishes the two visual caret locations at a soft wrap. It also
@@ -87,11 +90,14 @@ type LayoutConfig struct {
 	ReserveCaret bool
 }
 
-// Layout is an immutable logical-text to cell projection. It owns terminal-safe
-// lines, so byte positions refer to cleaned logical text, never unparsed format
-// source. Rendering, hit testing, caret placement and selection use one wrap.
-// Unknown position affinities panic, including on nil and empty layouts.
+// Layout projects terminal-safe logical lines onto cells. Byte positions refer
+// to the cleaned text. Rendering, hit testing, caret placement and selection
+// share one wrap. Unknown position affinities panic, even on nil or empty layouts.
+//
+// A Layout must not be copied after first use. Readers may share it while no
+// one calls ReplaceLines. Row and Rows return detached snapshots.
 type Layout struct {
+	_            identity.NoCopy
 	lines        []Line
 	rows         []LayoutRow
 	width        int
@@ -111,7 +117,7 @@ type LayoutRow struct {
 
 func (r LayoutRow) Width() int { return r.Content.Width() }
 
-// NewLayout prepares immutable visual rows from owned printable text. It panics for an unknown wrap mode.
+// NewLayout owns a copy of the printable lines. It panics for an unknown wrap mode.
 func NewLayout(cfg LayoutConfig) *Layout {
 	if err := cfg.Wrap.Validate(); err != nil {
 		panic(err)
@@ -121,37 +127,32 @@ func NewLayout(cfg LayoutConfig) *Layout {
 		reserveCaret: cfg.ReserveCaret && cfg.Wrap != WrapNone && cfg.Width > 0,
 	}
 	l.lines = make([]Line, len(cfg.Lines))
+	l.rows = make([]LayoutRow, 0, len(cfg.Lines))
 	for i, line := range cfg.Lines {
 		l.layLine(i, line)
 	}
 	return l
 }
 
-// Splice returns this layout with count lines from first replaced by lines, at the
-// same width and wrapping. Every other line keeps the rows it already has, so an
-// edit costs what it changed rather than the whole document. It panics when the
-// replaced range is outside this layout.
-func (l *Layout) Splice(first, count int, lines []Line, revision uint64) *Layout {
+// ReplaceLines replaces count logical lines starting at first and sets the
+// revision. Only the new lines are wrapped. It panics for an invalid range.
+func (l *Layout) ReplaceLines(first, count int, lines []Line, revision uint64) {
 	if first < 0 || count < 0 || first > len(l.lines)-count {
-		panic("text: layout splice out of range")
+		panic("text: line replacement out of range")
 	}
 	head, tail := l.firstRowOfLine(first), l.firstRowOfLine(first+count)
-	next := &Layout{width: l.width, wrap: l.wrap, revision: revision, reserveCaret: l.reserveCaret}
-	next.lines = make([]Line, 0, len(l.lines)-count+len(lines))
-	next.lines = append(next.lines, l.lines[:first]...)
-	next.lines = next.lines[:first+len(lines)]
-	next.lines = append(next.lines, l.lines[first+count:]...)
-	next.rows = make([]LayoutRow, 0, head+len(lines)+len(l.rows)-tail)
-	next.rows = append(next.rows, l.rows[:head]...)
-	for i, line := range lines {
-		next.layLine(first+i, line)
+	part := NewLayout(LayoutConfig{Lines: lines, Width: l.width, Wrap: l.wrap, ReserveCaret: l.reserveCaret})
+	for i := range part.rows {
+		part.rows[i].Line += first
 	}
-	shift := len(lines) - count
-	for _, row := range l.rows[tail:] {
-		row.Line += shift
-		next.rows = append(next.rows, row)
+	l.lines = retention.Trim(slices.Replace(l.lines, first, first+count, part.lines...))
+	l.rows = retention.Trim(slices.Replace(l.rows, head, tail, part.rows...))
+	if shift := len(lines) - count; shift != 0 {
+		for i := head + len(part.rows); i < len(l.rows); i++ {
+			l.rows[i].Line += shift
+		}
 	}
-	return next
+	l.revision = revision
 }
 
 // layLine takes ownership of line as logical line index and appends its rows.
@@ -361,7 +362,7 @@ func (l *Layout) Rects(selected Range) []image.Rectangle {
 
 // TextRects yields the cells occupied by the selected text in visual rows
 // [first, limit). Coordinates are absolute. The view clips columns and
-// hard line breaks occupy no cells.
+// hard line breaks occupy no cells. Finish iteration before calling ReplaceLines.
 func (l *Layout) TextRects(selected Range, first, limit int) iter.Seq[image.Rectangle] {
 	rows := l.selectedRows(selected, first, limit)
 	return func(yield func(image.Rectangle) bool) {
