@@ -3,7 +3,6 @@ package term_test
 import (
 	"strings"
 	"testing"
-	"time"
 
 	xterm "golang.org/x/term"
 
@@ -15,7 +14,7 @@ import (
 func TestCloseRestoresTheReportedCursorStyle(t *testing.T) {
 	tty, primary := answered(t, "\x1bP1$r4 q\x1b\\\x1b[?62c")
 	testcheck.NoError(t, tty.Close())
-	wire := read(t, primary, time.Second)
+	wire := primary.output(t)
 	if !strings.Contains(wire, "\x1bP$q q\x1b\\") {
 		t.Fatalf("startup did not request cursor style: %q", wire)
 	}
@@ -37,7 +36,7 @@ func TestTransportModesUseTheConfiguredCursorRestorationTarget(t *testing.T) {
 func TestLateCursorStatusCannotReplaceTheStartupRestorationTarget(t *testing.T) {
 	tty, primary := answered(t, "\x1bP1$r2 q\x1b\\\x1b[?62c\x1bP1$r6 q\x1b\\")
 	testcheck.NoError(t, tty.Close())
-	if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, "\x1b[2 q\x1b[?25h") {
+	if wire := primary.output(t); !strings.HasSuffix(wire, "\x1b[2 q\x1b[?25h") {
 		t.Fatalf("late reply changed entry style: %q", wire)
 	}
 }
@@ -66,7 +65,7 @@ func TestCursorRestorationUsesOnlyTheFirstValidStartupReply(t *testing.T) {
 			testcheck.NoError(t, err)
 			t.Cleanup(func() { _ = tty.Close() })
 			testcheck.NoError(t, tty.Close())
-			if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, tc.want) {
+			if wire := primary.output(t); !strings.HasSuffix(wire, tc.want) {
 				t.Fatalf("restoration = %q, want suffix %q", wire, tc.want)
 			}
 		})
@@ -76,13 +75,13 @@ func TestCursorRestorationUsesOnlyTheFirstValidStartupReply(t *testing.T) {
 func TestHandoverAndCloseShareTheEntryCursorStyle(t *testing.T) {
 	tty, primary := answered(t, "\x1bP1$r4 q\x1b\\\x1b[?62c")
 	testcheck.NoError(t, tty.Hand(nil, func() error {
-		if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, "\x1b[4 q\x1b[?25h") {
+		if wire := primary.output(t); !strings.HasSuffix(wire, "\x1b[4 q\x1b[?25h") {
 			t.Errorf("handover did not restore the entry cursor style: %q", wire)
 		}
 		return nil
 	}))
 	testcheck.NoError(t, tty.Close())
-	if wire := read(t, primary, time.Second); !strings.HasSuffix(wire, "\x1b[4 q\x1b[?25h") {
+	if wire := primary.output(t); !strings.HasSuffix(wire, "\x1b[4 q\x1b[?25h") {
 		t.Fatalf("close did not retain the entry cursor style: %q", wire)
 	}
 }

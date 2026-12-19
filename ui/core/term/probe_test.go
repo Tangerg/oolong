@@ -2,7 +2,9 @@ package term_test
 
 import (
 	"errors"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ import (
 // replica's input buffer until the probe reads them, so nothing has to be timed.
 // Raw mode is set first because the line discipline would otherwise hold an escape
 // sequence back, waiting for a newline it will never have.
-func answered(t *testing.T, answer string) (*term.Terminal, *os.File) {
+func answered(t *testing.T, answer string) (*term.Terminal, *ptyPeer) {
 	t.Helper()
 	primary, replica := pty(t)
 	if _, err := xterm.MakeRaw(int(replica.Fd())); err != nil {
@@ -154,7 +156,7 @@ func TestProbeAsksNothingUnlessAsked(t *testing.T) {
 
 	// And nothing was asked of it, which is the observable half: a session that did
 	// not ask must not be heard asking.
-	written := read(t, primary, 200*time.Millisecond)
+	written := primary.output(t)
 	for _, query := range []string{"\x1b]11;?", "\x1b_G", "\x1b[c"} {
 		if strings.Contains(written, query) {
 			t.Errorf("the terminal was asked %q anyway, in %q", query, written)
@@ -335,9 +337,7 @@ func TestCopyAsksTheTerminalToDoIt(t *testing.T) {
 		t.Fatalf("a small copy was refused: %v", err)
 	}
 	want, _ := (&clipboard.Channel{}).Copy(clipboard.System, "hello")
-	if got := read(t, primary, time.Second); !strings.Contains(got, want) {
-		t.Errorf("the terminal was sent %q, which does not carry the copy", got)
-	}
+	awaitOutput(t, primary, want)
 }
 
 func TestCopyRefusesMoreThanItCanCarry(t *testing.T) {
@@ -363,16 +363,14 @@ type terminalClipboardResult struct {
 	err  error
 }
 
-func beginTerminalClipboardRead(t *testing.T, tty *term.Terminal, primary *os.File) <-chan terminalClipboardResult {
+func beginTerminalClipboardRead(t *testing.T, tty *term.Terminal, primary *ptyPeer) <-chan terminalClipboardResult {
 	t.Helper()
 	result := make(chan terminalClipboardResult, 1)
 	go func() {
 		value, err := tty.ReadClipboard(t.Context())
 		result <- terminalClipboardResult{value, err}
 	}()
-	if got := read(t, primary, time.Second); !strings.Contains(got, "\x1b]52;c;?\x1b\\") {
-		t.Fatalf("clipboard query missing from %q", got)
-	}
+	awaitOutput(t, primary, "\x1b]52;c;?\x1b\\")
 	return result
 }
 
@@ -591,32 +589,29 @@ func TestNoAnswerIsReadAsTyping(t *testing.T) {
 }
 
 func TestReportingTheDirectory(t *testing.T) {
-	tty, primary := open(t, term.Config{})
-	if err := tty.ReportDirectory("/tmp/some dir/%?#\x1b/x"); err != nil {
-		t.Fatalf("ReportDirectory: %v", err)
-	}
-	got := read(t, primary, time.Second)
-	if !strings.Contains(got, "\x1b]7;file://") {
-		t.Errorf("the terminal was sent %q, which does not report a directory", got)
-	}
-	// Separators survive while URL syntax and control bytes cannot become part of
-	// either the location or the surrounding terminal sequence.
-	if !strings.Contains(got, "/tmp/some%20dir/%25%3F%23%1B/x") {
-		t.Errorf("the path came out as %q", got)
-	}
-}
-
-func TestReportingTheDirectoryDefaultsToThisOne(t *testing.T) {
-	tty, primary := open(t, term.Config{})
-	if err := tty.ReportDirectory(""); err != nil {
-		t.Fatalf("ReportDirectory: %v", err)
-	}
+	dir := filepath.Join(t.TempDir(), "space and #hash")
+	testcheck.NoError(t, os.Mkdir(dir, 0o700))
+	t.Chdir(dir)
 	cwd, err := os.Getwd()
-	if err != nil {
-		t.Skip("no working directory")
-	}
-	if got := read(t, primary, time.Second); !strings.Contains(got, cwd) {
-		t.Errorf("the terminal was sent %q, want the working directory %q", got, cwd)
+	testcheck.NoError(t, err)
+	escaped := (&url.URL{Path: cwd}).EscapedPath()
+	for _, tc := range []struct{ name, input, path string }{
+		{"working directory", "", escaped},
+		{"relative", "relative/path", escaped + "/relative/path"},
+		{"reserved bytes", "/tmp/some dir/%?#\x1b/x", "/tmp/some%20dir/%25%3F%23%1B/x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tty, primary := open(t, term.Config{})
+			primary.output(t)
+			testcheck.NoError(t, tty.ReportDirectory(tc.input))
+			testcheck.NoError(t, tty.Writer().Drain(time.Second))
+			wire := primary.output(t)
+			uri, framed := strings.CutPrefix(wire, "\x1b]7;file://")
+			_, path, absolute := strings.Cut(uri, "/")
+			if !framed || !absolute || "/"+path != tc.path+"\x1b\\" {
+				t.Fatalf("ReportDirectory(%q) sent %q, want file URI with path %q", tc.input, wire, tc.path)
+			}
+		})
 	}
 }
 
@@ -634,18 +629,5 @@ func TestAnAnswerToSomethingElseIsPassedOn(t *testing.T) {
 			}
 			return
 		}
-	}
-}
-
-func TestReportingADirectoryThatCannotBeMadeAbsolute(t *testing.T) {
-	// A path is made absolute because a relative one tells the terminal nothing it did
-	// not already have.
-	tty, primary := open(t, term.Config{})
-	if err := tty.ReportDirectory("relative/path"); err != nil {
-		t.Fatalf("ReportDirectory: %v", err)
-	}
-	got := read(t, primary, time.Second)
-	if !strings.Contains(got, "/relative/path") || strings.Contains(got, "file://relative") {
-		t.Errorf("the terminal was sent %q, want an absolute path", got)
 	}
 }

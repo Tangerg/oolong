@@ -27,7 +27,7 @@ type terminalUpload struct {
 	err      error
 }
 
-func pendingUpload(t *testing.T, tty *term.Terminal, primary *os.File) (<-chan terminalUpload, string) {
+func pendingUpload(t *testing.T, tty *term.Terminal, primary *ptyPeer) (<-chan terminalUpload, string) {
 	t.Helper()
 	var data bytes.Buffer
 	testcheck.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))))
@@ -45,7 +45,7 @@ func pendingUpload(t *testing.T, tty *term.Terminal, primary *os.File) (<-chan t
 	return result, number
 }
 
-func acknowledgeUpload(t *testing.T, primary *os.File, number string, id uint32) {
+func acknowledgeUpload(t *testing.T, primary *ptyPeer, number string, id uint32) {
 	t.Helper()
 	if _, err := fmt.Fprintf(primary, "\x1b_Gi=%d,I=%s;OK\x1b\\", id, number); err != nil {
 		t.Fatal(err)
@@ -69,7 +69,8 @@ func TestPendingImageRefusesHandoverWithoutLosingTerminalOwnership(t *testing.T)
 	if _, queueErr := tty.Writer().Queue([]byte("still-owned")); queueErr != nil {
 		t.Fatal("handover refusal did not restore ordinary admission:", queueErr)
 	}
-	if output := read(t, primary, 50*time.Millisecond); !strings.Contains(output, "still-owned") || strings.Contains(output, "\x1b[?1049l") {
+	testcheck.NoError(t, tty.Writer().Drain(time.Second))
+	if output := primary.output(t); !strings.Contains(output, "still-owned") || strings.Contains(output, "\x1b[?1049l") {
 		t.Fatalf("refused handover changed terminal ownership: %q", output)
 	}
 	acknowledgeUpload(t, primary, number, 77)
@@ -78,7 +79,7 @@ func TestPendingImageRefusesHandoverWithoutLosingTerminalOwnership(t *testing.T)
 		t.Fatalf("remaining reader did not settle the allocation: %+v", outcome)
 	}
 	testcheck.NoError(t, tty.Hand(nil, func() error {
-		output := read(t, primary, 50*time.Millisecond)
+		output := primary.output(t)
 		deletion := "a=d,d=I,i=77,"
 		if strings.Count(output, deletion) != 1 || strings.Index(output, deletion) > strings.Index(output, "\x1b[?1049l") {
 			t.Errorf("child did not receive completed exact cleanup: %q", output)
@@ -101,7 +102,7 @@ func TestCloseDeletesAnImageAcknowledgedDuringShutdown(t *testing.T) {
 	}
 	acknowledgeUpload(t, primary, number, 77)
 	testcheck.NoError(t, <-closed)
-	output := read(t, primary, 50*time.Millisecond)
+	output := primary.output(t)
 	if strings.Count(output, "a=d,d=I,i=77,") != 1 || strings.Count(output, "a=d") != 1 {
 		t.Fatalf("shutdown lost or guessed an allocation: %q", output)
 	}
@@ -131,7 +132,7 @@ func TestCloseDrainsImageRepliesAfterInputBackpressure(t *testing.T) {
 	if err := <-closed; err != nil {
 		t.Fatal("acknowledged cleanup was blocked by application input:", err)
 	}
-	output := read(t, primary, 50*time.Millisecond)
+	output := primary.output(t)
 	if strings.Count(output, fmt.Sprintf("a=d,d=I,i=%d,", imageID)) != 1 || strings.Count(output, "a=d") != 1 {
 		t.Fatalf("shutdown failed to delete the exact allocation: %q", output)
 	}
@@ -160,7 +161,7 @@ func TestNumberOnlyImageRejectionSettlesWithoutUserInput(t *testing.T) {
 			t.Errorf("terminal rejection entered user input: %+v", event)
 		}
 	}
-	if output := read(t, primary, 50*time.Millisecond); strings.Contains(output, "a=d") {
+	if output := primary.output(t); strings.Contains(output, "a=d") {
 		t.Fatalf("rejection invented an allocation to delete: %q", output)
 	}
 }
@@ -186,7 +187,7 @@ func TestUnconfirmedImageCleanupStillRestoresTerminalOnClose(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(state, original) {
 		t.Fatalf("cleanup uncertainty prevented raw-mode restoration: state=%v err=%v", state, err)
 	}
-	if output := read(t, primary, 50*time.Millisecond); !strings.Contains(output, "\x1b[?1049l") || strings.Contains(output, "a=d") {
+	if output := primary.output(t); !strings.Contains(output, "\x1b[?1049l") || strings.Contains(output, "a=d") {
 		t.Fatalf("shutdown guessed an image identity or skipped mode restoration: %q", output)
 	}
 	if next := tty.Close(); !errors.Is(next, closeErr) {
@@ -215,7 +216,7 @@ func TestCloseSupersedesAHandoverWaitingForAnImage(t *testing.T) {
 	if handErr := <-handed; called || !errors.Is(handErr, term.ErrClosed) {
 		t.Fatalf("closing terminal started a child: called=%t err=%v", called, handErr)
 	}
-	if output := read(t, primary, 50*time.Millisecond); strings.Count(output, "a=d,d=I,i=77,") != 1 {
+	if output := primary.output(t); strings.Count(output, "a=d,d=I,i=77,") != 1 {
 		t.Fatalf("concurrent cleanup did not delete the allocation once: %q", output)
 	}
 }

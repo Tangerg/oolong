@@ -22,23 +22,24 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
-// A terminal is the one thing here that cannot be stood in for, so these open a
-// real one. What is asserted is the lifecycle: that taking it over says what it
-// means to, that it comes back the way it was found, and that the parts a caller
-// touches work on a terminal that is not this process's own.
+type ptyPeer struct {
+	*os.File
+	replica *os.File
+}
 
-func pty(t *testing.T) (primary, replica *os.File) {
+func pty(t *testing.T) (*ptyPeer, *os.File) {
 	t.Helper()
 	primary, replica, err := ptytest.Open()
 	if errors.Is(err, ptytest.ErrUnsupported) {
 		t.Skip(err)
 	}
 	testcheck.NoError(t, err)
-	t.Cleanup(func() { _ = replica.Close(); _ = primary.Close() })
-	return primary, replica
+	// On macOS closing the replica first waits for a peer that has stopped reading.
+	t.Cleanup(func() { _ = primary.Close(); _ = replica.Close() })
+	return &ptyPeer{File: primary, replica: replica}, replica
 }
 
-func open(t *testing.T, cfg term.Config) (*term.Terminal, *os.File) {
+func open(t *testing.T, cfg term.Config) (*term.Terminal, *ptyPeer) {
 	t.Helper()
 	primary, replica := pty(t)
 	// The replica is the terminal, so that is the side the session takes over and
@@ -154,11 +155,11 @@ func TestOpenOnKeepsTheCapabilitiesOfItsTerminalEnvironment(t *testing.T) {
 }
 
 func TestASessionSaysWhatItIsTurningOn(t *testing.T) {
-	tty, watch := open(t, term.Config{Features: term.Features{
+	_, watch := open(t, term.Config{Features: term.Features{
 		Mouse: true, Focus: true, Keyboard: term.KeyboardCompatible,
 	}})
 
-	seen := read(t, watch, 500*time.Millisecond)
+	seen := watch.output(t)
 	for name, seq := range map[string]string{
 		"mouse":    "\x1b[?1003h",
 		"focus":    "\x1b[?1004h",
@@ -173,17 +174,16 @@ func TestASessionSaysWhatItIsTurningOn(t *testing.T) {
 	if strings.Contains(seen, "\x1b[?1049h") {
 		t.Errorf("the alternate screen was taken without being asked for: %q", seen)
 	}
-	_ = tty
 }
 
 func TestASessionGivesTheTerminalBack(t *testing.T) {
 	tty, watch := open(t, term.Config{Features: term.Features{Mouse: true}})
-	read(t, watch, 300*time.Millisecond)
+	watch.output(t)
 
 	if err := tty.Close(); err != nil {
 		t.Fatalf("closing: %v", err)
 	}
-	seen := read(t, watch, 500*time.Millisecond)
+	seen := watch.output(t)
 	if !strings.Contains(seen, "\x1b[?1003l") {
 		t.Errorf("the mouse was never released: %q", seen)
 	}
@@ -202,7 +202,7 @@ func TestCloseStillAttemptsRawModeRestoreAfterItsOutputFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opening a pty as a terminal: %v", err)
 	}
-	read(t, primary, 300*time.Millisecond)
+	primary.output(t)
 
 	// Closing the underlying terminal injects failures into both independent teardown
 	// steps. Close must attempt both and join their errors; stopping after the failed
@@ -244,7 +244,7 @@ func TestATerminalReportsItsSizeAndItsOpeningResize(t *testing.T) {
 
 func TestATerminalsWriterReachesIt(t *testing.T) {
 	tty, watch := open(t, term.Config{})
-	read(t, watch, 200*time.Millisecond)
+	watch.output(t)
 
 	s := grid.NewScreen(4, 1)
 	s.Frame().Text(0, 0, "hi", grid.Style{})
@@ -256,7 +256,7 @@ func TestATerminalsWriterReachesIt(t *testing.T) {
 	if err := tty.Writer().Drain(2 * time.Second); err != nil {
 		t.Fatalf("the frame never reached the terminal: %v", err)
 	}
-	if seen := read(t, watch, 500*time.Millisecond); !strings.Contains(seen, "hi") {
+	if seen := watch.output(t); !strings.Contains(seen, "hi") {
 		t.Fatalf("the terminal was sent %q, want the frame in it", seen)
 	}
 }
@@ -280,7 +280,7 @@ func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 }
 
 // awaitOutput reads the far end until want has been written to it.
-func awaitOutput(t *testing.T, f *os.File, want string) string {
+func awaitOutput(t *testing.T, f *ptyPeer, want string) string {
 	t.Helper()
 	testcheck.NoError(t, f.SetReadDeadline(time.Now().Add(5*time.Second)))
 	var seen strings.Builder
@@ -295,18 +295,20 @@ func awaitOutput(t *testing.T, f *os.File, want string) string {
 	return seen.String()
 }
 
-func read(t *testing.T, f *os.File, within time.Duration) string {
+// After a synchronous write, Drain, Hand or Close, a marker from the same
+// replica follows every issued byte. This also observes an empty result
+// without inferring one from a timeout. The sequences under test omit NUL.
+func (p *ptyPeer) output(t *testing.T) string {
 	t.Helper()
-	testcheck.NoError(t, f.SetReadDeadline(time.Now().Add(within)))
-	var b strings.Builder
-	buf := make([]byte, 4096)
-	for {
-		n, err := f.Read(buf)
-		b.Write(buf[:n])
-		if err != nil {
-			return b.String()
-		}
+	const marker = "\x00"
+	_, err := p.replica.WriteString(marker)
+	testcheck.NoError(t, err)
+	wire := awaitOutput(t, p, marker)
+	output, tail, _ := strings.Cut(wire, marker)
+	if tail != "" {
+		t.Fatalf("unexpected output after PTY marker: %q", tail)
 	}
+	return output
 }
 
 type frameBytes struct{ b []byte }
@@ -328,14 +330,14 @@ func TestNestedHandoverCannotRestoreTheOuterChildsTerminal(t *testing.T) {
 
 func TestHandoverPreparationFailureDoesNotChangeModesOrRunTheChild(t *testing.T) {
 	tty, primary := open(t, term.Config{AltScreen: true})
-	read(t, primary, 200*time.Millisecond)
+	primary.output(t)
 	cause := errors.New("finish interface failed")
 	called := false
 	err := tty.Hand(func() error { return cause }, func() error { called = true; return nil })
 	if called || !errors.Is(err, cause) {
 		t.Fatalf("failed preparation handed over: child=%v error=%v", called, err)
 	}
-	if output := read(t, primary, 50*time.Millisecond); strings.Contains(output, "\x1b[?1049l") {
+	if output := primary.output(t); strings.Contains(output, "\x1b[?1049l") {
 		t.Fatalf("preparation failure released interface modes: %q", output)
 	}
 	if err := tty.Hand(nil, func() error { called = true; return nil }); err != nil || !called {
@@ -345,12 +347,12 @@ func TestHandoverPreparationFailureDoesNotChangeModesOrRunTheChild(t *testing.T)
 
 func TestClosingDuringHandoverCannotReenterTerminalModes(t *testing.T) {
 	tty, primary := open(t, term.Config{AltScreen: true})
-	read(t, primary, 100*time.Millisecond)
+	primary.output(t)
 	err := tty.Hand(nil, func() error { return tty.Close() })
 	if !errors.Is(err, term.ErrClosed) {
 		t.Fatalf("Hand after child closed session = %v, want ErrClosed", err)
 	}
-	if output := read(t, primary, 100*time.Millisecond); strings.Contains(output, "\x1b[?1049h") {
+	if output := primary.output(t); strings.Contains(output, "\x1b[?1049h") {
 		t.Fatalf("closed session reentered alternate screen: %q", output)
 	}
 	called := false
@@ -367,7 +369,7 @@ func TestClosingASessionInAChildLeavesTheChildsTerminalAlone(t *testing.T) {
 	t.Cleanup(func() { _ = tty.Close() })
 	testcheck.NoError(t, tty.SetTitle("session"))
 	handErr := tty.Hand(nil, func() error {
-		read(t, primary, 50*time.Millisecond) // Discard the session's acquisition and release.
+		primary.output(t) // Discard the session's acquisition and release.
 		original, err := xterm.MakeRaw(fd)
 		if err != nil {
 			return err
@@ -387,7 +389,7 @@ func TestClosingASessionInAChildLeavesTheChildsTerminalAlone(t *testing.T) {
 		if !reflect.DeepEqual(state, child) {
 			t.Error("session teardown replaced the child's terminal settings")
 		}
-		if output := read(t, primary, 50*time.Millisecond); output != "" {
+		if output := primary.output(t); output != "" {
 			t.Errorf("session teardown wrote into the child's terminal: %q", output)
 		}
 		return nil
@@ -433,19 +435,19 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 	}
 	defer func() { _ = tty.Close() }()
 	<-tty.Input().Events() // the opening size
-	read(t, primary, 200*time.Millisecond)
+	primary.output(t)
 	if progressErr := tty.SetProgress(term.Progress{State: term.ProgressNormal, Percent: 42}); progressErr != nil {
 		t.Error(progressErr)
 	}
 	testcheck.NoError(t, tty.Writer().Drain(2*time.Second))
-	read(t, primary, 200*time.Millisecond)
+	primary.output(t)
 
 	typed := make(chan string, 1)
 	err = tty.Hand(nil, func() error {
 		// The sequences are written out here rather than read from the package: what
 		// is asserted is what a terminal is sent, and a test that asked the code what
 		// it sends would pass whatever it happened to send.
-		if seen := read(t, primary, time.Second); !strings.Contains(seen, "\x1b[?1049l") ||
+		if seen := primary.output(t); !strings.Contains(seen, "\x1b[?1049l") ||
 			!strings.Contains(seen, "\x1b[?1003l") ||
 			!strings.Contains(seen, "\x1b]9;4;0\x07") {
 			t.Errorf("the child was given a terminal still holding %q", seen)
@@ -459,7 +461,6 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 			n, _ := replica.Read(buf)
 			typed <- string(buf[:n])
 		}()
-		time.Sleep(20 * time.Millisecond)
 		if _, writeErr := primary.WriteString("k\n"); writeErr != nil {
 			return writeErr
 		}
@@ -480,7 +481,8 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 		t.Fatalf("handing the terminal over: %v", err)
 	}
 
-	if seen := read(t, primary, time.Second); !strings.Contains(seen, "\x1b[?1049h") ||
+	testcheck.NoError(t, tty.Writer().Drain(time.Second))
+	if seen := primary.output(t); !strings.Contains(seen, "\x1b[?1049h") ||
 		!strings.Contains(seen, "\x1b]9;4;1;42\x07") {
 		t.Errorf("the terminal was taken back as %q, want modes and task progress", seen)
 	}
@@ -542,7 +544,7 @@ func TestAPanickingChildStillReturnsTerminalOwnership(t *testing.T) {
 	}
 	defer func() { _ = tty.Close() }()
 	<-tty.Input().Events()
-	read(t, primary, 200*time.Millisecond)
+	primary.output(t)
 
 	panicked := false
 	var handErr error
@@ -559,7 +561,7 @@ func TestAPanickingChildStillReturnsTerminalOwnership(t *testing.T) {
 	if !panicked {
 		t.Fatal("child panic did not continue through Hand")
 	}
-	if seen := read(t, primary, time.Second); !strings.Contains(seen, "\x1b[?1049h") {
+	if seen := primary.output(t); !strings.Contains(seen, "\x1b[?1049h") {
 		t.Fatalf("terminal was not taken back after panic; output %q", seen)
 	}
 
@@ -586,7 +588,7 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 	// The values that are one sequence each and are ignored by a terminal that does
 	// not implement them, which is what makes them safe to send without asking.
 	tty, watch := open(t, term.Config{})
-	read(t, watch, 200*time.Millisecond)
+	watch.output(t)
 	// With an escape byte in the text, because the text is a file name or a model's
 	// answer as often as it is a constant. One that survived would end the sequence
 	// and leave the rest to be read as commands.
@@ -596,9 +598,6 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 	if err := tty.SetProgress(term.Progress{State: term.ProgressIndeterminate}); err != nil {
 		t.Error(err)
 	}
-	if err := tty.Bell(); err != nil {
-		t.Error(err)
-	}
 	if err := tty.Notify("tests passed"); err != nil {
 		t.Error(err)
 	}
@@ -606,7 +605,7 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 		t.Fatalf("what was said never reached the terminal: %v", err)
 	}
 
-	seen := read(t, watch, 500*time.Millisecond)
+	seen := watch.output(t)
 	if !strings.Contains(seen, "\x1b[22;0t") {
 		t.Errorf("the title the terminal had was not kept: %q", seen)
 	}
@@ -619,8 +618,11 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 	if !strings.Contains(seen, "\x1b]9;4;3\x07") {
 		t.Errorf("native progress was sent as %q", seen)
 	}
-	if !strings.Contains(seen, "\x07") {
-		t.Errorf("the bell was not rung: %q", seen)
+
+	testcheck.NoError(t, tty.Bell())
+	testcheck.NoError(t, tty.Writer().Drain(2*time.Second))
+	if bell := watch.output(t); bell != "\x07" {
+		t.Errorf("bell output = %q", bell)
 	}
 
 	// And put back on the way out, for the same reason a mode is: a shell whose
@@ -629,7 +631,7 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 	if err := tty.Close(); err != nil {
 		t.Fatalf("closing: %v", err)
 	}
-	if seen := read(t, watch, 500*time.Millisecond); !strings.Contains(seen, "\x1b[23;0t") ||
+	if seen := watch.output(t); !strings.Contains(seen, "\x1b[23;0t") ||
 		!strings.Contains(seen, "\x1b]9;4;0\x07") {
 		t.Errorf("the terminal was given back as %q, want its own title and no task progress", seen)
 	}
@@ -648,11 +650,15 @@ func TestCloseBoundsBackpressuredOutput(t *testing.T) {
 			t.Fatal("backpressured output unexpectedly succeeded")
 		}
 	case <-time.After(2 * time.Second):
-		_ = read(t, primary, 100*time.Millisecond)
+		_ = primary.Close()
 		t.Fatal("close blocked behind terminal output")
 	}
 	written := tty.Writer().Written()
-	_ = read(t, primary, 50*time.Millisecond)
+	// Relieve backpressure so a stranded writer could advance.
+	testcheck.NoError(t, primary.SetReadDeadline(time.Now().Add(50*time.Millisecond)))
+	if _, err := io.Copy(io.Discard, primary); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("draining backpressured output: %v", err)
+	}
 	if tty.Writer().Written() != written {
 		t.Fatal("writer advanced after terminal ownership ended")
 	}
@@ -669,9 +675,9 @@ func TestHandoverRevokesBothRetainedFramesAndTerminalCommands(t *testing.T) {
 	if _, ok := any(writer).(interface{ Close() error }); ok {
 		t.Error("session frame handle can close the terminal writer")
 	}
-	read(t, primary, 200*time.Millisecond)
+	primary.output(t)
 	err := tty.Hand(func() error { _, e := writer.Queue([]byte("prepared")); return e }, func() error {
-		read(t, primary, 200*time.Millisecond)
+		primary.output(t)
 		seq, e := writer.Queue([]byte("leaked frame"))
 		if seq != 0 || !errors.Is(e, term.ErrHandoverActive) {
 			t.Errorf("child frame admitted: %d %v", seq, e)
@@ -691,7 +697,7 @@ func TestHandoverRevokesBothRetainedFramesAndTerminalCommands(t *testing.T) {
 		if e = writer.Drain(time.Second); e != nil {
 			t.Fatal(e)
 		}
-		if seen := read(t, primary, 20*time.Millisecond); seen != "" {
+		if seen := primary.output(t); seen != "" {
 			t.Errorf("parent output in child's PTY: %q", seen)
 		}
 		return nil
@@ -706,7 +712,7 @@ func TestHandoverRevokesBothRetainedFramesAndTerminalCommands(t *testing.T) {
 	if err = writer.Drain(time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if seen := read(t, primary, 200*time.Millisecond); !strings.Contains(seen, "returned") {
+	if seen := primary.output(t); !strings.Contains(seen, "returned") {
 		t.Fatal("missing resumed frame", seen)
 	}
 }
@@ -774,7 +780,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 	}
 	readKey('a')
 	if err := tty.Hand(nil, func() error {
-		if output := read(t, primary, 100*time.Millisecond); !strings.Contains(output, "a=d,d=I,i=99") {
+		if output := primary.output(t); !strings.Contains(output, "a=d,d=I,i=99") {
 			t.Error("the child inherited the previous foreground image allocation")
 		}
 		return nil
@@ -801,7 +807,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 
 func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 	tty, primary := open(t, term.Config{Features: term.Features{Keyboard: term.KeyboardCompatible}})
-	if output := read(t, primary, 50*time.Millisecond); strings.Count(output, "\x1b[?u") != 1 {
+	if output := primary.output(t); strings.Count(output, "\x1b[?u") != 1 {
 		t.Fatalf("keyboard acquisition did not issue one observation: %q", output)
 	}
 	readFunction := func(want input.Mods) {
@@ -836,7 +842,7 @@ func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 		t.Fatal("asynchronous family observation invented a startup feature snapshot")
 	}
 	testcheck.NoError(t, tty.Hand(nil, func() error { return nil }))
-	if output := read(t, primary, 50*time.Millisecond); strings.Count(output, "\x1b[?u") != 1 {
+	if output := primary.output(t); strings.Count(output, "\x1b[?u") != 1 {
 		t.Fatalf("resume did not re-observe the keyboard family: %q", output)
 	}
 	if _, err := primary.WriteString("\x1b[?0u\x1b[1;9P"); err != nil {
