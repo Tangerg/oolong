@@ -18,7 +18,11 @@ Start a byte-producing worker with `scope.StartStream(program.StreamWork{Limit: 
 
 `Task.Cancel` interrupts a blocked write with the accepted byte count and `context.Canceled`. Further writes accept no bytes. While the scope is live, the owner receives the accepted prefix in order and one final batch with the outcome returned by `Produce`. Closing the scope revokes pending delivery and releases blocked writes with `program.ErrStopped`.
 
-The shared `examples/internal/docprep` composition admits one executing preparation and retains only the newest pending snapshot for each document. Newer source does not cancel a preparation already running: its result is still newer than the body on screen, so it lands, and the newest snapshot is taken and prepared after it. Cancelling on every chunk would keep every preview out while source arrives faster than one preparation. `Task.Cancel` requests cancellation; it does not prove an entered parser has exited. The next preparation starts only when the preceding `Run` actually returns and its owner-side completion is delivered. Closing a scope revokes delivery, so an application must not close and replace scopes on every source chunk as a substitute for execution admission.
+The shared `examples/internal/docprep` queue runs one worker at a time and keeps one pending request per document. It takes each snapshot when the worker becomes available, so the renderer can build on the most recently accepted body. A preview can still land while newer source accumulates. Cancelling every preview could leave the screen empty until EOF.
+
+If presentation inputs change, call `document.Refresh()` and request preparation again. The source revision stays the same. `document.IsCurrent(snapshot)` identifies the matching document, source and presentation. `document.NeedsPreparation()` stays true until the replacement arrives, even if the previous result is final. An obsolete presentation returns `content.ErrStalePreparation` from `Accept`.
+
+`Task.Cancel` requests cancellation. The next preparation starts only when the preceding `Run` returns and its owner receives the result. Keep the scope alive between chunks. Closing it revokes delivery.
 
 ## Prepare the target width before painting
 
@@ -32,7 +36,7 @@ An ordered repaint waits for readiness and actual writing before acknowledging s
 
 Transport chunks are arbitrary byte partitions. A chunk can split UTF-8, a fence, a list, a raw HTML block or a forward reference. Full Markdown is therefore provisional until source EOF and final preparation. The final rendered cells, links and styles must match rendering the whole source, independent of chunk sizes.
 
-`End` advances revision even when no new bytes arrive. `Accept` takes any preparation newer than the accepted one, so a preview whose source has since grown still replaces an older one, but only a result for the revision `End` started settles the document. `ErrStalePreparation` means a result is no newer than the accepted one and should be discarded; it is not a reason to install it through another path. `ErrForeignPreparation` means it was prepared from another document's snapshot. Coalescing preparation to the newest snapshot is a scheduling choice, not a change in document semantics.
+`End` advances the revision even when no new bytes arrive. A preview can still improve the displayed body after more source arrives. Only a result for the final revision settles the document. Discard `ErrStalePreparation` results. The document has already accepted that version or a newer one, or a refresh or source correction revoked the snapshot. `ErrForeignPreparation` means the snapshot belongs to a different document.
 
 ## Retention composes admission
 
@@ -46,7 +50,7 @@ Use the receipt to distinguish responsibility transfer from physical writing. Do
 | --- | --- |
 | Incoming ordered bytes | `ByteIngress` has its own capacity and cooperative writer backpressure |
 | Retained source | `StreamConfig.MaxSourceBytes`; default 4 MiB, atomic refusal on overflow |
-| Preview preparation | One actual worker, latest pending snapshot per document, explicit finite admission budget |
+| Preview preparation | One worker, latest pending request per document, explicit finite admission budget |
 | Width layout and text projection | One derived Markdown width cache; frame readiness and immutable capture consume it |
 | Retained active references | `TranscriptConfig.MaxItems`; default 64, no silent eviction |
 | Permanent capture | Per-item capture byte limit. Native paint requires a live frame. |

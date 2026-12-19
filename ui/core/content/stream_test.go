@@ -307,3 +307,32 @@ func TestFinishRevokesStaleWorkAndOwnsTheCorrectedSource(t *testing.T) {
 		t.Fatal("final and provisional bytes disagree")
 	}
 }
+
+func TestRenderingTracksSourceAndDisplayChangesIndependently(t *testing.T) {
+	d := newStream(t, 0)
+	other := newStream(t, 0)
+	if d.NeedsPreparation() || d.IsCurrent(other.Snapshot()) {
+		t.Fatal("an idle document requested work or matched a foreign snapshot")
+	}
+	first := d.Snapshot()
+	testcheck.NoError(t, d.Append([]byte("one")))
+	if !d.NeedsPreparation() || d.IsCurrent(first) {
+		t.Fatal("appending source left the previous target current")
+	}
+	testcheck.NoError(t, d.End(nil))
+	final := d.Snapshot()
+	testcheck.NoError(t, d.Accept(final.Prepare(t.Context(), plainRenderer)))
+	shown := d.Current()
+	if !d.IsCurrent(final) || d.NeedsPreparation() || !shown.State.Settled() {
+		t.Fatalf("unexpected settled result: %+v", shown)
+	}
+	replacement := d.Refresh()
+	if d.IsCurrent(final) || !d.IsCurrent(replacement) || !d.NeedsPreparation() || d.Current() != shown {
+		t.Fatal("refresh changed the visible result or failed to request a replacement")
+	}
+	cause := errors.New("new renderer failed")
+	testcheck.NoError(t, d.Accept(replacement.Failed(cause)))
+	if got := d.Current(); d.NeedsPreparation() || got.Revision != shown.Revision || got.State != content.Failed || !errors.Is(got.Err(), cause) {
+		t.Fatalf("failed replacement: %+v", got)
+	}
+}

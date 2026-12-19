@@ -122,7 +122,11 @@ Use `StreamDocument.Finish(source)` when the final source can correct earlier ch
 
 `Transcript.AddDocument` connects a `StreamDocument` once. Changes, EOF preparation, partial-result policy, publication admission, retirement and subscription cleanup then follow the owning objects. A caller does not repeat a Feed/Changed/Finish/Commit protocol.
 
-When presentation inputs change, prepare the snapshot from `document.Refresh()` and pass the result to `Accept`. This works during streaming and after EOF. Refresh revokes earlier preparations. The accepted body stays visible until the replacement arrives. `DocumentChange.BodyRevision` identifies the displayed body, while `PreparedRevision` identifies the source it used. `Transcript.ClearCurrent` drops the active item without moving the viewport or clearing a text selection.
+When presentation inputs change, prepare the snapshot from `document.Refresh()` and pass the result to `Accept`. This works during streaming and after EOF. Refresh revokes earlier preparations. The accepted body stays visible until the replacement arrives. `DocumentChange.BodyRevision` identifies the displayed body, while `PreparedRevision` identifies the source it used.
+
+To coalesce work, use `document.IsCurrent(snapshot)` to check the source and presentation together. `document.NeedsPreparation()` also covers a refresh of a settled document.
+
+`Transcript.ClearCurrent` drops the active item without moving the viewport or clearing a text selection.
 
 Passive content changes through the transcript, not around it. `Transcript.Replace` gives an item a new body under the same identity: an opened disclosure or an arrived result keeps its place, the reader keeps theirs, and only a selection touching that item ends. `Transcript.DiscardBefore` releases settled content when the owner, not a publisher, decides what is kept, and `Transcript.RevealBlock` scrolls an item into view at its current height. A reader scrolled away from the end stays on the same text when anything above it changes. Rebuilding a transcript to show a change discards all of these at once.
 

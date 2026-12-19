@@ -16,7 +16,7 @@ import (
 var (
 	ErrSourceClosed       = errors.New("content: source already ended")
 	ErrSourceLimit        = errors.New("content: source exceeds its byte budget")
-	ErrStalePreparation   = errors.New("content: preparation is not newer than the accepted one")
+	ErrStalePreparation   = errors.New("content: preparation was superseded or already accepted")
 	ErrForeignPreparation = errors.New("content: preparation belongs to another document")
 )
 
@@ -50,7 +50,7 @@ type sourceVersion struct {
 }
 
 // SourceSnapshot is immutable input for worker-side preparation. Its identity
-// prevents an equal revision from another document being accepted accidentally.
+// includes the document and display choice as well as the source revision.
 type SourceSnapshot struct {
 	version sourceVersion
 	source  string
@@ -234,6 +234,20 @@ func (d *StreamDocument) Snapshot() SourceSnapshot {
 	return SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended, earlier: d.prepared.body}
 }
 
+// NeedsPreparation reports whether the current source or an explicit Refresh
+// still needs a result. Refresh can request new work while the previous body
+// remains visible and the source is already settled.
+func (d *StreamDocument) NeedsPreparation() bool {
+	state := d.state()
+	return state == Preparing || state == Finalizing || d.version.projection != d.prepared.version.projection
+}
+
+// IsCurrent reports whether a snapshot targets the current source and display
+// choice of this document. Older previews may still be accepted as progress.
+func (d *StreamDocument) IsCurrent(snapshot SourceSnapshot) bool {
+	return snapshot.version == d.version
+}
+
 // Refresh starts a new rendering of the current source, even after EOF.
 // Use it when a display choice or external resource changes. It revokes
 // outstanding preparations without changing the source, the visible body
@@ -244,10 +258,10 @@ func (d *StreamDocument) Refresh() SourceSnapshot {
 	return d.Snapshot()
 }
 
-// Accept transfers a result prepared for any version of this document newer than
-// the accepted one. A preview of a version that later source has already passed
-// is still progress, so source arriving faster than preparation cannot keep every
-// result out. Only a result for the version End started settles the document.
+// Accept publishes a newer result for the current display choice. A preview
+// can land as progress even after more source arrives. Only a result for
+// the final revision settles the document. Refresh revokes older display
+// choices even when their source revision still matches.
 func (d *StreamDocument) Accept(prepared Prepared) error {
 	d.assertMutable()
 	if prepared.version.owner != d.version.owner {
@@ -340,8 +354,8 @@ var documentStateNames = [...]string{
 	Final: "final", Partial: "partial", Failed: "failed",
 }
 
-// Settled reports that the final source revision has been prepared. A settled
-// document refuses every later Append, End and Accept, so its state never changes again.
+// Settled reports that a result for the final source revision is available.
+// The source stays closed. Refresh can still replace the displayed result.
 func (s DocumentState) Settled() bool {
 	return s == Final || s == Partial || s == Failed
 }

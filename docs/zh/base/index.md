@@ -122,7 +122,11 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `Transcript.AddDocument` 只连接一次 `StreamDocument`。此后的变更、EOF 准备、部分结果策略、发布准入、退休和订阅清理，由所属对象推进。调用方无需重复 Feed/Changed/Finish/Commit 协议。
 
-显示条件变化时，用 `document.Refresh()` 返回的新快照准备内容，再交给 `Accept`。流式接收期间和 EOF 后均可使用。刷新会撤销先前的准备结果，新内容被接受之前仍然显示原有内容。`DocumentChange.BodyRevision` 标识显示版本，`PreparedRevision` 标识对应的源版本。`Transcript.ClearCurrent` 可以清除当前条目，同时保持视口位置和文本选区。
+显示条件变化时，用 `document.Refresh()` 返回的新快照准备内容，再交给 `Accept`。流式接收期间和 EOF 后均可使用。刷新会撤销先前的准备结果，新内容被接受之前仍然显示原有内容。`DocumentChange.BodyRevision` 标识显示版本，`PreparedRevision` 标识对应的源版本。
+
+合并请求时，用 `document.IsCurrent(snapshot)` 同时核对源版本和显示条件。已定稿的文档再次刷新时，`document.NeedsPreparation()` 也会返回 true。
+
+`Transcript.ClearCurrent` 可以清除当前条目，同时保持视口位置和文本选区。
 
 被动内容通过 Transcript 修改，而不是绕过它。`Transcript.Replace` 在同一身份下替换条目内容：展开的详情或到达的结果保持原位，阅读位置也保持不变，只有触及该条目的选区会结束。由所有者而非发布者决定保留哪些内容时，`Transcript.DiscardBefore` 释放已经稳定的内容；`Transcript.RevealBlock` 按条目当前高度把它滚入视野。离开末尾阅读时，上方任何内容变化都不会移动正在阅读的文字。为显示变化而重建 Transcript 会一次性丢掉这些保证。
 
