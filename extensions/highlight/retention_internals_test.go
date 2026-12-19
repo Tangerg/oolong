@@ -1,6 +1,7 @@
 package highlight
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"unsafe"
@@ -8,6 +9,7 @@ import (
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/styles"
 
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -19,7 +21,7 @@ func TestHighlightedTextDoesNotRetainItsSource(t *testing.T) {
 
 func TestPlainFallbackDoesNotRetainItsSource(t *testing.T) {
 	source := strings.Repeat("discarded\n", 1<<12) + "kept"
-	assertDetachedText(t, source, plain(source))
+	assertDetachedText(t, source, Renderer{}.Lines("text", source))
 }
 
 func assertDetachedText(t *testing.T, source string, lines []text.Line) {
@@ -53,8 +55,9 @@ func (interruptedLexer) Tokenise(*chroma.TokeniseOptions, string) (chroma.Iterat
 }
 
 func TestInterruptedLexerFallsBackToEverySourceRow(t *testing.T) {
-	lines := highlight(interruptedLexer{}, "one\r\ntwo\n", styles.Fallback)
-	if len(lines) != 3 || lines[0].String() != "one" || lines[1].String() != "two" || lines[2].String() != "" {
+	lines := highlight(interruptedLexer{}, "one\ntwo\n", styles.Fallback)
+	want := []text.Line{text.Of("one", grid.Style{}), text.Of("two", grid.Style{}), nil}
+	if !reflect.DeepEqual(lines, want) {
 		t.Fatalf("interrupted highlight lost source: %v", lines)
 	}
 }
@@ -65,8 +68,39 @@ func TestTokenStylesMayOnlyCoverTheSource(t *testing.T) {
 		{{Type: chroma.Name, Value: "ac"}},
 		{{Type: chroma.Name, Value: "abx"}},
 	} {
-		if got := sourceTokens(chroma.Literator(tokens...), "ab"); got != nil {
+		if got := sourceLines(chroma.Literator(tokens...), "ab", styles.Fallback); got != nil {
 			t.Fatalf("published incomplete or altered source: %v", got)
 		}
+	}
+}
+
+func TestPlaintextAndFallbackKeepTheSchemeTextStyle(t *testing.T) {
+	r := Renderer{scheme: styles.Get("github-dark")}
+	style := styleOf(r.scheme.Get(chroma.Text))
+	want := []text.Line{text.Of("first", style), text.Of("last", style), nil}
+	for _, language := range []string{"plain", "text", "no-highlight", "file.txt", "no-such-lexer"} {
+		lines := r.Lines(language, "first\r\nlast\n")
+		if !reflect.DeepEqual(lines, want) {
+			t.Errorf("%s = %v, want two Text rows and an empty row", language, lines)
+		}
+	}
+}
+
+func TestMultilineTokensOnlyStyleSourceBytes(t *testing.T) {
+	next := chroma.Literator(
+		chroma.Token{Type: chroma.Keyword, Value: "ab"},
+		chroma.Token{Type: chroma.Keyword, Value: "c\n\n"},
+		chroma.Token{Type: chroma.Comment, Value: "d\ne\n"},
+	)
+	lines := sourceLines(next, "abc\n\nd\ne", styles.Fallback)
+	keyword := styleOf(styles.Fallback.Get(chroma.Keyword))
+	comment := styleOf(styles.Fallback.Get(chroma.Comment))
+	want := []text.Line{text.Of("abc", keyword), nil, text.Of("d", comment), text.Of("e", comment)}
+	if !reflect.DeepEqual(lines, want) {
+		t.Fatalf("source rows = %v", lines)
+	}
+	lines[3][0].Text = "changed"
+	if lines[2][0].Text != "d" || lines[0][0].Text != "abc" {
+		t.Fatal("editing the final line changed an earlier row")
 	}
 }

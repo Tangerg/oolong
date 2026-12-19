@@ -1,6 +1,7 @@
 package highlight_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -121,6 +122,37 @@ func TestAMisspeltSchemeIsRefused(t *testing.T) {
 	for _, scheme := range []highlight.Scheme{"github_dark", "GitHub-Dark", "no such scheme"} {
 		if _, err := highlight.New(scheme); err == nil {
 			t.Errorf("scheme %q was accepted", scheme)
+		}
+	}
+}
+
+func TestLanguageDetectionUsesTheSameLinesAsTokenization(t *testing.T) {
+	const source = "// header\n#ifdef KEY\nint value;\n#endif\n"
+	r := renderer(t, "github-dark")
+	want := r.Lines("", source)
+	if reflect.DeepEqual(want, r.Lines("text", source)) {
+		t.Fatal("sample did not exercise language detection")
+	}
+	for _, ending := range []string{"\r", "\r\n"} {
+		got := r.Lines("", strings.ReplaceAll(source, "\n", ending))
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("line endings %q changed highlighting: got %v, want %v", ending, got, want)
+		}
+	}
+}
+
+func TestMalformedBytesKeepTheOriginalSourceWithoutPartialStyles(t *testing.T) {
+	const source = "ok\n\xff\nfinal"
+	for _, language := range []string{"go", "text", ""} {
+		lines := highlight.Renderer{}.Lines(language, source)
+		want := strings.Split(source, "\n")
+		if len(lines) != len(want) {
+			t.Fatalf("%s = %v", language, lines)
+		}
+		for i, line := range lines {
+			if len(line) != 1 || line[0].Text != want[i] || line[0].Style != (grid.Style{}) {
+				t.Errorf("%s row %d = %v", language, i, line)
+			}
 		}
 	}
 }
