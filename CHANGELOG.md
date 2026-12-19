@@ -4,6 +4,8 @@
 
 The SSH extension and standalone examples pin UI commit `b17f2f73774d` for frame delivery and terminal restoration. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
 
+Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find out whether more follow. Capped paragraphs and line previews stop laying out rows once they know there is hidden content. Long separators keep their copyable spaces without storing a styled unit for every column.
+
 ### Breaking changes
 
 #### ui

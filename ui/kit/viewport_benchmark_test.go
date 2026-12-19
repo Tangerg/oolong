@@ -33,15 +33,26 @@ func BenchmarkParagraphClippedDraw(b *testing.B) {
 }
 
 func BenchmarkCappedParagraphReflow(b *testing.B) {
-	paragraph := kit.NewParagraph(strings.Repeat("Preview row with some words and a link.\n", 500), grid.Style{})
-	paragraph.MaxRows, paragraph.Ellipsis = 3, "…"
-	width := 40
-	b.ReportAllocs()
-	for b.Loop() {
-		width = 81 - width // Alternate 40 and 41 to measure a fresh layout.
-		if got := paragraph.HeightForWidth(width); got != 3 {
-			b.Fatalf("height = %d, want 3", got)
-		}
+	for _, tc := range []struct{ name, source string }{
+		{"many-lines", strings.Repeat("Preview row with some words and a link.\n", 500)},
+		{"one-line", strings.Repeat("line one two three four ", 12_000)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			paragraph := kit.NewParagraph(tc.source, grid.Style{})
+			paragraph.MaxRows, paragraph.Ellipsis = 3, "…"
+			width := 40
+			b.ReportAllocs()
+			for b.Loop() {
+				width = 81 - width // Alternate 40 and 41 to measure a fresh layout.
+				if got := paragraph.HeightForWidth(width); got != 3 {
+					b.Fatalf("height = %d, want 3", got)
+				}
+			}
+			rows := paragraph.Rows(width)
+			if !strings.HasSuffix(rows[2].Content.String(), paragraph.Ellipsis) {
+				b.Fatal("last visible row lacks a truncation marker")
+			}
+		})
 	}
 }
 

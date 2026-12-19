@@ -38,6 +38,8 @@ Use `line.ExpandTabs()` for one display row with tabs expanded from column zero.
 
 ## Bounded suffix composition
 
+Use `rows, hidden := line.WrapLimit(width, maxRows)` when only a prefix is visible. Each row keeps the same source byte range, starting column, styles and gap as `line.Wrap(width)`. A row limit of zero or less requests the complete line. Use `hidden` to decide whether to add a marker, or call `line.Preview(width, height, suffix)` for the marked display lines.
+
 `line.Truncate(width, suffix)` adds a suffix only when the source exceeds the budget. `line.WithSuffix(width, suffix)` always includes the drawable suffix, shortening it and the source at complete grapheme boundaries as needed. A capped Paragraph uses the latter because hidden later rows require a marker even when its last visible row fits.
 
 The suffix and retained source must remain separate graphemes. A suffix containing only a joining modifier, such as VARIATION SELECTOR-16, therefore survives alone rather than changing the preceding symbol's width or hyperlink. Source tabs expand from their original columns; suffix tabs advance from the retained prefix. The suffix inherits the last retained grapheme's style, or the default style when no prefix remains, and never inherits a hyperlink.

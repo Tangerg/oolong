@@ -331,17 +331,17 @@ func (p *Paragraph) rows(width int) []row {
 func (p *Paragraph) wrapAt(room int) []row {
 	var rows []row
 	for i, line := range p.lines {
-		wrapped := line.Wrap(room)
-		for j, part := range wrapped {
+		wrapped, hidden := line.WrapLimit(room, layout.Remaining(p.MaxRows, len(rows)))
+		for _, part := range wrapped {
 			rows = append(rows, row{Wrapped: part, line: i})
-			if len(rows) == p.MaxRows {
-				if j+1 < len(wrapped) || i+1 < len(p.lines) {
-					last := &rows[len(rows)-1]
-					last.Line = last.Line.WithSuffix(room, p.Ellipsis)
-					last.elided = true
-				}
-				return rows
+		}
+		if len(rows) == p.MaxRows {
+			if hidden || i+1 < len(p.lines) {
+				last := &rows[len(rows)-1]
+				last.Line = last.Line.WithSuffix(room, p.Ellipsis)
+				last.elided = true
 			}
+			return rows
 		}
 	}
 	return rows

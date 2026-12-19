@@ -150,10 +150,13 @@ func (l Line) clusters() iter.Seq2[Cluster, *Span] {
 }
 
 // sectionClusters yields a section's display clusters with the span each starts
-// in. A separable section's clusters are its runes, so it is neither joined into
-// one string nor segmented.
+// in. Separable spans can be walked together without building a joined string.
 func sectionClusters(section Line) iter.Seq2[Cluster, *Span] {
 	return func(yield func(Cluster, *Span) bool) {
+		if len(section) == 1 {
+			spanClusters(&section[0], yield)
+			return
+		}
 		if separable(section) {
 			runeClusters(section, yield)
 			return
@@ -163,6 +166,36 @@ func sectionClusters(section Line) iter.Seq2[Cluster, *Span] {
 				return
 			}
 		}
+	}
+}
+
+// A reader may only need the first few rows of a long span. Keep one
+// cluster pending: a removed control can still join it to the next visible
+// cluster. At the first removal the regular projection resolves that seam.
+func spanClusters(span *Span, yield func(Cluster, *Span) bool) {
+	s := span.Text
+	g := grapheme.New(s)
+	from := 0
+	for g.Next() {
+		if !displayable(g.Value()) {
+			for _, c := range projectDisplay(s[from:]).clusters() {
+				c.From += from
+				c.To += from
+				if !yield(c, span) {
+					return
+				}
+			}
+			return
+		}
+		if end := g.Start(); end > 0 {
+			if !yield(Cluster{Text: s[from:end], From: from, To: end}, span) {
+				return
+			}
+			from = end
+		}
+	}
+	if from < len(s) {
+		yield(Cluster{Text: s[from:], From: from, To: len(s)}, span)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -387,6 +388,30 @@ func (l Line) ByteLen() int {
 		n += len(s.Text)
 	}
 	return n
+}
+
+// Wrapping and suffix composition keep a short window of display units.
+// A unit borrows its span, so no source reference can survive reuse.
+type unitBuffer struct{ units []unit }
+
+const maxBufferedUnits = 512
+
+var unitBuffers sync.Pool
+
+func borrowUnits() *unitBuffer {
+	if b, ok := unitBuffers.Get().(*unitBuffer); ok {
+		return b
+	}
+	return &unitBuffer{}
+}
+
+func (b *unitBuffer) release() {
+	if cap(b.units) > maxBufferedUnits {
+		return
+	}
+	clear(b.units[:cap(b.units)])
+	b.units = b.units[:0]
+	unitBuffers.Put(b)
 }
 
 func line(units []unit) Line {

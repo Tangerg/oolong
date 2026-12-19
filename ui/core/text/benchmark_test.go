@@ -82,12 +82,19 @@ func BenchmarkWrap(b *testing.B) {
 	for _, c := range []struct{ name, text string }{
 		{"spaced", strings.Repeat("the quick brown fox jumps over the lazy dog ", 20)},
 		{"unspaced", strings.Repeat("终端里的文字需要按宽度换行，每个字占两列。", 40)},
+		{"trailing", "x" + strings.Repeat(" ", 32<<10)},
+		{"separator", "hello" + strings.Repeat("\t", 4<<10) + "world"},
+		{"indent", strings.Repeat(" ", 32<<10) + "x"},
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			line := text.Of(c.text, grid.Style{})
 			b.ReportAllocs()
+			var rows []text.Wrapped
 			for b.Loop() {
-				_ = line.Wrap(80)
+				rows = line.Wrap(80)
+			}
+			if len(rows) == 0 || rows[0].Line.Width() == 0 {
+				b.Fatal("missing first row")
 			}
 		})
 	}

@@ -33,12 +33,12 @@ func (l Line) Preview(width, height int, suffix string) []Line {
 	if width <= 0 || height <= 0 {
 		return nil
 	}
-	rows := l.Wrap(width)
-	shown := make([]Line, min(len(rows), height))
+	rows, hidden := l.WrapLimit(width, height)
+	shown := make([]Line, len(rows))
 	for i := range shown {
 		shown[i] = rows[i].Line
 	}
-	if len(rows) > height {
+	if hidden {
 		shown[height-1] = shown[height-1].WithSuffix(width, suffix)
 	}
 	return shown
@@ -60,18 +60,20 @@ func (l Line) WithSuffix(width int, suffix string) Line {
 		return nil
 	}
 	ending := newSuffix(suffix, width)
-	var kept []unit
+	b := borrowUnits()
+	defer b.release()
 	used := 0
 	for u := range l.eachUnit() {
 		next := layout.Sum(used, u.width)
 		if ending.endColumn(next) > width {
 			break
 		}
-		kept = append(kept, u)
+		b.units = append(b.units, u)
 		used = next
 	}
 	// Only the final cluster carries context across its trailing edge. The next
 	// rune decides that edge, so neither the prefix nor a long suffix is rescanned.
+	kept := b.units
 	for len(kept) > 0 && Joins(kept[len(kept)-1].cluster, ending.firstRune) {
 		kept = kept[:len(kept)-1]
 	}

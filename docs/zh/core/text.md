@@ -38,6 +38,8 @@ contentType: Reference
 
 ## 有列宽预算的后缀组合
 
+只显示前几行时，用 `rows, hidden := line.WrapLimit(width, maxRows)`。返回行的源字节范围、起始列、样式和换行间隔与 `line.Wrap(width)` 一致。行数上限为零或负数时返回完整结果。根据 `hidden` 决定是否加标记，也可用 `line.Preview(width, height, suffix)` 直接取得带标记的显示行。
+
 `line.Truncate(width, suffix)` 只在正文超过预算时添加后缀。`line.WithSuffix(width, suffix)` 总是包含可绘制后缀，必要时沿完整字素边界缩短后缀和正文。限制行数的 Paragraph 使用后者，因为即使最后可见行本身放得下，后续隐藏行仍需要标记。
 
 后缀和保留正文必须保持独立字素边界。因此，只含 VARIATION SELECTOR-16 等连接修饰符的后缀会单独保留，不改变前一个符号的宽度或超链接。正文制表符按原始列位置展开，后缀制表符从保留前缀的位置继续推进。后缀继承最后保留字素的样式；没有前缀时使用默认样式，始终不继承超链接。
