@@ -140,3 +140,61 @@ func TestStreamRefusalLeavesCapacityForOrdinaryWork(t *testing.T) {
 	}}).Run(t.Context())
 	testcheck.NoError(t, err)
 }
+
+func TestStreamCancellationInterruptsWriteAndDeliversAcceptedPrefix(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var task *program.Task
+		var accepted int
+		var received strings.Builder
+		var finals int
+		err := (program.ScreenConfig{Host: newHost(t), Build: func(rt *program.Runtime) (scene.Element, error) {
+			scope, err := rt.NewScope(program.ScopeConfig{})
+			if err != nil {
+				return scene.Element{}, err
+			}
+			task, err = scope.StartStream(program.StreamWork{
+				Limit: 3,
+				Produce: func(_ context.Context, dst io.Writer) error {
+					n, firstErr := io.WriteString(dst, "abcdef")
+					accepted = n
+					if next, writeErr := io.WriteString(dst, "more"); next != 0 || !errors.Is(writeErr, context.Canceled) {
+						t.Errorf("write after cancellation = (%d, %v)", next, writeErr)
+					}
+					return firstErr
+				},
+				Consume: func(batch program.ByteBatch) {
+					received.Write(batch.Data)
+					if batch.Final {
+						finals++
+						if !errors.Is(batch.Err, context.Canceled) {
+							t.Errorf("final batch error = %v", batch.Err)
+						}
+						rt.Quit()
+					}
+				},
+			})
+			if err != nil {
+				return scene.Element{}, err
+			}
+			// Keep the owner inside Build so only cancellation can release Write.
+			synctest.Wait()
+			if !task.Cancel() {
+				t.Error("producer did not block at the byte limit")
+			}
+			synctest.Wait()
+			select {
+			case <-task.Done():
+			default:
+				t.Error("writer still needs an owner turn after cancellation")
+			}
+			return scene.NewElement(scene.ElementConfig{}), nil
+		}}).Run(t.Context())
+		testcheck.NoError(t, err)
+		<-task.Settled()
+		status := task.Snapshot()
+		if accepted != 3 || received.String() != "abc" || finals != 1 ||
+			status.State != program.TaskCancelled || status.Delivery != program.DeliveryDelivered {
+			t.Fatalf("accepted %d, delivered %q, finals %d, task %+v", accepted, received.String(), finals, status)
+		}
+	})
+}

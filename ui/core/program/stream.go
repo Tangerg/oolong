@@ -17,16 +17,20 @@ type StreamWork struct {
 }
 
 // A producer can write bytes. Only its returned outcome can end the stream.
-type streamWriter struct{ ingress *ByteIngress }
+type streamWriter struct {
+	ingress *ByteIngress
+	cancel  <-chan struct{}
+}
 
-func (w streamWriter) Write(p []byte) (int, error) { return w.ingress.Write(p) }
+func (w streamWriter) Write(p []byte) (int, error) { return w.ingress.write(p, w.cancel) }
 
 // StartStream reserves a worker and a bounded byte ingress on this scope's
 // session. Refusal starts neither. While the scope is live, every accepted byte
 // precedes or accompanies the single final batch. Task.Done observes Produce's
 // outcome and Task.Settled observes final delivery or revocation. Task.Cancel
-// requests producer cancellation. Closing the scope also revokes pending batches
-// and unblocks writers without waiting for a noncooperative producer.
+// interrupts pending and future writes with context.Canceled and the count
+// accepted so far. Produce still owns its outcome. Closing the scope revokes
+// pending batches and unblocks writers with ErrStopped.
 func (s *Scope) StartStream(work StreamWork) (*Task, error) {
 	if work.Produce == nil {
 		return nil, errors.New("program: stream requires Produce")
@@ -54,7 +58,7 @@ func (s *Scope) StartStream(work StreamWork) (*Task, error) {
 	}, s.ctx.Done())
 	produce := work.Produce
 	go task.run(ctx, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, streamResult(produce(ctx, streamWriter{ingress}))
+		return struct{}{}, streamResult(produce(ctx, streamWriter{ingress: ingress, cancel: ctx.Done()}))
 	}, func(_ struct{}, err error) {
 		defer worker.close()
 		_ = ingress.close(err)

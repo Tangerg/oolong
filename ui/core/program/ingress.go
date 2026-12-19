@@ -1,6 +1,7 @@
 package program
 
 import (
+	"context"
 	"errors"
 	"io"
 	"sync"
@@ -32,19 +33,14 @@ type ByteBatch struct {
 // must not be copied after construction: its pending bytes,
 // backpressure and final delivery belong to one stream.
 type ByteIngress struct {
-	slot    *reservation
-	limit   int
-	consume func(ByteBatch)
+	slot      *reservation
+	ownerDone <-chan struct{}
+	limit     int
+	consume   func(ByteBatch)
 
-	mu      sync.Mutex
-	pending []byte
-	result  error
-	closed  bool
-	stopped bool
-
-	room chan struct{}
-	done chan struct{}
-	once sync.Once
+	mu         sync.Mutex
+	batch      ByteBatch
+	room, done chan struct{}
 }
 
 // ByteIngressConfig owns the complete construction contract of a [ByteIngress].
@@ -86,53 +82,61 @@ func validateByteSink(limit int, consume func(ByteBatch)) error {
 
 func newByteIngress(slot *reservation, limit int, consume func(ByteBatch), ownerDone <-chan struct{}) *ByteIngress {
 	i := &ByteIngress{
-		slot:    slot,
-		limit:   limit,
-		consume: consume,
-		done:    make(chan struct{}),
+		slot:      slot,
+		ownerDone: ownerDone,
+		limit:     limit,
+		consume:   consume,
+		done:      make(chan struct{}),
 	}
-	go i.waitForOwner(ownerDone)
+	go i.waitForOwner()
 	return i
 }
 
 // Write accepts p in order, blocking while limit bytes are pending. It copies p; the
 // caller may reuse p after Write returns. A partial count is accompanied by an error.
-func (i *ByteIngress) Write(p []byte) (n int, err error) {
+func (i *ByteIngress) Write(p []byte) (int, error) { return i.write(p, nil) }
+
+func (i *ByteIngress) write(p []byte, cancel <-chan struct{}) (n int, err error) {
 	for len(p) > 0 {
 		i.mu.Lock()
-		switch {
-		case i.closed:
+		if err := i.admitDrain(cancel); err != nil {
 			i.mu.Unlock()
-			return n, io.ErrClosedPipe
-		case i.stopped:
-			i.mu.Unlock()
-			return n, ErrStopped
+			return n, err
 		}
-
-		available := i.limit - len(i.pending)
+		available := i.limit - len(i.batch.Data)
 		if available == 0 {
 			if i.room == nil {
 				i.room = make(chan struct{})
 			}
 			room := i.room
 			i.mu.Unlock()
-			<-room
+			select {
+			case <-room:
+			case <-cancel:
+			}
 			continue
 		}
 
-		if !i.admitDrain() {
-			i.mu.Unlock()
-			i.stop()
-			return n, ErrStopped
-		}
 		take := min(available, len(p))
-		i.pending = append(i.pending, p[:take]...)
+		i.appendBytes(p[:take])
 		i.mu.Unlock()
 
 		n += take
 		p = p[take:]
 	}
 	return n, nil
+}
+
+// The consumer owns each drained slice, so a burst starts from zero capacity
+// every time. Double up to the byte limit to bound growth copies. A lone
+// short write allocates only its own bytes.
+func (i *ByteIngress) appendBytes(chunk []byte) {
+	if needed := len(i.batch.Data) + len(chunk); needed > cap(i.batch.Data) {
+		old := i.batch.Data
+		i.batch.Data = make([]byte, len(old), min(i.limit, max(needed, 2*cap(old))))
+		copy(i.batch.Data, old)
+	}
+	i.batch.Data = append(i.batch.Data, chunk...)
 }
 
 // Close completes the stream successfully after all accepted bytes are delivered.
@@ -152,72 +156,76 @@ func streamResult(err error) error {
 	return err
 }
 
-func (i *ByteIngress) close(err error) error {
+func (i *ByteIngress) close(cause error) error {
 	i.mu.Lock()
-	if i.closed {
-		i.mu.Unlock()
-		return io.ErrClosedPipe
+	defer i.mu.Unlock()
+	if err := i.admitDrain(nil); err != nil {
+		return err
 	}
-	if i.stopped {
-		i.mu.Unlock()
-		return ErrStopped
-	}
-	if !i.admitDrain() {
-		i.mu.Unlock()
-		i.stop()
-		return ErrStopped
-	}
-	i.closed = true
-	i.result = err
+	i.batch.Final = true
+	i.batch.Err = cause
 	i.wakeWriters()
-	i.mu.Unlock()
 	return nil
 }
 
 // Done closes after the final batch is consumed or the interface owner stops.
 func (i *ByteIngress) Done() <-chan struct{} { return i.done }
 
-// With mu held, pending bytes already have one scheduled (possibly taken)
-// drain. Only the queue decides whether that drain still has a live owner.
-func (i *ByteIngress) admitDrain() bool {
-	if len(i.pending) == 0 {
-		return i.slot.post(i.drain)
+// The pending batch already has a queued or claimed drain. A producer's
+// cancellation interrupts Write but leaves that batch and its final drain live.
+func (i *ByteIngress) admitDrain(cancel <-chan struct{}) error {
+	if i.batch.Final {
+		return io.ErrClosedPipe
+	}
+	if i.slot == nil {
+		return ErrStopped
 	}
 	select {
-	case <-i.slot.queue.done:
-		return false
+	case <-cancel:
+		select {
+		case <-i.ownerDone:
+			return ErrStopped
+		default:
+			return context.Canceled
+		}
 	default:
-		return true
 	}
+	if len(i.batch.Data) > 0 {
+		select {
+		case <-i.slot.queue.done:
+			return ErrStopped
+		default:
+			return nil
+		}
+	}
+	if !i.slot.post(i.drain) {
+		return ErrStopped
+	}
+	return nil
 }
 
 func (i *ByteIngress) drain() bool {
 	i.mu.Lock()
-	if i.stopped {
+	if i.slot == nil {
 		i.mu.Unlock()
 		return false
 	}
-	batch := ByteBatch{Data: i.pending, Err: i.result, Final: i.closed}
-	consume := i.consume
-	i.pending = nil
+	batch, consume := i.batch, i.consume
 	if batch.Final {
-		i.stopped = true
-		i.releaseTerminalReferences()
+		slot := i.detach()
+		defer i.settle(slot)
+	} else {
+		i.batch.Data = nil
+		i.wakeWriters()
 	}
-	i.wakeWriters()
 	i.mu.Unlock()
-	if batch.Final {
-		defer i.settle()
-	}
-	if len(batch.Data) > 0 || batch.Final {
-		consume(batch)
-	}
-	return len(batch.Data) > 0 || batch.Final
+	consume(batch)
+	return true
 }
 
-func (i *ByteIngress) waitForOwner(ownerDone <-chan struct{}) {
+func (i *ByteIngress) waitForOwner() {
 	select {
-	case <-ownerDone:
+	case <-i.ownerDone:
 		i.stop()
 	case <-i.done:
 	}
@@ -225,41 +233,34 @@ func (i *ByteIngress) waitForOwner(ownerDone <-chan struct{}) {
 
 func (i *ByteIngress) stop() {
 	i.mu.Lock()
-	i.stopped = true
-	i.pending = nil
-	i.releaseTerminalReferences()
-	i.wakeWriters()
+	slot := i.detach()
 	i.mu.Unlock()
-
-	// stopped and settled are deliberately not the same bit. A final consumer runs
-	// after stopped is published. Its deferred cleanup or a concurrent dispatcher
-	// shutdown must still release every Done waiter exactly once.
-	i.settle()
+	if slot != nil {
+		i.settle(slot)
+	}
 }
 
-// releaseTerminalReferences settles the object graph crossing the ingress boundary.
-// It is called under mu only after no future delivery may be admitted.
-func (i *ByteIngress) releaseTerminalReferences() {
-	i.result = nil
+// Taking the reservation under mu assigns settlement to either the final
+// callback or revocation. Final remains observable by subsequent writers.
+func (i *ByteIngress) detach() *reservation {
+	slot := i.slot
+	i.slot = nil
 	i.consume = nil
+	i.batch.Data = nil
+	i.batch.Err = nil
+	i.wakeWriters()
+	return slot
 }
 
-// Under mu, release everyone waiting on this capacity epoch. Closing admission
-// must wake blocked producers even if the final consumer never takes another turn.
+func (i *ByteIngress) settle(slot *reservation) {
+	slot.close()
+	close(i.done)
+}
+
+// Closing admission must wake every blocked writer even without another owner turn.
 func (i *ByteIngress) wakeWriters() {
 	if i.room != nil {
 		close(i.room)
 		i.room = nil
 	}
-}
-
-func (i *ByteIngress) settle() {
-	i.once.Do(func() {
-		i.mu.Lock()
-		slot := i.slot
-		i.slot = nil
-		i.mu.Unlock()
-		slot.close()
-		close(i.done)
-	})
 }

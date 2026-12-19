@@ -20,9 +20,10 @@ func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
 	}})
 	testcheck.NoError(t, err)
 	for _, part := range []string{"one", "two", "three", "four"} {
-		if _, err := ingress.Write([]byte(part)); err != nil {
-			t.Fatal(err)
-		}
+		buf := []byte(part)
+		_, err = ingress.Write(buf)
+		testcheck.NoError(t, err)
+		clear(buf)
 	}
 
 	queued, _ := tasks.take()
@@ -34,6 +35,8 @@ func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
 		t.Fatalf("batches = %+v", batches)
 	}
 
+	_, err = ingress.Write([]byte("next"))
+	testcheck.NoError(t, err)
 	testcheck.NoError(t, ingress.Close())
 	queued, _ = tasks.take()
 	if len(queued) != 1 {
@@ -41,7 +44,7 @@ func TestByteIngressBurstOccupiesOneOwnerTask(t *testing.T) {
 	}
 	queued[0]()
 	<-ingress.Done()
-	if len(batches) != 2 || !batches[1].Final {
+	if len(batches) != 2 || !batches[1].Final || string(batches[1].Data) != "next" || string(batches[0].Data) != "onetwothreefour" {
 		t.Fatalf("batches after close = %+v", batches)
 	}
 	tasks.stop()
@@ -65,14 +68,11 @@ func TestByteIngressStopReleasesPendingBytes(t *testing.T) {
 		t.Fatal("ingress did not observe its owner stopping")
 	}
 	ingress.mu.Lock()
-	pending, stopped := len(ingress.pending), ingress.stopped
-	consumer, reservation, result := ingress.consume, ingress.slot, ingress.result
+	pending := len(ingress.batch.Data)
+	consumer, reservation, result := ingress.consume, ingress.slot, ingress.batch.Err
 	ingress.mu.Unlock()
 	if pending != 0 {
 		t.Fatalf("stopped ingress retained %d pending bytes", pending)
-	}
-	if !stopped {
-		t.Fatal("ingress did not enter its terminal state")
 	}
 	if consumer != nil || reservation != nil || result != nil {
 		t.Fatal("stopped ingress retained references across its owner boundary")
@@ -102,7 +102,7 @@ func TestByteIngressFinalDeliverySettlesCrossBoundaryReferences(t *testing.T) {
 	}
 
 	ingress.mu.Lock()
-	consumer, reservation, result := ingress.consume, ingress.slot, ingress.result
+	consumer, reservation, result := ingress.consume, ingress.slot, ingress.batch.Err
 	ingress.mu.Unlock()
 	if consumer != nil || reservation != nil || result != nil {
 		t.Fatal("finished ingress retained consumer, queue reservation, or terminal error")

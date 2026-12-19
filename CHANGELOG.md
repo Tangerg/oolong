@@ -8,6 +8,7 @@ The standalone examples and extensions now require UI v0.38.0.
 
 #### ui
 
+- Writers passed to `core/program.(*Scope).StartStream` stop accepting bytes on `Task.Cancel`. Return the write error from `Produce` to report cancellation. Bytes already accepted still reach the live scope before or with the final batch.
 - Use `start, oldEnd, newEnd := change.Bounds()` in place of `base.ChangeMap.Start`, `base.ChangeMap.OldEnd` and `base.ChangeMap.NewEnd`. For disjoint replacements, use `change.Position(offset)` to track text inside those bounds. Compare revision numbers instead of comparing `base.ChangeMap` values.
 - Replace `core/text.(*Layout).Splice` with `layout.ReplaceLines(first, count, lines, revision)`. This updates the receiver in place. Finish reading the layout before editing it. Use `Row` or `Rows` for detached snapshots.
 - Replace `base.Caret` with `text.Position` in `base.(*Editor).Cursor`, `base.(*Editor).At`, `base.(*Editor).SetCursor`, `base.(*Editor).Selection`, `base.(*Editor).Spans` and `base.(*Editor).ElementAt`. Use `a.Compare(b) < 0` for logical order in place of `base.Caret.Before`.
