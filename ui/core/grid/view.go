@@ -346,7 +346,7 @@ func (v View) Paint(r image.Rectangle, id uint64, by Painter) {
 		// A capture draws tall content a window of rows at a time, so a region
 		// can cross the edge of the window being drawn and fit in none of them.
 		if area.Overlaps(v.clipped()) {
-			store.err = errScrollbackPaint
+			store.nativePaint = true
 		}
 		return
 	}

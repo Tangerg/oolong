@@ -19,15 +19,21 @@ const MaxTerminalCells = 1 << 18
 
 var ErrInvalidTerminalSize = errors.New("grid: invalid terminal size")
 
+// The dimensions identify a refusal. Retrying unchanged geometry must not
+// publish a fresh error to every observer of a retained item.
+type terminalSizeError struct{ width, height int }
+
+func (e terminalSizeError) Error() string {
+	return fmt.Sprintf("%v: %dx%d (need positive dimensions and at most %d cells)", ErrInvalidTerminalSize, e.width, e.height, MaxTerminalCells)
+}
+
+func (terminalSizeError) Unwrap() error { return ErrInvalidTerminalSize }
+
 // ValidateTerminalSize reports whether the reported dimensions can safely back a
 // terminal screen. Hosts and screen assertion models share this admission rule.
 func ValidateTerminalSize(width, height int) error {
-	if width <= 0 || height <= 0 {
-		return fmt.Errorf("%w: %dx%d", ErrInvalidTerminalSize, width, height)
-	}
-	if width > MaxTerminalCells/height {
-		return fmt.Errorf("%w: %dx%d exceeds %d cells", ErrInvalidTerminalSize,
-			width, height, MaxTerminalCells)
+	if width <= 0 || height <= 0 || width > MaxTerminalCells/height {
+		return terminalSizeError{width, height}
 	}
 	return nil
 }

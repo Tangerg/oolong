@@ -60,9 +60,12 @@ func (p *outputPump) deliver(ctx context.Context, decode func() ([]text.Line, er
 			}
 			var err error
 			lines, err = p.offer(lines)
+			if err == publication.ErrCapacity { //nolint:errorlint // Only direct backpressure keeps this prefix eligible for retry.
+				return nil
+			}
 			return err
 		})
-		if !errors.Is(err, publication.ErrCapacity) {
+		if err != nil || len(lines) == 0 {
 			return errors.Join(decodeErr, err)
 		}
 		select {

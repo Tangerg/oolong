@@ -17,7 +17,7 @@ import (
 type Surface struct {
 	_       identity.NoCopy
 	drawing *viewScope
-	capture *captureStorage
+	capture *frozenBuilder
 
 	w, h  int
 	cells []Cell

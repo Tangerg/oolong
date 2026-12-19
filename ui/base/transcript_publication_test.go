@@ -379,6 +379,8 @@ func TestTranscriptOnlyPublishesChangedRefusals(t *testing.T) {
 		{name: "capacity", err: publication.ErrCapacity},
 		{name: "first refusal", err: cause, changed: true},
 		{name: "same refusal", err: cause},
+		{name: "another cause added", err: errors.Join(cause, grid.ErrCaptureLimit), changed: true},
+		{name: "another cause removed", err: cause, changed: true},
 		{name: "different cause with same message", err: errors.New(cause.Error()), changed: true},
 		{name: "noncomparable error", err: transcriptPublicationError("unavailable"), changed: true},
 	} {
@@ -400,6 +402,20 @@ func TestTranscriptOnlyPublishesChangedRefusals(t *testing.T) {
 				t.Fatalf("retained error = %v, want %v", item.Err(), test.err)
 			}
 		})
+	}
+}
+
+func TestTranscriptKeepsTerminalFailuresThatIncludeAWaitReason(t *testing.T) {
+	for _, reason := range []error{publication.ErrCapacity, publication.ErrLayoutNotReady} {
+		publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
+		testcheck.NoError(t, err)
+		publisher.Close(reason)
+		model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
+		t.Cleanup(model.Close)
+		item := transcriptAdd(t, model, transcriptBody("waiting"))
+		if !errors.Is(item.Err(), publication.ErrClosed) || !errors.Is(item.Err(), reason) {
+			t.Errorf("terminal failure including %v became a wait: %v", reason, item.Err())
+		}
 	}
 }
 
@@ -481,6 +497,12 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 			if root.Progress().ModelRevision != before {
 				t.Error("capacity wait repeatedly invalidated the retained content")
 			}
+			canvas.Resize(width, 1)
+			model.RetryPublication()
+			if item.Err() == nil || root.Progress().ModelRevision == before {
+				t.Error("the capture refusal returned without notifying the scene")
+			}
+			canvas.Resize(wrapped, 1)
 			publisher.Commit(publisher.Prepare(), 1)
 			publisher.Written(1)
 			publisher.FlushNotifications()

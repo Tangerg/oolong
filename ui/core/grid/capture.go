@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"unsafe"
 
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
@@ -13,12 +14,14 @@ import (
 // ErrCaptureLimit refuses content before a permanent-output owner accepts it.
 var ErrCaptureLimit = errors.New("grid: captured content exceeds its budget")
 
-var errScrollbackPaint = fmt.Errorf("grid: scrollback cannot retain native paint regions: %w", errors.ErrUnsupported)
+var (
+	errScrollbackPaint          = fmt.Errorf("grid: scrollback cannot retain native paint regions: %w", errors.ErrUnsupported)
+	errOversizedScrollbackPaint = errors.Join(ErrCaptureLimit, errScrollbackPaint)
+)
 
 const defaultCaptureBytes = 16 << 20
 
-// captureWindowCells bounds the scratch surface a capture draws through, so the
-// scratch follows the capture's width rather than its content's height.
+// Each window holds at most this many cells or one wider terminal row.
 const captureWindowCells = 1 << 16
 
 const (
@@ -73,7 +76,8 @@ func (r *frozenRun) matches(head *Cell) bool {
 // drawn once per window of rows, and each row is visible to exactly one drawing.
 // Failure transfers nothing; the drawing view expires even if the callback exits
 // abnormally. Native paint needs a live frame and cannot be made permanent by
-// copying its cell rectangle.
+// copying its cell rectangle. A single row must pass [ValidateTerminalSize]
+// before measurement. Refusals from the same drawing are joined.
 func Capture(cfg CaptureConfig) (Frozen, error) {
 	var err error
 	cfg, err = cfg.normalized()
@@ -90,46 +94,78 @@ func Capture(cfg CaptureConfig) (Frozen, error) {
 	if int64(height) > cfg.MaxBytes/frozenRowBytes {
 		return Frozen{}, ErrCaptureLimit
 	}
-	b := frozenBuilder{
-		rows:  make([]frozenRow, 0, height),
-		width: cfg.Width,
-		bytes: int64(height) * frozenRowBytes,
-		limit: cfg.MaxBytes,
+	b, _ := captureBuilders.Get().(*frozenBuilder)
+	if b == nil {
+		b = &frozenBuilder{}
 	}
+	defer b.release()
+	b.width, b.limit = cfg.Width, cfg.MaxBytes
+	b.rows = make([]frozenRow, 0, height)
+	b.bytes = int64(height) * frozenRowBytes
 	window := min(height, max(captureWindowCells/cfg.Width, 1))
-	surface := NewSurface(cfg.Width, window)
-	surface.SetGround(cfg.Ground)
-	surface.capture = &captureStorage{limit: cfg.MaxBytes, links: make(map[string]capturedLink)}
-	defer surface.releaseScratch()
-	for top := 0; top < height; top += window {
-		rows := min(window, height-top)
-		if top > 0 {
-			// Only the rows this window draws are frozen, so only they start blank.
-			clear(surface.cells[:rows*cfg.Width])
-		}
-		cfg.Content.Draw(surface.borrow(nil).Sub(Area(0, -top, cfg.Width, height)))
-		surface.endDrawing()
-		if surface.capture.err != nil {
-			return Frozen{}, surface.capture.err
-		}
-		for y := range rows {
-			if err := b.freeze(surface.row(y), surface.capture); err != nil {
-				return Frozen{}, err
-			}
+	n := cfg.Width * window
+	b.cells = slices.Grow(b.cells[:0], n)[:n]
+	for len(b.rows) < height {
+		if err := b.draw(cfg, height); err != nil {
+			return Frozen{}, err
 		}
 	}
 	return b.finish(), nil
 }
 
-// A capture's scratch borrows the text it draws, which Go keeps immutable, and
-// its frozen rows copy what they keep. What it owns while drawing is one copy of
-// each distinct link target, whichever window draws it, and the clusters a
-// zero-width extension joins. Admission happens before copying caller data,
-// including text that a later drawing operation overwrites.
-type captureStorage struct {
-	limit, used int64
-	err         error
-	links       map[string]capturedLink
+var captureBuilders sync.Pool
+
+// A capture borrows text and owns its joined clusters and distinct links.
+// Each of the two budgets uses MaxBytes. Overwritten strings count against
+// scratch space even if they never reach the frozen rows.
+type frozenBuilder struct {
+	Frozen
+	content                 []byte
+	cells                   []Cell
+	links                   map[string]capturedLink
+	limit, scratchBytes     int64
+	overBudget, nativePaint bool
+}
+
+// Pool at most one window of cells plus the same amount of encoding
+// scratch. A large document must not set the cost of later small captures.
+func (b *frozenBuilder) release() {
+	const windowBytes = captureWindowCells * int64(unsafe.Sizeof(Cell{}))
+	if cap(b.cells) > captureWindowCells || int64(cap(b.runs))*frozenRunBytes+int64(cap(b.content)) > windowBytes {
+		return
+	}
+	clear(b.cells)
+	clear(b.content)
+	clear(b.runs)
+	*b = frozenBuilder{cells: b.cells, content: b.content[:0], runs: b.runs[:0]}
+	captureBuilders.Put(b)
+}
+
+func (b *frozenBuilder) draw(cfg CaptureConfig, height int) error {
+	top := len(b.rows)
+	rows := min(len(b.cells)/b.width, height-top)
+	cells := b.cells[:b.width*rows]
+	if top > 0 {
+		clear(cells)
+	}
+	// A retained view must expire before another window sees these cells.
+	surface := Surface{w: b.width, h: rows, cells: cells, ground: cfg.Ground, capture: b}
+	defer surface.releaseScratch()
+	cfg.Content.Draw(surface.borrow(nil).Sub(Area(0, -top, b.width, height)))
+	switch {
+	case b.overBudget && b.nativePaint:
+		return errOversizedScrollbackPaint
+	case b.overBudget:
+		return ErrCaptureLimit
+	case b.nativePaint:
+		return errScrollbackPaint
+	}
+	for y := range rows {
+		if err := b.freeze(surface.row(y)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // capturedLink is a capture's copy of a link target, and whether a frozen row
@@ -139,58 +175,55 @@ type capturedLink struct {
 	charged bool
 }
 
-func (p *captureStorage) ownLink(target string) string {
+func (b *frozenBuilder) ownLink(target string) string {
 	if target == "" {
 		return ""
 	}
-	if link, ok := p.links[target]; ok {
+	if link, ok := b.links[target]; ok {
 		return link.owned
 	}
-	if !p.reserve(int64(len(target))) {
+	if !b.reserve(int64(len(target))) {
 		return ""
 	}
+	if b.links == nil {
+		b.links = make(map[string]capturedLink)
+	}
 	owned := ownedCluster(target)
-	p.links[owned] = capturedLink{owned: owned}
+	b.links[owned] = capturedLink{owned: owned}
 	return owned
 }
 
 // reserve is the one budget rule for strings a capture allocates while drawing.
 // Callers reserve before building a string, so an oversized one is refused
 // without first being copied.
-func (p *captureStorage) reserve(cost int64) bool {
-	if p == nil {
+func (b *frozenBuilder) reserve(cost int64) bool {
+	if b == nil {
 		return true
 	}
-	if cost > p.limit-p.used {
-		p.err = ErrCaptureLimit
+	if cost > b.limit-b.scratchBytes {
+		b.overBudget = true
 		return false
 	}
-	p.used += cost
+	b.scratchBytes += cost
 	return true
 }
 
 // Once a window's drawing ends, a frozen row charges only the first retained
 // occurrence of each link. Overwritten data never counts against a published
 // receipt.
-func (p *captureStorage) retainedCost(target string) int64 {
-	link, ok := p.links[target]
+func (b *frozenBuilder) retainedCost(target string) int64 {
+	link, ok := b.links[target]
 	if !ok || link.charged {
 		return 0
 	}
 	link.charged = true
-	p.links[target] = link
+	b.links[target] = link
 	return int64(len(target))
-}
-
-type frozenBuilder struct {
-	Frozen
-	content []byte
-	limit   int64
 }
 
 // freeze appends one drawn row within the limit. View keeps every row a
 // sequence of complete atoms, so a head's span says how many cells it covers.
-func (b *frozenBuilder) freeze(cells cellRow, links *captureStorage) error {
+func (b *frozenBuilder) freeze(cells cellRow) error {
 	cells = trimBlankTail(cells)
 	first := len(b.runs)
 	for x := 0; x < len(cells); {
@@ -201,7 +234,7 @@ func (b *frozenBuilder) freeze(cells cellRow, links *captureStorage) error {
 		extend := last >= first && b.runs[last].matches(head)
 		cost := int64(len(head.content))
 		if !extend {
-			cost += frozenRunBytes + links.retainedCost(head.Link)
+			cost += frozenRunBytes + b.retainedCost(head.Link)
 		}
 		if cost > b.limit-b.bytes {
 			return ErrCaptureLimit
@@ -219,17 +252,21 @@ func (b *frozenBuilder) freeze(cells cellRow, links *captureStorage) error {
 	return nil
 }
 
-// finish copies what grew by appending, so the frozen rows keep no spare capacity.
+// Only exact-sized, independently owned rows and runs leave the capture.
 func (b *frozenBuilder) finish() Frozen {
 	f := b.Frozen
 	f.text = string(b.content)
-	f.runs = slices.Clone(f.runs)
+	f.runs = make([]frozenRun, len(b.runs))
+	copy(f.runs, b.runs)
 	return f
 }
 
 func (cfg CaptureConfig) normalized() (CaptureConfig, error) {
-	if cfg.Width <= 0 || cfg.MaxBytes < 0 {
-		return CaptureConfig{}, errors.New("grid: invalid capture configuration")
+	if err := ValidateTerminalSize(cfg.Width, 1); err != nil {
+		return CaptureConfig{}, err
+	}
+	if cfg.MaxBytes < 0 {
+		return CaptureConfig{}, errors.New("grid: negative capture budget")
 	}
 	cfg.MaxBytes = cmp.Or(cfg.MaxBytes, defaultCaptureBytes)
 	return cfg, nil
@@ -251,7 +288,7 @@ func (f Frozen) Rows(width int) ([][]Cell, error) {
 	if err := f.fits(width); err != nil {
 		return nil, err
 	}
-	var rows [][]Cell
+	rows := slices.Grow([][]Cell(nil), len(f.rows))
 	f.reflow(width, func(parts []frozenPart, columns int) {
 		row := make([]Cell, 0, columns)
 		for _, part := range parts {

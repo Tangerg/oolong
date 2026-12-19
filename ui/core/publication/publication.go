@@ -28,7 +28,8 @@ type Config struct {
 
 // Viewport supplies the current cell dimensions and terminal colours for each
 // capture on the UI owner. Both queries must be pure. An inline canvas or an
-// independent grid surface can supply it. A capture requires a positive width.
+// independent grid surface can supply it. One row at the capture width must
+// satisfy [grid.ValidateTerminalSize] before layout is requested.
 type Viewport interface {
 	Size() (width, height int)
 	Ground() grid.Ground
@@ -41,8 +42,6 @@ type Limits struct {
 	MaxItemBytes    int64
 	MaxPendingBytes int64
 }
-
-var errNoCaptureWidth = errors.New("publication: capture requires a positive viewport width")
 
 const (
 	defaultMaxItems        = 128
@@ -185,6 +184,8 @@ func (p *Publisher) assertIdle() {
 // TryPublish freezes a complete drawable at the current viewport width. A
 // [grid.WidthPreparer] must have a prepared projection there. ErrLayoutNotReady
 // leaves the body with its caller to prepare and retry.
+// Only a direct [ErrCapacity] or [ErrLayoutNotReady] indicates a wait.
+// A closed publisher can preserve either one as part of its terminal cause.
 func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.assertIdle()
 	if p.phase != accepting {
@@ -193,8 +194,8 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.preparing = true
 	defer func() { p.preparing = false }()
 	width, _ := p.cfg.Viewport.Size()
-	if width <= 0 {
-		return Receipt{}, errNoCaptureWidth
+	if err := grid.ValidateTerminalSize(width, 1); err != nil {
+		return Receipt{}, err
 	}
 	layout, ready := grid.PreparedLayout(body, width)
 	if !ready {

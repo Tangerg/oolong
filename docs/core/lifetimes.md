@@ -56,6 +56,10 @@ A routed event retains its input for inspection. Its imperative focus and captur
 
 `Publisher.TryPublish` captures a complete drawable into immutable owned cells before accepting responsibility. Native painters are refused because their lifetime requires live frame ownership. Capture errors, unsupported output and capacity refusal leave responsibility with the caller. Empty captured content receives a written no-op receipt with sequence zero.
 
+A capture checks that one row at the requested width fits `grid.ValidateTerminalSize` before asking the content for a layout. An invalid width returns `grid.ErrInvalidTerminalSize`. Each drawing view expires when its callback ends, including between windows of one tall capture. Use `errors.Is` to check every refusal from that drawing. A native painter and an oversized link can report both `errors.ErrUnsupported` and `grid.ErrCaptureLimit`.
+
+Wait for capacity or layout only when the publisher returns `publication.ErrCapacity` or `publication.ErrLayoutNotReady` directly. A closed publisher can preserve either error in its cause chain. Custom transcript publishers should return the same comparable error for an unchanged refusal to avoid repeated scene updates.
+
 | Receipt state | Meaning |
 | --- | --- |
 | `Accepted` | The publisher owns immutable content; writer admission may still be pending |

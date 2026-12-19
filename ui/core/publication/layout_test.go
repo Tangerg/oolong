@@ -49,3 +49,14 @@ func TestCapturePinsTheProjectionAtThePublisherWidth(t *testing.T) {
 		t.Fatalf("receipts %+v, %+v, captures %v", first.Snapshot(), second.Snapshot(), captures)
 	}
 }
+
+func TestInvalidViewportWidthCannotRequestPreparation(t *testing.T) {
+	view := grid.NewSurface(0, 0)
+	publisher := newPublisher(t, publication.Config{Viewport: view})
+	for _, width := range []int{0, grid.MaxTerminalCells + 1} {
+		view.Resize(width, 0)
+		if _, err := publisher.TryPublish(new(layoutBody)); !errors.Is(err, grid.ErrInvalidTerminalSize) {
+			t.Errorf("width %d: %v, want ErrInvalidTerminalSize before layout", width, err)
+		}
+	}
+}

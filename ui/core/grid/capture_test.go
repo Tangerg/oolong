@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -254,5 +255,33 @@ func TestCaptureKeepsAboutItsTextRatherThanACellPerColumn(t *testing.T) {
 	testcheck.NoError(t, err)
 	if stored := frozen.StoredBytes(); stored > 2*width*height {
 		t.Fatalf("kept %d bytes for %d bytes of text", stored, width*height)
+	}
+}
+
+func TestCaptureRequiresARepresentableWindow(t *testing.T) {
+	body := content(1, nil)
+	for _, width := range []int{0, -1, grid.MaxTerminalCells + 1, math.MaxInt} {
+		if _, err := grid.Capture(grid.CaptureConfig{Width: width, Content: body}); !errors.Is(err, grid.ErrInvalidTerminalSize) {
+			t.Errorf("width %d = %v, want ErrInvalidTerminalSize", width, err)
+		}
+	}
+}
+
+func TestCapturePreservesBothUnsupportedPaintAndOversizedLinks(t *testing.T) {
+	for _, paintFirst := range []bool{false, true} {
+		body := content(1, func(v grid.View) {
+			paint := func() { v.Paint(v.Bounds(), 1, capturePainter{}) }
+			if paintFirst {
+				paint()
+			}
+			v.Link(0, 0, 1, strings.Repeat("x", 513))
+			if !paintFirst {
+				paint()
+			}
+		})
+		frozen, err := grid.Capture(grid.CaptureConfig{Width: 1, MaxBytes: 512, Content: body})
+		if frozen.RowCount() != 0 || !errors.Is(err, grid.ErrCaptureLimit) || !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("paint first %t returned %d rows and %v, want both refusals", paintFirst, frozen.RowCount(), err)
+		}
 	}
 }

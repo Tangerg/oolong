@@ -34,6 +34,8 @@ type BlockID uint64
 
 // TranscriptPublisher admits complete content and notifies the UI owner when progress
 // may allow a refused prefix to resume. Only successful admission transfers the content.
+// Return [publication.ErrCapacity] or [publication.ErrLayoutNotReady] directly to wait.
+// Use a stable, comparable error for an unchanged refusal on successive attempts.
 // Subscribe follows [publication.Publisher.Subscribe]'s deferred notification contract:
 // the consumer holds a read-only borrow until it can settle the returned receipt.
 type TranscriptPublisher interface {

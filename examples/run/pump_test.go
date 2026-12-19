@@ -43,6 +43,9 @@ func TestOutputRefusalPreservesTheAcceptedPrefixDeliveryFailure(t *testing.T) {
 			progress := make(chan struct{}, 1)
 			pump := r.pump(progress)
 			publicationFailure := errors.New("publication refused the accepted prefix")
+			if partial {
+				publicationFailure = errors.Join(publication.ErrClosed, publication.ErrCapacity, publicationFailure)
+			}
 			var offered [][]string
 			pump.offer = func(lines []text.Line) ([]text.Line, error) {
 				batch := make([]string, len(lines))
@@ -53,6 +56,12 @@ func TestOutputRefusalPreservesTheAcceptedPrefixDeliveryFailure(t *testing.T) {
 				if partial && len(offered) == 1 && len(lines) > 0 {
 					progress <- struct{}{}
 					return lines[1:], publication.ErrCapacity
+				}
+				if partial && len(offered) == 2 {
+					progress <- struct{}{}
+				}
+				if len(offered) > 2 {
+					return lines, errors.New("offered a closed publisher the prefix again")
 				}
 				return lines, publicationFailure
 			}

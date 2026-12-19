@@ -56,6 +56,10 @@ UI 所有者通过 `Runtime.NewScope` 创建 `Scope`。`ScopeConfig.Attachment` 
 
 `Publisher.TryPublish` 在接受责任前，将完整 drawable 捕获为不可变、自有的单元格。原生 painter 被拒绝，因为其生命周期需要活动帧所有权。捕获失败、不支持的输出与容量拒绝，都将责任保留给调用方。空捕获内容获得 sequence 为零的 written 空操作回执。
 
+捕获前先用 `grid.ValidateTerminalSize` 检查该宽度能否容纳一行。无效宽度会在请求布局前返回 `grid.ErrInvalidTerminalSize`。每次绘制回调结束时，借出的视图就会失效，长内容分段绘制时也一样。用 `errors.Is` 分别检查同一段绘制中的拒绝原因。原生 painter 与超预算链接同时出现时，结果会同时包含 `errors.ErrUnsupported` 和 `grid.ErrCaptureLimit`。
+
+只有发布器直接返回 `publication.ErrCapacity` 或 `publication.ErrLayoutNotReady` 时，才等待容量或布局。发布器关闭时也可能在错误链中保留这两个原因。自定义 Transcript 发布器应为未变化的拒绝原因返回同一个可比较的错误，避免重复触发场景更新。
+
 | 回执状态 | 含义 |
 | --- | --- |
 | `Accepted` | 发布器拥有不可变内容，但可能仍未进入写入器 |

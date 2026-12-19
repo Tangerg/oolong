@@ -1,7 +1,7 @@
 package base
 
 import (
-	"errors"
+	"reflect"
 
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/publication"
@@ -66,11 +66,7 @@ func (t *Transcript) RetryPublication() {
 		var err error
 		t.element.ReadOnly(func() { receipt, err = t.policy.publisher.TryPublish(item.content().Body) })
 		if err != nil {
-			if errors.Is(err, publication.ErrCapacity) || errors.Is(err, publication.ErrLayoutNotReady) {
-				err = nil
-			}
-			if !errors.Is(item.err, err) {
-				item.err = err
+			if item.setRefusal(err) {
 				t.element.Invalidate()
 			}
 			return
@@ -78,6 +74,20 @@ func (t *Transcript) RetryPublication() {
 		item.receipt, item.err = known.Of(receipt), nil
 		t.retireHead(rows)
 	}
+}
+
+func (i *TranscriptItem) setRefusal(err error) bool {
+	switch err {
+	case publication.ErrCapacity, publication.ErrLayoutNotReady: //nolint:errorlint // A wrapped wait reason may also carry a terminal failure.
+		err = nil
+	}
+	// Match the entire refusal. Removing one cause from a joined error is
+	// observable, and custom publishers can return noncomparable values.
+	if (err == nil || reflect.ValueOf(err).Comparable()) && i.err == err { //nolint:errorlint // Refusal identity, not membership in its cause chain.
+		return false
+	}
+	i.err = err
+	return true
 }
 
 // headRows reads the committed height of the oldest item. Retirement advances the

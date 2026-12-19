@@ -8,6 +8,8 @@ The SSH extension and standalone examples pin UI commit `b17f2f73774d` for frame
 
 #### ui
 
+- Custom `base.TranscriptPublisher` implementations should return `publication.ErrCapacity` or `publication.ErrLayoutNotReady` directly to indicate a wait. Transcript now preserves wrapped refusals in full. Return the same comparable error while a refusal is unchanged.
+- `core/grid.Capture` and `core/publication.(*Publisher).TryPublish` require a width that passes `grid.ValidateTerminalSize(width, 1)`. Handle `grid.ErrInvalidTerminalSize` before preparing a layout. Views expire after each drawing callback, including between windows of the same capture. Use `errors.Is` for drawing errors because a single drawing can report multiple refusals.
 - `core/term.(*Writer).Close` now reports delivery failures as well as shutdown failures. Check the close result directly. For a final control sequence use `writer.CloseWithFrame(modes.Leave())`. An owner closing a local terminal after a session can use `terminal.CloseAfter(err)` to retain independent errors and report a shared delivery failure once.
 - `core/text.Wrapped` now includes `Column`. Use keyed literals and read `row.Column` for the start of a wrapped row in display columns. Several rows can share `row.From` when a tab crosses a line break. Use `line.MapColumns(offsets)` for sorted source byte offsets.
 - An element with a `core/scene.ElementConfig.Semantics` callback always contributes an observation node, including when its role and name are empty. For a structural group, omit the callback, key and actions. A full node page defers later callbacks to the next page. An unknown role in a match now returns `scene.ErrInvalid` from `FindUnique`.

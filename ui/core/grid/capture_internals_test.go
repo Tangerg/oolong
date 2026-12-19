@@ -60,7 +60,7 @@ func TestFreezeAdmitsARunBeforeAllocatingIt(t *testing.T) {
 	surface := NewSurface(40, 1)
 	surface.View().Fill(surface.Bounds(), Style{Attr: Bold})
 	b := frozenBuilder{limit: frozenRunBytes - 1}
-	if err := b.freeze(surface.row(0), &captureStorage{}); !errors.Is(err, ErrCaptureLimit) {
+	if err := b.freeze(surface.row(0)); !errors.Is(err, ErrCaptureLimit) {
 		t.Fatalf("over-budget run: %v", err)
 	}
 	if cap(b.runs) != 0 {
@@ -75,3 +75,23 @@ type drawableFunc struct {
 
 func (d drawableFunc) HeightForWidth(int) int { return d.rows }
 func (d drawableFunc) Draw(v View)            { d.draw(v) }
+
+func TestEachCaptureDrawingReleasesItsViewBeforeTheNext(t *testing.T) {
+	const width = 128
+	var previous View
+	body := drawableFunc{rows: captureWindowCells/width + 1, draw: func(v View) {
+		top := v.Visible().Min.Y
+		if top == 0 {
+			previous = v.Sub(Area(0, 0, 5, 1))
+			previous.Text(0, 0, "first", Style{})
+			return
+		}
+		v.Text(0, top, "other", Style{})
+		if c, ok := previous.CellAt(0, 0); ok {
+			t.Fatalf("earlier view reads %q from the next drawing", c.Content())
+		}
+	}}
+	if _, err := Capture(CaptureConfig{Width: width, Content: body}); err != nil {
+		t.Fatal(err)
+	}
+}
