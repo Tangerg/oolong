@@ -12,6 +12,8 @@ Image uploads check the full Kitty frame size before encoding. A cancellation ob
 
 Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.WritePNG` reports `io.ErrShortWrite` when a destination silently accepts only part of the image.
 
+Use `core/fuzzy.NewMatcher` to score multiple candidates against one pattern. Each `Score` result owns its offsets, and `BestScore` ranks hidden alternatives without collecting offsets. Command names and aliases share a registration and its usage history.
+
 ### Breaking changes
 
 #### ui

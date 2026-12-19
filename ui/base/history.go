@@ -177,13 +177,17 @@ func (h *History[T]) Recall(query string, text func(T) string) []Recalled[T] {
 	if query != "" && text == nil {
 		return nil
 	}
-	out := make([]Recalled[T], 0, h.Len())
+	matcher := fuzzy.NewMatcher(query)
+	out := []Recalled[T]{}
+	if query == "" {
+		out = make([]Recalled[T], 0, h.Len())
+	}
 	for step := 1; step <= h.Len(); step++ {
 		entry := h.entries.At(h.Len() - step)
 		var match fuzzy.Match
 		if query != "" {
 			var ok bool
-			match, ok = fuzzy.Score(query, text(entry))
+			match, ok = matcher.Score(text(entry))
 			if !ok {
 				continue
 			}

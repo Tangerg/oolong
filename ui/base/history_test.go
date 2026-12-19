@@ -204,6 +204,17 @@ func TestRecallPutsTheRecentFirst(t *testing.T) {
 	}
 }
 
+func TestRecallStopsAtALimitReducedByTheProjection(t *testing.T) {
+	h := historyOf("first", "second", "third")
+	matches := h.Recall("t", func(s string) string {
+		h.SetLimit(1)
+		return s
+	})
+	if len(matches) != 1 || matches[0].Entry != "third" || matches[0].Step != 1 {
+		t.Fatalf("matches after reducing the limit = %+v", matches)
+	}
+}
+
 func TestRecallWithNoQueryIsEverythingNewestFirst(t *testing.T) {
 	h := historyOf("a", "b", "c")
 	got := h.Recall("", nil)

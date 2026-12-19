@@ -16,9 +16,9 @@ func TestCommandRecencyReleasesAnEvictedName(t *testing.T) {
 		t.Fatalf("recent command count = %d, want 16", len(commands.used))
 	}
 	commands.Remove("0")
-	for _, name := range commands.used[:cap(commands.used)] {
-		if name == "0" {
-			t.Fatal("evicted command name remains reachable through recency storage")
+	for _, entry := range commands.used[:cap(commands.used)] {
+		if entry != nil && entry.command.Name == "0" {
+			t.Fatal("evicted command remains reachable through recency storage")
 		}
 	}
 }

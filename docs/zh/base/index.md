@@ -104,6 +104,10 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或筛选行。`Commands.Candidates` 一并排序名称、别名和可见详情。`Candidate.WithPrefix` 会移动显示的匹配位置。
 
+名称和别名指向同一条命令。替换命令时，注册顺序和使用记录保持不变，新注册中省略的别名会被释放。精确命中别名可以让命令排在首位。隐藏别名的匹配位置不会用来高亮可见文字。
+
+自定义搜索顺序时，每次查询用 `fuzzy.NewMatcher(pattern)` 创建一个匹配器，在同一个 goroutine 中对各个标签调用 `Score`。下次调用后，先前结果的字节偏移仍然有效。只需知道隐藏别名的最高分时，用 `BestScore`。
+
 `EditSessionConfig.AcceptElements` 在插入结构化元素前检查完整的候选内容，包括粘回和恢复。回调不能修改该会话。拒绝插入会保留视图和编辑历史。
 
 `BrowseHistory` 借用只读记录并保留不同类型的起始草稿。替换阅读内容前用 `TranscriptSearch.Capture` 保存 `ReadingState`。将它和新旧块映射传给 `TranscriptSearch.Restore`，恢复搜索并获知阅读位置是否保留。用 `TranscriptView.VisibleBlock` 在本帧的可见正文内绘制装饰。

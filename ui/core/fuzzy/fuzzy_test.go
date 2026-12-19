@@ -192,9 +192,35 @@ func TestFilterFuncRanksItemsThatAreNotStrings(t *testing.T) {
 	}
 }
 
+func TestMatcherOwnsThePatternAndReturnsIndependentOffsets(t *testing.T) {
+	var empty fuzzy.Matcher
+	if score, ok := empty.BestScore([]string{""}); !ok || score != 0 {
+		t.Fatalf("empty pattern = %d, %t", score, ok)
+	}
+	if _, ok := empty.BestScore(nil); ok {
+		t.Fatal("matched an empty collection")
+	}
+
+	matcher := fuzzy.NewMatcher("mé")
+	first, ok := matcher.Score("un mémo")
+	if !ok {
+		t.Fatal("missing first match")
+	}
+	if _, matched := matcher.Score("m"); matched {
+		t.Fatal("accepted a truncated candidate")
+	}
+	other, ok := matcher.Score("MÉ")
+	if !ok || !slices.Equal(other.At, []int{0, 1}) {
+		t.Fatalf("second match = %+v, %t", other, ok)
+	}
+	if !slices.Equal(first.At, []int{3, 4}) {
+		t.Fatalf("earlier offsets changed to %v", first.At)
+	}
+}
+
 func TestFilterPreservesEachCandidatesScoreAndOffsets(t *testing.T) {
 	candidates := []string{"many maps", "map", "m", "readme", "made in MAPS", "ςσ", "Σ", "中.文", "\xff"}
-	for _, pattern := range []string{"ma", "maps", "Σ", "中文", ".", "\xff", "absent"} {
+	for _, pattern := range []string{"", "ma", "maps", "Σ", "中文", ".", "\xff", "absent"} {
 		var want []fuzzy.Ranked
 		for i, candidate := range candidates {
 			if m, ok := fuzzy.Score(pattern, candidate); ok {
@@ -202,6 +228,11 @@ func TestFilterPreservesEachCandidatesScoreAndOffsets(t *testing.T) {
 			}
 		}
 		slices.SortStableFunc(want, func(a, b fuzzy.Ranked) int { return cmp.Compare(b.Match.Score, a.Match.Score) })
+		matcher := fuzzy.NewMatcher(pattern)
+		score, ok := matcher.BestScore(candidates)
+		if ok != (len(want) > 0) || ok && score != want[0].Match.Score {
+			t.Fatalf("BestScore(%q) = %d, %t, independent scores = %+v", pattern, score, ok, want)
+		}
 		got := fuzzy.Filter(pattern, candidates)
 		if !slices.EqualFunc(got, want, func(a, b fuzzy.Ranked) bool {
 			return a.Index == b.Index && a.Match.Score == b.Match.Score && slices.Equal(a.Match.At, b.Match.At)

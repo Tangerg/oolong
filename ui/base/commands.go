@@ -24,8 +24,10 @@ type Command struct {
 	Aliases []string
 }
 
-func (c Command) hasSpelling(spelling string) bool {
-	return c.Name == spelling || slices.Contains(c.Aliases, spelling)
+func (c Command) spellings(yield func(string) bool) {
+	if yield(c.Name) {
+		slices.Values(c.Aliases)(yield)
+	}
 }
 
 // Commands ranks named commands by fuzzy match, using recency to break ties.
@@ -35,8 +37,11 @@ func (c Command) hasSpelling(spelling string) bool {
 type Commands[T any] struct {
 	_ identity.NoCopy
 
-	list []registeredCommand[T]
-	used []string
+	// The list preserves registration order. Every spelling points to
+	// the same registration, including after replacement.
+	list  []*registeredCommand[T]
+	index map[string]*registeredCommand[T]
+	used  []*registeredCommand[T]
 }
 
 type registeredCommand[T any] struct {
@@ -50,43 +55,59 @@ type registeredCommand[T any] struct {
 // an empty name or alias, or a spelling owned by another command, before changing
 // registrations or recency.
 func (c *Commands[T]) Add(cmd Command, value T) {
-	for _, spelling := range slices.Concat([]string{cmd.Name}, cmd.Aliases) {
+	for spelling := range cmd.spellings {
 		if spelling == "" {
 			panic("base: empty command name or alias")
 		}
-		for _, entry := range c.list {
-			if entry.command.Name != cmd.Name && entry.command.hasSpelling(spelling) {
-				panic(fmt.Errorf("base: command spelling %q already belongs to %q", spelling, entry.command.Name))
-			}
+		if owner := c.index[spelling]; owner != nil && owner.command.Name != cmd.Name {
+			panic(fmt.Errorf("base: command spelling %q already belongs to %q", spelling, owner.command.Name))
 		}
 	}
 	cmd = cmd.owned()
-	for i := range c.list {
-		if c.list[i].command.Name == cmd.Name {
-			c.list[i] = registeredCommand[T]{command: cmd, value: value}
-			return
+	entry := c.index[cmd.Name]
+	if entry == nil {
+		if c.index == nil {
+			c.index = make(map[string]*registeredCommand[T])
 		}
+		entry = new(registeredCommand[T])
+		c.list = append(c.list, entry)
+	} else {
+		c.unindex(entry.command)
 	}
-	c.list = append(c.list, registeredCommand[T]{command: cmd, value: value})
+	*entry = registeredCommand[T]{command: cmd, value: value}
+	for spelling := range cmd.spellings {
+		c.index[spelling] = entry
+	}
+}
+
+func (c *Commands[T]) unindex(cmd Command) {
+	for spelling := range cmd.spellings {
+		delete(c.index, spelling)
+	}
 }
 
 // Remove forgets the command with canonical name, reporting whether it was there.
 // Aliases are lookup spellings rather than identities.
 func (c *Commands[T]) Remove(name string) bool {
-	for i := range c.list {
-		if c.list[i].command.Name != name {
-			continue
-		}
-		c.list = retention.Trim(slices.Delete(c.list, i, i+1))
-		c.used = slices.DeleteFunc(c.used, func(s string) bool { return s == name })
+	entry := c.index[name]
+	if entry == nil || entry.command.Name != name {
+		return false
+	}
+	if len(c.list) == 1 {
+		c.Clear()
 		return true
 	}
-	return false
+	c.unindex(entry.command)
+	i := slices.Index(c.list, entry)
+	c.list = retention.Trim(slices.Delete(c.list, i, i+1))
+	c.used = slices.DeleteFunc(c.used, func(item *registeredCommand[T]) bool { return item == entry })
+	return true
 }
 
 // Clear releases every registration and its usage history.
 func (c *Commands[T]) Clear() {
 	c.list = nil
+	c.index = nil
 	c.used = nil
 }
 
@@ -94,7 +115,7 @@ func (c *Commands[T]) Len() int { return len(c.list) }
 
 // Lookup returns a command snapshot and its caller-owned value for exactly this name or alias.
 func (c *Commands[T]) Lookup(name string) (Command, T, bool) {
-	entry, ok := c.lookup(name)
+	entry, ok := c.index[name]
 	if !ok {
 		var zero T
 		return Command{}, zero, false
@@ -102,24 +123,14 @@ func (c *Commands[T]) Lookup(name string) (Command, T, bool) {
 	return entry.command.snapshot(), entry.value, true
 }
 
-func (c *Commands[T]) lookup(name string) (registeredCommand[T], bool) {
-	for _, entry := range c.list {
-		if entry.command.hasSpelling(name) {
-			return entry, true
-		}
-	}
-	return registeredCommand[T]{}, false
-}
-
 func (c *Commands[T]) Used(name string) {
-	entry, ok := c.lookup(name)
+	entry, ok := c.index[name]
 	if !ok {
 		return
 	}
-	name = entry.command.Name
-	c.used = slices.DeleteFunc(c.used, func(s string) bool { return s == name })
+	c.used = slices.DeleteFunc(c.used, func(item *registeredCommand[T]) bool { return item == entry })
 	recent := c.used[:min(len(c.used), maxRecentCommands-1)]
-	c.used = slices.Insert(recent, 0, name)
+	c.used = slices.Insert(recent, 0, entry)
 }
 
 // maxRecentCommands bounds what is remembered. Past a handful, "recently" stops
@@ -142,10 +153,7 @@ func (c *Commands[T]) Find(query string) []Found {
 	matches := c.rank(query, nil)
 	out := make([]Found, len(matches))
 	for i, found := range matches {
-		out[i].Command = found.command.snapshot()
-		if !found.alias {
-			out[i].At = found.match.At
-		}
+		out[i] = Found{Command: found.command.snapshot(), At: found.match.At}
 	}
 	return out
 }
@@ -157,94 +165,85 @@ func (c *Commands[T]) Candidates(query string, detail func(Command) string) []Ca
 	matches := c.rank(query, detail)
 	rows := make([]Candidate, len(matches))
 	for i, found := range matches {
-		row := Candidate{Text: found.command.Name, Detail: found.detail}
-		if !found.alias {
-			row.Matched = found.match.At
-		}
-		if found.secondary {
-			for j := range row.Matched {
-				row.Matched[j] += len(row.Text) + 1
-			}
-		}
-		rows[i] = row
+		rows[i] = Candidate{Text: found.command.Name, Detail: found.detail, Matched: found.match.At}
 	}
 	return rows
 }
 
 func (c *Commands[T]) rank(query string, detail func(Command) string) []commandMatch {
 	var matches []commandMatch
-	for i := range c.list {
-		cmd := &c.list[i].command
-		match, ok := matchCommand(cmd, query)
+	if query == "" {
+		matches = make([]commandMatch, 0, len(c.list))
+	}
+	matcher := fuzzy.NewMatcher(query)
+	exact := c.index[query]
+	for _, entry := range c.list {
+		cmd := &entry.command
+		var description string
 		if detail != nil {
-			match.detail = detail(cmd.snapshot())
-			if !ok {
-				match.match, ok = fuzzy.Score(query, match.detail)
-				match.secondary, match.alias = true, false
-			}
+			description = detail(cmd.snapshot())
 		}
+		m, ok := matchCommand(&matcher, cmd, description)
 		if !ok {
 			continue
 		}
-		match.exact = cmd.hasSpelling(query)
-		if recent := slices.Index(c.used, cmd.Name); recent >= 0 {
-			match.recency = len(c.used) - recent
+		if entry == exact {
+			m.rank = exactSpelling
 		}
-		matches = append(matches, match)
+		if recent := slices.Index(c.used, entry); recent >= 0 {
+			m.recency = len(c.used) - recent
+		}
+		matches = append(matches, m)
 	}
 	slices.SortStableFunc(matches, commandMatch.compare)
 	return matches
 }
 
+type commandRank uint8
+
+const (
+	exactSpelling commandRank = iota
+	visibleName
+	hiddenAlias
+	visibleDetail
+)
+
 type commandMatch struct {
-	detail    string
-	secondary bool
-	command   *Command
-	match     fuzzy.Match
-	recency   int
-	exact     bool
-	alias     bool
+	command *Command
+	detail  string
+	match   fuzzy.Match
+	recency int
+	rank    commandRank
 }
 
-// matchCommand scores the name first; an alias matches only when the name does not,
-// and then the best alias stands for the command.
-func matchCommand(c *Command, query string) (commandMatch, bool) {
-	if match, ok := fuzzy.Score(query, c.Name); ok {
-		return commandMatch{command: c, match: match}, true
+// The visible name owns the highlights even if an exact alias determines
+// rank. Matches on hidden aliases contribute a score but no offsets.
+func matchCommand(q *fuzzy.Matcher, cmd *Command, detail string) (commandMatch, bool) {
+	m := commandMatch{command: cmd, detail: detail, rank: visibleName}
+	if name, ok := q.Score(cmd.Name); ok {
+		m.match = name
+		return m, true
 	}
-	best, found := fuzzy.Match{}, false
-	for _, alias := range c.Aliases {
-		if match, ok := fuzzy.Score(query, alias); ok && (!found || match.Score > best.Score) {
-			best, found = match, true
-		}
+	if score, ok := q.BestScore(cmd.Aliases); ok {
+		m.rank, m.match.Score = hiddenAlias, score
+		return m, true
 	}
-	return commandMatch{command: c, match: best, alias: true}, found
+	if detail == "" {
+		return commandMatch{}, false
+	}
+	hit, ok := q.Score(detail)
+	if !ok {
+		return commandMatch{}, false
+	}
+	for i := range hit.At {
+		hit.At[i] += len(cmd.Name) + 1
+	}
+	m.rank, m.match = visibleDetail, hit
+	return m, true
 }
 
-// Exact spelling agrees with Lookup. Other matches prefer a visible name, then score and recency.
 func (a commandMatch) compare(b commandMatch) int {
-	if a.exact != b.exact {
-		if a.exact {
-			return -1
-		}
-		return 1
-	}
-	if a.secondary != b.secondary {
-		if a.secondary {
-			return 1
-		}
-		return -1
-	}
-	if a.alias != b.alias {
-		if a.alias {
-			return 1
-		}
-		return -1
-	}
-	if score := cmp.Compare(b.match.Score, a.match.Score); score != 0 {
-		return score
-	}
-	return cmp.Compare(b.recency, a.recency)
+	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(b.match.Score, a.match.Score), cmp.Compare(b.recency, a.recency))
 }
 
 // Registration owns compact strings so a caller's substring cannot pin its source.

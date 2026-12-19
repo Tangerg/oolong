@@ -104,6 +104,10 @@ Use `ElementSpec.SpaceAfter` to request a removable trailing space. The editor a
 
 Use `PresentedCurrent` to direct a keyboard shortcut at a list or filter row in the last written frame. `Commands.Candidates` ranks visible details with names and aliases. `Candidate.WithPrefix` shifts the displayed matches.
 
+A name and its aliases refer to one command. Replacing a command keeps its position and usage history, and releases any aliases omitted from the new registration. An exact alias can put a command first. A match on a hidden alias contributes no highlight offsets.
+
+For a custom search order, create one matcher with `fuzzy.NewMatcher(pattern)` per query. Reuse `Score` for each label. Its offsets remain valid after the next call. Use `BestScore` for hidden spellings when only the score matters. Keep the matcher on one goroutine.
+
 `EditSessionConfig.AcceptElements` can decline the complete proposed content before a structured insertion, including a yank or restore. The callback must leave the session untouched. Refusal preserves the view and edit history.
 
 `BrowseHistory` borrows read-only entries and keeps a separately typed starting draft. Before replacing reading content, call `TranscriptSearch.Capture`. Pass the resulting `ReadingState` and the old-to-new block correspondence to `TranscriptSearch.Restore`. It restores search and reports whether the reading position survived. Decorate visible body rows with `TranscriptView.VisibleBlock`.

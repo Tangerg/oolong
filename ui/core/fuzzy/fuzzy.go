@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
 // What a match is worth. The numbers matter only relative to each other: a word-start
@@ -50,30 +52,53 @@ type Match struct {
 // placement with no word boundary to hint at it can still be missed: candidates are
 // palette-sized and the alternative is a scoring matrix per candidate.
 func Score(pattern, candidate string) (Match, bool) {
-	if pattern == "" {
-		return Match{}, true
-	}
-	q := newQuery(pattern)
-	return q.score(candidate)
+	m := NewMatcher(pattern)
+	return m.Score(candidate)
 }
 
-// A query reuses its alignment scratch across candidates. Match.At belongs
-// to the returned match and stays valid when the next candidate is scored.
-type query struct {
+// Matcher scores successive candidates against one pattern, reusing the
+// alignment workspace. The zero value matches an empty pattern. A Matcher
+// must not be copied after first use or used concurrently.
+type Matcher struct {
+	_       identity.NoCopy
 	pattern string
+	runes   int
 	first   rune
 	literal bool
 	needle  []rune
 	scratch []matchPoint
 }
 
-func newQuery(pattern string) query {
+// NewMatcher prepares a pattern for a caller that needs its own ranking or order.
+func NewMatcher(pattern string) Matcher {
 	first, _ := utf8.DecodeRuneInString(pattern)
-	return query{pattern: pattern, first: first, literal: unicode.SimpleFold(first) == first}
+	return Matcher{pattern: pattern, first: first, literal: unicode.SimpleFold(first) == first}
 }
 
-func (q *query) score(candidate string) (Match, bool) {
-	if q.literal && !strings.ContainsRune(candidate, q.first) {
+// Score uses the same matching rules as [Score]. Each result owns its
+// offsets, including after the next call on the same matcher.
+func (q *Matcher) Score(candidate string) (Match, bool) {
+	return q.match(candidate, true)
+}
+
+// BestScore reports the highest score among matching candidates. It skips
+// collecting positions for alternatives that are searched but never shown.
+func (q *Matcher) BestScore(candidates []string) (int, bool) {
+	var best int
+	var found bool
+	for _, candidate := range candidates {
+		if m, ok := q.match(candidate, false); ok {
+			best, found = max(best, m.Score), true
+		}
+	}
+	return best, found
+}
+
+func (q *Matcher) match(candidate string, offsets bool) (Match, bool) {
+	if q.pattern == "" {
+		return Match{}, true
+	}
+	if q.runes > len(candidate) || q.literal && !strings.ContainsRune(candidate, q.first) {
 		return Match{}, false
 	}
 	var points []matchPoint
@@ -94,10 +119,13 @@ func (q *query) score(candidate string) (Match, bool) {
 		if score <= best.Score {
 			continue
 		}
+		best.Score = score
+		if !offsets {
+			continue
+		}
 		if best.At == nil {
 			best.At = make([]int, len(points))
 		}
-		best.Score = score
 		for i, point := range points {
 			best.At[i] = point.offset
 		}
@@ -105,20 +133,21 @@ func (q *query) score(candidate string) (Match, bool) {
 	return best, best.Score != 0
 }
 
-func (q *query) positions(available int) []matchPoint {
-	if q.scratch != nil {
-		if len(q.scratch) > available {
-			return nil
-		}
-		clear(q.scratch)
-		return q.scratch
+func (q *Matcher) positions(available int) []matchPoint {
+	// A partial prefix can occur in many labels too short for the pattern.
+	// Count it once, but allocate alignment storage only if it might fit.
+	if q.runes == 0 {
+		q.runes = utf8.RuneCountInString(q.pattern)
 	}
-	n := utf8.RuneCountInString(q.pattern)
-	if n > available {
+	if q.runes > available {
 		return nil
 	}
-	q.needle = []rune(q.pattern)
-	q.scratch = make([]matchPoint, n)
+	if q.scratch == nil {
+		q.needle = []rune(q.pattern)
+		q.scratch = make([]matchPoint, q.runes)
+	} else {
+		clear(q.scratch)
+	}
 	return q.scratch
 }
 
@@ -258,9 +287,9 @@ func FilterFunc[T any](pattern string, items []T, text func(T) string) []Ranked 
 		return all
 	}
 	out := []Ranked{}
-	q := newQuery(pattern)
+	q := NewMatcher(pattern)
 	for i, item := range items {
-		if m, ok := q.score(text(item)); ok {
+		if m, ok := q.Score(text(item)); ok {
 			if len(out) == cap(out) {
 				// Double on demand, bounded by the candidates still able to match.
 				out = slices.Grow(out, min(len(out)+1, len(items)-i))

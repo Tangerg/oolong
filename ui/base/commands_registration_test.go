@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -68,5 +69,32 @@ func TestCommandSpellingsTransferAfterTheirOwnerReleasesThem(t *testing.T) {
 	}
 	if _, value, ok := commands.Lookup("old"); !ok || value != 1 {
 		t.Fatal("transferring a spelling removed its previous command")
+	}
+}
+
+func TestExactAliasRanksTheRegistrationAndHighlightsItsVisibleName(t *testing.T) {
+	var commands base.Commands[int]
+	commands.Add(base.Command{Name: "abc"}, 1)
+	commands.Add(base.Command{Name: "a-b", Aliases: []string{"ab"}}, 2)
+	if commands.Remove("ab") {
+		t.Fatal("removed a command through an alias")
+	}
+	got := commands.Candidates("ab", nil)
+	if len(got) != 2 || got[0].Text != "a-b" || !slices.Equal(got[0].Matched, []int{0, 2}) {
+		t.Fatalf("exact alias should rank first with offsets in the visible name, got %+v", got)
+	}
+	commands.Used("ab")
+	commands.Add(base.Command{Name: "a-b", Aliases: []string{"new"}}, 3)
+	if _, _, ok := commands.Lookup("ab"); ok {
+		t.Fatal("replacement retained its old alias")
+	}
+	if rows := commands.Find(""); len(rows) != 2 || rows[0].Command.Name != "a-b" {
+		t.Fatalf("replacement lost recency: %+v", rows)
+	}
+	if !commands.Remove("a-b") {
+		t.Fatal("failed to remove the replacement")
+	}
+	if _, _, ok := commands.Lookup("new"); ok {
+		t.Fatal("orphaned alias after removing the replacement")
 	}
 }
