@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 
 	"github.com/Tangerg/oolong/examples/internal/docprep"
+	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -505,8 +506,6 @@ func TestDocumentNotificationCanRevokeTheRemainingCompletionCallback(t *testing.
 	}
 }
 
-// The document's state alone decides whether a revision needs work: an empty open
-// source and an already prepared provisional one start no worker.
 func TestOnlyUnpreparedRevisionsStartWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newQueueFixture(t, 0)
@@ -581,4 +580,105 @@ func TestAbortDuringPreparationDeliversTheDocumentOutcomeOnce(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestRefreshingTheSameSourceWhilePreparingDoesNotLoseTheNewRender(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		final bool
+		want  []string
+	}{
+		{"preview", false, []string{"after"}},
+		{"final", true, []string{"finished", "after"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fixture := newQueueFixture(t, 0)
+				document := newDocument(t, "source", tc.final)
+				gate, release := newGate(t)
+				started := make(chan struct{})
+				var calls []string
+				finished := func(err error) {
+					if err != nil {
+						t.Error(err)
+					}
+					calls = append(calls, "finished")
+				}
+				fixture.apply(t, func() error {
+					return fixture.queue.Prepare(document, func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+						close(started)
+						<-gate
+						return line("old"), nil
+					}, nil)
+				})
+				<-started
+				fixture.apply(t, func() error {
+					if err := fixture.queue.Prepare(document, plain, finished); err != nil {
+						return err
+					}
+					document.Refresh()
+					obsolete := func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+						t.Error("prepared a superseded display")
+						return line("intermediate"), nil
+					}
+					if err := fixture.queue.Prepare(document, obsolete, nil); err != nil {
+						return err
+					}
+					document.Refresh()
+					render := func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return line("new"), nil }
+					if err := fixture.queue.Prepare(document, render, nil); err != nil {
+						return err
+					}
+					return fixture.queue.After(func() { calls = append(calls, "after") })
+				})
+				release()
+				synctest.Wait()
+				if got := document.Current(); got.Body != line("new") || got.BodyRevision != 1 || !slices.Equal(calls, tc.want) {
+					t.Fatalf("refresh left %+v and callbacks %v", got, calls)
+				}
+			})
+		})
+	}
+}
+
+func TestCompletionCanRefreshSettledMarkdownWithoutCallingItselfAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newQueueFixture(t, 0)
+		// The following paragraph lets the renderer cache the preceding fence.
+		document := newDocument(t, "```txt\nexample\n```\n\nlast paragraph\n", true)
+		appearance := line("A")
+		render := markdown.Look{RenderCode: func(context.Context, string, string) (grid.Drawable, error) {
+			return appearance, nil
+		}}.Renderer()
+		completed := 0
+		fixture.apply(t, func() error {
+			return fixture.queue.Prepare(document, render, func(err error) {
+				completed++
+				if err != nil || completed != 1 {
+					t.Errorf("completion %d: %v", completed, err)
+					return
+				}
+				appearance = "B"
+				document.Refresh()
+				if prepareErr := fixture.queue.Prepare(document, render, nil); prepareErr != nil {
+					t.Error(prepareErr)
+				}
+			})
+		})
+		synctest.Wait()
+		if got := document.Current(); completed != 1 || got.BodyRevision != 2 || got.Err() != nil {
+			t.Fatalf("completed %d times, refresh left %+v", completed, got)
+		}
+		capture, err := grid.Capture(grid.CaptureConfig{Content: document.Current().Body, Width: 40})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := capture.Rows(40)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rows[0][0].Content(); got != "B" {
+			t.Fatalf("refreshed code block = %q, want B", got)
+		}
+	})
 }

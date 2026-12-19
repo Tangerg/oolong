@@ -18,12 +18,14 @@ type documentRequest struct {
 
 // Resolve at admission and again when the worker is free. The document may
 // have accepted a result or been aborted while another request was running.
-func (request *documentRequest) resolve(current content.DocumentChange) bool {
-	if !current.State.Settled() {
-		return current.State == content.Receiving
+func (request *documentRequest) resolve() bool {
+	if request.document.NeedsPreparation() {
+		return false
 	}
-	if request.finished != nil {
-		request.finished(current.Err())
+	if current := request.document.Current(); current.State.Settled() && request.finished != nil {
+		finished := request.finished
+		request.finished = nil
+		finished(current.Err())
 	}
 	return true
 }
@@ -66,7 +68,7 @@ func (request *documentRequest) accept(q *Queue, prepared content.Prepared, work
 		return true
 	}
 	if request.source.Final() && request.finished != nil {
-		return request.resolve(request.document.Current())
+		return request.resolve()
 	}
 	return false
 }

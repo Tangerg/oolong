@@ -2,12 +2,13 @@
 
 ## [Unreleased]
 
-The standalone examples and extensions now require UI v0.38.0.
+The extensions require UI v0.38.0. The standalone examples pin UI commit `3e7902e44714` to use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent`. A display refresh now reaches the renderer even when the source is unchanged or already complete.
 
 ### Breaking changes
 
 #### ui
 
+- After `core/content.(*StreamDocument).Refresh` or `core/content.(*StreamDocument).Finish`, renderers receive a nil earlier body until a replacement is accepted. Rebuild all blocks on that call. The displayed body stays visible during preparation.
 - Writers passed to `core/program.(*Scope).StartStream` stop accepting bytes on `Task.Cancel`. Return the write error from `Produce` to report cancellation. Bytes already accepted still reach the live scope before or with the final batch.
 - Use `start, oldEnd, newEnd := change.Bounds()` in place of `base.ChangeMap.Start`, `base.ChangeMap.OldEnd` and `base.ChangeMap.NewEnd`. For disjoint replacements, use `change.Position(offset)` to track text inside those bounds. Compare revision numbers instead of comparing `base.ChangeMap` values.
 - Replace `core/text.(*Layout).Splice` with `layout.ReplaceLines(first, count, lines, revision)`. This updates the receiver in place. Finish reading the layout before editing it. Use `Row` or `Rows` for detached snapshots.

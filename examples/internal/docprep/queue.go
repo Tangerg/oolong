@@ -65,52 +65,61 @@ func New(cfg Config) *Queue {
 	return &Queue{runtime: cfg.Runtime, scope: cfg.Scope, failed: cfg.Failed}
 }
 
-// Prepare coalesces source work. Immediate refusal leaves a preview retryable
-// and settles an ended source with the refusal. In that case the returned error
-// carries the document outcome and finished is not called.
+// Prepare coalesces work by document. Refresh the document first when changing
+// the renderer. A newer request keeps the previous final callback unless it
+// supplies a replacement. Immediate refusal returns the error without calling
+// finished and aborts a document awaiting its first final result.
 func (q *Queue) Prepare(document *content.StreamDocument, render content.Renderer, finished func(error)) error {
 	if document == nil {
 		return errors.New("docprep: document is nil")
 	}
-	current := document.Current()
 	err := q.openError()
 	if err == nil {
 		next := &documentRequest{document: document, render: render, finished: finished}
-		if next.resolve(current) {
+		if next.resolve() {
 			return nil
 		}
-		err = q.enqueue(next, current.Revision)
+		err = q.enqueue(next)
 	}
-	if err != nil && current.State == content.Finalizing {
+	if err != nil && document.Current().State == content.Finalizing {
 		return document.Abort(err).Err()
 	}
 	return err
 }
 
-// enqueue lets work in flight finish even when its source has moved on: its
-// result is still newer than what the document shows, and cancelling it for each
-// new revision would keep every preview out while source arrives faster than one
-// preparation. The newest revision waits as the document's one pending request.
-func (q *Queue) enqueue(next *documentRequest, revision content.Revision) error {
-	if active := q.active; active != nil {
-		if request, ok := active.request.(*documentRequest); ok && request.document == next.document && request.source.Revision() == revision {
+// A running preview can still land as progress as the source grows. Let it
+// finish and leave the decision to Accept, which also knows when a display
+// refresh or source correction revoked the snapshot.
+func (q *Queue) enqueue(next *documentRequest) error {
+	for _, pending := range q.documents {
+		if pending.document == next.document {
+			pending.render = next.render
 			if next.finished != nil {
-				request.finished = next.finished
+				pending.finished = next.finished
 			}
 			return nil
 		}
 	}
-	for index, pending := range q.documents {
-		if pending.document == next.document {
-			if next.finished == nil {
-				next.finished = pending.finished
+	var running *documentRequest
+	if q.active != nil {
+		running, _ = q.active.request.(*documentRequest)
+		if running != nil && next.document.IsCurrent(running.source) {
+			if next.finished != nil {
+				running.finished = next.finished
 			}
-			q.documents[index] = next
 			return nil
 		}
 	}
 	if len(q.documents) == maxPendingDocuments {
 		return ErrCapacity
+	}
+	// The newest request inherits responsibility for the document's final
+	// callback even if a refresh superseded the running snapshot.
+	if running != nil && running.document == next.document {
+		if next.finished == nil {
+			next.finished = running.finished
+		}
+		running.finished = nil
 	}
 	q.documents = append(q.documents, next)
 	q.start()
@@ -156,7 +165,7 @@ func (q *Queue) take() request {
 	for q.layout == nil && len(q.documents) > 0 {
 		next := q.documents[0]
 		q.documents[0], q.documents = nil, q.documents[1:]
-		if !next.resolve(next.document.Current()) {
+		if !next.resolve() {
 			return next
 		}
 	}
