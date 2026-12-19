@@ -17,6 +17,13 @@ import (
 type Queue[T any] struct {
 	items []T
 	head  int
+	reuse int
+}
+
+// Buffered retains cleared storage for repeated bursts up to size. Clear
+// still releases all storage, and larger bursts shrink as usual.
+func Buffered[T any](size int) Queue[T] {
+	return Queue[T]{reuse: size}
 }
 
 func (q *Queue[T]) Len() int { return len(q.items) - q.head }
@@ -60,12 +67,16 @@ func (q *Queue[T]) release(n int) {
 	q.head += n
 	live := q.Len()
 	if live == 0 {
-		q.items = nil
+		if cap(q.items) > q.reuse {
+			q.items = nil
+		} else {
+			q.items = q.items[:0]
+		}
 		q.head = 0
 		return
 	}
-	if retention.ShouldCompact(cap(q.items), live) {
-		items := make([]T, live)
+	if cap(q.items) > q.reuse && retention.ShouldCompact(cap(q.items), live) {
+		items := make([]T, live, max(live, q.reuse))
 		copy(items, q.items[q.head:])
 		q.items = items
 		q.head = 0

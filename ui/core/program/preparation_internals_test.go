@@ -162,7 +162,7 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 		testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 		p.stopWork()
 		p.inline.publisher.CloseAdmission(ErrStopped)
-		testcheck.NoError(t, p.finish())
+		testcheck.NoError(t, p.finish(nil))
 		var output strings.Builder
 		for _, frame := range writer.frames {
 			output.Write(frame)
@@ -209,7 +209,7 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 		testcheck.NoError(t, runtime.SetFramePreparation(func(int, int) (bool, error) { return false, nil }))
 		p.stopWork()
 		p.inline.publisher.CloseAdmission(ErrStopped)
-		testcheck.NoError(t, p.finish())
+		testcheck.NoError(t, p.finish(nil))
 		shown, screenErr := ptytest.NewScreen(ptytest.Size{Cols: 30, Rows: 6})
 		testcheck.NoError(t, screenErr)
 		for _, frame := range writer.frames {

@@ -412,8 +412,8 @@ func TestAPartialWriteFailsTheFrameAndStopsLaterWrites(t *testing.T) {
 	if got := w.Written(); got != 0 {
 		t.Fatalf("written watermark = %d, want no complete frame", got)
 	}
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
+	if err := w.Close(); !errors.Is(err, errBroken) {
+		t.Fatalf("Close = %v, want partial-write cause", err)
 	}
 }
 
@@ -433,7 +433,6 @@ func TestCloseReportsAbandonedFrames(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dst := newBlocker()
 		w := newTestWriter(t, dst)
-		defer dst.releaseAll()
 		if _, err := w.Queue([]byte("first")); err != nil {
 			t.Error(err)
 		}
@@ -453,6 +452,21 @@ func TestCloseReportsAbandonedFrames(t *testing.T) {
 		// its grace period rather than waiting for one that never comes back.
 		if elapsed := time.Since(start); elapsed != term.DrainGrace {
 			t.Fatalf("Close took %v, want the grace period %v", elapsed, term.DrainGrace)
+		}
+		if err := w.Drain(time.Millisecond); !errors.Is(err, term.ErrDrainTimeout) {
+			t.Fatalf("in-flight write settled early: %v", err)
+		}
+		dst.releaseAll()
+		testcheck.NoError(t, w.Drain(time.Second))
+		if seq, known := w.WrittenNow(); known {
+			t.Fatalf("abandoned frame authorized input at %d", seq)
+		}
+		time.Sleep(time.Millisecond)
+		if seq, known := w.WrittenAt(time.Now()); known {
+			t.Fatalf("abandoned frame authorized later physical input at %d", seq)
+		}
+		if w.Written() != 1 || !errors.Is(w.Err(), term.ErrClosed) || len(dst.writes) != 1 {
+			t.Fatalf("written=%d, failure=%v, calls=%d", w.Written(), w.Err(), len(dst.writes))
 		}
 	})
 }
@@ -726,9 +740,148 @@ func TestLateAdmissionCannotHideTheDeliveryFailureOfAnAcceptedFrame(t *testing.T
 			t.Fatal(err)
 		}
 		_ = in.CloseWithError(errBroken)
-		testcheck.NoError(t, <-closed)
+		if err := <-closed; !errors.Is(err, errBroken) {
+			t.Fatalf("Close = %v, want the accepted frame's delivery error", err)
+		}
 		if !errors.Is(w.Err(), errBroken) {
 			t.Fatalf("delivery cause = %v", w.Err())
 		}
 	})
+}
+
+type refusingThenBroken struct{ calls int }
+
+func (w *refusingThenBroken) Write([]byte) (int, error) {
+	w.calls++
+	if w.calls == 1 {
+		return 0, term.ErrFrameRefused
+	}
+	return 0, errBroken
+}
+
+func TestRestorationFailureSurvivesAnEarlierFrameRefusal(t *testing.T) {
+	dst := &refusingThenBroken{}
+	w := newTestWriter(t, dst)
+	_, err := w.Queue([]byte("unsupported"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+	result := w.Err()
+	if !errors.Is(result, term.ErrFrameRefused) {
+		t.Fatalf("missing frame refusal: %v", w.Err())
+	}
+	_, err = w.QueueControl([]byte("restore"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+	if failure := w.Err(); !errors.Is(failure, term.ErrFrameRefused) || !errors.Is(failure, errBroken) {
+		t.Errorf("refusal and failed restore = %v", failure)
+	}
+	if seq, lateErr := w.QueueControl([]byte("late")); seq != 0 || !errors.Is(lateErr, errBroken) {
+		t.Errorf("late restoration = %d, %v", seq, lateErr)
+	}
+	if dst.calls != 2 || w.Written() != 0 {
+		t.Errorf("destination calls=%d, written=%d", dst.calls, w.Written())
+	}
+	for range 2 {
+		result = term.JoinDelivery(result, w.Err())
+	}
+	if strings.Count(result.Error(), term.ErrFrameRefused.Error()) != 1 || strings.Count(result.Error(), errBroken.Error()) != 1 {
+		t.Fatalf("reported = %v", result)
+	}
+	independent := errors.New("client error")
+	external := errors.Join(independent, w.Err())
+	if !errors.Is(term.JoinDelivery(result, external), independent) {
+		t.Fatal("lost an independent host error")
+	}
+}
+
+type refusalError struct{ delivered bool }
+
+func (*refusalError) Error() string { return "frame not supported" }
+
+func (c *refusalError) Is(target error) bool {
+	if c.delivered {
+		panic("admission called the destination error")
+	}
+	return target == term.ErrFrameRefused
+}
+
+func (c *refusalError) Write(p []byte) (int, error) {
+	if string(p) == "first" {
+		return 0, c
+	}
+	return len(p), nil
+}
+
+func TestControlAdmissionDoesNotCallDestinationCode(t *testing.T) {
+	dst := &refusalError{}
+	w := newTestWriter(t, dst)
+	_, err := w.Queue([]byte("first"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+	dst.delivered = true
+	_, err = w.QueueControl([]byte("restore"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+}
+
+func TestCloseAppendsAtMostOneFinalControlFrame(t *testing.T) {
+	dst := &recorder{}
+	w := newTestWriter(t, dst)
+	_, err := w.Queue([]byte("body"))
+	testcheck.NoError(t, err)
+	w.CloseAdmission()
+	testcheck.NoError(t, w.CloseWithFrame("leave"))
+	testcheck.NoError(t, w.CloseWithFrame("again"))
+	testcheck.NoError(t, w.Close())
+	if got := dst.String(); got != "bodyleave" || w.Written() != 2 {
+		t.Fatalf("sent %q, written=%d", got, w.Written())
+	}
+}
+
+func TestRefusedFinalAdmissionStillSettlesAcceptedOutput(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader, out := io.Pipe()
+		defer func() { _ = out.Close() }()
+		w := newTestWriter(t, out)
+		_, err := w.Queue([]byte("body"))
+		testcheck.NoError(t, err)
+		closed := make(chan error, 1)
+		go func() { closed <- w.CloseWithFrame(strings.Repeat("x", 1<<20)) }()
+		synctest.Wait()
+		if _, err := w.QueueControl([]byte("late")); !errors.Is(err, term.ErrClosed) {
+			t.Fatalf("late control = %v", err)
+		}
+		testcheck.NoError(t, reader.CloseWithError(errBroken))
+		if err := <-closed; !errors.Is(err, errBroken) || !errors.Is(err, term.ErrPayloadTooLarge) {
+			t.Fatalf("close lost admission or delivery error: %v", err)
+		}
+		if w.Queued() != 1 || w.Written() != 0 || !errors.Is(w.Err(), errBroken) || errors.Is(w.Err(), term.ErrPayloadTooLarge) {
+			t.Fatalf("queued=%d written=%d delivery=%v", w.Queued(), w.Written(), w.Err())
+		}
+	})
+}
+
+type rejectedOutput struct{ last error }
+
+func (r rejectedOutput) Write(data []byte) (int, error) {
+	if string(data) == "leave" {
+		return 0, fmt.Errorf("%w: %w", term.ErrFrameRefused, r.last)
+	}
+	return 0, fmt.Errorf("%w: %w", term.ErrFrameRefused, errUnsupported)
+}
+
+func TestFinalControlRefusalKeptAlongsideEarlierRefusal(t *testing.T) {
+	restore := errors.New("terminal mode cannot be restored")
+	w := newTestWriter(t, rejectedOutput{restore})
+	_, err := w.Queue([]byte("first"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+	earlier := w.Err()
+	closed := w.CloseWithFrame("leave")
+	if earlier == nil || !errors.Is(closed, earlier) || !errors.Is(closed, restore) || !errors.Is(closed, errUnsupported) {
+		t.Fatalf("closure result = %v, earlier = %v", closed, earlier)
+	}
+	if err := w.Close(); !errors.Is(err, closed) {
+		t.Fatalf("repeated close: %v", err)
+	}
 }

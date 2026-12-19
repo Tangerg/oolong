@@ -26,29 +26,15 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	if ctx.Err() != nil {
 		return nil
 	}
-	session, openErr := cfg.openHost()
-	if openErr != nil {
-		return openErr
+	if cfg.Host != nil {
+		return runOnHost(ctx, cfg, cfg.Host)
 	}
-	// Giving an owned terminal back matters more than anything that could go wrong
-	// while using it: a terminal left in raw mode is one the user has to close.
-	defer func() { err = errors.Join(err, session.close()) }()
-
-	return runOnHost(ctx, cfg, session.Host)
-}
-
-// hostSession is a transport and the ownership Run acquired with it. A supplied
-// host has nothing to release; a local terminal owns raw mode and must be closed.
-type hostSession struct {
-	Host
-	release func() error
-}
-
-func (s hostSession) close() error {
-	if s.release == nil {
-		return nil
+	terminal, err := term.Open(term.Config{Features: cfg.Terminal, AltScreen: cfg.publication == nil})
+	if err != nil {
+		return err
 	}
-	return s.release()
+	defer func() { err = terminal.CloseAfter(err) }()
+	return runOnHost(ctx, cfg, terminal)
 }
 
 // runOnHost owns the session from transport validation through final output.
@@ -236,7 +222,7 @@ func (p *program) loop(ctx context.Context) error {
 			if err := p.attemptRepaint(); err != nil {
 				return err
 			}
-		} else if err := p.draw(); err != nil && (p.frameFailed || !errors.Is(err, term.ErrQueueFull) && !errors.Is(err, errFrameNotReady)) {
+		} else if err := p.draw(); err != nil && (p.frameFailed || p.outputFailed || !errors.Is(err, term.ErrQueueFull) && !errors.Is(err, errFrameNotReady)) {
 			p.frameFailed = true
 			return err
 		}
@@ -425,7 +411,7 @@ func (p *program) drainSession(result *error) {
 	if p.inline != nil {
 		p.inline.publisher.CloseAdmission(ErrStopped)
 	}
-	defer func() { *result = errors.Join(*result, p.finish()) }()
+	defer func() { *result = p.finish(*result) }()
 	p.completeRepaint(ErrStopped)
 	// Input callbacks unwind after the loop so they cannot classify an intact
 	// model as a failed frame and suppress its final paint.

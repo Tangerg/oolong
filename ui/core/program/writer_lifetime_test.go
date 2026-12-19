@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -34,7 +35,7 @@ func TestRunReportsAWriterExitWithoutWaitingForInput(t *testing.T) {
 		}()
 		select {
 		case err := <-done:
-			if err == nil || !errors.Is(err, writer.Err()) {
+			if err == nil || !errors.Is(err, writer.Err()) || strings.Count(err.Error(), writer.Err().Error()) != 1 {
 				t.Fatalf("Run = %v, want the writer's interruption error %v", err, writer.Err())
 			}
 		case <-time.After(time.Second):

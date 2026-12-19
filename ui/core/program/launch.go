@@ -110,14 +110,3 @@ type runConfig struct {
 	build       func(*Runtime) (scene.Element, error)
 	publication *publication.Limits
 }
-
-func (c runConfig) openHost() (hostSession, error) {
-	if c.Host != nil {
-		return hostSession{Host: c.Host}, nil
-	}
-	terminal, err := term.Open(term.Config{Features: c.Terminal, AltScreen: c.publication == nil})
-	if err != nil {
-		return hostSession{}, err
-	}
-	return hostSession{Host: terminal, release: terminal.Close}, nil
-}

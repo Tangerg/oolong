@@ -19,7 +19,9 @@ func TestASealedWriterReportsItsFirstCause(t *testing.T) {
 	}
 	cause := errors.New("raw mode refused")
 	w.seal(cause)
-	w.resumeAdmission()
+	if err := w.resumeAdmission(); !errors.Is(err, cause) {
+		t.Fatalf("resuming a sealed writer = %v", err)
+	}
 	w.CloseAdmission()
 	if _, err := w.Queue([]byte("frame")); !errors.Is(err, cause) {
 		t.Fatalf("sealed queue = %v, want the reacquisition failure", err)

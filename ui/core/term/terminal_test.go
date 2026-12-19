@@ -850,3 +850,60 @@ func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 	}
 	readFunction(input.Super)
 }
+
+func TestFailedHandoverKeepsTheDeliveryFailureOnce(t *testing.T) {
+	_, in := pty(t)
+	display, out := pty(t)
+	tty, err := term.OpenOn(in, out, term.Config{AltScreen: true}, os.LookupEnv)
+	testcheck.NoError(t, err)
+	defer func() { _ = tty.Close() }()
+	testcheck.NoError(t, display.Close())
+	ran := false
+	result := tty.Hand(nil, func() error {
+		ran = true
+		return nil
+	})
+	cause := tty.Writer().Err()
+	if ran || cause == nil || !errors.Is(result, cause) || strings.Count(result.Error(), cause.Error()) != 1 {
+		t.Errorf("child = %v, cause = %v, handover = %v", ran, cause, result)
+	}
+	_, err = tty.Writer().Queue([]byte("late"))
+	if cause == nil || !errors.Is(err, cause) {
+		t.Errorf("late output after failed handover = %v", err)
+	}
+	if err = tty.SetProgress(term.Progress{State: term.ProgressNormal}); cause == nil || !errors.Is(err, cause) {
+		t.Errorf("progress after failed handover = %v", err)
+	}
+	closed := tty.CloseAfter(result)
+	if cause == nil || !errors.Is(closed, cause) || strings.Count(closed.Error(), cause.Error()) != 1 {
+		t.Errorf("close = %v", closed)
+	}
+}
+
+func TestHandoverAfterProgressFailureDoesNotReportTheRefreshAgain(t *testing.T) {
+	_, in := pty(t)
+	display, out := pty(t)
+	tty, err := term.OpenOn(in, out, term.Config{AltScreen: true}, os.LookupEnv)
+	testcheck.NoError(t, err)
+	defer func() { _ = tty.Close() }()
+	active := term.Progress{State: term.ProgressNormal, Percent: 20}
+	testcheck.NoError(t, tty.SetProgress(active))
+	testcheck.NoError(t, tty.Writer().Drain(time.Second))
+	testcheck.NoError(t, display.Close())
+	testcheck.NoError(t, tty.Bell())
+	testcheck.NoError(t, tty.Writer().Drain(time.Second))
+	cause := tty.Writer().Err()
+	if cause == nil {
+		t.Fatal("disconnected terminal stayed active")
+	}
+	if err = tty.SetProgress(active); !errors.Is(err, cause) {
+		t.Errorf("progress on lost display = %v", err)
+	}
+	result := tty.Hand(nil, func() error {
+		t.Fatal("a broken terminal cannot be handed over")
+		return nil
+	})
+	if !errors.Is(result, cause) || strings.Count(result.Error(), cause.Error()) != 1 {
+		t.Errorf("hand = %v", result)
+	}
+}

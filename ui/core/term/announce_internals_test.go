@@ -102,7 +102,7 @@ func TestNotificationTextCannotSelectAnOSC9Subcommand(t *testing.T) {
 		w := NewWriter(WriterConfig{Destination: &output})
 		terminal := &Terminal{writer: w}
 		err := terminal.Notify(tc.text)
-		if err = errors.Join(err, w.Close(), w.Err()); err != nil {
+		if err = errors.Join(err, w.Close()); err != nil {
 			t.Fatal(err)
 		}
 		if want := notifySend + tc.body + "\a"; output.String() != want {

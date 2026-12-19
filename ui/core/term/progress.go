@@ -82,7 +82,6 @@ type taskProgress struct {
 	published Progress  // Last value admitted to the writer.
 	pending   *Progress // Value to restore after handover, until admission succeeds.
 	paused    bool
-	closed    bool
 
 	wake chan struct{}
 	done chan struct{}
@@ -99,9 +98,6 @@ func (p *taskProgress) to(next Progress, queue func([]byte) (uint64, error)) err
 	next = next.normalized()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed {
-		return ErrClosed
-	}
 	if p.pending == nil && next == p.published {
 		return nil
 	}
@@ -137,9 +133,6 @@ func (p *taskProgress) restore(queue func([]byte) (uint64, error)) error {
 	defer p.mu.Unlock()
 	p.paused = false
 	defer p.signal()
-	if p.closed {
-		return ErrClosed
-	}
 	if p.pending == nil {
 		return nil
 	}
@@ -171,16 +164,15 @@ func (p *taskProgress) run(stop <-chan struct{}, queue func([]byte) (uint64, err
 		if ticker != nil {
 			ticker.Stop()
 		}
-		p.mu.Lock()
-		p.closed = true
-		p.mu.Unlock()
 	}()
 
 	for {
 		select {
 		case <-p.wake:
 		case <-ticks:
-			p.repeat(queue)
+			if !p.repeat(queue) {
+				return
+			}
 		case <-stop:
 			return
 		}
@@ -200,17 +192,19 @@ func (p *taskProgress) run(stop <-chan struct{}, queue func([]byte) (uint64, err
 	}
 }
 
-func (p *taskProgress) repeat(queue func([]byte) (uint64, error)) {
+func (p *taskProgress) repeat(queue func([]byte) (uint64, error)) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if next, ok := p.refresh(); ok {
-		_ = p.publish(next, queue) // A refused refresh remains due at the next tick.
+		err := p.publish(next, queue)
+		return err == nil || err == ErrQueueFull //nolint:errorlint // Only a bare capacity refusal can be retried. Transport failures may wrap it.
 	}
+	return true
 }
 
 // The caller holds mu. A pending clear also needs a tick until it is admitted.
 func (p *taskProgress) refresh() (Progress, bool) {
-	if p.paused || p.closed {
+	if p.paused {
 		return Progress{}, false
 	}
 	if p.pending != nil {
@@ -233,7 +227,12 @@ func (p *taskProgress) publish(next Progress, queue func([]byte) (uint64, error)
 // SetProgress changes task progress outside the cell grid. Unsupported terminals
 // ignore it. Repeating an unchanged value writes nothing; active values are refreshed
 // often enough for terminals that expire the indicator.
-// An unknown state returns [ErrInvalidProgressState] without replacing accepted progress.
+// Once the writer is unavailable even an unchanged value returns the failure.
+// While active, an unknown state returns [ErrInvalidProgressState] without
+// replacing accepted progress.
 func (t *Terminal) SetProgress(progress Progress) error {
+	if err := t.writer.ordinaryError(); err != nil {
+		return err
+	}
 	return t.task.to(progress, t.writer.Queue)
 }

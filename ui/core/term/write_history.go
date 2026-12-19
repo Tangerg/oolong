@@ -1,7 +1,6 @@
 package term
 
 import (
-	"slices"
 	"sync"
 	"time"
 )
@@ -10,25 +9,33 @@ import (
 // prefix between writes, but a timestamp inside a write cannot identify what
 // the terminal displayed while that frame was only partly delivered.
 type writeHistory struct {
-	mu      sync.RWMutex
-	opened  time.Time
-	limit   int
-	written uint64
-	records []writeRecord
+	mu               sync.RWMutex
+	opened           time.Time
+	limit            int
+	started, written uint64
+	records          []writeRecord
 }
 
 type writeRecord struct {
-	sequence           uint64
 	started, completed time.Time
 }
 
 func (h *writeHistory) begin(sequence uint64, at time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.records) == h.limit {
-		h.records = slices.Delete(h.records, 0, 1)
+	h.started = sequence
+	record := writeRecord{started: at}
+	if len(h.records) < h.limit {
+		h.records = append(h.records, record)
+		return
 	}
-	h.records = append(h.records, writeRecord{sequence: sequence, started: at})
+	*h.record(sequence) = record
+}
+
+// Starts follow FIFO sequence order. An overwritten slot belongs to the
+// newest sequence at that position, even if the old write succeeded.
+func (h *writeHistory) record(sequence uint64) *writeRecord {
+	return &h.records[(sequence-1)%uint64(len(h.records))]
 }
 
 func (h *writeHistory) complete(sequence uint64, at time.Time) {
@@ -41,7 +48,7 @@ func (h *writeHistory) completeLocked(sequence uint64, at time.Time) {
 	if sequence != h.written+1 {
 		return
 	}
-	h.records[len(h.records)-1].completed = at
+	h.record(sequence).completed = at
 	h.written = sequence
 }
 
@@ -54,7 +61,7 @@ func (h *writeHistory) latest() uint64 {
 func (h *writeHistory) now() (uint64, bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	if len(h.records) != 0 && h.records[len(h.records)-1].sequence != h.written {
+	if h.started != h.written {
 		return 0, false
 	}
 	return h.written, true
@@ -66,14 +73,16 @@ func (h *writeHistory) at(at, now time.Time) (uint64, bool) {
 	if at.IsZero() || !at.After(h.opened) || at.After(now) {
 		return 0, false
 	}
-	for _, record := range slices.Backward(h.records) {
+	evicted := h.started - uint64(len(h.records))
+	for seq := h.started; seq > evicted; seq-- {
+		record := h.record(seq)
 		if at.Before(record.started) {
 			continue
 		}
 		if record.completed.IsZero() || !at.After(record.completed) {
 			return 0, false
 		}
-		return record.sequence, true
+		return seq, true
 	}
-	return 0, len(h.records) == 0 || h.records[0].sequence == 1
+	return 0, evicted == 0
 }

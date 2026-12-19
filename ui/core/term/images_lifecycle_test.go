@@ -220,3 +220,34 @@ func TestCloseSupersedesAHandoverWaitingForAnImage(t *testing.T) {
 		t.Fatalf("concurrent cleanup did not delete the allocation once: %q", output)
 	}
 }
+
+func TestCloseAfterKeepsTheCallerAndDeliveryFailuresOnce(t *testing.T) {
+	t.Setenv("KITTY_WINDOW_ID", "1")
+	inputPeer, in := pty(t)
+	display, out := pty(t)
+	tty, err := term.OpenOn(in, out, term.Config{}, os.LookupEnv)
+	testcheck.NoError(t, err)
+	defer func() { _ = tty.Close() }()
+	result, number := pendingUpload(t, tty, display)
+	acknowledgeUpload(t, inputPeer, number, 77)
+	upload := <-result
+	testcheck.NoError(t, upload.err)
+	testcheck.NoError(t, display.Close())
+	w := tty.Writer()
+	_, err = w.Queue([]byte("lost"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+	lost := w.Err()
+	if lost == nil {
+		t.Fatal("lost output was reported as written")
+	}
+	prior := errors.New("render failed")
+	err = tty.CloseAfter(errors.Join(prior, lost))
+	if !errors.Is(err, term.ErrImageCleanupIncomplete) || !errors.Is(err, prior) || !errors.Is(err, lost) || strings.Count(err.Error(), lost.Error()) != 1 {
+		t.Fatalf("combined result = %v", err)
+	}
+	closed := tty.Close()
+	if !errors.Is(closed, lost) || errors.Is(closed, prior) || strings.Count(closed.Error(), lost.Error()) != 1 || upload.resource.Live() {
+		t.Fatalf("terminal result=%v live=%t", closed, upload.resource.Live())
+	}
+}

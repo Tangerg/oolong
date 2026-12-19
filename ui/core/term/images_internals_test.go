@@ -502,3 +502,19 @@ func TestReleaseOwnsDeletionUntilOutputCapacityReturns(t *testing.T) {
 		}
 	})
 }
+
+func TestFailedDeliveryCannotBeRetriedAsImageBackpressure(t *testing.T) {
+	for _, cause := range []error{ErrQueueFull, fmt.Errorf("destination: %w", ErrQueueFull)} {
+		reader, out := io.Pipe()
+		testcheck.NoError(t, reader.CloseWithError(cause))
+		terminal := uploadTerminal(t, out)
+		resource := terminal.imageOwner.Bind(graphics.Image{ID: 1})
+		_, err := terminal.writer.Queue([]byte("draw"))
+		testcheck.NoError(t, err)
+		testcheck.NoError(t, terminal.writer.Drain(time.Second))
+		if err := terminal.ReleaseImage(resource); !errors.Is(err, cause) || !resource.Live() {
+			t.Errorf("release after delivery failure = %v, live=%v", err, resource.Live())
+		}
+		testcheck.NoError(t, out.Close())
+	}
+}

@@ -150,15 +150,15 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	}()
 	seq, err := p.writer.Queue(frame)
 	if err == nil && seq <= p.queued || err != nil && seq != 0 {
-		uncertain = errors.Join(fmt.Errorf("%w: got %d after %d", ErrInvalidFrameSequence, seq, p.queued), err, p.observeWriter())
+		violation := fmt.Errorf("%w: got %d after %d", ErrInvalidFrameSequence, seq, p.queued)
+		uncertain = term.JoinDelivery(errors.Join(violation, err), p.observeWriter())
 		return 0, uncertain
 	}
 	uncertain = nil
 	if err != nil {
-		if fatal := p.observeWriter(); fatal != nil {
-			err = fatal
-		}
-		if !errors.Is(err, term.ErrQueueFull) {
+		fatal := p.observeWriter()
+		err = term.JoinDelivery(err, fatal)
+		if fatal != nil || !errors.Is(err, term.ErrQueueFull) {
 			p.failOutput(err)
 		}
 		return 0, err
@@ -183,20 +183,21 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 // Both wait for the terminal to catch up, so that Run returning means what the
 // program drew has been written. Without it a caller printing its own output next
 // would find the program's last frame arriving in the middle of it.
-func (p *program) finish() error {
+func (p *program) finish(result error) error {
 	var err error
 	if p.inline != nil && !p.outputFailed && p.writer.Err() == nil {
 		err = p.leaveBlock()
 	}
 	waitErr, writeErr := p.waitWriter()
-	failure := errors.Join(err, waitErr, writeErr)
-	if failure != nil {
-		p.closePublications(failure)
+	if p.inline != nil {
+		if failure := term.JoinDelivery(errors.Join(err, waitErr), writeErr); failure != nil {
+			p.closePublications(failure)
+		}
 	}
 	if waitErr == nil {
 		p.flushNotifications()
 	}
-	return failure
+	return term.JoinDelivery(errors.Join(result, err, waitErr), writeErr)
 }
 
 // leaveBlock draws the interface one last time and leaves it in the terminal's own

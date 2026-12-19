@@ -87,6 +87,10 @@ The canvas returns a `grid.Output` value. Copies share one settlement and one by
 
 Inline shutdown drains the final accepted frame before admitting cursor cleanup, then waits for cleanup itself. A one-frame writer budget therefore preserves output order and cursor restoration without relying on a background writer winning a scheduling race.
 
+A `term.Writer` accepts frames in FIFO order. A successful `Drain` means the accepted prefix has settled. Inspect `Written` for the part that reached the terminal and `Err` for delivery failure. When `Queue` refuses a frame, only retry a capacity error while `Err()` is nil. The destination itself may return an error that wraps `term.ErrQueueFull`.
+
+Use `writer.CloseWithFrame(modes.Leave())` to send one final control sequence and end admission together. `writer.Close()` omits that sequence. Both return delivery and shutdown errors. A zero-byte `term.ErrFrameRefused` still allows restoration. A partial write stops the stream. When draining a supplied host, use `term.JoinDelivery(result, sink.Err())` to include newly observed delivery failures. `Terminal.CloseAfter(err)` merges an earlier session result with terminal restoration and reports an observed write failure once.
+
 `grid.Inline` receives the terminal's actual viewport dimensions; drawing fewer rows shrinks the live block without changing that viewport. Output preparation and finish refuse invalid dimensions through `ValidateTerminalSize`. Live rows form one soft-wrapped logical line, requiring automatic wrapping and a terminal that preserves the cursor's logical line during resize, as xterm.js does by default, or does not reflow at all. Repainting restores truncated cells without guessing how earlier history reflowed. A height reduction can push part of the live block into scrollback; that inaccessible prefix is preserved because removing it would require authority over terminal history. Finishing converts the remaining live rows to hard line boundaries.
 
 ## Independent resource budgets

@@ -8,6 +8,7 @@ The extensions require UI v0.38.0. The standalone examples pin UI commit `3e7902
 
 #### ui
 
+- `core/term.(*Writer).Close` now reports delivery failures as well as shutdown failures. Check the close result directly. For a final control sequence use `writer.CloseWithFrame(modes.Leave())`. An owner closing a local terminal after a session can use `terminal.CloseAfter(err)` to retain independent errors and report a shared delivery failure once.
 - `core/text.Wrapped` now includes `Column`. Use keyed literals and read `row.Column` for the start of a wrapped row in display columns. Several rows can share `row.From` when a tab crosses a line break. Use `line.MapColumns(offsets)` for sorted source byte offsets.
 - An element with a `core/scene.ElementConfig.Semantics` callback always contributes an observation node, including when its role and name are empty. For a structural group, omit the callback, key and actions. A full node page defers later callbacks to the next page. An unknown role in a match now returns `scene.ErrInvalid` from `FindUnique`.
 - Calls to change bindings or policies on a `core/keymap.Map` require a non-nil, idle map, even when the request would leave the map unchanged. Use a zero-value map for new bindings. From a subscription, make changes in `Changed` after checks and publication finish.

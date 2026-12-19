@@ -117,3 +117,26 @@ func TestWriteHistoryCurrentObservationUsesCompletionOrder(t *testing.T) {
 		check(0, false)
 	}
 }
+
+func TestWriteHistoryReusesSlotsWithoutRevivingEvictedEvidence(t *testing.T) {
+	opened := time.Unix(100, 0)
+	at := func(tick uint16) time.Time { return opened.Add(time.Duration(tick) * time.Second) }
+	now := at(100)
+	for _, limit := range []uint16{1, 3, 8} {
+		h := writeHistory{opened: opened, limit: int(limit)}
+		for seq := uint16(1); seq <= 30; seq++ {
+			h.begin(uint64(seq), at(3*seq))
+			if _, ok := h.at(at(3*seq+2), now); ok {
+				t.Fatalf("write %d inherited a completion in a history of %d", seq, limit)
+			}
+			h.complete(uint64(seq), at(3*seq+1))
+			for want := uint16(1); want <= seq; want++ {
+				got, ok := h.at(at(3*want+2), now)
+				retained := seq-want < limit
+				if ok != retained || ok && got != uint64(want) {
+					t.Fatalf("at %d, history %d lookup %d = (%d,%t)", seq, limit, want, got, ok)
+				}
+			}
+		}
+	}
+}

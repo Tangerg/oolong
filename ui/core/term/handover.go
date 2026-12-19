@@ -138,18 +138,15 @@ func (t *Terminal) release() error {
 	// Drain before changing modes: a late frame would otherwise enter the
 	// child's screen. Refusal here only needs to release the reader claim
 	// and resume keepalives, leaving mode ownership intact.
-	if err := t.writer.Drain(DrainGrace); err != nil {
-		return errors.Join(fmt.Errorf("term: drain before handover: %w", err), t.resumeOutput())
-	}
-	if err := t.writer.Err(); err != nil {
-		return errors.Join(fmt.Errorf("term: drain before handover: %w", err), t.resumeOutput())
+	if err := errors.Join(t.writer.Drain(DrainGrace), t.writer.Err()); err != nil {
+		return t.resumeOutput(fmt.Errorf("term: drain before handover: %w", err))
 	}
 	if err := t.awaitImageCleanup(); err != nil {
-		return errors.Join(err, t.resumeOutput())
+		return t.resumeOutput(err)
 	}
 
 	if err := t.park(t.handed.pause()); err != nil {
-		return errors.Join(err, t.resumeOutput())
+		return t.resumeOutput(err)
 	}
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
@@ -162,12 +159,12 @@ func (t *Terminal) release() error {
 		return err
 	}
 	if err := t.output.SetWriteDeadline(time.Now().Add(DrainGrace)); err != nil {
-		return errors.Join(err, t.resumeOutput())
+		return t.resumeOutput(err)
 	}
 	if err := errors.Join(append(t.giveBack(), t.output.active(false))...); err != nil {
 		// release is transactional: on failure no child runs and the session is made
 		// live again before the error reaches the caller.
-		return errors.Join(err, t.retakeModes())
+		return t.retakeModes(err)
 	}
 	t.ownsModes = false
 	t.clipboard.Interrupt()
@@ -181,12 +178,12 @@ func (t *Terminal) resume() error {
 	if t.stopped() {
 		return ErrClosed
 	}
-	return t.retakeModes()
+	return t.retakeModes(nil)
 }
 
 // The caller holds modeMu. From the first attempt, Close again owns cleanup
 // even if reacquisition only succeeds in part.
-func (t *Terminal) retakeModes() error {
+func (t *Terminal) retakeModes(previous error) error {
 	t.ownsModes = true
 	var errs []error
 	errs = append(errs, t.output.active(true))
@@ -194,28 +191,32 @@ func (t *Terminal) retakeModes() error {
 	if _, err := xterm.MakeRaw(t.inFD); err != nil {
 		errs = append(errs, fmt.Errorf("term: enter raw mode: %w", err))
 	}
-	if err := t.control(t.modes.Enter() + t.title.enter()); err != nil {
-		errs = append(errs, fmt.Errorf("term: take the terminal back: %w", err))
+	// A lost stream cannot accept re-entry. The descriptor and raw input
+	// modes still belong to this session and must be restored independently.
+	if t.writer.Err() == nil {
+		errs = append(errs, t.control(t.modes.Enter()+t.title.enter()))
 	}
 	errs = append(errs, t.output.SetWriteDeadline(time.Time{}))
 	if err := errors.Join(errs...); err != nil {
 		// The display is in a state nobody can describe. Sealing admission makes
 		// every later frame report this failure instead of a handover that is
 		// no longer happening.
-		t.writer.seal(fmt.Errorf("term: take the terminal back: %w", err))
-		return err
+		failure := fmt.Errorf("term: take the terminal back: %w", err)
+		t.writer.seal(failure)
+		return errors.Join(previous, failure)
 	}
-	errs = append(errs, t.resumeOutput())
 
-	// Publish through the watcher's same mailbox, owned by the pump. Even
-	// unchanged dimensions require repaint after a child has owned the display.
+	result := t.resumeOutput(previous)
+	// Even unchanged dimensions require repaint after a child owned the display.
 	t.noteResize(t.Size, true)
-	return errors.Join(errs...)
+	return result
 }
 
-func (t *Terminal) resumeOutput() error {
-	t.writer.resumeAdmission()
-	return t.task.restore(t.writer.Queue)
+func (t *Terminal) resumeOutput(previous error) error {
+	if err := t.writer.resumeAdmission(); err != nil {
+		return JoinDelivery(previous, err)
+	}
+	return errors.Join(previous, t.task.restore(t.writer.Queue))
 }
 
 func (t *Terminal) park(parked <-chan struct{}) error {

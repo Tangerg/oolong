@@ -237,7 +237,7 @@ func (t *Terminal) imageCleanupError() error {
 	if pending == 0 {
 		return nil
 	}
-	return errors.Join(fmt.Errorf("%w: %d pending image operation(s)", ErrImageCleanupIncomplete, pending), t.writer.Err())
+	return fmt.Errorf("%w: %d pending image operation(s)", ErrImageCleanupIncomplete, pending)
 }
 
 func (t *Terminal) retireUpload(number uint32) {
@@ -294,24 +294,24 @@ func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error 
 	// Transfer the existing completion signal so a handover already waiting
 	// for this upload cannot miss the deletion.
 	delete(t.uploads, reply.Number)
-	err := deleteImage(wire, t.writer.QueueControl)
-	if err == nil {
+	accepted, err := t.tryDeleteImage(wire, true)
+	if accepted {
 		close(upload.done)
 		return nil
 	}
-	t.retainDeletion(wire, upload.done, err)
-	if errors.Is(err, ErrQueueFull) {
-		return nil
+	t.retainDeletion(wire, upload.done, err == nil)
+	if err != nil {
+		return fmt.Errorf("term: release cancelled image: %w", err)
 	}
-	return fmt.Errorf("term: release cancelled image: %w", err)
+	return nil
 }
 
-func (t *Terminal) retainDeletion(wire graphics.Image, done chan struct{}, refusal error) {
+func (t *Terminal) retainDeletion(wire graphics.Image, done chan struct{}, retry bool) {
 	if t.deletions == nil {
 		t.deletions = make(map[uint32]imageDeletion)
 	}
 	t.deletions[wire.ID] = imageDeletion{wire: wire, done: done}
-	if len(t.deletions) == 1 && errors.Is(refusal, ErrQueueFull) {
+	if len(t.deletions) == 1 && retry {
 		go t.retryImageDeletes()
 	}
 }
@@ -329,8 +329,8 @@ func (t *Terminal) retryImageDeletes() {
 		t.modeMu.Lock()
 		var blocked <-chan struct{}
 		for id, deletion := range t.deletions {
-			if err := deleteImage(deletion.wire, t.writer.QueueControl); err != nil {
-				if errors.Is(err, ErrQueueFull) {
+			if accepted, err := t.tryDeleteImage(deletion.wire, true); !accepted {
+				if err == nil {
 					blocked = deletion.done
 				}
 				break
@@ -347,19 +347,6 @@ func (t *Terminal) retryImageDeletes() {
 			return
 		}
 	}
-}
-
-func (t *Terminal) releasePendingImages() error {
-	for id, deletion := range t.deletions {
-		if err := t.writer.Drain(DrainGrace); err != nil {
-			return err
-		}
-		if err := deleteImage(deletion.wire, t.writer.QueueControl); err != nil {
-			return err
-		}
-		t.retireDeletion(id)
-	}
-	return nil
 }
 
 // Graphics is the richest way this terminal will take an image.
@@ -388,34 +375,45 @@ func (t *Terminal) ReleaseImage(resource graphics.Resource) error {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	return t.imageOwner.Release(resource, func(img graphics.Image) error {
-		err := deleteImage(img, t.writer.Queue)
-		if errors.Is(err, ErrQueueFull) {
-			t.retainDeletion(img, make(chan struct{}), err)
-			return nil
+		accepted, err := t.tryDeleteImage(img, false)
+		if !accepted && err == nil {
+			t.retainDeletion(img, make(chan struct{}), true)
 		}
 		return err
 	})
 }
 
-func deleteImage(img graphics.Image, queue func([]byte) (uint64, error)) error {
+func (t *Terminal) tryDeleteImage(img graphics.Image, control bool) (bool, error) {
 	var payload bytes.Buffer
 	if err := img.Release(&payload); err != nil {
-		return err
+		return false, err
 	}
-	_, err := queue(payload.Bytes())
-	return err
+	seq, err := t.writer.tryQueue(payload.Bytes(), control)
+	return seq != 0, err
 }
 
 // Never delete by ID after the child takes over. Draining between admissions
 // keeps cleanup inside the writer's fixed control budget for any image count.
 func (t *Terminal) releaseImages() error {
-	if err := t.releasePendingImages(); err != nil {
-		return err
-	}
-	return t.imageOwner.ReleaseAll(func(img graphics.Image) error {
+	release := func(img graphics.Image) error {
 		if err := t.writer.Drain(DrainGrace); err != nil {
 			return err
 		}
-		return deleteImage(img, t.writer.QueueControl)
-	})
+		accepted, err := t.tryDeleteImage(img, true)
+		if _, failed := errors.AsType[*deliveryError](err); failed {
+			// The following mode restoration owns the transport result.
+			return fmt.Errorf("%w: image %d", ErrImageCleanupIncomplete, img.ID)
+		}
+		if !accepted && err == nil {
+			return ErrQueueFull
+		}
+		return err
+	}
+	for id, deletion := range t.deletions {
+		if err := release(deletion.wire); err != nil {
+			return err
+		}
+		t.retireDeletion(id)
+	}
+	return t.imageOwner.ReleaseAll(release)
 }

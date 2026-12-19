@@ -12,7 +12,6 @@ package uitest
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -307,7 +306,7 @@ func (h *Host) Close() error {
 			h.input.close()
 		}
 		if h.writer != nil {
-			if err := errors.Join(h.writer.Close(), h.writer.Err()); err != nil {
+			if err := h.writer.Close(); err != nil {
 				h.closeErr = fmt.Errorf("uitest: close frame writer: %w", err)
 			}
 		}

@@ -233,3 +233,35 @@ func TestProgressRetriesOwedClearWithoutAnExtraKeepalive(t *testing.T) {
 
 // clearedProgress is the OSC 9;4 removal a session owes after showing progress.
 const clearedProgress = "\x1b]9;4;0\x07"
+
+func TestProgressRetriesOnlyAnAdmissionRefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newTaskProgress()
+		stop := make(chan struct{})
+		defer close(stop)
+		attempts := 0
+		queue := func([]byte) (uint64, error) {
+			attempts++
+			switch attempts {
+			case 1:
+				return 1, nil
+			case 2:
+				return 0, ErrQueueFull
+			default:
+				return 0, errors.Join(errors.New("destination lost"), ErrQueueFull)
+			}
+		}
+		testcheck.NoError(t, p.to(Progress{State: ProgressNormal}, queue))
+		go p.run(stop, queue)
+		time.Sleep(4 * progressKeepalive)
+		synctest.Wait()
+		select {
+		case <-p.done:
+		default:
+			t.Fatal("refresh worker still alive after permanent delivery failure")
+		}
+		if attempts != 3 || p.leave() != clearedProgress {
+			t.Fatalf("attempts = %d, cleanup = %q", attempts, p.leave())
+		}
+	})
+}

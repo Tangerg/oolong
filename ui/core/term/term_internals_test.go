@@ -560,7 +560,7 @@ func TestImageReleaseCannotAddressAnotherTerminal(t *testing.T) {
 	if err = first.ReleaseImage(left); !errors.Is(err, ErrHandoverActive) || !left.Live() {
 		t.Fatalf("handover did not refuse release while preserving retry: %v", err)
 	}
-	first.writer.resumeAdmission()
+	testcheck.NoError(t, first.writer.resumeAdmission())
 	if err = first.ReleaseImage(left); err != nil {
 		t.Fatal(err)
 	}
@@ -602,7 +602,7 @@ func TestImageAdmissionNeverInventsAPhysicalIdentity(t *testing.T) {
 	if _, err := terminal.Transmit(t.Context(), pngData.Bytes()); !errors.Is(err, ErrHandoverActive) {
 		t.Fatal(err)
 	}
-	terminal.writer.resumeAdmission()
+	testcheck.NoError(t, terminal.writer.resumeAdmission())
 	r := acknowledgedImage(t, &terminal, pngData.Bytes(), 99)
 	if r.ID() != 99 {
 		t.Fatalf("allocated image = %d", r.ID())

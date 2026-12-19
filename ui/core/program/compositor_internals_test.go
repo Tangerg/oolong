@@ -2,6 +2,8 @@ package program
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"runtime"
 	"strings"
 	"sync"
@@ -171,7 +173,7 @@ func TestInlineShutdownDrainsItsLastFrameBeforeCleanup(t *testing.T) {
 	writer := &drainingWriter{changes: make(chan struct{}, 1)}
 	p := &program{root: root, inline: &inlineBlock{Inline: inline, publisher: publisher}, writer: writer, tasks: newTaskQueue(0, 0)}
 	t.Cleanup(p.stopFixture)
-	testcheck.NoError(t, p.finish())
+	testcheck.NoError(t, p.finish(nil))
 	if len(writer.frames) != 2 || !strings.Contains(string(writer.frames[0]), "permanent") ||
 		!strings.Contains(string(writer.frames[0]), "live") || !strings.HasSuffix(string(writer.frames[1]), "\x1b[?25h") {
 		t.Fatalf("shutdown frames=%q", writer.frames)
@@ -339,6 +341,68 @@ func TestStopSettlesEveryPublisherWhenUserCleanupUnwinds(t *testing.T) {
 					t.Errorf("status=%+v, final notifications=%d", status, n)
 				}
 			})
+		}
+	}
+}
+
+func TestTransportFailureCannotTurnIntoCapacityBackpressure(t *testing.T) {
+	cause := fmt.Errorf("transport: %w", term.ErrQueueFull)
+	w := &refusingWriter{cause: cause}
+	p := &program{writer: w}
+	if _, err := p.queue([]byte("body"), publication.Batch{}); !errors.Is(err, cause) || !p.outputFailed {
+		t.Fatalf("failure=%v, stopped output=%v", err, p.outputFailed)
+	}
+}
+
+type refusedThenDisconnected struct{}
+
+func (refusedThenDisconnected) Write(data []byte) (int, error) {
+	if string(data) == "body" {
+		return 0, term.ErrFrameRefused
+	}
+	return 0, io.ErrClosedPipe
+}
+
+func TestFinalDrainRetainsOnlyNewDeliveryFailures(t *testing.T) {
+	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
+	testcheck.NoError(t, err)
+	t.Cleanup(root.Close)
+	w := term.NewWriter(term.WriterConfig{Destination: refusedThenDisconnected{}})
+	t.Cleanup(func() { _ = w.Close() })
+	p := &program{root: root, writer: w.Frames()}
+	_, err = w.Queue([]byte("body"))
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, w.Drain(time.Second))
+	first := p.writerChanged(true)
+	if !errors.Is(first, term.ErrFrameRefused) {
+		t.Fatal(first)
+	}
+	_, err = w.QueueControl([]byte("restore"))
+	testcheck.NoError(t, err)
+	contextErr := errors.New("source stopped")
+	result := p.finish(errors.Join(contextErr, first))
+	if !errors.Is(result, contextErr) || !errors.Is(result, first) || !errors.Is(result, io.ErrClosedPipe) || strings.Count(result.Error(), first.Error()) != 1 {
+		t.Fatalf("result = %v", result)
+	}
+}
+
+type invalidFrameSink struct {
+	refusingWriter
+	sequence uint64
+}
+
+func (w *invalidFrameSink) Queue([]byte) (uint64, error) {
+	return w.sequence, term.ErrPayloadTooLarge
+}
+
+func TestIndependentAdmissionAndDeliveryErrorsSurviveTogether(t *testing.T) {
+	for _, seq := range []uint64{0, 1} {
+		w := &invalidFrameSink{sequence: seq}
+		w.cause = io.ErrClosedPipe
+		p := &program{writer: w}
+		_, err := p.queue([]byte("oversize"), publication.Batch{})
+		if !errors.Is(err, io.ErrClosedPipe) || !errors.Is(err, term.ErrPayloadTooLarge) || errors.Is(err, ErrInvalidFrameSequence) != (seq != 0) || !p.outputFailed {
+			t.Fatalf("sequence %d: output failure %v, err=%v", seq, p.outputFailed, err)
 		}
 	}
 }

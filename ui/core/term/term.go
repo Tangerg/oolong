@@ -126,8 +126,8 @@ type Terminal struct {
 	pumpDone   chan struct{}
 	resizeDone chan struct{}
 
-	closeOnce sync.Once
-	closeErr  error
+	closeOnce            sync.Once
+	restoreErr, closeErr error
 }
 
 // Open refuses redirected input or output with ErrNotTerminal so callers can
@@ -445,12 +445,25 @@ func (t *Terminal) Close() error {
 		<-t.resizeDone
 		<-t.task.done
 
-		t.closeErr = errors.Join(uploadErr, stopErr, t.closeOutput())
+		t.restoreErr = errors.Join(uploadErr, stopErr, t.closeOutput())
+		t.closeErr = JoinDelivery(t.restoreErr, t.writer.Err())
 		// The pump owns the event channel, so it has to have finished before anyone
 		// could observe the channel closed.
 		<-t.pumpDone
 	})
 	return t.closeErr
+}
+
+// CloseAfter combines the caller's result with the restoration and final
+// delivery results. Use this at the end of a session that can already have
+// observed Writer().Err(). Repeated calls restore once and keep each caller's
+// result separate.
+func (t *Terminal) CloseAfter(result error) error {
+	closed := t.Close()
+	if result == nil {
+		return closed
+	}
+	return JoinDelivery(errors.Join(result, t.restoreErr), t.writer.Err())
 }
 
 // closeOutput releases only the display the session still owns. A child may
@@ -466,14 +479,15 @@ func (t *Terminal) closeOutput() error {
 	// modes are still on would let a keystroke raise a signal or echo into the
 	// display before the leave sequence reaches it.
 	errs := []error{t.output.SetWriteDeadline(time.Now().Add(DrainGrace))}
+	var final string
 	if t.ownsModes {
 		errs = append(errs, t.releaseImages())
-		_, cleanupErr := t.writer.QueueControl([]byte(t.leaveSequence()))
-		errs = append(errs, cleanupErr)
+		final = t.leaveSequence()
 	}
-	errs = append(errs, t.writer.Close())
+	errs = append(errs, t.writer.stop(final))
+	// The descriptor deadline also bounds an outstanding system call.
+	// It must return before the caller's descriptor flags can be restored.
 	<-t.writer.loopDone
-	errs = append(errs, t.writer.Err())
 	var flagsErr error
 	if t.ownsModes {
 		flagsErr = t.output.active(false)
