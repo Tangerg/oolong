@@ -114,7 +114,7 @@ func (a *agent) openReview(request *reviewRequest) error {
 	if a.review != nil {
 		return errReviewPending
 	}
-	if err := a.conversation.FinishMarkdown(a.scope.Context(), nil); err != nil {
+	if err := a.conversation.FinishMarkdown(); err != nil {
 		return err
 	}
 	if _, err := a.reviewConfirm.Request(a.scope.Context(), base.ConfirmRequest{ExpectedRevision: a.reviewConfirm.Snapshot().Revision, Value: true}); err != nil {
@@ -165,7 +165,7 @@ func (a *agent) answerReview(approved bool) error {
 		return nil
 	}
 	a.inform("tool call denied")
-	err := a.conversation.Append(a.scope.Context(), &kit.Entry{
+	err := a.conversation.Append(&kit.Entry{
 		Theme: a.theme, Label: "tool", Body: kit.NewParagraph(request.proposal.Path+" — denied", a.theme.Text),
 	})
 	request.settle(false, err)
@@ -192,5 +192,5 @@ func (a *agent) releaseReview() {
 func (a *agent) showTool(result toolResult) error {
 	summary := kit.NewParagraph(strings.Join(strings.Fields(result.Summary), " "), a.theme.Text)
 	change := kit.NewDiff(kit.DiffConfig{Theme: a.theme, Glyphs: a.glyphs, Hunks: result.Change.hunks(), Numbers: true})
-	return a.conversation.Append(a.scope.Context(), &kit.Entry{Theme: a.theme, Label: result.Name, Body: kit.Stack{summary, change}})
+	return a.conversation.Append(&kit.Entry{Theme: a.theme, Label: result.Name, Body: kit.Stack{summary, change}})
 }

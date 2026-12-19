@@ -35,7 +35,7 @@ func (a *agent) registerCommands() {
 	a.commands.Add(
 		base.Command{Name: "help", Title: "show the commands available in this session"},
 		commandAction{run: func(string) {
-			if err := a.conversation.Append(a.scope.Context(), &kit.Entry{
+			if err := a.conversation.Append(&kit.Entry{
 				Theme: a.theme, Label: commandsTitle,
 				Body: kit.NewParagraph(a.commandHelp(), a.theme.Text),
 			}); err != nil {

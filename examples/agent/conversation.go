@@ -1,16 +1,15 @@
 package main
 
 import (
-	"context"
 	"errors"
-
-	"github.com/Tangerg/oolong/ui/core/grid"
 
 	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
+	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -35,7 +34,7 @@ type conversation struct {
 	render     content.Renderer
 	document   *content.StreamDocument
 	prepare    *docprep.Queue
-	prepareErr error
+	resultErr  error
 }
 
 type conversationConfig struct {
@@ -52,7 +51,7 @@ func newConversation(cfg conversationConfig) (*conversation, error) {
 		theme: cfg.Theme, glyphs: cfg.Glyphs, publisher: cfg.Publisher,
 		render: agentMarkdownLook(cfg.Theme, cfg.Locale).Renderer(),
 	}
-	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: func(err error) { c.prepareErr = errors.Join(c.prepareErr, err) }})
+	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: c.recordFailure})
 	c.group = scene.NewGroup(scene.GroupConfig{Overlay: true})
 	if err := c.resetView(); err != nil {
 		c.prepare.Close()
@@ -87,11 +86,11 @@ func (c *conversation) resetView() error {
 
 func (c *conversation) Element() scene.Element { return c.group.Element() }
 
-func (c *conversation) User(ctx context.Context, prompt string) error {
-	if err := c.FinishMarkdown(ctx, nil); err != nil {
+func (c *conversation) User(prompt string) error {
+	if err := c.FinishMarkdown(); err != nil {
 		return err
 	}
-	c.prepareErr = nil
+	c.resultErr = nil
 	item, err := c.transcript.Add(&kit.Entry{Theme: c.theme, Label: "you", LabelStyle: c.theme.Accent, Body: kit.NewParagraph(prompt, c.theme.Text)})
 	if err == nil && item.State() != base.ContentRetired {
 		c.transcript.Sticky().Add(item.ID())
@@ -99,8 +98,8 @@ func (c *conversation) User(ctx context.Context, prompt string) error {
 	return err
 }
 
-func (c *conversation) Append(ctx context.Context, blocks ...grid.Drawable) error {
-	if err := c.FinishMarkdown(ctx, nil); err != nil {
+func (c *conversation) Append(blocks ...grid.Drawable) error {
+	if err := c.FinishMarkdown(); err != nil {
 		return err
 	}
 	for _, block := range blocks {
@@ -123,8 +122,10 @@ func (c *conversation) beginMarkdown() (*base.TranscriptItem, error) {
 	return item, err
 }
 
-func (c *conversation) Markdown(ctx context.Context, chunk string) error {
-	if err := context.Cause(ctx); err != nil {
+// AppendMarkdown only schedules previews for intermediate batches. The run
+// seals the last batch with its source error, preparing that revision once.
+func (c *conversation) AppendMarkdown(batch program.ByteBatch) error {
+	if err := c.prepare.AdmissionError(); err != nil {
 		return err
 	}
 	if c.document == nil {
@@ -132,36 +133,85 @@ func (c *conversation) Markdown(ctx context.Context, chunk string) error {
 			return err
 		}
 	}
-	if err := c.document.Append([]byte(chunk)); err != nil {
+	doc := c.document
+	if err := doc.Append(batch.Data); err != nil || batch.Final {
 		return err
 	}
-	return c.prepare.Prepare(c.document, c.render, nil) //nolint:contextcheck // ctx governs source admission; the conversation scope owns accepted background preparation.
+	if err := c.prepare.Prepare(doc, c.render, nil); err != nil {
+		// This application stops the source on preview refusal. Settle it
+		// here so finishing the run cannot resubmit the refused work.
+		c.document = nil
+		return doc.Abort(err).Err()
+	}
+	return nil
 }
 
-// A provisional projection can recover as the source grows. At EOF the accepted
-// final revision owns both source and preparation diagnostics. Closing the source
-// does not claim that background preparation has finished; Settled joins it.
-func (c *conversation) FinishMarkdown(ctx context.Context, cause error) error {
-	if err := context.Cause(ctx); err != nil {
+// FinishMarkdown admits a boundary before another entry or a review.
+func (c *conversation) FinishMarkdown() error {
+	if err := c.prepare.AdmissionError(); err != nil {
 		return err
 	}
+	return c.endMarkdown(nil)
+}
+
+// A document owns both source and preparation errors. The final result
+// arrives through the callback, or synchronously if admission fails.
+func (c *conversation) endMarkdown(cause error) error {
 	doc := c.document
 	if doc == nil {
-		return nil
+		return cause
 	}
 	c.document = nil
 	if err := doc.End(cause); err != nil {
 		return errors.Join(cause, err)
 	}
-	return c.prepare.Prepare(doc, c.render, func(error) { //nolint:contextcheck // Once EOF is admitted, final preparation belongs to the conversation scope.
-		if err := doc.Current().PrepareError; err != nil {
-			c.prepareErr = errors.Join(c.prepareErr, err)
+	return c.prepare.Prepare(doc, c.render, c.recordFailure)
+}
+
+// A single error must retain its identity so a cancelled source stays cancelled.
+func (c *conversation) recordFailure(err error) {
+	if err == nil {
+		return
+	}
+	if c.resultErr == nil {
+		c.resultErr = err
+		return
+	}
+	c.resultErr = errors.Join(c.resultErr, err)
+}
+
+// SettleRun closes the source and delivers a single outcome that includes
+// documents sealed earlier in the run, before a tool review.
+func (c *conversation) SettleRun(cause error, receive func(outcome.Outcome)) {
+	// A closed scope cannot take a final job or a continuation.
+	err := c.prepare.AdmissionError()
+	if err == nil {
+		c.recordFailure(c.endMarkdown(cause))
+		err = c.Settled(func(result error) { receive(c.reportResult(result)) })
+	} else {
+		c.recordFailure(cause)
+	}
+	if err != nil {
+		c.recordFailure(err)
+		receive(outcome.Of(c.resultErr))
+	}
+}
+
+// Only a live queue can deliver here. No document remains open.
+func (c *conversation) reportResult(result error) outcome.Outcome {
+	settled := outcome.Of(result)
+	if settled.Kind == outcome.Failed {
+		entry := &kit.Entry{Theme: c.theme, Label: "runtime", Body: kit.NewParagraph(settled.Detail, c.theme.Text)}
+		if _, err := c.transcript.Add(entry); err != nil {
+			c.recordFailure(err)
+			return outcome.Of(c.resultErr)
 		}
-	})
+	}
+	return settled
 }
 
 func (c *conversation) Settled(receive func(error)) error {
-	return c.prepare.After(func() { receive(c.prepareErr) })
+	return c.prepare.After(func() { receive(c.resultErr) })
 }
 
 func (c *conversation) Reset() error {
@@ -171,7 +221,7 @@ func (c *conversation) Reset() error {
 	}
 	c.prepare.Clear()
 	previous.Close()
-	c.document, c.prepareErr = nil, nil
+	c.document, c.resultErr = nil, nil
 	return nil
 }
 

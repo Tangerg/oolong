@@ -80,13 +80,13 @@ func TestAnAnswerThatEndsWithNothingLeftStillEnds(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := c.Markdown(t.Context(), "<"); err != nil {
+		if err := c.AppendMarkdown(program.ByteBatch{Data: []byte("<")}); err != nil {
 			return err
 		}
-		if err := c.Markdown(t.Context(), "!-- hidden -->"); err != nil {
+		if err := c.AppendMarkdown(program.ByteBatch{Data: []byte("!-- hidden -->")}); err != nil {
 			return err
 		}
-		return c.FinishMarkdown(t.Context(), nil)
+		return c.FinishMarkdown()
 	})
 	c.apply(t, func(_ *conversation) error {
 		if first.State() == base.ContentLive {
@@ -96,10 +96,10 @@ func TestAnAnswerThatEndsWithNothingLeftStillEnds(t *testing.T) {
 	})
 	for range retainedCompletedItems + 1 {
 		c.apply(t, func(c *conversation) error {
-			if err := c.Markdown(t.Context(), "a line\n\n"); err != nil {
+			if err := c.AppendMarkdown(program.ByteBatch{Data: []byte("a line\n\n")}); err != nil {
 				return err
 			}
-			return c.FinishMarkdown(t.Context(), nil)
+			return c.FinishMarkdown()
 		})
 	}
 	c.apply(t, func(c *conversation) error {
@@ -113,17 +113,17 @@ func TestAnAnswerThatEndsWithNothingLeftStillEnds(t *testing.T) {
 func TestMoreOfTheSameAnswerDoesNotTakeTheReaderBackToIt(t *testing.T) {
 	c := newTestConversation(t, 6, false)
 	c.apply(t, func(c *conversation) error {
-		if err := c.User(t.Context(), strings.Repeat("a long prompt that fills the window\n", 20)); err != nil {
+		if err := c.User(strings.Repeat("a long prompt that fills the window\n", 20)); err != nil {
 			return err
 		}
-		return c.Markdown(t.Context(), "first\n\n<!-- separator -->\n\n")
+		return c.AppendMarkdown(program.ByteBatch{Data: []byte("first\n\n<!-- separator -->\n\n")})
 	})
 	c.apply(t, func(c *conversation) error {
 		c.transcript.Scroll().ToTop()
 		if c.transcript.Scroll().FollowingEnd() {
 			t.Error("the reader is at the end after scrolling to the top")
 		}
-		return c.Markdown(t.Context(), "second\n\nthird\n")
+		return c.AppendMarkdown(program.ByteBatch{Data: []byte("second\n\nthird\n")})
 	})
 	c.apply(t, func(c *conversation) error {
 		if c.transcript.Scroll().FollowingEnd() {
@@ -137,19 +137,42 @@ func TestTextThatTurnedOutToBeACommentStopsBeingOnTheScreen(t *testing.T) {
 	for _, settle := range []string{"open", "flushed"} {
 		t.Run(settle, func(t *testing.T) {
 			c := newTestConversation(t, 8, false)
-			c.apply(t, func(c *conversation) error { return c.Markdown(t.Context(), "<") })
+			c.apply(t, func(c *conversation) error {
+				return c.AppendMarkdown(program.ByteBatch{Data: []byte("<")})
+			})
 			c.host.Shows(t, "<")
 			c.apply(t, func(c *conversation) error {
-				if err := c.Markdown(t.Context(), "!-- hidden -->"); err != nil {
+				if err := c.AppendMarkdown(program.ByteBatch{Data: []byte("!-- hidden -->")}); err != nil {
 					return err
 				}
 				if settle == "flushed" {
-					return c.FinishMarkdown(t.Context(), nil)
+					return c.FinishMarkdown()
 				}
 				return nil
 			})
 			c.host.Hides(t, "<")
 		})
+	}
+}
+
+func TestLastBatchPreparesTheCompletedSourceOnce(t *testing.T) {
+	fixture := newTestConversation(t, 8, false)
+	calls := 0
+	fixture.apply(t, func(c *conversation) error {
+		c.render = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
+			calls++
+			if source != "complete answer" {
+				t.Errorf("rendered %q", source)
+			}
+			return preparedAnswer{}, nil
+		}
+		if err := c.AppendMarkdown(program.ByteBatch{Data: []byte("complete answer"), Final: true}); err != nil {
+			return err
+		}
+		return c.FinishMarkdown()
+	})
+	if calls != 1 {
+		t.Fatalf("prepared the last batch %d times", calls)
 	}
 }
 
@@ -166,7 +189,7 @@ func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 		a.conversation.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 			return nil, failure
 		}
-		if err := a.conversation.Markdown(t.Context(), "retained source"); err != nil {
+		if err := a.conversation.AppendMarkdown(program.ByteBatch{Data: []byte("retained source")}); err != nil {
 			return err
 		}
 		a.finishRun(nil)

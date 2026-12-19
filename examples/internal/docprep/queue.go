@@ -73,7 +73,7 @@ func (q *Queue) Prepare(document *content.StreamDocument, render content.Rendere
 	if document == nil {
 		return errors.New("docprep: document is nil")
 	}
-	err := q.openError()
+	err := q.AdmissionError()
 	if err == nil {
 		next := &documentRequest{document: document, render: render, finished: finished}
 		if next.resolve() {
@@ -126,7 +126,9 @@ func (q *Queue) enqueue(next *documentRequest) error {
 	return nil
 }
 
-func (q *Queue) openError() error {
+// AdmissionError reports a closed queue or scope before adding source.
+// Capacity depends on the document and is checked when Prepare admits it.
+func (q *Queue) AdmissionError() error {
 	if q.closed {
 		return program.ErrScopeClosed
 	}
@@ -217,7 +219,7 @@ func (q *Queue) releaseRevoked() {
 // After waits for actual worker completion while this queue's scope remains live.
 // Clear and Close revoke callbacks; scope closure revokes runtime delivery.
 func (q *Queue) After(fn func()) error {
-	if err := q.openError(); err != nil {
+	if err := q.AdmissionError(); err != nil {
 		return err
 	}
 	if fn == nil {

@@ -44,19 +44,20 @@ func (a *agent) streaming(run *agentRun) bool {
 }
 
 func (a *agent) startRun(prompt string) {
+	if err := a.conversation.User(prompt); err != nil {
+		a.outcome = outcome.Of(err)
+		a.updateProgress()
+		return
+	}
 	run := &agentRun{started: time.Now(), status: kit.Status{Theme: a.theme, Glyphs: a.glyphs}}
 	a.run = run
 	a.outcome = outcome.Outcome{}
-	if err := a.conversation.User(a.scope.Context(), prompt); err != nil {
-		a.finishRun(err)
-		return
-	}
 	a.composer.Controller().Clear()
 	a.completion.Dismiss()
 	a.workflow.Reset()
 	request := runRequest{prompt: prompt, planningMode: a.planningMode}
 	a.inform("planning with " + string(request.planningMode))
-	a.setProgress(term.Progress{State: term.ProgressIndeterminate})
+	a.updateProgress()
 
 	var err error
 	if run.clock, err = a.scope.Every(statusTickInterval, run.tick); err != nil {
@@ -84,7 +85,7 @@ func (a *agent) accept(run *agentRun, batch program.ByteBatch) {
 		return
 	}
 	if len(batch.Data) > 0 {
-		if err := a.conversation.Markdown(a.scope.Context(), string(batch.Data)); err != nil {
+		if err := a.conversation.AppendMarkdown(batch); err != nil {
 			a.finishRun(errors.Join(batch.Err, err))
 			return
 		}
@@ -100,44 +101,21 @@ func (a *agent) finishRun(err error) {
 		return
 	}
 	run.phase = runFinishing
-	if endErr := a.conversation.FinishMarkdown(a.scope.Context(), err); endErr != nil {
-		err = errors.Join(err, endErr)
-	}
 	a.withdrawReview(context.Canceled)
 	run.task.Cancel()
 	a.inform("preparing final answer")
-	settleErr := a.conversation.Settled(func(prepareErr error) {
+	a.conversation.SettleRun(err, func(result outcome.Outcome) {
 		if a.run != run {
 			return
 		}
-		if prepareErr != nil {
-			err = errors.Join(err, prepareErr)
+		run.clock.Stop()
+		a.run = nil
+		a.outcome = result
+		a.updateProgress()
+		if result.Kind == outcome.Completed {
+			_ = a.runtime.Session().Notify("mock agent completed")
 		}
-		a.settleRun(err)
 	})
-	if settleErr != nil {
-		a.settleRun(errors.Join(err, settleErr))
-	}
-}
-
-func (a *agent) settleRun(err error) {
-	a.run.clock.Stop()
-	a.run = nil
-	settled := outcome.Of(err)
-	if settled.Kind == outcome.Failed {
-		if appendErr := a.conversation.Append(a.scope.Context(), &kit.Entry{Theme: a.theme, Label: "runtime", Body: kit.NewParagraph(err.Error(), a.theme.Text)}); appendErr != nil {
-			err = errors.Join(err, appendErr)
-			settled = outcome.Of(err)
-		}
-	}
-	if progressErr := a.settledProgress(settled.Progress()); progressErr != nil {
-		settled = outcome.Of(errors.Join(err, progressErr))
-		a.setProgress(settled.Progress())
-	}
-	a.outcome = settled
-	if settled.Kind == outcome.Completed {
-		_ = a.runtime.Session().Notify("mock agent completed")
-	}
 }
 
 func (a *agent) stopSource() {
@@ -149,25 +127,29 @@ func (a *agent) stopSource() {
 	a.withdrawReview(context.Canceled)
 }
 
-// Native progress is optional host chrome: an unsupported or failed indicator
-// must not change the run it describes.
-func (a *agent) setProgress(progress term.Progress) {
+// Host progress mirrors the run. If a temporary result cannot be cleared
+// on a timer, clear it now without changing the result it describes.
+func (a *agent) updateProgress() {
 	a.progressReset.Stop()
 	a.progressReset = nil
-	_ = a.runtime.Session().SetProgress(progress)
-}
-
-// settledProgress shows a settled outcome briefly, then clears it so an idle
-// session does not keep advertising a finished run.
-func (a *agent) settledProgress(progress term.Progress) error {
-	a.setProgress(progress)
-	timer, err := a.scope.After(settledProgressDuration, func() {
+	session := a.runtime.Session()
+	if a.run != nil {
+		_ = session.SetProgress(term.Progress{State: term.ProgressIndeterminate})
+		return
+	}
+	clearProgress := func() {
 		a.progressReset = nil
-		_ = a.runtime.Session().SetProgress(term.Progress{})
-	})
+		_ = session.SetProgress(term.Progress{})
+	}
+	if err := session.SetProgress(a.outcome.Progress()); err != nil {
+		// The host may still be showing the last accepted running value.
+		clearProgress()
+		return
+	}
+	timer, err := a.scope.After(settledProgressDuration, clearProgress)
 	if err != nil {
-		return err
+		clearProgress()
+		return
 	}
 	a.progressReset = timer
-	return nil
 }

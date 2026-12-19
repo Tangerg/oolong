@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/program"
 )
 
 func TestMarkdownPreparationLeavesTheOwnerResponsive(t *testing.T) {
@@ -23,7 +24,7 @@ func TestMarkdownPreparationLeavesTheOwnerResponsive(t *testing.T) {
 					<-release
 					return preparedAnswer{}, nil
 				}
-				return c.conversation.Markdown(t.Context(), "a complete source snapshot")
+				return c.conversation.AppendMarkdown(program.ByteBatch{Data: []byte("a complete source snapshot")})
 			})
 		}()
 		synctest.Wait()
@@ -106,7 +107,7 @@ func TestResizePreparesTheNewWidthBeforePainting(t *testing.T) {
 		body := &gatedLayout{resize: make(chan int, 1), release: release}
 		c.apply(t, func(c *conversation) error {
 			c.render = func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, nil }
-			return c.Markdown(t.Context(), "retained answer")
+			return c.AppendMarkdown(program.ByteBatch{Data: []byte("retained answer")})
 		})
 		c.host.Resize(20, 8)
 		synctest.Wait()
