@@ -208,7 +208,7 @@ func (t *Terminal) retakeModes(previous error) error {
 
 	result := t.resumeOutput(previous)
 	// Even unchanged dimensions require repaint after a child owned the display.
-	t.noteResize(t.Size, true)
+	t.noteResize(t.measure, true)
 	return result
 }
 

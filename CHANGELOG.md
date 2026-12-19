@@ -16,6 +16,7 @@ Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.Wri
 
 #### ui
 
+- Keep the pointer returned by `core/program.(*Runtime).PrepareImages`. A `core/program.ImageSet` must not be copied. When a caller-owned host refuses to release a revoked upload, `Run` reports the error. Call `Close` again after `Run` to retry only the remaining releases. On Unix, handle `core/input.Resize` even if the row and column counts are unchanged. The event also reports a change in cell pixels.
 - Custom `base.TranscriptPublisher` implementations should return `publication.ErrCapacity` or `publication.ErrLayoutNotReady` directly to indicate a wait. Transcript now preserves wrapped refusals in full. Return the same comparable error while a refusal is unchanged.
 - `core/grid.Capture` and `core/publication.(*Publisher).TryPublish` require a width that passes `grid.ValidateTerminalSize(width, 1)`. Handle `grid.ErrInvalidTerminalSize` before preparing a layout. Views expire after each drawing callback, including between windows of the same capture. Use `errors.Is` for drawing errors because a single drawing can report multiple refusals.
 - `core/term.(*Writer).Close` now reports delivery failures as well as shutdown failures. Check the close result directly. For a final control sequence use `writer.CloseWithFrame(modes.Leave())`. An owner closing a local terminal after a session can use `terminal.CloseAfter(err)` to retain independent errors and report a shared delivery failure once.

@@ -363,13 +363,6 @@ func (t *Terminal) Graphics() graphics.Protocol {
 
 func (t *Terminal) NativeTarget() grid.NativeTarget { return t.imageOwner.NativeTarget() }
 
-// CellSize can remain unknown because cell counts do not determine pixel
-// dimensions. Image fitting must respect the boolean instead of inventing an
-// aspect ratio.
-func (t *Terminal) CellSize() (image.Point, bool) {
-	return cellSize(t.outFD)
-}
-
 // ReleaseImage queues deletion of transmitted image data and all its placements.
 // The caller must stop drawing the image before releasing it. On success the
 // handle is retired, including when the terminal must wait for output capacity.

@@ -5,29 +5,14 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/input"
-
-	xterm "golang.org/x/term"
 )
 
-// dimensions owns resize deduplication for polling and signal-driven sources.
-// Failed observations do not replace the last valid size; the first successful
-// observation is new only when startup had no size.
+// A resize can change how an image fits without adding any rows or columns.
+// Compare the two measurements from the same observation. A zero cell size
+// means that pixel dimensions are unavailable.
 type dimensions struct {
-	point image.Point
-	known bool
-}
-
-func knownDimensions(width, height int) dimensions {
-	return dimensions{point: image.Pt(width, height), known: true}
-}
-
-func (d *dimensions) observe(width, height int) bool {
-	next := image.Pt(width, height)
-	if d.known && d.point == next {
-		return false
-	}
-	d.point, d.known = next, true
-	return true
+	cells      input.Resize
+	cellPixels image.Point
 }
 
 // Polling and signal-based platforms offer the same measurement to the
@@ -48,19 +33,29 @@ func pollResize(stop <-chan struct{}, ticks <-chan time.Time, observe func()) {
 
 // Size is the terminal's size in cells.
 func (t *Terminal) Size() (w, h int, err error) {
-	return xterm.GetSize(t.outFD)
+	d, err := t.measure()
+	return d.cells.Width, d.cells.Height, err
+}
+
+// CellSize reports pixels per cell. The cell count alone cannot determine
+// an aspect ratio, so both pixel dimensions must be available.
+func (t *Terminal) CellSize() (image.Point, bool) {
+	d, err := t.measure()
+	return d.cellPixels, err == nil && d.cellPixels != (image.Point{})
 }
 
 // Measure under the same lock as publication: a delayed watcher must not
 // overwrite a newer handover measurement. Handover forces a repaint even
 // when the child returned the same size, because the display may have changed.
-func (t *Terminal) noteResize(measure func() (int, int, error), force bool) {
+func (t *Terminal) noteResize(measure func() (dimensions, error), force bool) {
 	t.resizeMu.Lock()
 	defer t.resizeMu.Unlock()
-	width, height, err := measure()
-	if err == nil && (t.size.observe(width, height) || force) {
-		t.publishResize(width, height)
+	d, err := measure()
+	if err != nil || !force && t.lastSize != nil && *t.lastSize == d {
+		return
 	}
+	t.lastSize = new(d)
+	t.publishResize(d.cells)
 }
 
 // publishResize offers the newest measured size to the input pump. Dimensions are
@@ -68,8 +63,7 @@ func (t *Terminal) noteResize(measure func() (int, int, error), force bool) {
 // instead of dropping the newer truth or blocking the platform watcher.
 //
 // The caller holds resizeMu, which is also what serializes the producers below.
-func (t *Terminal) publishResize(width, height int) {
-	latest := input.Resize{Width: width, Height: height}
+func (t *Terminal) publishResize(latest input.Resize) {
 	select {
 	case t.resized <- latest:
 		return

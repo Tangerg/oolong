@@ -27,7 +27,7 @@ func (t *Terminal) startResizeWatcher(source resizeSource) {
 		for {
 			select {
 			case <-source.changed:
-				t.noteResize(t.Size, false)
+				t.noteResize(t.measure, false)
 			case <-t.stop:
 				return
 			}

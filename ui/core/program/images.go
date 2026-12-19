@@ -8,8 +8,10 @@ import (
 	"image"
 	"image/png"
 	"slices"
+	"sync/atomic"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
+	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
 // ImagePNG prepares encoded image data for an ImageBatch on a worker.
@@ -41,12 +43,23 @@ func ImagePNG(data []byte, maxPixels int) ([]byte, error) {
 // LiveCell reports whether the current terminal can place live images with
 // known positive pixel dimensions for each cell.
 func (i Images) LiveCell() (image.Point, bool) {
+	_, cell, err := i.liveHost()
+	return cell, err == nil
+}
+
+func (i Images) liveHost() (ImageHost, image.Point, error) {
 	host, err := i.runtime.capability[ImageHost]()
-	if err != nil || !host.Graphics().Supports(graphics.Live) {
-		return image.Point{}, false
+	if err != nil {
+		return nil, image.Point{}, err
+	}
+	if !host.Graphics().Supports(graphics.Live) {
+		return nil, image.Point{}, errors.ErrUnsupported
 	}
 	cell, ok := host.CellSize()
-	return cell, ok && cell.X > 0 && cell.Y > 0
+	if !ok || cell.X <= 0 || cell.Y <= 0 {
+		return nil, image.Point{}, errors.ErrUnsupported
+	}
+	return host, cell, nil
 }
 
 // ImageBatch describes ordered occurrences. Equal keys share the PNG work
@@ -67,10 +80,13 @@ type PreparedImage struct {
 }
 
 // ImageSet owns the lifetime of one admitted batch. Close it on the UI owner
-// after removing its placements, or earlier to revoke delivery.
+// after removing its placements, or earlier to revoke delivery. An ImageSet
+// must not be copied.
 type ImageSet struct {
-	scope     *Scope
-	resources *imageResources
+	scope *Scope
+	// The worker owns its uploads until delivery or disposal. A refused
+	// disposal can hand back the remaining resources after Close returns.
+	resources atomic.Pointer[imageResources]
 }
 
 type imageResources struct {
@@ -78,38 +94,44 @@ type imageResources struct {
 	live []graphics.Resource
 }
 
-func (r *imageResources) release() error {
-	var err error
-	remaining := r.live[:0]
-	for _, resource := range r.live {
-		if !resource.Live() {
+func (s *ImageSet) release(r *imageResources) error {
+	// Only the host knows whether a deletion was admitted. If it panics,
+	// keep refused and unattempted uploads without replaying a retired one.
+	defer func() {
+		r.live = slices.DeleteFunc(r.live, func(img graphics.Resource) bool { return !img.Live() })
+		if len(r.live) != 0 {
+			r.live = retention.Trim(r.live)
+			s.resources.Store(r)
+		}
+	}()
+	var failures []error
+	for _, img := range r.live {
+		if !img.Live() {
 			continue
 		}
-		if e := r.host.ReleaseImage(resource); e != nil {
-			err = errors.Join(err, e)
-			remaining = append(remaining, resource)
+		if err := r.host.ReleaseImage(img); err != nil {
+			failures = append(failures, err)
 		}
 	}
-	clear(r.live[len(remaining):])
-	r.live = remaining
-	return err
+	return errors.Join(failures...)
 }
 
-// Close is idempotent after success. A refused release remains retryable.
-// The program joins disposal of revoked work before returning its host.
+// Close revokes pending delivery without waiting for the worker. After
+// delivery it releases each remaining resource. A refused release remains
+// retryable, even when Run reports the refusal from a revoked worker.
+// Call Close again after Run to retry those releases on a caller-owned host.
 func (s *ImageSet) Close() error {
+	// Claim before revocation. This call must not immediately replay a
+	// refusal made by the disposal it just triggered.
+	held := s.resources.Swap(nil)
 	if s.scope != nil {
 		s.scope.Close()
 		s.scope = nil
 	}
-	if s.resources == nil {
+	if held == nil {
 		return nil
 	}
-	if err := s.resources.release(); err != nil {
-		return err
-	}
-	s.resources = nil
-	return nil
+	return s.release(held)
 }
 
 func (r *imageResources) prepare(ctx context.Context, cfg ImageBatch) ([]PreparedImage, error) {
@@ -150,12 +172,9 @@ func (r *Runtime) PrepareImages(cfg ImageBatch) (*ImageSet, error) {
 	if cfg.PNG == nil || cfg.Ready == nil || len(cfg.Keys) == 0 {
 		return nil, errors.New("program: images require keys, PNG and Ready")
 	}
-	host, err := r.capability[ImageHost]()
+	host, _, err := r.Images().liveHost()
 	if err != nil {
 		return nil, err
-	}
-	if _, live := r.Images().LiveCell(); !live {
-		return nil, errors.ErrUnsupported
 	}
 	scope, err := r.NewScope(ScopeConfig{})
 	if err != nil {
@@ -169,10 +188,10 @@ func (r *Runtime) PrepareImages(cfg ImageBatch) (*ImageSet, error) {
 		Apply: func(results []PreparedImage, err error) {
 			defer scope.Close()
 			set.scope = nil
-			set.resources = uploads
+			set.resources.Store(uploads)
 			cfg.Ready(results, err)
 		},
-		Discard: func([]PreparedImage, error) error { return uploads.release() },
+		Discard: func([]PreparedImage, error) error { return set.release(uploads) },
 	})
 	if err != nil {
 		scope.Close()

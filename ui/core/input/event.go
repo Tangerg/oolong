@@ -486,7 +486,8 @@ func (d DeviceAttributes) Has(n int) bool {
 	return false
 }
 
-// Resize reports the terminal's new size in cells.
+// Resize invalidates screen geometry and reports the current size in cells.
+// The counts can stay the same after a change in pixel size or a handover.
 type Resize struct{ Width, Height int }
 
 func (Resize) terminalEvent() {}

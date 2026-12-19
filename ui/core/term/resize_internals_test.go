@@ -8,15 +8,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-func fixedSize(width, height int) func() (int, int, error) {
-	return func() (int, int, error) { return width, height, nil }
+func fixedSize(width, height int) func() (dimensions, error) {
+	return func() (dimensions, error) {
+		return dimensions{cells: input.Resize{Width: width, Height: height}}, nil
+	}
 }
 
 func TestFailedMeasurementNeverPublishesEvenWhenForced(t *testing.T) {
 	terminal := &Terminal{resized: make(chan input.Resize, 1)}
-	fail := func() (int, int, error) { return 0, 0, errors.New("size unavailable") }
+	fail := func() (dimensions, error) { return dimensions{}, errors.New("size unavailable") }
 	terminal.noteResize(fail, true)
-	if terminal.size.known || len(terminal.resized) != 0 {
+	if terminal.lastSize != nil || len(terminal.resized) != 0 {
 		t.Fatal("a failed measurement became the current geometry")
 	}
 	terminal.noteResize(fixedSize(80, 24), false)
@@ -41,13 +43,13 @@ func TestResizePollingReportsChangesAndStops(t *testing.T) {
 	reports := make(chan result, 4)
 	done := make(chan struct{})
 	// The terminal owns what counts as a change, so the loop is driven through one.
-	terminal := &Terminal{resized: make(chan input.Resize, 1), size: knownDimensions(80, 24)}
+	terminal := &Terminal{resized: make(chan input.Resize, 1), lastSize: &dimensions{cells: input.Resize{Width: 80, Height: 24}}}
 	go func() {
 		defer close(done)
 		pollResize(stop, ticks, func() {
-			terminal.noteResize(func() (int, int, error) {
+			terminal.noteResize(func() (dimensions, error) {
 				observation := <-observations
-				return observation.width, observation.height, observation.err
+				return dimensions{cells: input.Resize{Width: observation.width, Height: observation.height}}, observation.err
 			}, false)
 			select {
 			case resized := <-terminal.resized:
@@ -114,7 +116,7 @@ func TestResizeMailboxKeepsTheNewestObservation(t *testing.T) {
 // watcher's, a change back to the remembered size reads as no change at all — and
 // the session goes on drawing at a size the terminal is not.
 func TestTakingTheTerminalBackTellsTheWatcherWhatItMissed(t *testing.T) {
-	terminal := &Terminal{resized: make(chan input.Resize, 1), size: knownDimensions(80, 24)}
+	terminal := &Terminal{resized: make(chan input.Resize, 1), lastSize: &dimensions{cells: input.Resize{Width: 80, Height: 24}}}
 
 	// The child resized it and nothing here was told.
 	terminal.noteResize(fixedSize(100, 30), true)

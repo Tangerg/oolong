@@ -86,11 +86,13 @@ features := term.Features{
 }
 ```
 
-把 `features` 传给 `program.Config.Terminal`；`program.ScreenConfig` 和 `program.InlineConfig` 都嵌入了这组会话设置。启动时，一张 1 像素 PNG 的查询和设备属性请求共用一次往返。与请求 ID 匹配的成功回复确认可以直接传输 PNG。终端已回复设备属性却没有答复图像查询，或明确拒绝查询时，终端名称不能单独启用 Kitty 图像。探测未完成时仍可参考名称和环境提示。传图前检查 `runtime.Images().Protocol().Supports(graphics.Live)` 和 `runtime.Images().CellSize()`。控件无法显示图片时会显示 `Alt`。
+把 `features` 传给 `program.Config.Terminal`；`program.ScreenConfig` 和 `program.InlineConfig` 都嵌入了这组会话设置。启动时，一张 1 像素 PNG 的查询和设备属性请求共用一次往返。与请求 ID 匹配的成功回复确认可以直接传输 PNG。终端已回复设备属性却没有答复图像查询，或明确拒绝查询时，终端名称不能单独启用 Kitty 图像。探测未完成时仍可参考名称和环境提示。用 `cell, live := runtime.Images().LiveCell()` 检查终端能否放置活动图像，以及单元格的像素宽高是否都为正。收到 `input.Resize` 后要重新读取尺寸。在 Unix 上，即使行列数不变，单元格的像素尺寸改变也可能触发该事件。PNG 查看器等到尺寸可用后才上传图片。仅单元格尺寸改变时，PNG 和 Mermaid 示例会重新放置已上传的图片。无法显示图片时，控件显示 `Alt`。
 
-在界面所有者上，使用 `runtime.PrepareImages` 和 `ImageBatch` 准备多个放置位置。每次出现提供一个键。工作协程对每个不同的键调用一次 `PNG` 并上传成功结果。`Ready` 按原顺序接收结果，每次出现有独立放置标识和错误。通过 `runtime.Images().LiveCell()` 获取单元格尺寸。移除放置后调用 `ImageSet.Close`。提前关闭会撤销交付并清理已上传的资源。
+在界面所有者上调用 `runtime.PrepareImages`，为每个放置位置提供一个 `ImageBatch` 键。工作协程对每个不同的键调用一次 `PNG` 并上传成功结果。`Ready` 按顺序接收结果，每个位置都有独立的放置 ID 和错误。PNG 查看器使用一个键，保留交给视图的图片集直到最后一帧。
 
-在 `program.Work.Run` 中调用 `resource, err := runtime.Images().Transmit(ctx, png)` 等待终端确认，再在 UI 所有者的 `Apply` 中安装资源。PNG 查看器在 `Work.Discard` 中通过调用方提供的宿主释放被撤销交付的资源。会话会等待释放完成，并返回释放错误。取消只结束未完成的请求。已返回的资源会一直存活到显式释放、终端交接或关闭。
+移除放置后调用 `ImageSet.Close`。若提前关闭，交付会被撤销，调用方无需等待工作协程。会话会等待清理完成，并由 `Run` 报告清理错误。若宿主拒绝释放，图片集会保留相应资源。使用调用方持有的宿主时，可在 `Run` 返回后再次调用 `Close`，只重试尚未完成的释放。
+
+若像 Mermaid 预览那样自行安排工作协程，在 `program.Work.Run` 中调用 `resource, err := runtime.Images().Transmit(ctx, png)` 等待终端确认，再在界面所有者的 `Apply` 中安装资源。通过 `Work.Discard` 和调用方持有的宿主释放被撤销交付的资源。取消只结束未完成的请求。已返回的资源会一直存活到显式释放、终端交接或关闭。
 
 Oolong 发送 Kitty 图片编号 `I`，并接收终端分配的物理图片 ID `i`，不再以本地计数器选择物理 ID。请求关联有容量上限，同一进程内不同 Terminal 实例不复用编号；取消后保留关联，才能在迟到回复到达时删除那张已分配的图片。删除命令因写端背压被拒绝时，在写端重新有容量后重试。终端拒绝、匹配但格式错误的回复、输入输出失败、取消与响应超时都会明确结算上传结果。终端会话要求独占前台输入与输出；请求关联的作用域是当前进程，协议本身无法认证任意残留或外部字节。
 

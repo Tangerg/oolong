@@ -120,7 +120,7 @@ type Terminal struct {
 	resizeMu sync.Mutex
 	// The watcher and handover both publish through one resize owner, so the
 	// latest accepted measurement alone decides whether another size is new.
-	size       dimensions
+	lastSize   *dimensions
 	readerDone chan struct{}
 	stop       chan struct{}
 	pumpDone   chan struct{}
@@ -268,9 +268,9 @@ func (t *Terminal) start(cfg Config) error {
 	// watcher is running yet, so this is the one write to size that needs no lock;
 	// the event waits for the pump, which alone writes the event channel.
 	var early []input.Event
-	if w, h, err := t.Size(); err == nil {
-		t.size = knownDimensions(w, h)
-		early = append(early, input.Resize{Width: w, Height: h})
+	if d, err := t.measure(); err == nil {
+		t.lastSize = new(d)
+		early = append(early, d.cells)
 	}
 
 	raw := make(chan readResult, inputReadCapacity)

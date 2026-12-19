@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
@@ -18,6 +19,14 @@ import (
 type batchHost struct {
 	*host
 	uploads uint32
+	send    func(graphics.Image) error
+}
+
+func (h *batchHost) ReleaseImage(r graphics.Resource) error {
+	if h.send != nil {
+		return h.imageOwner.Release(r, h.send)
+	}
+	return h.host.ReleaseImage(r)
 }
 
 func (h *batchHost) Graphics() graphics.Protocol   { return graphics.Kitty }
@@ -75,6 +84,12 @@ func TestImageBatchSharesUploadsAndSeparatesPlacements(t *testing.T) {
 				if len(got) != 4 || !got[0].Resource.Live() || got[0].Resource != got[2].Resource || got[0].Placement == got[2].Placement || !errors.Is(got[3].Err, failed) {
 					t.Fatalf("images=%+v", got)
 				}
+				refused := errors.New("queue full")
+				h.send = func(graphics.Image) error { return refused }
+				if err := set.Close(); !errors.Is(err, refused) || !got[0].Resource.Live() {
+					t.Fatalf("refused release = %v, live = %t", err, got[0].Resource.Live())
+				}
+				h.send = nil
 				testcheck.NoError(t, set.Close())
 				testcheck.NoError(t, set.Close())
 				if got[0].Resource.Live() {
@@ -91,35 +106,63 @@ func TestImageBatchSharesUploadsAndSeparatesPlacements(t *testing.T) {
 }
 
 func TestRevokedImageBatchDisposesItsCompletedPrefix(t *testing.T) {
-	h := &batchHost{host: newHost(t)}
-	err := (program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
-		started := make(chan struct{})
-		set, err := r.PrepareImages(program.ImageBatch{
-			Keys: []string{"first", "second"},
-			PNG: func(ctx context.Context, key string) ([]byte, error) {
-				if key == "first" {
-					return []byte(key), nil
+	refused := errors.New("queue full")
+	for _, tc := range []struct {
+		name     string
+		first    func() error
+		wantErr  error
+		disposal []uint32
+		all      []uint32
+	}{
+		{"released", func() error { return nil }, nil, []uint32{1, 2}, []uint32{1, 2}},
+		{"refused", func() error { return refused }, refused, []uint32{1, 2}, []uint32{1, 2, 1}},
+		{"interrupted", func() error { panic(refused) }, program.ErrTaskAborted, []uint32{1}, []uint32{1, 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempts []uint32
+			h := &batchHost{host: newHost(t), send: func(wire graphics.Image) error {
+				attempts = append(attempts, wire.ID)
+				if len(attempts) == 1 {
+					return tc.first()
 				}
-				close(started)
-				<-ctx.Done()
-				return nil, ctx.Err()
-			},
-			Ready: func([]program.PreparedImage, error) { t.Error("revoked delivery") },
+				return nil
+			}}
+			var set *program.ImageSet
+			app := program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
+				started := make(chan struct{})
+				var err error
+				set, err = r.PrepareImages(program.ImageBatch{
+					Keys: []string{"first", "second", "pending"},
+					PNG: func(ctx context.Context, key string) ([]byte, error) {
+						if key != "pending" {
+							return []byte(key), nil
+						}
+						close(started)
+						<-ctx.Done()
+						return nil, ctx.Err()
+					},
+					Ready: func([]program.PreparedImage, error) { t.Error("revoked delivery") },
+				})
+				if err != nil {
+					return scene.Element{}, err
+				}
+				select {
+				case <-started:
+				case <-t.Context().Done():
+					t.Fatal("worker did not start")
+				}
+				testcheck.NoError(t, set.Close())
+				r.Quit()
+				return fixtureElement(&printer{}), nil
+			}}
+			if err := app.Run(t.Context()); !errors.Is(err, tc.wantErr) || !slices.Equal(attempts, tc.disposal) {
+				t.Fatalf("disposal attempted %v, error %v", attempts, err)
+			}
+			testcheck.NoError(t, set.Close())
+			testcheck.NoError(t, set.Close())
+			if !slices.Equal(attempts, tc.all) || h.imageOwner.Contains(1) || h.imageOwner.Contains(2) {
+				t.Fatalf("release attempts after Close = %v, want %v and no live images", attempts, tc.all)
+			}
 		})
-		if err != nil {
-			return scene.Element{}, err
-		}
-		select {
-		case <-started:
-		case <-t.Context().Done():
-			t.Fatal("worker did not start")
-		}
-		testcheck.NoError(t, set.Close())
-		r.Quit()
-		return fixtureElement(&printer{}), nil
-	}}).Run(t.Context())
-	testcheck.NoError(t, err)
-	if len(h.releasedImages) != 1 {
-		t.Fatalf("released=%v", h.releasedImages)
 	}
 }
