@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-The extensions require UI v0.38.0. The standalone examples pin UI commit `3e7902e44714` to use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent`. A display refresh now reaches the renderer even when the source is unchanged or already complete.
+The SSH extension and standalone examples pin UI commit `b17f2f73774d` for frame delivery and terminal restoration. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
 
 ### Breaking changes
 

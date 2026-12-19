@@ -36,7 +36,7 @@ func run(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, terminal.Close()) }()
+	defer func() { err = terminal.CloseAfter(err) }()
 	return runScreen(ctx, terminal, flowchart)
 }
 

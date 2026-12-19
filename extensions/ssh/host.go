@@ -100,14 +100,8 @@ func (h *Host) Close() error {
 		h.source.close()
 		h.writer.CloseAdmission()
 		h.clip.Interrupt()
-		if _, err := h.writer.QueueControl([]byte(h.modes.Leave())); err != nil {
-			h.closeErr = err
-		}
-		if err := h.writer.Close(); err != nil {
-			h.closeErr = errors.Join(h.closeErr, fmt.Errorf("ssh: close frame writer: %w", err))
-		}
-		if err := h.writer.Err(); err != nil {
-			h.closeErr = errors.Join(h.closeErr, fmt.Errorf("ssh: write session: %w", err))
+		if err := h.writer.CloseWithFrame(h.modes.Leave()); err != nil {
+			h.closeErr = fmt.Errorf("ssh: close frame writer: %w", err)
 		}
 	})
 	return h.closeErr

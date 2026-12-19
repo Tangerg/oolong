@@ -414,3 +414,24 @@ func TestResizeFailureFollowsTheLastAcceptedWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestCloseReportsABrokenTransportOnlyOnce(t *testing.T) {
+	cause := errors.New("channel output ended")
+	peer, out := io.Pipe()
+	if err := peer.CloseWithError(cause); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = out.Close() }()
+	host := &Host{writer: term.NewWriter(term.WriterConfig{Destination: out}), clip: &clipboard.Channel{}}
+	host.source = newEventSource(t.Context(), strings.NewReader(""), nil, host.clip)
+	defer func() { _ = host.Close() }()
+	if _, err := host.Writer().Queue([]byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Writer().Drain(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Close(); !errors.Is(err, cause) || strings.Count(err.Error(), cause.Error()) != 1 {
+		t.Fatalf("teardown repeated the same output failure: %v", err)
+	}
+}
