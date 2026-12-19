@@ -244,6 +244,30 @@ func FuzzLayoutPositionsRemainGraphemeBoundaries(f *testing.F) {
 	})
 }
 
+func TestLayoutClipsIndependentBoundariesAtSoftBreaks(t *testing.T) {
+	const link = "https://example.com"
+	line := text.Line{{Text: "a"}, {BreakBefore: true}, {}, {Text: "bc", Link: link, BreakBefore: true}}
+	layout := text.NewLayout(text.LayoutConfig{Lines: []text.Line{line}, Width: 1, Wrap: text.WrapGraphemes})
+	want := text.Line{{BreakBefore: true}, {Text: "b", Link: link, BreakBefore: true}}
+	clipped := line.Slice(1, 2)
+	if !slices.Equal(clipped, want) || line.Slice(2, 2) != nil {
+		t.Fatalf("unexpected slice: %+v", clipped)
+	}
+	clipped[1].Text = "mutated"
+	if line.String() != "abc" {
+		t.Fatal("slice mutated the source")
+	}
+	rows := layout.Rows()
+	if len(rows) != 3 || !slices.Equal(rows[1].Content, want) ||
+		!slices.Equal(rows[2].Content, text.Line{{Text: "c", Link: link}}) {
+		t.Fatalf("independent boundary or link lost: %+v", rows)
+	}
+	rows[0].Content[0].Text = "mutated"
+	if got := layout.Text(text.Range{End: text.Position{Byte: 3}}); got != "abc" {
+		t.Fatalf("row mutated the layout: %q", got)
+	}
+}
+
 func TestReplaceLinesKeepsDetachedRowsAndOwnsTheReplacement(t *testing.T) {
 	layout := text.NewLayout(text.LayoutConfig{Lines: []text.Line{text.Of("before", grid.Style{}), text.Of("tail", grid.Style{})}})
 	old, _ := layout.Row(0)

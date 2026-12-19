@@ -1,6 +1,9 @@
 package text
 
-import "iter"
+import (
+	"iter"
+	"slices"
+)
 
 // Clusters retains source byte intervals while respecting independent span
 // boundaries. Filtering can join source fragments, so To need not equal
@@ -78,27 +81,40 @@ func (l Line) Slice(from, to int) Line {
 	if from < 0 || to < from || to > l.ByteLen() {
 		panic("text: line slice out of range")
 	}
-	if from == to {
-		return nil
-	}
-	var out Line
-	offset := 0
-	for _, span := range l {
-		end := offset + len(span.Text)
-		if offset >= to {
-			break
+	return l.copySlice(from, to)
+}
+
+func (l Line) copySlice(from, to int) Line {
+	return slices.Collect(l.spans(from, to))
+}
+
+// Layout already has valid bounds and advances through the spans. Remeasuring
+// the whole line at each soft break would make wrapping quadratic.
+func (l Line) spans(from, to int) iter.Seq[Span] {
+	return func(yield func(Span) bool) {
+		if from == to {
+			return
 		}
-		if end > from || span.Text == "" && span.BreakBefore && offset >= from {
-			start := max(from-offset, 0)
-			span.Text = span.Text[start:min(to-offset, len(span.Text))]
-			if start > 0 {
-				span.BreakBefore = false
+
+		offset := 0
+		for _, span := range l {
+			end := offset + len(span.Text)
+			if offset >= to {
+				break
 			}
-			out = append(out, span)
+			if end > from || span.Text == "" && span.BreakBefore && offset >= from {
+				start := max(from-offset, 0)
+				span.Text = span.Text[start:min(to-offset, len(span.Text))]
+				if start > 0 {
+					span.BreakBefore = false
+				}
+				if !yield(span) {
+					return
+				}
+			}
+			offset = end
 		}
-		offset = end
 	}
-	return out
 }
 
 func (l Line) WordAt(at int) (start, end int, ok bool) {

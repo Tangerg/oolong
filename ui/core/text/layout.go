@@ -97,7 +97,9 @@ type LayoutConfig struct {
 // A Layout must not be copied after first use. Readers may share it while no
 // one calls ReplaceLines. Row and Rows return detached snapshots.
 type Layout struct {
-	_            identity.NoCopy
+	_ identity.NoCopy
+	// Keep logical spans contiguous for copying. Visual rows borrow from
+	// this owned storage except at clipped boundaries.
 	lines        []Line
 	rows         []LayoutRow
 	width        int
@@ -155,15 +157,6 @@ func (l *Layout) ReplaceLines(first, count int, lines []Line, revision uint64) {
 	l.revision = revision
 }
 
-// layLine takes ownership of line as logical line index and appends its rows.
-func (l *Layout) layLine(index int, line Line) {
-	l.lines[index] = line.Display().Clone()
-	l.wrapLine(index, l.wrap)
-	if l.reserveCaret && l.rows[len(l.rows)-1].Width() >= l.width {
-		l.appendRow(index, l.lines[index].ByteLen(), l.lines[index].ByteLen())
-	}
-}
-
 func (l *Layout) firstRowOfLine(line int) int {
 	return sort.Search(len(l.rows), func(i int) bool { return l.rows[i].Line >= line })
 }
@@ -211,45 +204,67 @@ func (l *Layout) Rows() []LayoutRow {
 	return rows
 }
 
-func (l *Layout) appendRow(line, from, to int) {
-	content := l.lines[line].Slice(from, to)
-	l.rows = append(l.rows, LayoutRow{Line: line, From: from, To: to, Joined: from > 0, Content: content})
+// takeRow borrows complete spans from an owned line. A span crossing the
+// break stays at the front of rest, so the next row starts at to-advanced.
+// Clipping also handles which empty boundaries belong to the new row.
+func (line Line) takeRow(from, to int) (row, rest Line, advanced int) {
+	n := 0
+	for advanced < to && len(line[n].Text) <= to-advanced {
+		advanced += len(line[n].Text)
+		n++
+	}
+	row = line[:n:n]
+	if from != 0 || advanced != to || n > 0 && row[0].Text == "" {
+		row = line.copySlice(from, to)
+	}
+	return row, line[n:], advanced
 }
 
-// wrapLine differs from [Line.Wrap] on purpose: an editing layout keeps every
-// byte on some row, the spaces at a break included, because each byte must stay
-// addressable by a caret; and a tab advances to a stop measured from its row's
-// origin, because each row is drawn from its own.
-func (l *Layout) wrapLine(index int, policy WrapMode) {
-	line := l.lines[index]
-	if l.width <= 0 || policy == WrapNone || line.ByteLen() == 0 {
-		l.appendRow(index, 0, line.ByteLen())
+// An editing layout preserves all bytes, including spaces at soft breaks.
+// Tabs advance from each row's origin, so the tail after a word break
+// has to be measured again from column zero.
+func (l *Layout) layLine(index int, source Line) {
+	line := source.Display().Clone()
+	l.lines[index] = line
+	size := line.ByteLen()
+	start, base := 0, 0
+	rest := line
+	appendRow := func(end int) {
+		content, tail, advanced := rest.takeRow(start-base, end-base)
+		l.rows = append(l.rows, LayoutRow{Line: index, From: start, To: end, Joined: start > 0, Content: content})
+		rest, base, start = tail, base+advanced, end
+	}
+	if l.width <= 0 || l.wrap == WrapNone || size == 0 {
+		appendRow(size)
 		return
 	}
-	start, column, lastBreak := 0, 0, -1
+	column, lastBreak := 0, -1
 	for cluster := range line.Clusters() {
 		at := cluster.From
-		step := advanceCluster(cluster.Text, column) - column
-		for column+step > l.width && at > start {
+		next := advanceCluster(cluster.Text, column)
+		for next > l.width && at > start {
 			end := at
-			if policy == WrapWords && lastBreak > start {
+			if l.wrap == WrapWords && lastBreak > start {
 				end = lastBreak
 			}
-			l.appendRow(index, start, end)
-			start = end
-			column = line.Slice(start, at).Width()
-			step = advanceCluster(cluster.Text, column) - column
+			appendRow(end)
+			column = rest.copySlice(start-base, at-base).Width()
+			next = advanceCluster(cluster.Text, column)
 		}
 		if cluster.Text == " " {
 			lastBreak = cluster.To
 		}
-		column += step
+		column = next
 	}
-	l.appendRow(index, start, line.ByteLen())
+	appendRow(size)
+	if l.reserveCaret && l.rows[len(l.rows)-1].Width() >= l.width {
+		appendRow(size)
+	}
 }
 
 // A soft break belongs to both rows. Start with the earlier row so the caller
-// can choose the side by affinity. The position must be within the document.
+// can choose the side by affinity. An offset beyond a line points at the
+// first row of the next line or at len(l.rows).
 func (l *Layout) firstRowAt(position Position) int {
 	return sort.Search(len(l.rows), func(i int) bool {
 		row := &l.rows[i]
@@ -263,17 +278,16 @@ func (l *Layout) Normalize(position Position) Position {
 	if err := position.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-	if l == nil || len(l.lines) == 0 {
+	if l == nil || len(l.rows) == 0 || position.Line < 0 {
 		return Position{}
 	}
-	if position.Line < 0 {
-		return Position{}
+	position.Byte = max(0, position.Byte)
+	i := l.firstRowAt(position)
+	if i == len(l.rows) || l.rows[i].Line > position.Line {
+		last := &l.rows[i-1]
+		return Position{Line: last.Line, Byte: last.To, Affinity: position.Affinity}
 	}
-	if position.Line >= len(l.lines) {
-		return Position{Line: len(l.lines) - 1, Byte: l.lines[len(l.lines)-1].ByteLen(), Affinity: position.Affinity}
-	}
-	position.Byte = min(max(0, position.Byte), l.lines[position.Line].ByteLen())
-	row := &l.rows[l.firstRowAt(position)]
+	row := &l.rows[i]
 	if position.Byte == row.From || position.Byte == row.To {
 		return position
 	}
@@ -410,22 +424,27 @@ func (r LayoutRow) columns(selected Range) (left, right int) {
 // An unknown endpoint affinity panics, including on a nil or empty layout.
 func (l *Layout) Text(selected Range) string {
 	selected = l.normalizeRange(selected)
-	if len(l.lines) == 0 {
+	if selected.Start.Compare(selected.End) == 0 {
 		return ""
 	}
 	var out strings.Builder
-	for line := selected.Start.Line; line <= selected.End.Line; line++ {
-		if line != selected.Start.Line {
+	if selected.Start.Line == selected.End.Line {
+		out.Grow(selected.End.Byte - selected.Start.Byte)
+	}
+	for i := selected.Start.Line; i <= selected.End.Line; i++ {
+		if i > selected.Start.Line {
 			out.WriteByte('\n')
 		}
-		from, to := 0, l.lines[line].ByteLen()
-		if line == selected.Start.Line {
+		from, to := 0, math.MaxInt
+		if i == selected.Start.Line {
 			from = selected.Start.Byte
 		}
-		if line == selected.End.Line {
+		if i == selected.End.Line {
 			to = selected.End.Byte
 		}
-		out.WriteString(l.lines[line].Slice(from, to).String())
+		for span := range l.lines[i].spans(from, to) {
+			out.WriteString(span.Text)
+		}
 	}
 	return out.String()
 }
