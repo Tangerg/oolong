@@ -13,7 +13,7 @@ func (p *prompt) referenceCandidates(query string) []base.Candidate {
 	for _, match := range matches {
 		item := p.references[match.Index]
 		candidates = append(candidates, base.Candidate{
-			Text: item.name, Detail: item.detail, Matched: match.Match.At,
+			Text: item.name, Detail: item.detail, LabelMatches: match.Match.At,
 		})
 	}
 	return candidates

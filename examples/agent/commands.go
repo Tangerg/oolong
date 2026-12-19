@@ -69,7 +69,7 @@ func (a *agent) registerCommands() {
 func (a *agent) commandHelp() string {
 	var lines []string
 	for _, match := range a.commands.Find("") {
-		command, action, _ := a.commands.Lookup(match.Command.Name)
+		command, action := match.Command, match.Value
 		usage := commandPrefix + command.Name
 		if action.argument != "" {
 			usage += " " + action.argument
