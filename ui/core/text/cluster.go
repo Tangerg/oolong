@@ -131,17 +131,26 @@ func NextCluster(s string, i int) int { return grapheme.Next(s, i) }
 // start. It segments the source text as written, as [NextCluster] does.
 func PrevCluster(s string, i int) int { return grapheme.Prev(s, i) }
 
+// Bytes and display columns coincide within a printable ASCII prefix. Check
+// the next byte too: a modifier could join the last cluster and a filtered
+// separator could expose one, including across a change of style.
+func asciiPrefix(s string, limit int) (int, bool) {
+	n := min(len(s), limit)
+	return n, (n == len(s) || plainASCIIByte(s[n])) && plainASCII(s[:n])
+}
+
 // ColumnOf maps original bytes onto the filtered display. An offset inside a
 // display grapheme maps after the whole atom, even when filtering joined it.
 func ColumnOf(s string, i int) int {
-	i = min(max(i, 0), len(s))
-	// Only the prefix before i contributes to the answer. The byte at i need only be
-	// ASCII, not printable: a control there occupies no preceding column, while a
-	// Unicode Extend or ZWJ may still join the cluster before the boundary.
-	if plainASCII(s[:i]) && (i == len(s) || s[i] < utf8.RuneSelf) {
-		return i
+	if i <= 0 {
+		return 0
 	}
-	return Of(s, grid.Style{}).ColumnOf(i)
+	if column, ok := asciiPrefix(s, i); ok {
+		return column
+	}
+	offsets := [...]int{i}
+	Of(s, grid.Style{}).mapClusters(offsets[:])
+	return offsets[0]
 }
 
 // OffsetAt is the original byte offset of the display boundary nearest to col,
@@ -151,12 +160,8 @@ func OffsetAt(s string, col int) int {
 	if col <= 0 {
 		return 0
 	}
-	end := min(col, len(s))
-	// Unlike ColumnOf, the byte at the candidate boundary must itself occupy one
-	// column. A tab or zero-width control belongs to this column and must be consumed;
-	// a Unicode byte may join or widen the preceding cluster.
-	if plainASCII(s[:end]) && (end == len(s) || plainASCIIByte(s[end])) {
-		return end
+	if offset, ok := asciiPrefix(s, col); ok {
+		return offset
 	}
-	return Of(s, grid.Style{}).OffsetAt(col)
+	return Of(s, grid.Style{}).clusterOffset(col)
 }

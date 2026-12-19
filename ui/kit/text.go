@@ -196,12 +196,11 @@ func (p *Paragraph) Draw(v grid.View) {
 	}
 }
 
-// The serialized detection input is immutable beside its logical line, so each
-// physical row can locate tabs without reconstructing the entire source. Geometry
-// still belongs to the paragraph's styled lines and their grapheme boundaries.
+// Each destination retains its original byte offsets for the caller.
+// Columns hold the two ends of each link in the unwrapped display line.
 type detectedLinks struct {
-	serialized   string
 	destinations link.Links
+	columns      []int
 }
 
 func (p *Paragraph) requireIdle() {
@@ -218,10 +217,16 @@ func (p *Paragraph) detectLinks(lines []text.Line, config LinkConfig) []detected
 	defer func() { p.detecting = false }()
 	links := make([]detectedLinks, len(lines))
 	for i, line := range lines {
-		whole := line.String()
-		if found := link.Detect(whole, config.Exists); len(found) > 0 {
-			links[i] = detectedLinks{serialized: whole, destinations: found}
+		found := link.Detect(line.String(), config.Exists)
+		if len(found) == 0 {
+			continue
 		}
+		columns := make([]int, 0, 2*len(found))
+		for _, destination := range found {
+			columns = append(columns, destination.Start, destination.End)
+		}
+		line.MapColumns(columns)
+		links[i] = detectedLinks{destinations: found, columns: columns}
 	}
 	return links
 }
@@ -231,34 +236,25 @@ type placedLink struct {
 	from, to    int
 }
 
-// Painting and hit testing consume the same half-open range of display columns.
+// Painting and hit testing clip the same logical range to the visible row.
 func (p *Paragraph) linksOn(r row) iter.Seq[placedLink] {
 	return func(yield func(placedLink) bool) {
-		if r.elided || r.From == r.To || len(p.links) == 0 {
+		if r.elided || len(p.links) == 0 {
 			return
 		}
-		line := p.links[r.line]
+		line := &p.links[r.line]
 		first := sort.Search(len(line.destinations), func(i int) bool { return line.destinations[i].End > r.From })
-		links := line.destinations[first:]
-		if len(links) == 0 || links[0].Start >= r.To {
-			return
-		}
-		base := r.From
-		if strings.IndexByte(line.serialized[r.From:r.To], '\t') >= 0 {
-			// Wrapping expands tabs relative to the preceding logical tab stop.
-			base = strings.LastIndexByte(line.serialized[:r.From], '\t') + 1
-		}
-		source := p.lines[r.line].Slice(base, r.To)
-		origin := source.ColumnOf(r.From - base)
-		for _, destination := range links {
+		for i := first; i < len(line.destinations); i++ {
+			destination := line.destinations[i]
 			if destination.Start >= r.To {
 				break
 			}
-			first := max(destination.Start, r.From) - base
-			last := min(destination.End, r.To) - base
-			from := layout.Translate(p.Indent, source.ColumnOf(first)-origin)
-			to := layout.Translate(p.Indent, source.ColumnOf(last)-origin)
-			if !yield(placedLink{destination: destination, from: from, to: to}) {
+			from := max(0, line.columns[2*i]-r.Column)
+			to := line.columns[2*i+1] - r.Column
+			if destination.End > r.To {
+				to = r.Width()
+			}
+			if !yield(placedLink{destination: destination, from: layout.Translate(p.Indent, from), to: layout.Translate(p.Indent, to)}) {
 				break
 			}
 		}

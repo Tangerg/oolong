@@ -18,22 +18,81 @@ func (l Line) Clusters() iter.Seq[Cluster] {
 	}
 }
 
+func (l Line) asciiPrefix(limit int) (int, bool) {
+	width := 0
+	for i := range l {
+		s := l[i].Text
+		n, ok := asciiPrefix(s, limit-width)
+		if !ok {
+			return 0, false
+		}
+		width += n
+		if n < len(s) {
+			break
+		}
+	}
+	return width, true
+}
+
+// ColumnOf returns the width of all display clusters starting before at.
+// Offsets outside the source clamp to the nearest end of the line.
 func (l Line) ColumnOf(at int) int {
-	at = min(max(at, 0), l.ByteLen())
+	offsets := [...]int{at}
+	l.MapColumns(offsets[:])
+	return offsets[0]
+}
+
+// MapColumns replaces sorted source byte offsets with their display columns
+// in one pass. It clamps like ColumnOf and panics if offsets are out of order.
+func (l Line) MapColumns(offsets []int) {
+	if len(offsets) == 0 {
+		return
+	}
+	if !slices.IsSorted(offsets) {
+		panic("text: byte offsets out of order")
+	}
+	last := offsets[len(offsets)-1]
+	if last <= 0 {
+		clear(offsets)
+		return
+	}
+	if width, ok := l.asciiPrefix(last); ok {
+		for i, at := range offsets {
+			offsets[i] = min(max(0, at), width)
+		}
+		return
+	}
+	l.mapClusters(offsets)
+}
+
+func (l Line) mapClusters(offsets []int) {
 	column := 0
 	for cluster := range l.Clusters() {
-		if cluster.From >= at {
-			break
+		for len(offsets) > 0 && offsets[0] <= cluster.From {
+			offsets[0] = column
+			offsets = offsets[1:]
+		}
+		if len(offsets) == 0 {
+			return
 		}
 		column = advanceCluster(cluster.Text, column)
 	}
-	return column
+	for i := range offsets {
+		offsets[i] = column
+	}
 }
 
 func (l Line) OffsetAt(column int) int {
 	if column <= 0 {
 		return 0
 	}
+	if offset, ok := l.asciiPrefix(column); ok {
+		return offset
+	}
+	return l.clusterOffset(column)
+}
+
+func (l Line) clusterOffset(column int) int {
 	used := 0
 	for cluster := range l.Clusters() {
 		next := advanceCluster(cluster.Text, used)

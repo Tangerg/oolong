@@ -16,6 +16,9 @@ type Wrapped struct {
 	// map through wrapping. They describe provenance: tabs may be expanded,
 	// controls dropped, and break whitespace excluded from the displayed row.
 	From, To int
+	// Column is the row's start in the unwrapped display line. Rows that
+	// split one tab share a source byte but start at different columns.
+	Column int
 	// Gap is the text the break before this row consumed, which rejoining it to the
 	// row above has to put back.
 	//
@@ -85,6 +88,7 @@ type wrapper struct {
 	units                                []unit
 	rowStart, rowEnd, heldStart, heldEnd int
 	rowWidth, heldWidth, wordWidth       int
+	column                               int
 	// breaking means the word is wider than a row. Whatever follows, it is broken
 	// between graphemes, which is decided one unit at a time, so its units are laid
 	// out as they arrive rather than kept until the word ends.
@@ -148,6 +152,7 @@ func (w *wrapper) breakAtHeld() {
 		consumed.WriteString(u.cluster)
 	}
 	w.rowGap += consumed.String()
+	w.column += w.heldWidth
 	w.heldStart = w.heldEnd
 	w.rowStart, w.rowEnd = w.heldEnd, w.heldEnd
 	w.heldWidth = 0
@@ -170,13 +175,14 @@ func (w *wrapper) layHeld() {
 
 func (w *wrapper) breakRow() {
 	units := w.units[w.rowStart:w.rowEnd]
-	row := Wrapped{Line: line(units), Joined: len(w.rows) > 0, Gap: w.rowGap}
+	row := Wrapped{Line: line(units), Joined: len(w.rows) > 0, Gap: w.rowGap, Column: w.column}
 	if n := len(units); n > 0 {
 		first, last := units[0], units[n-1]
 		row.From, row.To = first.at, last.at+last.size
 	}
 	w.rows = append(w.rows, row)
 	w.rowStart = w.rowEnd
+	w.column += w.rowWidth
 	w.rowWidth = 0
 	w.rowGap = ""
 }

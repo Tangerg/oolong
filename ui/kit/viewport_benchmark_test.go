@@ -46,24 +46,39 @@ func BenchmarkCappedParagraphReflow(b *testing.B) {
 }
 
 func BenchmarkParagraphWrappedLinksDraw(b *testing.B) {
-	const visible = 40
+	const (
+		target  = "https://example.test/reference/0123456789abcdef"
+		width   = 40
+		visible = 40
+	)
+	line := make(text.Line, 0, 1024)
+	for range 512 {
+		line = append(line, text.Span{Text: target}, text.Span{Text: " extra ", Style: grid.Style{Attr: grid.Bold}})
+	}
 	paragraph := kit.NewParagraph("", grid.Style{})
-	paragraph.SetText([]text.Line{{
-		{Text: strings.Repeat("a long linked paragraph ", 200)},
-		{Text: strings.Repeat("a long linked paragraph ", 200), Style: grid.Style{Attr: grid.Bold}},
-		{Text: "https://example.test/reference"},
-	}})
+	paragraph.SetText([]text.Line{line})
 	paragraph.SetLinks(kit.LinkConfig{Enabled: true})
-	height := paragraph.HeightForWidth(40)
-	surface := grid.NewSurface(40, visible)
-	view := surface.View().Sub(grid.Area(0, -height/2, 40, height))
+	height := paragraph.HeightForWidth(width)
+	surface := grid.NewSurface(width, visible)
+	view := surface.View().Sub(grid.Area(0, -height/2, width, height))
 
 	b.ReportAllocs()
-	b.ReportMetric(visible, "visible-rows/op")
-	b.ResetTimer()
 	for b.Loop() {
 		paragraph.Draw(view)
 	}
+	count := 0
+	for y := range visible {
+		for x := range width {
+			cell, ok := surface.CellAt(x, y)
+			if ok && cell.Link == target {
+				count++
+			}
+		}
+	}
+	if count == 0 {
+		b.Fatal("no links in the viewport")
+	}
+	b.ReportMetric(float64(count), "linked-cells/op")
 }
 
 func BenchmarkCodeClippedDraw(b *testing.B) {

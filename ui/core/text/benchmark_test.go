@@ -116,14 +116,21 @@ func BenchmarkColumnOf(b *testing.B) {
 		{"unicode/early-in-long", strings.Repeat("中", 10_000), len("中")},
 		{"unicode/after-early-offset", strings.Repeat("a", 10_000) + "中", 10},
 	} {
+		offset := tc.offset
+		if offset < 0 {
+			offset = len(tc.text)
+		}
 		b.Run(tc.name, func(b *testing.B) {
-			offset := tc.offset
-			if offset < 0 {
-				offset = len(tc.text)
-			}
 			b.ReportAllocs()
 			for b.Loop() {
 				benchmarkCoordinate = text.ColumnOf(tc.text, offset)
+			}
+		})
+		b.Run(tc.name+"/styled", func(b *testing.B) {
+			line := text.Line{{Text: tc.text[:offset]}, {Text: tc.text[offset:], Style: grid.Style{Attr: grid.Bold}}}
+			b.ReportAllocs()
+			for b.Loop() {
+				benchmarkCoordinate = line.ColumnOf(offset)
 			}
 		})
 	}

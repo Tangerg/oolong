@@ -6,6 +6,7 @@ package text
 
 import (
 	"iter"
+	"math"
 	"slices"
 	"strings"
 
@@ -124,25 +125,7 @@ func (l Line) String() string {
 }
 
 // Width is how many columns the line would occupy unwrapped, with tabs expanded.
-func (l Line) Width() int {
-	asciiWidth := 0
-	ascii := true
-	for _, span := range l {
-		if !plainASCII(span.Text) {
-			ascii = false
-			break
-		}
-		asciiWidth = layout.Sum(asciiWidth, len(span.Text))
-	}
-	if ascii {
-		return asciiWidth
-	}
-	width := 0
-	for u := range l.eachUnit() {
-		width = layout.Sum(width, u.width)
-	}
-	return width
-}
+func (l Line) Width() int { return l.ColumnOf(math.MaxInt) }
 
 // Draw writes the line onto v at (x, y) and returns how many columns it advanced.
 // Tabs are expanded from the line's own start, not from the view's, so a line

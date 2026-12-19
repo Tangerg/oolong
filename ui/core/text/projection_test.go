@@ -189,7 +189,16 @@ func FuzzDisplayFilteringKeepsAtomOwnership(f *testing.F) {
 	})
 }
 
+func TestFilteredSeparatorCanChangeTheWidthOfAnASCIIPrefix(t *testing.T) {
+	const source = "a\x00🏽!"
+	want := grid.ClusterWidth("a🏽")
+	if got := text.ColumnOf(source, 1); got != want {
+		t.Fatalf("column at dropped separator = %d, want %d after the joined cluster", got, want)
+	}
+}
+
 func FuzzFilteredCoordinatesFollowDisplay(f *testing.F) {
+	f.Add("a\x00🏽!")
 	for _, value := range []string{"🇦\x00🇧🇨", "🇨\xac🇧0", "👩\u200d\x00💻", "क्\x00क", "ᄀ\xffᅡ", "\ufe0fx", "❤\n\ufe0fX", "a\tb", "\x00", "a\x00"} {
 		f.Add(value)
 	}
@@ -201,9 +210,17 @@ func FuzzFilteredCoordinatesFollowDisplay(f *testing.F) {
 		if end := text.ColumnOf(value, len(value)); end != width {
 			t.Fatalf("source end maps to %d, display width is %d", end, width)
 		}
+		columns := make([]int, len(value)+1)
+		for at := range columns {
+			columns[at] = at
+		}
+		text.Of(value, grid.Style{}).MapColumns(columns)
 		previous := 0
-		for at := 0; at <= len(value); at++ {
+		for at, mapped := range columns {
 			column := text.ColumnOf(value, at)
+			if column != mapped {
+				t.Fatalf("ColumnOf(%q, %d) = %d, mapped = %d", value, at, column, mapped)
+			}
 			if column < previous || column > width {
 				t.Fatalf("ColumnOf(%q, %d) = %d outside [%d,%d]", value, at, column, previous, width)
 			}

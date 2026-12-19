@@ -72,3 +72,23 @@ func TestParagraphKeepsAUnicodeFileIdentityAcrossWrapping(t *testing.T) {
 		}
 	}
 }
+
+func TestParagraphLinkFollowsTheVisiblePartOfAWrappedTab(t *testing.T) {
+	const target = "/a.c"
+	p := kit.NewParagraph("\t"+target, grid.Style{})
+	p.SetLinks(kit.LinkConfig{Enabled: true})
+	const width = 6
+	surface := grid.NewSurface(width, p.HeightForWidth(width))
+	p.Draw(surface.View())
+	for x := range width {
+		cell := gridtest.CellAt(surface.View(), x, 1)
+		got, ok := p.LinkAt(x, 1, width)
+		if x < 2 {
+			if ok || cell.Link != "" {
+				t.Errorf("tab cell %d claimed link %q, hit %+v", x, cell.Link, got)
+			}
+		} else if !ok || got.Target != target || cell.Link != "file:///a.c" {
+			t.Errorf("visible %q at x=%d, painted %q, hit %+v", cell.Content(), x, cell.Link, got)
+		}
+	}
+}

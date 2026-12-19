@@ -1096,10 +1096,16 @@ func FuzzWrappingRejoinsIntoTextThatCouldBeDrawn(f *testing.F) {
 		}
 		width = min(max(width, 1), 200)
 		var rejoined strings.Builder
+		column := 0
 		for i, row := range text.Of(source, grid.Style{}).Wrap(width) {
 			if i > 0 {
 				rejoined.WriteString(row.Gap)
 			}
+			column = text.Advance(row.Gap, column)
+			if row.Column != column {
+				t.Fatalf("row %d begins at column %d, want %d", i, row.Column, column)
+			}
+			column += row.Width()
 			rejoined.WriteString(row.Line.String())
 		}
 		if got := rejoined.String(); got != text.Printable(got) {

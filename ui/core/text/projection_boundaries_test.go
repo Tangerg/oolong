@@ -111,6 +111,35 @@ func FuzzIndependentSpanBoundariesPreserveAtoms(f *testing.F) {
 	})
 }
 
+func TestMapColumnsClampsAndCountsWholeDisplayAtoms(t *testing.T) {
+	for _, tc := range []struct {
+		line          text.Line
+		offsets, want []int
+	}{
+		{nil, []int{-1, 0, 2}, []int{0, 0, 0}},
+		{text.Line{{Text: "ab"}, {Text: "c"}}, []int{-1, 0, 1, 3, 8}, []int{0, 0, 1, 3, 3}},
+		{text.Line{{Text: "a界"}, {Text: "\tX"}}, []int{-1, 0, 1, 2, 4, 4, 5, 6, 99}, []int{0, 0, 1, 3, 3, 3, 8, 9, 9}},
+		{text.Line{{Text: "👍"}, {Text: "🏻X", BreakBefore: true}}, []int{0, 4, 8, 9}, []int{0, 2, 4, 5}},
+		{text.Line{{Text: "e\x00"}, {Text: "\u0301!"}}, []int{0, 1, 2, 4, 5}, []int{0, 1, 1, 1, 2}},
+	} {
+		got := slices.Clone(tc.offsets)
+		tc.line.MapColumns(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%q: columns at %v = %v, want %v", tc.line.String(), tc.offsets, got, tc.want)
+		}
+	}
+}
+
+func TestMapColumnsRejectsUnsortedOffsetsBeforeChangingThem(t *testing.T) {
+	offsets := []int{1, 5, 2}
+	defer func() {
+		if recover() == nil || !slices.Equal(offsets, []int{1, 5, 2}) {
+			t.Errorf("unsorted offsets were accepted or changed: %v", offsets)
+		}
+	}()
+	text.Of("界x", grid.Style{}).MapColumns(offsets)
+}
+
 func TestPartialTabsRetainPositiveAtomColumnsAndProvenance(t *testing.T) {
 	for _, test := range []struct {
 		source        string
@@ -120,7 +149,7 @@ func TestPartialTabsRetainPositiveAtomColumnsAndProvenance(t *testing.T) {
 		{source: "\t🏻X", width: 6, indent: 2},
 	} {
 		rows := text.Of(test.source, grid.Style{}).Wrap(test.width)
-		if len(rows) != 2 || rows[1].From != 0 || rows[1].To != len(test.source) {
+		if len(rows) != 2 || rows[1].From != 0 || rows[1].To != len(test.source) || rows[1].Column != test.width {
 			t.Fatalf("partial tab rows = %+v", rows)
 		}
 		row := rows[1].Line
