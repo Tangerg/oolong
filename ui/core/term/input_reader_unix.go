@@ -19,12 +19,11 @@ import (
 // unlike an uncancellable blocking read.
 type inputReader struct {
 	fd int
-	// in and out are the two ends of the pipe. One byte on it means "stop waiting";
-	// the byte itself says nothing, so several are as good as one.
-	in, out int
-
-	mu     sync.Mutex
-	closed bool
+	// Only the reader releases in. Shutdown can revoke out concurrently with
+	// a handover request, so they share the lock until the syscall returns.
+	in  int
+	mu  sync.Mutex
+	out int
 }
 
 // This session's readiness wait always includes an owned wake pipe, so handing
@@ -88,8 +87,7 @@ func (w *inputReader) wait() (bool, error) {
 			return false, fmt.Errorf("term: watch the terminal: %w", err)
 		}
 		if fds[1].Revents != 0 {
-			w.drain()
-			return false, nil
+			return false, w.drain()
 		}
 		if fds[0].Revents != 0 {
 			// Anything at all, including a hangup: what it was is the read's to find
@@ -99,35 +97,64 @@ func (w *inputReader) wait() (bool, error) {
 	}
 }
 
-func (w *inputReader) wake() {
+// A full pipe already carries the request. An interrupted write does not.
+func (w *inputReader) wake() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
-		return
+	if w.out < 0 {
+		return nil
 	}
-	_, _ = unix.Write(w.out, []byte{0})
+	for {
+		_, err := unix.Write(w.out, []byte{0})
+		switch {
+		case err == nil, errors.Is(err, unix.EAGAIN):
+			return nil
+		case errors.Is(err, unix.EINTR):
+			continue
+		default:
+			return fmt.Errorf("term: wake input reader: %w", err)
+		}
+	}
 }
 
-// close releases the pipe. It belongs to the reader, and is called when the reader
-// returns: closing it from anywhere else could close a descriptor out from under a
-// wait, and a descriptor number is reused the moment it is free.
+// Shutdown is permanent. Closing only the sending end wakes poll even if no
+// byte can be queued. The reader owns both descriptors it may still be polling.
+func (w *inputReader) stop() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return closePipeEnd(&w.out)
+}
+
 func (w *inputReader) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
-		return
-	}
-	w.closed = true
-	_ = unix.Close(w.in)
-	_ = unix.Close(w.out)
+	_ = closePipeEnd(&w.out)
+	_ = closePipeEnd(&w.in)
 }
 
-// drain empties the pipe, so that one wake-up does not answer the next wait as well.
-func (w *inputReader) drain() {
+func closePipeEnd(fd *int) error {
+	if *fd < 0 {
+		return nil
+	}
+	end := *fd
+	*fd = -1
+	return unix.Close(end)
+}
+
+// A completed handover must leave no stale wake for the next read.
+func (w *inputReader) drain() error {
 	var buf [16]byte
 	for {
-		if n, err := unix.Read(w.in, buf[:]); n <= 0 || err != nil {
-			return
+		n, err := unix.Read(w.in, buf[:])
+		switch {
+		case errors.Is(err, unix.EINTR):
+			continue
+		case errors.Is(err, unix.EAGAIN):
+			return nil
+		case err != nil:
+			return fmt.Errorf("term: read input wake pipe: %w", err)
+		case n == 0:
+			return nil
 		}
 	}
 }

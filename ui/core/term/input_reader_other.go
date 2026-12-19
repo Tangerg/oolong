@@ -24,6 +24,8 @@ func (w *inputReader) reset() {}
 
 func (w *inputReader) buffered() bool { return false }
 
-func (w *inputReader) wake() {}
+func (w *inputReader) wake() error { return nil }
+
+func (w *inputReader) stop() error { return nil }
 
 func (w *inputReader) close() {}

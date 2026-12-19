@@ -22,12 +22,10 @@ type inputReader struct {
 	// by read. OpenOn checks this before creating a session.
 	input   windows.Handle
 	console bool
-	// signal is set when this process wants the reader back. It is manual-reset, so a
-	// wake-up that arrives while nobody is waiting is still there when somebody does.
+	// A single waiter consumes each pending signal, including a wake before wait.
 	signal windows.Handle
 
-	mu     sync.Mutex
-	closed bool
+	mu sync.Mutex
 
 	records [128]consoleInputRecord
 	text    consoleText
@@ -50,7 +48,7 @@ func newInputReader(fd int) (*inputReader, error) {
 	var mode uint32
 	console := windows.GetConsoleMode(input, &mode) == nil
 
-	event, err := windows.CreateEvent(nil, 1, 0, nil)
+	event, err := windows.CreateEvent(nil, 0, 0, nil)
 	if err != nil {
 		return nil, fmt.Errorf("term: an event to wake the reader: %w", err)
 	}
@@ -100,9 +98,6 @@ func (w *inputReader) read(_ *os.File) readResult {
 func (w *inputReader) reset() { w.text.reset() }
 
 func (w *inputReader) wait() (bool, error) {
-	if !w.console {
-		return false, fmt.Errorf("term: input is not a console: %w", errors.ErrUnsupported)
-	}
 	// A wait-any selects the lowest ready index. A handover already requested
 	// must take precedence over removing more records from the console.
 	which, err := windows.WaitForMultipleObjects([]windows.Handle{w.signal, w.input}, false, windows.INFINITE)
@@ -111,9 +106,6 @@ func (w *inputReader) wait() (bool, error) {
 	}
 	switch which {
 	case windows.WAIT_OBJECT_0:
-		// Manual-reset, so it is cleared here rather than by the wait: one wake-up
-		// must not answer the next one as well.
-		_ = windows.ResetEvent(w.signal)
 		return false, nil
 	case windows.WAIT_OBJECT_0 + 1:
 		return true, nil
@@ -122,14 +114,19 @@ func (w *inputReader) wait() (bool, error) {
 	}
 }
 
-func (w *inputReader) wake() {
+func (w *inputReader) wake() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
-		return
+	if w.signal == 0 {
+		return nil
 	}
-	_ = windows.SetEvent(w.signal)
+	if err := windows.SetEvent(w.signal); err != nil {
+		return fmt.Errorf("term: wake input reader: %w", err)
+	}
+	return nil
 }
+
+func (w *inputReader) stop() error { return w.wake() }
 
 // close releases the event. It belongs to the reader and is called when the reader
 // returns, for the reason it is everywhere else: closing a handle out from under a
@@ -137,9 +134,9 @@ func (w *inputReader) wake() {
 func (w *inputReader) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
+	if w.signal == 0 {
 		return
 	}
-	w.closed = true
 	_ = windows.CloseHandle(w.signal)
+	w.signal = 0
 }

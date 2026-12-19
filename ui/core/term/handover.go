@@ -219,7 +219,9 @@ func (t *Terminal) resumeOutput() error {
 }
 
 func (t *Terminal) park(parked <-chan struct{}) error {
-	t.inputReader.wake()
+	if err := t.inputReader.wake(); err != nil {
+		return err
+	}
 
 	grace := time.NewTimer(parkGrace)
 	defer grace.Stop()

@@ -22,19 +22,19 @@ import (
 )
 
 func TestWakePrecedesReadyConsoleInput(t *testing.T) {
-	readyEvent := func() windows.Handle {
-		t.Helper()
-		event, err := windows.CreateEvent(nil, 1, 1, nil)
-		testcheck.NoError(t, err)
-		t.Cleanup(func() { _ = windows.CloseHandle(event) })
-		return event
+	input, err := windows.CreateEvent(nil, 1, 1, nil)
+	testcheck.NoError(t, err)
+	defer func() { _ = windows.CloseHandle(input) }()
+	w, err := newInputReader(int(input))
+	testcheck.NoError(t, err)
+	defer w.close()
+	testcheck.NoError(t, w.wake())
+	testcheck.NoError(t, w.wake())
+	if ready, waitErr := w.wait(); waitErr != nil || ready {
+		t.Fatalf("input overtook a pending wake: ready=%t err=%v", ready, waitErr)
 	}
-	w := inputReader{input: readyEvent(), signal: readyEvent(), console: true}
-	if ready, err := w.wait(); err != nil || ready {
-		t.Fatalf("input overtook a pending wake: ready=%t err=%v", ready, err)
-	}
-	if ready, err := w.wait(); err != nil || !ready {
-		t.Fatalf("input after wake: ready=%t err=%v", ready, err)
+	if ready, waitErr := w.wait(); waitErr != nil || !ready {
+		t.Fatalf("input after wake: ready=%t err=%v", ready, waitErr)
 	}
 }
 
@@ -104,7 +104,7 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 		if result := w.read(nil); result.err != nil || len(result.data) != 0 {
 			t.Fatalf("focus record = %q, %v", result.data, result.err)
 		}
-		w.wake()
+		testcheck.NoError(t, w.wake())
 		if result := w.read(nil); result.err != nil || len(result.data) != 0 {
 			t.Fatalf("wake after focus record = %q, %v", result.data, result.err)
 		}
@@ -112,7 +112,7 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 	t.Run("wake preserves the next owner's input", func(t *testing.T) {
 		w := openInput(t)
 		writeConsoleRecords(t, handle, consoleCharacters("next"))
-		w.wake()
+		testcheck.NoError(t, w.wake())
 		if result := w.read(nil); result.err != nil || len(result.data) != 0 {
 			t.Fatalf("wake overtaken by input: %q, %v", result.data, result.err)
 		}

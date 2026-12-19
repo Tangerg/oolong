@@ -438,14 +438,14 @@ func (t *Terminal) Close() error {
 		close(t.stop)
 		// Wake both kernel waits and handover parking so shutdown can join the
 		// reader without requiring input or a child to return.
-		t.inputReader.wake()
+		stopErr := t.inputReader.stop()
 		// A wake request is not a completed read. Modes and input belong to this
 		// session until the reader has actually stopped consuming the descriptor.
 		<-t.readerDone
 		<-t.resizeDone
 		<-t.task.done
 
-		t.closeErr = errors.Join(uploadErr, t.closeOutput())
+		t.closeErr = errors.Join(uploadErr, stopErr, t.closeOutput())
 		// The pump owns the event channel, so it has to have finished before anyone
 		// could observe the channel closed.
 		<-t.pumpDone
