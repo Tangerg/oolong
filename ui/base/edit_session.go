@@ -8,28 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
-// ChangeMap maps byte positions from one document revision to its successor.
-// The replacement interval is derived once by the edit owner; every connected
-// view uses it before the new revision becomes observable.
-type ChangeMap struct {
-	Before, After         uint64
-	Start, OldEnd, NewEnd int
-}
-
-// Position maps a byte offset through the committed replacement. Interior positions
-// retain as much distance from the start as fits; an insertion boundary follows
-// the inserted text. The consuming text layout snaps the result to its boundaries.
-func (c ChangeMap) Position(offset int) int {
-	switch {
-	case offset < c.Start:
-		return max(offset, 0)
-	case offset >= c.OldEnd:
-		return c.NewEnd + (offset - c.OldEnd)
-	default:
-		return c.Start + min(offset-c.Start, c.NewEnd-c.Start)
-	}
-}
-
 // EditSession owns document bytes, element identities, input and masking policy,
 // the revision and one undo sequence. Editors own their caret, selection and scroll.
 // It is used on one UI owner sequence and must not be copied after first use.
@@ -39,7 +17,6 @@ type EditSession struct {
 	editBuffer
 	acceptElements func(EditContent) bool
 	checking       bool
-	lastElementID  uint64
 	elementOwner   *byte
 	history        editHistory
 	singleLine     bool
@@ -93,7 +70,7 @@ func (s *EditSession) LastChange() ChangeMap {
 // mapped by the same transaction as a normal edit, never synchronized afterward.
 func (s *EditSession) Reset(value string) {
 	s.requireMutable()
-	s.replace(nil, editReplacement{text: value, whole: true, history: discardEdits}, nil)
+	s.replaceContent(nil, EditContent{value: s.canonicalText(value)}, discardEdits, nil)
 }
 
 func (s *EditSession) commit(initiator *Editor, previous editPatch, change ChangeMap) {

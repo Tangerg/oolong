@@ -25,24 +25,21 @@ type ElementSpec struct {
 }
 
 type elementData struct {
+	owner *byte
 	kind  ElementKind
 	value any
 }
 
 // ElementID names a retained mark within its originating edit session, including
 // its undo history. It is comparable and does not retain the document.
-type ElementID struct {
-	owner  *byte
-	serial uint64
-	data   *elementData
-}
+type ElementID struct{ *elementData }
 
 // Value returns the host value captured by this identity, or nil for the zero ID.
 func (id ElementID) Value() any {
-	if id.data == nil {
+	if id.elementData == nil {
 		return nil
 	}
-	return id.data.value
+	return id.value
 }
 
 // Element is an atomic run of editor text: movement skips it and deletion removes
@@ -90,15 +87,6 @@ func clusterPosition(line string, at int, affinity text.Affinity) int {
 	return text.NextCluster(line, at-1)
 }
 
-func (s *EditSession) joinsWhatPrecedes(at text.Position, body string) bool {
-	if at.Line < 0 || at.Line >= len(s.lines) {
-		return false
-	}
-	line := s.lines[at.Line]
-	before := line[:min(max(at.Byte, 0), len(line))]
-	return text.Joins(before, body)
-}
-
 func (s *EditSession) normalizeCaret(at text.Position, affinity text.Affinity) text.Position {
 	at.Line = min(max(at.Line, 0), len(s.lines)-1)
 	at.Byte = clusterPosition(s.lines[at.Line], at.Byte, affinity)
@@ -139,11 +127,52 @@ func (s *editBuffer) spansWholeClusters(m elementMark) bool {
 }
 
 type elementBinding struct {
-	*elementData
-	space bool
+	ElementID
+	leading, trailing bool
 }
 
 type elementMark = text.Mark[elementBinding]
+
+// A separator protects the seam but stays outside the atomic label. Editing
+// the seam releases it even when the new byte at that position is also a space.
+func elementExtent(m elementMark) (int, int) {
+	start, end := m.Start, m.End
+	if m.Kind.leading {
+		start--
+	}
+	if m.Kind.trailing {
+		end++
+	}
+	return start, end
+}
+
+func (s *EditSession) newElementID(kind ElementKind, value any) ElementID {
+	if s.elementOwner == nil {
+		s.elementOwner = new(byte)
+	}
+	return ElementID{&elementData{owner: s.elementOwner, kind: kind, value: value}}
+}
+
+func (s *EditSession) newElement(at int, left, right string, spec ElementSpec) (string, elementMark) {
+	body := elementBody(spec.Text)
+	if body == "" {
+		return "", elementMark{}
+	}
+	binding := elementBinding{
+		ElementID: s.newElementID(spec.Kind, spec.Value),
+		leading:   text.Joins(left, body),
+		trailing:  spec.SpaceAfter || text.Joins(body, right),
+	}
+	value := body
+	if binding.leading {
+		at++
+		value = " " + value
+	}
+	if binding.trailing {
+		value += " "
+	}
+	return value, elementMark{Kind: binding, Start: at, End: at + len(body), Atomic: true}
+}
 
 func (s *EditSession) elementOf(m elementMark) Element {
 	el := s.elementRange(m)
@@ -154,7 +183,7 @@ func (s *EditSession) elementOf(m elementMark) Element {
 func (s *EditSession) elementRange(m elementMark) Element {
 	start := s.caretAt(m.Start)
 	return Element{
-		ID:    ElementID{owner: s.elementOwner, serial: m.ID, data: m.Kind.elementData},
+		ID:    m.Kind.ElementID,
 		Kind:  m.Kind.kind,
 		Line:  start.Line,
 		Start: start.Byte,

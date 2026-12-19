@@ -95,7 +95,6 @@ func (k *editorKill) materialise() EditContent {
 			m.Start += out.Len()
 			m.End += out.Len()
 			joined.marks = append(joined.marks, m)
-			joined.owner = part.owner
 		}
 		out.WriteString(part.value)
 	}
@@ -214,13 +213,12 @@ func (e *Editor) applyYank(start, end text.Position, killed EditContent, ring in
 	// Each insertion is a new occurrence, even if an earlier yank is still present.
 	marks := slices.Clone(killed.marks)
 	offset := s.offsetOf(start)
-	for i := range marks {
-		s.lastElementID++
-		marks[i].ID = s.lastElementID
+	for i, m := range marks {
+		marks[i].Kind.ElementID = s.newElementID(m.Kind.kind, m.Kind.value)
 		marks[i].Start += offset
 		marks[i].End += offset
 	}
-	s.replace(e, editReplacement{start: start, end: end, text: killed.value, marks: marks}, func(at text.Position, changed bool) {
+	s.replace(e, editReplacement{start: start, end: end, text: s.restoredText(killed), marks: marks}, func(at text.Position, changed bool) {
 		e.finishReplacement(at, changed)
 		e.continuation = editorContinuation{kind: editorContinuationYank, yank: editorYank{start: start, end: at, ring: ring}}
 	})

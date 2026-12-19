@@ -96,7 +96,9 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 多行编辑器启用 `text.LayoutConfig.ReserveCaret`。逻辑行恰好填满末行时，投影添加空续行容纳末尾插入位置。高度、滚动、垂直移动、命中和选区共用这份投影，行号槽和缩放同样遵守此映射。每个视图只重新排版会话替换的行。撤销和重做对被替换的行执行同样的操作。普通文本布局仅在明确请求这项编辑策略时才改变被动行数。
 
-用 `ElementSpec.SpaceAfter` 显式请求可移除的尾空格。用户重新输入的空格归正文所有。`EditContent.Split` 返回正文和按字节定位的元素，`Editor.ResetContent` 一次重建文档并赋予新身份。`RemoveElements` 可以一次撤销。内部剪回保留元素值，外部剪贴板只传递文本。`Text.Reset` 和编辑器重置会清空撤销与剪回历史，并使原有的 `Editor.Target` 失效。
+用 `ElementSpec.SpaceAfter` 请求可移除的尾空格。标签会与相邻字素合并时，编辑器也会插入分隔空格。移除元素或在投影中省略它会一并去掉归它所有的空格。用户重新输入的空格归正文所有。`EditContent.Split` 返回正文和按字节定位的元素，`Editor.ResetContent` 一次重建文档并赋予新身份，偏移相同时保留原顺序。内部剪回保留元素值，外部剪贴板只传递文本。`Text.Reset` 和编辑器重置会清空撤销与剪回历史，并使原有的 `Editor.Target` 失效。
+
+`Editor.RemoveElements` 将同类元素的删除合并为一次撤销操作，各个视图都按实际删除的区间映射光标。用 `change.Position(offset)` 跟踪区间之间未改动的文本。`change.Bounds()` 返回包含所有改动的字节范围，起点共用，前后两个终点都不包含在内。插入和恢复元素时才会调用准入回调。粘贴的内容经过滤变为空时会保留选区。
 
 `Completion.Bind` 在光标、选区、焦点或文档改变时重新读取词元。查询函数可同步调用 `Resolve`，也可返回取消异步工作的函数。用 `Submit` 处理宿主的提交键。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
 

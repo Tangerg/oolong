@@ -24,7 +24,8 @@ func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
 			t.Fatalf("change=%+v session=%d writer=%d reader=%d", m, s.Revision(), writer.Revision(), reader.Revision())
 		}
 		c := reader.Cursor().Byte
-		if s.Text() != text || c != caret || reader.Selected() != "a" || m.Start != start || m.OldEnd != oldEnd || m.NewEnd != newEnd {
+		from, oldLimit, newLimit := m.Bounds()
+		if s.Text() != text || c != caret || reader.Selected() != "a" || from != start || oldLimit != oldEnd || newLimit != newEnd {
 			t.Fatalf("document=%q peer caret=%d selection=%q map=%+v; want %q, %d, a, [%d,%d)→%d", s.Text(), c, reader.Selected(), m, text, caret, start, oldEnd, newEnd)
 		}
 	}

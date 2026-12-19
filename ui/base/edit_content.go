@@ -13,7 +13,6 @@ import (
 type EditContent struct {
 	value string
 	marks []elementMark
-	owner *byte
 }
 
 // Capture copies the half-open byte range [start, end) of the current text.
@@ -37,14 +36,12 @@ func (s *EditSession) Capture(start, end int) EditContent {
 		}
 		mark.Start -= start
 		mark.End -= start
-		mark.Kind.space = mark.Kind.space && mark.End < len(part)
+		mark.Kind.leading = mark.Kind.leading && mark.Start > 0
+		mark.Kind.trailing = mark.Kind.trailing && mark.End < len(part)
 		if clipped && (!text.IsClusterBoundary(part, mark.Start) || !text.IsClusterBoundary(part, mark.End)) {
 			continue
 		}
 		content.marks = append(content.marks, mark)
-	}
-	if len(content.marks) != 0 {
-		content.owner = s.elementOwner
 	}
 	return content
 }
@@ -61,14 +58,15 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 	}
 	var result strings.Builder
 	from := 0
-	for i, mark := range c.marks {
-		result.WriteString(c.value[from:mark.Start])
-		body := render(ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind.elementData}, mark.Kind.kind, c.value[mark.Start:mark.End])
-		result.WriteString(body)
-		from = mark.End
+	for _, mark := range c.marks {
+		body := render(mark.Kind.ElementID, mark.Kind.kind, c.value[mark.Start:mark.End])
+		start, end := mark.Start, mark.End
 		if body == "" {
-			from = elementRemovalEnd(c.value, c.marks, i)
+			start, end = elementExtent(mark)
 		}
+		result.WriteString(c.value[from:start])
+		result.WriteString(body)
+		from = end
 	}
 	result.WriteString(c.value[from:])
 	return result.String()
@@ -79,7 +77,7 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
 	return func(yield func(int, ElementID) bool) {
 		for _, mark := range c.marks {
-			if !yield(mark.Start, ElementID{owner: c.owner, serial: mark.ID, data: mark.Kind.elementData}) {
+			if !yield(mark.Start, mark.Kind.ElementID) {
 				return
 			}
 		}
@@ -117,11 +115,23 @@ func (e *Editor) Restore(snapshot EditorSnapshot) {
 }
 
 func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, settle func(text.Position, bool)) {
-	if content.owner != nil && content.owner != e.Session().elementOwner {
-		panic("base: edit content contains elements from another session")
-	}
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
-	e.Session().replace(e, editReplacement{text: content.value, whole: true, marks: content.marks, history: history}, settle)
+	s := e.Session()
+	for _, mark := range content.marks {
+		if mark.Kind.owner != s.elementOwner {
+			panic("base: edit content contains elements from another session")
+		}
+	}
+	content.value = s.restoredText(content)
+	s.replaceContent(e, content, history, settle)
+}
+
+// Captures and kills are already printable. A policy change since capture
+// can only replace a logical line break with one space, preserving offsets.
+func (s *EditSession) restoredText(content EditContent) string {
+	if s.oneLine() {
+		return text.SingleLine(content.value)
+	}
+	return content.value
 }

@@ -50,19 +50,15 @@ func (p editPatch) exchange(b editBuffer, preview bool) (editBuffer, editPatch) 
 }
 
 func (s *editBuffer) replacement(start, end text.Position, value string, insert []elementMark) (editPatch, ChangeMap, text.Position) {
-	edit := text.Edit{Start: s.offsetOf(start), End: s.offsetOf(end), Text: value}
-	change := ChangeMap{Start: edit.Start, OldEnd: edit.End, NewEnd: edit.Start + len(value)}
-	patch := editPatch{
-		start: lineOrigin{line: start.Line, offset: edit.Start - start.Byte},
-		count: end.Line - start.Line + 1,
-		lines: make([]string, strings.Count(value, "\n")+1),
-		marks: slices.Clone(s.marks),
-	}
-	// Inserting at the boundary or consuming the separator revokes its ownership,
-	// even when another space subsequently occupies the same offset.
+	patch, caret := s.linePatch(start, end, value)
+	edit := text.Edit{Start: patch.start.offset + start.Byte, End: s.offsetOf(end), Text: value}
+	patch.marks = slices.Clone(s.marks)
 	for i, m := range patch.marks {
+		if m.Start == edit.End {
+			patch.marks[i].Kind.leading = false
+		}
 		if m.End == edit.Start {
-			patch.marks[i].Kind.space = false
+			patch.marks[i].Kind.trailing = false
 		}
 	}
 	if len(patch.marks) > 0 {
@@ -71,6 +67,15 @@ func (s *editBuffer) replacement(start, end text.Position, value string, insert 
 	if len(insert) > 0 {
 		where, _ := slices.BinarySearchFunc(patch.marks, insert[0], func(a, b elementMark) int { return a.Start - b.Start })
 		patch.marks = slices.Insert(patch.marks, where, insert...)
+	}
+	return patch, singleChange(edit.Start, edit.End, edit.Start+len(value)), caret
+}
+
+func (s *editBuffer) linePatch(start, end text.Position, value string) (editPatch, text.Position) {
+	patch := editPatch{
+		start: lineOrigin{line: start.Line, offset: s.offsetOf(start) - start.Byte},
+		count: end.Line - start.Line + 1,
+		lines: make([]string, strings.Count(value, "\n")+1),
 	}
 	last := len(patch.lines) - 1
 	tail := s.lines[end.Line][end.Byte:]
@@ -87,7 +92,7 @@ func (s *editBuffer) replacement(start, end text.Position, value string, insert 
 		line++
 	}
 	caret := text.Position{Line: start.Line + last, Byte: len(patch.lines[last]) - len(tail)}
-	return patch, change, caret
+	return patch, caret
 }
 
 func (s *editBuffer) end() text.Position {

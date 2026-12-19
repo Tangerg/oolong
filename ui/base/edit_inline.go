@@ -23,11 +23,12 @@ func (c EditContent) Split() (string, []InlineElement) {
 	var plain strings.Builder
 	inlines := make([]InlineElement, 0, len(c.marks))
 	from := 0
-	for i, m := range c.marks {
-		plain.WriteString(c.value[from:m.Start])
-		from = elementRemovalEnd(c.value, c.marks, i)
+	for _, m := range c.marks {
+		start, end := elementExtent(m)
+		plain.WriteString(c.value[from:start])
+		from = end
 		inlines = append(inlines, InlineElement{At: plain.Len(), Spec: ElementSpec{
-			Kind: m.Kind.kind, Text: strings.Clone(c.value[m.Start:m.End]), Value: m.Kind.value, SpaceAfter: from > m.End,
+			Kind: m.Kind.kind, Text: strings.Clone(c.value[m.Start:m.End]), Value: m.Kind.value, SpaceAfter: m.Kind.trailing,
 		}})
 	}
 	plain.WriteString(c.value[from:])
@@ -44,59 +45,86 @@ func (e *Editor) ResetContent(value string, elements []InlineElement) {
 	var out strings.Builder
 	var content EditContent
 	from := 0
-	for _, item := range elements {
-		at := item.At
-		if at < from || at > len(value) || at < len(value) && !utf8.RuneStart(value[at]) {
-			panic("base: invalid inline location")
+	// Each element sees only the cleaned plain text up to the next
+	// element. Equal offsets therefore have an empty intervening string.
+	for i := 0; i <= len(elements); i++ {
+		to := len(value)
+		if i < len(elements) {
+			to = elements[i].At
+			if to < from || to > len(value) || to < len(value) && !utf8.RuneStart(value[to]) {
+				panic("base: invalid inline location")
+			}
 		}
-		out.WriteString(s.canonicalText(value[from:at]))
-		body := elementBody(item.Spec.Text)
-		if body == "" {
-			panic("base: empty inline element")
+		plain := s.canonicalText(value[from:to])
+		if i > 0 {
+			label, mark := s.newElement(out.Len(), out.String(), plain, elements[i-1].Spec)
+			if label == "" {
+				panic("base: empty inline element")
+			}
+			content.marks = append(content.marks, mark)
+			out.WriteString(label)
 		}
-		if text.Joins(out.String(), body) {
-			out.WriteByte(' ')
-		}
-		space := item.Spec.SpaceAfter || text.Joins(body, value[at:])
-		mark := s.newMark(out.Len(), body, item.Spec, space)
-		content.marks = append(content.marks, mark)
-		content.owner = s.elementOwner
-		out.WriteString(body)
-		if space {
-			out.WriteByte(' ')
-		}
-		from = at
+		out.WriteString(plain)
+		from = to
 	}
-	out.WriteString(s.canonicalText(value[from:]))
 	content.value = out.String()
-	e.applyContent(content, discardEdits, e.finishReplacement)
+	s.replaceContent(e, content, discardEdits, e.finishReplacement)
 }
 
 // RemoveElements removes a family of elements in one undo step, retaining the
 // other identities. The caret follows its original text.
 func (e *Editor) RemoveElements(kind ElementKind) {
+	e.beginViewUpdate()
+	defer e.endViewUpdate()
 	s := e.Session()
-	full := e.Snapshot().Content
-	var out strings.Builder
-	next := EditContent{owner: full.owner}
-	cursor := s.offsetOf(e.caret)
-	from := 0
-	for i, m := range full.marks {
-		if m.Kind.kind != kind {
-			delta := from - out.Len()
-			m.Start -= delta
-			m.End -= delta
-			next.marks = append(next.marks, m)
-			continue
-		}
-		out.WriteString(full.value[from:m.Start])
-		from = elementRemovalEnd(full.value, full.marks, i)
-		cursor -= min(max(cursor-out.Len(), 0), from-m.Start)
-	}
-	if from == 0 {
+	patch, change := s.removingElements(kind)
+	if patch.lines == nil {
 		return
 	}
-	out.WriteString(full.value[from:])
-	next.value = out.String()
-	e.applyContent(next, recordEdit, func(_ text.Position, changed bool) { e.finishReplacement(s.caretAt(cursor), changed) })
+	cursor := change.Position(s.offsetOf(e.caret))
+	s.apply(e, editProposal{patch: patch, change: change}, func(_ text.Position, changed bool) {
+		at := s.caretAt(cursor)
+		at.Affinity = e.caret.Affinity
+		e.finishReplacement(at, changed)
+	})
+}
+
+func (s *editBuffer) removingElements(kind ElementKind) (editPatch, ChangeMap) {
+	var change ChangeMap
+	var kept []elementMark
+	removed := 0
+	for i, mark := range s.marks {
+		if mark.Kind.kind == kind {
+			start, end := elementExtent(mark)
+			if removed == 0 {
+				kept = append(kept, s.marks[:i]...)
+				change = singleChange(start, end, start)
+			} else {
+				change.more = append(change.more, changedSpan{start: start, oldEnd: end, newEnd: start - removed})
+			}
+			removed += end - start
+		} else if removed != 0 {
+			mark.Start -= removed
+			mark.End -= removed
+			kept = append(kept, mark)
+		}
+	}
+	if removed == 0 {
+		return editPatch{}, ChangeMap{}
+	}
+
+	first, last, _ := change.Bounds()
+	start, end := s.caretAt(first), s.caretAt(last)
+	var between strings.Builder
+	if len(change.more) > 0 {
+		source := s.textBetween(start, end)
+		from := change.first.oldEnd
+		for _, span := range change.more {
+			between.WriteString(source[from-first : span.start-first])
+			from = span.oldEnd
+		}
+	}
+	patch, _ := s.linePatch(start, end, between.String())
+	patch.marks = kept
+	return patch, change
 }

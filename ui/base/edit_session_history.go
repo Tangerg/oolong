@@ -32,15 +32,10 @@ func (s *EditSession) forgetHistory() {
 // A typing run has one undo snapshot even though every keystroke publishes a
 // change. Retain the combined replaced interval, not an ever-growing edit log.
 func (h *editHistory) extend(change ChangeMap) {
-	span := &h.undo[len(h.undo)-1].change
-	oldEnd := span.OldEnd + max(0, change.OldEnd-span.NewEnd)
-	newEnd := change.NewEnd + max(0, span.NewEnd-change.OldEnd)
-	span.Start = min(span.Start, change.Start)
-	span.OldEnd, span.NewEnd = oldEnd, newEnd
-}
-
-func (c ChangeMap) inverse() ChangeMap {
-	return ChangeMap{Start: c.Start, OldEnd: c.NewEnd, NewEnd: c.OldEnd}
+	previous := &h.undo[len(h.undo)-1].change
+	start, oldEnd, newEnd := previous.Bounds()
+	nextStart, nextOld, nextNew := change.Bounds()
+	*previous = singleChange(min(start, nextStart), oldEnd+max(0, nextOld-newEnd), nextNew+max(0, newEnd-nextOld))
 }
 
 func pushEditSnapshot(stack []editSnapshot, state editSnapshot) []editSnapshot {

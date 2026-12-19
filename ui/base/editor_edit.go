@@ -3,9 +3,9 @@ package base
 import "github.com/Tangerg/oolong/ui/core/text"
 
 // Insert inserts text at the cursor as one undo step, splitting lines at newlines.
-func (e *Editor) Insert(s string) { e.insert(s, false) }
+func (e *Editor) Insert(s string) { e.insert(e.Session().canonicalText(s), recordEdit) }
 
-func (e *Editor) insert(value string, typed bool) {
+func (e *Editor) insert(value string, history editHistoryPolicy) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	if value == "" {
@@ -15,10 +15,6 @@ func (e *Editor) insert(value string, typed bool) {
 	}
 	e.ensure()
 	start, end := e.replacementRange()
-	history := recordEdit
-	if typed {
-		history = coalesceEdit
-	}
 	e.Session().replace(e, editReplacement{start: start, end: end, text: value, history: history}, e.finishReplacement)
 }
 
@@ -35,7 +31,8 @@ func (e *Editor) Replace(line, start, end int, value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	from, to := e.lineRange(line, start, end)
-	e.Session().replace(e, editReplacement{start: from, end: to, text: value}, e.finishReplacement)
+	s := e.Session()
+	s.replace(e, editReplacement{start: from, end: to, text: s.canonicalText(value)}, e.finishReplacement)
 }
 
 func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) {
@@ -53,7 +50,7 @@ func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) 
 
 func (e *Editor) InsertRune(r rune) {
 	// InsertRune cannot create logical lines; Printable preserves tabs but not line breaks.
-	e.insert(text.Printable(string(r)), true)
+	e.insert(text.Printable(string(r)), coalesceEdit)
 }
 
 // Newline splits the line at the cursor, and does nothing at all in a field that holds
@@ -127,7 +124,7 @@ func (e *Editor) InsertElement(spec ElementSpec) Element {
 	defer e.endViewUpdate()
 	e.ensure()
 	start, end := e.replacementRange()
-	return e.Session().insertElement(e, start, end, spec, e.finishReplacement)
+	return e.Session().insertElement(e, start, end, spec)
 }
 
 // ReplaceElement uses the range rules of [Editor.Replace] and the separator
@@ -137,7 +134,7 @@ func (e *Editor) ReplaceElement(line, start, end int, spec ElementSpec) Element 
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	from, to := e.lineRange(line, start, end)
-	return e.Session().insertElement(e, from, to, spec, e.finishReplacement)
+	return e.Session().insertElement(e, from, to, spec)
 }
 
 // Elements is every element in the text, in the order they appear. The slice is a

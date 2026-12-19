@@ -84,7 +84,7 @@ func (e *Editor) typed(key input.Key) bool {
 	if typed == "" {
 		return false
 	}
-	e.insert(text.Printable(typed), true)
+	e.insert(text.Printable(typed), coalesceEdit)
 	return true
 }
 

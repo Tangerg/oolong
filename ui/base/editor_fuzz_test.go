@@ -163,6 +163,13 @@ func assertEditorStorage(t *testing.T, editor *base.Editor) {
 		}
 	}
 	elements := editor.Elements()
+	if len(elements) > 0 {
+		content := editor.Snapshot().Content
+		plain, items := content.Split()
+		if len(items) != len(elements) || plain != content.Project(func(base.ElementID, base.ElementKind, string) string { return "" }) {
+			t.Fatalf("inconsistent element projection over %q: %q, %+v", document, plain, items)
+		}
+	}
 	for _, element := range elements {
 		body := element.Text()
 		if element.Line < 0 || element.Line >= len(lines) || element.Start < 0 ||

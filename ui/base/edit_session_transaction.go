@@ -15,78 +15,81 @@ const (
 	discardEdits
 )
 
-// Ranges already address ordered document bytes. Only the public Replace
-// boundary expands arbitrary offsets: a yank must keep its own bytes even
-// when they join an adjacent grapheme.
+// Text already follows the session policy and positions address ordered
+// document bytes. Only the public Replace boundary expands arbitrary offsets.
+// A yank must keep its own bytes even when they join an adjacent grapheme.
 type editReplacement struct {
 	start, end text.Position
 	text       string
 	history    editHistoryPolicy
-	whole      bool
 	marks      []elementMark
+}
+
+type editProposal struct {
+	patch           editPatch
+	change          ChangeMap
+	caret           text.Position
+	history         editHistoryPolicy
+	insertsElements bool
+}
+
+func (s *EditSession) replace(view *Editor, replacement editReplacement, settleView func(text.Position, bool)) {
+	start, end := replacement.start, replacement.end
+	edit := editProposal{history: replacement.history, caret: end, insertsElements: len(replacement.marks) > 0}
+	if edit.insertsElements || s.replacementChanges(start, end, replacement.text) {
+		edit.patch, edit.change, edit.caret = s.replacement(start, end, replacement.text, replacement.marks)
+	}
+	s.apply(view, edit, settleView)
+}
+
+func (s *EditSession) replaceContent(view *Editor, content EditContent, history editHistoryPolicy, settleView func(text.Position, bool)) {
+	s.ensure()
+	previous := s.Text()
+	edit := editProposal{history: history, caret: s.end(), insertsElements: len(content.marks) > 0}
+	if content.value != previous || !slices.Equal(s.marks, content.marks) {
+		edit.patch, edit.caret = s.linePatch(text.Position{}, s.end(), content.value)
+		edit.patch.marks = slices.Clone(content.marks)
+		// A whole replacement has no edit location. Keep unchanged edges stable for peer views.
+		start := commonRunePrefix(previous, content.value)
+		oldEnd, newEnd := commonRuneSuffixStarts(previous, content.value, start)
+		edit.change = singleChange(start, oldEnd, newEnd)
+	}
+	s.apply(view, edit, settleView)
 }
 
 // Text, marks and history settle before the view callback, which may only settle
 // its local interaction state. Publication is last so a subscriber's newer edit
 // cannot be overwritten by unfinished work from this transaction.
-func (s *EditSession) replace(view *Editor, replacement editReplacement, settleView func(text.Position, bool)) {
-	s.ensure()
-	start, end := replacement.start, replacement.end
-	if replacement.whole {
-		start, end = text.Position{}, s.end()
-	}
-	value := s.canonicalText(replacement.text)
-	var changed bool
-	var previous string
-	if replacement.whole {
-		previous = s.Text()
-		changed = value != previous || !slices.Equal(s.marks, replacement.marks)
-	} else {
-		changed = len(replacement.marks) != 0 || s.replacementChanges(start, end, value)
-	}
+func (s *EditSession) apply(view *Editor, edit editProposal, settleView func(text.Position, bool)) {
 	var undo editPatch
-	var next editBuffer
-	var change ChangeMap
-	var caret text.Position
+	changed := edit.patch.lines != nil
 	if changed {
-		var patch editPatch
-		patch, change, caret = s.replacement(start, end, value, replacement.marks)
-		admit := len(replacement.marks) > 0 && s.acceptElements != nil
-		next, undo = patch.exchange(s.editBuffer, admit)
+		admit := edit.insertsElements && s.acceptElements != nil
+		next, previous := edit.patch.exchange(s.editBuffer, admit)
 		next.settleMarks()
 		if admit && !s.admitElements(next) {
 			return
 		}
-		if replacement.whole {
-			// A whole replacement has no edit location. Keep unchanged edges stable for peer views.
-			change.Start = commonRunePrefix(previous, value)
-			change.OldEnd, change.NewEnd = commonRuneSuffixStarts(previous, value, change.Start)
-		}
+		s.editBuffer, undo = next, previous
 	}
 	if view != nil {
 		view.prepareEdit()
 	}
-	s.prepareHistory(view, replacement.history, undo, change)
-	if !changed {
-		if settleView != nil {
-			settleView(end, false)
-		}
-		if replacement.history == discardEdits {
-			invalidateViews(s.views.Live())
-		}
-		return
-	}
-	s.editBuffer = next
+	s.prepareHistory(view, edit.history, undo, edit.change)
 	if settleView != nil {
-		settleView(caret, true)
+		settleView(edit.caret, changed)
 	}
-	s.commit(view, undo, change)
+	if changed {
+		s.commit(view, undo, edit.change)
+	} else if edit.history == discardEdits {
+		invalidateViews(s.views.Live())
+	}
 }
 
 func (s *EditSession) admitElements(next editBuffer) bool {
 	s.checking = true
 	defer func() { s.checking = false }()
-	return s.acceptElements(EditContent{owner: s.elementOwner, value: strings.Join(next.lines, "\n"), marks: slices.Clone(next.marks)})
+	return s.acceptElements(EditContent{value: strings.Join(next.lines, "\n"), marks: slices.Clone(next.marks)})
 }
 
 // Equal text can still replace an atomic identity; an empty insertion cannot.
@@ -99,7 +102,8 @@ func (s *EditSession) replacementChanges(start, end text.Position, value string)
 	}
 	from, to := s.offsetOf(start), s.offsetOf(end)
 	for _, mark := range s.marks {
-		if from < mark.End && to > mark.Start {
+		first, limit := elementExtent(mark)
+		if from < limit && to > first {
 			return true
 		}
 	}
@@ -126,68 +130,34 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 			s.editBuffer = editBuffer{lines: []string{flattened}, marks: s.marks}
 			s.settleMarks()
 			view.finishReplacement(s.caretAt(at), true)
-			s.commit(view, before, ChangeMap{OldEnd: len(flattened), NewEnd: len(flattened)})
+			s.commit(view, before, singleChange(0, len(flattened), len(flattened)))
 			return
 		}
 	}
 	invalidateViews(s.views.Live())
 }
 
-func (s *EditSession) insertElement(view *Editor, start, end text.Position, spec ElementSpec, settleView func(text.Position, bool)) Element {
-	body := elementBody(spec.Text)
-	if body == "" {
+func (s *EditSession) insertElement(view *Editor, start, end text.Position, spec ElementSpec) Element {
+	left, right := s.lines[start.Line][:start.Byte], s.lines[end.Line][end.Byte:]
+	insertedText, mark := s.newElement(s.offsetOf(start), left, right, spec)
+	if insertedText == "" {
 		return Element{}
-	}
-	s.ensure()
-	lead := ""
-	if s.joinsWhatPrecedes(start, body) {
-		lead = " "
-	}
-	at := s.offsetOf(start) + len(lead)
-	space := spec.SpaceAfter || text.Joins(body, s.lines[end.Line][end.Byte:])
-	mark := s.newMark(at, body, spec, space)
-	insertedText := lead + body
-	if space {
-		insertedText += " "
 	}
 	var inserted Element
 	s.replace(view, editReplacement{start: start, end: end, text: insertedText, marks: []elementMark{mark}}, func(caret text.Position, changed bool) {
 		inserted = s.elementOf(mark)
-		settleView(caret, changed)
+		view.finishReplacement(caret, changed)
 	})
 	return inserted
 }
 
-func (s *EditSession) newMark(at int, body string, spec ElementSpec, space bool) elementMark {
-	s.lastElementID++
-	if s.elementOwner == nil {
-		s.elementOwner = new(byte)
-	}
-	binding := elementBinding{elementData: &elementData{kind: spec.Kind, value: spec.Value}, space: space}
-	return elementMark{ID: s.lastElementID, Kind: binding, Start: at, End: at + len(body), Atomic: true}
-}
-
-func elementRemovalEnd(value string, marks []elementMark, index int) int {
-	end := marks[index].End
-	if !marks[index].Kind.space {
-		return end
-	}
-	if end < len(value) && value[end] == ' ' {
-		return end + 1
-	}
-	return end
-}
-
 func (s *EditSession) elementRemoval(id ElementID) (text.Position, text.Position, bool) {
-	if id.owner != s.elementOwner || id.owner == nil {
-		return text.Position{}, text.Position{}, false
-	}
-	for i, mark := range s.marks {
-		if mark.ID != id.serial {
+	for _, mark := range s.marks {
+		if mark.Kind.ElementID != id {
 			continue
 		}
-		end := elementRemovalEnd(s.Text(), s.marks, i)
-		return s.caretAt(mark.Start), s.caretAt(end), true
+		start, end := elementExtent(mark)
+		return s.caretAt(start), s.caretAt(end), true
 	}
 	return text.Position{}, text.Position{}, false
 }

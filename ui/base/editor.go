@@ -144,7 +144,10 @@ func (e *Editor) SetMask(mask string) {
 }
 
 func (e *Editor) SetText(value string) {
-	e.SetContent(EditContent{value: value})
+	e.beginViewUpdate()
+	defer e.endViewUpdate()
+	s := e.Session()
+	s.replaceContent(e, EditContent{value: s.canonicalText(value)}, recordEdit, e.finishReplacement)
 }
 
 func (e *Editor) Empty() bool {

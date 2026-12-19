@@ -61,11 +61,16 @@ func FuzzSharedEditorStateTransitions(f *testing.F) {
 			case 14:
 				view.ForgetHistory()
 			case 15:
-				view.SelectNone()
+				if operation&16 != 0 {
+					view.RemoveElements(1)
+				} else {
+					view.SelectNone()
+				}
 			}
 			if session.Revision() != revision {
 				change, after := session.LastChange(), session.Text()
-				if before[:change.Start] != after[:change.Start] || before[change.OldEnd:] != after[change.NewEnd:] {
+				start, oldEnd, newEnd := change.Bounds()
+				if before[:start] != after[:start] || before[oldEnd:] != after[newEnd:] {
 					t.Fatalf("change %+v lost unchanged text from %q to %q", change, before, after)
 				}
 			}
