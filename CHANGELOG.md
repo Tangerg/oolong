@@ -14,9 +14,13 @@ Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.Wri
 
 Use `core/fuzzy.NewMatcher` to score multiple candidates against one pattern. Each `Score` result owns its offsets, and `BestScore` ranks hidden alternatives without collecting offsets. Command names and aliases share a registration and its usage history.
 
+Completion checks the whole preceding grapheme. A decomposed accent in an email address no longer opens a second token at the @ sign.
+
 ### Breaking changes
 
 #### ui
+
+- Use `core/text.Mark[K].Intersects` to test a byte range. Replace `core/text.Mark[K].Covers` with `mark.Intersects(at, at+1)` for one byte and `core/text.Mark[K].Within` with `mark.Intersects(at, at)` for a caret. A caret can sit on either edge.
 
 - Keep the pointer returned by `core/program.(*Runtime).PrepareImages`. A `core/program.ImageSet` must not be copied. When a caller-owned host refuses to release a revoked upload, `Run` reports the error. Call `Close` again after `Run` to retry only the remaining releases. On Unix, handle `core/input.Resize` even if the row and column counts are unchanged. The event also reports a change in cell pixels.
 - Custom `base.TranscriptPublisher` implementations should return `publication.ErrCapacity` or `publication.ErrLayoutNotReady` directly to indicate a wait. Transcript now preserves wrapped refusals in full. Return the same comparable error while a refusal is unchanged.

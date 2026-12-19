@@ -672,3 +672,32 @@ func onClusterBoundary(s string, at int) bool {
 	}
 	return false
 }
+
+func TestAdjacentElementsShareACaretBoundary(t *testing.T) {
+	var e base.Editor
+	e.ResetContent("top\n\nbottom", []base.InlineElement{
+		{At: 4, Spec: base.ElementSpec{Text: "@left"}},
+		{At: 4, Spec: base.ElementSpec{Text: "@right"}},
+	})
+	e.Insert("!")
+	between := text.Position{Line: 1, Byte: len("@left")}
+	e.SetCursor(between)
+	if got := e.Cursor(); got != between {
+		t.Fatalf("caret at shared edge = %+v", got)
+	}
+	hit, ok := e.ElementAt(between)
+	if !ok || hit.Text() != "@right" {
+		t.Fatalf("element at shared edge = %+v, %v", hit, ok)
+	}
+	if _, ok := e.TokenAtCursor(base.Trigger{Prefix: "@"}); ok {
+		t.Fatal("completion offered inside atomic text")
+	}
+	e.MoveRight()
+	if got := e.Cursor().Byte; got != hit.End {
+		t.Fatalf("moved to %d, want %d", got, hit.End)
+	}
+	e.Insert(" @ok")
+	if token, ok := e.TokenAtCursor(base.Trigger{Prefix: "@"}); !ok || token.Query != "ok" {
+		t.Fatalf("plain text after adjacent elements = %+v, %v", token, ok)
+	}
+}

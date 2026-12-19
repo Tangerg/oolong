@@ -67,6 +67,9 @@ func TestTokenAtPreservesTriggerAndReplacementBoundaries(t *testing.T) {
 		query  string
 		found  bool
 	}{
+		{name: "decomposed email", line: "cafe\u0301@query", prefix: "@"},
+		{name: "marked digit", line: "1\ufe0f\u20e3@query", prefix: "@"},
+		{name: "marked punctuation", line: "!\u0301@query", prefix: "@", query: "query", found: true},
 		{name: "malformed source", line: "@\xff", prefix: "@"},
 		{name: "malformed trigger matching part of a rune", line: "中query", prefix: "\xe4"},
 		{name: "trigger ends within a grapheme", line: "@\u0301query", prefix: "@"},

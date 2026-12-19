@@ -145,7 +145,7 @@ func (s *EditSession) insertElement(view *Editor, start, end text.Position, spec
 	}
 	var inserted Element
 	s.replace(view, editReplacement{start: start, end: end, text: insertedText, marks: []elementMark{mark}}, func(caret text.Position, changed bool) {
-		inserted = s.elementOf(mark)
+		inserted = s.element(mark, s.origin).snapshot()
 		view.finishReplacement(caret, changed)
 	})
 	return inserted

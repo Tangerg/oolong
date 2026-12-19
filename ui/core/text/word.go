@@ -35,22 +35,24 @@ func ClassOf(cluster string) Class {
 	// A cluster is classified by its base rune; marks joined to it do not change
 	// what kind of word it belongs to.
 	r, _ := utf8.DecodeRuneInString(cluster)
-	// Scripts are tested before letters: Han, Kana and Hangul are letters too,
-	// but each forms its own run.
-	switch {
-	case unicode.IsSpace(r):
+	if unicode.IsSpace(r) {
 		return Space
-	case unicode.Is(unicode.Han, r):
-		return Han
-	case unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r):
-		return Kana
-	case unicode.Is(unicode.Hangul, r):
-		return Hangul
-	case r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r):
-		return Word
-	default:
-		return Punct
 	}
+	// These scripts have their own word boundaries and lie outside Latin-1.
+	if r > unicode.MaxLatin1 {
+		switch {
+		case unicode.Is(unicode.Han, r):
+			return Han
+		case unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r):
+			return Kana
+		case unicode.Is(unicode.Hangul, r):
+			return Hangul
+		}
+	}
+	if r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+		return Word
+	}
+	return Punct
 }
 
 // WordAt is the byte range of the word containing an offset, and whether there is one.

@@ -8,6 +8,32 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
+func TestMarkIntersectionsDistinguishBytesFromCarets(t *testing.T) {
+	mark := text.Mark[int]{Start: 4, End: 8, Atomic: true}
+	for _, test := range []struct {
+		start, end int
+		hit        bool
+	}{
+		{1, 4, false},
+		{4, 4, false},
+		{4, 5, true},
+		{2, 6, true},
+		{3, 9, true},
+		{5, 5, true},
+		{7, 8, true},
+		{8, 8, false},
+		{8, 9, false},
+		{7, 5, false},
+	} {
+		if got := mark.Intersects(test.start, test.end); got != test.hit {
+			t.Errorf("Intersects(%d, %d) = %t, want %t", test.start, test.end, got, test.hit)
+		}
+	}
+	if (text.Mark[int]{Start: 6, End: 6}).Intersects(4, 8) {
+		t.Fatal("empty mark intercepted a selection")
+	}
+}
+
 func TestShiftReleasesDestroyedMetadataFromRetainedStorage(t *testing.T) {
 	type metadata struct{ payload []byte }
 	for _, removed := range []struct {

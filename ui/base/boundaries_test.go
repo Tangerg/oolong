@@ -167,6 +167,7 @@ func TestTokenLookupSkipsInvalidRepeatedTriggers(t *testing.T) {
 		atStart             bool
 	}{
 		{"/foo/bar", "/", "foo/bar", true},
+		{"@dir/cafe\u0301@example.com", "@", "dir/cafe\u0301@example.com", false},
 		{"@dir/user@example.com", "@", "dir/user@example.com", false},
 		{"@目录/user@example.com", "@", "目录/user@example.com", false},
 	} {

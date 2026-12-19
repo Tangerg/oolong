@@ -1,7 +1,6 @@
 package base
 
 import (
-	"math/bits"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -43,25 +42,21 @@ type Token struct {
 // Invalid UTF-8, out-of-range cursors and partial graphemes have no token. Both
 // the query and replacement range must preserve the editor's text boundaries.
 func TokenAt(line string, cursor int, triggers ...Trigger) (Token, bool) {
-	if len(triggers) == 0 || cursor < 0 || cursor > len(line) || !utf8.ValidString(line) {
-		return Token{}, false
-	}
-	boundaries := indexClusterBoundaries(line)
-	if !boundaries.contains(cursor) {
+	if len(triggers) == 0 || cursor <= 0 || cursor > len(line) {
 		return Token{}, false
 	}
 	best, at := Token{}, -1
 	for _, trigger := range triggers {
-		if trigger.Prefix == "" || !utf8.ValidString(trigger.Prefix) {
+		if trigger.Prefix == "" {
 			continue
 		}
-		opened, ok := trigger.openedBefore(line, cursor, at, boundaries)
-		if !ok {
+		opened := trigger.opening(line[:cursor])
+		if opened < 0 || opened < at {
 			continue
 		}
 		start := opened + len(trigger.Prefix)
 		end := tokenEnd(line, start)
-		if cursor < start || cursor > end || !boundaries.contains(end) {
+		if cursor > end || !text.IsClusterBoundary(line, end) {
 			continue
 		}
 		best, at = Token{
@@ -71,50 +66,46 @@ func TokenAt(line string, cursor int, triggers ...Trigger) (Token, bool) {
 			Trigger: trigger,
 		}, opened
 	}
-	return best, at >= 0
-}
-
-// Rejected prefixes must not reparse every preceding grapheme. This local index
-// shares one segmentation pass and bounds scratch storage to one bit per byte offset.
-type clusterBoundaries []uint
-
-func indexClusterBoundaries(line string) clusterBoundaries {
-	boundaries := make(clusterBoundaries, len(line)/bits.UintSize+1)
-	boundaries[0] = 1
-	for at, cluster := range text.Clusters(line) {
-		end := at + len(cluster)
-		boundaries[end/bits.UintSize] |= 1 << (end % bits.UintSize)
+	if at < 0 || !utf8.ValidString(line) || !text.IsClusterBoundary(line, cursor) {
+		return Token{}, false
 	}
-	return boundaries
+	return best, true
 }
 
-func (b clusterBoundaries) contains(at int) bool {
-	return at >= 0 && at/bits.UintSize < len(b) && b[at/bits.UintSize]&(1<<(at%bits.UintSize)) != 0
-}
-
-func (t Trigger) openedBefore(line string, cursor, after int, boundaries clusterBoundaries) (int, bool) {
-	for end := cursor; end >= len(t.Prefix); {
-		candidate := strings.LastIndex(line[:end], t.Prefix)
-		if candidate < 0 || candidate < after {
-			return 0, false
-		}
-		if boundaries.contains(candidate) && boundaries.contains(candidate+len(t.Prefix)) && t.opensAt(line, candidate) {
-			return candidate, true
-		}
-		end = candidate + len(t.Prefix) - 1
-	}
-	return 0, false
-}
-
-func (t Trigger) opensAt(line string, at int) bool {
+func (t Trigger) opening(before string) int {
 	if t.AtStart {
-		return at == 0
+		if strings.HasPrefix(before, t.Prefix) && text.IsClusterBoundary(before, len(t.Prefix)) {
+			return 0
+		}
+		return -1
 	}
-	if at == 0 {
-		return true
+	first := strings.Index(before, t.Prefix)
+	if first < 0 {
+		return -1
 	}
-	_, size := utf8.DecodeLastRuneInString(line[:at])
-	return !text.ClassOf(line[at-size : at]).InWord()
+	if !strings.Contains(before[first+1:], t.Prefix) {
+		if text.IsClusterBoundary(before, first) && t.opens(before[text.PrevCluster(before, first):first], before[first:]) {
+			return first
+		}
+		return -1
+	}
+
+	// For repeated triggers, walk the graphemes once. Looking backwards
+	// at every occurrence could repeatedly parse the same regional indicators.
+	best := -1
+	var previous string
+	for at, cluster := range text.Clusters(before) {
+		if len(cluster) <= len(t.Prefix) && strings.HasPrefix(before[at:], t.Prefix) && t.opens(previous, before[at:]) {
+			best = at
+		}
+		previous = cluster
+	}
+	return best
+}
+
+// A confirmed grapheme boundary starts a fresh segmentation context.
+func (t Trigger) opens(previous, suffix string) bool {
+	return !text.ClassOf(previous).InWord() && text.IsClusterBoundary(suffix, len(t.Prefix))
 }
 
 func tokenEnd(line string, start int) int {
@@ -130,21 +121,19 @@ func tokenEnd(line string, start int) int {
 
 // TokenAtCursor reads the token on the current line. Masked text and tokens intersecting atomic elements are never offered.
 func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
-	lines := e.Session().lines
-	if _, _, selected := e.Selection(); selected || e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(lines) {
+	s := e.Session()
+	if _, _, selected := e.Selection(); selected || e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(s.lines) {
 		return Token{}, false
 	}
-	token, ok := TokenAt(lines[e.caret.Line], e.caret.Byte, triggers...)
-	if ok {
-		line := e.Session().offsetOf(text.Position{Line: e.caret.Line})
-		for _, mark := range e.Session().marks {
-			if mark.Start < line+token.End && line+token.PrefixStart() < mark.End {
-				return Token{}, false
-			}
-		}
-		token.Line = e.caret.Line
+	token, ok := TokenAt(s.lines[e.caret.Line], e.caret.Byte, triggers...)
+	if !ok {
+		return Token{}, false
 	}
-	return token, ok
+	token.Line = e.caret.Line
+	if _, overlap := s.elementIn(token.Line, token.PrefixStart(), token.End); overlap {
+		return Token{}, false
+	}
+	return token, true
 }
 
 // PrefixStart is the byte offset including the trigger, in the token's line.

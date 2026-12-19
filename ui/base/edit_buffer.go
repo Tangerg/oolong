@@ -116,18 +116,24 @@ func (s *editBuffer) offsetOf(c text.Position) int {
 }
 
 func (s *editBuffer) caretAt(at int) text.Position {
-	first := 0
-	if at >= s.origin.offset {
-		first = s.origin.line
-		at -= s.origin.offset
+	if len(s.lines) == 0 {
+		return text.Position{}
 	}
-	for i, line := range s.lines[first:] {
-		if at <= len(line) {
-			return text.Position{Line: first + i, Byte: max(at, 0)}
-		}
-		at -= len(line) + 1
+	row := s.origin.seek(s.lines, at)
+	return text.Position{Line: row.line, Byte: min(max(at-row.offset, 0), len(s.lines[row.line]))}
+}
+
+// Marks are ordered by document offset. A local copy of the origin can
+// locate a whole sequence without rescanning the preceding lines.
+func (p lineOrigin) seek(lines []string, at int) lineOrigin {
+	if at < p.offset {
+		p = lineOrigin{}
 	}
-	return s.end()
+	for p.line < len(lines)-1 && at > p.offset+len(lines[p.line]) {
+		p.offset += len(lines[p.line]) + 1
+		p.line++
+	}
+	return p
 }
 
 func offsetInLines(lines []string, c text.Position) int {

@@ -12,6 +12,8 @@ contentType: Reference
 
 `text.Position` 表示逻辑行、UTF-8 字节偏移与亲和性，只在某个文档修订内有意义。`text.Layout` 拥有规范化、单元格命中、光标、矩形和渲染行映射。`LayoutConfig.Lines` 接受 `[]text.Line`；普通字符串用 `text.Of(value, style)` 包装，已有投影继续保留为 Line。字节偏移属于已接纳的逻辑文本，不声称对应原始 Markdown 或终端转义序列。
 
+假设一个标记覆盖字节区间 `[4, 8)`，`mark.Intersects(4, 5)` 会命中首字节。两个偏移相等时查询光标位置。`mark.Intersects(4, 4)` 和 `mark.Intersects(8, 8)` 均返回 false，`mark.Intersects(5, 5)` 返回 true。在边缘插入会保留原子标记，在内部插入会移除它。
+
 判断读者能看到哪些文字时，使用 `Line.VisibleText()`。它从第零列展开制表符，忽略独立的零宽字素，并保留可见字素内部的修饰符。复制源文本时使用 `Line.String()`，它也保留没有占用单元格的内容。
 
 单元格是显示原子的投影。原子的跨度由 grid 拥有，可以超过两列。裁剪、覆盖、选区修饰与编码保留原子边界。渲染器不能根据字节长度推导宽度，也不能将原子尾部单元格视为独立字符。

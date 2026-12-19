@@ -70,13 +70,12 @@ type Mark[K any] struct {
 
 func (m Mark[K]) Empty() bool { return m.Start >= m.End }
 
-// Covers reports whether a byte offset is inside the mark. The end is exclusive, so
-// the offset just after a mark is outside it.
-func (m Mark[K]) Covers(at int) bool { return at >= m.Start && at < m.End }
-
-// Within excludes both endpoints so a cursor can stop before or after an
-// atomic mark without being forced to skip it.
-func (m Mark[K]) Within(at int) bool { return at > m.Start && at < m.End }
+// Intersects reports whether [start, end) reaches into this mark. An empty
+// range represents a caret or insertion point, which can sit on either edge
+// without entering the mark. Empty marks and reversed ranges never intersect.
+func (m Mark[K]) Intersects(start, end int) bool {
+	return !m.Empty() && start <= end && start < m.End && m.Start < end
+}
 
 // Shift moves marks over the edit in a document of length n, in order, dropping the
 // ones it destroyed.
@@ -104,7 +103,7 @@ func (e Edit) Shift[K any](marks []Mark[K], n int) []Mark[K] {
 	}
 	kept := marks[:0]
 	for _, m := range marks {
-		if e.Start < e.End && e.Start <= m.Start && e.End >= m.End || m.Atomic && e.reaches(m.Start, m.End) {
+		if e.Start < e.End && e.Start <= m.Start && e.End >= m.End || m.Atomic && m.Intersects(e.Start, e.End) {
 			continue
 		}
 		m.Start, m.End = e.opens(m.Start), e.closes(m.End)
@@ -115,14 +114,6 @@ func (e Edit) Shift[K any](marks []Mark[K], n int) []Mark[K] {
 	}
 	clear(marks[len(kept):])
 	return kept
-}
-
-// reaches reports whether the edit's range extends strictly inside the mark.
-//
-// Strictly: an edit that only meets a mark at one of its ends took none of it, which
-// is what makes deleting the character before a chip leave the chip alone.
-func (e Edit) reaches(start, end int) bool {
-	return e.Start < end && e.End > start
 }
 
 // opens maps an offset that begins something: text inserted exactly there goes

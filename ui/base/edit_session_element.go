@@ -2,6 +2,7 @@ package base
 
 import (
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -94,36 +95,39 @@ func (s *EditSession) normalizeCaret(at text.Position, affinity text.Affinity) t
 	return at
 }
 
-func (s *EditSession) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {
-	if len(s.marks) == 0 {
+func (s *editBuffer) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {
+	el, ok := s.elementIn(line, byteOffset, byteOffset)
+	if !ok {
 		return byteOffset
 	}
-	lineStart := s.offsetOf(text.Position{Line: line})
-	for _, mark := range s.marks {
-		if mark.Within(lineStart + byteOffset) {
-			// Committed elements are disjoint and end on grapheme boundaries.
-			if affinity == text.Forward {
-				return mark.End - lineStart
-			}
-			return mark.Start - lineStart
-		}
+	if affinity == text.Forward {
+		return el.End
 	}
-	return byteOffset
+	return el.Start
+}
+
+// Committed marks are ordered, disjoint and confined to one line.
+// Only the first mark ending after start can be the first intersection.
+func (s *editBuffer) elementIn(line, start, end int) (Element, bool) {
+	if len(s.marks) == 0 {
+		return Element{}, false
+	}
+	offset := s.offsetOf(text.Position{Line: line})
+	i := sort.Search(len(s.marks), func(i int) bool { return s.marks[i].End > offset+start })
+	if i == len(s.marks) || !s.marks[i].Intersects(offset+start, offset+end) {
+		return Element{}, false
+	}
+	m := s.marks[i]
+	return s.element(m, lineOrigin{line: line, offset: offset}), true
 }
 
 func (s *editBuffer) settleMarks() {
+	row := s.origin
 	s.marks = slices.DeleteFunc(s.marks, func(m elementMark) bool {
-		return !s.spansWholeClusters(m)
+		row = row.seek(s.lines, m.Start)
+		line := s.lines[row.line]
+		return !text.IsClusterBoundary(line, m.Start-row.offset) || !text.IsClusterBoundary(line, m.End-row.offset)
 	})
-}
-
-func (s *editBuffer) spansWholeClusters(m elementMark) bool {
-	start, end := s.caretAt(m.Start), s.caretAt(m.End)
-	if start.Line != end.Line {
-		return false
-	}
-	line := s.lines[start.Line]
-	return text.IsClusterBoundary(line, start.Byte) && text.IsClusterBoundary(line, end.Byte)
 }
 
 type elementBinding struct {
@@ -174,19 +178,21 @@ func (s *EditSession) newElement(at int, left, right string, spec ElementSpec) (
 	return value, elementMark{Kind: binding, Start: at, End: at + len(body), Atomic: true}
 }
 
-func (s *EditSession) elementOf(m elementMark) Element {
-	el := s.elementRange(m)
-	el.body = strings.Clone(s.lines[el.Line][el.Start:el.End])
-	return el
-}
-
-func (s *EditSession) elementRange(m elementMark) Element {
-	start := s.caretAt(m.Start)
+// Internal lookups borrow the line. Only an escaping snapshot needs
+// to detach its label from the rest of the document.
+func (s *editBuffer) element(m elementMark, row lineOrigin) Element {
+	start, end := m.Start-row.offset, m.End-row.offset
 	return Element{
 		ID:    m.Kind.ElementID,
 		Kind:  m.Kind.kind,
-		Line:  start.Line,
-		Start: start.Byte,
-		End:   start.Byte + (m.End - m.Start),
+		Line:  row.line,
+		Start: start,
+		End:   end,
+		body:  s.lines[row.line][start:end],
 	}
+}
+
+func (el Element) snapshot() Element {
+	el.body = strings.Clone(el.body)
+	return el
 }

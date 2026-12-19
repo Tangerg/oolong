@@ -12,6 +12,8 @@ Language: English | [简体中文](../zh/core/text.md)
 
 `text.Position` identifies a logical line, UTF-8 byte offset and affinity. It is meaningful within one document revision. `text.Layout` owns normalization, cell hit testing, carets, rectangles and rendered rows. `LayoutConfig.Lines` accepts `[]text.Line`; wrap ordinary strings with `text.Of(value, style)` and retain existing projections as lines. These byte offsets address the admitted logical text, not original Markdown or terminal escape sequences.
 
+For a mark covering bytes `[4, 8)`, `mark.Intersects(4, 5)` reports a hit on the first byte. Equal offsets describe a caret. `mark.Intersects(4, 4)` and `mark.Intersects(8, 8)` are false, while `mark.Intersects(5, 5)` is true. An insertion at an edge preserves an atomic mark. Inserting inside removes it.
+
 Use `Line.VisibleText()` when a decision depends on the text a reader sees. It expands tabs from column zero and omits standalone zero-width clusters. Marks within a visible grapheme stay attached. Use `Line.String()` to copy the source spans, including content without cells.
 
 A cell is a display atom projection. Its span is owned by the grid and can exceed two columns. Clipping, overwrite, selection decoration and encoding preserve atom boundaries. A renderer must not infer width from byte length or treat a trailing atom cell as an independent character.

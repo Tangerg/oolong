@@ -140,9 +140,12 @@ func (e *Editor) ReplaceElement(line, start, end int, spec ElementSpec) Element 
 // Elements is every element in the text, in the order they appear. The slice is a
 // copy: a caller cannot move an element by writing to it.
 func (e *Editor) Elements() []Element {
-	out := make([]Element, 0, len(e.Session().marks))
-	for _, m := range e.Session().marks {
-		out = append(out, e.Session().elementOf(m))
+	s := e.Session()
+	out := make([]Element, 0, len(s.marks))
+	row := s.origin
+	for _, m := range s.marks {
+		row = row.seek(s.lines, m.Start)
+		out = append(out, s.element(m, row).snapshot())
 	}
 	return out
 }
@@ -151,17 +154,12 @@ func (e *Editor) Elements() []Element {
 // exclusive, so the position just after an element is outside it. Out-of-range
 // positions return false.
 func (e *Editor) ElementAt(at text.Position) (Element, bool) {
-	lines := e.Session().lines
-	if at.Line < 0 || at.Line >= len(lines) || at.Byte < 0 || at.Byte >= len(lines[at.Line]) {
+	s := e.Session()
+	if at.Line < 0 || at.Line >= len(s.lines) || at.Byte < 0 || at.Byte >= len(s.lines[at.Line]) {
 		return Element{}, false
 	}
-	offset := e.Session().offsetOf(at)
-	for _, m := range e.Session().marks {
-		if m.Covers(offset) {
-			return e.Session().elementOf(m), true
-		}
-	}
-	return Element{}, false
+	el, ok := s.elementIn(at.Line, at.Byte, at.Byte+1)
+	return el.snapshot(), ok
 }
 
 // RemoveElement deletes an element's text and forgets it, reporting whether it was
