@@ -64,6 +64,7 @@ func (h *imageHost) ReleaseImage(resource graphics.Resource) error {
 type delayedHost struct {
 	*imageHost
 	accepted, resume, discarded chan struct{}
+	returnRelease               chan struct{}
 }
 
 func (h *delayedHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
@@ -81,6 +82,7 @@ func (h *delayedHost) ReleaseImage(resource graphics.Resource) error {
 	err := h.imageHost.ReleaseImage(resource)
 	if err == nil && resource.ID() == 1 {
 		close(h.discarded)
+		<-h.returnRelease
 	}
 	return err
 }
@@ -94,10 +96,13 @@ func TestReplacementJoinsRevokedUpload(t *testing.T) {
 	host := &delayedHost{
 		imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 90, Height: 25})},
 		accepted:  make(chan struct{}), resume: make(chan struct{}), discarded: make(chan struct{}),
+		returnRelease: make(chan struct{}),
 	}
 	session := startDiagram(t, host, flowchart)
 	resume := sync.OnceFunc(func() { close(host.resume) })
 	defer resume()
+	finishRelease := sync.OnceFunc(func() { close(host.returnRelease) })
+	defer finishRelease()
 	uitest.Await(session, "the first upload", host.accepted)
 	host.Type("r")
 	host.Until(t, "replacement image placement", func() bool {
@@ -113,6 +118,10 @@ func TestReplacementJoinsRevokedUpload(t *testing.T) {
 	}
 	host.Type("t")
 	host.Shows(t, "Prepare source")
+	if host.images.Contains(2) {
+		t.Fatal("text mode retained the replacement image during worker disposal")
+	}
+	finishRelease()
 	host.Type("q")
 	session.Wait()
 	if host.sent != 2 || host.released != 2 {
@@ -323,4 +332,35 @@ func (h *refusingImageHost) ReleaseImage(resource graphics.Resource) error {
 		return term.ErrQueueFull
 	}
 	return h.imageHost.ReleaseImage(resource)
+}
+
+type resizingImageHost struct{ *imageHost }
+
+func (h *resizingImageHost) CellSize() (image.Point, bool) {
+	width, _, _ := h.Size()
+	if width > 90 {
+		return image.Pt(16, 16), true
+	}
+	return h.imageHost.CellSize()
+}
+
+func TestPictureResizePreservesTheConfirmedUpload(t *testing.T) {
+	host := &resizingImageHost{&imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 90, Height: 25})}}
+	session := startDiagram(t, host, flowchart)
+	host.Until(t, "initial placement", func() bool {
+		return strings.Contains(host.Frames(), "a=p,i=1,p=1,c=")
+	})
+	first := host.Frames()
+	host.Resize(100, 25)
+	host.Until(t, "resized placement", func() bool {
+		return strings.Contains(strings.TrimPrefix(host.Frames(), first), "a=p,i=")
+	})
+	host.Type("q")
+	session.Wait()
+	if host.sent != 1 || host.released != 1 {
+		t.Fatalf("cell resize sent %d images and released %d, want one each", host.sent, host.released)
+	}
+	if !strings.Contains(strings.TrimPrefix(host.Frames(), first), "a=p,i=1,p=1,c=") {
+		t.Fatal("resize lost the confirmed image")
+	}
 }

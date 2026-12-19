@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -68,4 +69,45 @@ func TestViewerExplainsUnavailableGraphics(t *testing.T) {
 	if strings.Contains(host.Frames(), "\x1b_G") {
 		t.Fatal("plain host received graphics commands")
 	}
+}
+
+type resizingImageHost struct{ *imageHost }
+
+func (h *resizingImageHost) CellSize() (image.Point, bool) {
+	width, _, _ := h.Size()
+	switch {
+	case width < 40:
+		return image.Pt(0, 16), true
+	case width > 40:
+		return image.Pt(16, 16), true
+	default:
+		return h.imageHost.CellSize()
+	}
+}
+
+func TestViewerWaitsForUsableCellsAndRefitsAfterResize(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := &resizingImageHost{&imageHost{Host: uitest.New(t, uitest.Config{Width: 39, Height: 12})}}
+		defer host.resources.RevokeAll()
+		session := uitest.Start(t, func(ctx context.Context) error { return run(ctx, filepath.Join("../..", samplePNG), host) })
+		host.Shows(t, "PNG preview unavailable")
+		synctest.Wait()
+		if host.image != (graphics.Resource{}) {
+			t.Fatal("uploaded a picture with zero cell width")
+		}
+		host.Resize(40, 12)
+		host.Until(t, "image in tall cells", func() bool {
+			return strings.Contains(host.Frames(), "a=p,i=1,p=1,c=22,r=11,")
+		})
+		first := host.Frames()
+		host.Resize(45, 12)
+		host.Until(t, "image refitted to square cells", func() bool {
+			return strings.Contains(strings.TrimPrefix(host.Frames(), first), "a=p,i=1,p=1,c=11,r=11,")
+		})
+		host.Type("q")
+		session.Wait()
+		if host.image.Live() {
+			t.Fatal("viewer left the late upload allocated")
+		}
+	})
 }

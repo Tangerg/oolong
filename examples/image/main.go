@@ -1,5 +1,4 @@
-// Command image shows one PNG. An injected host outlives Run and needs an
-// explicit release. A terminal opened by the program frees its images on close.
+// Command image shows one PNG and crops it without retransmitting it.
 package main
 
 import (
@@ -11,7 +10,6 @@ import (
 	"path/filepath"
 
 	"github.com/Tangerg/oolong/examples/internal/regularfile"
-	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -47,51 +45,65 @@ func run(ctx context.Context, path string, host program.Host) (err error) {
 	if err != nil {
 		return err
 	}
-	external, _ := host.(program.ImageHost)
-	release := func(resource graphics.Resource) error {
-		if external != nil && resource.Live() {
-			return external.ReleaseImage(resource)
+	v := viewer{path: path, png: data}
+	defer func() {
+		if v.displayed != nil {
+			err = errors.Join(err, v.displayed.Close())
 		}
-		return nil
-	}
-	var retained graphics.Resource
-	defer func() { err = errors.Join(err, release(retained)) }()
+	}()
 	app := program.ScreenConfig{
 		Host: host, Terminal: term.Features{Probe: true, Keyboard: term.KeyboardCompatible},
-		Build: func(runtime *program.Runtime) (scene.Element, error) {
-			images := runtime.Images()
-			picture := &kit.Image{Alt: "PNG preview unavailable: " + filepath.Base(path)}
-			element := viewer(picture, runtime.Quit)
-			cell, known := images.CellSize()
-			if !known || !images.Protocol().Supports(graphics.Live) {
-				return element, nil
-			}
-			scope, scopeErr := runtime.NewScope(program.ScopeConfig{Context: ctx}) //nolint:contextcheck // The scope owns the upload's explicit parent lifetime.
-			if scopeErr != nil {
-				return scene.Element{}, scopeErr
-			}
-			_, startErr := scope.Start(program.Work[graphics.Resource]{
-				Run: func(ctx context.Context) (graphics.Resource, error) {
-					return images.Transmit(ctx, data)
-				},
-				Apply: func(uploaded graphics.Resource, uploadErr error) {
-					retained = uploaded
-					if uploadErr != nil {
-						picture.Alt = "PNG upload failed: " + uploadErr.Error()
-					} else {
-						picture.Of, picture.Cell = uploaded, cell
-					}
-					element.Invalidate()
-				},
-				Discard: func(uploaded graphics.Resource, _ error) error { return release(uploaded) },
-			})
-			return element, startErr
-		},
+		Build: v.build,
 	}
 	return app.Run(ctx)
 }
 
-func viewer(picture *kit.Image, quit func()) scene.Element {
+type viewer struct {
+	path      string
+	png       []byte
+	displayed *program.ImageSet
+}
+
+func (v *viewer) build(runtime *program.Runtime) (scene.Element, error) {
+	picture := &kit.Image{Alt: "PNG preview unavailable: " + filepath.Base(v.path)}
+	element := controls(picture, runtime.Quit)
+	var set *program.ImageSet
+	ready := func(pics []program.PreparedImage, err error) {
+		// A revoked batch belongs to its worker. Only a delivered
+		// batch needs closing after the last displayed frame.
+		v.displayed = set
+		if err == nil {
+			err = pics[0].Err
+		}
+		if err != nil {
+			picture.Alt = "PNG upload failed: " + err.Error()
+		} else {
+			picture.Of, picture.Placement = pics[0].Resource, pics[0].Placement
+		}
+		element.Invalidate()
+	}
+	return element, runtime.SetFramePreparation(func(_, _ int) (bool, error) {
+		cell, live := runtime.Images().LiveCell()
+		picture.Cell = cell
+		if !live || set != nil {
+			return true, nil
+		}
+		data := v.png
+		var err error
+		set, err = runtime.PrepareImages(program.ImageBatch{
+			Keys:  []string{v.path},
+			PNG:   func(context.Context, string) ([]byte, error) { return data, nil },
+			Ready: ready,
+		})
+		if errors.Is(err, errors.ErrUnsupported) {
+			return true, nil
+		}
+		v.png = nil
+		return true, err
+	})
+}
+
+func controls(picture *kit.Image, quit func()) scene.Element {
 	const (
 		full  keymap.Action = "full"
 		left  keymap.Action = "left"

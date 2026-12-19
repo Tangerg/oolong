@@ -81,7 +81,7 @@ func newDiagramScreen(runtime *program.Runtime, images program.ImageHost) *diagr
 		open:       openImage,
 		theme:      kit.Suited(runtime.Environment().Ground()),
 		keys:       diagramKeys(),
-		images:     imageLedger{host: images, live: make(map[graphics.Resource]struct{})},
+		images:     imageLedger{host: images, pending: make(map[graphics.Resource]struct{})},
 	}
 	if runtime.Environment().Ground().Light() {
 		s.config.Theme = "flexoki"
@@ -103,7 +103,7 @@ func (s *diagramScreen) paint(frame scene.Frame) {
 	if height < 1 {
 		return
 	}
-	_, pictures := s.pictureCell()
+	_, pictures := s.runtime.Images().LiveCell()
 	s.toolbar.Stage(frame, drawToolbar(view, s.keys, s.theme.Accent, pictures))
 	footer := s.footer()
 	top := max(1, height-footer.HeightForWidth(width))
@@ -167,7 +167,7 @@ func (s *diagramScreen) act(action keymap.Action) bool {
 	case copyPNGPath:
 		s.export(".png", false)
 	case toggleText:
-		if _, ok := s.pictureCell(); !ok {
+		if _, ok := s.runtime.Images().LiveCell(); !ok {
 			return false
 		}
 		s.textOnly = !s.textOnly

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-The SSH extension and standalone examples pin UI commit `b17f2f73774d` for frame delivery and terminal restoration. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
+The SSH extension pins UI commit `b17f2f73774d` for frame delivery and terminal restoration. The standalone examples pin UI commit `20e67f453c01` for pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
 
 Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find out whether more follow. Capped paragraphs and line previews stop laying out rows once they know there is hidden content. Long separators keep their copyable spaces without storing a styled unit for every column.
 

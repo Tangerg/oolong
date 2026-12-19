@@ -54,14 +54,8 @@ func (s *diagramScreen) show(source string) {
 	s.current.work, s.current.failure = s.runtime.NewScope(program.ScopeConfig{})
 }
 
-func (s *diagramScreen) pictureCell() (image.Point, bool) {
-	images := s.runtime.Images()
-	cell, known := images.CellSize()
-	return cell, images.Protocol().Supports(graphics.Live) && known && cell.X > 0 && cell.Y > 0
-}
-
 func (s *diagramScreen) size(columns int) previewSize {
-	if cell, ok := s.pictureCell(); ok && !s.textOnly {
+	if cell, ok := s.runtime.Images().LiveCell(); ok && !s.textOnly {
 		return previewSize{cell: cell}
 	}
 	return previewSize{columns: columns}
@@ -79,7 +73,16 @@ func (s *diagramScreen) prepareFrame(width, _ int) (bool, error) {
 	return true, nil
 }
 
+func (s *diagramScreen) placePicture(cell image.Point) {
+	s.current.requested = previewSize{cell: cell}
+	s.current.failure = s.present(kit.Image{Of: s.images.current, Cell: cell, MaxRows: 16, Alt: "Mermaid diagram", Theme: s.theme})
+}
+
 func (s *diagramScreen) drawPreview(want previewSize) {
+	if want.cell.X > 0 && s.images.current.Live() {
+		s.placePicture(want.cell)
+		return
+	}
 	d := &s.current
 	if d.requested != (previewSize{}) {
 		if err := errors.Join(s.present(nil), s.images.releaseAll()); err != nil {
@@ -94,18 +97,20 @@ func (s *diagramScreen) drawPreview(want previewSize) {
 			return s.prepare(ctx, source, model, cached, want)
 		},
 		Apply: func(p preview, err error) {
-			s.images.keep(p.image)
+			s.images.current = p.image
 			d.preparing, d.model = false, p.model
 			d.png = p.png
 			if err != nil {
 				d.failure = err
 				return
 			}
-			if width, _ := s.runtime.Size(); s.size(width) != want {
+			width, _ := s.runtime.Size()
+			current := s.size(width)
+			if current.cell.X > 0 && p.image.Live() {
+				s.placePicture(current.cell)
 				return
 			}
-			if p.image.Live() {
-				d.failure = s.present(kit.Image{Of: p.image, Cell: want.cell, MaxRows: 16, Alt: "Mermaid diagram", Theme: s.theme})
+			if current != want {
 				return
 			}
 			if p.lines == nil {
@@ -118,7 +123,7 @@ func (s *diagramScreen) drawPreview(want previewSize) {
 			}
 			d.failure = s.present(text.NewBlock(text.BlockConfig{Lines: lines}))
 		},
-		Discard: s.images.discard,
+		Discard: func(p preview, _ error) error { return s.images.release(p.image) },
 	})
 	if err != nil {
 		d.preparing, d.failure = false, err
