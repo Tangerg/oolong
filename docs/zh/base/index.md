@@ -104,6 +104,10 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `Completion.Bind` 在光标、选区、焦点或文档改变时重新读取词元。查询函数可同步调用 `Resolve`，也可返回取消异步工作的函数。用 `Submit` 处理宿主的提交键。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
 
+保留 `Completion.Bind` 返回的函数，在移除弹层时调用。解绑会停止订阅并撤销当前候选。首次查询中断时，组件在继续传播 panic 前完成同样的清理。后续查询中断只释放仍属于它的请求，保留更新的结果。接受候选后，替换产生的内容不会立即触发另一轮补全。
+
+在 composer 示例中输入 `see @arch`，再加一个 `z`，向左移动一格，等候选出现后按 Tab。查询内容是 `arch`，替换范围包含末尾的 `z`。[共用弹层](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) 订阅编辑器更新，随覆盖层移除而解绑。
+
 用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或筛选行。`Commands.Candidates` 一并排序名称、别名和可见详情。`Candidate.WithPrefix` 会移动显示的匹配位置。
 
 名称和别名指向同一条命令。替换命令时，注册顺序和使用记录保持不变，新注册中省略的别名会被释放。精确命中别名可以让命令排在首位。隐藏别名的匹配位置不会用来高亮可见文字。

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-The SSH extension pins UI commit `b17f2f73774d` for frame delivery and terminal restoration. The standalone examples pin UI commit `20e67f453c01` for pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
+The [SSH extension](extensions/ssh/go.mod) uses the UI frame delivery and terminal restoration contracts. The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
 
 Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find out whether more follow. Capped paragraphs and line previews stop laying out rows once they know there is hidden content. Long separators keep their copyable spaces without storing a styled unit for every column.
 
@@ -15,6 +15,8 @@ Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.Wri
 Use `core/fuzzy.NewMatcher` to score multiple candidates against one pattern. Each `Score` result owns its offsets, and `BestScore` ranks hidden alternatives without collecting offsets. Command names and aliases share a registration and its usage history.
 
 Completion checks the whole preceding grapheme. A decomposed accent in an email address no longer opens a second token at the @ sign.
+
+A bound completion now closes its request when lookup or cancellation panics. A failed initial lookup also removes its editor subscription. The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
 
 ### Breaking changes
 

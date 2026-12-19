@@ -57,14 +57,29 @@ type Completion struct {
 	maxRows      int
 	accept       func(c Candidate, t Token)
 
-	list         rows[Candidate]
-	token        Token
-	pending      CompletionRequest
-	suppressed   bool
-	accepting    bool
-	cancelLookup func()
-	binding      *byte
-	refresh      func(bool)
+	list    rows[Candidate]
+	query   completionQuery
+	binding *completionBinding
+}
+
+type completionQuery struct {
+	token      Token
+	pending    CompletionRequest
+	cancel     func()
+	suppressed bool
+}
+
+type completionBinding struct {
+	editor    *Editor
+	lookup    func(CompletionRequest, Token) func()
+	last      Token
+	target    EditTarget
+	active    bool
+	accepting bool
+}
+
+func (b *completionBinding) observe(token Token, active bool) {
+	b.last, b.active, b.target = token.clone(), active, b.editor.Target()
 }
 
 // DefaultCompletionRows is how many candidates are shown at once when nothing says
@@ -118,35 +133,54 @@ type CompletionRequest struct{ id *byte }
 // for the same token after a user dismissal. Dismiss resets that decision
 // when the host changes context. The host owns the lookup and its cancellation.
 func (c *Completion) Begin(t Token) (CompletionRequest, bool) {
+	return c.begin(t.clone(), nil)
+}
+
+func (c *Completion) begin(t Token, lookup func(CompletionRequest, Token) func()) (_ CompletionRequest, started bool) {
 	requireMutable(c.element)
-	if c.suppressed && c.token == t {
+	if c.query.suppressed && c.query.token == t {
 		return CompletionRequest{}, false
 	}
 	request := CompletionRequest{id: new(byte)}
-	if !c.reset(t, request, false) {
+	// The previous cancellation and the new lookup can both call user code.
+	// If either aborts, no one receives this request to settle it.
+	defer func() {
+		if !started && c.query.pending == request {
+			c.Dismiss()
+		}
+	}()
+	if !c.replace(completionQuery{token: t, pending: request}, nil) {
 		return CompletionRequest{}, false
+	}
+	if lookup != nil {
+		cancel := lookup(request, t)
+		if c.query.pending == request {
+			c.query.cancel = cancel
+		} else if cancel != nil {
+			cancel()
+		}
 	}
 	return request, true
 }
 
 // Pending reports whether the live token is waiting for a result.
 func (c *Completion) Pending() bool {
-	return c.pending.id != nil && c.valid(c.token)
+	return c.query.pending.id != nil && c.valid(c.query.token)
 }
 
 // Resolve delivers one result on the UI owner. A superseded request, even
 // for an identical token, cannot close or replace a newer offer.
 func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) bool {
 	requireMutable(c.element)
-	if request.id == nil || c.pending != request {
+	if request.id == nil || c.query.pending != request {
 		return false
 	}
-	if !c.valid(c.token) {
+	if !c.valid(c.query.token) {
 		c.Dismiss()
 		return false
 	}
-	c.cancelLookup = nil
-	c.Offer(c.token, candidates)
+	c.query.cancel = nil
+	c.offer(c.query.token, candidates)
 	return true
 }
 
@@ -159,52 +193,55 @@ func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) 
 // may reuse or change its inputs after this returns.
 func (c *Completion) Offer(t Token, candidates []Candidate) {
 	requireMutable(c.element)
+	c.offer(t.clone(), candidates)
+}
+
+func (c *Completion) offer(token Token, candidates []Candidate) {
 	if len(candidates) == 0 {
 		c.Dismiss()
 		return
 	}
-	cancel := c.cancelLookup
-	if cancel != nil {
-		defer cancel()
-	}
-	c.list.keys.Reset(func() {
-		c.cancelLookup = nil
-		c.token, c.pending, c.suppressed = t.clone(), CompletionRequest{}, false
-		c.list.installItems(own(c.list.items, candidates), 0)
-		for i := range c.list.items {
-			c.list.items[i] = c.list.items[i].clone()
-		}
-		c.list.Scroll().ToTop()
-		c.list.notifyChange()
-	})
+	c.replace(completionQuery{token: token}, candidates)
 }
 
 // Dismiss closes the completion and reports whether this dismissal retained its
 // ownership through resolver cancellation. A newer Offer or Dismiss revokes it.
 func (c *Completion) Dismiss() bool {
 	requireMutable(c.element)
-	return c.reset(Token{}, CompletionRequest{}, false)
+	return c.replace(completionQuery{}, nil)
 }
 
-func (c *Completion) reset(t Token, pending CompletionRequest, suppressed bool) bool {
-	cancel := c.cancelLookup
-	c.cancelLookup = nil
-	retained := c.list.keys.Reset(func() {
-		c.token, c.pending, c.suppressed = t.clone(), pending, suppressed
-		c.list.installItems(nil, 0)
+func (c *Completion) suppress() bool {
+	return c.replace(completionQuery{token: c.query.token, suppressed: true}, nil)
+}
+
+func (c *Completion) replace(next completionQuery, candidates []Candidate) (current bool) {
+	var revision uint64
+	if cancel := c.query.cancel; cancel != nil {
+		defer func() {
+			cancel()
+			current = current && revision == c.list.contentRevision
+		}()
+	}
+	return c.list.keys.Reset(func() {
+		c.query = next
+		items := own(c.list.items, candidates)
+		for i := range items {
+			items[i] = items[i].clone()
+		}
+		c.list.installItems(items, 0)
+		revision = c.list.contentRevision
+		if len(items) != 0 {
+			c.list.Scroll().ToTop()
+		}
 		c.list.notifyChange()
 	})
-	revision := c.list.contentRevision
-	if cancel != nil {
-		cancel()
-	}
-	return retained && revision == c.list.contentRevision
 }
 
 // Open reports whether anything is being offered, which is what tells the interface
 // around it to make room and to offer it keys first.
 func (c *Completion) Open() bool {
-	return c.list.Len() != 0 && c.valid(c.token)
+	return c.list.Len() != 0 && c.valid(c.query.token)
 }
 
 func (c *Completion) valid(offered Token) bool {
@@ -220,7 +257,7 @@ func (c *Completion) valid(offered Token) bool {
 // Token is what is being completed, and whether anything is.
 func (c *Completion) Token() (Token, bool) {
 	if c.Open() {
-		return c.token, true
+		return c.query.token, true
 	}
 	return Token{}, false
 }
@@ -268,7 +305,7 @@ func (c *Completion) Handle(ev input.Event) bool {
 func (c *Completion) Do(action keymap.Action) bool {
 	requireMutable(c.element)
 	if action == Dismiss && (c.Open() || c.Pending()) {
-		c.reset(c.token, CompletionRequest{}, true)
+		c.suppress()
 		return true
 	}
 	if !c.Open() {
@@ -285,7 +322,7 @@ func (c *Completion) Do(action keymap.Action) bool {
 // candidate. The semantic caller needs that outcome separately.
 func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool) {
 	candidate, ok := c.list.At(index)
-	accept, token := c.accept, c.token
+	accept, token := c.accept, c.query.token
 	if !ok || accept == nil {
 		return scene.ActionResult[Candidate]{}, false
 	}
@@ -295,9 +332,17 @@ func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool
 	if !c.valid(token) {
 		return scene.ActionResult[Candidate]{}, true
 	}
-	c.accepting = true
-	defer func() { c.accepting = false }()
+	binding := c.binding
+	if binding != nil && !binding.accepting {
+		binding.accepting = true
+		defer func() { binding.accepting = false }()
+	}
 	accept(candidate.snapshot(), token)
+	if binding != nil && c.binding == binding {
+		// An edit made inside another editor notification can arrive after
+		// Accept returns. Record the resulting position before it is delivered.
+		binding.observe(c.CurrentToken())
+	}
 	return scene.ActionResult[Candidate]{State: scene.Applied, Value: candidate}, true
 }
 
@@ -510,7 +555,7 @@ func (c *Completion) Element() scene.Element {
 			return result, nil
 		}})
 		dismiss := scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss completion", Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
-			state := scene.AppliedIf(c.reset(c.token, CompletionRequest{}, true))
+			state := scene.AppliedIf(c.suppress())
 			return scene.ActionResult[struct{}]{State: state}, nil
 		}})
 		c.element = scene.NewElement(scene.ElementConfig{
@@ -529,69 +574,60 @@ func (c *Completion) Element() scene.Element {
 // Bind follows document, cursor, selection and focus changes through CurrentToken.
 // The lookup runs on the owner and may Resolve immediately or return a function
 // cancelling its outstanding work. Acceptance does not reopen its own replacement.
-// The returned function detaches the lookup and revokes its outstanding offer.
+// The binding owns the popup until detached. The returned function stops
+// observing the editor and revokes the current request or offer. An interrupted
+// initial lookup performs the same cleanup before the panic propagates.
 // Bind panics for a nil editor, lookup or CurrentToken, or a second active binding.
-func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) func()) func() {
+func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) func()) (detach func()) {
 	requireMutable(c.element)
 	if editor == nil || lookup == nil || c.currentToken == nil || c.binding != nil {
 		panic("base: invalid completion binding")
 	}
-	binding := new(byte)
+	binding := &completionBinding{editor: editor, lookup: lookup}
 	c.binding = binding
-	var last Token
-	var target EditTarget
-	var active bool
-	c.refresh = func(force bool) {
-		token, ok := c.CurrentToken()
-		if !force && ok == active && token == last && target.Current(editor) {
-			return
-		}
-		last, active, target = token.clone(), ok, editor.Target()
-		if c.accepting {
-			return
-		}
-		if !ok {
-			c.Dismiss()
-			return
-		}
-		c.startLookup(token, lookup)
-	}
-	stop := editor.updates.changes.add(func(struct{}) {
-		if c.binding == binding {
-			c.refresh(false)
-		}
-	})
-	c.Refresh()
-	return func() {
+	stop := editor.updates.changes.add(func(struct{}) { c.refresh(false) })
+	unbind := func() {
 		if c.binding != binding {
 			return
 		}
+		requireMutable(c.element)
 		stop()
-		c.binding, c.refresh = nil, nil
+		c.binding = nil
 		c.Dismiss()
 	}
+	// Subscribe first so edits during the initial lookup are seen. Even a
+	// nested request must be revoked if the caller never receives unbind.
+	defer func() {
+		if detach == nil {
+			unbind()
+		}
+	}()
+	c.Refresh()
+	return unbind
 }
 
-func (c *Completion) startLookup(token Token, lookup func(CompletionRequest, Token) func()) {
-	request, start := c.Begin(token)
-	if !start {
+func (c *Completion) refresh(force bool) {
+	b := c.binding
+	if b == nil || b.accepting {
 		return
 	}
-	cancel := lookup(request, token)
-	if c.pending == request {
-		c.cancelLookup = cancel
-	} else if cancel != nil {
-		cancel()
+	token, ok := c.CurrentToken()
+	if !force && ok == b.active && token == b.last && b.target.Current(b.editor) {
+		return
 	}
+	b.observe(token, ok)
+	if !ok {
+		c.Dismiss()
+		return
+	}
+	c.begin(b.last, b.lookup)
 }
 
 // Refresh repeats a bound lookup after a change to the candidate source.
 // An explicitly dismissed token stays dismissed.
 func (c *Completion) Refresh() {
 	requireMutable(c.element)
-	if c.refresh != nil {
-		c.refresh(true)
-	}
+	c.refresh(true)
 }
 
 // Submit resolves the host's submission key. A true result consumes it, including

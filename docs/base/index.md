@@ -104,6 +104,10 @@ Use `ElementSpec.SpaceAfter` to request a removable trailing space. The editor a
 
 `Completion.Bind` follows cursor, selection, focus and document changes. The lookup may call `Resolve` immediately or return a function to cancel outstanding work. Use `Submit` for the host submission key. Mounted keyboard acceptance requires a visible selection in the written frame. `Map.SetPressOnly` suppresses repeats reported by the terminal. `Commands.Find` prioritizes exact names and aliases.
 
+Keep the function returned by `Completion.Bind` and call it when removing the popup. Detaching stops notifications and revokes the current offer. An interrupted first lookup performs that cleanup before the panic propagates. An interrupted later lookup releases its pending request and preserves a newer result. Accepting a candidate does not request suggestions for the replacement.
+
+In the composer example, type `see @arch`, add a final `z`, move left once and press Tab after the suggestion appears. The query is `arch` and the replaced range includes the final `z`. The [shared popup](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) binds to editor updates and detaches with its overlay.
+
 Use `PresentedCurrent` to direct a keyboard shortcut at a list or filter row in the last written frame. `Commands.Candidates` ranks visible details with names and aliases. `Candidate.WithPrefix` shifts the displayed matches.
 
 A name and its aliases refer to one command. Replacing a command keeps its position and usage history, and releases any aliases omitted from the new registration. An exact alias can put a command first. A match on a hidden alias contributes no highlight offsets.
