@@ -53,7 +53,6 @@ func (a *agent) startRun(prompt string) {
 	a.run = run
 	a.outcome = outcome.Outcome{}
 	a.composer.Controller().Clear()
-	a.completion.Dismiss()
 	a.workflow.Reset()
 	request := runRequest{prompt: prompt, planningMode: a.planningMode}
 	a.inform("planning with " + string(request.planningMode))

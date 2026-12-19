@@ -1,24 +1,14 @@
 package main
 
 import (
-	"image"
 	"strings"
 	"unicode"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
-	"github.com/Tangerg/oolong/ui/core/keymap"
-	"github.com/Tangerg/oolong/ui/core/layout"
-	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-const (
-	commandPrefix        = "/"
-	commandPopupMinWidth = 32
-	commandPopupInset    = 1
-)
+const commandPrefix = "/"
 
 // commandAction is what a registered command means to this application. A
 // nonempty argument is both the usage placeholder and the requirement that one
@@ -114,69 +104,10 @@ func parseCommand(line string) (name, argument string, ok bool) {
 	return command, "", true
 }
 
-// newCommandCompletion offers commands only for a slash typed at the start of the
-// first prompt line, where a submitted line is parsed as a command.
-func (a *agent) newCommandCompletion() *base.Completion {
-	keys := base.DefaultCompletionKeys()
-	keys.Bind(base.Accept, input.Chord{Code: input.Enter})
-	completion := base.NewCompletion(base.CompletionConfig{
-		Look: a.theme.Look(a.glyphs), Keys: keys,
-		CurrentToken: func() (base.Token, bool) {
-			editor := a.composer.Controller()
-			if line := editor.Cursor().Line; line != 0 {
-				return base.Token{}, false
-			}
-			return editor.TokenAtCursor(base.Trigger{Prefix: commandPrefix, AtStart: true})
-		},
-		Accept: func(candidate base.Candidate, token base.Token) {
-			a.composer.Controller().Replace(token.Line, token.Start, token.End, candidate.Text)
-			a.completion.Dismiss()
-		},
-	})
-	return completion
-}
-
-func (a *agent) refreshCompletion() {
-	token, ok := a.completion.CurrentToken()
-	if !ok {
-		a.completion.Dismiss()
-		return
+func (a *agent) commandToken() (base.Token, bool) {
+	editor := a.composer.Controller()
+	if editor.Cursor().Line != 0 || a.reviewDialog.Controller().Open() {
+		return base.Token{}, false
 	}
-	found := a.commands.Find(token.Query)
-	candidates := make([]base.Candidate, 0, len(found))
-	for _, match := range found {
-		candidates = append(candidates, base.Candidate{
-			Text: match.Command.Name, Label: match.Command.Name,
-			Detail: match.Command.Title, Matched: match.At,
-		})
-	}
-	a.completion.Offer(token, candidates)
-}
-
-// commandPopup floats the completion list just above the composer. It yields to an
-// open review, whose modal decision must not be covered by a stale suggestion.
-func (a *agent) commandPopup() scene.Element {
-	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		kit.Help{Theme: a.theme, Keys: kit.KeysFunc(a.completion.KeysFor), Show: []keymap.Action{base.Accept}}.Draw(frame.View)
-	}})
-	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
-		{Element: a.completion.Element(), Size: layout.Measured(0, 0)},
-		{Element: help, Size: layout.Fixed(1)},
-	}})
-	panel := kit.NewPanel(kit.PanelConfig{Scope: a.theme.Scope(), Box: kit.Box{
-		Glyphs: a.glyphs, Padding: boxPadding, Title: commandsTitle,
-	}, Content: body.Element()})
-	return scene.NewGroup(scene.GroupConfig{
-		Element: scene.ElementConfig{Enabled: a.completion.Open}, Items: []scene.Item{{Element: panel.Element()}},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
-			if !a.completion.Open() || a.reviewDialog.Controller().Open() {
-				return []image.Rectangle{{}}
-			}
-			available := space.X - 2*commandPopupInset
-			width := max(0, min(max(panel.Element().Measure(layout.Across, space.Y), commandPopupMinWidth), available))
-			height := min(panel.HeightForWidth(width), space.Y)
-			y := max(space.Y-a.composer.HeightForWidth(space.X)-height, 0)
-			return []image.Rectangle{grid.Area(commandPopupInset, y, width, height)}
-		},
-	}).Element()
+	return editor.TokenAtCursor(base.Trigger{Prefix: commandPrefix, AtStart: true})
 }

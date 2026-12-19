@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/examples/internal/outcome"
+	"github.com/Tangerg/oolong/examples/internal/suggestions"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -110,7 +111,6 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{sendPrompt, cancelSource, quitAgent},
 	})
-	a.completion = a.newCommandCompletion()
 	a.registerCommands()
 
 	scope, err := runtime.NewScope(program.ScopeConfig{})
@@ -139,7 +139,16 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		{Size: layout.Fixed(1), Element: status},
 		{Size: layout.Measured(1, 0), Element: a.composer.Element()},
 	}})
-	unsubscribe := a.composer.Controller().Session().Subscribe(func(base.ChangeMap) { a.refreshCompletion() })
+	commands := base.DefaultCompletionKeys()
+	commands.Bind(base.Accept, input.Chord{Code: input.Enter})
+	var popup scene.Element
+	a.completion, popup = suggestions.New(suggestions.Config{
+		Editor: a.composer, Theme: theme, Title: commandsTitle, MinColumns: 32,
+		Keys: commands, CurrentToken: a.commandToken,
+		Candidates: func(query string) []base.Candidate {
+			return a.commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })
+		},
+	})
 	a.element = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
 		Key: agentKey,
 		// Session commands are shortcuts: they still answer behind an open review,
@@ -147,12 +156,11 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		Shortcut: func(event scene.Event) scene.EventResult { return event.Result(a.sessionKey(event.Input())) },
 		Preview:  func(event scene.Event) scene.EventResult { return event.Result(a.Handle(event.Input())) },
 		Detached: func() {
-			unsubscribe()
 			a.withdrawReview(program.ErrScopeClosed)
 			a.scope.Close()
 			a.conversation.Close()
 		},
-	}, Items: []scene.Item{{Element: body.Element()}, {Element: a.commandPopup()}, {Element: a.reviewDialog.Element()}}}).Element()
+	}, Items: []scene.Item{{Element: body.Element()}, {Element: popup}, {Element: a.reviewDialog.Element()}}}).Element()
 	// The scene and source lifecycle do not require terminal metadata support.
 	_ = runtime.Session().SetTitle("agent mock")
 	return a, nil
@@ -200,14 +208,14 @@ func (a *agent) sessionAction(action keymap.Action) bool {
 }
 
 func (a *agent) submit() {
-	line := strings.TrimSpace(a.composer.Controller().Text())
-	if line == "" {
+	raw := a.composer.Controller().Text()
+	if name, argument, command := parseCommand(raw); command {
+		a.composer.Controller().Clear()
+		a.runCommand(name, argument)
 		return
 	}
-	if name, argument, command := parseCommand(line); command {
-		a.composer.Controller().Clear()
-		a.completion.Dismiss()
-		a.runCommand(name, argument)
+	line := strings.TrimSpace(raw)
+	if line == "" {
 		return
 	}
 	if a.run != nil {

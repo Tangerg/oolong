@@ -14,6 +14,8 @@ Run `go run ./examples/agent` and read the [agent example](https://github.com/Ta
 
 Use `/plan fast` or `/plan careful` to choose the planning depth for the next request. `/help` lists the registered session commands.
 
+A command starts with `/` at the start of the prompt. A space before the slash makes the line ordinary text. Type `/hez`, move left once and press Enter when Help appears. This replaces the entire command with `/help`, including the extra `z`. Press Enter again to run it. Searching `/careful` also finds `/plan` through its description.
+
 ## Observe without mutating
 
 Construct the driver with `driver, err := automation.NewDriver(runtime)` and handle the error before retaining it. A missing session, scene or dispatcher returns `automation.ErrInvalid` at construction. The driver schedules queries and actions onto the UI owner. Its semantic handle may be retained from Build; queries run after attachment. It cannot prepare frames, advance a transport watermark, or close the program’s root. `Observe` reads the existing semantic projection and does not start painting, populate hidden content or create background work.

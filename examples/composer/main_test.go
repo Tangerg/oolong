@@ -280,3 +280,18 @@ func TestLargePasteCountsCRLFAsOneBoundary(t *testing.T) {
 		t.Fatal("two physical lines crossed the three-line attachment threshold")
 	}
 }
+
+func TestReferenceCompletionFollowsCursorInsideTheToken(t *testing.T) {
+	host, quit := runPrompt(t)
+	host.Shows(t, "Type @ to reference")
+	host.Type("see @archz")
+	host.Shows(t, "see @archz")
+	host.Press(input.Left)
+	host.Shows(t, "ownership and layering")
+	host.Press(input.Tab)
+	host.Shows(t, "see @docs/core/architecture.md")
+	host.Hides(t, "ownership and layering")
+	host.Press(input.Enter)
+	host.Shows(t, "sent: see @docs/core/architecture.md")
+	quit()
+}

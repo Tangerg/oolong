@@ -14,6 +14,8 @@ contentType: How-to
 
 使用 `/plan fast` 或 `/plan careful` 选择下一次请求的规划深度。`/help` 列出当前会话注册的命令。
 
+命令必须从提示词开头的 `/` 开始。在斜杠前加空格就会作为普通文本发送。输入 `/hez`，向左移动一格，等帮助命令出现后按回车。整条命令会被替换成 `/help`，多余的 `z` 也随之移除。再按一次回车执行。输入 `/careful` 也能通过说明找到 `/plan`。
+
 ## 观察不产生变更
 
 使用 `driver, err := automation.NewDriver(runtime)` 构造，并在保存 driver 之前处理错误。缺失会话、场景或 dispatcher 会在构造时返回 `automation.ErrInvalid`。Driver 将查询和动作调度到 UI 所有者；可以在 Build 阶段保存语义句柄，挂载后再查询。它无法准备帧、推进写入水位或关闭程序的 Root。`Observe` 读取现有语义投影，不启动绘制、不填充隐藏内容、不创建后台工作。

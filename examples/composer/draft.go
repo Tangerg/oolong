@@ -62,5 +62,4 @@ func (p *prompt) submit() {
 	})
 	p.status = "submitted; recall history without losing the current draft"
 	editor.Session().Reset("")
-	p.completion.Dismiss()
 }

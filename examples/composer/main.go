@@ -8,6 +8,7 @@ import (
 	"image"
 	"os"
 
+	"github.com/Tangerg/oolong/examples/internal/suggestions"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -21,13 +22,12 @@ import (
 )
 
 const (
-	submitPrompt                 keymap.Action    = "submit"
-	previousPrompt               keymap.Action    = "previous-prompt"
-	nextPrompt                   keymap.Action    = "next-prompt"
-	quitPrompt                   keymap.Action    = "quit"
-	pasteElement                 base.ElementKind = 1
-	largePasteLines                               = 3
-	minimumReferencePopupColumns                  = 38
+	submitPrompt    keymap.Action    = "submit"
+	previousPrompt  keymap.Action    = "previous-prompt"
+	nextPrompt      keymap.Action    = "next-prompt"
+	quitPrompt      keymap.Action    = "quit"
+	pasteElement    base.ElementKind = 1
+	largePasteLines                  = 3
 )
 
 func main() {
@@ -90,21 +90,16 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		Prompt: glyphs.Marker + " ",
 		Hints:  []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt},
 	})
-	p.completion = base.NewCompletion(base.CompletionConfig{
-		Look: theme.Look(glyphs), MaxRows: 5, Keys: base.DefaultCompletionKeys(),
+	var popup scene.Element
+	p.completion, popup = suggestions.New(suggestions.Config{
+		Editor: p.composer, Theme: theme, Title: "references", MinColumns: 38, MaxRows: 5,
+		Candidates: p.referenceCandidates,
 		CurrentToken: func() (base.Token, bool) {
 			return p.composer.Controller().TokenAtCursor(base.Trigger{Prefix: "@"})
-		},
-		Accept: func(candidate base.Candidate, token base.Token) {
-			p.composer.Controller().Replace(token.Line, token.Start, token.End, candidate.Text)
-			p.completion.Dismiss()
 		},
 	})
 	p.output.SetText([]text.Line{
 		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),
-	})
-	unsubscribe := p.composer.Controller().Session().Subscribe(func(base.ChangeMap) {
-		p.refreshCompletion()
 	})
 	body := scene.NewGroup(scene.GroupConfig{
 		Element: scene.ElementConfig{Paint: p.Draw}, Items: []scene.Item{{Element: p.composer.Element()}},
@@ -113,31 +108,9 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			return []image.Rectangle{grid.Area(0, space.Y-height, space.X, height)}
 		},
 	})
-	completionHelp := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		kit.Help{Theme: p.theme, Keys: kit.KeysFunc(p.completion.KeysFor), Show: []keymap.Action{base.Accept}}.Draw(frame.View)
-	}})
-	completionBody := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
-		{Element: p.completion.Element(), Size: layout.Measured(0, 0)},
-		{Element: completionHelp, Size: layout.Fixed(1)},
-	}})
-	panel := kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{
-		Glyphs: glyphs, Title: "references", Padding: layout.Symmetric(0, 1),
-	}, Content: completionBody.Element()})
-	popup := scene.NewGroup(scene.GroupConfig{
-		Element: scene.ElementConfig{Enabled: p.completion.Open}, Items: []scene.Item{{Element: panel.Element()}},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
-			if !p.completion.Open() {
-				return []image.Rectangle{{}}
-			}
-			width := max(0, min(max(panel.Element().Measure(layout.Across, space.Y), minimumReferencePopupColumns), space.X-2))
-			height := min(panel.HeightForWidth(width), space.Y)
-			y := max(space.Y-p.composer.HeightForWidth(space.X)-height, 0)
-			return []image.Rectangle{grid.Area(1, y, width, height)}
-		},
-	})
 	p.element = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
-		Key: "composer", Preview: func(event scene.Event) scene.EventResult { return event.Result(p.Handle(event.Input())) }, Detached: unsubscribe,
-	}, Items: []scene.Item{{Element: body.Element()}, {Element: popup.Element()}}}).Element()
+		Key: "composer", Preview: func(event scene.Event) scene.EventResult { return event.Result(p.Handle(event.Input())) },
+	}, Items: []scene.Item{{Element: body.Element()}, {Element: popup}}}).Element()
 	return p
 }
 

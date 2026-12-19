@@ -219,3 +219,44 @@ func TestPlanCommandSelectsThePlanningModeForTheNextRequest(t *testing.T) {
 	host.Press(input.Enter)
 	host.Shows(t, "skipped")
 }
+
+func TestSlashCompletionFollowsCursorInsideTheCommand(t *testing.T) {
+	host, wait := runAgent(t, mockBackend{}, 90, 24)
+	host.Shows(t, "Ask the mock agent")
+	host.Type("/hez")
+	host.Shows(t, "/hez")
+	host.Press(input.Left)
+	host.Shows(t, "show the commands")
+	host.Press(input.Enter)
+	host.Shows(t, "/help")
+	host.Hides(t, "show the commands")
+	host.Press(input.Enter)
+	host.Shows(t, "/plan <fast|careful>")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	wait()
+}
+
+func TestIndentedSlashIsOrdinaryPromptText(t *testing.T) {
+	host, wait := runAgent(t, waitingBackend{}, 90, 24)
+	host.Shows(t, "Ask the mock agent")
+	host.Type(" /quit")
+	host.Press(input.Enter)
+	host.Shows(t, "Waiting for a cancellable source")
+	host.Send(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl})
+	host.Shows(t, "cancelled")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	wait()
+}
+
+func TestCommandDescriptionSelectsItsVisibleCommand(t *testing.T) {
+	host, wait := runAgent(t, mockBackend{}, 90, 24)
+	host.Shows(t, "Ask the mock agent")
+	host.Type("/careful")
+	host.Shows(t, "choose fast or careful planning")
+	host.Press(input.Enter)
+	host.Type(" fast")
+	host.Press(input.Enter)
+	host.Shows(t, "planning mode: fast")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	wait()
+}
