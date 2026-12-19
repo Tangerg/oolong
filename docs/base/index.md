@@ -108,7 +108,9 @@ Keep the function returned by `Completion.Bind` and call it when removing the po
 
 In the composer example, type `see @arch`, add a final `z`, move left once and press Tab after the suggestion appears. The query is `arch` and the replaced range includes the final `z`. The [shared popup](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) binds to editor updates and detaches with its overlay.
 
-Use `PresentedCurrent` to direct a keyboard shortcut at a list or filter row in the last written frame. `Commands.Candidates` ranks visible details with names and aliases. `Candidate.WithPrefix` shifts the displayed matches.
+Use `PresentedCurrent` to direct a keyboard shortcut at a list or filter row in the last written frame. Use `commands.Find(query)` when you need the action. Each `CommandMatch[T]` captures the command and its registered value in the same search. Later registration changes leave the result intact. As with `Lookup`, copying a value that holds a pointer shares its target.
+
+For a popup or palette, pass `commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })`. A nil callback searches names and aliases only. `Candidate.LabelMatches` contains byte offsets in `candidate.DisplayLabel()`, which uses `Text` when `Label` is empty. `DetailMatches` counts bytes from the start of `Detail`. `WithPrefix` shifts only the label offsets and preserves the text to insert.
 
 A name and its aliases refer to one command. Replacing a command keeps its position and usage history, and releases any aliases omitted from the new registration. An exact alias can put a command first. A match on a hidden alias contributes no highlight offsets.
 

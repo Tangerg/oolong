@@ -295,18 +295,15 @@ func TestAClosedCompletionAnswersNothing(t *testing.T) {
 
 func TestCompletionOwnsCandidateMatchOffsets(t *testing.T) {
 	var completion base.Completion
-	matched := []int{1}
-	completion.Offer(base.Token{Query: "a"}, []base.Candidate{{Text: "alpha", Matched: matched}})
-	matched[0] = 4
-
-	candidate, ok := completion.Current()
-	if !ok || !reflect.DeepEqual(candidate.Matched, []int{1}) {
-		t.Fatalf("current candidate has offsets %v, want the offered snapshot", candidate.Matched)
-	}
-	candidate.Matched[0] = 3
-	candidate, _ = completion.Current()
-	if !reflect.DeepEqual(candidate.Matched, []int{1}) {
-		t.Fatalf("changing Current changed the stored offsets to %v", candidate.Matched)
+	label, detail := []int{1}, []int{2}
+	completion.Offer(base.Token{Query: "a"}, []base.Candidate{{Text: "alpha", Detail: "beta", LabelMatches: label, DetailMatches: detail}})
+	label[0], detail[0] = 4, 0
+	for range 2 {
+		candidate, ok := completion.Current()
+		if !ok || !reflect.DeepEqual(candidate.LabelMatches, []int{1}) || !reflect.DeepEqual(candidate.DetailMatches, []int{2}) {
+			t.Fatalf("current candidate did not retain both highlight snapshots: %+v", candidate)
+		}
+		candidate.LabelMatches[0], candidate.DetailMatches[0] = 3, 1
 	}
 
 	if !completion.Dismiss() {
@@ -462,7 +459,7 @@ func TestTheMatchedCharactersArePickedOut(t *testing.T) {
 	cLook := c.Look()
 	cLook.Accent = grid.Style{Attr: grid.Bold}
 	c.SetLook(cLook)
-	c.Offer(base.Token{}, []base.Candidate{{Text: "status", Matched: []int{0, 1}}})
+	c.Offer(base.Token{}, []base.Candidate{{Text: "status", LabelMatches: []int{0, 1}}})
 
 	s := grid.NewSurface(20, 1)
 	scenes.Mount(&c).Draw(s.View())
@@ -484,7 +481,7 @@ func TestAMatchInsideAClusterEmphasisesTheWholeCluster(t *testing.T) {
 	cLook.Accent = grid.Style{Attr: grid.Bold}
 	c.SetLook(cLook)
 	// "e" plus a combining acute: one cluster, two runes, the mark at offset 1.
-	c.Offer(base.Token{}, []base.Candidate{{Text: "éx", Matched: []int{1}}})
+	c.Offer(base.Token{}, []base.Candidate{{Text: "éx", LabelMatches: []int{1}}})
 
 	s := grid.NewSurface(10, 1)
 	scenes.Mount(&c).Draw(s.View())

@@ -108,7 +108,9 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 在 composer 示例中输入 `see @arch`，再加一个 `z`，向左移动一格，等候选出现后按 Tab。查询内容是 `arch`，替换范围包含末尾的 `z`。[共用弹层](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) 订阅编辑器更新，随覆盖层移除而解绑。
 
-用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或筛选行。`Commands.Candidates` 一并排序名称、别名和可见详情。`Candidate.WithPrefix` 会移动显示的匹配位置。
+用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或筛选行。要执行动作时，用 `commands.Find(query)`。每个 `CommandMatch[T]` 在本次搜索中一并取得命令和注册值。之后重新注册命令不会改写这份结果。和 `Lookup` 一样，值里的指针仍指向原对象。
+
+给补全弹层或命令面板传入 `commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })`。回调为 nil 时只查名称和别名。`Candidate.LabelMatches` 的字节偏移从 `candidate.DisplayLabel()` 开头算起，`Label` 为空时显示 `Text`。`DetailMatches` 从 `Detail` 开头算起。`WithPrefix` 只移动标签的匹配位置，保留原来的插入文本。
 
 名称和别名指向同一条命令。替换命令时，注册顺序和使用记录保持不变，新注册中省略的别名会被释放。精确命中别名可以让命令排在首位。隐藏别名的匹配位置不会用来高亮可见文字。
 

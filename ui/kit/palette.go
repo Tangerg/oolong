@@ -7,12 +7,12 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Palette draws matched commands in the caller's ranking, with each name's matched
+// Palette draws command candidates in the caller's ranking, with each field's matched
 // characters picked out so a subsequence match shows why it was found.
 type Palette struct {
-	// Found is drawn in order; appearance never reranks it.
-	Found    []base.Found
-	Selected int
+	// Candidates are drawn in order. Appearance never reranks them.
+	Candidates []base.Candidate
+	Selected   int
 
 	Theme  Theme
 	Glyphs Glyphs
@@ -37,14 +37,14 @@ func (p Palette) empty() string {
 	return p.Empty
 }
 
-func (p Palette) HeightForWidth(int) int { return max(len(p.Found), 1) }
+func (p Palette) HeightForWidth(int) int { return max(len(p.Candidates), 1) }
 
 func (p Palette) Draw(v grid.View) {
 	visible := v.Visible()
 	if visible.Empty() {
 		return
 	}
-	if len(p.Found) == 0 {
+	if len(p.Candidates) == 0 {
 		Label{Text: p.empty(), Style: p.Theme.Muted, Ellipsis: p.Glyphs.Ellipsis}.Draw(v)
 		return
 	}
@@ -52,8 +52,8 @@ func (p Palette) Draw(v grid.View) {
 	mark := p.marker()
 	marker := text.Width(mark)
 	w, _ := v.Size()
-	for y := visible.Min.Y; y < min(visible.Max.Y, len(p.Found)); y++ {
-		found := p.Found[y]
+	for y := visible.Min.Y; y < min(visible.Max.Y, len(p.Candidates)); y++ {
+		candidate := p.Candidates[y]
 		style := p.Theme.Text
 		if y == p.Selected {
 			style = p.Theme.Selection
@@ -61,20 +61,20 @@ func (p Palette) Draw(v grid.View) {
 				text.Of(mark, style).Draw(v, 0, y)
 			}
 		}
-		p.row(v, y, marker, w, found, style)
+		p.row(v, y, marker, w, candidate, style)
 	}
 }
 
 const paletteDetailGap = 2
 
-func (p Palette) row(v grid.View, y, x, w int, found base.Found, style grid.Style) {
-	name := text.Highlight(found.Command.Name, found.At, style, style.Merge(p.Theme.Accent))
+func (p Palette) row(v grid.View, y, x, w int, candidate base.Candidate, style grid.Style) {
+	accent := style.Merge(p.Theme.Accent)
+	name := text.Highlight(candidate.DisplayLabel(), candidate.LabelMatches, style, accent)
 	x = layout.Sum(x, name.Draw(v, x, y))
-
-	if found.Command.Title == "" || layout.Sum(x, paletteDetailGap) >= w {
+	room := layout.Remaining(w, x, paletteDetailGap)
+	if room == 0 || candidate.Detail == "" {
 		return
 	}
-	x = layout.Sum(x, paletteDetailGap)
-	Label{Text: found.Command.Title, Style: style.Merge(p.Theme.Muted), Ellipsis: p.Glyphs.Ellipsis}.
-		Draw(v.Sub(grid.Area(x, y, layout.Remaining(w, x), 1)))
+	detail := text.Highlight(candidate.Detail, candidate.DetailMatches, style.Merge(p.Theme.Muted), accent)
+	detail.Truncate(room, p.Glyphs.Ellipsis).Draw(v, layout.Sum(x, paletteDetailGap), y)
 }

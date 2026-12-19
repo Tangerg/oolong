@@ -87,9 +87,9 @@ func TestPickerHonorsActivationBinding(t *testing.T) {
 	}
 }
 
-func TestChoiceFieldsShareMatchOffsets(t *testing.T) {
+func TestChoiceFieldsUseTheirOwnMatchOffsets(t *testing.T) {
 	r := base.DefaultCompletionRenderer{Marker: ">", Indicator: text.Of("+", grid.Style{})}
-	c := base.Candidate{Label: "字", Detail: "blue", Matched: []int{0, 5}}
+	c := base.Candidate{Label: "字", Detail: "blue", LabelMatches: []int{0}, DetailMatches: []int{1}}
 	look := kit.Dark().Look(kit.Glyphs{})
 	view := grid.NewSurface(r.Width(c), 1).View()
 	r.DrawRow(view, c, true, look)

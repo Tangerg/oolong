@@ -120,14 +120,14 @@ func BenchmarkPaletteClippedDraw(b *testing.B) {
 		rows    = 10_000
 		visible = 40
 	)
-	found := make([]base.Found, rows)
+	found := make([]base.Candidate, rows)
 	for i := range found {
-		found[i] = base.Found{
-			Command: base.Command{Name: "inspect-session", Title: "Inspect a running session"},
-			At:      []int{0, 2, 5},
+		found[i] = base.Candidate{
+			Text: "inspect-session", Detail: "Inspect a running session",
+			LabelMatches: []int{0, 2, 5},
 		}
 	}
-	palette := kit.Palette{Found: found, Selected: rows / 2}
+	palette := kit.Palette{Candidates: found, Selected: rows / 2}
 	surface := grid.NewSurface(80, visible)
 	view := surface.View().Sub(grid.Area(0, -rows/2, 80, rows))
 

@@ -80,7 +80,7 @@ func TestExactAliasRanksTheRegistrationAndHighlightsItsVisibleName(t *testing.T)
 		t.Fatal("removed a command through an alias")
 	}
 	got := commands.Candidates("ab", nil)
-	if len(got) != 2 || got[0].Text != "a-b" || !slices.Equal(got[0].Matched, []int{0, 2}) {
+	if len(got) != 2 || got[0].Text != "a-b" || !slices.Equal(got[0].LabelMatches, []int{0, 2}) {
 		t.Fatalf("exact alias should rank first with offsets in the visible name, got %+v", got)
 	}
 	commands.Used("ab")

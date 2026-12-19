@@ -10,12 +10,12 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-func commands(t *testing.T) *base.Commands[struct{}] {
+func paletteCandidates(t *testing.T, query string) []base.Candidate {
 	t.Helper()
 	var c base.Commands[struct{}]
 	c.Add(base.Command{Name: "new-session", Title: "start again"}, struct{}{})
 	c.Add(base.Command{Name: "clear", Title: "empty the screen"}, struct{}{})
-	return &c
+	return c.Candidates(query, func(cmd base.Command) string { return cmd.Title })
 }
 
 // TestThePaletteShowsWhyEachCommandIsThere. With subsequence matching the reason is
@@ -23,13 +23,13 @@ func commands(t *testing.T) *base.Commands[struct{}] {
 // query tells a user nothing about why any of them is in it.
 func TestThePaletteShowsWhyEachCommandIsThere(t *testing.T) {
 	th := kit.Dark()
-	found := commands(t).Find("ns")
-	if len(found) == 0 || found[0].Command.Name != "new-session" {
+	found := paletteCandidates(t, "ns")
+	if len(found) == 0 || found[0].Text != "new-session" {
 		t.Fatalf("the query found %+v", found)
 	}
 
 	s := grid.NewSurface(40, 2)
-	kit.Palette{Found: found, Theme: th}.Draw(s.View())
+	kit.Palette{Candidates: found, Theme: th}.Draw(s.View())
 
 	// "n" of "new" and "s" of "session" are the two matched letters, and only those.
 	// The first row is the one under the cursor, so a matched letter on it is the
@@ -53,10 +53,10 @@ func TestThePaletteMarksTheSelection(t *testing.T) {
 	th := kit.Dark()
 	s := grid.NewSurface(40, 2)
 	kit.Palette{
-		Found:    commands(t).Find(""),
-		Selected: 1,
-		Theme:    th,
-		Glyphs:   kit.ASCII(),
+		Candidates: paletteCandidates(t, ""),
+		Selected:   1,
+		Theme:      th,
+		Glyphs:     kit.ASCII(),
 	}.Draw(s.View())
 
 	if got := rowOf(s.View(), 1, 40); !strings.HasPrefix(got, kit.ASCII().Marker+" ") {
@@ -76,13 +76,13 @@ func TestThePaletteSaysWhenNothingMatched(t *testing.T) {
 	// Nothing at all leaves the space blank, which reads as a bug rather than as an
 	// answer.
 	s := grid.NewSurface(40, 2)
-	kit.Palette{Found: nil}.Draw(s.View())
+	kit.Palette{Candidates: nil}.Draw(s.View())
 	if got := rowOf(s.View(), 0, 40); !strings.Contains(got, "no matching command") {
 		t.Errorf("the row is %q, want the palette to say so in words", got)
 	}
 	// And a caller with something better to say says it.
 	s.Reset()
-	kit.Palette{Found: nil, Empty: "nothing here"}.Draw(s.View())
+	kit.Palette{Candidates: nil, Empty: "nothing here"}.Draw(s.View())
 	if got := rowOf(s.View(), 0, 40); !strings.Contains(got, "nothing here") {
 		t.Errorf("the row is %q", got)
 	}
@@ -93,17 +93,17 @@ func TestThePaletteIsAtLeastOneRowTall(t *testing.T) {
 	if got := (kit.Palette{}).HeightForWidth(40); got != 1 {
 		t.Errorf("an empty palette measures %d rows, want 1", got)
 	}
-	if got := (kit.Palette{Found: commands(t).Find("")}).HeightForWidth(40); got != 2 {
+	if got := (kit.Palette{Candidates: paletteCandidates(t, "")}).HeightForWidth(40); got != 2 {
 		t.Errorf("measured %d rows for two commands", got)
 	}
 }
 
 func TestThePaletteDrawsIntoWhateverItIsGiven(t *testing.T) {
-	found := commands(t).Find("")
+	found := paletteCandidates(t, "")
 	// Narrower than a name, shorter than the list, and nothing at all.
-	kit.Palette{Found: found}.Draw(grid.NewSurface(4, 1).View())
-	kit.Palette{Found: found}.Draw(grid.NewSurface(40, 1).View())
-	kit.Palette{Found: found}.Draw(grid.View{})
+	kit.Palette{Candidates: found}.Draw(grid.NewSurface(4, 1).View())
+	kit.Palette{Candidates: found}.Draw(grid.NewSurface(40, 1).View())
+	kit.Palette{Candidates: found}.Draw(grid.View{})
 }
 
 // TestAWidgetWithNoLookDrawsNoLook. A theme nobody set is not a theme to fall back
@@ -111,7 +111,7 @@ func TestThePaletteDrawsIntoWhateverItIsGiven(t *testing.T) {
 // whose own the interface has never asked about.
 func TestAWidgetWithNoLookDrawsNoLook(t *testing.T) {
 	s := grid.NewSurface(40, 2)
-	kit.Palette{Found: commands(t).Find(""), Selected: 0}.Draw(s.View())
+	kit.Palette{Candidates: paletteCandidates(t, ""), Selected: 0}.Draw(s.View())
 	if got := gridtest.CellAt(s.View(), 0, 0).Style; got != (grid.Style{}) {
 		t.Errorf("an undressed palette drew %+v", got)
 	}
@@ -122,10 +122,10 @@ func TestCompletionAndPaletteRenderTheSameTabStops(t *testing.T) {
 	accent := grid.Style{Attr: grid.Bold}
 	for _, draw := range []func(grid.View){
 		func(v grid.View) {
-			base.DefaultCompletionRenderer{}.DrawRow(v, base.Candidate{Text: name, Matched: []int{2}}, false, base.Look{Accent: accent})
+			base.DefaultCompletionRenderer{}.DrawRow(v, base.Candidate{Text: name, LabelMatches: []int{2}}, false, base.Look{Accent: accent})
 		},
 		func(v grid.View) {
-			kit.Palette{Found: []base.Found{{Command: base.Command{Name: name}, At: []int{2}}}, Theme: kit.Theme{Accent: accent}}.Draw(v)
+			kit.Palette{Candidates: []base.Candidate{{Text: name, LabelMatches: []int{2}}}, Theme: kit.Theme{Accent: accent}}.Draw(v)
 		},
 	} {
 		surface := grid.NewSurface(12, 1)
@@ -133,5 +133,20 @@ func TestCompletionAndPaletteRenderTheSameTabStops(t *testing.T) {
 		if got := gridtest.CellAt(surface, 8, 0); got.Content() != "界" || got.Style != accent {
 			t.Fatalf("first cell after the tab = %+v", got)
 		}
+	}
+}
+
+func TestPaletteHighlightsDecoratedLabelAndDetailIndependently(t *testing.T) {
+	c := base.Candidate{Text: "insert", Label: "字", Detail: "blue", LabelMatches: []int{0}, DetailMatches: []int{1}}.WithPrefix("›")
+	accent := grid.Style{Attr: grid.Bold}
+	surface := grid.NewSurface(13, 1)
+	kit.Palette{Candidates: []base.Candidate{c}, Theme: kit.Theme{Accent: accent}}.Draw(surface.View())
+	for at, want := range map[int]string{1: "字", 6: "l"} {
+		if cell := gridtest.CellAt(surface, at, 0); cell.Content() != want || cell.Style != accent {
+			t.Fatalf("column %d = %+v, want accented %q", at, cell, want)
+		}
+	}
+	if gridtest.CellAt(surface, 0, 0).Style == accent || gridtest.CellAt(surface, 5, 0).Style == accent {
+		t.Fatal("highlight leaked into prefix or neighboring detail byte")
 	}
 }

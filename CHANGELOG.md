@@ -22,6 +22,8 @@ A bound completion now closes its request when lookup or cancellation panics. A 
 
 #### ui
 
+- `base.(*Commands[T]).Find` now returns `[]base.CommandMatch[T]`. Replace `base.Found` with a match and read its `Value` for the action registered at lookup time. For display, set `kit.Palette.Candidates` from `Commands.Candidates` in place of `kit.Palette.Found`. Replace `base.Candidate.Matched` with `LabelMatches` and `DetailMatches`, each measured in bytes from the start of its own field. Custom renderers can call `DisplayLabel()` to get the visible label.
+
 - Use `core/text.Mark[K].Intersects` to test a byte range. Replace `core/text.Mark[K].Covers` with `mark.Intersects(at, at+1)` for one byte and `core/text.Mark[K].Within` with `mark.Intersects(at, at)` for a caret. A caret can sit on either edge.
 
 - Keep the pointer returned by `core/program.(*Runtime).PrepareImages`. A `core/program.ImageSet` must not be copied. When a caller-owned host refuses to release a revoked upload, `Run` reports the error. Call `Close` again after `Run` to retry only the remaining releases. On Unix, handle `core/input.Resize` even if the row and column counts are unchanged. The event also reports a change in cell pixels.

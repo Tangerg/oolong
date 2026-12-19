@@ -13,12 +13,12 @@ import (
 type borrowedCandidate struct{ offsets []int }
 
 func (r *borrowedCandidate) Width(candidate base.Candidate) int {
-	r.offsets = candidate.Matched
+	r.offsets = candidate.LabelMatches
 	return 5
 }
 
 func (r *borrowedCandidate) DrawRow(_ grid.View, candidate base.Candidate, _ bool, _ base.Look) {
-	r.offsets = candidate.Matched
+	r.offsets = candidate.LabelMatches
 }
 
 func TestAppearanceCallbacksCannotRewriteMatchOffsetsAfterTheyReturn(t *testing.T) {
@@ -26,12 +26,12 @@ func TestAppearanceCallbacksCannotRewriteMatchOffsetsAfterTheyReturn(t *testing.
 
 	r := new(borrowedCandidate)
 	c := base.NewCompletion(base.CompletionConfig{Renderer: r})
-	c.Offer(base.Token{}, []base.Candidate{{Text: "abc", Matched: []int{1}}})
+	c.Offer(base.Token{}, []base.Candidate{{Text: "abc", LabelMatches: []int{1}}})
 	root := scenes.Mount(c.Element())
 	for _, project := range []func(){func() { c.Width() }, func() { root.Draw(grid.NewSurface(8, 1).View()) }} {
 		project()
 		r.offsets[0] = 9
-		if got, _ := c.Current(); !slices.Equal(got.Matched, []int{1}) {
+		if got, _ := c.Current(); !slices.Equal(got.LabelMatches, []int{1}) {
 			t.Errorf("appearance changed candidate: %+v", got)
 		}
 	}

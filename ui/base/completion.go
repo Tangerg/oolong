@@ -21,23 +21,24 @@ type Candidate struct {
 	// offered and what it inserts are usually the same thing.
 	Label  string
 	Detail string
-	// Matched contains byte offsets in the displayed label, one space and Detail.
-	// A match against only the label is also valid.
-	Matched []int
+	// LabelMatches and DetailMatches are byte offsets in DisplayLabel
+	// and Detail respectively, independent of spacing and alignment.
+	LabelMatches, DetailMatches []int
 }
 
 // WithPrefix decorates the displayed label without changing the inserted text.
 // Highlight offsets follow the original fields, including multibyte labels.
 func (c Candidate) WithPrefix(prefix string) Candidate {
-	c.Label = prefix + c.shown()
-	c.Matched = slices.Clone(c.Matched)
-	for i := range c.Matched {
-		c.Matched[i] += len(prefix)
+	c.Label = prefix + c.DisplayLabel()
+	cloneCandidateMatches(&c)
+	for i := range c.LabelMatches {
+		c.LabelMatches[i] += len(prefix)
 	}
 	return c
 }
 
-func (c Candidate) shown() string {
+// DisplayLabel is the text the renderer highlights and displays.
+func (c Candidate) DisplayLabel() string {
 	if c.Label != "" {
 		return c.Label
 	}
@@ -225,10 +226,7 @@ func (c *Completion) replace(next completionQuery, candidates []Candidate) (curr
 	}
 	return c.list.keys.Reset(func() {
 		c.query = next
-		items := own(c.list.items, candidates)
-		for i := range items {
-			items[i] = items[i].clone()
-		}
+		items := ownCandidates(c.list.items, candidates)
 		c.list.installItems(items, 0)
 		revision = c.list.contentRevision
 		if len(items) != 0 {
@@ -271,17 +269,26 @@ func (c *Completion) Current() (Candidate, bool) {
 	return candidate.snapshot(), ok
 }
 
+func cloneCandidateMatches(c *Candidate) {
+	c.LabelMatches = slices.Clone(c.LabelMatches)
+	c.DetailMatches = slices.Clone(c.DetailMatches)
+}
+
 func (c Candidate) snapshot() Candidate {
-	c.Matched = slices.Clone(c.Matched)
+	cloneCandidateMatches(&c)
 	return c
 }
 
-func (c Candidate) clone() Candidate {
-	c.Text = strings.Clone(c.Text)
-	c.Label = strings.Clone(c.Label)
-	c.Detail = strings.Clone(c.Detail)
-	c.Matched = slices.Clone(c.Matched)
-	return c
+func ownCandidates(dst, src []Candidate) []Candidate {
+	items := own(dst, src)
+	for i := range items {
+		item := &items[i]
+		item.Text = strings.Clone(item.Text)
+		item.Label = strings.Clone(item.Label)
+		item.Detail = strings.Clone(item.Detail)
+		cloneCandidateMatches(item)
+	}
+	return items
 }
 
 // Handle routes navigation and acceptance to a visible list. Dismissal is
@@ -406,7 +413,7 @@ func (r DefaultCompletionRenderer) prefix() int {
 
 // Width includes the label, the detail and their gap.
 func (r DefaultCompletionRenderer) Width(candidate Candidate) int {
-	width := layout.Sum(r.prefix(), text.Width(candidate.shown()))
+	width := layout.Sum(r.prefix(), text.Width(candidate.DisplayLabel()))
 	if candidate.Detail != "" {
 		width = layout.Sum(width, detailGap, text.Width(candidate.Detail))
 	}
@@ -455,21 +462,15 @@ func (r DefaultCompletionRenderer) DrawRow(v grid.View, candidate Candidate, sel
 	if at >= width {
 		return
 	}
-	shown := candidate.shown()
+	shown := candidate.DisplayLabel()
 	accent := style.Merge(look.Accent)
-	label := text.Highlight(shown, candidate.Matched, style, accent).Truncate(width-at, look.Ellipsis)
+	label := text.Highlight(shown, candidate.LabelMatches, style, accent).Truncate(width-at, look.Ellipsis)
 	at += label.Draw(v, at, 0)
 	room := layout.Remaining(width, at, detailGap)
 	if room == 0 || candidate.Detail == "" {
 		return
 	}
-	var offsets []int
-	for _, pos := range candidate.Matched {
-		if pos > len(shown) {
-			offsets = append(offsets, pos-len(shown)-1)
-		}
-	}
-	detail := text.Highlight(candidate.Detail, offsets, style.Merge(look.Subtle), accent).Truncate(room, look.Ellipsis)
+	detail := text.Highlight(candidate.Detail, candidate.DetailMatches, style.Merge(look.Subtle), accent).Truncate(room, look.Ellipsis)
 	detail.Draw(v, width-detail.Width(), 0)
 }
 

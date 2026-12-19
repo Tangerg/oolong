@@ -40,6 +40,10 @@ Every kit configuration over a base controller carries that controller's configu
 
 `DiffCode` renders `DiffRow` values with old and new line numbers and optional note rows. Copy and search use the same rendered rows.
 
+## Command palette
+
+Give `kit.Palette` the same candidates as a completion list. For example, `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` includes the title in search. Draw with `kit.Palette{Candidates: rows, Selected: index, Theme: theme, Glyphs: glyphs}.Draw(view)`. The palette keeps the supplied order. A title match stays highlighted if you decorate the name with `rows[i] = rows[i].WithPrefix("/")`.
+
 ## Theme ownership
 
 Every live skin takes its palette from one `Scope` field. Create `kit.NewThemeOwner(initial)` for a live application palette, pass `owner.Scope()` through component Config values, and call `owner.Set(next)` on the UI owner turn. The owner invalidates attached consumers without rebuilding their elements or controllers. `scope.With(kit.ThemeOverride{...})` creates an immutable branch, for a subtree or a single component. Resolution is application → ancestor scopes → local scope. A fixed palette is `theme.Scope()`, the scope of a private owner nobody else can change; a nil `Scope` keeps terminal default colours.

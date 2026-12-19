@@ -19,8 +19,16 @@ func TestCommandCandidatesRankVisibleFieldsAndPreserveHighlights(t *testing.T) {
 		t.Fatalf("ranking = %v", rows)
 	}
 	row := rows[2].WithPrefix("›")
-	if row.Detail != "状态" || row.Label != "›open" || row.Text != "open" || len(row.Matched) != 1 || row.Matched[0] != len("›open 状") || rows[2].Matched[0] != len("open 状") {
+	if row.Detail != "状态" || row.Label != "›open" || row.Text != "open" || len(row.LabelMatches) != 0 || len(row.DetailMatches) != 1 || row.DetailMatches[0] != len("状") || rows[2].DetailMatches[0] != len("状") {
 		t.Fatalf("highlight = %v", row)
+	}
+	row.DetailMatches[0] = 0
+	if rows[2].DetailMatches[0] != len("状") {
+		t.Fatal("prefix decoration shared detail offsets")
+	}
+	named := rows[0].WithPrefix("›")
+	if len(named.LabelMatches) != 1 || named.LabelMatches[0] != len("›状") || rows[0].LabelMatches[0] != len("状") {
+		t.Fatalf("decorated name = %+v, source = %+v", named, rows[0])
 	}
 }
 

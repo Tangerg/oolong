@@ -135,15 +135,15 @@ func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	completion := base.NewCompletion(base.CompletionConfig{Renderer: alternateCompletion{}})
-	completion.Offer(base.Token{}, []base.Candidate{{Text: "one", Matched: []int{0}}, {Text: "two"}})
+	completion.Offer(base.Token{}, []base.Candidate{{Text: "one", LabelMatches: []int{0}}, {Text: "two"}})
 	if completion.Width() != 9 || completion.Element().Measure(layout.Across, 0) != 9 {
 		t.Fatal("custom row width ignored")
 	}
 	gridtest.RequireRows(t, scenes.Paint(9, 1, completion), []string{"+one....."})
 	candidate, _ := completion.Current()
-	candidate.Matched[0] = 2
+	candidate.LabelMatches[0] = 2
 	again, _ := completion.Current()
-	if again.Matched[0] != 0 {
+	if again.LabelMatches[0] != 0 {
 		t.Fatal("candidate snapshot exposed mutable storage")
 	}
 	external := &themedExternalField{}

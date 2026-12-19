@@ -137,8 +137,11 @@ func (c *Commands[T]) Used(name string) {
 // meaning anything and the list is just the registry again.
 const maxRecentCommands = 16
 
-type Found struct {
+// CommandMatch pairs a command snapshot with the registered value captured
+// by Find. Value follows the same assignment semantics as Lookup.
+type CommandMatch[T any] struct {
 	Command Command
+	Value   T
 	// At is the byte offsets in the name that the query matched, for underlining
 	// them. It is empty for a match on an alias or for an empty query, because
 	// neither has anything to point at in the name being shown.
@@ -149,11 +152,11 @@ type Found struct {
 //
 // An empty query is every command, most recently used first, which is what a palette
 // shows when it opens.
-func (c *Commands[T]) Find(query string) []Found {
+func (c *Commands[T]) Find(query string) []CommandMatch[T] {
 	matches := c.rank(query, nil)
-	out := make([]Found, len(matches))
+	out := make([]CommandMatch[T], len(matches))
 	for i, found := range matches {
-		out[i] = Found{Command: found.command.snapshot(), At: found.match.At}
+		out[i] = CommandMatch[T]{Command: found.entry.command.snapshot(), Value: found.entry.value, At: found.match.At}
 	}
 	return out
 }
@@ -165,37 +168,40 @@ func (c *Commands[T]) Candidates(query string, detail func(Command) string) []Ca
 	matches := c.rank(query, detail)
 	rows := make([]Candidate, len(matches))
 	for i, found := range matches {
-		rows[i] = Candidate{Text: found.command.Name, Detail: found.detail, Matched: found.match.At}
+		row := Candidate{Text: found.entry.command.Name, Detail: found.detail}
+		if found.rank == visibleDetail {
+			row.DetailMatches = found.match.At
+		} else {
+			row.LabelMatches = found.match.At
+		}
+		rows[i] = row
 	}
 	return rows
 }
 
-func (c *Commands[T]) rank(query string, detail func(Command) string) []commandMatch {
-	var matches []commandMatch
+func (c *Commands[T]) rank(query string, detail func(Command) string) []rankedCommand[T] {
+	var matches []rankedCommand[T]
 	if query == "" {
-		matches = make([]commandMatch, 0, len(c.list))
+		matches = make([]rankedCommand[T], 0, len(c.list))
 	}
 	matcher := fuzzy.NewMatcher(query)
 	exact := c.index[query]
 	for _, entry := range c.list {
-		cmd := &entry.command
 		var description string
 		if detail != nil {
-			description = detail(cmd.snapshot())
+			description = detail(entry.command.snapshot())
 		}
-		m, ok := matchCommand(&matcher, cmd, description)
+		m, ok := matchCommand(&matcher, entry, description)
 		if !ok {
 			continue
 		}
 		if entry == exact {
 			m.rank = exactSpelling
 		}
-		if recent := slices.Index(c.used, entry); recent >= 0 {
-			m.recency = len(c.used) - recent
-		}
+		m.recency = c.recency(entry)
 		matches = append(matches, m)
 	}
-	slices.SortStableFunc(matches, commandMatch.compare)
+	slices.SortStableFunc(matches, rankedCommand[T].compare)
 	return matches
 }
 
@@ -208,18 +214,30 @@ const (
 	visibleDetail
 )
 
-type commandMatch struct {
-	command *Command
+func (c *Commands[T]) recency(entry *registeredCommand[T]) uint8 {
+	var weight uint8 = maxRecentCommands
+	for _, used := range c.used {
+		if used == entry {
+			return weight
+		}
+		weight--
+	}
+	return 0
+}
+
+type rankedCommand[T any] struct {
+	entry   *registeredCommand[T]
 	detail  string
 	match   fuzzy.Match
-	recency int
+	recency uint8
 	rank    commandRank
 }
 
 // The visible name owns the highlights even if an exact alias determines
 // rank. Matches on hidden aliases contribute a score but no offsets.
-func matchCommand(q *fuzzy.Matcher, cmd *Command, detail string) (commandMatch, bool) {
-	m := commandMatch{command: cmd, detail: detail, rank: visibleName}
+func matchCommand[T any](q *fuzzy.Matcher, entry *registeredCommand[T], detail string) (rankedCommand[T], bool) {
+	cmd := &entry.command
+	m := rankedCommand[T]{entry: entry, detail: detail, rank: visibleName}
 	if name, ok := q.Score(cmd.Name); ok {
 		m.match = name
 		return m, true
@@ -229,20 +247,17 @@ func matchCommand(q *fuzzy.Matcher, cmd *Command, detail string) (commandMatch, 
 		return m, true
 	}
 	if detail == "" {
-		return commandMatch{}, false
+		return rankedCommand[T]{}, false
 	}
 	hit, ok := q.Score(detail)
 	if !ok {
-		return commandMatch{}, false
-	}
-	for i := range hit.At {
-		hit.At[i] += len(cmd.Name) + 1
+		return rankedCommand[T]{}, false
 	}
 	m.rank, m.match = visibleDetail, hit
 	return m, true
 }
 
-func (a commandMatch) compare(b commandMatch) int {
+func (a rankedCommand[T]) compare(b rankedCommand[T]) int {
 	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(b.match.Score, a.match.Score), cmp.Compare(b.recency, a.recency))
 }
 

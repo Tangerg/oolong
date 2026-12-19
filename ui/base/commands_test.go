@@ -38,7 +38,7 @@ func registry() *base.Commands[string] {
 	return &c
 }
 
-func names(found []base.Found) []string {
+func names[T any](found []base.CommandMatch[T]) []string {
 	out := make([]string, len(found))
 	for i, f := range found {
 		out[i] = f.Command.Name
@@ -166,7 +166,14 @@ func TestCommandsIgnoreUseOfSomethingUnregistered(t *testing.T) {
 func TestCommandsReplaceByName(t *testing.T) {
 	c := registry()
 	before := c.Len()
+	found := c.Find("cls")
 	c.Add(base.Command{Name: "clear", Title: "something else"}, "replacement")
+	if len(found) != 1 || found[0].Command.Title != "empty the screen" || found[0].Value != "value:clear" {
+		t.Fatalf("alias match changed after replacement: %+v", found)
+	}
+	if current := c.Find("clear"); len(current) != 1 || current[0].Value != "replacement" {
+		t.Fatalf("new match = %+v", current)
+	}
 	if c.Len() != before {
 		t.Errorf("adding a command of an existing name made %d of them", c.Len())
 	}

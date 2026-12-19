@@ -219,8 +219,8 @@ func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 
 func TestPaletteMarkerUsesTheReservedTextColumns(t *testing.T) {
 	palette := kit.Palette{
-		Found:  []base.Found{{Command: base.Command{Name: "one"}}, {Command: base.Command{Name: "two"}}},
-		Glyphs: kit.Glyphs{Marker: "a\tb"},
+		Candidates: []base.Candidate{{Text: "one"}, {Text: "two"}},
+		Glyphs:     kit.Glyphs{Marker: "a\tb"},
 	}
 	surface := grid.NewSurface(16, 2)
 	palette.Draw(surface.View().Sub(grid.Area(3, 0, 13, 2)))

@@ -16,7 +16,7 @@ import (
 func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
 	candidates := make([]base.Candidate, base.DefaultCollectionPageSize+1)
 	for i := range candidates {
-		candidates[i] = base.Candidate{Text: strconv.Itoa(i), Matched: []int{0}}
+		candidates[i] = base.Candidate{Text: strconv.Itoa(i), LabelMatches: []int{0}}
 	}
 	var completion base.Completion
 	completion.Offer(base.Token{}, candidates)
@@ -31,9 +31,9 @@ func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
 		t.Fatalf("page = %+v", page)
 	}
 	page.Items[0].Text = "changed snapshot"
-	page.Items[0].Matched[0] = 9
+	page.Items[0].LabelMatches[0] = 9
 	current, _ := completion.Current()
-	if current.Text != candidates[0].Text || current.Matched[0] != 0 {
+	if current.Text != candidates[0].Text || current.LabelMatches[0] != 0 {
 		t.Fatalf("read borrowed the owned candidate: %+v", current)
 	}
 	query := base.CollectionQuery{ContentRevision: revision, Start: base.DefaultCollectionPageSize, Limit: 1}
@@ -54,9 +54,9 @@ func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
 	if selection.Address != address || !selection.Present || selection.Item.Text != candidates[1].Text {
 		t.Fatalf("selected candidate = %+v", selection)
 	}
-	selection.Item.Matched[0] = 9
+	selection.Item.LabelMatches[0] = 9
 	current, _ = completion.Current()
-	if current.Text != candidates[1].Text || current.Matched[0] != 0 {
+	if current.Text != candidates[1].Text || current.LabelMatches[0] != 0 {
 		t.Fatalf("selection borrowed the owned candidate: %+v", current)
 	}
 }
@@ -95,11 +95,11 @@ func TestCompletionActivationAcceptsTheAddressedCandidate(t *testing.T) {
 	var accepted base.Candidate
 	var offered base.Token
 	completion := base.NewCompletion(base.CompletionConfig{Accept: func(candidate base.Candidate, token base.Token) {
-		candidate.Matched[0] = 9
+		candidate.LabelMatches[0] = 9
 		accepted, offered = candidate, token
 	}})
 	token := base.Token{Query: "a"}
-	completion.Offer(token, []base.Candidate{{Text: "alpha", Matched: []int{0}}, {Text: "apple", Matched: []int{0}}})
+	completion.Offer(token, []base.Candidate{{Text: "alpha", LabelMatches: []int{0}}, {Text: "apple", LabelMatches: []int{0}}})
 	root := semanticOwner(t, completion.Element())
 	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, completion.Element())}
 	completion.Do(base.SelectNext)
@@ -107,7 +107,7 @@ func TestCompletionActivationAcceptsTheAddressedCandidate(t *testing.T) {
 	if err != nil || result.State != scene.Applied || accepted.Text != "alpha" || offered != token || completion.Open() {
 		t.Fatalf("activation = %+v, %v, accepted=%+v token=%+v open=%t", result, err, accepted, offered, completion.Open())
 	}
-	if candidate := result.Value.(base.Candidate); candidate.Text != "alpha" || candidate.Matched[0] != 0 {
+	if candidate := result.Value.(base.Candidate); candidate.Text != "alpha" || candidate.LabelMatches[0] != 0 {
 		t.Fatalf("acceptance callback changed the result: %+v", candidate)
 	}
 }
