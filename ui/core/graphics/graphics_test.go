@@ -325,6 +325,56 @@ func TestTransmitChunksWhatDoesNotFit(t *testing.T) {
 	}
 }
 
+func TestUploadFrameChargesEveryChunkAndOwnsItsBytes(t *testing.T) {
+	const number = 4294967295
+	for _, n := range []int{33, 3071, 3072, 3073, 6144, 6145} {
+		data := png(12, 34, n)
+		var stream bytes.Buffer
+		pixels, err := graphics.Upload(&stream, number, data)
+		testcheck.NoError(t, err)
+		if pixels != image.Pt(12, 34) || !bytes.HasPrefix(stream.Bytes(), []byte("\x1b_Ga=t,f=100,I=4294967295,m=")) {
+			t.Fatalf("%d-byte request: %v %q", n, pixels, stream.Bytes())
+		}
+		short, empty, err := graphics.UploadFrame(number, data, stream.Len()-1)
+		if !errors.Is(err, graphics.ErrFrameTooLarge) || short != nil || empty != (image.Point{}) {
+			t.Fatalf("%d-byte request crossed its frame budget: %d bytes %v %v", n, len(short), empty, err)
+		}
+		frame, size, err := graphics.UploadFrame(number, data, stream.Len())
+		testcheck.NoError(t, err)
+		clear(data)
+		if size != pixels || !bytes.Equal(frame, stream.Bytes()) {
+			t.Fatalf("%d-byte request differs between stream and queued frame", n)
+		}
+	}
+}
+
+func BenchmarkUploadFrame(b *testing.B) {
+	data := png(512, 512, 1<<20)
+	var stream bytes.Buffer
+	if _, err := graphics.Upload(&stream, 1, data); err != nil {
+		b.Fatal(err)
+	}
+	b.Run("exact", func(b *testing.B) {
+		b.ReportAllocs()
+		b.SetBytes(int64(len(data)))
+		for b.Loop() {
+			frame, _, err := graphics.UploadFrame(1, data, stream.Len())
+			if err != nil || len(frame) != stream.Len() {
+				b.Fatalf("frame length %d, error %v", len(frame), err)
+			}
+		}
+	})
+	b.Run("one-byte-short", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _, err := graphics.UploadFrame(1, data, stream.Len()-1)
+			if !errors.Is(err, graphics.ErrFrameTooLarge) {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 func TestPaintAndEraseNameTheImage(t *testing.T) {
 	transmitted := graphics.Image{ID: 9}
 	var buf bytes.Buffer
@@ -368,9 +418,12 @@ func TestGraphicsWritesRejectSilentTruncation(t *testing.T) {
 			_, err := graphics.Transmit(shortWriter{}, 1, data)
 			return err
 		},
-		"paint":  func() error { return (graphics.Image{ID: 1}).Placement(1).Paint(shortWriter{}, image.Pt(1, 1), -1) },
-		"erase":  func() error { return (graphics.Image{ID: 1}).Placement(1).Erase(shortWriter{}) },
-		"inline": func() error { return graphics.Inline(shortWriter{}, data, image.Pt(1, 1)) },
+		"upload":  func() error { _, err := graphics.Upload(shortWriter{}, 1, data); return err },
+		"query":   func() error { return graphics.QueryPNG(shortWriter{}, 1) },
+		"release": func() error { return (graphics.Image{ID: 1}).Release(shortWriter{}) },
+		"paint":   func() error { return (graphics.Image{ID: 1}).Placement(1).Paint(shortWriter{}, image.Pt(1, 1), -1) },
+		"erase":   func() error { return (graphics.Image{ID: 1}).Placement(1).Erase(shortWriter{}) },
+		"inline":  func() error { return graphics.Inline(shortWriter{}, data, image.Pt(1, 1)) },
 	}
 	for name, operation := range operations {
 		if err := operation(); !errors.Is(err, io.ErrShortWrite) {
@@ -470,6 +523,12 @@ func TestNothingIsWrittenWithoutAnIdentity(t *testing.T) {
 	// the sequence that can take somebody else's picture off the screen.
 	data := png(8, 8, 64)
 	var buf bytes.Buffer
+	if _, err := graphics.Upload(&buf, 0, data); err == nil {
+		t.Error("an upload without a request number was accepted")
+	}
+	if frame, _, err := graphics.UploadFrame(0, data, 1024); err == nil || frame != nil {
+		t.Error("an upload frame without a request number was accepted")
+	}
 	if _, err := graphics.Transmit(&buf, 0, data); err == nil {
 		t.Error("a transmission with no identity was accepted")
 	}

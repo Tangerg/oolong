@@ -8,6 +8,8 @@ Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find
 
 LaTeX now spaces custom radical signs using their displayed text. A completely filtered sign or delimiter no longer adds empty rows to a formula. A fraction keeps space for its numerator and denominator.
 
+Image uploads check the full Kitty frame size before encoding. A cancellation observed before admission leaves no pending reply. A reply with a unique request number but no status reports a malformed reply immediately. Custom hosts can pass `writer.MaxFrameBytes()` to `core/graphics.UploadFrame` to prepare an owned frame within the configured limit.
+
 ### Breaking changes
 
 #### ui

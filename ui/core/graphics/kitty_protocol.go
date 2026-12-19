@@ -37,15 +37,22 @@ const (
 )
 
 const (
-	transmitFormat = kittyStart + actionField + "=" + transmitAction + "," + formatField + "=%d,%s," + moreField + "=%d;%s" + kittyEnd
-	continueFormat = kittyStart + moreField + "=%d;%s" + kittyEnd
-	placeFormat    = kittyStart + actionField + "=" + placeAction + "," + imageIDField + "=%d," + placementField + "=%d%s," +
-		columnsField + "=%d," + rowsField + "=%d," + layerField + "=%d," + cursorPolicyField + "=%d," + quietField + "=%d;" + kittyEnd
+	pngFormat       = formatField + "=100"
+	suppressReplies = quietField + "=2"
+	preserveCursor  = cursorPolicyField + "=1"
+	transmitPrefix  = kittyStart + actionField + "=" + transmitAction + "," + pngFormat + ","
+	transmitFormat  = transmitPrefix + imageIDField + "=%d," + suppressReplies + "," + moreField + "="
+	uploadFormat    = transmitPrefix + imageNumberField + "=%d," + moreField + "="
+	continuePrefix  = kittyStart + moreField + "="
+	lastChunk       = "0;"
+	moreChunks      = "1;"
+	placeFormat     = kittyStart + actionField + "=" + placeAction + "," + imageIDField + "=%d," + placementField + "=%d%s," +
+		columnsField + "=%d," + rowsField + "=%d," + layerField + "=%d," + preserveCursor + "," + suppressReplies + ";" + kittyEnd
 	cropFormat  = "," + sourceXField + "=%d," + sourceYField + "=%d," + sourceWidthField + "=%d," + sourceHeightField + "=%d"
 	eraseFormat = kittyStart + actionField + "=" + deleteAction + "," + deleteField + "=" + deletePlacement + "," +
-		imageIDField + "=%d," + placementField + "=%d," + quietField + "=%d;" + kittyEnd
+		imageIDField + "=%d," + placementField + "=%d," + suppressReplies + ";" + kittyEnd
 	releaseFormat = kittyStart + actionField + "=" + deleteAction + "," + deleteField + "=" + deleteImageData + "," +
-		imageIDField + "=%d," + quietField + "=%d;" + kittyEnd
+		imageIDField + "=%d," + suppressReplies + ";" + kittyEnd
 	queryFormat = kittyStart + imageIDField + "=%d," + actionField + "=" + queryAction + "," + transmissionField + "=" + directData + "," +
-		formatField + "=%d;%s" + kittyEnd
+		pngFormat + ";%s" + kittyEnd
 )

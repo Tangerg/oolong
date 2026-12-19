@@ -3,7 +3,6 @@ package term
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"image"
@@ -74,7 +73,9 @@ type uploadResult struct {
 
 // Transmit waits for the terminal to acknowledge a PNG and returns its live resource.
 // Call it from a worker so the UI owner can consume input while the terminal replies.
-// Cancellation ends an unfinished request. A late allocation is still deleted.
+// The byte limit applies to the whole encoded frame, including each chunk header.
+// Cancellation observed before queue admission leaves no pending request.
+// After admission it ends the wait and the terminal deletes a late allocation.
 // Exhausting the nonzero request numbers returns [ErrImageNumbersExhausted].
 func (t *Terminal) Transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
 	upload, err := t.startUpload(ctx, png)
@@ -94,22 +95,29 @@ func (t *Terminal) startUpload(ctx context.Context, png []byte) (*imageUpload, e
 	}
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return nil, context.Cause(ctx)
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
 	}
-	if err := t.imageAdmission(len(png)); err != nil {
+	if err := t.imageAdmission(); err != nil {
 		return nil, err
 	}
 	number, err := graphicsRequests.next()
 	if err != nil {
 		return nil, err
 	}
-	var payload bytes.Buffer
-	size, err := graphics.Upload(&payload, number, png)
+	payload, size, err := graphics.UploadFrame(number, png, t.writer.MaxFrameBytes())
+	if errors.Is(err, graphics.ErrFrameTooLarge) {
+		return nil, ErrPayloadTooLarge
+	}
 	if err != nil {
 		return nil, err
 	}
-	if _, err := t.writer.Queue(payload.Bytes()); err != nil {
+	// Preparing a frame can take longer than the request's remaining
+	// lifetime. Once queued, even a cancelled upload needs a reply.
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
+	if _, err := t.writer.Queue(payload); err != nil {
 		return nil, err
 	}
 	if t.uploads == nil {
@@ -123,7 +131,7 @@ func (t *Terminal) startUpload(ctx context.Context, png []byte) (*imageUpload, e
 	return upload, nil
 }
 
-func (t *Terminal) imageAdmission(sourceBytes int) error {
+func (t *Terminal) imageAdmission() error {
 	if t.stopped() {
 		return ErrClosed
 	}
@@ -134,11 +142,6 @@ func (t *Terminal) imageAdmission(sourceBytes int) error {
 	}
 	if len(t.uploads)+len(t.deletions) >= maxImageUploads {
 		return ErrImageUploadCapacity
-	}
-	// The frame carries at least the base64 of the source. Refusing on that lower
-	// bound avoids encoding an image whose frame the writer could never accept.
-	if !t.writer.fits(base64.StdEncoding.EncodedLen(sourceBytes)) {
-		return ErrPayloadTooLarge
 	}
 	return nil
 }

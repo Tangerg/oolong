@@ -5,19 +5,13 @@
 package graphics
 
 import (
-	"bytes"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"io"
 	"math"
 	"math/big"
-	"strconv"
-	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/ansi"
 	"github.com/Tangerg/oolong/ui/core/termenv"
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
@@ -77,17 +71,6 @@ type Image struct {
 	Size image.Point
 }
 
-// pngSize reads only the image configuration. The standard decoder owns PNG
-// validation; this package owns terminal transport, not a second partial parser for
-// the same format.
-func pngSize(data []byte) (image.Point, error) {
-	config, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return image.Point{}, fmt.Errorf("graphics: read PNG size: %w", err)
-	}
-	return image.Pt(config.Width, config.Height), nil
-}
-
 // Both Kitty identities must be nonzero; zero means unspecified and cannot
 // address the transmission or placement for later removal.
 var (
@@ -95,63 +78,8 @@ var (
 	errPlacementIdentity = errors.New("graphics: placement identity must be nonzero")
 )
 
-const (
-	chunkLimit           = 4096
-	kittyPNG             = 100
-	kittySuppressReplies = 2
-	kittyPreserveCursor  = 1
-	// Kitty puts lower layers behind non-default cell backgrounds.
-	minimumImageLayer = math.MinInt32 / 2
-)
-
-// Transmit separates upload from placement so moving an image does not resend
-// its PNG payload on every frame.
-func Transmit(w io.Writer, id uint32, png []byte) (Image, error) {
-	if id == 0 {
-		return Image{}, errImageIdentity
-	}
-	size, err := transmit(w, fmt.Sprintf(imageIDField+"=%d,"+quietField+"=%d", id, kittySuppressReplies), png)
-	if err != nil {
-		return Image{}, err
-	}
-	return Image{ID: id, Size: size}, nil
-}
-
-// Upload requests a fresh physical identity, even when another image already has
-// this number. Only the terminal's matching reply identifies the created image.
-func Upload(w io.Writer, number uint32, png []byte) (image.Point, error) {
-	if number == 0 {
-		return image.Point{}, errImageIdentity
-	}
-	return transmit(w, fmt.Sprintf(imageNumberField+"=%d", number), png)
-}
-
-func transmit(w io.Writer, identity string, png []byte) (image.Point, error) {
-	size, err := pngSize(png)
-	if err != nil {
-		return image.Point{}, err
-	}
-	const rawChunk = chunkLimit / 4 * 3
-	for offset := 0; offset < len(png); {
-		end := min(offset+rawChunk, len(png))
-		more := 0
-		if end < len(png) {
-			more = 1
-		}
-		chunk := base64.StdEncoding.EncodeToString(png[offset:end])
-		var sequence string
-		if offset == 0 {
-			sequence = fmt.Sprintf(transmitFormat, kittyPNG, identity, more, chunk)
-		} else {
-			sequence = fmt.Sprintf(continueFormat, more, chunk)
-		}
-		if err := writeString(w, sequence); err != nil {
-			return image.Point{}, err
-		}
-		offset = end
-	}
-	return size, nil
-}
+// Kitty puts lower layers behind non-default cell backgrounds.
+const minimumImageLayer = math.MinInt32 / 2
 
 // ImagePlacement is one independently removable placement of transmitted data.
 // ID is nonzero and unique among simultaneous placements of the same image.
@@ -216,7 +144,7 @@ func (p ImagePlacement) Paint(w io.Writer, size image.Point, layer int) error {
 		}
 		crop = fmt.Sprintf(cropFormat, bounds.Min.X, bounds.Min.Y, bounds.Dx(), bounds.Dy())
 	}
-	return writeString(w, fmt.Sprintf(placeFormat, p.Image.ID, p.ID, crop, size.X, size.Y, layer, kittyPreserveCursor, kittySuppressReplies))
+	return writeCommand(w, fmt.Appendf(nil, placeFormat, p.Image.ID, p.ID, crop, size.X, size.Y, layer))
 }
 
 func validKittyPoint(point image.Point) bool {
@@ -228,7 +156,7 @@ func (p ImagePlacement) Erase(w io.Writer) error {
 	if err := p.identified(); err != nil {
 		return err
 	}
-	return writeString(w, fmt.Sprintf(eraseFormat, p.Image.ID, p.ID, kittySuppressReplies))
+	return writeCommand(w, fmt.Appendf(nil, eraseFormat, p.Image.ID, p.ID))
 }
 
 // Release destroys transmitted data and all placements. The handle must not be
@@ -237,41 +165,7 @@ func (i Image) Release(w io.Writer) error {
 	if i.ID == 0 {
 		return errImageIdentity
 	}
-	return writeString(w, fmt.Sprintf(releaseFormat, i.ID, kittySuppressReplies))
-}
-
-// Inline is limited to Printed output because iTerm2 supplies no reusable
-// placement identity or erasure. Box dimensions are cells; the protocol fits
-// the image inside them while preserving its aspect ratio. As for Paint, a zero
-// dimension keeps the protocol's automatic sizing.
-func Inline(w io.Writer, data []byte, size image.Point) error {
-	if _, err := pngSize(data); err != nil {
-		return err
-	}
-	// The payload is base64 for the same reason a clipboard's is: the alphabet holds
-	// neither the escape byte nor the terminator, so image data cannot end the
-	// sequence early and have the rest of itself read as commands.
-	sequence := fmt.Sprintf(ansi.OSCPrefix(ansi.OSCiTerm2)+"File=inline=1;size=%d;width=%s;height=%s;preserveAspectRatio=1:%s%c",
-		len(data), inlineExtent(size.X), inlineExtent(size.Y), base64.StdEncoding.EncodeToString(data), ansi.Bell)
-	return writeString(w, sequence)
-}
-
-// inlineExtent spells one box dimension in cells, or "auto" for iTerm2 to size it
-// from the image.
-func inlineExtent(cells int) string {
-	if cells <= 0 {
-		return "auto"
-	}
-	return strconv.Itoa(cells)
-}
-
-// writeString gives every graphics sequence io.Writer's complete-write semantics.
-// io.Copy detects a writer that returns a short count without the required error;
-// formatting directly into such a writer would otherwise report a truncated escape
-// as successfully delivered.
-func writeString(w io.Writer, sequence string) error {
-	_, err := io.Copy(w, strings.NewReader(sequence))
-	return err
+	return writeCommand(w, fmt.Appendf(nil, releaseFormat, i.ID))
 }
 
 // Fit is the cell box an image of pixels should occupy, keeping its aspect ratio

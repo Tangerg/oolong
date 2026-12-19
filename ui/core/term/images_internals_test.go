@@ -391,7 +391,37 @@ func TestCancelledImageChecksItsLifetimeBeforeTheWatcherRuns(t *testing.T) {
 	}
 }
 
+func TestImageUploadReportsTheWriterFrameLimit(t *testing.T) {
+	data := uploadPNG(t)
+	var smallest bytes.Buffer
+	_, err := graphics.Upload(&smallest, 1, data)
+	testcheck.NoError(t, err)
+	writer := NewWriter(WriterConfig{Destination: io.Discard, MaxFrameBytes: smallest.Len() - 1})
+	defer func() { _ = writer.Close() }()
+	terminal := &Terminal{writer: writer, imageProtocol: graphics.Kitty}
+	if _, err = terminal.Transmit(t.Context(), data); !errors.Is(err, ErrPayloadTooLarge) || writer.Queued() != 0 {
+		t.Fatalf("oversized upload: %v, queued %d frames", err, writer.Queued())
+	}
+}
+
+func TestImageCancelledBeforeAdmissionLeavesNoAllocation(t *testing.T) {
+	terminal := uploadTerminal(t, io.Discard)
+	ctx := &delayedImageCancellation{done: make(chan struct{})}
+	// Model cancellation just after the first context check, before
+	// the terminal has finished preparing the frame.
+	ctx.afterCheck = sync.OnceFunc(func() {
+		ctx.cancelled.Store(true)
+		close(ctx.done)
+	})
+	_, err := terminal.Transmit(ctx, uploadPNG(t))
+	if !errors.Is(err, context.Canceled) || terminal.writer.Queued() != 0 || len(terminal.uploads) != 0 {
+		t.Fatalf("cancelled upload: %v, queued %d frames with %d replies pending", err, terminal.writer.Queued(), len(terminal.uploads))
+	}
+}
+
 type delayedImageCancellation struct {
+	afterCheck func()
+
 	cancelled atomic.Bool
 	done      chan struct{}
 }
@@ -402,6 +432,9 @@ func (*delayedImageCancellation) Value(any) any               { return nil }
 func (c *delayedImageCancellation) Err() error {
 	if c.cancelled.Load() {
 		return context.Canceled
+	}
+	if c.afterCheck != nil {
+		c.afterCheck()
 	}
 	return nil
 }

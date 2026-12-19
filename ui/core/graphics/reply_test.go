@@ -61,6 +61,7 @@ func TestConflictingReplyNumbersCannotChooseARequest(t *testing.T) {
 	for _, body := range []string{
 		"Gi=12,I=1,I=2;OK", "Gi=12,I=1,I=1;OK", "Gi=12,I=bad,I=2;OK", "Gi=12,I=2,I=bad;OK",
 		"G,I=1,I=2;ENOMEM", "G,I=1,I=1;ENOMEM", "G,I=bad,I=2;ENOMEM", "GI=2,I=4294967296;ENOMEM",
+		"GI=7,I=7,I=8", "Gi=77,I=13,I=false", "GI=4294967296",
 	} {
 		reply, err := graphics.ParseReply(body)
 		if !errors.Is(err, graphics.ErrMalformedReply) || reply.Number != 0 {
@@ -72,6 +73,7 @@ func TestConflictingReplyNumbersCannotChooseARequest(t *testing.T) {
 func TestMalformedImageIdentityPreservesOnlyUnambiguousRequestNumber(t *testing.T) {
 	for _, body := range []string{
 		"Gi=broken,I=13;OK", "Gi=1,i=2,I=13;OK", "G,I=13,x=1;ENOMEM", "G,I=13;OK",
+		"Gi=77,I=13", "G,I=13", "GI=13",
 	} {
 		reply, err := graphics.ParseReply(body)
 		if !errors.Is(err, graphics.ErrMalformedReply) || reply.Number != 13 {

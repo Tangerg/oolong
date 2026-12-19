@@ -138,6 +138,29 @@ func TestCloseDrainsImageRepliesAfterInputBackpressure(t *testing.T) {
 	}
 }
 
+func TestMissingImageReplyMessageStillCorrelatesTheUpload(t *testing.T) {
+	t.Setenv("KITTY_WINDOW_ID", "1")
+	tty, primary := open(t, term.Config{})
+	result, number := pendingUpload(t, tty, primary)
+	if _, err := fmt.Fprintf(primary, "\x1b_Gi=42,I=%s\x1b\\", number); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case outcome := <-result:
+		if !errors.Is(outcome.err, graphics.ErrMalformedReply) || outcome.resource.Live() {
+			t.Fatalf("missing status = %+v", outcome)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a complete request number did not settle the malformed reply")
+	}
+	acknowledgeUpload(t, primary, number, 77)
+	output := awaitOutput(t, primary, "a=d,d=I,i=77,")
+	if strings.Contains(output, "a=d,d=I,i=42,") {
+		t.Fatalf("deleted an unconfirmed image: %q", output)
+	}
+	testcheck.NoError(t, tty.Close())
+}
+
 func TestNumberOnlyImageRejectionSettlesWithoutUserInput(t *testing.T) {
 	t.Setenv("KITTY_WINDOW_ID", "1")
 	tty, primary := open(t, term.Config{})

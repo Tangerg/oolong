@@ -13,6 +13,9 @@ func TestWriterBudgetIncludesInFlightAndReservesTeardown(t *testing.T) {
 	destination := newBlocker()
 	writer := term.NewWriter(term.WriterConfig{Destination: destination, MaxFrames: 2, MaxFrameBytes: 4, MaxPendingBytes: 5})
 	t.Cleanup(func() { _ = writer.Close() })
+	if limit := writer.MaxFrameBytes(); limit != 4 {
+		t.Fatalf("frame byte limit = %d, want 4", limit)
+	}
 	if _, err := writer.Queue([]byte("abc")); err != nil {
 		t.Fatal(err)
 	}

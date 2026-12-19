@@ -65,29 +65,34 @@ func replyFields(body string) (fields string, matched, pending bool) {
 // ParseReply preserves a readable request number when another field is malformed,
 // so its owner can fail the request instead of attributing a guessed identity.
 func ParseReply(body string) (Reply, error) {
-	var reply Reply
-	header, message, found := strings.Cut(body, ";")
+	// The APC terminator already bounds the header. A missing status must
+	// not discard a complete request number or turn it into a timeout.
+	header, message, _ := strings.Cut(body, ";")
 	fields, introduced, _ := replyFields(header)
-	if !found || !introduced {
-		return reply, ErrMalformedReply
+	if !introduced {
+		return Reply{}, ErrMalformedReply
 	}
 	valid := true
 	var id, number, placement replyNumber
 	for field := range strings.SplitSeq(fields, ",") {
-		key, raw, separated := strings.Cut(field, "=")
-		valid = separated && valid
+		key, raw, _ := strings.Cut(field, "=")
+		var target *replyNumber
 		switch key {
 		case imageIDField:
-			valid = id.read(raw) && valid
+			target = &id
 		case imageNumberField:
-			valid = number.read(raw) && valid
+			target = &number
 		case placementField:
-			valid = placement.read(raw) && valid
+			target = &placement
 		default:
+			valid = false
+			continue
+		}
+		if !target.read(raw) {
 			valid = false
 		}
 	}
-	reply = Reply{ID: id.identity(), Number: number.identity(), Placement: placement.identity(), Message: message}
+	reply := Reply{ID: id.value, Number: number.value, Placement: placement.value, Message: message}
 	if !valid || !reply.valid() {
 		return reply, ErrMalformedReply
 	}
@@ -95,25 +100,22 @@ func ParseReply(body string) (Reply, error) {
 }
 
 type replyNumber struct {
-	value          uint32
-	seen, conflict bool
+	value uint32
+	seen  bool
 }
 
 func (n *replyNumber) read(raw string) bool {
-	value, err := strconv.ParseUint(raw, 10, wireIntegerBits)
-	if err != nil || n.seen {
-		n.conflict, n.seen = true, true
+	if n.seen {
+		n.value = 0
 		return false
 	}
-	n.value, n.seen = uint32(value), true
-	return true
-}
-
-func (n *replyNumber) identity() uint32 {
-	if n.conflict {
-		return 0
+	n.seen = true
+	value, err := strconv.ParseUint(raw, 10, wireIntegerBits)
+	if err != nil {
+		return false
 	}
-	return n.value
+	n.value = uint32(value)
+	return true
 }
 
 // QueryPNG tests the same direct PNG path used for uploads without replacing or
@@ -122,5 +124,5 @@ func QueryPNG(w io.Writer, id uint32) error {
 	if id == 0 {
 		return errImageIdentity
 	}
-	return writeString(w, fmt.Sprintf(queryFormat, id, kittyPNG, queryPixelPNG))
+	return writeCommand(w, fmt.Appendf(nil, queryFormat, id, queryPixelPNG))
 }

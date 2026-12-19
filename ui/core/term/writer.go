@@ -228,6 +228,11 @@ type framePort struct{ FrameSink }
 // Frames returns the ordinary producer capability, including across handovers.
 func (w *Writer) Frames() FrameSink { return framePort{w} }
 
+// MaxFrameBytes is the fixed byte limit for one ordinary frame, including
+// any protocol framing. A frame that fits may still encounter backpressure
+// at [Writer.Queue].
+func (w *Writer) MaxFrameBytes() int { return w.ordinary.maxFrameBytes }
+
 // Queue admits a complete frame without waiting. A refusal retains caller
 // ownership and does not advance any watermark. Capacity refusal is recoverable;
 // it does not become Writer.Err. Success transfers data to the writer; the caller
@@ -286,10 +291,6 @@ func (w *Writer) resumeAdmission() error {
 	w.admission = admitting
 	return nil
 }
-
-// fits reports whether one frame of n bytes is within the per-frame budget,
-// which is fixed at construction.
-func (w *Writer) fits(n int) bool { return n <= w.ordinary.maxFrameBytes }
 
 func (w *Writer) budget(control bool) *frameBudget {
 	if control {
