@@ -89,7 +89,7 @@ func TestTranscriptFrameAbortPreservesGeometryWithoutRollingBackContent(t *testi
 		t.Fatal("candidate advanced geometry")
 	}
 	candidate.Abort()
-	if m.Len() != 2 || m.Block(second.ID()) == nil {
+	if m.Len() != 2 || m.Item(second.ID()).Body() == nil {
 		t.Fatal("abort rolled back model facts")
 	}
 	if m.Layout().Height() != 2 || m.Layout().Width() != 20 {
@@ -443,6 +443,7 @@ func TestTranscriptRecentRetentionLeavesRoomForNewSources(t *testing.T) {
 	for _, cfg := range []base.TranscriptConfig{
 		{KeepCompleted: -1},
 		{Publisher: publisher, MaxItems: 2, KeepCompleted: 2},
+		{Publisher: publisher, KeepCompleted: 64},
 	} {
 		if err := cfg.Validate(); err == nil {
 			t.Fatalf("accepted impossible retention policy: %+v", cfg)

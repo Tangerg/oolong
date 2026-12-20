@@ -188,7 +188,7 @@ func TestRecoveredTranscriptMeasurementCannotCommitAnEmptyLayout(t *testing.T) {
 	block.measure = func() { panic("measurement interrupted") }
 	width = 10
 	transcriptCommit(t, root, width, 2, 2)
-	if transcript.Layout().Width() != 20 || transcript.Layout().Height() != 2 || transcript.Block(item.ID()) != block {
+	if transcript.Layout().Width() != 20 || transcript.Layout().Height() != 2 || transcript.Item(item.ID()).Body() != block {
 		t.Fatal("recovered measurement committed an empty layout")
 	}
 	block.measure = nil

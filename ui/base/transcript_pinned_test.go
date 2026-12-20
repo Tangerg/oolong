@@ -45,7 +45,7 @@ func TestTranscriptLayoutRetainsThePreparedPresentation(t *testing.T) {
 	transcriptCommit(t, transcriptScene(t, model), 3, 2, 1)
 	source.prepared = nil
 	layout := model.Layout()
-	if model.Block(item.ID()) != source || layout.Block(item.ID()) != projection {
+	if model.Item(item.ID()).Body() != source || layout.Block(item.ID()) != projection {
 		t.Error("live source and committed presentation were not resolved independently")
 	}
 	if rows := layout.Rows(0, 2); len(rows) != 2 || rows[1].Content.String() != "def" {

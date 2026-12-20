@@ -136,6 +136,8 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 当最终文本可能修正先前片段时，调用 `StreamDocument.Finish(source)` 撤销过期准备并关闭输入。省略发布器并设置 `KeepCompleted` 即可在本地回收内容。`AddPending` 保护未完成的被动内容，直到调用 `Complete`。可在 `Retired` 中释放关联资源。显式设置 `MaxItems` 可限制未完成的引用数量。
 
+使用 `transcript.Item(id)` 或 `transcript.ItemAt(index)` 获取仍保留的条目。找不到时两者均返回 nil。条目的 `Body()` 返回当前正文，首次准备前可能为空。`transcript.Layout().Block(id)` 读取上次提交的布局投影。保留条目引用，移出后仍可读取发布回执。
+
 `TranscriptConfig.Gesture` 区分单击、拖选、选词和选行。`Visible` 返回含首尾的可见范围。重建时将旧阅读锚点映射到保留的块，在首帧前调用 `RestoreReading`。
 
 `Transcript.AddDocument` 只连接一次 `StreamDocument`。此后的变更、EOF 准备、部分结果策略、发布准入、退休和订阅清理，由所属对象推进。调用方无需重复 Feed/Changed/Finish/Commit 协议。

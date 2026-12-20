@@ -351,7 +351,12 @@ func (p *program) handleInput(ev scene.CapturedInput) error {
 		if err := grid.ValidateTerminalSize(e.Width, e.Height); err != nil {
 			return err
 		}
-		p.canvas().Resize(e.Width, e.Height)
+		canvas := p.canvas()
+		previousWidth, _ := canvas.Size()
+		canvas.Resize(e.Width, e.Height)
+		if p.inline != nil && e.Width != previousWidth {
+			p.inline.publisher.ViewportChanged()
+		}
 		p.root.InvalidateGeometry()
 		p.present.RequestFull()
 		return nil

@@ -282,7 +282,7 @@ func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
 			target := transcriptAdd(t, m, transcriptBody("x\nx"))
 			root = transcriptScene(t, m)
 			transcriptCommit(t, root, 6, 1, 2)
-			if m.BlockAt(1) != target.ID() || m.BlockIndex(target.ID()) != 1 || m.BlockIndex(m.BlockAt(2)) != -1 {
+			if m.ItemAt(1) != target || m.Item(target.ID()) != target || m.BlockIndex(target.ID()) != 1 || m.ItemAt(2) != nil || m.BlockIndex(0) != -1 {
 				t.Fatal("block lookup")
 			}
 			if !s.Restore(m, state, map[base.BlockID]base.BlockID{item.ID(): target.ID()}) {

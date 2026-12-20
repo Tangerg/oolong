@@ -2,6 +2,7 @@ package program_test
 
 import (
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -118,4 +120,40 @@ func TestInlinePublicationCapturesAtTheHostWidth(t *testing.T) {
 		return scene.NewElement(scene.ElementConfig{}), nil
 	}}).Run(t.Context())
 	testcheck.NoError(t, err)
+}
+
+func TestWiderViewportReleasesRefusedPublicationWithoutNewInput(t *testing.T) {
+	host := newHost(t)
+	host.w = 1
+	host.events <- input.Resize{Width: 1, Height: host.h + 1}
+	host.events <- input.Resize{Width: 40, Height: host.h + 1}
+	close(host.events)
+	var receipt *publication.Receipt
+	app := program.InlineConfig{Host: host, Publication: publication.Limits{MaxItemBytes: 1024}, Build: func(r *program.InlineRuntime) (scene.Element, error) {
+		body := text.NewBlock(text.BlockConfig{Wrap: true, Lines: []text.Line{text.Of(strings.Repeat("x", 40), grid.Style{})}})
+		output := r.Publisher()
+		if _, err := output.TryPublish(body); !errors.Is(err, grid.ErrCaptureLimit) {
+			t.Fatalf("initial capture = %v, want a limit refusal", err)
+		}
+		unsubscribe := output.Subscribe(func() {
+			if receipt != nil {
+				return
+			}
+			if width, _ := r.Size(); width != 40 {
+				t.Errorf("retried without a new capture width: %d", width)
+				return
+			}
+			next, err := output.TryPublish(body)
+			testcheck.NoError(t, err)
+			receipt = &next
+		})
+		return scene.NewElement(scene.ElementConfig{Detached: unsubscribe}), nil
+	}}
+	testcheck.NoError(t, app.Run(t.Context()))
+	if receipt == nil {
+		t.Fatal("resize never triggered admission before shutdown")
+	}
+	if got := receipt.Snapshot(); got.State != publication.Written {
+		t.Fatalf("wider capture never delivered: %+v", got)
+	}
 }

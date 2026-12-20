@@ -270,7 +270,7 @@ func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 			t.Fatal(addErr)
 		}
 	}
-	current := model.FirstBlock() + 1
+	current := model.ItemAt(1).ID()
 	skin.Element().SetPaint(func(frame scene.Frame) {
 		window := skin.Draw(frame)
 		visible := window.VisibleBlock(current)

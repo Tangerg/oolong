@@ -3,9 +3,8 @@ package base
 import (
 	"errors"
 
-	"github.com/Tangerg/oolong/ui/core/grid"
-
 	"github.com/Tangerg/oolong/ui/core/content"
+	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/internal/enum"
 	"github.com/Tangerg/oolong/ui/internal/known"
@@ -35,7 +34,7 @@ type TranscriptItem struct {
 	source  itemSource
 	cancel  func()
 	receipt known.Value[publication.Receipt]
-	err     error
+	err     error // last admission response while retained, final Err after retirement
 }
 
 // itemSource is a live stream document, which can still revise, or passive
@@ -66,6 +65,15 @@ func (i *TranscriptItem) ID() BlockID {
 	return i.id
 }
 
+// Body returns the current drawable, or nil before preparation, after
+// retirement or for a nil item. A layout holds its own width-specific projection.
+func (i *TranscriptItem) Body() grid.Drawable {
+	if i == nil || i.source == nil {
+		return nil
+	}
+	return i.content().Body
+}
+
 // State reports whether this reference can still revise or participate in the live transcript.
 func (i *TranscriptItem) State() ContentState {
 	if i.source == nil {
@@ -88,14 +96,23 @@ func (i *TranscriptItem) Err() error {
 	if i.source == nil {
 		return i.err
 	}
-	err := i.source.Current().Err()
-	if i.err == nil {
+	err, refusal := i.content().Err(), i.refusal()
+	if refusal == nil {
 		return err
 	}
 	if err == nil {
+		return refusal
+	}
+	return errors.Join(err, refusal)
+}
+
+func (i *TranscriptItem) refusal() error {
+	switch i.err {
+	case publication.ErrCapacity, publication.ErrLayoutNotReady: //nolint:errorlint // A wrapped wait can also carry a terminal failure.
+		return nil
+	default:
 		return i.err
 	}
-	return errors.Join(err, i.err)
 }
 
 func (i *TranscriptItem) content() content.DocumentChange { return i.source.Current() }

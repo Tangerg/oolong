@@ -22,7 +22,7 @@ A target names one attachment generation. Re-resolve intent with a locator after
 
 ## Publication is refused
 
-`ErrCapacity` retains the caller's content and can resume after writer progress. `publication.ErrLayoutNotReady` waits for preparation at the current viewport width. `grid.ErrCaptureLimit` requires a smaller capture or a larger item budget. `errors.ErrUnsupported` may indicate a native painter or an atom wider than the target. `ErrClosed` preserves a known closing or transport cause. Blind retries after accepted partial transport can duplicate output.
+Check `transcript.PublicationError()` for the current blocking error. Direct `publication.ErrCapacity` and `publication.ErrLayoutNotReady` are waits. Keep the layout queue alive after EOF and call `RetryPublication()` when preparation finishes. A wider viewport can reduce the row count enough to clear `grid.ErrCaptureLimit`. Otherwise shrink the content or raise the item budget. `errors.ErrUnsupported` can indicate a native painter or an atom wider than the target. `ErrClosed` preserves the closing cause. Retrying an accepted partial write can duplicate output.
 
 ## Work remains busy after cancellation
 

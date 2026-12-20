@@ -374,7 +374,16 @@ func (p *Publisher) Pending() (items int, bytes int64) {
 	return len(p.pending) + len(p.inflight), p.bytes
 }
 
-// Subscribe observes settled admission/progress in a later mutable UI-owner turn,
+// ViewportChanged schedules a retry after the capture width or ground changes.
+// Previously refused bodies may now fit. Accepted captures remain immutable.
+func (p *Publisher) ViewportChanged() {
+	p.assertIdle()
+	if p.phase == accepting {
+		p.dirty = true
+	}
+}
+
+// Subscribe observes admission, progress and changes to the capture viewport on a later UI-owner turn,
 // after both producer and consumer finish the current responsibility transfer.
 // Consumers can hold read-only borrows across TryPublish, so fn must not run from
 // Subscribe, TryPublish, capture, candidate commit or transport settlement. The

@@ -40,7 +40,11 @@ Transport chunks are arbitrary byte partitions. A chunk can split UTF-8, a fence
 
 ## Retention composes admission
 
-A Transcript with a `Publisher` subscribes to document changes and the publisher's deferred progress notifications. Without one it keeps every item interactive and refuses `PublishPartial` and `KeepCompleted`, which would have no effect. A publishing transcript publishes only a leading complete run, preserving order. `KeepCompleted` retains the newest configured number within that run; zero publishes every eligible item. The configured recent count must be smaller than `MaxItems`, leaving room for another source. On acceptance it releases body and source subscriptions and retains the receipt. Capacity refusal keeps the reference live and resumes when capacity changes. Partial and failed results are retained unless `PublishPartial` explicitly permits publication. A failed preparation with no body then receives an empty, immediately written capture in the same order; it emits no bytes and keeps its original error, so later diagnostics are not stranded behind it.
+A transcript processes settled items from the front. `KeepCompleted` leaves the newest items of that run interactive. A hard `MaxItems` must leave room for one more item. Without a publisher, a positive `KeepCompleted` retires older items locally and a zero `MaxItems` allows unlimited outstanding work. With both retention settings at zero and no publisher, the default budget applies and all items stay interactive.
+
+With a `Publisher`, zero `KeepCompleted` offers every eligible item in order. Partial and failed documents stay live unless `PublishPartial` permits them. This option requires a publisher. A failed result with no body then gets an empty, immediately written receipt and keeps its original error.
+
+Read `transcript.PublicationError()` when displaying completion. A direct capacity or layout wait leaves it nil. The inline runtime reports changes in capture width and writer progress. Keep frame preparation active after EOF so retained bodies can get a layout at the new width. Acceptance releases the body and its subscription. A saved item keeps its receipt.
 
 Use the receipt to distinguish responsibility transfer from physical writing. Do not append a compensating duplicate after a writer failure or `UnknownPartial`; accepted bytes may already be present. The receipt and the transcript advance as their owners accept and write the capture.
 
@@ -52,7 +56,7 @@ Use the receipt to distinguish responsibility transfer from physical writing. Do
 | Retained source | `StreamConfig.MaxSourceBytes`; default 4 MiB, atomic refusal on overflow |
 | Preview preparation | One worker, latest pending request per document, explicit finite admission budget |
 | Width layout and text projection | One derived Markdown width cache; frame readiness and immutable capture consume it |
-| Retained active references | `TranscriptConfig.MaxItems`; default 64, no silent eviction |
+| Retained active references | `TranscriptConfig.MaxItems`; default 64 except for local retention with positive `KeepCompleted`, no silent eviction |
 | Permanent capture | Per-item capture byte limit. Native paint requires a live frame. |
 | Pending plus inflight responsibility | Publisher item and total-byte budget, released by writer completion |
 | Encoded terminal frames | Exact encoded-payload admission at the runtime/writer boundary |

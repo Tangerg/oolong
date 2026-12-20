@@ -47,10 +47,10 @@ func TestTranscriptCommitReleasesPayloadAndPlacement(t *testing.T) {
 			t.Fatal("retired handle retains content or subscription")
 		}
 	}
-	if transcript.Len() != 1 || transcript.Block(items[1023].ID()) == nil {
+	if transcript.Len() != 1 || transcript.Item(items[1023].ID()).Body() == nil {
 		t.Fatal("live content lost its identity")
 	}
-	if transcript.Block(items[0].ID()) != nil {
+	if transcript.Item(items[0].ID()) != nil || items[0].Body() != nil {
 		t.Fatal("retired identity still resolves")
 	}
 	stageTranscriptForTest(transcript, 80)

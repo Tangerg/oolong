@@ -42,7 +42,7 @@ func (publisher Publisher) TryPublish(body grid.Drawable) (publication.Receipt, 
 	return receipt, err
 }
 
-// Subscribe observes settled progress on the UI owner. The returned cancellation
+// Subscribe observes settled progress and capture width changes on the UI owner. The returned cancellation
 // is idempotent; stopped and non-inline sessions register no callback.
 func (publisher Publisher) Subscribe(fn func()) func() {
 	if p := publisher.runtime.owner(); p != nil && p.inline != nil {

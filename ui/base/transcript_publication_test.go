@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"runtime"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/publication"
@@ -91,7 +93,7 @@ func TestTranscriptCaptureRejectsEveryOwnedReadingMutation(t *testing.T) {
 					}()
 					_, _ = model.Add(body)
 				}()
-				if model.Len() != 1 || model.Block(anchor.Content) == nil || model.Scroll().FollowingEnd() ||
+				if model.Len() != 1 || model.Item(anchor.Content).Body() == nil || model.Scroll().FollowingEnd() ||
 					!model.Selection().Active() || model.Selection().Anchor() != anchor || model.Sticky().Len() != 1 {
 					t.Fatal("capture changed retained content or its reading owners before rejection")
 				}
@@ -233,7 +235,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 				second.State() != base.ContentRetained || third.State() != base.ContentRetained || model.Len() != 2 {
 				t.Fatal("abnormal capture undid an accepted prefix or retired unaccepted content")
 			}
-			if model.Block(first.ID()) != nil || model.FirstBlock() != second.ID() ||
+			if model.Item(first.ID()) != nil || first.Body() != nil || model.FirstBlock() != second.ID() ||
 				model.Selection().Active() || model.Sticky().Len() != 0 || model.Scroll().Offset() != 1 {
 				t.Fatal("accepted prefix did not settle its original reading owners")
 			}
@@ -462,6 +464,29 @@ func admitted(t *testing.T, item *base.TranscriptItem) publication.Status {
 	return receipt.Snapshot()
 }
 
+func TestPublicationRefusalBelongsToOnePreparedBody(t *testing.T) {
+	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(30, 4), MaxItemBytes: 1})
+	testcheck.NoError(t, err)
+	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
+	t.Cleanup(model.Close)
+	document, err := content.NewStreamDocument(content.StreamConfig{})
+	testcheck.NoError(t, err)
+	item, err := model.AddDocument(document)
+	testcheck.NoError(t, err)
+	testcheck.NoError(t, document.Finish("ready"))
+	testcheck.NoError(t, document.Accept(document.Snapshot().Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
+		return transcriptBody("ready"), nil
+	})))
+	if !errors.Is(item.Err(), grid.ErrCaptureLimit) || !errors.Is(model.PublicationError(), grid.ErrCaptureLimit) {
+		t.Fatalf("expected the final body to be refused, got %v", item.Err())
+	}
+	renderErr := errors.New("renderer failed")
+	testcheck.NoError(t, document.Accept(document.Refresh().Failed(renderErr)))
+	if !errors.Is(item.Err(), renderErr) || errors.Is(item.Err(), grid.ErrCaptureLimit) || model.PublicationError() != nil {
+		t.Fatalf("new result still reports the old capture refusal: %v", item.Err())
+	}
+}
+
 func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 	// One column wraps the text into forty rows, each with its own row storage;
 	// forty columns hold it in one row within the item budget.
@@ -489,7 +514,7 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 				t.Fatal(err)
 			}
 			model.RetryPublication()
-			if item.Err() != nil || model.Len() != 1 {
+			if item.Err() != nil || model.PublicationError() != nil || model.Len() != 1 {
 				t.Fatalf("content waiting for capacity retained the old failure: %v", item.Err())
 			}
 			before = root.Progress().ModelRevision
@@ -506,7 +531,7 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 			publisher.Commit(publisher.Prepare(), 1)
 			publisher.Written(1)
 			publisher.FlushNotifications()
-			if model.Len() != 0 || admitted(t, item).State != publication.Accepted {
+			if model.Len() != 0 || model.PublicationError() != nil || admitted(t, item).State != publication.Accepted {
 				t.Error("capacity recovery did not publish the retained item")
 			}
 		})

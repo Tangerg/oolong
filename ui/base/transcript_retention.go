@@ -23,22 +23,20 @@ func (t *Transcript) DiscardBefore(id BlockID) int {
 		t.retireHead(t.headRows())
 	}
 	// Releasing unfinished content can leave completed content at the front.
-	t.RetryPublication()
+	if count != 0 {
+		t.RetryPublication()
+	}
 	return count
 }
 
-func (t *Transcript) publicationCount() int {
-	if t.closed || t.policy.publisher == nil && t.policy.keepCompleted == 0 {
-		return 0
+// PublicationError reports the current refusal blocking permanent output.
+// Waiting for capacity, layout or a completed prefix is not a failure.
+// An accepted item's receipt owns the eventual write result.
+func (t *Transcript) PublicationError() error {
+	if t.entries.Len() == 0 {
+		return nil
 	}
-	completed := 0
-	for item := range t.entries.Values() {
-		if !t.publishable(item) {
-			break
-		}
-		completed++
-	}
-	return max(completed-t.policy.keepCompleted, 0)
+	return t.entries.At(0).refusal()
 }
 
 func (t *Transcript) publishable(item *TranscriptItem) bool {
@@ -46,48 +44,76 @@ func (t *Transcript) publishable(item *TranscriptItem) bool {
 	return state == content.Final || (t.policy.publisher == nil || t.policy.publishPartial) && state.Settled()
 }
 
-// RetryPublication offers the completed prefix again after a content-side
-// prerequisite, such as width-specific layout, becomes ready. The publisher
-// subscription already retries transport capacity. Call this on the UI owner.
-func (t *Transcript) RetryPublication() {
-	count := t.publicationCount()
-	if count == 0 {
+// Only the head supplies the capture. A later item can interrupt the
+// completed prefix but cannot change a refusal for the same head.
+func (t *Transcript) retryAfter(item *TranscriptItem) {
+	head := t.entries.At(0)
+	if head != item && head.err != nil {
+		if t.BlockIndex(item.id) <= t.policy.keepCompleted && !t.publishable(item) {
+			t.recordRefusal(head, nil)
+		}
 		return
 	}
-	t.assertMutable()
-	for range count {
-		if t.policy.publisher == nil {
-			t.retireHead(t.headRows())
+	t.RetryPublication()
+}
+
+// RetryPublication offers the completed prefix again after a content-side
+// prerequisite, such as width-specific layout, becomes ready. The publisher
+// subscription already retries capacity and viewport changes. Call this on the UI owner.
+func (t *Transcript) RetryPublication() {
+	if t.closed || t.Len() <= t.policy.keepCompleted || t.policy.publisher == nil && t.policy.keepCompleted == 0 {
+		return
+	}
+
+	// Only the next keepCompleted+1 items can decide the head's eligibility.
+	// After each transfer, the trailing items are still known to be complete.
+	for ready := 0; ready < t.Len() && t.publishable(t.entries.At(ready)); {
+		if ready < t.policy.keepCompleted {
+			ready++
 			continue
 		}
-		item := t.entries.At(0)
-		rows := t.headRows()
-		var receipt publication.Receipt
-		var err error
-		t.element.ReadOnly(func() { receipt, err = t.policy.publisher.TryPublish(item.content().Body) })
-		if err != nil {
-			if item.setRefusal(err) {
-				t.element.Invalidate()
-			}
+		t.assertMutable()
+		if t.policy.publisher != nil && !t.publishHead() {
 			return
 		}
-		item.receipt, item.err = known.Of(receipt), nil
-		t.retireHead(rows)
+		t.retireHead(t.headRows())
+	}
+
+	// A refreshed body can interrupt the formerly publishable prefix.
+	if item := t.ItemAt(0); item != nil && item.err != nil {
+		t.assertMutable()
+		t.recordRefusal(item, nil)
 	}
 }
 
-func (i *TranscriptItem) setRefusal(err error) bool {
-	switch err {
-	case publication.ErrCapacity, publication.ErrLayoutNotReady: //nolint:errorlint // A wrapped wait reason may also carry a terminal failure.
-		err = nil
-	}
-	// Match the entire refusal. Removing one cause from a joined error is
-	// observable, and custom publishers can return noncomparable values.
-	if (err == nil || reflect.ValueOf(err).Comparable()) && i.err == err { //nolint:errorlint // Refusal identity, not membership in its cause chain.
+func (t *Transcript) publishHead() (accepted bool) {
+	item := t.entries.At(0)
+	var receipt publication.Receipt
+	var err error
+	// An interrupted attempt returned no decision. Do not let a previous
+	// refusal suppress the next opportunity to try after recovery.
+	defer func() {
+		if !accepted {
+			t.recordRefusal(item, err)
+		}
+	}()
+	t.element.ReadOnly(func() { receipt, err = t.policy.publisher.TryPublish(item.Body()) })
+	if err != nil {
 		return false
 	}
-	i.err = err
+	item.receipt, item.err = known.Of(receipt), nil
 	return true
+}
+
+func (t *Transcript) recordRefusal(item *TranscriptItem, err error) {
+	old := item.refusal()
+	item.err = err
+	current := item.refusal()
+	// Match the entire refusal. Removing one cause from a joined error is
+	// observable, and custom publishers can return noncomparable values.
+	if current != nil && !reflect.ValueOf(current).Comparable() || current != old { //nolint:errorlint // Compare identity, not the cause chain.
+		t.element.Invalidate()
+	}
 }
 
 // headRows reads the committed height of the oldest item. Retirement advances the

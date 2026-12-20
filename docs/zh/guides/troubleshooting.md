@@ -22,7 +22,7 @@ Target 标识一个挂载代次。移除或虚拟窗口变化后，使用 locato
 
 ## 发布被拒绝
 
-`ErrCapacity` 将内容留给调用方，并可在写入进度推进后恢复。`publication.ErrLayoutNotReady` 表示内容仍需按当前视口宽度排版。`grid.ErrCaptureLimit` 表示需要缩小捕获内容或提高单项预算。`errors.ErrUnsupported` 可能表示原生 painter 或超过目标宽度的原子。`ErrClosed` 保留已知关闭或传输原因。已接受的传输部分失败后盲目重试可能产生重复输出。
+读取 `transcript.PublicationError()` 了解当前拒收原因。直接返回的 `publication.ErrCapacity` 和 `publication.ErrLayoutNotReady` 表示等待。输入结束后保留布局队列，准备完成后调用 `RetryPublication()`。加宽窗口可能减少行数并解除 `grid.ErrCaptureLimit`，仍超限时可缩小正文或提高单项预算。`errors.ErrUnsupported` 可能表示原生绘制器或超过目标宽度的原子。`ErrClosed` 保留关闭原因。重复提交已经接收且部分写出的结果可能造成重复输出。
 
 ## 取消后工作仍忙碌
 

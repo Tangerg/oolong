@@ -61,8 +61,9 @@ type TranscriptConfig struct {
 	// body transfers an empty capture while its item retains the failure cause.
 	PublishPartial bool
 	// KeepCompleted retains this many trailing items of the complete leading run.
-	// With a positive KeepCompleted, zero MaxItems leaves room for all outstanding
-	// work. A nonzero hard limit must leave room for one more reference.
+	// With local retention and a positive KeepCompleted, zero MaxItems allows
+	// unlimited outstanding work. Otherwise zero uses the default budget.
+	// A hard limit must leave room for one more reference.
 	KeepCompleted int
 	MaxItems      int
 	Keys          *keymap.Map
@@ -114,8 +115,12 @@ type transcriptPolicy struct {
 	maxItems       int
 }
 
-// itemBudget is a configured item budget, with zero selecting the default.
-func itemBudget(configured int) int { return cmp.Or(configured, defaultTranscriptItems) }
+func (c TranscriptConfig) itemLimit() int {
+	if c.Publisher == nil && c.KeepCompleted > 0 {
+		return c.MaxItems
+	}
+	return cmp.Or(c.MaxItems, defaultTranscriptItems)
+}
 
 // Validate reports whether the retention settings depend on each other
 // consistently, for settings that come from outside the program.
@@ -123,11 +128,7 @@ func (c TranscriptConfig) Validate() error {
 	if c.MaxItems < 0 || c.KeepCompleted < 0 {
 		return errors.New("base: invalid transcript configuration")
 	}
-	limit := c.MaxItems
-	if limit == 0 && c.Publisher != nil {
-		limit = itemBudget(0)
-	}
-	if limit > 0 && c.KeepCompleted >= limit {
+	if limit := c.itemLimit(); limit > 0 && c.KeepCompleted >= limit {
 		return errors.New("base: recent completion retention requires space for new content")
 	}
 	if c.Publisher == nil {
@@ -148,32 +149,28 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	t := &Transcript{
-		policy: transcriptPolicy{
-			gesture: cfg.Gesture, retired: cfg.Retired, name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
-			publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.MaxItems,
-		},
-		keys: keyBinding{current: cfg.Keys},
-	}
-	t.initializeAs(strings.Clone(cfg.Key))
+	t := new(Transcript)
+	t.initializeAs(cfg)
 	return t
 }
 
-// initialize prepares a zero Transcript on first use, which has no element key.
-func (t *Transcript) initialize() { t.initializeAs("") }
+func (t *Transcript) initialize() {
+	if t.element.IsZero() {
+		t.initializeAs(TranscriptConfig{})
+	}
+}
 
-func (t *Transcript) initializeAs(key string) {
-	if !t.element.IsZero() {
-		return
+func (t *Transcript) initializeAs(cfg TranscriptConfig) {
+	t.policy = transcriptPolicy{
+		gesture: cfg.Gesture, retired: cfg.Retired, name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
+		publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.itemLimit(),
 	}
+	t.keys.current = cfg.Keys
 	t.namespace = new(byte)
-	if t.policy.publisher != nil || t.policy.keepCompleted == 0 {
-		t.policy.maxItems = itemBudget(t.policy.maxItems)
-	}
 	t.next = 1
 	t.scroll.ToBottom()
 	t.element = scene.NewElement(scene.ElementConfig{
-		Key:       key,
+		Key:       strings.Clone(cfg.Key),
 		Enabled:   func() bool { return !t.closed },
 		Focusable: func() bool { return true },
 		Content:   func() scene.ContentVersion { return scene.ContentVersion{Revision: t.ContentRevision()} },
@@ -251,7 +248,7 @@ func (t *Transcript) ClearCurrent() {
 // closed or its scene forbids model mutation.
 func (t *Transcript) SetCurrent(id BlockID) bool {
 	t.assertMutable()
-	if _, ok := t.retained(id); !ok {
+	if t.Item(id) == nil {
 		return false
 	}
 	if t.setCurrent(id) {
@@ -377,7 +374,7 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	t.next++
 	t.entries.Push(item)
 	t.changed()
-	t.RetryPublication()
+	t.retryAfter(item)
 	return item, nil
 }
 
@@ -404,8 +401,8 @@ func (t *Transcript) AddPending(body grid.Drawable) (*TranscriptItem, error) {
 // settles through its own source. False reports an absent or nonpending block.
 func (t *Transcript) Complete(id BlockID) bool {
 	t.assertMutable()
-	item, ok := t.retained(id)
-	if !ok {
+	item := t.Item(id)
+	if item == nil {
 		return false
 	}
 	passive, ok := item.source.(passiveContent)
@@ -414,16 +411,22 @@ func (t *Transcript) Complete(id BlockID) bool {
 	}
 	passive.pending = false
 	item.source = passive
-	t.RetryPublication()
+	t.accept(item, passive.Current())
 	return true
 }
 
-// BlockAt returns the retained block at a zero-based display index, or zero.
-func (t *Transcript) BlockAt(index int) BlockID {
+// Item returns the retained reference for id, or nil. A reference held by
+// the caller keeps its receipt after it leaves the transcript.
+func (t *Transcript) Item(id BlockID) *TranscriptItem {
+	return t.ItemAt(t.BlockIndex(id))
+}
+
+// ItemAt returns the retained reference at a zero-based display index, or nil.
+func (t *Transcript) ItemAt(index int) *TranscriptItem {
 	if index < 0 || index >= t.Len() {
-		return 0
+		return nil
 	}
-	return t.entries.At(index).id
+	return t.entries.At(index)
 }
 
 // BlockIndex returns the current display index, or -1 for an absent block.
@@ -454,8 +457,8 @@ func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 	if grid.IsNilDrawable(body) {
 		return errNilContent
 	}
-	item, ok := t.retained(id)
-	if !ok {
+	item := t.Item(id)
+	if item == nil {
 		return ErrNotRetained
 	}
 	passive, ok := item.source.(passiveContent)
@@ -467,16 +470,6 @@ func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 	item.source = passive
 	t.accept(item, item.content())
 	return nil
-}
-
-// retained resolves an identity in O(1): identities are issued in order and leave
-// only from the start, so the retained ones are exactly [FirstBlock, next).
-func (t *Transcript) retained(id BlockID) (*TranscriptItem, bool) {
-	index := t.BlockIndex(id)
-	if index < 0 {
-		return nil, false
-	}
-	return t.entries.At(index), true
 }
 
 // AddDocument subscribes once to source revisions, final preparation and automatic retention transitions.
@@ -496,7 +489,7 @@ func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange)
 	} else {
 		t.element.Invalidate()
 	}
-	t.RetryPublication()
+	t.retryAfter(item)
 }
 
 // Close disconnects subscriptions and releases retained references; it does not cancel accepted publications.
@@ -531,15 +524,6 @@ func (t *Transcript) Close() {
 	t.changed()
 }
 
-// Block resolves a currently retained identity, returning nil after retirement.
-func (t *Transcript) Block(id BlockID) grid.Drawable {
-	item, ok := t.retained(id)
-	if !ok {
-		return nil
-	}
-	return item.content().Body
-}
-
 // RevealBlock asks the scroll owner to bring a retained item into view. It measures
 // the current content at the width last drawn, so a revision since that frame, such
 // as a replacement that grew the item, is what gets revealed. It reports false for an
@@ -558,7 +542,7 @@ func (t *Transcript) RevealBlock(id BlockID) bool {
 func (t *Transcript) revealBlock(id BlockID) (available, changed bool) {
 	committed := t.geometry.Value()
 	width := committed.Width()
-	if _, ok := t.retained(id); !ok || width == 0 {
+	if t.Item(id) == nil || width == 0 {
 		return false, false
 	}
 	var top, height int
@@ -592,10 +576,7 @@ func transcriptRowEnd(top, rows int) int {
 
 // Last returns the final retained passive result, which can be nil before its first preparation.
 func (t *Transcript) Last() grid.Drawable {
-	if t.entries.Len() == 0 {
-		return nil
-	}
-	return t.entries.At(t.entries.Len() - 1).content().Body
+	return t.ItemAt(t.Len() - 1).Body()
 }
 
 // Stage pins each accepted body at this width, using its prepared layout when
@@ -710,7 +691,7 @@ func (t *Transcript) RestoreReading(anchor ReadingAnchor, target BlockID) bool {
 		t.scroll.ToBottom()
 		return true
 	}
-	if _, ok := t.retained(target); !ok || anchor.Point.Position.Affinity.Validate() != nil {
+	if t.Item(target) == nil || anchor.Point.Position.Affinity.Validate() != nil {
 		return false
 	}
 	t.scroll.toTop()

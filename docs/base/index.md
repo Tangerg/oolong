@@ -136,6 +136,8 @@ Attach a dialog to `DialogConfig.Layers` to mount it when shown. `CloseRequest` 
 
 Use `StreamDocument.Finish(source)` when the final source can correct earlier chunks. It revokes obsolete preparations before closing. To retire content locally, set `KeepCompleted` without a publisher. `AddPending` protects unfinished passive content until `Complete`. `Retired` can release associated resources. Give `MaxItems` an explicit hard limit to bound unfinished references.
 
+Look up a retained item with `transcript.Item(id)` or `transcript.ItemAt(index)`. Both return nil for a missing item. Its `Body()` is the current drawable and can be nil before preparation. `transcript.Layout().Block(id)` reads the last committed projection. Save the item to read its publication receipt after it leaves the transcript.
+
 `TranscriptConfig.Gesture` distinguishes a click from drag, word and line selections. `Visible` includes both endpoints. To restore a rebuilt view, map the old reading anchor to a retained block and call `RestoreReading` before the first frame.
 
 `Transcript.AddDocument` connects a `StreamDocument` once. Changes, EOF preparation, partial-result policy, publication admission, retirement and subscription cleanup then follow the owning objects. A caller does not repeat a Feed/Changed/Finish/Commit protocol.

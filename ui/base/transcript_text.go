@@ -314,8 +314,7 @@ func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
 	}
 	if t.scroll.revealPending(t.restore.request) {
 		anchor := t.restore.anchor
-		_, ok := t.retained(anchor.Point.Content)
-		return anchor, ok
+		return anchor, t.Item(anchor.Point.Content) != nil
 	}
 	current := t.geometry.Value()
 	scroll := t.scroll.resolved()

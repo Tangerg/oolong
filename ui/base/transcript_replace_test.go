@@ -34,7 +34,7 @@ func TestReplaceRevisesPassiveContentInPlace(t *testing.T) {
 
 	replacement := transcriptBody("b0\nb1\nb2")
 	testcheck.NoError(t, model.Replace(second.ID(), replacement))
-	if model.Block(second.ID()) != replacement || model.ContentRevision() == revision {
+	if model.Item(second.ID()).Body() != replacement || model.ContentRevision() == revision {
 		t.Fatal("replacement did not become the item's content revision")
 	}
 	if !model.Selection().Active() {
@@ -50,7 +50,7 @@ func TestReplaceRevisesPassiveContentInPlace(t *testing.T) {
 	if model.Selection().Active() {
 		t.Fatal("a selection naming replaced text survived")
 	}
-	if model.Block(first.ID()) == nil || second.State() != base.ContentRetained {
+	if model.Item(first.ID()).Body() == nil || second.State() != base.ContentRetained {
 		t.Fatal("replacement changed the identity or state of retained content")
 	}
 }
@@ -106,7 +106,7 @@ func TestDiscardBeforeKeepsTheReaderOnTheSameText(t *testing.T) {
 	if released := model.DiscardBefore(kept.ID()); released != 2 {
 		t.Fatalf("released %d items, want 2", released)
 	}
-	if model.Len() != 1 || model.FirstBlock() != kept.ID() || model.Block(first.ID()) != nil {
+	if model.Len() != 1 || model.FirstBlock() != kept.ID() || model.Item(first.ID()) != nil || first.Body() != nil {
 		t.Fatal("released content is still retained")
 	}
 	if model.Selection().Active() {

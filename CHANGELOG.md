@@ -10,6 +10,14 @@ LaTeX now spaces custom radical signs using their displayed text. A completely f
 
 Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.WritePNG` reports `io.ErrShortWrite` when a destination silently accepts only part of the image.
 
+Inline transcripts retry retained content after a width change. Read `Transcript.PublicationError()` for the current refusal and keep frame preparation active while a retained body can still need a new layout.
+
+### Breaking changes
+
+#### ui
+
+- Replace `base.(*Transcript).Block` with `transcript.Item(id).Body()`. Replace `base.(*Transcript).BlockAt` with `transcript.ItemAt(index)` and check for nil before calling `ID()`. A saved item retains its receipt after retirement. Use the committed layout’s `Block(id)` for the last displayed projection.
+
 ## [ui/v0.39.0] — 2026-12-20
 
 Transcript search keeps navigation entered during a scan and keeps a revealed hit visible across terminal resizes until the reader scrolls away. Use `TranscriptSearch.Pending(layout)` to distinguish a pending scan from zero matches. Replacing reading content twice before a frame commits preserves the mapped anchor.

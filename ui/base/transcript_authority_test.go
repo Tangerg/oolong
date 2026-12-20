@@ -119,7 +119,7 @@ func TestTranscriptObservesTheDocumentThatHasAlreadySettled(t *testing.T) {
 	stop := d.Subscribe(func(change content.DocumentChange) {
 		if change.State == content.Final {
 			states = append(states, item.State())
-			if m.Block(item.ID()) != change.Body {
+			if m.Item(item.ID()).Body() != change.Body {
 				t.Error("document and item disagree on the current body")
 			}
 		}
