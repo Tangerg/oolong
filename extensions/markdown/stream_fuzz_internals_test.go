@@ -84,9 +84,16 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 	for _, source := range []string{
 		"para\n#\n\nnext\n", "para\n#foo\nmore\n", "a\n---\nb\n", "intro\n| a | b |\n| - | - |\n| 1 | 2 |\n\nafter\n",
+		"intro\n2. item\n-|-\na|b\n", "intro\n    code\n-|-\na|b\n", "> intro\n> 2. item\n> -|-\n> a|b\n",
 		"- a\n\n- b\n\nc\n", "> a\nb\n\nc\n", "    code\n\n    more\n\nend\n", "<!--\n\nx\n-->\n\nafter\n",
 		"```go\ncode\n```\ntext\n\n```bad\nx\n```\n", "[x]\n\nmid\n\n[x]: https://example.test/u\n\nend\n", "$$\na!\n$$\n\n$$\nb\n$$\n", "1. a\n2) b\n",
 		"* a\n* * *\n", "a  \nb\n", "text\r\nmore\r\n\r\nnext\r\n", "\xff\xfe\n\nx\n", "<div\nx\n\ny\n", "<divx>\n\ny\n",
+		"[ref]: /one\n\"open\ntitle\"\n\n[ref]\n", "[ref]: /one\n\n[early][next]\n\ntext\n\n[next]: /two\n\n[ref]\n",
+		"[A B]: /one\n\n```bad\nx\n```\n\n[a  b]: /two\n\n[label][A b]\n",
+		"[a]: /one\n\n- [a]\n- [b]: /two\n- [b]\n\nnext\n", "> [ref]: /one\n>\n> [ref]\n\n[ref]\n",
+		"[a]: /a\n\nx\n- [a]: /z\n  text\n- y\n",
+		"\x00a\xff\xfe\r\n\r\n```go\r\nx🍵\r\ny\r\n```\r\nafter\r\n",
+		"one\r\r> \x00猫\r>\r> \xff\n\n- a\r\n- b\r\n", "[a]: /a\r\n\r\n[a]\r\n\r\n[b]\r\n\r\n[b]: /b\n",
 		"# h\n\n> - q\n>   - r\n>\n> s\n\n---\n\nend", "a\n\n\n\nb\n\n\n", "- a\n  b\n\n  c\n- d\n",
 		// Enough blocks and rows to fill several shared arrays.
 		strings.Repeat("- item\n\npara with some words\n\n", 30),

@@ -17,9 +17,9 @@ import (
 )
 
 // Snapshot owns the immutable blocks produced by one render and caches layout
-// at one width. It also holds its normalized source through the last line it
-// settled, which a later render checks before keeping what it settled; for
-// valid UTF-8 with LF line endings that is the stream's own source, not a copy. Its zero value and a nil pointer both project an empty document.
+// at one width. It retains the original source through the last complete
+// line needed to reuse settled blocks. Its zero value and a nil pointer
+// both project an empty document.
 // Concurrent projections keep their own layout even when another width replaces
 // the memo. Embedded drawables must support concurrent reads when used this way.
 // A Snapshot must not be copied after first use.

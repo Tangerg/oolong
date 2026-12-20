@@ -25,7 +25,9 @@ type IncrementalRenderer func(context.Context, string, *Snapshot) (*Snapshot, er
 // layout forward at the width it was prepared at. A streamed document therefore
 // costs about its last block per revision instead of its whole length, a fence
 // still open about its newest lines, and a top-level list or quotation about its
-// last item or block.
+// last item or block. A paragraph split into a table or definitions stays
+// together. Later blocks can use settled definitions. A definition in the
+// new input or a change to a continued list's shape requires a full parse.
 func (look Look) Incremental() IncrementalRenderer {
 	frozen := cloneLook(look)
 	return func(ctx context.Context, source string, earlier *Snapshot) (*Snapshot, error) {

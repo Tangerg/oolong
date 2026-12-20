@@ -163,11 +163,14 @@ func TestCodeIsNotRenderedAgainOnceTheNextBlockOrItemOpens(t *testing.T) {
 	}}
 	render := look.Renderer()
 	for _, stream := range []struct{ source, opened string }{
+		{"[ref]: https://example.test/\n\n```go\nfirst\n```\n[see][ref]\n\nmore\n", "[see][ref]\n"},
+		{"> [ref]: /url\n\n```go\nfirst\n```\n[see][ref]\n\nend\n", "[see][ref]\n"},
 		{"1. one\n\n   ```go\n   first\n   ```\n2. two\n\n   ```go\n   second\n   ```\n3. three", "2. two\n"},
 		{"1. one\n   ```go\n   first\n   ```\n\n2. two\n   ```go\n   second\n   ```\n\n3. three", "2. two\n"},
 		{"1. one\n   ```go\n   first\n   ```\n2. two\n   ```go\n   second\n   ```\n3. three", "2. two\n"},
 		{"```go\nfirst\n```\n1. one\n\n   two\n2. three\n10. four", "1. one\n"},
 		{"> ```go\n> first\n> ```\n> two\n>\n> ```go\n> second\n> ```\n> three", "> two\n"},
+		{"> ```go\n> first\n> ```\n>\t#\n> two\n>\n>\tthird\n", ">\t#\n"},
 	} {
 		opened := strings.Index(stream.source, stream.opened) + len(stream.opened)
 		var earlier grid.Drawable
@@ -182,6 +185,26 @@ func TestCodeIsNotRenderedAgainOnceTheNextBlockOrItemOpens(t *testing.T) {
 			}
 			earlier = body
 		}
+	}
+}
+
+func TestStreamKeepsItsOwnExtensionDiagnostics(t *testing.T) {
+	failure := errors.New("highlight failed")
+	render := markdown.Look{RenderCode: func(context.Context, string, string) (grid.Drawable, error) {
+		return nil, failure
+	}}.Incremental()
+	const source = "```go\nfirst\n```\n\nnext\n"
+	earlier, err := render(t.Context(), source, nil)
+	first, ok := errors.AsType[*markdown.ExtensionError](err)
+	if !ok || first.Block != 0 || !errors.Is(first, failure) {
+		t.Fatalf("initial diagnostic = %v", err)
+	}
+	first.Block = 42
+	first.Info = "edited"
+	_, err = render(t.Context(), source+"\nmore\n", earlier)
+	got, ok := errors.AsType[*markdown.ExtensionError](err)
+	if !ok || got.Block != 0 || got.Info != "go" || !errors.Is(got, failure) {
+		t.Fatalf("caller edits changed the next revision's diagnostic to %v", err)
 	}
 }
 

@@ -71,7 +71,8 @@ func TestBlockNestingLimitStopsBeforeTheNextBlock(t *testing.T) {
 	for _, quotes := range []int{maxBlockNesting + 1, maxBlockNesting * 32} {
 		t.Run(strconv.Itoa(quotes), func(t *testing.T) {
 			spy := &openedBlocksSpy{Context: gparser.NewContext()}
-			if _, err := parse([]byte(strings.Repeat("> ", quotes)+"leaf"), spy); !errors.Is(err, ErrBlockNestingLimit) {
+			blocks := blockContext{Context: spy}
+			if _, err := blocks.parse([]byte(strings.Repeat("> ", quotes) + "leaf")); !errors.Is(err, ErrBlockNestingLimit) {
 				t.Errorf("over-limit parse: %v", err)
 			}
 			if spy.maximum != maxBlockNesting || spy.calls != maxBlockNesting+1 {
@@ -106,7 +107,8 @@ func TestParsePropagatesUnexpectedPanics(t *testing.T) {
 					t.Fatalf("panic = %v, want original %v", got, failure)
 				}
 			}()
-			_, _ = parse([]byte("text"), panickingBlockContext{Context: gparser.NewContext(), failure: failure})
+			blocks := blockContext{Context: panickingBlockContext{Context: gparser.NewContext(), failure: failure}}
+			_, _ = blocks.parse([]byte("text"))
 		})
 	}
 }

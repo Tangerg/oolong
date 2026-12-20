@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -8,6 +9,42 @@ import (
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
+
+func TestConcurrentExtensionsOfOneReferenceSnapshot(t *testing.T) {
+	t.Parallel()
+	const prefix = "[a]: https://example.test/a\r\n\r\n[link][a]\r\n\r\n[next][b]\r"
+	prepare := markdown.Look{Link: grid.Style{Attr: grid.Underline}}.Incremental()
+	earlier, err := prepare(t.Context(), prefix, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := earlier.PrepareWidth(t.Context(), 25); err != nil {
+		t.Fatal(err)
+	}
+	for i, source := range []string{
+		prefix + "\n\r\n[more][A]\n",
+		prefix + "\n\r\n[b]: https://example.test/b\n",
+		prefix + "\r[a]: https://example.test/other\r\r[a]\n",
+		strings.Replace(prefix, "/a\r", "/new\r", 1) + "\n\n[a]\n",
+	} {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			got, err := prepare(t.Context(), source, earlier)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := prepare(t.Context(), source, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, width := range []int{25, 16} {
+				if !reflect.DeepEqual(captured(t, got, width), captured(t, want, width)) {
+					t.Fatalf("reused snapshot changed the links or cells for %q at width %d", source, width)
+				}
+			}
+		})
+	}
+}
 
 func TestStreamingReferencesKeepTheirDocumentMeaning(t *testing.T) {
 	cases := []struct {
