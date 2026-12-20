@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"errors"
+	"image"
 	"math"
 	"testing"
 
@@ -98,5 +99,47 @@ func assertInvalidAffinity(t *testing.T, action func()) {
 	err, _ := failure.(error)
 	if !errors.Is(err, text.ErrInvalidAffinity) {
 		t.Errorf("invalid affinity panic = %v, want ErrInvalidAffinity", failure)
+	}
+}
+
+func TestSelectionAlignsBothEndpointsBeforeOrdering(t *testing.T) {
+	model := transcriptModel(t, base.TranscriptConfig{})
+	t.Cleanup(model.Close)
+	transcriptAdd(t, model, transcriptBody("界a"))
+	transcriptCommit(t, transcriptScene(t, model), 10, 3, 1)
+	source := model.Layout()
+	span, ok := source.Hit(base.Point{})
+	if !ok {
+		t.Fatal("missing first grapheme")
+	}
+	left, right := span.Start, span.End
+	left.Position.Byte, right.Position.Byte = 1, 2
+	for _, test := range []struct {
+		start, end base.TextPoint
+		anchor     int
+	}{
+		{left, right, 3}, {right, left, 0},
+	} {
+		var selection base.Selection
+		for _, drag := range []bool{false, true} {
+			if drag {
+				selection.Begin(test.start)
+				if !selection.Extend(source, test.end) {
+					t.Fatal("rejected drag")
+				}
+			} else if !selection.Set(source, base.TextRange{Start: test.start, End: test.end}) {
+				t.Fatal("rejected range")
+			}
+			from, to := selection.Range()
+			if from.Position.Byte != 0 || to.Position.Byte != 3 || selection.Anchor().Position.Byte != test.anchor {
+				t.Fatalf("drag=%t range %+v..%+v anchor %+v", drag, from.Position, to.Position, selection.Anchor().Position)
+			}
+			if got, err := selection.Text(source); err != nil || got != "界" {
+				t.Fatalf("copy %q, err %v", got, err)
+			}
+			if rects, err := selection.RectsIn(source, 0, 1); err != nil || len(rects) != 1 || rects[0] != image.Rect(0, 0, 2, 1) {
+				t.Fatalf("highlight %v, err %v", rects, err)
+			}
+		}
 	}
 }

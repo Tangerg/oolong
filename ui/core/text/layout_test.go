@@ -365,3 +365,46 @@ func TestTextRectsClipRowsAndLeaveNewlineMarkersToRects(t *testing.T) {
 		t.Fatalf("marked selection = %v, want %v", got, withBreaks)
 	}
 }
+
+func TestEmptyLayoutQueriesHaveNoPositionOrText(t *testing.T) {
+	p := text.Position{Line: 1, Byte: 5}
+	for _, l := range []*text.Layout{nil, {}, text.NewLayout(text.LayoutConfig{})} {
+		span := text.Range{End: p}
+		if l.Normalize(p) != (text.Position{}) || l.Caret(p) != (image.Point{}) || l.Hit(image.Pt(1, 1)) != (text.Position{}) || l.Text(span) != "" || len(l.Rects(span)) != 0 {
+			t.Fatal("empty layout produced content")
+		}
+		for rect := range l.TextRects(span, 0, 1) {
+			t.Fatalf("empty layout drew %v", rect)
+		}
+	}
+}
+
+func TestRangeCopiesExactBytesOrRejectsBeforeWriting(t *testing.T) {
+	lines := []text.Line{{{Text: "界a"}}, nil, {{Text: "b"}, {Text: "c"}}}
+	var out strings.Builder
+	out.WriteString("prefix")
+	span := text.Range{Start: text.Position{Byte: 1}, End: text.Position{Line: 2, Byte: 1}}
+	span.AppendText(&out, lines)
+	want := "prefix" + "界a"[1:] + "\n\nb"
+	if got := out.String(); got != want {
+		t.Fatalf("copied %q want %q", got, want)
+	}
+	for _, bad := range []text.Range{
+		{Start: span.End, End: span.Start},
+		{Start: text.Position{Byte: 2}, End: text.Position{Byte: 1}},
+		{Start: text.Position{Line: -1}},
+		{Start: text.Position{Byte: -1}},
+		{Start: text.Position{Byte: 5}, End: span.End},
+		{End: text.Position{Line: 2, Byte: 3}},
+		{End: text.Position{Line: 3}},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil || out.String() != want {
+					t.Errorf("invalid range %+v left %q", bad, out.String())
+				}
+			}()
+			bad.AppendText(&out, lines)
+		}()
+	}
+}

@@ -110,11 +110,25 @@ func Clusters(s string) iter.Seq2[int, string] {
 	}
 }
 
+// NormalizeOffset clamps a source byte offset and moves an interior offset
+// to the end of its grapheme for Forward, or the start for Backward.
+// Use Line.NormalizeOffset for displayed text with independent spans.
+func NormalizeOffset(s string, at int, affinity Affinity) int {
+	if err := affinity.Validate(); err != nil {
+		panic(err)
+	}
+	at = min(max(at, 0), len(s))
+	if affinity == Backward && at < len(s) {
+		return PrevCluster(s, at+1)
+	}
+	return NextCluster(s, at-1)
+}
+
 // IsClusterBoundary tests a byte offset in the complete string. Concatenation can
 // move boundaries without changing the total cluster count, as regional indicators
 // pair with different neighbors. Out-of-range offsets are not boundaries.
 func IsClusterBoundary(s string, at int) bool {
-	return at >= 0 && at <= len(s) && (at == 0 || NextCluster(s, at-1) == at)
+	return at >= 0 && at <= len(s) && at == NormalizeOffset(s, at, Forward)
 }
 
 // Joins reports whether there is a grapheme spanning the seam between left and

@@ -291,19 +291,7 @@ func (l *Layout) Normalize(position Position) Position {
 	if position.Byte == row.From || position.Byte == row.To {
 		return position
 	}
-	at := position.Byte - row.From
-	for cluster := range row.Content.Clusters() {
-		if at == cluster.From || at == cluster.To {
-			return position
-		}
-		if at < cluster.To {
-			position.Byte = row.From + cluster.From
-			if position.Affinity == Forward {
-				position.Byte = row.From + cluster.To
-			}
-			return position
-		}
-	}
+	position.Byte = row.From + row.Content.NormalizeOffset(position.Byte-row.From, position.Affinity)
 	return position
 }
 
@@ -311,7 +299,7 @@ func (l *Layout) Normalize(position Position) Position {
 // An unknown affinity panics, including on a nil or empty layout.
 func (l *Layout) Caret(position Position) image.Point {
 	position = l.Normalize(position)
-	if len(l.rows) == 0 {
+	if l == nil || len(l.rows) == 0 {
 		return image.Point{}
 	}
 	i := l.firstRowAt(position)
@@ -328,7 +316,7 @@ func (l *Layout) Caret(position Position) image.Point {
 // ReserveCaret, even a column beyond the right edge stays on the requested row.
 // A hit below the last row addresses the end of the document.
 func (l *Layout) Hit(point image.Point) Position {
-	if len(l.rows) == 0 {
+	if l == nil || len(l.rows) == 0 {
 		return Position{}
 	}
 	if point.Y >= len(l.rows) {
@@ -428,25 +416,40 @@ func (l *Layout) Text(selected Range) string {
 		return ""
 	}
 	var out strings.Builder
-	if selected.Start.Line == selected.End.Line {
-		out.Grow(selected.End.Byte - selected.Start.Byte)
+	selected.AppendText(&out, l.lines)
+	return out.String()
+}
+
+// AppendText appends the exact bytes of an ordered range, with a newline
+// between logical lines. It ignores affinity and never rounds a byte offset.
+// A reversed or out-of-bounds range panics before writing.
+func (r Range) AppendText(out *strings.Builder, lines []Line) {
+	if r.Start.Compare(r.End) > 0 {
+		panic("text: reversed byte range")
 	}
-	for i := selected.Start.Line; i <= selected.End.Line; i++ {
-		if i > selected.Start.Line {
+	for _, p := range [...]Position{r.Start, r.End} {
+		if p.Line < 0 || p.Line >= len(lines) || p.Byte < 0 || p.Byte > lines[p.Line].ByteLen() {
+			panic("text: position outside logical lines")
+		}
+	}
+	if r.Start.Line == r.End.Line {
+		out.Grow(r.End.Byte - r.Start.Byte)
+	}
+	for i := r.Start.Line; i <= r.End.Line; i++ {
+		if i > r.Start.Line {
 			out.WriteByte('\n')
 		}
 		from, to := 0, math.MaxInt
-		if i == selected.Start.Line {
-			from = selected.Start.Byte
+		if i == r.Start.Line {
+			from = r.Start.Byte
 		}
-		if i == selected.End.Line {
-			to = selected.End.Byte
+		if i == r.End.Line {
+			to = r.End.Byte
 		}
-		for span := range l.lines[i].spans(from, to) {
+		for span := range lines[i].spans(from, to) {
 			out.WriteString(span.Text)
 		}
 	}
-	return out.String()
 }
 
 // Draw paints the same prepared rows used by hit testing, carets and selection.

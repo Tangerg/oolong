@@ -219,10 +219,14 @@ func (s *Selection) Set(l TranscriptLayout, selected TextRange) bool {
 }
 
 func (s *Selection) apply(l TranscriptLayout, selected TextRange, dragging bool) bool {
-	_, digest, ok := l.resolveRange(selected)
+	start, end, digest, ok := l.resolveRange(selected)
 	if !ok {
 		return false
 	}
+	// Interior bytes can snap past one another. Store aligned endpoints
+	// in drag order and let Range order them once for every reader.
+	selected.Start.Position = start.normalize(selected.Start.Position)
+	selected.End.Position = end.normalize(selected.End.Position)
 	if s.setRange(selected, digest, dragging) {
 		s.element.Invalidate()
 	}
@@ -269,17 +273,14 @@ func (s *Selection) discardBefore(id BlockID) bool {
 	return false
 }
 
-func (l TranscriptLayout) resolveRange(r TextRange) ([]placed, projectionDigest, bool) {
+func (l TranscriptLayout) resolveRange(r TextRange) (*transcriptTextMap, *transcriptTextMap, projectionDigest, bool) {
 	a, ok := l.resolve(r.Start)
 	b, valid := l.resolve(r.End)
 	if !ok || !valid {
-		return nil, projectionDigest{}, false
+		return nil, nil, projectionDigest{}, false
 	}
-	if a.id > b.id {
-		a, b = b, a
-	}
-	first, last := a.id-l.first, b.id-l.first
-	return l.blocks[first : last+1], l.interior(first, last), true
+	first, last := min(a.id, b.id)-l.first, max(a.id, b.id)-l.first
+	return a.mapping, b.mapping, l.interior(first, last), true
 }
 
 func (s *Selection) selected(l TranscriptLayout) (TextRange, []placed, error) {
@@ -288,11 +289,14 @@ func (s *Selection) selected(l TranscriptLayout) (TextRange, []placed, error) {
 	}
 	first, last := s.Range()
 	span := TextRange{Start: first, End: last}
-	blocks, digest, ok := l.resolveRange(span)
+	_, _, digest, ok := l.resolveRange(span)
 	if !ok || digest != s.digest {
 		return TextRange{}, nil, ErrStaleSelection
 	}
-	return span, blocks, nil
+	if first == last {
+		return span, nil, nil
+	}
+	return span, l.blocks[first.Content-l.first : last.Content-l.first+1], nil
 }
 
 // Text copies safe logical text from the supplied projection, joining soft wraps without inventing source syntax.

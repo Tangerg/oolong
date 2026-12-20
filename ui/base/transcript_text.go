@@ -17,7 +17,7 @@ import (
 type transcriptTextMap struct {
 	rows        []text.Row
 	starts      []text.Position
-	logical     *text.Layout
+	lines       []text.Line
 	fingerprint projectionDigest
 }
 
@@ -26,31 +26,31 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 		return nil
 	}
 	m := &transcriptTextMap{rows: make([]text.Row, len(rows)), starts: make([]text.Position, len(rows))}
-	var lines []text.Line
 	lineBytes := 0
 	for i, row := range rows {
 		row = row.Display().Clone()
 		m.rows[i] = row
 		if i == 0 || !row.Joined {
-			lines = append(lines, nil)
-			lineBytes = 0
-		} else {
-			lines[len(lines)-1] = append(lines[len(lines)-1], text.Span{Text: row.Gap, BreakBefore: true})
-			lineBytes += len(row.Gap)
+			m.starts[i] = text.Position{Line: len(m.lines)}
+			m.lines = append(m.lines, row.Content)
+			lineBytes = row.Content.ByteLen()
+			continue
 		}
-		line := len(lines) - 1
+		line := len(m.lines) - 1
+		lineBytes += len(row.Gap)
 		m.starts[i] = text.Position{Line: line, Byte: lineBytes}
-		first := len(lines[line])
-		lines[line] = append(lines[line], row.Content...)
-		if first < len(lines[line]) {
-			// A physical row begins independently. Rejoining its copy text cannot
-			// let an earlier row or consumed gap absorb its first display atom.
-			lines[line][first].BreakBefore = true
+		// Rejoining physical rows must preserve their independent graphemes.
+		spans := m.lines[line]
+		spans = append(spans, text.Span{Text: row.Gap, BreakBefore: true})
+		first := len(spans)
+		spans = append(spans, row.Content...)
+		if len(row.Content) > 0 {
+			spans[first].BreakBefore = true
 		}
+		m.lines[line] = spans
 		lineBytes += row.Content.ByteLen()
 	}
-	m.logical = text.NewLayout(text.LayoutConfig{Lines: lines, Wrap: text.WrapNone})
-	m.fingerprint = textFingerprint(lines)
+	m.fingerprint = textFingerprint(m.lines)
 	return m
 }
 
@@ -70,8 +70,39 @@ func textFingerprint(lines []text.Line) projectionDigest {
 }
 
 func (m *transcriptTextMap) end() text.Position {
-	last, _ := m.logical.RowRange(m.logical.Len() - 1)
-	return last.End
+	i := len(m.rows) - 1
+	end := m.starts[i]
+	end.Byte += m.rows[i].Content.ByteLen()
+	end.Affinity = text.Backward
+	return end
+}
+
+// Display rows and consumed gaps are separate grapheme runs. Locate the
+// containing run before segmenting so a caret near the end of a long wrapped
+// paragraph need not traverse all preceding text.
+func (m *transcriptTextMap) normalize(p text.Position) text.Position {
+	if p.Line < 0 {
+		return text.Position{}
+	}
+	p.Byte = max(0, p.Byte)
+	i := sort.Search(len(m.starts), func(i int) bool { return m.starts[i].Compare(p) > 0 }) - 1
+	start, row := m.starts[i], m.rows[i]
+	end := start.Byte + row.Content.ByteLen()
+	switch {
+	case p.Line != start.Line:
+		p.Line, p.Byte = start.Line, end
+	case p.Byte <= end && len(row.Content) == 1:
+		// Display already removed hidden bytes. With no span break a
+		// single string has exactly the same boundaries as this row.
+		p.Byte = start.Byte + text.NormalizeOffset(row.Content[0].Text, p.Byte-start.Byte, p.Affinity)
+	case p.Byte <= end:
+		p.Byte = start.Byte + row.Content.NormalizeOffset(p.Byte-start.Byte, p.Affinity)
+	case i+1 < len(m.rows) && m.starts[i+1].Line == p.Line:
+		p.Byte = end + text.NormalizeOffset(m.rows[i+1].Gap, p.Byte-end, p.Affinity)
+	default:
+		p.Byte = end
+	}
+	return p
 }
 
 func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
@@ -93,7 +124,7 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 }
 
 func (m *transcriptTextMap) caret(position text.Position) image.Point {
-	position = m.logical.Normalize(position)
+	position = m.normalize(position)
 	i := sort.Search(len(m.rows), func(i int) bool {
 		start := m.starts[i]
 		if start.Line != position.Line {
@@ -117,8 +148,6 @@ func (m *transcriptTextMap) caret(position text.Position) image.Point {
 
 func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to int) []image.Rectangle {
 	m := b.mapping
-	selected.Start = m.logical.Normalize(selected.Start)
-	selected.End = m.logical.Normalize(selected.End)
 	first := max(from, b.top) - b.top
 	last := min(to-b.top, len(m.rows))
 	for i := first; i < last; i++ {
@@ -160,7 +189,7 @@ func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 	if !ok || block.mapping == nil {
 		return "", ok
 	}
-	return block.mapping.logical.Text(TextRange{}.in(block)), true
+	return logicalText([]placed{block}, TextRange{}), true
 }
 
 func logicalText(blocks []placed, selected TextRange) string {
@@ -174,7 +203,7 @@ func logicalText(blocks []placed, selected TextRange) string {
 			out.WriteByte('\n')
 		}
 		wrote = true
-		out.WriteString(block.mapping.logical.Text(selected.in(block)))
+		selected.in(block).AppendText(&out, block.mapping.lines)
 	}
 	return out.String()
 }
@@ -257,11 +286,8 @@ func (l TranscriptLayout) wordAt(point Point) (TextRange, bool) {
 		return TextRange{}, false
 	}
 	block, _ := l.placed(selected.Start.Content)
-	line, ok := block.mapping.logical.Row(selected.Start.Position.Line)
-	if !ok {
-		return TextRange{}, false
-	}
-	start, end, ok := line.Content.WordAt(selected.Start.Position.Byte)
+	line := block.mapping.lines[selected.Start.Position.Line]
+	start, end, ok := line.WordAt(selected.Start.Position.Byte)
 	if !ok {
 		return TextRange{}, false
 	}

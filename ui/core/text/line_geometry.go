@@ -34,6 +34,33 @@ func (l Line) asciiPrefix(limit int) (int, bool) {
 	return width, true
 }
 
+// NormalizeOffset clamps a byte offset to this line. Inside a displayed
+// cluster, Forward moves to the end and Backward to the start. Filtering and
+// explicit span breaks can give a line different boundaries from its source.
+func (l Line) NormalizeOffset(at int, affinity Affinity) int {
+	if err := affinity.Validate(); err != nil {
+		panic(err)
+	}
+	if at <= 0 {
+		return 0
+	}
+	if offset, ok := l.asciiPrefix(at); ok {
+		return offset
+	}
+	for cluster := range l.Clusters() {
+		if at <= cluster.From || at == cluster.To {
+			return at
+		}
+		if at < cluster.To {
+			if affinity == Backward {
+				return cluster.From
+			}
+			return cluster.To
+		}
+	}
+	return min(at, l.ByteLen())
+}
+
 // ColumnOf returns the width of all display clusters starting before at.
 // Offsets outside the source clamp to the nearest end of the line.
 func (l Line) ColumnOf(at int) int {

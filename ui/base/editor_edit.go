@@ -40,10 +40,10 @@ func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) 
 	session := e.Session()
 	line = min(max(line, 0), len(session.lines)-1)
 	source := session.lines[line]
-	from := text.Position{Line: line, Byte: clusterPosition(source, start, text.Backward)}
+	from := text.Position{Line: line, Byte: text.NormalizeOffset(source, start, text.Backward)}
 	to := from
 	if end > start {
-		to.Byte = clusterPosition(source, end, text.Forward)
+		to.Byte = text.NormalizeOffset(source, end, text.Forward)
 	}
 	return from, to
 }

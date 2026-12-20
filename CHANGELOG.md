@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+Transcript selections now align byte offsets to grapheme boundaries before ordering the endpoints. Copied text and highlighted cells agree when the two ends fall inside one character. `core/text.Layout.Caret` and `Hit` now treat a nil layout as empty. Invalid affinities still panic.
+
 Plain text search reuses matching prefixes on repetitive input. A cancelled `base.Scan` reports the context cause even on a miss. Case-insensitive matches keep their original byte offsets.
 
 The [SSH extension](extensions/ssh/go.mod) uses the UI frame delivery and terminal restoration contracts. The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.

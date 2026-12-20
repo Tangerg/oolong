@@ -55,3 +55,31 @@ func TestLayoutRejectsUnknownAffinityBeforeProjection(t *testing.T) {
 		expectAffinityPanic(t, func() { layout.Normalize(invalid) })
 	}
 }
+
+func TestByteNormalizationUsesTheSourceOrTheDisplayedAtom(t *testing.T) {
+	combined := "e\u0301"
+	split := text.Line{{Text: "e"}, {Text: "\u0301", BreakBefore: true}}
+	line := text.Line{{Text: "e"}, {Text: "\u0301"}}
+	for _, test := range []struct {
+		affinity text.Affinity
+		want     int
+	}{
+		{text.Forward, len(combined)}, {text.Backward, 0},
+	} {
+		if got := text.NormalizeOffset(combined, 1, test.affinity); got != test.want {
+			t.Fatalf("source offset = %d", got)
+		}
+		if got := line.NormalizeOffset(1, test.affinity); got != test.want {
+			t.Fatalf("joined offset = %d", got)
+		}
+		if got := split.NormalizeOffset(1, test.affinity); got != 1 {
+			t.Fatalf("lost independent boundary at 1, got %d", got)
+		}
+		if text.NormalizeOffset(combined, -1, test.affinity) != 0 || text.NormalizeOffset(combined, math.MaxInt, test.affinity) != len(combined) || line.NormalizeOffset(-1, test.affinity) != 0 || line.NormalizeOffset(math.MaxInt, test.affinity) != len(combined) {
+			t.Fatal("offset outside the source did not clamp")
+		}
+	}
+	invalid := text.Affinity(math.MaxUint8)
+	expectAffinityPanic(t, func() { text.NormalizeOffset("", 0, invalid) })
+	expectAffinityPanic(t, func() { text.Line(nil).NormalizeOffset(0, invalid) })
+}

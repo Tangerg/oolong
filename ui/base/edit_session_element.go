@@ -77,20 +77,10 @@ func elementBody(body string) string {
 	return body
 }
 
-// clusterPosition is the closest caret position toward affinity when at falls
-// inside a grapheme cluster. Editing can change segmentation across the insertion boundary,
-// so start+len(inserted) is not by itself proof that a cursor can still sit there.
-func clusterPosition(line string, at int, affinity text.Affinity) int {
-	at = min(max(at, 0), len(line))
-	if affinity == text.Backward && at < len(line) {
-		return text.PrevCluster(line, at+1)
-	}
-	return text.NextCluster(line, at-1)
-}
-
 func (s *EditSession) normalizeCaret(at text.Position, affinity text.Affinity) text.Position {
 	at.Line = min(max(at.Line, 0), len(s.lines)-1)
-	at.Byte = clusterPosition(s.lines[at.Line], at.Byte, affinity)
+	// An edit can change segmentation across the insertion boundary.
+	at.Byte = text.NormalizeOffset(s.lines[at.Line], at.Byte, affinity)
 	at.Byte = s.snapElementBoundary(at.Line, at.Byte, affinity)
 	return at
 }

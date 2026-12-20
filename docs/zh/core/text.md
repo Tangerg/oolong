@@ -76,6 +76,10 @@ Transcript 端点额外包含 `BlockID`、准备后的内容修订和逻辑投�
 
 ## 阅读与复制
 
+原始字符串用 `text.NormalizeOffset(s, at, affinity)`，带样式的显示文本用 `line.NormalizeOffset(at, affinity)`。偏移落在字形簇内部时，`Backward` 移到簇首，`Forward` 移到簇尾。`Selection.Set` 和 `Extend` 先对齐端点，再确定顺序，让反向拖选时复制的文字与高亮一致。
+
+复制用户选区用 `Layout.Text`。已持有按序排列的逻辑行字节区间时，`span.AppendText(&builder, lines)` 原样追加字节，在行间写入换行。区间逆序或越界时会在写入前 panic。
+
 `Transcript.Layout().Hit` 将显示单元格转换为逻辑端点。用 `Selection.Set(layout, span)` 在该布局上建立选区，拖动时调用 `Begin(point)` 和 `Extend(layout, point)`。用 `Selection.Text(layout)` 复制文字，用 `Selection.RectsIn(layout, from, to)` 绘制指定绝对行区间的高亮，结束行除外。两者都会校验每个选中块的修订和逻辑投影，包括视口之外的块。选区以外的变化允许继续使用原选区。非文本块保留物理行，复制时跳过。
 
 阅读锚点是内容身份、逻辑位置、视口偏移与 scroll 所有者跟随末尾意图的投影。重排据此推导新偏移，锚点不会独立推进滚动状态。固定标题与正文使用同一份候选内容映射。
