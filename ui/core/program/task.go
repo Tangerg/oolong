@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/enum"
@@ -12,6 +13,8 @@ import (
 
 var (
 	// ErrScopeClosed revokes new work and application of later results.
+	// When cancellation ends a scope, admission errors also match its cause
+	// through errors.Is, even before the external notification runs.
 	ErrScopeClosed = errors.New("program: task scope is closed")
 	// ErrTaskAborted settles a worker that exited without returning an outcome.
 	ErrTaskAborted = errors.New("program: worker exited without returning")
@@ -25,12 +28,19 @@ var (
 type Scope struct {
 	ctx context.Context //nolint:containedctx // The scope owns cancellation for all resources attached to its lifetime.
 	// Admission observes both lifetimes directly while their cancellation bridges catch up.
-	externalDone   <-chan struct{}
 	attachmentDone <-chan struct{}
 	cancel         context.CancelCauseFunc
 	slot           *reservation
+	parent         atomic.Pointer[scopeParent]
 	closeOnce      sync.Once
-	stopParent     func() bool
+}
+
+// Close releases both callbacks together so a retained scope cannot keep the
+// external context alive. Admission can observe Done before AfterFunc runs.
+type scopeParent struct {
+	done      <-chan struct{}
+	propagate func()
+	stop      func() bool
 }
 
 // ScopeConfig combines an optional external lifetime with attachment lifetime.
@@ -74,8 +84,9 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 		}
 	}()
 	if external != nil {
-		scope.externalDone = external.Done()
-		scope.stopParent = context.AfterFunc(external, func() { cancel(context.Cause(external)) })
+		parent := &scopeParent{done: external.Done(), propagate: func() { cancel(context.Cause(external)) }}
+		parent.stop = context.AfterFunc(external, parent.propagate)
+		scope.parent.Store(parent)
 	}
 	go func() {
 		select {
@@ -95,34 +106,51 @@ func (s *Scope) Context() context.Context { return s.ctx }
 // Close requests cancellation and revokes application of later results. It does
 // not report a worker as finished or wait for workers to return.
 func (s *Scope) Close() {
-	var stop func() bool
+	var parent *scopeParent
 	s.closeOnce.Do(func() {
 		s.cancel(ErrScopeClosed)
 		s.slot.close()
-		stop, s.stopParent = s.stopParent, nil
+		parent = s.parent.Swap(nil)
 	})
 	// External observation may reenter Close or exit; owned cleanup must already be complete.
-	if stop != nil {
-		stop()
+	if parent != nil {
+		parent.stop()
 	}
 }
 
 // reserve charges the same session that admitted the scope. The reservation
 // carries no reference back to the terminal, canvas or application tree.
 func (s *Scope) reserve() (*reservation, error) {
-	if s == nil || s.slot == nil || !s.eligible() {
+	if s == nil || s.slot == nil {
 		return nil, ErrScopeClosed
 	}
-	return s.slot.queue.reserve()
+	if s.eligible() {
+		return s.slot.queue.reserve()
+	}
+	cause := context.Cause(s.ctx)
+	if cause == nil {
+		return nil, ErrScopeClosed
+	}
+	if errors.Is(cause, ErrScopeClosed) {
+		return nil, cause
+	}
+	return nil, errors.Join(ErrScopeClosed, cause)
 }
 
 func (s *Scope) eligible() bool {
+	parent := s.parent.Load()
 	if s.ctx.Err() != nil {
 		return false
 	}
+	if parent != nil {
+		select {
+		case <-parent.done:
+			parent.propagate()
+			return false
+		default:
+		}
+	}
 	select {
-	case <-s.externalDone:
-		return false
 	case <-s.attachmentDone:
 		return false
 	default:

@@ -78,8 +78,8 @@ func TestScopeStartChecksExternalCancellationBeforeItsNotificationRuns(t *testin
 		t.Fatal("test did not hold the asynchronous cancellation notification")
 	}
 	_, err = scope.Start(Work[int]{Run: func(context.Context) (int, error) { return 1, nil }})
-	if !errors.Is(err, ErrScopeClosed) {
-		t.Fatalf("start crossed an ended external lifetime: %v", err)
+	if !errors.Is(err, ErrScopeClosed) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("start before cancellation notification = %v, want closed scope and cancellation", err)
 	}
 }
 

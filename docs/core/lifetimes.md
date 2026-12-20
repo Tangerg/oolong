@@ -14,6 +14,8 @@ The UI owner creates `Scope` with `Runtime.NewScope`. `ScopeConfig.Attachment` c
 
 Leave `Attachment` nil for a session-bound scope, including during `Build`. To bind work to a mounted element, obtain `lease := element.Attachment()` and pass `ScopeConfig{Attachment: &lease}`. The scope observes that mount generation's end signal. An empty, detached, or foreign lease returns `ErrScopeClosed`. Replacing the variable or remounting the element leaves the scope bound to its original lifetime.
 
+If cancellation ends the scope between creation and admission, the error from `Start`, `StartStream`, `After` or `Every` matches both `program.ErrScopeClosed` and the cancellation cause through `errors.Is`. This includes a custom cause supplied by the parent. Explicitly closing a live scope or detaching its element reports `program.ErrScopeClosed` alone.
+
 `TaskStatus` separates the worker outcome, `CancelRequested`, and result delivery. Calling `Cancel` requests cooperation; it cannot truthfully declare external work finished. A successful worker can have revoked UI delivery after its view is detached. `Task.Done` and `Task.Settled` expose those distinct boundaries. Ordinary dispatcher congestion does not discard an already accepted task's completion. `DeliveryDelivered` means the result entered `Apply`; it remains delivered if that callback panics or calls `runtime.Goexit`. `Settled` closes after the callback unwinds, without claiming that its effects succeeded or a frame reached the terminal.
 
 Worker failure diagnostics do not own settlement. Even if formatting a recovered panic value exits the goroutine, the accepted task still publishes `ErrTaskAborted`, settles its delivery responsibility and releases its reserved capacity.

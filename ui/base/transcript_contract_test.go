@@ -619,6 +619,18 @@ func TestTranscriptDefersRestorationUntilAdmission(t *testing.T) {
 	candidate, err := newRoot.Prepare(grid.NewSurface(12, 2).View())
 	testcheck.NoError(t, err)
 	candidate.Abort()
+	// Another log update can replace the transcript before this one is drawn.
+	var search base.TranscriptSearch
+	state := search.Capture(next)
+	latest := transcriptModel(t, base.TranscriptConfig{})
+	dest := transcriptAdd(t, latest, source).ID()
+	if !search.Restore(latest, state, map[base.BlockID]base.BlockID{target: dest}) {
+		t.Fatal("second replacement lost the unpresented reading anchor")
+	}
+	frame := transcriptCommit(t, transcriptScene(t, latest), 10, 2, 1)
+	if got := rowText(frame.View(), 0); got != "one" {
+		t.Fatalf("second replacement started at %q, want one", got)
+	}
 	transcriptCommit(t, newRoot, 10, 3, 1)
 	first, last := next.Visible()
 	if first != target || last != target || next.Scroll().Offset() != 3 {

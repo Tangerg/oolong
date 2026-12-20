@@ -305,12 +305,19 @@ type ReadingAnchor struct {
 }
 
 // ReadingAnchor is a projection of the scroll owner's current reading intent.
+// Before the first restored frame, it carries the target block and logical
+// position for another restore, without claiming a committed cell mapping.
 // It can be retained by a caller but cannot move the live viewport on its own.
 func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
-	current := t.geometry.Value()
 	if t.scroll.FollowingEnd() {
 		return ReadingAnchor{FollowingEnd: true}, true
 	}
+	if t.scroll.revealPending(t.restore.request) {
+		anchor := t.restore.anchor
+		_, ok := t.retained(anchor.Point.Content)
+		return anchor, ok
+	}
+	current := t.geometry.Value()
 	scroll := t.scroll.resolved()
 	// The offset counts from the current row origin, which retirement may have moved
 	// past the committed layout's origin; read it in that layout's coordinates.

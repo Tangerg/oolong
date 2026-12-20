@@ -57,6 +57,7 @@ func TestADialogTakesNoKeyTypedBeforeItAppears(t *testing.T) {
 		t.Fatal(err)
 	}
 	root.Handle(input.Key{Rune: 'x'})
+	root.Handle(input.Paste{Text: "unseen"})
 	root.Handle(input.Key{Code: input.Esc})
 	if !dialog.Open() || body.Text() != "body" {
 		t.Fatalf("unseen dialog answered: open=%t text=%q", dialog.Open(), body.Text())

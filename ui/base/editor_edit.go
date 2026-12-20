@@ -104,12 +104,15 @@ func (e *Editor) DeleteWordBack() {
 	e.killRange(start, e.caret, true)
 }
 
+// Undo restores the previous edit, including the selection direction when
+// invoked in the originating view. Other views map their own endpoints.
 func (e *Editor) Undo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.Session().undo(e)
 }
 
+// Redo replays an undone edit with the same view rules as Undo.
 func (e *Editor) Redo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()

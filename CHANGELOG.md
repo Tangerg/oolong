@@ -4,19 +4,27 @@
 
 The [SSH extension](extensions/ssh/go.mod) uses the UI frame delivery and terminal restoration contracts. The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion. Highlight, LaTeX and Markdown require UI v0.38.0.
 
-Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find out whether more follow. Capped paragraphs and line previews stop laying out rows once they know there is hidden content. Long separators keep their copyable spaces without storing a styled unit for every column.
+The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
 
 LaTeX now spaces custom radical signs using their displayed text. A completely filtered sign or delimiter no longer adds empty rows to a formula. A fraction keeps space for its numerator and denominator.
 
-Image uploads check the full Kitty frame size before encoding. A cancellation observed before admission leaves no pending reply. A reply with a unique request number but no status reports a malformed reply immediately. Custom hosts can pass `writer.MaxFrameBytes()` to `core/graphics.UploadFrame` to prepare an owned frame within the configured limit.
-
 Mermaid applies the same 64 KiB source limit to all UTF-8 diagrams. `Diagram.WritePNG` reports `io.ErrShortWrite` when a destination silently accepts only part of the image.
+
+## [ui/v0.39.0] — 2026-12-20
+
+Transcript search keeps navigation entered during a scan and keeps a revealed hit visible across terminal resizes until the reader scrolls away. Use `TranscriptSearch.Pending(layout)` to distinguish a pending scan from zero matches. Replacing reading content twice before a frame commits preserves the mapped anchor.
+
+Undo in the originating editor restores a replaced selection and its direction. Work refused after scope cancellation now reports both `program.ErrScopeClosed` and the cancellation cause through `errors.Is`.
+
+Use `core/text.Line.WrapLimit` to keep a limited number of wrapped rows and find out whether more follow. Capped paragraphs and line previews stop laying out rows once they know there is hidden content. Long separators keep their copyable spaces without storing a styled unit for every column.
+
+Image uploads check the full Kitty frame size before encoding. A cancellation observed before admission leaves no pending reply. A reply with a unique request number but no status reports a malformed reply immediately. Custom hosts can pass `writer.MaxFrameBytes()` to `core/graphics.UploadFrame` to prepare an owned frame within the configured limit.
 
 Use `core/fuzzy.NewMatcher` to score multiple candidates against one pattern. Each `Score` result owns its offsets, and `BestScore` ranks hidden alternatives without collecting offsets. Command names and aliases share a registration and its usage history.
 
 Completion checks the whole preceding grapheme. A decomposed accent in an email address no longer opens a second token at the @ sign.
 
-A bound completion now closes its request when lookup or cancellation panics. A failed initial lookup also removes its editor subscription. The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
+A bound completion now closes its request when lookup or cancellation panics. A failed initial lookup also removes its editor subscription.
 
 ### Breaking changes
 
@@ -43,7 +51,3 @@ A bound completion now closes its request when lookup or cancellation panics. A 
 ## [ui/v0.38.3] — 2026-12-17
 
 The editor keeps the caret on the intended row when a wide character wraps to the next line. Arrow keys, selection drags and returning from a dialog preserve the visual end of a short row. Snapshots, undo and redo now restore the same side of the wrap. Vertical movement also stays within the visible columns after narrowing the terminal.
-
-## [ui/v0.38.2] — 2026-12-17
-
-Screen updates keep text, selections and cursors aligned when a terminal uses an older Unicode width table. Editing an emoji clears its full cell range without leaving fragments behind or moving the following text. Terminals that split a compound emoji may display only the part that fits.

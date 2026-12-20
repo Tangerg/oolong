@@ -89,7 +89,6 @@ type Transcript struct {
 	scroll          Scroll
 	restore         struct {
 		request *scrollRange
-		target  BlockID
 		anchor  ReadingAnchor
 	}
 	selection Selection
@@ -716,13 +715,14 @@ func (t *Transcript) RestoreReading(anchor ReadingAnchor, target BlockID) bool {
 	}
 	t.scroll.toTop()
 	t.scroll.requestReveal(0, 0)
-	t.restore.request, t.restore.target, t.restore.anchor = t.scroll.reveal, target, anchor
+	anchor.Point = TextPoint{Content: target, Position: anchor.Point.Position}
+	t.restore.request, t.restore.anchor = t.scroll.reveal, anchor
 	t.element.Invalidate()
 	return true
 }
 
 func (t *Transcript) restoreOffset(state TranscriptLayout, height int) int {
-	block, ok := state.placed(t.restore.target)
+	block, ok := state.placed(t.restore.anchor.Point.Content)
 	if !ok {
 		return 0
 	}
@@ -744,18 +744,9 @@ func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	width, height := frame.Size()
 	state := t.Stage(frame, width)
 	scroll := t.scroll.Stage(frame, state.Height(), height)
-	if reveal := scroll.reveal; reveal != nil && reveal == t.restore.request {
-		value := scroll.staged.Value()
-		value.geometry.offset = t.restoreOffset(state, height)
-		value.geometry.clamp()
-		scroll.staged.Set(value)
-	} else if reveal != nil {
-		first, last := min(reveal.first, reveal.last), max(reveal.first, reveal.last)
-		scroll.Reveal(t.offsetForBodyRow(state, first, height), last)
-	}
 	// Content that changed above the reader, a reflow and a retired prefix all move
 	// rows; the text the reader was looking at must not move with them.
-	if old := t.geometry.Value(); old.key != state.key {
+	if old := t.geometry.Value(); scroll.reveal == nil && old.key != state.key {
 		if anchor, ok := t.ReadingAnchor(); ok && !anchor.FollowingEnd {
 			if at, valid := state.Caret(anchor.Point); valid {
 				relativeRow := at.Row - state.StartRow()
@@ -767,6 +758,17 @@ func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 				}
 			}
 		}
+	}
+	if reveal := scroll.reveal; reveal != nil && reveal == t.restore.request {
+		value := scroll.staged.Value()
+		value.geometry.offset = t.restoreOffset(state, height)
+		value.geometry.clamp()
+		scroll.staged.Set(value)
+	} else if first, last, ok := t.matchRows(state); ok {
+		scroll.Reveal(t.offsetForBodyRow(state, first, height), last)
+	} else if reveal != nil {
+		first, last := min(reveal.first, reveal.last), max(reveal.first, reveal.last)
+		scroll.Reveal(t.offsetForBodyRow(state, first, height), last)
 	}
 	window := t.viewport(state, scroll.Offset(), height)
 	body := grid.Area(0, window.pinned.Rows, width, layout.Remaining(height, window.pinned.Rows))

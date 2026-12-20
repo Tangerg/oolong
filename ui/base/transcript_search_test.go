@@ -141,6 +141,121 @@ func TestTranscriptSearchRejectsLateLimitAndFollowsTheSelectedOccurrence(t *test
 	}
 }
 
+func dispatchSearch(ctx context.Context, fn func() error) error {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	return fn()
+}
+
+func TestTranscriptSearchKeepsStepsAcrossReflow(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("first hit\nsecond hit\nthird hit\nfourth hit"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 16, 2, 1)
+	var s base.TranscriptSearch
+	s.Find(m, "hit")
+	if !s.Pending(m.Layout()) {
+		t.Fatal("new query reported a finished scan")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := s.Watch(ctx, base.SearchWatch{
+		Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(update base.SearchUpdate) {
+			if s.Pending(m.Layout()) {
+				t.Fatal("accepted result is still pending")
+			}
+			if !update.Initial {
+				cancel()
+				return
+			}
+			if !s.Step(m, 1) {
+				t.Fatal("could not select the second hit")
+			}
+			transcriptCommit(t, root, 6, 2, 2)
+			if !s.Pending(m.Layout()) {
+				t.Fatal("reflow reported zero matches before the new scan")
+			}
+			for _, delta := range []int{1, 1, -1} {
+				if !s.Step(m, delta) {
+					t.Errorf("lost step %d while reflow was pending", delta)
+				}
+			}
+		},
+	})
+	if !errors.Is(err, context.Canceled) || m.CurrentMatch(m.Layout()) != 2 {
+		t.Fatalf("after reflow current=%d, want third hit, error=%v", m.CurrentMatch(m.Layout()), err)
+	}
+}
+
+func TestTranscriptSearchDropsPendingStepsOnEmptyResultOrNewQuery(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("old"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 16, 2, 1)
+	var s base.TranscriptSearch
+	s.Find(m, "new")
+	if !s.Step(m, 1) {
+		t.Fatal("lost step before first scan")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := s.Watch(ctx, base.SearchWatch{
+		Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(update base.SearchUpdate) {
+			if update.Err != nil || s.Pending(m.Layout()) {
+				t.Fatalf("unsettled scan %+v", update)
+			}
+			switch {
+			case update.Count == 0:
+				if s.Step(m, 1) {
+					t.Fatal("accepted navigation after a completed empty scan")
+				}
+				transcriptAdd(t, m, transcriptBody("first new hit\nsecond new hit"))
+				transcriptCommit(t, root, 16, 2, 2)
+			case !update.Initial:
+				if m.CurrentMatch(m.Layout()) != 0 {
+					t.Fatal("step for an empty result moved a later hit")
+				}
+				s.Find(m, "old")
+				s.Step(m, 1)
+				s.Find(m, "new")
+			default:
+				cancel()
+			}
+		},
+	})
+	if !errors.Is(err, context.Canceled) || m.CurrentMatch(m.Layout()) != 0 {
+		t.Fatalf("new query inherited old movement, current=%d, err=%v", m.CurrentMatch(m.Layout()), err)
+	}
+}
+
+func TestRevealedMatchSurvivesViewportShrinkUntilManualScroll(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("begin\nabcdefghij\nklmnopqrst\nuvwxyz0123\n456789abcd\nneedle\nend"))
+	root := transcriptScene(t, m)
+	m.Scroll().ToTop()
+	transcriptCommit(t, root, 12, 4, 1)
+	layout := m.Layout()
+	testcheck.NoError(t, m.SetMatches(layout, []base.Match{{Row: 5, Spans: []base.Span{{Width: 6}}}}))
+	if !m.RevealMatch(0) {
+		t.Fatal("could not reveal match")
+	}
+	for i, size := range [][2]int{{12, 4}, {12, 2}, {6, 2}} {
+		width, height := size[0], size[1]
+		frame := transcriptCommit(t, root, width, height, uint64(i+2))
+		if got := rowText(frame.View(), height-1); got != "needle" {
+			t.Errorf("%dx%d last row %q, want needle", width, height, got)
+		}
+	}
+	m.Scroll().ToTop()
+	frame := transcriptCommit(t, root, 12, 1, 5)
+	if got := rowText(frame.View(), 0); got != "begin" {
+		t.Fatalf("resize undid manual scroll, first row %q", got)
+	}
+}
+
 func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	item := transcriptAdd(t, m, transcriptBody("x\nx"))
@@ -151,13 +266,8 @@ func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	err := s.Watch(ctx, base.SearchWatch{
-		Dispatch: func(ctx context.Context, fn func() error) error {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return fn()
-		},
-		Content: func() *base.Transcript { return m }, Changes: func() <-chan struct{} { return root.Changes() },
+		Dispatch: dispatchSearch,
+		Content:  func() *base.Transcript { return m }, Changes: func() <-chan struct{} { return root.Changes() },
 		Updated: func(update base.SearchUpdate) {
 			if !update.Initial {
 				cancel()

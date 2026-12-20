@@ -36,6 +36,8 @@ For automatic completion call `request, start := popup.Begin(token)`. Only start
 
 Each `Dialog.Show` begins a new presentation. A repeated call leaves the body mounted and returns false. Check `dialog.Presentation().Valid()` on a presentation captured before delayed work. The scene waits for a confirmed frame of the new presentation before routing ordinary keys or paste. `DialogConfig.Preview` can handle input before the body.
 
+For a local search bar that should take text immediately after its shortcut, use a non-modal editor in the current `base.Layers`. Save `opener := layers.Content().RememberFocus()`, call `layers.Show(field.Element())` and check the error from `field.Element().RequestFocus()`. Typing and paste now reach the field in the same input batch. Dismiss the field and call `opener.Restore()` when finished. Keep confirmations in a dialog so unseen prompts cannot take an answer.
+
 ## Typed collection and controller actions
 
 List, Filter, Select, MultiSelect, Tree, Table, Settings and Completion expose `base.ActionReadItems` on their existing element. Pass `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}` to read a copied `CollectionPage[T]`, including the current selection and total count. A zero limit uses `DefaultCollectionPageSize`; requests beyond `MaxCollectionPageSize` are unavailable. Item values keep the same reference ownership as the controller's ordinary snapshot API. Tree pages contain the currently shown `Shown[T]` rows, filter pages contain ranked matches, and multi-select pages contain `ChoiceState[T]` with each option's value, label and chosen state. Completion pages contain `Candidate` values with detached match offsets.
@@ -84,6 +86,8 @@ The `SettingsConfig.Change` callback has signature `func(context.Context, int, T
 
 `text.Position` holds a logical line, a byte offset and an affinity. `base.Point` addresses a terminal row and column. Pass the result of `editor.At(x, y, width)`, `editor.Cursor()` or `snapshot.Cursor` directly to `editor.SetCursor`. The editor keeps the position through focus changes, edits on other lines by a shared view, undo and redo.
 
+Undoing a replacement in the originating editor restores the selected text and the direction of the selection. Typing again replaces that range. A second view sharing the session keeps its own selection mapped through the edit.
+
 When a wide character wraps with one cell left, the previous row’s end and the next row’s start share a byte offset. At that offset, `text.Backward` prefers the earlier row when it has room. The default `text.Forward` uses the next row. Use `a.Compare(b)` for logical order. Changing affinity alone selects no text and leaves a pending paste at the same location. A document reset revokes pending clipboard edits even when the new text matches the old text.
 
 Vertical movement remembers the target cell column across short rows and terminal resizes. It stops at the last available cell on a narrower row and snaps past an atomic element in the direction of motion.
@@ -119,6 +123,8 @@ For a custom search order, create one matcher with `fuzzy.NewMatcher(pattern)` p
 `EditSessionConfig.AcceptElements` can decline the complete proposed content before a structured insertion, including a yank or restore. The callback must leave the session untouched. Refusal preserves the view and edit history.
 
 `BrowseHistory` borrows read-only entries and keeps a separately typed starting draft. Before replacing reading content, call `TranscriptSearch.Capture`. Pass the resulting `ReadingState` and the old-to-new block correspondence to `TranscriptSearch.Restore`. It restores search and reports whether the reading position survived. Decorate visible body rows with `TranscriptView.VisibleBlock`.
+
+If another replacement arrives before the restored view has a committed frame, capture again. The pending anchor already names the replacement block. Manual scrolling supersedes that request.
 
 ## Interactive rows and dialogs
 
@@ -165,5 +171,9 @@ With no Build callback the virtual window can measure a range without mounting a
 ## Transcript search
 
 Run `TranscriptSearch.Watch` on a worker with the dispatcher, change subscription and current transcript. Call `Find` and `Step` on the UI owner. Reflow keeps the selected occurrence when possible. Replaced queries and projections cannot deliver old matches or errors.
+
+Check `search.Pending(layout)` before displaying a zero count. While a scan is pending, `Step` accepts relative movement for the current query. The next accepted result applies the combined movement once, including a zero step to reveal the current hit. A new `Find`, an empty result or a scan error clears that movement.
+
+`RevealMatch` keeps the selected occurrence visible when the viewport shrinks or equivalent text wraps at a new width. Manual scrolling takes priority. Use `SelectMatch` to change the selection without moving the viewport.
 
 Keep the layout you searched: `source := transcript.Layout()`. Read `source.Rows(...)`, compute matches, then handle the error from `transcript.SetMatches(source, matches)`. A changed width, different transcript or replaced content can make physical rows obsolete. On `base.ErrStaleMatches`, take the current layout and recompute. A custom painter ranges over `MatchesIn(source, from, to)` to receive each intersecting row’s absolute cell rectangle and original result index. Compare that index with `CurrentMatch(source)` to draw the active match. Both reads use the layout being painted.

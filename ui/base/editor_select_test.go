@@ -273,6 +273,31 @@ func TestTypingOverASelectionIsOneStepToUndo(t *testing.T) {
 	if got, want := e.Text(), "hello world"; got != want {
 		t.Errorf("one undo gave %q, want %q", got, want)
 	}
+	if e.Selected() != "hello" || e.Cursor().Byte != 5 {
+		t.Errorf("undo left selection %q at %v", e.Selected(), e.Cursor())
+	}
+}
+
+func TestUndoRestoresBackwardSelectionForReplacement(t *testing.T) {
+	e := editorWith("检查几！")
+	e.SetCursor(text.Position{Byte: len("检查几")})
+	e.Handle(shift(input.Left))
+	before := e.Cursor()
+	e.Handle(input.Key{Code: input.Character, Rune: '2'})
+	e.Handle(input.Key{Code: input.Character, Rune: '3'})
+	e.Undo()
+	if e.Selected() != "几" || e.Cursor() != before {
+		t.Fatalf("undo left selection %q at %v, want 几 at %v", e.Selected(), e.Cursor(), before)
+	}
+	e.Redo()
+	if e.Text() != "检查23！" || e.Selected() != "" || e.Cursor().Byte != len("检查23") {
+		t.Fatalf("redo left %q with selection %q at %v", e.Text(), e.Selected(), e.Cursor())
+	}
+	e.Undo()
+	e.Insert("一")
+	if e.Text() != "检查一！" {
+		t.Fatalf("replacement after undo gave %q", e.Text())
+	}
 }
 
 func TestDeletingWithASelectionTakesTheSelection(t *testing.T) {

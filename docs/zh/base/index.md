@@ -36,6 +36,8 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。`DialogConfig.Preview` 可以在内容之前处理输入。
 
+本地搜索栏如果要立即接收快捷键之后的文字，可以在当前 `base.Layers` 中显示非模态编辑器。先用 `opener := layers.Content().RememberFocus()` 保存焦点，再调用 `layers.Show(field.Element())` 并检查 `field.Element().RequestFocus()` 返回的错误。同一批输入里的按键和粘贴都会交给该编辑器。关闭时移除编辑器并调用 `opener.Restore()`。确认操作仍使用对话框，避免尚未显示的请求收到答复。
+
 ## 类型化集合与控制器动作
 
 List、Filter、Select、MultiSelect、Tree、Table、Settings 和 Completion 在已有元素上提供 `base.ActionReadItems`。传入 `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}`，得到复制的 `CollectionPage[T]`、当前选择与总条数。零 limit 使用 `DefaultCollectionPageSize`，超过 `MaxCollectionPageSize` 的请求不可用。条目内部引用沿用控制器普通快照 API 的所有权合同。Tree 返回当前显示的 `Shown[T]`，Filter 返回排序后的匹配项，MultiSelect 返回包含选项值、标签和已选状态的 `ChoiceState[T]`。Completion 返回 `Candidate`，其匹配偏移切片与所有者存储分离。
@@ -84,6 +86,8 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `text.Position` 保存逻辑行、字节偏移和换行方向。`base.Point` 表示终端行列。可以把 `editor.At(x, y, width)` 的命中结果、`editor.Cursor()` 或 `snapshot.Cursor` 直接传给 `editor.SetCursor`。切换焦点、在共享视图中编辑其他行、撤销和重做都会保留光标所在的换行侧。
 
+在发起编辑的视图中撤销替换，会恢复原文、选区和选择方向。再次输入会替换这段文字。共享同一会话的其他视图按文档变化映射自己的选区。
+
 当行尾只剩一格，宽字符会折到下一行。上一行的行尾和下一行的行首共用同一个字节偏移。`text.Backward` 在上一行还有空位时优先停在行尾，默认的 `text.Forward` 停在下一行行首。用 `a.Compare(b)` 比较逻辑顺序。只改变换行方向不会选中文字，也不会取消同一位置等待中的粘贴。重置文档则会撤销尚未完成的剪贴板编辑，即使新旧文本相同。
 
 上下移动经过短行或窗口缩放时会保留目标列。在变窄的行上，光标最多到达最后一格。遇到原子元素时，光标沿移动方向吸附到元素边界。
@@ -119,6 +123,8 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 `EditSessionConfig.AcceptElements` 在插入结构化元素前检查完整的候选内容，包括粘回和恢复。回调不能修改该会话。拒绝插入会保留视图和编辑历史。
 
 `BrowseHistory` 借用只读记录并保留不同类型的起始草稿。替换阅读内容前用 `TranscriptSearch.Capture` 保存 `ReadingState`。将它和新旧块映射传给 `TranscriptSearch.Restore`，恢复搜索并获知阅读位置是否保留。用 `TranscriptView.VisibleBlock` 在本帧的可见正文内绘制装饰。
+
+若恢复后的首帧尚未提交就再次更换内容，可以再调用一次 `Capture`。待恢复的锚点已经指向替换后的内容块。手动滚动会取代这次恢复请求。
 
 ## 行内操作和对话框
 
@@ -165,5 +171,9 @@ Transcript 滚动的是完整视口。固定标题覆盖顶部行，不缩小滚
 ## Transcript 搜索
 
 在工作协程中运行 `TranscriptSearch.Watch`，提供调度器、场景变化订阅和当前文本记录。在界面所有者上调用 `Find` 和 `Step`。重排时尽量保留当前命中项。更换查询或投影后，旧匹配和错误均不会送达。
+
+显示零命中前先检查 `search.Pending(layout)`。扫描期间，`Step` 会记下当前查询的相对移动量，等下一份有效结果到达再合并执行一次。步数为零时会将当前命中项滚入视野。重新调用 `Find`、结果为空或扫描失败，都会清除待执行的移动。
+
+视口变矮或相同文本在新宽度下重新折行时，`RevealMatch` 会让命中项保持可见。手动滚动优先。只想更换选中项并保留阅读位置时，使用 `SelectMatch`。
 
 先保留实际搜索的布局：`source := transcript.Layout()`。从 `source.Rows(...)` 计算匹配，再调用 `transcript.SetMatches(source, matches)` 并处理返回错误。宽度变化、正文替换或切换 transcript 都可能让物理行列失效。收到 `base.ErrStaleMatches` 时，取当前布局重新计算。自定义绘制器遍历 `MatchesIn(source, from, to)`，取得每个相交行的绝对单元格矩形和原始结果序号。将序号与 `CurrentMatch(source)` 比较即可绘制当前匹配。两处使用本次正在绘制的布局。

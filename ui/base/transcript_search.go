@@ -21,6 +21,41 @@ type transcriptSearch struct {
 	// At the midpoint of each sorted subtree, its greatest exclusive end row.
 	subtreeEnds []int
 	current     int
+	reveal      *matchReveal
+}
+
+// Physical spans expire on reflow. Only the scroll command that revealed
+// this occurrence may keep its logical endpoints visible in a new viewport.
+type matchReveal struct {
+	version    *byte
+	start, end TextPoint
+}
+
+func (m Match) startPoint(layout TranscriptLayout) TextPoint {
+	first := m.Spans[0]
+	hit, _ := layout.hit(Point{Row: m.Row, Col: first.Col}, first.Width == 0)
+	return hit.Start
+}
+
+func (t *Transcript) revealingMatch() bool {
+	return t.search.reveal != nil && t.search.reveal.version == t.scroll.version
+}
+
+func (t *Transcript) matchRows(layout TranscriptLayout) (first, last int, ok bool) {
+	if !t.revealingMatch() {
+		return 0, 0, false
+	}
+	if layout.key == t.search.source {
+		m := t.search.matches[t.search.current]
+		first = m.Row - layout.StartRow()
+		return first, first + len(m.Spans) - 1, true
+	}
+	start, valid := layout.Caret(t.search.reveal.start)
+	if !valid {
+		return 0, 0, false
+	}
+	end, _ := layout.Caret(t.search.reveal.end)
+	return start.Row - layout.StartRow(), max(start.Row, end.Row) - layout.StartRow(), true
 }
 
 func newTranscriptSearch(source TranscriptLayout, matches []Match) (transcriptSearch, error) {
@@ -149,7 +184,8 @@ func (t *Transcript) SelectMatch(index int) bool {
 	return t.selectMatch(index, false)
 }
 
-// RevealMatch selects a valid match and asks the scroll owner to reveal its complete row span.
+// RevealMatch selects a valid match and keeps its rows in view through resize
+// until another scroll command or selection. Reflow requires equivalent text.
 func (t *Transcript) RevealMatch(index int) bool {
 	return t.selectMatch(index, true)
 }
@@ -161,10 +197,15 @@ func (t *Transcript) selectMatch(index int, reveal bool) bool {
 		return false
 	}
 	var scrolled bool
+	t.search.reveal = nil
 	if reveal {
 		match := t.search.matches[index]
 		first := match.Row - source.StartRow()
 		scrolled = t.scroll.requestReveal(first, first+(len(match.Spans)-1))
+		last := match.Spans[len(match.Spans)-1]
+		cell := Point{Row: match.Row + len(match.Spans) - 1, Col: last.Col + max(last.Width-1, 0)}
+		end, _ := source.hit(cell, last.Width == 0)
+		t.search.reveal = &matchReveal{version: t.scroll.version, start: match.startPoint(source), end: end.Start}
 	}
 	if index != t.search.current || scrolled {
 		t.search.current = index

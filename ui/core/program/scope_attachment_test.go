@@ -12,6 +12,35 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
+func TestScopeAdmissionReportsTheCancellationCause(t *testing.T) {
+	screen := program.ScreenConfig{
+		Host: newHost(t),
+		Build: func(runtime *program.Runtime) (scene.Element, error) {
+			parent, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			scope, err := runtime.NewScope(program.ScopeConfig{Context: parent})
+			if err != nil {
+				return scene.Element{}, err
+			}
+			defer scope.Close()
+			cause := errors.New("session ended")
+			cancel(cause)
+			<-scope.Context().Done()
+			task, err := scope.Start(program.Work[int]{Run: func(context.Context) (int, error) { return 1, nil }})
+			if task != nil || !errors.Is(err, program.ErrScopeClosed) || !errors.Is(err, cause) {
+				return scene.Element{}, fmt.Errorf("start after cancellation lost the closed scope or session cause: %w", err)
+			}
+			timer, err := scope.After(0, func() { t.Error("cancelled timer ran") })
+			if timer != nil || !errors.Is(err, cause) {
+				return scene.Element{}, fmt.Errorf("timer after cancellation lost the session cause: %w", err)
+			}
+			runtime.Quit()
+			return scene.NewElement(scene.ElementConfig{}), nil
+		},
+	}
+	testcheck.NoError(t, screen.Run(t.Context()))
+}
+
 func TestScopeRejectsAnAttachmentDuringBuild(t *testing.T) {
 	screen := program.ScreenConfig{
 		Host: newHost(t), Resources: 1,

@@ -14,6 +14,8 @@ UI 所有者通过 `Runtime.NewScope` 创建 `Scope`。`ScopeConfig.Attachment` 
 
 `Attachment` 为 nil 时，作用域跟随会话，在 `Build` 阶段也可创建。要将任务绑定到已挂载的元素，先取 `lease := element.Attachment()`，再传入 `ScopeConfig{Attachment: &lease}`。作用域观察该挂载代次的结束信号。空租约、已卸载租约和其他会话的租约都会返回 `ErrScopeClosed`。替换变量或重新挂载元素后，作用域仍绑定原先的生命周期。
 
+若创建作用域后、接受任务前发生取消，`Start`、`StartStream`、`After` 和 `Every` 返回的错误可以通过 `errors.Is` 同时匹配 `program.ErrScopeClosed` 和取消原因，包括父上下文提供的自定义原因。主动关闭仍有效的作用域或卸载关联元素时，错误只匹配 `program.ErrScopeClosed`。
+
 `TaskStatus` 将工作线程结果、`CancelRequested` 与结果交付分开。调用 `Cancel` 是请求协作，不能声称外部工作已经结束。视图卸载后，即使工作成功，UI 交付也可能被撤销。`Task.Done` 和 `Task.Settled` 暴露不同边界。普通 dispatcher 拥塞不会丢弃已接受任务的完成结果。`DeliveryDelivered` 表示结果已经进入 `Apply`；即使回调随后 panic 或调用 `runtime.Goexit`，也不能把已交付的结果改称撤销。`Settled` 在回调栈展开后关闭，不表示应用副作用成功或帧已到达终端。
 
 工作线程的失败诊断不拥有结算责任。即使格式化已恢复的 panic 值时退出 goroutine，已接受任务仍会发布 `ErrTaskAborted`、结算交付责任并释放预留容量。

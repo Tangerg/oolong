@@ -9,13 +9,22 @@ import (
 
 const maxUndo = 200
 
-// Replaying the initiating view restores its caret; peers use change instead.
+// Replaying the initiating view restores both endpoints. Peers use change instead.
 // Marks preserve identities that plain text cannot reconstruct.
 type editSnapshot struct {
-	view   weak.Pointer[Editor]
-	change ChangeMap
-	patch  editPatch
-	caret  text.Position
+	view          weak.Pointer[Editor]
+	change        ChangeMap
+	patch         editPatch
+	caret, anchor text.Position
+	selected      bool
+}
+
+func snapshotEdit(view *Editor, patch editPatch, change ChangeMap) editSnapshot {
+	_, _, selected := view.Selection()
+	return editSnapshot{
+		view: weak.Make(view), patch: patch, change: change,
+		caret: view.caret, anchor: view.anchor, selected: selected,
+	}
 }
 
 // A discarded snapshot must release its text and marks even when the stack keeps
@@ -69,7 +78,7 @@ func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 	snapshot := (*from)[last]
 	*from = slices.Delete(*from, last, last+1)
 	next, previous := snapshot.patch.exchange(s.editBuffer, false)
-	current := editSnapshot{view: weak.Make(view), patch: previous, caret: view.caret, change: snapshot.change.inverse()}
+	current := snapshotEdit(view, previous, snapshot.change.inverse())
 	// A peer replays the document change without adopting the initiating view's caret.
 	if current.view != snapshot.view {
 		current.view = weak.Pointer[Editor]{}
@@ -81,6 +90,9 @@ func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 	var restored *Editor
 	if snapshot.view.Value() == view {
 		view.restoreCaret(snapshot.caret)
+		if snapshot.selected {
+			view.anchor, view.selection = snapshot.anchor, editorSelecting
+		}
 		restored = view
 	}
 	if changed {
@@ -108,7 +120,7 @@ func (s *EditSession) prepareHistory(view *Editor, policy editHistoryPolicy, pre
 		s.history.extend(change)
 		return
 	}
-	state := editSnapshot{view: weak.Make(view), patch: previous, caret: view.caret, change: change}
+	state := snapshotEdit(view, previous, change)
 	s.history.undo = pushEditSnapshot(s.history.undo, state)
 	s.history.redo = nil
 	s.history.typist = weak.Pointer[Editor]{}

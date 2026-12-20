@@ -3,18 +3,26 @@ package base
 import (
 	"context"
 	"errors"
+	"math"
 )
 
 // TranscriptSearch tracks a query across reflow and transcript replacement.
-// The zero value is ready. Use one Watch worker and call Find, Step and Query
+// The zero value is ready. Use one Watch worker and call the other methods
 // on the UI owner. The transcript remains the sole owner of visible matches.
 type TranscriptSearch struct {
-	query   string
+	searchCursor
 	change  chan struct{}
 	cancel  context.CancelFunc
+	scanned transcriptLayoutKey
+}
+
+type searchCursor struct {
+	query   string
 	point   TextPoint
 	index   int
 	initial bool
+	steps   int
+	hasStep bool
 }
 
 // SearchWatch connects a single serial scanner to the owner's event loop.
@@ -39,6 +47,13 @@ type SearchUpdate struct {
 
 func (s *TranscriptSearch) Query() string { return s.query }
 
+// Pending reports whether the active query still needs results for layout.
+// An admitted scan with no matches or an error is no longer pending.
+func (s *TranscriptSearch) Pending(layout TranscriptLayout) bool {
+	// A step is still owed if the viewport returns to the last scanned width.
+	return s.query != "" && (s.hasStep || layout.Width() == 0 || s.scanned != layout.key)
+}
+
 // Find resets the cursor and revokes outstanding work, including for the
 // same query. An empty query stops scanning and clears the highlights.
 func (s *TranscriptSearch) Find(t *Transcript, query string) {
@@ -51,7 +66,8 @@ func (s *TranscriptSearch) Find(t *Transcript, query string) {
 		close(s.change)
 		s.change = nil
 	}
-	s.query, s.initial, s.point, s.index = query, true, TextPoint{}, 0
+	s.searchCursor = searchCursor{query: query, initial: true}
+	s.scanned = transcriptLayoutKey{}
 	t.search = transcriptSearch{}
 	t.element.Invalidate()
 }
@@ -61,16 +77,13 @@ func (s *TranscriptSearch) Find(t *Transcript, query string) {
 type ReadingState struct {
 	anchor   ReadingAnchor
 	anchored bool
-	query    string
-	point    TextPoint
-	index    int
-	initial  bool
+	searchCursor
 }
 
 // Capture saves reading and search intent before replacing t.
 func (s *TranscriptSearch) Capture(t *Transcript) ReadingState {
 	anchor, ok := t.ReadingAnchor()
-	return ReadingState{anchor: anchor, anchored: ok, query: s.query, point: s.point, index: s.index, initial: s.initial}
+	return ReadingState{anchor: anchor, anchored: ok, searchCursor: s.searchCursor}
 }
 
 // Restore maps the viewport and selected occurrence through the same block
@@ -78,24 +91,34 @@ func (s *TranscriptSearch) Capture(t *Transcript) ReadingState {
 // intent survived. An unmapped search occurrence retains its ordinal.
 func (s *TranscriptSearch) Restore(t *Transcript, state ReadingState, targets map[BlockID]BlockID) bool {
 	s.Find(t, state.query)
-	s.initial, s.index = state.initial, state.index
+	s.searchCursor = state.searchCursor
+	s.point = TextPoint{}
 	if target := targets[state.point.Content]; target != 0 {
 		s.point = TextPoint{Content: target, Position: state.point.Position}
 	}
 	return state.anchored && t.RestoreReading(state.anchor, targets[state.anchor.Point.Content])
 }
 
-// Step wraps around the admitted matches and reveals the destination.
+// Step wraps around the matches and reveals the destination. While a scan is
+// pending it accepts relative steps for that query, including zero to reveal
+// the current occurrence. Find, a failed scan or an empty result clears them.
+// It returns false for no results or a pending sum that cannot fit in an int.
 func (s *TranscriptSearch) Step(t *Transcript, delta int) bool {
 	layout := t.Layout()
+	if s.Pending(layout) || s.query != "" && layout.key.revision != t.revision {
+		t.assertMutable()
+		if delta > 0 && s.steps > math.MaxInt-delta || delta < 0 && s.steps < math.MinInt-delta {
+			return false
+		}
+		s.steps += delta
+		s.hasStep = true
+		return true
+	}
 	count := t.MatchCount(layout)
 	if count == 0 {
 		return false
 	}
-	i := (t.CurrentMatch(layout) + delta%count) % count
-	if i < 0 {
-		i += count
-	}
+	i := steppedMatch(t.CurrentMatch(layout), delta, count)
 	if !t.RevealMatch(i) {
 		return false
 	}
@@ -103,10 +126,17 @@ func (s *TranscriptSearch) Step(t *Transcript, delta int) bool {
 	return true
 }
 
+func steppedMatch(index, delta, count int) int {
+	i := (index + delta%count) % count
+	if i < 0 {
+		i += count
+	}
+	return i
+}
+
 func (s *TranscriptSearch) remember(l TranscriptLayout, m Match, index int) {
 	s.index = index
-	hit, _ := l.Hit(Point{Row: m.Row, Col: m.Spans[0].Col})
-	s.point = hit.Start
+	s.point = m.startPoint(l)
 }
 
 func (s *TranscriptSearch) preferred(l TranscriptLayout, matches []Match) int {
@@ -137,18 +167,20 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result Re
 	if s.change != scan.change || t == nil || t.closed {
 		return nil
 	}
+	reveal := s.initial || s.hasStep || t.revealingMatch()
 	if e := t.SetMatches(scan.layout, result.Matches); e != nil {
 		if errors.Is(e, ErrStaleMatches) {
 			return nil
 		}
 		return e
 	}
-	initial := s.initial
-	s.initial = false
+	initial, steps := s.initial, s.steps
+	s.scanned = scan.layout.key
+	s.initial, s.hasStep, s.steps = false, false, 0
 	if len(result.Matches) > 0 {
-		i := s.preferred(scan.layout, result.Matches)
+		i := steppedMatch(s.preferred(scan.layout, result.Matches), steps, len(result.Matches))
 		s.remember(scan.layout, result.Matches[i], i)
-		if initial {
+		if reveal {
 			t.RevealMatch(i)
 		} else {
 			t.SelectMatch(i)
@@ -164,31 +196,23 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result Re
 // at most one projection for a scan. Neither obsolete hits nor obsolete errors
 // reach Updated. Cancel the context when the event loop stops.
 func (s *TranscriptSearch) Watch(ctx context.Context, cfg SearchWatch) error {
-	var last searchProjection
 	for {
-		if err := s.watchOnce(ctx, cfg, &last); err != nil {
+		if err := s.watchOnce(ctx, cfg); err != nil {
 			return err
 		}
 	}
 }
 
-type searchProjection struct {
-	key   transcriptLayoutKey
-	query chan struct{}
-}
-
-func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch, last *searchProjection) error {
+func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch) error {
 	work, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var changes <-chan struct{}
+	var changes, queryChanged <-chan struct{}
 	var scan transcriptScan
 	err := cfg.Dispatch(ctx, func() error {
 		if s.change == nil {
 			s.change = make(chan struct{})
 		}
-		if last.query != s.change {
-			*last = searchProjection{query: s.change}
-		}
+		queryChanged = s.change
 		if s.query == "" {
 			return nil
 		}
@@ -198,11 +222,10 @@ func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch, last 
 			return nil
 		}
 		l := t.Layout()
-		if l.Width() == 0 || l.key == last.key || l.key.revision != t.revision {
+		if l.Width() == 0 || !s.Pending(l) || l.key.revision != t.revision {
 			return nil
 		}
-		last.key = l.key
-		scan = transcriptScan{layout: l, query: s.query, change: last.query}
+		scan = transcriptScan{layout: l, query: s.query, change: s.change}
 		s.cancel = cancel
 		return nil
 	})
@@ -216,7 +239,7 @@ func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch, last 
 	}
 	select {
 	case <-changes:
-	case <-last.query:
+	case <-queryChanged:
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}

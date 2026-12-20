@@ -5,7 +5,10 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -32,6 +35,25 @@ func TestLayersKeepTheMostRecentlyShownOverlayOnTop(t *testing.T) {
 	}
 	if top, ok := layers.Top(); !ok || top != second {
 		t.Fatal("the remaining overlay is not on top")
+	}
+}
+
+func TestLocalSearchTakesTypingAndPasteBeforeItsFirstFrame(t *testing.T) {
+	draft := base.NewEditor(base.EditorConfig{Initial: "draft"})
+	query := base.NewEditor(base.EditorConfig{SingleLine: true})
+	layers := base.NewLayers(base.LayersConfig{Content: draft.Element()})
+	root := scenetest.For(t).Mount(layers.Element())
+	root.Draw(grid.NewSurface(40, 3).View())
+	opener := layers.Content().RememberFocus()
+	layers.Show(query.Element())
+	testcheck.NoError(t, query.Element().RequestFocus())
+	root.Handle(input.Key{Code: input.Character, Rune: '文'})
+	root.Handle(input.Paste{Text: "件/48"})
+	if query.Text() != "文件/48" || draft.Text() != "draft" {
+		t.Fatalf("query %q, draft %q", query.Text(), draft.Text())
+	}
+	if !layers.Dismiss(query.Element()) || !opener.Restore() || !draft.Element().Focused() {
+		t.Fatal("closing search before paint did not restore the draft's focus")
 	}
 }
 
