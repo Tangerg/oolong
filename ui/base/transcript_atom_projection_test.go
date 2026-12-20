@@ -221,6 +221,30 @@ func (rows projectedRows) Draw(view grid.View) {
 	}
 }
 
+func TestTranscriptSearchAndCopyAgreeAtBlockBoundaries(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("first"))
+	fragment := projectedRows{
+		{Joined: true, Gap: " ", Content: text.Of("next", grid.Style{})},
+		{Joined: true, Gap: " ", Content: text.Of("word", grid.Style{})},
+	}
+	transcriptAdd(t, m, fragment)
+	transcriptCommit(t, transcriptScene(t, m), 10, 3, 1)
+	l := m.Layout()
+	rows := l.Rows(0, l.Height())
+	const copied = "first\nnext word"
+	if l.Text() != copied || text.JoinRows(rows) != copied {
+		t.Errorf("copied %q and projected %q, want %q", l.Text(), text.JoinRows(rows), copied)
+	}
+	match, err := base.Scan(t.Context(), base.ScanConfig{Query: copied, Rows: rows})
+	if err != nil || len(match.Matches) != 1 || len(match.Matches[0].Spans) != 3 {
+		t.Errorf("search for copied text = %v, %v", match, err)
+	}
+	if !fragment[0].Joined || fragment[0].Gap != " " || !l.Rows(2, 1)[0].Joined {
+		t.Fatal("starting a block changed its producer or severed a soft wrap inside a row window")
+	}
+}
+
 func TestTranscriptCaretResolvesBothSidesOfEmptyJoinedRows(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, m, projectedRows{

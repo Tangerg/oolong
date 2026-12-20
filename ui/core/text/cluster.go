@@ -129,7 +129,13 @@ func NormalizeOffset(s string, at int, affinity Affinity) int {
 // move boundaries without changing the total cluster count, as regional indicators
 // pair with different neighbors. Out-of-range offsets are not boundaries.
 func IsClusterBoundary(s string, at int) bool {
-	return at >= 0 && at <= len(s) && at == NormalizeOffset(s, at, Forward)
+	if at < 0 || at > len(s) {
+		return false
+	}
+	// Only the first rune on the right can affect this boundary. Avoid
+	// traversing the same long combining sequence for every forced break.
+	end := at + min(utf8.UTFMax, len(s)-at)
+	return NextCluster(s[:end], at-1) == at
 }
 
 // Joins reports whether there is a grapheme spanning the seam between left and

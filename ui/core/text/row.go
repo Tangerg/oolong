@@ -81,6 +81,7 @@ func JoinRows(rows []Row) string {
 // own rows where it projects text, cut to height, and blank rows everywhere else. A
 // composition placing drawables one under another reports these so its rows stay
 // aligned with what it draws, including around content that projects no text.
+// The first row starts a new line, even when d projects part of a paragraph.
 func ProjectedRows(d grid.Drawable, width, height int) []Row {
 	if height <= 0 {
 		return nil
@@ -89,6 +90,9 @@ func ProjectedRows(d grid.Drawable, width, height int) []Row {
 	if projector, ok := d.(Projector); ok {
 		projected := projector.Rows(width)
 		for i, row := range projected[:min(len(projected), height)] {
+			if i == 0 {
+				row.Joined, row.Gap = false, ""
+			}
 			rows[i] = row.Clone()
 		}
 	}

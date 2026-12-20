@@ -18,6 +18,7 @@ type transcriptTextMap struct {
 	rows        []text.Row
 	starts      []text.Position
 	lines       []text.Line
+	body        string
 	fingerprint projectionDigest
 }
 
@@ -26,47 +27,101 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 		return nil
 	}
 	m := &transcriptTextMap{rows: make([]text.Row, len(rows)), starts: make([]text.Position, len(rows))}
-	lineBytes := 0
+	// A renderer may project a fragment cut from a longer paragraph. The
+	// first visible row cannot continue text owned by another block.
+	var lines, spans, size, links int
 	for i, row := range rows {
-		row = row.Display().Clone()
-		m.rows[i] = row
 		if i == 0 || !row.Joined {
-			m.starts[i] = text.Position{Line: len(m.lines)}
-			m.lines = append(m.lines, row.Content)
-			lineBytes = row.Content.ByteLen()
-			continue
+			row.Joined, row.Gap = false, ""
+			lines++
 		}
-		line := len(m.lines) - 1
-		lineBytes += len(row.Gap)
-		m.starts[i] = text.Position{Line: line, Byte: lineBytes}
-		// Rejoining physical rows must preserve their independent graphemes.
-		spans := m.lines[line]
-		spans = append(spans, text.Span{Text: row.Gap, BreakBefore: true})
-		first := len(spans)
-		spans = append(spans, row.Content...)
-		if len(row.Content) > 0 {
-			spans[first].BreakBefore = true
+		row = row.Display()
+		m.rows[i] = row
+		if row.Gap != "" {
+			spans++
 		}
-		m.lines[line] = spans
-		lineBytes += row.Content.ByteLen()
+		spans += len(row.Content)
+		size += len(row.Gap)
+		for _, span := range row.Content {
+			size += len(span.Text)
+			links += len(span.Link)
+		}
 	}
-	m.fingerprint = textFingerprint(m.lines)
+	m.lines = make([]text.Line, 0, lines)
+	m.pack(make(text.Line, 0, spans), size+lines-1, links)
+	m.fingerprint = textFingerprint(m.body, m.lines)
 	return m
 }
 
-// Equal copied bytes can describe different cells when an explicit boundary
-// separates a joining grapheme. Length framing retains those boundaries without
-// making appearance or an otherwise redundant span split part of text identity.
-func textFingerprint(lines []text.Line) projectionDigest {
-	var encoded []byte
-	for _, line := range lines {
-		for cluster := range line.Clusters() {
-			encoded = binary.AppendVarint(encoded, int64(len(cluster.Text)))
-			encoded = append(encoded, cluster.Text...)
+// Both views slice the same owned spans. Their strings come from the
+// logical text, never from a potentially much larger producer allocation.
+func (m *transcriptTextMap) pack(storage text.Line, size, links int) {
+	var body, targets strings.Builder
+	body.Grow(size)
+	targets.Grow(links)
+	var start, offset int
+	for i := range m.rows {
+		row := &m.rows[i]
+		if !row.Joined {
+			if i > 0 {
+				body.WriteByte('\n')
+			}
+			start, offset = len(storage), body.Len()
+			m.lines = append(m.lines, nil)
+		} else if row.Gap != "" {
+			row.Gap = writePart(&body, row.Gap)
+			storage = append(storage, text.Span{Text: row.Gap, BreakBefore: true})
 		}
-		encoded = binary.AppendVarint(encoded, 0)
+		line := len(m.lines) - 1
+		m.starts[i] = text.Position{Line: line, Byte: body.Len() - offset}
+		first := len(storage)
+		for j, span := range row.Content {
+			span.Text = writePart(&body, span.Text)
+			span.Link = writePart(&targets, span.Link)
+			span.BreakBefore = span.BreakBefore || j == 0 && row.Joined
+			storage = append(storage, span)
+		}
+		row.Content = storage[first:len(storage):len(storage)]
+		m.lines[line] = storage[start:len(storage):len(storage)]
 	}
-	return sha256.Sum256(encoded)
+	m.body = body.String()
+}
+
+func writePart(out *strings.Builder, part string) string {
+	if part == "" {
+		return ""
+	}
+	start := out.Len()
+	out.WriteString(part)
+	return out.String()[start:]
+}
+
+// The displayed bytes already determine all natural grapheme boundaries.
+// Only an explicit break cutting through a cluster adds information. Record
+// those cuts, ignoring style changes and redundant breaks from wrapping.
+// Display removes NUL, so it unambiguously separates the text from offsets.
+func textFingerprint(body string, lines []text.Line) projectionDigest {
+	h := sha256.New()
+	h.Write([]byte(body))
+	cuts := []byte{0}
+	at := 0
+	for _, line := range lines {
+		start := at
+		for _, span := range line {
+			if span.BreakBefore {
+				if !text.IsClusterBoundary(body[start:], at-start) {
+					cuts = binary.AppendUvarint(cuts, uint64(at))
+				}
+				start = at
+			}
+			at += len(span.Text)
+		}
+		at++
+	}
+	h.Write(cuts)
+	var digest projectionDigest
+	h.Sum(digest[:0])
+	return digest
 }
 
 func (m *transcriptTextMap) end() text.Position {
@@ -189,7 +244,7 @@ func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 	if !ok || block.mapping == nil {
 		return "", ok
 	}
-	return logicalText([]placed{block}, TextRange{}), true
+	return block.mapping.body, true
 }
 
 func logicalText(blocks []placed, selected TextRange) string {
@@ -203,7 +258,11 @@ func logicalText(blocks []placed, selected TextRange) string {
 			out.WriteByte('\n')
 		}
 		wrote = true
-		selected.in(block).AppendText(&out, block.mapping.lines)
+		if block.id == selected.Start.Content || block.id == selected.End.Content {
+			selected.in(block).AppendText(&out, block.mapping.lines)
+		} else {
+			out.WriteString(block.mapping.body)
+		}
 	}
 	return out.String()
 }

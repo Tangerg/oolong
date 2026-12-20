@@ -264,10 +264,13 @@ func (unprojected) Draw(grid.View)         {}
 // A composition reports exactly the rows a part draws: its text where it has some,
 // never more rows than it draws, and blank rows for a part with no text at all.
 func TestProjectedRowsAlignTextWithTheDrawnHeight(t *testing.T) {
-	source := overprojecting{{Content: text.Of("kept", grid.Style{})}, {Content: text.Of("extra", grid.Style{})}}
+	source := overprojecting{{Joined: true, Gap: " ", Content: text.Of("kept", grid.Style{})}, {Content: text.Of("extra", grid.Style{})}}
 	cut := text.ProjectedRows(source, 10, 1)
 	if len(cut) != 1 || cut[0].Content.String() != "kept" {
 		t.Fatalf("over-long projection = %+v, want only the drawn row", cut)
+	}
+	if cut[0].Joined || cut[0].Gap != "" || !source[0].Joined || source[0].Gap != " " {
+		t.Fatal("a projected part must start a new line without editing the producer's rows")
 	}
 	cut[0].Content[0].Text = "caller edit"
 	padded := text.ProjectedRows(source[:1], 10, 3)

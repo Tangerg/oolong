@@ -796,6 +796,9 @@ func checkClusterSteps(t *testing.T, s string) {
 			t.Fatalf("PrevCluster(%q, %d) = %d, want %d", s, at, got, prev)
 		}
 		if at >= 0 && at <= len(s) {
+			if got := text.IsClusterBoundary(s, at); got == joins {
+				t.Fatalf("IsClusterBoundary(%q, %d) = %v, want %v", s, at, got, !joins)
+			}
 			if got := text.Joins(s[:at], s[at:]); got != joins {
 				t.Fatalf("Joins at byte %d of %q = %v, want %v", at, s, got, joins)
 			}
