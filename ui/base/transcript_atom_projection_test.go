@@ -334,3 +334,79 @@ func TestTranscriptAcceptsSearchAtTheProjectedColumnBoundaries(t *testing.T) {
 		}
 	}
 }
+
+type revisedRows struct {
+	projectedRows
+	shared int
+	used   bool
+}
+
+func (r *revisedRows) RowsSince(int, text.Projector) (int, []text.Row) {
+	r.used = true
+	return r.shared, r.projectedRows[r.shared:]
+}
+
+func TestTranscriptReplacesPartialLogicalLines(t *testing.T) {
+	first := projectedRows{
+		{Content: text.Of("first", grid.Style{})},
+		{Content: text.Of("alpha", grid.Style{})},
+		{Joined: true, Content: text.Of("beta", grid.Style{})},
+	}
+	m := transcriptModel(t, base.TranscriptConfig{})
+	item := transcriptAdd(t, m, &first)
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 10, 4, 1)
+	initial := m.Layout()
+	for i, tc := range []struct {
+		tail projectedRows
+		want string
+	}{
+		{projectedRows{{Content: text.Of("third", grid.Style{})}}, "first\nalpha\nthird"},
+		{projectedRows{{Joined: true, Gap: " ", Content: text.Of("word", grid.Style{})}}, "first\nalpha word"},
+		{nil, "first\nalpha"},
+		{first[2:], "first\nalphabeta"},
+	} {
+		updated := &revisedRows{projectedRows: slices.Concat(first[:2], tc.tail), shared: 2}
+		if err := m.Replace(item.ID(), updated); err != nil {
+			t.Fatal(err)
+		}
+		transcriptCommit(t, root, 10, 4, uint64(i+2))
+		l := m.Layout()
+		if !updated.used {
+			t.Fatal("revision did not use the last committed projector")
+		}
+		from, _ := l.Hit(base.Point{})
+		to, _ := l.Hit(base.Point{Row: l.Height() - 1, Col: updated.projectedRows[l.Height()-1].Content.Width() - 1})
+		if !m.Selection().Set(l, base.TextRange{Start: from.Start, End: to.End}) {
+			t.Fatal("could not select revised text")
+		}
+		selected, err := m.Selection().Text(l)
+		rows := text.JoinRows(l.Rows(0, l.Height()))
+		if err != nil || l.Text() != tc.want || rows != tc.want || selected != tc.want {
+			t.Errorf("revision %d: text %q, rows %q, selected %q (%v), want %q", i, l.Text(), rows, selected, err, tc.want)
+		}
+	}
+	if got := initial.Text(); got != "first\nalphabeta" {
+		t.Errorf("retained text = %q", got)
+	}
+}
+
+func TestTranscriptChecksSharedRowsAgainstCommittedGeometry(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	item := transcriptAdd(t, m, projectedRows{{Content: text.Of("first", grid.Style{})}})
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 8, 3, 1)
+	next := &revisedRows{projectedRows: projectedRows{{Content: text.Of("new", grid.Style{})}, {}}, shared: 2}
+	if err := m.Replace(item.ID(), next); err != nil {
+		t.Fatal(err)
+	}
+	mustPanic(t, func() { _, _ = root.Prepare(grid.NewSurface(8, 3).View()) })
+	if got := m.Layout().Text(); got != "first" {
+		t.Fatalf("invalid prefix replaced committed text with %q", got)
+	}
+	next.used = false
+	transcriptCommit(t, root, 12, 3, 2)
+	if next.used || m.Layout().Text() != "new\n" {
+		t.Fatal("reflow reused rows at a different width")
+	}
+}

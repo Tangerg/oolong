@@ -60,11 +60,24 @@ type documentLayout struct {
 
 type rowProjection struct{ values sequence[text.Row] }
 
-// clone returns the rows as an owned slice whose text a caller may edit.
-func (p *rowProjection) clone() []text.Row {
-	rows := make([]text.Row, 0, p.values.len())
-	for _, row := range p.values.from(0) {
-		rows = append(rows, row.Clone())
+// Copy only the span arrays. All text is immutable and already
+// detached from the parser input when the rows were first prepared.
+func (p *rowProjection) clone(from int) []text.Row {
+	rows := make([]text.Row, 0, p.values.len()-from)
+	count := 0
+	for _, row := range p.values.from(from) {
+		count += len(row.Content)
+		rows = append(rows, *row)
+	}
+	spans := make(text.Line, count)
+	for i, row := range rows {
+		if len(row.Content) == 0 {
+			rows[i].Content = nil
+			continue
+		}
+		n := copy(spans, row.Content)
+		rows[i].Content = spans[:n:n]
+		spans = spans[n:]
 	}
 	return rows
 }
@@ -111,9 +124,37 @@ func (d *Snapshot) Rows(width int) []text.Row {
 }
 
 // Rows keeps the same width as the prepared cells, even when the destination clips them.
-func (d *documentLayout) Rows(int) []text.Row {
+func (d *documentLayout) Rows(width int) []text.Row {
+	_, rows := d.RowsSince(width, nil)
+	return rows
+}
+
+func (d *documentLayout) RowsSince(_ int, earlier text.Projector) (int, []text.Row) {
 	rows, _ := d.prepareRows(context.Background())
-	return rows.clone()
+	shared := rows.sharedPrefix(earlier)
+	return shared, rows.clone(shared)
+}
+
+// Full chunks can only be shared by carrying unchanged rows forward.
+// Check their identity even when the caller skipped intermediate snapshots.
+func (p *rowProjection) sharedPrefix(earlier text.Projector) int {
+	previous, ok := earlier.(*documentLayout)
+	if !ok || previous == nil {
+		return 0
+	}
+	old := previous.rows.Load()
+	if old == nil {
+		return 0
+	}
+	a, b := p.values.full, old.values.full
+	shared := 0
+	for i := range min(len(a), len(b)) {
+		if &a[i][0] != &b[i][0] {
+			break
+		}
+		shared += sequenceChunk
+	}
+	return shared
 }
 
 func (d *Snapshot) arrange(width int) *documentLayout {

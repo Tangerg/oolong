@@ -26,7 +26,7 @@ Older terminals may show a narrow symbol or several glyphs in place of one emoji
 
 `Wrapped.Column` gives a row’s starting column on the unwrapped line. A tab can span several rows that share the same `From` byte. For example, wrapping `"\t/a.c"` at six columns puts the slash on the second row at column two. The slash is at column eight in the original line and the second row starts at column six. For several positions, `line.MapColumns(offsets)` converts sorted byte offsets to display columns in place, with the same clamping and grapheme boundaries as `line.ColumnOf`.
 
-For nonoverlapping matches, pass consecutive start and end offsets to `line.MapColumnRanges(offsets)`. It replaces each half-open byte range with the columns covering every touched grapheme. Two hits inside a single emoji can therefore cover the same cells. An empty range remains empty at the column returned by `ColumnOf`. The offsets must be sorted and paired. The method panics before modifying invalid input.
+For matches that do not overlap, pass consecutive start and end offsets to `line.MapColumnRanges(offsets)`. It replaces each half-open byte range with the columns covering every touched grapheme. Two hits inside a single emoji can therefore cover the same cells. An empty range remains empty at the column returned by `ColumnOf`. The offsets must be sorted and paired. The method panics before modifying invalid input.
 
 Each `Line.Draw` placement owns its geometry. Standalone zero-width clusters occupy no cells and cannot modify a preceding canvas atom or an unpainted tab gap. To give an isolated modifier a visible space base, prepare an independent field with `Line.Field`. Low-level `View.Text` retains the explicit combining behavior described below.
 
@@ -73,6 +73,8 @@ Use `layout.ReplaceLines(first, count, lines, revision)` to update an exclusivel
 Use `Layout.TextRects(selection, first, limit)` to paint only the selected text in the visible rows. It yields absolute rectangles up to the exclusive row limit, leaving horizontal clipping to the view. `Layout.Rects` includes hard newline markers and clips to the layout width.
 
 `text.Row.Content` carries the line that was drawn; `SourceLine` is its optional one-based logical source number. `Offset` excludes decoration from copyable content while retaining its position. Producers and retained snapshots clone owned line storage rather than exposing their internal span slices.
+
+A renderer that can prove it shares rows with an earlier revision can implement `text.IncrementalProjector`. At the same width, Transcript passes the last committed projector for that block to `RowsSince`. Return the length of an identical prefix and the remaining rows. Count only rows drawn by both revisions and include styles, offsets and wrap metadata in the comparison. For an unfamiliar projector, return zero and the full projection. Prepared Markdown layouts use this contract even when frames were skipped. A change to either side of a soft wrap rebuilds the affected logical line.
 
 Transcript endpoints additionally carry `BlockID`, prepared-content revision and a logical-projection fingerprint. Soft-wrap metadata from `text.Row.Joined` and `Gap` reconstructs copyable logical text while retaining its effective atom boundaries. The fingerprint ignores appearance but distinguishes equal text with different atom geometry. A width-dependent renderer that changes this logical projection invalidates old selection coordinates with `ErrStaleSelection`; the library does not invent a source map it does not possess.
 

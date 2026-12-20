@@ -3,6 +3,9 @@ package markdown
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -122,5 +125,50 @@ func TestCancelledLayoutPreparationNeverPublishesReadyRows(t *testing.T) {
 				t.Fatal("cancelled preparation poisoned a later request")
 			}
 		})
+	}
+}
+
+func TestPreparedRowsAcrossSkippedRevisions(t *testing.T) {
+	const width = 18
+	render := Look{}.Incremental()
+	prepare := func(source string, earlier *Snapshot) (*Snapshot, *documentLayout) {
+		t.Helper()
+		next, err := render(t.Context(), source, earlier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := next.PrepareWidth(t.Context(), width); err != nil {
+			t.Fatal(err)
+		}
+		layout, ready := next.PreparedLayout(width)
+		if !ready {
+			t.Fatal("missing prepared rows")
+		}
+		return next, layout.(*documentLayout)
+	}
+	source := strings.Repeat("steady **paragraph** with wrap\n\n", sequenceChunk) + "some"
+	first, earlier := prepare(source, nil)
+	old := earlier.Rows(width)
+	middle, _ := prepare(source+" more", first)
+	last, current := prepare(source+" more\n\nnew **tail**\n\nnext", middle)
+	shared, tail := current.RowsSince(width, earlier)
+	want := last.Rows(width)
+	if shared == 0 || len(tail) == 0 || !reflect.DeepEqual(slices.Concat(old[:shared], tail), want) {
+		t.Fatalf("rebuilt %d shared + %d new rows, want %d", shared, len(tail), len(want))
+	}
+	for i := range tail {
+		if len(tail[i].Content) > 0 {
+			tail[i].Content[0].Text = "changed"
+			tail[i].Content = append(tail[i].Content, text.Span{Text: "extra"})
+		}
+	}
+	if !reflect.DeepEqual(current.Rows(width), want) || !reflect.DeepEqual(earlier.Rows(width), old) {
+		t.Fatal("caller edits changed prepared rows")
+	}
+	_, unrelated := prepare(strings.Repeat("other\n\n", sequenceChunk), nil)
+	for _, other := range []text.Projector{unrelated, first.arrange(width - 1), nil} {
+		if n, all := current.RowsSince(width, other); n != 0 || !reflect.DeepEqual(all, want) {
+			t.Errorf("unexpected prefix of %d rows against an unrelated layout", n)
+		}
 	}
 }

@@ -583,7 +583,8 @@ func (t *Transcript) Last() grid.Drawable {
 // available. The chosen drawable supplies painted cells and selectable text.
 // Stage measures into immutable candidate storage. It never updates content,
 // scroll intention or subscriptions and a failed outer frame discards the layout.
-// It panics if the cumulative row coordinates overflow int, or the frame is expired
+// It panics if an incremental projector claims a prefix outside the old or new
+// projection, the cumulative row coordinates overflow int, or the frame is expired
 // or has already staged this transcript projection. Its Element must be mounted in
 // the frame's scene, outside a read-only projection; violations panic before measurement.
 func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
@@ -604,8 +605,11 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 		placement.top = top
 		top = transcriptRowEnd(top, placement.height)
 		if projector, ok := placement.block.(text.Projector); !reused && ok && placement.height > 0 {
-			projected := projector.Rows(width)
-			placement.mapping = newTranscriptTextMap(projected[:min(placement.height, len(projected))])
+			prior, kept, tail := previous.projectRows(item.id, width, projector)
+			if kept < 0 || kept > placement.height || kept > 0 && kept > len(prior.rows) {
+				panic("base: invalid shared row count")
+			}
+			placement.mapping = newTranscriptTextMap(prior, kept, tail[:min(len(tail), placement.height-kept)])
 		}
 		state.blocks = append(state.blocks, placement)
 	}

@@ -10,6 +10,17 @@ import (
 // metadata at a width. It does not promise a map back to a format's source.
 type Projector interface{ Rows(width int) []Row }
 
+// IncrementalProjector can prove that two projections share initial rows.
+// RowsSince returns the number of unchanged rows and the remaining rows
+// of Rows(width). The prefix must fit both drawables' projected heights
+// at that width and match exactly, including styles and wrap metadata.
+// The earlier projector may be unrelated or nil. Without proof of a shared
+// prefix, return zero and all rows. Do not modify or retain earlier.
+type IncrementalProjector interface {
+	Projector
+	RowsSince(width int, earlier Projector) (unchanged int, rest []Row)
+}
+
 // Row is the meaningful text of one visual row and where that text begins.
 //
 // Content excludes gutters, markers and other decoration. Offset keeps its columns

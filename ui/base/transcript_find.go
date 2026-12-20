@@ -191,7 +191,7 @@ func (scan transcriptScan) matches(ctx context.Context) ([]Match, error) {
 			if ctx.Err() != nil {
 				return nil, context.Cause(ctx)
 			}
-			corpus.add(row, block.top+i)
+			corpus.add(row.Row, block.top+i)
 		}
 	}
 	return corpus.matches(ctx, found)

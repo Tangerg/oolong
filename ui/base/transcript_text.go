@@ -15,28 +15,100 @@ import (
 // Joined/Gap own whitespace semantics; core/text owns every grapheme boundary
 // and column conversion. Fingerprints refuse incompatible width projections.
 type transcriptTextMap struct {
-	rows        []text.Row
-	starts      []text.Position
+	rows        []*transcriptRow
 	lines       []text.Line
 	body        string
 	fingerprint projectionDigest
 }
 
-func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
-	if len(rows) == 0 {
+// A row and its logical start are immutable together. A revision copies
+// only the index of shared rows, without retaining an earlier layout.
+type transcriptRow struct {
+	text.Row
+	line, byteStart int
+}
+
+func (r *transcriptRow) start() text.Position {
+	return text.Position{Line: r.line, Byte: r.byteStart}
+}
+
+func (l TranscriptLayout) projectRows(id BlockID, width int, projector text.Projector) (*transcriptTextMap, int, []text.Row) {
+	current, ok := projector.(text.IncrementalProjector)
+	if ok && l.Width() == width {
+		if old, found := l.placed(id); found && old.mapping != nil {
+			earlier, _ := old.block.(text.Projector)
+			kept, tail := current.RowsSince(width, earlier)
+			return old.mapping, kept, tail
+		}
+	}
+	return nil, 0, projector.Rows(width)
+}
+
+// A shared row can belong to a different logical line in each revision.
+// Rebuild the entire line if either suffix continues it, even on deletion.
+func (m *transcriptTextMap) retain(prior *transcriptTextMap, kept int, tail []text.Row) int {
+	oldWrap := kept < len(prior.rows) && prior.rows[kept].Joined
+	newWrap := len(tail) > 0 && tail[0].Joined
+	if oldWrap || newWrap {
+		kept--
+		for kept > 0 && prior.rows[kept].Joined {
+			kept--
+		}
+	}
+	if kept == 0 {
+		return 0
+	}
+	copy(m.rows, prior.rows[:kept])
+	count := prior.rows[kept-1].line + 1
+	m.lines = prior.lines[:count:count]
+	end := len(prior.body)
+	for _, row := range prior.rows[kept:] {
+		end -= len(row.Separator()) + row.Content.ByteLen()
+	}
+	m.body = prior.body[:end]
+	return kept
+}
+
+func newTranscriptTextMap(prior *transcriptTextMap, kept int, tail []text.Row) *transcriptTextMap {
+	n := kept + len(tail)
+	if n == 0 {
 		return nil
 	}
-	m := &transcriptTextMap{rows: make([]text.Row, len(rows)), starts: make([]text.Position, len(rows))}
-	// A renderer may project a fragment cut from a longer paragraph. The
-	// first visible row cannot continue text owned by another block.
+	if len(tail) == 0 && kept == len(prior.rows) {
+		return prior
+	}
+	m := &transcriptTextMap{rows: make([]*transcriptRow, n)}
+	first := 0
+	if kept > 0 {
+		first = m.retain(prior, kept, tail)
+	}
+	if first < n {
+		m.admit(first, prior, kept, tail)
+	}
+	m.fingerprint = textFingerprint(m.body, m.lines)
+	return m
+}
+
+// Both views slice the same owned spans. Their strings come from the
+// logical text, never from a potentially much larger producer allocation.
+func (m *transcriptTextMap) admit(first int, prior *transcriptTextMap, kept int, tail []text.Row) {
+	fresh := make([]transcriptRow, len(m.rows)-first)
 	var lines, spans, size, links int
-	for i, row := range rows {
+	for i := range fresh {
+		var row text.Row
+		at := first + i
+		if at < kept {
+			row = prior.rows[at].Row
+		} else {
+			row = tail[at-kept].Display()
+		}
+		// A block or a suffix cut at a logical boundary starts its own line.
 		if i == 0 || !row.Joined {
 			row.Joined, row.Gap = false, ""
 			lines++
 		}
-		row = row.Display()
-		m.rows[i] = row
+		fresh[i].Row = row
+		m.rows[at] = &fresh[i]
 		if row.Gap != "" {
 			spans++
 		}
@@ -47,21 +119,19 @@ func newTranscriptTextMap(rows []text.Row) *transcriptTextMap {
 			links += len(span.Link)
 		}
 	}
-	m.lines = make([]text.Line, 0, lines)
-	m.pack(make(text.Line, 0, spans), size+lines-1, links)
-	m.fingerprint = textFingerprint(m.body, m.lines)
-	return m
+	prefix := m.lines
+	m.lines = make([]text.Line, len(prefix), len(prefix)+lines)
+	copy(m.lines, prefix)
+	m.packRows(fresh, make(text.Line, 0, spans), size+lines-1, links)
 }
 
-// Both views slice the same owned spans. Their strings come from the
-// logical text, never from a potentially much larger producer allocation.
-func (m *transcriptTextMap) pack(storage text.Line, size, links int) {
+func (m *transcriptTextMap) packRows(fresh []transcriptRow, storage text.Line, size, links int) {
 	var body, targets strings.Builder
 	body.Grow(size)
 	targets.Grow(links)
 	var start, offset int
-	for i := range m.rows {
-		row := &m.rows[i]
+	for i := range fresh {
+		row := &fresh[i]
 		if !row.Joined {
 			if i > 0 {
 				body.WriteByte('\n')
@@ -73,7 +143,7 @@ func (m *transcriptTextMap) pack(storage text.Line, size, links int) {
 			storage = append(storage, text.Span{Text: row.Gap, BreakBefore: true})
 		}
 		line := len(m.lines) - 1
-		m.starts[i] = text.Position{Line: line, Byte: body.Len() - offset}
+		row.line, row.byteStart = line, body.Len()-offset
 		first := len(storage)
 		for j, span := range row.Content {
 			span.Text = writePart(&body, span.Text)
@@ -84,7 +154,11 @@ func (m *transcriptTextMap) pack(storage text.Line, size, links int) {
 		row.Content = storage[first:len(storage):len(storage)]
 		m.lines[line] = storage[start:len(storage):len(storage)]
 	}
-	m.body = body.String()
+	if len(fresh) == len(m.rows) {
+		m.body = body.String()
+	} else {
+		m.body += "\n" + body.String()
+	}
 }
 
 func writePart(out *strings.Builder, part string) string {
@@ -126,7 +200,7 @@ func textFingerprint(body string, lines []text.Line) projectionDigest {
 
 func (m *transcriptTextMap) end() text.Position {
 	i := len(m.rows) - 1
-	end := m.starts[i]
+	end := m.rows[i].start()
 	end.Byte += m.rows[i].Content.ByteLen()
 	end.Affinity = text.Backward
 	return end
@@ -140,8 +214,9 @@ func (m *transcriptTextMap) normalize(p text.Position) text.Position {
 		return text.Position{}
 	}
 	p.Byte = max(0, p.Byte)
-	i := sort.Search(len(m.starts), func(i int) bool { return m.starts[i].Compare(p) > 0 }) - 1
-	start, row := m.starts[i], m.rows[i]
+	i := sort.Search(len(m.rows), func(i int) bool { return m.rows[i].start().Compare(p) > 0 }) - 1
+	row := m.rows[i]
+	start := row.start()
 	end := start.Byte + row.Content.ByteLen()
 	switch {
 	case p.Line != start.Line:
@@ -152,7 +227,7 @@ func (m *transcriptTextMap) normalize(p text.Position) text.Position {
 		p.Byte = start.Byte + text.NormalizeOffset(row.Content[0].Text, p.Byte-start.Byte, p.Affinity)
 	case p.Byte <= end:
 		p.Byte = start.Byte + row.Content.NormalizeOffset(p.Byte-start.Byte, p.Affinity)
-	case i+1 < len(m.rows) && m.starts[i+1].Line == p.Line:
+	case i+1 < len(m.rows) && m.rows[i+1].line == p.Line:
 		p.Byte = end + text.NormalizeOffset(m.rows[i+1].Gap, p.Byte-end, p.Affinity)
 	default:
 		p.Byte = end
@@ -170,7 +245,7 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 		return text.Range{}, false
 	}
 	at := content.Content.OffsetAt(col)
-	start := m.starts[row]
+	start := content.start()
 	end := start
 	start.Byte += at
 	end.Byte += content.Content.NextCluster(at)
@@ -181,7 +256,7 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 func (m *transcriptTextMap) caret(position text.Position) image.Point {
 	position = m.normalize(position)
 	i := sort.Search(len(m.rows), func(i int) bool {
-		start := m.starts[i]
+		start := m.rows[i].start()
 		if start.Line != position.Line {
 			return start.Line > position.Line
 		}
@@ -190,14 +265,14 @@ func (m *transcriptTextMap) caret(position text.Position) image.Point {
 			return end >= position.Byte
 		}
 		// A forward caret belongs to the last row sharing this boundary.
-		return i+1 == len(m.rows) || m.starts[i+1].Line != start.Line || m.starts[i+1].Byte != end
+		return i+1 == len(m.rows) || m.rows[i+1].line != start.Line || m.rows[i+1].byteStart != end
 	})
-	if position.Byte < m.starts[i].Byte && position.Affinity == text.Backward {
+	if position.Byte < m.rows[i].byteStart && position.Affinity == text.Backward {
 		// Whitespace consumed by reflow has two visible neighbors.
 		i--
 	}
 	row := m.rows[i]
-	column := row.Content.ColumnOf(position.Byte - m.starts[i].Byte)
+	column := row.Content.ColumnOf(position.Byte - row.byteStart)
 	return image.Pt(layout.Translate(row.Offset, column), i)
 }
 
@@ -207,7 +282,7 @@ func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to
 	last := min(to-b.top, len(m.rows))
 	for i := first; i < last; i++ {
 		row := m.rows[i]
-		start := m.starts[i]
+		start := row.start()
 		if start.Line < selected.Start.Line || start.Line > selected.End.Line {
 			continue
 		}
@@ -384,7 +459,7 @@ func (l TranscriptLayout) lineAt(point Point) (TextRange, bool) {
 	if block.mapping == nil || row >= len(block.mapping.rows) {
 		return TextRange{}, false
 	}
-	start := block.mapping.starts[row]
+	start := block.mapping.rows[row].start()
 	end := start
 	end.Byte += block.mapping.rows[row].Content.ByteLen()
 	end.Affinity = text.Backward
@@ -423,8 +498,8 @@ func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
 		return ReadingAnchor{}, false
 	}
 	block, _ := current.placed(id)
-	if block.mapping == nil || row >= len(block.mapping.starts) {
+	if block.mapping == nil || row >= len(block.mapping.rows) {
 		return ReadingAnchor{}, false
 	}
-	return ReadingAnchor{Point: current.point(block, block.mapping.starts[row]), ViewportOffset: window.pinned.Rows}, true
+	return ReadingAnchor{Point: current.point(block, block.mapping.rows[row].start()), ViewportOffset: window.pinned.Rows}, true
 }

@@ -74,6 +74,8 @@ contentType: Reference
 
 `text.Row.Content` 保存实际绘制的 Line，`SourceLine` 是可选的、从一开始计数的逻辑源行号。`Offset` 将装饰排除在可复制内容之外，同时保留内容的位置。生产者和留存快照复制自有 Line 存储，不暴露内部可写的 span 切片。
 
+渲染器能确认前后两版共用一段行时，可以实现 `text.IncrementalProjector`。宽度相同时，Transcript 把该块上一次提交的投影器传给 `RowsSince`。返回完全相同的前缀行数和其余行。只计算两版都绘制的行，样式、偏移和折行信息也必须一致。无法确认时，返回零和完整投影。准备好的 Markdown 布局即使跳过中间帧也能按此契约复用。软折行任一侧变化时，Transcript 会重建受影响的整条逻辑行。
+
 Transcript 端点额外包含 `BlockID`、准备后的内容修订和逻辑投影指纹。`text.Row.Joined` 与 `Gap` 的软折行元数据重建可复制逻辑文本，并保留有效原子边界。指纹忽略外观，但会区分字节相同、原子几何不同的内容。如果宽度相关渲染器改变了逻辑投影，旧选区将返回 `ErrStaleSelection`；库不会编造并不存在的源映射。
 
 ## 阅读与复制
