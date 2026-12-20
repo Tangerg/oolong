@@ -103,12 +103,10 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 // location is one occurrence as a byte interval of the corpus text.
 type location struct{ from, to int }
 
-type searchFunc func(context.Context, string, int) ([]location, error)
-
 // compile returns what finds up to limit occurrences in byte order, leftmost first
 // and without overlap. Case folding preserves source offsets where lowercasing
 // could change UTF-8 lengths and invalidate matches.
-func compile(query string, regex bool) (searchFunc, error) {
+func compile(query string, regex bool) (func(ctx context.Context, text string, limit int) ([]location, error), error) {
 	if !regex {
 		if literal, ok := newFoldLiteral(query); ok {
 			return literal.findAll, nil

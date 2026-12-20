@@ -113,6 +113,7 @@ func Clusters(s string) iter.Seq2[int, string] {
 // NormalizeOffset clamps a source byte offset and moves an interior offset
 // to the end of its grapheme for Forward, or the start for Backward.
 // Use Line.NormalizeOffset for displayed text with independent spans.
+// An unknown affinity panics before clamping.
 func NormalizeOffset(s string, at int, affinity Affinity) int {
 	if err := affinity.Validate(); err != nil {
 		panic(err)

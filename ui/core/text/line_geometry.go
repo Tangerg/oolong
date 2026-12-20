@@ -37,6 +37,7 @@ func (l Line) asciiPrefix(limit int) (int, bool) {
 // NormalizeOffset clamps a byte offset to this line. Inside a displayed
 // cluster, Forward moves to the end and Backward to the start. Filtering and
 // explicit span breaks can give a line different boundaries from its source.
+// An unknown affinity panics before clamping.
 func (l Line) NormalizeOffset(at int, affinity Affinity) int {
 	if err := affinity.Validate(); err != nil {
 		panic(err)
