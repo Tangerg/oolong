@@ -9,8 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-var benchmarkSearchResult Result
-
 func BenchmarkSearchDenseMatches(b *testing.B) {
 	for _, rows := range []int{100, 10_000} {
 		b.Run(fmt.Sprintf("rows=%d", rows), func(b *testing.B) {
@@ -21,7 +19,10 @@ func BenchmarkSearchDenseMatches(b *testing.B) {
 			config := ScanConfig{Query: "cat", Rows: corpus, MaxMatches: rows * 10}
 			b.ReportAllocs()
 			for b.Loop() {
-				benchmarkSearchResult, _ = Scan(b.Context(), config)
+				got, err := Scan(b.Context(), config)
+				if err != nil || len(got.Matches) != config.MaxMatches {
+					b.Fatal(err, len(got.Matches))
+				}
 			}
 		})
 	}
@@ -50,7 +51,10 @@ func BenchmarkSearchNoMatch(b *testing.B) {
 	config := ScanConfig{Query: "absent", Rows: corpus}
 	b.ReportAllocs()
 	for b.Loop() {
-		benchmarkSearchResult, _ = Scan(b.Context(), config)
+		got, err := Scan(b.Context(), config)
+		if err != nil || len(got.Matches) != 0 {
+			b.Fatal(err, len(got.Matches))
+		}
 	}
 }
 

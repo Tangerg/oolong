@@ -73,11 +73,26 @@ func (l Line) ColumnOf(at int) int {
 // MapColumns replaces sorted source byte offsets with their display columns
 // in one pass. It clamps like ColumnOf and panics if offsets are out of order.
 func (l Line) MapColumns(offsets []int) {
-	if len(offsets) == 0 {
-		return
-	}
 	if !slices.IsSorted(offsets) {
 		panic("text: byte offsets out of order")
+	}
+	l.mapColumns(offsets, false)
+}
+
+// MapColumnRanges converts sorted pairs of source byte offsets to half-open
+// column ranges in place. A nonempty range covers every cluster it touches.
+// An empty range stays empty at ColumnOf's column. Offsets clamp to the line.
+// It panics before writing if any offset is out of order or unpaired.
+func (l Line) MapColumnRanges(offsets []int) {
+	if len(offsets)%2 != 0 || !slices.IsSorted(offsets) {
+		panic("text: expected ordered pairs of byte offsets")
+	}
+	l.mapColumns(offsets, true)
+}
+
+func (l Line) mapColumns(offsets []int, ranges bool) {
+	if len(offsets) == 0 {
+		return
 	}
 	last := offsets[len(offsets)-1]
 	if last <= 0 {
@@ -90,20 +105,27 @@ func (l Line) MapColumns(offsets []int) {
 		}
 		return
 	}
-	l.mapClusters(offsets)
+	l.mapClusters(offsets, ranges)
 }
 
-func (l Line) mapClusters(offsets []int) {
+func (l Line) mapClusters(offsets []int, ranges bool) {
 	column := 0
 	for cluster := range l.Clusters() {
-		for len(offsets) > 0 && offsets[0] <= cluster.From {
-			offsets[0] = column
+		left := column
+		column = advanceCluster(cluster.Text, left)
+		for len(offsets) > 0 && offsets[0] < cluster.To {
+			// Inside the cluster only the start of a nonempty pair
+			// rounds down. Ordinary caret offsets always round up.
+			if offsets[0] <= cluster.From || ranges && len(offsets)%2 == 0 && offsets[0] < offsets[1] {
+				offsets[0] = left
+			} else {
+				offsets[0] = column
+			}
 			offsets = offsets[1:]
 		}
 		if len(offsets) == 0 {
 			return
 		}
-		column = advanceCluster(cluster.Text, column)
 	}
 	for i := range offsets {
 		offsets[i] = column

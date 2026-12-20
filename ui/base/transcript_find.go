@@ -2,8 +2,8 @@ package base
 
 import (
 	"context"
-	"errors"
 	"math"
+	"sort"
 )
 
 // TranscriptSearch tracks a query across reflow and transcript replacement.
@@ -18,7 +18,8 @@ type TranscriptSearch struct {
 
 type searchCursor struct {
 	query   string
-	point   TextPoint
+	block   BlockID
+	ordinal int
 	index   int
 	initial bool
 	steps   int
@@ -92,10 +93,7 @@ func (s *TranscriptSearch) Capture(t *Transcript) ReadingState {
 func (s *TranscriptSearch) Restore(t *Transcript, state ReadingState, targets map[BlockID]BlockID) bool {
 	s.Find(t, state.query)
 	s.searchCursor = state.searchCursor
-	s.point = TextPoint{}
-	if target := targets[state.point.Content]; target != 0 {
-		s.point = TextPoint{Content: target, Position: state.point.Position}
-	}
+	s.block = targets[state.block]
 	return state.anchored && t.RestoreReading(state.anchor, targets[state.anchor.Point.Content])
 }
 
@@ -122,7 +120,7 @@ func (s *TranscriptSearch) Step(t *Transcript, delta int) bool {
 	if !t.RevealMatch(i) {
 		return false
 	}
-	s.remember(layout, t.search.matches[i], i)
+	s.remember(layout, t.search.matches, i)
 	return true
 }
 
@@ -134,23 +132,25 @@ func steppedMatch(index, delta, count int) int {
 	return i
 }
 
-func (s *TranscriptSearch) remember(l TranscriptLayout, m Match, index int) {
+// A cell can contain multiple occurrences, and a wrap gap can contain
+// matches with no cells at all. Reflow preserves their order within a
+// block. The overall index is the fallback when that block disappears.
+func (s *TranscriptSearch) remember(l TranscriptLayout, matches []Match, index int) {
 	s.index = index
-	s.point = m.startPoint(l)
+	s.block, _, _ = l.At(matches[index].Row)
+	block, _ := l.placed(s.block)
+	s.ordinal = index - firstMatchAt(matches, block.top)
+}
+
+func firstMatchAt(matches []Match, row int) int {
+	return sort.Search(len(matches), func(i int) bool { return matches[i].Row >= row })
 }
 
 func (s *TranscriptSearch) preferred(l TranscriptLayout, matches []Match) int {
-	point := s.point
-	if point.identity == nil && point.Content != 0 {
-		if block, ok := l.placed(point.Content); ok && block.mapping != nil {
-			point = l.point(block, point.Position)
-		}
-	}
-	if at, ok := l.Caret(point); ok {
-		for i, m := range matches {
-			if m.Row == at.Row && m.Spans[0].Col == at.Col {
-				return i
-			}
+	if block, ok := l.placed(s.block); ok {
+		i := firstMatchAt(matches, block.top) + s.ordinal
+		if i < len(matches) && matches[i].Row < block.top+block.height {
+			return i
 		}
 	}
 	return min(s.index, len(matches)-1)
@@ -162,24 +162,62 @@ type transcriptScan struct {
 	change chan struct{}
 }
 
-func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result Result, err error) error {
-	t := cfg.Content()
-	if s.change != scan.change || t == nil || t.closed {
-		return nil
+// Scan the same logical bytes as copy. Borrow the committed geometry
+// only for hits. A drawable with no text occupies physical rows but adds
+// no separators to the searchable text.
+func (scan transcriptScan) matches(ctx context.Context) ([]Match, error) {
+	l := scan.layout
+	find, err := compile(scan.query, false)
+	if err != nil {
+		return nil, err
 	}
-	reveal := s.initial || s.hasStep || t.revealingMatch()
-	if e := t.SetMatches(scan.layout, result.Matches); e != nil {
-		if errors.Is(e, ErrStaleMatches) {
-			return nil
+	body := l.Text()
+	found, err := findLocations(ctx, find, body, defaultSearchMatches)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	var count int
+	for _, b := range l.blocks {
+		if b.mapping != nil {
+			count += len(b.mapping.rows)
 		}
-		return e
 	}
+	corpus := searchCorpus{rows: make([]searchRow, 0, count), text: body}
+	for _, block := range l.blocks {
+		if block.mapping == nil {
+			continue
+		}
+		for i, row := range block.mapping.rows {
+			if ctx.Err() != nil {
+				return nil, context.Cause(ctx)
+			}
+			corpus.add(row, block.top+i)
+		}
+	}
+	return corpus.matches(ctx, found)
+}
+
+func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result transcriptSearch, err error) {
+	if s.change != scan.change {
+		return
+	}
+	s.cancel = nil
+	t := cfg.Content()
+	if t == nil || t.closed || !t.acceptsMatches(scan.layout) {
+		return
+	}
+	t.assertMutable()
+	reveal := s.initial || s.hasStep || t.revealingMatch()
+	t.installMatches(result)
 	initial, steps := s.initial, s.steps
+	if s.scanned.owner != nil && s.scanned.owner != scan.layout.key.owner {
+		s.block = 0
+	}
 	s.scanned = scan.layout.key
 	s.initial, s.hasStep, s.steps = false, false, 0
-	if len(result.Matches) > 0 {
-		i := steppedMatch(s.preferred(scan.layout, result.Matches), steps, len(result.Matches))
-		s.remember(scan.layout, result.Matches[i], i)
+	if len(result.matches) > 0 {
+		i := steppedMatch(s.preferred(scan.layout, result.matches), steps, len(result.matches))
+		s.remember(scan.layout, result.matches, i)
 		if reveal {
 			t.RevealMatch(i)
 		} else {
@@ -187,9 +225,8 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result Re
 		}
 	}
 	if cfg.Updated != nil {
-		cfg.Updated(SearchUpdate{Query: scan.query, Count: len(result.Matches), Initial: initial, Err: err})
+		cfg.Updated(SearchUpdate{Query: scan.query, Count: len(result.matches), Initial: initial, Err: err})
 	}
-	return nil
 }
 
 // Watch scans off the owner until cancellation or dispatch failure. It holds
@@ -233,9 +270,12 @@ func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch) error
 		return err
 	}
 	if scan.change != nil {
-		l := scan.layout
-		result, scanErr := Scan(work, ScanConfig{Query: scan.query, Rows: l.Rows(l.StartRow(), l.Height()), StartRow: l.StartRow()})
-		return cfg.Dispatch(ctx, func() error { return s.admit(cfg, scan, result, scanErr) })
+		matches, scanErr := scan.matches(work)
+		result := newTranscriptSearch(scan.layout, matches)
+		return cfg.Dispatch(ctx, func() error {
+			s.admit(cfg, scan, result, scanErr)
+			return nil
+		})
 	}
 	select {
 	case <-changes:

@@ -58,27 +58,32 @@ func (t *Transcript) matchRows(layout TranscriptLayout) (first, last int, ok boo
 	return start.Row - layout.StartRow(), max(start.Row, end.Row) - layout.StartRow(), true
 }
 
-func newTranscriptSearch(source TranscriptLayout, matches []Match) (transcriptSearch, error) {
-	search := transcriptSearch{source: source.key, current: -1}
+func validateMatches(source TranscriptLayout, matches []Match) error {
 	previousRow, end := source.StartRow(), source.EndRow()
 	for i, match := range matches {
 		if match.Row < previousRow || match.Row >= end {
-			return transcriptSearch{}, fmt.Errorf("%w: match %d has an out-of-order or out-of-range row", ErrInvalidMatches, i)
+			return fmt.Errorf("%w: match %d has an out-of-order or out-of-range row", ErrInvalidMatches, i)
 		}
 		if len(match.Spans) == 0 || len(match.Spans) > end-match.Row {
-			return transcriptSearch{}, fmt.Errorf("%w: match %d has an empty or out-of-range row span", ErrInvalidMatches, i)
+			return fmt.Errorf("%w: match %d has an empty or out-of-range row span", ErrInvalidMatches, i)
 		}
 		for j, span := range match.Spans {
 			if span.Col < 0 || span.Width < 0 || span.Width > math.MaxInt-span.Col {
-				return transcriptSearch{}, fmt.Errorf("%w: match %d span %d has an invalid cell range", ErrInvalidMatches, i, j)
+				return fmt.Errorf("%w: match %d span %d has an invalid cell range", ErrInvalidMatches, i, j)
 			}
 		}
 		previousRow = match.Row
 	}
-	search.matches = cloneMatches(matches)
+	return nil
+}
+
+// The caller transfers ownership of every span. A worker can build this
+// entire index before dispatching a search result to the UI owner.
+func newTranscriptSearch(source TranscriptLayout, matches []Match) transcriptSearch {
+	search := transcriptSearch{source: source.key, matches: matches, current: -1}
 	search.subtreeEnds = make([]int, len(matches))
 	search.index(0, len(matches))
-	return search, nil
+	return search
 }
 
 func (s *transcriptSearch) index(lo, hi int) int {
@@ -94,8 +99,15 @@ func (s *transcriptSearch) index(lo, hi int) int {
 
 func cloneMatches(matches []Match) []Match {
 	cloned := slices.Clone(matches)
-	for i := range cloned {
-		cloned[i].Spans = slices.Clone(cloned[i].Spans)
+	count := 0
+	for _, m := range matches {
+		count += len(m.Spans)
+	}
+	spans := make([]Span, count)
+	for i, m := range matches {
+		n := copy(spans, m.Spans)
+		cloned[i].Spans = spans[:n:n]
+		spans = spans[n:]
 	}
 	return cloned
 }
@@ -167,16 +179,23 @@ func (t *Transcript) MatchCount(source TranscriptLayout) int {
 // Rejection leaves the previously accepted search state unchanged.
 func (t *Transcript) SetMatches(source TranscriptLayout, matches []Match) error {
 	t.assertMutable()
-	if source.key.owner != t.namespace || source.key.revision != t.revision || source.key != t.Layout().key {
+	if !t.acceptsMatches(source) {
 		return ErrStaleMatches
 	}
-	search, err := newTranscriptSearch(source, matches)
-	if err != nil {
+	if err := validateMatches(source, matches); err != nil {
 		return err
 	}
+	t.installMatches(newTranscriptSearch(source, cloneMatches(matches)))
+	return nil
+}
+
+func (t *Transcript) acceptsMatches(source TranscriptLayout) bool {
+	return source.key.owner == t.namespace && source.key.revision == t.revision && source.key == t.Layout().key
+}
+
+func (t *Transcript) installMatches(search transcriptSearch) {
 	t.search = search
 	t.element.Invalidate()
-	return nil
 }
 
 // SelectMatch marks a match as current while leaving the reader's scroll position alone.

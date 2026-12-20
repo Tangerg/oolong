@@ -103,9 +103,12 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 				rows[i].Gap = strings.Repeat(" ", random.IntN(3))
 			}
 		}
-		corpus, err := newSearchCorpus(t.Context(), rows)
+		corpus, err := newSearchCorpus(t.Context(), rows, 0)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if corpus.text != text.JoinRows(rows) {
+			t.Fatalf("corpus %q, want %q", corpus.text, text.JoinRows(rows))
 		}
 		query := queries[random.IntN(len(queries))]
 		if runes := []rune(corpus.text); random.IntN(2) == 0 && len(runes) > 0 {
@@ -116,11 +119,11 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 		for _, at := range regexp.MustCompile(query).FindAllStringIndex(corpus.text, -1) {
 			locations = append(locations, location{at[0], at[1]})
 		}
-		got, err := corpus.matches(t.Context(), locations, 0)
+		got, err := corpus.matches(t.Context(), locations)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := matchesByOffset(corpus, locations); !reflect.DeepEqual(got, want) {
+		if want := matchesByOffset(rows, locations); !reflect.DeepEqual(got, want) {
 			t.Fatalf("rows %q, query %q:\n got %v\nwant %v", corpus.text, query, got, want)
 		}
 	}
@@ -129,21 +132,29 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 // rowAt finds a location's row by binary search, independently of the forward
 // walk matches makes. A match in consumed wrap whitespace belongs to the next
 // visible row.
-func rowAt(c searchCorpus, offset int) int {
-	row := sort.Search(len(c.starts), func(i int) bool { return c.starts[i] > offset }) - 1
-	if row+1 < len(c.rows) && c.rows[row+1].Joined && offset >= c.rowEnd(row) {
+func rowAt(rows []text.Row, starts []int, offset int) int {
+	row := sort.Search(len(starts), func(i int) bool { return starts[i] > offset }) - 1
+	if row+1 < len(rows) && rows[row+1].Joined && offset >= starts[row]+rows[row].Content.ByteLen() {
 		return row + 1
 	}
 	return row
 }
 
-func matchesByOffset(c searchCorpus, locations []location) []Match {
+func matchesByOffset(source []text.Row, locations []location) []Match {
+	rows := make([]text.Row, len(source))
+	starts := make([]int, len(source))
+	for i, row := range source {
+		rows[i] = row.Display()
+		if i > 0 {
+			starts[i] = len(text.JoinRows(source[:i])) + len(rows[i].Separator())
+		}
+	}
 	matches := make([]Match, 0, len(locations))
 	for _, found := range locations {
-		first := rowAt(c, found.from)
+		first := rowAt(rows, starts, found.from)
 		var spans []Span
-		for i := first; i < len(c.rows); i++ {
-			start, end := c.starts[i], c.rowEnd(i)
+		for i := first; i < len(rows); i++ {
+			start, end := starts[i], starts[i]+rows[i].Content.ByteLen()
 			if start >= found.to {
 				break
 			}
@@ -151,12 +162,12 @@ func matchesByOffset(c searchCorpus, locations []location) []Match {
 			if lo > hi {
 				lo, hi = 0, 0
 			}
-			left := columnOf(c.rows[i].Content, lo, lo == hi)
-			right := columnOf(c.rows[i].Content, hi, true)
-			spans = append(spans, Span{Col: c.rows[i].Offset + left, Width: right - left})
+			left := columnOf(rows[i].Content, lo, lo == hi)
+			right := columnOf(rows[i].Content, hi, true)
+			spans = append(spans, Span{Col: rows[i].Offset + left, Width: right - left})
 		}
 		if spans == nil {
-			spans = []Span{{Col: c.rows[first].Offset}}
+			spans = []Span{{Col: rows[first].Offset}}
 		}
 		matches = append(matches, Match{Row: first, Spans: spans})
 	}

@@ -50,6 +50,21 @@ func TestTranscriptSearchWindowIncludesEveryEarlierOverlappingMatch(t *testing.T
 	if transcript.CurrentMatch(layout) != 2 {
 		t.Fatal("window projection changed the selected match identity")
 	}
+	matches[0].Spans[0].Width = 9
+	exported := transcript.Matches()
+	if exported[0].Spans[0].Width != 1 {
+		t.Fatal("a later edit to the caller's matches changed the accepted snapshot")
+	}
+	for _, match := range exported {
+		if cap(match.Spans) != len(match.Spans) {
+			t.Fatal("a span slice exposes a neighboring occurrence")
+		}
+	}
+	exported[0].Spans[0].Width = 7
+	exported[1].Row = 0
+	if again := transcript.Matches(); again[0].Spans[0].Width != 1 || again[1].Row != 1 {
+		t.Fatal("a later edit to returned matches changed the accepted snapshot")
+	}
 }
 
 func TestTranscriptRejectsInvalidSearchMatchesBeforePublication(t *testing.T) {
@@ -146,6 +161,61 @@ func dispatchSearch(ctx context.Context, fn func() error) error {
 		return err
 	}
 	return fn()
+}
+
+func TestTranscriptSearchPreservesDistinctHitsInOneCell(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("before e\u0301\u0301 after"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 24, 3, 1)
+	var s base.TranscriptSearch
+	s.Find(m, "\u0301")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := s.Watch(ctx, base.SearchWatch{
+		Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(update base.SearchUpdate) {
+			matches := m.Matches()
+			if update.Err != nil || len(matches) != 2 || !reflect.DeepEqual(matches[0], matches[1]) {
+				t.Fatalf("expected two occurrences in one cell, got %v (%v)", matches, update.Err)
+			}
+			if !update.Initial {
+				cancel()
+				return
+			}
+			if !s.Step(m, 1) {
+				t.Fatal("second occurrence unavailable")
+			}
+			transcriptCommit(t, root, 7, 3, 2)
+		},
+	})
+	if !errors.Is(err, context.Canceled) || m.CurrentMatch(m.Layout()) != 1 {
+		t.Fatalf("after reflow current=%d, want second occurrence, error=%v", m.CurrentMatch(m.Layout()), err)
+	}
+}
+
+func TestTranscriptSearchSkipsUnprojectedRowsWhenMatchingCopiedText(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("a"))
+	transcriptAdd(t, m, &plain{lines: 2})
+	transcriptAdd(t, m, transcriptBody("b"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 8, 4, 1)
+	var s base.TranscriptSearch
+	s.Find(m, m.Layout().Text())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := s.Watch(ctx, base.SearchWatch{
+		Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(update base.SearchUpdate) {
+			cancel()
+			testcheck.NoError(t, update.Err)
+		},
+	})
+	want := []base.Match{{Spans: []base.Span{{Width: 1}, {}, {}, {Width: 1}}}}
+	if !errors.Is(err, context.Canceled) || !reflect.DeepEqual(m.Matches(), want) {
+		t.Fatalf("search for %q = %v, want %v, err=%v", s.Query(), m.Matches(), want, err)
+	}
 }
 
 func TestTranscriptSearchKeepsStepsAcrossReflow(t *testing.T) {

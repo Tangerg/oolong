@@ -140,6 +140,27 @@ func TestMapColumnsRejectsUnsortedOffsetsBeforeChangingThem(t *testing.T) {
 	text.Of("界x", grid.Style{}).MapColumns(offsets)
 }
 
+func TestMapColumnRangesCoverWholeGraphemes(t *testing.T) {
+	line := text.Line{{Text: "e"}, {Text: "\u0301\t👍"}, {Text: "🏻", BreakBefore: true}}
+	offsets := []int{-1, 1, 1, 1, 1, 3, 3, 4, 5, 6, 8, 9, 12, 40}
+	want := []int{0, 1, 1, 1, 0, 1, 1, 8, 8, 10, 10, 12, 12, 12}
+	line.MapColumnRanges(offsets)
+	if !slices.Equal(offsets, want) {
+		t.Fatalf("projected ranges = %v, want %v", offsets, want)
+	}
+	for _, bad := range [][]int{{1, 2, 3}, {0, 4, 2, 5}, {2, 1}} {
+		original := slices.Clone(bad)
+		func() {
+			defer func() {
+				if recover() == nil || !slices.Equal(bad, original) {
+					t.Errorf("invalid ranges %v were accepted or changed to %v", original, bad)
+				}
+			}()
+			line.MapColumnRanges(bad)
+		}()
+	}
+}
+
 func TestPartialTabsRetainPositiveAtomColumnsAndProvenance(t *testing.T) {
 	for _, test := range []struct {
 		source        string

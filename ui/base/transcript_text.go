@@ -233,6 +233,9 @@ func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to
 // Text is the logical text of every block, joined as a selection over all of them
 // copies it, so copying with nothing selected copies what selecting all would.
 func (l TranscriptLayout) Text() string {
+	if len(l.blocks) == 1 && l.blocks[0].mapping != nil {
+		return l.blocks[0].mapping.body
+	}
 	return logicalText(l.blocks, TextRange{})
 }
 
@@ -249,6 +252,15 @@ func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 
 func logicalText(blocks []placed, selected TextRange) string {
 	var out strings.Builder
+	if selected == (TextRange{}) {
+		size := 0
+		for _, block := range blocks {
+			if block.mapping != nil {
+				size += len(block.mapping.body) + 1
+			}
+		}
+		out.Grow(max(0, size-1))
+	}
 	wrote := false
 	for _, block := range blocks {
 		if block.mapping == nil {

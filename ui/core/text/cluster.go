@@ -170,7 +170,7 @@ func ColumnOf(s string, i int) int {
 		return column
 	}
 	offsets := [...]int{i}
-	Of(s, grid.Style{}).mapClusters(offsets[:])
+	Of(s, grid.Style{}).mapClusters(offsets[:], false)
 	return offsets[0]
 }
 
