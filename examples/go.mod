@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/Tangerg/oolong/extensions/highlight v0.28.1
 	github.com/Tangerg/oolong/extensions/latex v0.31.2
-	github.com/Tangerg/oolong/extensions/markdown v0.34.1
+	github.com/Tangerg/oolong/extensions/markdown v0.34.2-0.20261220154413-91fb532a7141
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.1
 	github.com/Tangerg/oolong/ui v0.41.0
 	golang.org/x/sys v0.51.0

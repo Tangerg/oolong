@@ -6,6 +6,8 @@ The [standalone examples](examples/go.mod) depend on the UI fixes for completion
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
 
+In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks.
+
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
 ## [extensions/markdown/v0.35.0] — 2026-12-20

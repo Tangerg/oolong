@@ -17,6 +17,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
@@ -679,6 +680,40 @@ func TestCompletionCanRefreshSettledMarkdownWithoutCallingItselfAgain(t *testing
 		}
 		if got := rows[0][0].Content(); got != "B" {
 			t.Fatalf("refreshed code block = %q, want B", got)
+		}
+	})
+}
+
+func TestQueuedMarkdownMatchesWholeTablesAcrossChunks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const width = 40
+		fixture := newQueueFixture(t, 0)
+		document := newDocument(t, "intro\n", false)
+		render := markdown.Look{}.Renderer()
+		// On its own the header would start an ordered list.
+		for _, part := range []string{"2. item\n-|", "-", "\na|b\n"} {
+			fixture.apply(t, func() error {
+				if err := document.Append([]byte(part)); err != nil {
+					return err
+				}
+				return fixture.queue.Prepare(document, render, nil)
+			})
+			synctest.Wait()
+			current := document.Current()
+			if err := current.Err(); err != nil {
+				t.Fatal(err)
+			}
+			layout, ready := grid.PreparedLayout(current.Body, width)
+			if !ready {
+				t.Fatal("queue did not prepare the current width")
+			}
+			full, err := markdown.Render(t.Context(), document.Snapshot().Text(), markdown.Look{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := text.JoinRows(layout.(text.Projector).Rows(width)), text.JoinRows(full.Rows(width)); got != want {
+				t.Fatalf("after appending %q, queued text = %q, want %q", part, got, want)
+			}
 		}
 	})
 }
