@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/Tangerg/oolong/ui v0.38.0
-	github.com/yuin/goldmark v1.8.7
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/net v0.65.0
 )
 
