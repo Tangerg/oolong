@@ -6,8 +6,8 @@ github.com/Tangerg/oolong/extensions/highlight v0.28.1 h1:xrJOpT6RS7b0vX1Wa1HWC+
 github.com/Tangerg/oolong/extensions/highlight v0.28.1/go.mod h1:NjDfAg+pja76TjoaGCNu5KR/WBEnrcRpMInR15CXLXk=
 github.com/Tangerg/oolong/extensions/latex v0.31.2 h1:1uH40m+0spbVJDsp3NIJqidPRinf6fo4P2b1vM2n5Yo=
 github.com/Tangerg/oolong/extensions/latex v0.31.2/go.mod h1:373YkBWajHzkx1NVe5QzdDBEH5pDchQZWOmlTs2dcwQ=
-github.com/Tangerg/oolong/extensions/markdown v0.34.0 h1:izJq7Y/m7vzR3CAbBoVHkWWSEtoNN1OlEurxCPS+2Ek=
-github.com/Tangerg/oolong/extensions/markdown v0.34.0/go.mod h1:7jCjwIB3329gCYd5tEIiiS2Xz7gxlDVEh/uw2aarWSo=
+github.com/Tangerg/oolong/extensions/markdown v0.34.1 h1:uBSe8cyJ0ynr55JNsOtIFVvq56sW1PskbH4XWwz1wj8=
+github.com/Tangerg/oolong/extensions/markdown v0.34.1/go.mod h1:ta7ogwOUmPDf/n9Pxh15Qh5/gFtp5EmWpcEyxy1JNs0=
 github.com/Tangerg/oolong/extensions/mermaid v0.30.1 h1:udrqpCTzdEwei/VzKs8OYI3BCPtKwMK+iydL01bkaeQ=
 github.com/Tangerg/oolong/extensions/mermaid v0.30.1/go.mod h1:T9ITLMWxQ1jL2rJwKkG2EOE7XFoxdJPzyQ/UA/Ih8rc=
 github.com/Tangerg/oolong/ui v0.40.0 h1:sksHJ/Ivw7I2z9T9hlpOM59haiv+TshZWljPZVO9WVw=
