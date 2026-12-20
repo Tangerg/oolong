@@ -180,9 +180,9 @@ func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 }
 
 // PreparedLayout never starts work. False means that geometry or text rows for
-// this width are not ready. Its result retains the complete immutable layout tree
-// after another width replaces a source snapshot's memo; embedded content remains
-// subject to Block's passive-content contract.
+// this width are not ready. A ready layout implements [text.IncrementalProjector]
+// and retains its immutable layout tree even after another width replaces the
+// snapshot's memo. Embedded content follows Block's passive-content contract.
 func (d *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
 	if d == nil {
 		return &documentLayout{}, true

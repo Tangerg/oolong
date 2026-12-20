@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/text"
 )
 
 func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
@@ -129,4 +130,57 @@ func captureText(rows [][]grid.Cell) []string {
 		out[index] = strings.TrimRight(text.String(), " ")
 	}
 	return out
+}
+
+func TestPreparedRowsAcrossSkippedRevisions(t *testing.T) {
+	const width, paragraphs = 18, 100
+	render := markdown.Look{}.Incremental()
+	prepare := func(source string, earlier *markdown.Snapshot, width int) (*markdown.Snapshot, text.IncrementalProjector) {
+		t.Helper()
+		next, err := render(t.Context(), source, earlier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := next.PrepareWidth(t.Context(), width); err != nil {
+			t.Fatal(err)
+		}
+		layout, ready := next.PreparedLayout(width)
+		if !ready {
+			t.Fatal("missing prepared rows")
+		}
+		projection, ok := layout.(text.IncrementalProjector)
+		if !ok {
+			t.Fatal("prepared Markdown layout cannot project changed rows")
+		}
+		return next, projection
+	}
+	source := strings.Repeat("steady **paragraph** with wrap\n\n", paragraphs) + "some"
+	first, earlier := prepare(source, nil, width)
+	old := earlier.Rows(width)
+	middle, _ := prepare(source+" more", first, width)
+	last, current := prepare(source+" more\n\nnew **tail**\n\nnext", middle, width)
+	shared, tail := current.RowsSince(width, earlier)
+	want := last.Rows(width)
+	if shared == 0 || len(tail) == 0 || !reflect.DeepEqual(slices.Concat(old[:shared], tail), want) {
+		t.Fatalf("rebuilt %d shared + %d new rows, want %d", shared, len(tail), len(want))
+	}
+	for i := range tail {
+		if len(tail[i].Content) > 0 {
+			if !reflect.DeepEqual(tail[i], want[shared+i]) {
+				t.Fatalf("editing an earlier row altered row %d", shared+i)
+			}
+			tail[i].Content[0].Text = "changed"
+			tail[i].Content = append(tail[i].Content, text.Span{Text: "extra"})
+		}
+	}
+	if !reflect.DeepEqual(current.Rows(width), want) || !reflect.DeepEqual(earlier.Rows(width), old) {
+		t.Fatal("caller edits changed prepared rows")
+	}
+	_, unrelated := prepare(strings.Repeat("other\n\n", paragraphs), nil, width)
+	_, narrower := prepare(source, first, width-1)
+	for _, other := range []text.Projector{unrelated, narrower, nil} {
+		if n, all := current.RowsSince(width, other); n != 0 || !reflect.DeepEqual(all, want) {
+			t.Errorf("unexpected prefix of %d rows against an unrelated layout", n)
+		}
+	}
 }

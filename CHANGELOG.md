@@ -8,12 +8,14 @@ The agent and composer examples follow cursor movement inside a word and replace
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/markdown/v0.35.0] — 2026-12-20
+
+A prepared Markdown layout now implements `text.IncrementalProjector`. At a fixed width, Transcript can reuse rows shared with the last displayed snapshot even when intermediate frames were never committed. This release requires UI v0.41.0.
+
+Streaming resumes at the original block opening, preserving table headers that look like list items or indented code. Later paragraphs reuse settled link definitions. New definitions still update earlier links. Editing a returned extension error leaves subsequent snapshots unchanged.
+
 ## [ui/v0.41.0] — 2026-12-20
 
 Transcript search uses the same logical text as copy. A block with no text adds no newline. A projected blank row still does. Reflow keeps the selected occurrence even when several matches share a display cell.
 
 `text.Line.MapColumnRanges` maps ordered byte ranges to whole display cells in one pass. Renderers can implement `text.IncrementalProjector` to share unchanged rows with the last committed frame. Transcript rebuilds a wrapped line when a revision extends or removes its continuation.
-
-## [extensions/ssh/v0.30.2] — 2026-12-20
-
-The [SSH extension](extensions/ssh/go.mod) uses the UI frame delivery and terminal restoration contracts. The final frame and shutdown share a single result, so a failed channel write reaches the caller once. The module uses `golang.org/x/crypto` v0.62.0. This release requires UI v0.40.0.
