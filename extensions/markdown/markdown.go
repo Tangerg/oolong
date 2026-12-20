@@ -307,7 +307,7 @@ func (d *documentLayout) project(ctx context.Context, from int, rows *sequence[t
 		if err != nil {
 			return err
 		}
-		rows.pushAll(projected)
+		rows.push(projected...)
 	}
 	for rows.len() < d.height {
 		rows.push(text.Row{})

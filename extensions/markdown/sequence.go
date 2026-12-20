@@ -5,17 +5,11 @@ import (
 	"slices"
 )
 
-// sequenceChunk bounds what extending a sequence's prefix copies.
+// sequenceChunk bounds how many values a prefix needs to copy.
 const sequenceChunk = 64
 
-// sequence is an append-only list kept in arrays of sequenceChunk elements. A
-// sequence built on another's prefix shares every full array and copies only
-// the partial one, so a streamed document's blocks, places and rows grow by
-// their tail rather than being copied whole on every revision.
-//
-// Only the sequence's builder pushes, and only before publishing it. A full
-// array is never written again, and every partial array has one owner, so
-// readers of a published sequence never race with one built on its prefix.
+// Only the builder can append, before publishing. A prefix shares full
+// chunks but owns the partial one, so old snapshots stay readable.
 type sequence[T any] struct {
 	full [][]T
 	last []T
@@ -27,39 +21,24 @@ type sequence[T any] struct {
 // one allocation that its arrays are cut from. Each array is capped at its own
 // end, so filling one never writes into the next.
 func sequenceFor[T any](n int) sequence[T] {
-	s := sequence[T]{spare: make([]T, n), full: make([][]T, 0, n/sequenceChunk)}
-	s.next()
-	return s
+	return sequence[T]{spare: make([]T, n), full: make([][]T, 0, n/sequenceChunk)}
 }
 
-// next starts the partial array: cut from spare room when there is some, and
-// otherwise left to grow as append does, so the many short sequences of list
-// items do not each hold a whole chunk.
+// A short list item can start with ordinary append growth. Only builders
+// that already filled a chunk reserve a whole one when the estimate runs out.
 func (s *sequence[T]) next() {
-	size := min(len(s.spare), sequenceChunk)
-	s.last, s.spare = s.spare[:0:size], s.spare[size:]
-	if size == 0 {
-		s.last = nil
-		if len(s.full) > 0 {
-			s.last = make([]T, 0, sequenceChunk)
-		}
+	switch {
+	case len(s.spare) > 0:
+		size := min(len(s.spare), sequenceChunk)
+		s.last, s.spare = s.spare[:0:size], s.spare[size:]
+	case len(s.full) > 0:
+		s.last = make([]T, 0, sequenceChunk)
 	}
 }
 
-func (s *sequence[T]) push(value T) {
-	if s.last == nil && len(s.full) > 0 {
-		s.next()
-	}
-	s.last = append(s.last, value)
-	if len(s.last) == sequenceChunk {
-		s.full, s.last = append(s.full, s.last), nil
-	}
-}
-
-// pushAll appends values a chunk at a time, as push would one by one.
-func (s *sequence[T]) pushAll(values []T) {
+func (s *sequence[T]) push(values ...T) {
 	for len(values) > 0 {
-		if s.last == nil && len(s.full) > 0 {
+		if s.last == nil {
 			s.next()
 		}
 		room := min(len(values), sequenceChunk-len(s.last))
@@ -80,19 +59,21 @@ func (s *sequence[T]) at(index int) *T {
 	return &s.last[index%sequenceChunk]
 }
 
-// prefix returns the first n values as a sequence of their own: the full
-// arrays are shared, and the partial one is copied for the new owner to extend.
 func (s *sequence[T]) prefix(n int) sequence[T] {
+	var shared sequence[T]
 	chunks := n / sequenceChunk
-	// Clipped, so a push that completes an array copies the list of arrays
-	// instead of writing past this prefix into one another sequence still uses.
-	shared := sequence[T]{full: slices.Clip(s.full[:chunks])}
+	if chunks > 0 {
+		// The first new full chunk must not overwrite the original index.
+		shared.full = slices.Clip(s.full[:chunks])
+	}
 	if rest := n % sequenceChunk; rest > 0 {
 		partial := s.last
 		if chunks < len(s.full) {
 			partial = s.full[chunks]
 		}
-		shared.last = slices.Clone(partial[:rest])
+		// A tight clone would copy the tail again on the first append.
+		shared.last = make([]T, rest, min(sequenceChunk, rest*2))
+		copy(shared.last, partial[:rest])
 	}
 	return shared
 }

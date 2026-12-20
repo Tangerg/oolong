@@ -3,8 +3,8 @@ package markdown
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,14 +38,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 		}
 		var wantRows [][]grid.Cell
 		if parseErr == nil {
-			want, err := grid.Capture(grid.CaptureConfig{Content: whole, Width: 40})
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantRows, err = want.Rows(40)
-			if err != nil {
-				t.Fatal(err)
-			}
+			wantRows = cells(t, whole, 40)
 		} else if whole != nil {
 			t.Fatal("rejected parse retained a body")
 		}
@@ -58,14 +51,14 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 				if err = doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
 					t.Fatal(err)
 				}
-				if err = doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
+				if err = doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if err = doc.End(nil); err != nil {
 				t.Fatal(err)
 			}
-			if err = doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
+			if err = doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
 				t.Fatal(err)
 			}
 			change := doc.Current()
@@ -78,15 +71,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 			if change.State != content.Final || change.PrepareError != nil {
 				t.Fatalf("chunk %d changed accepted parse result: %+v", chunk, change)
 			}
-			got, err := grid.Capture(grid.CaptureConfig{Content: change.Body, Width: 40})
-			if err != nil {
-				t.Fatal(err)
-			}
-			gotRows, err := got.Rows(40)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(gotRows, wantRows) {
+			if !sameCells(cells(t, change.Body, 40), wantRows) {
 				t.Fatalf("chunk %d changed final cells for %q", chunk, source)
 			}
 		}
@@ -124,17 +109,18 @@ func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 		f.Add(source)
 	}
 	plain := &Look{Glyphs: Unicode(), Block: grid.Style{Attr: grid.Italic}}
+	badFence, badFormula := errors.New("bad fence"), errors.New("bad formula")
 	extended := &Look{
 		Glyphs: Unicode(), Link: grid.Style{Attr: grid.Underline}, Strong: grid.Style{Attr: grid.Bold},
 		RenderCode: func(_ context.Context, language, source string) (grid.Drawable, error) {
 			if language == "bad" {
-				return nil, errors.New("bad fence")
+				return nil, badFence
 			}
 			return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of(language+":"+source, grid.Style{})}}), nil
 		},
 		RenderMath: func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 			if strings.Contains(source, "!") {
-				return nil, errors.New("bad formula")
+				return nil, badFormula
 			}
 			return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("math:"+source, grid.Style{})}}), nil
 		},
@@ -159,7 +145,7 @@ func keepsLikeAWholeRender(t *testing.T, source string, look *Look, chunk int) {
 		prefix := source[:at]
 		got, gotErr := render(t.Context(), prefix, look, earlier)
 		want, wantErr := render(t.Context(), prefix, look, nil)
-		if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || (got == nil) != (want == nil) {
+		if !sameDiagnostics(gotErr, wantErr) || (got == nil) != (want == nil) {
 			t.Fatalf("chunk %d at %d: error %v, want %v", chunk, at, gotErr, wantErr)
 		}
 		if got == nil {
@@ -169,7 +155,7 @@ func keepsLikeAWholeRender(t *testing.T, source string, look *Look, chunk int) {
 		// prepared at, so that width is read first, before another replaces it.
 		width := 24 + 16*(at/chunk/2%2)
 		for _, w := range []int{prepared, width, 61} {
-			if !reflect.DeepEqual(cells(t, got, w), cells(t, want, w)) || !reflect.DeepEqual(got.Rows(w), want.Rows(w)) {
+			if !sameCells(cells(t, got, w), cells(t, want, w)) || !reflect.DeepEqual(got.Rows(w), want.Rows(w)) {
 				t.Fatalf("chunk %d at %d width %d: kept blocks rendered differently from %q", chunk, at, w, prefix)
 			}
 		}
@@ -195,4 +181,29 @@ func cells(t *testing.T, body grid.Drawable, width int) [][]grid.Cell {
 		t.Fatal(err)
 	}
 	return rows
+}
+
+// Render returns a parse error or an ordered list of extension diagnostics.
+// Compare the whole list, including repeated failures and their block numbers.
+func sameDiagnostics(got, want error) bool {
+	if got == nil || want == nil || errors.Is(want, ErrBlockNestingLimit) {
+		return errors.Is(got, want)
+	}
+	type diagnostics interface {
+		error
+		Unwrap() []error
+	}
+	a, ok := errors.AsType[diagnostics](got)
+	b, wantOK := errors.AsType[diagnostics](want)
+	return ok && wantOK && slices.EqualFunc(a.Unwrap(), b.Unwrap(), func(x, y error) bool {
+		left, found := errors.AsType[*ExtensionError](x)
+		right, expected := errors.AsType[*ExtensionError](y)
+		return found && expected && *left == *right
+	})
+}
+
+func sameCells(a, b [][]grid.Cell) bool {
+	return (a == nil) == (b == nil) && slices.EqualFunc(a, b, func(x, y []grid.Cell) bool {
+		return (x == nil) == (y == nil) && slices.Equal(x, y)
+	})
 }
