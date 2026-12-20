@@ -194,7 +194,7 @@ func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 		}
 		a.finishRun(nil)
 		return a.conversation.Settled(func(error) {
-			label := a.outcome.Label(a.theme, a.glyphs)
+			label := a.status().Label(a.theme, a.glyphs)
 			if a.run != nil || a.outcome.Kind != outcome.Failed || !strings.Contains(label.Text, failure.Error()) {
 				t.Errorf("failed final renderer produced outcome %+v with run %+v", a.outcome, a.run)
 			}

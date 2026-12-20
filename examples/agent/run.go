@@ -111,7 +111,7 @@ func (a *agent) finishRun(err error) {
 		a.run = nil
 		a.outcome = result
 		a.updateProgress()
-		if result.Kind == outcome.Completed {
+		if a.status().Kind == outcome.Completed {
 			_ = a.runtime.Session().Notify("mock agent completed")
 		}
 	})
@@ -140,7 +140,7 @@ func (a *agent) updateProgress() {
 		a.progressReset = nil
 		_ = session.SetProgress(term.Progress{})
 	}
-	if err := session.SetProgress(a.outcome.Progress()); err != nil {
+	if err := session.SetProgress(a.status().Progress()); err != nil {
 		// The host may still be showing the last accepted running value.
 		clearProgress()
 		return

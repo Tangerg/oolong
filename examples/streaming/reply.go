@@ -25,7 +25,7 @@ func (c *chat) startReply(prompt string) {
 		c.setOutcome(err)
 		return
 	}
-	c.item, err = c.content.AddDocument(c.document)
+	_, err = c.content.AddDocument(c.document)
 	if err != nil {
 		c.setOutcome(err)
 		return
@@ -107,7 +107,7 @@ func (c *chat) setOutcome(err error) {
 			c.outcome = outcome.Of(errors.Join(err, appendErr))
 		}
 	}
-	if c.outcome.Kind == outcome.Completed {
+	if c.status().Kind == outcome.Completed {
 		_ = c.runtime.Session().Notify("the answer is complete")
 	}
 	_ = c.runtime.Session().SetTitle("streaming")

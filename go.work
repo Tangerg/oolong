@@ -22,5 +22,5 @@ replace (
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.0 => ./extensions/mermaid
 	github.com/Tangerg/oolong/ui v0.38.0 => ./ui
 	github.com/Tangerg/oolong/ui v0.38.4-0.20261219163001-b17f2f73774d => ./ui
-	github.com/Tangerg/oolong/ui v0.38.4-0.20261219221528-489dfece19ea => ./ui
+	github.com/Tangerg/oolong/ui v0.39.1-0.20261220021656-2ea17009046f => ./ui
 )

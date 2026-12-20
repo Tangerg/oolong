@@ -58,3 +58,24 @@ func TestANoticeIsNotASettledResult(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationFailureIsOnlyVisibleWhileBlocked(t *testing.T) {
+	refusal := errors.New("no space")
+	for _, test := range []struct {
+		source error
+		want   string
+	}{
+		{nil, "failed: output: no space"},
+		{context.Canceled, "failed: cancelled; output: no space"},
+		{errors.New("source failed"), "failed: source failed; output: no space"},
+	} {
+		source := outcome.Of(test.source)
+		blocked := source.WithPublication(refusal)
+		if label := blocked.Label(kit.Dark(), kit.Unicode()); label.Text != test.want || blocked.Progress().State != term.ProgressError {
+			t.Fatalf("status %q, progress %+v", label.Text, blocked.Progress())
+		}
+		if source.WithPublication(nil) != outcome.Of(test.source) {
+			t.Fatal("release changed the source outcome")
+		}
+	}
+}

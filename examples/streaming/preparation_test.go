@@ -37,7 +37,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			c.item, err = c.content.AddDocument(c.document)
+			_, err = c.content.AddDocument(c.document)
 			c.render = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 				n := active.Add(1)
 				defer active.Add(-1)

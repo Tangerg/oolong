@@ -41,6 +41,24 @@ func Of(err error) Outcome {
 	}
 }
 
+// WithPublication projects a current output refusal alongside the source
+// result. Keep the source result so a later successful retry clears the warning.
+func (o Outcome) WithPublication(refusal error) Outcome {
+	if refusal == nil {
+		return o
+	}
+	message := "output: " + refusal.Error()
+	switch o.Kind {
+	case Completed, Notice:
+		// The refusal replaces a success or an informational label.
+	case Failed:
+		message = o.Detail + "\n" + message
+	case Cancelled:
+		message = "cancelled\n" + message
+	}
+	return Outcome{Kind: Failed, Detail: message}
+}
+
 // Label is the outcome as a status line shows it. It has no spinner: a spinner
 // beside a settled result would claim work that is no longer happening.
 func (o Outcome) Label(theme kit.Theme, glyphs kit.Glyphs) kit.Label {

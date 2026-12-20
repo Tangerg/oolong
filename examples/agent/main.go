@@ -234,6 +234,10 @@ func (a *agent) inform(message string) {
 	a.outcome = outcome.Outcome{Detail: message}
 }
 
+func (a *agent) status() outcome.Outcome {
+	return a.outcome.WithPublication(a.conversation.transcript.PublicationError())
+}
+
 // An idle spinner would imply unfinished work, so settled outcomes use a plain
 // label derived from their typed result.
 func (a *agent) drawStatus(view grid.View) {
@@ -241,5 +245,5 @@ func (a *agent) drawStatus(view grid.View) {
 		a.run.status.Draw(view)
 		return
 	}
-	a.outcome.Label(a.theme, a.glyphs).Draw(view)
+	a.status().Label(a.theme, a.glyphs).Draw(view)
 }

@@ -38,7 +38,7 @@ type state struct {
 	active, open, dialog bool
 	blocks               int
 	first                base.BlockID
-	written              bool
+	tail                 *base.TranscriptItem
 	status               string
 	prompt               string
 }
@@ -55,11 +55,12 @@ func stateOf(t *testing.T, c *chat) state {
 	t.Helper()
 	var result state
 	if err := c.runtime.Dispatcher().Dispatch(t.Context(), func() error {
+		tail := c.content.ItemAt(c.content.Len() - 1)
 		result = state{
-			active: c.document != nil, open: c.item != nil && c.item.State() == base.ContentLive,
+			active: c.document != nil, open: tail != nil && tail.State() == base.ContentLive,
 			dialog: c.dialog.Controller().Open(), blocks: c.content.Len(), first: c.content.FirstBlock(),
 			status: statusLine(c), prompt: c.composer.Controller().Text(),
-			written: c.item != nil && written(c.item),
+			tail: tail,
 		}
 		return nil
 	}); err != nil {
@@ -85,9 +86,14 @@ func awaitState(t *testing.T, c *chat, want func(state) bool) state {
 
 func startChat(t *testing.T, source replySource) (*uitest.Host, *chat) {
 	t.Helper()
+	return startChatWithLimits(t, source, publication.Limits{})
+}
+
+func startChatWithLimits(t *testing.T, source replySource, limits publication.Limits) (*uitest.Host, *chat) {
+	t.Helper()
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 	started := make(chan *chat, 1)
-	app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
+	app := program.InlineConfig{Host: host, Publication: limits, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 		c, chatErr := newChatWithSource(runtime, source)
 		if chatErr != nil {
 			return scene.Element{}, chatErr
@@ -176,11 +182,12 @@ func TestFinalDocumentTransfersOnlyAfterEOFAndWritingSettles(t *testing.T) {
 		want := fmt.Sprintf("section %d", i)
 		awaitText(t, h, want)
 	}
-	if got := stateOf(t, c); !got.open || got.written {
+	before := stateOf(t, c)
+	if !before.open || written(before.tail) {
 		t.Fatal("receiving Markdown was finalized before EOF")
 	}
 	close(chunks)
-	got := awaitState(t, c, func(s state) bool { return !s.active && s.written })
+	got := awaitState(t, c, func(s state) bool { return !s.active && s.blocks == 0 && written(before.tail) })
 	if got.first <= 1 {
 		t.Fatal("no stable prefix was transferred to terminal scrollback")
 	}
@@ -363,4 +370,25 @@ func TestSemanticDismissDropsOnlyTheUnsubmittedPrompt(t *testing.T) {
 func written(item *base.TranscriptItem) bool {
 	receipt, ok := item.Receipt()
 	return ok && receipt.Snapshot().State == publication.Written
+}
+
+func TestPublicationRefusalIsVisible(t *testing.T) {
+	host, c := startChatWithLimits(t, func(_ context.Context, _ string, out io.Writer) error {
+		_, err := io.WriteString(out, strings.Repeat("long answer\n\n", 50))
+		return err
+	}, publication.Limits{MaxItemBytes: 1024})
+	approve(t, host, c, "go")
+	awaitText(t, host, "long answer")
+	got := awaitState(t, c, func(s state) bool { return !s.active })
+	if got.blocks != 1 || !strings.Contains(got.status, grid.ErrCaptureLimit.Error()) {
+		t.Fatalf("settled status %q with %d retained items", got.status, got.blocks)
+	}
+	if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
+		if !errors.Is(got.tail.Err(), grid.ErrCaptureLimit) {
+			return errors.New("the retained answer lost its capture refusal")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

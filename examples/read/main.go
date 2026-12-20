@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/examples/internal/codelook"
+	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/latexlook"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/highlight"
@@ -53,9 +54,9 @@ type reader struct {
 	view     *kit.Transcript
 	pieces   [][]byte
 	at       int
-	scope    *program.Scope
+	timer    *program.Timer
+	prepare  *docprep.Queue
 	spinner  kit.Spinner
-	stepErr  error
 	keys     keymap.Map
 }
 
@@ -95,23 +96,31 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		r.view.Controller().Close()
 		return nil, err
 	}
+	scope, err := runtime.NewScope(program.ScopeConfig{})
+	if err != nil {
+		r.view.Controller().Close()
+		return nil, err
+	}
+	r.prepare = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: r.fail})
+	closeReader := func() {
+		scope.Close()
+		r.prepare.Close()
+		r.view.Controller().Close()
+	}
+	if err = runtime.SetFramePreparation(func(width, _ int) (bool, error) { return r.prepare.Ready(width, r.view.Controller()) }); err != nil {
+		closeReader()
+		return nil, err
+	}
 	status := scene.NewElement(scene.ElementConfig{Paint: r.paintStatus})
 	r.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
 		Key: "read", Preview: func(event scene.Event) scene.EventResult { return event.Result(r.Handle(event.Input())) },
-		Detached: r.view.Controller().Close,
+		Detached: closeReader,
 	}, Items: []scene.Item{{Element: r.view.Element(), Size: layout.Flex(1)}, {Element: status, Size: layout.Fixed(1)}}}).Element()
-
-	// Title and notification are optional terminal enhancements.
+	if r.timer, err = scope.Every(every, r.advance); err != nil {
+		closeReader()
+		return nil, err
+	}
 	_ = runtime.Session().SetTitle("reading")
-	if r.scope, err = runtime.NewScope(program.ScopeConfig{}); err != nil {
-		r.view.Controller().Close()
-		return nil, err
-	}
-	if _, err = r.scope.Every(every, r.advance); err != nil {
-		r.scope.Close()
-		r.view.Controller().Close()
-		return nil, err
-	}
 	return r, nil
 }
 
@@ -126,42 +135,47 @@ func (r *reader) advance() {
 		return
 	}
 	r.at++
-	// This finite tutorial prepares a small snapshot synchronously. The same
-	// immutable snapshot can be prepared by program.Work for network-sized sources.
-	r.stepErr = r.document.Accept(r.document.Snapshot().Prepare(r.scope.Context(), r.render))
+	if err := r.prepare.Prepare(r.document, r.render, nil); err != nil {
+		r.fail(err)
+		return
+	}
 	r.element.Invalidate()
 }
 
 func (r *reader) finish(cause error) {
-	r.stepErr = r.document.End(cause)
-	if r.stepErr == nil {
-		r.stepErr = r.document.Accept(r.document.Snapshot().Prepare(r.scope.Context(), r.render))
+	// EOF stops input. Retained content can still need a new layout after a resize.
+	r.timer.Stop()
+	if err := r.document.End(cause); err != nil {
+		r.fail(errors.Join(cause, err))
+		return
 	}
-	if change := r.document.Current(); r.stepErr == nil && change.State == content.Final {
-		width, _ := r.runtime.Size()
-		r.stepErr = grid.PrepareWidth(r.scope.Context(), change.Body, width)
-		if r.stepErr == nil {
-			r.view.Controller().RetryPublication()
-		}
+	if err := r.prepare.Prepare(r.document, r.render, r.notify); err != nil {
+		r.notify(err)
 	}
-	r.scope.Close()
-	r.element.Invalidate()
-	// Completion is represented in the scene even when the terminal has no notifier.
+}
+
+func (r *reader) fail(err error) {
+	r.timer.Stop()
+	r.prepare.Clear()
+	r.notify(r.document.Abort(err).Err())
+}
+
+func (r *reader) notify(err error) {
 	_ = r.runtime.Session().SetTitle("")
 	message := "the answer is finished"
-	if err := r.problem(r.document.Current()); err != nil {
-		message = err.Error()
+	if problem := r.problem(err); problem != nil {
+		message = problem.Error()
 	}
 	_ = r.runtime.Session().Notify(message)
 }
 
-func (r *reader) problem(change content.DocumentChange) error {
-	return errors.Join(r.stepErr, change.Err())
+func (r *reader) problem(source error) error {
+	return errors.Join(source, r.view.Controller().PublicationError())
 }
 
 func (r *reader) paintStatus(frame scene.Frame) {
 	change := r.document.Current()
-	switch err := r.problem(change); {
+	switch err := r.problem(change.Err()); {
 	case err != nil:
 		kit.Label{Text: err.Error(), Style: r.theme.Danger}.Draw(frame.View)
 	case change.State == content.Final:

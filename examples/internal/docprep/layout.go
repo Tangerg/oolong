@@ -18,7 +18,7 @@ func (q *Queue) Ready(width int, transcript *base.Transcript) (bool, error) {
 	q.releaseRevoked()
 	var pending []grid.Drawable
 	for offset := range transcript.Len() {
-		body := transcript.Block(transcript.FirstBlock() + base.BlockID(offset))
+		body := transcript.ItemAt(offset).Body()
 		if _, ready := grid.PreparedLayout(body, width); !ready {
 			pending = append(pending, body)
 		}

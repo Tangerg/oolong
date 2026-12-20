@@ -78,7 +78,6 @@ type chat struct {
 	dialog      *kit.Dialog
 	pending     string
 	document    *content.StreamDocument
-	item        *base.TranscriptItem
 	render      content.Renderer
 	preparation *docprep.Queue
 
@@ -193,12 +192,16 @@ func (c *chat) quitKey(event input.Event) bool {
 	return true
 }
 
+func (c *chat) status() outcome.Outcome {
+	return c.outcome.WithPublication(c.content.PublicationError())
+}
+
 // The status line projects facts owned elsewhere: a reply in progress shows the
 // spinner and its phase, and otherwise the last settled outcome shows without a
 // spinner, which would claim work that is no longer happening.
 func (c *chat) drawStatus(view grid.View) {
 	if c.document == nil {
-		c.outcome.Label(c.theme, c.glyphs).Draw(view)
+		c.status().Label(c.theme, c.glyphs).Draw(view)
 		return
 	}
 	spinner := c.spinner

@@ -88,12 +88,12 @@ func TestAnEmptyFinalProjectionStillCompletesTheTranscript(t *testing.T) {
 
 			approve(t, h, c, "show a comment")
 			chunks <- "<"
-			awaitState(t, c, func(s state) bool { return s.open })
+			before := awaitState(t, c, func(s state) bool { return s.open })
 			chunks <- "!-- hidden -->"
 			close(chunks)
 			awaitState(t, c, func(s state) bool { return !s.active })
 			if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
-				if c.item.State() == base.ContentLive {
+				if before.tail.State() == base.ContentLive {
 					return errors.New("source completion left a live transcript item")
 				}
 				for range 7 {
