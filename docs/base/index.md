@@ -174,6 +174,8 @@ With no Build callback the virtual window can measure a range without mounting a
 
 Run `TranscriptSearch.Watch` on a worker with the dispatcher, change subscription and current transcript. Call `Find` and `Step` on the UI owner. Reflow keeps the selected occurrence when possible. Replaced queries and projections cannot deliver old matches or errors.
 
+`base.Scan` returns the cancellation cause and no partial matches. Literal search checks for cancellation while it scans, including long rows with no hits. A regular expression must return from Go’s regexp engine before the scan can report cancellation. Match columns always refer to the original displayed text, even when a case fold changes byte length.
+
 Check `search.Pending(layout)` before displaying a zero count. While a scan is pending, `Step` accepts relative movement for the current query. The next accepted result applies the combined movement once, including a zero step to reveal the current hit. A new `Find`, an empty result or a scan error clears that movement.
 
 `RevealMatch` keeps the selected occurrence visible when the viewport shrinks or equivalent text wraps at a new width. Manual scrolling takes priority. Use `SelectMatch` to change the selection without moving the viewport.

@@ -56,6 +56,8 @@ const defaultSearchMatches = 10_000
 // StartRow and the exclusive end of Rows must fit nonnegative int coordinates,
 // or Scan returns ErrSearchRows. Zero MaxMatches uses the default budget. Exceeding it returns ErrSearchLimit,
 // never a silently incomplete set which could masquerade as the whole document.
+// Cancellation returns the context cause without partial matches. A regular
+// expression can observe cancellation only after the regexp engine returns.
 func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	result := Result{Query: config.Query, Revision: config.Revision}
 	if config.StartRow < 0 || len(config.Rows) > math.MaxInt-config.StartRow {
@@ -77,19 +79,19 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	}
 	if len(config.Rows) == 0 {
 		// A pattern that matches empty text would still find no row to show in.
-		return result, nil
+		return result, context.Cause(ctx)
 	}
-	corpus := newSearchCorpus(config.Rows)
-	if err = context.Cause(ctx); err != nil {
+	corpus, err := newSearchCorpus(ctx, config.Rows)
+	if err != nil {
 		return result, err
 	}
 	count := limit
 	if count < math.MaxInt {
 		count++
 	}
-	locations := find(corpus.text, count)
-	if len(locations) == 0 {
-		return result, nil
+	locations, err := find(ctx, corpus.text, count)
+	if err != nil || len(locations) == 0 {
+		return result, err
 	}
 	if len(locations) > limit {
 		return result, ErrSearchLimit
@@ -101,10 +103,12 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 // location is one occurrence as a byte interval of the corpus text.
 type location struct{ from, to int }
 
+type searchFunc func(context.Context, string, int) ([]location, error)
+
 // compile returns what finds up to limit occurrences in byte order, leftmost first
 // and without overlap. Case folding preserves source offsets where lowercasing
 // could change UTF-8 lengths and invalidate matches.
-func compile(query string, regex bool) (func(text string, limit int) []location, error) {
+func compile(query string, regex bool) (searchFunc, error) {
 	if !regex {
 		if literal, ok := newFoldLiteral(query); ok {
 			return literal.findAll, nil
@@ -115,76 +119,137 @@ func compile(query string, regex bool) (func(text string, limit int) []location,
 	if err != nil {
 		return nil, err
 	}
-	return func(text string, limit int) []location {
+	return func(ctx context.Context, text string, limit int) ([]location, error) {
 		found := re.FindAllStringIndex(text, limit)
+		if err := context.Cause(ctx); err != nil {
+			return nil, err
+		}
 		locations := make([]location, len(found))
 		for i, at := range found {
 			locations[i] = location{at[0], at[1]}
 		}
-		return locations
+		return locations, nil
 	}, nil
 }
 
-// foldLiteral finds a literal query as (?i) with QuoteMeta would: each query rune
-// matches any rune in its simple case-folding orbit, so k also matches the Kelvin
-// sign. It exists because regexp cannot search for a literal prefix once case
-// folding is on, and that is every plain search of a long transcript.
-type foldLiteral struct {
-	orbits [][]rune
-	// first holds the leading byte of every rune that can begin a match. None is
-	// a continuation byte, so a byte found here starts a rune.
-	first [256]bool
+// A KMP step keeps the other runes in the literal's simple-fold class
+// and the longest proper prefix that is also a suffix up to this step.
+// Lengths count runes. A k and a Kelvin sign occupy different byte lengths.
+type foldStep struct {
+	literal rune
+	folds   []rune
+	prefix  int
 }
 
-// newFoldLiteral declines an empty query, which matches between every rune, and
-// one that regexp would match against malformed input, where every invalid byte
-// reads as U+FFFD.
+func (s foldStep) matches(r rune) bool {
+	return s.literal == r || slices.Contains(s.folds, r)
+}
+
+type foldLiteral struct {
+	steps []foldStep
+	first [256]bool // possible leading bytes, never UTF-8 continuation bytes
+}
+
 func newFoldLiteral(query string) (*foldLiteral, bool) {
-	if query == "" || !utf8.ValidString(query) || strings.ContainsRune(query, utf8.RuneError) {
+	// A replacement rune also matches malformed input in the regexp engine.
+	if query == "" || strings.ContainsRune(query, utf8.RuneError) {
 		return nil, false
 	}
-	f := &foldLiteral{}
+	n := utf8.RuneCountInString(query)
+	f := &foldLiteral{steps: make([]foldStep, 0, n)}
+	alternatives := make([]rune, 0, n)
 	for _, r := range query {
-		orbit := []rune{r}
+		start := len(alternatives)
 		for folded := unicode.SimpleFold(r); folded != r; folded = unicode.SimpleFold(folded) {
-			orbit = append(orbit, folded)
+			alternatives = append(alternatives, folded)
 		}
-		f.orbits = append(f.orbits, orbit)
+		step := foldStep{literal: r, folds: alternatives[start:]}
+		if i := len(f.steps); i > 0 {
+			step.prefix = f.extendPrefix(f.steps[i-1].prefix, r)
+		}
+		f.steps = append(f.steps, step)
 	}
+	f.first[query[0]] = true
 	var encoded [utf8.UTFMax]byte
-	for _, r := range f.orbits[0] {
+	for _, r := range f.steps[0].folds {
 		utf8.EncodeRune(encoded[:], r)
 		f.first[encoded[0]] = true
 	}
 	return f, true
 }
 
-func (f *foldLiteral) findAll(text string, limit int) []location {
-	var found []location
-	for at := 0; at < len(text) && len(found) < limit; at++ {
-		if !f.first[text[at]] {
-			continue
+func (f *foldLiteral) extendPrefix(matched int, r rune) int {
+	for {
+		if f.steps[matched].matches(r) {
+			return matched + 1
 		}
-		if end, ok := f.matchAt(text, at); ok {
-			found = append(found, location{at, end})
-			at = end - 1
+		if matched == 0 {
+			return 0
 		}
+		matched = f.steps[matched-1].prefix
 	}
-	return found
 }
 
-func (f *foldLiteral) matchAt(text string, at int) (int, bool) {
-	for _, orbit := range f.orbits {
-		if at == len(text) {
-			return 0, false
+// Only complete, non-overlapping matches need their original byte start.
+// Walking back over them once keeps the total work linear.
+func (f *foldLiteral) location(text string, last, size int) location {
+	start := last
+	for range f.steps[1:] {
+		_, n := utf8.DecodeLastRuneInString(text[:start])
+		start -= n
+	}
+	return location{start, last + size}
+}
+
+// Skip impossible starts bytewise, including continuation bytes.
+func (f *foldLiteral) firstAt(text string, at int) int {
+	for at < len(text) && !f.first[text[at]] {
+		at++
+	}
+	return at
+}
+
+// Check cancellation even on a long row with no possible starting byte.
+const searchChunkBytes = 4096
+
+func (f *foldLiteral) findAll(ctx context.Context, text string, limit int) ([]location, error) {
+	var found []location
+	matched, end := 0, min(searchChunkBytes, len(text))
+	for at := 0; at < len(text) && len(found) < limit; {
+		if matched == 0 {
+			at = f.firstAt(text[:end], at)
 		}
-		r, size := utf8.DecodeRuneInString(text[at:])
-		if !slices.Contains(orbit, r) {
-			return 0, false
+		if at >= end {
+			if err := context.Cause(ctx); err != nil {
+				return nil, err
+			}
+			end = at + min(searchChunkBytes, len(text)-at)
+			continue
+		}
+		r, size := rune(text[at]), 1
+		if r >= utf8.RuneSelf {
+			r, size = utf8.DecodeRuneInString(text[at:])
+		}
+		if !f.steps[matched].matches(r) {
+			if matched > 0 {
+				// Retry this rune against the surviving prefix. The text never rewinds.
+				matched = f.steps[matched-1].prefix
+				continue
+			}
+			at += size
+			continue
+		}
+		matched++
+		if matched == len(f.steps) {
+			found = append(found, f.location(text, at, size))
+			matched = 0
 		}
 		at += size
 	}
-	return at, true
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
+	return found, nil
 }
 
 type searchCorpus struct {
@@ -195,10 +260,13 @@ type searchCorpus struct {
 
 // Regex and geometry must see the same admitted text. A display cluster's source
 // interval can cross removed controls, which cannot become searchable content.
-func newSearchCorpus(source []text.Row) searchCorpus {
+func newSearchCorpus(ctx context.Context, source []text.Row) (searchCorpus, error) {
 	corpus := searchCorpus{rows: make([]text.Row, len(source)), starts: make([]int, len(source))}
 	var b strings.Builder
 	for i, row := range source {
+		if ctx.Err() != nil {
+			return searchCorpus{}, context.Cause(ctx)
+		}
 		row = row.Display()
 		corpus.rows[i] = row
 		if i > 0 {
@@ -208,7 +276,7 @@ func newSearchCorpus(source []text.Row) searchCorpus {
 		b.WriteString(row.Content.String())
 	}
 	corpus.text = b.String()
-	return corpus
+	return corpus, context.Cause(ctx)
 }
 
 // columnRequest asks for the terminal column of a byte offset in one row: the
@@ -228,8 +296,8 @@ func (c searchCorpus) matches(ctx context.Context, locations []location, startRo
 		requests: make([]columnRequest, 0, 2*len(locations)/len(c.rows)+2),
 	}
 	for _, found := range locations {
-		if err := context.Cause(ctx); err != nil {
-			return nil, err
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx)
 		}
 		m.add(found)
 	}
@@ -237,6 +305,9 @@ func (c searchCorpus) matches(ctx context.Context, locations []location, startRo
 	matches := make([]Match, len(m.ranges))
 	for i, r := range m.ranges {
 		matches[i] = Match{Row: startRow + r.row, Spans: m.spans[r.first:r.last:r.last]}
+	}
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
 	}
 	return matches, nil
 }

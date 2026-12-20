@@ -27,6 +27,24 @@ func BenchmarkSearchDenseMatches(b *testing.B) {
 	}
 }
 
+// A near miss at every starting position exposes a repeated prefix scan.
+func BenchmarkSearchRepeatedPrefix(b *testing.B) {
+	for _, n := range []int{2, 512} {
+		b.Run(fmt.Sprintf("query=%d", n), func(b *testing.B) {
+			const size = 32 << 10
+			cfg := ScanConfig{Query: strings.Repeat("a", n-1) + "b", Rows: []text.Row{{Content: text.Line{{Text: strings.Repeat("a", size)}}}}}
+			b.SetBytes(size)
+			b.ReportAllocs()
+			for b.Loop() {
+				got, err := Scan(b.Context(), cfg)
+				if err != nil || len(got.Matches) != 0 {
+					b.Fatal(err, len(got.Matches))
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkSearchNoMatch(b *testing.B) {
 	corpus := []text.Row{{Content: text.Line{{Text: strings.Repeat("nothing here ", 10_000)}}}}
 	config := ScanConfig{Query: "absent", Rows: corpus}

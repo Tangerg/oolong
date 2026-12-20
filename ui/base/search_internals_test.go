@@ -1,6 +1,8 @@
 package base
 
 import (
+	"context"
+	"errors"
 	"math/rand/v2"
 	"reflect"
 	"regexp"
@@ -22,6 +24,12 @@ func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 		{"s", "s S \u017f ss"},
 		{"\u03a3", "\u03c3 \u03c2 \u03a3"},
 		{"aa", "aaaaa"},
+		{"aaab", "aaaaaabAaAaB"},
+		{"kkK!", "KKkKK! kKK!"},
+		{"ababaC", "abAbabAbacabaBac"},
+		{"猫猫犬", "猫猫猫猫犬猫猫犬"},
+		{"KK!", "kKkKK!"},
+		{"aKb", strings.Repeat("x", searchChunkBytes-2) + "aKb"},
 		{"\u00e9", "e\u0301 \u00e9 \u00c9"},
 		{"a", "\xff a \xe2\x82 a\xc3"},
 		{"\u732b", "\u732b\u72ac\u732b"},
@@ -35,7 +43,10 @@ func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 			return
 		}
 		want := regexp.MustCompile("(?i)"+regexp.QuoteMeta(query)).FindAllStringIndex(text, -1)
-		got := literal.findAll(text, len(text)+1)
+		got, err := literal.findAll(t.Context(), text, len(text)+1)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if len(got) != len(want) {
 			t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, text, got, want)
 		}
@@ -44,10 +55,30 @@ func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 				t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, text, got, want)
 			}
 		}
-		if limited := literal.findAll(text, 1); len(want) > 0 && (len(limited) != 1 || limited[0] != got[0]) {
+		limited, err := literal.findAll(t.Context(), text, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(want) > 0 && (len(limited) != 1 || limited[0] != got[0]) {
 			t.Fatalf("findAll(%q, %q, 1) = %v, want only %v", query, text, limited, got[0])
 		}
 	})
+}
+
+func TestReplacedQueryDoesNotReportAnEmptySuccess(t *testing.T) {
+	replaced := errors.New("query replaced")
+	for _, regex := range []bool{false, true} {
+		find, err := compile(strings.Repeat("a", 511)+"b", regex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancelCause(t.Context())
+		cancel(replaced)
+		got, err := find(ctx, strings.Repeat("a", 32<<10), 1)
+		if !errors.Is(err, replaced) || got != nil {
+			t.Fatalf("regex=%t: locations %v, err %v", regex, got, err)
+		}
+	}
 }
 
 // Resolving a row's columns in one pass must agree with locating every offset on
@@ -72,7 +103,10 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 				rows[i].Gap = strings.Repeat(" ", random.IntN(3))
 			}
 		}
-		corpus := newSearchCorpus(rows)
+		corpus, err := newSearchCorpus(t.Context(), rows)
+		if err != nil {
+			t.Fatal(err)
+		}
 		query := queries[random.IntN(len(queries))]
 		if runes := []rune(corpus.text); random.IntN(2) == 0 && len(runes) > 0 {
 			from := random.IntN(len(runes))
