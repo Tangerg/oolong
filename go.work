@@ -16,8 +16,8 @@ use (
 // Versioned replacements are derived by scripts/sync-workspace.sh.
 // Required metadata is local even before a module has its first tag.
 replace (
-	github.com/Tangerg/oolong/extensions/highlight v0.28.0 => ./extensions/highlight
-	github.com/Tangerg/oolong/extensions/latex v0.31.1 => ./extensions/latex
+	github.com/Tangerg/oolong/extensions/highlight v0.28.1 => ./extensions/highlight
+	github.com/Tangerg/oolong/extensions/latex v0.31.2 => ./extensions/latex
 	github.com/Tangerg/oolong/extensions/markdown v0.34.0 => ./extensions/markdown
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.1 => ./extensions/mermaid
 	github.com/Tangerg/oolong/ui v0.40.0 => ./ui

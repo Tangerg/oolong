@@ -3,8 +3,8 @@ module github.com/Tangerg/oolong/examples
 go 1.27.0
 
 require (
-	github.com/Tangerg/oolong/extensions/highlight v0.28.0
-	github.com/Tangerg/oolong/extensions/latex v0.31.1
+	github.com/Tangerg/oolong/extensions/highlight v0.28.1
+	github.com/Tangerg/oolong/extensions/latex v0.31.2
 	github.com/Tangerg/oolong/extensions/markdown v0.34.0
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.1
 	github.com/Tangerg/oolong/ui v0.40.0
