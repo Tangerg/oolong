@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"weak"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -59,6 +60,32 @@ func TestTranscriptCommitReleasesPayloadAndPlacement(t *testing.T) {
 	}
 	if len(transcript.geometry.Value().blocks) != 1 {
 		t.Fatal("new projection retains retired placements")
+	}
+}
+
+func TestShorterTranscriptReleasesDiscardedRows(t *testing.T) {
+	for _, tc := range []struct {
+		tail []text.Row
+		want string
+	}{
+		{nil, "0\n1"},
+		{[]text.Row{{Content: text.Of("new", grid.Style{})}}, "0\n1\nnew"},
+	} {
+		current, discarded := func() (*transcriptTextMap, weak.Pointer[transcriptRow]) {
+			rows := make([]text.Row, 1024)
+			for i := range rows {
+				rows[i].Content = text.Of(strconv.Itoa(i), grid.Style{})
+			}
+			old := newTranscriptTextMap(nil, 0, rows)
+			return newTranscriptTextMap(old, 2, tc.tail), weak.Make(old.rows[len(rows)-1])
+		}()
+		runtime.GC()
+		if discarded.Value() != nil {
+			t.Errorf("retaining two lines and %d new rows kept the removed suffix alive", len(tc.tail))
+		}
+		if got := current.text(); got != tc.want {
+			t.Errorf("shortened text = %q, want %q", got, tc.want)
+		}
 	}
 }
 

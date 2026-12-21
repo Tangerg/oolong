@@ -78,12 +78,12 @@ func newTranscriptTextMap(prior *transcriptTextMap, kept int, tail []text.Row) *
 	}
 	m := &transcriptTextMap{rows: make([]*transcriptRow, n)}
 	first := 0
-	if kept > 0 {
+	// Rows packed together keep each other alive. Repack on shrink
+	// so a short revision cannot hold the discarded suffix.
+	if kept > 0 && n >= len(prior.rows) {
 		first = m.retain(prior, kept, tail)
 	}
-	if first < n {
-		m.admit(first, prior, kept, tail)
-	}
+	m.admit(first, prior, kept, tail)
 	return m
 }
 
