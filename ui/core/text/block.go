@@ -47,7 +47,7 @@ func (b *Block) physical(width int) []blockRow {
 	if b.cache.width == width {
 		return b.cache.rows
 	}
-	var rows []blockRow
+	rows := make([]blockRow, 0, len(b.lines))
 	for index, line := range b.lines {
 		if !b.wrap {
 			rows = append(rows, blockRow{Line: line.Truncate(width, ""), logical: index + 1})
