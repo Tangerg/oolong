@@ -10,12 +10,10 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
-## [extensions/highlight/v0.28.2] — 2026-12-21
+## [extensions/ssh/v0.30.3] — 2026-12-21
 
-Highlight now requires UI v0.41.2. Standalone consumers get the same text block allocation improvements as highlighted code in the workspace.
+SSH now requires UI v0.41.2. Remote sessions get the same on-demand scene notifications and transcript search improvements as local sessions.
 
-## [extensions/markdown/v0.35.2] — 2026-12-21
+## [extensions/latex/v0.31.3] — 2026-12-21
 
-Preparing Markdown at a new width now shares immutable text and styling between the layout and its rows. Editing rows returned by a block, a snapshot or a prepared layout leaves the document and earlier revisions unchanged.
-
-This release uses UI v0.41.2.
+LaTeX now requires UI v0.41.2. Standalone consumers use the same UI release as formulas embedded in Markdown.
