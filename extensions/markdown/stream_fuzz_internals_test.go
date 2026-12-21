@@ -109,6 +109,9 @@ func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 		"- ```bad\n  x\n  ```\n- ```bad\n  y\n  ```\n- z\n", strings.Repeat("- item\n", 70) + "- last",
 		"1. 1. a\n2. 1. b\n3. 1. c\n", "- a\n\n  b\n- c\n  ```\n  x\n  ```\n- d\n",
 		// Quotations whose blocks settle while later ones arrive.
+		"> intro\n>\n> 8. first\n> 9. next\n> 10. last\n\nend\n",
+		"> a\n>\n> ```go\n> code\n> ```\n> after\n\nend\n",
+		"> a\n>\n> [a]: /target\n>\n> [a]\n\n[a]\n",
 		"> a\n>\n> b\n>\n> c\n", "> a\nlazy\n> b\nlazy\n", "> # h\n> para\n> ```\n> x\n> ```\n> end\n", "> a\n\n> b\n\n> c\n",
 		"> a\n> b | c\n> - | -\n> 1 | 2\n> after\n", "> - a\n> - b\n>\n> c\n", "> > a\n> > b\n> c\n> > d\n", ">\n>\n> a\n> b\n",
 		" > a\n   > b\n>\tc\n", "> ```bad\n> x\n> ```\n> $$\n> y!\n> $$\n> z\n", ">\ta\n>\t#\n> b\n>\t-\n> c\n", "> a\n>\n> b\n>\n>\tc\n>\n> d\n",
