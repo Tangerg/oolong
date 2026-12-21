@@ -10,16 +10,26 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/markdown/v0.35.3] — 2026-12-21
+
+Incremental rendering can reuse unchanged table headers and rows even when they fill only part of a chunk. Shortening a document releases discarded rows and errors from earlier renders. Inline rendering follows the existing document tree and uses less memory on long lists of styled words.
+
+Markdown now requires UI v0.41.3 so a transcript can also release rows removed from a document.
+
+## [extensions/highlight/v0.28.3] — 2026-12-21
+
+Highlight now requires UI v0.41.3. Applications that display highlighted lines in a UI text block can reuse the same rows for drawing and copying.
+
+## [extensions/latex/v0.31.4] — 2026-12-21
+
+LaTeX now requires UI v0.41.3, the same version used for formulas in Markdown.
+
+## [extensions/ssh/v0.30.4] — 2026-12-21
+
+SSH now requires UI v0.41.3. Remote sessions get the same transcript and search improvements as local sessions.
+
 ## [ui/v0.41.3] — 2026-12-21
 
 Transcript reuses text rows for drawing and copying. Reading or searching text no longer computes a fingerprint for cursor positions. Dense searches with ordered results use less memory, and pointer hits on plain lines take less work.
 
 Shortening a projected document now releases the removed rows even when the retained rows came from the same allocation.
-
-## [extensions/latex/v0.31.3] — 2026-12-21
-
-LaTeX now requires UI v0.41.2. Standalone consumers use the same UI release as formulas embedded in Markdown.
-
-## [extensions/ssh/v0.30.3] — 2026-12-21
-
-SSH now requires UI v0.41.2. Remote sessions get the same on-demand scene notifications and transcript search improvements as local sessions.

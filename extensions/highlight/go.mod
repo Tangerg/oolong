@@ -3,7 +3,7 @@ module github.com/Tangerg/oolong/extensions/highlight
 go 1.27.0
 
 require (
-	github.com/Tangerg/oolong/ui v0.41.2
+	github.com/Tangerg/oolong/ui v0.41.3
 	github.com/alecthomas/chroma/v2 v2.27.0
 )
 
