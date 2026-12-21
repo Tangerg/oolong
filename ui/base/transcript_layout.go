@@ -59,7 +59,7 @@ func (l TranscriptLayout) interior(first, last BlockID) projectionDigest {
 			binary.LittleEndian.PutUint64(data[:8], uint64(block.id))
 			binary.LittleEndian.PutUint64(data[8:16], block.revision)
 			if block.mapping != nil {
-				copy(data[16:], block.mapping.fingerprint[:])
+				copy(data[16:], block.mapping.snapshot().fingerprint[:])
 			}
 			prefixes[i+1] = prefixes[i].xor(sha256.Sum256(data[:]))
 		}

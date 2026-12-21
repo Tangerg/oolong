@@ -6,6 +6,7 @@ import (
 	"image"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -15,8 +16,13 @@ import (
 // Joined/Gap own whitespace semantics; core/text owns every grapheme boundary
 // and column conversion. Fingerprints refuse incompatible width projections.
 type transcriptTextMap struct {
-	rows        []*transcriptRow
-	lines       []text.Line
+	rows  []*transcriptRow
+	lines []text.Line
+	once  sync.Once
+	full  transcriptSnapshot
+}
+
+type transcriptSnapshot struct {
 	body        string
 	fingerprint projectionDigest
 }
@@ -61,11 +67,6 @@ func (m *transcriptTextMap) retain(prior *transcriptTextMap, kept int, tail []te
 	copy(m.rows, prior.rows[:kept])
 	count := prior.rows[kept-1].line + 1
 	m.lines = prior.lines[:count:count]
-	end := len(prior.body)
-	for _, row := range prior.rows[kept:] {
-		end -= len(row.Separator()) + row.Content.ByteLen()
-	}
-	m.body = prior.body[:end]
 	return kept
 }
 
@@ -85,7 +86,6 @@ func newTranscriptTextMap(prior *transcriptTextMap, kept int, tail []text.Row) *
 	if first < n {
 		m.admit(first, prior, kept, tail)
 	}
-	m.fingerprint = textFingerprint(m.body, m.lines)
 	return m
 }
 
@@ -155,9 +155,7 @@ func (m *transcriptTextMap) packRows(fresh []transcriptRow, storage text.Line, s
 		m.lines[line] = storage[start:len(storage):len(storage)]
 	}
 	if len(fresh) == len(m.rows) {
-		m.body = body.String()
-	} else {
-		m.body += "\n" + body.String()
+		m.full.body = body.String()
 	}
 }
 
@@ -168,6 +166,26 @@ func writePart(out *strings.Builder, part string) string {
 	start := out.Len()
 	out.WriteString(part)
 	return out.String()[start:]
+}
+
+// Display-only revisions need neither a contiguous copy of every preceding
+// line nor its fingerprint. A complete rebuild already packed all bytes at
+// once. A shared prefix is materialized from this revision's own lines.
+func (m *transcriptTextMap) snapshot() *transcriptSnapshot {
+	m.once.Do(func() {
+		if m.full.body == "" {
+			size := len(m.lines) - 1
+			for _, line := range m.lines {
+				size += line.ByteLen()
+			}
+			var out strings.Builder
+			out.Grow(size)
+			text.Range{End: m.end()}.AppendText(&out, m.lines)
+			m.full.body = out.String()
+		}
+		m.full.fingerprint = textFingerprint(m.full.body, m.lines)
+	})
+	return &m.full
 }
 
 // The displayed bytes already determine all natural grapheme boundaries.
@@ -309,7 +327,7 @@ func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to
 // copies it, so copying with nothing selected copies what selecting all would.
 func (l TranscriptLayout) Text() string {
 	if len(l.blocks) == 1 && l.blocks[0].mapping != nil {
-		return l.blocks[0].mapping.body
+		return l.blocks[0].mapping.snapshot().body
 	}
 	return logicalText(l.blocks, TextRange{})
 }
@@ -322,7 +340,7 @@ func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 	if !ok || block.mapping == nil {
 		return "", ok
 	}
-	return block.mapping.body, true
+	return block.mapping.snapshot().body, true
 }
 
 func logicalText(blocks []placed, selected TextRange) string {
@@ -331,7 +349,7 @@ func logicalText(blocks []placed, selected TextRange) string {
 		size := 0
 		for _, block := range blocks {
 			if block.mapping != nil {
-				size += len(block.mapping.body) + 1
+				size += len(block.mapping.snapshot().body) + 1
 			}
 		}
 		out.Grow(max(0, size-1))
@@ -348,7 +366,7 @@ func logicalText(blocks []placed, selected TextRange) string {
 		if block.id == selected.Start.Content || block.id == selected.End.Content {
 			selected.in(block).AppendText(&out, block.mapping.lines)
 		} else {
-			out.WriteString(block.mapping.body)
+			out.WriteString(block.mapping.snapshot().body)
 		}
 	}
 	return out.String()
@@ -376,12 +394,12 @@ func (l TranscriptLayout) placed(id BlockID) (placed, bool) {
 }
 
 func (l TranscriptLayout) point(block placed, position text.Position) TextPoint {
-	return TextPoint{Content: block.id, identity: l.key.owner, Revision: block.revision, Position: position, projection: block.mapping.fingerprint}
+	return TextPoint{Content: block.id, identity: l.key.owner, Revision: block.revision, Position: position, projection: block.mapping.snapshot().fingerprint}
 }
 
 func (l TranscriptLayout) resolve(point TextPoint) (placed, bool) {
 	block, ok := l.placed(point.Content)
-	return block, ok && block.mapping != nil && l.key.owner == point.identity && block.revision == point.Revision && block.mapping.fingerprint == point.projection
+	return block, ok && block.mapping != nil && l.key.owner == point.identity && block.revision == point.Revision && block.mapping.snapshot().fingerprint == point.projection
 }
 
 // Hit maps a visible cell to a half-open logical range in its content revision.

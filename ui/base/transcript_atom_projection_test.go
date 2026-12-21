@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -344,6 +345,37 @@ type revisedRows struct {
 func (r *revisedRows) RowsSince(int, text.Projector) (int, []text.Row) {
 	r.used = true
 	return r.shared, r.projectedRows[r.shared:]
+}
+
+func TestTranscriptReadersCanFirstAccessAnEarlierRevisionTogether(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	first := projectedRows{{Content: text.Of("a", grid.Style{})}, {}}
+	item := transcriptAdd(t, m, first)
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 8, 4, 1)
+	next := &revisedRows{projectedRows: append(first, text.Row{Content: text.Of("猫", grid.Style{})}), shared: 2}
+	if err := m.Replace(item.ID(), next); err != nil {
+		t.Fatal(err)
+	}
+	transcriptCommit(t, root, 8, 4, 2)
+	previous := m.Layout()
+	if err := m.Replace(item.ID(), transcriptBody("later")); err != nil {
+		t.Fatal(err)
+	}
+	transcriptCommit(t, root, 8, 4, 3)
+	var readers sync.WaitGroup
+	for range 8 {
+		readers.Go(func() {
+			if got := previous.Text(); got != "a\n\n猫" {
+				t.Errorf("earlier text = %q", got)
+			}
+			hit, ok := previous.Hit(base.Point{Row: 2})
+			if !ok || hit.End.Position.Byte != len("猫") {
+				t.Errorf("earlier hit = %+v, ok = %v", hit, ok)
+			}
+		})
+	}
+	readers.Wait()
 }
 
 func TestTranscriptReplacesPartialLogicalLines(t *testing.T) {
