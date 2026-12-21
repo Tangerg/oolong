@@ -251,7 +251,7 @@ func (r *renderer) settle() *settledPrefix {
 	}
 	return &settledPrefix{
 		look: r.look, source: r.window.through(r.source[:c.end]), opening: string(c.replay),
-		blocks: c.blocks, diagnostics: r.diagnostics[:n:n], partial: c.partial,
+		blocks: c.blocks, diagnostics: frozenPrefix(r.diagnostics, n), partial: c.partial,
 	}
 }
 

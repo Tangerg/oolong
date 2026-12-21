@@ -47,16 +47,18 @@ func (s *sequence[T]) at(index int) *T {
 	return &s.last[index%sequenceChunk]
 }
 
-func (s *sequence[T]) prefix(n int) sequence[T] {
-	var shared sequence[T]
-	chunks := n / sequenceChunk
-	if chunks == len(s.full) {
-		// Appending to a shared index must allocate a new one.
-		shared.full = slices.Clip(s.full)
-	} else {
-		// The old index can otherwise keep the removed chunks alive.
-		shared.full = slices.Clone(s.full[:chunks])
+// A frozen prefix must not keep discarded elements alive or let two
+// revisions append into the same spare capacity.
+func frozenPrefix[T any](values []T, n int) []T {
+	if n < len(values) {
+		values = slices.Clone(values[:n])
 	}
+	return slices.Clip(values)
+}
+
+func (s *sequence[T]) prefix(n int) sequence[T] {
+	chunks := n / sequenceChunk
+	shared := sequence[T]{full: frozenPrefix(s.full, chunks)}
 	if rest := n % sequenceChunk; rest > 0 {
 		partial := s.last
 		if chunks < len(s.full) {

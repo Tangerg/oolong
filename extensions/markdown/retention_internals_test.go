@@ -2,9 +2,12 @@ package markdown
 
 import (
 	"context"
+	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"unsafe"
+	"weak"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -77,4 +80,35 @@ func TestNestedListItemsOwnMarkersAndShareQuotationRails(t *testing.T) {
 			t.Fatalf("block %d copied the enclosing quotation", i)
 		}
 	}
+}
+
+func TestSettledPrefixReleasesSupersededExtensionErrors(t *testing.T) {
+	type diagnostic struct{ error }
+	var dropped weak.Pointer[diagnostic]
+	const source = "~~~code\nshort"
+	render := Look{RenderCode: func(_ context.Context, _, body string) (grid.Drawable, error) {
+		if body == "short" {
+			err := &diagnostic{error: errors.New("unfinished")}
+			dropped = weak.Make(err)
+			return nil, err
+		}
+		return nil, ErrUnhandled
+	}}.Incremental()
+
+	current := func() *Snapshot {
+		previous, err := render(t.Context(), source, nil)
+		if previous == nil || err == nil || !errors.Is(err, dropped.Value()) {
+			t.Fatalf("provisional result: %v", err)
+		}
+		next, err := render(t.Context(), source+"er\n~~~\n", previous)
+		if err != nil || next == nil {
+			t.Fatalf("revised result: %v", err)
+		}
+		return next
+	}()
+	runtime.GC()
+	if dropped.Value() != nil {
+		t.Fatal("revised snapshot kept a superseded extension error alive")
+	}
+	runtime.KeepAlive(current)
 }
