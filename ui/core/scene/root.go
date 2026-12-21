@@ -65,7 +65,7 @@ func NewRoot(cfg RootConfig) (*Root, error) {
 		return nil, ErrInvalid
 	}
 	r := &Root{
-		nodes: make(map[NodeID]*node), changes: make(chan struct{}), namespace: &namespace{},
+		nodes: make(map[NodeID]*node), namespace: &namespace{},
 		maxPendingFrames: cmp.Or(cfg.MaxPendingFrames, defaultMaxPendingFrames),
 		inputHistory:     cmp.Or(cfg.InputHistory, defaultInputHistory),
 	}
@@ -312,14 +312,21 @@ func (r *Root) Changed() {
 func (r *Root) signal() {
 	if r.changes != nil {
 		close(r.changes)
-	}
-	if !r.closed {
-		r.changes = make(chan struct{})
+		r.changes = nil
 	}
 }
 
-// Changes returns a broadcast channel closed by the next model, layout or write transition. It stays closed after Close.
-func (r *Root) Changes() <-chan struct{} { return r.changes }
+// Changes subscribes to the next model, layout or write transition. All
+// current observers share one channel. After Close it is always closed.
+func (r *Root) Changes() <-chan struct{} {
+	if r.closed {
+		return closedSignal
+	}
+	if r.changes == nil {
+		r.changes = make(chan struct{})
+	}
+	return r.changes
+}
 
 // Close revokes every attachment and clears routing state. Every pending cleanup runs even if another callback exits abnormally.
 // It panics during a pure phase or while a prepared candidate awaits settlement; abort that candidate first.

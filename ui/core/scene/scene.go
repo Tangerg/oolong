@@ -266,7 +266,7 @@ type Attachment struct {
 	done   <-chan struct{}
 }
 
-var detached = func() <-chan struct{} { done := make(chan struct{}); close(done); return done }()
+var closedSignal = func() <-chan struct{} { done := make(chan struct{}); close(done); return done }()
 
 // Attachment returns an immutable lifetime lease for this mount generation.
 func (e Element) Attachment() Attachment {
@@ -281,7 +281,7 @@ func (a Attachment) Target() Target { return a.target }
 // Done closes synchronously when this attachment is revoked. An empty lease is already done.
 func (a Attachment) Done() <-chan struct{} {
 	if a.done == nil {
-		return detached
+		return closedSignal
 	}
 	return a.done
 }

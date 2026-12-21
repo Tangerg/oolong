@@ -105,6 +105,33 @@ func TestWriterConfirmationBeforeCommitSettlesTheAdmittedFrame(t *testing.T) {
 	}
 }
 
+func TestChangesBroadcastsTheNextTransitionAndSettlesOnClose(t *testing.T) {
+	r := root(t, scene.NewElement(scene.ElementConfig{}))
+	r.Changed()
+	for _, advance := range []func(){func() { draw(t, r, 1, 1, 1) }, r.Close} {
+		wake := r.Changes()
+		if wake != r.Changes() {
+			t.Fatal("observers of one transition received different channels")
+		}
+		select {
+		case <-wake:
+			t.Fatal("a new observer received a previous change")
+		default:
+		}
+		advance()
+		select {
+		case <-wake:
+		default:
+			t.Fatal("a transition left observers waiting")
+		}
+	}
+	select {
+	case <-r.Changes():
+	default:
+		t.Fatal("an observer can wait beyond Close")
+	}
+}
+
 func TestTransportOnlyProgressWakesObserversOnce(t *testing.T) {
 	r := root(t, scene.NewElement(scene.ElementConfig{}))
 	draw(t, r, 1, 1, 0)
