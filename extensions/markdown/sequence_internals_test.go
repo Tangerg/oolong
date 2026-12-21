@@ -1,9 +1,11 @@
 package markdown
 
 import (
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
+	"weak"
 )
 
 // A sequence built on another's prefix must leave the other's values as they
@@ -42,5 +44,23 @@ func TestSequencePrefixesShareWithoutWritingIntoEachOther(t *testing.T) {
 		if !slices.Equal(original.slice(), want) {
 			t.Fatal("growing a prefix changed the original")
 		}
+	}
+}
+
+func TestSequencePrefixReleasesDiscardedChunks(t *testing.T) {
+	const size = 4 * sequenceChunk
+	kept, discarded := func() (sequence[int], weak.Pointer[int]) {
+		values := sequenceFor[int](size)
+		for i := range size {
+			values.push(i)
+		}
+		return values.prefix(sequenceChunk + 1), weak.Make(values.at(size - 1))
+	}()
+	runtime.GC()
+	if discarded.Value() != nil {
+		t.Fatal("shared prefix retained an unrelated chunk")
+	}
+	if got := *kept.at(sequenceChunk); got != sequenceChunk {
+		t.Fatalf("last retained value = %d", got)
 	}
 }

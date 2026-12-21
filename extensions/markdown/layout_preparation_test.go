@@ -221,13 +221,14 @@ func TestPreparedTableSharesOnlyMatchingRows(t *testing.T) {
 	rows := projection.Rows(width)
 	for _, tc := range []struct {
 		name, source string
-		shared       bool
+		shared       int
 	}{
-		{"append", source + "| dog | 8 |", true},
-		{"link", strings.Replace(source, "/a", "/b", 1), false},
-		{"alignment", strings.Replace(source, "---:", ":---", 1), false},
-		{"wider", source + "| alligator | 12 |", false},
-		{"shorter", header + columns + strings.Repeat(record, 70), true},
+		{"append", source + "| dog | 8 |", len(rows)},
+		// Changing the first link leaves exactly the header and its rule.
+		{"link", strings.Replace(source, "/a", "/b", 1), 2},
+		{"alignment", strings.Replace(source, "---:", ":---", 1), 0},
+		{"wider", source + "| alligator | 12 |", 0},
+		{"shorter", header + columns + strings.Repeat(record, 70), len(rows) - 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, current := prepareRevision(t, render, tc.source, before, width)
@@ -236,8 +237,8 @@ func TestPreparedTableSharesOnlyMatchingRows(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if (n > 0) != tc.shared || !reflect.DeepEqual(slices.Concat(rows[:n], tail), whole.Rows(width)) {
-				t.Fatalf("retained %d rows, want shared=%v and whole-render geometry", n, tc.shared)
+			if n != tc.shared || !reflect.DeepEqual(slices.Concat(rows[:n], tail), whole.Rows(width)) {
+				t.Fatalf("retained %d rows, want %d and whole-render geometry", n, tc.shared)
 			}
 		})
 	}

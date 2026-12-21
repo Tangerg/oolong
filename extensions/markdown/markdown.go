@@ -151,12 +151,25 @@ func (p *rowProjection) sharedPrefix(earlier text.Projector) int {
 	a, b := p.values.full, old.values.full
 	shared := 0
 	for i := range min(len(a), len(b)) {
-		if &a[i][0] != &b[i][0] {
+		if a[i] != b[i] {
 			break
 		}
 		shared += sequenceChunk
 	}
+	// The boundary chunk copies row descriptors while keeping their
+	// immutable spans. Check only that chunk, including skipped revisions.
+	end := min(p.values.len(), old.values.len(), shared+sequenceChunk)
+	for shared < end && sharedRow(p.values.at(shared), old.values.at(shared)) {
+		shared++
+	}
 	return shared
+}
+
+func sharedRow(a, b *text.Row) bool {
+	if a.Offset != b.Offset || a.SourceLine != b.SourceLine || a.Joined != b.Joined || a.Gap != b.Gap {
+		return false
+	}
+	return len(a.Content) == len(b.Content) && (len(a.Content) == 0 || &a.Content[0] == &b.Content[0])
 }
 
 func (d *Snapshot) arrange(width int) *documentLayout {
