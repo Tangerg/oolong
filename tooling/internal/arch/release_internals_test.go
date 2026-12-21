@@ -175,119 +175,6 @@ func publishFixtureModule(t *testing.T, proxy, module, version, source string) {
 	}
 }
 
-func TestReleaseGatesKeepTheSelectedModule(t *testing.T) {
-	testReleaseGatesKeepTheSelectedModule(t, t.TempDir())
-}
-
-func TestReleaseGatesKeepTheSelectedModuleThroughSymlink(t *testing.T) {
-	root := t.TempDir()
-	link := filepath.Join(t.TempDir(), "repository")
-	if err := os.Symlink(root, link); err != nil {
-		t.Skipf("cannot create repository symlink: %v", err)
-	}
-	testReleaseGatesKeepTheSelectedModule(t, link)
-}
-
-func testReleaseGatesKeepTheSelectedModule(t *testing.T, root string) {
-	t.Helper()
-	const selectedModule = "example.invalid/oolong/ui"
-	write := func(name, body string) {
-		t.Helper()
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		//nolint:gosec // G306,G703: executable test tools and scripts live only in the isolated fixture.
-		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"release.sh", "module-tag.sh", "build-module.sh", "tools.sh"} {
-		body, err := readRepositoryFile(filepath.Join(repoRoot(t), "scripts", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		write("scripts/"+name, string(body))
-	}
-	write("scripts/modules.sh", "#!/bin/sh\nif [ \"${1-}\" = --public ]; then echo ui; else printf 'ui\\nexamples\\n'; fi\n")
-	for _, name := range []string{"sync-workspace.sh", "check-reachability.sh"} {
-		write("scripts/"+name, "#!/bin/sh\nexit 0\n")
-	}
-	write("ui/go.mod", "module "+selectedModule+"\ngo 1.27.0\n")
-	write("examples/go.mod", "module example.invalid/oolong/examples\ngo 1.27.0\n")
-	write("CHANGELOG.md", "## [ui/v0.1.0]\n")
-	for _, name := range []string{"apidiff", "deadcode", "golangci-lint", "gofumpt", "govulncheck", "npx", "shfmt", "npm"} {
-		write("bin/"+name, "#!/bin/sh\nprintf '%s|%s|%s\\n' \"${0##*/}\" \"$PWD\" \"$*\" >> \"$TRACE\"\n")
-	}
-	writeToolBuildInfo(t, filepath.Join(root, "bin"))
-	write("bin/go", `#!/bin/sh
-printf 'go|%s|%s\n' "$PWD" "$*" >> "$TRACE"
-if [ "$1 $2" = 'version -m' ]; then
- cat "$3.buildinfo"
-elif [ "$1" = -C ] && [ "$3" = mod ]; then
- exec "$FIXTURE_GO" "$@"
-elif [ "$1" = -C ] && [ "$3" = list ]; then
- awk '$1 == "module" {print $2}' "$2/go.mod"
-fi
-`)
-	// Module identity survives MSYS path spelling and symlinked temporary roots.
-	write("bin/gorelease", `#!/bin/sh
-set -eu
-module=$(awk '$1 == "module" { print $2; exit }' go.mod)
-printf 'gorelease|%s|%s\n' "$module" "$*" >> "$TRACE"
-`)
-	write("bin/git", `#!/bin/sh
-printf 'git|%s|%s\n' "$PWD" "$*" >> "$TRACE"
-case "$1" in
- rev-parse)
-  case "$2" in
-   --abbrev-ref) echo main ;;
-   -q) exit 1 ;;
-   *) echo reviewed-commit ;;
-  esac ;;
- ls-remote)
-  if [ "$2" = --exit-code ]; then exit 2; fi
-  printf 'reviewed-commit\trefs/tags/ui/v0.1.0^{}\n' ;;
- worktree)
-  case "$2" in
-   add) cp -R "$PWD/." "$5/"; printf 'fixture\n' > "$5/.git" ;;
-   remove) rm -rf "$4" ;;
-   *) exit 99 ;;
-  esac ;;
- -C|fetch|status|tag|push) ;;
- *) exit 99 ;;
-esac
-`)
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := exec.CommandContext(t.Context(), "bash", filepath.Join(root, "scripts", "release.sh"), "ui", "0.1.0", "--execute") //nolint:gosec // G204: the copied release script can reach only fixture tools.
-	command.Dir = root
-	command.Env = append(os.Environ(), "PATH="+filepath.Join(root, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"), "TRACE="+filepath.Join(root, "events"), "FIXTURE_GO="+goBin)
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("fixture release: %v\n%s", err, output)
-	}
-	trace, err := os.ReadFile(filepath.Join(root, "events")) //nolint:gosec // G304: fixed trace inside t.TempDir.
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "gorelease|" + selectedModule + "|"
-	if !strings.Contains(string(trace), want) {
-		t.Fatalf("compatibility did not inspect selected ui module:\n%s", trace)
-	}
-	if !strings.Contains(string(trace), "tag -a ui/v0.1.0 -m ui v0.1.0.") || strings.Contains(string(trace), "tag -a examples/") {
-		t.Fatalf("release module changed during gates:\n%s", trace)
-	}
-	write("examples/go.mod", "module example.invalid/oolong/examples\n\ngo 1.27.0\n\nreplace(\n example.invalid/pkg => ../ui\n)\n")
-	check := exec.CommandContext(t.Context(), "bash", filepath.Join(root, "scripts", "release.sh"), "ui", "0.1.0") //nolint:gosec // Release preflight runs against fixture tools.
-	check.Dir, check.Env = command.Dir, command.Env
-	if out, err := check.CombinedOutput(); err == nil || !strings.Contains(string(out), "examples/go.mod contains a local replacement") {
-		t.Fatalf("release accepted or misdiagnosed a grouped replacement: %v\n%s", err, out)
-	}
-}
-
 func TestModuleBuildChecksLibrariesAndCommandsWithoutOutputCollisions(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -371,7 +258,7 @@ git() {
   *) return 99 ;;
  esac
 }
-publish
+publish "$module" "$tag"
 `, failure)
 			output, err := runReleaseFragment(t, dir, script)
 			if (err == nil) != (failure == "none") {
@@ -415,7 +302,7 @@ version=v1.0.0
 tag="$module/$version"
 head=$(git rev-parse HEAD)
 note() { :; }
-publish
+publish "$module" "$tag"
 [[ "$(git ls-remote --refs --tags origin | cut -f2)" == "refs/tags/$tag" ]]
 `)
 	if err != nil {
@@ -449,7 +336,7 @@ func TestReleaseComparisonPropagatesToolFailure(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "scripts", "module-tag.sh"), []byte("#!/bin/sh\ntest \"$*\" = '--latest extensions/markdown' || exit 2\necho extensions/markdown/v0.3.0\n"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			script := release + fmt.Sprintf("version=v0.4.0\ngorelease_bin=%q\n", executable) + "compatibility extensions/markdown\n"
+			script := release + fmt.Sprintf("gorelease_bin=%q\n", executable) + "compatibility extensions/markdown v0.4.0\n"
 			output, err := runReleaseFragment(t, dir, script)
 			if (err != nil) != fail {
 				t.Fatalf("failed=%t error=%v\n%s", fail, err, output)

@@ -1,38 +1,31 @@
 ---
-title: Release one module
-description: Review a single immutable module tag against independently resolvable dependencies.
+title: Release modules
+description: Check one commit and publish independent Go module versions.
 contentType: How-to
 ---
 
-# Release one module
+# Release modules
 
 Language: English | [简体中文](../zh/guides/releasing.md)
 
-## Prepare the release commit
+## Prepare the commit
 
-Choose the public module from `scripts/modules.sh --public`. Commit the reviewed source, required dependency versions and release notes under `## [module/vX.Y.Z]` in `CHANGELOG.md`. Keep the two most recent module releases across the repository, newest first. Retain `## [Unreleased]` for modules without a pending release heading.
+Choose public directories with `scripts/modules.sh --public`. In `CHANGELOG.md`, give each selected module a heading such as `## [ui/v0.1.0]`. Put the newest batch first and retain the previous batch and `## [Unreleased]`. The first heading for each module supplies its version. An existing tag cannot be reused.
 
-Use a clean `main` matching `origin/main`. Published tags are immutable. Semantic import suffixes and physical module paths must agree; the release tool derives the tag prefix from that relationship.
+Commit the reviewed source, dependency versions and notes together. Every dependency must already be available with `GOWORK=off`. If an extension requires a new UI tag, release UI first, update the extension's requirement and checksums, then commit that change before releasing the extension.
 
-## Inspect the dry run
+## Publish from main
 
-```sh
-scripts/release.sh ui 0.1.0
-scripts/release.sh extensions/markdown 0.2.0
-```
-
-Each command selects only its named module. The tool runs repository gates, verifies the selected module with `GOWORK=off`, and checks the proposed API version. Shared workspace success cannot conceal an undeclared dependency or a version that has never been published.
-
-All checks run in a temporary checkout of the captured commit. Edits to your original working tree cannot change the candidate being checked or tagged. A check that modifies the candidate aborts the release. The temporary checkout is removed after success or failure.
-
-## Publish the reviewed tag
+From a clean `main` matching `origin/main`, name all modules ready at that commit in one command. For a single module, give just its directory.
 
 ```sh
-scripts/release.sh ui 0.1.0 --execute
+scripts/release.sh --execute ui extensions/markdown
 ```
 
-Execution creates and pushes the one reviewed tag, then verifies its remote commit. Failure does not authorize tag deletion, movement, force-push or another release path. Inspect the actual state before deciding what to do next. See [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md) for exact tool pins and quality gates.
+One temporary checkout runs the [workspace checks](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md) once. Each module gets its own API migration check, independent dependency tests and version comparison. Changes to the caller's files cannot enter that checkout. A changed candidate or failed check stops the batch before any tag is created.
 
-To identify the public directory for an existing tag, run `scripts/module-tag.sh --resolve TAG`. The command validates the forward mapping, including major versions stored in a subdirectory. The published API is exported outside the development workspace, and the current API uses this checkout’s workspace.
+The script pushes and verifies each immutable tag in order. If a push or verification fails, inspect local and remote tags before proceeding. Earlier tags may already be published. Never delete, move or force a tag. The temporary checkout is removed on exit.
 
-After a tag is pushed, CI creates an empty consumer module outside the checkout and builds the exact published version against its resolved dependencies. Manual validation of a proposed version uses the checked-out source.
+Omit `--execute` for a check without publishing. This is optional. Each invocation checks its own commit and shares no results with other invocations.
+
+To find the public directory for a tag, run `scripts/module-tag.sh --resolve TAG`. It checks the module path and semantic import suffix even for major versions stored in separate directories. After each push, CI builds the published version from an empty consumer module outside the checkout.

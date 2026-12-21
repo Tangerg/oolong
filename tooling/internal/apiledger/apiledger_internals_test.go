@@ -127,8 +127,14 @@ func TestIndependentModuleLedgersForWorkspaceAndOneRelease(t *testing.T) {
 	if err := newChecker(Config{Root: root}, runner).check(t.Context()); err == nil || !strings.Contains(err.Error(), "latex") {
 		t.Fatalf("workspace missed peer's unrecorded break: %v", err)
 	}
-	if err := newChecker(Config{Root: root, ReleaseTag: coreRelease}, runner).check(t.Context()); err != nil {
+	if err := newChecker(Config{Root: root, ReleaseTags: []string{coreRelease}}, runner).check(t.Context()); err != nil {
 		t.Fatalf("another module changed the selected release contract: %v", err)
+	}
+	// Request the modules in reverse lexical order. Each break must be
+	// checked against its own section even when a peer has the same version.
+	writeChangelog(t, root, "## [latex/v0.11.0]\n#### latex\n- `latex.GlyphsFor` changed.\n"+coreSection)
+	if err := newChecker(Config{Root: root, ReleaseTags: []string{"latex/v0.11.0", coreRelease}}, runner).check(t.Context()); err != nil {
+		t.Fatalf("batch mixed release sections: %v", err)
 	}
 }
 
@@ -267,6 +273,8 @@ func (r *fixtureRunner) run(_ context.Context, cmd command) (string, error) {
 			return section + "\n", nil
 		}
 		return "Unreleased\n", nil
+	case cmd.name == "bash" && filepath.Base(cmd.args[0]) == "module-tag.sh" && slices.Equal(cmd.args[1:], []string{"--resolve", "latex/v0.11.0", "core/v0.11.0"}):
+		return "latex\ncore\n", nil
 	case cmd.name == "bash" && len(cmd.args) == 3 && filepath.Base(cmd.args[0]) == "module-tag.sh" && cmd.args[1] == "--resolve" && cmd.args[2] == "core/v0.11.0":
 		return "core\n", nil
 	case cmd.name == "bash" && len(cmd.args) == 3 && filepath.Base(cmd.args[0]) == "module-tag.sh" && cmd.args[1] == "--latest":

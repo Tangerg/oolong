@@ -1,38 +1,31 @@
 ---
-title: 发布单个模块
-description: 依据可独立解析的依赖审查单个不可变模块 tag。
+title: 发布模块
+description: 同一提交只做一次仓库检查，各 Go 模块独立发布版本。
 contentType: How-to
 ---
 
-# 发布单个模块
+# 发布模块
 
 语言：[English](../../guides/releasing.md) | 简体中文
 
-## 准备发布提交
+## 准备提交
 
-从 `scripts/modules.sh --public` 选择公开模块，将已审查的源码、所需依赖版本和发版说明一并提交。说明写在 `CHANGELOG.md` 的 `## [module/vX.Y.Z]` 小节中。全仓只保留最近两次模块发布，最新的排在最前。保留 `## [Unreleased]`，供尚未准备发布小节的模块登记变更。
+用 `scripts/modules.sh --public` 查看公开模块目录。为每个待发模块在 `CHANGELOG.md` 写一个小节，例如 `## [ui/v0.1.0]`。最新一批排在最前，同时保留上一批和 `## [Unreleased]`。每个模块的首个版本标题决定本次版本，已有标签不可复用。
 
-使用与 `origin/main` 一致的干净 `main`。已发布 tag 不可变。语义导入后缀与物理模块路径必须一致，工具据此推导 tag 前缀。
+将审查过的源码、依赖版本与说明一起提交。关闭工作区后，所有依赖都必须能按声明版本获取。如果扩展依赖一个新的 UI 标签，先发布 UI，更新扩展的依赖和校验和，提交后再发布扩展。
 
-## 检查预演结果
+## 从 main 发布
 
-```sh
-scripts/release.sh ui 0.1.0
-scripts/release.sh extensions/markdown 0.2.0
-```
-
-每条命令只选择指定模块。工具运行仓库门禁，在 `GOWORK=off` 下验证选定模块，并检查拟发布 API 版本。工作区成功不能掩盖未声明依赖或从未发布的依赖版本。
-
-所有检查都在已捕获提交的临时 checkout 中运行。编辑原工作区不会改变正在检查和打标签的候选代码。检查若修改候选代码，发布会中止。无论成功或失败，临时 checkout 都会被清理。
-
-## 发布审查后的 tag
+在与 `origin/main` 一致的干净 `main` 上，一条命令列出这个提交要发布的全部模块。只发一个模块时只写一个目录。
 
 ```sh
-scripts/release.sh ui 0.1.0 --execute
+scripts/release.sh --execute ui extensions/markdown
 ```
 
-执行只创建并推送已审查的一个 tag，然后验证其远端提交。失败不授权删除或移动 tag、强推或绕过发布路径。应先检查真实状态，再决定后续操作。固定工具版本与质量门禁见 [CONTRIBUTING.md](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md)。
+脚本在同一临时工作树内只跑一遍[全库检查](https://github.com/Tangerg/oolong/blob/main/CONTRIBUTING.md)，逐模块核对 API 迁移说明、独立依赖与测试、版本兼容性。调用者后来修改的文件不会进入候选提交。任何检查失败或候选内容被修改，整批都会在创建标签前停止。
 
-要从已有标签查找公开模块目录，运行 `scripts/module-tag.sh --resolve TAG`。它按正向规则验证归属，也适用于存放在独立子目录中的主版本。已发布 API 在开发 workspace 之外导出，当前 API 在本仓 workspace 中导出。
+脚本依次推送并核实每个不可变标签。推送或核实失败时，先检查本地与远端的实际标签，前面的模块可能已经发布。禁止删除、移动或强推标签。退出时脚本会清理临时工作树。
 
-推送标签后，CI 在检出目录之外创建空的消费模块，按标签的精确版本获取源码并使用解析到的依赖构建。手动验证拟发布版本时使用检出的源码。
+省略 `--execute` 可以只检查。正式发布不需要先做这一步。各次调用独立验证自己的提交，不跨调用复用检查结果。
+
+运行 `scripts/module-tag.sh --resolve TAG` 可按标签查找公开模块目录。工具会核对模块路径与语义导入后缀，也适用于存放在独立子目录中的主版本。每个标签推送后，CI 会在仓库外创建空的消费模块并构建该发布版本。

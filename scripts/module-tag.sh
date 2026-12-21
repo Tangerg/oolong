@@ -63,8 +63,7 @@ directory_tag() {
 # A major-version directory and its parent may share a tag prefix. The public
 # module whose forward mapping produces the exact tag owns its release.
 resolve_tag() {
-	local tag="$1" directories directory pattern candidate selected=
-	directories=$("$root/scripts/modules.sh" --public)
+	local tag="$1" directories="$2" directory pattern candidate selected=
 	while IFS= read -r directory; do
 		pattern=$(directory_tag "$directory" --pattern)
 		[[ "$tag" == $pattern ]] || continue
@@ -78,9 +77,17 @@ resolve_tag() {
 }
 
 main() {
-	[[ $# == 2 ]] || die "usage: scripts/module-tag.sh MODULE vX.Y.Z | --pattern MODULE | --latest MODULE | --resolve TAG"
+	local directories tag
+	if [[ ${1-} == --resolve && $# -ge 2 ]]; then
+		shift
+		directories=$("$root/scripts/modules.sh" --public)
+		for tag in "$@"; do
+			resolve_tag "$tag" "$directories"
+		done
+		return
+	fi
+	[[ $# == 2 ]] || die "usage: scripts/module-tag.sh MODULE vX.Y.Z | --pattern MODULE | --latest MODULE | --resolve TAG [TAG ...]"
 	case "$1" in
-	--resolve) resolve_tag "$2" ;;
 	--pattern | --latest) directory_tag "$2" "$1" ;;
 	*) directory_tag "$1" "$2" ;;
 	esac

@@ -22,6 +22,6 @@ The `use` directives in `go.work` define workspace membership. `scripts/sync-wor
 
 ## Independent versions
 
-A release names one module and one semantic version, for example `ui/v0.1.0` or `extensions/markdown/v0.2.0`. Independent releases still require an honest `go.mod`: declare and review the lower dependency versions needed by the public API before releasing the higher module.
+Each public module owns its version, for example `ui/v0.1.0` or `extensions/markdown/v0.2.0`. Modules from one commit can [share release checks](releasing.md). A module that requires a new dependency tag must wait until that tag is available and its own `go.mod` records the version.
 
 When development needs an API newer than the latest tag, push the lower module's implementation first and use `GOWORK=off go get <module>@<commit>` in each consumer that needs it. Go chooses the canonical pseudo-version and records its checksums. Then run `go mod tidy` with the workspace off and regenerate workspace replacements. A local replacement cannot substitute for a resolvable dependency requirement.

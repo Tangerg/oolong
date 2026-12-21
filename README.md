@@ -78,7 +78,7 @@ These facilities share production scene and action contracts. An automation loca
 
 `ui` is one independently versioned Go module. Optional format and transport modules live under `extensions/`; `examples` is a repository module. Module membership is derived by `scripts/modules.sh`, and the committed workspace is checked against it. There is no second maintained release inventory.
 
-Each release names exactly one public module, with independently resolvable dependency versions. Releasing one extension does not bump or tag unrelated modules. See [modules](docs/guides/modules.md) and [release procedure](docs/guides/releasing.md).
+Public modules keep independent versions. Release several from the same commit in one command to share workspace checks. Each module must build with its own published dependencies. See [modules](docs/guides/modules.md) and [release procedure](docs/guides/releasing.md).
 
 ## Read by task
 

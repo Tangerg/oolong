@@ -26,12 +26,12 @@ const (
 
 // Config identifies the repository and release ledger to check. Empty fields use
 // the current directory, each module's own pending changelog section, apidiff
-// from PATH, and discard informational progress. ReleaseTag selects only its owner.
+// from PATH, and discard informational progress. ReleaseTags limits the check to those exact sections and their owners.
 type Config struct {
-	Root       string
-	ReleaseTag string
-	APIDiff    string
-	Log        io.Writer
+	Root        string
+	ReleaseTags []string
+	APIDiff     string
+	Log         io.Writer
 }
 
 // Check compares each selected public module with its latest immutable tag
@@ -43,11 +43,11 @@ func Check(ctx context.Context, cfg Config) error {
 }
 
 type checker struct {
-	root       string
-	releaseTag string
-	apidiff    string
-	log        io.Writer
-	runner     runner
+	root        string
+	releaseTags []string
+	apidiff     string
+	log         io.Writer
+	runner      runner
 }
 
 func newChecker(cfg Config, runner runner) *checker {
@@ -57,7 +57,7 @@ func newChecker(cfg Config, runner runner) *checker {
 	if log == nil {
 		log = io.Discard
 	}
-	return &checker{root: root, releaseTag: cfg.ReleaseTag, apidiff: apidiff, log: log, runner: runner}
+	return &checker{root: root, releaseTags: cfg.ReleaseTags, apidiff: apidiff, log: log, runner: runner}
 }
 
 func (c *checker) check(ctx context.Context) error {
@@ -76,9 +76,11 @@ func (c *checker) check(ctx context.Context) error {
 	defer os.RemoveAll(scratch) //nolint:errcheck // A temporary audit directory has no recovery action.
 
 	var problems []string
-	for _, module := range modules {
-		section := c.releaseTag
-		if section == "" {
+	for i, module := range modules {
+		var section string
+		if len(c.releaseTags) > 0 {
+			section = c.releaseTags[i]
+		} else {
 			output, selectionErr := c.script(ctx, "sh", "ledger-section.sh", module)
 			if selectionErr != nil {
 				return selectionErr
@@ -113,9 +115,9 @@ func (c *checker) selectedModules(ctx context.Context) ([]string, error) {
 	var out string
 	var err error
 	source := "scripts/modules.sh --public"
-	if c.releaseTag != "" {
-		source = "scripts/module-tag.sh --resolve " + c.releaseTag
-		out, err = c.script(ctx, "bash", "module-tag.sh", "--resolve", c.releaseTag)
+	if len(c.releaseTags) > 0 {
+		source = "scripts/module-tag.sh --resolve"
+		out, err = c.script(ctx, "bash", "module-tag.sh", append([]string{"--resolve"}, c.releaseTags...)...)
 	} else {
 		out, err = c.script(ctx, "sh", "modules.sh", "--public")
 	}
@@ -132,17 +134,19 @@ func (c *checker) selectedModules(ctx context.Context) ([]string, error) {
 		if filepath.IsAbs(clean) || module == ".." || strings.HasPrefix(module, "../") {
 			return nil, fmt.Errorf("public module %q is outside the repository", line)
 		}
+		if slices.Contains(modules, module) {
+			return nil, fmt.Errorf("%s returned duplicate modules", source)
+		}
 		modules = append(modules, module)
 	}
-	slices.Sort(modules)
-	unique := slices.Compact(modules)
-	if len(unique) != len(modules) {
-		return nil, fmt.Errorf("%s returned duplicate modules", source)
-	}
-	if len(unique) == 0 {
+	if len(modules) == 0 {
 		return nil, fmt.Errorf("%s returned no modules", source)
 	}
-	return unique, nil
+	// Each resolved directory belongs to the tag at the same position.
+	if len(c.releaseTags) > 0 && len(modules) != len(c.releaseTags) {
+		return nil, fmt.Errorf("%s resolved %d of %d tags", source, len(modules), len(c.releaseTags))
+	}
+	return modules, nil
 }
 
 func (c *checker) checkModule(ctx context.Context, scratch, changes, section, module string) ([]string, error) {

@@ -22,6 +22,6 @@ contentType: Reference
 
 ## 独立版本
 
-一次发布指定一个模块与一个语义版本，例如 `ui/v0.1.0` 或 `extensions/markdown/v0.2.0`。独立发布仍要求真实的 `go.mod`：发布上层模块前，应声明并审查公开 API 所需的下层依赖版本。
+每个公开模块有自己的版本，例如 `ui/v0.1.0` 或 `extensions/markdown/v0.2.0`。同一提交上的模块可以[共用发布检查](releasing.md)。上层模块如需引用新标签，先发布下层模块，再把新版本写入上层模块的 `go.mod`。
 
 开发需要比最新 tag 更新的 API 时，先推送下层模块的实现，再在需要该 API 的消费模块中运行 `GOWORK=off go get <module>@<commit>`。Go 会选择规范的伪版本并记录校验和。随后关闭工作区运行 `go mod tidy`，并重新生成工作区替换规则。本地替换不能代替可解析的依赖声明。

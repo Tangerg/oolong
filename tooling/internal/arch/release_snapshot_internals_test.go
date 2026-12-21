@@ -40,11 +40,9 @@ func TestReleaseChecksTheTaggedCommit(t *testing.T) {
 			if test.edit == candidateSource {
 				edited = releaseValueSource(test.valid) + "\n"
 			}
-			command := exec.CommandContext(t.Context(), "bash", "scripts/release.sh", "ui", "0.1.0", "--execute")
+			command := exec.CommandContext(t.Context(), "bash", "scripts/release.sh", "--execute", "ui")
 			command.Dir = fixture.root
-			command.Env = append(os.Environ(),
-				"PATH="+fixture.bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-				"GOWORK=off", "GOOS="+runtime.GOOS, "FIXTURE_GO="+fixture.goBin,
+			command.Env = append(fixture.environment(),
 				"FIXTURE_EDIT_PATH="+editPath, "FIXTURE_EDIT_SOURCE="+edited,
 				"FIXTURE_COMMIT_EDIT="+strconv.FormatBool(test.edit == candidateCommit),
 				"FIXTURE_EDIT_MARKER="+filepath.Join(fixture.bin, "edited"))
@@ -83,10 +81,100 @@ func TestReleaseChecksTheTaggedCommit(t *testing.T) {
 	}
 }
 
+func TestReleaseBatchChecksOneCommitBeforeTagging(t *testing.T) {
+	f := newReleaseSnapshot(t, true)
+	write := func(name, body string) {
+		t.Helper()
+		writeReleaseFixture(t, filepath.Join(f.root, name), body)
+	}
+	commit := func() {
+		t.Helper()
+		f.git(t, "add", ".")
+		f.git(t, "commit", "-qm", "prepare batch")
+		f.git(t, "push", "-q", "origin", "main")
+	}
+	write("scripts/modules.sh", "#!/bin/sh\nprintf '%s\\n' extra ui\nif [ $# = 0 ]; then echo examples; fi\n")
+	write("CHANGELOG.md", "## [extra/v0.2.0]\n## [ui/v0.1.0]\n")
+	for _, name := range []string{"extra", "examples"} {
+		write(name+"/go.mod", "module example.invalid/oolong/"+name+"\n\ngo 1.27.0\n")
+		write(name+"/value.go", releaseValueSource(true))
+	}
+	write("examples/go.mod", "module example.invalid/oolong/examples\n\ngo 1.27.0\n\nreplace(\n example.invalid/pkg => ../ui\n)\n")
+	commit()
+	writeReleaseFixture(t, filepath.Join(f.bin, "gorelease"), `#!/bin/sh
+set -eu
+module=$(awk '$1 == "module" {print $2}' go.mod)
+echo "$module $*" >> "$FIXTURE_TRACE"
+test "$module" != "$FIXTURE_REJECT"
+`)
+	run := func(t *testing.T, root, reject, diagnostic string, modules ...string) string {
+		t.Helper()
+		local := f.git(t, "for-each-ref", "refs/tags")
+		remote := f.git(t, "ls-remote", "--tags", "origin")
+		trace := filepath.Join(t.TempDir(), "trace")
+		args := append([]string{filepath.Join(root, "scripts", "release.sh"), "--execute"}, modules...)
+		cmd := exec.CommandContext(t.Context(), "bash", args...) //nolint:gosec // G204: the release can write only to the local fixture and its bare remote.
+		cmd.Dir = root
+		cmd.Env = append(f.environment(), "FIXTURE_TRACE="+trace, "FIXTURE_REJECT="+reject)
+		output, err := cmd.CombinedOutput()
+		if diagnostic != "" {
+			if err == nil || !strings.Contains(string(output), diagnostic) {
+				t.Fatalf("release = %v, want %q\n%s", err, diagnostic, output)
+			}
+			if f.git(t, "for-each-ref", "refs/tags") != local || f.git(t, "ls-remote", "--tags", "origin") != remote {
+				t.Fatal("rejected batch changed local or remote tags")
+			}
+			return ""
+		}
+		if err != nil {
+			t.Fatalf("release: %v\n%s", err, output)
+		}
+		data, err := os.ReadFile(trace) //nolint:gosec // G304: fixed trace inside t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	run(t, f.root, "", "examples/go.mod contains a local replacement", "ui")
+	write("examples/go.mod", "module example.invalid/oolong/examples\n\ngo 1.27.0\n")
+	commit()
+	run(t, f.root, "", "duplicate module", "ui", "ui")
+	run(t, f.root, "", "not a public workspace module", "ui", "examples")
+	run(t, f.root, "example.invalid/oolong/extra", "extra: v0.2.0 is not a usable release", "ui", "extra")
+
+	root := f.root
+	if link := filepath.Join(t.TempDir(), "repository"); os.Symlink(root, link) == nil {
+		root = link
+	}
+	trace := run(t, root, "", "", "ui", "extra")
+	for check, want := range map[string]int{
+		"test -race -count=1 ./...": 3, // Once per workspace module, including examples.
+		"mod tidy -diff":            2,
+		"test -count=1 ./...":       2,
+		"run ./cmd/apiledger -root .. -- ui/v0.1.0 extra/v0.2.0":  1,
+		"example.invalid/oolong/ui -base=none -version=v0.1.0":    1,
+		"example.invalid/oolong/extra -base=none -version=v0.2.0": 1,
+	} {
+		if got := strings.Count(trace, check); got != want {
+			t.Errorf("%q ran %d times, want %d\n%s", check, got, want, trace)
+		}
+	}
+	head := f.git(t, "rev-parse", "HEAD")
+	if got := f.git(t, "ls-remote", "--tags", "origin", "*^{}"); got != head+"\trefs/tags/extra/v0.2.0^{}\n"+head+"\trefs/tags/ui/v0.1.0^{}" {
+		t.Fatalf("published %q, want only extra and ui at %s", got, head)
+	}
+	run(t, f.root, "", "needs an unpublished version", "ui")
+}
+
 type releaseSnapshot struct {
 	root  string
 	bin   string
 	goBin string
+}
+
+func (f releaseSnapshot) environment() []string {
+	return append(os.Environ(), "PATH="+f.bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"GOWORK=off", "GOOS="+runtime.GOOS, "FIXTURE_GO="+f.goBin, "FIXTURE_TRACE=", "FIXTURE_EDIT_MARKER=")
 }
 
 func newReleaseSnapshot(t *testing.T, valid bool) releaseSnapshot {
@@ -96,7 +184,7 @@ func newReleaseSnapshot(t *testing.T, valid bool) releaseSnapshot {
 		t.Fatal(err)
 	}
 	fixture := releaseSnapshot{root: t.TempDir(), bin: t.TempDir(), goBin: goBin}
-	for _, name := range []string{"release.sh", "module-tag.sh", "build-module.sh", "tools.sh"} {
+	for _, name := range []string{"release.sh", "ledger-section.sh", "module-tag.sh", "build-module.sh", "tools.sh"} {
 		body, err := readRepositoryFile(filepath.Join(repoRoot(t), "scripts", name))
 		if err != nil {
 			t.Fatal(err)
@@ -129,8 +217,9 @@ func TestValid(t *testing.T) {
 	writeReleaseFixture(t, filepath.Join(fixture.bin, "go"), `#!/bin/sh
 set -eu
 if [ "${1-} ${2-}" = 'version -m' ]; then cat "$3.buildinfo"; exit; fi
+if [ -n "${FIXTURE_TRACE-}" ]; then printf '%s\n' "$*" >> "$FIXTURE_TRACE"; fi
 if [ "${1-}" = -C ] && [ "${3-}" = run ]; then exit 0; fi
-if [ "${1-}" = -C ] && [ "${3-}" = build ] && [ ! -e "$FIXTURE_EDIT_MARKER" ]; then
+if [ "${1-}" = -C ] && [ "${3-}" = build ] && [ -n "${FIXTURE_EDIT_MARKER-}" ] && [ ! -e "$FIXTURE_EDIT_MARKER" ]; then
  printf '%s' "$FIXTURE_EDIT_SOURCE" > "$FIXTURE_EDIT_PATH"
  if [ "$FIXTURE_COMMIT_EDIT" = true ]; then
   git add "$FIXTURE_EDIT_PATH"

@@ -156,14 +156,13 @@ committed or uploaded by hand.
 
 ## Independent module releases
 
-Tags are immutable dependency promises. [`scripts/release.sh`](scripts/release.sh) checks a temporary checkout of the captured commit, then releases exactly one named public module from that same commit. Gates must leave the candidate unchanged; edits to the caller's working tree do not enter the release. Read [the release procedure](docs/guides/releasing.md), then inspect the dry run:
+Prepare a version heading for each selected public module in `CHANGELOG.md`. Commit the reviewed notes and dependencies, then run the [release command](docs/guides/releasing.md) once from a clean `main` matching `origin/main`.
 
 ```sh
-scripts/release.sh ui 0.1.0
-scripts/release.sh extensions/markdown 0.2.0
+scripts/release.sh --execute ui extensions/markdown
 ```
 
-The optional `--execute` flag publishes the selected tag. The script does not edit requirements, bump peers, create implementation commits or coordinate a shared version. Lower dependencies must already be independently resolvable before a higher module is released.
+The command reads the versions from those headings. It checks one temporary checkout of the commit and verifies each selected module independently before creating any tags. Omit `--execute` for checks alone. Each dependency must already resolve at its declared version. The script never edits requirements or tags unselected modules.
 
 Temporary local replacements are allowed only in disposable verification graphs. No release module may contain a committed `replace`. Tag checks test the selected module against its declared published dependencies; they do not require unrelated extensions to share its version. API comparison remains a pre-publication gate.
 

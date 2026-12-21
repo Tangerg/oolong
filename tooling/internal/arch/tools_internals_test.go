@@ -131,9 +131,9 @@ func TestReleaseRejectsMismatchedCheckerVersion(t *testing.T) {
 	fixture := newReleaseSnapshot(t, true)
 	tool := pinnedTools(t)[0]
 	writeReleaseFixture(t, filepath.Join(fixture.bin, tool.name+".buildinfo"), strings.Replace(tool.buildInfo(), tool.version, "v0.0.1", 1))
-	command := exec.CommandContext(t.Context(), "bash", "scripts/release.sh", "ui", "0.1.0")
+	command := exec.CommandContext(t.Context(), "bash", "scripts/release.sh", "ui")
 	command.Dir = fixture.root
-	command.Env = append(os.Environ(), "PATH="+fixture.bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FIXTURE_GO="+fixture.goBin, "GOWORK=off")
+	command.Env = fixture.environment()
 	output, err := command.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), "release checkers do not match the committed tool pins") {
 		t.Fatalf("release admitted an unpinned checker: %v\n%s", err, output)

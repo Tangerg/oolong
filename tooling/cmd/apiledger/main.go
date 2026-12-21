@@ -18,9 +18,9 @@ func main() {
 func run() int {
 	cfg := apiledger.Config{Log: os.Stdout}
 	flag.StringVar(&cfg.Root, "root", ".", "repository root")
-	flag.StringVar(&cfg.ReleaseTag, "release", "", "check only the public module and changelog section belonging to this tag")
 	flag.StringVar(&cfg.APIDiff, "apidiff", "apidiff", "apidiff executable")
 	flag.Parse()
+	cfg.ReleaseTags = flag.Args()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := apiledger.Check(ctx, cfg); err != nil {
