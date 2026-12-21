@@ -49,7 +49,7 @@ func (item *listItemLayout) draw(view grid.View) {
 	item.marker.draw(inset, 0)
 }
 
-func (item *listItemLayout) project(ctx context.Context, from int) ([]text.Row, error) {
+func (item *listItemLayout) project(ctx context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
 	rows, err := item.body.prepareRows(ctx)
 	if err != nil {
 		return nil, err
@@ -57,5 +57,8 @@ func (item *listItemLayout) project(ctx context.Context, from int) ([]text.Row, 
 	if rows.values.len() == 0 {
 		return []text.Row{{Offset: item.inset}}[from:], nil
 	}
-	return rows.clone(from), nil
+	if ownership == ownedRows {
+		return rows.clone(from), nil
+	}
+	return rows.values.slice()[from:], nil
 }

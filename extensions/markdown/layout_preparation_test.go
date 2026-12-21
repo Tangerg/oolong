@@ -65,6 +65,7 @@ func TestPreparedRowsCanBeReadWhileAnotherWidthIsPrepared(t *testing.T) {
 				var joined []string
 				for _, row := range rows {
 					joined = append(joined, row.Content.String())
+					clear(row.Content)
 				}
 				if got := strings.Join(joined, " "); got != "alpha beta gamma" {
 					t.Errorf("width %d: %q", width, got)
@@ -74,6 +75,29 @@ func TestPreparedRowsCanBeReadWhileAnotherWidthIsPrepared(t *testing.T) {
 		})
 	}
 	workers.Wait()
+}
+
+func TestBlockRowsCannotMutatePreparedList(t *testing.T) {
+	const width = 14
+	const source = "- [wrapped text](https://example.test)\n  - child\n\n    ~~~\n    code line\n    ~~~"
+	doc, prepared := prepareRevision(t, markdown.Look{Glyphs: markdown.Unicode()}.Incremental(), source, nil, width)
+	item := doc.Blocks()[0]
+	want := prepared.Rows(width)
+	before := captured(t, doc, width)
+	rows := item.Rows(width)
+	if len(rows) == 0 || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("list block rows = %+v, want %+v", rows, want)
+	}
+	for i := range rows {
+		clear(rows[i].Content)
+		rows[i] = text.Row{}
+	}
+	if !reflect.DeepEqual(item.Rows(width), want) || !reflect.DeepEqual(prepared.Rows(width), want) {
+		t.Fatal("editing block rows changed the list or its prepared snapshot")
+	}
+	if !reflect.DeepEqual(captured(t, doc, width), before) {
+		t.Fatal("editing block rows changed how the list draws")
+	}
 }
 
 func TestMeasurementKeepsReadyRowsAtTheSameWidth(t *testing.T) {

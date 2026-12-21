@@ -40,7 +40,7 @@ func (b Block) Draw(v grid.View) {
 func (b Block) Rows(width int) []text.Row {
 	ctx := context.Background()
 	placed, _, _ := b.prepareLayout(ctx, width, nil)
-	rows, _ := placed.project(ctx, 0)
+	rows, _ := placed.project(ctx, 0, ownedRows)
 	return rows
 }
 
@@ -92,13 +92,26 @@ type blockBody interface {
 	layout(ctx context.Context, width int, prior placedBody) (body placedBody, kept int, err error)
 }
 
-// placedBody is a body laid out at one width. It draws into a view the size of
-// its own area and reports its rows from row from on, with offsets that start at
-// that area's left edge.
+// A placed body always returns fresh row descriptors so the enclosing block
+// can translate offsets. Only a public caller needs writable spans.
 type placedBody interface {
 	height() int
 	draw(v grid.View)
-	project(ctx context.Context, from int) ([]text.Row, error)
+	project(ctx context.Context, from int, ownership rowOwnership) ([]text.Row, error)
+}
+
+type rowOwnership bool
+
+const (
+	borrowedRows rowOwnership = false
+	ownedRows    rowOwnership = true
+)
+
+func (o rowOwnership) line(line text.Line) text.Line {
+	if o == ownedRows {
+		return line.Clone()
+	}
+	return line
 }
 
 // textBody is wrapped paragraphs and headings.
@@ -127,8 +140,12 @@ func (r wrappedRows) draw(v grid.View) {
 	}
 }
 
-func (r wrappedRows) project(_ context.Context, from int) ([]text.Row, error) {
-	return publicRows(r[from:], 0), nil
+func (r wrappedRows) project(_ context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
+	rows := make([]text.Row, len(r)-from)
+	for i, row := range r[from:] {
+		rows[i] = text.Row{Content: ownership.line(row.Line), Joined: row.Joined, Gap: row.Gap}
+	}
+	return rows, nil
 }
 
 // embeddedBody is an extension's drawable. It keeps its own geometry so text
@@ -148,7 +165,7 @@ func (p placedEmbedded) height() int { return p.rows }
 
 func (p placedEmbedded) draw(v grid.View) { p.child.Draw(v) }
 
-func (p placedEmbedded) project(_ context.Context, from int) ([]text.Row, error) {
+func (p placedEmbedded) project(_ context.Context, from int, _ rowOwnership) ([]text.Row, error) {
 	return text.ProjectedRows(p.child, p.width, p.rows)[from:], nil
 }
 
@@ -199,10 +216,10 @@ func (p *placedCode) draw(v grid.View) {
 	}
 }
 
-func (p *placedCode) project(_ context.Context, from int) ([]text.Row, error) {
+func (p *placedCode) project(_ context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
 	rows := make([]text.Row, 0, p.rows.len()-from)
 	for _, row := range p.rows.from(from) {
-		rows = append(rows, text.Row{Content: row.Line.Clone(), SourceLine: row.line + 1, Joined: row.Joined, Gap: row.Gap})
+		rows = append(rows, text.Row{Content: ownership.line(row.Line), SourceLine: row.line + 1, Joined: row.Joined, Gap: row.Gap})
 	}
 	return rows, nil
 }
@@ -216,7 +233,7 @@ func (ruleBody) height() int { return 1 }
 
 func (b ruleBody) draw(v grid.View) { text.Line{b.glyph}.Tile(v, 0) }
 
-func (ruleBody) project(_ context.Context, from int) ([]text.Row, error) {
+func (ruleBody) project(_ context.Context, from int, _ rowOwnership) ([]text.Row, error) {
 	return []text.Row{{}}[from:], nil
 }
 
@@ -250,11 +267,11 @@ func (p blockLayout) draw(v grid.View) {
 	}
 }
 
-func (p blockLayout) project(ctx context.Context, from int) ([]text.Row, error) {
+func (p blockLayout) project(ctx context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
 	if p.body == nil {
 		return nil, nil
 	}
-	rows, err := p.body.project(ctx, from)
+	rows, err := p.body.project(ctx, from, ownership)
 	if err != nil {
 		return nil, err
 	}
@@ -262,17 +279,6 @@ func (p blockLayout) project(ctx context.Context, from int) ([]text.Row, error) 
 		rows[i].Offset = layout.Translate(rows[i].Offset, p.left)
 	}
 	return rows, nil
-}
-
-func publicRows(rows []text.Wrapped, offset int) []text.Row {
-	out := make([]text.Row, len(rows))
-	for i, row := range rows {
-		out[i] = text.Row{
-			Content: row.Line.Clone(), Offset: offset,
-			Joined: row.Joined, Gap: row.Gap,
-		}
-	}
-	return out
 }
 
 var _ grid.Drawable = Block{}

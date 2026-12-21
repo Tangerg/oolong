@@ -60,8 +60,8 @@ type documentLayout struct {
 
 type rowProjection struct{ values sequence[text.Row] }
 
-// Copy only the span arrays. All text is immutable and already
-// detached from the parser input when the rows were first prepared.
+// Only exported rows need writable spans. The renderer owns the text and
+// link strings, and ProjectedRows detaches an embedded drawable's input.
 func (p *rowProjection) clone(from int) []text.Row {
 	rows := make([]text.Row, 0, p.values.len()-from)
 	count := 0
@@ -118,6 +118,8 @@ func (d *documentLayout) Draw(v grid.View) {
 }
 
 // Rows returns an owned slice. Memoized text remains immutable after caller edits.
+// The rows share a span allocation. Use [text.Row.Clone] to retain a single
+// row without keeping the rest of the result alive.
 // It panics if the combined row height does not fit an int.
 func (d *Snapshot) Rows(width int) []text.Row {
 	return d.arrange(width).Rows(width)
@@ -330,7 +332,7 @@ func (d *documentLayout) project(ctx context.Context, from int, rows *sequence[t
 		for rows.len() < placed.top {
 			rows.push(text.Row{})
 		}
-		projected, err := placed.layout.project(ctx, rows.len()-placed.top)
+		projected, err := placed.layout.project(ctx, rows.len()-placed.top, borrowedRows)
 		if err != nil {
 			return err
 		}
