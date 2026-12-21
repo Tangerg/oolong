@@ -54,11 +54,18 @@ func (l Line) Wrap(width int) []Wrapped {
 // row would follow. A nonpositive limit leaves the line uncapped. Gaps and
 // source coordinates belong to the returned rows exactly as in a full wrap.
 func (l Line) WrapLimit(width, maxRows int) (rows []Wrapped, hidden bool) {
+	return l.wrapInto(width, maxRows, nil)
+}
+
+// A displayable span without tabs uses at most one column per byte.
+func (l Line) fitsUnchanged(width int) bool {
+	return len(l) == 1 && len(l[0].Text) <= width && !strings.Contains(l[0].Text, "\t") && displayable(l[0].Text)
+}
+
+func (l Line) wrapInto(width, maxRows int, dst []Wrapped) (rows []Wrapped, hidden bool) {
 	size := l.ByteLen()
-	// A displayable span without tabs uses at most one column per byte.
-	// Nothing can move either source boundary or split it across rows.
-	if width <= 0 || len(l) == 1 && size <= width && !strings.Contains(l[0].Text, "\t") && displayable(l[0].Text) {
-		return []Wrapped{{Line: l.ExpandTabs(), To: size}}, false
+	if width <= 0 || l.fitsUnchanged(width) {
+		return append(dst, Wrapped{Line: l.ExpandTabs(), To: size}), false
 	}
 	w := wrapper{unitBuffer: borrowUnits(), width: width, limit: maxRows}
 	defer w.release()
@@ -69,7 +76,7 @@ func (l Line) WrapLimit(width, maxRows int) (rows []Wrapped, hidden bool) {
 	if maxRows > 0 {
 		reserve = min(reserve, maxRows)
 	}
-	w.rows = make([]Wrapped, 0, reserve)
+	w.rows = slices.Grow(dst, reserve)
 	w.units = slices.Grow(w.units, min(size, width, maxBufferedUnits))
 	hidden = w.wrap(l)
 	if len(w.rows) == 0 {

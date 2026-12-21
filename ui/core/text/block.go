@@ -25,20 +25,15 @@ func NewBlock(cfg BlockConfig) *Block {
 	return &Block{lines: CloneLines(cfg.Lines), wrap: cfg.Wrap, cache: &blockCache{}}
 }
 
-type blockRow struct {
-	Wrapped
-	logical int
-}
-
 // A single width projection bounds retention during resize. Published rows are
 // immutable, so concurrent draws can keep using the previous projection.
 type blockCache struct {
 	mu    sync.Mutex
 	width int
-	rows  []blockRow
+	rows  []Row
 }
 
-func (b *Block) physical(width int) []blockRow {
+func (b *Block) physical(width int) []Row {
 	if width <= 0 || len(b.lines) == 0 {
 		return nil
 	}
@@ -47,14 +42,21 @@ func (b *Block) physical(width int) []blockRow {
 	if b.cache.width == width {
 		return b.cache.rows
 	}
-	rows := make([]blockRow, 0, len(b.lines))
+	rows := make([]Row, 0, len(b.lines))
+	var scratch []Wrapped
 	for index, line := range b.lines {
 		if !b.wrap {
-			rows = append(rows, blockRow{Line: line.Truncate(width, ""), logical: index + 1})
+			rows = append(rows, Row{Content: line.Truncate(width, ""), SourceLine: index + 1})
 			continue
 		}
-		for _, wrapped := range line.Wrap(width) {
-			rows = append(rows, blockRow{Wrapped: wrapped, logical: index + 1})
+		// The block owns this span. Expansion would only copy it.
+		if line.fitsUnchanged(width) && !line[0].BreakBefore && line[0].Text != "" {
+			rows = append(rows, Row{Content: line, SourceLine: index + 1})
+			continue
+		}
+		scratch, _ = line.wrapInto(width, 0, scratch[:0])
+		for _, wrapped := range scratch {
+			rows = append(rows, Row{Content: wrapped.Line, Joined: wrapped.Joined, Gap: wrapped.Gap, SourceLine: index + 1})
 		}
 	}
 	b.cache.width, b.cache.rows = width, rows
@@ -81,7 +83,7 @@ func (b *Block) Draw(view grid.View) {
 	width, _ := view.Size()
 	rows := b.physical(width)
 	for y := visible.Min.Y; y < min(len(rows), visible.Max.Y); y++ {
-		rows[y].Line.Draw(view, 0, y)
+		rows[y].Content.Draw(view, 0, y)
 	}
 }
 
@@ -90,10 +92,13 @@ func (b *Block) Rows(width int) []Row {
 	if width <= 0 {
 		return nil
 	}
+	// Construction detached the strings from the producer. Only the row
+	// and span slices can be mutated by the caller.
 	physical := b.physical(width)
 	rows := make([]Row, len(physical))
 	for i, row := range physical {
-		rows[i] = Row{Content: row.Line.Clone(), SourceLine: row.logical, Joined: row.Joined, Gap: row.Gap}
+		row.Content = append(Line(nil), row.Content...)
+		rows[i] = row
 	}
 	return rows
 }

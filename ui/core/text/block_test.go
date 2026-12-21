@@ -1,6 +1,7 @@
 package text_test
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,6 +90,35 @@ func TestClippedBlockMeasuresOneRowPerSourceLine(t *testing.T) {
 		}
 		if got := block.HeightForWidth(width); got != want || got != len(block.Rows(width)) {
 			t.Fatalf("width %d: height %d, want %d", width, got, want)
+		}
+	}
+}
+
+func TestBlockPreservesWrapBoundariesAcrossLines(t *testing.T) {
+	lines := []text.Line{
+		{{Text: "one  two   three"}},
+		{{Text: "好", Link: "https://example.test", Style: grid.Style{Attr: grid.Bold}}},
+		{{Text: "X", BreakBefore: true}},
+		{{Text: ""}},
+		{{Text: "x\ty"}, {Text: "\x1bz"}},
+	}
+	block := text.NewBlock(text.BlockConfig{Lines: lines, Wrap: true})
+	for _, width := range []int{3, 8, 20, 1} {
+		rows := block.Rows(width)
+		for i, line := range lines {
+			for _, want := range line.Wrap(width) {
+				if len(rows) == 0 {
+					t.Fatalf("width %d: missing row for line %d", width, i+1)
+				}
+				got := rows[0]
+				if got.SourceLine != i+1 || got.Joined != want.Joined || got.Gap != want.Gap || !slices.Equal(got.Content, want.Line) {
+					t.Fatalf("width %d, line %d: got %+v, want %+v", width, i+1, got, want)
+				}
+				rows = rows[1:]
+			}
+		}
+		if len(rows) != 0 {
+			t.Fatalf("width %d: %d extra rows", width, len(rows))
 		}
 	}
 }
