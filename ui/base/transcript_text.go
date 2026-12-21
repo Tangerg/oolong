@@ -260,16 +260,21 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 	if m == nil || row < 0 || row >= len(m.rows) {
 		return text.Range{}, false
 	}
-	content := m.rows[row]
-	col = layout.Relative(col, content.Offset)
-	if !nearest && (col < 0 || col >= content.Content.Width()) {
+	r := m.rows[row]
+	col = layout.Relative(col, r.Offset)
+	if !nearest && (col < 0 || col >= r.Content.Width()) {
 		return text.Range{}, false
 	}
-	at := content.Content.OffsetAt(col)
-	start := content.start()
+	at := r.Content.OffsetAt(col)
+	start := r.start()
 	end := start
 	start.Byte += at
-	end.Byte += content.Content.NextCluster(at)
+	if len(r.Content) == 1 {
+		// Display filtering is complete and no span boundary can split a cluster.
+		end.Byte += text.NextCluster(r.Content[0].Text, at)
+	} else {
+		end.Byte += r.Content.NextCluster(at)
+	}
 	end.Affinity = text.Backward
 	return text.Range{Start: start, End: end}, true
 }

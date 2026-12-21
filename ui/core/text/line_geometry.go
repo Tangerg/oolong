@@ -48,7 +48,7 @@ func (l Line) NormalizeOffset(at int, affinity Affinity) int {
 	if offset, ok := l.asciiPrefix(at); ok {
 		return offset
 	}
-	for cluster := range l.Clusters() {
+	for cluster := range l.clusters() {
 		if at <= cluster.From || at == cluster.To {
 			return at
 		}
@@ -110,7 +110,7 @@ func (l Line) mapColumns(offsets []int, ranges bool) {
 
 func (l Line) mapClusters(offsets []int, ranges bool) {
 	column := 0
-	for cluster := range l.Clusters() {
+	for cluster := range l.clusters() {
 		left := column
 		column = advanceCluster(cluster.Text, left)
 		for len(offsets) > 0 && offsets[0] < cluster.To {
@@ -144,7 +144,7 @@ func (l Line) OffsetAt(column int) int {
 
 func (l Line) clusterOffset(column int) int {
 	used := 0
-	for cluster := range l.Clusters() {
+	for cluster := range l.clusters() {
 		next := advanceCluster(cluster.Text, used)
 		if next > column {
 			return cluster.From
@@ -158,7 +158,7 @@ func (l Line) NextCluster(at int) int {
 	if at < 0 {
 		return 0
 	}
-	for cluster := range l.Clusters() {
+	for cluster := range l.clusters() {
 		if at < cluster.To {
 			return cluster.To
 		}
@@ -171,7 +171,7 @@ func (l Line) PrevCluster(at int) int {
 		return 0
 	}
 	previous := 0
-	for cluster := range l.Clusters() {
+	for cluster := range l.clusters() {
 		if at <= cluster.From {
 			return previous
 		}
@@ -232,7 +232,7 @@ func (l Line) WordAt(at int) (start, end int, ok bool) {
 	}
 	var run Class
 	var runStart int
-	for cluster := range l.Clusters() {
+	for cluster := range l.clusters() {
 		class := ClassOf(cluster.Text)
 		if cluster.From > at {
 			if !ok || class != run {

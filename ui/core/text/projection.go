@@ -137,6 +137,10 @@ func (p displayProjection) match(cluster Cluster, offsets []int) (bool, []int) {
 
 func (l Line) clusters() iter.Seq2[Cluster, *Span] {
 	return func(yield func(Cluster, *Span) bool) {
+		if len(l) == 1 {
+			sectionClusters(l)(yield)
+			return
+		}
 		for offset, section := range l.sections() {
 			for cluster, span := range sectionClusters(section) {
 				cluster.From += offset
