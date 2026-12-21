@@ -10,12 +10,12 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
-## [extensions/mermaid/v0.30.2] — 2026-12-21
+## [extensions/highlight/v0.28.2] — 2026-12-21
 
-Mermaid and the standalone examples now use the same newer revision of Sketch and its three companion modules. The module versions and checksums changed. The files in all four modules are identical to the previous revision.
+Highlight now requires UI v0.41.2. Standalone consumers get the same text block allocation improvements as highlighted code in the workspace.
 
-## [ui/v0.41.2] — 2026-12-21
+## [extensions/markdown/v0.35.2] — 2026-12-21
 
-Searching across transcript blocks after a resize now compares each block with the previous search text before joining the blocks. Unchanged text reuses the matches and maps them to the new rows. A clipped block or a changed line break still triggers a fresh search.
+Preparing Markdown at a new width now shares immutable text and styling between the layout and its rows. Editing rows returned by a block, a snapshot or a prepared layout leaves the document and earlier revisions unchanged.
 
-Text blocks reserve space for their logical lines before wrapping. A scene root now allocates a change notification only when a reader subscribes.
+This release uses UI v0.41.2.
