@@ -16,26 +16,32 @@ import (
 // Hard breaks remain structural because the author explicitly requested them.
 func (r *renderer) inline(n ast.Node, style grid.Style) []text.Line {
 	var out inlineWriter
+	first := n.FirstChild()
+	if first == nil {
+		return out.finish()
+	}
 
-	var stack []inlineAction
-	pushInlineChildren(&stack, n, style, nil)
+	// Siblings are already linked by the AST. Keep only the next one at
+	// each depth, plus the target to emit after a link's label.
+	stack := []inlineAction{{node: first, style: style}}
 	for len(stack) > 0 {
 		last := len(stack) - 1
 		action := stack[last]
-		stack = stack[:last]
-		r.writeInline(&out, &stack, action)
+		if action.node == nil {
+			stack = stack[:last]
+			r.target(&out, action.destination, action.shown, action.style)
+			continue
+		}
+		if next := action.node.NextSibling(); next != nil {
+			stack[last].node = next
+		} else {
+			stack = stack[:last]
+		}
+		if !r.writeLeaf(&out, action) {
+			stack = r.pushInline(stack, action)
+		}
 	}
 	return out.finish()
-}
-
-func (r *renderer) writeInline(out *inlineWriter, stack *[]inlineAction, action inlineAction) {
-	if action.target {
-		r.target(out, action.destination, action.shown, action.style)
-		return
-	}
-	if !r.writeLeaf(out, action) {
-		r.pushInline(stack, action)
-	}
 }
 
 func (r *renderer) writeLeaf(out *inlineWriter, action inlineAction) bool {
@@ -96,29 +102,29 @@ func (r *renderer) writeLeaf(out *inlineWriter, action inlineAction) bool {
 	return true
 }
 
-func (r *renderer) pushInline(stack *[]inlineAction, action inlineAction) {
+func (r *renderer) pushInline(stack []inlineAction, action inlineAction) []inlineAction {
 	switch node := action.node.(type) {
 	case *ast.Emphasis:
 		style := r.look.Emphasis
 		if node.Level >= 2 {
 			style = r.look.Strong
 		}
-		pushInlineChildren(stack, node, action.style.Merge(style), action.link)
+		action.style = action.style.Merge(style)
 	case *east.Strikethrough:
-		pushInlineChildren(stack, node, action.style.Merge(r.look.Struck), action.link)
+		action.style = action.style.Merge(r.look.Struck)
 	case *ast.Link:
-		// Push the target before the children: the stack visits the words first and
-		// then writes the optional address, preserving document order.
 		shown := r.plain(node)
 		destination := newHyperlink(markdownText(string(node.Destination)), shown)
+		stack = append(stack, inlineAction{destination: destination, shown: shown, style: action.style})
 		words := destination.labelLink()
-		*stack = append(*stack, inlineAction{
-			target: true, destination: destination, shown: shown, style: action.style,
-		})
-		pushInlineChildren(stack, node, action.style.Merge(r.look.Link), &words)
-	default:
-		pushInlineChildren(stack, action.node, action.style, action.link)
+		action.link = &words
+		action.style = action.style.Merge(r.look.Link)
 	}
+	action.node = action.node.FirstChild()
+	if action.node != nil {
+		stack = append(stack, action)
+	}
+	return stack
 }
 
 // inlineWriter is the mutable construction form of styled lines. Markdown parsers
@@ -165,20 +171,14 @@ func (w *inlineWriter) flush() {
 	w.open = false
 }
 
+// A nil node emits the address after a link's children.
 type inlineAction struct {
 	node  ast.Node
 	style grid.Style
 	link  *string
 
-	target      bool
 	destination hyperlink
 	shown       string
-}
-
-func pushInlineChildren(stack *[]inlineAction, n ast.Node, style grid.Style, link *string) {
-	for child := n.LastChild(); child != nil; child = child.PreviousSibling() {
-		*stack = append(*stack, inlineAction{node: child, style: style, link: link})
-	}
 }
 
 // Hyperlinked words already carry their destination. Repeat the address only
@@ -207,18 +207,10 @@ func (r *renderer) box(checked bool) string {
 
 func (r *renderer) plain(n ast.Node) string {
 	var b strings.Builder
-	var stack []ast.Node
-	pushNodes := func(n ast.Node) {
-		for child := n.LastChild(); child != nil; child = child.PreviousSibling() {
-			stack = append(stack, child)
-		}
-	}
-	pushNodes(n)
-	for len(stack) > 0 {
-		last := len(stack) - 1
-		node := stack[last]
-		stack = stack[:last]
-		switch node := node.(type) {
+	// Labels do not need a style stack. Parent and sibling links already
+	// describe the walk, including the boundary of a nested image.
+	for current := n.FirstChild(); current != nil; {
+		switch node := current.(type) {
 		case *ast.Text:
 			value := string(node.Segment.Value(r.source))
 			if !node.IsRaw() {
@@ -233,8 +225,18 @@ func (r *renderer) plain(n ast.Node) string {
 		case *ast.AutoLink:
 			b.Write(node.Label(r.source))
 		default:
-			pushNodes(node)
+			if child := node.FirstChild(); child != nil {
+				current = child
+				continue
+			}
 		}
+		for current != n && current.NextSibling() == nil {
+			current = current.Parent()
+		}
+		if current == n {
+			break
+		}
+		current = current.NextSibling()
 	}
 	return inlineText(b.String())
 }

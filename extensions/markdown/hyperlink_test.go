@@ -28,6 +28,17 @@ func linkedText(t *testing.T, source string, look markdown.Look) (shown string, 
 	return strings.TrimSpace(all.String()), links
 }
 
+func TestNestedLinkLabelsEndBeforeFollowingSiblings(t *testing.T) {
+	const first = "https://a.test"
+	const second = "https://b.test"
+	source := "before [**one** and `two`](" + first + ") then [![*three*](icon)](" + second + ") after"
+	shown, links := linkedText(t, source, markdown.Look{Target: grid.Style{Attr: grid.Dim}})
+	if shown != "before one and two ("+first+") then [three] ("+second+") after" ||
+		len(links) != 2 || links[first] != "one and two ("+first+")" || links[second] != "[three] ("+second+")" {
+		t.Fatalf("text %q, links %v", shown, links)
+	}
+}
+
 func TestOnlyBrowserAndMailDestinationsBecomeHyperlinks(t *testing.T) {
 	addressed := markdown.Look{Target: grid.Style{Attr: grid.Dim}}
 	for _, source := range []string{
