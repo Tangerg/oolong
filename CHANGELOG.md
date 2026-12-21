@@ -10,6 +10,12 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [ui/v0.41.3] — 2026-12-21
+
+Transcript reuses text rows for drawing and copying. Reading or searching text no longer computes a fingerprint for cursor positions. Dense searches with ordered results use less memory, and pointer hits on plain lines take less work.
+
+Shortening a projected document now releases the removed rows even when the retained rows came from the same allocation.
+
 ## [extensions/latex/v0.31.3] — 2026-12-21
 
 LaTeX now requires UI v0.41.2. Standalone consumers use the same UI release as formulas embedded in Markdown.
