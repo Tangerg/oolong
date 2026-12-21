@@ -77,14 +77,22 @@ func validateMatches(source TranscriptLayout, matches []Match) error {
 	return nil
 }
 
-// The caller transfers ownership of every span. A worker can build this
-// entire index before dispatching a search result to the UI owner.
+// Ordered ends make the final match of any subrange its upper bound.
+// Only nested matches need a separate index of subtree ends. The caller
+// transfers ownership of the matches and their spans.
 func newTranscriptSearch(source TranscriptLayout, matches []Match) transcriptSearch {
 	search := transcriptSearch{source: source.key, matches: matches, current: -1}
-	search.subtreeEnds = make([]int, len(matches))
-	search.index(0, len(matches))
+	for i := 1; i < len(matches); i++ {
+		if matches[i-1].endRow() > matches[i].endRow() {
+			search.subtreeEnds = make([]int, len(matches))
+			search.index(0, len(matches))
+			break
+		}
+	}
 	return search
 }
+
+func (m Match) endRow() int { return m.Row + len(m.Spans) }
 
 func (s *transcriptSearch) index(lo, hi int) int {
 	if lo == hi {
@@ -92,7 +100,7 @@ func (s *transcriptSearch) index(lo, hi int) int {
 	}
 	mid := lo + (hi-lo)/2
 	m := s.matches[mid]
-	end := max(m.Row+len(m.Spans), s.index(lo, mid), s.index(mid+1, hi))
+	end := max(m.endRow(), s.index(lo, mid), s.index(mid+1, hi))
 	s.subtreeEnds[mid] = end
 	return end
 }
@@ -138,14 +146,18 @@ func (s *transcriptSearch) visit(lo, hi, from, to int, yield func(int, image.Rec
 		return true
 	}
 	mid := lo + (hi-lo)/2
-	if s.subtreeEnds[mid] <= from {
+	furthest := s.matches[hi-1].endRow()
+	if s.subtreeEnds != nil {
+		furthest = s.subtreeEnds[mid]
+	}
+	if furthest <= from {
 		return true
 	}
 	if !s.visit(lo, mid, from, to, yield) {
 		return false
 	}
 	match := s.matches[mid]
-	end := min(to, match.Row+len(match.Spans))
+	end := min(to, match.endRow())
 	for row := max(from, match.Row); row < end; row++ {
 		span := match.Spans[row-match.Row]
 		if !yield(mid, image.Rect(span.Col, row, span.Col+span.Width, row+1)) {

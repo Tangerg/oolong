@@ -346,15 +346,22 @@ func TestTranscriptSearchIteratorOwnsItsVisibleSnapshot(t *testing.T) {
 	for i := range matches {
 		matches[i] = base.Match{Row: i, Spans: []base.Span{{Width: 1}}}
 	}
+	// An earlier match ending at the same row as the next one is
+	// visible even when its first row is outside the window.
+	matches[8999].Spans = append(matches[8999].Spans, base.Span{Col: 1, Width: 1})
 	transcriptAdd(t, m, &plain{lines: len(matches)})
 	transcriptCommit(t, transcriptScene(t, m), 20, 1, 1)
 	testcheck.NoError(t, m.SetMatches(m.Layout(), matches))
 	source := m.Layout()
 	visible := m.MatchesIn(source, 9000, 9010)
 	testcheck.NoError(t, m.SetMatches(source, nil))
-	index := 9000
+	index := 8999
 	for id, rect := range visible {
-		if id != index || rect != image.Rect(0, index, 1, index+1) {
+		want := image.Rect(0, index, 1, index+1)
+		if index == 8999 {
+			want = image.Rect(1, 9000, 2, 9001)
+		}
+		if id != index || rect != want {
 			t.Fatalf("match %d = %v at row %d", id, rect, index)
 		}
 		index++
