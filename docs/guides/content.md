@@ -60,7 +60,7 @@ Run `go run ./examples/mermaid`. A terminal with live Kitty graphics and known c
 
 Prepare output on a scoped worker. Closing the scope revokes delivery. A Sketch parse, layout or raster operation already running returns synchronously. The example bounds concurrent previews and waits for workers and accepted image uploads at shutdown.
 
-Sketch follows Pele 1.13.0. Its vector layout measures wide characters and its text output retains Chinese labels. SVG viewers use their own fonts. The embedded PNG fonts lack CJK glyphs and draw boxes for them. Use text or SVG for those labels. Sketch supplies the diagram syntax, layout and named themes. [Sketch source and compatibility notes](https://github.com/Gaurav-Gosain/tuios/tree/834228d38e6e1f2a25bf5a61fe0eecfa9b5b5523/sketch)
+Sketch follows Pele 1.13.0. Its vector layout measures wide characters and its text output retains Chinese labels. SVG viewers use their own fonts. The embedded PNG fonts lack CJK glyphs and draw boxes for them. Use text or SVG for those labels. Sketch supplies the diagram syntax, layout and named themes. [Sketch source and compatibility notes](https://github.com/Gaurav-Gosain/tuios/tree/c593cfbd7425a0e67ea47f8bd4ef570a6e889103/sketch)
 
 ## Keep copying honest
 

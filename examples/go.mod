@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/Tangerg/oolong/extensions/highlight v0.28.1
 	github.com/Tangerg/oolong/extensions/latex v0.31.2
-	github.com/Tangerg/oolong/extensions/markdown v0.35.1-0.20261221062806-c18677914d25
+	github.com/Tangerg/oolong/extensions/markdown v0.35.1
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.1
 	github.com/Tangerg/oolong/ui v0.41.1
 	golang.org/x/sys v0.51.0
@@ -25,8 +25,8 @@ require (
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	tuios.dev/cell v0.0.0-20261220014621-834228d38e6e // indirect
-	tuios.dev/cellstr v0.0.0-20261220014621-834228d38e6e // indirect
-	tuios.dev/plot v0.2.3-0.20261220014621-834228d38e6e // indirect
-	tuios.dev/sketch v0.4.1-0.20261220014621-834228d38e6e // indirect
+	tuios.dev/cell v0.0.0-20261221063549-c593cfbd7425 // indirect
+	tuios.dev/cellstr v0.0.0-20261221063549-c593cfbd7425 // indirect
+	tuios.dev/plot v0.2.3-0.20261221063549-c593cfbd7425 // indirect
+	tuios.dev/sketch v0.4.1-0.20261221063549-c593cfbd7425 // indirect
 )

@@ -60,7 +60,7 @@ Markdown 表格在测量前，将单元格与配置的规则图案准备为独�
 
 在作用域工作线程中准备输出。关闭作用域会撤销结果交付。已经执行的 Sketch 解析、布局或栅格化调用会同步运行到返回。示例限制同时计算的预览数量，退出时等待工作线程和已受理的图片上传结束。
 
-Sketch 跟随 Pele 1.13.0。矢量布局会度量宽字符，字符图保留中文标签。SVG 的字形由查看器提供。PNG 的内置字体缺少中日韩字形，会将缺字绘制为方框。需要阅读这些标签时可使用字符图或 SVG。图表语法、布局和命名主题由 Sketch 提供。[Sketch 源码与兼容说明](https://github.com/Gaurav-Gosain/tuios/tree/834228d38e6e1f2a25bf5a61fe0eecfa9b5b5523/sketch)
+Sketch 跟随 Pele 1.13.0。矢量布局会度量宽字符，字符图保留中文标签。SVG 的字形由查看器提供。PNG 的内置字体缺少中日韩字形，会将缺字绘制为方框。需要阅读这些标签时可使用字符图或 SVG。图表语法、布局和命名主题由 Sketch 提供。[Sketch 源码与兼容说明](https://github.com/Gaurav-Gosain/tuios/tree/c593cfbd7425a0e67ea47f8bd4ef570a6e889103/sketch)
 
 ## 如实表达复制能力
 

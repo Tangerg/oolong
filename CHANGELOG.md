@@ -10,14 +10,12 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/mermaid/v0.30.2] — 2026-12-21
+
+Mermaid and the standalone examples now use the same newer revision of Sketch and its three companion modules. The module versions and checksums changed. The files in all four modules are identical to the previous revision.
+
 ## [ui/v0.41.2] — 2026-12-21
 
 Searching across transcript blocks after a resize now compares each block with the previous search text before joining the blocks. Unchanged text reuses the matches and maps them to the new rows. A clipped block or a changed line break still triggers a fresh search.
 
 Text blocks reserve space for their logical lines before wrapping. A scene root now allocates a change notification only when a reader subscribes.
-
-## [extensions/markdown/v0.35.1] — 2026-12-21
-
-Streaming uses one replay boundary for paragraphs, lists, quotations and fenced code. A growing table can reuse its leading display rows when column widths, alignment and styled cell contents still agree. Markdown still parses the complete table so edits to earlier links or headings remain visible.
-
-This release uses UI v0.41.1.

@@ -27,5 +27,5 @@ is preserved in ui/core/grid/UNICODE_LICENSE.
 The optional Mermaid extension uses Sketch, Gaurav Gosain's Go port of
 kepano's Pele, under the MIT License. Sketch's raster package embeds Arimo
 and Go Mono. Their license texts and copyright notices accompany Sketch:
-https://github.com/Gaurav-Gosain/tuios/blob/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch/LICENSE
-https://github.com/Gaurav-Gosain/tuios/blob/961688a332e8b5c1e71458cb7e9020c459a796cb/sketch/raster/fonts/NOTICE
+https://github.com/Gaurav-Gosain/tuios/blob/c593cfbd7425a0e67ea47f8bd4ef570a6e889103/sketch/LICENSE
+https://github.com/Gaurav-Gosain/tuios/blob/c593cfbd7425a0e67ea47f8bd4ef570a6e889103/sketch/raster/fonts/NOTICE
