@@ -10,10 +10,10 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
-## [extensions/ssh/v0.30.3] — 2026-12-21
-
-SSH now requires UI v0.41.2. Remote sessions get the same on-demand scene notifications and transcript search improvements as local sessions.
-
 ## [extensions/latex/v0.31.3] — 2026-12-21
 
 LaTeX now requires UI v0.41.2. Standalone consumers use the same UI release as formulas embedded in Markdown.
+
+## [extensions/ssh/v0.30.3] — 2026-12-21
+
+SSH now requires UI v0.41.2. Remote sessions get the same on-demand scene notifications and transcript search improvements as local sessions.
