@@ -14,6 +14,7 @@ type TranscriptSearch struct {
 	change  chan struct{}
 	cancel  context.CancelFunc
 	scanned transcriptLayoutKey
+	hits    searchHits
 }
 
 type searchCursor struct {
@@ -61,14 +62,11 @@ func (s *TranscriptSearch) Find(t *Transcript, query string) {
 	t.assertMutable()
 	if s.cancel != nil {
 		s.cancel()
-		s.cancel = nil
 	}
 	if s.change != nil {
 		close(s.change)
-		s.change = nil
 	}
-	s.searchCursor = searchCursor{query: query, initial: true}
-	s.scanned = transcriptLayoutKey{}
+	*s = TranscriptSearch{query: query, initial: true}
 	t.search = transcriptSearch{}
 	t.element.Invalidate()
 }
@@ -160,41 +158,43 @@ type transcriptScan struct {
 	layout TranscriptLayout
 	query  string
 	change chan struct{}
+	hits   searchHits
 }
 
-// Scan the same logical bytes as copy. Borrow the committed geometry
-// only for hits. A drawable with no text occupies physical rows but adds
-// no separators to the searchable text.
-func (scan transcriptScan) matches(ctx context.Context) ([]Match, error) {
-	l := scan.layout
-	find, err := compile(scan.query, false)
-	if err != nil {
-		return nil, err
-	}
-	body := l.Text()
-	found, err := findLocations(ctx, find, body, defaultSearchMatches)
-	if err != nil || len(found) == 0 {
-		return nil, err
-	}
-	var count int
-	for _, b := range l.blocks {
-		if b.mapping != nil {
-			count += len(b.mapping.rows)
+// Clipping can change the searchable bytes even at the same revision.
+// Conversely, a width or renderer change can leave those bytes identical.
+func (scan *transcriptScan) matches(ctx context.Context) ([]Match, error) {
+	body := scan.layout.Text()
+	if body != scan.hits.body {
+		scan.hits = searchHits{}
+		find, err := compile(scan.query, false)
+		if err != nil {
+			return nil, err
 		}
+		found, err := findLocations(ctx, find, body, defaultSearchMatches)
+		if err != nil {
+			return nil, err
+		}
+		scan.hits = searchHits{body: body, locations: found}
 	}
-	corpus := searchCorpus{rows: make([]searchRow, 0, count), text: body}
-	for _, block := range l.blocks {
-		if block.mapping == nil {
+	if len(scan.hits.locations) == 0 {
+		return nil, context.Cause(ctx)
+	}
+	return scan.hits.project(ctx, scan.layout.searchRows)
+}
+
+func (l TranscriptLayout) searchRows(yield func(searchRow) bool) {
+	for _, b := range l.blocks {
+		if b.mapping == nil {
 			continue
 		}
-		for i, row := range block.mapping.rows {
-			if ctx.Err() != nil {
-				return nil, context.Cause(ctx)
+		rows := b.mapping.rows
+		for i, row := range rows {
+			if !yield(searchRow{Row: row.Row, number: b.top + i, continues: i+1 < len(rows) && rows[i+1].Joined}) {
+				return
 			}
-			corpus.add(row.Row, block.top+i)
 		}
 	}
-	return corpus.matches(ctx, found)
 }
 
 func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result transcriptSearch, err error) {
@@ -213,7 +213,7 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result tr
 	if s.scanned.owner != nil && s.scanned.owner != scan.layout.key.owner {
 		s.block = 0
 	}
-	s.scanned = scan.layout.key
+	s.scanned, s.hits = scan.layout.key, scan.hits
 	s.initial, s.hasStep, s.steps = false, false, 0
 	if len(result.matches) > 0 {
 		i := steppedMatch(s.preferred(scan.layout, result.matches), steps, len(result.matches))
@@ -230,8 +230,10 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result tr
 }
 
 // Watch scans off the owner until cancellation or dispatch failure. It holds
-// at most one projection for a scan. Neither obsolete hits nor obsolete errors
-// reach Updated. Cancel the context when the event loop stops.
+// at most one projection for a scan. Until the next Find, the most recent
+// successful search may reuse its text and byte ranges across layouts.
+// Obsolete results and errors cannot reach Updated. Cancel the context
+// when the event loop stops.
 func (s *TranscriptSearch) Watch(ctx context.Context, cfg SearchWatch) error {
 	for {
 		if err := s.watchOnce(ctx, cfg); err != nil {
@@ -262,7 +264,7 @@ func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch) error
 		if l.Width() == 0 || !s.Pending(l) || l.key.revision != t.revision {
 			return nil
 		}
-		scan = transcriptScan{layout: l, query: s.query, change: s.change}
+		scan = transcriptScan{layout: l, query: s.query, change: s.change, hits: s.hits}
 		s.cancel = cancel
 		return nil
 	})

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -215,6 +216,50 @@ func TestTranscriptSearchSkipsUnprojectedRowsWhenMatchingCopiedText(t *testing.T
 	want := []base.Match{{Spans: []base.Span{{Width: 1}, {}, {}, {Width: 1}}}}
 	if !errors.Is(err, context.Canceled) || !reflect.DeepEqual(m.Matches(), want) {
 		t.Fatalf("search for %q = %v, want %v, err=%v", s.Query(), m.Matches(), want, err)
+	}
+}
+
+func TestTranscriptSearchReprojectsWrapsAndRescansClips(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	item := transcriptAdd(t, m, transcriptBody("one hit"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 10, 3, 1)
+	var search base.TranscriptSearch
+	search.Find(m, "hit")
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var updates int
+	err := search.Watch(ctx, base.SearchWatch{
+		Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(u base.SearchUpdate) {
+			testcheck.NoError(t, u.Err)
+			updates++
+			switch updates {
+			case 1:
+				transcriptCommit(t, root, 4, 3, 2)
+			case 2:
+				want := []base.Match{{Row: 1, Spans: []base.Span{{Width: 3}}}}
+				if got := m.Matches(); !reflect.DeepEqual(got, want) {
+					t.Fatalf("after wrapping got %v, want %v", got, want)
+				}
+				clipped := text.NewBlock(text.BlockConfig{Lines: []text.Line{{{Text: "one hit"}}}})
+				testcheck.NoError(t, m.Replace(item.ID(), clipped))
+				transcriptCommit(t, root, 4, 3, 3)
+			case 3:
+				if u.Count != 0 {
+					t.Fatal("clipped text was still searchable")
+				}
+				transcriptCommit(t, root, 10, 3, 4)
+			case 4:
+				stop()
+				if u.Count != 1 || m.Matches()[0].Spans[0].Col != 4 {
+					t.Fatal("a miss survived a width change that exposed the hit")
+				}
+			}
+		},
+	})
+	if !errors.Is(err, context.Canceled) || updates != 4 {
+		t.Fatalf("updates=%d err=%v", updates, err)
 	}
 }
 

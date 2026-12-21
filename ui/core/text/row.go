@@ -77,13 +77,26 @@ func (r Row) Display() Row {
 // takes: each displayed row after its [Row.Separator], so a soft wrap rejoins and a
 // hard break stays a line break.
 func JoinRows(rows []Row) string {
+	if len(rows) == 1 {
+		return rows[0].Content.Display().String()
+	}
+	var size int
+	for i, row := range rows {
+		size += row.Content.ByteLen()
+		if i > 0 {
+			size += len(row.Separator())
+		}
+	}
 	var b strings.Builder
+	b.Grow(size)
 	for i, row := range rows {
 		row = row.Display()
 		if i > 0 {
 			b.WriteString(row.Separator())
 		}
-		b.WriteString(row.Content.String())
+		for _, span := range row.Content {
+			b.WriteString(span.Text)
+		}
 	}
 	return b.String()
 }

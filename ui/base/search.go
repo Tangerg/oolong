@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"iter"
 	"math"
 	"regexp"
 	"slices"
@@ -81,15 +82,16 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 		// A pattern that matches empty text would still find no row to show in.
 		return result, context.Cause(ctx)
 	}
-	corpus, err := newSearchCorpus(ctx, config.Rows, config.StartRow)
-	if err != nil {
-		return result, err
+	body := text.JoinRows(config.Rows)
+	if cause := context.Cause(ctx); cause != nil {
+		return result, cause
 	}
-	found, err := findLocations(ctx, find, corpus.text, limit)
+	found, err := findLocations(ctx, find, body, limit)
 	if err != nil || len(found) == 0 {
 		return result, err
 	}
-	result.Matches, err = corpus.matches(ctx, found)
+	hits := searchHits{body: body, locations: found}
+	result.Matches, err = hits.project(ctx, config.searchRows)
 	return result, err
 }
 
@@ -271,142 +273,102 @@ func appendLocation(found []location, hit location, limit int) []location {
 	return append(found, hit)
 }
 
-// Rows address the same bytes given to the matcher. Numbers are physical
-// coordinates: content with no text can leave holes between projected rows.
-type searchCorpus struct {
-	rows []searchRow
-	text string
+// Only these byte ranges survive reflow. Cell coordinates belong to one
+// projection and are never used to recover the start of an occurrence.
+type searchHits struct {
+	body      string
+	locations []location
 }
 
 type searchRow struct {
-	line           text.Line
-	start, end     int
-	number, offset int
-	joined         bool
+	text.Row
+	number    int
+	continues bool
 }
 
-func (c *searchCorpus) add(row text.Row, number int) {
-	start := 0
-	if i := len(c.rows); i > 0 {
-		start = c.rows[i-1].end + len(row.Separator())
-	}
-	c.rows = append(c.rows, searchRow{
-		line: row.Content, start: start, end: start + row.Content.ByteLen(),
-		number: number, offset: row.Offset, joined: row.Joined,
-	})
+// A gap consumed at a soft wrap belongs to the next row. A hard
+// newline and the empty match at end of input belong to this one.
+func (r searchRow) ownsStart(at, end int) bool {
+	return at < end || at == end && !r.continues
 }
 
-// Standalone scans accept arbitrary renderers. Filtering must precede
-// indexing so invisible source bytes cannot become searchable.
-func newSearchCorpus(ctx context.Context, source []text.Row, first int) (searchCorpus, error) {
-	c := searchCorpus{rows: make([]searchRow, 0, len(source))}
-	if len(source) == 1 {
-		row := source[0].Display()
-		c.add(row, first)
-		c.text = row.Content.String()
-		return c, context.Cause(ctx)
-	}
-	var size int
-	for i, row := range source {
-		if i > 0 {
-			size += len(row.Separator())
-		}
-		size += row.Content.ByteLen()
-	}
-	var b strings.Builder
-	b.Grow(size)
-	for i, row := range source {
-		if err := context.Cause(ctx); err != nil {
-			return searchCorpus{}, err
-		}
-		row = row.Display()
-		if i > 0 {
-			b.WriteString(row.Separator())
-		}
-		c.add(row, first+i)
-		for _, span := range row.Content {
-			b.WriteString(span.Text)
+// Standalone scans accept arbitrary renderers. Apply the same display
+// filtering as JoinRows when assigning columns to the matched bytes.
+func (c ScanConfig) searchRows(yield func(searchRow) bool) {
+	for i, row := range c.Rows {
+		next := i+1 < len(c.Rows) && c.Rows[i+1].Joined
+		if !yield(searchRow{Row: row.Display(), number: c.StartRow + i, continues: next}) {
+			return
 		}
 	}
-	c.text = b.String()
-	return c, context.Cause(ctx)
 }
 
-// Matches arrive in order and never overlap in bytes. Allocate their final
-// spans first, then translate each row's endpoints together, even when two
-// occurrences share a cell.
-func (c *searchCorpus) matches(ctx context.Context, locations []location) ([]Match, error) {
-	matches := make([]Match, len(locations))
+// Byte intervals are ordered and disjoint. Only a hit crossing a row
+// boundary needs more than its one reserved span. Omitted drawables leave
+// holes in physical row numbers and no bytes in the searched text.
+func (h searchHits) project(ctx context.Context, rows iter.Seq[searchRow]) ([]Match, error) {
+	matches := make([]Match, len(h.locations))
 	spans := make([]Span, len(matches))
-	first := 0
-	for i, found := range locations {
+	var offsets []int
+	var plain [1]text.Span
+	first, last, end := 0, 0, 0
+	initial := true
+	for row := range rows {
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
-		for first+1 < len(c.rows) && c.rows[first+1].start <= found.from {
-			first++
+		start := end
+		if !initial {
+			start += len(row.Separator())
 		}
-		// A match within whitespace consumed by wrapping belongs to the
-		// next row, even when none of its bytes occupy a visible column.
-		if first+1 < len(c.rows) && c.rows[first+1].joined && found.from >= c.rows[first].end {
-			first++
-		}
-		last := first
-		for last+1 < len(c.rows) && c.rows[last+1].start < found.to {
-			last++
-		}
-		n := c.rows[last].number - c.rows[first].number + 1
-		if n > len(spans) {
-			spans = make([]Span, max(n, len(matches)-i))
-		}
-		matches[i] = Match{Row: c.rows[first].number, Spans: spans[:n:n]}
-		spans = spans[n:]
-	}
-	if err := c.project(ctx, locations, matches); err != nil {
-		return nil, err
-	}
-	return matches, nil
-}
-
-func (c *searchCorpus) project(ctx context.Context, locations []location, matches []Match) error {
-	var offsets []int
-	var plain [1]text.Span
-	first, last := 0, 0
-	for _, row := range c.rows {
-		if ctx.Err() != nil {
-			return context.Cause(ctx)
-		}
-		for first < len(matches) && matches[first].Row+len(matches[first].Spans) <= row.number {
+		initial = false
+		end = start + row.Content.ByteLen()
+		for first < last && h.locations[first].to <= start {
 			first++
 		}
 		if first == len(matches) {
 			break
 		}
-		for last < len(matches) && matches[last].Row <= row.number {
+		for last < len(matches) && row.ownsStart(h.locations[last].from, end) {
+			matches[last] = Match{Row: row.number, Spans: spans[last : last+1 : last+1]}
 			last++
 		}
 		if first == last {
 			continue
 		}
 		offsets = slices.Grow(offsets[:0], 2*(last-first))
-		for _, found := range locations[first:last] {
-			lo := max(found.from, row.start) - row.start
-			hi := max(min(found.to, row.end)-row.start, 0)
-			offsets = append(offsets, lo, hi)
+		for _, loc := range h.locations[first:last] {
+			offsets = append(offsets, max(loc.from-start, 0), max(min(loc.to, end)-start, 0))
 		}
-		// Style alone cannot split a cluster. A row with no internal
-		// breaks can use the contiguous bytes already searched.
-		content := row.line
-		if len(content) > 1 && !slices.ContainsFunc(content[1:], func(span text.Span) bool { return span.BreakBefore }) {
-			plain[0].Text = c.text[row.start:row.end]
-			content = plain[:]
-		}
-		content.MapColumnRanges(offsets)
-		for j, m := range matches[first:last] {
-			left := max(layout.Translate(row.offset, offsets[2*j]), 0)
-			right := max(layout.Translate(row.offset, offsets[2*j+1]), 0)
-			m.Spans[row.number-m.Row] = Span{Col: left, Width: right - left}
-		}
+		row.place(matches[first:last], h.body[start:end], plain[:], offsets)
 	}
-	return context.Cause(ctx)
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
+	for i := range matches {
+		matches[i].Spans = slices.Clip(matches[i].Spans)
+	}
+	return matches, nil
+}
+
+func (r searchRow) place(matches []Match, body string, plain text.Line, offsets []int) {
+	// Style alone cannot split a cluster. Reuse the searched bytes
+	// for rendered spans without internal grapheme breaks.
+	content := r.Content
+	if len(content) > 1 && !slices.ContainsFunc(content[1:], func(s text.Span) bool { return s.BreakBefore }) {
+		plain[0].Text = body
+		content = plain
+	}
+	content.MapColumnRanges(offsets)
+
+	for i := range matches {
+		m := &matches[i]
+		at := r.number - m.Row
+		if at >= len(m.Spans) {
+			m.Spans = slices.Grow(m.Spans, at+1-len(m.Spans))[:at+1]
+		}
+		left := max(layout.Translate(r.Offset, offsets[2*i]), 0)
+		right := max(layout.Translate(r.Offset, offsets[2*i+1]), 0)
+		m.Spans[at] = Span{Col: left, Width: right - left}
+	}
 }

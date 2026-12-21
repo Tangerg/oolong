@@ -103,28 +103,34 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 				rows[i].Gap = strings.Repeat(" ", random.IntN(3))
 			}
 		}
-		corpus, err := newSearchCorpus(t.Context(), rows, 0)
-		if err != nil {
-			t.Fatal(err)
+		var joined strings.Builder
+		for i, row := range rows {
+			displayed := row.Display()
+			if i > 0 {
+				joined.WriteString(displayed.Separator())
+			}
+			joined.WriteString(displayed.Content.String())
 		}
-		if corpus.text != text.JoinRows(rows) {
-			t.Fatalf("corpus %q, want %q", corpus.text, text.JoinRows(rows))
+		body := joined.String()
+		if got := text.JoinRows(rows); got != body {
+			t.Fatalf("joined %q, want %q", got, body)
 		}
 		query := queries[random.IntN(len(queries))]
-		if runes := []rune(corpus.text); random.IntN(2) == 0 && len(runes) > 0 {
+		if runes := []rune(body); random.IntN(2) == 0 && len(runes) > 0 {
 			from := random.IntN(len(runes))
 			query = regexp.QuoteMeta(string(runes[from : from+1+random.IntN(len(runes)-from)]))
 		}
 		var locations []location
-		for _, at := range regexp.MustCompile(query).FindAllStringIndex(corpus.text, -1) {
+		for _, at := range regexp.MustCompile("(?i)"+query).FindAllStringIndex(body, -1) {
 			locations = append(locations, location{at[0], at[1]})
 		}
-		got, err := corpus.matches(t.Context(), locations)
+		result, err := Scan(t.Context(), ScanConfig{Rows: rows, Query: query, Regex: true})
+		got := result.Matches
 		if err != nil {
 			t.Fatal(err)
 		}
 		if want := matchesByOffset(rows, locations); !reflect.DeepEqual(got, want) {
-			t.Fatalf("rows %q, query %q:\n got %v\nwant %v", corpus.text, query, got, want)
+			t.Fatalf("rows %q, query %q:\n got %v\nwant %v", body, query, got, want)
 		}
 	}
 }
@@ -149,7 +155,7 @@ func matchesByOffset(source []text.Row, locations []location) []Match {
 			starts[i] = len(text.JoinRows(source[:i])) + len(rows[i].Separator())
 		}
 	}
-	matches := make([]Match, 0, len(locations))
+	var matches []Match
 	for _, found := range locations {
 		first := rowAt(rows, starts, found.from)
 		var spans []Span
