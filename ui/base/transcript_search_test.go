@@ -219,6 +219,46 @@ func TestTranscriptSearchSkipsUnprojectedRowsWhenMatchingCopiedText(t *testing.T
 	}
 }
 
+func TestTranscriptSearchRechecksBlockSeparatorsAndShorterPrefixes(t *testing.T) {
+	m := transcriptModel(t, base.TranscriptConfig{})
+	transcriptAdd(t, m, transcriptBody("one"))
+	middle := transcriptAdd(t, m, &plain{lines: 1})
+	last := transcriptAdd(t, m, transcriptBody("two"))
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 10, 3, 1)
+	var search base.TranscriptSearch
+	search.Find(m, "one\ntwo")
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var updates uint64
+	err := search.Watch(ctx, base.SearchWatch{
+		Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+		Updated: func(u base.SearchUpdate) {
+			testcheck.NoError(t, u.Err)
+			updates++
+			want := []string{"one\ntwo", "one\n\ntwo", "one\ntwo", "one\ntw"}[updates-1]
+			if got := m.Layout().Text(); got != want || u.Count != strings.Count(want, u.Query) {
+				t.Fatalf("copy=%q, hits=%d, want matches in %q", got, u.Count, want)
+			}
+			switch updates {
+			case 1:
+				testcheck.NoError(t, m.Replace(middle.ID(), transcriptBody("")))
+			case 2:
+				testcheck.NoError(t, m.Replace(middle.ID(), &plain{lines: 1}))
+			case 3:
+				testcheck.NoError(t, m.Replace(last.ID(), transcriptBody("tw")))
+			default:
+				stop()
+				return
+			}
+			transcriptCommit(t, root, 10, 3, updates+1)
+		},
+	})
+	if !errors.Is(err, context.Canceled) || updates != 4 {
+		t.Fatalf("updates=%d err=%v", updates, err)
+	}
+}
+
 func TestTranscriptSearchReprojectsWrapsAndRescansClips(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	item := transcriptAdd(t, m, transcriptBody("one hit"))

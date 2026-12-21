@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"image"
+	"iter"
 	"sort"
 	"strings"
 	"sync"
@@ -343,26 +344,48 @@ func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 	return block.mapping.snapshot().body, true
 }
 
+// Empty text blocks contribute a line. Drawables without a text projection
+// contribute neither text nor separators, regardless of their height.
+func textBlocks(blocks []placed) iter.Seq2[string, placed] {
+	return func(yield func(string, placed) bool) {
+		separator := ""
+		for _, block := range blocks {
+			if block.mapping == nil {
+				continue
+			}
+			if !yield(separator, block) {
+				return
+			}
+			separator = "\n"
+		}
+	}
+}
+
+// Compare the actual copy text before allocating a new contiguous string.
+func (l TranscriptLayout) sameText(body string) bool {
+	for separator, block := range textBlocks(l.blocks) {
+		var ok bool
+		if body, ok = strings.CutPrefix(body, separator); !ok {
+			return false
+		}
+		if body, ok = strings.CutPrefix(body, block.mapping.snapshot().body); !ok {
+			return false
+		}
+	}
+	return body == ""
+}
+
 func logicalText(blocks []placed, selected TextRange) string {
 	var out strings.Builder
 	if selected == (TextRange{}) {
 		size := 0
-		for _, block := range blocks {
-			if block.mapping != nil {
-				size += len(block.mapping.snapshot().body) + 1
-			}
+		for separator, block := range textBlocks(blocks) {
+			size += len(separator) + len(block.mapping.snapshot().body)
 		}
-		out.Grow(max(0, size-1))
+		out.Grow(size)
 	}
-	wrote := false
-	for _, block := range blocks {
-		if block.mapping == nil {
-			continue
-		}
-		if wrote {
-			out.WriteByte('\n')
-		}
-		wrote = true
+	for separator, block := range textBlocks(blocks) {
+		out.WriteString(separator)
 		if block.id == selected.Start.Content || block.id == selected.End.Content {
 			selected.in(block).AppendText(&out, block.mapping.lines)
 		} else {

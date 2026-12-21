@@ -164,13 +164,13 @@ type transcriptScan struct {
 // Clipping can change the searchable bytes even at the same revision.
 // Conversely, a width or renderer change can leave those bytes identical.
 func (scan *transcriptScan) matches(ctx context.Context) ([]Match, error) {
-	body := scan.layout.Text()
-	if body != scan.hits.body {
+	if !scan.layout.sameText(scan.hits.body) {
 		scan.hits = searchHits{}
 		find, err := compile(scan.query, false)
 		if err != nil {
 			return nil, err
 		}
+		body := scan.layout.Text()
 		found, err := findLocations(ctx, find, body, defaultSearchMatches)
 		if err != nil {
 			return nil, err
@@ -184,10 +184,7 @@ func (scan *transcriptScan) matches(ctx context.Context) ([]Match, error) {
 }
 
 func (l TranscriptLayout) searchRows(yield func(searchRow) bool) {
-	for _, b := range l.blocks {
-		if b.mapping == nil {
-			continue
-		}
+	for _, b := range textBlocks(l.blocks) {
 		rows := b.mapping.rows
 		for i, row := range rows {
 			if !yield(searchRow{Row: row.Row, number: b.top + i, continues: i+1 < len(rows) && rows[i+1].Joined}) {
@@ -255,17 +252,15 @@ func (s *TranscriptSearch) watchOnce(ctx context.Context, cfg SearchWatch) error
 		if s.query == "" {
 			return nil
 		}
+		if t := cfg.Content(); t != nil && !t.closed {
+			l := t.Layout()
+			if l.Width() > 0 && l.key.revision == t.revision && s.Pending(l) {
+				scan = transcriptScan{layout: l, query: s.query, change: s.change, hits: s.hits}
+				s.cancel = cancel
+				return nil
+			}
+		}
 		changes = cfg.Changes()
-		t := cfg.Content()
-		if t == nil || t.closed {
-			return nil
-		}
-		l := t.Layout()
-		if l.Width() == 0 || !s.Pending(l) || l.key.revision != t.revision {
-			return nil
-		}
-		scan = transcriptScan{layout: l, query: s.query, change: s.change, hits: s.hits}
-		s.cancel = cancel
 		return nil
 	})
 	if err != nil {
