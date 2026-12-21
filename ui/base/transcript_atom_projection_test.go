@@ -369,6 +369,8 @@ func TestTranscriptReadersCanFirstAccessAnEarlierRevisionTogether(t *testing.T) 
 			if got := previous.Text(); got != "a\n\n猫" {
 				t.Errorf("earlier text = %q", got)
 			}
+		})
+		readers.Go(func() {
 			hit, ok := previous.Hit(base.Point{Row: 2})
 			if !ok || hit.End.Position.Byte != len("猫") {
 				t.Errorf("earlier hit = %+v, ok = %v", hit, ok)
