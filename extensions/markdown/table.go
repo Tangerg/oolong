@@ -1,6 +1,9 @@
 package markdown
 
 import (
+	"context"
+	"slices"
+
 	east "github.com/yuin/goldmark/extension/ast"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -16,7 +19,6 @@ const tableColumnFloor = 4
 type table struct {
 	rows   [][]text.Line
 	aligns []layout.Align
-	header bool
 
 	separator text.Line
 	divider   text.Line
@@ -39,12 +41,39 @@ func columnAlignments(in []east.Alignment) []layout.Align {
 	return out
 }
 
-func (t *table) appendRows(dst []text.Wrapped, room int) []text.Wrapped {
+// ends maps completed logical rows (including the header rule) to
+// exclusive display ends. The layout points only to its own table.
+type placedTable struct {
+	wrappedRows
+	source       *table
+	widths, ends []int
+}
+
+func (t *table) layout(_ context.Context, room int, earlier placedBody) (placedBody, int, error) {
 	widths, grid := t.columnWidths(room)
-	if grid {
-		return t.appendGrid(dst, widths)
+	if !grid {
+		return wrappedRows(t.appendRecords(nil, room)), 0, nil
 	}
-	return t.appendRecords(dst, room)
+	placed := &placedTable{source: t, widths: widths, ends: make([]int, len(t.rows))}
+	// The parser can reinterpret any line of a growing GFM paragraph.
+	// Compare the resulting styled fields, including links and boundaries.
+	from, kept := 0, 0
+	if old, ok := earlier.(*placedTable); ok && slices.Equal(widths, old.widths) && slices.Equal(t.aligns, old.source.aligns) {
+		for from < min(len(t.rows), len(old.source.rows)) && slices.EqualFunc(t.rows[from], old.source.rows[from], slices.Equal[text.Line]) {
+			placed.ends[from] = old.ends[from]
+			kept = old.ends[from]
+			from++
+		}
+		placed.wrappedRows = append(make(wrappedRows, 0, kept+len(t.rows)-from), old.wrappedRows[:kept]...)
+	}
+	for i := from; i < len(t.rows); i++ {
+		placed.wrappedRows = t.appendRow(placed.wrappedRows, t.rows[i], widths)
+		if i == 0 {
+			placed.wrappedRows = append(placed.wrappedRows, text.Wrapped{Line: t.ruleLine(widths)})
+		}
+		placed.ends[i] = len(placed.wrappedRows)
+	}
+	return placed, kept, nil
 }
 
 // columnWidths allocates the room left after separators. Compact columns reach
@@ -73,7 +102,7 @@ func (t *table) columnWidths(room int) ([]int, bool) {
 type columnMeasure struct{ natural, indivisible int }
 
 func (t *table) measureColumns() []columnMeasure {
-	measures := make([]columnMeasure, t.columns())
+	measures := make([]columnMeasure, len(t.aligns))
 	for _, row := range t.rows {
 		for column, cell := range row {
 			measure := &measures[column]
@@ -147,35 +176,13 @@ func scatter(widths, pending []int, n int) {
 	}
 }
 
-func (t *table) columns() int {
-	columns := 0
-	for _, row := range t.rows {
-		columns = max(columns, len(row))
-	}
-	return columns
-}
-
-func (t *table) appendGrid(dst []text.Wrapped, widths []int) []text.Wrapped {
-	for rowIndex, cells := range t.rows {
-		dst = t.appendRow(dst, cells, widths)
-		if rowIndex == 0 && t.header {
-			dst = append(dst, text.Wrapped{Line: t.ruleLine(widths)})
-		}
-	}
-	return dst
-}
-
 // appendRow adds every physical row one logical row wraps into, so a cell that took
 // two rows leaves the cells beside it padded rather than shifted.
 func (t *table) appendRow(dst []text.Wrapped, cells []text.Line, widths []int) []text.Wrapped {
 	wrapped := make([][]text.Wrapped, len(widths))
 	height := 1
 	for column, width := range widths {
-		var cell text.Line
-		if column < len(cells) {
-			cell = cells[column]
-		}
-		wrapped[column] = cell.Wrap(width)
+		wrapped[column] = cells[column].Wrap(width)
 		height = max(height, len(wrapped[column]))
 	}
 	for physical := range height {
@@ -188,7 +195,7 @@ func (t *table) appendRow(dst []text.Wrapped, cells []text.Line, widths []int) [
 			if physical < len(wrapped[column]) {
 				cell = wrapped[column][physical].Line
 			}
-			line = append(line, cell.Pad(width, t.alignment(column))...)
+			line = append(line, cell.Pad(width, t.aligns[column])...)
 		}
 		dst = append(dst, text.Wrapped{Line: line})
 	}
@@ -210,26 +217,22 @@ func (t *table) ruleLine(widths []int) text.Line {
 	return out
 }
 
-// appendRecords uses the heading cells as field names. No labels are invented for
-// a table without a heading; each cell simply gets a line of its own. A blank row
-// keeps adjacent records distinct without introducing product-specific furniture.
+// In narrow layouts the heading cells label each record. A table
+// consisting of only its header still shows the heading values once.
 func (t *table) appendRecords(dst []text.Wrapped, room int) []text.Wrapped {
 	var keys []text.Line
 	records := t.rows
-	if t.header && len(t.rows) > 1 {
+	if len(t.rows) > 1 {
 		keys, records = t.rows[0], t.rows[1:]
 	}
 	for recordIndex, record := range records {
 		if recordIndex > 0 {
 			dst = append(dst, text.Wrapped{})
 		}
-		for column := range max(len(keys), len(record)) {
-			var key, value text.Line
-			if column < len(keys) {
+		for column, value := range record {
+			var key text.Line
+			if len(keys) > 0 {
 				key = keys[column]
-			}
-			if column < len(record) {
-				value = record[column]
 			}
 			line := make(text.Line, 0, len(key)+len(value)+1)
 			line = append(line, key...)
@@ -241,11 +244,4 @@ func (t *table) appendRecords(dst []text.Wrapped, room int) []text.Wrapped {
 		}
 	}
 	return dst
-}
-
-func (t *table) alignment(column int) layout.Align {
-	if column < 0 || column >= len(t.aligns) {
-		return layout.Start
-	}
-	return t.aligns[column]
 }

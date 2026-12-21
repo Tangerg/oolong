@@ -22,7 +22,7 @@ type Block struct {
 // HeightForWidth excludes inter-block spacing because only the composer knows
 // whether another block precedes this one.
 func (b Block) HeightForWidth(width int) int {
-	placed, _ := b.prepareLayout(context.Background(), width)
+	placed, _, _ := b.prepareLayout(context.Background(), width, nil)
 	return placed.height
 }
 
@@ -31,7 +31,7 @@ func (b Block) Draw(v grid.View) {
 		return
 	}
 	width, _ := v.Size()
-	placed, _ := b.prepareLayout(context.Background(), width)
+	placed, _, _ := b.prepareLayout(context.Background(), width, nil)
 	placed.draw(v)
 }
 
@@ -39,7 +39,7 @@ func (b Block) Draw(v grid.View) {
 // those cells affect selection offsets without becoming searchable content.
 func (b Block) Rows(width int) []text.Row {
 	ctx := context.Background()
-	placed, _ := b.prepareLayout(ctx, width)
+	placed, _, _ := b.prepareLayout(ctx, width, nil)
 	rows, _ := placed.project(ctx, 0)
 	return rows
 }
@@ -58,19 +58,23 @@ type blockLayout struct {
 	quotation   *prefixMark
 }
 
-func (b Block) prepareLayout(ctx context.Context, width int) (blockLayout, error) {
+func (b Block) prepareLayout(ctx context.Context, width int, prior *blockLayout) (blockLayout, int, error) {
 	if width <= 0 || b.body == nil {
-		return blockLayout{}, nil
+		return blockLayout{}, 0, nil
 	}
 	// Even a deeply nested block needs a content column. Clip its furniture to
 	// the same inset used for drawing, wrapping and semantic row offsets.
 	left := min(b.prefix.indent, width-1)
 	room := width - left
-	body, err := b.body.layout(ctx, room)
-	if err != nil {
-		return blockLayout{}, err
+	var earlier placedBody
+	if prior != nil && prior.left == left && prior.width == room {
+		earlier = prior.body
 	}
-	return blockLayout{body: body, left: left, width: room, height: body.height(), prefix: b.prefix, quotation: b.quotation()}, nil
+	body, kept, err := b.body.layout(ctx, room, earlier)
+	if err != nil {
+		return blockLayout{}, 0, err
+	}
+	return blockLayout{body: body, left: left, width: room, height: body.height(), prefix: b.prefix, quotation: b.quotation()}, kept, nil
 }
 
 // quotation is the innermost quotation enclosing the block. A list item draws
@@ -82,10 +86,10 @@ func (b Block) quotation() *prefixMark {
 	return b.prefix.rails
 }
 
-// blockBody is what a block holds. Each kind lays itself out at the width the
-// block's inset leaves it.
+// Only the first unsettled block may have a prior placement. Layout
+// reports how many of its leading rows are unchanged at the same width.
 type blockBody interface {
-	layout(ctx context.Context, width int) (placedBody, error)
+	layout(ctx context.Context, width int, prior placedBody) (body placedBody, kept int, err error)
 }
 
 // placedBody is a body laid out at one width. It draws into a view the size of
@@ -100,7 +104,7 @@ type placedBody interface {
 // textBody is wrapped paragraphs and headings.
 type textBody []text.Line
 
-func (b textBody) layout(_ context.Context, width int) (placedBody, error) {
+func (b textBody) layout(_ context.Context, width int, _ placedBody) (placedBody, int, error) {
 	var rows wrappedRows
 	for _, line := range b {
 		if wrapped := line.Wrap(width); rows == nil {
@@ -109,12 +113,7 @@ func (b textBody) layout(_ context.Context, width int) (placedBody, error) {
 			rows = append(rows, wrapped...)
 		}
 	}
-	return rows, nil
-}
-
-// table lays out as wrapped rows too; its records and dividers decide where.
-func (t *table) layout(_ context.Context, width int) (placedBody, error) {
-	return wrappedRows(t.appendRows(nil, width)), nil
+	return rows, 0, nil
 }
 
 type wrappedRows []text.Wrapped
@@ -136,8 +135,8 @@ func (r wrappedRows) project(_ context.Context, from int) ([]text.Row, error) {
 // projection cannot flatten its drawing contract.
 type embeddedBody struct{ child grid.Drawable }
 
-func (b embeddedBody) layout(_ context.Context, width int) (placedBody, error) {
-	return placedEmbedded{child: b.child, width: width, rows: max(0, b.child.HeightForWidth(width))}, nil
+func (b embeddedBody) layout(_ context.Context, width int, _ placedBody) (placedBody, int, error) {
+	return placedEmbedded{child: b.child, width: width, rows: max(0, b.child.HeightForWidth(width))}, 0, nil
 }
 
 type placedEmbedded struct {
@@ -158,20 +157,15 @@ func (p placedEmbedded) project(_ context.Context, from int) ([]text.Row, error)
 type codeBody struct {
 	lines sequence[text.Line]
 	wrap  bool
-	// grew is how the body of a streamed fence's earlier render was laid out.
-	// This body starts with that one's first kept lines, and at the same width
-	// their rows are this body's too, so only the lines after them are wrapped.
-	grew *placedCode
-	kept int
+	kept  int // complete lines retained from a previous fence
 }
 
-func (b codeBody) layout(_ context.Context, width int) (placedBody, error) {
-	placed := &placedCode{width: width}
-	from := 0
-	if b.grew != nil && b.grew.width == width {
-		rows := &b.grew.rows
-		placed.kept = sort.Search(rows.len(), func(i int) bool { return rows.at(i).line >= b.kept })
-		placed.rows, from = rows.prefix(placed.kept), b.kept
+func (b codeBody) layout(_ context.Context, width int, earlier placedBody) (placedBody, int, error) {
+	placed := &placedCode{}
+	from, kept := 0, 0
+	if old, ok := earlier.(*placedCode); ok && b.kept > 0 {
+		kept = sort.Search(old.rows.len(), func(i int) bool { return old.rows.at(i).line >= b.kept })
+		placed.rows, from = old.rows.prefix(kept), b.kept
 	}
 	for index, line := range b.lines.from(from) {
 		if !b.wrap {
@@ -182,15 +176,12 @@ func (b codeBody) layout(_ context.Context, width int) (placedBody, error) {
 			placed.rows.push(codeRow{Wrapped: row, line: index})
 		}
 	}
-	return placed, nil
+	return placed, kept, nil
 }
 
 // placedCode is a code body at one width.
 type placedCode struct {
-	rows  sequence[codeRow]
-	width int
-	// kept counts the leading rows shared with the layout its body grew from.
-	kept int
+	rows sequence[codeRow]
 }
 
 // codeRow is a row of code and the zero-based source line it shows.
@@ -219,7 +210,7 @@ func (p *placedCode) project(_ context.Context, from int) ([]text.Row, error) {
 // ruleBody is a thematic break: one row of a repeated glyph.
 type ruleBody struct{ glyph text.Span }
 
-func (b ruleBody) layout(context.Context, int) (placedBody, error) { return b, nil }
+func (b ruleBody) layout(context.Context, int, placedBody) (placedBody, int, error) { return b, 0, nil }
 
 func (ruleBody) height() int { return 1 }
 

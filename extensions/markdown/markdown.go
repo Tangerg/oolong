@@ -206,7 +206,7 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 		return previous, nil
 	}
 	result := &documentLayout{width: width, places: sequenceFor[placedBlock](d.blocks.len())}
-	if err := result.extend(ctx, &d.blocks, 0); err != nil {
+	if _, err := result.extend(ctx, &d.blocks, 0, nil); err != nil {
 		return nil, err
 	}
 	// A competing measurement may already have published this width and its rows.
@@ -220,25 +220,27 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 }
 
 // extend places blocks from index from on below the blocks already placed.
-func (d *documentLayout) extend(ctx context.Context, blocks *sequence[Block], from int) error {
+func (d *documentLayout) extend(ctx context.Context, blocks *sequence[Block], from int, prior *blockLayout) (int, error) {
+	retained := d.height
 	for index, block := range blocks.from(from) {
 		if err := context.Cause(ctx); err != nil {
-			return err
+			return 0, err
 		}
-		placed, err := block.prepareLayout(ctx, d.width)
+		placed, kept, err := block.prepareLayout(ctx, d.width, prior)
 		if err != nil {
-			return err
+			return 0, err
 		}
+		prior = nil
 		d.place(index, placed, block.blankBefore)
+		if kept > 0 {
+			retained = d.height - placed.height + kept
+		}
 	}
-	return context.Cause(ctx)
+	return retained, context.Cause(ctx)
 }
 
-// carry lays this snapshot out at the width of earlier, the layout of the
-// snapshot its first kept blocks came from. Those blocks keep their places and,
-// when earlier had them, their text rows; only the rest is wrapped and projected,
-// except the rows a growing fence kept from its earlier place. A different width
-// later is laid out from scratch as usual.
+// Carry the immutable block prefix, lending just the next placement
+// to the body that can prove which of its rows still have the same layout.
 func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int) error {
 	if earlier == nil {
 		return nil
@@ -249,18 +251,15 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 		last := result.places.at(shared - 1)
 		result.height = last.top + last.layout.height
 	}
-	keptRows := result.height
-	if err := result.extend(ctx, &d.blocks, kept); err != nil {
+	var prior *blockLayout
+	if shared < earlier.places.len() && earlier.places.at(shared).block == kept {
+		prior = &earlier.places.at(shared).layout
+	}
+	keptRows, err := result.extend(ctx, &d.blocks, kept, prior)
+	if err != nil {
 		return err
 	}
 	if rows := earlier.rows.Load(); rows != nil {
-		// A fence that grew kept the rows of its ended lines from earlier, where
-		// it sat in the same place.
-		if shared < result.places.len() {
-			if code, ok := result.places.at(shared).layout.body.(*placedCode); ok && code.kept > 0 {
-				keptRows = result.places.at(shared).top + code.kept
-			}
-		}
 		projection := &rowProjection{values: rows.values.prefix(keptRows)}
 		if err := result.project(ctx, shared, &projection.values); err != nil {
 			return err
@@ -269,19 +268,6 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 	}
 	d.layout.Store(result)
 	return nil
-}
-
-// code is the layout of a code body for block, if one was placed.
-func (d *documentLayout) code(block int) *placedCode {
-	if d == nil {
-		return nil
-	}
-	at := sort.Search(d.places.len(), func(index int) bool { return d.places.at(index).block >= block })
-	if at == d.places.len() || d.places.at(at).block != block {
-		return nil
-	}
-	code, _ := d.places.at(at).layout.body.(*placedCode)
-	return code
 }
 
 func (d *documentLayout) place(index int, block blockLayout, blankBefore bool) {

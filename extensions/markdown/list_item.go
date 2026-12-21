@@ -16,15 +16,15 @@ type listItem struct {
 	marker *prefixMark
 }
 
-func (item *listItem) layout(ctx context.Context, width int) (placedBody, error) {
+func (item *listItem) layout(ctx context.Context, width int, _ placedBody) (placedBody, int, error) {
 	body, err := item.body.prepareLayout(ctx, width)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return &listItemLayout{
 		body: body, marker: item.marker, rails: item.prefix.rails,
 		inset: min(item.prefix.indent, width-1),
-	}, nil
+	}, 0, nil
 }
 
 // A retained parent must draw and project the same child geometry after another

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
@@ -116,7 +117,7 @@ func markdownDrawPurityCases() []drawtest.Case {
 					{plain("name"), plain("description")},
 					{plain("one"), plain("a value long enough to wrap")},
 				},
-				header: true, separator: plain(" | "), divider: plain("-"),
+				aligns: []layout.Align{layout.Start, layout.Start}, separator: plain(" | "), divider: plain("-"),
 			},
 			blankBefore: true,
 		},

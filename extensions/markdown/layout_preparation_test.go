@@ -132,33 +132,34 @@ func captureText(rows [][]grid.Cell) []string {
 	return out
 }
 
+func prepareRevision(t *testing.T, render markdown.IncrementalRenderer, source string, earlier *markdown.Snapshot, width int) (*markdown.Snapshot, text.IncrementalProjector) {
+	t.Helper()
+	next, err := render(t.Context(), source, earlier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := next.PrepareWidth(t.Context(), width); err != nil {
+		t.Fatal(err)
+	}
+	layout, ready := next.PreparedLayout(width)
+	if !ready {
+		t.Fatal("missing prepared rows")
+	}
+	projection, ok := layout.(text.IncrementalProjector)
+	if !ok {
+		t.Fatal("prepared Markdown layout cannot project changed rows")
+	}
+	return next, projection
+}
+
 func TestPreparedRowsAcrossSkippedRevisions(t *testing.T) {
 	const width, paragraphs = 18, 100
 	render := markdown.Look{}.Incremental()
-	prepare := func(source string, earlier *markdown.Snapshot, width int) (*markdown.Snapshot, text.IncrementalProjector) {
-		t.Helper()
-		next, err := render(t.Context(), source, earlier)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := next.PrepareWidth(t.Context(), width); err != nil {
-			t.Fatal(err)
-		}
-		layout, ready := next.PreparedLayout(width)
-		if !ready {
-			t.Fatal("missing prepared rows")
-		}
-		projection, ok := layout.(text.IncrementalProjector)
-		if !ok {
-			t.Fatal("prepared Markdown layout cannot project changed rows")
-		}
-		return next, projection
-	}
 	source := strings.Repeat("steady **paragraph** with wrap\n\n", paragraphs) + "some"
-	first, earlier := prepare(source, nil, width)
+	first, earlier := prepareRevision(t, render, source, nil, width)
 	old := earlier.Rows(width)
-	middle, _ := prepare(source+" more", first, width)
-	last, current := prepare(source+" more\n\nnew **tail**\n\nnext", middle, width)
+	middle, _ := prepareRevision(t, render, source+" more", first, width)
+	last, current := prepareRevision(t, render, source+" more\n\nnew **tail**\n\nnext", middle, width)
 	shared, tail := current.RowsSince(width, earlier)
 	want := last.Rows(width)
 	if shared == 0 || len(tail) == 0 || !reflect.DeepEqual(slices.Concat(old[:shared], tail), want) {
@@ -176,11 +177,44 @@ func TestPreparedRowsAcrossSkippedRevisions(t *testing.T) {
 	if !reflect.DeepEqual(current.Rows(width), want) || !reflect.DeepEqual(earlier.Rows(width), old) {
 		t.Fatal("caller edits changed prepared rows")
 	}
-	_, unrelated := prepare(strings.Repeat("other\n\n", paragraphs), nil, width)
-	_, narrower := prepare(source, first, width-1)
+	_, unrelated := prepareRevision(t, render, strings.Repeat("other\n\n", paragraphs), nil, width)
+	_, narrower := prepareRevision(t, render, source, first, width-1)
 	for _, other := range []text.Projector{unrelated, narrower, nil} {
 		if n, all := current.RowsSince(width, other); n != 0 || !reflect.DeepEqual(all, want) {
 			t.Errorf("unexpected prefix of %d rows against an unrelated layout", n)
 		}
+	}
+}
+
+func TestPreparedTableSharesOnlyMatchingRows(t *testing.T) {
+	const width = 28
+	const header = "| animal | age |\n"
+	const columns = "| --- | ---: |\n"
+	const record = "| [cat](https://example.test/a) | 12 |\n"
+	render := markdown.Look{}.Incremental()
+	source := header + columns + strings.Repeat(record, 80)
+	before, projection := prepareRevision(t, render, source, nil, width)
+	rows := projection.Rows(width)
+	for _, tc := range []struct {
+		name, source string
+		shared       bool
+	}{
+		{"append", source + "| dog | 8 |", true},
+		{"link", strings.Replace(source, "/a", "/b", 1), false},
+		{"alignment", strings.Replace(source, "---:", ":---", 1), false},
+		{"wider", source + "| alligator | 12 |", false},
+		{"shorter", header + columns + strings.Repeat(record, 70), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, current := prepareRevision(t, render, tc.source, before, width)
+			n, tail := current.RowsSince(width, projection)
+			whole, err := markdown.Render(t.Context(), tc.source, markdown.Look{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (n > 0) != tc.shared || !reflect.DeepEqual(slices.Concat(rows[:n], tail), whole.Rows(width)) {
+				t.Fatalf("retained %d rows, want shared=%v and whole-render geometry", n, tc.shared)
+			}
+		})
 	}
 }

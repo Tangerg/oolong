@@ -162,6 +162,17 @@ func TestEmptyTableStillBudgetsItsSeparators(t *testing.T) {
 	}
 }
 
+func TestTableDelimiterFixesRecordWidth(t *testing.T) {
+	const head = "| name | count |\n| --- | ---: |\n"
+	got := mustRender(t, head+"| tea |\n| 水 | 2 | extra |", markdown.Look{})
+	want := mustRender(t, head+"| tea | |\n| 水 | 2 |", markdown.Look{})
+	for _, width := range []int{5, 32} {
+		if !reflect.DeepEqual(got.Rows(width), want.Rows(width)) {
+			t.Errorf("missing and excess cells changed the declared columns at width %d", width)
+		}
+	}
+}
+
 func TestPreparedMarkdownRetainsSelectableRowsWhenTheSourceChangesWidth(t *testing.T) {
 	doc := mustRender(t, "abcdef", markdown.Look{})
 	if err := doc.PrepareWidth(t.Context(), 3); err != nil {

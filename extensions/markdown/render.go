@@ -39,7 +39,7 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 		return &Snapshot{}, nil
 	}
 	r := &renderer{look: look, input: blockContext{Context: gparser.NewContext()}}
-	r.resume(source, earlier)
+	layout := r.resume(source, earlier)
 	kept := r.blocks.len()
 	root, err := r.input.parse(r.source)
 	if err != nil {
@@ -65,7 +65,7 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 			s.references = detachReferences(definitions)
 		}
 	}
-	if err := snapshot.carry(ctx, r.layout, kept); err != nil {
+	if err := snapshot.carry(ctx, layout, kept); err != nil {
 		return nil, joinDiagnostics(r.diagnostics, err)
 	}
 	return snapshot, joinDiagnostics(r.diagnostics)
@@ -137,19 +137,19 @@ type listShape struct {
 // resume borrows only the immutable prefix of a compatible snapshot.
 // Parser offsets are local to this revision's input, including an opening
 // line that is replayed to reconstruct the block still being edited.
-func (r *renderer) resume(source string, earlier *Snapshot) {
+func (r *renderer) resume(source string, earlier *Snapshot) *documentLayout {
 	r.window.raw = source
 	if earlier == nil || earlier.settled == nil || earlier.settled.look != r.look || !strings.HasPrefix(source, earlier.settled.source) {
 		r.source = []byte(normalizeSource(source))
-		return
+		return nil
 	}
 	s := earlier.settled
-	r.layout = earlier.layout.Load()
 	r.blocks = earlier.blocks.prefix(s.blocks)
 	r.diagnostics = s.diagnostics
 	r.input.prior = s.references
 	r.prior = s.partial
 	r.source = r.window.after(s)
+	return earlier.layout.Load()
 }
 
 func (r *renderer) continued(n ast.Node) continuation {
@@ -285,7 +285,6 @@ type renderer struct {
 	input       blockContext
 	window      sourceWindow
 	source      []byte
-	layout      *documentLayout
 	prior       continuation
 	next        cut
 	blocks      sequence[Block]
@@ -521,7 +520,6 @@ func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
 	if prior, ok := r.continued(n).(openFence); ok {
 		body.lines = prior.lines.prefix(prior.kept)
 		body.kept = prior.kept
-		body.grew = r.layout.code(r.blocks.len())
 	}
 	body = r.lines(body, lines)
 	if fence, ok := n.(*ast.FencedCodeBlock); ok && n == r.next.node && n.Parent().Kind() == ast.KindDocument {
@@ -585,38 +583,24 @@ const (
 // depends on its contents and on the final region at the same time; flattening it
 // during parsing loses the information needed to make a narrow table readable.
 func (r *renderer) table(n *east.Table, in frame) {
-	rows, header := r.cells(n)
-	if len(rows) == 0 {
-		return
+	// GFM always supplies a header followed by rectangular records.
+	// Its delimiter fixes the column count, even for missing or extra cells.
+	t := &table{
+		rows: make([][]text.Line, 0, n.ChildCount()), aligns: columnAlignments(n.Alignments),
+		separator: text.Of(r.column(), r.look.Rail).Field(),
+		divider:   text.Of(r.look.Glyphs.Divider, r.look.Rule).Field(),
+		rail:      r.look.Rail, rule: r.look.Rule,
 	}
-	r.push(Block{
-		body: &table{
-			rows: rows, aligns: columnAlignments(n.Alignments), header: header,
-			separator: text.Of(r.column(), r.look.Rail).Field(),
-			divider:   text.Of(r.look.Glyphs.Divider, r.look.Rule).Field(),
-			rail:      r.look.Rail, rule: r.look.Rule,
-		},
-	}, in)
-}
-
-// cells reads the table into styled cells and says whether the first row is its
-// heading. Cells remain logical lines; wrapping belongs to table layout.
-func (r *renderer) cells(n *east.Table) (rows [][]text.Line, header bool) {
+	style := r.look.Strong
 	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-		style := r.look.Text
-		if _, is := child.(*east.TableHeader); is {
-			style = r.look.Strong
-			header = header || len(rows) == 0
-		}
-		var row []text.Line
+		row := make([]text.Line, 0, len(t.aligns))
 		for cell := child.FirstChild(); cell != nil; cell = cell.NextSibling() {
-			// Markdown table syntax cannot express a line break inside a cell, and
-			// inline content always yields at least one, possibly empty, line.
 			row = append(row, r.inline(cell, style)[0].Field())
 		}
-		rows = append(rows, row)
+		t.rows = append(t.rows, row)
+		style = r.look.Text
 	}
-	return rows, header
+	r.push(Block{body: t}, in)
 }
 
 // column is what goes between two cells: the look's bar where it has one, and room
