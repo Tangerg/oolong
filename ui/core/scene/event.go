@@ -183,14 +183,15 @@ func (e Event) Capture() error {
 	return nil
 }
 
-// CapturedInput retains only the immutable hit map current at input arrival.
-// Its lifetime is bounded by the host's input queue; processing never replaces
-// that map with a newer layout and thereby retargets an old physical click.
+// CapturedInput binds a report to at most one layout. A report captured
+// during admission carries the writer evidence needed to verify that exact
+// candidate after settlement. A later layout cannot retarget the report.
 type CapturedInput struct {
-	bytes  int
-	input  input.Event
-	root   *Root
-	layout *layoutSnapshot
+	bytes           int
+	input           input.Event
+	root            *Root
+	layout          *layoutSnapshot
+	pendingSequence uint64
 }
 
 func (c CapturedInput) Input() input.Event { return c.input }
@@ -222,7 +223,15 @@ func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64
 	if !known {
 		return captured
 	}
-	captured.layout = r.published.Load().layoutAt(sequence, &mouse.At)
+	history := r.published.Load()
+	if history != nil && history.pending != nil {
+		if sequence != 0 {
+			captured.layout = history.pending
+			captured.pendingSequence = sequence
+		}
+		return captured
+	}
+	captured.layout = history.layoutAt(sequence, &mouse.At)
 	return captured
 }
 
@@ -244,6 +253,13 @@ func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) Capture
 	return CapturedInput{bytes: size, input: input.Stamp(mouse, time.Now()), root: r, layout: layout}
 }
 
+// Only a new writer sequence can prove that this layout was written before
+// its admission. Inherited or repeated sequences cannot identify a candidate.
+func (s *layoutSnapshot) matchesWrite(sequence uint64, at time.Time) bool {
+	return s.sequence == sequence && !s.writeReady.IsZero() &&
+		at.After(s.writeReady) && !at.Equal(s.admittedAt)
+}
+
 func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSnapshot {
 	if g == nil {
 		return nil
@@ -252,7 +268,7 @@ func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSna
 		if snapshot.sequence > sequence {
 			continue
 		}
-		if arrived == nil || arrived.After(snapshot.admittedAt) {
+		if arrived == nil || arrived.After(snapshot.admittedAt) || snapshot.matchesWrite(sequence, *arrived) {
 			return snapshot
 		}
 		if arrived.Equal(snapshot.admittedAt) || snapshot.hasOutput {
@@ -293,7 +309,7 @@ func (r *Root) HandleInput(event CapturedInput) bool {
 	}
 	var consumed bool
 	if mouse, ok := event.input.(input.Mouse); ok {
-		if !r.current(event.layout) {
+		if !r.current(event.layout) || (event.pendingSequence != 0 && !event.layout.matchesWrite(event.pendingSequence, mouse.At)) {
 			event.layout = nil
 		}
 		consumed = r.mouse(mouse, event.layout)

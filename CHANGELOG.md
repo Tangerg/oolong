@@ -10,6 +10,10 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [ui/v0.41.4] — 2026-12-22
+
+Physical pointer reports can reach a frame that finished writing before the scene committed its geometry. The writer must confirm that frame’s exact new sequence at arrival. An aborted frame or a reused sequence cannot redirect a click to another control.
+
 ## [extensions/markdown/v0.35.3] — 2026-12-21
 
 Incremental rendering can reuse unchanged table headers and rows even when they fill only part of a chunk. Shortening a document releases discarded rows and errors from earlier renders. Inline rendering follows the existing document tree and uses less memory on long lists of styled words.

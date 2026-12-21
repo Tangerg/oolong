@@ -104,7 +104,7 @@ func TestEqualAdmissionTimestampsCannotSelectGeometryInEitherOrder(t *testing.T)
 	}
 }
 
-func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
+func TestCompletedWriteDuringAdmissionIdentifiesOnlyItsOwnMap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, value, hit := inputProjection(t, 0)
 		draw(t, r, 1, 1, 1)
@@ -115,13 +115,25 @@ func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
 		time.Sleep(time.Nanosecond)
 		arrival := time.Now()
 		captured := mouseAt(r, arrival, 2)
+		previous := mouseAt(r, arrival, 1)
+		other := mouseAt(r, arrival, 3)
 		time.Sleep(time.Nanosecond)
 		candidate.Commit(2)
-		r.HandleInput(captured)
-		r.HandleInput(mouseAt(r, arrival, 2))
+		r.HandleInput(previous)
+		r.HandleInput(other)
 		if *hit != 0 {
-			t.Fatal("input between transport completion and commit acquired a hit map")
+			t.Fatalf("unrelated writer evidence authorized projection %d", *hit)
 		}
+		r.HandleInput(captured)
+		if *hit != 2 {
+			t.Fatalf("report queued before commit hit projection %d", *hit)
+		}
+		*hit = 0
+		r.HandleInput(mouseAt(r, arrival, 2))
+		if *hit != 2 {
+			t.Fatalf("report delivered after commit hit projection %d", *hit)
+		}
+		*hit = 0
 		time.Sleep(time.Nanosecond)
 		r.HandleInput(mouseAt(r, time.Now(), 2))
 		if *hit != 2 {
@@ -130,9 +142,12 @@ func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
 		candidate, err = r.Prepare(grid.NewSurface(1, 1).View())
 		testcheck.NoError(t, err)
 		*hit = 0
+		time.Sleep(time.Nanosecond)
 		duringAdmission := mouseAt(r, time.Now(), 2)
+		abandoned := mouseAt(r, time.Now(), 3)
 		candidate.Abort()
 		r.HandleInput(duringAdmission)
+		r.HandleInput(abandoned)
 		if *hit != 0 {
 			t.Fatal("aborting a frame retroactively authorized input from its admission gap")
 		}
@@ -145,6 +160,27 @@ func TestAdmissionGapDoesNotAuthorizeThePreviousMap(t *testing.T) {
 			t.Fatal("aborted admission kept its coordinate barrier")
 		}
 	})
+}
+
+func TestReusedWriterPrefixCannotProveNewGeometryDuringAdmission(t *testing.T) {
+	for _, sequence := range []uint64{0, 1} {
+		synctest.Test(t, func(t *testing.T) {
+			r, value, hit := inputProjection(t, 0)
+			draw(t, r, 1, 1, 1)
+			r.Wrote(1)
+			*value = 2
+			candidate, err := r.Prepare(grid.NewSurface(1, 1).View())
+			testcheck.NoError(t, err)
+			time.Sleep(time.Nanosecond)
+			held := mouseAt(r, time.Now(), 1)
+			time.Sleep(time.Nanosecond)
+			candidate.Commit(sequence)
+			r.HandleInput(held)
+			if *hit != 0 {
+				t.Fatalf("commit %d reused a previous receipt for projection %d", sequence, *hit)
+			}
+		})
+	}
 }
 
 func TestInputHistoryKeepsCapturedMapsAndRejectsEvictedEvidence(t *testing.T) {

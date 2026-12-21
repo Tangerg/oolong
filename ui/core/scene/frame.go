@@ -195,6 +195,7 @@ type layoutSnapshot struct {
 	byNode      map[NodeID]int
 	projections map[stagedState]any
 	admittedAt  time.Time
+	writeReady  time.Time
 	hasOutput   bool
 	epoch       *byte
 }
@@ -219,6 +220,7 @@ type Prepared struct {
 	tx       *transaction
 	layout   *layoutSnapshot
 	previous *inputGeometry
+	readyAt  time.Time
 }
 
 // Commit atomically publishes the candidate after writer admission. Zero inherits
@@ -243,6 +245,9 @@ func (p *Prepared) Commit(sequence uint64) {
 	r.layout = p.layout
 	r.frames.admit(p.layout)
 	p.layout.admittedAt = time.Now()
+	if sequence > committed {
+		p.layout.writeReady = p.readyAt
+	}
 	p.settle(p.previous.withFrame(p.layout, r.inputHistory))
 	r.signal()
 }
@@ -312,9 +317,10 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 		candidate.projections[state] = state.prepared()
 	}
 	r.pending = prepared
-	// Writer admission can precede Commit. Withdrawing history keeps new input
-	// from acquiring the previous hit map during that gap.
-	prepared.previous = r.published.Swap(nil)
+	// A fast writer can complete before Commit returns. A physical report
+	// can retain this candidate's identity, never the previous hit map.
+	prepared.readyAt = time.Now()
+	prepared.previous = r.published.Swap(&inputGeometry{pending: candidate})
 	succeeded = true
 	return prepared, nil
 }
@@ -398,6 +404,9 @@ func (r *Root) InvalidateGeometry() {
 
 type inputGeometry struct {
 	layouts []*layoutSnapshot
+	// Readers outside the owner may copy this pointer but must not inspect
+	// the candidate. Only the owner can resolve it after settlement.
+	pending *layoutSnapshot
 }
 
 func (g *inputGeometry) withFrame(snapshot *layoutSnapshot, limit int) *inputGeometry {
