@@ -65,7 +65,7 @@ for _, form := range forms {
 
 标签和装饰文本使用 `line := text.Of(value, style)`，配合它的 `Width` 与 `Draw` 方法。控制字符过滤、字素边界和 tab stops 由同一文字投影解释。Tab 从该文字行自身的起点计算，移动或裁剪视图不会改变其列位置。`grid.View.Text` 是更底层的单元格写入能力，不展开 tab。
 
-`text.Projector` 通过 `Row.Content` 提供与绘制相同的 `text.Line` 投影。交付完整标签时使用 `line.Display().Clone()`：过滤控制字符，保留 tab 和显式字素边界，并使返回的 spans 与生产者脱离共享。`Entry.Rows` 在水平裁剪后仍保留这份完整投影，避免调整宽度改变已有选择的文本身份。`Line.String()` 提供复制或匹配所需的字节；从这些字节重建几何会丢失显式边界。Tab 展开以及所有字节到列的转换由文字布局负责。
+`text.Projector` 通过 `Row.Content` 提供与绘制相同的 `text.Line` 投影。交付完整标签时使用 `line.Display().Clone()`：过滤控制字符，保留 tab 和显式字素边界，并按 `Rows` 的约定让调用方独占返回的 spans。`Entry.Rows` 在水平裁剪后仍保留这份完整投影，避免调整宽度改变已有选择的文本身份。`Line.String()` 提供复制或匹配所需的字节；从这些字节重建几何会丢失显式边界。Tab 展开以及所有字节到列的转换由文字布局负责。
 
 [Base 参考](../base/index.md)与 [kit 参考](../kit/index.md)定义两侧职责。[State 示例](https://github.com/Tangerg/oolong/tree/main/examples/state) 展示显式所有者更新与归一化，不保留竞争性的 accessor 存储。
 

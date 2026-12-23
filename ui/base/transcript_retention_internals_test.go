@@ -7,12 +7,14 @@ import (
 	"os/exec"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"weak"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
@@ -58,7 +60,7 @@ func TestTranscriptCommitReleasesPayloadAndPlacement(t *testing.T) {
 	if transcript.Layout().StartRow() != 1023 || transcript.Layout().Height() != 1 {
 		t.Fatalf("retained extent=%d+%d", transcript.Layout().StartRow(), transcript.Layout().Height())
 	}
-	if len(transcript.geometry.Value().blocks) != 1 {
+	if transcript.geometry.Value().blocks.Len() != 1 {
 		t.Fatal("new projection retains retired placements")
 	}
 }
@@ -71,19 +73,19 @@ func TestShorterTranscriptReleasesDiscardedRows(t *testing.T) {
 		{nil, "0\n1"},
 		{[]text.Row{{Content: text.Of("new", grid.Style{})}}, "0\n1\nnew"},
 	} {
-		current, discarded := func() (*transcriptTextMap, weak.Pointer[transcriptRow]) {
+		current, discarded := func() (*transcriptTextMap, weak.Pointer[text.Span]) {
 			rows := make([]text.Row, 1024)
 			for i := range rows {
 				rows[i].Content = text.Of(strconv.Itoa(i), grid.Style{})
 			}
-			old := newTranscriptTextMap(nil, 0, rows)
-			return newTranscriptTextMap(old, 2, tc.tail), weak.Make(old.rows[len(rows)-1])
+			old := newTranscriptTextMap(persistent.Sequence[transcriptRow]{}, 0, slices.Values(rows))
+			return newTranscriptTextMap(old.rows, 2, slices.Values(tc.tail)), weak.Make(&rows[len(rows)-1].Content[0])
 		}()
 		runtime.GC()
 		if discarded.Value() != nil {
 			t.Errorf("retaining two lines and %d new rows kept the removed suffix alive", len(tc.tail))
 		}
-		if got := current.text(); got != tc.want {
+		if got := joinPieces(current.pieces(text.Range{End: current.end()})); got != tc.want {
 			t.Errorf("shortened text = %q, want %q", got, tc.want)
 		}
 	}

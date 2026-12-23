@@ -1,32 +1,20 @@
 package base
 
 import (
-	"crypto/sha256"
 	"encoding/binary"
+	"hash/maphash"
+	"iter"
 	"sort"
-	"sync"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
-
-// XOR of two prefix digests covers the blocks in their half-open interval.
-// Each text digest includes its block ID and revision, so equal or exchanged
-// bodies in different blocks cannot cancel one another. Points retain no bodies.
-type projectionDigest [sha256.Size]byte
-
-func (a projectionDigest) xor(b projectionDigest) projectionDigest {
-	for i := range a {
-		a[i] ^= b[i]
-	}
-	return a
-}
 
 type placed struct {
 	revision    uint64
 	mapping     *transcriptTextMap
-	id          BlockID
 	block       grid.Drawable
 	height, top int
 }
@@ -34,39 +22,42 @@ type placed struct {
 // TranscriptLayout is immutable geometry and text mapping for one complete scene candidate.
 type TranscriptLayout struct {
 	key         transcriptLayoutKey
-	blocks      []placed
-	ranges      *transcriptRangeIndex
+	blocks      persistent.Sequence[placed]
 	rows, start int
 	first       BlockID
 }
 
-// Only selections with interior blocks need this immutable index. A point or
-// range holds its digest alone, so a selection cannot pin historical renderers.
-type transcriptRangeIndex struct {
-	once     sync.Once
-	prefixes []projectionDigest
+// from yields the blocks from id on in display order.
+func (l TranscriptLayout) from(id BlockID) iter.Seq2[BlockID, placed] {
+	return func(yield func(BlockID, placed) bool) {
+		for i, block := range l.blocks.From(int(id - l.first)) { //nolint:gosec // G115: callers pass a placed identity.
+			if !yield(l.first+BlockID(i), block) { //nolint:gosec // G115: an index is never negative.
+				return
+			}
+		}
+	}
 }
 
-func (l TranscriptLayout) interior(first, last BlockID) projectionDigest {
+// interior identifies the content between two blocks, without retaining it.
+// Zero means that there is none.
+func (l TranscriptLayout) interior(first, last BlockID) uint64 {
 	if last-first <= 1 {
-		return projectionDigest{}
+		return 0
 	}
-	index := l.ranges
-	index.once.Do(func() {
-		prefixes := make([]projectionDigest, len(l.blocks)+1)
-		for i, block := range l.blocks {
-			var data [16 + sha256.Size]byte
-			binary.LittleEndian.PutUint64(data[:8], uint64(block.id))
-			binary.LittleEndian.PutUint64(data[8:16], block.revision)
-			if block.mapping != nil {
-				digest := block.mapping.fingerprint()
-				copy(data[16:], digest[:])
-			}
-			prefixes[i+1] = prefixes[i].xor(sha256.Sum256(data[:]))
+	var h maphash.Hash
+	h.SetSeed(projectionSeed)
+	for id, block := range l.from(first + 1) {
+		if id == last {
+			break
 		}
-		index.prefixes = prefixes
-	})
-	return index.prefixes[first+1].xor(index.prefixes[last])
+		var identity [16]byte
+		binary.LittleEndian.PutUint64(identity[:8], block.revision)
+		if block.mapping != nil {
+			binary.LittleEndian.PutUint64(identity[8:], block.mapping.fingerprint())
+		}
+		h.Write(identity[:])
+	}
+	return h.Sum64()
 }
 
 type transcriptLayoutKey struct {
@@ -77,12 +68,12 @@ type transcriptLayoutKey struct {
 
 // Only a committed placement at the same width can lend its measured body and
 // text mapping. Its absolute top belongs to the new frame.
-func (l TranscriptLayout) measure(item *TranscriptItem, width int) (placed, bool) {
+func (l TranscriptLayout) measure(item *TranscriptItem, width int) placed {
 	change := item.content()
 	revision := uint64(change.BodyRevision)
 	if l.Width() == width {
 		if previous, ok := l.placed(item.id); ok && previous.revision == revision {
-			return previous, true
+			return previous
 		}
 	}
 	body := change.Body
@@ -93,7 +84,7 @@ func (l TranscriptLayout) measure(item *TranscriptItem, width int) (placed, bool
 	if body != nil && width > 0 {
 		height = max(body.HeightForWidth(width), 0)
 	}
-	return placed{id: item.id, revision: revision, block: body, height: height}, false
+	return placed{revision: revision, block: body, height: height}
 }
 
 // SameProjection reports whether physical row coordinates refer to the same
@@ -136,18 +127,15 @@ func (l TranscriptLayout) window(from, count int) (int, int, bool) {
 	return from, max(end-from, 0), end > from
 }
 
+// visible is the half-open index span of the blocks touching a row window.
 func (l TranscriptLayout) visible(from, rows int) (first, last int) {
+	n := l.blocks.Len()
 	from, rows, ok := l.window(from, rows)
 	if !ok {
-		return len(l.blocks), len(l.blocks)
+		return n, n
 	}
-	return rowIndices(l.blocks, from, from+rows)
-}
-
-func rowIndices(blocks []placed, from, to int) (first, last int) {
-	first = sort.Search(len(blocks), func(i int) bool { return blocks[i].top+blocks[i].height > from })
-	last = first + sort.Search(len(blocks)-first, func(i int) bool { return blocks[first+i].top >= to })
-	return first, last
+	first = sort.Search(n, func(i int) bool { b := l.blocks.At(i); return b.top+b.height > from })
+	return first, first + sort.Search(n-first, func(i int) bool { return l.blocks.At(first+i).top >= from+rows })
 }
 
 // At resolves a row to its content identity and local row offset, skipping empty placements.
@@ -156,8 +144,7 @@ func (l TranscriptLayout) At(row int) (BlockID, int, bool) {
 	if first == last {
 		return 0, 0, false
 	}
-	b := l.blocks[first]
-	return b.id, row - b.top, true
+	return l.first + BlockID(first), row - l.blocks.At(first).top, true //nolint:gosec // G115: an index is never negative.
 }
 
 // Draw clips the committed rows to view without reflowing their bodies.
@@ -167,7 +154,10 @@ func (l TranscriptLayout) Draw(view grid.View, from int) {
 		return
 	}
 	first, last := l.visible(layout.Translate(from, visible.Min.Y), visible.Dy())
-	for _, b := range l.blocks[first:last] {
+	for i, b := range l.blocks.From(first) {
+		if i == last {
+			break
+		}
 		if b.block != nil && b.height > 0 {
 			b.block.Draw(view.Sub(grid.Area(0, b.top-from, l.Width(), b.height)))
 		}
@@ -182,15 +172,19 @@ func (l TranscriptLayout) Rows(from, count int) []text.Row {
 	}
 	out := make([]text.Row, count)
 	first, last := l.visible(from, count)
-	for _, b := range l.blocks[first:last] {
+	for i, b := range l.blocks.From(first) {
+		if i == last {
+			break
+		}
 		if b.mapping == nil {
 			continue
 		}
-		source := min(max(from-b.top, 0), len(b.mapping.rows))
-		destination := max(b.top-from, 0)
-		n := min(len(out)-destination, len(b.mapping.rows)-source)
-		for i, row := range b.mapping.rows[source : source+n] {
-			out[destination+i] = row.Clone()
+		for i, row := range b.mapping.rows.From(max(from-b.top, 0)) {
+			at := b.top + i - from
+			if at >= len(out) {
+				break
+			}
+			out[at] = row.Clone()
 		}
 	}
 	return out
@@ -199,13 +193,5 @@ func (l TranscriptLayout) Rows(from, count int) []text.Row {
 // Visible returns the half-open identity span touched by a row window.
 func (l TranscriptLayout) Visible(from, rows int) (BlockID, BlockID) {
 	a, b := l.visible(from, rows)
-	first := l.first + BlockID(len(l.blocks))
-	if a < len(l.blocks) {
-		first = l.blocks[a].id
-	}
-	last := first
-	if b > a {
-		last = l.blocks[b-1].id + 1
-	}
-	return first, last
+	return l.first + BlockID(a), l.first + BlockID(max(a, b)) //nolint:gosec // G115: indices are never negative.
 }

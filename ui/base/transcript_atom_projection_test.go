@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -273,33 +274,6 @@ func TestTranscriptCaretResolvesBothSidesOfEmptyJoinedRows(t *testing.T) {
 	}
 }
 
-func TestTranscriptOwnsTheProjectorsSpanStorage(t *testing.T) {
-	content := text.Line{{Text: " "}, {Text: "🏻X", BreakBefore: true}}
-	model := transcriptModel(t, base.TranscriptConfig{})
-	transcriptAdd(t, model, projectedRows{{Content: content}})
-	transcriptCommit(t, transcriptScene(t, model), 8, 1, 1)
-	projection := model.Layout()
-	if content[0].BreakBefore {
-		t.Fatal("logical rejoining changed the projector's span")
-	}
-	selected, ok := projection.Hit(base.Point{Col: 1})
-	if !ok {
-		t.Fatal("missing independent modifier")
-	}
-	content[0].Text = "changed"
-	content[1].BreakBefore = false
-	if got := projection.Rows(0, 1)[0].Content; got.String() != " 🏻X" || got.Width() != 4 {
-		t.Fatalf("projector changed the committed rows: %q/%d", got.String(), got.Width())
-	}
-	if got, ok := projection.Caret(selected.End); !ok || got != (base.Point{Col: 3}) {
-		t.Fatalf("projector changed committed geometry: %+v, %v", got, ok)
-	}
-	model.Selection().Set(model.Layout(), selected)
-	if copied, err := model.Selection().Text(projection); err != nil || copied != "🏻" {
-		t.Fatalf("projector changed committed logical text: %q, %v", copied, err)
-	}
-}
-
 func TestTranscriptHighlightSaturatesAProjectedColumn(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, m, projectedRows{{Content: text.Of("中", grid.Style{}), Offset: math.MaxInt - 1}})
@@ -336,24 +310,44 @@ func TestTranscriptAcceptsSearchAtTheProjectedColumnBoundaries(t *testing.T) {
 	}
 }
 
-type revisedRows struct {
-	projectedRows
-	shared int
-	used   bool
+// revisedRows keeps separate rows for a narrow and a wide layout.
+type revisedRows struct{ narrow, wide persistent.Sequence[text.Row] }
+
+func (r revisedRows) HeightForWidth(width int) int { return r.RowSequence(width).Len() }
+
+func (r revisedRows) RowSequence(width int) persistent.Sequence[text.Row] {
+	if width > 10 {
+		return r.wide
+	}
+	return r.narrow
 }
 
-func (r *revisedRows) RowsSince(int, text.Projector) (int, []text.Row) {
-	r.used = true
-	return r.shared, r.projectedRows[r.shared:]
+func (r revisedRows) Rows(width int) []text.Row {
+	rows := make([]text.Row, r.HeightForWidth(width))
+	for i, row := range r.RowSequence(width).From(0) {
+		rows[i] = row.Clone()
+	}
+	return rows
+}
+
+func (r revisedRows) Draw(view grid.View) {
+	width, _ := view.Size()
+	projectedRows(r.Rows(width)).Draw(view)
+}
+
+func keepRows(rows persistent.Sequence[text.Row], kept int, tail ...text.Row) persistent.Sequence[text.Row] {
+	next := rows.Keep(kept)
+	next.Append(tail...)
+	return next.Sequence()
 }
 
 func TestTranscriptReadersCanFirstAccessAnEarlierRevisionTogether(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
-	first := projectedRows{{Content: text.Of("a", grid.Style{})}, {}}
-	item := transcriptAdd(t, m, first)
+	first := keepRows(persistent.Sequence[text.Row]{}, 0, text.Row{Content: text.Of("a", grid.Style{})}, text.Row{})
+	item := transcriptAdd(t, m, revisedRows{narrow: first})
 	root := transcriptScene(t, m)
 	transcriptCommit(t, root, 8, 4, 1)
-	next := &revisedRows{projectedRows: append(first, text.Row{Content: text.Of("猫", grid.Style{})}), shared: 2}
+	next := revisedRows{narrow: keepRows(first, 2, text.Row{Content: text.Of("猫", grid.Style{})})}
 	if err := m.Replace(item.ID(), next); err != nil {
 		t.Fatal(err)
 	}
@@ -381,13 +375,14 @@ func TestTranscriptReadersCanFirstAccessAnEarlierRevisionTogether(t *testing.T) 
 }
 
 func TestTranscriptReplacesPartialLogicalLines(t *testing.T) {
-	first := projectedRows{
-		{Content: text.Of("first", grid.Style{})},
-		{Content: text.Of("alpha", grid.Style{})},
-		{Joined: true, Content: text.Of("beta", grid.Style{})},
-	}
+	beta := text.Row{Joined: true, Content: text.Of("beta", grid.Style{})}
+	first := keepRows(persistent.Sequence[text.Row]{}, 0,
+		text.Row{Content: text.Of("first", grid.Style{})},
+		text.Row{Content: text.Of("alpha", grid.Style{})},
+		beta,
+	)
 	m := transcriptModel(t, base.TranscriptConfig{})
-	item := transcriptAdd(t, m, &first)
+	item := transcriptAdd(t, m, revisedRows{narrow: first})
 	root := transcriptScene(t, m)
 	transcriptCommit(t, root, 10, 4, 1)
 	initial := m.Layout()
@@ -398,19 +393,16 @@ func TestTranscriptReplacesPartialLogicalLines(t *testing.T) {
 		{projectedRows{{Content: text.Of("third", grid.Style{})}}, "first\nalpha\nthird"},
 		{projectedRows{{Joined: true, Gap: " ", Content: text.Of("word", grid.Style{})}}, "first\nalpha word"},
 		{nil, "first\nalpha"},
-		{first[2:], "first\nalphabeta"},
+		{projectedRows{beta}, "first\nalphabeta"},
 	} {
-		updated := &revisedRows{projectedRows: slices.Concat(first[:2], tc.tail), shared: 2}
+		updated := revisedRows{narrow: keepRows(first, 2, tc.tail...)}
 		if err := m.Replace(item.ID(), updated); err != nil {
 			t.Fatal(err)
 		}
 		transcriptCommit(t, root, 10, 4, uint64(i+2))
 		l := m.Layout()
-		if !updated.used {
-			t.Fatal("revision did not use the last committed projector")
-		}
 		from, _ := l.Hit(base.Point{})
-		to, _ := l.Hit(base.Point{Row: l.Height() - 1, Col: updated.projectedRows[l.Height()-1].Content.Width() - 1})
+		to, _ := l.Hit(base.Point{Row: l.Height() - 1, Col: updated.narrow.At(l.Height()-1).Content.Width() - 1})
 		if !m.Selection().Set(l, base.TextRange{Start: from.Start, End: to.End}) {
 			t.Fatal("could not select revised text")
 		}
@@ -425,22 +417,33 @@ func TestTranscriptReplacesPartialLogicalLines(t *testing.T) {
 	}
 }
 
-func TestTranscriptChecksSharedRowsAgainstCommittedGeometry(t *testing.T) {
+type clippedRows struct{ revisedRows }
+
+func (clippedRows) HeightForWidth(int) int { return 1 }
+
+func TestTranscriptProjectsOnlyTheRowsABlockDraws(t *testing.T) {
+	rows := keepRows(persistent.Sequence[text.Row]{}, 0, text.Row{Content: text.Of("shown", grid.Style{})}, text.Row{Content: text.Of("cut", grid.Style{})})
 	m := transcriptModel(t, base.TranscriptConfig{})
-	item := transcriptAdd(t, m, projectedRows{{Content: text.Of("first", grid.Style{})}})
+	transcriptAdd(t, m, clippedRows{revisedRows{narrow: rows}})
+	transcriptCommit(t, transcriptScene(t, m), 8, 3, 1)
+	if got := m.Layout().Text(); got != "shown" {
+		t.Fatalf("one drawn row reads %q", got)
+	}
+}
+
+func TestTranscriptReflowsARevisionThatSharesItsNewRows(t *testing.T) {
+	row := func(content string) text.Row { return text.Row{Content: text.Of(content, grid.Style{})} }
+	narrow := keepRows(persistent.Sequence[text.Row]{}, 0, row("one"), row("two"))
+	wide := keepRows(persistent.Sequence[text.Row]{}, 0, row("one two"), row("three"))
+	m := transcriptModel(t, base.TranscriptConfig{})
+	item := transcriptAdd(t, m, revisedRows{narrow: narrow, wide: wide})
 	root := transcriptScene(t, m)
 	transcriptCommit(t, root, 8, 3, 1)
-	next := &revisedRows{projectedRows: projectedRows{{Content: text.Of("new", grid.Style{})}, {}}, shared: 2}
-	if err := m.Replace(item.ID(), next); err != nil {
+	if err := m.Replace(item.ID(), revisedRows{narrow: narrow, wide: keepRows(wide, 2, row("four"))}); err != nil {
 		t.Fatal(err)
 	}
-	mustPanic(t, func() { _, _ = root.Prepare(grid.NewSurface(8, 3).View()) })
-	if got := m.Layout().Text(); got != "first" {
-		t.Fatalf("invalid prefix replaced committed text with %q", got)
-	}
-	next.used = false
 	transcriptCommit(t, root, 12, 3, 2)
-	if next.used || m.Layout().Text() != "new\n" {
-		t.Fatal("reflow reused rows at a different width")
+	if got := m.Layout().Text(); got != "one two\nthree\nfour" {
+		t.Fatalf("reflowed revision reads %q", got)
 	}
 }

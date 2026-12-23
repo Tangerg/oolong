@@ -46,7 +46,7 @@ func (s Split) Rows(width int) []text.Row {
 	start := s.Start.Display()
 	_, end := s.layout(max(width, 0), gap)
 	if end == 0 {
-		return []text.Row{{Content: start}}
+		return []text.Row{{Content: slices.Clone(start)}}
 	}
 	padding := text.Of(strings.Repeat(" ", max(width-end-start.Width(), gap)), grid.Style{})
 	return []text.Row{{Content: slices.Concat(start, padding, s.End.Display())}}

@@ -184,10 +184,13 @@ func (scan *transcriptScan) matches(ctx context.Context) ([]Match, error) {
 }
 
 func (l TranscriptLayout) searchRows(yield func(searchRow) bool) {
-	for _, b := range textBlocks(l.blocks) {
+	for _, b := range l.from(l.first) {
+		if b.mapping == nil {
+			continue
+		}
 		rows := b.mapping.rows
-		for i, row := range rows {
-			if !yield(searchRow{Row: row.Row, number: b.top + i, continues: i+1 < len(rows) && rows[i+1].Joined}) {
+		for i, row := range rows.From(0) {
+			if !yield(searchRow{Row: row.Row, number: b.top + i, continues: i+1 < rows.Len() && rows.At(i+1).Joined}) {
 				return
 			}
 		}

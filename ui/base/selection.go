@@ -21,7 +21,7 @@ type TextPoint struct {
 	Revision   uint64
 	Position   text.Position
 	identity   *byte // non-retaining identity: a BlockID is local to its transcript
-	projection projectionDigest
+	projection uint64
 }
 
 // Before compares logical positions in transcript order; it does not validate revision availability.
@@ -46,7 +46,7 @@ type Selection struct {
 	clicks          Clicks
 	clickProjection selectionClickProjection
 	anchor, extent  TextPoint
-	digest          projectionDigest
+	digest          uint64
 	phase           selectionPhase
 	// pressed is the cell a pointer drag began on. A release that never left it
 	// was a click, which selects nothing.
@@ -79,7 +79,7 @@ func (s *Selection) Begin(p TextPoint) {
 		panic(err)
 	}
 	s.pressed = TextRange{}
-	if s.setRange(TextRange{Start: p, End: p}, projectionDigest{}, true) {
+	if s.setRange(TextRange{Start: p, End: p}, 0, true) {
 		s.element.Invalidate()
 	}
 }
@@ -95,7 +95,7 @@ func (s *Selection) Extend(l TranscriptLayout, p TextPoint) bool {
 	if s.phase != selectionDragging {
 		return false
 	}
-	if _, _, err := s.selected(l); err != nil {
+	if _, err := s.selected(l); err != nil {
 		return false
 	}
 	return s.apply(l, TextRange{Start: s.anchor, End: p}, true)
@@ -147,11 +147,11 @@ func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) 
 	switch s.clicks.Press(mouse) {
 	case wordClicks:
 		if word, ok := source.wordAt(at); ok {
-			return true, s.setRange(word, projectionDigest{}, false)
+			return true, s.setRange(word, 0, false)
 		}
 	case lineClicks:
 		if line, ok := source.lineAt(at); ok {
-			return true, s.setRange(line, projectionDigest{}, false)
+			return true, s.setRange(line, 0, false)
 		}
 	}
 	cell, ok := source.hit(at, true)
@@ -159,7 +159,7 @@ func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) 
 		return false, s.endDrag()
 	}
 	s.pressed = cell
-	return true, s.setRange(cell, projectionDigest{}, true)
+	return true, s.setRange(cell, 0, true)
 }
 
 // cancel ends the gesture together with its click run.
@@ -233,7 +233,7 @@ func (s *Selection) apply(l TranscriptLayout, selected TextRange, dragging bool)
 	return true
 }
 
-func (s *Selection) setRange(selected TextRange, digest projectionDigest, dragging bool) bool {
+func (s *Selection) setRange(selected TextRange, digest uint64, dragging bool) bool {
 	phase := selectionHeld
 	if dragging {
 		phase = selectionDragging
@@ -273,43 +273,44 @@ func (s *Selection) discardBefore(id BlockID) bool {
 	return false
 }
 
-func (l TranscriptLayout) resolveRange(r TextRange) (*transcriptTextMap, *transcriptTextMap, projectionDigest, bool) {
+func (l TranscriptLayout) resolveRange(r TextRange) (start, end *transcriptTextMap, digest uint64, ok bool) {
 	a, ok := l.resolve(r.Start)
 	b, valid := l.resolve(r.End)
 	if !ok || !valid {
-		return nil, nil, projectionDigest{}, false
+		return nil, nil, 0, false
 	}
-	first, last := min(a.id, b.id)-l.first, max(a.id, b.id)-l.first
+	first, last := min(r.Start.Content, r.End.Content), max(r.Start.Content, r.End.Content)
 	return a.mapping, b.mapping, l.interior(first, last), true
 }
 
-func (s *Selection) selected(l TranscriptLayout) (TextRange, []placed, error) {
+// selected is the ordered range as l still shows it. An inactive or empty
+// selection has equal endpoints.
+func (s *Selection) selected(l TranscriptLayout) (TextRange, error) {
 	if !s.Active() {
-		return TextRange{}, nil, nil
+		return TextRange{}, nil
 	}
 	first, last := s.Range()
 	span := TextRange{Start: first, End: last}
-	_, _, digest, ok := l.resolveRange(span)
-	if !ok || digest != s.digest {
-		return TextRange{}, nil, ErrStaleSelection
+	if _, _, digest, ok := l.resolveRange(span); !ok || digest != s.digest {
+		return TextRange{}, ErrStaleSelection
 	}
-	if first == last {
-		return span, nil, nil
-	}
-	return span, l.blocks[first.Content-l.first : last.Content-l.first+1], nil
+	return span, nil
 }
 
 // Text copies safe logical text from the supplied projection, joining soft wraps without inventing source syntax.
 func (s *Selection) Text(l TranscriptLayout) (string, error) {
-	span, blocks, err := s.selected(l)
-	return logicalText(blocks, span), err
+	span, err := s.selected(l)
+	if err != nil || span.Start == span.End {
+		return "", err
+	}
+	return joinPieces(l.pieces(span)), nil
 }
 
 // RectsIn returns selected cells in the half-open absolute row window [from, to).
 // It checks the entire selection even when the changed text lies outside the window.
 func (s *Selection) RectsIn(l TranscriptLayout, from, to int) ([]image.Rectangle, error) {
-	span, blocks, err := s.selected(l)
-	if err != nil || len(blocks) == 0 {
+	span, err := s.selected(l)
+	if err != nil || span.Start == span.End {
 		return nil, err
 	}
 	from = max(from, l.StartRow())
@@ -318,10 +319,13 @@ func (s *Selection) RectsIn(l TranscriptLayout, from, to int) ([]image.Rectangle
 		return nil, nil
 	}
 	var out []image.Rectangle
-	first, last := rowIndices(blocks, from, to)
-	for _, block := range blocks[first:last] {
+	first, end := l.Visible(from, to-from)
+	for id, block := range l.from(max(first, span.Start.Content)) {
+		if id >= end || id > span.End.Content {
+			break
+		}
 		if block.mapping != nil {
-			out = block.appendRects(out, span.in(block), from, to)
+			out = block.appendRects(out, span.in(id, block.mapping), from, to)
 		}
 	}
 	return out, nil

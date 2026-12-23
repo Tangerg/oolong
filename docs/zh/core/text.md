@@ -72,9 +72,9 @@ contentType: Reference
 
 用 `Layout.TextRects(selection, first, limit)` 仅绘制可见行中的选中文字。它按绝对坐标返回矩形，不包含结束行，水平裁剪由视图负责。`Layout.Rects` 则包含硬换行标记，并按布局宽度裁剪。
 
-`text.Row.Content` 保存实际绘制的 Line，`SourceLine` 是可选的、从一开始计数的逻辑源行号。`Offset` 将装饰排除在可复制内容之外，同时保留内容的位置。生产者和留存快照复制自有 Line 存储，不暴露内部可写的 span 切片。
+`text.Row.Content` 保存实际绘制的 Line，`SourceLine` 是可选的、从一开始计数的逻辑源行号。`Offset` 将装饰排除在可复制内容之外，同时保留内容的位置。`Projector.Rows` 返回的行和 span 归调用方所有，生产者之后还要读取的 span 必须先复制。字符串不可变，可以继续共用。
 
-渲染器能确认前后两版共用一段行时，可以实现 `text.IncrementalProjector`。宽度相同时，Transcript 把该块上一次提交的投影器传给 `RowsSince`。返回完全相同的前缀行数和其余行。只计算两版都绘制的行，样式、偏移和折行信息也必须一致。无法确认时，返回零和完整投影。准备好的 Markdown 布局即使跳过中间帧也能按此契约复用。软折行任一侧变化时，Transcript 会重建受影响的整条逻辑行。
+内容会增长的渲染器可以把行保存在 `persistent.Sequence` 中，并实现 `text.SequenceProjector`。新一版的行从 `Keep` 开始，再追加发生变化的部分。序列是共用存储，任何一方都不能修改其中的行。`text.SharedRows` 计算两版开头有多少行存放在同一处存储中，读取方跳过中间版本也不受影响。Transcript 只映射这段前缀之后的行。分别构造的行即使内容相同，也不算共用。Markdown 快照和准备好的布局都使用这项契约。
 
 Transcript 端点额外包含 `BlockID`、准备后的内容修订和逻辑投影指纹。`text.Row.Joined` 与 `Gap` 的软折行元数据重建可复制逻辑文本，并保留有效原子边界。指纹忽略外观，但会区分字节相同、原子几何不同的内容。如果宽度相关渲染器改变了逻辑投影，旧选区将返回 `ErrStaleSelection`；库不会编造并不存在的源映射。
 

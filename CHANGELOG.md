@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+A frame of a streaming reply no longer copies the rows and block placements it did not change. With 1,000 earlier blocks, streaming one reply allocates 5.5 MB instead of 20.9 MB. One more chunk at the end of a 512 KiB Markdown document allocates 8 KB per frame instead of 707 KB.
+
+The new `core/persistent` package holds the immutable sequence behind this. A revision keeps a prefix of an earlier sequence and appends to it, and both share the storage of what they have in common. Markdown snapshots offer their rows this way with `RowSequence`.
+
+A reader keeps the same row of a block when an earlier block grows. Previously the view moved if the block had no text, such as an image, or was itself still arriving.
+
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
@@ -9,6 +15,13 @@ The agent and composer examples follow cursor movement inside a word and replace
 In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks. Growing tables can reuse unchanged display rows.
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
+
+### Breaking changes
+
+#### ui
+
+- `core/text.SequenceProjector` replaces `core/text.IncrementalProjector`. Return the rows as a `persistent.Sequence` from `RowSequence(width)` in place of `RowsSince`. The transcript finds the rows that two revisions share with `text.SharedRows`, so a renderer no longer claims a prefix.
+- The caller of `core/text.Projector` `Rows` owns the returned rows and spans, and `core/text.ProjectedRows` no longer copies them. A custom projector that returns spans it keeps must copy them first. `kit.Split` did hand out its own spans when its end did not fit.
 
 ## [ui/v0.41.4] — 2026-12-22
 

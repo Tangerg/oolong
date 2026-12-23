@@ -11,9 +11,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/fifo"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
@@ -85,6 +85,7 @@ type Transcript struct {
 	next            BlockID
 	startRow        int
 	revision        uint64
+	firstChange     BlockID // the committed layout still places every earlier block
 	stopPublication func()
 	element         scene.Element
 	scroll          Scroll
@@ -208,7 +209,12 @@ func (t *Transcript) assertMutable() {
 	}
 }
 
-func (t *Transcript) changed() {
+// changed advances the content revision for a change to the blocks from id on.
+func (t *Transcript) changed(id BlockID) {
+	if t.geometry.Value().key.revision != t.revision {
+		id = min(id, t.firstChange)
+	}
+	t.firstChange = id
 	t.revision++
 	t.search = transcriptSearch{}
 	t.element.Invalidate()
@@ -373,7 +379,7 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	}
 	t.next++
 	t.entries.Push(item)
-	t.changed()
+	t.changed(item.id)
 	t.retryAfter(item)
 	return item, nil
 }
@@ -485,7 +491,7 @@ func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange)
 	if item.observed != change.BodyRevision {
 		t.selection.contentChanged(item.id, uint64(change.BodyRevision))
 		item.observed = change.BodyRevision
-		t.changed()
+		t.changed(item.id)
 	} else {
 		t.element.Invalidate()
 	}
@@ -521,7 +527,7 @@ func (t *Transcript) Close() {
 	// Close must release its projections even if no later frame is painted.
 	t.geometry = scene.Snapshot[TranscriptLayout]{}
 	t.presentation = scene.Snapshot[transcriptPresentation]{}
-	t.changed()
+	t.changed(t.next)
 }
 
 // RevealBlock asks the scroll owner to bring a retained item into view. It measures
@@ -552,8 +558,7 @@ func (t *Transcript) revealBlock(id BlockID) (available, changed bool) {
 		top = t.startRow
 		t.element.ReadOnly(func() {
 			for item := range t.entries.Values() {
-				block, _ := committed.measure(item, width)
-				height = block.height
+				height = committed.measure(item, width).height
 				end := transcriptRowEnd(top, height)
 				if item.id == id {
 					break
@@ -583,8 +588,7 @@ func (t *Transcript) Last() grid.Drawable {
 // available. The chosen drawable supplies painted cells and selectable text.
 // Stage measures into immutable candidate storage. It never updates content,
 // scroll intention or subscriptions and a failed outer frame discards the layout.
-// It panics if an incremental projector claims a prefix outside the old or new
-// projection, the cumulative row coordinates overflow int, or the frame is expired
+// It panics if the cumulative row coordinates overflow int, or the frame is expired
 // or has already staged this transcript projection. Its Element must be mounted in
 // the frame's scene, outside a read-only projection; violations panic before measurement.
 func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
@@ -598,24 +602,27 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 		t.geometry.Stage(frame, previous)
 		return previous
 	}
-	state := TranscriptLayout{key: key, start: t.startRow, first: t.FirstBlock(), blocks: make([]placed, 0, t.entries.Len())}
+	state := TranscriptLayout{key: key, start: t.startRow, first: t.FirstBlock()}
+	blocks := new(persistent.Builder[placed])
 	top := t.startRow
-	for item := range t.entries.Values() {
-		placement, reused := previous.measure(item, width)
+	if previous.Width() == width && previous.first == state.first {
+		blocks = previous.blocks.Keep(min(int(t.firstChange-state.first), previous.blocks.Len())) //nolint:gosec // G115: no block before the first retained one can change.
+		if n := blocks.Len(); n > 0 {
+			last := previous.blocks.At(n - 1)
+			top = last.top + last.height
+		}
+	}
+	for i := blocks.Len(); i < t.entries.Len(); i++ {
+		item := t.entries.At(i)
+		placement := previous.measure(item, width)
+		if placement.mapping == nil {
+			placement.mapping = previous.mapText(item.id, placement, width)
+		}
 		placement.top = top
 		top = transcriptRowEnd(top, placement.height)
-		if projector, ok := placement.block.(text.Projector); !reused && ok && placement.height > 0 {
-			prior, kept, tail := previous.projectRows(item.id, width, projector)
-			if kept < 0 || kept > placement.height || kept > 0 && kept > len(prior.rows) {
-				panic("base: invalid shared row count")
-			}
-			placement.mapping = newTranscriptTextMap(prior, kept, tail[:min(len(tail), placement.height-kept)])
-		}
-		state.blocks = append(state.blocks, placement)
+		blocks.Append(placement)
 	}
-	if len(state.blocks) > 2 {
-		state.ranges = new(transcriptRangeIndex)
-	}
+	state.blocks = blocks.Sequence()
 	state.rows = top - state.start
 	t.geometry.Stage(frame, state)
 	return state
@@ -732,13 +739,13 @@ func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	// Content that changed above the reader, a reflow and a retired prefix all move
 	// rows; the text the reader was looking at must not move with them.
 	if old := t.geometry.Value(); scroll.reveal == nil && old.key != state.key {
-		if anchor, ok := t.ReadingAnchor(); ok && !anchor.FollowingEnd {
-			if at, valid := state.Caret(anchor.Point); valid {
-				relativeRow := at.Row - state.StartRow()
-				scroll.Anchor(relativeRow - anchor.ViewportOffset)
+		if id, row, inset, ok := t.readingRow(); ok && !t.scroll.FollowingEnd() {
+			if at, valid := state.rowFrom(old, id, row); valid {
+				relativeRow := at - state.StartRow()
+				scroll.Anchor(relativeRow - inset)
 				// Preserve an attainable screen offset during push-off. Reflowed
 				// furniture otherwise needs the new visible-body boundary.
-				if t.viewport(state, scroll.Offset(), height).bodyFrom() != at.Row {
+				if t.viewport(state, scroll.Offset(), height).bodyFrom() != at {
 					scroll.Anchor(t.offsetForBodyRow(state, relativeRow, height))
 				}
 			}

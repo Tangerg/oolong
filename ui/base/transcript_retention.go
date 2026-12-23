@@ -138,7 +138,7 @@ func (t *Transcript) retireHead(rows int) {
 	item.retire()
 	t.entries.Discard(1)
 	t.sticky.discardBefore(t.FirstBlock())
-	t.changed()
+	t.changed(t.next)
 	if t.policy.retired != nil {
 		t.element.ReadOnly(func() { t.policy.retired(item.id) })
 	}

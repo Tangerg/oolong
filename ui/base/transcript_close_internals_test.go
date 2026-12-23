@@ -22,7 +22,7 @@ func TestTranscriptCloseReleasesItsCommittedContentProjection(t *testing.T) {
 		t.Fatal("committed layout has no retained body")
 	}
 	transcript.Close()
-	if len(transcript.geometry.Value().blocks) != 0 || len(transcript.presentation.Value().layout.blocks) != 0 {
+	if transcript.geometry.Value().blocks.Len() != 0 || transcript.presentation.Value().layout.blocks.Len() != 0 {
 		t.Fatal("closed transcript still owns content through its committed projections")
 	}
 	if retained.Block(item.ID()) == nil {

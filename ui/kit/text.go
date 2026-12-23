@@ -278,7 +278,7 @@ func hyperlinkTarget(l link.Link) string {
 func (p *Paragraph) Rows(width int) []text.Row {
 	rows := p.projectRows(p.rows(width))
 	for i := range rows {
-		rows[i].Content = rows[i].Content.Clone()
+		rows[i].Content = slices.Clone(rows[i].Content)
 	}
 	return rows
 }

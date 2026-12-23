@@ -94,7 +94,7 @@ ANSI parameter syntax has one parsed field sequence with group boundaries. Missi
 
 An observation that needs another page creates a bookmark for the first omitted node. It captures the path and semantic parents while returning through the tree. The bookmark also owns the model revision, origin, requested depth and modal target. Independent readers can replay it with a different page budget.
 
-A projector's first row starts a new block, even when it came from the middle of a wrapped paragraph. Within the block, each row owns its wrap gap. Transcript stores the displayed bytes once per block. Logical lines and physical rows share its owned spans. A caller reading a row window gets detached rows, including any wrap from just above the window. Blocks without text still occupy their physical row slots.
+A projector's first row starts a new block, even when it came from the middle of a wrapped paragraph. Within the block, each row owns its wrap gap. Transcript keeps only these displayed rows for a block. Copying, searching and selection identity read the logical text from them. A revision shares the rows and block placements before its first change with the committed frame. A caller reading a row window gets detached rows, including any wrap from just above the window. Blocks without text still occupy their physical row slots.
 
 Selection identity includes the displayed bytes and the positions where a forced break splits a grapheme. A change of style or an ordinary soft wrap keeps the same identity. An independent modifier that would otherwise join its neighbor changes it.
 

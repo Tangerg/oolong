@@ -4,21 +4,39 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 )
 
 // Projector supplies a drawable's text as safe rendered rows with soft-wrap
 // metadata at a width. It does not promise a map back to a format's source.
+// The caller owns the returned rows and their spans, so a producer never hands
+// out storage it still reads. Strings are immutable and can stay shared.
 type Projector interface{ Rows(width int) []Row }
 
-// IncrementalProjector can prove that two projections share initial rows.
-// RowsSince returns the number of unchanged rows and the remaining rows
-// of Rows(width). The prefix must fit both drawables' projected heights
-// at that width and match exactly, including styles and wrap metadata.
-// The earlier projector may be unrelated or nil. Without proof of a shared
-// prefix, return zero and all rows. Do not modify or retain earlier.
-type IncrementalProjector interface {
+// SequenceProjector keeps its rows as an immutable sequence. RowSequence holds
+// the rows of Rows(width) in shared storage: nobody may modify them. Revisions
+// of growing content that keep the rows they did not change let a reader skip
+// those rows, because [SharedRows] finds them in the storage itself.
+type SequenceProjector interface {
 	Projector
-	RowsSince(width int, earlier Projector) (unchanged int, rest []Row)
+	RowSequence(width int) persistent.Sequence[Row]
+}
+
+// SharedRows returns how many leading rows two projections hold in common.
+// Equal rows that were built separately do not count.
+func SharedRows(a, b persistent.Sequence[Row]) int {
+	n := a.Shared(b)
+	// The first incomplete chunk copies row descriptors but keeps their spans.
+	for end := min(a.Len(), b.Len()); n < end && a.At(n).shares(b.At(n)); n++ {
+	}
+	return n
+}
+
+func (r Row) shares(other Row) bool {
+	if r.Offset != other.Offset || r.SourceLine != other.SourceLine || r.Joined != other.Joined || r.Gap != other.Gap {
+		return false
+	}
+	return len(r.Content) == len(other.Content) && (len(r.Content) == 0 || &r.Content[0] == &other.Content[0])
 }
 
 // Row is the meaningful text of one visual row and where that text begins.
@@ -117,7 +135,7 @@ func ProjectedRows(d grid.Drawable, width, height int) []Row {
 			if i == 0 {
 				row.Joined, row.Gap = false, ""
 			}
-			rows[i] = row.Clone()
+			rows[i] = row
 		}
 	}
 	return rows

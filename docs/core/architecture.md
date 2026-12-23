@@ -16,6 +16,7 @@ The public module lives in `ui/`. The intended composition is `core → base →
 | --- | --- |
 | `ui/core/scene` | Attachment, focus, event routing, frame projections, semantic observation and typed actions |
 | `ui/core/text` | Safe text, display widths, logical positions and layout projections |
+| `ui/core/persistent` | Immutable sequences whose revisions share the values they keep |
 | `ui/core/program` | The UI sequence, scoped resources, transport composition and session lifetime |
 | `ui/core/publication` | Immutable permanent-content admission, bounded pending work and receipts |
 | `ui/base` | Reusable interaction and content policies over scene primitives |

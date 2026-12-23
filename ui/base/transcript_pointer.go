@@ -111,7 +111,7 @@ func (t *Transcript) release(mouse input.Mouse, p transcriptPresentation, valid 
 		if g.Kind == TranscriptClick {
 			g.Kind = TranscriptDrag
 		}
-		if _, _, err := s.selected(p.layout); err != nil {
+		if _, err := s.selected(p.layout); err != nil {
 			return true
 		}
 		g.Range.Start, g.Range.End = s.Range()

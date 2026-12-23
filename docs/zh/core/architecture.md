@@ -16,6 +16,7 @@ contentType: Conceptual
 | --- | --- |
 | `ui/core/scene` | 挂载、焦点、事件路由、帧投影、语义观察和类型化动作 |
 | `ui/core/text` | 安全文本、显示宽度、逻辑位置与布局投影 |
+| `ui/core/persistent` | 不可变序列，新一版与旧版共用保留的值 |
 | `ui/core/program` | UI 执行序列、作用域资源、传输合成和会话生命周期 |
 | `ui/core/publication` | 不可变永久内容的准入、有界待发责任和回执 |
 | `ui/base` | 组合 scene 原子能力的交互与内容策略 |

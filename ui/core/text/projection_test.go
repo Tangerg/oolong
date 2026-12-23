@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
@@ -254,7 +255,7 @@ type overprojecting []text.Row
 
 func (overprojecting) HeightForWidth(int) int { return 1 }
 func (overprojecting) Draw(grid.View)         {}
-func (o overprojecting) Rows(int) []text.Row  { return o }
+func (o overprojecting) Rows(int) []text.Row  { return text.CloneRows(o) }
 
 type unprojected struct{}
 
@@ -269,10 +270,9 @@ func TestProjectedRowsAlignTextWithTheDrawnHeight(t *testing.T) {
 	if len(cut) != 1 || cut[0].Content.String() != "kept" {
 		t.Fatalf("over-long projection = %+v, want only the drawn row", cut)
 	}
-	if cut[0].Joined || cut[0].Gap != "" || !source[0].Joined || source[0].Gap != " " {
-		t.Fatal("a projected part must start a new line without editing the producer's rows")
+	if cut[0].Joined || cut[0].Gap != "" {
+		t.Fatal("a projected part must start a new line")
 	}
-	cut[0].Content[0].Text = "caller edit"
 	padded := text.ProjectedRows(source[:1], 10, 3)
 	if len(padded) != 3 || padded[0].Content.String() != "kept" || padded[2].Content != nil {
 		t.Fatalf("short projection = %+v, want blank rows after the text", padded)
@@ -282,5 +282,39 @@ func TestProjectedRowsAlignTextWithTheDrawnHeight(t *testing.T) {
 	}
 	if none := text.ProjectedRows(unprojected{}, 10, 0); none != nil {
 		t.Fatalf("a part that draws nothing projected %+v", none)
+	}
+}
+
+// Shared storage proves equal content. Everything else a row says about that
+// content has to match as well, and equal rows built apart prove nothing.
+func TestSharedRowsStopAtTheFirstRowThatDiffers(t *testing.T) {
+	const rows, changed = 70, 66
+	var first persistent.Builder[text.Row]
+	for range rows {
+		first.Append(text.Row{Content: text.Of("row", grid.Style{}), Offset: 1, SourceLine: 1, Joined: true, Gap: " "})
+	}
+	base := first.Sequence()
+	for name, tc := range map[string]struct {
+		change func(*text.Row)
+		want   int
+	}{
+		"nothing":     {func(*text.Row) {}, rows},
+		"content":     {func(r *text.Row) { r.Content = text.Of("row", grid.Style{}) }, changed},
+		"length":      {func(r *text.Row) { r.Content = r.Content[:0] }, changed},
+		"offset":      {func(r *text.Row) { r.Offset++ }, changed},
+		"source line": {func(r *text.Row) { r.SourceLine++ }, changed},
+		"joined":      {func(r *text.Row) { r.Joined = false }, changed},
+		"gap":         {func(r *text.Row) { r.Gap = "" }, changed},
+	} {
+		next := base.Keep(changed)
+		for i, row := range base.From(changed) {
+			if i == changed {
+				tc.change(&row)
+			}
+			next.Append(row)
+		}
+		if got := text.SharedRows(next.Sequence(), base); got != tc.want {
+			t.Errorf("%s: %d rows shared, want %d", name, got, tc.want)
+		}
 	}
 }
