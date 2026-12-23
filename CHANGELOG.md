@@ -16,6 +16,8 @@ Going back to a width at which a layout failed tries again. `preparation.Queue` 
 
 A control that has left the screen is no longer kept in memory by the last frames that showed it.
 
+`Ground` of a zero `grid.View` returns unknown colors. It used to crash.
+
 `Attached` in `scene.ElementConfig` reports that an element has come into a scene, as `Detached` reports that it has left.
 
 Reversing the sort of a list no longer sorts it again. For 10,000 rows this takes about 40 µs. It used to take 1.3 ms if the items came in random order.

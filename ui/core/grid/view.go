@@ -134,7 +134,12 @@ func (v View) MergeStyle(x, y int, style Style) bool {
 	return true
 }
 
-func (v View) Ground() Ground { return v.surface.Ground() }
+func (v View) Ground() Ground {
+	if v.surface == nil {
+		return Ground{}
+	}
+	return v.surface.Ground()
+}
 
 // Blend changes foreground and background together so a region recedes
 // without moving or replacing its text. Terminal defaults resolve through

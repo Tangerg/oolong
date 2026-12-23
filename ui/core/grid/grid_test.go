@@ -496,6 +496,9 @@ func TestZeroViewDrawsNowhere(t *testing.T) {
 	if _, ok := v.CellAt(0, 0); ok {
 		t.Fatal("the zero grid.View handed out a cell")
 	}
+	if ground := v.Ground(); ground != (grid.Ground{}) {
+		t.Fatalf("ground = %+v, want unknown colors", ground)
+	}
 	if w, h := v.Size(); w != 0 || h != 0 {
 		t.Fatalf("size = %dx%d, want zero", w, h)
 	}
