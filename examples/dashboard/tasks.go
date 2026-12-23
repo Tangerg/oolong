@@ -76,7 +76,7 @@ type queue struct {
 	columns scene.Snapshot[kit.TableLayout]
 }
 
-func newQueue(theme kit.Theme, glyphs kit.Glyphs) *queue {
+func newQueue(theme kit.Theme) *queue {
 	q := &queue{theme: theme}
 	q.rows = base.NewTable(base.ListConfig[task]{Items: tasks()})
 	q.definitions = q.taskColumns()
@@ -87,7 +87,6 @@ func newQueue(theme kit.Theme, glyphs kit.Glyphs) *queue {
 	}
 	q.view = kit.Table{
 		Theme:   theme,
-		Glyphs:  glyphs,
 		Columns: headers,
 		Header:  true,
 		Sorted:  q.rows.Sorted,
@@ -129,14 +128,14 @@ func (q *queue) taskColumns() []taskColumn {
 			header:  kit.Column{Title: "task", Size: layout.Flex(2).AtLeast(8)},
 			compare: func(a, b task) int { return cmp.Compare(a.name, b.name) },
 			cell: func(item task) kit.Cell {
-				return kit.LabelCell(kit.Label{Text: item.name, Ellipsis: q.view.Glyphs.Ellipsis})
+				return kit.LabelCell(kit.Label{Text: item.name, Ellipsis: q.theme.Glyphs.Ellipsis})
 			},
 		},
 		{
 			header:  kit.Column{Title: "state", Size: layout.Fixed(9)},
 			compare: func(a, b task) int { return cmp.Compare(a.state(), b.state()) },
 			cell: func(item task) kit.Cell {
-				return kit.LabelCell(kit.Label{Text: item.state().String(), Style: q.stateStyle(item), Ellipsis: q.view.Glyphs.Ellipsis})
+				return kit.LabelCell(kit.Label{Text: item.state().String(), Style: q.stateStyle(item), Ellipsis: q.theme.Glyphs.Ellipsis})
 			},
 		},
 		{
@@ -179,8 +178,8 @@ func (q *queue) progressCell(item task) kit.Cell {
 		Preferred: progressCellWidth,
 		Paint: func(v grid.View, _ grid.Style) {
 			kit.Progress{
-				Theme: q.theme, Glyphs: q.view.Glyphs,
-				Done: item.done, Total: item.total, Percent: true,
+				Theme: q.theme,
+				Done:  item.done, Total: item.total, Percent: true,
 			}.Draw(v)
 		},
 	}

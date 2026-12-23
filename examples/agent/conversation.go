@@ -27,7 +27,6 @@ const (
 // and no longer keeps its source bytes alive through the live transcript.
 type conversation struct {
 	theme      kit.Theme
-	glyphs     kit.Glyphs
 	publisher  base.TranscriptPublisher
 	transcript *base.Transcript
 	group      *scene.Group
@@ -41,14 +40,13 @@ type conversationConfig struct {
 	Runtime   *program.Runtime
 	Scope     *program.Scope
 	Theme     kit.Theme
-	Glyphs    kit.Glyphs
 	Locale    string
 	Publisher base.TranscriptPublisher
 }
 
 func newConversation(cfg conversationConfig) (*conversation, error) {
 	c := &conversation{
-		theme: cfg.Theme, glyphs: cfg.Glyphs, publisher: cfg.Publisher,
+		theme: cfg.Theme, publisher: cfg.Publisher,
 		render: agentMarkdownLook(cfg.Theme, cfg.Locale).Renderer(),
 	}
 	c.prepare = docprep.New(docprep.Config{Runtime: cfg.Runtime, Scope: cfg.Scope, Failed: c.recordFailure})
@@ -71,7 +69,7 @@ func (c *conversation) resetView() error {
 	if c.publisher != nil {
 		behavior = base.TranscriptConfig{Publisher: c.publisher, PublishPartial: true, KeepCompleted: retainedCompletedItems}
 	}
-	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: behavior, Scope: c.theme.Scope(), Glyphs: c.glyphs})
+	view := kit.NewTranscript(kit.TranscriptConfig{Behavior: behavior, Scope: c.theme.Scope()})
 	transcript := view.Controller()
 	transcript.Sticky().SetMinHeight(stickyMinRows)
 	transcript.Sticky().SetGap(stickyGapRows)

@@ -49,7 +49,7 @@ func (a *agent) startRun(prompt string) {
 		a.updateProgress()
 		return
 	}
-	run := &agentRun{started: time.Now(), status: kit.Status{Theme: a.theme, Glyphs: a.glyphs}}
+	run := &agentRun{started: time.Now(), status: kit.Status{Theme: a.theme}}
 	a.run = run
 	a.outcome = outcome.Outcome{}
 	a.composer.Controller().Clear()

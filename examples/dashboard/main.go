@@ -60,14 +60,13 @@ const (
 )
 
 func newDashboard(runtime *program.Runtime) (*dashboard, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 
 	d := &dashboard{runtime: runtime, theme: theme, motion: true}
 	keys := base.DefaultTabsKeys()
 	keys.Bind(quitDashboard, input.Chord{Rune: 'q'})
-	d.work = newQueue(theme, glyphs)
-	d.watch = newActivity(theme, glyphs, d.work)
+	d.work = newQueue(theme)
+	d.watch = newActivity(theme, d.work)
 	d.prefs = kit.NewSettings(kit.SettingsConfig[preference]{
 		Behavior: base.SettingsConfig[preference]{Items: []preference{ratePreference, motionPreference}, Change: d.changePreference},
 		Scope:    theme.Scope(),
@@ -79,7 +78,7 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 		{Title: "tasks", Content: d.work.Element()},
 		{Title: "activity", Content: d.watch.Element()},
 		{Title: "settings", Content: d.prefs.Element()},
-	}}, Scope: theme.Scope(), Glyphs: glyphs})
+	}}, Scope: theme.Scope()})
 	d.tabs = d.strip.Controller()
 	footer := scene.NewElement(scene.ElementConfig{Paint: d.drawHelp})
 	d.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Key: "dashboard", Preview: func(event scene.Event) scene.EventResult { return event.Result(d.Handle(event.Input())) }}, Items: []scene.Item{

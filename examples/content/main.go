@@ -67,7 +67,7 @@ func buildContent(runtime *program.Runtime) (scene.Element, error) {
 }
 
 func newContent(runtime *program.Runtime) (*contentScreen, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	look := markdownlook.New(theme, runtime.Environment().Locale())
 	highlighter, err := codelook.New(runtime.Environment().Ground())
 	if err != nil {

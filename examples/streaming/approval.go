@@ -18,9 +18,9 @@ func (c *chat) buildApproval() {
 	dressed := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{c.confirm}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
 		c.settleApproval()
 		return scene.Applied, nil
-	}}, Scope: c.theme.Scope(), Glyphs: c.glyphs, Hints: []keymap.Action{base.Submit, base.Cancel}})
+	}}, Scope: c.theme.Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
 	c.form = dressed.Controller()
-	c.dialog = kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Title: "Approve prompt", Description: "The source starts only after approval.", Content: dressed.Element(), Dismissed: func() { c.takePending() }}, Scope: c.theme.Scope(), Glyphs: c.glyphs, Where: layout.Placement{Width: 48, Height: 7, Margin: 1}})
+	c.dialog = kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Title: "Approve prompt", Description: "The source starts only after approval.", Content: dressed.Element(), Dismissed: func() { c.takePending() }}, Scope: c.theme.Scope(), Where: layout.Placement{Width: 48, Height: 7, Margin: 1}})
 }
 
 func (c *chat) requestApproval() {

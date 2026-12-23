@@ -128,16 +128,15 @@ func (o runOutcome) String() string {
 }
 
 func newRunner(runtime *program.InlineRuntime, command []string, decoding text.DecoderConfig) (*runner, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	decoding.Base = theme.Text
 	out, err := text.NewDecoder(decoding)
 	if err != nil {
 		return nil, err
 	}
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
 	r := &runner{runtime: runtime, theme: theme, command: command, keys: runnerKeys(), out: out}
 	r.element = drawn.Element("run", r)
-	r.spinner = kit.Spinner{Theme: theme, Glyphs: glyphs}
+	r.spinner = kit.Spinner{Theme: theme}
 
 	// Terminal metadata is optional; the visible status remains authoritative
 	// when a host cannot show window titles or notifications.

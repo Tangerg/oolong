@@ -61,8 +61,8 @@ func (o Outcome) WithPublication(refusal error) Outcome {
 
 // Label is the outcome as a status line shows it. It has no spinner: a spinner
 // beside a settled result would claim work that is no longer happening.
-func (o Outcome) Label(theme kit.Theme, glyphs kit.Glyphs) kit.Label {
-	label := kit.Label{Style: theme.Muted, Ellipsis: glyphs.Ellipsis}
+func (o Outcome) Label(theme kit.Theme) kit.Label {
+	label := kit.Label{Style: theme.Muted, Ellipsis: theme.Glyphs.Ellipsis}
 	switch o.Kind {
 	case Notice:
 		label.Text = cmp.Or(o.Detail, "ready")

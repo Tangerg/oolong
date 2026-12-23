@@ -14,7 +14,7 @@ import (
 )
 
 func TestOutcomeOwnsStatusAndNativeProgress(t *testing.T) {
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Unicode())
 	for _, test := range []struct {
 		name     string
 		cause    error
@@ -31,7 +31,7 @@ func TestOutcomeOwnsStatusAndNativeProgress(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			result := outcome.Of(test.cause)
 			surface := grid.NewSurface(80, 1)
-			result.Label(theme, kit.Unicode()).Draw(surface.View())
+			result.Label(theme).Draw(surface.View())
 			if got := strings.TrimSpace(surface.Rows()[0]); got != test.text {
 				t.Fatalf("status text = %q, want %q", got, test.text)
 			}
@@ -47,9 +47,9 @@ func TestOutcomeOwnsStatusAndNativeProgress(t *testing.T) {
 }
 
 func TestANoticeIsNotASettledResult(t *testing.T) {
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Unicode())
 	for _, notice := range []outcome.Outcome{{}, {Detail: "failed is a word in this notice"}} {
-		label := notice.Label(theme, kit.Unicode())
+		label := notice.Label(theme)
 		if want := notice.Detail; want == "" && label.Text != "ready" || want != "" && label.Text != want || label.Style != theme.Muted {
 			t.Fatalf("notice %+v = %+v", notice, label)
 		}
@@ -71,7 +71,7 @@ func TestPublicationFailureIsOnlyVisibleWhileBlocked(t *testing.T) {
 	} {
 		source := outcome.Of(test.source)
 		blocked := source.WithPublication(refusal)
-		if label := blocked.Label(kit.Dark(), kit.Unicode()); label.Text != test.want || blocked.Progress().State != term.ProgressError {
+		if label := blocked.Label(kit.Dark(kit.Unicode())); label.Text != test.want || blocked.Progress().State != term.ProgressError {
 			t.Fatalf("status %q, progress %+v", label.Text, blocked.Progress())
 		}
 		if source.WithPublication(nil) != outcome.Of(test.source) {

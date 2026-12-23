@@ -25,7 +25,7 @@ func main() {
 }
 
 func buildMarkdown(runtime *program.Runtime) (scene.Element, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	doc, err := markdown.Render(context.Background(), markdownSource, markdownlook.New(theme, runtime.Environment().Locale()))
 	return drawn.Document(drawn.DocumentConfig{
 		Key: "markdown", Title: "Markdown", Theme: theme, Draw: doc.Draw, Err: err, Quit: runtime.Quit,

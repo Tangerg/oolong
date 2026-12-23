@@ -43,7 +43,6 @@ type keys struct {
 	bindings *keymap.Map
 	matcher  keymap.Matcher
 	theme    kit.Theme
-	glyphs   kit.Glyphs
 	row      int
 	last     string
 }
@@ -56,8 +55,7 @@ func newKeys(runtime *program.Runtime) (scene.Element, error) {
 	k := &keys{
 		runtime:  runtime,
 		bindings: new(keymap.Map),
-		theme:    kit.Suited(runtime.Environment().Ground()),
-		glyphs:   kit.GlyphsFor(runtime.Environment().Locale()),
+		theme:    kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()),
 		last:     "waiting for a shortcut",
 	}
 	k.element = drawn.Element("keys", k)
@@ -81,7 +79,7 @@ func newKeys(runtime *program.Runtime) (scene.Element, error) {
 func (k *keys) Draw(view grid.View) {
 	width, height := view.Size()
 	box := kit.Box{
-		Theme: k.theme, Glyphs: k.glyphs, Title: "key sequences",
+		Theme: k.theme, Title: "key sequences",
 		Padding: layout.Symmetric(0, 1),
 	}
 	area := grid.Area(max((width-panelColumns)/2, 0), max((height-panelRows)/2, 0), min(width, panelColumns), min(height, panelRows))

@@ -65,7 +65,6 @@ type chat struct {
 	runtime *program.InlineRuntime
 	source  replySource
 	theme   kit.Theme
-	glyphs  kit.Glyphs
 
 	content     *base.Transcript
 	view        *kit.Transcript
@@ -89,8 +88,7 @@ func newChat(runtime *program.InlineRuntime) (*chat, error) {
 }
 
 func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*chat, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	keys := base.DefaultEditorKeys()
 	keys.Bind(send, input.Chord{Code: input.Enter})
 	keys.Bind(cancelSource, input.Ctrl.Rune('x'))
@@ -105,8 +103,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		runtime: runtime,
 		source:  source,
 		theme:   theme,
-		glyphs:  glyphs,
-		spinner: kit.Spinner{Theme: theme, Glyphs: glyphs},
+		spinner: kit.Spinner{Theme: theme},
 	}
 	c.preparation = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: c.setOutcome})
 	c.view = kit.NewTranscript(kit.TranscriptConfig{
@@ -114,8 +111,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 			Publisher:      runtime.Publisher(),
 			PublishPartial: true,
 		},
-		Scope:  theme.Scope(),
-		Glyphs: glyphs,
+		Scope: theme.Scope(),
 	})
 	c.content = c.view.Controller()
 	if err := runtime.SetFramePreparation(func(width, _ int) (bool, error) { return c.preparation.Ready(width, c.content) }); err != nil {
@@ -132,8 +128,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 			Clipboard:   runtime.Clipboard(),
 		},
 		Scope:  theme.Scope(),
-		Glyphs: glyphs,
-		Prompt: glyphs.Marker + " ",
+		Prompt: kit.Glyphs.Prompt,
 		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},
 	})
 	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
@@ -201,7 +196,7 @@ func (c *chat) status() outcome.Outcome {
 // spinner, which would claim work that is no longer happening.
 func (c *chat) drawStatus(view grid.View) {
 	if c.document == nil {
-		c.status().Label(c.theme, c.glyphs).Draw(view)
+		c.status().Label(c.theme).Draw(view)
 		return
 	}
 	spinner := c.spinner

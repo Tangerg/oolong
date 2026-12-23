@@ -99,8 +99,8 @@ func askInWords(form *sessionForm, in io.Reader, out io.Writer) error {
 
 func dress(runtime *program.Runtime, form *sessionForm) scene.Element {
 	form.done = runtime.Quit
-	form.theme.Set(kit.Suited(runtime.Environment().Ground()))
-	form.view.SetGlyphs(kit.GlyphsFor(runtime.Environment().Locale()))
+	environment := runtime.Environment()
+	form.theme.Set(kit.Suited(environment.Ground(), environment.Locale()))
 	return scene.NewGroup(scene.GroupConfig{
 		Overlay: true,
 		Element: scene.ElementConfig{Handle: formnav.Quit(runtime.Quit)},

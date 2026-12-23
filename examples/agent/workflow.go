@@ -43,13 +43,12 @@ type workflowStep struct {
 // workflow is the run plan the backend advances. Its steps are fixed; a run only
 // changes their states, so a stale update can never add or reorder a step.
 type workflow struct {
-	theme  kit.Theme
-	glyphs kit.Glyphs
-	steps  []workflowStep
+	theme kit.Theme
+	steps []workflowStep
 }
 
-func newWorkflow(theme kit.Theme, glyphs kit.Glyphs) workflow {
-	return workflow{theme: theme, glyphs: glyphs, steps: []workflowStep{
+func newWorkflow(theme kit.Theme) workflow {
+	return workflow{theme: theme, steps: []workflowStep{
 		{id: stepUnderstand, label: "understand request"},
 		{id: stepInspect, label: "inspect ownership"},
 		{id: stepReview, label: "review and apply"},
@@ -82,20 +81,20 @@ func (w *workflow) block() kit.Framed {
 	steps := make(kit.Stack, 0, len(w.steps))
 	for _, step := range w.steps {
 		mark, label, style := w.appearance(step.state)
-		steps = append(steps, kit.Split{Start: text.Of(mark+" "+step.label, style), End: text.Of(label, style), Ellipsis: w.glyphs.Ellipsis})
+		steps = append(steps, kit.Split{Start: text.Of(mark+" "+step.label, style), End: text.Of(label, style), Ellipsis: w.theme.Glyphs.Ellipsis})
 	}
-	return kit.Framed{Box: kit.Box{Theme: w.theme, Glyphs: w.glyphs, Title: "run plan", Padding: boxPadding}, Body: steps}
+	return kit.Framed{Box: kit.Box{Theme: w.theme, Title: "run plan", Padding: boxPadding}, Body: steps}
 }
 
 func (w *workflow) appearance(state stepState) (mark, label string, style grid.Style) {
 	switch state {
 	case stepRunning:
-		return w.glyphs.Marker, "running", w.theme.Accent
+		return w.theme.Glyphs.Marker, "running", w.theme.Accent
 	case stepDone:
-		return w.glyphs.Taken, "done", w.theme.Success
+		return w.theme.Glyphs.Taken, "done", w.theme.Success
 	case stepSkipped:
-		return w.glyphs.Bullet, "skipped", w.theme.Muted
+		return w.theme.Glyphs.Bullet, "skipped", w.theme.Muted
 	default:
-		return w.glyphs.Free, "waiting", w.theme.Subtle
+		return w.theme.Glyphs.Free, "waiting", w.theme.Subtle
 	}
 }

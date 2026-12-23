@@ -43,7 +43,6 @@ func main() {
 type prompt struct {
 	runtime *program.Runtime
 	theme   kit.Theme
-	glyphs  kit.Glyphs
 
 	composer   *kit.Editor
 	completion *base.Completion
@@ -56,8 +55,7 @@ type prompt struct {
 }
 
 func newPrompt(runtime *program.Runtime) *prompt {
-	theme := kit.Suited(runtime.Environment().Ground())
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	keys := base.DefaultEditorKeys()
 	keys.Bind(submitPrompt, input.Chord{Code: input.Enter})
 	keys.Bind(previousPrompt, input.Chord{Code: input.Up})
@@ -65,7 +63,7 @@ func newPrompt(runtime *program.Runtime) *prompt {
 	keys.Bind(quitPrompt, input.Ctrl.Rune('c'))
 
 	p := &prompt{
-		runtime: runtime, theme: theme, glyphs: glyphs,
+		runtime: runtime, theme: theme,
 		status: fmt.Sprintf("paste %d or more lines to make one atomic chip", largePasteLines),
 		history: base.NewHistory(base.HistoryConfig[draft]{
 			Equal: draft.equal,
@@ -86,8 +84,7 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			Clipboard:   runtime.Clipboard(),
 		},
 		Scope:  theme.Scope(),
-		Glyphs: glyphs,
-		Prompt: glyphs.Marker + " ",
+		Prompt: kit.Glyphs.Prompt,
 		Hints:  []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt},
 	})
 	var popup scene.Element
@@ -124,7 +121,7 @@ func (p *prompt) Draw(frame scene.Frame) {
 	})
 	rows := frame.Subs(rects)
 	kit.Label{Text: "Composable prompt", Style: p.theme.Heading}.Draw(rows[0].View)
-	kit.Label{Text: p.status, Style: p.theme.Subtle, Ellipsis: p.glyphs.Ellipsis}.
+	kit.Label{Text: p.status, Style: p.theme.Subtle, Ellipsis: p.theme.Glyphs.Ellipsis}.
 		Draw(rows[0].View.Sub(grid.Area(0, 1, width, 1)))
 	p.output.Draw(rows[1].View)
 }

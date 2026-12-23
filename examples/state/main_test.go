@@ -19,7 +19,7 @@ import (
 
 func TestOwnedDraftsValidateBeforePublishingANormalizedSubmission(t *testing.T) {
 	var values answers
-	form, local := fields(&values, kit.Unicode())
+	form, local := fields(&values)
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 18})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return dress(runtime, form), nil
@@ -51,7 +51,7 @@ func TestOwnedDraftsValidateBeforePublishingANormalizedSubmission(t *testing.T) 
 }
 
 func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
-	form, _ := fields(new(answers), kit.Unicode())
+	form, _ := fields(new(answers))
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 18})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return dress(runtime, form), nil
@@ -78,7 +78,7 @@ func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
 	if len(form.notifications.subscribers) != 0 {
 		t.Fatal("detached controller retained its domain subscription")
 	}
-	if got := form.theme.Scope().Snapshot(); got.Palette != kit.Light() || got.Revision != 3 {
+	if got := form.theme.Scope().Snapshot(); got.Theme != kit.Light(kit.Unicode()) || got.Revision != 3 {
 		t.Fatalf("theme action did not publish one application palette: %+v", got)
 	}
 }
@@ -100,7 +100,7 @@ func TestDomainRejectsAStaleVersionWithoutOverwritingTheLiveValue(t *testing.T) 
 
 func TestQuitUsesCanonicalShortcuts(t *testing.T) {
 	formnavtest.CheckQuit(t, func(runtime *program.Runtime) (scene.Element, error) {
-		form, _ := fields(new(answers), kit.Glyphs{})
+		form, _ := fields(new(answers))
 		return dress(runtime, form), nil
 	})
 }

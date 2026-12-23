@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlanUpdateFollowsStepIdentity(t *testing.T) {
-	plan := newWorkflow(kit.Dark(), kit.Unicode())
+	plan := newWorkflow(kit.Dark(kit.Unicode()))
 	slices.Reverse(plan.steps)
 	if err := plan.Apply(stepUpdate{Step: stepVerify, State: stepRunning}); err != nil {
 		t.Fatal(err)

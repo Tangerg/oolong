@@ -11,7 +11,6 @@ import (
 
 type activity struct {
 	theme   kit.Theme
-	glyphs  kit.Glyphs
 	of      *queue
 	spinner kit.Spinner
 	samples []float64
@@ -19,21 +18,19 @@ type activity struct {
 	element scene.Element
 }
 
-func newActivity(theme kit.Theme, glyphs kit.Glyphs, of *queue) *activity {
+func newActivity(theme kit.Theme, of *queue) *activity {
 	activity := &activity{
-		theme: theme, glyphs: glyphs, of: of,
+		theme: theme, of: of,
 		samples: make([]float64, 0, activityHistoryLength),
 	}
 	activity.rate = kit.NewSlider(kit.SliderConfig{
 		Behavior: base.SliderConfig{
 			Initial: 1,
 			Minimum: 1, Maximum: maximumUnitsPerTick, Label: "rate",
-		}, Scope: theme.Scope(), Glyphs: glyphs,
+		}, Scope: theme.Scope(),
 	})
 	activity.rate.SetFormat(formatRate)
-	activity.spinner = kit.Spinner{
-		Theme: theme, Glyphs: glyphs, Label: "watching",
-	}
+	activity.spinner = kit.Spinner{Theme: theme, Label: "watching"}
 	activity.record()
 	activity.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Element: scene.NewElement(scene.ElementConfig{Paint: activity.drawProgress}), Size: layout.Fixed(1)},
@@ -53,7 +50,6 @@ func (a *activity) drawProgress(frame scene.Frame) {
 	completedUnits, totalUnits := a.of.completionTotals()
 	kit.Progress{
 		Theme:   a.theme,
-		Glyphs:  a.glyphs,
 		Label:   "all of it",
 		Done:    completedUnits,
 		Total:   totalUnits,
@@ -63,7 +59,7 @@ func (a *activity) drawProgress(frame scene.Frame) {
 
 func (a *activity) drawHistory(frame scene.Frame) {
 	kit.Sparkline{
-		Theme: a.theme, Glyphs: a.glyphs, Values: a.samples,
+		Theme: a.theme, Values: a.samples,
 		Minimum: 0, Maximum: 1,
 	}.Draw(frame.View)
 }
@@ -79,7 +75,7 @@ func (a *activity) drawStatus(frame scene.Frame) {
 
 func (a *activity) drawTasks(frame scene.Frame) {
 	kit.BarChart{
-		Theme: a.theme, Glyphs: a.glyphs, Maximum: 100,
+		Theme: a.theme, Maximum: 100,
 		Bars: a.bars(),
 	}.Draw(frame.View)
 }

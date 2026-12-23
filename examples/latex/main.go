@@ -27,7 +27,7 @@ func main() {
 }
 
 func buildLatex(runtime *program.Runtime) (scene.Element, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	look := latexlook.New(theme, runtime.Environment().Locale())
 	look.Align = layout.Center
 	formula := latex.Render(latexSource, look)

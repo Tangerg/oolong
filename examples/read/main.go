@@ -72,8 +72,7 @@ func newReader(runtime *program.InlineRuntime) (*reader, error) {
 }
 
 func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duration) (*reader, error) {
-	theme := kit.Suited(runtime.Environment().Ground())
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	code, err := codelook.New(runtime.Environment().Ground())
 	if err != nil {
 		return nil, err
@@ -83,7 +82,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		runtime: runtime,
 		theme:   theme,
 		pieces:  slices.Collect(slices.Chunk([]byte(answer()), size)),
-		spinner: kit.Spinner{Theme: theme, Glyphs: glyphs, Label: "writing"},
+		spinner: kit.Spinner{Theme: theme, Label: "writing"},
 	}
 	r.keys.Bind(leave, input.Ctrl.Rune('c'))
 	r.render = documentLook(theme, code, runtime.Environment().Locale()).Renderer()
@@ -91,7 +90,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 	if err != nil {
 		return nil, err
 	}
-	r.view = kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: runtime.Publisher()}, Scope: theme.Scope(), Glyphs: glyphs})
+	r.view = kit.NewTranscript(kit.TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: runtime.Publisher()}, Scope: theme.Scope()})
 	if _, err = r.view.Controller().AddDocument(r.document); err != nil {
 		r.view.Controller().Close()
 		return nil, err

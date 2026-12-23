@@ -28,9 +28,8 @@ type Config struct {
 // entire token after the prefix, including any suffix to the right of the cursor.
 func New(cfg Config) (*base.Completion, scene.Element) {
 	editor := cfg.Editor
-	glyphs := editor.Glyphs()
 	list := base.NewCompletion(base.CompletionConfig{
-		Look: cfg.Theme.Look(glyphs), MaxRows: cfg.MaxRows, Keys: cfg.Keys,
+		Look: cfg.Theme.Look(), MaxRows: cfg.MaxRows, Keys: cfg.Keys,
 		CurrentToken: cfg.CurrentToken,
 		Accept: func(candidate base.Candidate, token base.Token) {
 			editor.Controller().Replace(token.Line, token.Start, token.End, candidate.Text)
@@ -43,9 +42,10 @@ func New(cfg Config) (*base.Completion, scene.Element) {
 		{Element: list.Element(), Size: layout.Measured(0, 0)},
 		{Element: help, Size: layout.Fixed(1)},
 	}})
-	panel := kit.NewPanel(kit.PanelConfig{Scope: cfg.Theme.Scope(), Box: kit.Box{
-		Glyphs: glyphs, Padding: layout.Symmetric(0, 1), Title: cfg.Title,
-	}, Content: body.Element()})
+	panel := kit.NewPanel(kit.PanelConfig{
+		Scope: cfg.Theme.Scope(), Content: body.Element(),
+		Frame: kit.Frame{Padding: layout.Symmetric(0, 1), Title: cfg.Title},
+	})
 	unbind := list.Bind(editor.Controller(), func(request base.CompletionRequest, token base.Token) func() {
 		list.Resolve(request, cfg.Candidates(token.Query))
 		return nil

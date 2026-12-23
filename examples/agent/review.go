@@ -42,7 +42,6 @@ func (r *reviewRequest) settle(approved bool, err error) {
 // reviewPane shows the proposal under review above the decision form.
 type reviewPane struct {
 	theme    kit.Theme
-	glyphs   kit.Glyphs
 	proposal changeProposal
 	diff     *kit.Diff
 	// A review must remain readable when the diff exceeds terminal height; a
@@ -61,13 +60,13 @@ func reviewWindowKeys() *keymap.Map {
 	return keys
 }
 
-func newReviewPane(theme kit.Theme, glyphs kit.Glyphs, form *kit.Form) *reviewPane {
-	p := &reviewPane{theme: theme, glyphs: glyphs, form: form}
-	p.diff = kit.NewDiff(kit.DiffConfig{Theme: theme, Glyphs: glyphs, Numbers: true})
+func newReviewPane(theme kit.Theme, form *kit.Form) *reviewPane {
+	p := &reviewPane{theme: theme, form: form}
+	p.diff = kit.NewDiff(kit.DiffConfig{Theme: theme, Numbers: true})
 	p.window = base.NewViewport(base.ViewportConfig{Content: scene.NewElement(scene.Passive(p.diff)), Keys: reviewWindowKeys()})
 	p.window.Element().SetFocusable(nil)
 	title := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		kit.Label{Text: p.proposal.title(), Style: p.theme.Subtle, Ellipsis: p.glyphs.Ellipsis}.Draw(frame.View)
+		kit.Label{Text: p.proposal.title(), Style: p.theme.Subtle, Ellipsis: p.theme.Glyphs.Ellipsis}.Draw(frame.View)
 	}})
 	p.element = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: title}, {Element: p.window.Element()}, {Element: p.form.Element()}},
@@ -101,13 +100,13 @@ func (a *agent) buildReview() {
 			return scene.Unchanged, err
 		}
 		return scene.Applied, nil
-	}}, Scope: a.theme.Scope(), Glyphs: a.glyphs, Hints: []keymap.Action{base.Submit, base.Cancel}})
-	a.reviewPane = newReviewPane(a.theme, a.glyphs, form)
+	}}, Scope: a.theme.Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
+	a.reviewPane = newReviewPane(a.theme, form)
 	a.reviewDialog = kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Dismissed: func() {
 		if err := a.answerReview(false); err != nil {
 			a.finishRun(err)
 		}
-	}, Title: "Review tool call", Content: a.reviewPane.element}, Scope: a.theme.Scope(), Glyphs: a.glyphs, Where: reviewPlacement})
+	}, Title: "Review tool call", Content: a.reviewPane.element}, Scope: a.theme.Scope(), Where: reviewPlacement})
 }
 
 func (a *agent) openReview(request *reviewRequest) error {
@@ -191,6 +190,6 @@ func (a *agent) releaseReview() {
 
 func (a *agent) showTool(result toolResult) error {
 	summary := kit.NewParagraph(strings.Join(strings.Fields(result.Summary), " "), a.theme.Text)
-	change := kit.NewDiff(kit.DiffConfig{Theme: a.theme, Glyphs: a.glyphs, Hunks: result.Change.hunks(), Numbers: true})
+	change := kit.NewDiff(kit.DiffConfig{Theme: a.theme, Hunks: result.Change.hunks(), Numbers: true})
 	return a.conversation.Append(&kit.Entry{Theme: a.theme, Label: result.Name, Body: kit.Stack{summary, change}})
 }

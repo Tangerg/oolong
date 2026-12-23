@@ -79,7 +79,7 @@ func newDiagramScreen(runtime *program.Runtime, images program.ImageHost) *diagr
 		config:     mermaid.Config{Theme: "flexoki-dark"},
 		renderSlot: make(chan struct{}, 1),
 		open:       openImage,
-		theme:      kit.Suited(runtime.Environment().Ground()),
+		theme:      kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()),
 		keys:       diagramKeys(),
 		images:     imageLedger{host: images, pending: make(map[graphics.Resource]struct{})},
 	}

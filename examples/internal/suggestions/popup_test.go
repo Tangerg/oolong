@@ -14,7 +14,7 @@ func TestRemovingPopupStopsLookupsInTheSurvivingEditor(t *testing.T) {
 	control := editor.Controller()
 	var queries []string
 	list, popup := suggestions.New(suggestions.Config{
-		Editor: editor, Theme: kit.Dark(),
+		Editor: editor, Theme: kit.Dark(kit.Unicode()),
 		CurrentToken: func() (base.Token, bool) {
 			return control.TokenAtCursor(base.Trigger{Prefix: "@"})
 		},

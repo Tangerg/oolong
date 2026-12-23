@@ -50,8 +50,7 @@ const (
 )
 
 func newPicker(runtime *program.Runtime, items []string, chosen *string) *picker {
-	theme := kit.Suited(runtime.Environment().Ground())
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	keys := base.DefaultEditorKeys()
 	keys.Bind(pickResult, input.Chord{Code: input.Enter})
 	keys.Bind(quitPicker, input.Chord{Code: input.Esc})
@@ -61,7 +60,7 @@ func newPicker(runtime *program.Runtime, items []string, chosen *string) *picker
 	keys.Bind(base.SelectPageDown, input.Chord{Code: input.PageDown})
 
 	p := &picker{runtime: runtime, theme: theme, chosen: chosen}
-	p.query = kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Placeholder: "type to narrow", SingleLine: true, Keys: keys}, Scope: theme.Scope(), Glyphs: glyphs, Prompt: glyphs.Marker + " "})
+	p.query = kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Placeholder: "type to narrow", SingleLine: true, Keys: keys}, Scope: theme.Scope(), Prompt: kit.Glyphs.Prompt})
 	// A click on a match picks it, as the pick key does for the one under the cursor.
 	p.list = base.NewFilter(base.FilterConfig[string]{Row: p.row, Activate: func(int, string) { p.pick() }})
 	// What an item reads as travels with the items: an item is whatever the caller

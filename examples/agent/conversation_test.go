@@ -35,7 +35,7 @@ func newTestConversation(t *testing.T, height int, publish bool) *conversationTe
 		if publish {
 			publisher = runtime.Publisher()
 		}
-		c, err := newConversation(conversationConfig{Runtime: runtime.Runtime, Scope: scope, Glyphs: kit.GlyphsFor(""), Publisher: publisher})
+		c, err := newConversation(conversationConfig{Runtime: runtime.Runtime, Scope: scope, Theme: kit.Dark(kit.Unicode()), Publisher: publisher})
 		if err != nil {
 			return scene.Element{}, err
 		}
@@ -194,7 +194,7 @@ func TestFinalRendererFailureCannotAnnounceRunSuccess(t *testing.T) {
 		}
 		a.finishRun(nil)
 		return a.conversation.Settled(func(error) {
-			label := a.status().Label(a.theme, a.glyphs)
+			label := a.status().Label(a.theme)
 			if a.run != nil || a.outcome.Kind != outcome.Failed || !strings.Contains(label.Text, failure.Error()) {
 				t.Errorf("failed final renderer produced outcome %+v with run %+v", a.outcome, a.run)
 			}

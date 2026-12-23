@@ -132,7 +132,7 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 }
 
 func TestTaskStatusIsDerivedFromCompletedWork(t *testing.T) {
-	work := newQueue(kit.Theme{}, kit.Glyphs{})
+	work := newQueue(kit.Theme{})
 	state := func(row int) string {
 		surface := grid.NewSurface(10, 1)
 		work.cell(row, 1).Draw(surface.View(), grid.Style{})

@@ -26,7 +26,7 @@ func main() {
 	var values answers
 	var local *base.Text
 	app := program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
-		form, draft := fields(&values, kit.GlyphsFor(runtime.Environment().Locale()))
+		form, draft := fields(&values)
 		local = draft
 		return dress(runtime, form), nil
 	}}
@@ -48,7 +48,7 @@ type stateForm struct {
 	done          func()
 }
 
-func fields(values *answers, glyphs kit.Glyphs) (*stateForm, *base.Text) {
+func fields(values *answers) (*stateForm, *base.Text) {
 	local := base.NewText(base.TextConfig{Label: "Local — the field owns this draft", Placeholder: "component state"})
 	exact := base.NewText(base.TextConfig{Label: "Exact — copied only on submission", Placeholder: "owned document"})
 	normalized := base.NewText(base.TextConfig{Label: "Normalized — submission stores uppercase", Placeholder: "domain normalization"})
@@ -67,7 +67,7 @@ func fields(values *answers, glyphs kit.Glyphs) (*stateForm, *base.Text) {
 			form.done()
 		}
 		return scene.Applied, nil
-	}}, Scope: form.theme.Scope(), Glyphs: glyphs, Hints: []keymap.Action{base.FocusNext, base.Submit, base.Cancel}})
+	}}, Scope: form.theme.Scope(), Hints: []keymap.Action{base.FocusNext, base.Submit, base.Cancel}})
 	accent := grid.Style{Attr: grid.Bold}
 	buttonScope := form.theme.Scope().With(kit.ThemeOverride{Accent: &accent})
 	reset := kit.NewButton(kit.ButtonConfig{
@@ -83,20 +83,21 @@ func fields(values *answers, glyphs kit.Glyphs) (*stateForm, *base.Text) {
 				result, err := form.notifications.Change(ctx, base.ConfirmRequest{ExpectedRevision: form.notifications.Snapshot().Revision, Value: false})
 				return scene.ActionResult[struct{}]{State: result.State}, err
 			},
-		}, Scope: buttonScope, Ellipsis: glyphs.Ellipsis,
+		}, Scope: buttonScope,
 	})
 	palette := kit.NewButton(kit.ButtonConfig{
 		Behavior: base.ButtonConfig{
 			Key: "switch-palette", Label: "Switch palette",
 			Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
-				next := kit.Light()
-				if form.theme.Scope().Snapshot().Palette == next {
-					next = kit.Dark()
+				current := form.theme.Scope().Snapshot().Theme
+				next := kit.Light(current.Glyphs)
+				if current == next {
+					next = kit.Dark(current.Glyphs)
 				}
 				form.theme.Set(next)
 				return scene.ActionResult[struct{}]{State: scene.Applied}, nil
 			},
-		}, Scope: buttonScope, Ellipsis: glyphs.Ellipsis,
+		}, Scope: buttonScope,
 	})
 	form.buttons = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: 2, Items: []scene.Item{
 		{Element: reset.Element(), Size: layout.Measured(0, 0)},
@@ -107,7 +108,7 @@ func fields(values *answers, glyphs kit.Glyphs) (*stateForm, *base.Text) {
 
 func dress(runtime *program.Runtime, form *stateForm) scene.Element {
 	form.done = runtime.Quit
-	form.theme.Set(kit.Suited(runtime.Environment().Ground()))
+	form.theme.Set(kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()))
 	return scene.NewGroup(scene.GroupConfig{
 		Axis:    layout.Down,
 		Element: scene.ElementConfig{Detached: form.confirm.Close, Handle: formnav.Quit(runtime.Quit)},

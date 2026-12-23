@@ -72,7 +72,7 @@ type browser struct {
 }
 
 func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
-	theme := kit.Suited(runtime.Environment().Ground())
+	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	b := &browser{
 		runtime: runtime,
 		theme:   theme,
@@ -80,7 +80,6 @@ func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
 	}
 	// The dressed tree retains its controller's scene identity, so this container
 	// can delegate input without duplicating tree behavior.
-	glyphs := kit.GlyphsFor(runtime.Environment().Locale())
 	keys := base.DefaultTreeKeys()
 	for _, binding := range base.DefaultFocusKeys().Bindings() {
 		keys.Bind(binding.Action, binding.Keys...)
@@ -88,16 +87,16 @@ func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
 	keys.Bind(quitBrowser, input.Chord{Rune: 'q'})
 	b.dressed = kit.NewTree(kit.TreeConfig[entry]{
 		Behavior: base.TreeConfig[entry]{Nodes: nodes, Keys: keys},
-		Scope:    theme.Scope(), Glyphs: glyphs,
-		Text: func(e entry) string { return e.name },
+		Scope:    theme.Scope(),
+		Text:     func(e entry) string { return e.name },
 	})
 	b.tree = b.dressed.Controller()
 	preview := scene.Passive(b.preview)
 	preview.Key = "file-preview"
 	previewElement := scene.NewElement(preview)
 	b.window = base.NewViewport(base.ViewportConfig{Content: previewElement})
-	b.treeBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{Glyphs: glyphs, Title: "files"}, Content: b.dressed.Element()})
-	b.viewBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Box: kit.Box{Glyphs: glyphs, Title: "preview"}, Content: b.window.Element()})
+	b.treeBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Frame: kit.Frame{Title: "files"}, Content: b.dressed.Element()})
+	b.viewBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Frame: kit.Frame{Title: "preview"}, Content: b.window.Element()})
 	b.body = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: 1, Items: []scene.Item{
 		{Size: layout.Part(2, 5), Element: b.treeBox.Element()},
 		{Size: layout.Flex(1), Element: b.viewBox.Element()},

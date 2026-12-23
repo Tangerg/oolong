@@ -16,7 +16,7 @@ func TestFencedCodeIsHighlightedThroughMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := markdown.Render(t.Context(), "```go\nvar x = 1\n```", documentLook(kit.Dark(), code, "en_US.UTF-8"))
+	doc, err := markdown.Render(t.Context(), "```go\nvar x = 1\n```", documentLook(kit.Dark(kit.Unicode()), code, "en_US.UTF-8"))
 	if err != nil {
 		t.Fatal(err)
 	}

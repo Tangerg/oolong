@@ -63,7 +63,6 @@ type agent struct {
 	runtime *program.InlineRuntime
 	backend agentBackend
 	theme   kit.Theme
-	glyphs  kit.Glyphs
 	scope   *program.Scope
 
 	conversation *conversation
@@ -88,11 +87,10 @@ type agent struct {
 
 func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, error) {
 	environment := runtime.Environment()
-	theme := kit.Suited(environment.Ground())
-	glyphs := kit.GlyphsFor(environment.Locale())
+	theme := kit.Suited(environment.Ground(), environment.Locale())
 	a := &agent{
-		runtime: runtime, backend: backend, theme: theme, glyphs: glyphs,
-		workflow: newWorkflow(theme, glyphs), planningMode: planningCareful,
+		runtime: runtime, backend: backend, theme: theme,
+		workflow: newWorkflow(theme), planningMode: planningCareful,
 	}
 	a.buildReview()
 	keys := base.DefaultEditorKeys()
@@ -107,8 +105,7 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 			Clipboard:   runtime.Clipboard(),
 		},
 		Scope:  theme.Scope(),
-		Glyphs: glyphs,
-		Prompt: glyphs.Marker + " ",
+		Prompt: kit.Glyphs.Prompt,
 		Hints:  []keymap.Action{sendPrompt, cancelSource, quitAgent},
 	})
 	a.registerCommands()
@@ -123,7 +120,6 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		Scope:     scope,
 		Publisher: runtime.Publisher(),
 		Theme:     theme,
-		Glyphs:    glyphs,
 		Locale:    environment.Locale(),
 	})
 	if err != nil {
@@ -245,5 +241,5 @@ func (a *agent) drawStatus(view grid.View) {
 		a.run.status.Draw(view)
 		return
 	}
-	a.status().Label(a.theme, a.glyphs).Draw(view)
+	a.status().Label(a.theme).Draw(view)
 }
