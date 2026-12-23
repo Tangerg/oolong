@@ -10,8 +10,6 @@ import (
 )
 
 func TestSpinnerAdvancesOnlyWhenTold(t *testing.T) {
-	// It holds a frame number, not a clock: an idle UI must not wake up to animate
-	// something nobody is waiting for.
 	s := &kit.Spinner{Theme: kit.Theme{Glyphs: kit.Glyphs{Spinner: "ab"}}, Label: "working"}
 	first := gridtest.Paint(10, 1, func(v grid.View) { s.Draw(v) })
 	again := gridtest.Paint(10, 1, func(v grid.View) { s.Draw(v) })

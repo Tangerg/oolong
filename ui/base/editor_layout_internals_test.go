@@ -10,8 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// The presented layout follows edits by re-wrapping only the lines they changed.
-// After any edit, undo or redo it must be exactly the layout of the current text.
 func TestPresentedEditorLayoutIsTheLayoutOfItsText(t *testing.T) {
 	random := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // reproducibility is the point
 	fragments := []string{"a", "word ", "\n", "界", "é", "\t", "\n\nx", "long-unbroken-token "}

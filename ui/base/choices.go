@@ -11,9 +11,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Option is something a [Select] or a [MultiSelect] offers. Its value is what it is
-// known by: an answer is a value, it stays when the options are replaced, and no two
-// options may share one. The label is only what a reader sees.
+// Option is one choice of a [Select] or a [MultiSelect]. Its value identifies it, so no
+// two options may share one.
 type Option[T comparable] struct {
 	Label string
 	Value T
@@ -21,7 +20,7 @@ type Option[T comparable] struct {
 
 func (o Option[T]) label() string { return o.Label }
 
-// Options offers strings that read as themselves.
+// Options returns options whose labels are their values.
 func Options[T ~string](values ...T) []Option[T] {
 	out := make([]Option[T], len(values))
 	for i, v := range values {
@@ -30,35 +29,32 @@ func Options[T ~string](values ...T) []Option[T] {
 	return out
 }
 
-// YesNo offers a yes and a no under those labels. A reader finds the two beside each
-// other in a [Select] that runs [layout.Across].
+// YesNo returns the options true and false under the given labels. [layout.Across] shows
+// them side by side.
 func YesNo(yes, no string) []Option[bool] {
 	return []Option[bool]{{Label: yes, Value: true}, {Label: no, Value: false}}
 }
 
-// OptionsConfig is what a [Select] and a [MultiSelect] have in common: the options and
-// how they are shown.
+// OptionsConfig describes the options of a [Select] or a [MultiSelect].
 type OptionsConfig[T comparable] struct {
 	Key string
-	// Items are copied. Two that share a value panic.
+	// Items are copied. Two with the same value panic.
 	Items []Option[T]
-	// Axis is [layout.Down] for one option to a line, and [layout.Across] for options
-	// that follow one another and take another line when they no longer fit.
+	// Axis is [layout.Down] for one option per line, or [layout.Across] for options that
+	// follow one another and wrap.
 	Axis layout.Axis
-	// MaxRows is how many lines the control asks for at most. Zero asks for every one.
+	// MaxRows limits the height the control asks for. Zero means no limit.
 	MaxRows int
-	// Wrap moves the cursor across the ends instead of stopping there.
+	// Wrap moves the cursor from either end to the other.
 	Wrap bool
-	// Keys of nil uses the control's defaults for its axis.
+	// Keys may be nil, which uses the defaults for Axis.
 	Keys *keymap.Map
-	// Look is what the options are drawn with. Nil draws them with the zero [Look].
+	// Look may be nil, which uses the zero [Look].
 	Look LookSource
-	// Row draws one option. Nil draws its label with a mark for the answer.
+	// Row draws one option. Nil draws a mark and the label.
 	Row RowPainter[Option[T]]
 }
 
-// choices is rows of options, inside a Select and a MultiSelect. Each adds only what
-// its answer is.
 type choices[T comparable] struct{ rows[Option[T]] }
 
 func (c *choices[T]) configure(config OptionsConfig[T], policy rowsPolicy[Option[T]]) {
@@ -77,8 +73,6 @@ func (c *choices[T]) configure(config OptionsConfig[T], policy rowsPolicy[Option
 	}, policy)
 }
 
-// present builds the element of the control, which supplies its semantics, the keys it
-// answers when its options stand below one another, and further actions.
 func (c *choices[T]) present(config OptionsConfig[T], defaults func() *keymap.Map, semantics func() scene.Semantic, actions ...scene.ActionBinding) {
 	if c.across() {
 		defaults = acrossKeys
@@ -90,7 +84,6 @@ func (c *choices[T]) present(config OptionsConfig[T], defaults func() *keymap.Ma
 
 func (c *choices[T]) across() bool { return c.columns != nil }
 
-// find is the place of the option with a value.
 func (c *choices[T]) find(value T) (int, bool) {
 	at := slices.IndexFunc(c.items, func(option Option[T]) bool { return option.Value == value })
 	return at, at >= 0
@@ -101,7 +94,6 @@ func (c *choices[T]) offers(value T) bool {
 	return offered
 }
 
-// adopt takes ownership of options a replacement has admitted.
 func (c *choices[T]) adopt(options []Option[T]) {
 	c.items = own(c.items, options)
 	for i := range c.items {
@@ -109,8 +101,8 @@ func (c *choices[T]) adopt(options []Option[T]) {
 	}
 }
 
-// optionPlaces finds every option by its value. An answer could not say which of two
-// it means, so options that share one are refused before anything changes.
+// optionPlaces panics for options that share a value, because an answer could not tell
+// them apart.
 func optionPlaces[T comparable](options []Option[T]) map[T]int {
 	places := make(map[T]int, len(options))
 	for at, option := range options {
@@ -122,8 +114,8 @@ func optionPlaces[T comparable](options []Option[T]) map[T]int {
 	return places
 }
 
-// paintChoice marks an option that is part of the answer apart from the cursor, because
-// a MultiSelect has either without the other.
+// paintChoice marks the answer apart from the cursor, because a row of a MultiSelect can
+// have one without the other.
 func paintChoice[T comparable](view RowView, row Row[Option[T]]) {
 	style := view.Band(row.Selected)
 	mark, columns := view.Look.choiceMark(row.Taken)

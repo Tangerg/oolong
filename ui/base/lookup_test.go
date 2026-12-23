@@ -9,10 +9,8 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 )
 
-// inquiries is a source that lets a test answer each question when it wants to.
 type inquiries[Q, R any] []inquiry[Q, R]
 
-// inquiry is one question. Its ended is the Err of the context the question came with.
 type inquiry[Q, R any] struct {
 	query   Q
 	ended   func() error
@@ -42,7 +40,6 @@ func TestOnlyTheLatestQuestionIsAnsweredAndOnce(t *testing.T) {
 	if _, waiting := lookup.Pending(); waiting {
 		t.Fatal("waiting before anything was asked")
 	}
-	// The same question twice: only the second one may have an answer.
 	for range 2 {
 		if !lookup.Ask("a") {
 			t.Fatal("a question without an answer is not waiting")

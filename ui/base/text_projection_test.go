@@ -70,7 +70,6 @@ func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
 	}
 }
 
-// paintCandidate draws one row of candidates by itself.
 func paintCandidate(width int, look base.Look, row base.Row[base.Candidate]) *grid.Surface {
 	surface := grid.NewSurface(width, 1)
 	base.PaintCandidate(base.RowView{View: surface.View(), Look: look}, row)
@@ -95,12 +94,10 @@ func TestACandidatePicksOutWhatMatchedInEachPartOfItsRow(t *testing.T) {
 		width    int
 		accented map[int]string
 	}{
-		// A prefix moves the offsets of a label and leaves those of its detail.
 		{"decorated", base.Row[base.Candidate]{Item: base.Candidate{
 			Text: "insert", Label: "字", Detail: "blue", LabelMatches: []int{0}, DetailMatches: []int{1},
 		}.WithPrefix("›")}, 9, map[int]string{1: "字", 6: "l"}},
 		{"after a tab", base.Row[base.Candidate]{Item: base.Candidate{Text: "f\t界", LabelMatches: []int{2}}}, 12, map[int]string{8: "界"}},
-		// A list narrowed by a pattern knows better than the candidate why it is shown.
 		{"pattern", base.Row[base.Candidate]{
 			Item: base.Candidate{Text: "abc", LabelMatches: []int{0}}, Text: "abc", Match: fuzzy.Match{At: []int{2}},
 		}, 3, map[int]string{2: "c"}},

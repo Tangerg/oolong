@@ -2,8 +2,8 @@ package base
 
 import "github.com/Tangerg/oolong/ui/core/text"
 
-// Nested commands publish only after cursor, selection and scroll agree. Document
-// commits reset this baseline after mapping every shared view, before observers run.
+// editorViewUpdates publishes once, at the end of the outermost command, when cursor,
+// selection and scroll position agree.
 type editorViewUpdates struct {
 	depth  int
 	before editorViewState
@@ -40,7 +40,7 @@ func (e *Editor) endViewUpdate() {
 
 func (e *Editor) publishViewUpdate() {
 	e.updates.before = e.viewState()
-	// Its followers hear of the change even if waking the scene is interrupted.
+	// The followers must hear of the change even if Invalidate panics.
 	defer e.followers.wake(nil)
 	e.element.Invalidate()
 }
@@ -58,11 +58,8 @@ func (e *Editor) replacementRange() (text.Position, text.Position) {
 	return caret, caret
 }
 
-// The session calls this only after every refusal boundary, so a rejected edit
-// cannot end a typing group or lose a view's drag and yank continuation.
-// prepareEdit settles interaction state before an edit. Any edit ends a pointer
-// drag: the edit replaces the selection the drag was extending, and a drag left
-// running would move the caret with no selection to extend.
+// prepareEdit runs after the last check that can refuse an edit, so a refused one ends
+// neither a drag nor a yank.
 func (e *Editor) prepareEdit() {
 	e.endDrag()
 	e.breakContinuation()
@@ -90,7 +87,7 @@ func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator
 	}
 	if !initiator {
 		remap := func(at text.Position, snap text.Affinity) text.Position {
-			// Positions outside the run retain their line-local coordinates.
+			// Outside the replaced lines only the line number can change.
 			line := at.Line - first
 			if line < 0 {
 				return at
@@ -111,8 +108,7 @@ func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator
 		e.endTyping()
 	}
 	e.desiredColumn = editorColumn{}
-	// A peer's edit moves this view's caret but not its reader. A reveal this view
-	// still owes its cursor finds the caret at its new place.
+	// An edit in another view does not scroll this one.
 	if initiator {
 		e.revealCursor()
 	}

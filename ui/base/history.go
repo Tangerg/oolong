@@ -6,21 +6,16 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// History owns a bounded sequence and a walk that restores its starting draft.
-// The caller decides which values to record, including whether empty values count.
-//
-// The zero value uses assignment to retain values and keeps consecutive duplicates.
-// Use [NewHistory] to configure copying and equality. A History must not be copied
-// after first use or accessed concurrently.
-// State changes are published only after copying and equality return successfully.
-// A callback's abnormal exit preserves the entries, walk and saved draft.
+// History keeps a limited number of values and lets a user walk back through them and forward
+// to the draft. The zero value assigns values and keeps duplicates; [NewHistory] can change
+// both. If a callback panics, nothing has changed. A History must not be copied after first
+// use or used concurrently.
 type History[T any] struct {
 	_ identity.NoCopy
 
 	entries fifo.Queue[T]
-	// at counts from the end: zero is the draft, one the newest entry. Shrinking
-	// may leave it one past the oldest retained entry, so Forward reaches that
-	// entry before returning to newer ones and finally the draft.
+	// at counts back from the draft, which is zero. After a lower limit it can be one past the
+	// oldest entry, so that Forward returns that one first.
 	at    int
 	draft T
 	limit int
@@ -28,45 +23,40 @@ type History[T any] struct {
 	equal func(T, T) bool
 }
 
-// HistoryConfig fixes value ownership and duplicate identity for a history's lifetime.
 type HistoryConfig[T any] struct {
-	// Limit bounds retained entries. Zero uses [DefaultHistoryLimit]; negative panics.
+	// Limit is how many entries to keep. Zero uses [DefaultHistoryLimit], and a negative limit
+	// panics.
 	Limit int
-	// Clone must preserve the value while copying all mutable referenced data. It
-	// must be observationally pure, without modifying its argument or external state.
-	// Nil uses assignment, suitable for immutable values. It is used when retaining
-	// inputs and exposing retained entries.
+	// Clone returns a deep copy and must be pure. It is used for every value that is stored or
+	// returned. Nil assigns, which is enough for immutable values.
 	Clone func(T) T
-	// Equal suppresses consecutive duplicates. It must be observationally pure and
-	// borrows its arguments read-only; nil keeps every entry. [Equal] compares
-	// ordinary comparable values.
+	// Equal makes Add skip a value that equals the last one. It must be pure. Nil keeps every
+	// value. [Equal] suits comparable types.
 	Equal func(T, T) bool
 }
 
-// Equal compares values that need no comparison of their own, for [HistoryConfig.Equal].
+// Equal suits [HistoryConfig] for comparable types.
 func Equal[T comparable](a, b T) bool { return a == b }
 
-// NewHistory constructs an empty history. Copying and equality cannot change after
-// construction, so previously retained entries keep the same ownership contract.
+// NewHistory panics for a negative limit.
 func NewHistory[T any](config HistoryConfig[T]) *History[T] {
 	h := &History[T]{clone: config.Clone, equal: config.Equal}
 	h.SetLimit(config.Limit)
 	return h
 }
 
-// DefaultHistoryLimit applies when no explicit capacity is configured.
 const DefaultHistoryLimit = 1000
 
-// SetLimit drops the oldest excess entries. Zero restores [DefaultHistoryLimit];
-// a negative limit panics. If the current entry is dropped, the next Forward reaches
-// the oldest retained entry without losing the original draft.
+// SetLimit drops the oldest entries beyond n. Zero restores [DefaultHistoryLimit], and a
+// negative limit panics. If the current entry is dropped, Forward goes on with the oldest one
+// left.
 func (h *History[T]) SetLimit(n int) {
 	requireNonNegative("history limit", n)
 	h.limit = n
 	h.trim()
 }
 
-// Limit reports the effective entry limit, including the default for zero.
+// Limit returns the limit in effect.
 func (h *History[T]) Limit() int {
 	if h.limit == 0 {
 		return DefaultHistoryLimit
@@ -74,8 +64,7 @@ func (h *History[T]) Limit() int {
 	return h.limit
 }
 
-// Add ends the current walk and records a snapshot of value, unless Equal matches
-// the newest entry. Nonconsecutive duplicates and zero values are retained.
+// Add ends a walk and stores a copy of value, unless Equal matches the newest entry.
 func (h *History[T]) Add(value T) {
 	duplicate := h.Len() > 0 && h.equal != nil && h.equal(h.entries.At(h.Len()-1), value)
 	if !duplicate {
@@ -109,8 +98,7 @@ func (h *History[T]) trim() {
 
 func (h *History[T]) Len() int { return h.entries.Len() }
 
-// At returns a snapshot of the entry n steps back, one being the newest.
-// Out-of-range steps return the zero value and false without changing the walk.
+// At returns a copy of the entry n steps back. The newest is one.
 func (h *History[T]) At(n int) (T, bool) {
 	if n < 1 || n > h.Len() {
 		var zero T
@@ -119,11 +107,11 @@ func (h *History[T]) At(n int) (T, bool) {
 	return h.snapshot(h.entries.At(h.Len() - n)), true
 }
 
-// Walking reports whether Back has moved away from the draft.
+// Walking reports whether [History.Back] has left the draft.
 func (h *History[T]) Walking() bool { return h.at > 0 }
 
-// Back snapshots current as the draft only on the first successful step. Later
-// steps return older entry snapshots; the oldest boundary returns zero and false.
+// Back returns a copy of the next older entry, or false at the oldest. The first step keeps
+// current as the draft.
 func (h *History[T]) Back(current T) (T, bool) {
 	if h.at >= h.Len() {
 		var zero T
@@ -139,8 +127,8 @@ func (h *History[T]) Back(current T) (T, bool) {
 	return value, ok
 }
 
-// Forward returns a snapshot of the next newer entry. Passing the newest transfers
-// the saved draft back to the caller and ends the walk; an idle walk returns false.
+// Forward returns a copy of the next newer entry, or after the newest the draft, which ends
+// the walk. Without a walk it returns false.
 func (h *History[T]) Forward() (T, bool) {
 	if h.at == 0 {
 		var zero T
@@ -158,8 +146,7 @@ func (h *History[T]) Forward() (T, bool) {
 	return value, ok
 }
 
-// Cancel ends a walk and transfers its saved draft back to the caller. It returns
-// the zero value and false when no walk is active.
+// Cancel ends a walk and returns the draft. Without a walk it returns false.
 func (h *History[T]) Cancel() (T, bool) {
 	if h.at == 0 {
 		var zero T
@@ -172,10 +159,9 @@ func (h *History[T]) Cancel() (T, bool) {
 	return draft, true
 }
 
-// Recall returns matching entry snapshots newest first, without changing the walk.
-// text borrows each entry read-only and supplies its search text; it does not define
-// identity. An empty query returns everything without calling text. A nonempty
-// query with nil text matches nothing. Match offsets address the projected text.
+// Recall returns copies of the entries that match query, the newest first, and does not
+// affect a walk. text returns what to search in an entry and must not change it. An empty
+// query returns every entry and needs no text.
 func (h *History[T]) Recall(query string, text func(T) string) []Recalled[T] {
 	if query != "" && text == nil {
 		return nil
@@ -200,37 +186,33 @@ func (h *History[T]) Recall(query string, text func(T) string) []Recalled[T] {
 	return out
 }
 
-// Recalled pairs an owned entry snapshot with its search result.
 type Recalled[T any] struct {
 	Entry T
-	// Step addresses [History.At], one being the newest retained entry.
+	// Step is the argument for [History.At].
 	Step int
-	// At holds byte offsets in the projected search text for highlighting.
+	// At holds the byte offsets of the match in the searched text.
 	At []int
 }
 
-// HistoryCursor borrows an immutable oldest-first sequence for a single walk.
-// The starting draft can carry richer state than a stored entry. Copying a
-// cursor copies its position without duplicating the entries.
+// HistoryCursor walks through a caller's entries, oldest first, and back to a draft, which can
+// have another type. Copies move independently.
 type HistoryCursor[T, D any] struct {
 	entries []T
 	draft   D
 	offset  int
 }
 
-// BrowseHistory starts at the draft. The entries and draft are borrowed until
-// the cursor is discarded.
+// BrowseHistory starts at the draft. entries must not change while the cursor is in use.
 func BrowseHistory[T, D any](entries []T, draft D) HistoryCursor[T, D] {
 	return HistoryCursor[T, D]{entries: entries, draft: draft}
 }
 
-// Position counts entries back from the draft, zero at the draft.
+// Position returns how many entries the cursor is back from the draft, and how many there are.
 func (c HistoryCursor[T, D]) Position() (offset, total int) { return c.offset, len(c.entries) }
 
-// Draft returns the original draft.
 func (c HistoryCursor[T, D]) Draft() D { return c.draft }
 
-// Back visits the next older entry. A boundary leaves the cursor unchanged.
+// Back moves to the next older entry, or returns false at the oldest.
 func (c *HistoryCursor[T, D]) Back() (T, bool) {
 	if c.offset >= len(c.entries) {
 		var zero T
@@ -240,7 +222,7 @@ func (c *HistoryCursor[T, D]) Back() (T, bool) {
 	return c.entries[len(c.entries)-c.offset], true
 }
 
-// Forward visits the next newer entry, returning false upon reaching the draft.
+// Forward moves to the next newer entry, or returns false at the draft.
 func (c *HistoryCursor[T, D]) Forward() (T, bool) {
 	if c.offset > 0 {
 		c.offset--

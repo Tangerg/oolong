@@ -14,8 +14,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// targeted is a list whose rows end in two actions of their own, "pin" over the last
-// two cells of "open", and what it was asked to do.
 func targeted(row func(view base.RowView, row base.Row[string], pin, open base.RowTarget)) (*base.List[string], *[]string) {
 	var done []string
 	return base.NewList(base.ListConfig[string]{
@@ -54,7 +52,7 @@ func TestTargetsFollowCommittedRowsAndCancelOnDragOrReplacement(t *testing.T) {
 	send(input.MouseDown, 7)
 	send(input.MouseDrag, 5)
 	send(input.MouseUp, 7)
-	// Not every terminal reports the drag that took the pointer to another part.
+	// Not every terminal reports the drag in between.
 	send(input.MouseDown, 7)
 	send(input.MouseUp, 5)
 	send(input.MouseDown, 7)
@@ -101,7 +99,6 @@ func TestARowSeesThePointerOnItsPartsAndOnItself(t *testing.T) {
 	}
 }
 
-// Rows that look the same wherever the pointer is have nothing to repaint as it moves.
 func TestOnlyRowsThatAskAboutThePointerRepaintAsItMoves(t *testing.T) {
 	for _, asks := range []bool{false, true} {
 		list, _ := targeted(func(_ base.RowView, _ base.Row[string], pin, _ base.RowTarget) {
@@ -146,7 +143,6 @@ func TestATargetIsOnlyWhatOfItIsOnTheRow(t *testing.T) {
 	if want := []keymap.Action{"edge", base.Activate, base.Activate}; !slices.Equal(done, want) {
 		t.Fatalf("clicks did %q, want %q", done, want)
 	}
-	// A painter handed a view of no list still draws: nothing there can be pressed.
 	var free base.RowView
 	if target := free.Target(grid.Area(0, 0, 1, 1), "edge"); target.Hovered() || target.Pressed() || free.Hovered() || free.Pressed() {
 		t.Fatal("a view outside a list claims the pointer")

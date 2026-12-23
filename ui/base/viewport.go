@@ -11,23 +11,21 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/childslot"
 )
 
-// ViewportConfig supplies one scene child and a scroll key map.
 type ViewportConfig struct {
 	Content scene.Element
-	// Keys of nil uses [DefaultScrollKeys].
+	// Keys may be nil, which uses [DefaultScrollKeys].
 	Keys *keymap.Map
 }
 
-// Viewport composes one scroll intention with a scene layout. The scene clips and
-// transforms the child route; the viewport does not forward input or focus itself.
-// Viewport must not be copied after first use; its collaborators share one live identity.
+// Viewport shows part of an element that is taller than the space for it, and scrolls it.
+// Create it with [NewViewport]. A Viewport must not be copied after first use.
 type Viewport struct {
 	keys   *Bindings
 	scroll Scroll
 	group  *scene.Group
 }
 
-// NewViewport composes a child and scroll intent. It panics if the child already belongs to another scene relation.
+// NewViewport panics if the content is mounted elsewhere.
 func NewViewport(config ViewportConfig) *Viewport {
 	p := &Viewport{}
 	p.group = scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{
@@ -69,20 +67,18 @@ func (p *Viewport) handleEvent(event scene.Event) scene.EventResult {
 
 func (p *Viewport) Element() scene.Element { return p.group.Element() }
 
-// Bindings reads [DefaultScrollKeys] until a map is set. A viewport without content
-// answers no key.
+// Bindings uses [DefaultScrollKeys] until a map is set.
 func (p *Viewport) Bindings() *Bindings { return p.keys }
 
 func (p *Viewport) Content() scene.Element { return childslot.Content(p.group) }
 
 func (p *Viewport) filled() bool { return !p.Content().IsZero() }
 
-// SetContent replaces the child and requests focus transfer when appropriate. It panics for an invalid scene relation or mutation during presentation or observation.
+// SetContent panics if content is mounted elsewhere.
 func (p *Viewport) SetContent(content scene.Element) {
 	childslot.Set(p.group, content)
 }
 
-// Scroll returns the sole scrolling intention owner used by this viewport.
 func (p *Viewport) Scroll() *Scroll { return &p.scroll }
 
 func (p *Viewport) HeightForWidth(width int) int { return p.Content().Measure(layout.Down, width) }

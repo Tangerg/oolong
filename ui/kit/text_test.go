@@ -10,8 +10,6 @@ import (
 )
 
 func TestTextIsMeasuredTheSameWayItIsDrawn(t *testing.T) {
-	// The one invariant the whole layer rests on: a widget that measured text one
-	// way and drew it another would misalign everything beside it.
 	for _, s := range []string{"abc", "中文", "a中b", "é", "tab\there"} {
 		width := text.Width(s)
 		rows := gridtest.Paint(width+3, 1, func(v grid.View) { v.Text(0, 0, s, grid.Style{}) })

@@ -141,7 +141,8 @@ func (c *directedClipboard) Read(ctx context.Context, receive func(string, error
 
 func (c *directedClipboard) answer(t *testing.T, value string) {
 	t.Helper()
-	// These fixtures use synctest: a reply needs a later virtual tick to prove it followed admission.
+	// The clock of synctest moves only in a sleep, and a reply must be later than its
+	// request.
 	time.Sleep(time.Nanosecond)
 	if c.stream == nil {
 		c.stream = input.NewStream(input.StreamConfig{Clipboard: &c.wire})

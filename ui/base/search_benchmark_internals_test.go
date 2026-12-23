@@ -28,7 +28,7 @@ func BenchmarkSearchDenseMatches(b *testing.B) {
 	}
 }
 
-// A near miss at every starting position exposes a repeated prefix scan.
+// The text almost matches at every position.
 func BenchmarkSearchRepeatedPrefix(b *testing.B) {
 	for _, n := range []int{2, 512} {
 		b.Run(fmt.Sprintf("query=%d", n), func(b *testing.B) {

@@ -28,8 +28,6 @@ func current(t *testing.T, transcript *base.Transcript) base.BlockID {
 	return id
 }
 
-// Stepping through items stays among the items still retained, and the first step
-// lands on an item the reader can see.
 func TestTheCurrentItemMovesAmongRetainedItems(t *testing.T) {
 	transcript := transcriptModel(t, base.TranscriptConfig{Keys: itemKeys()})
 	first := transcriptAdd(t, transcript, transcriptBody("one")).ID()
@@ -145,8 +143,6 @@ func TestTranscriptNavigationPublishesTheCompleteGesture(t *testing.T) {
 	}
 }
 
-// A reader at the top of a long transcript who steps forward lands on the first item
-// they can see rather than being carried to the end.
 func TestTheFirstStepLandsInView(t *testing.T) {
 	transcript := transcriptModel(t, base.TranscriptConfig{Keys: itemKeys()})
 	first := transcriptAdd(t, transcript, transcriptBody("one")).ID()

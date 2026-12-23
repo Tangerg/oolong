@@ -39,7 +39,6 @@ func TestBoundsMoveOnlyANumberOfTheSlidersOwn(t *testing.T) {
 	if owner.Get() != 50 || shared.Position(21) != 20 {
 		t.Fatalf("a shared number became %d with the thumb on cell %d", owner.Get(), shared.Position(21))
 	}
-	// A step from beyond the bounds starts where the thumb is.
 	if shared.Move(-1); owner.Get() != 19 {
 		t.Fatalf("one step down left %d", owner.Get())
 	}
@@ -131,8 +130,6 @@ func TestSliderDragsAgainstCommittedTrackGeometry(t *testing.T) {
 	}
 }
 
-// TestPressingACellPutsTheThumbOnIt: the value a press chooses must map back to
-// the pressed cell, or the thumb lands beside the pointer.
 func TestPressingACellPutsTheThumbOnIt(t *testing.T) {
 	for _, maximum := range []int{3, 7, 10, 100} {
 		for _, cells := range []int{2, 4, 5, 11} {
@@ -205,8 +202,6 @@ func TestASliderShowsWhyARequestFailedBelowItsTrack(t *testing.T) {
 	}
 }
 
-// A row of settings can stand for a slider shown elsewhere. The reader acts on that row
-// and looks there for what became of it.
 func TestARequestToASliderIsAnsweredToWhoMadeIt(t *testing.T) {
 	problem := errors.New("not saved")
 	slider := base.NewSlider(base.SliderConfig{Owner: deciding(scene.Applied, problem), Maximum: 10, Step: 3})

@@ -43,8 +43,6 @@ func TestADiffMarksEachLineWithWhatHappenedToIt(t *testing.T) {
 }
 
 func TestADiffColoursTheWholeRowAndNotJustTheText(t *testing.T) {
-	// A background that stopped where the text did would leave a diff looking like
-	// ragged bunting, and the eye reads the block of colour before it reads the mark.
 	theme := kit.Dark(kit.Glyphs{})
 	d := kit.NewDiff(kit.DiffConfig{Theme: theme, Hunks: changed("a", "b")})
 	s := grid.NewSurface(10, d.HeightForWidth(10))
@@ -61,9 +59,6 @@ func TestADiffColoursTheWholeRowAndNotJustTheText(t *testing.T) {
 }
 
 func TestADiffPutsBothLineNumbersDownTheLeft(t *testing.T) {
-	// A reader looking for what to open needs the number in the text that still
-	// exists; one reading the change needs both. A line that is only in one text has a
-	// blank where the other number would be.
 	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Glyphs{}), Hunks: changed("a\nb\nc", "a\nB\nc")})
 	d.SetNumbers(true)
 	rows := gridtest.Paint(12, d.HeightForWidth(12), func(v grid.View) { d.Draw(v) })
@@ -146,9 +141,6 @@ func TestADiffIgnoresAZeroWidthGapGlyph(t *testing.T) {
 func TestADiffTallerThanItsPaneScrolls(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Which is the whole point of the window being a separate thing: a diff knows how
-	// tall it is and nothing else, and something that shows a window onto anything at
-	// all does the rest.
 	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Glyphs{}), Hunks: changed("a\nb\nc\nd", "A\nB\nC\nD")})
 	window := base.NewViewport(base.ViewportConfig{Content: scenes.Element(d)})
 	scenes.Paint(10, 3, window)

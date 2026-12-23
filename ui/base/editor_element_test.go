@@ -20,8 +20,6 @@ func TestElementIsInsertedWithASeparator(t *testing.T) {
 	if got := el.Text(); got != "@main.go" {
 		t.Errorf("the element's own text is %q", got)
 	}
-	// The separator is ordinary text and not part of the element: it is there to be
-	// typed after and to be deleted.
 	if _, inside := e.ElementAt(text.Position{Byte: len("@main.go")}); inside {
 		t.Error("the separator is inside the element")
 	}
@@ -118,8 +116,6 @@ func TestElementsSurviveAOneLineModeTransition(t *testing.T) {
 	}
 }
 
-// TestTheCursorStepsOverAnElement. It is one thing on screen, and a cursor inside it
-// has no position a reader could account for.
 func TestTheCursorStepsOverAnElement(t *testing.T) {
 	e := editorWith("")
 	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
@@ -150,12 +146,10 @@ func TestWordMovementCannotLandInsideAnElement(t *testing.T) {
 	}
 }
 
-// TestBackspaceTakesAWholeElement, because a fragment of one still looks like the
-// thing and no longer is.
 func TestBackspaceTakesAWholeElement(t *testing.T) {
 	e := editorWith("")
 	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
-	// Past the separator, then back over it and over the element.
+	// The first one deletes the separator.
 	e.Bindings().Handle(input.Key{Code: input.Backspace})
 	e.Bindings().Handle(input.Key{Code: input.Backspace})
 
@@ -209,8 +203,6 @@ func TestMovingAndDeletingAtAdjacentElementBoundaries(t *testing.T) {
 	}
 }
 
-// TestEditingAroundAnElementMovesIt. Its identity is what a program keys its own
-// record by, so it has to survive the text around it changing.
 func TestEditingAroundAnElementMovesIt(t *testing.T) {
 	e := editorWith("")
 	el := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
@@ -232,10 +224,6 @@ func TestEditingAroundAnElementMovesIt(t *testing.T) {
 	}
 }
 
-// TestAnElementCoversTheSameWordsAfterEveryKindOfEdit. There is one rule for moving
-// a mark over a change — see [text.Edit.Shift] — and the way to know the editor is using
-// it once and correctly is to state the outcome as "the same words", which no amount
-// of arithmetic on line and column numbers can be quietly wrong about.
 func TestAnElementCoversTheSameWordsAfterEveryKindOfEdit(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -302,14 +290,10 @@ func TestElementsSurviveALineBreakAboveThem(t *testing.T) {
 	}
 }
 
-// TestTypingIntoAnElementDropsIt. Text typed into the middle of one names something
-// else, and a chip that still looks like a file and points at half of one is worse
-// than no chip.
 func TestTypingIntoAnElementDropsIt(t *testing.T) {
 	e := editorWith("")
 	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
-	// SetCursor snaps out of an element, so the text goes in through the API that
-	// does not.
+	// SetCursor cannot enter an element, but Replace can edit inside one.
 	e.Replace(0, 3, 3, "XX")
 
 	if got := e.Elements(); len(got) != 0 {
@@ -339,9 +323,6 @@ func TestRemoveElement(t *testing.T) {
 	}
 }
 
-// TestUndoGivesBackTheSameElement, not one that looks like it. Two chips with the
-// same words are two different things, and a program keying its own record by
-// identity would be given back the wrong record.
 func TestUndoGivesBackTheSameElement(t *testing.T) {
 	e := editorWith("")
 	el := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
@@ -409,8 +390,6 @@ func TestElementTextOfSomethingThatIsNotThere(t *testing.T) {
 	}
 }
 
-// TestElementsSurviveEveryWayOfMoving. Selecting is movement with shift, so each of
-// these has to leave the element where it is and the identity as it was.
 func TestElementsSurviveEveryWayOfMoving(t *testing.T) {
 	e := editorWith("")
 	el := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
@@ -467,7 +446,6 @@ func TestJoiningLinesKeepsAnElementBelow(t *testing.T) {
 	e.SetCursor(text.Position{Line: 1})
 	el := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 
-	// Backspace at the start of the second line joins it onto the first.
 	e.SetCursor(text.Position{Line: 1})
 	e.Bindings().Handle(input.Key{Code: input.Backspace})
 
@@ -480,16 +458,12 @@ func TestJoiningLinesKeepsAnElementBelow(t *testing.T) {
 	}
 }
 
-// TestTheCursorCanSitOnEitherSideOfAnElement. Both ends are places a cursor may be;
-// only what is between them is not. A cursor that skipped the near side could never
-// type in front of an element.
 func TestTheCursorCanSitOnEitherSideOfAnElement(t *testing.T) {
 	e := editorWith("")
 	e.Insert("say ")
 	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(text.Position{})
 
-	// Right along "say " lands on the element's near side, not past it.
 	for range 4 {
 		e.Bindings().Handle(input.Key{Code: input.Right})
 	}
@@ -529,10 +503,6 @@ func TestReplacingTheWholeTextReleasesItsElements(t *testing.T) {
 }
 
 func TestAnElementBeginsWhereACellBegins(t *testing.T) {
-	// An element is one contiguous run of cells and a run of cells begins at a
-	// grapheme boundary. Without that, its first cell is shared with a character it
-	// does not own: removing the element leaves a mark behind on that character,
-	// which is exactly the fragment atomicity exists to prevent.
 	for _, tc := range []struct {
 		name string
 		text string
@@ -601,8 +571,7 @@ func boundariesOf(s string) map[int]bool {
 }
 
 func TestAnElementHasABoundaryAtBothEnds(t *testing.T) {
-	// The front was checked and the back was not, so a label ending in a prepended
-	// mark took the separator after it into its own cluster.
+	// U+0605 joins the character after it.
 	e := editorWith("")
 	el := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "1\u0605"})
 
@@ -614,16 +583,12 @@ func TestAnElementHasABoundaryAtBothEnds(t *testing.T) {
 			t.Fatalf("element %+v ends inside a grapheme cluster of %q", el, e.Text())
 		}
 	}
-	// A label that is nothing but such a mark is no label at all.
 	if got := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "\u0605"}); got.ID != (base.ElementID{}) {
 		t.Fatalf("a label with no run of cells in it became element %+v", got)
 	}
 }
 
 func TestAnEditThatJoinsAnElementToWhatIsBesideItLeavesNoFragment(t *testing.T) {
-	// Insertion refuses to put an element where it would join what precedes it, and
-	// that was where the rule stopped: deleting the plain space between two regional
-	// indicators does the same thing without touching a byte of the element.
 	e := editorWith("\U0001F1EF") // a lone regional indicator, J
 	e.SetCursor(text.Position{Byte: len("\U0001F1EF")})
 	el := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "\U0001F1F5x"}) // P and a letter
@@ -634,7 +599,7 @@ func TestAnEditThatJoinsAnElementToWhatIsBesideItLeavesNoFragment(t *testing.T) 
 		t.Fatalf("element text = %q", got)
 	}
 
-	e.SetCursor(text.Position{Byte: len("\U0001F1EF ")}) // just after the separator
+	e.SetCursor(text.Position{Byte: len("\U0001F1EF ")})
 	e.DeleteBack()
 
 	if got := e.Text(); got != "\U0001F1EF\U0001F1F5x " {
@@ -649,8 +614,6 @@ func TestAnEditThatJoinsAnElementToWhatIsBesideItLeavesNoFragment(t *testing.T) 
 		t.Fatalf("elements = %+v, want the one the merge destroyed to be gone", got)
 	}
 
-	// Undo restores the document the element was still an element in, so it restores
-	// the element: an identity ends with the edit that ended it and not before.
 	e.Undo()
 	if got := e.Text(); got != "\U0001F1EF \U0001F1F5x " {
 		t.Fatalf("undo left %q", got)

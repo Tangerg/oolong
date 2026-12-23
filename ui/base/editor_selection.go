@@ -7,8 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Anchor preserves an existing selection's origin so repeated extension actions
-// can move the caret without moving the start of the gesture.
+// Anchor starts a selection at the cursor, or keeps the start of the current one.
 func (e *Editor) Anchor() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -35,11 +34,7 @@ func (e *Editor) SelectAll() {
 	e.desiredColumn = editorColumn{}
 }
 
-// Selection is the selected range in reading order, and whether there is one.
-//
-// It reports false for a selection of nothing, which is what a shift-arrow pressed
-// and then taken back leaves: an anchor at the cursor is not a selection, and
-// treating it as one would make a copy put an empty string on the clipboard.
+// Selection returns the selected range in document order. ok is false if it is empty.
 func (e *Editor) Selection() (start, end text.Position, ok bool) {
 	if e.selection == editorSelectionNone {
 		return text.Position{}, text.Position{}, false
@@ -54,7 +49,6 @@ func (e *Editor) Selection() (start, end text.Position, ok bool) {
 	}
 }
 
-// Selected is the selected text, or empty when nothing is selected.
 func (e *Editor) Selected() string {
 	start, end, ok := e.Selection()
 	if !ok {
@@ -74,11 +68,8 @@ func (e *Editor) DeleteSelection() bool {
 	return true
 }
 
-// Copy sends the selection to the clipboard. With nothing selected, or in a masked
-// session, which never exports its underlying text, there is nothing to send and
-// Copy succeeds without copying. An editor without a clipboard refuses with
-// [errors.ErrUnsupported]; a clipboard refusal is returned unchanged. Like Paste
-// and Cut, clipboard access is an owner-side effect.
+// Copy copies the selection. Without one, and for a masked document, it does nothing.
+// Without a clipboard it returns [errors.ErrUnsupported].
 func (e *Editor) Copy() error {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -103,9 +94,8 @@ func (e *Editor) copyRange(start, end text.Position) (copied bool, err error) {
 	return true, nil
 }
 
-// Cut copies and removes the selection only after clipboard acceptance, and
-// fails as [Editor.Copy] does. Clipboard callbacks that change content or the
-// selected range, reset the document or end the attachment revoke the removal.
+// Cut copies the selection and then removes it. It fails like [Editor.Copy]. If the
+// clipboard changes the text or the selection meanwhile, nothing is removed.
 func (e *Editor) Cut() error {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -124,9 +114,7 @@ func (e *Editor) Cut() error {
 	return nil
 }
 
-// Spans returns visual column runs covered by two carets. Width and columns include
-// [Editor.Gutter]. Cursor placement and selection painting share the same wrap so
-// graphemes cannot acquire different screen positions.
+// Spans returns the cells between two positions, row by row. width includes the gutter.
 func (e *Editor) Spans(from, to text.Position, width int) []RowSpan {
 	gutter := e.gutterWidth()
 	width = layout.Remaining(width, gutter)
@@ -163,15 +151,12 @@ func (e *Editor) SelectionSpans(width int) []RowSpan {
 	return e.Spans(start, end, width)
 }
 
-// RowSpan is a visual column run. Row is relative to the whole wrapped text so
-// scrolling does not change its coordinates.
+// RowSpan is a run of cells. Row counts from the top of the text, not of the view.
 type RowSpan struct {
 	Row        int
 	Col, Width int
 }
 
-// editorSelection is whether the anchor marks a selection and whether a pointer
-// drag is extending it; a drag without a selection to extend is not representable.
 type editorSelection uint8
 
 const (
@@ -180,7 +165,7 @@ const (
 	editorDragging
 )
 
-// endDrag keeps the selection a drag extended and reports whether one was running.
+// endDrag keeps the selection.
 func (e *Editor) endDrag() bool {
 	if e.selection != editorDragging {
 		return false

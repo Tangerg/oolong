@@ -266,8 +266,6 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 	}
 }
 
-// Publication settings without a publisher would be stored and never read, so
-// the transcript refuses them instead of silently keeping every item interactive.
 func TestTranscriptPublicationSettingsRequirePublication(t *testing.T) {
 	for _, cfg := range []base.TranscriptConfig{
 		{PublishPartial: true},
@@ -488,8 +486,7 @@ func TestPublicationRefusalBelongsToOnePreparedBody(t *testing.T) {
 }
 
 func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
-	// One column wraps the text into forty rows, each with its own row storage;
-	// forty columns hold it in one row within the item budget.
+	// At one column the text takes more storage than MaxItemBytes.
 	const wrapped = 40
 	for _, width := range []int{0, 1} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
@@ -538,8 +535,6 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 	}
 }
 
-// A reply many rows taller than one screen of a wide terminal still reaches
-// permanent output under the default budget, and does not hold back what follows.
 func TestTranscriptPublishesContentTallerThanTheViewport(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(200, 50)})
 	testcheck.NoError(t, err)

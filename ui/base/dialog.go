@@ -13,12 +13,12 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// DialogConfig supplies open state, semantic text and one content relation. Place and Backdrop are pure presentation callbacks; keys and outside presses request the same Dismiss transition.
+// DialogConfig describes a dialog. Place and Backdrop must be pure.
 type DialogConfig struct {
-	// Layers, when supplied, mounts the dialog only while open and raises it on Show.
+	// Layers may be nil. Otherwise it holds the dialog while that is open, and Show raises it.
 	Layers *Layers
-	// CloseRequest handles Escape, outside dismissal and semantic dismissal.
-	// A callback may decline, navigate or call Dismiss. Nil dismisses directly.
+	// CloseRequest runs instead of closing the dialog on Escape, on a press outside and when
+	// automation dismisses it. It may call Dismiss or keep the dialog open.
 	CloseRequest       func()
 	Initial            bool
 	Title, Description string
@@ -26,15 +26,14 @@ type DialogConfig struct {
 	Place              func(image.Point) image.Rectangle
 	Backdrop           func(scene.Frame)
 	DismissOutside     bool
-	// Dismissed runs once after the dialog actually closes, including semantic dismissal.
+	// Dismissed runs each time the dialog has closed.
 	Dismissed func()
-	// Keys of nil uses [DefaultDialogKeys].
+	// Keys may be nil, which uses [DefaultDialogKeys].
 	Keys *keymap.Map
 }
 
-// Dialog owns its open policy. The private modal group is its only attachment
-// relation; scene owns capture, focus trapping and restoration of valid targets.
-// Dialog must not be copied after first use; its collaborators share one live identity.
+// Dialog shows its content above the interface and keeps the focus inside until it
+// closes. It must not be copied after first use.
 type Dialog struct {
 	title, detail  string
 	parked         scene.Element
@@ -52,11 +51,10 @@ type Dialog struct {
 	presentation scene.Snapshot[image.Rectangle]
 }
 
-// errNoDialogContent refuses a dialog with nothing to show: a modal that hides the
-// interface behind it must give the user something to answer.
 var errNoDialogContent = errors.New("base: dialog requires content")
 
-// NewDialog constructs a modal controller. It panics for empty content or, when initially open, content already owned by another scene relation.
+// NewDialog panics for empty content and, if the dialog opens at once, for content that is
+// mounted elsewhere.
 func NewDialog(config DialogConfig) *Dialog {
 	if config.Content.IsZero() {
 		panic(errNoDialogContent)
@@ -121,23 +119,22 @@ func (d *Dialog) placement(space image.Point) image.Rectangle {
 
 func (d *Dialog) Element() scene.Element { return d.group.Element() }
 
-// Bindings reads [DefaultDialogKeys] until a map is set. A closed dialog answers no key.
+// Bindings uses [DefaultDialogKeys] until a map is set. A closed dialog uses no key.
 func (d *Dialog) Bindings() *Bindings { return d.keys }
 
-// Open reports the current open policy.
 func (d *Dialog) Open() bool {
 	_, open := d.group.At(0)
 	return open
 }
 
-// DialogPresentation identifies one showing of a dialog, including when
-// the host reuses the same mounted controls for another decision.
+// DialogPresentation identifies one showing of a dialog, so that a late callback can tell
+// whether that is still open.
 type DialogPresentation struct {
 	dialog  *Dialog
 	version uint64
 }
 
-// Presentation captures the current showing for a delayed callback.
+// Presentation returns the current showing. For a closed dialog it is not valid.
 func (d *Dialog) Presentation() DialogPresentation {
 	if !d.Open() {
 		return DialogPresentation{}
@@ -145,16 +142,15 @@ func (d *Dialog) Presentation() DialogPresentation {
 	return DialogPresentation{dialog: d, version: d.version}
 }
 
-// Valid reports whether the same showing is still open on the UI owner.
+// Valid reports whether the same showing is still open.
 func (p DialogPresentation) Valid() bool {
 	return p.dialog != nil && p.dialog.version == p.version && p.dialog.Open()
 }
 
-// Show begins a new presentation, even if the content is already mounted.
-// It reports whether the dialog was closed before. It panics for missing or foreign-owned content, or during presentation or observation.
-// It also panics with [scene.ErrCleanupPending] when the content was detached in the same owner turn and its
-// lifecycle callbacks have not been flushed: reopening must wait for that cleanup, and an open dialog replaces
-// its content through [Dialog.SetContent] instead of Dismiss followed by Show.
+// Show opens the dialog and reports whether it was closed. If it is open already, a new
+// presentation begins. Show panics for content that is empty or mounted elsewhere, and with
+// [scene.ErrCleanupPending] for content that was removed earlier in the same update. To
+// change the content of an open dialog, use [Dialog.SetContent].
 func (d *Dialog) Show() bool {
 	if d.Open() {
 		requireMutable(d.Element())
@@ -187,8 +183,7 @@ func (d *Dialog) Show() bool {
 	return true
 }
 
-// Foreground reports whether this dialog is open at the top of its layer stack.
-// An unstacked dialog has no overlays to compare.
+// Foreground reports whether the dialog is open and no other layer covers it.
 func (d *Dialog) Foreground() bool {
 	if d.layers == nil {
 		return d.Open()
@@ -197,8 +192,7 @@ func (d *Dialog) Foreground() bool {
 	return ok && top == d.Element() && d.Open()
 }
 
-// Pause dismisses the presentation and remembers the focused descendant for
-// the next Show. A removed or disabled field cannot reclaim focus.
+// Pause dismisses the dialog and makes the next Show restore the focus inside it.
 func (d *Dialog) Pause() bool {
 	if !d.Open() {
 		return false
@@ -217,8 +211,9 @@ func (d *Dialog) requestClose() bool {
 	return !showing.Valid()
 }
 
-// Dismiss closes the modal group, lets scene restore valid focus and reports
-// whether the dialog was open. It panics during presentation or observation.
+// Dismiss closes the dialog. It returns false if the dialog was closed already or has been
+// opened again meanwhile. Like every change, it panics while a frame is presented, observed
+// or pending.
 func (d *Dialog) Dismiss() bool {
 	if !d.Open() {
 		return false
@@ -226,8 +221,8 @@ func (d *Dialog) Dismiss() bool {
 	requireMutable(d.Element())
 	d.keys.reset(func() {
 		d.parked = d.Content()
-		// Focus settlement can unwind after the child relation has been removed.
-		// The domain waiting for this dismissal must still be released in that case.
+		// Moving the focus can panic after the content is gone. Whoever waits for the dismissal
+		// must still hear of it.
 		defer func() {
 			if d.Open() {
 				return
@@ -246,7 +241,6 @@ func (d *Dialog) Dismiss() bool {
 	return !d.Open()
 }
 
-// Content is the one child owned by this dialog while open.
 func (d *Dialog) Content() scene.Element {
 	if item, ok := d.group.At(0); ok {
 		return item.Element
@@ -254,7 +248,8 @@ func (d *Dialog) Content() scene.Element {
 	return d.parked
 }
 
-// SetContent atomically replaces the dialog body. It panics for empty content, an invalid active child relation, or mutation during presentation or observation.
+// SetContent replaces the content. It panics for empty content and, while the dialog is
+// open, for content that is mounted elsewhere.
 func (d *Dialog) SetContent(content scene.Element) {
 	requireMutable(d.Element())
 	if content.IsZero() {
@@ -277,19 +272,17 @@ func (d *Dialog) SetContent(content scene.Element) {
 
 func (d *Dialog) Title() string { return d.title }
 
-// SetTitle replaces the owned semantic name. It panics during presentation or observation.
 func (d *Dialog) SetTitle(title string) {
 	setting.AssignText(d.Element(), &d.title, title)
 }
 
 func (d *Dialog) Description() string { return d.detail }
 
-// SetDescription replaces the owned explanation. It panics during presentation or observation.
 func (d *Dialog) SetDescription(description string) {
 	setting.AssignText(d.Element(), &d.detail, description)
 }
 
-// Trigger creates an ordinary button whose action requests Show; the dialog remains the only open-state owner.
+// Trigger returns a new button that opens the dialog.
 func (d *Dialog) Trigger(label string) *Button {
 	return NewButton(ButtonConfig{Label: label, Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
 		return scene.ActionResult[struct{}]{State: scene.AppliedIf(d.Show())}, nil

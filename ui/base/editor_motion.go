@@ -35,7 +35,6 @@ func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, i
 	e.caret = e.session.stepCaret(e.caret, direction, boundary)
 }
 
-// Movement and deletion cross the same grapheme, word, element or hard newline.
 func (s *EditSession) stepCaret(at text.Position, direction text.Affinity, boundary func(string, int) int) text.Position {
 	at.Affinity = text.Forward
 	line := s.lines[at.Line]
@@ -74,9 +73,8 @@ func (e *Editor) MoveLineEnd() {
 	e.caret = text.Position{Line: e.caret.Line, Byte: len(e.session.lines[e.caret.Line])}
 }
 
-// A word is a run of one word class, as [text.Line.WordAt] selects it: Han,
-// Kana and Hangul end where an alphabetic run begins, since no space marks
-// that boundary. Motion skips the spaces and punctuation between words.
+// wordStart goes by [text.Class], so that Han, Kana and Hangul end where Latin text
+// begins, which no space marks.
 func wordStart(s string, i int) int {
 	start := 0
 	var run text.Class
@@ -104,12 +102,13 @@ func wordEnd(s string, i int) int {
 	return len(s)
 }
 
-// Known grapheme boundaries allow segmentation to resume here without rescanning the prefix.
+// nextClusterBoundary expects at to be a boundary, so the text before it is not scanned.
 func nextClusterBoundary(s string, at int) int {
 	return at + text.NextCluster(s[at:], 0)
 }
 
-// A snapped element boundary can belong to a different row from the hit.
+// visualHit drops the affinity of the hit when it moves to an element's edge, which can be
+// in another row.
 func (e *Editor) visualHit(projection *text.Layout, point image.Point, direction text.Affinity) text.Position {
 	hit := projection.Hit(point)
 	if snapped := e.session.snapElementBoundary(hit.Line, hit.Byte, direction); snapped != hit.Byte {
@@ -122,23 +121,21 @@ func (e *Editor) MoveUp() { e.moveRow(-1) }
 
 func (e *Editor) MoveDown() { e.moveRow(1) }
 
-// Preserve the desired column across short rows so repeated vertical movement cannot drift left.
+// moveRow keeps the column it started in, even across shorter rows.
 func (e *Editor) moveRow(delta int) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.endTyping()
 	width := e.presentation.Value().width
-	// Snapping toward the movement avoids returning to the same wrapped atomic row.
+	// Snapping against the movement could return to the same row of a wrapped element.
 	affinity := text.Backward
 	if delta > 0 {
 		affinity = text.Forward
 	}
 	if width <= 0 {
-		// Nothing has been drawn yet, so there are no visual rows to move through.
-		// Logical lines are the best available answer, but the horizontal coordinate
-		// is still a terminal column rather than a byte offset. Copying the byte offset
-		// to a UTF-8 line can put the cursor in the middle of a rune.
+		// Before the first frame there are no wrapped rows, so move by lines. Keep the column: a
+		// byte offset could split a character of the other line.
 		column := text.ColumnOf(e.session.lines[e.caret.Line], e.caret.Byte)
 		column = e.desiredColumn.resolve(column)
 		target := min(max(e.caret.Line+delta, 0), len(e.session.lines)-1)
@@ -161,13 +158,9 @@ func (e *Editor) moveRow(delta int) {
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 
-// editorMovement is one caret movement: the action that moves, the action that
-// extends the selection by the same movement, and the chords both answer to by
-// default, with Shift added for extension. Do and DefaultEditorKeys both read this
-// one table, so a movement cannot be bound without being runnable or the reverse.
-//
-// A movement answers to the readline chord a terminal has always sent for it and to
-// the key the keyboard in front of the user labels it with, in that order.
+// editorMovement is one movement of the cursor, with the actions that move and that extend
+// the selection and their default chords; extending adds Shift. Do and DefaultEditorKeys
+// both read this table.
 type editorMovement struct {
 	move, extend keymap.Action
 	chords       []input.Chord

@@ -9,23 +9,20 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Box draws a frame and returns the padded interior for the caller to paint.
-// Use [Panel] for a focusable child that participates in scene routing.
+// Box draws a frame and returns the interior for the caller to paint. Use [Panel] for a
+// child that takes part in the scene.
 type Box struct {
 	Theme Theme
 	Frame
 }
 
-// Frame is the edge a [Box] or a [Panel] puts around its content: the lines, the
-// labels on them and the space inside them.
+// Frame is the edge of a [Box] or a [Panel]: its lines, the labels on them and the padding.
 type Frame struct {
-	// Border picks the lines from the theme's glyphs, so they follow the theme. Nil is
-	// [Glyphs.Rounded]; [Glyphs.Square] and [NoBorder] are the others kit supplies.
-	// Without lines there is no title or footer either. It runs during measurement and
-	// drawing and must be observationally pure.
-	Border  func(Glyphs) Border
-	Padding layout.Inset
-	// Title sits in the top border, inset so the corner reads as a corner.
+	// Border returns the lines for the theme's glyphs, such as [Glyphs.Rounded], which nil
+	// means, [Glyphs.Square] or [NoBorder]. Without lines there is no title and no footer.
+	// It must be pure.
+	Border      func(Glyphs) Border
+	Padding     layout.Inset
 	Title       string
 	TitleAlign  layout.Align
 	Footer      string
@@ -39,8 +36,7 @@ func (b Box) border() Border {
 	return b.Border(b.Theme.Glyphs)
 }
 
-// Overhead is how many columns and rows the frame and padding take, which is what a
-// caller subtracts to know what is left for the content.
+// Overhead returns the columns and rows that the frame and the padding take.
 func (b Box) Overhead() image.Point {
 	return b.insets().Size()
 }
@@ -58,10 +54,6 @@ func (b Box) insets() layout.Inset {
 
 func (b Box) InnerRect(size image.Point) image.Rectangle {
 	if size.X <= 0 || size.Y <= 0 {
-		// A box with no room has no interior, and saying so here is what keeps this
-		// the same answer [Box.Draw] gives. Reporting an origin inside a region that
-		// does not exist would leave the two disagreeing about a rectangle neither
-		// can draw in.
 		return image.Rectangle{}
 	}
 	insets := b.insets()
@@ -77,22 +69,14 @@ func (b Box) InnerRect(size image.Point) image.Rectangle {
 	return grid.Area(x, y, inner.X, inner.Y)
 }
 
-// Draw paints the frame and returns the region left for content, so the common use
-// reads as one step:
-//
-//	inner := box.Draw(v)
-//	content.Draw(inner)
-//
-// Invalid TitleAlign or FooterAlign panics before any cells change, even when
-// labels or the view are empty, so rejection cannot leave a partial frame.
+// Draw draws the frame and returns the view inside it. It panics for an invalid TitleAlign
+// or FooterAlign, and then nothing has been drawn.
 func (b Box) Draw(v grid.View) grid.View {
 	b.paint(v)
 	return v.Sub(b.InnerRect(v.Bounds().Size()))
 }
 
-// paint draws only the appearance. Live compositions use it after computing the
-// interior rectangle they must stage with a base frame; Draw remains the public
-// one-step path for passive content.
+// paint draws only the frame, for a caller that needs the interior as a frame of the scene.
 func (b Box) paint(v grid.View) {
 	if err := b.validate(); err != nil {
 		panic(err)
@@ -121,8 +105,6 @@ func (f Frame) validate() error {
 
 func (b Box) drawBorder(v grid.View, border Border, w, h int) {
 	visible := v.Visible()
-	// A box one column or one row deep has no room for two opposing edges. Drawing
-	// what fits and no more keeps a collapsing layout from looking corrupted.
 	if 0 >= visible.Min.Y && 0 < visible.Max.Y {
 		b.drawEdge(v, 0, w, border.TopLeft, border.Top, border.TopRight)
 		b.label(v, 0, w, b.Title, b.Theme.Heading, b.TitleAlign)
@@ -159,7 +141,7 @@ func (b Box) drawEdge(v grid.View, y, w int, left, mid, right CellGlyph) {
 
 const borderLabelInset = 2
 
-// The corner and an adjacent border cell must remain visible on each side.
+// label keeps a corner and one border cell visible on each side.
 func (b Box) label(v grid.View, y, w int, label string, style grid.Style, align layout.Align) {
 	room := w - 2*borderLabelInset
 	if label == "" || room <= 0 {

@@ -68,8 +68,6 @@ func TestEditorNavigationIsConsumedAndManualScrollingWins(t *testing.T) {
 	}
 }
 
-// TestATallEditorScrollsUnderTheWheel: a field whose text overflows its rows is
-// a scrolled view, so the wheel over it moves its rows as it moves a list's.
 func TestATallEditorScrollsUnderTheWheel(t *testing.T) {
 	scenes := scenetest.For(t)
 

@@ -13,14 +13,14 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Tab identifies one logical pane. Key preserves trigger identity across reordering; empty keys use positional identity.
+// Tab is one pane. Key keeps its identity when the tabs are reordered, and without one the
+// position does.
 type Tab struct {
 	Key     string
 	Title   string
 	Content scene.Element
 }
 
-// tabPart is a pane and the button that selects it.
 type tabPart struct {
 	trigger *Button
 	content scene.Element
@@ -32,23 +32,22 @@ func (p *tabPart) tab() Tab {
 	return Tab{Key: p.key(), Title: p.trigger.Label(), Content: p.content}
 }
 
-// TabsConfig supplies the initial pane relation and navigation policy. PaintTab is a pure appearance slot on each owned trigger.
+// TabsConfig describes tabs. PaintTab draws one tab and gets whether it is selected. It
+// must be pure. Nil draws a [Button].
 type TabsConfig struct {
 	Items   []Tab
 	Initial int
-	// Keys of nil uses [DefaultTabsKeys].
+	// Keys may be nil, which uses [DefaultTabsKeys].
 	Keys   *keymap.Map
 	NoWrap bool
 	Gap    int
-	// StripRows is the appearance's intrinsic strip height. Nil or nonpositive means one.
+	// StripRows returns the height of the row of tabs. Nil and values below one mean one.
 	StripRows func() int
 	PaintTab  func(scene.Frame, Tab, bool)
 }
 
-// Tabs owns the selected logical part. The strip and panel are scene groups;
-// their children receive focus and input from the one scene router. Each trigger in
-// the strip is a [Button].
-// Tabs must not be copied after first use; its collaborators share one live identity.
+// Tabs shows the content of the selected tab below a row of tabs. Create it with [NewTabs].
+// Tabs must not be copied after first use.
 type Tabs struct {
 	_                   identity.NoCopy
 	parts               []*tabPart
@@ -61,7 +60,8 @@ type Tabs struct {
 	strip, panel, group *scene.Group
 }
 
-// NewTabs constructs one selection owner. It panics for duplicate nonempty keys or an invalid initially selected content relation.
+// NewTabs panics for a negative Gap, for two tabs with the same key, and for selected
+// content that is mounted elsewhere.
 func NewTabs(config TabsConfig) *Tabs {
 	requireNonNegative("tab Gap", config.Gap)
 	t := &Tabs{selected: config.Initial, noWrap: config.NoWrap, gap: config.Gap, stripRows: config.StripRows, paintTab: config.PaintTab}
@@ -95,7 +95,6 @@ func (t *Tabs) flow() (layout.Flow, []layout.Slot) {
 	}
 }
 
-// measureStrip gives the strip its appearance's height, which no trigger knows.
 func (t *Tabs) measureStrip(axis layout.Axis, across int) int {
 	if axis == layout.Down {
 		return t.stripHeight()
@@ -116,16 +115,15 @@ func (t *Tabs) stripHeight() int {
 
 func (t *Tabs) Element() scene.Element { return t.group.Element() }
 
-// Bindings reads [DefaultTabsKeys] until a map is set.
+// Bindings uses [DefaultTabsKeys] until a map is set.
 func (t *Tabs) Bindings() *Bindings { return t.keys }
 
-// Strip is the owned trigger group; it shares the same selection state as Panel.
 func (t *Tabs) Strip() scene.Element { return t.strip.Element() }
 
-// Panel is the group containing only the selected pane's content.
 func (t *Tabs) Panel() scene.Element { return t.panel.Element() }
 
-// Set reconciles stable trigger identities and preserves the selected key when possible. It panics for duplicate keys, an invalid selected content relation, or mutation during presentation or observation.
+// Set replaces the tabs. The selection stays on its key if that is still there. It panics
+// for two tabs with the same key and for selected content that is mounted elsewhere.
 func (t *Tabs) Set(items ...Tab) {
 	requireMutable(t.Element())
 	parts, selected := t.reconcileParts(items)
@@ -159,8 +157,6 @@ func (t *Tabs) Set(items ...Tab) {
 	}
 }
 
-// triggerItem makes a button the strip's tab for one part: it says which one is
-// selected, and may paint it.
 func (t *Tabs) triggerItem(part *tabPart) scene.Item {
 	item := scene.Item{
 		Key: part.key(), Size: layout.Measured(0, 0), Element: part.trigger.Element(),
@@ -181,7 +177,6 @@ func (t *Tabs) triggerItem(part *tabPart) scene.Item {
 	return item
 }
 
-// Items returns detached tab descriptors in their current order.
 func (t *Tabs) Items() []Tab {
 	items := make([]Tab, len(t.parts))
 	for i, part := range t.parts {
@@ -192,7 +187,6 @@ func (t *Tabs) Items() []Tab {
 
 func (t *Tabs) Len() int { return len(t.parts) }
 
-// At returns the tab at index; invalid indices return false.
 func (t *Tabs) At(index int) (Tab, bool) {
 	if index < 0 || index >= len(t.parts) {
 		return Tab{}, false
@@ -200,7 +194,7 @@ func (t *Tabs) At(index int) (Tab, bool) {
 	return t.parts[index].tab(), true
 }
 
-// Selected is the selected logical index, or -1 when no tabs exist.
+// Selected returns the index of the selected tab, or -1 without tabs.
 func (t *Tabs) Selected() int {
 	if len(t.parts) == 0 {
 		return -1
@@ -217,7 +211,8 @@ func (t *Tabs) selectedPart() *tabPart {
 	return t.parts[t.selected]
 }
 
-// Select clamps the requested index and mounts that pane. It panics if the new content belongs to another scene relation, or during presentation or observation.
+// Select selects a tab by its index, clamped to those there are. It panics if the content
+// is mounted elsewhere.
 func (t *Tabs) Select(index int) {
 	requireMutable(t.Element())
 	next := min(max(index, 0), max(len(t.parts)-1, 0))
@@ -238,7 +233,8 @@ func (t *Tabs) Select(index int) {
 	}
 }
 
-// Move advances selection by delta using the configured wrap policy.
+// Move selects the tab delta places further and wraps unless NoWrap is set. It reports
+// whether the selection has changed.
 func (t *Tabs) Move(delta int) bool {
 	if len(t.parts) < 2 {
 		return false

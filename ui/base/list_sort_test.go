@@ -12,7 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// record has two columns, so a test can sort by either.
 type record struct {
 	name string
 	size int
@@ -53,8 +52,6 @@ func TestRowsAreOrderedByTheColumnTheyWereAsked(t *testing.T) {
 	if got := rowNames(list); got != "alpha beta gamma" {
 		t.Fatalf("sorted by name they are %q", got)
 	}
-	// The same column again turns it round, which is what pressing a header twice
-	// means.
 	list.SortBy(0)
 	if got := rowNames(list); got != "gamma beta alpha" {
 		t.Fatalf("sorted the other way they are %q", got)
@@ -68,8 +65,6 @@ func TestRowsAreOrderedByTheColumnTheyWereAsked(t *testing.T) {
 	}
 }
 
-// Clearing a sort used to forget the order without undoing it: the rows stayed where the
-// last comparison had put them, because sorting had overwritten the caller's order.
 func TestClearingASortBringsBackTheCallersOrder(t *testing.T) {
 	list := greek()
 	if list.ClearSort() {
@@ -90,8 +85,6 @@ func TestClearingASortBringsBackTheCallersOrder(t *testing.T) {
 }
 
 func TestTheCursorStaysOnItsItemThroughASort(t *testing.T) {
-	// Following it by row would land on whatever moved into that position, which is
-	// how a reader acts on the wrong item.
 	list := greek()
 	list.Select(2)
 	list.SortBy(0)
@@ -101,8 +94,6 @@ func TestTheCursorStaysOnItsItemThroughASort(t *testing.T) {
 }
 
 func TestASortAppliesToTheItemsThatFollowIt(t *testing.T) {
-	// Items refreshed while they are being read must not jump back into the order they
-	// happened to arrive in.
 	for _, list := range []*base.List[record]{greek(), table()} {
 		if !list.SetSort(base.SortOrder{Descending: true}) {
 			t.Fatal("the list refused a sort")
@@ -126,7 +117,7 @@ func TestASortOrdersWhatThePatternLeaves(t *testing.T) {
 	list := table(record{"write", 1}, record{"read", 1}, record{"run", 0}, record{"rewire", 5})
 	list.SetPattern("r")
 	list.SortBy(1)
-	// Items of one size keep the order the pattern ranked them in, not the caller's.
+	// Items of one size keep the order of the pattern.
 	if got := rowNames(list); got != "run read write rewire" {
 		t.Fatalf("sorted matches are %q", got)
 	}
@@ -140,7 +131,6 @@ func TestASortOrdersWhatThePatternLeaves(t *testing.T) {
 	}
 }
 
-// scrambled are the numbers below 10,000 in an order that no sort gives them.
 func scrambled() []int {
 	items := make([]int, 10_000)
 	for i := range items {
@@ -190,8 +180,6 @@ func TestTurningASortRoundDoesNotSortAgain(t *testing.T) {
 }
 
 func TestAListWithNothingToCompareCannotBeSorted(t *testing.T) {
-	// Items that arrive in an order that means something — a log, a queue — are left
-	// exactly as they came.
 	list := base.NewList(base.ListConfig[int]{Items: []int{2, 1}})
 	if list.SortBy(0) || !slices.Equal(shownItems(list), []int{2, 1}) {
 		t.Fatalf("a list with no columns sorted itself: %v", shownItems(list))

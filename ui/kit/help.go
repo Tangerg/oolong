@@ -12,15 +12,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// KeyBindings is what a hint needs to know about keys. A control's
-// [base.Bindings] and a plain *keymap.Map both satisfy it.
+// KeyBindings returns the keys of an action, as [base.Bindings] and [keymap.Map] do.
 type KeyBindings interface {
 	Keys(action keymap.Action) []input.Keys
 }
 
-// KeySources reads the keys of several controls as one, so that a row can name an
-// editor's own keys beside those of the [base.Shortcuts] around it. The first source
-// that binds an action answers for it: list them in the order a key reaches them.
+// KeySources are several [KeyBindings] in the order in which a key reaches them. The first
+// one that binds an action counts.
 type KeySources []KeyBindings
 
 func (s KeySources) Keys(action keymap.Action) []input.Keys {
@@ -32,29 +30,20 @@ func (s KeySources) Keys(action keymap.Action) []input.Keys {
 	return nil
 }
 
-// Help is a row of key hints.
-//
-// The keystrokes come from what handles them, so a hint cannot disagree with what the
-// key does: there is one place a key is bound, and this asks it.
-// An action with nothing bound to it is not shown, because a hint nobody can press is
-// worse than no hint.
+// Help is a row of key hints, read from the key bindings themselves. An action without a
+// key is left out.
 type Help struct {
 	Theme Theme
-	// Keys is read for the chords bound to each shown action. Pass the Bindings of the
-	// control that answers them, or [KeySources] when several do.
+	// Keys are the Bindings of the control that handles the keys, or [KeySources] for
+	// several.
 	Keys KeyBindings
-	// Show are the actions to show, in the order they matter. Hiding one is leaving it
-	// out: an action that works and that nobody needs told about is simply not listed.
-	//
-	// Each identifier is shown as words by this appearance layer; the key map carries
-	// only identity and binding policy.
+	// Show lists the actions, the most important first. Their names are shown as words.
 	Show []keymap.Action
-	// Separator sits between hints. Empty uses two spaces, which separates without
-	// adding another thing to look at.
+	// Separator is put between hints. If it is empty, two spaces are.
 	Separator string
 }
 
-// HeightForWidth returns one row when a requested action has a binding, otherwise zero.
+// HeightForWidth returns zero if none of the actions has a key.
 func (h Help) HeightForWidth(int) int {
 	for range h.hints() {
 		return 1
@@ -83,11 +72,7 @@ func (h Help) hints() iter.Seq2[keymap.Action, input.Keys] {
 	}
 }
 
-// Draw writes as many hints as fit, in order, dropping the rest.
-//
-// Dropping rather than truncating the last one: half a hint is not a hint, and the
-// bindings are listed in the order they matter so the ones that survive a narrow
-// terminal are the ones worth keeping.
+// Draw draws the hints that fit, in order. A hint is never cut.
 func (h Help) Draw(v grid.View) {
 	line := Hints{Theme: h.Theme, Separator: h.Separator}
 	for action, binding := range h.hints() {
@@ -96,7 +81,7 @@ func (h Help) Draw(v grid.View) {
 	line.Draw(v)
 }
 
-// Hints holds context-specific key labels in display priority order.
+// Hints is a row of keys with labels, the most important first.
 type Hints struct {
 	Theme     Theme
 	Separator string
@@ -105,14 +90,14 @@ type Hints struct {
 
 type hint struct{ key, label string }
 
-// Add omits an unbound key.
+// Add ignores an empty key.
 func (h *Hints) Add(key, label string) {
 	if key != "" {
 		h.items = append(h.items, hint{key: key, label: label})
 	}
 }
 
-// Draw fits whole key and label pairs into one row.
+// Draw draws the pairs that fit. A pair is never cut.
 func (h *Hints) Draw(v grid.View) {
 	w, height := v.Size()
 	if w <= 0 || height <= 0 {
@@ -141,8 +126,6 @@ func (h *Hints) Draw(v grid.View) {
 	}
 }
 
-// actionLabel is presentation policy: action identifiers use hyphens, while this
-// appearance renders them as words. It deliberately does not live in keymap.
 func actionLabel(action keymap.Action) string {
 	return strings.ReplaceAll(action.String(), "-", " ")
 }

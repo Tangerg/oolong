@@ -1,17 +1,10 @@
-// Package base supplies unstyled behavior composed from scene, text and layout.
-// Controllers own semantic state; scene owns their actual attachment and input route.
-// A constructor builds a controller together with the one [scene.Element] that
-// presents it, so a controller has no unattached form with its own rules.
+// Package base provides controls without a style. A constructor returns a controller
+// whose [scene.Element] the caller mounts; the scene then sends it focus, keys and
+// pointer events.
 //
-// Mutating methods run on the UI owner sequence. Mounted controllers reject
-// mutation during scene presentation, observation or a pending frame. Input reaches
-// a controller through the scene that mounted its element, which keeps focus, capture
-// and the frame a pointer addressed under one owner; [Bindings.Handle] passes a key
-// to a control that does not hold focus.
-//
-// Draw and Stage on controllers with an Element require that element to be mounted
-// in the supplied frame's scene and panic during read-only projection. Independent
-// Scroll and Pointer atoms instead follow the supplied frame's preparation lifetime.
+// Use controllers on the UI goroutine. Changing one while a frame is presented,
+// observed or pending panics. Its Draw and Stage panic unless the element is mounted in
+// the scene of the given frame, and during a read-only projection.
 package base
 
 import (
@@ -20,15 +13,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// RowGutter paints decorations without taking ownership of text or its positions.
-// Draw borrows rows for the call: their content is the drawn text itself, so a
-// gutter neither modifies nor keeps it.
+// RowGutter draws beside text, for example line numbers. Draw must not change or keep
+// rows.
 type RowGutter interface {
 	Width(lines int) int
 	Draw(view grid.View, rows []text.Row)
 }
 
-// always is the eligibility of a control that takes focus whenever it is enabled.
 func always() bool { return true }
 
 func readProjection[T any](element scene.Element, read func() T) T {
@@ -37,8 +28,8 @@ func readProjection[T any](element scene.Element, read func() T) T {
 	return result
 }
 
-// removed reports that element was in a scene and is in none now. One that has never
-// been in a scene works without it.
+// removed reports whether element has left the scene it was in. One that was never in a
+// scene works without it.
 func removed(element scene.Element) bool { return element.HasBeenAttached() && !element.Alive() }
 
 func requireMutable(elements ...scene.Element) {
@@ -49,8 +40,6 @@ func requireMutable(elements ...scene.Element) {
 	}
 }
 
-// requireNonNegative is the one rule for counts of rows, gaps and items: a
-// constructor and its setter refuse a negative value in the same words.
 func requireNonNegative(name string, value int) {
 	if value < 0 {
 		panic("base: " + name + " cannot be negative")

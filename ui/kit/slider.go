@@ -13,12 +13,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Slider is the polished one-row appearance of a [base.Slider].
-//
-// Its base controller owns the value and every interaction. This layer formats
-// the label and value, paints the track, and stages exactly the rectangle it painted
-// so pointer routing and appearance cannot disagree.
-// A Slider must not be copied after first use: its controller retains this appearance.
+// Slider is a [base.Slider] on one row with a label, a track and the value. A Slider must
+// not be copied after first use.
 type Slider struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -28,18 +24,15 @@ type Slider struct {
 }
 
 type SliderConfig struct {
-	// Behavior is drawn with the theme, so its Look must be nil.
+	// Behavior must leave Look nil.
 	Behavior base.SliderConfig
 	Scope    *ThemeScope
-	// Format turns the value into its right-hand label. Nil uses strconv.Itoa; an
-	// empty result reserves no room for a label. A label that cannot fit in full is
-	// omitted, because clipped digits can read as another value. Format runs during
-	// drawing and must be an observationally pure projection.
+	// Format returns the value as text. Nil uses [strconv.Itoa]. Text that does not fit in
+	// full is left out. It must be pure.
 	Format func(int) string
 }
 
-// NewSlider constructs the kit appearance and its sole base controller.
-// It panics when its base configuration is invalid or has a look.
+// NewSlider panics for a Look in Behavior and like [base.NewSlider].
 func NewSlider(config SliderConfig) *Slider {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("slider Behavior.Look", config.Behavior.Look == nil)
@@ -59,7 +52,7 @@ func (s *Slider) HeightForWidth(width int) int { return s.controller.HeightForWi
 
 func (s *Slider) Draw(frame scene.Frame) { s.controller.DrawTrack(frame, s.paint) }
 
-// paint draws the slider's row and returns where its track is.
+// paint returns the area of the track.
 func (s *Slider) paint(frame scene.Frame) (track image.Rectangle) {
 	width, height := frame.Size()
 	if width <= 0 || height <= 0 {
@@ -119,8 +112,6 @@ func (s *Slider) Element() scene.Element {
 
 func (s *Slider) Format() func(int) string { return s.format }
 
-// SetFormat panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
 func (s *Slider) SetFormat(value func(int) string) {
 	setting.Replace(s.Element(), &s.format, value)
 }

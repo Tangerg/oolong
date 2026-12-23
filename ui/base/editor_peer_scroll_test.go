@@ -11,8 +11,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// An edit in one view used to reveal every other view's caret, taking a reader
-// who had scrolled away back to wherever their caret had been left.
 func TestAPeerEditKeepsAnotherReadersScroll(t *testing.T) {
 	scenes := scenetest.For(t)
 	session := base.NewEditSession(base.EditSessionConfig{Initial: strings.Repeat("line\n", 200)})

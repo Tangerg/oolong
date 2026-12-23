@@ -9,8 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
 
-// SubmissionID identifies one validated attempt, independently of the worker
-// carrying it out. A later attempt revokes settlement of an earlier one.
+// SubmissionID identifies one attempt to submit. After a newer attempt it cannot be settled.
 type SubmissionID struct{ identity *byte }
 
 const (
@@ -18,7 +17,6 @@ const (
 	ActionReadSubmission scene.ActionID = "read-submission"
 )
 
-// SubmissionState distinguishes a pending attempt from its terminal outcome.
 type SubmissionState uint8
 
 const (
@@ -38,14 +36,14 @@ func (s SubmissionState) String() string {
 	return enum.Name(submissionStateNames[:], s, "SubmissionState")
 }
 
-// SubmissionOutcome settles one asynchronous attempt. Cancellation and failure do not imply successful submission.
+// SubmissionOutcome is how an attempt ended. Cancelled counts before Err.
 type SubmissionOutcome struct {
 	Err       error
 	Cancelled bool
 }
 
-// Submission is a snapshot. Current is true only while the submitted field
-// revisions still describe the form's draft at observation time.
+// Submission describes an attempt. Current is true as long as the fields still hold the
+// submitted answers.
 type Submission struct {
 	ID      SubmissionID
 	State   SubmissionState
@@ -53,14 +51,12 @@ type Submission struct {
 	Current bool
 }
 
-// checkedField is a field and the check its answer passed through in one attempt.
 type checkedField struct {
 	field *Field
 	check *fieldCheck
 }
 
-// stand reports whether every answer is still the one its check was about, and that
-// check still its field's latest.
+// stand reports whether every answer is still the one that was checked.
 func stand(checked []checkedField) bool {
 	return !slices.ContainsFunc(checked, func(c checkedField) bool {
 		return c.check == nil || c.field.found() != c.check
@@ -68,23 +64,23 @@ func stand(checked []checkedField) bool {
 }
 
 var (
-	// ErrSubmissionAborted reports that the submit callback exited without accepting work.
+	// ErrSubmissionAborted reports a Submit callback that did not return.
 	ErrSubmissionAborted = errors.New("base: submission callback did not return")
-	// ErrSubmissionStale reports a request superseded by a newer submission or field relation.
+	// ErrSubmissionStale reports an attempt that a newer one or a change of the fields replaced.
 	ErrSubmissionStale = errors.New("base: submission is no longer current")
-	// ErrNotCancellable reports that no active attempt accepts a cancellation request.
+	// ErrNotCancellable reports that no pending attempt can be canceled.
 	ErrNotCancellable = errors.New("base: submission cannot be cancelled")
 )
 
-// Submit validates every field, captures their revisions and starts one identified attempt. Started is not completion. It panics during presentation or observation.
+// Submit checks every field and starts an attempt. With [scene.Started] the attempt is still
+// pending and ends with [Form.Settle].
 func (f *Form) Submit() (scene.ActionResult[SubmissionID], error) {
 	return f.SubmitWith(nil)
 }
 
-// SubmitWith collects and validates each field through collect before submitting.
-// A collector that succeeds must leave the field validated, as [Field.Reply] does;
-// a collection error stops immediately. A nil collector validates all fields.
-// Changing the field relation or starting another attempt supersedes this call.
+// SubmitWith calls collect for each field before submitting, for example to ask for its
+// answer. collect must leave the field checked, as [Field.Reply] does, and its first error
+// ends the attempt. A nil collect checks the fields as they are.
 func (f *Form) SubmitWith(collect func(*Field) error) (scene.ActionResult[SubmissionID], error) {
 	requireMutable(f.element)
 	id := SubmissionID{identity: new(byte)}
@@ -93,7 +89,7 @@ func (f *Form) SubmitWith(collect func(*Field) error) (scene.ActionResult[Submis
 		f.cancelFeedback.settle(nil)
 		f.attempt = Submission{ID: id, State: SubmissionIdle}
 		f.submitted = nil
-		// Validation may exit without returning after the previous attempt was revoked.
+		// A check may never return, and the previous attempt has ended already.
 		f.element.Invalidate()
 	})
 	if f.attempt.ID != id {
@@ -131,8 +127,7 @@ func (f *Form) SubmitWith(collect func(*Field) error) (scene.ActionResult[Submis
 	return result, err
 }
 
-// The callback decides admission. Only work it actually accepted may be settled
-// later; an abnormal exit propagates after recording failure on its own attempt.
+// start records a failure if submit does not return.
 func (f *Form) start(id SubmissionID) (scene.ActionState, error) {
 	if f.submit == nil {
 		return scene.Applied, nil
@@ -148,8 +143,8 @@ func (f *Form) start(id SubmissionID) (scene.ActionState, error) {
 	return state, err
 }
 
-// Settle accepts only the active attempt. Success describes the submitted snapshot;
-// Current reports whether it still describes the draft now visible to the user.
+// Settle ends the pending attempt. It returns false if that is not id. The outcome is about
+// the submitted answers, which may have changed since; see [Submission] Current.
 func (f *Form) Settle(id SubmissionID, outcome SubmissionOutcome) bool {
 	requireMutable(f.element)
 	if f.attempt.ID != id || f.attempt.State != SubmissionPending {
@@ -172,7 +167,6 @@ func (f *Form) complete(outcome SubmissionOutcome) {
 	f.element.Invalidate()
 }
 
-// Submission returns the current attempt, with Current computed from the exact submitted field revisions.
 func (f *Form) Submission() Submission {
 	result := f.attempt
 	result.Current = result.State != SubmissionIdle && !slices.ContainsFunc(f.submitted, func(c checkedField) bool {
@@ -181,7 +175,7 @@ func (f *Form) Submission() Submission {
 	return result
 }
 
-// Cancel requests cancellation of the pending attempt. It does not settle the attempt; the worker or application must deliver Settle.
+// Cancel asks for the pending attempt to be canceled. The attempt ends with [Form.Settle].
 func (f *Form) Cancel() error {
 	requireMutable(f.element)
 	if !f.canCancel() {

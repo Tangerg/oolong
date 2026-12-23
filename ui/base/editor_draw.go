@@ -19,8 +19,6 @@ func (e *Editor) HeightForWidth(width int) int {
 	return layout.Sum(rows, feedbackRows(e.ClipboardError()))
 }
 
-// Draw panics unless the editor is mounted in the frame's scene outside read-only
-// projection.
 func (e *Editor) Draw(frame scene.Frame) {
 	requireProjection(e.element, frame)
 	look := e.Look()
@@ -42,7 +40,6 @@ func (e *Editor) Draw(frame scene.Frame) {
 	e.presentation.Stage(frame, shown)
 }
 
-// drawLines draws the wrapped text and returns the first row of it in view.
 func (e *Editor) drawLines(frame scene.Frame, gutter grid.View, look Look) (first int) {
 	width, height := frame.Size()
 	projection := e.layoutFor(width)
@@ -72,7 +69,6 @@ func (e *Editor) drawLines(frame scene.Frame, gutter grid.View, look Look) (firs
 	return first
 }
 
-// drawPlaceholder stands in for the text of an empty editor, and reports whether it did.
 func (e *Editor) drawPlaceholder(view grid.View, look Look) bool {
 	if !e.Empty() || e.placeholder == "" {
 		return false
@@ -113,16 +109,15 @@ func (e *Editor) placeCursor(v grid.View, x, y int) {
 	v.PlaceCursor(x, y, e.cursorStyle)
 }
 
-// revealCursor is the semantic navigation boundary. A draw never creates a request,
-// so manual scrolling can cancel it.
+// revealCursor is called by movements and edits, never by drawing, so that a manual
+// scroll stays in effect.
 func (e *Editor) revealCursor() {
 	if !e.oneLine() {
 		e.scroll.show(cursorTarget{})
 	}
 }
 
-// placeTarget finds the cursor in one wrapping of the text, the committed one between
-// frames and the candidate's while drawing.
+// placeTarget gets the committed layout between frames and the new one while drawing.
 func (e *Editor) placeTarget(projection *text.Layout, target any, from scrollGeometry) scrollGeometry {
 	if target != (cursorTarget{}) {
 		return placeRows(target, from)
@@ -133,12 +128,11 @@ func (e *Editor) placeTarget(projection *text.Layout, target any, from scrollGeo
 	return from
 }
 
-// Scroll exposes the field's position, for a scrollbar beside a tall field.
-// Editing and cursor navigation reveal the cursor once. Manual scrolling remains
-// in effect through redraws and resizes until the next navigation or edit.
+// Scroll returns the scroll position, for example for a scrollbar. An edit or a movement
+// scrolls to the cursor. A manual scroll stays in effect until then.
 func (e *Editor) Scroll() *Scroll { return &e.scroll }
 
-// A pointer may only address the text and display policy used by its arrival frame.
+// editorProjectionKey lets a pointer address only the text that was on the screen.
 type editorProjectionKey struct {
 	revision   uint64
 	singleLine bool

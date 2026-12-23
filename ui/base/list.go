@@ -9,21 +9,19 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// List shows one item to a row and owns the cursor, scrolling and what narrows and
-// orders the rows. The items keep the caller's order throughout: a pattern shows the
-// ones it matches, best first, and a sort orders those by a column, so clearing either
-// brings back what was there before it. Moving the cursor keeps it visible.
-// Construct it with [NewList]. A List must not be copied after first use.
+// List shows one item per row, with a cursor, a filter and a sort order. The items keep the
+// caller's order: a pattern shows those that match, best first, and a sort reorders them,
+// so clearing either brings the former rows back. Create it with [NewList]. A List must not
+// be copied after first use.
 type List[T any] struct {
 	collection[T]
 	arrangement
 	sortColumns []func(a, b T) int
-	// awaiting is set by a [Picker], whose query then owns the pattern. It reports
-	// whether what matches the query is still being looked up.
+	// awaiting is set by a [Picker], which then controls the pattern. It reports whether
+	// the picker still waits for items.
 	awaiting func() bool
 }
 
-// arrangement decides which items have a row and in what order.
 type arrangement struct {
 	matcher *fuzzy.Matcher
 	sort    *SortOrder
@@ -36,10 +34,9 @@ type SortOrder struct {
 
 type ListConfig[T any] struct {
 	RowsConfig[T]
-	// SortColumns compares items by each column the rows can be sorted by. A nil entry
-	// is a column with no order of its own. Comparisons must be pure strict weak
-	// orderings; items one finds equal keep the order they would have without it. Any
-	// column, even one without an order, makes the list a table to assistive clients.
+	// SortColumns compares two items by each column. Nil means that the column cannot be
+	// sorted. A comparison must be pure and a strict weak ordering, and equal items keep
+	// their order. With any column the list is a table for assistive clients.
 	SortColumns []func(a, b T) int
 }
 
@@ -48,7 +45,7 @@ const (
 	ActionClearSort scene.ActionID = "clear-sort"
 )
 
-// NewList panics for a negative MaxRows, or two items that share a key.
+// NewList panics for a negative MaxRows and for two items with the same key.
 func NewList[T any](config ListConfig[T]) *List[T] {
 	l := &List[T]{sortColumns: slices.Clone(config.SortColumns)}
 	l.matcher = matching("")
@@ -80,10 +77,9 @@ func (l *List[T]) describeMatch(_ int, row Row[T]) Row[T] {
 	return row
 }
 
-// SetItems replaces the items under the pattern and sort in force. The cursor stays on
-// its item wherever that moved, and on its row when the item is gone. The slice is
-// copied. A panic from a callback, or for two items that share a key, leaves the list
-// as it was.
+// SetItems replaces the items and keeps the pattern and the sort order. The cursor stays on
+// its item, or on its row if the item is gone. Two items with the same key panic. After any
+// panic the list is unchanged.
 func (l *List[T]) SetItems(items []T) {
 	requireMutable(l.element)
 	var order []int
@@ -99,9 +95,8 @@ func (l *List[T]) SetItems(items []T) {
 	})
 }
 
-// Reset starts over with other items and another pattern, on the first row. Observers
-// never see the new pattern applied to the old items. It panics as SetItems and
-// SetPattern do.
+// Reset replaces the pattern and the items in one change and moves the cursor to the first
+// row. It panics like [List.SetPattern] and [List.SetItems].
 func (l *List[T]) Reset(pattern string, items []T) {
 	l.requireOwnPattern()
 	l.restart(pattern, items)
@@ -122,14 +117,11 @@ func (l *List[T]) restart(pattern string, items []T) {
 	})
 }
 
-// Pattern is what the rows are narrowed by. Empty shows every item.
 func (l *List[T]) Pattern() string { return l.matcher.Pattern() }
 
-// SetPattern shows the items whose text the pattern matches, best first, with the
-// cursor on the first of them. The cursor does not stay where it was: after a
-// keystroke the rows under it are other rows, and staying on the third one is how a
-// reader picks something they did not mean. It panics in a [Picker], where the pattern
-// follows the query.
+// SetPattern shows the items that match pattern fuzzily, best first, and moves the cursor
+// to the first one. An empty pattern shows all items. It panics in a [Picker], whose query
+// sets the pattern.
 func (l *List[T]) SetPattern(pattern string) {
 	l.requireOwnPattern()
 	l.narrow(pattern)
@@ -155,8 +147,8 @@ func (l *List[T]) narrow(pattern string) {
 	})
 }
 
-// SortBy orders the rows by a column and reports whether the order changed. Repeating
-// the current column reverses it.
+// SortBy sorts by column, or reverses the order if that is the sort column already. It
+// reports whether the order has changed.
 func (l *List[T]) SortBy(column int) bool {
 	order := SortOrder{Column: column}
 	if l.sort != nil && l.sort.Column == column {
@@ -165,9 +157,8 @@ func (l *List[T]) SortBy(column int) bool {
 	return l.SetSort(order)
 }
 
-// SetSort orders the rows and reports whether that changed anything. The order applies
-// to the items the list later receives as well. Asking for the current order again, or
-// for a column that cannot be sorted by, does nothing.
+// SetSort sorts the rows, now and after every change of the items, and reports whether the
+// order has changed. A column without a comparison is ignored.
 func (l *List[T]) SetSort(order SortOrder) bool {
 	requireMutable(l.element)
 	if l.sort != nil && *l.sort == order || !l.sorts(order.Column) {
@@ -177,8 +168,7 @@ func (l *List[T]) SetSort(order SortOrder) bool {
 	return true
 }
 
-// ClearSort returns the rows to the order they have without a sort and reports whether
-// they were sorted.
+// ClearSort reports whether the list was sorted.
 func (l *List[T]) ClearSort() bool {
 	requireMutable(l.element)
 	if l.sort == nil {
@@ -188,7 +178,6 @@ func (l *List[T]) ClearSort() bool {
 	return true
 }
 
-// Sorted returns the order in force and whether there is one.
 func (l *List[T]) Sorted() (SortOrder, bool) {
 	if l.sort == nil {
 		return SortOrder{}, false
@@ -200,7 +189,6 @@ func (l *List[T]) sorts(column int) bool {
 	return column >= 0 && column < len(l.sortColumns) && l.sortColumns[column] != nil
 }
 
-// reorder keeps the cursor on its item, which keeps its place among the items.
 func (l *List[T]) reorder(sort *SortOrder) {
 	next := arrangement{matcher: l.matcher, sort: sort}
 	order := readProjection(l.element, func() []int {
@@ -216,8 +204,7 @@ func (l *List[T]) reorder(sort *SortOrder) {
 	})
 }
 
-// arrange is the order an arrangement gives items, or nil when every item keeps its
-// own place.
+// arrange returns nil if every item keeps its place.
 func (l *List[T]) arrange(by arrangement, items []T) []int {
 	var order []int
 	if by.matcher.Pattern() != "" {
@@ -242,8 +229,8 @@ func (l *List[T]) arrange(by arrangement, items []T) []int {
 	return order
 }
 
-// turned is the order the rows are sorted in, the other way round. Items that compare
-// equal are next to each other and keep their order.
+// turned returns the rows in reverse, except that equal items, which are next to each
+// other, keep their order.
 func (l *List[T]) turned() []int {
 	compare := l.sortColumns[l.sort.Column]
 	order := make([]int, 0, len(l.order))
@@ -258,8 +245,8 @@ func (l *List[T]) turned() []int {
 	return order
 }
 
-// follow is the row that order gives the successor of the item under the cursor, or
-// the cursor's own row when the item has none.
+// follow returns the row that order gives to the item under the cursor, or the current row
+// if the item is gone.
 func (l *List[T]) follow(order []int, successor func(at int) int) int {
 	if l.Shown() == 0 {
 		return l.cursor

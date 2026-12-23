@@ -46,8 +46,6 @@ func names[T any](found []base.CommandMatch[T]) []string {
 	return out
 }
 
-// TestCommandsFindWhatWasRemembered. A user who knows a command types its beginning;
-// one who does not types what they remember, which is rarely the beginning.
 func TestCommandsFindWhatWasRemembered(t *testing.T) {
 	c := registry()
 	for _, tc := range []struct{ query, want string }{
@@ -71,8 +69,6 @@ func TestCommandsFindNothingForNonsense(t *testing.T) {
 }
 
 func TestCommandsMatchAnAliasWithoutClaimingToMatchTheName(t *testing.T) {
-	// An alias match has nothing to underline in the name being shown, which is
-	// honest: the user typed something else.
 	c := registry()
 	found := c.Find("cls")
 	if len(found) == 0 || found[0].Command.Name != "clear" {
@@ -93,9 +89,6 @@ func TestCommandsUnderlineWhereTheNameMatched(t *testing.T) {
 	}
 }
 
-// TestCommandsPutTheRecentOnesFirst. The command somebody ran a moment ago is
-// overwhelmingly the one they want next, and no amount of scoring the names finds
-// that out.
 func TestCommandsPutTheRecentOnesFirst(t *testing.T) {
 	c := registry()
 	if got := names(c.Find("")); got[0] != "new-session" {
@@ -108,7 +101,6 @@ func TestCommandsPutTheRecentOnesFirst(t *testing.T) {
 	if got[0] != "model" || got[1] != "quit" {
 		t.Errorf("the list starts %v, want the two most recent first", got[:2])
 	}
-	// And nothing is listed twice.
 	if len(got) != c.Len() {
 		t.Errorf("the list has %d entries for %d commands", len(got), c.Len())
 	}
@@ -225,8 +217,6 @@ func TestCommandsRemove(t *testing.T) {
 	if _, _, ok := c.Lookup("quit"); ok {
 		t.Error("it is still there")
 	}
-	// And it is gone from the recent list too, or an empty query would list a
-	// command that does not exist.
 	for _, name := range names(c.Find("")) {
 		if name == "quit" {
 			t.Error("the recent list still holds it")
@@ -247,16 +237,12 @@ func TestLookupTakesAnAlias(t *testing.T) {
 }
 
 func TestCommandsDoNotInterpretApplicationSyntax(t *testing.T) {
-	// A slash is one application's command introducer, not part of searching a
-	// registry. The application extracts its query before it reaches this layer.
 	if got := names(registry().Find("/clear")); len(got) != 0 {
 		t.Errorf("a generic registry interpreted slash syntax and found %v", got)
 	}
 }
 
 func TestCommandsRememberOnlyRecently(t *testing.T) {
-	// Past a handful, "recently" stops meaning anything and the list is just the
-	// registry again.
 	var c base.Commands[struct{}]
 	for i := range 40 {
 		c.Add(base.Command{Name: string(rune('a'+i%26)) + string(rune('0'+i/26))}, struct{}{})
@@ -268,7 +254,6 @@ func TestCommandsRememberOnlyRecently(t *testing.T) {
 	if len(got) != c.Len() {
 		t.Errorf("the list has %d entries for %d commands", len(got), c.Len())
 	}
-	// The most recent is still first, however many were used.
 	if got[0] != string(rune('a'+39%26))+string(rune('0'+39/26)) {
 		t.Errorf("the list starts with %q, want the last one used", got[0])
 	}

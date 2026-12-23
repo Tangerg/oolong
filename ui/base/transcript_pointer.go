@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// GestureKind identifies the completed operation, independent of the binding.
 type GestureKind uint8
 
 const (
@@ -17,8 +16,9 @@ const (
 	TranscriptLine
 )
 
-// TranscriptGesture names the pressed block and zero-based visual row within it.
-// Range is the committed selection for drag, word and line gestures.
+// TranscriptGesture is a completed click, drag or multiple click. Block and Row are where
+// it began, with Row counted within the block. Range is the selection, which a single click
+// does not have.
 type TranscriptGesture struct {
 	Kind  GestureKind
 	Block BlockID

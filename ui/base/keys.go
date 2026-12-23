@@ -8,14 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// The actions an [Editor] answers to.
-//
-// Nothing about a keystroke is here. What produces one of these is a [keymap.Map]'s
-// business, which is what lets the same field be driven by a key, by a menu, or by a
-// command typed by name — see [Editor.Do].
-//
-// Selection extension is an action too, so explicit bindings and sequences have
-// the same authority as the default Shift chords.
 const (
 	MoveLeft      keymap.Action = "move-left"
 	MoveRight     keymap.Action = "move-right"
@@ -52,9 +44,6 @@ const (
 	Paste     keymap.Action = "paste"
 )
 
-// The actions a [List] answers to. They are the list's own and not the editor's or a
-// scroll's, because moving a selection, moving a cursor and moving a window are three
-// things a reader can tell apart and would be dismayed to find bound together.
 const (
 	SelectPrev     keymap.Action = "select-prev"
 	SelectNext     keymap.Action = "select-next"
@@ -82,12 +71,6 @@ const Close keymap.Action = "close"
 
 const Activate keymap.Action = "activate"
 
-// The actions a [Tree] answers to, on top of the list movement through its rows.
-//
-// They are a pair rather than one "toggle", because what a reader means by the right
-// arrow on something already open is "go into it", and by the left arrow on
-// something already closed is "go up" — which is a tree behaving like a tree and not
-// two names for one thing.
 const (
 	Expand   keymap.Action = "expand"
 	Collapse keymap.Action = "collapse"
@@ -106,10 +89,8 @@ const (
 )
 
 const (
-	// Toggle takes the choice under the cursor, or gives it back.
 	Toggle keymap.Action = "toggle"
 	Submit keymap.Action = "submit"
-	// Cancel requests cancellation; pending attempts still settle through [Form.Settle].
 	Cancel keymap.Action = "cancel"
 )
 
@@ -118,8 +99,8 @@ const (
 	FocusPrev keymap.Action = "focus-prev"
 )
 
-// DefaultEditorKeys binds common terminal editing chords. The application binds Enter
-// according to whether it submits the input or inserts a newline.
+// DefaultEditorKeys leaves Enter unbound, because the application decides whether it
+// submits the text or breaks the line.
 func DefaultEditorKeys() *keymap.Map {
 	m := &keymap.Map{}
 	for _, movement := range editorMovements {
@@ -133,9 +114,7 @@ func DefaultEditorKeys() *keymap.Map {
 
 	m.Bind(DeleteBack, input.Chord{Code: input.Backspace})
 	m.Bind(DeleteForward, input.Chord{Code: input.Delete})
-	// Ctrl+W is what a terminal has always sent for this, and Alt+Backspace is what
-	// the keyboard in front of the user says. Both are kept in portability-first
-	// order.
+	// Help shows the first chord of an action, so it is the one that every terminal sends.
 	m.Bind(DeleteWordBack, input.Ctrl.Rune('w'))
 	m.Bind(DeleteWordBack, input.Alt.With(input.Backspace))
 	m.Bind(KillToEnd, input.Ctrl.Rune('k'))
@@ -145,10 +124,8 @@ func DefaultEditorKeys() *keymap.Map {
 	m.Bind(InsertNewline, input.Alt.With(input.Enter))
 	m.Bind(Undo, input.Ctrl.Rune('_'))
 
-	// The chords a terminal leaves alone. Ctrl+C is the interrupt, Ctrl+V is the
-	// literal-next escape, and Ctrl+A is where readline has always put the start of the
-	// line — taking any of them would break something every terminal user already
-	// relies on.
+	// In a terminal, Ctrl+C is the interrupt, Ctrl+V quotes the next key and Ctrl+A goes to
+	// the start of the line.
 	m.Bind(SelectAll, input.Alt.Rune('a'))
 	m.Bind(Copy, input.Alt.Rune('c'))
 	m.Bind(Cut, input.Alt.Rune('x'))
@@ -167,8 +144,7 @@ func DefaultListKeys() *keymap.Map {
 	return m
 }
 
-// DefaultPickerKeys are the list's keys that a line of text has no use for: Home and End
-// stay with the query.
+// DefaultPickerKeys are the keys of a list without Home and End, which stay with the query.
 func DefaultPickerKeys() *keymap.Map {
 	m := DefaultListKeys()
 	m.Rebind(SelectFirst)
@@ -184,9 +160,6 @@ func DefaultScrollKeys() *keymap.Map {
 	})
 }
 
-// verticalActions names the six semantic destinations of the conventional terminal
-// navigation keys. Lists and readers share the physical policy without sharing an
-// action vocabulary.
 type verticalActions struct {
 	up, down         keymap.Action
 	pageUp, pageDown keymap.Action
@@ -204,8 +177,6 @@ func verticalKeys(actions verticalActions) *keymap.Map {
 	return m
 }
 
-// DefaultCompletionKeys are the keystrokes a terminal completion is expected to answer:
-// the list's, because the candidates are a list, and the two of its own.
 func DefaultCompletionKeys() *keymap.Map {
 	m := DefaultListKeys()
 	m.SetPressOnly(Accept, true)
@@ -228,10 +199,6 @@ func DefaultActivationKeys() *keymap.Map {
 	return m
 }
 
-// DefaultFocusKeys are the keystrokes that walk the keyboard around an interface.
-//
-// Shift+Tab and not backtab: they are one keystroke, and [input] reports them as one —
-// tab with shift held, whichever way the terminal spelled it.
 func DefaultFocusKeys() *keymap.Map {
 	m := &keymap.Map{}
 	m.Bind(FocusNext, input.Chord{Code: input.Tab})
@@ -247,12 +214,8 @@ func DefaultTreeKeys() *keymap.Map {
 	return m
 }
 
-// DefaultTabsKeys are the keystrokes that move between panes.
-//
-// Alt with the arrows, and not control with tab. Control and tab is what a desktop
-// application binds and what a terminal cannot report: the two are the same byte
-// there unless the terminal speaks the Kitty protocol, so a binding on it works on
-// some terminals and silently does nothing on the rest.
+// DefaultTabsKeys does not use Ctrl+Tab, because without the Kitty protocol a terminal
+// sends the same byte for it as for Tab.
 func DefaultTabsKeys() *keymap.Map {
 	m := &keymap.Map{}
 	m.Bind(NextTab, input.Alt.With(input.Right))
@@ -260,9 +223,6 @@ func DefaultTabsKeys() *keymap.Map {
 	return m
 }
 
-// DefaultSliderKeys are the conventional keys for a bounded value. Both axes work so
-// the same base controller can sit behind a horizontal track or a compact setting
-// row without changing its action vocabulary.
 func DefaultSliderKeys() *keymap.Map {
 	m := &keymap.Map{}
 	m.Bind(Decrease, input.Chord{Code: input.Left})
@@ -274,7 +234,6 @@ func DefaultSliderKeys() *keymap.Map {
 	return m
 }
 
-// DefaultSettingsKeys extends list navigation with adjustments and space activation.
 func DefaultSettingsKeys() *keymap.Map {
 	m := DefaultListKeys()
 	m.Bind(Activate, input.Chord{Rune: ' '})
@@ -283,8 +242,8 @@ func DefaultSettingsKeys() *keymap.Map {
 	return m
 }
 
-// DefaultSettingsActions offer automation the adjustments that [DefaultSettingsKeys]
-// makes, for [RowsConfig].Actions.
+// DefaultSettingsActions offers the adjustments of [DefaultSettingsKeys] to automation, for
+// Actions in a [RowsConfig].
 func DefaultSettingsActions() []RowAction {
 	return []RowAction{
 		{ID: scene.ActionIncrement, Label: "Increase value", Action: Increase},
@@ -298,9 +257,7 @@ func DefaultMultiSelectKeys() *keymap.Map {
 	return m
 }
 
-// DefaultAcrossKeys are the keystrokes of options that follow one another across a
-// line, such as a yes and a no. Left and right move between them, because a key that
-// pointed up or down would be pointing at nothing.
+// DefaultAcrossKeys are for options side by side on a line.
 func DefaultAcrossKeys() *keymap.Map {
 	m := &keymap.Map{}
 	m.Bind(SelectPrev, input.Chord{Code: input.Left})
@@ -309,12 +266,7 @@ func DefaultAcrossKeys() *keymap.Map {
 	return m
 }
 
-// DefaultFormKeys are the keystrokes a form answers: the two that walk between its
-// fields, and the two that finish with it.
-//
-// Enter submits rather than moving on, because a form is finished by saying so and a
-// field that took enter to mean "next" would leave nothing to mean "done". A field with
-// its own use for enter keeps it, since a field is asked first.
+// DefaultFormKeys submits with Enter, unless the field with the focus uses that key itself.
 func DefaultFormKeys() *keymap.Map {
 	m := DefaultFocusKeys()
 	m.SetPressOnly(Submit, true)
@@ -323,8 +275,8 @@ func DefaultFormKeys() *keymap.Map {
 	return m
 }
 
-// Widgets with no configured map read these shared defaults. Keys() still returns
-// nil. The exported constructors return fresh maps for callers to customize.
+// Controls without a map of their own share these, so they must not be changed or handed
+// out.
 var (
 	activationKeys  = sync.OnceValue(DefaultActivationKeys)
 	editorKeys      = sync.OnceValue(DefaultEditorKeys)

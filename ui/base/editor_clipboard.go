@@ -8,33 +8,29 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// ErrPasteStale reports a read whose original edit location no longer exists.
+// ErrPasteStale reports a paste whose place in the text has changed meanwhile.
 var ErrPasteStale = errors.New("base: clipboard read target changed")
 
-// EditTarget binds an edit to one attachment of an editor and a directed replacement
-// range. The zero target is invalid. Losing focus alone does not invalidate a target.
+// EditTarget is the cursor or selection of an editor at one moment. It is no longer
+// current after an edit, a movement or a removal from the scene. Losing the focus does
+// not matter. The zero value is never current.
 type EditTarget struct {
 	view  *Editor
 	mount scene.Target
 	at    editPosition
 }
 
-// editPosition is a directed replacement range in one state of a document.
 type editPosition struct {
 	lifetime       *byte
 	revision       uint64
 	anchor, cursor text.Position
 }
 
-// Paste binds the read to this editor's document, caret, replacement range and attachment.
-// Changing focus alone leaves that receiver intact. A successful read against a
-// different document revision, caret, replacement range or attachment reports
-// ErrPasteStale. Read failures are reported unchanged without inspecting the target.
-// A never-mounted editor may complete only if it has not entered a scene lifetime;
-// detached editors refuse.
-// complete runs on this UI owner with success or failure. Caller cancellation or the
-// clipboard provider's owner ending revokes it; completion is not promised afterward.
-// A returned error means no read was accepted. complete must not be nil.
+// Paste asks the clipboard for text and inserts it where the cursor or selection is now.
+// If that place changes before the text arrives, or the editor leaves the scene, the
+// result is [ErrPasteStale]. complete must not be nil. It gets the result on the UI
+// goroutine, unless ctx is canceled or the clipboard's owner ends first. A returned error
+// means that nothing was asked.
 func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -66,13 +62,11 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	})
 }
 
-// Target captures the current recipient.
 func (e *Editor) Target() EditTarget {
 	return EditTarget{view: e, mount: e.element.Target(), at: e.position()}
 }
 
-// position is where the next edit happens. Changing sides of a wrap leaves the
-// replacement bytes and the direction of the selection unchanged.
+// position ignores affinity, because both sides of a wrap are the same place in the text.
 func (e *Editor) position() editPosition {
 	at := editPosition{lifetime: e.editLifetime, revision: e.Revision(), cursor: e.caret, anchor: e.caret}
 	if e.selection != editorSelectionNone {
@@ -82,7 +76,7 @@ func (e *Editor) position() editPosition {
 	return at
 }
 
-// Current checks the document, position and attachment on the UI owner.
+// Current reports whether e would still edit the same place.
 func (p EditTarget) Current(e *Editor) bool {
 	if p.view == nil || p.view != e || p != e.Target() {
 		return false
@@ -93,9 +87,8 @@ func (p EditTarget) Current(e *Editor) bool {
 	return p.mount.Valid()
 }
 
-// ClipboardError belongs to the latest keyboard copy, cut or paste; an older
-// paste completion cannot replace it. Programmatic requests return their own
-// errors without changing this feedback.
+// ClipboardError returns the error of the last copy, cut or paste by key. [Editor.Copy],
+// [Editor.Cut] and [Editor.Paste] report theirs directly.
 func (e *Editor) ClipboardError() error { return e.clipboardFeedback.err }
 
 func (e *Editor) pasteFromInput() {
@@ -110,8 +103,6 @@ func (e *Editor) pasteFromInput() {
 	}
 }
 
-// transfer runs a keyboard copy or cut, which settles at once. Either publishes what
-// it changes in the text itself.
 func (e *Editor) transfer(run func() error) {
 	e.clipboardFeedback.run(e.element, func() (scene.ActionState, error) { return scene.Unchanged, run() })
 }
@@ -123,17 +114,12 @@ func (e *Editor) finishClipboardFeedback(turn *byte, err error) {
 	}
 }
 
-// Clipboard supplies the user-facing copy and read capability.
-//
-// A runtime adapter commonly provides it, but the interface is declared here where
-// it is consumed. A caller with somewhere else to put text is equally valid.
+// Clipboard copies and reads text. The host session usually provides it.
 type Clipboard interface {
-	// Copy puts text where a paste would find it. A returned error means nothing was
-	// put there.
+	// Copy returns an error if nothing was copied.
 	Copy(text string) error
-	// Read accepts a directed read. receive runs on the caller's UI owner sequence,
-	// including for failure; it must never be invoked by a background worker.
-	// Caller cancellation or this provider's owner ending revokes receive; no
-	// callback is promised afterward. A returned error means no read was accepted.
+	// Read asks for the text and calls receive with it or with an error. receive must run on
+	// the UI goroutine, and not at all once ctx is canceled or the clipboard's owner has
+	// ended. A returned error means that nothing was asked.
 	Read(ctx context.Context, receive func(string, error)) error
 }

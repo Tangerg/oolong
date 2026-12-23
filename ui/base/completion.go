@@ -11,10 +11,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Completion offers candidates for a token and lets a reader choose among them. The
-// caller implements acceptance and decides where the list is drawn. Candidates are
-// looked up with Source or handed over with [Completion.Offer]. Construct it with
-// [NewCompletion]. A Completion must not be copied after first use.
+// Completion offers candidates for the token at the cursor and lets the user take one.
+// The caller mounts its element near the text. A Completion must not be copied after
+// first use.
 type Completion struct {
 	currentToken func() (Token, bool)
 	width        func(Candidate) int
@@ -23,71 +22,60 @@ type Completion struct {
 	list   rows[Candidate]
 	lookup *Lookup[Token, []Candidate]
 	editor *Editor
-	// follower is nil unless Source is asked by itself as editor changes.
+	// follower is nil without an Editor or a Source.
 	follower *follower
-	// subject is what the candidates, or the lookup still waiting for them, are for.
+	// subject is what the candidates, or a lookup in progress, are for.
 	subject *completionSubject
-	// accepting is set while the caller puts a candidate in place of its token.
+	// accepting is set while Accept runs, which changes the text.
 	accepting bool
 }
 
-// completionSubject is a token that has been asked about or was given candidates. It
-// stays the subject when nothing is found for it, so that it is asked about once.
+// completionSubject is a token that was looked up or given candidates. It stays even if
+// nothing was found, so that it is looked up only once.
 type completionSubject struct {
 	token Token
-	// position is where the editor was. Without a rule for the current token nothing
-	// else tells that the user has moved on.
+	// position is where the editor was. Without CurrentToken, only its change shows that the
+	// user has moved on.
 	position editPosition
-	// finished says that the user closed the candidates or accepted one.
+	// finished means that the user dismissed the candidates or took one.
 	finished bool
 }
 
-// DefaultCompletionRows is how many candidates are shown at once when nothing says
-// otherwise: enough to choose from, few enough to leave the text visible behind it.
+// DefaultCompletionRows is how many candidates are visible at once by default.
 const DefaultCompletionRows = 8
 
 type CompletionConfig struct {
-	// Look is what the candidates are drawn with. Nil draws them with the zero [Look].
+	// Look may be nil, which uses the zero [Look].
 	Look LookSource
-	// Editor holds the text being completed. Nothing is on offer or looked up while
-	// something else has the keyboard. While the completion is on screen, Source is
-	// asked whenever a change of the text, the cursor or the selection changes
-	// CurrentToken. Nil is for an input of another kind: call [Completion.Refresh] after
-	// its cursor moves.
+	// Editor holds the text to complete. While the completion is mounted and the editor has
+	// focus, Source is asked whenever CurrentToken changes. Without an Editor, call
+	// [Completion.Refresh] after the cursor of the input has moved.
 	Editor *Editor
-	// CurrentToken finds the token under the cursor, and an offer stands only as long as
-	// it finds the same one. Without it an offer stands until the text, the cursor or
-	// the selection of Editor changes, and without an Editor either until it is
-	// dismissed. The query must be pure.
+	// CurrentToken returns the token at the cursor, and an offer lasts as long as that stays
+	// the same. Without it, an offer lasts until the text, cursor or selection of Editor
+	// changes, or without an Editor until it is dismissed. It must be pure.
 	CurrentToken func() (Token, bool)
-	// Source looks up the candidates for the current token on the terms of
-	// [LookupConfig].Source.
+	// Source looks up candidates in the way described at [LookupConfig].
 	Source func(ctx context.Context, token Token, deliver func([]Candidate))
-	// Row draws one candidate. Nil is [PaintCandidate].
+	// Row draws one candidate. Nil uses [PaintCandidate].
 	Row RowPainter[Candidate]
-	// Width is how many columns Row needs for a candidate, which decides how wide the
-	// list asks to be. Nil is [Candidate.Width]. It must be observationally pure.
+	// Width returns how many columns Row needs. Nil uses [Candidate.Width]. It must be pure.
 	Width func(Candidate) int
-	// MaxRows caps how tall the list gets, so a thousand files do not become a
-	// thousand rows. Zero uses [DefaultCompletionRows].
+	// MaxRows limits how many candidates are visible at once. Zero uses
+	// [DefaultCompletionRows].
 	MaxRows int
-	// Keys binds the completion's own two actions and the list movement inside it. Nil
-	// uses [DefaultCompletionKeys].
+	// Keys may be nil, which uses [DefaultCompletionKeys].
 	Keys *keymap.Map
-	// Accept is called when the user takes a candidate, with the token it replaces.
-	// The completion has closed itself by then, so this is free to change the text
-	// the token came from. Nil puts the candidate's text in place of the token in
-	// Editor. Without an Editor either there is nothing accepting could do, and the
-	// keystroke is left for whatever else might want it rather than swallowed.
+	// Accept runs when the user takes a candidate for a token. The completion has closed by
+	// then, so Accept may change the text. Nil replaces the token in Editor. Without an
+	// Editor either, the key stays unused.
 	Accept func(Candidate, Token)
-	// ClickAccept lets a click accept the addressed row with the same validity
-	// checks as keyboard and semantic activation. By default a click selects.
+	// ClickAccept makes a click take a candidate instead of selecting it.
 	ClickAccept bool
 }
 
-// NewCompletion panics for a negative MaxRows, whose zero selects
-// [DefaultCompletionRows], or for a Source without a CurrentToken to ask it about.
-// Source is not asked before the completion comes on screen, Editor changes or
+// NewCompletion panics for a negative MaxRows and for a Source without a CurrentToken.
+// Source is not asked before the completion is mounted, Editor changes or
 // [Completion.Refresh] is called.
 func NewCompletion(config CompletionConfig) *Completion {
 	requireNonNegative("completion MaxRows", config.MaxRows)
@@ -141,7 +129,6 @@ func NewCompletion(config CompletionConfig) *Completion {
 	return c
 }
 
-// acceptance is what accepting does when the caller asked for value.
 func (c *Completion) acceptance(value func(Candidate, Token)) func(Candidate, Token) {
 	if value != nil || c.editor == nil {
 		return value
@@ -169,29 +156,23 @@ func (c *Completion) dismissAction() scene.ActionBinding {
 	}}).Binding()
 }
 
-// Element is the completion's one candidate-list identity. It receives pointer
-// input while keyboard focus remains with the composing editor.
+// Element returns the list of candidates. It takes pointer events, while the keyboard
+// stays with the editor.
 func (c *Completion) Element() scene.Element { return c.list.element }
 
-// Bindings reads [DefaultCompletionKeys] until a map is set. The composition passes it
-// the keys its editor receives, before the editor sees them. A completion with nothing
-// to offer answers no key; one waiting for its candidates can only be dismissed.
+// Bindings uses [DefaultCompletionKeys] until a map is set. Pass it the editor's keys
+// before the editor gets them. It uses none of them while nothing is offered, except to
+// dismiss a lookup in progress.
 func (c *Completion) Bindings() *Bindings { return c.list.keys }
 
-// Pending reports whether candidates for the live token are still being looked up.
+// Pending reports whether candidates for the current token are being looked up.
 func (c *Completion) Pending() bool {
 	_, waiting := c.lookup.Pending()
 	return waiting && c.stands()
 }
 
-// Offer opens the completion on a token, or closes it when there is nothing to offer.
-//
-// A popup with nothing in it is a popup in the way, so an empty offer is a dismissal
-// rather than an empty box. The selection returns to the first candidate: the query
-// changed, so which candidate was under the cursor is about a question nobody asked.
-// The completion copies the token and candidates, including match offsets; the caller
-// may reuse or change its inputs after this returns. An offer ends a lookup in
-// progress.
+// Offer shows copies of candidates for t and ends a lookup in progress. The first one is
+// selected. Without candidates it closes the completion.
 func (c *Completion) Offer(t Token, candidates []Candidate) {
 	if len(candidates) == 0 {
 		c.Dismiss()
@@ -200,13 +181,12 @@ func (c *Completion) Offer(t Token, candidates []Candidate) {
 	c.replace(c.about(t), candidates)
 }
 
-// Dismiss closes the completion, ends a lookup in progress and forgets that the user
-// was finished with the token. It reports whether the completion is still closed:
-// closing also cancels a key sequence that was waiting, which can lead to a newer offer.
+// Dismiss closes the completion and ends a lookup in progress. The same token may be
+// offered again. It returns false if closing led to a new offer.
 func (c *Completion) Dismiss() bool { return c.close(false) }
 
-// close leaves nothing on offer for the subject. A user who is finished with it is not
-// offered candidates again until it has changed or the cursor has left it.
+// close keeps the subject. If the user is finished with it, it is not offered again until
+// it has changed or the cursor has left it.
 func (c *Completion) close(finished bool) bool {
 	if c.subject == nil {
 		return c.replace(nil, nil)
@@ -216,7 +196,6 @@ func (c *Completion) close(finished bool) bool {
 	return c.replace(&closed, nil)
 }
 
-// forget closes the completion where there is nothing to complete.
 func (c *Completion) forget() {
 	if c.subject != nil {
 		c.replace(nil, nil)
@@ -231,8 +210,7 @@ func (c *Completion) about(token Token) *completionSubject {
 	return subject
 }
 
-// replace publishes candidates together with what they are for, and reports whether that
-// still stands. It ends a lookup in progress, which was about the subject before.
+// replace ends a lookup in progress. It returns false if the change led to a newer one.
 func (c *Completion) replace(subject *completionSubject, candidates []Candidate) bool {
 	requireMutable(c.Element())
 	c.lookup.Stop()
@@ -244,13 +222,11 @@ func (c *Completion) replace(subject *completionSubject, candidates []Candidate)
 	})
 }
 
-// Open reports whether anything is being offered, which is what tells the interface
-// around it to make room and to offer it keys first.
+// Open reports whether candidates are on offer.
 func (c *Completion) Open() bool { return c.list.Len() != 0 && c.stands() }
 
-// stands reports whether the user is still where the subject is. It alone decides
-// whether candidates are shown, can be reached by key, pointer or action, and may go
-// into the text.
+// stands reports whether the user is still at the subject. Showing, selecting and taking
+// a candidate all depend on it.
 func (c *Completion) stands() bool {
 	switch {
 	case c.subject == nil:
@@ -265,13 +241,13 @@ func (c *Completion) stands() bool {
 	}
 }
 
-// attended reports whether the user is typing at the editor. Without one, whoever passes
-// the completion its keys decides that.
+// attended reports whether the user is typing at the editor. An editor that is not
+// mounted, or no editor at all, counts as attended.
 func (c *Completion) attended() bool {
 	return c.editor == nil || !c.editor.element.HasBeenAttached() || c.editor.element.Focused()
 }
 
-// Token is what is being completed, and whether anything is.
+// Token returns the token that candidates are offered for.
 func (c *Completion) Token() (Token, bool) {
 	if c.Open() {
 		return c.subject.token, true
@@ -279,7 +255,7 @@ func (c *Completion) Token() (Token, bool) {
 	return Token{}, false
 }
 
-// Current is a snapshot of the candidate under the cursor, and whether there is one.
+// Current returns a copy of the candidate under the cursor.
 func (c *Completion) Current() (Candidate, bool) {
 	if !c.Open() {
 		return Candidate{}, false
@@ -288,11 +264,7 @@ func (c *Completion) Current() (Candidate, bool) {
 	return candidate.snapshot(), ok
 }
 
-// Do runs the completion's actions and the list's.
-//
-// The list is driven by name rather than handed the event, because both read through
-// the same map: an event offered twice would be resolved twice, and the second lookup
-// would know nothing about the first.
+// Do runs an action of the completion or of its list.
 func (c *Completion) Do(action keymap.Action) bool {
 	requireMutable(c.Element())
 	if action == Dismiss && (c.Open() || c.Pending()) {
@@ -305,8 +277,8 @@ func (c *Completion) Do(action keymap.Action) bool {
 	return c.list.Do(action)
 }
 
-// A superseding offer consumes the physical key but did not accept its old
-// candidate. The semantic caller needs that outcome separately.
+// acceptIndex returns no result if a newer offer has replaced the candidate, but the key
+// still counts as used.
 func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool) {
 	candidate, ok := c.list.At(index)
 	accept := c.accept
@@ -321,8 +293,8 @@ func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool
 		defer func() { c.accepting = false }()
 	}
 	accept(candidate.snapshot(), c.subject.token)
-	// The token there is now is the user's choice, so it is not looked up in turn. Accept
-	// can still go on from it with an offer, such as the entries of a directory.
+	// The user has just chosen this token, so it is not looked up. Accept may have made a new
+	// offer, such as the entries of a directory.
 	if !c.Open() {
 		var chosen *completionSubject
 		if token, ok := c.CurrentToken(); ok {
@@ -341,15 +313,12 @@ func (c *Completion) HeightForWidth(width int) int {
 	return c.list.HeightForWidth(width)
 }
 
-// Width is how wide the widest row wants to be. The element reports the same
-// width when measured across, so a panel or box around it adds its own frame
-// instead of its caller adding the frame to this.
+// Width returns the width of the widest row.
 func (c *Completion) Width() int {
 	return readProjection(c.Element(), c.widest)
 }
 
-// widest measures the rows; a caller's Width needs the read-only projection that
-// measurement already holds.
+// widest needs a read-only projection around it, because it calls the caller's Width.
 func (c *Completion) widest() int {
 	if !c.Open() {
 		return 0
@@ -376,18 +345,14 @@ func (c *Completion) Draw(frame scene.Frame) {
 	c.list.Draw(frame.Sub(grid.Area(0, 0, width, min(height, c.MaxRows()))))
 }
 
-// Look is what the candidates are drawn with at present.
 func (c *Completion) Look() Look { return c.list.Look() }
 
-// LookSource is where the candidates take their look from, or nil.
 func (c *Completion) LookSource() LookSource { return c.list.LookSource() }
 
-// SetLook replaces where the candidates take their look from. Nil draws them with the
-// zero [Look]. It panics during scene presentation or observation.
+// SetLook replaces the look. Nil uses the zero [Look].
 func (c *Completion) SetLook(source LookSource) { c.list.SetLook(source) }
 
-// CurrentToken is the token there is to complete, whether or not anything is offered
-// for it.
+// CurrentToken returns the token at the cursor, even if nothing is offered for it.
 func (c *Completion) CurrentToken() (Token, bool) {
 	if c.currentToken == nil || !c.attended() {
 		return Token{}, false
@@ -398,8 +363,8 @@ func (c *Completion) CurrentToken() (Token, bool) {
 	return token, current
 }
 
-// SetCurrentToken replaces the rule for what is completed. With an Editor it asks about
-// the token there is under the new rule. A nil rule finds none.
+// SetCurrentToken replaces the rule that finds the token. With an Editor it applies at
+// once. A nil rule finds none.
 func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	requireMutable(c.Element())
 	c.currentToken = value
@@ -410,12 +375,13 @@ func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 
 func (c *Completion) MaxRows() int { return c.list.MaxRows() }
 
-// SetMaxRows panics for a negative limit. Zero selects DefaultCompletionRows.
+// SetMaxRows limits how many candidates are visible at once. Zero uses
+// [DefaultCompletionRows], and a negative limit panics.
 func (c *Completion) SetMaxRows(value int) { c.list.SetMaxRows(cmp.Or(value, DefaultCompletionRows)) }
 
 func (c *Completion) Accept() func(Candidate, Token) { return c.accept }
 
-// SetAccept replaces what accepting does. Nil means what it means in [CompletionConfig].
+// SetAccept replaces Accept. Nil has the same meaning as in [CompletionConfig].
 func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	element := c.Element()
 	requireMutable(element)
@@ -425,18 +391,17 @@ func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	})
 }
 
-// follow asks about the token of the editor once it is another one. Nobody can see the
-// candidates while the completion is off the screen, so coming back to it asks instead.
+// follow does nothing while the completion is out of the scene. Mounting it calls follow
+// again.
 func (c *Completion) follow() {
 	if c.follower != nil && !removed(c.Element()) && !c.stands() {
 		c.ask(c.CurrentToken())
 	}
 }
 
-// Refresh asks Source about the current token, again if need be, after a change to what
-// it searches or, without an Editor, to the position CurrentToken reads. It closes the
-// completion when there is no token, and leaves alone a token the user is finished with,
-// having closed the candidates or accepted one. Without a Source there is nothing to ask.
+// Refresh asks Source about the current token again, for example after a change of what it
+// searches. It closes the completion if there is no token, and does nothing for a token
+// that the user has dismissed or completed.
 func (c *Completion) Refresh() {
 	requireMutable(c.Element())
 	if c.lookup != nil {
@@ -447,19 +412,19 @@ func (c *Completion) Refresh() {
 func (c *Completion) ask(token Token, ok bool) {
 	switch {
 	case c.accepting:
-		// The text is still on its way to what the user chose.
+		// The text is still changing to what the user chose.
 	case !ok:
 		c.forget()
 	case c.subject != nil && c.subject.finished && c.subject.token == token:
-		// Offering it again would undo what the user decided.
+		// The user has dismissed or completed it.
 	case c.replace(c.about(token), nil):
 		c.lookup.Ask(c.subject.token)
 	}
 }
 
-// Submit resolves the host's submission key. A true result consumes it, including
-// when a lookup is pending or the selected row has not reached the terminal.
-// A complete input may pass through without accepting any suggestion.
+// Submit handles the key that submits the input and reports whether the completion used
+// it. If complete is true, the input is valid as it is and no candidate is taken. The key
+// is also used up while a lookup is pending or the selected row is not visible yet.
 func (c *Completion) Submit(complete bool) bool {
 	if !c.Open() {
 		return c.Pending()
@@ -470,9 +435,8 @@ func (c *Completion) Submit(complete bool) bool {
 	return c.keyAction(Accept)
 }
 
-// keyAction is Do for a key. It accepts only a candidate the reader could see under
-// the cursor, and keeps an acceptance typed while the query is pending from reaching
-// whatever else would answer it.
+// keyAction takes only a candidate that was visible under the cursor. While a lookup is
+// pending it uses the key up, so that nothing else acts on it.
 func (c *Completion) keyAction(action keymap.Action) bool {
 	if action != Accept && action != Activate {
 		return c.Do(action)

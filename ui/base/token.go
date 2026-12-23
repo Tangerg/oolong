@@ -8,39 +8,28 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Trigger is what opens a completion: the characters that begin a token, and where
-// they count as beginning one.
+// Trigger is text that starts a completion, such as "@". With AtStart it counts only at the
+// start of a line.
 type Trigger struct {
 	Prefix  string
 	AtStart bool
 }
 
-// Token is the run of text a completion is being offered for.
+// Token is the part of a line that a completion is offered for.
 type Token struct {
-	// Line distinguishes identical ranges in a multiline editor. TokenAt reads one line.
+	// Line is set by [Editor.TokenAtCursor]. [TokenAt] sees only one line.
 	Line int
-	// Start and End are the byte range in the line that accepting a candidate
-	// replaces: everything after the prefix, through the end of the token. The prefix
-	// itself stays where it is — it is what the user typed to ask for the completion,
-	// not part of the answer.
+	// Start and End are the bytes that the completion replaces: everything behind the
+	// prefix up to the end of the token.
 	Start, End int
-	// Query is that range up to the cursor, which is what candidates are matched
-	// against. What is after the cursor is replaced but not matched: a cursor put back
-	// into the middle of a word is a request to reconsider its beginning.
-	Query string
-	// Trigger is what opened the token, so that a caller offering several can tell
-	// which kind of thing is being asked for.
+	// Query is the text between the prefix and the cursor.
+	Query   string
 	Trigger Trigger
 }
 
-// TokenAt finds the token the cursor is inside, if any. The rightmost trigger before
-// the cursor wins, so a file mentioned inside a command completes as a file.
-//
-// A token ends at the first space after it, which is the one rule general enough to
-// be worth having: anything more — a path that may contain spaces, a quote that
-// protects them — is the caller's grammar and not a terminal library's.
-// Invalid UTF-8, out-of-range cursors and partial graphemes have no token. Both
-// the query and replacement range must preserve the editor's text boundaries.
+// TokenAt returns the token that the cursor, a byte offset, is in. The last trigger before
+// the cursor counts, unless it is inside a word. The token ends at the next space. Invalid
+// UTF-8 and a cursor inside a grapheme cluster have no token.
 func TokenAt(line string, cursor int, triggers ...Trigger) (Token, bool) {
 	if len(triggers) == 0 || cursor <= 0 || cursor > len(line) {
 		return Token{}, false
@@ -90,8 +79,8 @@ func (t Trigger) opening(before string) int {
 		return -1
 	}
 
-	// For repeated triggers, walk the graphemes once. Looking backwards
-	// at every occurrence could repeatedly parse the same regional indicators.
+	// Walk the clusters once. Checking each occurrence by itself could parse the same run
+	// of regional indicators many times.
 	best := -1
 	var previous string
 	for at, cluster := range text.Clusters(before) {
@@ -103,7 +92,7 @@ func (t Trigger) opening(before string) int {
 	return best
 }
 
-// A confirmed grapheme boundary starts a fresh segmentation context.
+// opens relies on a cluster boundary before suffix, so that suffix can be checked alone.
 func (t Trigger) opens(previous, suffix string) bool {
 	return !text.ClassOf(previous).InWord() && text.IsClusterBoundary(suffix, len(t.Prefix))
 }
@@ -119,7 +108,8 @@ func tokenEnd(line string, start int) int {
 	return len(line)
 }
 
-// TokenAtCursor reads the token on the current line. Masked text and tokens intersecting atomic elements are never offered.
+// TokenAtCursor returns the token at the cursor. There is none with a selection, in masked
+// text and where the token would touch an element.
 func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
 	s := e.session
 	if _, _, selected := e.Selection(); selected || e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(s.lines) {
@@ -136,17 +126,16 @@ func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
 	return token, true
 }
 
-// PrefixStart is the byte offset including the trigger, in the token's line.
+// PrefixStart returns where the trigger starts in the line.
 func (t Token) PrefixStart() int { return t.Start - len(t.Trigger.Prefix) }
 
-// EndsLine reports whether the replacement reaches the end of its logical line.
+// EndsLine reports whether the token reaches the end of its line in e.
 func (t Token) EndsLine(e *Editor) bool {
 	lines := e.session.lines
 	return t.Line >= 0 && t.Line < len(lines) && t.End == len(lines[t.Line])
 }
 
-// clone owns every string a caller supplied, so an offer cannot retain a much
-// larger buffer it was sliced from.
+// clone keeps a short query from holding on to a long line.
 func (t Token) clone() Token {
 	t.Query = strings.Clone(t.Query)
 	t.Trigger.Prefix = strings.Clone(t.Trigger.Prefix)

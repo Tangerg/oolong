@@ -11,25 +11,20 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// TranscriptConfig configures one base reading controller and the appearance of its existing scene element.
 type TranscriptConfig struct {
 	Behavior base.TranscriptConfig
 	Scope    *ThemeScope
 }
 
-// Transcript contributes appearance to one base controller. Reading, selection,
-// retention and publication are owned by that controller, including when a caller
-// supplies a different skin for its element.
-// A Transcript must not be copied after first use: its controller retains this appearance.
+// Transcript is a [base.Transcript] drawn with a theme. A Transcript must not be copied
+// after first use.
 type Transcript struct {
 	_          identity.NoCopy
 	controller *base.Transcript
 	appearance *appearance
 }
 
-// NewTranscript fills the base controller's paint slot before attachment. It
-// panics for a Behavior [base.TranscriptConfig.Validate] refuses or an unowned
-// [ThemeScope].
+// NewTranscript panics for a Behavior that [base.TranscriptConfig.Validate] rejects.
 func NewTranscript(cfg TranscriptConfig) *Transcript {
 	t := &Transcript{
 		controller: base.NewTranscript(cfg.Behavior),
@@ -49,11 +44,8 @@ func (t *Transcript) Element() scene.Element {
 	return t.controller.Element()
 }
 
-// Draw paints the transcript and returns the window it staged, as [Box.Draw] returns
-// its interior. A paint slot that decorates the transcript — a marker beside the
-// current item, a placeholder while it is empty — draws over those rows instead of
-// staging a second window, which the frame forbids, or repainting selection and
-// matches itself.
+// Draw draws the transcript and returns what it has staged, so that a Paint function can
+// add to those rows.
 func (t *Transcript) Draw(frame scene.Frame) base.TranscriptView {
 	window := t.controller.StageWindow(frame)
 	if window.Pinned.Rows > 0 {
@@ -102,7 +94,6 @@ func (t *Transcript) mark(view grid.View, from int, content base.TranscriptLayou
 	}
 }
 
-// restyle merges style over every cell of area; a zero style leaves them alone.
 func restyle(view grid.View, area image.Rectangle, style grid.Style) {
 	if style == (grid.Style{}) {
 		return

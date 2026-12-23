@@ -9,29 +9,28 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// MultiSelect asks for any number of its options and keeps them independently of its
-// cursor. [Toggle] or a click takes the option on a row, or gives it back.
-// Construct it with [NewMultiSelect]. A MultiSelect must not be copied after first use.
+// MultiSelect asks for any number of its options. The cursor does not affect the answer:
+// [Toggle] or a click takes the option on a row, or gives it back. Create it with
+// [NewMultiSelect]. A MultiSelect must not be copied after first use.
 type MultiSelect[T comparable] struct {
 	choices[T]
-	// taken lists the options in the answer by their place, ascending.
+	// taken holds the places of the options taken, in ascending order.
 	taken []int
-	// answer identifies the set taken, whatever becomes of the cursor.
+	// answer counts the changes of taken.
 	answer uint64
 	limit  int
 }
 
 type MultiSelectConfig[T comparable] struct {
 	OptionsConfig[T]
-	// Initial holds the values taken to start with. Values not on offer are ignored.
+	// Initial may hold values that are not offered, which are ignored.
 	Initial []T
-	// Limit is how many options may be taken at once; zero allows every one.
-	// It applies before Initial, which must respect it.
+	// Limit is how many options may be taken. Zero means no limit. Initial must respect it.
 	Limit int
 }
 
-// NewMultiSelect panics for a negative MaxRows or Limit, an unknown Axis, an Initial
-// set larger than Limit, or two options that share a value.
+// NewMultiSelect panics for a negative MaxRows or Limit, an unknown Axis, more Initial
+// values than Limit, and two options with the same value.
 func NewMultiSelect[T comparable](config MultiSelectConfig[T]) *MultiSelect[T] {
 	requireNonNegative("multi-select Limit", config.Limit)
 	m := &MultiSelect[T]{limit: config.Limit}
@@ -60,10 +59,9 @@ func NewMultiSelect[T comparable](config MultiSelectConfig[T]) *MultiSelect[T] {
 	return m
 }
 
-// SetItems replaces the options. Every option taken stays taken wherever it moved, as
-// the cursor stays on its own, and one that is gone is no longer taken. The slice is
-// copied. SetItems panics, leaving the control as it was, for two options that share a
-// value.
+// SetItems replaces the options. The answer and the cursor keep their values, except for
+// those that are no longer offered. Two options with the same value panic, and nothing has
+// changed.
 func (m *MultiSelect[T]) SetItems(options []Option[T]) {
 	requireMutable(m.element)
 	places := optionPlaces(options)
@@ -90,12 +88,11 @@ func (m *MultiSelect[T]) SetItems(options []Option[T]) {
 	})
 }
 
-// Revision identifies the set taken. Moving the cursor leaves it unchanged.
+// Revision changes with the answer, but not with the cursor.
 func (m *MultiSelect[T]) Revision() uint64 { return m.answer }
 
-// SetLimit changes how many options may be taken at once. Zero allows every one.
-// Lowering the limit keeps the earliest in option order. SetLimit panics for a negative
-// limit.
+// SetLimit changes how many options may be taken. Zero means no limit. If too many are
+// taken, the first ones in option order stay. A negative limit panics.
 func (m *MultiSelect[T]) SetLimit(limit int) {
 	requireMutable(m.element)
 	requireNonNegative("multi-select Limit", limit)
@@ -110,14 +107,11 @@ func (m *MultiSelect[T]) SetLimit(limit int) {
 	m.element.Invalidate()
 }
 
-// admits is the one choice-limit rule. Interactive paths refuse a count it does not
-// admit; programmatic replacement keeps the earliest choices it does.
 func (m *MultiSelect[T]) admits(count int) bool { return m.limit == 0 || count <= m.limit }
 
-// Limit reports how many options may be taken at once. Zero allows every one.
 func (m *MultiSelect[T]) Limit() int { return m.limit }
 
-// Taken returns the values taken, in option order.
+// Taken returns the values taken, in the order of the options.
 func (m *MultiSelect[T]) Taken() []T {
 	if len(m.taken) == 0 {
 		return nil
@@ -137,7 +131,6 @@ func (m *MultiSelect[T]) takenLabels() string {
 	return strings.Join(labels, ", ")
 }
 
-// places finds the options with the given values, each once and in option order.
 func (m *MultiSelect[T]) places(values []T) []int {
 	var places []int
 	for _, value := range values {
@@ -149,8 +142,8 @@ func (m *MultiSelect[T]) places(values []T) []int {
 	return slices.Compact(places)
 }
 
-// Toggle takes the option under the cursor, or gives it back, and reports whether
-// anything changed. Nothing changes when the limit is reached.
+// Toggle takes the option under the cursor or gives it back. It returns false if nothing
+// has changed, as when the limit is reached.
 func (m *MultiSelect[T]) Toggle() bool {
 	requireMutable(m.element)
 	return m.toggle(m.Selected())
@@ -172,9 +165,8 @@ func (m *MultiSelect[T]) toggle(at int) bool {
 	return true
 }
 
-// SetTaken takes the options with the given values and no others. Values not on offer
-// are ignored, and beyond the limit the earliest options are kept, as when the limit is
-// lowered.
+// SetTaken takes the options with these values and no others. Values that are not offered
+// are ignored. Beyond the limit, the first options in option order stay.
 func (m *MultiSelect[T]) SetTaken(values []T) {
 	requireMutable(m.element)
 	taken := m.places(values)

@@ -12,16 +12,15 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// FormConfig adds a title, help and theme to a base form. The skin supplies the form's
-// look, so Behavior.Look must be nil. A field with a look of its own keeps that.
+// FormConfig describes a [base.Form] with a title and help. Look in Behavior must be nil. A
+// field with a look of its own keeps it.
 type FormConfig struct {
 	Behavior base.FormConfig
 	Scope    *ThemeScope
 	Hints    []keymap.Action
 }
 
-// Form composes one base.Form with a title, help and theme. It does not own a second field collection, validation state or submission attempt.
-// A Form must not be copied after first use: its controller and group retain this appearance.
+// Form is a [base.Form] with a title and help. A Form must not be copied after first use.
 type Form struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -30,8 +29,7 @@ type Form struct {
 	group      *scene.Group
 }
 
-// NewForm panics for negative Gap, invalid fields or scene relations, or a look in
-// Behavior.
+// NewForm panics for a Look in Behavior and like [base.NewForm].
 func NewForm(config FormConfig) *Form {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("form Behavior.Look", config.Behavior.Look == nil)

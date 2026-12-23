@@ -10,21 +10,20 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Point is a transient cell in a transcript layout, never selection ownership.
+// Point is a cell of a [TranscriptLayout]. Another layout can show something else there.
 type Point struct{ Row, Col int }
 
-// TextPoint addresses a grapheme boundary in one retained content revision.
-// The private projection identity detects a renderer whose text projection changes
-// meaning when its width changes; an old selection is refused, never reinterpreted.
+// TextPoint is a place in the text of a block at one revision. It is not valid for any
+// other text of the block, even if only the width has changed it.
 type TextPoint struct {
 	Content    BlockID
 	Revision   uint64
 	Position   text.Position
-	identity   *byte // non-retaining identity: a BlockID is local to its transcript
+	identity   *byte // the transcript, because a BlockID is unique only there
 	projection uint64
 }
 
-// Before compares logical positions in transcript order; it does not validate revision availability.
+// Before compares the order in the transcript. It does not check the revisions.
 func (p TextPoint) Before(q TextPoint) bool {
 	if p.Content != q.Content {
 		return p.Content < q.Content
@@ -32,15 +31,15 @@ func (p TextPoint) Before(q TextPoint) bool {
 	return p.Position.Compare(q.Position) < 0
 }
 
-// TextRange uses half-open logical endpoints; layout projection never rewrites its anchor.
+// TextRange excludes End.
 type TextRange struct{ Start, End TextPoint }
 
-// ErrStaleSelection reports that selected content or its logical text projection is no longer available.
+// ErrStaleSelection reports that the selected text is gone or has changed.
 var ErrStaleSelection = errors.New("base: selected content revision is unavailable")
 
-// Selection owns logical anchors. Width, scroll and cell rectangles are read-only
-// projections, so a resize cannot silently select a different word.
-// Unknown position affinities panic before changing the anchors or gesture.
+// Selection is a range of text in a [Transcript]. It keeps places in the text, not cells,
+// so a resize does not change it. A method that takes a position panics for an unknown
+// affinity, and nothing has changed then.
 type Selection struct {
 	element         scene.Element
 	clicks          Clicks
@@ -48,31 +47,29 @@ type Selection struct {
 	anchor, extent  TextPoint
 	digest          uint64
 	phase           selectionPhase
-	// pressed is the cell a pointer drag began on. A release that never left it
-	// was a click, which selects nothing.
+	// pressed is the cell where a drag began. If the pointer never leaves it, the release
+	// selects nothing.
 	pressed TextRange
 	gesture TranscriptGesture
 }
 
-// A repaint preserves a click run; reflow or scrolling can give the same screen
-// coordinates another meaning even when the content revision stays unchanged.
+// selectionClickProjection ends a run of clicks when a reflow or a scroll has put other
+// text under the pointer.
 type selectionClickProjection struct {
 	layout transcriptLayoutKey
 	origin image.Point
 }
 
-// selectionPhase is where the selection stands; only a selected range can be
-// dragged, so a drag without one is not representable.
 type selectionPhase uint8
 
 const (
-	selectionNone     selectionPhase = iota
-	selectionHeld                    // a range is selected
-	selectionDragging                // a range is selected and a drag is extending it
+	selectionNone selectionPhase = iota
+	selectionHeld
+	selectionDragging
 )
 
-// Begin starts a directional selection anchored to one content revision.
-// It panics for an unknown affinity or during a read-only projection, before changing the selection.
+// Begin starts a selection at p, which [Selection.Extend] continues. It panics for an
+// unknown affinity.
 func (s *Selection) Begin(p TextPoint) {
 	requireMutable(s.element)
 	if err := p.Position.Affinity.Validate(); err != nil {
@@ -84,9 +81,8 @@ func (s *Selection) Begin(p TextPoint) {
 	}
 }
 
-// Extend moves the active endpoint in l. It returns false if the gesture or its
-// selected content is no longer available. An unknown affinity panics even
-// without an active drag. A refusal preserves the previous range.
+// Extend moves the end of the selection to p. It returns false, and changes nothing, if no
+// drag is in progress or the selected text has changed. An unknown affinity always panics.
 func (s *Selection) Extend(l TranscriptLayout, p TextPoint) bool {
 	requireMutable(s.element)
 	if err := p.Position.Affinity.Validate(); err != nil {
@@ -103,10 +99,8 @@ func (s *Selection) Extend(l TranscriptLayout, p TextPoint) bool {
 
 func (s *Selection) Anchor() TextPoint { return s.anchor }
 
-// release ends a pointer drag and reports whether one was in progress. A drag that
-// never left the cell it began on was a click, so it leaves nothing selected rather
-// than that one cell; the click run survives, so a second press can still select
-// the word.
+// release reports whether a drag was in progress. It keeps the run of clicks, so that a
+// second press can select the word.
 func (s *Selection) release() bool {
 	requireMutable(s.element)
 	if s.phase != selectionDragging {
@@ -121,7 +115,7 @@ func (s *Selection) release() bool {
 	return true
 }
 
-// Done ends dragging while retaining the selected logical range.
+// Done ends a drag and keeps the selection.
 func (s *Selection) Done() {
 	requireMutable(s.element)
 	s.gesture = TranscriptGesture{}
@@ -162,7 +156,6 @@ func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) 
 	return true, s.setRange(cell, 0, true)
 }
 
-// cancel ends the gesture together with its click run.
 func (s *Selection) cancel() {
 	requireMutable(s.element)
 	s.clicks.Reset()
@@ -185,19 +178,19 @@ func (s *Selection) clear() bool {
 	return changed
 }
 
-// SetClickInterval configures the gap between presses in one selection gesture.
-// Nonpositive values use DefaultMultiClick. It panics during a read-only projection.
+// SetClickInterval sets the longest time between the clicks of a double or triple click.
+// Zero or less uses [DefaultMultiClick].
 func (s *Selection) SetClickInterval(interval time.Duration) {
 	requireMutable(s.element)
 	s.clicks.Within = interval
 }
 
-// Active reports whether a logical range is selected, including an empty range.
+// Active reports whether there is a range, even an empty one.
 func (s *Selection) Active() bool { return s.phase != selectionNone }
 
 func (s *Selection) Dragging() bool { return s.phase == selectionDragging }
 
-// Range returns endpoints in reading order without changing the directional anchor.
+// Range returns the ends in text order. [Selection.Anchor] is where the selection began.
 func (s *Selection) Range() (TextPoint, TextPoint) {
 	if s.extent.Before(s.anchor) {
 		return s.extent, s.anchor
@@ -205,9 +198,8 @@ func (s *Selection) Range() (TextPoint, TextPoint) {
 	return s.anchor, s.extent
 }
 
-// Set selects the range as it reads in l and settles any active drag. It returns
-// false if either endpoint is unavailable. An unknown affinity or a read-only
-// scene panics before the selection changes.
+// Set selects a range of l and ends a drag. It returns false if either end is not valid in
+// l. An unknown affinity panics.
 func (s *Selection) Set(l TranscriptLayout, selected TextRange) bool {
 	requireMutable(s.element)
 	for _, point := range [...]TextPoint{selected.Start, selected.End} {
@@ -223,8 +215,7 @@ func (s *Selection) apply(l TranscriptLayout, selected TextRange, dragging bool)
 	if !ok {
 		return false
 	}
-	// Interior bytes can snap past one another. Store aligned endpoints
-	// in drag order and let Range order them once for every reader.
+	// Snapping to clusters can change which end comes first, so only Range sorts them.
 	selected.Start.Position = start.normalize(selected.Start.Position)
 	selected.End.Position = end.normalize(selected.End.Position)
 	if s.setRange(selected, digest, dragging) {
@@ -243,9 +234,8 @@ func (s *Selection) setRange(selected TextRange, digest uint64, dragging bool) b
 	return changed
 }
 
-// contentChanged clears a range touching replaced semantic content. There is
-// no guessed byte adjustment across arbitrary renderer revisions. Only the
-// transcript that owns the content identities retires them.
+// contentChanged clears a selection in a block with another revision, because nothing tells
+// where its text went.
 func (s *Selection) contentChanged(id BlockID, revision uint64) bool {
 	requireMutable(s.element)
 
@@ -259,7 +249,6 @@ func (s *Selection) contentChanged(id BlockID, revision uint64) bool {
 	return false
 }
 
-// discardBefore clears a selection that touches retired content identities.
 func (s *Selection) discardBefore(id BlockID) bool {
 	requireMutable(s.element)
 
@@ -283,8 +272,8 @@ func (l TranscriptLayout) resolveRange(r TextRange) (start, end *transcriptTextM
 	return a.mapping, b.mapping, l.interior(first, last), true
 }
 
-// selected is the ordered range as l still shows it. An inactive or empty
-// selection has equal endpoints.
+// selected returns the range in text order if l still shows the same text. It is empty
+// without a selection.
 func (s *Selection) selected(l TranscriptLayout) (TextRange, error) {
 	if !s.Active() {
 		return TextRange{}, nil
@@ -297,7 +286,8 @@ func (s *Selection) selected(l TranscriptLayout) (TextRange, error) {
 	return span, nil
 }
 
-// Text copies safe logical text from the supplied projection, joining soft wraps without inventing source syntax.
+// Text returns the selected text as displayed, with soft-wrapped lines joined. It is not
+// the source of a rendered document.
 func (s *Selection) Text(l TranscriptLayout) (string, error) {
 	span, err := s.selected(l)
 	if err != nil || span.Start == span.End {
@@ -306,8 +296,8 @@ func (s *Selection) Text(l TranscriptLayout) (string, error) {
 	return joinPieces(l.pieces(span)), nil
 }
 
-// RectsIn returns selected cells in the half-open absolute row window [from, to).
-// It checks the entire selection even when the changed text lies outside the window.
+// RectsIn returns the selected cells in the rows [from, to). If any of the selected text
+// has changed, even outside these rows, it returns [ErrStaleSelection].
 func (s *Selection) RectsIn(l TranscriptLayout, from, to int) ([]image.Rectangle, error) {
 	span, err := s.selected(l)
 	if err != nil || span.Start == span.End {
@@ -331,30 +321,22 @@ func (s *Selection) RectsIn(l TranscriptLayout, from, to int) ([]image.Rectangle
 	return out, nil
 }
 
-// DefaultMultiClick is how close together two presses have to be to count as one
-// gesture. It is what desktop systems have settled on.
+// DefaultMultiClick is the longest time between the clicks of a double or triple click.
 const DefaultMultiClick = 400 * time.Millisecond
 
-// multiClickSlack is how far the pointer may move between presses of one gesture. A
-// cell, because a hand on a trackpad does not hold a pixel and a gesture that broke
-// because the pointer drifted one column would feel like the double-click had failed.
+// multiClickSlack is how many cells the pointer may move between clicks.
 const multiClickSlack = 1
 
-// The presses of one run that select a word and a line instead of a point.
 const (
 	wordClicks = 2
 	lineClicks = 3
 )
 
-// Clicks counts a run of presses in the same place as one gesture: one for a single
-// click, two for a double, three for a triple.
-//
-// A terminal reports two presses and not a double-click, so whether they are one
-// gesture is a question about when they arrived. The time is an argument rather than
-// read here: a type that called time.Now could not be told to be at a particular
-// moment.
+// Clicks counts presses in the same place, because a terminal reports only single ones. Two
+// are a double click and three a triple click.
 type Clicks struct {
-	// Within is how close together presses must be. Zero uses [DefaultMultiClick].
+	// Within is the longest time between two presses of a run. Zero or less uses
+	// [DefaultMultiClick].
 	Within time.Duration
 
 	at    image.Point
@@ -362,14 +344,8 @@ type Clicks struct {
 	count int
 }
 
-// Press records a press and reports which of the run it is.
-//
-// A press far from the last one, or long after it, starts a new run — and so does the
-// first press of all, because the zero value has never seen one, and so does one that
-// arrived with no time on it, because there is nothing to compare.
-//
-// The time comes from the event rather than from a clock here, because arrival is a
-// fact about the input and the thing that read it is the only thing that knows.
+// Press returns the number of this press in its run. A press elsewhere, too late or without
+// a time starts a new run.
 func (c *Clicks) Press(ev input.Mouse) int {
 	return c.press(ev.Pos, ev.At)
 }
@@ -395,8 +371,7 @@ func (c *Clicks) press(at image.Point, when time.Time) int {
 	return c.count
 }
 
-// Reset forgets the run, which a caller does when something else has happened that
-// makes the next press a first one.
+// Reset makes the next press the first of a run.
 func (c *Clicks) Reset() {
 	c.at, c.last, c.count = image.Point{}, time.Time{}, 0
 }

@@ -1,15 +1,15 @@
 package base
 
-// ChangeMap maps document byte positions from one revision to its successor.
-// One command can change several disjoint ranges. The zero map is the identity.
+// ChangeMap maps byte offsets of a document to its next revision. The zero value changes
+// nothing.
 type ChangeMap struct {
 	Before, After uint64
 	first         changedSpan
 	more          []changedSpan
 }
 
-// Spans are ordered, disjoint and immutable after publication. The start in
-// the new document follows from the preceding span's cumulative displacement.
+// changedSpan is one replaced range. Spans are ordered and disjoint, and each new start is
+// shifted by the spans before it.
 type changedSpan struct {
 	start, oldEnd, newEnd int
 }
@@ -18,9 +18,8 @@ func singleChange(start, oldEnd, newEnd int) ChangeMap {
 	return ChangeMap{first: changedSpan{start: start, oldEnd: oldEnd, newEnd: newEnd}}
 }
 
-// Bounds returns the smallest interval covering the edits, with a shared
-// start and exclusive ends in the previous and current documents.
-// Unchanged text can lie inside these bounds. Use Position to track it.
+// Bounds returns the smallest range that covers all changes: its start, and its end in the
+// old and in the new document. Text inside it can be unchanged.
 func (c ChangeMap) Bounds() (start, oldEnd, newEnd int) {
 	last := c.first
 	if len(c.more) > 0 {
@@ -29,10 +28,9 @@ func (c ChangeMap) Bounds() (start, oldEnd, newEnd int) {
 	return c.first.start, last.oldEnd, last.newEnd
 }
 
-// Position maps an offset through the committed replacements. Interior
-// positions retain as much distance from each start as fits. An insertion
-// boundary follows the inserted text. The consuming layout snaps the result
-// to its text boundaries.
+// Position maps an offset to the new document. Inside replaced text it keeps its distance
+// from the start as far as possible, and at an insertion it goes behind the new text. The
+// result can lie inside a grapheme cluster.
 func (c ChangeMap) Position(offset int) int {
 	if offset < c.first.start {
 		return max(offset, 0)

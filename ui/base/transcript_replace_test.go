@@ -12,8 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// selectRow selects the first character of a committed row through the same layout
-// hit testing a pointer uses.
 func selectRow(t *testing.T, model *base.Transcript, row int) {
 	t.Helper()
 	selected, ok := model.Layout().Hit(base.Point{Row: row})
@@ -154,9 +152,6 @@ func TestRevealBlockShowsTheCurrentRevisionWhole(t *testing.T) {
 	}
 }
 
-// The scroll offset counts from the retained start, which a release moves past the
-// committed frame's start. Reading the anchor without that correction lands on
-// content that is still retained, and the reader jumps to it.
 func TestAPartialReleaseReadsTheAnchorFromTheRetainedStart(t *testing.T) {
 	model := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, model, transcriptBody("a0\na1\na2"))
@@ -173,8 +168,6 @@ func TestAPartialReleaseReadsTheAnchorFromTheRetainedStart(t *testing.T) {
 	}
 }
 
-// Releasing an unfinished item can leave finished content at the front of a
-// publishing transcript; it is published then, not held until something else changes.
 func TestDiscardBeforePublishesFinishedContentItExposes(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0)})
 	testcheck.NoError(t, err)

@@ -6,8 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// observedControl is a control of the application's own. Its answer never changes, and
-// it records what the scene gives it.
 type observedControl struct {
 	element scene.Element
 	focused bool
@@ -39,10 +37,8 @@ func yesOrNo(yes, no string) *base.Select[bool] {
 	return base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo(yes, no)})
 }
 
-// questionField is a field whose control leaves letters to the form around it.
 func questionField() *base.Field { return fieldOf(yesOrNo("yes", "no")) }
 
-// lineField asks for one line of text. A nil check accepts any.
 func lineField(label, initial string, check func(value string) error) (*base.Field, *base.Editor) {
 	editor := base.NewEditor(base.EditorConfig{Initial: initial, SingleLine: true})
 	config := base.FieldConfig{Label: label, Control: editor}
@@ -52,7 +48,6 @@ func lineField(label, initial string, check func(value string) error) (*base.Fie
 	return base.NewField(config), editor
 }
 
-// required refuses an empty answer with problem.
 func required(problem error) func(value string) error {
 	return func(value string) error {
 		if value == "" {

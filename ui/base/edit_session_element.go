@@ -8,20 +8,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// ElementKind lets a host tell one family of atomic elements from another.
-//
-// The package assigns no meanings. What an element stands for — a file the user
-// picked, an image they dropped, somebody they mentioned — is the program's business;
-// what is this package's business is that the text behaves as one thing.
+// ElementKind tells apart the elements of a program, such as files and mentions. The package
+// gives it no meaning.
 type ElementKind uint8
 
-// ElementSpec binds a label to an optional host value before the edit is published.
-// Values are shared with snapshots and undo history. Treat them as immutable.
+// ElementSpec describes a new element. Snapshots and the undo history share Value, so it
+// must not change.
 type ElementSpec struct {
 	Kind  ElementKind
 	Text  string
 	Value any
-	// SpaceAfter inserts a removable space. Editing that boundary releases the space.
+	// SpaceAfter adds a space that is removed together with the element. An edit at that point
+	// makes it ordinary text.
 	SpaceAfter bool
 }
 
@@ -31,11 +29,11 @@ type elementData struct {
 	value any
 }
 
-// ElementID names a retained mark within its originating edit session, including
-// its undo history. It is comparable and does not retain the document.
+// ElementID identifies an element within its session, including the undo history. It is
+// comparable and does not keep the document in memory.
 type ElementID struct{ *elementData }
 
-// Value returns the host value captured by this identity, or nil for the zero ID.
+// Value returns the value of the [ElementSpec], or nil for the zero ID.
 func (id ElementID) Value() any {
 	if id.elementData == nil {
 		return nil
@@ -43,29 +41,21 @@ func (id ElementID) Value() any {
 	return id.value
 }
 
-// Element is an atomic run of editor text: movement skips it and deletion removes
-// it whole. Editing may join its boundary to a neighboring grapheme, ending its
-// identity without removing the text. Undo restores the identity and its value together.
+// Element is a run of text that the cursor skips and a deletion removes as a whole. If an
+// edit joins its edge to other text it becomes plain text, and undo brings it back.
 type Element struct {
-	// ID is unique to the edit session and stable for as long as the element exists.
 	ID   ElementID
 	Kind ElementKind
-	// Line is the logical line the element sits on, and Start and End its byte range
-	// within that line, the end exclusive.
-	//
-	// An element never spans a line break. There is nothing to show for one that did:
-	// what makes it one thing on screen is that it is one run of cells.
+	// Line is the element's only line, and Start and End are its byte range in that line.
 	Line       int
 	Start, End int
 	body       string
 }
 
-// Text returns the content captured with this element's coordinates. Further
-// edits cannot make an old snapshot read a replacement range.
 func (el Element) Text() string { return el.body }
 
-// A separator must stay outside the atomic element. Trim an edge cluster if
-// it would absorb that space. Insertion checks the actual neighboring text.
+// elementBody drops a cluster at either edge that would join a separator, which has to stay
+// outside the element.
 func elementBody(body string) string {
 	body = oneLineText(body)
 	if text.Joins(" ", body) {
@@ -79,7 +69,7 @@ func elementBody(body string) string {
 
 func (s *EditSession) normalizeCaret(at text.Position, affinity text.Affinity) text.Position {
 	at.Line = min(max(at.Line, 0), len(s.lines)-1)
-	// An edit can change segmentation across the insertion boundary.
+	// An edit may have joined the text on both sides.
 	at.Byte = text.NormalizeOffset(s.lines[at.Line], at.Byte, affinity)
 	at.Byte = s.snapElementBoundary(at.Line, at.Byte, affinity)
 	return at
@@ -96,8 +86,7 @@ func (s *editBuffer) snapElementBoundary(line, byteOffset int, affinity text.Aff
 	return el.Start
 }
 
-// Committed marks are ordered, disjoint and confined to one line.
-// Only the first mark ending after start can be the first intersection.
+// elementIn checks a single mark, because marks are ordered, disjoint and within one line.
 func (s *editBuffer) elementIn(line, start, end int) (Element, bool) {
 	if len(s.marks) == 0 {
 		return Element{}, false
@@ -127,8 +116,8 @@ type elementBinding struct {
 
 type elementMark = text.Mark[elementBinding]
 
-// A separator protects the seam but stays outside the atomic label. Editing
-// the seam releases it even when the new byte at that position is also a space.
+// elementExtent includes the spaces that belong to the element. An edit at its edge releases
+// them, even if it inserts a space.
 func elementExtent(m elementMark) (int, int) {
 	start, end := m.Start, m.End
 	if m.Kind.leading {
@@ -168,8 +157,7 @@ func (s *EditSession) newElement(at int, left, right string, spec ElementSpec) (
 	return value, elementMark{Kind: binding, Start: at, End: at + len(body), Atomic: true}
 }
 
-// Internal lookups borrow the line. Only an escaping snapshot needs
-// to detach its label from the rest of the document.
+// element returns a body that still refers to the line. Clone it before it leaves the package.
 func (s *editBuffer) element(m elementMark, row lineOrigin) Element {
 	start, end := m.Start-row.offset, m.End-row.offset
 	return Element{

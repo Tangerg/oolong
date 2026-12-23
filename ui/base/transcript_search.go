@@ -9,22 +9,23 @@ import (
 	"slices"
 )
 
-// ErrStaleMatches rejects physical matches from a different transcript, content revision or width.
+// ErrStaleMatches reports matches of another transcript, revision or width.
 var ErrStaleMatches = errors.New("base: search result does not match the transcript projection")
 
-// ErrInvalidMatches rejects unordered matches, out-of-range row spans and invalid cell ranges.
+// ErrInvalidMatches reports matches that are out of order, outside the rows or without
+// valid spans.
 var ErrInvalidMatches = errors.New("base: invalid transcript search matches")
 
 type transcriptSearch struct {
 	source  transcriptLayoutKey
 	matches []Match
-	// At the midpoint of each sorted subtree, its greatest exclusive end row.
+	// At the middle of each sorted subrange, subtreeEnds holds the greatest end row in it.
 	subtreeEnds []int
 	current     int
 }
 
-// A matchTarget is an occurrence the reader asked to see. Physical rows expire with
-// the projection they were found in; the text at both ends finds them in any other.
+// matchTarget is a match to scroll to. Its rows are valid only in source. In any other
+// layout the text at its ends finds it.
 type matchTarget struct {
 	source      transcriptLayoutKey
 	first, last int
@@ -52,8 +53,8 @@ func (m matchTarget) rowsIn(layout TranscriptLayout) (first, last int, ok bool) 
 	return start.Row, max(start.Row, end.Row), true
 }
 
-// holdsMatch reports whether the view still owes the reader an occurrence. A revision
-// of its item ends that, because the text it named is gone.
+// holdsMatch reports whether the view still has to show a match. A change of its text ends
+// that.
 func (t *Transcript) holdsMatch() bool {
 	match, ok := t.scroll.standing().target.(matchTarget)
 	return ok && t.currentText(match.start) && t.currentText(match.end)
@@ -78,9 +79,8 @@ func validateMatches(source TranscriptLayout, matches []Match) error {
 	return nil
 }
 
-// Ordered ends make the final match of any subrange its upper bound.
-// Only nested matches need a separate index of subtree ends. The caller
-// transfers ownership of the matches and their spans.
+// newTranscriptSearch takes over matches. Only matches that contain others need
+// subtreeEnds; without them the last match of a subrange has the greatest end.
 func newTranscriptSearch(source TranscriptLayout, matches []Match) transcriptSearch {
 	search := transcriptSearch{source: source.key, matches: matches, current: -1}
 	for i := 1; i < len(matches); i++ {
@@ -121,7 +121,7 @@ func cloneMatches(matches []Match) []Match {
 	return cloned
 }
 
-// Matches returns a detached copy of the current search projection.
+// Matches returns a copy of the matches, or nil if they belong to an older layout.
 func (t *Transcript) Matches() []Match {
 	if t.search.source != t.Layout().key {
 		return nil
@@ -129,10 +129,9 @@ func (t *Transcript) Matches() []Match {
 	return cloneMatches(t.search.matches)
 }
 
-// MatchesIn yields accepted result indices and their absolute cell rectangles
-// for rows in [from, to), in result order. Each intersecting row has one
-// rectangle, possibly zero-width. The iterator keeps the search snapshot at
-// call time. A different source projection yields nothing.
+// MatchesIn yields the matches that touch the rows [from, to), each with its index and one
+// rectangle per row, which can be empty. It yields nothing if the matches belong to another
+// layout. The iterator keeps the matches of the time of the call.
 func (t *Transcript) MatchesIn(source TranscriptLayout, from, to int) iter.Seq2[int, image.Rectangle] {
 	search := t.search
 	return func(yield func(int, image.Rectangle) bool) {
@@ -168,7 +167,7 @@ func (s *transcriptSearch) visit(lo, hi, from, to int, yield func(int, image.Rec
 	return s.visit(mid+1, hi, from, to, yield)
 }
 
-// CurrentMatch returns the selected match index, or -1 when no match is current.
+// CurrentMatch returns the index of the current match, or -1.
 func (t *Transcript) CurrentMatch(source TranscriptLayout) int {
 	if t.search.source != source.key || len(t.search.matches) == 0 {
 		return -1
@@ -176,7 +175,7 @@ func (t *Transcript) CurrentMatch(source TranscriptLayout) int {
 	return t.search.current
 }
 
-// MatchCount returns the number of accepted matches for this projection.
+// MatchCount returns zero if the matches belong to another layout.
 func (t *Transcript) MatchCount(source TranscriptLayout) int {
 	if t.search.source != source.key {
 		return 0
@@ -184,12 +183,10 @@ func (t *Transcript) MatchCount(source TranscriptLayout) int {
 	return len(t.search.matches)
 }
 
-// SetMatches accepts detached physical matches in nondecreasing row order, with
-// at least one span per match inside source's row space and nonnegative cell
-// ranges. Overlapping matches and zero-width spans are valid. A foreign or stale
-// source returns ErrStaleMatches; malformed matches return ErrInvalidMatches.
-// Cell ranges may extend beyond the viewport and are clipped during drawing.
-// Rejection leaves the previously accepted search state unchanged.
+// SetMatches replaces the matches of source. They must be ordered by Row, and each needs a
+// span for every row it covers, within source and without negative values. Matches may
+// overlap, and a span may be empty. On [ErrStaleMatches] and [ErrInvalidMatches] nothing
+// has changed.
 func (t *Transcript) SetMatches(source TranscriptLayout, matches []Match) error {
 	t.assertMutable()
 	if !t.acceptsMatches(source) {
@@ -211,14 +208,15 @@ func (t *Transcript) installMatches(search transcriptSearch) {
 	t.element.Invalidate()
 }
 
-// SelectMatch marks a match as current while leaving the reader's scroll position alone.
+// SelectMatch makes a match current without scrolling. It returns false for an index
+// without a match.
 func (t *Transcript) SelectMatch(index int) bool {
 	return t.selectMatch(index, false)
 }
 
-// RevealMatch selects a valid match and keeps its rows in view until another scroll
-// command, through a resize and changes to other items. A reflow finds them by their
-// text, so content that projects none is only held while its layout lasts.
+// RevealMatch makes a match current and keeps it in view until the next scroll command,
+// even when the width or another item changes. Content without text is kept in view only as
+// long as its layout stays.
 func (t *Transcript) RevealMatch(index int) bool {
 	return t.selectMatch(index, true)
 }

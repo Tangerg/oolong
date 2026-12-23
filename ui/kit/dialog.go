@@ -10,26 +10,20 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// DialogConfig carries the base modal policy in Behavior and adds panel geometry and
-// appearance. The skin frames Behavior.Content in a panel, places it from Where and
-// draws its backdrop, so Behavior.Place and Behavior.Backdrop must be nil. The base
-// controller owns semantic title and open state.
+// DialogConfig describes a [base.Dialog] whose content is in a panel at Where. Place and
+// Backdrop in Behavior must be nil, because the dialog sets them.
 type DialogConfig struct {
 	Behavior base.DialogConfig
 	Scope    *ThemeScope
 	Where    layout.Placement
-	// Fit sizes the panel's height to its content at the placed width, up to
-	// Where.Height, or the space when that is zero. The dialog then grows and
-	// shrinks with what it shows, such as a validation message, instead of
-	// reserving rows for content that may never appear.
+	// Fit makes the panel as high as its content, up to Where.Height or the space. The
+	// dialog then grows and shrinks with its content.
 	Fit bool
-	// Border picks the panel's lines as [Frame.Border] does.
+	// Border is that of the panel, as in [Frame].
 	Border func(Glyphs) Border
 }
 
-// Dialog composes the ordinary Panel and base modal controller. There is no
-// second dialog-specific body route, open flag or focus owner in this layer.
-// A Dialog must not be copied after first use: its controller retains this appearance.
+// Dialog is a [base.Dialog] in a [Panel]. A Dialog must not be copied after first use.
 type Dialog struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -39,8 +33,8 @@ type Dialog struct {
 	panel      *Panel
 }
 
-// NewDialog composes one base dialog with an ordinary Panel. It panics for an
-// invalid anchor, invalid child relation or skin-owned Behavior fields.
+// NewDialog panics for an invalid anchor, for a Place or Backdrop in Behavior, and for
+// content that is empty or mounted elsewhere.
 func NewDialog(config DialogConfig) *Dialog {
 	if err := config.Where.Anchor.Validate(); err != nil {
 		panic(err)
@@ -49,8 +43,6 @@ func NewDialog(config DialogConfig) *Dialog {
 	requireSkinOwned("dialog Behavior.Place", config.Behavior.Place == nil)
 	requireSkinOwned("dialog Behavior.Backdrop", config.Behavior.Backdrop == nil)
 	d := &Dialog{appearance: look, where: config.Where, fit: config.Fit}
-	// The panel resolves the dialog's own scope, and its title is the controller's
-	// semantic title, so neither has a second copy here.
 	d.panel = NewPanel(PanelConfig{
 		Scope:   config.Scope,
 		Frame:   Frame{Border: config.Border, Padding: layout.Symmetric(0, 1)},
@@ -66,8 +58,6 @@ func NewDialog(config DialogConfig) *Dialog {
 	return d
 }
 
-// place anchors the panel in space. A fitting dialog measures its panel at the
-// width its placement allows and anchors a rectangle of that height instead.
 func (d *Dialog) place(space image.Point) image.Rectangle {
 	bounds := d.where.In(space)
 	if !d.fit || bounds.Empty() {
@@ -75,15 +65,13 @@ func (d *Dialog) place(space image.Point) image.Rectangle {
 	}
 	fitted := d.where
 	fitted.Width = bounds.Dx()
-	// A zero height would mean as tall as the space, so content that measures
-	// nothing still takes one row.
+	// A zero height would mean the whole space, so keep at least one row.
 	fitted.Height = min(bounds.Dy(), max(d.panel.HeightForWidth(bounds.Dx()), 1))
 	return fitted.In(space)
 }
 
 func (d *Dialog) Controller() *base.Dialog { return d.controller }
 
-// Panel returns the ordinary body container for content replacement and frame geometry.
 func (d *Dialog) Panel() *Panel { return d.panel }
 
 func (d *Dialog) Element() scene.Element {
@@ -94,12 +82,9 @@ func (d *Dialog) Where() layout.Placement { return d.where }
 
 func (d *Dialog) Fit() bool { return d.fit }
 
-// SetFit panics with scene.ErrBusy outside owner mutation, before the retained
-// presentation can change.
 func (d *Dialog) SetFit(value bool) { setting.Assign(d.Element(), &d.fit, value) }
 
-// SetWhere panics for invalid Anchor or with scene.ErrBusy outside
-// owner mutation, before the retained presentation can change.
+// SetWhere panics for an invalid anchor.
 func (d *Dialog) SetWhere(value layout.Placement) {
 	if err := value.Anchor.Validate(); err != nil {
 		panic(err)

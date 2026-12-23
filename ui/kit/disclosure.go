@@ -6,19 +6,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Disclosure is a summary that opens onto details. A marker before the summary says
-// whether there is anything to open and whether it is open, and the details draw
-// under the summary, aligned with it, only while Open. What opens it is its owner's
-// state; the disclosure itself is passive.
-//
-// The marker decorates rather than says anything, so it projects no text: copying a
-// disclosure reads its summary and, while open, its details.
+// Disclosure shows a summary and, while Open, the details below it. A marker before the
+// summary shows whether there are details and whether they are open. It is not part of the
+// copied text. The caller controls Open.
 type Disclosure struct {
-	Theme Theme
-	// Summary is always shown, usually one [Split] row naming the thing and its state.
+	Theme   Theme
 	Summary grid.Drawable
-	// Details are shown under the summary while Open. Nil means there is nothing to
-	// open, which the marker shows with the theme's bullet and Open cannot change.
+	// Details may be nil. The marker is then the theme's bullet, and Open has no effect.
 	Details grid.Drawable
 	Open    bool
 }
@@ -63,8 +57,7 @@ func (d Disclosure) marker() (string, grid.Style) {
 	}
 }
 
-// inset reserves the widest marker and a space after it, so opening or emptying
-// the details never moves the summary sideways.
+// inset has room for the widest marker, so that the summary does not move.
 func (d Disclosure) inset() int {
 	glyphs := &d.Theme.Glyphs
 	widest := max(text.Width(glyphs.Expanded), text.Width(glyphs.Collapsed), text.Width(glyphs.Bullet))

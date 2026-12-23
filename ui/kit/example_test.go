@@ -18,8 +18,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// show draws something into a surface and prints it, so an example can state what
-// appears rather than what was called.
 func show(w, h int, draw func(grid.View)) {
 	s := grid.NewSurface(w, h)
 	draw(s.View())
@@ -59,8 +57,8 @@ func ExampleHelp() {
 	scenes := scenetest.New()
 	defer scenes.Close()
 
-	// Sending is the program's action, so its key stands around the field rather than in
-	// the field's own map. The help row reads both and is told neither a second time.
+	// The editor does not handle Enter, so the program binds it around the editor. The help
+	// row reads both maps.
 	field := base.NewEditor(base.EditorConfig{})
 	keys := &keymap.Map{}
 	keys.Bind("send", input.Chord{Code: input.Enter})
@@ -100,8 +98,7 @@ func ExampleEditor_typing() {
 	// |› hello     |
 }
 
-// A command palette is a picker over the registry: Commands ranks and marks the rows,
-// PaintCandidate shows them, and the footer has the words for finding nothing.
+// A command palette is a picker over the registered commands.
 func ExampleNewPicker_commands() {
 	scenes := scenetest.New()
 	defer scenes.Close()
@@ -156,8 +153,7 @@ func ExampleNewPicker_commands() {
 	// |no such command             |
 }
 
-// The list behind the table owns the order, whichever way it is asked for one: by a
-// press on a title, by automation or, as here, by the application.
+// The application, a press on a title and automation all sort the same list.
 func ExampleNewDataTable() {
 	scenes := scenetest.New()
 	defer scenes.Close()
@@ -236,9 +232,7 @@ func ExampleForm() {
 }
 
 func ExampleProgress() {
-	// Work with a total gets a bar; work without one gets a Spinner. The cell the bar
-	// ends in is drawn as a fraction of itself, so it moves by eighths of a column
-	// rather than in jumps of a whole one.
+	// The last cell of the bar is drawn in eighths.
 	p := kit.Progress{
 		Theme:   kit.Theme{Glyphs: kit.Unicode()},
 		Label:   "fetching",

@@ -8,11 +8,9 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
-// DiscardBefore releases every retained item older than id without publishing it and
-// reports how many it released, which is how an owner bounds what it keeps when it
-// alone knows which content has settled. The reader keeps their place: rows leaving
-// the start leave the scroll offset with them, and a selection touching released
-// content ends. Released content of a publishing transcript is never published.
+// DiscardBefore drops the items before id without publishing them and returns how many
+// there were. The user's place in the rest does not move. A selection that touches a
+// dropped item ends.
 func (t *Transcript) DiscardBefore(id BlockID) int {
 	t.assertMutable()
 	count := 0
@@ -22,16 +20,16 @@ func (t *Transcript) DiscardBefore(id BlockID) int {
 	for range count {
 		t.retireHead(t.headRows())
 	}
-	// Releasing unfinished content can leave completed content at the front.
+	// An unfinished item may have held back the completed ones behind it.
 	if count != 0 {
 		t.RetryPublication()
 	}
 	return count
 }
 
-// PublicationError reports the current refusal blocking permanent output.
-// Waiting for capacity, layout or a completed prefix is not a failure.
-// An accepted item's receipt owns the eventual write result.
+// PublicationError returns why the first item cannot be published. Waiting for capacity,
+// for a layout or for the item to complete is not an error. A failed write is reported by
+// the item's receipt.
 func (t *Transcript) PublicationError() error {
 	if t.entries.Len() == 0 {
 		return nil
@@ -44,8 +42,9 @@ func (t *Transcript) publishable(item *TranscriptItem) bool {
 	return state == content.Final || (t.policy.publisher == nil || t.policy.publishPartial) && state.Settled()
 }
 
-// Only the head supplies the capture. A later item can interrupt the
-// completed prefix but cannot change a refusal for the same head.
+// retryAfter does not offer a refused first item again, since a change behind it cannot
+// change the answer. But the change can hold the first item back, and then the refusal no
+// longer applies.
 func (t *Transcript) retryAfter(item *TranscriptItem) {
 	head := t.entries.At(0)
 	if head != item && head.err != nil {
@@ -57,16 +56,16 @@ func (t *Transcript) retryAfter(item *TranscriptItem) {
 	t.RetryPublication()
 }
 
-// RetryPublication offers the completed prefix again after a content-side
-// prerequisite, such as width-specific layout, becomes ready. The publisher
-// subscription already retries capacity and viewport changes. Call this on the UI owner.
+// RetryPublication offers the completed items again. Call it on the UI goroutine when
+// something about the content has become ready, such as a layout for the current width.
+// Changes on the publisher's side are noticed without it.
 func (t *Transcript) RetryPublication() {
 	if t.closed || t.Len() <= t.policy.keepCompleted || t.policy.publisher == nil && t.policy.keepCompleted == 0 {
 		return
 	}
 
-	// Only the next keepCompleted+1 items can decide the head's eligibility.
-	// After each transfer, the trailing items are still known to be complete.
+	// An item may leave when the keepCompleted items behind it are complete too. After
+	// that, the first ready items are still known to be complete.
 	for ready := 0; ready < t.Len() && t.publishable(t.entries.At(ready)); {
 		if ready < t.policy.keepCompleted {
 			ready++
@@ -79,7 +78,7 @@ func (t *Transcript) RetryPublication() {
 		t.retireHead(t.headRows())
 	}
 
-	// A refreshed body can interrupt the formerly publishable prefix.
+	// The first item is no longer offered, so its old refusal does not apply.
 	if item := t.ItemAt(0); item != nil && item.err != nil {
 		t.assertMutable()
 		t.recordRefusal(item, nil)
@@ -90,8 +89,7 @@ func (t *Transcript) publishHead() (accepted bool) {
 	item := t.entries.At(0)
 	var receipt publication.Receipt
 	var err error
-	// An interrupted attempt returned no decision. Do not let a previous
-	// refusal suppress the next opportunity to try after recovery.
+	// A panic in the publisher is no answer, so it also clears the previous refusal.
 	defer func() {
 		if !accepted {
 			t.recordRefusal(item, err)
@@ -109,23 +107,22 @@ func (t *Transcript) recordRefusal(item *TranscriptItem, err error) {
 	old := item.refusal()
 	item.err = err
 	current := item.refusal()
-	// Match the entire refusal. Removing one cause from a joined error is
-	// observable, and custom publishers can return noncomparable values.
+	// Compare the whole error, since a joined one can lose a cause. An error that is not
+	// comparable counts as new.
 	if current != nil && !reflect.ValueOf(current).Comparable() || current != old { //nolint:errorlint // Compare identity, not the cause chain.
 		t.element.Invalidate()
 	}
 }
 
-// headRows reads the committed height of the oldest item. Retirement advances the
-// origin within that checked row space. An unmeasured item contributes zero rows.
+// headRows returns the committed height of the first item, or zero if it was never laid
+// out.
 func (t *Transcript) headRows() int {
 	_, rows, _ := t.geometry.Value().Extent(t.entries.At(0).id)
 	return rows
 }
 
-// retireHead releases the oldest item. Every owner of a position moves with it in
-// one step, so scroll, selection and sticky furniture never describe content the
-// transcript no longer holds.
+// retireHead drops the first item and moves the scroll position, the selection and the
+// pinned headers along with it.
 func (t *Transcript) retireHead(rows int) {
 	item := t.entries.At(0)
 	t.startRow += rows

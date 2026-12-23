@@ -119,8 +119,6 @@ func TestAnAnswerIsCheckedOnTheWayOutAndNotOnTheWayIn(t *testing.T) {
 	}
 }
 
-// Every control says which answer a check was about, or a problem could outlive the
-// answer it was found in.
 func TestAProblemEndsWithTheAnswerItWasFoundIn(t *testing.T) {
 	problem := errors.New("not this one")
 	line := base.NewEditor(base.EditorConfig{Initial: "a"})
@@ -231,8 +229,6 @@ func TestACheckThatMakesItselfObsoletePublishesNothing(t *testing.T) {
 	}
 }
 
-// A rule can depend on another field, and pass on that its check came to nothing. A
-// reader has no use for that as a problem with this answer.
 func TestACheckThatEndedElsewhereIsNoProblemWithTheAnswer(t *testing.T) {
 	field := base.NewField(base.FieldConfig{Control: newObservedControl(), Check: func() error {
 		return fmt.Errorf("the other field: %w", base.ErrValidationSuperseded)
@@ -334,7 +330,6 @@ func TestAFieldCannotBeCheckedOrChangedWhileItIsRead(t *testing.T) {
 	}
 }
 
-// probingControl runs inspect whenever its revision is read.
 type probingControl struct {
 	*observedControl
 	inspect func()
@@ -484,7 +479,6 @@ func TestAFieldAsksInWordsWhatItsControlTakes(t *testing.T) {
 	}
 }
 
-// spokenControl is a control with one reply it takes and one it cannot.
 type spokenControl struct {
 	name           string
 	control        base.Control

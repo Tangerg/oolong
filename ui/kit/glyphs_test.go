@@ -11,9 +11,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// TestGlyphsFollowTheLocale, because there is no way to ask a terminal whether it will
-// draw a box character. Outside UTF-8 a multi-byte glyph arrives as bytes the terminal
-// draws one at a time, and a panel in mojibake is worse than a panel in dashes.
 func TestGlyphsFollowTheLocale(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -48,8 +45,6 @@ func TestGlyphsWithNothingToAsk(t *testing.T) {
 	}
 }
 
-// TestEveryGlyphHasAFallback. The set exists so that adding a glyph and forgetting its
-// fallback is caught here rather than by somebody running in the C locale.
 func TestEveryGlyphHasAFallback(t *testing.T) {
 	for name, marks := range glyphMarks(t, kit.ASCII()) {
 		if name == "BarSteps" { // An ASCII bar moves by whole cells.
@@ -73,8 +68,6 @@ func assertASCII(t *testing.T, name, value string) {
 	}
 }
 
-// glyphMarks is every mark of a set by the name of its field: a spinner's frames one
-// by one, and a rule or an ellipsis whole.
 func glyphMarks(t *testing.T, glyphs kit.Glyphs) map[string][]string {
 	t.Helper()
 	marks := make(map[string][]string)
@@ -107,9 +100,6 @@ func glyphMarks(t *testing.T, glyphs kit.Glyphs) map[string][]string {
 	return marks
 }
 
-// TestBuiltInFurnitureHasStableCellGeometry locks the other half of the Glyphs
-// contract: components position these marks as furniture, so every built-in mark
-// except the deliberately wider ASCII ellipsis must occupy exactly one cell.
 func TestBuiltInFurnitureHasStableCellGeometry(t *testing.T) {
 	for set, glyphs := range map[string]kit.Glyphs{
 		"unicode": kit.Unicode(),
@@ -138,8 +128,6 @@ func TestBordersAreBuiltFromTheGlyphs(t *testing.T) {
 			}
 		}
 	}
-	// And a rounded ASCII border is square, because there is no rounded corner in
-	// ASCII and pretending otherwise would draw something else.
 	if ascii.Rounded() != ascii.Square() {
 		t.Error("the two ASCII borders differ, but ASCII has only one corner")
 	}
@@ -189,8 +177,6 @@ func TestThemeFollowsWhatTheTerminalSaid(t *testing.T) {
 		t.Error("a light terminal did not get the light theme")
 	}
 
-	// A terminal that said nothing gets dark: it is the commoner choice, and light is
-	// the one that becomes unreadable when it is guessed wrong.
 	if got := kit.Suited(grid.Ground{FG: grid.RGBColor(255, 255, 255)}, "C"); got != kit.Dark(kit.ASCII()) {
 		t.Error("a terminal that said nothing did not get the dark theme")
 	}

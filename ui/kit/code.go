@@ -7,14 +7,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Code is a passive block of styled source text.
-//
-// Styling is supplied as [text.Line] values, which keeps syntax choice and the
-// optional highlight module outside the component dependency graph. Code owns only
-// the assembly every caller otherwise repeats: wrapping, optional line numbers and
-// copying. Interaction stays with the containing scene rather than the finished block.
+// Code is a block of styled source lines with an optional gutter. Long lines wrap.
 type Code struct {
-	// Gutter draws beside the source. Nil gives every column to the code.
+	// Gutter is drawn beside the source. Nil draws none.
 	Gutter base.RowGutter
 	body   Paragraph
 }
@@ -24,14 +19,14 @@ var (
 	_ text.Projector = (*Code)(nil)
 )
 
-// NewCode returns a code block that owns a copy of lines.
+// NewCode copies lines.
 func NewCode(lines []text.Line) *Code {
 	c := &Code{}
 	c.SetText(lines)
 	return c
 }
 
-// SetText replaces the source lines. The input is copied.
+// SetText copies lines.
 func (c *Code) SetText(lines []text.Line) { c.body.SetText(lines) }
 
 // Lines returns a copy of the source lines.
@@ -59,7 +54,7 @@ func (c *Code) Draw(view grid.View) {
 	c.body.Draw(view.Sub(grid.Area(gutter, 0, body, height)))
 }
 
-// Rows returns the meaningful source text, with offsets aligned past its gutter.
+// Rows returns the source without the gutter, but offset by its width.
 func (c *Code) Rows(width int) []text.Row {
 	gutter, body := c.columns(width)
 	rows := c.body.Rows(body)

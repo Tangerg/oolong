@@ -19,7 +19,6 @@ const (
 	leaveApp keymap.Action = "leave"
 )
 
-// prefixed binds action to a sequence whose second key an editor would type.
 func prefixed(action keymap.Action) *keymap.Map {
 	keys := &keymap.Map{}
 	keys.Bind(action, input.Ctrl.Rune('x'), input.Chord{Rune: 's'})
@@ -32,7 +31,6 @@ func bound(action keymap.Action, chord input.Chord) *keymap.Map {
 	return keys
 }
 
-// presented mounts element on the screen, so that a modal layer in it accepts keys.
 func presented(t *testing.T, element scene.Element) *scenetest.Scene {
 	t.Helper()
 	root := scenetest.For(t).Mount(element)
@@ -117,9 +115,8 @@ func TestShortcutsComeBehindTheirContentUnlessTheyAreFirst(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		first bool
-		// ran is how often the shortcuts got a key the editor uses and one it does not.
-		ran  []keymap.Action
-		text string
+		ran   []keymap.Action
+		text  string
 	}{
 		{name: "behind", ran: []keymap.Action{leaveApp}, text: "s"},
 		{name: "first", first: true, ran: []keymap.Action{saveWork, leaveApp}},

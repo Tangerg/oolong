@@ -24,10 +24,10 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	owner := kit.NewThemeOwner(initial)
 	branchText := grid.Style{FG: grid.RGBColor(1, 2, 3)}
 	branch := owner.Scope().With(kit.ThemeOverride{Text: &branchText})
-	instanceText := grid.Style{} // An explicit terminal-default style is an override.
+	instanceText := grid.Style{} // The zero style is an override too.
 	first := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "one"}, Scope: branch})
 	second := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "two"}, Scope: branch.With(kit.ThemeOverride{Text: &instanceText})})
-	// Disabled buttons use Muted; supply an action so this test observes Text.
+	// A button without an action is disabled and does not use Text.
 	active := func(context.Context) (scene.ActionResult[struct{}], error) {
 		return scene.ActionResult[struct{}]{State: scene.Applied}, nil
 	}
@@ -36,7 +36,6 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	group := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: first.Element(), Size: layout.Fixed(1)}, {Element: second.Element(), Size: layout.Fixed(1)}, {Element: third.Element(), Size: layout.Fixed(1)}, {Element: fourth.Element(), Size: layout.Fixed(1)}}})
 	root := scenes.Mount(group.Element())
 	testcheck.NoError(t, fourth.Element().RequestFocus())
-	// A scope owns the pointed-to override, not the caller's variable.
 	branchText = grid.Style{FG: grid.RGBColor(9, 8, 7)}
 	instanceText = branchText
 	snapshot := branch.Snapshot()
@@ -48,8 +47,6 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	if gridtest.CellAt(surface, 0, 2).Style.FG != grid.RGBColor(1, 2, 3) {
 		t.Fatal("subtree override was not used by component")
 	}
-	// Focus style changes accents, so read the explicit override through a separate
-	// owner-free snapshot with the same instance construction in the next frame.
 	wake := root.Changes()
 	updated := kit.Light(kit.Glyphs{})
 	owner.Set(updated)
@@ -93,8 +90,6 @@ func TestScopeInheritsAndOwnsScrimIndependentlyOfStyles(t *testing.T) {
 	}
 }
 
-// Every skin used to keep its own glyph set, so changing the application's left the
-// ones nobody told drawing the old characters.
 func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 	scenes := scenetest.For(t)
 	owner := kit.NewThemeOwner(kit.Dark(kit.Unicode()))

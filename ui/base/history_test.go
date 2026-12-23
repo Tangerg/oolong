@@ -139,7 +139,7 @@ func TestShrinkingHistorySettlesAWalkPastTheRetainedRange(t *testing.T) {
 		t.Fatalf("third step = %q, want b", got)
 	}
 
-	h.SetLimit(2) // b was dropped; c and d remain.
+	h.SetLimit(2)
 	for _, want := range []string{"c", "d", "draft"} {
 		got, ok := h.Forward()
 		if !ok || got != want {

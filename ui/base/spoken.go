@@ -9,18 +9,16 @@ import (
 	"unicode/utf8"
 )
 
-// ErrReplyUnavailable marks a reply that repeating or correcting the spoken
-// input cannot complete. Its owner may already have applied or started the
-// requested effect; an adapter must stop rather than repeat or roll it back.
+// ErrReplyUnavailable reports a reply that no other words can complete. Its effect may have
+// started already, so it must be neither repeated nor undone.
 var ErrReplyUnavailable = errors.New("base: reply unavailable")
 
-// Spoken is a [Control] that can also be answered in words, without a scene.
+// Spoken is a [Control] that can be answered in words, without a scene.
 type Spoken interface {
-	// Ask puts a question about label in words, with what may be answered.
+	// Ask returns a question about label that says what may be answered.
 	Ask(label string) string
-	// Reply takes an answer in words. One the control cannot read or does not offer
-	// changes nothing and can be corrected. [ErrReplyUnavailable] reports what no other
-	// words would help with.
+	// Reply takes the answer. One that cannot be read or is not offered changes nothing and
+	// may be corrected, except after [ErrReplyUnavailable].
 	Reply(said string) error
 }
 
@@ -31,7 +29,6 @@ var (
 	_ Spoken = (*MultiSelect[struct{}])(nil)
 )
 
-// Ask adds the placeholder to the question.
 func (e *Editor) Ask(label string) string { return askWithin(label, e.placeholder) }
 
 // Reply replaces the text.
@@ -40,7 +37,6 @@ func (e *Editor) Reply(said string) error {
 	return nil
 }
 
-// Ask adds the bounds to the question.
 func (s *Slider) Ask(label string) string {
 	return askWithin(label, fmt.Sprintf("%d to %d", s.minimum, s.maximum))
 }
@@ -57,7 +53,6 @@ func (s *Slider) Reply(said string) error {
 	return s.owner.reply(value)
 }
 
-// Ask lists the options, numbered when each has a line of its own.
 func (c *choices[T]) Ask(label string) string {
 	if len(c.items) == 0 {
 		return label
@@ -75,7 +70,7 @@ func (c *choices[T]) Ask(label string) string {
 	return label + ": " + strings.Join(names, " ")
 }
 
-// Reply takes the number or the label of an option, whichever [Select.Ask] offers.
+// Reply takes the label of an option, or its number if [Select.Ask] shows one.
 func (s *Select[T]) Reply(said string) error {
 	at, err := s.named(said)
 	if err != nil {
@@ -88,9 +83,8 @@ func (m *MultiSelect[T]) Ask(label string) string {
 	return m.choices.Ask(label) + " — several, separated by commas"
 }
 
-// Reply takes numbers or labels, separated by commas. A reply that is exactly one
-// label is that choice even when the label itself contains a comma. Nothing at all
-// takes nothing, which is how a reader says they want none of them.
+// Reply takes labels or numbers separated by commas. An empty reply takes no option. A
+// label that contains a comma counts as one if it is the whole reply.
 func (m *MultiSelect[T]) Reply(said string) error {
 	requireMutable(m.element)
 	parts := strings.Split(said, ",")
@@ -117,7 +111,6 @@ func (m *MultiSelect[T]) Reply(said string) error {
 	return nil
 }
 
-// askWithin puts what may be answered in brackets after the question.
 func askWithin(label, answers string) string {
 	if answers == "" {
 		return label
@@ -125,8 +118,7 @@ func askWithin(label, answers string) string {
 	return label + " (" + answers + ")"
 }
 
-// named is the option a reply means. A number counts only where the question numbered
-// its options.
+// named accepts a number only if the question has numbered the options.
 func (c *choices[T]) named(said string) (int, error) {
 	if c.across() {
 		return chooseLabel(strings.TrimSpace(said), c.items)
@@ -134,9 +126,8 @@ func (c *choices[T]) named(said string) (int, error) {
 	return choose(said, c.items)
 }
 
-// choose reads a reply as a label or a 1-based number. A label said exactly is
-// what was meant, so it wins over the number it might also be; a numeral that is
-// one choice's number and another choice's label cannot be settled and is refused.
+// choose prefers an exact label to a number. It refuses a number that is also the label of
+// another option.
 func choose[T comparable](said string, options []Option[T]) (int, error) {
 	said = strings.TrimSpace(said)
 	n, err := strconv.Atoi(said)
@@ -177,8 +168,8 @@ func chooseLabel[T comparable](said string, options []Option[T]) (int, error) {
 	}
 }
 
-// naming is what a spoken label reached: the option whose label it is, the first one
-// it is the beginning of, and whether either was reached more than once.
+// naming holds the first option whose label equals what was said, and the first whose label
+// begins with it.
 type naming struct {
 	exact, prefix                   int
 	ambiguousExact, ambiguousPrefix bool
@@ -205,7 +196,7 @@ func namedBy[T comparable](said string, options []Option[T]) naming {
 	return found
 }
 
-// Fold-equivalent runes can have different UTF-8 widths, so the prefix boundary counts runes.
+// hasFoldPrefix counts runes, because letters that differ only in case can differ in bytes.
 func hasFoldPrefix(value, prefix string) bool {
 	end := 0
 	for range prefix {

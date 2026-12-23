@@ -12,12 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A transcript is the one numbering a scroll offset, the ends of a selection, a
-// search match and a pinned prompt all speak. They only mean the same thing to each
-// other while the numbering answers the same way whichever question is asked of it,
-// and the questions are asked by four different owners — so the answers are checked
-// against each other rather than against what any one of them expects.
-
 func blockCount(n int) base.BlockID {
 	if n < 0 {
 		panic("negative block count")
@@ -25,9 +19,6 @@ func blockCount(n int) base.BlockID {
 	return base.BlockID(n)
 }
 
-// assertOneNumbering holds the transcript's three views of its own rows to each
-// other: what each block says its extent is, what each row says it belongs to, and
-// how tall the whole thing is.
 func assertOneNumbering(t *testing.T, tr *base.Transcript) {
 	t.Helper()
 	first, total := tr.FirstBlock(), 0
@@ -60,8 +51,6 @@ func assertOneNumbering(t *testing.T, tr *base.Transcript) {
 	if _, _, ok := tr.Layout().At(tr.Layout().EndRow()); ok {
 		t.Fatalf("row %d is past the end and belongs to a block anyway", tr.Layout().EndRow())
 	}
-	// Every row of every block, so the answer is every block with rows in it. A
-	// block of no rows is touched by nothing and is outside it at either end.
 	if tr.Layout().Height() > 0 {
 		wantFirst, wantLast := first, first+blockCount(tr.Len())
 		for wantFirst < wantLast {

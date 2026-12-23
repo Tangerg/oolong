@@ -9,24 +9,19 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Sparkline is a one-row shape of the most recent numeric samples.
-//
-// It is passive presentation: Values remain caller-owned and may be replaced between
-// frames. When more samples exist than columns, the newest ones are shown. Their
-// finite minimum and maximum define the visible scale; a constant non-zero series is
-// measured against zero so its magnitude remains visible. NaN and infinities leave
-// their columns blank rather than inventing a height.
+// Sparkline draws the newest samples that fit as bars in one row. They are scaled between
+// the smallest and the largest visible value, and a constant series is measured from zero.
+// NaN and infinite values leave their column blank.
 type Sparkline struct {
 	Theme  Theme
 	Values []float64
-	// Minimum and Maximum fix the vertical domain when both are finite and
-	// Maximum is greater than Minimum. Any other pair derives the domain from the
-	// visible samples, which makes the zero value the automatic mode.
+	// Minimum and Maximum fix the scale if both are finite and Maximum is greater.
+	// Otherwise the visible samples decide.
 	Minimum, Maximum float64
 }
 
-// HeightForWidth is always one row. An empty stream leaves that row blank rather than
-// moving the surrounding layout when its first sample arrives.
+// HeightForWidth returns one even without samples, so that the first one does not move the
+// layout.
 func (s Sparkline) HeightForWidth(int) int { return 1 }
 
 func (s Sparkline) Draw(v grid.View) {
@@ -47,22 +42,17 @@ func (s Sparkline) Draw(v grid.View) {
 	}
 }
 
-// Bar is one category in a [BarChart]. Text is the caller's formatted value; an
-// empty Text reserves no value column. A non-empty value is drawn in full or omitted
-// when the chart is too narrow, never clipped into a different-looking value.
+// Bar is one row of a [BarChart]. Text is the value as text. It is left out if it does not
+// fit in full.
 type Bar struct {
 	Label string
 	Value float64
 	Text  string
 }
 
-// BarChart compares non-negative category values as horizontal bars.
-//
-// It is passive presentation, not a selection controller. Bars remain caller-owned.
-// Maximum fixes the full extent when positive and finite; any other value derives it
-// from the largest finite positive bar. Values at or below zero draw an empty track,
-// values beyond the maximum fill it, and non-finite values draw empty rather than
-// corrupting the scale.
+// BarChart compares values as horizontal bars. A positive, finite Maximum is the full
+// length, and otherwise the largest value is. A value that is not positive and finite draws
+// an empty bar.
 type BarChart struct {
 	Theme   Theme
 	Bars    []Bar
@@ -116,9 +106,6 @@ func (b BarChart) maximum() float64 {
 	return 1
 }
 
-// chartScale owns normalization for every chart shape. The rendered components ask
-// it for fractions rather than duplicating NaN, infinity, constant-series, and clamp
-// policy in each drawing loop.
 type chartScale struct {
 	minimum float64
 	maximum float64

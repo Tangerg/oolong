@@ -19,7 +19,6 @@ func TestParagraphHeightFollowsWidth(t *testing.T) {
 	if got := p.HeightForWidth(4); got != 5 {
 		t.Fatalf("height at 4 = %d, want 5", got)
 	}
-	// And what it reports is what it draws, or a container's layout is a guess.
 	rows := gridtest.Paint(9, p.HeightForWidth(9), func(v grid.View) { p.Draw(v) })
 	gridtest.RequireRows(t, rows, []string{"one two..", "three....", "four....."})
 }
@@ -56,8 +55,6 @@ func TestParagraphCapsItsHeight(t *testing.T) {
 		t.Fatalf("height = %d, want the cap", got)
 	}
 	rows := gridtest.Paint(6, 2, func(v grid.View) { p.Draw(v) })
-	// The last surviving row usually fits, so truncating it would say nothing. It
-	// still has to tell the reader there is more.
 	if !strings.Contains(rows[1], "…") {
 		t.Fatalf("last row = %q, want it to say it was cut", rows[1])
 	}
@@ -87,8 +84,6 @@ func TestParagraphCapAtALogicalLineBoundary(t *testing.T) {
 }
 
 func TestParagraphRewrapsWhenItsTextChanges(t *testing.T) {
-	// The wrap is memoised because it is asked for twice a frame. A memo that
-	// outlived its content would show the old text forever.
 	p := kit.NewParagraph("short", grid.Style{})
 	if got := p.HeightForWidth(20); got != 1 {
 		t.Fatalf("height = %d", got)
@@ -115,8 +110,6 @@ func TestParagraphOwnsItsTextAndReturnsSnapshots(t *testing.T) {
 	}
 }
 
-// linkedCells is the target on every column of a row, so a test can state exactly
-// which columns became clickable.
 func linkedCells(v grid.View, y, width int) []string {
 	out := make([]string, width)
 	for x := range width {
@@ -148,8 +141,6 @@ func TestParagraphMakesURLsClickable(t *testing.T) {
 }
 
 func TestParagraphLeavesTextAloneUnlessAsked(t *testing.T) {
-	// Text a program composed itself has no URLs worth finding, and scanning every
-	// line on every width change is not free.
 	s := grid.NewSurface(30, 3)
 	kit.NewParagraph("go to https://a.test now", grid.Style{}).Draw(s.View())
 	for x, target := range linkedCells(s.View(), 0, 30) {
@@ -159,9 +150,6 @@ func TestParagraphLeavesTextAloneUnlessAsked(t *testing.T) {
 	}
 }
 
-// TestParagraphKeepsAWrappedURLWhole is the case that makes detecting on the logical
-// line necessary. Read row by row, the first half of a split URL is a shorter address
-// that resolves somewhere else, and a hyperlink to the wrong page is worse than none.
 func TestParagraphKeepsAWrappedURLWhole(t *testing.T) {
 	const url = "https://example.com/a/long/path"
 	s := grid.NewSurface(12, 6)
@@ -208,8 +196,6 @@ func TestParagraphAnswersAClick(t *testing.T) {
 }
 
 func TestParagraphHitTestingReadsCurrentTextWithoutDrawHistory(t *testing.T) {
-	// A passive block has no committed geometry cache: replacing its content changes
-	// the pure layout query immediately and does not require a clearing draw.
 	s := grid.NewSurface(30, 3)
 	p := kit.NewParagraph("go to https://a.test now", grid.Style{})
 	p.SetLinks(kit.LinkConfig{Enabled: true})
@@ -224,9 +210,6 @@ func TestParagraphHitTestingReadsCurrentTextWithoutDrawHistory(t *testing.T) {
 	}
 }
 
-// TestParagraphDoesNotLinkATruncatedRow: a row cut off with an ellipsis no longer
-// draws the text its range describes, so a link stamped from that range would land
-// on the ellipsis rather than on any address.
 func TestParagraphDoesNotLinkATruncatedRow(t *testing.T) {
 	s := grid.NewSurface(20, 2)
 	p := kit.NewParagraph("first line here\nhttps://a.test is on the second row", grid.Style{})
@@ -247,9 +230,6 @@ func TestParagraphDoesNotLinkATruncatedRow(t *testing.T) {
 	}
 }
 
-// TestParagraphCopiesAsAParagraph is the end of the chain that began with the wrap
-// recording where each row came from. What the user copies out of a narrow window
-// has to paste as the text that was written, not as a column of fragments.
 func TestParagraphCopiesAsAParagraph(t *testing.T) {
 	transcript := base.NewTranscript(base.TranscriptConfig{})
 	source := "the quick brown fox jumps over it\nand a second line"
@@ -299,8 +279,6 @@ func TestParagraphCopiesAWordItHadToBreak(t *testing.T) {
 	}
 }
 
-// TestParagraphMakesAPathClickable. In program output the file is the commoner
-// destination, and the line number after it is the useful half.
 func TestParagraphMakesAPathClickable(t *testing.T) {
 	s := grid.NewSurface(40, 3)
 	p := kit.NewParagraph("failed at src/main.go:42 just now", grid.Style{})
@@ -326,8 +304,6 @@ func TestParagraphMakesAPathClickable(t *testing.T) {
 	if lookups != detected {
 		t.Fatalf("HeightForWidth, Draw or LinkAt performed %d new filesystem lookups", lookups-detected)
 	}
-	// A relative path gets no OSC 8: the terminal knows the directory and offers to
-	// open it in the editor the user actually uses.
 	for x := range 40 {
 		if c := gridtest.CellAt(s.View(), x, 0); c.Link != "" {
 			t.Errorf("column %d carries the hyperlink %q", x, c.Link)
@@ -376,10 +352,6 @@ func TestParagraphStillHyperlinksAURL(t *testing.T) {
 }
 
 func TestACappedParagraphStillSaysWhatTheWrapSwallowed(t *testing.T) {
-	// Rows exist so a copy can put a paragraph back together: each one carries what
-	// the wrap consumed at the break above it, because neither a swallowed space nor
-	// a split word is recoverable from the rows afterwards. The row a cap ends with
-	// is still a row with a break above it.
 	p := kit.NewParagraph("one two three four five", grid.Style{})
 	p.Ellipsis = kit.Unicode().Ellipsis
 	p.MaxRows = 2

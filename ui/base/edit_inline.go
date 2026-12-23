@@ -7,15 +7,15 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// InlineElement places an element at a byte boundary in the text without elements.
-// Equal offsets retain document order.
+// InlineElement places an element at byte offset At of the text without elements. Elements
+// at the same offset keep their order.
 type InlineElement struct {
 	At   int
 	Spec ElementSpec
 }
 
-// Split separates the editable text from atomic occurrences and their owned spaces.
-// The result carries values, never session identities.
+// Split separates the text from its elements and the spaces that belong to them. The
+// elements lose their IDs.
 func (c EditContent) Split() (string, []InlineElement) {
 	if len(c.marks) == 0 {
 		return c.value, nil
@@ -35,9 +35,9 @@ func (c EditContent) Split() (string, []InlineElement) {
 	return plain.String(), inlines
 }
 
-// ResetContent installs a new baseline with the caret at its end, publishing at
-// most once. Locations address the supplied UTF-8 text in ascending byte order.
-// Invalid offsets and labels with no printable body panic before publication.
+// ResetContent replaces the document, moves the cursor to its end and starts a new undo
+// history. elements are ordered by their byte offset in value. An invalid offset, or an
+// element without printable text, panics.
 func (e *Editor) ResetContent(value string, elements []InlineElement) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -45,8 +45,8 @@ func (e *Editor) ResetContent(value string, elements []InlineElement) {
 	var out strings.Builder
 	var content EditContent
 	from := 0
-	// Each element sees only the cleaned plain text up to the next
-	// element. Equal offsets therefore have an empty intervening string.
+	// An element is checked against the text up to the next one, which is empty for equal
+	// offsets.
 	for i := 0; i <= len(elements); i++ {
 		to := len(value)
 		if i < len(elements) {
@@ -71,8 +71,7 @@ func (e *Editor) ResetContent(value string, elements []InlineElement) {
 	s.replaceContent(e, content, discardEdits, e.finishReplacement)
 }
 
-// RemoveElements removes a family of elements in one undo step, retaining the
-// other identities. The caret follows its original text.
+// RemoveElements removes all elements of one kind in one undo step.
 func (e *Editor) RemoveElements(kind ElementKind) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()

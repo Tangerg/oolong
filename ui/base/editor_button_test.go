@@ -76,8 +76,8 @@ func TestKeypadTextAndNavigationReachTheEditor(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
 	root := scenetest.For(t).Mount(editor)
 	var parser input.Parser
-	// A localized decimal, a digit with no associated text, and a physical
-	// keypad arrow exercise three distinct projections of the same wire identity.
+	// The keypad keys 1, decimal, 2, Left and 3 of the Kitty protocol. Only the first two
+	// carry text, and this decimal is a comma.
 	events := parser.Feed([]byte("\x1b[57400;1;49u\x1b[57409;1;44u\x1b[57401u\x1b[57417u\x1b[57402u"))
 	for _, event := range events {
 		if !root.Handle(event) {

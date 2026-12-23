@@ -7,11 +7,8 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 )
 
-// pinnable builds a transcript of alternating prompts and answers, and the sticky
-// that pins the prompts.
 func pinnable(t *testing.T, pairs int) (*base.Transcript, *base.Sticky) {
 	t.Helper()
-	// A short prompt and an answer long enough to scroll it off.
 	const prompt, answer = 2, 10
 	tr := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(tr, 40)
@@ -24,9 +21,6 @@ func pinnable(t *testing.T, pairs int) (*base.Transcript, *base.Sticky) {
 	return tr, s
 }
 
-// TestNothingIsPinnedWhileItIsStillOnScreen. A header repeating something visible two
-// rows below is noise, and the moment it stops being visible is exactly the moment it
-// starts being worth showing.
 func TestNothingIsPinnedWhileItIsStillOnScreen(t *testing.T) {
 	tr, s := pinnable(t, 2)
 	if _, ok := s.At(transcriptLayout(tr), 0, 8); ok {
@@ -52,7 +46,7 @@ func TestPinnedFootprintSaturatesInsteadOfTurningNegative(t *testing.T) {
 
 func TestThePinnedBlockIsTheOneAbove(t *testing.T) {
 	tr, s := pinnable(t, 3)
-	// Blocks: prompt0 at 0, answer0 at 2, prompt1 at 12, answer1 at 14, prompt2 at 24.
+	// prompt0 is at row 0, answer0 at 2, prompt1 at 12, answer1 at 14 and prompt2 at 24.
 	for _, tc := range []struct {
 		from int
 		want base.BlockID
@@ -73,11 +67,9 @@ func TestThePinnedBlockIsTheOneAbove(t *testing.T) {
 	}
 }
 
-// TestTheNextPromptPushesTheHeaderOff, so the change reads as one thing replacing
-// another rather than two things flickering.
 func TestTheNextPromptPushesTheHeaderOff(t *testing.T) {
 	tr, s := pinnable(t, 2)
-	// prompt1 begins at row 12, and the header's footprint is two rows plus a gap.
+	// prompt1 starts at row 12, and a header takes two rows and a gap.
 
 	full, ok := s.At(transcriptLayout(tr), 4, 8)
 	if !ok || full.ClipTop != 0 || full.Rows != 3 {
@@ -87,7 +79,6 @@ func TestTheNextPromptPushesTheHeaderOff(t *testing.T) {
 		t.Errorf("a header sitting still has fade %v, want 1", full.Fade)
 	}
 
-	// Close enough that the next prompt is inside the footprint.
 	pushed, ok := s.At(transcriptLayout(tr), 10, 8)
 	if !ok {
 		t.Fatal("nothing pinned while being pushed")
@@ -105,14 +96,12 @@ func TestTheNextPromptPushesTheHeaderOff(t *testing.T) {
 
 func TestTheHeaderGoesWhenItIsFullyPushed(t *testing.T) {
 	tr, s := pinnable(t, 2)
-	// Row 12 is where prompt1 begins, so at that point it is on screen itself.
+	// prompt1 starts at row 12.
 	if _, ok := s.At(transcriptLayout(tr), 12, 8); ok {
 		t.Error("the old header survived the new prompt arriving")
 	}
 }
 
-// TestATallPromptCollapses, because a header pinned in full eats the view it was meant
-// to give context to.
 func TestATallPromptCollapses(t *testing.T) {
 	tr := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(tr, 40)

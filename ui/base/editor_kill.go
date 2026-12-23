@@ -7,15 +7,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// editorKillRingLimit bounds text retained outside the document. A kill ring is
-// clipboard-like history, not application history: sixteen distinct kills are enough
-// to recover recent text without letting a long-lived editor grow with every cut.
 const editorKillRingLimit = 16
 
-// editorKillRing owns recently killed text, newest first.
-//
-// It knows the ring's storage and accumulation rules; the editor knows whether two
-// actions were consecutive and which side of the newest entry a deletion came from.
+// editorKillRing is ordered newest first.
 type editorKillRing struct {
 	entries []editorKill
 }
@@ -51,13 +45,9 @@ func (r *editorKillRing) older(at int) (text EditContent, next int, ok bool) {
 	return r.entries[next].materialise(), next, true
 }
 
-// editorKill is one logical cut assembled from consecutive kill actions.
-//
-// A user can hold the action through an arbitrarily long paragraph. Keeping the
-// pieces until the value is actually yanked makes each action copy only the bytes
-// it owns; repeatedly rebuilding the complete string would make that ordinary
-// interaction quadratic. Prepended pieces are stored in arrival order and read in
-// reverse, while appended pieces keep their arrival order.
+// editorKill keeps the pieces of consecutive kills and joins them at the first yank, so
+// that holding the key does not copy the whole text every time. before is in order of
+// arrival and is read backwards.
 type editorKill struct {
 	value  EditContent
 	before []EditContent
@@ -80,9 +70,7 @@ func (k *editorKill) join(text EditContent, prepend bool) {
 	k.bytes += len(text.value)
 }
 
-// materialise settles the pieces into one owned value. It also releases their
-// slice storage, so reading a kill does not leave both the assembled text and
-// every source allocation alive.
+// materialise joins the pieces and releases them.
 func (k *editorKill) materialise() EditContent {
 	if len(k.before) == 0 && len(k.after) == 0 {
 		return k.value
@@ -114,12 +102,11 @@ func (k *editorKill) materialise() EditContent {
 	return k.value
 }
 
-// editorContinuation is what the previous command leaves for the next one to
-// continue: a kill that the next kill joins, or a yank that YankPop replaces.
-// It is assigned whole, so a yank range never outlives its yank.
+// editorContinuation is what the next command may continue: a kill that the next kill
+// joins, or a yank that YankPop replaces.
 type editorContinuation struct {
 	kind editorContinuationKind
-	// yank is the inserted range and its ring position; set for a yank only.
+	// yank is set only for a yank.
 	yank editorYank
 }
 
@@ -136,8 +123,8 @@ type editorYank struct {
 	ring       int
 }
 
-// KillToEnd cuts from the cursor to the end of the line, keeping what it cut.
-// At the end of a line, the line break itself belongs to the kill.
+// KillToEnd cuts from the cursor to the end of the line into the kill ring. At the end of
+// a line it cuts the line break.
 func (e *Editor) KillToEnd() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -149,7 +136,7 @@ func (e *Editor) KillToEnd() {
 	e.killRange(start, end, false)
 }
 
-// KillToStart cuts from the start of the line to the cursor.
+// KillToStart cuts from the start of the line to the cursor into the kill ring.
 func (e *Editor) KillToStart() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -173,7 +160,7 @@ func (e *Editor) killRange(start, end text.Position, prepend bool) {
 	})
 }
 
-// Yank puts back the most recently killed text.
+// Yank inserts the last killed text.
 func (e *Editor) Yank() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -186,9 +173,8 @@ func (e *Editor) Yank() {
 	e.applyYank(start, end, killed, 0)
 }
 
-// YankPop replaces the immediately preceding yank with the next older kill, cycling
-// through the bounded ring. Any intervening edit, movement, or selection ends the
-// sequence and makes this a no-op.
+// YankPop replaces the text of a yank just made with the next older kill. After any other
+// command it does nothing.
 func (e *Editor) YankPop() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -207,7 +193,7 @@ func (e *Editor) YankPop() {
 
 func (e *Editor) applyYank(start, end text.Position, killed EditContent, ring int) {
 	s := e.session
-	// Each insertion is a new occurrence, even if an earlier yank is still present.
+	// Every insertion gets new IDs, because an earlier yank may still be in the text.
 	marks := slices.Clone(killed.marks)
 	offset := s.offsetOf(start)
 	for i, m := range marks {

@@ -8,14 +8,13 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// ButtonConfig supplies one action and its finished appearance.
 type ButtonConfig struct {
 	Behavior base.ButtonConfig
 	Scope    *ThemeScope
 }
 
-// Button dresses one base.Button. Its controller owns its action, pointer gesture,
-// semantic identity, label and availability. A Button must not be copied after use.
+// Button is a [base.Button] drawn with a theme. A Button must not be copied after first
+// use.
 type Button struct {
 	_          identity.NoCopy
 	controller *base.Button
@@ -35,7 +34,6 @@ func (b *Button) brackets() buttonBrackets {
 	return buttonBrackets{prefix: "[ ", suffix: " ]"}
 }
 
-// NewButton constructs one action-bearing button.
 func NewButton(config ButtonConfig) *Button {
 	look := newAppearance(config.Scope)
 	b := &Button{controller: base.NewButton(config.Behavior), appearance: look}

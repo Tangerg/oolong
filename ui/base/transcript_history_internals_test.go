@@ -8,8 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A revision places only what follows it. Copying the history again would make
-// every frame of a reply cost as much as the session is long.
 func TestTranscriptFrameSharesTheHistoryBeforeAChange(t *testing.T) {
 	const blocks, changed = 200, 150
 	scenes := scenetest.For(t)

@@ -10,10 +10,11 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
-// ContentState describes a transcript reference, independently of source and writer progress.
+// ContentState is the stage of an item in its [Transcript].
 type ContentState uint8
 
-// Content reference states distinguish revision, retention and irreversible responsibility transfer.
+// A live item can still change, a retained one is complete, and a retired one has left the
+// transcript.
 const (
 	ContentLive ContentState = iota
 	ContentRetained
@@ -24,28 +25,25 @@ var contentStateNames = [...]string{ContentLive: "live", ContentRetained: "retai
 
 func (s ContentState) String() string { return enum.Name(contentStateNames[:], s, "ContentState") }
 
-// TranscriptItem is a read-only receipt for a content reference. Retirement clears
-// its document and body while preserving identity and the publication receipt.
-// Retaining this handle never retains the completed document's source bytes.
+// TranscriptItem refers to one item of a [Transcript]. Once the item is retired, this keeps
+// the ID, the receipt and the last error, but not the content.
 type TranscriptItem struct {
 	id       BlockID
-	observed content.Revision // last preparation announced to the selection owner
-	// source is the one place an item's content comes from; nil means retired.
+	observed content.Revision // the revision that the selection was last told about
+	// source is nil after retirement.
 	source  itemSource
 	cancel  func()
 	receipt known.Value[publication.Receipt]
-	err     error // last admission response while retained, final Err after retirement
+	err     error // the last answer of the publisher, or the final Err after retirement
 }
 
-// itemSource is a live stream document, which can still revise, or passive
-// content whose owner may explicitly defer completion.
+// itemSource is a [content.StreamDocument] or a [passiveContent].
 type itemSource interface {
 	Current() content.DocumentChange
 }
 
-// A passive block’s revision advances only
-// when the transcript's owner replaces it, which is how a selection over the old text
-// learns that the text it named is gone.
+// passiveContent gets a new revision only when its body is replaced, which ends a selection
+// in the old text.
 type passiveContent struct {
 	body     grid.Drawable
 	pending  bool
@@ -60,13 +58,11 @@ func (p passiveContent) Current() content.DocumentChange {
 	return content.DocumentChange{Body: p.body, BodyRevision: p.revision, State: state}
 }
 
-// ID survives retirement without keeping the document or body alive.
 func (i *TranscriptItem) ID() BlockID {
 	return i.id
 }
 
-// Body returns the current drawable, or nil before preparation, after
-// retirement or for a nil item. A layout holds its own width-specific projection.
+// Body returns nil before the content is prepared, after retirement and for a nil item.
 func (i *TranscriptItem) Body() grid.Drawable {
 	if i == nil || i.source == nil {
 		return nil
@@ -74,7 +70,6 @@ func (i *TranscriptItem) Body() grid.Drawable {
 	return i.content().Body
 }
 
-// State reports whether this reference can still revise or participate in the live transcript.
 func (i *TranscriptItem) State() ContentState {
 	if i.source == nil {
 		return ContentRetired
@@ -85,13 +80,14 @@ func (i *TranscriptItem) State() ContentState {
 	return ContentLive
 }
 
-// Receipt reports permanent-output progress once the publisher has admitted this
-// item, and false before admission or for an item retired without publication.
+// Receipt returns false until the publisher has accepted the item, and for an item retired
+// without publication.
 func (i *TranscriptItem) Receipt() (publication.Receipt, bool) {
 	return i.receipt.Get()
 }
 
-// Err preserves source, preparation and publication refusal causes while content remains readable.
+// Err returns the error of the content and the refusal of the publisher. Waiting for
+// capacity or for a layout is not an error.
 func (i *TranscriptItem) Err() error {
 	if i.source == nil {
 		return i.err

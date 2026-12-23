@@ -8,17 +8,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// EditContent is an immutable range of editor text and its complete atomic elements.
-// Its zero value is empty. Payloads associated with element IDs belong to the host.
+// EditContent is an immutable copy of editor text with its elements. The zero value is
+// empty.
 type EditContent struct {
 	value string
 	marks []elementMark
 }
 
-// Capture copies the half-open byte range [start, end) of the current text.
-// It panics for out-of-range or split UTF-8 positions. A partially included
-// element, or one whose boundary joins a new grapheme, contributes ordinary
-// text. Capturing does not advance the revision.
+// Capture copies the bytes [start, end). An element that is cut, or whose edge would join
+// other text, becomes plain text. A range outside the document or an end inside a character
+// panics.
 func (s *EditSession) Capture(start, end int) EditContent {
 	value := s.Text()
 	part := value[start:end]
@@ -46,12 +45,11 @@ func (s *EditSession) Capture(start, end int) EditContent {
 	return content
 }
 
-// Text returns the captured bytes.
 func (c EditContent) Text() string { return c.value }
 
-// Project renders a detached string, visiting complete elements in document order.
-// Return the original text to keep an element or an empty string to omit it
-// with the same separator rule as Editor.RemoveElement. A nil callback keeps all text.
+// Project returns the text with each element replaced by the result of render. An empty
+// result also removes the spaces that belong to the element, as [Editor.RemoveElement]
+// does. A nil render changes nothing.
 func (c EditContent) Project(render func(ElementID, ElementKind, string) string) string {
 	if render == nil || len(c.marks) == 0 {
 		return c.value
@@ -72,8 +70,7 @@ func (c EditContent) Project(render func(ElementID, ElementKind, string) string)
 	return result.String()
 }
 
-// ElementIDs yields each element's starting byte offset in the capture and its
-// original session identity, in document order.
+// ElementIDs yields the byte offset and the ID of each element, in order.
 func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
 	return func(yield func(int, ElementID) bool) {
 		for _, mark := range c.marks {
@@ -84,27 +81,25 @@ func (c EditContent) ElementIDs() iter.Seq2[int, ElementID] {
 	}
 }
 
-// SetContent replaces the whole document in one undoable edit using the current
-// line policy. Captured element IDs can only be restored to their original
-// session. Supplying elements from another session panics before any change.
+// SetContent replaces the document in one undoable edit. It panics for elements of another
+// session.
 func (e *Editor) SetContent(content EditContent) {
 	e.applyContent(content, recordEdit, e.finishReplacement)
 }
 
-// EditorSnapshot retains a document and caret, without carrying its undo history.
+// EditorSnapshot is a document with a cursor, without the undo history.
 type EditorSnapshot struct {
 	Content EditContent
 	Cursor  text.Position
 }
 
-// Snapshot captures the current view and its atomic identities.
 func (e *Editor) Snapshot() EditorSnapshot {
 	s := e.Session()
 	return EditorSnapshot{Content: s.Capture(0, s.byteLength()), Cursor: e.Cursor()}
 }
 
-// Restore starts a fresh undo history and settles the caret before notifying
-// observers. It panics for foreign atomic identities or an invalid affinity.
+// Restore replaces the document and the cursor and starts a new undo history. It panics for
+// elements of another session and for an invalid affinity.
 func (e *Editor) Restore(snapshot EditorSnapshot) {
 	if err := snapshot.Cursor.Affinity.Validate(); err != nil {
 		panic(err)
@@ -127,8 +122,8 @@ func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, se
 	s.replaceContent(e, content, history, settle)
 }
 
-// Captures and kills are already printable. A policy change since capture
-// can only replace a logical line break with one space, preserving offsets.
+// restoredText expects printable text. For a single line it only turns each line break into
+// one space, so the marks stay in place.
 func (s *EditSession) restoredText(content EditContent) string {
 	if s.oneLine() {
 		return text.SingleLine(content.value)

@@ -91,14 +91,6 @@ func TestBoxDrawsAClippedMiddleWithoutInventingEdges(t *testing.T) {
 	})
 }
 
-// TestBoxGeometryAgreesWithItself sweeps every small size a collapsing layout can
-// hand a box.
-//
-// [Box.Draw] returns the interior it just framed and [Box.InnerRect] computes the same
-// interior without drawing, so the two must never disagree — a caller that measured
-// with one and drew with the other would be laying out against a rectangle the frame
-// does not have. Degenerate sizes are the interesting ones because that is where a
-// guard on one path and not the other stops being invisible.
 func TestBoxGeometryAgreesWithItself(t *testing.T) {
 	boxes := map[string]kit.Box{
 		"plain":  {Theme: kit.Theme{Glyphs: kit.Unicode()}},
@@ -125,8 +117,6 @@ func TestBoxGeometryAgreesWithItself(t *testing.T) {
 }
 
 func TestBoxOverheadMatchesWhatItDraws(t *testing.T) {
-	// A box that reported one overhead and drew another would have its content
-	// clipped, and the bug would look like it belonged to the content.
 	for _, box := range []kit.Box{
 		{},
 		{Theme: kit.Theme{Glyphs: kit.Unicode()}},
@@ -150,14 +140,12 @@ func TestBoxTitleSitsInTheBorder(t *testing.T) {
 	if !strings.Contains(rows[0], "Plan") {
 		t.Fatalf("top border = %q, want the title in it", rows[0])
 	}
-	// A column of border survives on each side, or the line stops reading as a frame.
 	if !strings.HasPrefix(rows[0], "╭─") || !strings.HasSuffix(rows[0], "─╮") {
 		t.Fatalf("top border = %q, want border either side of the title", rows[0])
 	}
 }
 
 func TestBoxSurvivesBeingSqueezed(_ *testing.T) {
-	// A collapsing layout must look small, not corrupted. None of these may panic.
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {2, 1}, {1, 3}, {3, 2}} {
 		gridtest.Paint(size[0], size[1], func(v grid.View) {
 			kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Title: "title", Footer: "footer", Padding: layout.Uniform(1)}.Draw(v)

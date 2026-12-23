@@ -17,24 +17,23 @@ import (
 )
 
 type (
-	// Span identifies the matched terminal cells within one visual row.
+	// Span is the part of a match in one row, in cells.
 	Span struct{ Col, Width int }
-	// Match identifies one query occurrence and its per-row visual spans.
+	// Match is one occurrence. Spans[i] is its part in row Row+i.
 	Match struct {
 		Row   int
 		Spans []Span
 	}
 )
 
-// Result is an immutable search result tagged with the scanned content revision.
 type Result struct {
 	Query    string
 	Revision uint64
 	Matches  []Match
 }
 
-// ScanConfig supplies an immutable row snapshot and its content revision.
-// Callers running Scan in a worker must keep Rows immutable for the call.
+// ScanConfig describes a search. Rows must not change during [Scan], and StartRow is the
+// number of the first one. Zero MaxMatches means 10,000.
 type ScanConfig struct {
 	Query      string
 	Regex      bool
@@ -44,21 +43,18 @@ type ScanConfig struct {
 	MaxMatches int
 }
 
-// ErrSearchRows rejects an absolute row window whose start or exclusive end cannot be addressed.
+// ErrSearchRows reports row numbers that are negative or overflow an int.
 var ErrSearchRows = errors.New("base: search row window is outside the nonnegative coordinate range")
 
-// ErrSearchLimit reports that a complete result would exceed the configured bound.
+// ErrSearchLimit reports more matches than MaxMatches.
 var ErrSearchLimit = errors.New("base: search match limit exceeded")
 
 const defaultSearchMatches = 10_000
 
-// Scan is pure work over an immutable row snapshot. It owns no goroutine or
-// delivery queue; the caller chooses task lifetime and checks Revision on delivery.
-// StartRow and the exclusive end of Rows must fit nonnegative int coordinates,
-// or Scan returns ErrSearchRows. Zero MaxMatches uses the default budget. Exceeding it returns ErrSearchLimit,
-// never a silently incomplete set which could masquerade as the whole document.
-// Cancellation returns the context cause without partial matches. A regular
-// expression can observe cancellation only after the regexp engine returns.
+// Scan searches rows for text or a regular expression, ignoring case. It may run on any
+// goroutine; compare Revision when the result arrives. Too many matches return
+// [ErrSearchLimit] instead of a part of them, and a canceled ctx returns its cause. A
+// regular expression notices the cancellation only when it has finished.
 func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	result := Result{Query: config.Query, Revision: config.Revision}
 	if config.StartRow < 0 || len(config.Rows) > math.MaxInt-config.StartRow {
@@ -79,7 +75,7 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 		return result, err
 	}
 	if len(config.Rows) == 0 {
-		// A pattern that matches empty text would still find no row to show in.
+		// Even a pattern that matches the empty text has no row to be in.
 		return result, context.Cause(ctx)
 	}
 	body := text.JoinRows(config.Rows)
@@ -110,12 +106,11 @@ func findLocations(ctx context.Context, find func(context.Context, string, int) 
 	return locations, nil
 }
 
-// location is one occurrence as a byte interval of the corpus text.
+// location is a byte range of the searched text.
 type location struct{ from, to int }
 
-// compile returns what finds up to limit occurrences in byte order, leftmost first
-// and without overlap. Case folding preserves source offsets where lowercasing
-// could change UTF-8 lengths and invalidate matches.
+// compile returns a function that finds up to limit matches from left to right, without
+// overlap. It folds case instead of lowercasing the text, which could change byte offsets.
 func compile(query string, regex bool) (func(context.Context, string, int) ([]location, error), error) {
 	if !regex {
 		if literal, ok := newFoldLiteral(query); ok {
@@ -140,9 +135,10 @@ func compile(query string, regex bool) (func(context.Context, string, int) ([]lo
 	}, nil
 }
 
-// A KMP step keeps the other runes in the literal's simple-fold class
-// and the longest proper prefix that is also a suffix up to this step.
-// Lengths count runes. A k and a Kelvin sign occupy different byte lengths.
+// foldStep is one rune of a literal for the Knuth-Morris-Pratt search. folds are the other
+// runes that equal it without case. prefix is the length in runes of the longest proper
+// prefix that is also a suffix here. Equal runes can differ in bytes, such as k and the
+// Kelvin sign.
 type foldStep struct {
 	literal rune
 	folds   []rune
@@ -155,12 +151,12 @@ func (s foldStep) matches(r rune) bool {
 
 type foldLiteral struct {
 	steps      []foldStep
-	fixedBytes int       // zero when a fold can change the byte length
-	first      [256]bool // possible leading bytes, never UTF-8 continuation bytes
+	fixedBytes int       // zero if folding can change the byte length
+	first      [256]bool // possible first bytes of a match
 }
 
 func newFoldLiteral(query string) (*foldLiteral, bool) {
-	// A replacement rune also matches malformed input in the regexp engine.
+	// In a regular expression, U+FFFD also matches invalid UTF-8.
 	if query == "" || strings.ContainsRune(query, utf8.RuneError) {
 		return nil, false
 	}
@@ -202,8 +198,8 @@ func (f *foldLiteral) extendPrefix(matched int, r rune) int {
 	}
 }
 
-// Only complete, non-overlapping matches need their original byte start.
-// Walking back over them once keeps the total work linear.
+// location returns the bytes of a match, given its last rune. Walking back once per match
+// keeps the total work linear.
 func (f *foldLiteral) location(text string, last, size int) location {
 	if f.fixedBytes != 0 {
 		return location{last + size - f.fixedBytes, last + size}
@@ -216,7 +212,6 @@ func (f *foldLiteral) location(text string, last, size int) location {
 	return location{start, last + size}
 }
 
-// Skip impossible starts bytewise, including continuation bytes.
 func (f *foldLiteral) firstAt(text string, at int) int {
 	for at < len(text) && !f.first[text[at]] {
 		at++
@@ -224,7 +219,7 @@ func (f *foldLiteral) firstAt(text string, at int) int {
 	return at
 }
 
-// Check cancellation even on a long row with no possible starting byte.
+// searchChunkBytes is the distance between checks for cancellation.
 const searchChunkBytes = 4096
 
 func (f *foldLiteral) findAll(ctx context.Context, text string, limit int) ([]location, error) {
@@ -248,7 +243,6 @@ func (f *foldLiteral) findAll(ctx context.Context, text string, limit int) ([]lo
 		if f.steps[matched].matches(r) {
 			matched++
 		} else if matched > 0 {
-			// Retry the same rune. An empty prefix can skip impossible starts again.
 			matched = f.steps[matched-1].prefix
 			continue
 		}
@@ -264,8 +258,7 @@ func (f *foldLiteral) findAll(ctx context.Context, text string, limit int) ([]lo
 	return found, nil
 }
 
-// Grow dense results geometrically without reserving the full
-// match budget for a short or sparse document.
+// appendLocation doubles the capacity, but not beyond limit.
 func appendLocation(found []location, hit location, limit int) []location {
 	if len(found) == cap(found) {
 		found = slices.Grow(found, min(len(found), limit-len(found)))
@@ -273,8 +266,8 @@ func appendLocation(found []location, hit location, limit int) []location {
 	return append(found, hit)
 }
 
-// Only these byte ranges survive reflow. Cell coordinates belong to one
-// projection and are never used to recover the start of an occurrence.
+// searchHits keeps the matches as byte ranges, because their cells change when the text
+// wraps differently.
 type searchHits struct {
 	body      string
 	locations []location
@@ -286,14 +279,14 @@ type searchRow struct {
 	continues bool
 }
 
-// A gap consumed at a soft wrap belongs to the next row. A hard
-// newline and the empty match at end of input belong to this one.
+// ownsStart gives a start in the gap of a soft wrap to the next row, and one at a hard line
+// break or at the end of the text to this row.
 func (r searchRow) ownsStart(at, end int) bool {
 	return at < end || at == end && !r.continues
 }
 
-// Standalone scans accept arbitrary renderers. Apply the same display
-// filtering as JoinRows when assigning columns to the matched bytes.
+// searchRows filters the rows for display, as [text.JoinRows] does, because Rows can come
+// from any renderer.
 func (c ScanConfig) searchRows(yield func(searchRow) bool) {
 	for i, row := range c.Rows {
 		next := i+1 < len(c.Rows) && c.Rows[i+1].Joined
@@ -303,9 +296,8 @@ func (c ScanConfig) searchRows(yield func(searchRow) bool) {
 	}
 }
 
-// Byte intervals are ordered and disjoint. Only a hit crossing a row
-// boundary needs more than its one reserved span. Omitted drawables leave
-// holes in physical row numbers and no bytes in the searched text.
+// project relies on ordered, disjoint ranges. Each match has room for one span, and only a
+// match that wraps allocates more. A row without text leaves a gap in the row numbers.
 func (h searchHits) project(ctx context.Context, rows iter.Seq[searchRow]) ([]Match, error) {
 	matches := make([]Match, len(h.locations))
 	spans := make([]Span, len(matches))
@@ -352,8 +344,7 @@ func (h searchHits) project(ctx context.Context, rows iter.Seq[searchRow]) ([]Ma
 }
 
 func (r searchRow) place(matches []Match, body string, plain text.Line, offsets []int) {
-	// Style alone cannot split a cluster. Reuse the searched bytes
-	// for rendered spans without internal grapheme breaks.
+	// Spans that differ only in style can be measured as one, from the text already joined.
 	content := r.Content
 	if len(content) > 1 && !slices.ContainsFunc(content[1:], func(s text.Span) bool { return s.BreakBefore }) {
 		plain[0].Text = body

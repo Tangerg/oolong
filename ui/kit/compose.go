@@ -8,34 +8,26 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Stack draws passive blocks one under another, each at the stack's full width. Its
-// text projection puts every block's rows where Draw puts the block, and gives a block
-// that projects no text blank rows, so a selection over the composition reads exactly
-// what it shows. A nil block takes no rows.
+// Stack draws blocks below one another at its full width. Nil takes no rows. A block
+// without a text projection counts as blank rows when the text is copied.
 type Stack []grid.Drawable
 
-// Indent draws Body Left cells in from the left edge, and shifts Body's text rows by
-// the same amount so a selection lines up with the indented text. Like a
-// [Paragraph]'s indent, Body keeps at least one column: at a width no wider than Left
-// it is clipped rather than reflowed into the indent. A negative Left indents nothing.
+// Indent draws Body shifted right by Left columns. Body keeps at least one column and is
+// clipped if there is no room for it. A negative Left counts as zero.
 type Indent struct {
 	Body grid.Drawable
 	Left int
-	// Rule is drawn in RuleStyle in the indent's first column beside every row Body
-	// takes: a quote bar, or the rail that ties a block's details to its header. It
-	// decorates rather than says anything, so it projects no text.
+	// Rule is drawn in RuleStyle in the first column of the indent, beside every row of
+	// Body. It is not part of the copied text.
 	Rule      CellGlyph
 	RuleStyle grid.Style
 }
 
-// Gap is blank rows, such as the space that separates one transcript entry from the next.
+// Gap is a number of blank rows.
 type Gap int
 
-// Framed is Body inside Box as one passive block, for a frame that belongs to what
-// it holds, such as a block set apart on a surface of its own. It measures, draws and
-// projects text as the two laid out together: the frame takes its rows and columns
-// and projects nothing, and Body's rows sit where Body is drawn. Like [Indent],
-// Body keeps at least one column, clipped rather than reflowed into the frame.
+// Framed draws Body inside Box as one block. The frame is not part of the copied text. Body
+// keeps at least one column, as in [Indent].
 type Framed struct {
 	Box  Box
 	Body grid.Drawable
@@ -115,7 +107,7 @@ func (f Framed) HeightForWidth(width int) int {
 	return layout.Sum(f.interior(insets).HeightForWidth(layout.Remaining(width, insets.Right)), insets.Top, insets.Bottom)
 }
 
-// Draw panics for an invalid title or footer alignment before changing cells.
+// Draw panics for an invalid title or footer alignment, and then nothing has been drawn.
 func (f Framed) Draw(v grid.View) {
 	interior := f.Box.Draw(v)
 	if !grid.IsNilDrawable(f.Body) && !interior.Empty() {
@@ -129,8 +121,8 @@ func (f Framed) Rows(width int) []text.Row {
 	return slices.Concat(make([]text.Row, max(insets.Top, 0)), body, make([]text.Row, max(insets.Bottom, 0)))
 }
 
-// interior is Body clear of the frame's left edge; measuring it without the right
-// edge leaves Body exactly the columns Box.Draw hands it.
+// interior leaves out only the left edge. The caller takes the right one off the width, so
+// that Body gets exactly the columns that [Box.Draw] gives it.
 func (f Framed) interior(insets layout.Inset) Indent { return Indent{Body: f.Body, Left: insets.Left} }
 
 func (g Gap) HeightForWidth(int) int { return max(int(g), 0) }
@@ -139,7 +131,6 @@ func (Gap) Draw(grid.View) {}
 
 func (g Gap) Rows(int) []text.Row { return make([]text.Row, g.HeightForWidth(0)) }
 
-// blockRows is how tall a composed block draws at width; absent content takes no rows.
 func blockRows(block grid.Drawable, width int) int {
 	if grid.IsNilDrawable(block) {
 		return 0
@@ -147,7 +138,7 @@ func blockRows(block grid.Drawable, width int) int {
 	return max(block.HeightForWidth(width), 0)
 }
 
-// projectedRows is a block's text projection aligned to the rows it draws.
+// projectedRows returns as many rows as the block draws, blank ones if it projects no text.
 func projectedRows(block grid.Drawable, width int) []text.Row {
 	return text.ProjectedRows(block, width, blockRows(block, width))
 }

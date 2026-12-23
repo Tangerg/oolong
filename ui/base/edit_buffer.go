@@ -8,8 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// editBuffer always holds at least one line, so a caret has somewhere to stand in an
-// empty document.
+// editBuffer always has at least one line, which the caret of an empty document needs.
 type editBuffer struct {
 	lines  []string
 	marks  []elementMark
@@ -18,15 +17,14 @@ type editBuffer struct {
 
 func newEditBuffer() editBuffer { return editBuffer{lines: []string{""}} }
 
-// The first replaced line starts at the same document byte before and
-// after an edit. Nearby edits and mark lookups can start their scan there.
+// lineOrigin is the first line of an edit. Its offset is the same before and after, so
+// later lookups can start there.
 type lineOrigin struct {
 	line, offset int
 }
 
-// An edit replaces one run of logical lines and the document-wide marks.
-// The session owns the only mutable line table. History retains just the
-// displaced strings and takes ownership of the previous marks.
+// editPatch replaces count lines from start, and all marks. The history keeps only the
+// lines that were replaced.
 type editPatch struct {
 	start lineOrigin
 	count int
@@ -34,9 +32,8 @@ type editPatch struct {
 	marks []elementMark
 }
 
-// exchange transfers whole tables when the edit spans the document.
-// For a partial edit, only element admission can still observe or reject
-// the proposed change, so only that path needs a separate line table.
+// exchange applies p and returns the patch that undoes it. With preview, b stays intact,
+// because an observer may still refuse the edit.
 func (p editPatch) exchange(b editBuffer, preview bool) (editBuffer, editPatch) {
 	next := editBuffer{origin: p.start, lines: p.lines, marks: p.marks}
 	undo := editPatch{start: p.start, count: len(p.lines), lines: b.lines, marks: b.marks}
@@ -121,8 +118,7 @@ func (s *editBuffer) caretAt(at int) text.Position {
 	return text.Position{Line: row.line, Byte: min(max(at-row.offset, 0), len(s.lines[row.line]))}
 }
 
-// Marks are ordered by document offset. A local copy of the origin can
-// locate a whole sequence without rescanning the preceding lines.
+// seek finds the line that contains at. Starting from p saves a scan from the top.
 func (p lineOrigin) seek(lines []string, at int) lineOrigin {
 	if at < p.offset {
 		p = lineOrigin{}

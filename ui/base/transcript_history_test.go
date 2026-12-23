@@ -10,12 +10,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// A frame continues the placements of the committed one. Whatever changed since
-// then, in any order and across refused frames, it must read like a new layout.
 func TestTranscriptFramesAfterAnyChangesMatchAFreshLayout(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // reproducibility is the point
 	body := func() string {
-		// The narrow width wraps between words, which consumes the space.
+		// At seven columns every wrap swallows a space.
 		words := strings.Join(slices.Repeat([]string{"abcdefg"}, random.IntN(4)), " ")
 		return words + strings.Repeat("\nline", random.IntN(3)) + strings.Repeat("\n", random.IntN(2))
 	}
@@ -73,8 +71,6 @@ func TestTranscriptFramesAfterAnyChangesMatchAFreshLayout(t *testing.T) {
 	}
 }
 
-// A reader keeps the block row at the top of the viewport while an earlier block
-// grows or wraps, whether or not the block has text or is itself revised.
 func TestReaderKeepsABlockRowWhileContentGrows(t *testing.T) {
 	const lines = "0\n1\n2\n3\n4\n5"
 	for name, tc := range map[string]struct{ shown, revised grid.Drawable }{

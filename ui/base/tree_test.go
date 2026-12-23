@@ -40,7 +40,6 @@ func BenchmarkTreeToggleBranch(b *testing.B) {
 
 func files() []string { return []string{"core", " grid", " term", "  pty", "README"} }
 
-// shape is what a tree shows, each name as far in as it is deep.
 func shape(t *base.Tree[string]) string {
 	rows := make([]string, t.Shown())
 	for i := range rows {
@@ -68,8 +67,6 @@ func TestATreeShowsWhatHasBeenOpened(t *testing.T) {
 	if got := shape(tree); got != "core/README" {
 		t.Fatalf("closing it again shows %q", got)
 	}
-	// And what was open inside it is still open, so opening it again does not undo
-	// the reader's work.
 	tree.Open(0)
 	if got := shape(tree); got != "core/ grid/ term/  pty/README" {
 		t.Fatalf("opening it again shows %q", got)
@@ -81,8 +78,6 @@ func TestATreeShowsWhatHasBeenOpened(t *testing.T) {
 	}
 }
 
-// What an item is under follows from its depth alone, so numbers that skip levels or
-// start anywhere still describe a tree and cannot describe a cycle.
 func TestDepthsNeedOnlyBeComparable(t *testing.T) {
 	type item struct {
 		name  string
@@ -105,8 +100,6 @@ func TestDepthsNeedOnlyBeComparable(t *testing.T) {
 	}
 }
 
-// A tree used to keep what was open, and the cursor, at a position: an item arriving
-// above them handed both to whichever item moved into it.
 func TestARefreshedTreeKeepsItsShapeAndItsCursorOnTheirItems(t *testing.T) {
 	tree := base.NewTree(outline("a", " a1", "b", " b1"))
 	tree.Select(1)
@@ -146,8 +139,6 @@ func TestTreeRefreshPreservesHiddenBranchesWithoutRevivingRemovedOnes(t *testing
 		t.Fatalf("refresh lost a hidden open branch: %q", got)
 	}
 
-	// An item that no longer has anything under it has nothing open either, should it
-	// become a branch again.
 	tree.SetItems([]string{"core", "leaf"})
 	tree.SetItems(files())
 	if got := shape(tree); got != "core/README" {
@@ -199,7 +190,6 @@ func TestTreeTraversesDeepHierarchies(t *testing.T) {
 			t.Fatalf("could not open level %d", at)
 		}
 	}
-	// Refresh exercises the full projection of a hierarchy already open to its leaves.
 	tree.SetItems(items)
 	if last, ok := tree.RowAt(depth - 1); tree.Shown() != depth || !ok || last.Depth != depth-1 || last.Item != depth-1 {
 		t.Fatalf("deep refresh shows %d rows ending in %+v; want %d nested levels", tree.Shown(), last, depth)
@@ -215,18 +205,15 @@ func TestTheArrowsMoveThroughATreeTheWayATreeMoves(t *testing.T) {
 	right := input.Key{Code: input.Right}
 	left := input.Key{Code: input.Left}
 
-	// Right opens; right again steps into what was opened.
 	tree.Bindings().Handle(right)
 	tree.Bindings().Handle(right)
 	if got, _ := tree.Current(); got != " grid" {
 		t.Fatalf("two rights left the cursor on %q", got)
 	}
-	// Left on something with nothing to close goes up to what it is under.
 	tree.Bindings().Handle(left)
 	if got, _ := tree.Current(); got != "core" {
 		t.Fatalf("left from a leaf left the cursor on %q", got)
 	}
-	// And left again closes it.
 	tree.Bindings().Handle(left)
 	if got := shape(tree); got != "core/README" {
 		t.Fatalf("left on an open branch shows %q", got)
@@ -234,8 +221,6 @@ func TestTheArrowsMoveThroughATreeTheWayATreeMoves(t *testing.T) {
 	if tree.Bindings().Handle(left) {
 		t.Fatal("left at the top, with nothing to close, was kept from the container")
 	}
-	// A tree answers to the names as well as to the keys, which is what lets one be
-	// driven from a menu or from a test that presses nothing.
 	if !tree.Do(base.Toggle) || shape(tree) != "core/ grid/ term/README" {
 		t.Fatalf("toggling shows %q", shape(tree))
 	}
@@ -267,14 +252,11 @@ func TestATreesOwnRowsAlignWhateverHasNothingUnderIt(t *testing.T) {
 	tree.Open(0)
 	gridtest.RequireRows(t, scenes.Paint(9, 4, tree), []string{"v.core...", "....grid.", "..>.term.", "..README."})
 
-	// A narrow tree still says there is more to the right, and never starts a row
-	// beyond its edge.
 	tree.Open(2)
 	gridtest.RequireRows(t, scenes.Paint(5, 5, tree), []string{"v.co~", "....~", "..v.~", ".....", "..RE~"})
 	gridtest.RequireRows(t, scenes.Paint(3, 5, tree), []string{"v.~", "...", "..v", "...", "..~"})
 }
 
-// activating returns a tree and the names of the items it was asked to open.
 func activating(items ...string) (*base.Tree[string], *[]string) {
 	var opened []string
 	config := outline(items...)
@@ -288,8 +270,6 @@ func activating(items ...string) (*base.Tree[string], *[]string) {
 	return base.NewTree(config), &opened
 }
 
-// Enter on a file did nothing at all: a tree could be walked, and what it led to could
-// not be opened with the key that opens everything else.
 func TestATreeActivatesItsItemsAndItsMarksOpenBranches(t *testing.T) {
 	tree, opened := activating(files()...)
 	tree.SetLook(base.Look{Expanded: "v", Collapsed: ">"})
@@ -320,7 +300,6 @@ func TestATreeActivatesItsItemsAndItsMarksOpenBranches(t *testing.T) {
 	if got := shape(tree); got != "core/README" {
 		t.Fatalf("a second click on the mark shows %q", got)
 	}
-	// The press closed the branch under it, so its release is over another row by then.
 	root.Handle(regionPress(0, 0))
 	root.Handle(input.Mouse{Pos: image.Pt(4, 0), Action: input.MouseDrag, Button: input.ButtonLeft})
 	root.Handle(regionRelease(4, 0))

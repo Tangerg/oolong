@@ -12,19 +12,13 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Sticky computes the pinned block and visible rows as content scrolls. The next
-// pinnable block pushes the current block off the top. The caller draws the result.
-// The zero value has no pinnable blocks. A Sticky must not be copied after first use.
+// Sticky finds the header to pin at the top while content scrolls: the last of its blocks
+// that starts above the view. The next one pushes it out. The caller draws it. The zero
+// value pins nothing. A Sticky must not be copied after first use.
 type Sticky struct {
 	_       identity.NoCopy
 	element scene.Element
 
-	// blocks are the identities of the blocks that can be pinned, in order. They are
-	// private because discarding a committed prefix mutates this collection; retaining
-	// a caller-owned slice would clear the caller's data while reclaiming ours.
-	//
-	// Only the caller knows which blocks mean anything: a heading is worth pinning
-	// and the body under it is not, and nothing here can tell one from the other.
 	blocks    fifo.Queue[BlockID]
 	minHeight int
 	gap       int
@@ -32,17 +26,14 @@ type Sticky struct {
 
 type StickyConfig struct {
 	Blocks []BlockID
-	// MinHeight is how far a header may be collapsed before it stops shrinking and
-	// starts scrolling off instead. Zero means it does not collapse. A tall header
-	// pinned in full eats the view it was meant to give context to.
+	// MinHeight is the height to which a header shrinks before it scrolls away. Zero means
+	// that it does not shrink.
 	MinHeight int
-	// Gap is the rows kept clear between a pinned header and the content below it,
-	// so that the two do not read as one block.
+	// Gap is the number of empty rows below a pinned header.
 	Gap int
 }
 
-// NewSticky panics for negative dimensions or block identities that are not
-// nonzero and strictly increasing. The caller retains ownership of config.Blocks.
+// NewSticky panics for a negative MinHeight or Gap, and like [Sticky.SetBlocks].
 func NewSticky(config StickyConfig) *Sticky {
 	requireNonNegative("sticky MinHeight", config.MinHeight)
 	requireNonNegative("sticky Gap", config.Gap)
@@ -51,9 +42,8 @@ func NewSticky(config StickyConfig) *Sticky {
 	return s
 }
 
-// SetBlocks replaces the identities that can be pinned. It panics before mutation
-// unless identities are nonzero and strictly increasing in transcript order.
-// Sticky owns the slice; the caller may reuse or change its input afterwards.
+// SetBlocks replaces the blocks that can be pinned. It panics unless their IDs are nonzero
+// and ascending.
 func (s *Sticky) SetBlocks(blocks []BlockID) {
 	if s.setBlocks(blocks) {
 		s.element.Invalidate()
@@ -71,8 +61,8 @@ func (s *Sticky) setBlocks(blocks []BlockID) bool {
 	return true
 }
 
-// Add appends pinnable block identities in transcript order. It panics before
-// mutation unless every identity strictly follows the existing set and its predecessor.
+// Add appends blocks that can be pinned. It panics unless their IDs continue in ascending
+// order.
 func (s *Sticky) Add(blocks ...BlockID) {
 	requireMutable(s.element)
 	var last BlockID
@@ -95,7 +85,6 @@ func requireStickyOrder(blocks []BlockID, after BlockID) {
 	}
 }
 
-// Blocks returns a copy of the pinnable identities in transcript order.
 func (s *Sticky) Blocks() []BlockID {
 	return slices.Collect(s.blocks.Values())
 }
@@ -104,31 +93,22 @@ func (s *Sticky) Len() int {
 	return s.blocks.Len()
 }
 
-// Pinned is the header for one frame.
+// Pinned is the header to draw in one frame.
 type Pinned struct {
-	// Block is the identity of the block being pinned.
 	Block   BlockID
 	Height  int
 	ClipTop int
-	// Rows is the whole footprint at the top of the view: the visible header and the
-	// gap under it. It is what a caller subtracts before drawing the content.
+	// Rows is the space that the header and the gap below it take at the top of the view.
 	Rows int
-	// Fade is one for a header sitting still and falls towards zero as the next one
-	// pushes it off, for blending it towards the background.
+	// Fade falls from one toward zero as the next header pushes this one out.
 	Fade float64
 }
 
 func (p Pinned) Visible() int { return max(p.Height-p.ClipTop, 0) }
 
-// At works out the header for a view of rows starting at from, and reports whether
-// there is one.
-//
-// There is none while the block that would be pinned is still fully on screen: a
-// header repeating something already visible two rows below is noise, and the moment
-// it stops being visible is exactly the moment it starts being worth showing.
+// At returns the header for a view of t with this many rows, starting at from. It returns
+// false while the first row of the block itself is visible.
 func (s *Sticky) At(t TranscriptLayout, from, rows int) (Pinned, bool) {
-	// A view scrolled past everything has nothing below the header for the header
-	// to give context to.
 	reading, _, ok := t.At(from)
 	if !ok || rows <= 0 {
 		return Pinned{}, false
@@ -145,8 +125,6 @@ func (s *Sticky) At(t TranscriptLayout, from, rows int) (Pinned, bool) {
 
 	p := Pinned{Block: id, Height: height}
 	if s.minHeight > 0 {
-		// Collapsed towards the floor as its own rows scroll away, so a tall header
-		// does not go on eating the view it was meant to explain.
 		p.Height = max(min(height, height-(from-top)), s.minHeight)
 		p.Height = min(p.Height, height)
 	}
@@ -170,16 +148,13 @@ func (s *Sticky) At(t TranscriptLayout, from, rows int) (Pinned, bool) {
 	return p, true
 }
 
-// from is the index of the first pinnable block at or after id.
+// from returns the index of the first block at or after id.
 func (s *Sticky) from(id BlockID) int {
 	return sort.Search(s.blocks.Len(), func(i int) bool { return s.blocks.At(i) >= id })
 }
 
-// DiscardBefore forgets pinnable blocks that can no longer be addressed.
-//
-// A transcript calls for this after committing a prefix. Keeping one scalar identity
-// per terminal-owned block would otherwise make the sticky state grow with session
-// age even though the transcript itself had released the payload.
+// DiscardBefore forgets the blocks before first. A [Transcript] does this itself for the
+// items it drops.
 func (s *Sticky) DiscardBefore(first BlockID) {
 	if s.discardBefore(first) {
 		s.element.Invalidate()
@@ -195,7 +170,7 @@ func (s *Sticky) discardBefore(first BlockID) bool {
 
 func (s *Sticky) MinHeight() int { return s.minHeight }
 
-// SetMinHeight panics for a negative minimum. Zero keeps the full header height.
+// SetMinHeight panics for a negative height. Zero means that headers do not shrink.
 func (s *Sticky) SetMinHeight(value int) {
 	requireNonNegative("sticky MinHeight", value)
 	setting.Assign(s.element, &s.minHeight, value)
@@ -203,7 +178,7 @@ func (s *Sticky) SetMinHeight(value int) {
 
 func (s *Sticky) Gap() int { return s.gap }
 
-// SetGap panics for a negative gap before changing header geometry.
+// SetGap panics for a negative gap.
 func (s *Sticky) SetGap(value int) {
 	requireNonNegative("sticky Gap", value)
 	setting.Assign(s.element, &s.gap, value)

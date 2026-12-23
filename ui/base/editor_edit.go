@@ -2,14 +2,14 @@ package base
 
 import "github.com/Tangerg/oolong/ui/core/text"
 
-// Insert inserts text at the cursor as one undo step, splitting lines at newlines.
+// Insert inserts text at the cursor in one undo step.
 func (e *Editor) Insert(s string) { e.insert(e.session.canonicalText(s), recordEdit) }
 
 func (e *Editor) insert(value string, history editHistoryPolicy) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	if value == "" {
-		// A handled no-op ends the interaction however the key was encoded.
+		// Inserting nothing still ends a typing run.
 		e.endTyping()
 		return
 	}
@@ -17,15 +17,9 @@ func (e *Editor) insert(value string, history editHistoryPolicy) {
 	e.session.replace(e, editReplacement{start: start, end: end, text: value, history: history}, e.finishReplacement)
 }
 
-// Replace swaps the byte range [start, end) of line for value, and leaves the
-// cursor after what was put in. The line is clamped to the document, and the range
-// to the line, expanded to whole grapheme clusters; a terminal cursor cannot
-// address half of one. The line is explicit, as a [Token] carries it: a range read
-// from one line must never edit whichever line the cursor has since moved to.
-//
-// It is one edit rather than a delete and an insert so that it is one step to undo:
-// accepting a completion is one thing the user did, and taking it back should not
-// take two. A token never spans lines, which is why the range does not either.
+// Replace replaces the bytes [start, end) of line with value in one undo step and puts
+// the cursor behind it. The range is clamped to the text and widened to whole grapheme
+// clusters.
 func (e *Editor) Replace(line, start, end int, value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -47,12 +41,11 @@ func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) 
 }
 
 func (e *Editor) InsertRune(r rune) {
-	// InsertRune cannot create logical lines; Printable preserves tabs but not line breaks.
+	// Printable keeps a tab and drops a line break.
 	e.insert(text.Printable(string(r)), coalesceEdit)
 }
 
-// Newline splits the line at the cursor, and does nothing at all in a field that holds
-// one line.
+// Newline splits the line at the cursor. In a single-line editor it does nothing.
 func (e *Editor) Newline() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -63,8 +56,8 @@ func (e *Editor) Newline() {
 	e.Insert("\n")
 }
 
-// DeleteBack removes the cluster before the cursor, or joins this line to the one
-// above when the cursor is at the start of a line.
+// DeleteBack deletes the cluster before the cursor. At the start of a line it joins the
+// line with the one above.
 func (e *Editor) DeleteBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -80,7 +73,8 @@ func (e *Editor) DeleteBack() {
 	e.session.replace(e, editReplacement{start: start, end: e.caret, history: history}, e.finishReplacement)
 }
 
-// DeleteForward removes the cluster after the cursor, or joins the line below.
+// DeleteForward deletes the cluster after the cursor. At the end of a line it joins the
+// line with the one below.
 func (e *Editor) DeleteForward() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -99,24 +93,24 @@ func (e *Editor) DeleteWordBack() {
 	e.killRange(start, e.caret, true)
 }
 
-// Undo restores the previous edit, including the selection direction when
-// invoked in the originating view. Other views map their own endpoints.
+// Undo reverts the last edit of the session. The editor that made it gets its selection
+// back; another one keeps its own cursor.
 func (e *Editor) Undo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.session.undo(e)
 }
 
-// Redo replays an undone edit with the same view rules as Undo.
+// Redo repeats the last edit that [Editor.Undo] reverted.
 func (e *Editor) Redo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.session.redo(e)
 }
 
-// InsertElement inserts an atomic text unit and returns it. Line breaks become spaces
-// so its line-local range remains valid. SpaceAfter requests a trailing space. Spaces also
-// protect grapheme boundaries when adjacent clusters would join. Empty bodies insert nothing.
+// InsertElement inserts an element at the cursor and returns it. Line breaks in it become
+// spaces, and a space is added where it would join its neighbor. Without printable text
+// nothing is inserted.
 func (e *Editor) InsertElement(spec ElementSpec) Element {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -124,9 +118,7 @@ func (e *Editor) InsertElement(spec ElementSpec) Element {
 	return e.session.insertElement(e, start, end, spec)
 }
 
-// ReplaceElement uses the range rules of [Editor.Replace] and the separator
-// rules of [Editor.InsertElement]. It replaces the range in a single undo
-// step without first moving the cursor or changing the selection.
+// ReplaceElement is [Editor.Replace] with an element, spaced as in [Editor.InsertElement].
 func (e *Editor) ReplaceElement(line, start, end int, spec ElementSpec) Element {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -134,8 +126,7 @@ func (e *Editor) ReplaceElement(line, start, end int, spec ElementSpec) Element 
 	return e.session.insertElement(e, from, to, spec)
 }
 
-// Elements is every element in the text, in the order they appear. The slice is a
-// copy: a caller cannot move an element by writing to it.
+// Elements returns the elements in document order.
 func (e *Editor) Elements() []Element {
 	s := e.session
 	out := make([]Element, 0, len(s.marks))
@@ -147,9 +138,8 @@ func (e *Editor) Elements() []Element {
 	return out
 }
 
-// ElementAt is the element covering a position, and whether there is one. The end is
-// exclusive, so the position just after an element is outside it. Out-of-range
-// positions return false.
+// ElementAt returns the element that covers at. The position just behind an element is
+// outside it.
 func (e *Editor) ElementAt(at text.Position) (Element, bool) {
 	s := e.session
 	if at.Line < 0 || at.Line >= len(s.lines) || at.Byte < 0 || at.Byte >= len(s.lines[at.Line]) {
@@ -159,8 +149,7 @@ func (e *Editor) ElementAt(at text.Position) (Element, bool) {
 	return el.snapshot(), ok
 }
 
-// RemoveElement deletes an element's text and forgets it, reporting whether it was
-// there to remove.
+// RemoveElement deletes an element with its text and reports whether it was there.
 func (e *Editor) RemoveElement(id ElementID) bool {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -172,8 +161,7 @@ func (e *Editor) RemoveElement(id ElementID) bool {
 	return true
 }
 
-// ForgetHistory ends the lifetime of edits no longer available to Undo or Redo.
-// Current document elements remain live.
+// ForgetHistory drops all undo and redo steps.
 func (e *Editor) ForgetHistory() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()

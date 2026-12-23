@@ -21,9 +21,7 @@ type panelChild struct {
 	focuses int
 	across  int
 	event   input.Event
-	// deaf refuses every event, which is how a press that begins no interaction is
-	// told apart from one that does.
-	deaf bool
+	deaf    bool
 }
 
 type callbackChild struct {
@@ -112,8 +110,6 @@ func TestPanelIsTheLiveCounterpartToBox(t *testing.T) {
 	}
 }
 
-// A popup sized around its candidates asks the panel, which adds its own frame,
-// instead of adding the frame to the candidates' width by hand.
 func TestPanelMeasuresAcrossAroundACompletion(t *testing.T) {
 	completion := base.NewCompletion(base.CompletionConfig{})
 	completion.Offer(base.Token{}, []base.Candidate{{Text: "short"}, {Text: "longest"}})
@@ -181,11 +177,6 @@ func TestPanelTransfersFocusWhenItsContentChanges(t *testing.T) {
 	}
 }
 
-// TestPanelKeepsAGestureThatLeavesItsInterior is the rule a panel inherits rather
-// than invents: a press decides who owns the interaction, and the drag and release
-// that follow belong to that owner wherever the pointer goes. Testing the interior
-// on every event would stop a selection at the frame and, worse, never deliver the
-// release, leaving the child believing it is still being dragged.
 func TestPanelKeepsAGestureThatLeavesItsInterior(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -209,15 +200,11 @@ func TestPanelKeepsAGestureThatLeavesItsInterior(t *testing.T) {
 	if !scenes.Mount(panel).Handle(release) {
 		t.Fatal("panel dropped the release that ends the gesture")
 	}
-	// The gesture is over, so the interior decides again.
 	if scenes.Mount(panel).Handle(input.Mouse{Pos: image.Pt(0, 3), Action: input.MouseDrag}) {
 		t.Fatal("panel kept the gesture after its release")
 	}
 }
 
-// TestPanelDoesNotTakeAGestureItsChildRefused keeps the hold honest: a press the
-// child declined is not an interaction, and holding one would swallow the release
-// belonging to whatever the pointer is really over.
 func TestPanelDoesNotTakeAGestureItsChildRefused(t *testing.T) {
 	scenes := scenetest.For(t)
 

@@ -12,8 +12,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// interrupted is a choice whose owner makes a newer request, for the last option, while
-// it decides on the first one asked of it. That one then ends with finish.
+// interrupted is a choice whose owner requests the last option while it decides on the
+// first request.
 func interrupted(fresh error, finish func() error) *base.Select[int] {
 	var field *base.Select[int]
 	nested := false

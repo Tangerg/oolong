@@ -11,10 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Diff draws the hunks produced by [diff.Script.Hunks]. Its containing scene owns
-// scrolling and input. Mutate hunks and appearance through Diff's methods so
-// drawing and measurement use the same wrapped content. Copies detach their
-// layout on the next layout or mutation.
+// Diff draws the hunks of [diff.Script.Hunks]. A copy can be changed independently.
 type Diff struct {
 	hunks   []diff.Hunk
 	theme   Theme
@@ -24,17 +21,13 @@ type Diff struct {
 
 var _ grid.Drawable = (*Diff)(nil)
 
-// DiffConfig is the complete initial state of a [Diff]. Its zero value constructs
-// an empty, unnumbered diff with the package's zero appearance.
 type DiffConfig struct {
 	Theme   Theme
 	Hunks   []diff.Hunk
 	Numbers bool
 }
 
-// NewDiff returns a diff that owns a copy of config.Hunks.
-// Invalid line kinds panic before retention so the component cannot preserve
-// malformed changes for later measurement or drawing.
+// NewDiff copies the hunks. It panics for an invalid line kind.
 func NewDiff(config DiffConfig) *Diff {
 	d := &Diff{
 		theme:   config.Theme,
@@ -44,9 +37,7 @@ func NewDiff(config DiffConfig) *Diff {
 	return d
 }
 
-// SetHunks replaces the parts of the change worth showing. The input and its text are
-// copied, so changing or releasing the source cannot change or retain the component.
-// Invalid line kinds panic before replacing the retained hunks or their layout.
+// SetHunks replaces the hunks with a copy. It panics for an invalid line kind.
 func (d *Diff) SetHunks(hunks []diff.Hunk) {
 	owned := slices.Clone(hunks)
 	for i, hunk := range hunks {
@@ -64,7 +55,7 @@ func (d *Diff) SetHunks(hunks []diff.Hunk) {
 	d.invalidate()
 }
 
-// Hunks returns independent slices. Their immutable text is already owned.
+// Hunks returns a copy.
 func (d *Diff) Hunks() []diff.Hunk {
 	hunks := slices.Clone(d.hunks)
 	for i := range hunks {
@@ -73,17 +64,12 @@ func (d *Diff) Hunks() []diff.Hunk {
 	return hunks
 }
 
-// SetTheme changes the look. A diff is the one place in an interface where colour
-// carries meaning on its own, which is why the theme has three styles for it and
-// nothing else uses them.
 func (d *Diff) SetTheme(theme Theme) {
 	d.theme = theme
 	d.invalidate()
 }
 
-// SetNumbers controls whether each line's number in both texts appears down the
-// left. Without numbers only the marks remain, which is what a narrow pane has room
-// for.
+// SetNumbers shows or hides the line numbers of both texts.
 func (d *Diff) SetNumbers(show bool) {
 	if d.numbers == show {
 		return
@@ -121,20 +107,16 @@ type diffRow struct {
 }
 
 func (d *Diff) layout(width int) []diffRow {
-	// HeightForWidth(0) still answers the content's height, as other text measurers do. Draw
-	// cannot paint a zero-width view, but pretending the content has no rows would
-	// make a parent collapse it permanently.
+	// At zero width, report the height at one column. A height of zero would let the parent
+	// hide the diff for good.
 	width = max(width, 1)
 	return d.wrapped.get(width, func() []diffRow { return d.rowsAt(width) })
 }
 
-// rowsAt is one width's complete physical representation.
 func (d *Diff) rowsAt(width int) []diffRow {
 	gutter := d.gutter(width)
 	contentWidth := max(layout.Remaining(width, gutter.width()), 1)
-	// A completed layout is immutable. Starting a new one with independent storage
-	// makes a Diff copied after HeightForWidth safe to change without clearing the original
-	// value's still-valid presentation snapshot.
+	// Start a new slice, because a copy of this Diff can still use the old one.
 	var rows []diffRow
 	for hunkIndex, hunk := range d.hunks {
 		if hunkIndex > 0 {
@@ -173,8 +155,7 @@ func (d *Diff) line(v grid.View, y, width int, row diffRow) {
 	row.content.Draw(v, x, y)
 }
 
-// margin is the column of line numbers down the left of a diff: how wide each of the
-// two numbers is, or zero for a diff that does not draw them.
+// margin is the width of each of the two line numbers, or zero without them.
 type margin struct{ each int }
 
 func (m margin) width() int {
@@ -199,7 +180,6 @@ func (d *Diff) margin() margin {
 	return margin{each: widest}
 }
 
-// Separate number columns so additions and deletions cannot visually merge adjacent numbers.
 func (m margin) of(line diff.Line) string {
 	if m.each == 0 {
 		return ""
@@ -213,9 +193,8 @@ type diffGutter struct {
 	continuation string
 }
 
-// diffContentFloor is the least room worth preserving beside line numbers. Below
-// it the numbers yield to the changed text; the colour and mark still say what the
-// row is, while a one-column body would say almost nothing at a glance.
+// diffContentFloor is the least width for the text beside line numbers. Below it the
+// numbers are left out.
 const diffContentFloor = 4
 
 func (d *Diff) gutter(width int) diffGutter {
@@ -245,15 +224,15 @@ func (g diffGutter) mark(kind diff.Kind) string {
 	return kind.String()
 }
 
-// DiffRow represents a precomputed review row. A nil line is a heading or
-// annotation. Old and New on a line are authoritative even for partial hunks.
+// DiffRow is a row computed elsewhere. Without a Line it is a heading or a note. The Old
+// and New numbers of a Line are drawn as they are.
 type DiffRow struct {
 	Line *diff.Line
 	Note string
 }
 
-// DiffCode projects precomputed rows into one searchable, copyable code block.
-// It panics on invalid line kinds, just like NewDiff.
+// DiffCode turns rows into one block of code that can be searched and copied. It panics for
+// an invalid line kind.
 func DiffCode(theme Theme, rows []DiffRow) *Code {
 	d := Diff{theme: theme}
 	var numbers margin

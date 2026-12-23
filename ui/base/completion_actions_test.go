@@ -112,8 +112,6 @@ func TestCompletionActivationAcceptsTheAddressedCandidate(t *testing.T) {
 	}
 }
 
-// aroundCursor is a completion that is not bound to an editor. The test moves token and
-// says whether there is one.
 func aroundCursor(token *base.Token, present *bool) (*base.Completion, *inquiries[base.Token, []base.Candidate]) {
 	asked := new(inquiries[base.Token, []base.Candidate])
 	return base.NewCompletion(base.CompletionConfig{
@@ -167,11 +165,9 @@ func TestCandidatesAreOnOfferOnlyForTheTokenAtTheCursor(t *testing.T) {
 	if asked.last().deliver(found); c.Pending() || !c.Open() {
 		t.Fatal("the token did not get its candidates")
 	}
-	// What the source searches has changed, so the earlier candidates mean nothing.
 	if c.Refresh(); !c.Pending() || c.Open() {
 		t.Fatal("the earlier candidates are still on offer")
 	}
-	// The cursor moves without telling the completion.
 	token.Query = "other"
 	if asked.last().deliver(found); c.Open() {
 		t.Fatal("candidates for another token are on offer")

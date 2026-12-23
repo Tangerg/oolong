@@ -16,9 +16,6 @@ func BenchmarkDefaultEditorKeys(b *testing.B) {
 	}
 }
 
-// A hint reads the keys a controller actually handles. A controller left on its
-// defaults has no map of its own, and its hint must still name the default keys
-// rather than nothing.
 func TestKeysForNamesTheDefaultsAControllerHandles(t *testing.T) {
 	transcript := base.NewTranscript(base.TranscriptConfig{})
 	for name, test := range map[string]struct {

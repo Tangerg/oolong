@@ -14,17 +14,15 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Slider asks for a whole number within bounds, by key or by dragging along a track.
-// The number belongs to a [Value]. The bounds limit what the slider asks for, and a
-// number of its own when they change. They do not limit [Value.Set], so the thumb can
-// rest at an end while the number is beyond it.
-//
-// Construct it with [NewSlider]. A Slider must not be copied after first use.
+// Slider asks for a whole number within bounds, by key or by a drag along its track. The
+// number is kept in a [Value], which something else can set outside the bounds; the thumb
+// then stays at the end. Create it with [NewSlider]. A Slider must not be copied after
+// first use.
 type Slider struct {
 	dress
 	owner    *Value[int]
 	follower *follower
-	// own says that the slider made its owner, so new bounds also move the number.
+	// own is set if the slider made owner, so that new bounds may also change the number.
 	own bool
 
 	minimum, maximum int
@@ -38,24 +36,23 @@ type Slider struct {
 
 type SliderConfig struct {
 	Key string
-	// Initial is the number to start from, clamped to the bounds.
+	// Initial is clamped to the bounds.
 	Initial int
-	// Owner is where the number lives when it does not belong to this control alone. It
-	// excludes Initial.
+	// Owner holds a number that is shared with other code. It excludes Initial.
 	Owner *Value[int]
-	// Minimum and Maximum are inclusive and may be equal, as they are when unset.
+	// Minimum and Maximum are both included and may be equal.
 	Minimum, Maximum int
-	// Step is the keyboard increment. Zero means one.
+	// Step is the change for one key. Zero means one.
 	Step  int
 	Label string
-	// Look is what the slider is drawn with. Nil draws it with the zero [Look].
+	// Look may be nil, which uses the zero [Look].
 	Look LookSource
-	// Keys maps slider actions. Nil uses [DefaultSliderKeys].
+	// Keys may be nil, which uses [DefaultSliderKeys].
 	Keys *keymap.Map
 }
 
-// NewSlider panics for reversed bounds or ones whose span int cannot represent, a
-// negative Step, or an Owner next to an Initial.
+// NewSlider panics for reversed bounds, for bounds whose difference overflows an int, for a
+// negative Step, and for an Owner together with Initial.
 func NewSlider(config SliderConfig) *Slider {
 	s := &Slider{step: 1, label: strings.Clone(config.Label)}
 	s.owner, s.own = ownedValue(config.Owner, config.Initial)
@@ -78,33 +75,25 @@ func NewSlider(config SliderConfig) *Slider {
 
 func (s *Slider) Element() scene.Element { return s.element }
 
-// Bindings reads [DefaultSliderKeys] until a map is set.
+// Bindings uses [DefaultSliderKeys] until a map is set.
 func (s *Slider) Bindings() *Bindings { return s.keys }
 
-// Owner is where the number lives. Set it there to change it without asking.
 func (s *Slider) Owner() *Value[int] { return s.owner }
 
-// Value is the number in force.
 func (s *Slider) Value() int { return s.owner.Get() }
 
-// Revision identifies the number in force.
 func (s *Slider) Revision() uint64 { return s.owner.Revision() }
 
-// Error is what went wrong with the latest request a key or a drag made. It is shown
-// below the slider until the next one.
+// Error returns the error of the last request made by key or drag. It is shown below the
+// slider until the next one.
 func (s *Slider) Error() error { return s.feedback.err }
 
-// Bounds returns the inclusive minimum and maximum.
 func (s *Slider) Bounds() (minimum, maximum int) {
 	return s.minimum, s.maximum
 }
 
-// SetBounds changes the inclusive range, and with it a number of the slider's own that
-// lies outside.
-//
-// A reversed range or one whose span cannot be represented by int is a programmer
-// error and panics. The latter cannot be mapped onto a finite terminal extent without
-// giving the same position two incompatible integer meanings.
+// SetBounds also moves a number of the slider's own into the bounds. It panics for reversed
+// bounds and for bounds whose difference overflows an int.
 func (s *Slider) SetBounds(minimum, maximum int) {
 	requireMutable(s.element)
 	if s.own {
@@ -127,13 +116,9 @@ func (s *Slider) admits(value int) bool { return value >= s.minimum && value <= 
 
 func (s *Slider) clamp(value int) int { return min(max(value, s.minimum), s.maximum) }
 
-// Step returns how much one increase or decrease changes the value.
 func (s *Slider) Step() int { return s.step }
 
-// SetStep changes the keyboard increment. A non-positive step is a programmer error
-// and panics: zero would make an arrow key do nothing and a negative one would make
-// it move the value the way the other arrow does, neither of which a slider can
-// report to the user as anything but being broken.
+// SetStep panics for a step below one.
 func (s *Slider) SetStep(step int) {
 	if step <= 0 {
 		panic("base: slider step must be positive")
@@ -141,8 +126,8 @@ func (s *Slider) SetStep(step int) {
 	setting.Assign(s.element, &s.step, step)
 }
 
-// Move asks for the number a signed count of steps away, or for the bound on the way
-// there. It reports whether the owner took the request.
+// Move asks for the number steps away, stopping at the bounds, and reports whether the
+// request was accepted.
 func (s *Slider) Move(steps int) bool { return s.ask(s.stepped(steps)) }
 
 func (s *Slider) stepped(steps int) int {
@@ -157,7 +142,6 @@ func (s *Slider) stepped(steps int) int {
 	}
 }
 
-// ask requests a number for a reader, who is shown what went wrong.
 func (s *Slider) ask(value int) bool {
 	return s.feedback.run(s.element, func() (scene.ActionState, error) {
 		return s.owner.Request(context.Background(), value)
@@ -172,17 +156,15 @@ func (s *Slider) SetLabel(label string) {
 	setting.AssignText(s.element, &s.label, label)
 }
 
-// Position maps the number in force onto the nearest of cells positions, zero
-// through cells-1. A press asks for the number nearest its cell, so the two mappings
-// agree: pressing a cell puts the thumb on it whenever the range has a number
-// for every cell.
+// Position returns the cell of the thumb on a track with this many cells. A press on a cell
+// moves the thumb to it, as long as there is a number for every cell.
 func (s *Slider) Position(cells int) int {
 	return layout.ScaleNearest(cells-1, s.clamp(s.Value())-s.minimum, s.maximum-s.minimum)
 }
 
 func (s *Slider) HeightForWidth(int) int { return 1 + feedbackRows(s.Error()) }
 
-// Draw writes the number. The whole width is its track.
+// Draw writes the number and uses the whole width as the track.
 func (s *Slider) Draw(frame scene.Frame) {
 	s.DrawTrack(frame, func(frame scene.Frame) image.Rectangle {
 		text.Of(strconv.Itoa(s.Value()), s.Look().Text).Draw(frame.View, 0, 0)
@@ -190,18 +172,15 @@ func (s *Slider) Draw(frame scene.Frame) {
 	})
 }
 
-// DrawTrack paints the slider with a painter of this frame's own, which returns where
-// it drew the track. Once the frame commits, a pointer there reaches the number at its
-// cell. [Slider.Position] is the cell of the thumb. An error keeps its row below.
-// It panics unless the slider is mounted in the frame's scene outside read-only
-// projection.
+// DrawTrack draws the slider with paint, which returns the area of the track. A press there
+// asks for the number at its cell, and [Slider.Position] is the cell of the thumb. It
+// panics unless the slider is mounted in the scene of frame.
 func (s *Slider) DrawTrack(frame scene.Frame, paint func(frame scene.Frame) (track image.Rectangle)) {
 	requireProjection(s.element, frame)
 	frame = feedbackFrame(frame, s.Error(), s.Look())
 	s.pointer.Stage(frame, paint(frame))
 }
 
-// handleEvent applies bound keys and a left-button drag to the number.
 func (s *Slider) handleEvent(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok {
@@ -215,16 +194,15 @@ func (s *Slider) handleEvent(event scene.Event) scene.EventResult {
 	return event.Result(true)
 }
 
-// Do runs an action for a reader, who finds what went wrong in [Slider.Error]. It
-// reports whether the action was one of the slider's and its owner took the request.
+// Do runs an action and keeps an error for [Slider.Error]. It returns false for an action
+// that the slider does not have and for a request that was refused.
 func (s *Slider) Do(action keymap.Action) bool {
 	value, ok := s.reached(action)
 	return ok && s.ask(value)
 }
 
-// Request runs an action and returns its outcome to the caller, for one that acts on
-// the slider from somewhere else and shows the outcome there. It returns
-// [scene.ErrUnavailable] for an action the slider does not have.
+// Request runs an action and returns the outcome, for a caller that shows it elsewhere. An
+// action that the slider does not have returns [scene.ErrUnavailable].
 func (s *Slider) Request(ctx context.Context, action keymap.Action) (scene.ActionState, error) {
 	value, ok := s.reached(action)
 	if !ok {
@@ -233,7 +211,6 @@ func (s *Slider) Request(ctx context.Context, action keymap.Action) (scene.Actio
 	return s.owner.Request(ctx, value)
 }
 
-// reached is the number an action asks for.
 func (s *Slider) reached(action keymap.Action) (value int, ok bool) {
 	switch action {
 	case Decrease:

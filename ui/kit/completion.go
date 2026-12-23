@@ -12,28 +12,23 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// CompletionConfig puts the candidates of a base completion in a popup beside the
-// editor they complete.
+// CompletionConfig describes a [base.Completion] in a popup beside its editor.
 type CompletionConfig struct {
-	// Behavior finds the candidates and accepts one. It needs an Editor, and the skin
-	// draws the rows with its theme, so Look must be nil.
+	// Behavior needs an Editor. Its Look must be nil, because the popup uses the theme.
 	Behavior base.CompletionConfig
 	Scope    *ThemeScope
-	// Content is what the popup covers part of, with the editor somewhere inside it. The
-	// popup has only this much room, so pass the page rather than the editor alone.
+	// Content contains the editor and limits the popup, so pass the whole page instead of
+	// the editor.
 	Content scene.Element
 	Title   string
-	// MinColumns is how wide the popup is around shorter candidates, so that the title
-	// and the hints fit and the width does not change with every query.
+	// MinColumns is the least width of the popup, for example for its title and hints.
 	MinColumns int
-	// Hints name keys of the completion below its rows, such as [base.Accept].
+	// Hints name keys shown below the rows, such as [base.Accept].
 	Hints []keymap.Action
 }
 
-// Completion lays a popup over an interface and passes it the keys typed at its editor
-// before the editor sees them. The popup opens below the editor, or above it where more
-// of it fits. A Completion must not be copied after first use: its controller retains
-// this appearance.
+// Completion shows candidates in a popup below the editor, or above it where more of it
+// fits. A Completion must not be copied after first use.
 type Completion struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -45,9 +40,8 @@ type Completion struct {
 	group      *scene.Group
 }
 
-// NewCompletion panics without an Editor, for Content that is empty or belongs to
-// another scene relation, or for a Behavior that [base.NewCompletion] refuses or that
-// sets Look.
+// NewCompletion panics without an Editor, for a Look in Behavior, for Content that is empty
+// or mounted elsewhere, and like [base.NewCompletion].
 func NewCompletion(config CompletionConfig) *Completion {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("completion Behavior.Look", config.Behavior.Look == nil)
@@ -84,8 +78,6 @@ func NewCompletion(config CompletionConfig) *Completion {
 	return c
 }
 
-// place anchors the popup to the editor. Without one in sight there is nothing to
-// stand beside, and the popup is not shown.
 func (c *Completion) place(space scene.Space) image.Rectangle {
 	editor, shown := space.Area(c.editor.Element())
 	if !shown || !c.controller.Open() {
@@ -108,5 +100,5 @@ func (c *Completion) help() Help {
 
 func (c *Completion) Controller() *base.Completion { return c.controller }
 
-// Element is Content with the popup over it.
+// Element returns Content with the popup above it.
 func (c *Completion) Element() scene.Element { return c.group.Element() }

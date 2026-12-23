@@ -9,8 +9,8 @@ import (
 
 const maxUndo = 200
 
-// Replaying the initiating view restores both endpoints. Peers use change instead.
-// Marks preserve identities that plain text cannot reconstruct.
+// editSnapshot restores the cursor and selection of the view that made the edit. Other views
+// map theirs through change.
 type editSnapshot struct {
 	view          weak.Pointer[Editor]
 	change        ChangeMap
@@ -27,8 +27,7 @@ func snapshotEdit(view *Editor, patch editPatch, change ChangeMap) editSnapshot 
 	}
 }
 
-// A discarded snapshot must release its text and marks even when the stack keeps
-// spare capacity. Weak view references prevent undo from extending a view's lifetime.
+// editHistory refers to its views weakly, so that undo does not keep one alive.
 type editHistory struct {
 	undo, redo []editSnapshot
 	typist     weak.Pointer[Editor]
@@ -38,8 +37,7 @@ func (s *EditSession) forgetHistory() {
 	s.history = editHistory{}
 }
 
-// A typing run has one undo snapshot even though every keystroke publishes a
-// change. Retain the combined replaced interval, not an ever-growing edit log.
+// extend merges change into the last step, so that a typing run is one undo step.
 func (h *editHistory) extend(change ChangeMap) {
 	previous := &h.undo[len(h.undo)-1].change
 	start, oldEnd, newEnd := previous.Bounds()
@@ -65,8 +63,7 @@ func (s *EditSession) undo(view *Editor) { s.travel(view, &s.history.undo, &s.hi
 
 func (s *EditSession) redo(view *Editor) { s.travel(view, &s.history.redo, &s.history.undo) }
 
-// travel ends typing even when the requested stack is empty. Moving its top
-// snapshot swaps ownership of marks with the session.
+// travel ends a typing run even if there is nothing to undo.
 func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 	if len(*from) == 0 {
 		view.endTyping()
@@ -79,7 +76,7 @@ func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 	*from = slices.Delete(*from, last, last+1)
 	next, previous := snapshot.patch.exchange(s.editBuffer, false)
 	current := snapshotEdit(view, previous, snapshot.change.inverse())
-	// A peer replays the document change without adopting the initiating view's caret.
+	// Another view keeps its own cursor.
 	if current.view != snapshot.view {
 		current.view = weak.Pointer[Editor]{}
 	}
@@ -114,8 +111,7 @@ func (s *EditSession) prepareHistory(view *Editor, policy editHistoryPolicy, pre
 		s.history.endTyping(view)
 		return
 	}
-	// Typing and same-line backspace never add a line. After the first
-	// selection replacement, the run edits only the resulting line.
+	// Within a run, typing and deleting stay on one line once the selection is replaced.
 	if policy == coalesceEdit && s.history.typist.Value() == view {
 		s.history.extend(change)
 		return

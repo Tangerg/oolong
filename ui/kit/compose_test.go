@@ -23,8 +23,6 @@ func typeInto(scenes *scenetest.Scope, c *kit.Editor, s string) {
 func TestADefaultEditorTakesText(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// An editor configured with nothing but its defaults must still answer keys.
-	// One that looked finished and answered no keys would be the worse kind of broken.
 	c := kit.NewEditor(kit.EditorConfig{})
 	typeInto(scenes, c, "hello")
 	if got := c.Controller().Text(); got != "hello" {
@@ -49,8 +47,6 @@ func TestEditorResetEmptiesTheField(t *testing.T) {
 func TestEditorLeavesEnterToItsInterface(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Whether enter sends or breaks the line is the interface's decision. An editor
-	// that swallowed it would take that decision away from everything embedding one.
 	c := kit.NewEditor(kit.EditorConfig{})
 	if scenes.Mount(c).Handle(input.Key{Code: input.Enter}) {
 		t.Fatal("the editor consumed enter")
@@ -126,8 +122,6 @@ func TestEditorMaxRowsMeansWhatTheBaseEditorsDoes(t *testing.T) {
 }
 
 func TestStatusAdvancesOnlyWhenTold(t *testing.T) {
-	// It holds no clock, which is what lets a test step it and what keeps an idle
-	// interface from waking up to animate.
 	s := kit.Status{Theme: kit.Theme{Glyphs: kit.Glyphs{Spinner: "ab"}}, Label: "thinking"}
 	first := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	again := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
@@ -153,7 +147,6 @@ func TestStatusPinsTheElapsedTimeToTheRight(t *testing.T) {
 }
 
 func TestStatusDropsTheElapsedTimeWithNoRoomForIt(t *testing.T) {
-	// A number crushed against a truncated label is worse than no number.
 	s := kit.Status{Theme: kit.Theme{Glyphs: kit.ASCII()}, Label: "thinking", Elapsed: "4s"}
 	rows := gridtest.Paint(3, 1, func(v grid.View) { s.Draw(v) })
 	if strings.Contains(rows[0], "4s") {
@@ -162,8 +155,6 @@ func TestStatusDropsTheElapsedTimeWithNoRoomForIt(t *testing.T) {
 }
 
 func TestAnEntryMeasuresWhatItThenDraws(t *testing.T) {
-	// Printing takes a row count before there is a view, so the two have to agree or
-	// the block below lands on top of the entry.
 	m := kit.Entry{Label: "build", Body: kit.NewParagraph("one two three four five six seven eight nine", grid.Style{})}
 	width := 20
 	rows := gridtest.Paint(width, m.HeightForWidth(width)+3, func(v grid.View) { m.Draw(v) })
@@ -195,7 +186,6 @@ func TestAnEntryWithoutALabelUsesTheWholeWidth(t *testing.T) {
 }
 
 func TestAnEntryLeavesRoomAfterItself(t *testing.T) {
-	// Consecutive entries that ran together would read as one.
 	m := kit.Entry{Label: "build", Body: kit.NewParagraph("short", grid.Style{})}
 	if got := m.HeightForWidth(20); got != 3 {
 		t.Fatalf("= %d rows, want the label, the body and a blank row", got)
@@ -260,8 +250,6 @@ func TestAnEntryCanBeCopiedWithoutCopyingItsVisualGutter(t *testing.T) {
 	}
 }
 
-// An entry labels any passive body the way it labels a paragraph, and copying it
-// reads that body's own text.
 func TestAnEntryLabelsAnyPassiveBody(t *testing.T) {
 	body := kit.Stack{kit.Label{Text: "first"}, kit.Split{Start: text.Of("second", grid.Style{}), End: text.Of("done", grid.Style{})}}
 	entry := kit.Entry{Label: "build", Body: body}
@@ -296,8 +284,6 @@ func TestAnIndentRuleMarksEveryBodyRowWithoutProjectingText(t *testing.T) {
 	}
 }
 
-// A framed block copies as its text: the frame takes rows and columns and says
-// nothing, and the body's rows sit where the body is drawn.
 func TestAFramedBodyMeasuresDrawsAndCopiesInsideItsFrame(t *testing.T) {
 	framed := kit.Framed{Box: kit.Box{Theme: kit.Theme{Glyphs: kit.ASCII()}, Padding: layout.Symmetric(0, 1)}, Body: kit.NewParagraph("one two three", grid.Style{})}
 	if got := framed.HeightForWidth(11); got != 4 {

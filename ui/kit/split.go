@@ -9,13 +9,11 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Split is one row holding Start at its left and End pinned whole against its
-// right edge. End is what a reader needs complete — a count, a duration, a state —
-// so when the row cannot hold both with Gap between them End is dropped rather than
-// cut, and Start, which truncates with Ellipsis, takes the whole row.
+// Split is a row with Start on the left and End on the right. If both do not fit with Gap
+// between them, End is left out and Start is truncated.
 type Split struct {
 	Start, End text.Line
-	// Gap separates Start from End. Zero uses one column; a negative gap panics.
+	// Gap is the space between them. Zero means one column, and a negative one panics.
 	Gap      int
 	Ellipsis string
 }
@@ -24,7 +22,7 @@ var _ text.Projector = Split{}
 
 func (Split) HeightForWidth(int) int { return 1 }
 
-// Draw panics for a negative Gap before changing cells, even for an empty view.
+// Draw panics for a negative Gap.
 func (s Split) Draw(v grid.View) {
 	gap := s.gap()
 	width, height := v.Size()
@@ -38,9 +36,7 @@ func (s Split) Draw(v grid.View) {
 	}
 }
 
-// Rows projects Start whole and End where Draw pins it, so a selection over the
-// row names the complete text rather than what truncation left. It panics for a
-// negative Gap, like Draw.
+// Rows returns the whole Start even where Draw truncates it. It panics for a negative Gap.
 func (s Split) Rows(width int) []text.Row {
 	gap := s.gap()
 	start := s.Start.Display()
@@ -52,8 +48,7 @@ func (s Split) Rows(width int) []text.Row {
 	return []text.Row{{Content: slices.Concat(start, padding, s.End.Display())}}
 }
 
-// layout is how many columns Start may take and how many End occupies, zero when
-// the row cannot hold End beside at least one column of Start.
+// layout returns the columns for Start and End. end is zero if End is left out.
 func (s Split) layout(width, gap int) (room, end int) {
 	end = s.End.Width()
 	if end == 0 || layout.Sum(end, gap, 1) > width {

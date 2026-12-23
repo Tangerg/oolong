@@ -44,7 +44,7 @@ func TestCellGlyphComposesAcrossCellBasedComponents(t *testing.T) {
 	glyphs := kit.ASCII()
 	accent := newCellGlyph(t, "e\u0301")
 	glyphs.BarFull = accent
-	glyphs.BarSteps[3] = newCellGlyph(t, "+") // Four eighths of a cell.
+	glyphs.BarSteps[3] = newCellGlyph(t, "+") // four eighths of a cell
 	progress := kit.Progress{Theme: kit.Theme{Glyphs: glyphs}, Done: 1, Total: 2}
 	gridtest.RequireRows(t, gridtest.Paint(3, 1, progress.Draw), []string{"e\u0301+-"})
 	chart := kit.BarChart{Theme: kit.Theme{Glyphs: glyphs}, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}

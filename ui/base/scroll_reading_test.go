@@ -11,9 +11,6 @@ import (
 func TestScrollRevealMovesAsLittleAsItCan(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A reader stepping through search results wants the text around them to stay put
-	// where it already fits. Centring every result loses the context that made it
-	// worth finding.
 	for _, tc := range []struct {
 		name       string
 		offset     int
@@ -43,7 +40,6 @@ func TestScrollRevealMovesAsLittleAsItCan(t *testing.T) {
 func TestScrollRevealStopsFollowing(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A row was asked for, and following the end would scroll away from it at once.
 	var s base.Scroll
 	s.ToBottom()
 	stageScroll(scenes, &s, 100, 5)
@@ -62,8 +58,6 @@ func TestScrollRevealStopsFollowing(t *testing.T) {
 func TestScrollRevealShowsWhereReadingBegins(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A match taller than the window: its start wins, or the reader is shown the end
-	// of something and left to scroll back for what it was part of.
 	var s base.Scroll
 	stageScroll(scenes, &s, 100, 3)
 	s.Reveal(20, 40)
@@ -71,7 +65,6 @@ func TestScrollRevealShowsWhereReadingBegins(t *testing.T) {
 		t.Errorf("offset = %d, want the start of the range", got)
 	}
 
-	// And a range that fits is brought in whole.
 	s.Reveal(60, 62)
 	if got := s.Offset(); got != 60 {
 		t.Errorf("offset = %d, want 60", got)
@@ -122,9 +115,6 @@ func TestZeroScrollPreservesPendingReveal(t *testing.T) {
 	}
 }
 
-// TestScrollTakesTheTerminalsWordForWhatANotchIs. The same code used to scroll three
-// times as far on Apple Terminal as on iTerm2, because it moved a fixed number of rows
-// per report and they send a different number of reports.
 func TestScrollTakesTheTerminalsWordForWhatANotchIs(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -138,7 +128,6 @@ func TestScrollTakesTheTerminalsWordForWhatANotchIs(t *testing.T) {
 		return s.Offset()
 	}
 
-	// One notch is three rows on both, however many reports it took to say so.
 	if got := notch(input.Wheel{Reports: 3, Rows: 3}); got != 3 {
 		t.Errorf("a notch on a terminal that sends three reports moved %d rows, want 3", got)
 	}

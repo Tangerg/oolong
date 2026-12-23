@@ -9,9 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// Backspace at the start of the document is a handled no-op. It used to leave
-// the typing run open, so the next character joined the edits before it and one
-// Undo restored text the user had already deleted.
 func TestBackspaceAtTheStartClosesTheTypingRun(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("hello")

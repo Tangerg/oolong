@@ -23,8 +23,6 @@ func regionRelease(x, y int) input.Mouse {
 	return input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: image.Pt(x, y)}
 }
 
-// pointerControl is the smallest control around a [base.Pointer]: it stages one area
-// and hands the pointer every event its element receives.
 type pointerControl struct {
 	base.Pointer
 	root *scenetest.Scene
@@ -47,11 +45,9 @@ func newPointerControl(t *testing.T, area image.Rectangle) *pointerControl {
 	return c
 }
 
-// Show draws a frame with the control at area.
 func (c *pointerControl) Show(area image.Rectangle) {
 	c.area = area
 	c.root.Draw(grid.NewSurface(20, 20).View())
 }
 
-// Handle delivers event through the scene.
 func (c *pointerControl) Handle(event input.Event) bool { return c.root.Handle(event) }

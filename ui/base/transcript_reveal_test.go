@@ -12,7 +12,6 @@ import (
 
 const revealedItem = 15
 
-// revealTranscript is a page of items long enough to leave most of them out of view.
 func revealTranscript(t *testing.T) (*base.Transcript, *scene.Root, []base.BlockID) {
 	t.Helper()
 	m := transcriptModel(t, base.TranscriptConfig{})
@@ -26,8 +25,6 @@ func revealTranscript(t *testing.T) (*base.Transcript, *scene.Root, []base.Block
 	return m, root, ids
 }
 
-// A request names an item, not the rows it had when it was made. Whatever moves those
-// rows before the next frame, the item is what that frame shows.
 func TestARevealedBlockIsShownWhateverMovesItsRows(t *testing.T) {
 	grown := strings.TrimSuffix(strings.Repeat("grown\n", 20), "\n")
 	for _, test := range []struct {
@@ -78,8 +75,6 @@ func TestARevealBeforeTheFirstFrameDecidesWhatItShows(t *testing.T) {
 	}
 }
 
-// Several commands can arrive between two frames. Each acts on where the one before it
-// leads, although no frame has shown that yet.
 func TestScrollingContinuesFromAnUnshownReveal(t *testing.T) {
 	m, root, ids := revealTranscript(t)
 	m.RevealBlock(ids[revealedItem])
@@ -92,8 +87,6 @@ func TestScrollingContinuesFromAnUnshownReveal(t *testing.T) {
 	}
 }
 
-// Showing an item that a reflow leaves in view must not move the reader off the text
-// they were at.
 func TestARevealedBlockInViewKeepsTheReaderAcrossReflow(t *testing.T) {
 	m, root, ids := revealTranscript(t)
 	m.Scroll().By(20)

@@ -7,35 +7,29 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Select asks for one of its options. Its cursor is its answer: moving to an option
-// chooses it, and an answer that changes elsewhere moves the cursor.
-//
-// The answer belongs to a [Value]. A Select that made its own starts on one of its
-// options, and takes another when the one it has is no longer offered. It only ever asks
-// for an answer shared through [SelectConfig.Owner], which may not be on offer. Nothing
-// is chosen then.
-//
-// Construct it with [NewSelect]. A Select must not be copied after first use.
+// Select asks for one of its options. The cursor is the answer: moving it chooses, and a
+// change of the answer from elsewhere moves it. The answer is kept in a [Value]. One of its
+// own always stays on an option, if there are any. A shared one, from Owner in
+// [SelectConfig], may not be offered, and then nothing is chosen. Create it with
+// [NewSelect]. A Select must not be copied after first use.
 type Select[T comparable] struct {
 	choices[T]
 	owner    *Value[T]
 	follower *follower
-	// own says that the Select made its owner, so it may take another option by itself.
+	// own is set if the Select made owner, so that it may change the answer itself.
 	own bool
 }
 
 type SelectConfig[T comparable] struct {
 	OptionsConfig[T]
-	// Initial is the answer to start from. The first option is used when it is not on
-	// offer.
+	// Initial is replaced by the first option if it is not offered.
 	Initial T
-	// Owner is where the answer lives when it does not belong to this control alone. It
-	// excludes Initial.
+	// Owner holds an answer that is shared with other code. It excludes Initial.
 	Owner *Value[T]
 }
 
-// NewSelect panics for a negative MaxRows, an unknown Axis, two options that share a
-// value, or an Owner next to an Initial.
+// NewSelect panics for a negative MaxRows, an unknown Axis, two options with the same
+// value, and an Owner together with Initial.
 func NewSelect[T comparable](config SelectConfig[T]) *Select[T] {
 	s := &Select[T]{}
 	s.owner, s.own = ownedValue(config.Owner, config.Initial)
@@ -60,7 +54,6 @@ func NewSelect[T comparable](config SelectConfig[T]) *Select[T] {
 	return s
 }
 
-// ownedValue is the value a control shows: the one it was given, or one of its own.
 func ownedValue[T comparable](owner *Value[T], initial T) (value *Value[T], own bool) {
 	if owner == nil {
 		return NewValue(ValueConfig[T]{Initial: initial}), true
@@ -72,10 +65,9 @@ func ownedValue[T comparable](owner *Value[T], initial T) (value *Value[T], own 
 	return owner, false
 }
 
-// SetItems replaces the options. The answer keeps its option wherever that moved. When
-// it is gone, a Select with an answer of its own takes the option now on the cursor's
-// row. The slice is copied. SetItems panics, leaving the control as it was, for two
-// options that share a value.
+// SetItems replaces the options. If the answer is no longer offered, a Select with a value
+// of its own takes the option on the cursor's row. Two options with the same value panic,
+// and nothing has changed.
 func (s *Select[T]) SetItems(options []Option[T]) {
 	requireMutable(s.element)
 	at, offered := optionPlaces(options)[s.Value()]
@@ -96,30 +88,27 @@ func (s *Select[T]) SetItems(options []Option[T]) {
 	})
 }
 
-// follow moves the cursor to the answer in force, if that is on offer.
 func (s *Select[T]) follow() {
 	if at, offered := s.find(s.Value()); offered {
 		s.moveTo(at)
 	}
 }
 
-// Owner is where the answer lives.
 func (s *Select[T]) Owner() *Value[T] { return s.owner }
 
-// Value is the answer in force. It is not on offer when [Select.Chosen] finds nothing.
+// Value returns the answer, which may not be offered; see [Select.Chosen].
 func (s *Select[T]) Value() T { return s.owner.Get() }
 
-// Revision identifies the answer in force.
 func (s *Select[T]) Revision() uint64 { return s.owner.Revision() }
 
-// Chosen is the option in force, and whether the answer is on offer.
+// Chosen returns the option of the answer, or false if it is not offered.
 func (s *Select[T]) Chosen() (Option[T], bool) {
 	at, _ := s.find(s.Value())
 	return s.At(at)
 }
 
-// Choose asks for the option with a value, as a reader who moves there does, and
-// reports whether it is on offer.
+// Choose asks for the option with this value, as moving the cursor does, and reports
+// whether it is offered.
 func (s *Select[T]) Choose(value T) bool {
 	offered := s.offers(value)
 	if offered {
@@ -128,14 +117,13 @@ func (s *Select[T]) Choose(value T) bool {
 	return offered
 }
 
-// ask requests an answer for a reader, who is shown what went wrong.
 func (s *Select[T]) ask(value T) {
 	s.feedback.run(s.element, func() (scene.ActionState, error) {
 		return s.owner.Request(context.Background(), value)
 	})
 }
 
-// turn goes around the options, so one key can answer a yes or a no.
+// turn moves to the next option and wraps, so that one key is enough for yes or no.
 func (s *Select[T]) turn(row int, action keymap.Action) bool {
 	if action != Toggle || row < 0 {
 		return false

@@ -14,11 +14,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// tall is content of a fixed height that writes its own row number, so a test can see
-// which part of it reached the screen.
 type tall struct {
-	rows int
-	// mouse is the last position it was handed, in its own coordinates.
+	rows    int
 	mouse   image.Point
 	told    int
 	focused bool
@@ -53,8 +50,6 @@ func (c *tall) Focus(has bool) {
 func TestAWindowShowsThePartOfItsContentItIsScrolledTo(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// The content is drawn at its whole height into a view that begins above the box,
-	// so the rows off the top fall away and nothing had to be told it was scrolled.
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 10})})
 	scenes.Paint(6, 3, p)
 	p.Scroll().By(3)
@@ -76,9 +71,6 @@ func TestAWindowCannotBeScrolledPastItsContent(t *testing.T) {
 func TestAWindowTakesTheWheelAndPassesOnTheRest(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Content that answered the wheel as well would scroll twice as far as the reader
-	// asked. Everything else a pointer does is the content's, in the content's own
-	// coordinates — which here means the row it is over and not the row on screen.
 	content := &tall{rows: 20}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
 	scenes.Paint(6, 4, p)
@@ -107,8 +99,6 @@ func TestAWindowTakesTheWheelAndPassesOnTheRest(t *testing.T) {
 func TestAWindowScrollsOnlyWhatItsContentDeclined(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Content with arrow keys of its own keeps them. A window that took them first
-	// would make a list inside one impossible to move through.
 	content := &tall{rows: 20}
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(content)})
 	scenes.Paint(6, 4, p)
@@ -191,8 +181,6 @@ func TestAnEmptyWindowDrawsNothingAndAnswersNothing(t *testing.T) {
 func TestAWindowAnswersToTheNameOfWhatItDoes(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Its own actions and its content's, which is what lets one be driven from a menu
-	// or from a command typed by name.
 	p := base.NewViewport(base.ViewportConfig{Content: scenes.Element(&tall{rows: 20})})
 	scenes.Paint(6, 4, p)
 

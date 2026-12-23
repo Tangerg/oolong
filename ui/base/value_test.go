@@ -15,7 +15,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// deciding is a value whose owner gives every request the same answer.
 func deciding(state scene.ActionState, err error) *base.Value[int] {
 	return base.NewValue(base.ValueConfig[int]{Change: func(context.Context, int) (scene.ActionState, error) { return state, err }})
 }
@@ -72,7 +71,6 @@ func TestAStartedRequestCanBeWithdrawnUntilItIsAnswered(t *testing.T) {
 	}
 }
 
-// numberShown are two different controls over one number, with what each made of it.
 type numberShown struct {
 	slider *base.Slider
 	choice *base.Select[int]
@@ -104,7 +102,6 @@ func TestAValueReachesEveryControlBeforeAnyObserver(t *testing.T) {
 	settled := false
 	owner.Subscribe(func() {
 		observe()
-		// An observer may decide otherwise while the others are still being told.
 		if !settled {
 			settled = true
 			owner.Set(1)
@@ -167,7 +164,6 @@ func TestAValueTellsASubscriberOnlyOfChanges(t *testing.T) {
 	}
 }
 
-// A control that is not on screen must not get around one that is being drawn.
 func TestAValueCannotChangeWhileAnyOfItsControlsIsDrawn(t *testing.T) {
 	asked := 0
 	owner := base.NewValue(base.ValueConfig[int]{Change: func(context.Context, int) (scene.ActionState, error) {

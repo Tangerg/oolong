@@ -47,8 +47,6 @@ func TestDialogOwnsOpenPolicyAndSceneRestoresFocus(t *testing.T) {
 	}
 }
 
-// A dialog that opens while someone is typing must not take the key they pressed
-// for what was on screen before it.
 func TestADialogTakesNoKeyTypedBeforeItAppears(t *testing.T) {
 	scenes := scenetest.For(t)
 

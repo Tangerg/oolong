@@ -21,16 +21,13 @@ var (
 type PrompterConfig struct {
 	Input  io.Reader
 	Output io.Writer
-	// The limit excludes the line ending. Zero imposes no transport limit;
-	// field validation remains authoritative for accepted answers.
+	// MaxAnswerBytes limits an answer without its line ending. Zero means no limit.
 	MaxAnswerBytes int
 }
 
-// Prompter retains read-ahead across forms over one borrowed input stream. Reuse
-// it for successive Ask calls; creating another reader would lose buffered input.
-// A Prompter must not be copied after construction. Calls must be serial;
-// callbacks cannot start another form before Ask returns.
-// The caller retains responsibility for closing the input and output.
+// Prompter asks the questions of forms in words over one input and output. Use the same one
+// for all forms, because it may have read ahead, and for one form at a time. It does not
+// close its input or output. A Prompter must not be copied after first use.
 type Prompter struct {
 	_              identity.NoCopy
 	input          *bufio.Reader
@@ -49,14 +46,10 @@ func NewPrompter(cfg PrompterConfig) (*Prompter, error) {
 	return &Prompter{input: bufio.NewReader(cfg.Input), output: cfg.Output, maxAnswerBytes: cfg.MaxAnswerBytes}, nil
 }
 
-// Ask leaves field validation and submission with the form. An unavailable
-// spoken field or failed input cannot silently submit an incomplete form.
-// Owner failures stop collection even when a domain effect was accepted; only
-// correctable parse and validation failures ask for another answer.
-// Oversized answers are discarded through their line ending before returning
-// ErrAnswerTooLong, so a later Ask can resume at the next answer.
-// Only bare io.EOF completes an unterminated answer; other input failures must
-// not turn partial input into a submitted answer.
+// Ask asks for every field and submits the form. An answer that cannot be parsed or fails
+// its check is asked for again. Any other error ends the form without submitting it. An
+// answer that is too long is skipped up to its end and returns [ErrAnswerTooLong]. Only a
+// bare [io.EOF] completes an answer without a line ending.
 func (p *Prompter) Ask(form *base.Form) (scene.ActionResult[base.SubmissionID], error) {
 	if p.input == nil {
 		return scene.ActionResult[base.SubmissionID]{}, errors.New("kit: uninitialized prompter")
@@ -72,7 +65,6 @@ func (p *Prompter) Ask(form *base.Form) (scene.ActionResult[base.SubmissionID], 
 	return form.SubmitWith(p.ask)
 }
 
-// answerPrompt marks where the reader's answer goes after each question.
 const answerPrompt = "> "
 
 func (p *Prompter) ask(field *base.Field) error {
@@ -106,8 +98,8 @@ func (p *Prompter) ask(field *base.Field) error {
 
 func (p *Prompter) readAnswer() (string, error) {
 	line := answerLine{limit: p.maxAnswerBytes}
-	// ReadSlice's ErrBufferFull can also originate from its reader. ReadByte
-	// leaves that failure distinct from the framing of an answer.
+	// ReadSlice can also return an ErrBufferFull of the reader itself. ReadByte keeps the
+	// two apart.
 	for {
 		value, err := p.input.ReadByte()
 		if err == io.EOF {
@@ -142,8 +134,8 @@ func (l *answerLine) append(value byte) {
 	if l.carriageReturn {
 		l.write('\r')
 	}
-	// Keep a possible CRLF terminator out of both the answer and its byte budget,
-	// including when the next byte is not available in the current read buffer.
+	// Hold a carriage return back until the next byte shows whether it belongs to the line
+	// ending.
 	l.carriageReturn = value == '\r'
 	if !l.carriageReturn {
 		l.write(value)
@@ -169,8 +161,8 @@ func (l *answerLine) result() (string, error) {
 	return l.text.String(), nil
 }
 
-// Field text can originate outside the application. Preserve logical lines while
-// applying the screen renderer's control-character policy to each one.
+// writeAnswerLines removes control characters, because the text of a field can come from
+// outside.
 func writeAnswerLines(out io.Writer, message string) error {
 	for line := range text.LogicalLines(message) {
 		if err := writePromptText(out, text.Printable(line)+"\n"); err != nil {
@@ -180,7 +172,7 @@ func writeAnswerLines(out io.Writer, message string) error {
 	return nil
 }
 
-// An incomplete question or diagnostic must not consume the next answer.
+// writePromptText fails on a short write, so that no answer is read for half a question.
 func writePromptText(out io.Writer, message string) error {
 	_, err := io.Copy(out, strings.NewReader(message))
 	return err

@@ -5,8 +5,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// ThemeRoles names the roles shared by [Theme] and [ThemeOverride]. Style represents
-// a text or surface style, Overlay the scrim and Marks the glyphs.
+// ThemeRoles lists the roles once for [Theme] and [ThemeOverride].
 type ThemeRoles[Style, Overlay, Marks any] struct {
 	Text    Style
 	Muted   Style
@@ -30,54 +29,32 @@ type ThemeRoles[Style, Overlay, Marks any] struct {
 	Removed Style
 	Context Style
 
-	// Scrim is what a layer paints over what it covers, so the eye goes to the layer
-	// and it is obvious that what is behind it is not the thing to act on.
-	//
-	// It is the one entry that is not a style, because receding is not a colour: it
-	// is mixing with whatever is already there. A style could only have set one
-	// colour over everything, which erases the interface underneath instead of
-	// dimming it.
+	// Scrim dims what is behind a layer. It is not a style, because it mixes with what is
+	// there.
 	Scrim Overlay
 
-	// Glyphs draws the furniture: borders, markers, bars and the signs that text was
-	// cut.
+	// Glyphs draws lines, marks and bars.
 	Glyphs Marks
 }
 
-// Theme is everything an interface is drawn with: a style for each role and the
-// characters of its furniture. Each style carries colour and attributes together, so
-// a heading can specify bold as part of its role.
-//
-// The zero value uses terminal default colours and draws no furniture.
+// Theme is a style for each role and the glyphs. The zero value uses the terminal's colors
+// and draws no lines or marks.
 type Theme ThemeRoles[grid.Style, Scrim, Glyphs]
 
-// ThemeOverride selects the roles a scope replaces. A pointer to a zero style
-// selects terminal defaults. [ThemeScope.With] copies each supplied value.
+// ThemeOverride replaces the roles that are not nil. A pointer to a zero value restores the
+// terminal's default.
 type ThemeOverride ThemeRoles[*grid.Style, *Scrim, *Glyphs]
 
-// Scrim is a translucent sheet of colour, painted over a region to make it recede.
-//
-// The zero value covers nothing, so a widget that was given no theme dims nothing —
-// which is the right answer, because dimming toward a colour nobody chose is a
-// guess about what the interface looks like.
+// Scrim is a color mixed over a region. The zero value changes nothing.
 type Scrim struct {
-	// Color is what the sheet is made of, and Opacity how much of it shows, from 0
-	// for nothing to 1 for paint.
+	// Color is mixed in with Opacity, from 0 for nothing to 1 for the color alone.
 	Color   grid.Color
 	Opacity float64
 }
 
-// Over delegates terminal-default colour resolution to grid.View.Blend so floating
-// widgets cannot invent conflicting interpretations of the terminal's palette.
 func (s Scrim) Over(v grid.View) { v.Blend(v.Bounds(), s.Color, s.Opacity) }
 
-// Look is what a base widget that draws itself is dressed with — see [base.Look].
-//
-// It is here rather than in each widget that needs one because it is one mapping:
-// the answer is a heading, a label is strong, a hint is subtle, the row under the
-// keyboard is the selection. A second copy of it somewhere else would be a second
-// place for a form and the editor inside it to disagree about what a placeholder
-// looks like.
+// Look returns the look for the controls of package base.
 func (t Theme) Look() base.Look {
 	return base.Look{
 		Ellipsis:  t.Glyphs.Ellipsis,
@@ -94,16 +71,10 @@ func (t Theme) Look() base.Look {
 	}
 }
 
-// Suited returns a theme fitted to the surrounding terminal: its colours, and the
-// glyphs its locale can show; see [GlyphsFor].
-//
-// The terminal's own foreground remains the body colour. Neutral structure is
-// mixed from the terminal's foreground and background, so panes remain part of the
-// user's terminal rather than looking like a fixed rectangle laid over it. Accent
-// and outcome colours come from [Dark] or [Light], selected by the background.
-//
-// Both colours are needed to fit a theme. If either is unknown, Suited returns the
-// corresponding built-in theme unchanged; guessing a missing colour can erase text.
+// Suited returns a theme that fits the terminal: neutral colors mixed from its foreground
+// and background, accents from [Dark] or [Light] by the background, and glyphs for the
+// locale. Text keeps the terminal's foreground. If either color is unknown, it returns Dark
+// or Light unchanged.
 func Suited(ground grid.Ground, locale string) Theme {
 	base := Dark(GlyphsFor(locale))
 	if ground.Light() {
@@ -127,7 +98,8 @@ const (
 	terminalScrimOpacity      = 0.55
 )
 
-// Unset foregrounds let body text follow terminal recolouring during a session.
+// suited leaves the text without a color, so that it follows a change of the terminal's
+// colors.
 func (t Theme) suited(g grid.Ground) Theme {
 	t.Text.FG = grid.Color{}
 	t.Strong.FG = grid.Color{}
@@ -147,9 +119,6 @@ func (t Theme) suited(g grid.Ground) Theme {
 	return t
 }
 
-// themePalette is the raw colour vocabulary shared by the built-in themes. Turning
-// it into semantic styles is one mapping: dark and light differ in colours, not in
-// what a border, selection or outcome means.
 type themePalette struct {
 	text, muted, subtle, accent grid.Color
 	green, amber, red, cyan     grid.Color
@@ -183,11 +152,9 @@ func (p themePalette) theme(glyphs Glyphs) Theme {
 	}
 }
 
-// Dark is the default theme: neutral charcoal surfaces with bright accents used
-// sparingly. Keeping the foundation achromatic lets status colours carry meaning
-// without tinting every piece of surrounding chrome.
+// Dark is the default theme, with neutral surfaces and a few bright accents.
 //
-//nolint:dupl // Dark and Light are parallel palette data; extracting field assignment would hide the complete palette each function audits.
+//nolint:dupl // Dark and Light list the same fields with different colors.
 func Dark(glyphs Glyphs) Theme {
 	return themePalette{
 		text:     grid.RGBColor(0xE1, 0xE1, 0xE1),
@@ -208,11 +175,9 @@ func Dark(glyphs Glyphs) Theme {
 	}.theme(glyphs)
 }
 
-// Light turns the same hierarchy over for a light background. Its accents are
-// deepened rather than merely reused so their contrast and relative emphasis stay
-// aligned with the dark theme.
+// Light is the theme for a light background.
 //
-//nolint:dupl // Dark and Light are parallel palette data; extracting field assignment would hide the complete palette each function audits.
+//nolint:dupl // Dark and Light list the same fields with different colors.
 func Light(glyphs Glyphs) Theme {
 	return themePalette{
 		text:     grid.RGBColor(0x26, 0x26, 0x26),

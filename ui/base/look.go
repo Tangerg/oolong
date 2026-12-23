@@ -8,47 +8,42 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Look supplies semantic styles and marks to this package's default painters. Its
-// zero value uses terminal colors and no marks. Custom row painters receive the same
-// roles while owning their own row layout.
+// Look holds the styles and marks that the controls of this package draw with. The zero
+// value uses the terminal's colors and no marks.
 type Look struct {
 	Text, Label, Subtle grid.Style
 	Selection, Accent   grid.Style
 	Danger              grid.Style
-	// Taken and Free mark a choice, Expanded and Collapsed a branch of a tree. A row
-	// reserves the wider mark of its pair, so changing an answer or opening a branch
-	// cannot move a label.
+	// Taken and Free mark an option, Expanded and Collapsed a branch of a tree. A row
+	// leaves room for the wider mark of its pair, so that its label does not move.
 	Taken, Free         string
 	Expanded, Collapsed string
-	// Ellipsis is the truncation marker. Empty clips without a marker.
+	// Ellipsis ends a truncated text. If it is empty, the text is cut off.
 	Ellipsis string
 }
 
-// LookSource supplies the look a control draws with. A [Look] is a source that never
-// changes. A control is one too, so that its parts can follow it. Whoever changes what
-// a source supplies also wakes the scene that draws with it.
+// LookSource supplies the look to draw with. A [Look] is one that never changes, and a
+// control is one that its parts can follow. Whoever changes the look of a source must
+// invalidate the scene that draws with it.
 type LookSource interface{ Look() Look }
 
-// Look makes a look its own [LookSource].
 func (l Look) Look() Look { return l }
 
-// Themed is a control that takes its look from outside. A [Field] supplies its own to a
-// control without a source, and a [Form] to such a field.
+// Themed is a control that takes its look from outside. A [Field] gives its own look to a
+// control without one, and a [Form] to such a field.
 type Themed interface {
 	Element() scene.Element
-	// LookSource is where the control takes its look from, or nil.
+	// LookSource may return nil.
 	LookSource() LookSource
-	// SetLook replaces the source. Nil draws with the zero [Look].
+	// SetLook replaces the look. Nil uses the zero [Look].
 	SetLook(source LookSource)
 }
 
-// dress is where one control takes its look from.
 type dress struct {
 	element scene.Element
 	source  LookSource
 }
 
-// Look is what the control draws with at present.
 func (d *dress) Look() Look {
 	if d.source == nil {
 		return Look{}
@@ -56,14 +51,12 @@ func (d *dress) Look() Look {
 	return d.source.Look()
 }
 
-// LookSource is where the control takes its look from, or nil.
 func (d *dress) LookSource() LookSource { return d.source }
 
-// SetLook replaces where the control takes its look from. Nil draws with the zero
-// [Look]. It panics during scene presentation or observation.
+// SetLook replaces the look. Nil uses the zero [Look].
 func (d *dress) SetLook(source LookSource) { setting.Replace(d.element, &d.source, source) }
 
-// choiceMark is the mark for a choice and the columns every row leaves for one.
+// choiceMark returns the mark and the width that every row leaves for one.
 func (l Look) choiceMark(taken bool) (mark string, width int) {
 	mark = l.Free
 	if taken {
@@ -72,8 +65,7 @@ func (l Look) choiceMark(taken bool) (mark string, width int) {
 	return mark, markColumns(l.Taken, l.Free)
 }
 
-// branchMark is the mark for a row of a tree and the columns every row leaves for one,
-// so an item with nothing under it lines up with the branches beside it.
+// branchMark returns no mark for a leaf, and the width that every row leaves for one.
 func (l Look) branchMark(branch, open bool) (mark string, width int) {
 	switch {
 	case open:
@@ -84,7 +76,6 @@ func (l Look) branchMark(branch, open bool) (mark string, width int) {
 	return mark, markColumns(l.Expanded, l.Collapsed)
 }
 
-// markGap separates a mark from the label after it.
 const markGap = 1
 
 func markColumns(one, other string) int {

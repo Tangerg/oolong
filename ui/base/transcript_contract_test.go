@@ -346,8 +346,7 @@ func TestTranscriptSearchIteratorOwnsItsVisibleSnapshot(t *testing.T) {
 	for i := range matches {
 		matches[i] = base.Match{Row: i, Spans: []base.Span{{Width: 1}}}
 	}
-	// An earlier match ending at the same row as the next one is
-	// visible even when its first row is outside the window.
+	// This match starts above the window but reaches into it.
 	matches[8999].Spans = append(matches[8999].Spans, base.Span{Col: 1, Width: 1})
 	transcriptAdd(t, m, &plain{lines: len(matches)})
 	transcriptCommit(t, transcriptScene(t, m), 20, 1, 1)
@@ -546,7 +545,6 @@ func TestTranscriptSkipsBlocksOutsideTheVisibleClip(t *testing.T) {
 	}
 }
 
-// mustPanic asserts that construction refuses a configuration Validate refuses.
 func mustPanic(t *testing.T, construct func()) {
 	t.Helper()
 	defer func() {
@@ -627,7 +625,6 @@ func TestTranscriptDefersRestorationUntilAdmission(t *testing.T) {
 	candidate, err := newRoot.Prepare(grid.NewSurface(12, 2).View())
 	testcheck.NoError(t, err)
 	candidate.Abort()
-	// Another log update can replace the transcript before this one is drawn.
 	var search base.TranscriptSearch
 	state := search.Capture(next)
 	latest := transcriptModel(t, base.TranscriptConfig{})

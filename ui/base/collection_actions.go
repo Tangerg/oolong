@@ -9,7 +9,6 @@ import (
 
 const ActionReadItems scene.ActionID = "read-items"
 
-// Refusal reasons shared by more than one collection operation.
 const (
 	staleCollectionRevision = "collection revision changed"
 	unavailableValue        = "value is not available"
@@ -20,24 +19,23 @@ const (
 	MaxCollectionPageSize     = 256
 )
 
-// CollectionIndex names a row of the collection as it was observed. It carries a
-// revision so a replaced, filtered or sorted row cannot silently inherit an action
-// intended for the previous occupant of that position.
+// CollectionIndex names a row as it was observed. An action on it fails once the rows
+// have changed.
 type CollectionIndex struct {
 	ContentRevision uint64
 	Index           int
 }
 
-// CollectionQuery pins the observed revision so pagination cannot mix collections.
-// Zero Limit uses DefaultCollectionPageSize.
+// CollectionQuery asks for one page of a revision. A zero Limit uses
+// [DefaultCollectionPageSize].
 type CollectionQuery struct {
 	ContentRevision uint64
 	Start           int
 	Limit           int
 }
 
-// CollectionPage is a run of the rows shown and what each of them says. References
-// inside an item retain the application's ownership, as with [List.Items].
+// CollectionPage is one page of rows. Data that an item points to still belongs to the
+// application.
 type CollectionPage[T any] struct {
 	ContentRevision uint64
 	Start           int
@@ -52,8 +50,6 @@ type CollectionSelection[T any] struct {
 	Present bool
 }
 
-// actions are the ways automation reaches the rows. Acting on one exists only where
-// the application supplied something to do.
 func (c *collection[T]) actions(config RowsConfig[T]) []scene.ActionBinding {
 	actions := []scene.ActionBinding{c.readAction(), c.selectAction()}
 	if config.Act == nil {
@@ -106,9 +102,8 @@ func (l *rows[T]) selectAction() scene.ActionBinding {
 	}).Binding()
 }
 
-// rowAction lets automation act on an item the way a click does: the cursor moves to
-// it first, so Act finds the item it is given under the cursor. The caller receives the
-// error instead of the reader.
+// rowAction moves the cursor first, as a click does, so that Act finds its item under
+// the cursor. An error goes to the caller, not to the screen.
 func (c *collection[T]) rowAction(offered RowAction) scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionIndex, struct{}]{
 		ID: offered.ID, Label: offered.Label, Availability: c.rowAvailability,

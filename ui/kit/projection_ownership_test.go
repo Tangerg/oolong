@@ -9,8 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// The caller owns the rows it asked for, so a producer must not hand out spans
-// that it reads again.
 func TestProjectedRowsBelongToTheirCaller(t *testing.T) {
 	line := text.Of("start", grid.Style{})
 	paragraph := kit.NewParagraph("one two three", grid.Style{})

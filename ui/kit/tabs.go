@@ -10,18 +10,17 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// TabsConfig carries the base tabs configuration in Behavior and the strip's
-// appearance. The skin paints tabs and sizes the strip, so Behavior.PaintTab and
-// Behavior.StripRows must be unset; a zero Behavior.Gap uses the skin's spacing.
+// TabsConfig describes [base.Tabs]. PaintTab and StripRows in Behavior must be nil, and a
+// zero Gap uses the spacing of this package.
 type TabsConfig struct {
 	Behavior base.TabsConfig
 	Scope    *ThemeScope
-	// NoRule leaves out the theme's rule under the strip and the row it takes.
+	// NoRule leaves out the line below the tabs.
 	NoRule bool
 }
 
-// Tabs dresses one base.Tabs controller with a measured strip and optional rule. Its controller alone owns selected-pane state.
-// Tabs must not be copied after first use: its controller retains this appearance.
+// Tabs is a [base.Tabs] with a line below the row of tabs. Tabs must not be copied after
+// first use.
 type Tabs struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -31,8 +30,7 @@ type Tabs struct {
 
 const defaultTabGap = 2
 
-// NewTabs constructs the controller and strip appearance. It panics for duplicate
-// keys, an invalid selected child or skin-owned Behavior fields.
+// NewTabs panics for a PaintTab or StripRows in Behavior and like [base.NewTabs].
 func NewTabs(config TabsConfig) *Tabs {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("tabs Behavior.PaintTab", config.Behavior.PaintTab == nil)
@@ -61,7 +59,6 @@ func NewTabs(config TabsConfig) *Tabs {
 	return t
 }
 
-// rule is the strip's decoration in the current theme. An empty one takes no row.
 func (t *Tabs) rule() string {
 	if t.noRule {
 		return ""
@@ -71,8 +68,6 @@ func (t *Tabs) rule() string {
 
 func (t *Tabs) NoRule() bool { return t.noRule }
 
-// SetNoRule changes both the visible decoration and the space it occupies.
-// It panics during scene presentation or observation.
 func (t *Tabs) SetNoRule(value bool) { setting.Assign(t.Element(), &t.noRule, value) }
 
 func (t *Tabs) Controller() *base.Tabs { return t.controller }

@@ -105,8 +105,6 @@ var (
 	_ grid.Drawable = kit.BarChart{}
 )
 
-// Samples at the float64 extremes still span the lowest, middle and highest levels:
-// neither the domain width nor a subnormal step may overflow or collapse to zero.
 func TestSparklineExtremaKeepTheirLevels(t *testing.T) {
 	for _, test := range []struct {
 		values []float64

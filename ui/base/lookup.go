@@ -6,12 +6,10 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Lookup asks a question whose answer may take a while and hears only the answer to
-// the latest one. A newer question, or [Lookup.Stop], ends the one before it, so an
-// answer that arrives too late has nothing left to change.
-//
-// A Lookup belongs to the UI owner sequence. A nil Lookup is never waiting. Construct
-// it with [NewLookup]. A Lookup must not be copied after first use.
+// Lookup asks for something that may take a while and delivers only the answer to the
+// latest question. A newer question or [Lookup.Stop] cancels the one before. Use it on the
+// UI goroutine. A nil Lookup never waits. Create it with [NewLookup]. A Lookup must not be
+// copied after first use.
 type Lookup[Q, R any] struct {
 	_        identity.NoCopy
 	source   func(ctx context.Context, query Q, deliver func(R))
@@ -19,26 +17,23 @@ type Lookup[Q, R any] struct {
 	waiting  *lookupRequest[Q]
 }
 
-// lookupRequest is one question still waiting. Its identity tells its own answer from
-// that of an equal question asked earlier.
+// lookupRequest is compared by address, because the same question can be asked twice.
 type lookupRequest[Q any] struct {
 	query Q
 	end   context.CancelFunc
 }
 
 type LookupConfig[Q, R any] struct {
-	// Source starts finding the answer and returns without waiting for it. It calls
-	// deliver on the UI owner, before returning or later. Only the first call counts,
-	// and none does once ctx has ended, which is when the question is no longer the
-	// latest or has its answer. Work done elsewhere watches ctx, for example as the
-	// Context of a program scope.
+	// Source starts to find the answer and returns without waiting. It calls deliver on the
+	// UI goroutine, before returning or later. Only the first call counts, and none after
+	// ctx is canceled, which happens once the question is answered or given up. Work that
+	// Source starts should watch ctx.
 	Source func(ctx context.Context, query Q, deliver func(answer R))
-	// Answered receives each accepted answer. The lookup has stopped waiting by then,
-	// so asking something else from here is allowed.
+	// Answered gets the accepted answer. It may ask the next question.
 	Answered func(query Q, answer R)
 }
 
-// NewLookup panics without a Source or Answered.
+// NewLookup panics without Source or Answered.
 func NewLookup[Q, R any](config LookupConfig[Q, R]) *Lookup[Q, R] {
 	if config.Source == nil || config.Answered == nil {
 		panic("base: a lookup needs Source and Answered")
@@ -46,9 +41,9 @@ func NewLookup[Q, R any](config LookupConfig[Q, R]) *Lookup[Q, R] {
 	return &Lookup[Q, R]{source: config.Source, answered: config.Answered}
 }
 
-// Ask replaces the question waiting for an answer, and reports whether this one still
-// is when Source returns. It is not when Source delivered before returning, or led to
-// a newer question. A Source that does not return leaves nothing waiting.
+// Ask gives up the current question for this one. It reports whether the answer is still
+// awaited when Source returns, which is false if Source has already delivered it or a newer
+// question was asked. If Source panics, nothing is awaited.
 func (l *Lookup[Q, R]) Ask(query Q) (waiting bool) {
 	l.Stop()
 	ctx, end := context.WithCancel(context.Background()) //nolint:gosec // G118: settle calls end once the question is over.
@@ -69,7 +64,6 @@ func (l *Lookup[Q, R]) Ask(query Q) (waiting bool) {
 	return l.waiting == asked
 }
 
-// Pending returns the question waiting for its answer, and whether there is one.
 func (l *Lookup[Q, R]) Pending() (query Q, waiting bool) {
 	if l == nil || l.waiting == nil {
 		return query, false
@@ -77,14 +71,13 @@ func (l *Lookup[Q, R]) Pending() (query Q, waiting bool) {
 	return l.waiting.query, true
 }
 
-// Stop gives up on the question waiting for its answer.
 func (l *Lookup[Q, R]) Stop() {
 	if l != nil && l.waiting != nil {
 		l.settle(l.waiting)
 	}
 }
 
-// settle ends a question and reports whether it was still the latest.
+// settle reports whether asked was still the latest question.
 func (l *Lookup[Q, R]) settle(asked *lookupRequest[Q]) bool {
 	if l.waiting != asked {
 		return false

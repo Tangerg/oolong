@@ -9,10 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// BenchmarkParagraphClippedDraw keeps the retained content large while the visible
-// terminal window stays fixed. A viewport projects a full-height child view through a
-// small clip, so steady-state drawing should be paid for by visible rows rather than
-// by the rows hidden above and below it.
 func BenchmarkParagraphClippedDraw(b *testing.B) {
 	const (
 		rows    = 10_000
@@ -42,7 +38,7 @@ func BenchmarkCappedParagraphReflow(b *testing.B) {
 			width := 40
 			b.ReportAllocs()
 			for b.Loop() {
-				width = 81 - width // Alternate 40 and 41 to measure a fresh layout.
+				width = 81 - width // switch between 40 and 41, so that every iteration lays out again
 				if got := paragraph.HeightForWidth(width); got != 3 {
 					b.Fatalf("height = %d, want 3", got)
 				}

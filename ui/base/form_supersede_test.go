@@ -13,8 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A newer submission revokes the pending one, which Settle can then no longer
-// reach. Its owner used to be told nothing, so its work kept running unseen.
 func TestASupersededSubmissionIsCancelled(t *testing.T) {
 	var started, cancelled []base.SubmissionID
 	form := base.NewForm(base.FormConfig{

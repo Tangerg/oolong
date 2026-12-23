@@ -5,24 +5,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Entry is one labelled item of a transcript: a label naming its source, the body
-// indented under it, and the blank rows that part it from the next item. The body
-// is any passive block — a paragraph, a document, a diff — so rich and plain items
-// share one layout. Retention and publication belong to the
-// containing transcript, so an entry carries no interaction state, and the
-// label's domain meaning belongs to the application.
+// Entry is an item of a transcript: a label, an indented body below it and blank rows after
+// it.
 type Entry struct {
 	Theme Theme
-	// Label names the source or role of the body. Empty draws no label and no gutter.
+	// Label may be empty, and then the body is not indented.
 	Label string
-	// LabelStyle overlays Theme.Muted. The zero value keeps the ordinary receding
-	// label; a caller that gives a product role visual emphasis supplies that role's
-	// style explicitly.
+	// LabelStyle is merged over Muted of the theme.
 	LabelStyle grid.Style
-	// Body is drawn under the label. Nil draws the label alone.
+	// Body may be nil.
 	Body grid.Drawable
-	// Trailing is how many blank rows follow, so consecutive entries do not run
-	// together. Zero uses one, which is what separates without doubling the spacing.
+	// Trailing is the number of blank rows that follow. Zero means one.
 	Trailing int
 }
 
@@ -39,15 +32,12 @@ func (e Entry) Draw(v grid.View) {
 	e.block().Draw(v)
 }
 
-// Rows preserves the complete label projection across horizontal clipping, so
-// resizing cannot change a selection's text identity. Body offsets match Draw;
-// label and trailing rows preserve the entry's visible vertical structure.
+// Rows keeps the whole label even where it is clipped, so that a resize does not change
+// what a selection covers.
 func (e Entry) Rows(width int) []text.Row {
 	return e.block().Rows(width)
 }
 
-// block composes the entry from atoms, so its measurement, drawing and text
-// projection are one layout rather than three that must agree.
 func (e Entry) block() Stack {
 	trailing := Gap(1)
 	if e.Trailing > 0 {
@@ -60,6 +50,4 @@ func (e Entry) block() Stack {
 	return Stack{label, Indent{Body: e.Body, Left: gutter}, trailing}
 }
 
-// gutter is how far the body is indented under its label, so the eye can find where
-// one entry stops and the next starts without a rule between them.
 const gutter = 2

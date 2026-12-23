@@ -7,31 +7,26 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
-// follower is a control's side of a model it shows and does not own: the value of a
-// [Value], or the text and cursor of an [Editor]. The control keeps the follower and
-// the model refers to it weakly, so a control ends with its last reference however long
-// the model lives.
+// follower connects a control to a model that it shows, such as a [Value]. The control holds
+// it and the model refers to it weakly, so the model does not keep the control alive.
 type follower struct {
 	element scene.Element
-	// follow brings what the control derives from the model in line with it. It runs
-	// before anyone hears of the change and must not notify. Nil derives nothing.
+	// follow updates what the control derives from the model, before anyone hears of the change.
+	// It must not notify. It may be nil.
 	follow func()
-	// wake tells the control of a change that every follower has followed.
+	// wake runs after every follower has followed.
 	wake func()
 }
 
-// followers are the controls that show one model.
 type followers struct{ members weakset.Set[follower] }
 
-// add registers a control, which keeps the returned follower for as long as it lives.
+// add returns the follower, which the control has to hold.
 func (f *followers) add(element scene.Element, follow, wake func()) *follower {
 	added := &follower{element: element, follow: follow, wake: wake}
 	f.members.Add(added)
 	return added
 }
 
-// requireMutable refuses a change of the model while a control that would follow it is
-// being presented or observed.
 func (f *followers) requireMutable() {
 	for follower := range f.members.All() {
 		requireMutable(follower.element)
@@ -46,9 +41,9 @@ func (f *followers) follow() {
 	}
 }
 
-// wake tells every control except the one that has told its own observers.
+// wake skips except, which has told its own observers.
 func (f *followers) wake(except *follower) {
-	// Register every wake before the first can interrupt delivery.
+	// A wake that panics must not stop the others.
 	for _, follower := range slices.Backward(f.members.Live()) {
 		if follower != except {
 			defer follower.wake()

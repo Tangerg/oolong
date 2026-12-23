@@ -26,7 +26,6 @@ func TestScrollbarThumbTracksThePosition(t *testing.T) {
 }
 
 func TestScrollbarThumbNeverRoundsAway(t *testing.T) {
-	// A thumb rounded down to nothing tells the user nothing.
 	rows := gridtest.Paint(1, 4, func(v grid.View) {
 		kit.Scrollbar{Total: 10000, Window: 4, Offset: 5000, Theme: kit.Theme{Glyphs: kit.ASCII()}}.Draw(v)
 	})

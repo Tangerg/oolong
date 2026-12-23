@@ -46,9 +46,6 @@ func TestAFieldGivingUpFocusCancelsItsPartialBinding(t *testing.T) {
 }
 
 func TestAFieldThatHoldsOneLineNeverGetsASecond(t *testing.T) {
-	// Every way text arrives goes through the same rule, because a rule kept in four
-	// places out of five is a rule with a way round it. A break becomes a space: it is
-	// what the text meant, and dropping it would join two words.
 	e := base.NewEditor(base.EditorConfig{})
 	e.SetSingleLine(true)
 	e.SetText("one\ntwo")
@@ -75,8 +72,6 @@ func TestAFieldThatHoldsOneLineSlidesSidewaysToKeepTheCursorInView(t *testing.T)
 	e.SetSingleLine(true)
 	e.SetText("abcdefghij")
 
-	// The cursor is at the end, so the window shows the end of the text with room for
-	// the cursor to sit past the last character.
 	rows := scenes.Paint(5, 1, e)
 	gridtest.RequireRows(t, rows, []string{"ghij."})
 
@@ -88,8 +83,6 @@ func TestAFieldThatHoldsOneLineSlidesSidewaysToKeepTheCursorInView(t *testing.T)
 func TestAFieldThatHoldsOneLineComesBackWhenItsTextGetsShorter(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Otherwise a deletion leaves the field showing its end with blank columns to the
-	// right of text that would have fitted.
 	e := base.NewEditor(base.EditorConfig{})
 	e.SetSingleLine(true)
 	e.SetText("abcdefghij")
@@ -117,16 +110,11 @@ func TestAMaskedFieldShowsNothingItHolds(t *testing.T) {
 func TestAMaskedFieldPutsTheCursorWhereTheMaskIs(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// The mask is one cluster per cluster and a different count of bytes, so every
-	// position has to be translated. A cursor placed from the text's own offsets would
-	// sit wherever the two happened to agree.
 	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("••")
 	e.SetText("ab")
 	e.SetCursor(text.Position{Byte: 1})
 
-	// A screen rather than a bare surface, because the cursor is only observable
-	// through one.
 	screen := grid.NewScreen(8, 1)
 	scenes.Mount(e).Draw(screen.Frame())
 	if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos.X != 2 {
@@ -162,8 +150,6 @@ func TestAClickInAMaskedFieldLandsOnTheClusterItIsUnder(t *testing.T) {
 }
 
 func TestAMaskedFieldHoldsOneLineWhetherOrNotItWasAsked(t *testing.T) {
-	// A secret is one value, and where to break a line nobody can read is not a
-	// question worth an answer.
 	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("*")
 	e.SetText("a\nb")
@@ -241,8 +227,6 @@ func TestEditorRejectsAMaskWithNoStableCellGeometry(t *testing.T) {
 	}
 }
 
-// The gutter and the mask stand beside and in place of the text, before the editor has
-// focus as well as after.
 func TestAMaskedLineIsShownTheSameWithAndWithoutFocus(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -341,10 +325,7 @@ func clusterOffset(line string, at int) bool {
 }
 
 func TestAMaskThatWouldJoinItsOwnNextCopyIsRefused(t *testing.T) {
-	// A field draws one mask per cluster of text and finds a column by multiplying,
-	// so the mask has to still be itself when the next one is written beside it. Two
-	// regional indicators are a flag: a field masked with one would draw one cluster
-	// for two characters and put the cursor at a column the row does not have.
+	// Two regional indicators next to each other form a flag.
 	for _, mask := range []string{"🇦", "🇦🇧x🇦"} {
 		t.Run(mask, func(t *testing.T) {
 			const initial = "first\nsecond"
@@ -364,8 +345,6 @@ func TestAMaskThatWouldJoinItsOwnNextCopyIsRefused(t *testing.T) {
 }
 
 func TestAMaskOfSeveralClustersIsStillAMask(t *testing.T) {
-	// The rule is about joining, not about counting: a mask is whatever is drawn in
-	// place of one grapheme, and it may be more than one cluster of it.
 	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("••")
 	if e.Mask() != "••" {

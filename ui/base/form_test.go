@@ -15,8 +15,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// bare is a look with the marks a choice needs and no colour, which is what a test can
-// read off a surface.
 func bare() base.Look { return base.Look{Taken: "x", Free: "-"} }
 
 func typeInto(control interface{ Bindings() *base.Bindings }, s string) {
@@ -55,8 +53,6 @@ func TestReplacingFormFieldsTransfersKeyboardOwnership(t *testing.T) {
 	}
 }
 
-// A form that asks only whether to go ahead has no fields; its submit and cancel
-// keys must still reach it.
 func TestAFormWithoutFieldsTakesItsOwnKeys(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -151,9 +147,6 @@ func TestAFormChecksTheAnswersTogetherOnlyOnceEachIsGood(t *testing.T) {
 func TestAChoiceInAFormIsPressedWhereItIsDrawn(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A list could be walked with the arrow keys and not pointed at. The label is a row
-	// of the field and not part of what it holds, so a press under it means a row lower
-	// than the position says — the same translation a container does for its children.
 	model := base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "good", "cheap")})
 	form := base.NewForm(base.FormConfig{Look: bare(), Fields: []*base.Field{
 		base.NewField(base.FieldConfig{Label: "Model", Control: model}),
@@ -170,8 +163,6 @@ func TestAChoiceInAFormIsPressedWhereItIsDrawn(t *testing.T) {
 	}
 	root.Handle(regionRelease(2, 1))
 	model.Do(base.SelectNext)
-	// The label's own row belongs to the label. A field that read it as the first
-	// option would answer a press nobody made.
 	if root.Handle(regionPress(2, 0)); model.Value() != "good" {
 		t.Fatalf("a press on the label chose %q", model.Value())
 	}
@@ -266,8 +257,6 @@ func TestAFailedSubmitFocusesTheFirstFieldWithAProblem(t *testing.T) {
 	}
 }
 
-// Nothing a form needs is found by looking its fields up, so replacing them costs what
-// mounting them does.
 func BenchmarkFormReplaceFields(b *testing.B) {
 	fields := make([]*base.Field, 128)
 	for i := range fields {

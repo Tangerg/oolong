@@ -12,9 +12,6 @@ import (
 )
 
 func TestAPictureTakesTheRoomItNeedsOrSaysWhatItWas(t *testing.T) {
-	// The three ways there is nothing to show — no picture, no cell size, no terminal
-	// that draws them — all end in the same place, and the alternative text is what
-	// was written for exactly that.
 	var none kit.Image
 	none.Alt = "a diagram"
 	none.Theme = kit.Dark(kit.Glyphs{})
@@ -27,8 +24,6 @@ func TestAPictureTakesTheRoomItNeedsOrSaysWhatItWas(t *testing.T) {
 		t.Fatalf("alternative text measured %d cells, want nine", got)
 	}
 
-	// With a handle and a cell size it keeps the room, and the cells stay blank: what
-	// goes there is written by the frame, not drawn into it.
 	shown := kit.Image{
 		Of:   new(graphics.ImageOwner).Bind(graphics.Image{ID: 3, Size: image.Pt(200, 100)}),
 		Cell: image.Pt(10, 20),

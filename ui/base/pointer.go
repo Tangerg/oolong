@@ -7,10 +7,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Pointer owns hover, capture and completed clicks for one control. Committed
-// presentation identities keep moved controls capturable without reviving controls
-// that disappeared. The zero value declines input until Stage commits. A Pointer
-// must not be copied after first use.
+// Pointer tracks hover, presses and clicks for one control. It goes by the area that was
+// last on the screen and does nothing before the first frame. A Pointer must not be copied
+// after first use.
 type Pointer struct {
 	presentation scene.Snapshot[pointerFrame]
 	at           image.Point
@@ -20,18 +19,17 @@ type Pointer struct {
 	clicked      bool
 }
 
-// pointerFrame is the control as one frame showed it. Its track is the region before
-// clipping, so a value dragged along it keeps its scale where the frame cuts it off.
+// pointerFrame is the control as one frame showed it. track is not clipped, so that a
+// dragged value keeps its scale. identity changes when the control was off the screen,
+// which ends a press.
 type pointerFrame struct {
 	area     image.Rectangle
 	track    image.Rectangle
 	identity *byte
 }
 
-// Stage publishes the control's local hit region, clipped to its frame. A gesture
-// follows the same control when its region moves or resizes. An empty committed
-// region ends that presentation lifetime, so showing it again cannot revive capture.
-// It panics outside active Prepare or during the frame owner's read-only projection.
+// Stage sets the area of the control in this frame. A press goes on when the area moves,
+// and ends when none of it is visible. It panics like [scene.Snapshot.Stage].
 func (p *Pointer) Stage(frame scene.Frame, area image.Rectangle) {
 	track := area
 	area = area.Intersect(frame.Visible())
@@ -44,22 +42,18 @@ func (p *Pointer) Stage(frame scene.Frame, area image.Rectangle) {
 	p.presentation.Stage(frame, pointerFrame{area: area, track: track, identity: id})
 }
 
-// Handle settles a pointer event against the region its own frame showed, which can
-// be older than the region on screen when the event is handled. An accepted press
-// owns dragging and release even outside the region. A new press supersedes it.
-// The scene brings a drag and a release only to the element that captured the press,
-// which [scene.Event.Result] does for the left button alone.
-// Other events are delivered only while over the visible control.
-// A release naming another button is declined without ending capture. ButtonNone
-// on release means the button was unspecified and releases the captured press.
-// MouseLeave invalidates hover while preserving capture and a completed click.
-// MouseCancel ends capture without creating a click.
+// Handle updates the pointer with a mouse event and reports whether the control uses it. It
+// goes by the area that was on the screen when the event was made. An accepted press also
+// gets its drags and its release outside the area; the scene delivers them there only for
+// the left button, see [scene.Event.Result]. A release that names no button counts for any.
+// [input.MouseLeave] ends the hover, and [input.MouseCancel] also ends the press without a
+// click.
 func (p *Pointer) Handle(event scene.Event) bool {
 	mouse, ok := event.Input().(input.Mouse)
 	return ok && p.handle(event, mouse)
 }
 
-// handle settles mouse, the event's report in the coordinates of the staged frame.
+// handle expects mouse in the coordinates of the frame passed to Stage.
 func (p *Pointer) handle(event scene.Event, mouse input.Mouse) bool {
 	if mouse.Action == input.MouseLeave {
 		p.inside = false
@@ -92,8 +86,8 @@ func (p *Pointer) handle(event scene.Event, mouse input.Mouse) bool {
 	}
 }
 
-// gesture settles mouse and reports whether it is part of a left-button press this
-// control accepted, from the press to its release.
+// gesture reports whether mouse belongs to a press of the left button that the control
+// accepted.
 func (p *Pointer) gesture(event scene.Event, mouse input.Mouse) bool {
 	if !p.handle(event, mouse) || p.button != input.ButtonLeft {
 		return false
@@ -106,25 +100,25 @@ func (p *Pointer) gesture(event scene.Event, mouse input.Mouse) bool {
 	}
 }
 
-// Left ends hover, capture and any unconsumed click, such as when focus is lost.
+// Left ends the hover, the press and an unused click, for example when the focus is lost.
 func (p *Pointer) Left() {
 	p.inside, p.clicked = false, false
 	p.held, p.button = nil, input.ButtonNone
 }
 
-// Position reports the last pointer coordinates and whether it is in the interface.
+// Position returns the last known position, and whether the pointer is still inside the
+// interface.
 func (p *Pointer) Position() (image.Point, bool) { return p.at, p.inside }
 
-// Over reports whether the pointer is over the control's committed region.
 func (p *Pointer) Over() bool { return p.inside && p.at.In(p.presentation.Value().area) }
 
-// Pressing reports a live captured press, even while the pointer is outside.
+// Pressing reports whether a press is held, even outside the control.
 func (p *Pointer) Pressing() bool {
 	return p.held != nil && p.held == p.presentation.Value().identity
 }
 
-// Clicked consumes a completed click of button. Call it after Handle in the event
-// handler. Drawing observes Over and Pressing without consuming input.
+// Clicked reports once whether the last event completed a click of button. Call it in the
+// event handler after [Pointer.Handle], not while drawing.
 func (p *Pointer) Clicked(button input.Button) bool {
 	if !p.clicked || p.button != button {
 		return false

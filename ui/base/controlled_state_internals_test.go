@@ -57,8 +57,6 @@ func FuzzEditSessionMapsCursorToRuneBoundary(f *testing.F) {
 	})
 }
 
-// Exercise the real shared-document path: a second editor observes the session
-// replacement, maps its caret and snaps that caret through the text primitives.
 func mappedSessionOffset(before, after string, at int) int {
 	session := NewEditSession(EditSessionConfig{Initial: before})
 	view := NewEditor(EditorConfig{Session: session})

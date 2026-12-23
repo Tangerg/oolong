@@ -13,42 +13,32 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// ErrValidationSuperseded reports a check whose callback started a newer one, changed
-// the rule, or replaced the answer being checked. The interrupted check can neither
-// publish what it found nor report success.
+// ErrValidationSuperseded reports a check that became obsolete while it ran: a newer one
+// started, or the rule or the answer changed.
 var ErrValidationSuperseded = errors.New("base: validation superseded")
 
-// Control is anything with an answer that a [Field] can put a label on and check: an
-// [Editor], a [Slider], a [Select], a [MultiSelect], a [List] or [Tree] whose answer is
-// the item under its cursor, or a control of the application's own. One that is
-// [Themed] is drawn with the field's look, and one that is [Spoken] can be answered in
-// words.
+// Control is something with an answer that a [Field] can label and check, such as an
+// [Editor], a [Select] or a control of the application. A [Themed] one gets the field's
+// look, and a [Spoken] one can be answered in words.
 type Control interface {
-	// Element presents the control. A field mounts it once and keeps it.
 	Element() scene.Element
-	// Revision identifies the whole answer. It changes with every change of the answer,
-	// and may change where the control cannot tell. Reading it must be pure.
+	// Revision changes whenever the answer does. It must be pure.
 	Revision() uint64
 }
 
-// FieldConfig puts one control under a label and a rule.
 type FieldConfig struct {
-	// Label is what the field asks for. It has its own row above the control, and is
-	// the control's name to assistive clients. Empty leaves both to the control.
+	// Label is shown above the control and is its accessible name. If it is empty, the control
+	// keeps its own.
 	Label   string
 	Control Control
-	// Check reads the answer from its control and returns what is wrong with it. Nil
-	// accepts every answer.
+	// Check returns what is wrong with the answer. Nil accepts every answer.
 	Check func() error
-	// Look is what the field is drawn with. Nil draws it with that of the [Form] it is
-	// in, or else with the zero [Look].
+	// Look may be nil, which uses the look of the surrounding [Form] or else the zero [Look].
 	Look LookSource
 }
 
-// Field puts a label above a control and what is wrong with its answer below it. The
-// answer stays the control's, and so does everything a reader does to it.
-//
-// Construct it with [NewField]. A Field must not be copied after first use.
+// Field shows a control with a label above it and the error of its answer below. Create it
+// with [NewField]. A Field must not be copied after first use.
 type Field struct {
 	_ identity.NoCopy
 	dress
@@ -56,19 +46,18 @@ type Field struct {
 	label   string
 	control Control
 	check   func() error
-	// checked is the latest check, whether or not it has finished.
+	// checked is the last check, finished or not.
 	checked *fieldCheck
 }
 
-// fieldCheck is one check of an answer. What it found counts for as long as it is its
-// field's latest and the answer is the one it was about.
+// fieldCheck is the check of one revision of the answer.
 type fieldCheck struct {
 	done     bool
 	revision uint64
 	err      error
 }
 
-// NewField panics for a nil control, or one that another composition holds.
+// NewField panics for a nil control and for one that is mounted elsewhere.
 func NewField(config FieldConfig) *Field {
 	if identity.IsNil(config.Control) {
 		panic("base: a field requires a control")
@@ -97,7 +86,6 @@ func NewField(config FieldConfig) *Field {
 	return f
 }
 
-// describe names the control by the label beside it and reports what the check found.
 func (f *Field) describe(semantic scene.Semantic) scene.Semantic {
 	if f.label != "" {
 		semantic.Name = f.label
@@ -107,11 +95,10 @@ func (f *Field) describe(semantic scene.Semantic) scene.Semantic {
 
 func (f *Field) Element() scene.Element { return f.element }
 
-// Control is the control whose answer the field checks.
 func (f *Field) Control() Control { return f.control }
 
-// HeightForWidth is the control's own height and a row each for a label and an error.
-// A control that measures nothing still gets a row.
+// HeightForWidth includes a row for the label and one for an error. The control gets at
+// least one row.
 func (f *Field) HeightForWidth(width int) int {
 	control, _ := f.group.At(0)
 	return layout.Sum(f.labelRows(), max(control.Element.Measure(layout.Down, width), 1), feedbackRows(f.Error()))
@@ -124,8 +111,7 @@ func (f *Field) labelRows() int {
 	return 1
 }
 
-// paint writes the rows around the control, which draws itself. What is wrong comes
-// before the label where there is room for only one of them.
+// paint gives the error precedence, because there may be room for only one row.
 func (f *Field) paint(frame scene.Frame) {
 	look := f.Look()
 	drawMessage(feedbackFrame(frame, f.Error(), look).View, f.label, look.Label, look.Ellipsis)
@@ -135,14 +121,13 @@ func (f *Field) Label() string { return f.label }
 
 func (f *Field) SetLabel(value string) { setting.AssignText(f.element, &f.label, value) }
 
-// Validate checks the answer, remembers what was wrong with it and returns that. It
-// runs when focus leaves the control and again when a [Form] is submitted. It returns
-// [ErrValidationSuperseded], and remembers nothing, when the check makes itself
-// obsolete.
+// Validate checks the answer and keeps the error for [Field.Error]. It also runs when the
+// focus leaves the control and when a [Form] is submitted. [ErrValidationSuperseded] is
+// returned but not kept.
 func (f *Field) Validate() error {
 	requireMutable(f.element)
 	check := &fieldCheck{revision: f.revision()}
-	// What an earlier check found ends here, even if this one never returns.
+	// The earlier result ends here, even if check never returns.
 	f.checked = check
 	f.element.Invalidate()
 	var err error
@@ -157,7 +142,7 @@ func (f *Field) Validate() error {
 	return err
 }
 
-// Error is what the last check found wrong with the answer the control still has.
+// Error returns what the last check found, as long as the answer is still the same.
 func (f *Field) Error() error {
 	if check := f.found(); check != nil {
 		return check.err
@@ -165,7 +150,7 @@ func (f *Field) Error() error {
 	return nil
 }
 
-// found is the latest check once it has finished, and nil after the answer changes.
+// found returns the last check if it has finished and the answer is still the same.
 func (f *Field) found() *fieldCheck {
 	if f.checked == nil || !f.checked.done || f.checked.revision != f.revision() {
 		return nil
@@ -175,26 +160,23 @@ func (f *Field) found() *fieldCheck {
 
 func (f *Field) revision() uint64 { return readProjection(f.element, f.control.Revision) }
 
-// SetCheck replaces the rule, and with it whatever an earlier one found, even when it
-// is the same callback again. Nil removes it. Nothing is checked before the next
-// Validate.
+// SetCheck replaces the rule and forgets what the old one found. Nil accepts every answer.
+// The new rule runs at the next [Field.Validate].
 func (f *Field) SetCheck(check func() error) {
 	requireMutable(f.element)
 	f.check = check
 	f.InvalidateValidation()
 }
 
-// InvalidateValidation revokes what the last check found when something else it depends
-// on changes. Whoever owns that calls it before publishing the change. It does not run
-// the check.
+// InvalidateValidation forgets what the last check found, without running it again. Call it
+// when something else that Check depends on changes.
 func (f *Field) InvalidateValidation() {
 	requireMutable(f.element)
 	f.checked = nil
 	f.element.Invalidate()
 }
 
-// Ask puts the field in words, with what may be answered, and reports whether its
-// control is [Spoken].
+// Ask returns the question in words. ok is false if the control is not [Spoken].
 func (f *Field) Ask() (question string, ok bool) {
 	spoken, ok := f.control.(Spoken)
 	if !ok {
@@ -203,10 +185,8 @@ func (f *Field) Ask() (question string, ok bool) {
 	return spoken.Ask(f.label), true
 }
 
-// Reply gives the control an answer in words and checks it. An error alone does not
-// mean that nothing changed: an answer that fails its check stays, for the reader to
-// correct. [ErrReplyUnavailable] and [ErrValidationSuperseded] say that asking again
-// cannot help.
+// Reply answers the control in words and checks the answer. An answer that fails the check
+// stays. After [ErrReplyUnavailable] or [ErrValidationSuperseded], asking again cannot help.
 func (f *Field) Reply(said string) error {
 	spoken, ok := f.control.(Spoken)
 	if !ok {

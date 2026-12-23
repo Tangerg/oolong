@@ -84,9 +84,6 @@ func TestAPatternNarrowsTheListAndRanksWhatIsLeft(t *testing.T) {
 func TestTheCursorGoesToTheTopWhenThePatternChanges(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// After a keystroke the rows under the cursor are different rows. Staying on the
-	// third one would leave it on whatever landed there, which is how a reader picks
-	// something they did not mean.
 	list := sources()
 	scenes.Paint(30, 1, list)
 	list.Select(2)
@@ -100,8 +97,6 @@ func TestTheCursorGoesToTheTopWhenThePatternChanges(t *testing.T) {
 func TestARowIsToldWhichCharactersAnsweredThePattern(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Without it a narrowed list cannot show why something matched, which is most of
-	// what makes one usable.
 	var seen base.Row[string]
 	list := sources()
 	list.SetRow(func(_ base.RowView, row base.Row[string]) { seen = row })
@@ -234,8 +229,6 @@ func TestResetPublishesOnePatternOverItsOwnItemsFromTheTop(t *testing.T) {
 	}
 }
 
-// The three tests below share one rule: what reads an item cannot take part in the
-// change it is being read for.
 func TestAFailedReadingLeavesThePublishedRowsIntact(t *testing.T) {
 	for _, operation := range []string{"pattern", "items", "reset"} {
 		t.Run(operation, func(t *testing.T) {

@@ -205,7 +205,6 @@ func TestKillPreservesValuesUntilReset(t *testing.T) {
 	}
 }
 
-// afterHash is a completion of what follows a "#" in an editor.
 func afterHash(e *base.Editor, config base.CompletionConfig) *base.Completion {
 	config.Editor = e
 	config.CurrentToken = func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) }
@@ -226,7 +225,6 @@ func TestBoundCompletionTracksPositionAndOwnsAcceptance(t *testing.T) {
 	if q := asked[1].query; q.Query != "a" || q.PrefixStart() != 2 || !q.EndsLine(e) {
 		t.Fatalf("query = %+v", q)
 	}
-	// Accepting too early must not reach whatever else answers the key.
 	if !c.Submit(false) || !c.Bindings().Handle(key(input.Tab)) || !c.Pending() {
 		t.Fatal("a pending lookup let an acceptance through")
 	}
@@ -273,7 +271,6 @@ func TestBorrowedHistoryRestoresDistinctDraft(t *testing.T) {
 	}
 }
 
-// panicking runs work that has to panic with want.
 func panicking(t *testing.T, want string, work func()) {
 	t.Helper()
 	defer func() {
@@ -426,7 +423,6 @@ func TestAnEditorKeepsNoCompletionThatIsGone(t *testing.T) {
 	runtime.KeepAlive(s)
 }
 
-// Someone else can edit the document, or its other view, without moving this token.
 func TestAnEditThatLeavesTheTokenAloneAsksNothing(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "#a\n"})
 	e, peer := base.NewEditor(base.EditorConfig{Session: session}), base.NewEditor(base.EditorConfig{Session: session})
@@ -443,7 +439,6 @@ func TestAnOfferStandsOnlyWhereItWasMade(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{Initial: "@a", SingleLine: true})
 	other := base.NewEditor(base.EditorConfig{SingleLine: true})
 	c := base.NewCompletion(base.CompletionConfig{Editor: e, ClickAccept: true})
-	// Its page can be on the way to the screen.
 	c.Offer(base.Token{End: 2}, []base.Candidate{{Text: "alice"}})
 	root := scenetest.For(t).Mount(scene.NewGroup(scene.GroupConfig{
 		Axis: layout.Down, Element: scene.ElementConfig{Shortcut: c.Bindings().Answer},
@@ -457,7 +452,6 @@ func TestAnOfferStandsOnlyWhereItWasMade(t *testing.T) {
 	}
 	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, c.Element())}
 
-	// The candidates are still on the terminal when the keyboard has gone elsewhere.
 	testcheck.NoError(t, other.Element().RequestFocus())
 	root.Handle(key(input.Tab))
 	root.Handle(click(1, 1))

@@ -12,18 +12,18 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// ButtonConfig supplies one semantic label, a pure availability query and the event-side action. Activate returning Started means work was accepted, not completed.
+// ButtonConfig describes a button. When Activate returns Started, the work has begun but
+// has not finished.
 type ButtonConfig struct {
 	Key, Label string
-	// Keys of nil uses [DefaultActivationKeys].
+	// Keys may be nil, which uses [DefaultActivationKeys].
 	Keys         *keymap.Map
 	Availability func() scene.Availability
 	Activate     func(context.Context) (scene.ActionResult[struct{}], error)
 }
 
-// Button connects every activation source to one typed action. It keeps no
-// independent enabled flag: appearance and activation query the same policy.
-// Button must not be copied after first use; its collaborators share one live identity.
+// Button runs one action by key, by pointer or for automation. It must not be copied
+// after first use.
 type Button struct {
 	label    string
 	element  scene.Element
@@ -33,7 +33,7 @@ type Button struct {
 	keys     *Bindings
 }
 
-// NewButton constructs one action owner. Nil Activate creates a disabled button with an explanatory availability reason.
+// NewButton creates a button. Without Activate it is disabled.
 func NewButton(config ButtonConfig) *Button {
 	b := &Button{label: strings.Clone(config.Label)}
 	activate, availability := config.Activate, config.Availability
@@ -89,20 +89,18 @@ func (b *Button) handleEvent(event scene.Event) scene.EventResult {
 
 func (b *Button) Element() scene.Element { return b.element }
 
-// Bindings reads [DefaultActivationKeys] until a map is set.
+// Bindings uses [DefaultActivationKeys] until a map is set.
 func (b *Button) Bindings() *Bindings { return b.keys }
 
 func (b *Button) Label() string { return b.label }
 
-// SetLabel replaces the owned name, waking the scene only when it changes. It panics during presentation or observation.
 func (b *Button) SetLabel(label string) {
 	setting.AssignText(b.element, &b.label, label)
 }
 
-// Availability reads the same pure policy checked before every activation.
 func (b *Button) Availability() scene.Availability { return b.action.Availability(struct{}{}) }
 
-// Press checks the current action policy and invokes its owner. It panics during presentation or observation; action failures are returned unchanged.
+// Press activates the button and returns the error of its action.
 func (b *Button) Press(ctx context.Context) (scene.ActionResult[struct{}], error) {
 	requireMutable(b.element)
 	result, err := b.action.Invoke(ctx, struct{}{})
@@ -112,8 +110,8 @@ func (b *Button) Press(ctx context.Context) (scene.ActionResult[struct{}], error
 	return result, err
 }
 
-// Error is the last activation error delivered by keyboard or pointer input.
-// Programmatic and semantic activation return their error directly.
+// Error returns the error of the last activation by key or pointer. [Button.Press] and
+// automation get theirs directly.
 func (b *Button) Error() error { return b.feedback.err }
 
 func (b *Button) HeightForWidth(int) int { return 1 }
@@ -123,15 +121,14 @@ func (b *Button) Draw(frame scene.Frame) {
 	text.Of(b.label, Look{}.Text).Draw(frame.View, 0, 0)
 }
 
-// Stage derives this candidate frame's pointer extent for an alternate appearance.
-// It panics unless the button is mounted in the frame's scene outside read-only projection.
+// Stage sets the pointer area of this frame, for a look that draws the button itself.
 func (b *Button) Stage(frame scene.Frame) {
 	requireProjection(b.element, frame)
 	b.pointer.Stage(frame, frame.Bounds())
 }
 
-// Do activates the button for a reader, who finds what went wrong in [Button.Error]. It
-// reports whether the action was available.
+// Do activates the button and reports whether the action was available. An error goes to
+// [Button.Error].
 func (b *Button) Do(action keymap.Action) bool {
 	return action == Activate && b.feedback.run(b.element, func() (scene.ActionState, error) {
 		result, err := b.action.Invoke(context.Background(), struct{}{})

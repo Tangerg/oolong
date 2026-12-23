@@ -12,8 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// selected reads back which cells of a surface carry a style, which is how a test
-// says what the user can see.
 func selected(v grid.View, w, h int, style grid.Style) [][2]int {
 	var out [][2]int
 	for y := range h {
@@ -26,8 +24,6 @@ func selected(v grid.View, w, h int, style grid.Style) [][2]int {
 	return out
 }
 
-// TestASelectionCanBeSeen is the hole this closes. The behaviour worked, the copy was
-// right, and the screen showed nothing.
 func TestASelectionCanBeSeen(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -73,7 +69,6 @@ func TestNoSelectionMarksNothing(t *testing.T) {
 func TestAFieldWithoutASelectionStyleDrawsNoSelection(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// The zero value draws none, which is what this had before there was one.
 	e := editorWith("hello world")
 	e.SelectAll()
 	s := grid.NewSurface(20, 2)
@@ -83,24 +78,18 @@ func TestAFieldWithoutASelectionStyleDrawsNoSelection(t *testing.T) {
 	}
 }
 
-// TestSpansFollowTheWrap. A range in a wrapped field is not a rectangle: it starts
-// part way along a row, covers whole rows, and ends part way along another — and
-// where the rows begin is decided by the width.
 func TestSpansFollowTheWrap(t *testing.T) {
 	const line = "the quick brown fox"
 	e := editorWith(line)
-	// At width 10 the first row is "the quick " — the break takes the space with the
-	// row it ends, so the row is ten columns wide and the second begins at "brown".
+	// At width 10 the text breaks before "brown".
 	const secondRow = len("the quick ")
 	spans := e.Spans(text.Position{Byte: 4}, text.Position{Byte: 15}, 10)
 	if len(spans) != 2 {
 		t.Fatalf("the range covers %d rows, want 2: %+v", len(spans), spans)
 	}
-	// From "q" to the end of the first row.
 	if want := (base.RowSpan{Row: 0, Col: 4, Width: secondRow - 4}); spans[0] != want {
 		t.Errorf("the first row's span is %+v, want %+v", spans[0], want)
 	}
-	// And from the start of the second to where the range ends.
 	if want := (base.RowSpan{Row: 1, Col: 0, Width: 15 - secondRow}); spans[1] != want {
 		t.Errorf("the second row's span is %+v, want %+v", spans[1], want)
 	}
@@ -120,8 +109,6 @@ func TestSpansAcrossLines(t *testing.T) {
 	}
 }
 
-// TestSpansAreInColumnsAndNotBytes, because a wide character occupies two columns and
-// a highlight is painted in columns.
 func TestSpansAreInColumnsAndNotBytes(t *testing.T) {
 	e := editorWith("中文ab")
 	spans := e.Spans(text.Position{}, text.Position{Byte: len("中文")}, 20)
@@ -161,9 +148,6 @@ func TestSpansOfNothing(t *testing.T) {
 	}
 }
 
-// TestTheSelectionAndTheCursorAgree is why the spans are read from the same rows the
-// cursor is placed from. Two wraps disagree about where the text is exactly when the
-// text is interesting.
 func TestTheSelectionAndTheCursorAgree(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -177,14 +161,10 @@ func TestTheSelectionAndTheCursorAgree(t *testing.T) {
 		e.Bindings().Handle(shift(input.Right))
 	}
 
-	// A screen rather than a bare surface, because the cursor is only observable
-	// through one: that is the object that carries it to the terminal.
 	screen := grid.NewScreen(10, 6)
 	frame := screen.Frame()
 	scenes.Mount(e).Draw(frame)
 
-	// The cursor is where the selection ends, so the cell it sits on must be the one
-	// after the last marked cell on its row.
 	cursor := screen.Cursor()
 	if !cursor.Visible {
 		t.Fatal("no cursor was placed")
@@ -210,20 +190,11 @@ func drag(x int) input.Mouse {
 	return input.Mouse{Pos: image.Pt(x, 0), Action: input.MouseDrag, Button: input.ButtonLeft}
 }
 
-// mouseAt routes a pointer event the way an interface does: the editor is drawn at a
-// width, and the event that follows is about the frame it just produced.
-//
-// There is no public way to route one against a width that was never presented, which
-// is the point of going through Draw here rather than passing a number: a press is
-// aimed at what is on the screen. The height is generous so that these tests are
-// about horizontal geometry and never about scrolling.
 func mouseAt(scenes *scenetest.Scope, e *base.Editor, ev input.Mouse, width int) bool {
 	scenes.Mount(e).Draw(grid.NewSurface(max(width, 0), 32).View())
 	return scenes.Mount(e).Handle(ev)
 }
 
-// TestAFieldCanBeClickedInto. Until this, a text field could be typed into and not
-// clicked into, which is the first thing anybody tries.
 func TestAFieldCanBeClickedInto(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -239,8 +210,7 @@ func TestAFieldCanBeClickedInto(t *testing.T) {
 func TestClickingLandsOnAClusterBoundary(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Column three is the second half of the second wide character, and half of one is
-	// not a place a cursor can be.
+	// Column 3 is the right half of 文.
 	e := editorWith("中文ab")
 	mouseAt(scenes, e, click(3, 0), 20)
 	col := e.Cursor().Byte
@@ -253,7 +223,7 @@ func TestClickingAWrappedRow(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	e := editorWith("the quick brown fox jumps")
-	// At width 10 the second row begins at "brown".
+	// At width 10 the second row starts at "brown".
 	mouseAt(scenes, e, click(0, 1), 10)
 	col := e.Cursor().Byte
 	if got := e.Text()[col:]; got != "brown fox jumps" {
@@ -264,7 +234,6 @@ func TestClickingAWrappedRow(t *testing.T) {
 func TestClickingBelowTheTextMeansTheEnd(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// What a click past the last line means in every editor there is.
 	e := editorWith("one\ntwo")
 	mouseAt(scenes, e, click(0, 8), 20)
 	line, col := e.Cursor().Line, e.Cursor().Byte
@@ -288,8 +257,6 @@ func TestDraggingSelects(t *testing.T) {
 	}
 }
 
-// TestAClickThatDidNotMoveSelectsNothing, because an anchor still on the cursor is a
-// click and not a selection.
 func TestAClickThatDidNotMoveSelectsNothing(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -320,7 +287,7 @@ func TestTheFieldIgnoresWhatIsNotItsToAnswer(t *testing.T) {
 		{Pos: image.Pt(1, 0), Action: input.MouseDown, Button: input.ButtonRight},
 		{Pos: image.Pt(1, 0), Action: input.MouseMove},
 		{Pos: image.Pt(1, 0), Action: input.WheelDown},
-		// A drag with nothing started by a press of its own.
+		// This drag has no press before it.
 		drag(3),
 	} {
 		if mouseAt(scenes, e, ev, 20) {
@@ -335,8 +302,6 @@ func TestTheFieldIgnoresWhatIsNotItsToAnswer(t *testing.T) {
 	}
 }
 
-// TestClickingStepsOverAnElement, the same rule moving does: a chip is one thing, and
-// a cursor inside it has no position a reader could account for.
 func TestClickingStepsOverAnElement(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -349,9 +314,6 @@ func TestClickingStepsOverAnElement(t *testing.T) {
 	}
 }
 
-// TestClickingAgreesWithWhereTheTextWasDrawn is the property all three walks share.
-// A click, a cursor and a selection read the same rows, or they disagree exactly when
-// the text is interesting.
 func TestClickingAgreesWithWhereTheTextWasDrawn(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -359,8 +321,6 @@ func TestClickingAgreesWithWhereTheTextWasDrawn(t *testing.T) {
 	e := editorWith("中文 mixed 文字 with wide ones")
 	screen := grid.NewScreen(width, 8)
 
-	// Only the rows the text actually has: below them a click means the end, which is
-	// a different promise and has its own test.
 	for y := range e.HeightForWidth(width) {
 		for x := range width {
 			mouseAt(scenes, e, click(x, y), width)
@@ -370,10 +330,6 @@ func TestClickingAgreesWithWhereTheTextWasDrawn(t *testing.T) {
 			if !cursor.Visible {
 				continue
 			}
-			// The cursor lands on the row that was clicked and no further right than
-			// the click. Every cell, including the ones past the end of a row the
-			// width broke — which used to put the caret at the start of the next row,
-			// because that offset has two places on screen and nothing said which.
 			if cursor.Pos.Y != y {
 				t.Fatalf("a click at (%d,%d) put the cursor at (%d,%d)", x, y, cursor.Pos.X, cursor.Pos.Y)
 			}
@@ -385,8 +341,6 @@ func TestClickingAgreesWithWhereTheTextWasDrawn(t *testing.T) {
 }
 
 func TestClickingAnEmptyField(t *testing.T) {
-	// An empty field still has a row, because a blank line in an editor is a blank
-	// line on screen. A click anywhere in it lands on the only position there is.
 	e := base.NewEditor(base.EditorConfig{})
 	at, ok := e.At(4, 5, 20)
 	if !ok {
@@ -399,8 +353,6 @@ func TestClickingAnEmptyField(t *testing.T) {
 
 func TestSpansOfARangeOutsideTheText(t *testing.T) {
 	e := editorWith("one\ntwo")
-	// A range whose lines are not there covers nothing rather than indexing past the
-	// end.
 	if got := e.Spans(text.Position{Line: 5}, text.Position{Line: 9}, 20); len(got) != 0 {
 		t.Errorf("covered %+v", got)
 	}
@@ -409,7 +361,6 @@ func TestSpansOfARangeOutsideTheText(t *testing.T) {
 func TestDraggingUpwardsSelects(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// The other direction, which exercises the ordering the anchor is kept for.
 	e := editorWith("hello world")
 	mouseAt(scenes, e, click(11, 0), 20)
 	mouseAt(scenes, e, drag(6), 20)
@@ -421,8 +372,6 @@ func TestDraggingUpwardsSelects(t *testing.T) {
 func TestDraggingOffTheFieldChangesNothing(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A drag that leaves the box entirely has no position to move to, and moving the
-	// far end to a guess would select something nobody dragged over.
 	e := editorWith("hello world")
 	mouseAt(scenes, e, click(0, 0), 20)
 	mouseAt(scenes, e, drag(2), 20)
@@ -435,16 +384,10 @@ func TestDraggingOffTheFieldChangesNothing(t *testing.T) {
 	}
 }
 
-// TestClickingPastAWrappedRowStaysOnThatRow is the ambiguity resolved. Where the width
-// broke a line, the offset after its last character and the offset before the next
-// row's first are one offset with two places on screen; a cursor that arrived by
-// moving belongs to the second, and one that was clicked there belongs to the first.
 func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// At width twelve the first row is "the quick " — ten columns — so the last two
-	// columns of the box are past the end of a row the width broke, which is the only
-	// place this question arises.
+	// The first row is "the quick " and leaves two columns free.
 	const width = 12
 	e := editorWith("the quick brown fox jumps")
 	screen := grid.NewScreen(width, 6)
@@ -455,10 +398,6 @@ func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
 		t.Errorf("the caret is on row %d, want the row that was clicked", got.Pos.Y)
 	}
 
-	// And a cursor that arrived by moving belongs to the other side, which is what
-	// makes this an affinity and not a rule about offsets.
-	// To the break itself: the row is "the quick " including the space the wrap took,
-	// so the boundary is one past what the row draws.
 	e.SetCursor(text.Position{})
 	for range len("the quick ") {
 		e.Bindings().Handle(input.Key{Code: input.Right})
@@ -469,8 +408,6 @@ func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
 	}
 }
 
-// TestAffinityStopsApplyingWhenTheCursorMoves. It is carried without a flag anyone has
-// to clear: it applies only while the cursor is exactly where the click put it.
 func TestAffinityStopsApplyingWhenTheCursorMoves(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -484,8 +421,6 @@ func TestAffinityStopsApplyingWhenTheCursorMoves(t *testing.T) {
 		t.Fatalf("the click did not put the caret on row 0")
 	}
 
-	// Away and back to the same offset, arrived at by moving. The click said nothing
-	// about this cursor, and a movement is where that is forgotten.
 	e.Bindings().Handle(input.Key{Code: input.Right})
 	e.Bindings().Handle(input.Key{Code: input.Left})
 	scenes.Mount(e).Draw(screen.Frame())
@@ -494,18 +429,12 @@ func TestAffinityStopsApplyingWhenTheCursorMoves(t *testing.T) {
 	}
 }
 
-// TestTypingAfterClickingPastARowGoesWhereTheCaretIs, which is the point of the
-// affinity: what a user clicked is where the next character appears.
 func TestTypingAfterClickingPastARowGoesWhereTheCaretIs(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	e := editorWith("the quick brown fox")
 	mouseAt(scenes, e, click(11, 0), 12)
 	e.Insert("X")
-	// The row is "the quick " including the space the wrap took, so its end is after
-	// that space and the character goes there. Where the re-wrap then draws it is the
-	// wrap's business; what this asserts is that it went in at the offset that was
-	// clicked and not at the start of the row below.
 	if got := e.Text(); got != "the quick Xbrown fox" {
 		t.Errorf("text = %q", got)
 	}

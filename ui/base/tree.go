@@ -10,41 +10,39 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// Tree shows a hierarchy one item to a row. It owns which branches are open, the
-// cursor and scrolling. The items are a flat list in the order a fully open tree shows
-// them, and [TreeConfig.Depth] says how deep each one is.
-// Construct it with [NewTree]. A Tree must not be copied after first use.
+// Tree shows items as a hierarchy, one per row, with branches that open and close. The
+// items are a flat list in the order of the fully open tree, and Depth in [TreeConfig]
+// gives the level of each. Create it with [NewTree]. A Tree must not be copied after first
+// use.
 type Tree[T any] struct {
 	collection[T]
 	depth  func(T) int
 	indent int
-	// nodes hold the place of each item in the hierarchy. The rows' order lists the
-	// items that no closed branch hides, so it always ascends.
+	// nodes has an entry for each item. order lists the items that no closed branch hides,
+	// so it always ascends.
 	nodes []treeNode
 }
 
 type treeNode struct {
-	// depth counts the items this one is under.
 	depth int
-	// end is the first item after everything under this one.
+	// end is the index of the next item that is not below this one.
 	end  int
 	open bool
 }
 
-// treeIndent is the columns to a level when TreeConfig leaves the indent zero.
 const treeIndent = 2
 
 type TreeConfig[T any] struct {
 	RowsConfig[T]
-	// Depth says how deep an item is. An item is under the nearest one before it with
-	// a smaller depth, so only the comparison matters: any numbers describe a tree. Nil
-	// puts every item at the top. It must be observationally pure.
+	// Depth returns the level of an item. Its parent is the nearest item before it with a
+	// smaller level, so levels may skip numbers. Nil puts all items at the top. It must be
+	// pure.
 	Depth func(item T) int
-	// Indent is the columns a level moves the default row. Zero means two.
+	// Indent is the number of columns per level. Zero means two.
 	Indent int
 }
 
-// NewTree panics for a negative MaxRows or Indent, or two items that share a key.
+// NewTree panics for a negative MaxRows or Indent and for two items with the same key.
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	requireNonNegative("tree Indent", config.Indent)
 	t := &Tree[T]{depth: config.Depth, indent: config.Indent}
@@ -59,10 +57,9 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	return t
 }
 
-// SetItems replaces the hierarchy. The cursor and every open branch stay with their
-// items; a cursor whose item is hidden moves to the branch that hides it, and one
-// whose item is gone keeps its row. The slice is copied. A panic from a callback, or
-// for two items that share a key, leaves the tree as it was.
+// SetItems replaces the items. The cursor and the open branches stay with their items. If
+// the cursor's item is hidden, the cursor moves to the closed branch, and if it is gone,
+// the row stays. Two items with the same key panic. After any panic the tree is unchanged.
 func (t *Tree[T]) SetItems(items []T) {
 	requireMutable(t.element)
 	var nodes []treeNode
@@ -92,8 +89,7 @@ func (t *Tree[T]) SetItems(items []T) {
 	})
 }
 
-// hierarchy finds what each item is under. Only the items around the current one can
-// still gain anything, and each leaves that chain once.
+// hierarchy finds the ancestors with a stack, which each item enters and leaves once.
 func hierarchy[T any](items []T, depth func(T) int) []treeNode {
 	type ancestor struct{ at, depth int }
 	var around []ancestor
@@ -113,10 +109,9 @@ func hierarchy[T any](items []T, depth func(T) int) []treeNode {
 	return nodes
 }
 
-// branch reports whether anything is under the item at a place in the source.
 func (n treeNode) branch(at int) bool { return n.end > at+1 }
 
-// visible appends the items from first to end that no closed branch among them hides.
+// visible appends the items in [first, end) that no closed branch among them hides.
 func visible(order []int, nodes []treeNode, first, end int) []int {
 	for at := first; at < end; {
 		order = append(order, at)
@@ -129,8 +124,8 @@ func visible(order []int, nodes []treeNode, first, end int) []int {
 	return order
 }
 
-// covering is the row of an item, or of the closed branch that hides it: everything
-// between the two is hidden as well.
+// covering returns the row of an item or of the closed branch that hides it, which is the
+// last row before it.
 func covering(order []int, at int) int {
 	row, shown := slices.BinarySearch(order, at)
 	if !shown {
@@ -145,12 +140,11 @@ func (t *Tree[T]) describeNode(at int, row Row[T]) Row[T] {
 	return row
 }
 
-// Open shows what is directly under the branch on a row and reports whether that
-// changed anything. The cursor stays on its item.
+// Open opens the branch on a row and reports whether it was closed.
 func (t *Tree[T]) Open(row int) bool { return t.set(row, true) }
 
-// Close hides everything under the branch on a row and reports whether that changed
-// anything. A cursor inside it moves to the branch.
+// Close closes the branch on a row and reports whether it was open. A cursor inside moves
+// to the branch.
 func (t *Tree[T]) Close(row int) bool { return t.set(row, false) }
 
 func (t *Tree[T]) set(row int, open bool) bool {
@@ -173,7 +167,7 @@ func (t *Tree[T]) set(row int, open bool) bool {
 	return true
 }
 
-// branchAt is the place among the items of the branch on a row, if there is one there.
+// branchAt returns the index of the item on a row, if it is a branch.
 func (t *Tree[T]) branchAt(row int) (at int, ok bool) {
 	if row < 0 || row >= t.Shown() {
 		return 0, false
@@ -182,9 +176,8 @@ func (t *Tree[T]) branchAt(row int) (at int, ok bool) {
 	return at, t.nodes[at].branch(at)
 }
 
-// turn opens and closes branches, and moves over the two edges that make a tree feel
-// like one: going into a branch that is already open reaches the first item in it, and
-// leaving something with nothing to close goes up to whatever it is under.
+// turn also moves the cursor: expanding an open branch enters it, and collapsing anything
+// else goes to its parent.
 func (t *Tree[T]) turn(row int, action keymap.Action) bool {
 	switch action {
 	case Expand:
@@ -220,7 +213,6 @@ func (t *Tree[T]) out(row int) bool {
 	return false
 }
 
-// paintNode indents a row by its depth and lets the mark of a branch open and close it.
 func (t *Tree[T]) paintNode(view RowView, row Row[T]) {
 	style := view.Band(row.Selected)
 	width, _ := view.Size()

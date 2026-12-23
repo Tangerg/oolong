@@ -5,7 +5,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// lineField asks for one line of text. A nil check accepts any.
 func lineField(label, initial string, check func(value string) error) (*base.Field, *base.Editor) {
 	editor := base.NewEditor(base.EditorConfig{Initial: initial, SingleLine: true})
 	config := base.FieldConfig{Label: label, Control: editor}

@@ -10,8 +10,6 @@ import (
 )
 
 func TestClicksCountAGesture(t *testing.T) {
-	// A terminal reports two presses and never a double-click, so whether they are one
-	// gesture is a question about when they arrived.
 	var c base.Clicks
 	base := time.Unix(0, 0)
 	at := image.Pt(10, 4)
@@ -25,7 +23,6 @@ func TestClicksCountAGesture(t *testing.T) {
 	if got := c.Press(input.Mouse{Pos: at, At: base.Add(200 * time.Millisecond)}); got != 3 {
 		t.Errorf("a third is %d, want 3", got)
 	}
-	// Long after, the run starts again.
 	if got := c.Press(input.Mouse{Pos: at, At: base.Add(2 * time.Second)}); got != 1 {
 		t.Errorf("a press long after is %d, want 1", got)
 	}
@@ -63,8 +60,6 @@ func TestClicksCannotWrapDistantCoordinatesTogether(t *testing.T) {
 	}
 }
 
-// TestClicksAllowAHandThatDrifts. A gesture that broke because the pointer moved one
-// column would feel like the double-click had failed.
 func TestClicksAllowAHandThatDrifts(t *testing.T) {
 	var c base.Clicks
 	base := time.Unix(0, 0)
@@ -94,7 +89,6 @@ func TestClicksReset(t *testing.T) {
 }
 
 func TestClicksBreakWhenThePointerMovesUpAndLeft(t *testing.T) {
-	// The other sign, which is the branch a single direction of drift never reaches.
 	var c base.Clicks
 	base := time.Unix(0, 0)
 	c.Press(input.Mouse{Pos: image.Pt(10, 4), At: base})

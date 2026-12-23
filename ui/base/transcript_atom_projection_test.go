@@ -310,7 +310,6 @@ func TestTranscriptAcceptsSearchAtTheProjectedColumnBoundaries(t *testing.T) {
 	}
 }
 
-// revisedRows keeps separate rows for a narrow and a wide layout.
 type revisedRows struct{ narrow, wide persistent.Sequence[text.Row] }
 
 func (r revisedRows) HeightForWidth(width int) int { return r.RowSequence(width).Len() }

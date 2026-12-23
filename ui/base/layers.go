@@ -7,26 +7,20 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Layers is content with an ordered stack of overlays above it: dialogs, popups,
-// anything drawn over the interface. The most recently shown overlay is on top, so
-// it draws over the others and, when modal, holds the keyboard; dismissing it
-// returns both to the one beneath. Overlays keep their own placement and open
-// state; Layers owns only which ones are present and in what order. The scene
-// still owns attachment, focus and modal routing.
-//
-// Construct it with [NewLayers]. Layers must not be copied after first use; its group
-// is the one relation its overlays are attached through.
+// Layers is content with a stack of overlays above it, such as dialogs and popups. The one
+// shown last is on top: it draws over the others and, if it is modal, has the keyboard.
+// Overlays place themselves. Create it with [NewLayers]. Layers must not be copied after
+// first use.
 type Layers struct {
 	_     identity.NoCopy
 	group *scene.Group
 }
 
-// LayersConfig supplies the content beneath every overlay.
 type LayersConfig struct {
 	Content scene.Element
 }
 
-// NewLayers panics if the content already belongs to another scene relation.
+// NewLayers panics if the content is mounted elsewhere.
 func NewLayers(config LayersConfig) *Layers {
 	l := &Layers{group: scene.NewGroup(scene.GroupConfig{Overlay: true})}
 	l.SetContent(config.Content)
@@ -35,7 +29,6 @@ func NewLayers(config LayersConfig) *Layers {
 
 func (l *Layers) Element() scene.Element { return l.group.Element() }
 
-// Content is the element beneath every overlay, or the zero element.
 func (l *Layers) Content() scene.Element {
 	item, ok := l.group.At(0)
 	if !ok || item.Key != layersContentKey {
@@ -44,9 +37,7 @@ func (l *Layers) Content() scene.Element {
 	return item.Element
 }
 
-// SetContent replaces the element beneath the overlays without changing them. It
-// panics for an invalid scene relation or mutation during presentation or
-// observation.
+// SetContent panics if content is mounted elsewhere.
 func (l *Layers) SetContent(content scene.Element) {
 	overlays := l.Overlays()
 	items := make([]scene.Item, 0, len(overlays)+1)
@@ -59,7 +50,7 @@ func (l *Layers) SetContent(content scene.Element) {
 	l.set(items)
 }
 
-// Overlays returns the shown overlays, bottom first.
+// Overlays returns the overlays from the bottom to the top.
 func (l *Layers) Overlays() []scene.Element {
 	var overlays []scene.Element
 	for _, item := range l.group.Items() {
@@ -70,7 +61,6 @@ func (l *Layers) Overlays() []scene.Element {
 	return overlays
 }
 
-// Top is the overlay drawn above every other, and whether any is shown.
 func (l *Layers) Top() (scene.Element, bool) {
 	overlays := l.Overlays()
 	if len(overlays) == 0 {
@@ -79,9 +69,8 @@ func (l *Layers) Top() (scene.Element, bool) {
 	return overlays[len(overlays)-1], true
 }
 
-// Show puts overlay on top, adding it or raising one already shown without
-// remounting it. It panics for the zero element, an invalid scene relation or
-// mutation during presentation or observation.
+// Show puts overlay on top. One that is already shown stays mounted. It panics for the zero
+// element and for one that is mounted elsewhere.
 func (l *Layers) Show(overlay scene.Element) {
 	if overlay.IsZero() {
 		panic("base: Layers cannot show the zero element")
@@ -98,8 +87,7 @@ func (l *Layers) Show(overlay scene.Element) {
 	l.set(append(items, scene.Item{Element: overlay}))
 }
 
-// Dismiss removes overlay and reports whether it was shown. It panics for an
-// invalid scene relation or mutation during presentation or observation.
+// Dismiss removes overlay and reports whether it was shown.
 func (l *Layers) Dismiss(overlay scene.Element) bool {
 	items := l.group.Items()
 	kept := slices.DeleteFunc(slices.Clone(items), func(item scene.Item) bool {
@@ -118,6 +106,4 @@ func (l *Layers) set(items []scene.Item) {
 	}
 }
 
-// layersContentKey marks the content's item, so the content is never mistaken for
-// an overlay, whichever element it is.
 const layersContentKey = "layers-content"

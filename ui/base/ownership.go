@@ -6,10 +6,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// own replaces dst with a copy of src while keeping spare storage proportional to
-// the live collection. Ordinary refreshes reuse their allocation; a collection that
-// shrinks far below an old peak releases that peak instead of retaining it for the
-// lifetime of a streaming interface.
+// own copies src into dst if its capacity fits, and otherwise allocates, so that a
+// collection that has shrunk does not keep the memory of its peak.
 func own[T any](dst, src []T) []T {
 	if len(src) == 0 {
 		return nil

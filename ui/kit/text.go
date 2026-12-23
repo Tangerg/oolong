@@ -12,24 +12,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Label is one line of text that does not wrap.
-//
-// Text too wide for its space is truncated rather than folded, because a label is
-// used where exactly one row is available — a header, a status field, a table cell —
-// and a label that grew to two rows would push whatever is below it off the screen.
+// Label is one line of text. It is truncated and never wraps.
 type Label struct {
 	Text  string
 	Style grid.Style
 	Align layout.Align
-	// Ellipsis marks a truncation. Empty means truncate silently, which is right for
-	// a value the user can see in full elsewhere and wrong for prose.
+	// Ellipsis marks a truncated text. If it is empty, the text is cut off.
 	Ellipsis string
 }
 
 func (l Label) HeightForWidth(int) int { return 1 }
 
-// Draw panics for invalid Align before changing cells, even for an empty view,
-// so clipping cannot hide malformed appearance.
+// Draw panics for an invalid Align.
 func (l Label) Draw(v grid.View) {
 	if err := l.Align.Validate(); err != nil {
 		panic(err)
@@ -42,9 +36,7 @@ func (l Label) Draw(v grid.View) {
 	shown.Draw(v, l.Align.Offset(w, shown.Width()), 0)
 }
 
-// Rows projects the complete text where Draw aligns it, so a label composed into a
-// selectable block copies as itself, and truncation at a narrow width cannot change
-// which text a selection names. It panics for invalid Align, like Draw.
+// Rows returns the whole text even where Draw truncates it. It panics for an invalid Align.
 func (l Label) Rows(width int) []text.Row {
 	if err := l.Align.Validate(); err != nil {
 		panic(err)
@@ -54,32 +46,20 @@ func (l Label) Rows(width int) []text.Row {
 	return []text.Row{{Content: full, Offset: l.Align.Offset(max(width, 0), shown.Width())}}
 }
 
-// Paragraph is text that wraps to the width it is given.
-//
-// Publication and viewport layout share the drawing wrap so they reserve the
-// same rows that the reader will see.
-// Copies detach their private wrap on the next layout or text change.
-// Text and link-policy changes prepare detection before publishing their results.
-// A detection panic preserves the previous text, links and policy. Detection
-// callbacks cannot reenter SetText or SetLinks on the same paragraph.
+// Paragraph is text that wraps and can have links. A copy can be changed independently.
 type Paragraph struct {
-	// lines are private because every mutation must invalidate wrapped. Exposing them
-	// made it possible to change the text while its cached rows still described the
-	// old value.
 	lines []text.Line
-	// Indent is held clear on the left of every row, including continuations, so a
-	// wrapped paragraph reads as one block rather than as several.
+	// Indent is kept free on the left of every row.
 	Indent int
-	// Zero leaves the paragraph uncapped.
+	// MaxRows limits the rows. Zero means no limit.
 	MaxRows int
-	// Empty truncates silently. The caller supplies its theme's Glyphs.Ellipsis
-	// so a paragraph cannot choose a competing terminal character policy.
+	// Ellipsis marks text cut by MaxRows. If it is empty, the text is cut off without a
+	// mark.
 	Ellipsis   string
 	linkConfig LinkConfig
 	links      []detectedLinks
 	detecting  bool
 
-	// Measurement and drawing share one wrap so their source-row coordinates remain consistent.
 	wrap memo[wrapLayout, []row]
 }
 
@@ -88,17 +68,10 @@ type wrapLayout struct {
 	ellipsis      string
 }
 
-// LinkConfig says which destinations a [Paragraph] detects.
-//
-// Enabled finds URLs and file paths. Exists additionally decides whether ambiguous
-// bare names such as "main.go" are files; nil leaves those names as prose. The
-// callback runs only from [Paragraph.SetLinks] and [Paragraph.SetText], never from
-// HeightForWidth, Draw or [Paragraph.LinkAt], so it may consult the filesystem without
-// turning frame projection into I/O.
-// It may read the paragraph's last complete state, but cannot call SetText or
-// SetLinks on that paragraph while detection is running; doing so panics.
-//
-// The zero value disables detection.
+// LinkConfig says what a [Paragraph] turns into links. Enabled finds URLs and paths. Exists
+// decides whether a bare name such as "main.go" is a file, and nil leaves such names as
+// text. It runs only in [Paragraph.SetText] and [Paragraph.SetLinks], so it may read the
+// disk, but it must not call them.
 type LinkConfig struct {
 	Enabled bool
 	Exists  func(path string) bool
@@ -106,30 +79,17 @@ type LinkConfig struct {
 
 var _ grid.Drawable = (*Paragraph)(nil)
 
-// row is a wrapped row and which of the paragraph's lines it came from.
-//
-// The index is what makes a link that wrapped still one link. Detection runs on the
-// logical line, because a URL split across two rows is not two URLs — reading each
-// row on its own would find a truncated address on the first and nothing on the
-// second, and a hyperlink to the wrong page is worse than no hyperlink.
+// row is a wrapped row with the line it came from. Links are found in whole lines, because
+// only there a wrapped URL is complete.
 type row struct {
 	text.Wrapped
 	line int
-	// elided says the row ends in an ellipsis standing for everything a row cap
-	// dropped after it, so it no longer draws the text its byte range describes.
-	//
-	// It is a flag rather than an erased range because the range answers two
-	// questions. Links must not be stamped from it — a hyperlink over "…" is worse
-	// than none — but the break above the row is still a real break, and what the
-	// wrap swallowed there is still what a copy of these rows has to put back.
-	// Erasing the range answered the first and silently lost the second, so copying
-	// a capped paragraph ran its last two words together.
+	// elided is set if the row ends in an ellipsis for rows left out by MaxRows. Its byte
+	// range still tells what the break above it consumed, but no link may be drawn from it.
 	elided bool
 }
 
-// NewParagraph owns plain text without invoking link detection, so a presentation
-// memo can construct it without acquiring semantic callbacks. SetLinks enables
-// detection explicitly; cloned lines cannot retain a caller's larger allocation.
+// NewParagraph does not look for links. Call [Paragraph.SetLinks] for that.
 func NewParagraph(s string, style grid.Style) *Paragraph {
 	p := &Paragraph{}
 	for line := range text.LogicalLines(s) {
@@ -138,35 +98,26 @@ func NewParagraph(s string, style grid.Style) *Paragraph {
 	return p
 }
 
-// SetText replaces the logical lines. Paragraph copies lines and their spans; the
-// caller may reuse or change its input after this returns.
-// A link-detection panic leaves the previous text and its projections intact.
-// Calling SetText from this paragraph's detection callback panics before changing it.
+// SetText replaces the text with a copy. If Exists in [LinkConfig] panics, nothing has
+// changed. Calling SetText from Exists panics.
 func (p *Paragraph) SetText(lines []text.Line) {
 	p.requireIdle()
 	lines = text.CloneLines(lines)
 	links := p.detectLinks(lines, p.linkConfig)
 	p.lines, p.links = lines, links
-	// A memo is an immutable snapshot. Dropping it rather than clearing and reusing
-	// its storage keeps a Paragraph copied after layout from modifying the original
-	// paragraph's still-valid rows.
+	// Drop the memo instead of changing it, because a copy of the paragraph can share it.
 	p.wrap = memo[wrapLayout, []row]{}
 }
 
-// SetLinks replaces link-detection policy and detects the current logical lines.
-// Detection belongs to this explicit semantic operation rather than layout: changing
-// terminal width can then reflow and draw the paragraph without repeating a caller's
-// filesystem work or any other effect hidden behind Exists.
-// A detection panic leaves the previous policy and links intact. Calling SetLinks
-// from this paragraph's detection callback panics before changing it.
+// SetLinks finds links in the present text and in every later one. If Exists panics,
+// nothing has changed. Calling SetLinks from Exists panics.
 func (p *Paragraph) SetLinks(config LinkConfig) {
 	p.requireIdle()
 	links := p.detectLinks(p.lines, config)
 	p.linkConfig, p.links = config, links
 }
 
-// Lines returns independently editable lines and spans. Their immutable strings
-// already belong to the paragraph and can be shared with the caller.
+// Lines returns a copy.
 func (p *Paragraph) Lines() []text.Line {
 	lines := slices.Clone(p.lines)
 	for i, line := range lines {
@@ -175,9 +126,8 @@ func (p *Paragraph) Lines() []text.Line {
 	return lines
 }
 
-// HeightForWidth is how many rows the paragraph needs at this width. A width no larger
-// than Indent is measured with one text column: there is nothing to draw yet, but
-// reporting no content would let a parent collapse the paragraph permanently.
+// HeightForWidth measures at least one column of text, so that a parent without a width yet
+// does not hide the paragraph for good.
 func (p *Paragraph) HeightForWidth(width int) int { return len(p.rows(width)) }
 
 func (p *Paragraph) Draw(v grid.View) {
@@ -196,8 +146,8 @@ func (p *Paragraph) Draw(v grid.View) {
 	}
 }
 
-// Each destination retains its original byte offsets for the caller.
-// Columns hold the two ends of each link in the unwrapped display line.
+// detectedLinks are the links of one line with their byte offsets. columns has the first
+// and the last column of each in the line before wrapping.
 type detectedLinks struct {
 	destinations link.Links
 	columns      []int
@@ -236,7 +186,6 @@ type placedLink struct {
 	from, to    int
 }
 
-// Painting and hit testing clip the same logical range to the visible row.
 func (p *Paragraph) linksOn(r row) iter.Seq[placedLink] {
 	return func(yield func(placedLink) bool) {
 		if r.elided || len(p.links) == 0 {
@@ -261,9 +210,7 @@ func (p *Paragraph) linksOn(r row) iter.Seq[placedLink] {
 	}
 }
 
-// hyperlinkTarget is the presentation policy for terminal cells. Link detection
-// remains independent of OSC 8; this appearance layer decides which destinations
-// are safe to stamp onto a frame.
+// hyperlinkTarget returns nothing for a path without a file URI, such as a relative one.
 func hyperlinkTarget(l link.Link) string {
 	if l.Kind == link.URL {
 		return l.Target
@@ -272,9 +219,8 @@ func hyperlinkTarget(l link.Link) string {
 	return target
 }
 
-// Rows returns one entry per drawn row. Each entry records what wrapping consumed
-// at its preceding break so copying across rows preserves word separators and
-// rejoins split words.
+// Rows returns the text of each row and what the break above it consumed, so that copying
+// restores the original text.
 func (p *Paragraph) Rows(width int) []text.Row {
 	rows := p.projectRows(p.rows(width))
 	for i := range rows {
@@ -283,8 +229,7 @@ func (p *Paragraph) Rows(width int) []text.Row {
 	return rows
 }
 
-// projectRows borrows each row's content from the wrap, which a gutter may read
-// while it draws but never keeps.
+// projectRows shares the content with the wrap, so a gutter must not keep it.
 func (p *Paragraph) projectRows(rows []row) []text.Row {
 	out := make([]text.Row, len(rows))
 	for i, r := range rows {
@@ -295,13 +240,7 @@ func (p *Paragraph) projectRows(rows []row) []text.Row {
 	return out
 }
 
-// LinkAt is the complete destination at a position when the paragraph is laid out at
-// width, and whether there is one. File line and column information is retained
-// rather than flattened into the target string.
-//
-// Width is explicit because a passive Block has no committed routing lifecycle. The
-// answer is a pure projection of the same wrapped rows Draw uses, so measuring or
-// drawing cannot publish hidden hit-test state.
+// LinkAt returns the whole link at a position of the paragraph laid out at width.
 func (p *Paragraph) LinkAt(x, y, width int) (link.Link, bool) {
 	if x < max(0, p.Indent) || x >= width || y < 0 {
 		return link.Link{}, false
@@ -318,12 +257,7 @@ func (p *Paragraph) LinkAt(x, y, width int) (link.Link, bool) {
 	return link.Link{}, false
 }
 
-// Preserve source-line identity through wrapping so byte ranges remain meaningful.
 func (p *Paragraph) rows(width int) []row {
-	// Measurement still needs a truthful height before a parent has assigned any
-	// width. A zero answer would let that parent collapse the paragraph permanently,
-	// so text follows the same rule here as Entry, Diff and Markdown: lay it out at
-	// one column even when the eventual view has no drawable interior.
 	room := max(layout.Remaining(width, p.Indent), 1)
 	return p.wrap.get(wrapLayout{room: room, maxRows: p.MaxRows, ellipsis: p.Ellipsis}, func() []row { return p.wrapAt(room) })
 }

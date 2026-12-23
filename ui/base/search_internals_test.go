@@ -14,8 +14,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// A plain query must find exactly what the case-folded regexp it replaces finds,
-// including the folds that change a rune's UTF-8 length and malformed text.
 func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 	for _, seed := range []struct{ query, text string }{
 		{"cat", "Cat cAT concatenate CAT"},
@@ -81,8 +79,6 @@ func TestReplacedQueryDoesNotReportAnEmptySuccess(t *testing.T) {
 	}
 }
 
-// Resolving a row's columns in one pass must agree with locating every offset on
-// its own, for wrapped rows, wide and combined graphemes, and empty matches.
 func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 	pieces := []string{"a", "A", "k", "\u212a", "\u017f", "\u732b", "e\u0301", "\U0001f44d\U0001f3fd", "\t", " ", "ab", "\u200b", "x\x01"}
 	queries := []string{".", "a.", `\s+`, "x*", "k", "(?s).{3}", "\u732b|e"}
@@ -135,9 +131,6 @@ func TestSearchSpansAreTheColumnsOfTheirOffsets(t *testing.T) {
 	}
 }
 
-// rowAt finds a location's row by binary search, independently of the forward
-// walk matches makes. A match in consumed wrap whitespace belongs to the next
-// visible row.
 func rowAt(rows []text.Row, starts []int, offset int) int {
 	row := sort.Search(len(starts), func(i int) bool { return starts[i] > offset }) - 1
 	if row+1 < len(rows) && rows[row+1].Joined && offset >= starts[row]+rows[row].Content.ByteLen() {

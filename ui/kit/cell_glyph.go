@@ -10,8 +10,8 @@ import (
 
 var ErrInvalidCellGlyph = errors.New("kit: glyph must be empty or occupy one terminal cell")
 
-// CellGlyph keeps one-column furniture from overwriting an adjacent display atom.
-// The zero value omits the mark; nonempty values contain one printable grapheme.
+// CellGlyph is a mark that takes exactly one column. The zero value draws nothing. Any
+// other value is one printable grapheme cluster.
 type CellGlyph struct {
 	value string
 }

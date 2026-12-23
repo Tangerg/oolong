@@ -15,18 +15,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// transcriptTextMap places a block's displayed rows in its logical text. The rows
-// are the only copy: copying, searching and fingerprints read them in order.
-// Renderer-supplied Joined/Gap own whitespace semantics; core/text owns every
-// grapheme boundary and column conversion.
+// transcriptTextMap links the displayed rows of a block with its text, which exists only as
+// these rows.
 type transcriptTextMap struct {
 	rows   persistent.Sequence[transcriptRow]
 	once   sync.Once
 	digest uint64
 }
 
-// A row's position depends only on the rows above it, so a revision
-// can share every row before the first one it changed.
+// transcriptRow has a position that depends only on the rows above it, so that a revision
+// can share the rows before its first change.
 type transcriptRow struct {
 	text.Row
 	line, byteStart int
@@ -40,8 +38,8 @@ func (r transcriptRow) end() text.Position {
 	return text.Position{Line: r.line, Byte: r.byteStart + r.Content.ByteLen(), Affinity: text.Backward}
 }
 
-// mapText projects a newly measured block. Only a revision of the committed
-// block at the same width can have rows in common with it.
+// mapText shares the rows that a block has in common with its committed version at the same
+// width.
 func (l TranscriptLayout) mapText(id BlockID, block placed, width int) *transcriptTextMap {
 	projector, ok := block.block.(text.Projector)
 	if !ok || block.height == 0 {
@@ -84,7 +82,8 @@ func newTranscriptTextMap(prior persistent.Sequence[transcriptRow], kept int, ta
 		next := transcriptRow{Row: row.Display()}
 		switch {
 		case rows.Len() == 0:
-			// A block starts its own line even in the middle of a paragraph.
+			// A block starts a line of its own, even if its first row continues a
+			// paragraph.
 			next.Joined, next.Gap = false, ""
 		case next.Joined:
 			next.line, next.byteStart = above.line, above.end().Byte+len(next.Gap)
@@ -100,9 +99,9 @@ func newTranscriptTextMap(prior persistent.Sequence[transcriptRow], kept int, ta
 	return &transcriptTextMap{rows: rows.Sequence()}
 }
 
-// fragments yields the logical text from a row on, each part with its position.
-// A separator starts where the row above it ends: the gap a wrapped row consumed
-// takes up bytes of the line, and a line break is the end of its line.
+// fragments yields the text from row first on, each part with its position. A separator has
+// the position where the row above it ends: the gap of a wrapped row counts as bytes of the
+// line, and a line break is the end of its line.
 func (m *transcriptTextMap) fragments(first int) iter.Seq2[text.Position, string] {
 	return func(yield func(text.Position, string) bool) {
 		var at text.Position
@@ -121,7 +120,6 @@ func (m *transcriptTextMap) fragments(first int) iter.Seq2[text.Position, string
 	}
 }
 
-// pieces yields the logical text of an ordered range in reading order.
 func (m *transcriptTextMap) pieces(selected text.Range) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for at, part := range m.fragments(m.rowAt(selected.Start)) {
@@ -142,8 +140,8 @@ func (m *transcriptTextMap) pieces(selected text.Range) iter.Seq[string] {
 	}
 }
 
-// line joins the rows of one logical line. Each row and each gap stays a
-// separate grapheme run, as it was drawn.
+// line joins the rows of one line of text. Rows and gaps are segmented separately, as they
+// were drawn.
 func (m *transcriptTextMap) line(number int) text.Line {
 	var line text.Line
 	for _, row := range m.rows.From(m.rowAt(text.Position{Line: number - 1, Byte: math.MaxInt}) + 1) {
@@ -161,14 +159,11 @@ func (m *transcriptTextMap) line(number int) text.Line {
 	return line
 }
 
-// Process-local identities never leave memory, so a seeded hash is enough.
+// projectionSeed may be random, because the digests never leave the process.
 var projectionSeed = maphash.MakeSeed()
 
-// Only positions that can outlive a layout need a compatibility check.
-//
-// The displayed bytes already determine all natural grapheme boundaries.
-// Only an explicit break cutting through a cluster adds information. Record
-// those cuts, ignoring style changes and redundant breaks from wrapping.
+// fingerprint identifies the text together with its cluster boundaries. The text determines
+// these itself, except where an explicit break cuts a cluster, so only such cuts are added.
 func (m *transcriptTextMap) fingerprint() uint64 {
 	m.once.Do(func() {
 		body := joinPieces(m.pieces(text.Range{End: m.end()}))
@@ -219,14 +214,13 @@ func joinPieces(pieces iter.Seq[string]) string {
 
 func (m *transcriptTextMap) end() text.Position { return m.rows.At(m.rows.Len() - 1).end() }
 
-// rowAt is the last row starting at or before p, or -1 above the first row.
+// rowAt returns the last row that starts at or before p, or -1.
 func (m *transcriptTextMap) rowAt(p text.Position) int {
 	return sort.Search(m.rows.Len(), func(i int) bool { return m.rows.At(i).start().Compare(p) > 0 }) - 1
 }
 
-// Display rows and consumed gaps are separate grapheme runs. Locate the
-// containing run before segmenting so a caret near the end of a long wrapped
-// paragraph need not traverse all preceding text.
+// normalize looks up the row first, because rows and gaps are segmented separately. That
+// also avoids reading a long paragraph from its start.
 func (m *transcriptTextMap) normalize(p text.Position) text.Position {
 	if p.Line < 0 {
 		return text.Position{}
@@ -239,8 +233,7 @@ func (m *transcriptTextMap) normalize(p text.Position) text.Position {
 	case p.Line != start.Line:
 		p.Line, p.Byte = start.Line, end
 	case p.Byte <= end && len(row.Content) == 1:
-		// Display already removed hidden bytes. With no span break a
-		// single string has exactly the same boundaries as this row.
+		// The row is a single string without hidden bytes, so it can be segmented directly.
 		p.Byte = start.Byte + text.NormalizeOffset(row.Content[0].Text, p.Byte-start.Byte, p.Affinity)
 	case p.Byte <= end:
 		p.Byte = start.Byte + row.Content.NormalizeOffset(p.Byte-start.Byte, p.Affinity)
@@ -266,7 +259,6 @@ func (m *transcriptTextMap) hit(row, col int, nearest bool) (text.Range, bool) {
 	end := start
 	start.Byte += at
 	if len(r.Content) == 1 {
-		// Display filtering is complete and no span boundary can split a cluster.
 		end.Byte += text.NextCluster(r.Content[0].Text, at)
 	} else {
 		end.Byte += r.Content.NextCluster(at)
@@ -285,12 +277,12 @@ func (m *transcriptTextMap) caret(position text.Position) image.Point {
 		if end.Byte != position.Byte || position.Affinity == text.Backward {
 			return end.Byte >= position.Byte
 		}
-		// A forward caret belongs to the last row sharing this boundary.
+		// A forward caret belongs to the last row that shares this boundary.
 		return i+1 == m.rows.Len() || m.rows.At(i+1).start().Compare(end) != 0
 	})
 	row := m.rows.At(i)
 	if position.Byte < row.byteStart && position.Affinity == text.Backward {
-		// Whitespace consumed by reflow has two visible neighbors.
+		// In the gap of a soft wrap, a backward caret belongs to the row above.
 		i--
 		row = m.rows.At(i)
 	}
@@ -327,13 +319,11 @@ func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to
 	return out
 }
 
-// Text is the logical text of every block, joined as a selection over all of them
-// copies it, so copying with nothing selected copies what selecting all would.
+// Text returns the text of all blocks, as copying a selection of everything does.
 func (l TranscriptLayout) Text() string { return joinPieces(l.pieces(TextRange{})) }
 
-// BlockText is the logical text of one item, as a selection over all of it copies
-// it, and whether this layout holds the item. Content that projects no text reads
-// as empty. It is what copying the current item takes.
+// BlockText returns the text of one block, as copying all of it does, or false if the block
+// is not part of this layout.
 func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 	block, ok := l.placed(id)
 	if !ok || block.mapping == nil {
@@ -342,9 +332,8 @@ func (l TranscriptLayout) BlockText(id BlockID) (string, bool) {
 	return joinPieces(block.mapping.pieces(text.Range{End: block.mapping.end()})), true
 }
 
-// pieces yields the text of an ordered selection, or of every block for a zero
-// range. Empty text blocks contribute a line. Drawables without a text projection
-// contribute neither text nor separators, regardless of their height.
+// pieces yields the text of a range, or of all blocks for the zero range. An empty block
+// adds a line, and one without a text projection adds nothing.
 func (l TranscriptLayout) pieces(selected TextRange) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		separator := ""
@@ -368,7 +357,7 @@ func (l TranscriptLayout) pieces(selected TextRange) iter.Seq[string] {
 	}
 }
 
-// Compare the actual copy text without allocating a contiguous string.
+// sameText compares without joining the pieces.
 func (l TranscriptLayout) sameText(body string) bool {
 	for piece := range l.pieces(TextRange{}) {
 		var ok bool
@@ -391,7 +380,7 @@ func (r TextRange) in(id BlockID, mapping *transcriptTextMap) text.Range {
 }
 
 func (l TranscriptLayout) placed(id BlockID) (placed, bool) {
-	// IDs are allocated consecutively and retirement removes only a prefix.
+	// IDs are consecutive, because blocks are only removed from the front.
 	if id < l.first || id-l.first >= BlockID(l.blocks.Len()) { //nolint:gosec // G115: a length is never negative.
 		return placed{}, false
 	}
@@ -407,7 +396,7 @@ func (l TranscriptLayout) resolve(point TextPoint) (placed, bool) {
 	return block, ok && block.mapping != nil && l.key.owner == point.identity && block.revision == point.Revision && block.mapping.fingerprint() == point.projection
 }
 
-// Hit maps a visible cell to a half-open logical range in its content revision.
+// Hit returns the range of the cluster at a cell, or false beside the text.
 func (l TranscriptLayout) Hit(point Point) (TextRange, bool) { return l.hit(point, false) }
 
 func (l TranscriptLayout) hit(point Point, nearest bool) (TextRange, bool) {
@@ -423,8 +412,8 @@ func (l TranscriptLayout) hit(point Point, nearest bool) (TextRange, bool) {
 	return TextRange{Start: l.point(id, block, span.Start), End: l.point(id, block, span.End)}, true
 }
 
-// Caret maps a valid logical endpoint into this layout, refusing a changed text projection.
-// An unknown affinity panics even when the endpoint's projection is stale.
+// Caret returns the cell of a place in the text, or false if the text has changed since. It
+// panics for an unknown affinity.
 func (l TranscriptLayout) Caret(point TextPoint) (Point, bool) {
 	if err := point.Position.Affinity.Validate(); err != nil {
 		panic(err)
@@ -437,10 +426,10 @@ func (l TranscriptLayout) Caret(point TextPoint) (Point, bool) {
 	return Point{Row: block.top + at.Y, Col: at.X}, true
 }
 
-// Layout returns the last committed immutable geometry and logical-text mapping.
+// Layout returns the layout of the last complete frame.
 func (t *Transcript) Layout() TranscriptLayout { return t.geometry.Value() }
 
-// SelectWord selects the logical word at a projected cell using the shared text layout.
+// SelectWord selects the word at a cell and reports whether there is one.
 func (s *Selection) SelectWord(layout TranscriptLayout, point Point) bool {
 	selected, ok := layout.wordAt(point)
 	if ok {
@@ -464,7 +453,7 @@ func (l TranscriptLayout) wordAt(point Point) (TextRange, bool) {
 	return selected, true
 }
 
-// SelectLine selects the displayed row as logical endpoints, preserving the source revision.
+// SelectLine selects the displayed row at a cell and reports whether it has text.
 func (s *Selection) SelectLine(layout TranscriptLayout, point Point) bool {
 	selected, ok := layout.lineAt(point)
 	if ok {
@@ -490,17 +479,16 @@ func (l TranscriptLayout) lineAt(point Point) (TextRange, bool) {
 	return TextRange{Start: l.point(id, block, start), End: l.point(id, block, end)}, true
 }
 
-// ReadingAnchor is a projection of reading intent into content coordinates, not another scroll owner.
+// ReadingAnchor is a reading position in terms of the text instead of rows. ViewportOffset
+// is the number of rows above Point that a pinned header covers.
 type ReadingAnchor struct {
 	Point          TextPoint
 	ViewportOffset int
 	FollowingEnd   bool
 }
 
-// ReadingAnchor is a projection of the scroll owner's current reading intent.
-// Before the first restored frame, it carries the target block and logical
-// position for another restore, without claiming a committed cell mapping.
-// It can be retained by a caller but cannot move the live viewport on its own.
+// ReadingAnchor returns the current reading position, for [Transcript.RestoreReading]. It
+// returns false if there is no text at the top of the view.
 func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
 	if t.scroll.FollowingEnd() {
 		return ReadingAnchor{FollowingEnd: true}, true
@@ -520,8 +508,8 @@ func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
 	return ReadingAnchor{Point: current.point(id, block, block.mapping.rows.At(row).start()), ViewportOffset: covered}, true
 }
 
-// readingRow is the block row at the top of the body at a position in the committed
-// layout, and how many rows a sticky header covers above it.
+// readingRow returns the block and its row at the top of the body, and how many rows the
+// pinned header covers above it.
 func (t *Transcript) readingRow(at scrollGeometry) (id BlockID, row, covered int, ok bool) {
 	content := t.retained()
 	window := t.viewport(content, at.offset, at.window)
@@ -529,14 +517,14 @@ func (t *Transcript) readingRow(at scrollGeometry) (id BlockID, row, covered int
 	return id, row, window.pinned.Rows, ok
 }
 
-// currentText reports whether point names text its item still shows.
+// currentText reports whether the item still shows the text that point refers to.
 func (t *Transcript) currentText(point TextPoint) bool {
 	item := t.Item(point.Content)
 	return item != nil && uint64(item.observed) == point.Revision
 }
 
-// rowOf is where a point falls without requiring its projection to be unchanged. A
-// block this layout does not hold reads as the start.
+// rowOf accepts a point of another revision. A block that is not part of l counts as the
+// start.
 func (l TranscriptLayout) rowOf(point TextPoint) int {
 	block, ok := l.placed(point.Content)
 	if !ok {
@@ -548,9 +536,9 @@ func (l TranscriptLayout) rowOf(point TextPoint) int {
 	return block.top + block.mapping.caret(point.Position).Y
 }
 
-// rowFrom finds the row of l that continues a block row of an earlier layout.
-// At one width that is the same row, even while the block itself grows. Another
-// width can move the text, so its logical position decides.
+// rowFrom returns the row of l that continues a row of a block in an earlier layout. At the
+// same width that is the same row, even if the block has grown. Another width wraps the
+// text differently, so its position in the text decides.
 func (l TranscriptLayout) rowFrom(earlier TranscriptLayout, id BlockID, row int) (int, bool) {
 	now, ok := l.placed(id)
 	if !ok {

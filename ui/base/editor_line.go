@@ -8,11 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// A field that holds one line does not wrap: it slides sideways to keep the cursor in
-// view, the way every one-line field in every terminal does. Wrapping is what the rest
-// of this editor is arranged around, so the one place the two differ is here.
-
-// shownLine is the line as it is drawn, with a mask in the place of every character.
+// shownLine returns the line with the mask, if there is one, in place of each cluster.
 func (e *Editor) shownLine() string {
 	line, mask := e.session.lines[0], e.Mask()
 	if mask == "" {
@@ -25,7 +21,7 @@ func (e *Editor) shownLine() string {
 	return shown.String()
 }
 
-// shownColumn is the column of shown at which a byte of the line is drawn.
+// shownColumn returns the column in shown of a byte of the line.
 func (e *Editor) shownColumn(shown string, sourceByte int) int {
 	mask := e.Mask()
 	if mask == "" {
@@ -41,7 +37,6 @@ func (e *Editor) shownColumn(shown string, sourceByte int) int {
 	return text.ColumnOf(shown, at)
 }
 
-// sourceByteOf maps a byte offset in the shown line to the source byte it stands for.
 func (e *Editor) sourceByteOf(shownByte int) int {
 	mask := e.Mask()
 	if mask == "" {
@@ -62,14 +57,13 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 	return len(line)
 }
 
-// caretAtColumn is the caret a column of the one-line view addresses once left
-// columns of its text have slid out of view.
+// caretAtColumn expects left columns to be scrolled out of view.
 func (e *Editor) caretAtColumn(x, left int) text.Position {
 	byteOffset := e.sourceByteOf(text.OffsetAt(e.shownLine(), layout.Translate(x, left)))
 	return text.Position{Byte: e.session.snapElementBoundary(0, byteOffset, text.Forward)}
 }
 
-// drawLine draws the one line and returns how many columns of it have slid out of view.
+// drawLine returns how many columns are scrolled out of view.
 func (e *Editor) drawLine(view, gutter grid.View, look Look) (left int) {
 	width, _ := view.Size()
 	shown := e.shownLine()

@@ -12,9 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// FuzzEditorStateTransitions exercises the public editor as a state machine. The
-// individual operations already have example-shaped tests; this keeps their shared
-// storage contract true across sequences no one would think to enumerate by hand.
 func FuzzEditorStateTransitions(f *testing.F) {
 	for _, seed := range [][]byte{
 		{},
@@ -185,7 +182,7 @@ func assertEditorStorage(t *testing.T, editor *base.Editor) {
 			t.Fatalf("cursor (%d,%d) is inside atomic element %+v", line, col, element)
 		}
 	}
-	_ = editor.Selected() // Selection endpoints must remain safe after every mutation.
+	_ = editor.Selected() // must not panic
 }
 
 func clusterBoundary(line string, at int) bool {

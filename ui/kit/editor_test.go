@@ -13,8 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// A skinned editor is one more view of a document another editor may also show.
-// prompt is a fixed text before an editor, whatever glyphs its theme has.
 func prompt(text string) func(kit.Glyphs) string { return func(kit.Glyphs) string { return text } }
 
 func TestEditorSkinViewsASharedSession(t *testing.T) {
@@ -27,8 +25,6 @@ func TestEditorSkinViewsASharedSession(t *testing.T) {
 	}
 }
 
-// The skin's controller is the one base.NewEditor builds from Behavior, so every
-// behavior setting, including ones added later, starts as it would without a skin.
 func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
 	behavior := base.EditorConfig{
 		Initial: "secret", Mask: "*", MaxRows: 2, Placeholder: "type",
@@ -47,9 +43,6 @@ func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
 	}
 }
 
-// TestTheEditorShowsASelection. Behaviour with no appearance is the arrangement
-// between the two packages; a selection nobody can see is not that arrangement, it is
-// a feature half finished.
 func TestTheEditorShowsASelection(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -77,9 +70,6 @@ func TestTheEditorShowsASelection(t *testing.T) {
 	}
 }
 
-// TestTheEditorCanBeClickedInto. The field learned the mouse; an editor that did
-// not pass it on would leave the default widget unable to do the first thing anybody
-// tries.
 func TestTheEditorCanBeClickedInto(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -90,7 +80,7 @@ func TestTheEditorCanBeClickedInto(t *testing.T) {
 	s := grid.NewSurface(30, 3)
 	scenes.Mount(c).Draw(s.View())
 
-	// Column 8 on screen is column 6 of the field, because the marker takes two.
+	// The prompt takes two columns.
 	if !scenes.Mount(c).Handle(input.Mouse{Pos: image.Pt(8, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("the editor ignored a click")
 	}
@@ -102,7 +92,6 @@ func TestTheEditorCanBeClickedInto(t *testing.T) {
 func TestTheEditorIgnoresAClickBeforeItHasBeenDrawn(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A click is about a frame, and there has not been one.
 	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark(kit.Glyphs{}).Scope()})
 	c.Controller().SetText("hello")
 	if scenes.Mount(c).Handle(input.Mouse{Pos: image.Pt(2, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {

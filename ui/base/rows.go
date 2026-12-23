@@ -13,10 +13,9 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// rows shows items in rows, inside every control that does. It has the items as the
-// caller gave them, which of them have a row and where that is, the row the cursor is
-// on, and the keys, pointer and scrolling that address rows. The control around it
-// decides what a row means and prepares replacements; rows publishes them.
+// rows is what all controls with rows share: the items, which of them have a row, the
+// cursor, and the keys, pointer and scrolling that address rows. The control around it
+// prepares the changes and gives a row its meaning.
 type rows[T any] struct {
 	rowsPolicy[T]
 	dress
@@ -27,46 +26,46 @@ type rows[T any] struct {
 	painter               RowPainter[T]
 	maxRows               int
 	wrap, followSelection bool
-	// feedback is what became of the latest request a reader made through a row.
-	feedback requestFeedback
+	feedback              requestFeedback
 
-	// items is the source and is never reordered. order holds the place in it of each
-	// row's item; nil gives every item its own place. Narrowing, sorting and closing a
-	// branch replace order alone, so nothing has to be put back to undo them.
+	// items is never reordered. order holds the index of each row's item, and nil means
+	// that every item has a row at its index. Filtering, sorting and closing a branch
+	// change only order, so there is nothing to put back.
 	items  []T
 	order  []int
 	cursor int
 
-	// revision identifies the item under the cursor. Keys act on that item, so moving
-	// the cursor revokes a sequence still waiting without changing row addresses.
+	// revision changes whenever another item is under the cursor, which ends a key sequence
+	// begun on the old one.
 	revision        uint64
 	contentRevision uint64
 
 	scroll Scroll
-	// presentation is the committed window and what it holds. A page, a press and a
-	// key must refer to the same complete frame.
+	// presentation is what the last complete frame showed. Paging, pointer and keys all go
+	// by it.
 	presentation scene.Snapshot[rowsFrame]
 	pointer      Pointer
-	// pressed is where a captured left press began. Dragging it elsewhere clears it, so
-	// a press that moved the cursor cannot also act.
+	// pressed is where a left press began. A drag to another place clears it, so that a
+	// press which moved the cursor does not also act.
 	pressed rowSpot
 }
 
-// rowsPolicy is what one control adds to its rows. A nil entry adds nothing.
+// rowsPolicy is what a control adds to its rows. Every field may be nil.
 type rowsPolicy[T any] struct {
-	// describe completes the row of the item at a place in the source.
+	// describe adds what only the control knows about the item at index at.
 	describe func(at int, row Row[T]) Row[T]
-	// paint draws a row that has no other painter.
+	// paint is used if no painter is configured.
 	paint RowPainter[T]
-	// columns is how much of a line an item that reads as text takes, for items that
-	// follow one another across the width. Without it each has a line of its own.
+	// columns returns the width of an item for items that share lines. If it is nil, each
+	// item has a line of its own.
 	columns func(text string) int
-	// handle runs an action on a row and reports whether it was one of the control's.
+	// handle runs an action on a row and reports whether the control has it.
 	handle func(row int, action keymap.Action) bool
-	// click is the action a click on a row runs. Empty leaves a click to the cursor.
+	// click is the action of a click on a row. If it is empty, a click only moves the
+	// cursor.
 	click keymap.Action
-	// choose asks for a row where the cursor shows an answer kept elsewhere, and moves
-	// only with that answer.
+	// choose is set where the cursor follows an answer kept elsewhere. It asks for the
+	// answer of a row.
 	choose func(row int)
 }
 
@@ -80,8 +79,6 @@ func (l *rows[T]) configure(config RowsConfig[T], policy rowsPolicy[T]) {
 	}
 }
 
-// attach connects the rows to the element that presents them and to the keys that act
-// on the item under the cursor.
 func (l *rows[T]) attach(element scene.Element, keys bindingsConfig) {
 	l.element, l.scroll.element = element, element
 	l.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
@@ -91,8 +88,6 @@ func (l *rows[T]) attach(element scene.Element, keys bindingsConfig) {
 	l.keys = newBindings(keys)
 }
 
-// present builds the element of a control that is nothing but its rows. The control
-// supplies its key, semantics and actions.
 func (l *rows[T]) present(config scene.ElementConfig, keys bindingsConfig) {
 	semantics := config.Semantics
 	config.Semantics = func() scene.Semantic { return withFeedback(semantics(), l.Error()) }
@@ -103,16 +98,16 @@ func (l *rows[T]) present(config scene.ElementConfig, keys bindingsConfig) {
 
 func (l *rows[T]) Element() scene.Element { return l.element }
 
-// Bindings reads the control's default keys until a map is set.
+// Bindings uses the default keys of the control until a map is set.
 func (l *rows[T]) Bindings() *Bindings { return l.keys }
 
-// Items returns a copy of the items in the caller's order, shown or not.
+// Items returns a copy of all items in the given order, with or without a row.
 func (l *rows[T]) Items() []T { return slices.Clone(l.items) }
 
-// Len is how many items there are, shown or not.
+// Len counts all items, with or without a row.
 func (l *rows[T]) Len() int { return len(l.items) }
 
-// Shown is how many items have a row.
+// Shown returns the number of rows.
 func (l *rows[T]) Shown() int {
 	if l.order == nil {
 		return len(l.items)
@@ -120,7 +115,6 @@ func (l *rows[T]) Shown() int {
 	return len(l.order)
 }
 
-// At is the item on a row, and whether there is such a row.
 func (l *rows[T]) At(row int) (T, bool) {
 	if row < 0 || row >= l.Shown() {
 		var zero T
@@ -129,8 +123,7 @@ func (l *rows[T]) At(row int) (T, bool) {
 	return l.items[l.place(row)], true
 }
 
-// RowAt is a row as its painter sees it, and whether there is one. Reading it calls
-// the application for what its item reads as.
+// RowAt returns the row as a [RowPainter] gets it.
 func (l *rows[T]) RowAt(row int) (Row[T], bool) {
 	if row < 0 || row >= l.Shown() {
 		return Row[T]{}, false
@@ -138,8 +131,7 @@ func (l *rows[T]) RowAt(row int) (Row[T], bool) {
 	return readProjection(l.element, func() Row[T] { return l.row(row) }), true
 }
 
-// row reads an existing row. Callers hold the element read-only, because reading an
-// item can run its owner's callbacks.
+// row runs callbacks of the application, so the caller must hold the element read-only.
 func (l *rows[T]) row(at int) Row[T] {
 	place := l.place(at)
 	item := l.items[place]
@@ -150,7 +142,7 @@ func (l *rows[T]) row(at int) Row[T] {
 	return l.describe(place, row)
 }
 
-// place is where among the items the one on an existing row is.
+// place returns the index of a row's item in items.
 func (l *rows[T]) place(row int) int {
 	if l.order == nil {
 		return row
@@ -158,7 +150,7 @@ func (l *rows[T]) place(row int) int {
 	return l.order[row]
 }
 
-// Selected is the row under the cursor, or -1 when no item has a row.
+// Selected returns the row under the cursor, or -1 if there are no rows.
 func (l *rows[T]) Selected() int {
 	if l.Shown() == 0 {
 		return -1
@@ -166,12 +158,11 @@ func (l *rows[T]) Selected() int {
 	return l.cursor
 }
 
-// Current is the item under the cursor, and whether there is one.
+// Current returns the item under the cursor.
 func (l *rows[T]) Current() (T, bool) { return l.At(l.Selected()) }
 
-// PresentedCurrent returns the item under the cursor only if the last written frame
-// showed it there. Use it for keyboard commands about a visible item. Current remains
-// independent of presentation.
+// PresentedCurrent returns the item under the cursor if the last frame written to the
+// terminal showed it there. Use it for a key command about an item that the user sees.
 func (l *rows[T]) PresentedCurrent() (T, bool) {
 	p, ok := l.presentation.Presented(l.element)
 	if ok && p.contentRevision == l.contentRevision && p.selected == l.Selected() && p.shows(p.selected) {
@@ -181,8 +172,8 @@ func (l *rows[T]) PresentedCurrent() (T, bool) {
 	return zero, false
 }
 
-// Select moves the cursor to a row, clamped to those there are. In a control whose
-// cursor is its answer this asks for that answer, as a reader moving there does.
+// Select moves the cursor to a row, clamped to the rows there are. In a [Select] it asks
+// for the answer of that row, and the cursor follows the answer.
 func (l *rows[T]) Select(row int) {
 	requireMutable(l.element)
 	next := l.clampRow(row)
@@ -195,8 +186,7 @@ func (l *rows[T]) Select(row int) {
 	}
 }
 
-// moveTo puts the cursor on an existing row without telling anyone, and reports
-// whether that moved it.
+// moveTo reports whether the cursor has moved. It notifies nobody.
 func (l *rows[T]) moveTo(row int) bool {
 	if row == l.cursor {
 		return false
@@ -207,18 +197,17 @@ func (l *rows[T]) moveTo(row int) bool {
 	return true
 }
 
-// Move shifts the cursor by n rows, crossing the ends only if asked to.
+// Move moves the cursor by n rows, and past the ends only if Wrap is set.
 func (l *rows[T]) Move(n int) {
 	l.Select(moveIndex(l.cursor, n, l.Shown(), l.wrap))
 }
 
 func (l *rows[T]) clampRow(row int) int { return min(max(row, 0), max(l.Shown()-1, 0)) }
 
-// publish makes one prepared change of the items or their rows: change applies it and
-// returns the new order and the cursor's row in it. No application code runs before
-// everything a subscriber can read is in place, and a sequence of keys still waiting
-// is abandoned with the rows it was typed at. It reports whether the change still
-// stands, which a subscriber can end by making another.
+// publish applies a prepared change, which returns the new order and the cursor's row in
+// it. Code of the application runs only after everything it can read is in place, and a
+// waiting key sequence ends. publish returns false if a subscriber has already made another
+// change.
 func (l *rows[T]) publish(change func() (order []int, cursor int)) bool {
 	return l.keys.reset(func() {
 		before := l.cursor
@@ -236,10 +225,8 @@ func (l *rows[T]) publish(change func() (order []int, cursor int)) bool {
 	})
 }
 
-// Hit returns the row at a point in the control's local coordinates, using the visible
-// area and scroll position of its last complete frame. Clipped points and blank cells
-// miss. Before the first draw, or after the rows change until another frame commits,
-// no point hits. Hit changes neither selection nor scrolling.
+// Hit returns the row under a point of the control, as the last complete frame showed it.
+// It returns false beside the rows, before the first frame and after a change of the rows.
 func (l *rows[T]) Hit(point image.Point) (int, bool) {
 	spot, hit := l.presentation.Value().spot(point, l.contentRevision)
 	return spot.row, hit
@@ -252,8 +239,7 @@ func (l *rows[T]) handleEvent(event scene.Event) scene.EventResult {
 	return l.keys.Answer(event)
 }
 
-// Do runs an action by name and reports whether anything took it: movement first, then
-// what the control does with the item under the cursor.
+// Do runs an action and reports whether it was handled.
 func (l *rows[T]) Do(action keymap.Action) bool {
 	requireMutable(l.element)
 	return l.navigate(action) || l.handles(l.Selected(), action)
@@ -263,9 +249,8 @@ func (l *rows[T]) handles(row int, action keymap.Action) bool {
 	return l.handle != nil && l.handle(row, action)
 }
 
-// Error is what went wrong with the latest request a key or a click made through a
-// row, or with the latest search of a [Picker]. It is shown below the rows until the
-// next one.
+// Error returns the error of the last request made by key or click, or of the last search
+// of a [Picker]. It is shown below the rows until the next one.
 func (l *rows[T]) Error() error { return l.feedback.err }
 
 func (l *rows[T]) navigate(action keymap.Action) bool {
@@ -288,13 +273,12 @@ func (l *rows[T]) navigate(action keymap.Action) bool {
 		return false
 	}
 	if l.cursor == before && l.Shown() != 0 {
-		// Explicit navigation requests visibility even at a boundary.
+		// Moving against an end still scrolls to the cursor.
 		l.scroll.publish(l.scroll.show(cursorTarget{}))
 	}
 	return true
 }
 
-// mouse settles report against the rows the reader pointed at.
 func (l *rows[T]) mouse(event scene.Event, report input.Mouse) bool {
 	if l.presentation.Value().tracked {
 		defer l.element.Invalidate()
@@ -326,7 +310,6 @@ func (l *rows[T]) wheel(report input.Mouse, shown rowsFrame) bool {
 	return l.scroll.HandleWheel(report)
 }
 
-// press moves the cursor to the row a left press landed on.
 func (l *rows[T]) press(event scene.Event, report input.Mouse, shown rowsFrame) bool {
 	l.pointer.Left()
 	spot, hit := shown.spot(report.Pos, l.contentRevision)
@@ -338,8 +321,6 @@ func (l *rows[T]) press(event scene.Event, report input.Mouse, shown rowsFrame) 
 	return true
 }
 
-// drag moves the cursor with a press still held. Reaching another row or target takes
-// back the action that press began.
 func (l *rows[T]) drag(event scene.Event, report input.Mouse, shown rowsFrame) bool {
 	if !l.pointer.handle(event, report) {
 		return false
@@ -354,7 +335,6 @@ func (l *rows[T]) drag(event scene.Event, report input.Mouse, shown rowsFrame) b
 	return hit
 }
 
-// release settles a left press, acting on the row it began and ended on.
 func (l *rows[T]) release(event scene.Event, report input.Mouse, shown rowsFrame) bool {
 	if !l.pointer.handle(event, report) {
 		return false
@@ -368,7 +348,6 @@ func (l *rows[T]) release(event scene.Event, report input.Mouse, shown rowsFrame
 	return true
 }
 
-// Losing focus cancels an unfinished gesture or key sequence.
 func (l *rows[T]) focusChanged(has bool) {
 	if !has {
 		l.pointer.Left()
@@ -378,8 +357,7 @@ func (l *rows[T]) focusChanged(has bool) {
 
 func (l *rows[T]) Scroll() *Scroll { return &l.scroll }
 
-// HeightForWidth is every row up to [RowsConfig.MaxRows], and one more for an error
-// below them.
+// HeightForWidth is limited by MaxRows in [RowsConfig], plus a row for an error.
 func (l *rows[T]) HeightForWidth(width int) int {
 	lines := l.lay(width).lines
 	if l.maxRows > 0 {
@@ -390,17 +368,14 @@ func (l *rows[T]) HeightForWidth(width int) int {
 
 func (l *rows[T]) Draw(frame scene.Frame) { l.DrawRows(frame, l.painter) }
 
-// DrawRows paints the rows with a painter of this frame's own, for an appearance that
-// lays its rows out together. Nil draws them as the control does by default. Selection,
-// scrolling and pointer routing stay with the control.
-// It panics unless the control is mounted in the frame's scene outside read-only
-// projection.
+// DrawRows draws the rows with a painter made for this frame, for example one that aligns
+// columns across all rows. Nil uses the control's own painter. It panics unless the control
+// is mounted in the scene of frame.
 func (l *rows[T]) DrawRows(frame scene.Frame, paint RowPainter[T]) {
 	requireProjection(l.element, frame)
 	l.draw(feedbackFrame(frame, l.Error(), l.Look()), paint)
 }
 
-// draw paints and stages the visible rows in a frame its caller has admitted.
 func (l *rows[T]) draw(frame scene.Frame, paint RowPainter[T]) {
 	if paint == nil {
 		paint = l.paint
@@ -432,9 +407,8 @@ func (l *rows[T]) draw(frame scene.Frame, paint RowPainter[T]) {
 	l.presentation.Stage(frame, shown)
 }
 
-// point says how the pointer stands to one row of the frame being drawn. The frame's own
-// layout decides, so a row that scrolls under a resting pointer shows what a press
-// there would reach.
+// point uses the layout of the frame being drawn, so that a row which scrolls under a
+// resting pointer shows what a press would reach.
 func (l *rows[T]) point(pointer *rowPointer, row int, area image.Rectangle) {
 	at, _ := l.pointer.Position()
 	pointer.origin, pointer.at = area.Min, at.Sub(area.Min)
@@ -443,8 +417,7 @@ func (l *rows[T]) point(pointer *rowPointer, row int, area image.Rectangle) {
 	pointer.action = l.pressed.action
 }
 
-// placeTarget finds the cursor on the lines of one width, the committed one between
-// frames and the candidate's while drawing.
+// placeTarget gets the committed layout between frames and the new one while drawing.
 func (l *rows[T]) placeTarget(laid rowLayout, target any, from scrollGeometry) scrollGeometry {
 	if target != (cursorTarget{}) {
 		return placeRows(target, from)
@@ -457,11 +430,9 @@ func (l *rows[T]) placeTarget(laid rowLayout, target any, from scrollGeometry) s
 	return from
 }
 
-// rowGap separates items that share a line.
+// rowGap is the space between items that share a line.
 const rowGap = 2
 
-// lay finds where the rows stand at a width. An item that follows others takes the next
-// line when it no longer fits on theirs.
 func (l *rows[T]) lay(width int) rowLayout {
 	width = max(width, 0)
 	laid := rowLayout{width: width, lines: l.Shown()}
@@ -482,11 +453,9 @@ func (l *rows[T]) lay(width int) rowLayout {
 	return laid
 }
 
-// rowLayout is where the rows stand among the lines of one width.
 type rowLayout struct {
 	width, lines int
-	// areas is where each row stands when rows share lines. Without it a row has the
-	// line of its own number.
+	// areas holds the place of each row when rows share lines. Nil means one line per row.
 	areas []image.Rectangle
 }
 
@@ -497,7 +466,7 @@ func (r rowLayout) area(row int) image.Rectangle {
 	return r.areas[row]
 }
 
-// firstFrom is the first row on a line or after it.
+// firstFrom returns the first row on line or below it.
 func (r rowLayout) firstFrom(line int) int {
 	if r.areas == nil {
 		return line
@@ -508,7 +477,7 @@ func (r rowLayout) firstFrom(line int) int {
 	return row
 }
 
-// rowAt is the row at a point among the lines, or -1.
+// rowAt returns -1 if there is no row at point.
 func (r rowLayout) rowAt(point image.Point) int {
 	if r.areas != nil {
 		return slices.IndexFunc(r.areas, point.In)
@@ -519,32 +488,30 @@ func (r rowLayout) rowAt(point image.Point) int {
 	return point.Y
 }
 
-// rowSpot is a row and the action of the target on it that a point reached, empty for
-// the row itself.
+// rowSpot is a row and, if the point is on a target, the action of the target.
 type rowSpot struct {
 	row    int
 	action keymap.Action
 }
 
-// rowsFrame is what one frame showed: the lines from first on, in visible.
+// rowsFrame is what one frame showed. first is the line at the top.
 type rowsFrame struct {
 	rowLayout
 	contentRevision         uint64
 	visible                 image.Rectangle
 	window, first, selected int
 	targets                 []rowTarget
-	// tracked says that a painter asked about the pointer, so moving it changes the frame.
+	// tracked is set if a painter asked about the pointer, so that the frame depends on it.
 	tracked bool
 }
 
-// area is where the frame has a row, which may be outside what is visible.
 func (f rowsFrame) area(row int) image.Rectangle {
 	return f.rowLayout.area(row).Sub(image.Pt(0, f.first))
 }
 
 func (f rowsFrame) shows(row int) bool { return row >= 0 && f.area(row).Overlaps(f.visible) }
 
-// spot is what a point reached in this frame, unless the rows have changed since.
+// spot returns false if the rows have changed since the frame.
 func (f rowsFrame) spot(point image.Point, revision uint64) (rowSpot, bool) {
 	if f.contentRevision != revision || !point.In(f.visible) {
 		return rowSpot{}, false
@@ -559,9 +526,8 @@ func (f rowsFrame) spot(point image.Point, revision uint64) (rowSpot, bool) {
 	return spot, true
 }
 
-// Subscribe observes completed changes of the rows or the cursor on the UI owner
-// sequence. The returned function removes the observer and may be called twice.
-// It panics for a nil callback.
+// Subscribe calls callback on the UI goroutine after every change of the rows or the
+// cursor. The result ends the subscription. A nil callback panics.
 func (l *rows[T]) Subscribe(callback func()) func() {
 	if callback == nil {
 		panic("base: nil rows subscriber")
@@ -573,7 +539,7 @@ func (l *rows[T]) notifyChange() {
 	l.changes.publish(struct{}{}, l.element.Invalidate)
 }
 
-// Row is the configured painter, or nil while the control draws its own rows.
+// Row returns the configured painter, or nil for the default.
 func (l *rows[T]) Row() RowPainter[T] { return l.painter }
 
 func (l *rows[T]) SetRow(value RowPainter[T]) {
@@ -582,8 +548,8 @@ func (l *rows[T]) SetRow(value RowPainter[T]) {
 
 func (l *rows[T]) MaxRows() int { return l.maxRows }
 
-// SetMaxRows changes how many rows the control asks for at most. Zero asks for every
-// one. It panics for a negative limit.
+// SetMaxRows limits the height the control asks for. Zero means no limit, and a negative
+// limit panics.
 func (l *rows[T]) SetMaxRows(value int) {
 	requireNonNegative("MaxRows", value)
 	setting.Assign(l.element, &l.maxRows, value)

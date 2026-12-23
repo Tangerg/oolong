@@ -51,7 +51,6 @@ func (e *Editor) typed(key input.Key) bool {
 	return true
 }
 
-// Losing the keyboard ends transient input. Cursor painting reads scene focus directly.
 func (e *Editor) focusChanged(has bool) {
 	if !has {
 		e.endTyping()

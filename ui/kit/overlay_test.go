@@ -11,8 +11,6 @@ import (
 )
 
 func TestOverlayDrawsIntoWhereItSaidItWould(t *testing.T) {
-	// Area and Draw have to agree, or a hit test a frame later answers about the wrong
-	// place.
 	o := kit.Overlay{Anchor: layout.Middle, Width: 4, Height: 1}
 	s := grid.NewSurface(10, 3)
 	area := o.Area(s.View())
@@ -30,9 +28,6 @@ func TestOverlayDrawsIntoWhereItSaidItWould(t *testing.T) {
 }
 
 func TestOverlayShadeRecedesWhatIsBehindWithoutErasingIt(t *testing.T) {
-	// What is behind stays legible and simply recedes, which is what tells the reader it
-	// is still there rather than gone. Half way to black is a colour that is neither
-	// what it was nor what the sheet is made of, which is what mixing means.
 	s := grid.NewSurface(8, 2)
 	s.View().Text(0, 0, "behind", grid.Style{FG: grid.RGBColor(0xFF, 0xFF, 0xFF)})
 	theme := kit.Theme{Scrim: kit.Scrim{Color: grid.RGBColor(0, 0, 0), Opacity: 0.5}}
@@ -46,10 +41,6 @@ func TestOverlayShadeRecedesWhatIsBehindWithoutErasingIt(t *testing.T) {
 	}
 }
 
-// TestOverlayShadeNeedsToKnowWhatTheTerminalDrawsOn is the end of the chain that
-// begins with the startup probe. A cell nobody coloured has no numbers of its own,
-// so what it mixes to depends entirely on the terminal having said what it draws
-// with — and where it did not say, the honest outcome is that nothing changes.
 func TestOverlayShadeNeedsToKnowWhatTheTerminalDrawsOn(t *testing.T) {
 	theme := kit.Theme{Scrim: kit.Scrim{Color: grid.RGBColor(0, 0, 0), Opacity: 0.5}}
 	overlay := kit.Overlay{Width: 2, Height: 1, Theme: theme}

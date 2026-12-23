@@ -259,8 +259,6 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 	}
 }
 
-// A decorating paint slot reuses the window the skin staged: the selection the skin
-// marks and the marker the caller adds land on the same rows.
 func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 	theme := kit.Dark(kit.Glyphs{})
 	skin := kit.NewTranscript(kit.TranscriptConfig{Scope: theme.Scope()})

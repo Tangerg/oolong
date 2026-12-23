@@ -20,7 +20,7 @@ type codeGutter struct {
 
 func (g *codeGutter) Width(int) int { return g.width }
 
-// Draw keeps its own copies: a gutter borrows its rows only for the call.
+// The rows are only borrowed, so keep copies.
 func (g *codeGutter) Draw(view grid.View, rows []text.Row) {
 	g.painted, _ = view.Size()
 	g.rows = slices.Clone(rows)

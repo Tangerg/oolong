@@ -7,11 +7,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// meterLayout is the shared one-row geometry of a label, a changing visual extent,
-// and a right-aligned value. Progress, Slider, and BarChart differ in behavior and
-// appearance; they do not differ in how those three parts make room for one another.
-// A value is atomic: when it cannot fit in full, its column disappears and gives the
-// room back to the track. A clipped number can look like a different, valid number.
+// meterLayout divides a row between a label, a bar and a value. A value that does not fit
+// in full is left out, because a clipped number can look like another one.
 type meterLayout struct {
 	label image.Rectangle
 	track image.Rectangle
@@ -45,11 +42,8 @@ func layoutMeter(width, labelWidth, valueWidth int) meterLayout {
 	}
 }
 
-// bar is the one cell-precise horizontal extent shared by every kit meter. Progress
-// and BarChart supply different data and surrounding labels; the terminal geometry
-// of a filled fraction has one implementation. Partial-cell steps keep a narrow bar
-// from moving in whole-column jumps; a glyph set without them deliberately degrades
-// to whole cells.
+// bar fills a fraction of its cells. With glyphs for partial cells it moves in eighths, and
+// otherwise by whole cells.
 type bar struct {
 	theme    *Theme
 	fraction float64

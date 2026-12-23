@@ -28,9 +28,6 @@ func TestEditorRevisionDistinguishesHandlingFromChanging(t *testing.T) {
 		t.Fatalf("known no-op action advanced revision from %d to %d", before, got)
 	}
 
-	// Text is authoritative even when the physical key was not Character. This is a
-	// real terminal event shape and the reason consumers must observe the editor
-	// rather than infer a change from Code.
 	if !editor.Bindings().Handle(input.Key{Code: input.F1, Text: "x"}) {
 		t.Fatal("key-provided text was not handled")
 	}

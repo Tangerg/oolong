@@ -13,34 +13,23 @@ import (
 )
 
 type Column struct {
-	// Title heads the column. A table in which no column has one has no heading row.
+	// Title is the heading. A table without titles has no heading row.
 	Title string
 	Align layout.Align
-	// Size is how the shared layout allocator sizes this column. Use layout.Fixed
-	// for an exact width, layout.Flex for a share of what remains, and
-	// layout.Measured to fit the widest title or cell. The zero value defaults to
-	// layout.Flex(1), so an unsized column participates in the remaining space.
+	// Size is the width. The zero value means layout.Flex(1), an equal share of the
+	// remaining space.
 	Size layout.Sizing
 }
 
-// Cell is one table cell's intrinsic width and drawing behaviour.
-//
-// Keeping the two together is what makes content-fitted columns trustworthy: the
-// value measured is the value later drawn. Preferred is a request rather than a
-// reservation; a narrow table may still give the cell less room.
+// Cell is what a table cell draws, and the width it asks for but may not get.
 type Cell struct {
 	Preferred int
-	// Paint runs during drawing and must only paint its view; it must not mutate
-	// application state, publish output, or start work.
+	// Paint must only draw on view.
 	Paint func(view grid.View, base grid.Style)
 }
 
-// LabelCell adapts a [Label] into a measured table cell.
-//
-// The row's base style is merged under the label's style, so a selection or band is
-// retained unless the label deliberately replaces it.
-// Invalid alignment panics before the label is captured, so a cell cannot retain
-// malformed appearance until a later drawing callback.
+// LabelCell draws a label in a cell, with the style of the row below that of the label. It
+// panics for an invalid alignment.
 func LabelCell(label Label) Cell {
 	if err := label.Align.Validate(); err != nil {
 		panic(err)
@@ -64,55 +53,33 @@ func (c Cell) Draw(view grid.View, base grid.Style) {
 	}
 }
 
-// Table lays out rows of cells in columns.
-//
-// It is layout, not storage: the caller says how many rows there are and what a cell
-// contains, and the table works out where each one goes. That keeps the row data
-// wherever it already lives instead of copied into a widget, and it means a cell can
-// be as elaborate as its own draw function likes. [DataTable] adds a cursor, scrolling
-// and an order to choose.
+// Table lays out rows of cells in columns. The caller keeps the data. [DataTable] adds a
+// cursor, scrolling and sorting.
 type Table struct {
 	Theme   Theme
 	Columns []Column
 	Rows    int
-	// Cell returns one cell for a row and column. The value carries both the width a
-	// fitted column measures and the painter given its final box.
-	//
-	// The plain-text case is:
-	//
-	//	Cell: func(row, col int) kit.Cell {
-	//		return kit.LabelCell(kit.Label{Text: data[row][col],
-	//			Align: columns[col].Align, Ellipsis: theme.Glyphs.Ellipsis})
-	//	}
-	//
-	// A custom cell uses a Cell literal. Its painter receives the row's base style —
-	// a band or selection — because replacing the cells over a filled row without it
-	// would erase the band. Cell and Paint are projection callbacks: they may run
-	// repeatedly during measurement and drawing and must be observationally pure.
+	// Cell returns a cell, for example from [LabelCell]. A cell that draws itself gets the
+	// style of the row, such as a selection, and should build on it. Cell may be called
+	// many times and must be pure.
 	Cell func(row, column int) Cell
-	// Gap is the space between columns. Zero uses one column, which is the least
-	// that still reads as two columns rather than one.
+	// Gap is the space between columns. Zero means one.
 	Gap int
-	// Sorted says which order the rows are in, when they are in one at all, so the
-	// title of that column can mark it — the only way a reader can tell an order from a
-	// coincidence. It may run during drawing and must only observe ordering state.
+	// Sorted returns the order of the rows, if there is one, to be marked in the title. It
+	// must be pure.
 	Sorted func() (base.SortOrder, bool)
-	// RowStyle styles a whole row, for banding or for a selection. It is a pure
-	// projection callback and may run during drawing.
+	// RowStyle returns the style of a whole row, such as a selected one. It must be pure.
 	RowStyle func(row int) grid.Style
 }
 
-// TableLayout is one table's column geometry at one width.
-//
-// Computing it once matters for content-fitted columns: finding the widest cell is
-// linear in the rows, and drawing every row must not repeat that scan.
+// TableLayout is the widths of the columns. It is measured once, because finding the widest
+// cell visits every row.
 type TableLayout struct {
 	table Table
 	boxes []image.Rectangle
 }
 
-// Layout owns the column definitions it measured. It panics on invalid alignment
-// before Cell or Sorted runs, including at zero width.
+// Layout panics for an invalid alignment.
 func (t Table) Layout(width int) TableLayout {
 	if err := t.validate(); err != nil {
 		panic(err)
@@ -124,7 +91,6 @@ func (t Table) Layout(width int) TableLayout {
 	return t.layout(width)
 }
 
-// headingRows is how many rows the titles of columns take.
 func headingRows(columns []Column) int {
 	if slices.ContainsFunc(columns, func(c Column) bool { return c.Title != "" }) {
 		return 1
@@ -146,7 +112,6 @@ func (t Table) validate() error {
 	return nil
 }
 
-// Widths returns the column widths. The caller owns the result.
 func (l TableLayout) Widths() []int {
 	widths := make([]int, len(l.boxes))
 	for i, box := range l.boxes {
@@ -155,8 +120,7 @@ func (l TableLayout) Widths() []int {
 	return widths
 }
 
-// slots say what each column asks for. An omitted policy gets one flexible share,
-// which makes the zero Column useful without maintaining another sizing scheme here.
+// slots gives a column without a Size an equal share.
 func (t Table) slots() []layout.Slot {
 	slots := make([]layout.Slot, len(t.Columns))
 	for i, c := range t.Columns {
@@ -194,8 +158,7 @@ func (t Table) HeightForWidth(int) int {
 	return layout.Sum(headingRows(t.Columns), max(t.Rows, 0))
 }
 
-// Draw panics for any invalid column alignment before callbacks run or cells
-// change, even for an empty view, so rejection cannot leave a partial table.
+// Draw panics for an invalid alignment, and then nothing has been drawn.
 func (t Table) Draw(v grid.View) {
 	if err := t.validate(); err != nil {
 		panic(err)
@@ -228,7 +191,6 @@ func (t Table) Draw(v grid.View) {
 	}
 }
 
-// Titles draws the headings using this layout.
 func (l TableLayout) Titles(v grid.View) {
 	l.drawRow(v, func(col int, cell grid.View) {
 		c := l.table.Columns[col]
@@ -237,8 +199,7 @@ func (l TableLayout) Titles(v grid.View) {
 	})
 }
 
-// Cells draws one row using this layout. Base is the row's band or selection and is
-// handed to every cell for the reason [Table.Cell] gives.
+// Cells draws one row. base is the style of the whole row, such as a selection.
 func (l TableLayout) Cells(v grid.View, row int, base grid.Style) {
 	if l.table.Cell == nil {
 		return
@@ -248,9 +209,8 @@ func (l TableLayout) Cells(v grid.View, row int, base grid.Style) {
 	})
 }
 
-// ColumnAt reports which column contains x in this layout. A press in a gap is in
-// neither. Keeping the accepted frame's layout makes a heading click answer about
-// the same boxes the reader saw.
+// ColumnAt returns the column at x, or false in a gap. For a mouse event use the layout
+// that was on the screen.
 func (l TableLayout) ColumnAt(x int) (int, bool) {
 	for i, box := range l.boxes {
 		if x >= box.Min.X && x < box.Max.X {
@@ -260,8 +220,6 @@ func (l TableLayout) ColumnAt(x int) (int, bool) {
 	return 0, false
 }
 
-// heading is a column's title with the mark of the order in force. A column without a
-// title has nowhere to say it.
 func (t Table) heading(column int) string {
 	title := t.Columns[column].Title
 	if title == "" || t.Sorted == nil {

@@ -9,36 +9,26 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Image places a resource uploaded by the host. It scales the selected pixels to
-// the available cells. [Image.Alt] supplies the fallback when the resource or cell
-// geometry is unavailable, or the selected rectangle has no drawable area.
+// Image draws an uploaded picture, scaled to its cells. Without a picture, a cell size or a
+// valid Source it draws Alt.
 type Image struct {
-	// Of is the picture, as the terminal knows it. The zero value is no picture,
-	// which draws the alternative text.
 	Of graphics.Resource
-	// Placement is the placement identity within Of. Zero uses 1; simultaneous
-	// views of one image must choose distinct nonzero identities.
+	// Placement tells several views of one picture apart. Zero means one.
 	Placement uint32
-	// Source selects a rectangle in the original PNG's pixels. Zero displays the whole
-	// image. A selection outside the image draws Alt.
+	// Source selects a rectangle of the picture in pixels. Zero means all of it.
 	Source image.Rectangle
-	// Cell is how many pixels one terminal cell is, as reported by the host.
-	// The zero value is a terminal that never said, which draws the alternative text:
-	// a picture scaled by an invented cell size is a picture the wrong shape.
+	// Cell is the size of a cell in pixels, as reported by the host. Zero means that it is
+	// unknown.
 	Cell image.Point
-	// MaxRows caps how tall the picture may be, so one from somewhere else cannot
-	// take the whole screen. Zero is a cap of eight rows, which is about a third of a
-	// terminal and small enough to read around.
+	// MaxRows limits the height. Zero means eight.
 	MaxRows int
 
-	// Alt is what to say where the picture cannot be shown.
 	Alt string
-	// Align is where a picture narrower than its space sits.
+	// Align places a picture that is narrower than its space.
 	Align layout.Align
 	Theme Theme
 }
 
-// defaultMaxRows bounds an image's share of a typical terminal.
 const defaultMaxRows = 8
 
 func (i Image) HeightForWidth(width int) int {
@@ -46,8 +36,7 @@ func (i Image) HeightForWidth(width int) int {
 	return max(1, cells.Y)
 }
 
-// Draw panics for invalid Align before drawing the image or Alt, even for an empty
-// view, so image availability cannot hide malformed appearance.
+// Draw panics for an invalid Align, even if the picture is not shown.
 func (i Image) Draw(v grid.View) {
 	if err := i.Align.Validate(); err != nil {
 		panic(err)
@@ -85,7 +74,5 @@ func (i Image) rowLimit() int {
 	return defaultMaxRows
 }
 
-// Width is the cell width of the alternative text. It lets Image satisfy a
-// consumer-owned width interface without making the consumer repeat how terminal
-// text is measured; the displayed picture itself still fits the width given to Draw.
+// Width returns the width of Alt.
 func (i Image) Width() int { return text.Width(i.Alt) }

@@ -11,16 +11,14 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// Command is the searchable description of one thing a user can ask for by name.
-// What the command means belongs to the caller and is stored as the value of
-// [Commands], not prescribed here.
+// Command describes something a user can ask for by name. What it does is the value that
+// [Commands] stores with it.
 type Command struct {
-	// Name is the canonical name a user searches or types. It is the identity: two
-	// commands with the same name are one command, and the second registration wins.
+	// Name identifies the command. Adding another one with this name replaces it.
 	Name  string
 	Title string
-	// Aliases are other names that find this command. They are matched but never
-	// listed. Names and aliases share one registry namespace.
+	// Aliases find the command as well but are not shown. Names and aliases share one
+	// namespace.
 	Aliases []string
 }
 
@@ -30,15 +28,12 @@ func (c Command) spellings(yield func(string) bool) {
 	}
 }
 
-// Commands ranks named commands by fuzzy match, using recency to break ties.
-// An empty query lists recently used commands first. The registry stores and
-// returns T by assignment. The caller owns command meaning and execution.
-// The zero value is empty. A Commands value must not be copied after first use.
+// Commands finds commands by fuzzy match. Of equal matches, the recently used come
+// first. The zero value is empty. A Commands must not be copied after first use.
 type Commands[T any] struct {
 	_ identity.NoCopy
 
-	// The list preserves registration order. Every spelling points to
-	// the same registration, including after replacement.
+	// list is in registration order.
 	list  []*registeredCommand[T]
 	index map[string]*registeredCommand[T]
 	used  []*registeredCommand[T]
@@ -49,11 +44,9 @@ type registeredCommand[T any] struct {
 	value   T
 }
 
-// Add associates value with a command, replacing both for an existing name. The
-// registry copies the command's text and aliases; value follows ordinary assignment
-// semantics for T. Replacing a command releases its former aliases. Add panics for
-// an empty name or alias, or a spelling owned by another command, before changing
-// registrations or recency.
+// Add registers cmd with value. A command with the same name is replaced, and its
+// aliases become free. An empty name or alias, or one that another command uses, panics
+// and changes nothing.
 func (c *Commands[T]) Add(cmd Command, value T) {
 	for spelling := range cmd.spellings {
 		if spelling == "" {
@@ -86,8 +79,8 @@ func (c *Commands[T]) unindex(cmd Command) {
 	}
 }
 
-// Remove forgets the command with canonical name, reporting whether it was there.
-// Aliases are lookup spellings rather than identities.
+// Remove removes the command with this name and reports whether there was one. An alias
+// does not count.
 func (c *Commands[T]) Remove(name string) bool {
 	entry := c.index[name]
 	if entry == nil || entry.command.Name != name {
@@ -104,7 +97,7 @@ func (c *Commands[T]) Remove(name string) bool {
 	return true
 }
 
-// Clear releases every registration and its usage history.
+// Clear removes all commands and forgets which ones were used.
 func (c *Commands[T]) Clear() {
 	c.list = nil
 	c.index = nil
@@ -113,7 +106,7 @@ func (c *Commands[T]) Clear() {
 
 func (c *Commands[T]) Len() int { return len(c.list) }
 
-// Lookup returns a command snapshot and its caller-owned value for exactly this name or alias.
+// Lookup finds a command by its exact name or alias.
 func (c *Commands[T]) Lookup(name string) (Command, T, bool) {
 	entry, ok := c.index[name]
 	if !ok {
@@ -133,25 +126,19 @@ func (c *Commands[T]) Used(name string) {
 	c.used = slices.Insert(recent, 0, entry)
 }
 
-// maxRecentCommands bounds what is remembered. Past a handful, "recently" stops
-// meaning anything and the list is just the registry again.
 const maxRecentCommands = 16
 
-// CommandMatch pairs a command snapshot with the registered value captured
-// by Find. Value follows the same assignment semantics as Lookup.
+// CommandMatch is a result of [Commands.Find].
 type CommandMatch[T any] struct {
 	Command Command
 	Value   T
-	// At is the byte offsets in the name that the query matched, for underlining
-	// them. It is empty for a match on an alias or for an empty query, because
-	// neither has anything to point at in the name being shown.
+	// At holds the byte offsets of the match in the name. It is empty if an alias matched or
+	// the query was empty.
 	At []int
 }
 
-// Find is the commands a query matches, best first.
-//
-// An empty query is every command, most recently used first, which is what a palette
-// shows when it opens.
+// Find returns the commands that match query, best first. An empty query returns all of
+// them, the most recently used first.
 func (c *Commands[T]) Find(query string) []CommandMatch[T] {
 	matches := c.rank(query, nil)
 	out := make([]CommandMatch[T], len(matches))
@@ -161,9 +148,9 @@ func (c *Commands[T]) Find(query string) []CommandMatch[T] {
 	return out
 }
 
-// Candidates projects the registry into completion rows. Name and alias matches
-// precede matches in the optional detail. The pure projection supplies the exact
-// string shown, so all highlight offsets belong to the displayed fields.
+// Candidates returns the matches as rows for a [Completion]. detail may be nil. It
+// returns the text at the right edge of a row, which is searched after names and
+// aliases, and must be pure.
 func (c *Commands[T]) Candidates(query string, detail func(Command) string) []Candidate {
 	matches := c.rank(query, detail)
 	rows := make([]Candidate, len(matches))
@@ -233,8 +220,7 @@ type rankedCommand[T any] struct {
 	rank    commandRank
 }
 
-// The visible name owns the highlights even if an exact alias determines
-// rank. Matches on hidden aliases contribute a score but no offsets.
+// matchCommand highlights the name, even if a hidden alias matched better.
 func matchCommand[T any](q *fuzzy.Matcher, entry *registeredCommand[T], detail string) (rankedCommand[T], bool) {
 	cmd := &entry.command
 	m := rankedCommand[T]{entry: entry, detail: detail, rank: visibleName}
@@ -261,7 +247,7 @@ func (a rankedCommand[T]) compare(b rankedCommand[T]) int {
 	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(b.match.Score, a.match.Score), cmp.Compare(b.recency, a.recency))
 }
 
-// Registration owns compact strings so a caller's substring cannot pin its source.
+// owned copies the text, which may be a small part of a long string.
 func (c Command) owned() Command {
 	c = c.snapshot()
 	c.Name = strings.Clone(c.Name)
@@ -272,7 +258,7 @@ func (c Command) owned() Command {
 	return c
 }
 
-// Snapshots share the registry's immutable strings. Callers own the alias slots.
+// snapshot copies the aliases, which the caller may change.
 func (c Command) snapshot() Command {
 	c.Aliases = slices.Clone(c.Aliases)
 	return c

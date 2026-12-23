@@ -11,12 +11,11 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// DataTable shows the items of a [base.List] in columns. A press on the title of a
-// column that can be compared sorts by it, and a second one reverses the order. The
-// list owns the items, the cursor and the order; the titles stay above its rows as they
-// scroll. A list of settings is a table without titles: a column of names and one of
-// values, with [base.DefaultSettingsKeys] and [base.DefaultSettingsActions].
-// A DataTable must not be copied after first use: its list retains this appearance.
+// DataTable shows the items of a [base.List] in columns. A press on a title sorts by a
+// column with a Compare, and a second press reverses the order. The titles stay in place
+// while the rows scroll. Without titles, and with [base.DefaultSettingsKeys] and
+// [base.DefaultSettingsActions], it is a list of settings. A DataTable must not be copied
+// after first use.
 type DataTable[T any] struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -26,36 +25,31 @@ type DataTable[T any] struct {
 
 	controller *base.List[T]
 	group      *scene.Group
-	// geometry is what the titles, the rows and a press on a title share.
+	// geometry is shared by the titles, the rows and a press on a title.
 	geometry scene.Snapshot[TableLayout]
 }
 
-// DataColumn is one column of a [DataTable]: how wide it is, what it says about an item
-// and how it orders two of them.
 type DataColumn[T any] struct {
 	Column
-	// Text is what an item reads as in this column. It is drawn with the column's
-	// Align.
+	// Text returns the text of an item, drawn with Align.
 	Text func(item T) string
-	// Cell draws an item in place of Text, with the theme in force. Both run during
-	// measurement and drawing and must be observationally pure.
+	// Cell draws an item instead of Text. Both must be pure.
 	Cell func(item T, theme Theme) Cell
-	// Compare orders two items by this column. Without it the title answers no press.
+	// Compare orders two items. Without it the column cannot be sorted.
 	Compare func(a, b T) int
 }
 
 type DataTableConfig[T any] struct {
-	// Behavior lists the items. The table draws the rows and its columns order them, so
-	// Row, Look and SortColumns must be unset.
+	// Behavior must leave Row, Look and SortColumns unset, because the table sets them.
 	Behavior base.ListConfig[T]
 	Scope    *ThemeScope
 	Columns  []DataColumn[T]
-	// Gap is the space between columns. Zero uses one column.
+	// Gap is the space between columns. Zero means one.
 	Gap int
 }
 
-// NewDataTable panics for an invalid column alignment, a Row, Look or SortColumns in
-// Behavior, or two items that share a key.
+// NewDataTable panics for an invalid alignment, for a Row, Look or SortColumns in Behavior,
+// and for two items with the same key.
 func NewDataTable[T any](config DataTableConfig[T]) *DataTable[T] {
 	look, behavior := newAppearance(config.Scope), config.Behavior
 	requireSkinOwned("data table Behavior.Row", behavior.Row == nil)
@@ -86,7 +80,6 @@ func NewDataTable[T any](config DataTableConfig[T]) *DataTable[T] {
 	return t
 }
 
-// cell is how the column shows an item.
 func (c DataColumn[T]) cell() func(T, Theme) Cell {
 	if c.Cell != nil {
 		return c.Cell
@@ -108,7 +101,6 @@ func (t *DataTable[T]) HeightForWidth(width int) int {
 	return layout.Sum(headingRows(t.columns), t.controller.HeightForWidth(width))
 }
 
-// table is the current rows as the columns are measured against them.
 func (t *DataTable[T]) table() Table {
 	theme := *t.appearance.theme
 	return Table{
@@ -121,7 +113,7 @@ func (t *DataTable[T]) table() Table {
 	}
 }
 
-// layOut finds the columns once for everything this frame draws.
+// layOut measures the columns once for the whole frame.
 func (t *DataTable[T]) layOut(frame scene.Frame) {
 	width, _ := frame.Size()
 	t.geometry.Stage(frame, t.table().layout(width))
@@ -141,7 +133,7 @@ func (t *DataTable[T]) drawRows(frame scene.Frame) {
 	})
 }
 
-// pressTitle sorts by the column the reader saw under the pointer.
+// pressTitle goes by the columns that were on the screen when the event was made.
 func (t *DataTable[T]) pressTitle(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok || !mouse.Presses(input.ButtonLeft) {

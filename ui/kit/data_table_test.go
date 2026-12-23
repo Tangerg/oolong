@@ -27,7 +27,6 @@ type fileRow struct {
 	size int
 }
 
-// files is a table whose name and size can be sorted by and whose note cannot.
 func files(items ...fileRow) *kit.DataTable[fileRow] {
 	return kit.NewDataTable(kit.DataTableConfig[fileRow]{
 		Behavior: base.ListConfig[fileRow]{Items: items},
@@ -62,7 +61,7 @@ func TestAPressOnATitleSortsByTheColumnUnderIt(t *testing.T) {
 	gridtest.RequireRows(t, scenes.Paint(16, 4, table), []string{
 		"name^..size.note", "a.......200.....", "b........10.....", "c.........3.....",
 	})
-	// The mark widens a fitted column, and the next press counts from what is shown.
+	// The mark makes the size column one cell wider.
 	press(9)
 	gridtest.RequireRows(t, scenes.Paint(16, 4, table), []string{
 		"name..size^.note", "c.........3.....", "b........10.....", "a.......200.....",
@@ -71,7 +70,7 @@ func TestAPressOnATitleSortsByTheColumnUnderIt(t *testing.T) {
 	gridtest.RequireRows(t, scenes.Paint(16, 4, table), []string{
 		"name..sizev.note", "a.......200.....", "b........10.....", "c.........3.....",
 	})
-	// Neither the gap nor a column without an order answers.
+	// Column 5 is a gap, and the note column has no order.
 	press(5)
 	press(13)
 	if order, _ := table.Controller().Sorted(); order != (base.SortOrder{Column: 1, Descending: true}) {
@@ -104,7 +103,7 @@ func TestOneFrameMeasuresEachCellOnce(t *testing.T) {
 			return kit.Cell{Preferred: 1}
 		}}},
 	})
-	// Two of the hundred rows are drawn as well.
+	// One measurement for each of the 100 rows, and two rows are drawn.
 	if scenes.Paint(8, 3, table); measured != 102 {
 		t.Fatalf("a frame asked for %d cells, want each once for its width and once more where it is drawn", measured)
 	}
@@ -140,7 +139,6 @@ func TestATableWithoutTitlesListsSettings(t *testing.T) {
 	}
 	gridtest.RequireRows(t, scenes.Paint(16, 3, settings), []string{"theme.......dark", "wrap.........off", "save failed....."})
 
-	// Automation makes the adjustments the keys make and finds no order to ask for.
 	observed, err := root.Observe(scene.Query{Root: settings.Controller().Element().Target()})
 	testcheck.NoError(t, err)
 	offers := func(id scene.ActionID) bool {

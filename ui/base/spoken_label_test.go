@@ -97,8 +97,6 @@ func TestAnExactFoldedSpokenLabelWinsOverLongerPrefixes(t *testing.T) {
 	}
 }
 
-// A reply was read as a number before a label, so a numeric label either could
-// not be chosen or chose a different option without a word of warning.
 func TestASpokenLabelIsWhatWasMeant(t *testing.T) {
 	sizes := base.NewSelect(base.SelectConfig[string]{Items: base.Options("10", "20", "30")})
 	if err := sizes.Reply("10"); err != nil {

@@ -17,7 +17,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// between is a one-line editor at a rectangle of a page of tildes.
 func between(editor *base.Editor, at image.Rectangle) scene.Element {
 	return scene.NewGroup(scene.GroupConfig{
 		Element: scene.ElementConfig{Paint: func(frame scene.Frame) {
@@ -33,7 +32,6 @@ func between(editor *base.Editor, at image.Rectangle) scene.Element {
 	}).Element()
 }
 
-// offering completes what follows "@" with one of names.
 func offering(editor *base.Editor, names ...string) base.CompletionConfig {
 	candidates := make([]base.Candidate, len(names))
 	for i, name := range names {
@@ -146,7 +144,6 @@ func TestAThemeChangeReachesAnOpenCompletion(t *testing.T) {
 		s.Draw(surface.View())
 		return surface, func() { s.Draw(surface.View()) }
 	}
-	// A branch of the theme resolves to a copy, which only a live skin renews.
 	muted := grid.Style{Attr: grid.Italic}
 	branch := kit.ThemeOverride{Muted: &muted}
 	owner := kit.NewThemeOwner(kit.Dark(kit.Unicode()))

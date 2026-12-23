@@ -12,7 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// clip stands in for a system clipboard, and can refuse the way a terminal does.
 type clip struct {
 	held    string
 	refuse  bool
@@ -43,7 +42,6 @@ func (c *clip) Read(ctx context.Context, receive func(string, error)) error {
 	return nil
 }
 
-// shift is the same key with shift held, which is what a terminal sends.
 func shift(code input.Code) input.Key {
 	return input.Key{Code: code, Mods: input.Shift}
 }
@@ -64,15 +62,12 @@ func TestEditorDefaultBindingsExtendSelection(t *testing.T) {
 		t.Errorf("selected %q, want %q", got, "hello")
 	}
 
-	// And carries on from where it is rather than starting again.
 	e.Bindings().Handle(shift(input.Right))
 	if got := e.Selected(); got != "hello " {
 		t.Errorf("extended to %q, want %q", got, "hello ")
 	}
 }
 
-// TestEditorAnswersTheKeysThatNameItsMovements: a field that answers only to
-// readline chords ignores the Home, End and Ctrl+arrow keys most users reach for.
 func TestEditorAnswersTheKeysThatNameItsMovements(t *testing.T) {
 	e := editorWith("hello world")
 	for _, step := range []struct {
@@ -202,8 +197,6 @@ func TestReplacementDropsASelectionWhetherOrNotTextChanges(t *testing.T) {
 }
 
 func TestSelectingNothingIsNotASelection(t *testing.T) {
-	// A shift-arrow pressed and taken back leaves the anchor on the cursor, and
-	// copying that would put an empty string on the clipboard.
 	e := editorWith("hello")
 	e.Bindings().Handle(shift(input.Right))
 	e.Bindings().Handle(shift(input.Left))
@@ -220,8 +213,6 @@ func TestEditorSelectAll(t *testing.T) {
 	}
 }
 
-// TestSelectAllDoesNotTakeTheStartOfTheLine, because Ctrl+A is where readline has
-// always put it and a text field that moved it would be wrong everywhere at once.
 func TestSelectAllDoesNotTakeTheStartOfTheLine(t *testing.T) {
 	e := editorWith("hello")
 	e.SetCursor(text.Position{Byte: 5})
@@ -262,8 +253,6 @@ func TestNewlineReplacesASelection(t *testing.T) {
 	}
 }
 
-// TestTypingOverASelectionIsOneStepToUndo, because a user who selected a word and
-// typed another did one thing.
 func TestTypingOverASelectionIsOneStepToUndo(t *testing.T) {
 	e := editorWith("hello world")
 	for range 5 {
@@ -357,9 +346,6 @@ func TestEditorCutsToTheClipboard(t *testing.T) {
 	}
 }
 
-// TestCutKeepsTheTextWhenTheClipboardRefusesIt. A terminal is free to refuse, and a
-// cut that emptied the field into a refusal would lose the text with nothing to
-// paste back.
 func TestCutKeepsTheTextWhenTheClipboardRefusesIt(t *testing.T) {
 	c := &clip{refuse: true}
 	e := editorWith("hello world")

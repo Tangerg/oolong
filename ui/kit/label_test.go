@@ -10,8 +10,6 @@ import (
 )
 
 func TestLabelTruncatesRatherThanWraps(t *testing.T) {
-	// One row is all a label ever has. Folding would push whatever is below it off
-	// the screen.
 	rows := gridtest.Paint(6, 2, func(v grid.View) {
 		kit.Label{Text: "far too long", Ellipsis: "…"}.Draw(v)
 	})

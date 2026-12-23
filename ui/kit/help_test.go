@@ -70,8 +70,6 @@ func TestHelpShowsWhatFitsAndDropsTheRest(t *testing.T) {
 			t.Fatalf("row = %q, want %q in it", full[0], want)
 		}
 	}
-	// Half a hint is not a hint, so the ones that do not fit are dropped whole and
-	// the order decides which survive.
 	narrow := gridtest.Paint(14, 1, func(v grid.View) { help.Draw(v) })
 	if !strings.Contains(narrow[0], "enter send") {
 		t.Fatalf("row = %q, want the first hint kept", narrow[0])
@@ -93,9 +91,6 @@ func TestHelpTakesAKeyFromTheFirstSourceThatBindsTheAction(t *testing.T) {
 }
 
 func TestHelpSkipsAnActionNobodyCanPress(t *testing.T) {
-	// A hint for a key that is not bound is a hint that is wrong. There is no flag for
-	// hiding one either: an action that works and that nobody needs told about is
-	// simply not listed.
 	keys := &keymap.Map{}
 	keys.Bind("send", input.Chord{Code: input.Enter})
 	help := kit.Help{Keys: keys, Show: []keymap.Action{"send", "secret"}}

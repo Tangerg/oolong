@@ -6,9 +6,9 @@ import (
 	"sort"
 )
 
-// TranscriptSearch tracks a query across reflow and transcript replacement.
-// The zero value is ready. Use one Watch worker and call the other methods
-// on the UI owner. The transcript remains the sole owner of visible matches.
+// TranscriptSearch keeps a query while the transcript changes, wraps differently or is
+// replaced. Run one [TranscriptSearch.Watch] and call the other methods on the UI
+// goroutine. The zero value is ready to use.
 type TranscriptSearch struct {
 	searchCursor
 	change  chan struct{}
@@ -27,10 +27,10 @@ type searchCursor struct {
 	hasStep bool
 }
 
-// SearchWatch connects a single serial scanner to the owner's event loop.
-// Dispatch must synchronously run the callback on the owner without causing
-// an unconditional redraw. Changes observes the next scene transition.
-// Content returns the current transcript, which may change between callbacks.
+// SearchWatch connects a search to the event loop. Dispatch runs the function on the UI
+// goroutine, waits for it, and should not cause a frame by itself. Changes returns a
+// channel that reports the next change of the scene. Content returns the current
+// transcript, which may be another one each time.
 type SearchWatch struct {
 	Dispatch func(context.Context, func() error) error
 	Changes  func() <-chan struct{}
@@ -38,8 +38,8 @@ type SearchWatch struct {
 	Updated  func(SearchUpdate)
 }
 
-// SearchUpdate describes a result admitted against the current projection.
-// Initial identifies the first result since Find, including a failed scan.
+// SearchUpdate is a result for the text now shown. Initial marks the first one since
+// [TranscriptSearch.Find], which may also be an error.
 type SearchUpdate struct {
 	Query   string
 	Count   int
@@ -49,15 +49,15 @@ type SearchUpdate struct {
 
 func (s *TranscriptSearch) Query() string { return s.query }
 
-// Pending reports whether the active query still needs results for layout.
-// An admitted scan with no matches or an error is no longer pending.
+// Pending reports whether the query still waits for its results in layout. A scan without
+// matches or with an error counts as finished.
 func (s *TranscriptSearch) Pending(layout TranscriptLayout) bool {
-	// A step is still owed if the viewport returns to the last scanned width.
+	// A step can still be waiting when the width returns to the one scanned last.
 	return s.query != "" && (s.hasStep || layout.Width() == 0 || s.scanned != layout.key)
 }
 
-// Find resets the cursor and revokes outstanding work, including for the
-// same query. An empty query stops scanning and clears the highlights.
+// Find starts a new search, also for the same query. An empty query ends the search and
+// removes the highlights.
 func (s *TranscriptSearch) Find(t *Transcript, query string) {
 	t.assertMutable()
 	if s.cancel != nil {
@@ -71,23 +71,23 @@ func (s *TranscriptSearch) Find(t *Transcript, query string) {
 	t.element.Invalidate()
 }
 
-// ReadingState captures logical positions without retaining the document,
-// scanner or subscription. Its zero value starts a new reading session.
+// ReadingState is the reading position and the search of a transcript, for
+// [TranscriptSearch.Restore] in another one. It does not keep the transcript alive.
 type ReadingState struct {
 	anchor   ReadingAnchor
 	anchored bool
 	searchCursor
 }
 
-// Capture saves reading and search intent before replacing t.
+// Capture returns the reading position and the search. Call it before t is replaced.
 func (s *TranscriptSearch) Capture(t *Transcript) ReadingState {
 	anchor, ok := t.ReadingAnchor()
 	return ReadingState{anchor: anchor, anchored: ok, searchCursor: s.searchCursor}
 }
 
-// Restore maps the viewport and selected occurrence through the same block
-// correspondence, without a second initial reveal. It reports whether scroll
-// intent survived. An unmapped search occurrence retains its ordinal.
+// Restore continues reading and searching in t, where targets maps the old blocks to the
+// new ones. It reports whether the reading position could be restored. A current match in a
+// block without a target keeps its index.
 func (s *TranscriptSearch) Restore(t *Transcript, state ReadingState, targets map[BlockID]BlockID) bool {
 	s.Find(t, state.query)
 	s.searchCursor = state.searchCursor
@@ -95,10 +95,9 @@ func (s *TranscriptSearch) Restore(t *Transcript, state ReadingState, targets ma
 	return state.anchored && t.RestoreReading(state.anchor, targets[state.anchor.Point.Content])
 }
 
-// Step wraps around the matches and reveals the destination. While a scan is
-// pending it accepts relative steps for that query, including zero to reveal
-// the current occurrence. Find, a failed scan or an empty result clears them.
-// It returns false for no results or a pending sum that cannot fit in an int.
+// Step moves by delta matches, wrapping around, and scrolls there. A zero delta shows the
+// current match. While a scan is pending the steps are added up and taken when it ends.
+// Step returns false if there are no matches or the sum would overflow.
 func (s *TranscriptSearch) Step(t *Transcript, delta int) bool {
 	layout := t.Layout()
 	if s.Pending(layout) || s.query != "" && layout.key.revision != t.revision {
@@ -130,9 +129,8 @@ func steppedMatch(index, delta, count int) int {
 	return i
 }
 
-// A cell can contain multiple occurrences, and a wrap gap can contain
-// matches with no cells at all. Reflow preserves their order within a
-// block. The overall index is the fallback when that block disappears.
+// remember keeps the match as the n-th of its block, because several matches can share a
+// cell and one in a wrap gap has none. index is the fallback for a block that is gone.
 func (s *TranscriptSearch) remember(l TranscriptLayout, matches []Match, index int) {
 	s.index = index
 	s.block, _, _ = l.At(matches[index].Row)
@@ -161,8 +159,8 @@ type transcriptScan struct {
 	hits   searchHits
 }
 
-// Clipping can change the searchable bytes even at the same revision.
-// Conversely, a width or renderer change can leave those bytes identical.
+// matches compares the text itself, because clipping can change it at one revision, and
+// another width can leave it the same.
 func (scan *transcriptScan) matches(ctx context.Context) ([]Match, error) {
 	if !scan.layout.sameText(scan.hits.body) {
 		scan.hits = searchHits{}
@@ -229,11 +227,8 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result tr
 	}
 }
 
-// Watch scans off the owner until cancellation or dispatch failure. It holds
-// at most one projection for a scan. Until the next Find, the most recent
-// successful search may reuse its text and byte ranges across layouts.
-// Obsolete results and errors cannot reach Updated. Cancel the context
-// when the event loop stops.
+// Watch scans on the calling goroutine until ctx is canceled or Dispatch fails, so it must
+// not be called on the UI goroutine. An outdated result never reaches Updated.
 func (s *TranscriptSearch) Watch(ctx context.Context, cfg SearchWatch) error {
 	for {
 		if err := s.watchOnce(ctx, cfg); err != nil {

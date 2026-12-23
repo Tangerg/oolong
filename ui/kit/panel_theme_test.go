@@ -12,8 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// A panel used to keep a static copy of the palette in its box. Changing the
-// application theme then restyled its content while its frame stayed behind.
 func TestPanelFollowsItsApplicationTheme(t *testing.T) {
 	scenes := scenetest.For(t)
 	if kit.Dark(kit.Glyphs{}).Border == kit.Light(kit.Glyphs{}).Border {

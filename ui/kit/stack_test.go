@@ -11,7 +11,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// unprojected draws text it does not offer for copying, like an image or a gauge.
 type unprojected struct{ rows int }
 
 func (u unprojected) HeightForWidth(int) int { return u.rows }
@@ -33,8 +32,6 @@ func projected(p text.Projector, width int) []string {
 	return rows
 }
 
-// A composed block is copied the way it is drawn: each part's text sits on the rows
-// and at the columns where the part was drawn, and a part with no text keeps its rows.
 func TestAStackProjectsEveryPartWhereItDrawsIt(t *testing.T) {
 	block := kit.Stack{
 		kit.Label{Text: "speaker"},
@@ -54,7 +51,6 @@ func TestAStackProjectsEveryPartWhereItDrawsIt(t *testing.T) {
 	}
 }
 
-// A part that claims more text rows than it draws cannot push the parts after it.
 func TestAStackCutsAPartsProjectionToItsDrawnHeight(t *testing.T) {
 	block := kit.Stack{overclaiming{}, kit.Label{Text: "next"}}
 	if got, want := projected(block, 10), []string{"kept@0", "next@0"}; !slices.Equal(got, want) {

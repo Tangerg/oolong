@@ -82,9 +82,6 @@ func BenchmarkTranscriptMatchedFrame(b *testing.B) {
 	}
 }
 
-// BenchmarkTranscriptMarkCommittedHistory asks the performance-model question
-// directly: does drawing a fixed viewport become more expensive as search matches
-// accumulate entirely before it?
 func BenchmarkTranscriptMarkCommittedHistory(b *testing.B) {
 	for _, count := range []int{1_000, 100_000} {
 		b.Run(fmt.Sprintf("matches=%d", count), func(b *testing.B) {

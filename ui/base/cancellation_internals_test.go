@@ -14,8 +14,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// waitingKeys has one key, "g", that names prefix and may still become a longer
-// sequence. Cancelled runs when that wait is abandoned.
 func waitingKeys(prefix, longer keymap.Action, cancelled func()) *keymap.Map {
 	var keys keymap.Map
 	keys.Bind(prefix, input.Chord{Rune: 'g'})
@@ -24,7 +22,6 @@ func waitingKeys(prefix, longer keymap.Action, cancelled func()) *keymap.Map {
 	return &keys
 }
 
-// begin leaves bindings waiting for the second key of a sequence.
 func begin(t *testing.T, bindings *Bindings, cancelled func()) {
 	t.Helper()
 	bindings.SetMap(waitingKeys("prefix", "long", cancelled))

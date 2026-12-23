@@ -12,8 +12,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Editor is one view of an EditSession, with its own caret, selection and navigation.
-// Construct it with [NewEditor]. An Editor must not be copied after first use.
+// Editor shows and edits an [EditSession] with a cursor, selection and scroll position of
+// its own. Create it with [NewEditor]. It must not be copied after first use.
 type Editor struct {
 	dress
 
@@ -26,13 +26,13 @@ type Editor struct {
 
 	session *EditSession
 	updates editorViewUpdates
-	// followers hear of the text, the cursor, the selection and the keyboard focus.
+	// followers hear of changes to the text, the cursor, the selection and the focus.
 	followers followers
 	caret     text.Position
-	// Short rows and atomic elements must not replace the intended visual column.
+	// desiredColumn is where vertical movement aims, even after a shorter row.
 	desiredColumn editorColumn
 
-	// The cursor is the other endpoint, so movement cannot leave a stale selection end.
+	// anchor is the fixed end of the selection. The cursor is the other one.
 	anchor    text.Position
 	selection editorSelection
 
@@ -47,35 +47,32 @@ type Editor struct {
 	presentation scene.Snapshot[editorPresentation]
 }
 
-// EditorConfig chooses the document owner. Initial is used only when Session is
-// absent; supplying both is a construction error rather than an arbitration rule.
+// EditorConfig describes an editor. A Session excludes Initial, SingleLine and Mask.
 type EditorConfig struct {
 	Key         string
 	Session     *EditSession
 	Initial     string
 	Placeholder string
-	// MaxRows caps text rows while keeping the cursor visible. Zero is unlimited;
-	// a paste failure adds its own feedback row outside this content limit.
+	// MaxRows limits the rows of text. Zero means no limit. An error below the text is not
+	// counted.
 	MaxRows    int
 	SingleLine bool
-	// Mask presents every character as itself, for a password, as
-	// [EditSessionConfig.Mask] does for the editor's own document.
+	// Mask is drawn in place of each character, as in [EditSessionConfig].
 	Mask string
-	// Look is what the editor is drawn with. Nil draws it with the zero [Look].
+	// Look may be nil, which uses the zero [Look].
 	Look LookSource
-	// Keys of nil uses [DefaultEditorKeys].
+	// Keys may be nil, which uses [DefaultEditorKeys].
 	Keys *keymap.Map
-	// Clipboard of nil disables clipboard actions.
+	// Clipboard may be nil, which disables copy, cut and paste.
 	Clipboard Clipboard
-	// Gutter input belongs to the containing component; its text is excluded from
-	// selection.
+	// Gutter draws beside the text. A selection does not include it, and a click on it goes to
+	// the surrounding control.
 	Gutter      RowGutter
 	CursorStyle grid.CursorStyle
 }
 
-// NewEditor panics for negative MaxRows, an invalid CursorStyle.Shape, an invisible
-// or joining Mask, or a Session combined with Initial, SingleLine or Mask, which
-// would supply competing document owners.
+// NewEditor panics for a negative MaxRows, an unknown cursor shape, a Mask that is invisible
+// or whose copies join, and a Session together with Initial, SingleLine or Mask.
 func NewEditor(config EditorConfig) *Editor {
 	requireNonNegative("editor MaxRows", config.MaxRows)
 	if err := config.CursorStyle.Shape.Validate(); err != nil {
@@ -110,43 +107,32 @@ func NewEditor(config EditorConfig) *Editor {
 
 func (e *Editor) Element() scene.Element { return e.element }
 
-// Bindings reads [DefaultEditorKeys] until a map is set. A key it does not bind types
-// its text. Enter is deliberately not bound: whether it sends or breaks the line is
-// the container's decision, and an editor that swallowed it would take that decision
-// away from every container that embeds one.
+// Bindings uses [DefaultEditorKeys] until a map is set. A key that the map does not bind
+// types its text.
 func (e *Editor) Bindings() *Bindings { return e.keys }
 
-// Session returns the document shared by this view. Keeping the document alive
-// does not retain its views.
 func (e *Editor) Session() *EditSession { return e.session }
 
 func (e *Editor) Text() string { return e.session.Text() }
 
-// Revision advances once per semantic text or element change, including undo and redo.
-// Cursor, selection, scrolling and no-op edits leave it unchanged.
-// Compare tokens only within this editor; they have no persisted or numeric meaning.
+// Revision changes with the document, but not with the cursor or the scroll position.
 func (e *Editor) Revision() uint64 { return e.session.Revision() }
 
-// SingleLine reports whether this field was explicitly configured to hold one line.
-// A non-empty [Editor.Mask] also makes the effective field one-line.
+// SingleLine reports the setting. A masked document has one line even without it.
 func (e *Editor) SingleLine() bool { return e.session.singleLine }
 
-// SetSingleLine changes the explicit one-line setting. Enabling flattens line breaks,
-// retains element identities and translates the cursor as one semantic change.
-// It clears history so undo cannot restore invalid multi-line content. A non-empty
-// mask still requires one-line storage when the explicit setting is disabled.
+// SetSingleLine turns line breaks into spaces when enabled, and drops the undo history,
+// which could bring them back.
 func (e *Editor) SetSingleLine(enabled bool) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.session.setPolicy(e, enabled, e.Mask())
 }
 
-// Mask reports the shared session's display mask. Empty means text is shown.
 func (e *Editor) Mask() string { return e.session.mask }
 
-// SetMask changes how every view of this document draws and redacts its text.
-// A non-empty mask also requires single-line storage for every writer, including
-// Reset. It panics for invisible or joining masks, or during scene projection.
+// SetMask changes the mask for every editor of the session. A mask that is invisible or
+// whose copies join panics.
 func (e *Editor) SetMask(mask string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -171,12 +157,11 @@ func (e *Editor) Clear() {
 	e.session.replace(e, editReplacement{end: e.session.end()}, e.finishReplacement)
 }
 
-// Cursor is where the next edit happens.
 func (e *Editor) Cursor() text.Position { return e.caret }
 
-// SetCursor moves the cursor to at, clamped into the text and snapped backward to a
-// grapheme and element boundary. At a soft wrap, [text.Backward] prefers the
-// previous row if it has space for the caret. An unknown affinity panics.
+// SetCursor moves the cursor to at, clamped to the text and moved back to the start of a
+// cluster or element. At a soft wrap, [text.Backward] means the end of the upper row. An
+// unknown affinity panics.
 func (e *Editor) SetCursor(at text.Position) {
 	if err := at.Affinity.Validate(); err != nil {
 		panic(err)
@@ -204,8 +189,7 @@ func (e *Editor) SetPlaceholder(value string) {
 
 func (e *Editor) MaxRows() int { return e.maxRows }
 
-// SetMaxRows limits text rows; operation feedback has its own row. It panics for
-// a negative limit. Zero leaves text height uncapped.
+// SetMaxRows limits the rows of text. Zero means no limit, and a negative limit panics.
 func (e *Editor) SetMaxRows(value int) {
 	requireNonNegative("editor MaxRows", value)
 	setting.Assign(e.element, &e.maxRows, value)
@@ -225,7 +209,7 @@ func (e *Editor) SetGutter(value RowGutter) {
 
 func (e *Editor) CursorStyle() grid.CursorStyle { return e.cursorStyle }
 
-// SetCursorStyle panics for an unknown cursor shape before changing presentation.
+// SetCursorStyle panics for an unknown cursor shape.
 func (e *Editor) SetCursorStyle(value grid.CursorStyle) {
 	element := e.element
 	requireMutable(element)
@@ -243,7 +227,8 @@ func (e *Editor) contentVersion() scene.ContentVersion {
 	return scene.ContentVersion{Revision: e.Revision()}
 }
 
-// A synchronous edit subscriber may replace the answer or change its masking policy.
+// fillAction returns the new answer only if the editor had no mask before or after, because
+// a follower of the edit can change it.
 func (e *Editor) fillAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[string, string]{
 		ID: scene.ActionFill, Label: "Fill", Run: func(_ context.Context, value string) (scene.ActionResult[string], error) {

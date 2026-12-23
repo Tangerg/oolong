@@ -21,8 +21,6 @@ func BenchmarkEditorInsertAndBackspace(b *testing.B) {
 			editor.DeleteBack()
 		}
 	})
-	// Typing in the middle of a long document that is on screen: each keystroke
-	// must cost what it changed, not the document.
 	b.Run("presented-document", func(b *testing.B) {
 		editor := NewEditor(EditorConfig{})
 		editor.SetText(strings.Repeat("a line of text\n", 1024))

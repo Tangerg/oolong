@@ -353,7 +353,6 @@ func TestTheWheelScrollsAListOrMovesItsCursorWhereThatIsFollowed(t *testing.T) {
 		draw()
 		list.Select(2)
 		draw()
-		// Where the cursor is followed the window scrolls only as far as still shows it.
 		for _, step := range []struct {
 			name                 string
 			scroll               func()

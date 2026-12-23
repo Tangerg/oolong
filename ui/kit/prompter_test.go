@@ -62,8 +62,6 @@ func TestPrompterStopsAfterAnOwnersPartialFailure(t *testing.T) {
 	}
 }
 
-// Numbers name a row of the scene. A question that has to be answered in words prints
-// each option it can be answered with, and says so when it cannot be asked at all.
 func TestPrompterAsksEveryKindOfFieldInWords(t *testing.T) {
 	size := base.NewSelect(base.SelectConfig[string]{Items: base.Options("small", "large")})
 	extras := base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("soy", "cream", "syrup")})

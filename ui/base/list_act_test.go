@@ -18,7 +18,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// deed is one action a list ran on an item.
 type deed struct {
 	item   string
 	action keymap.Action
@@ -26,8 +25,6 @@ type deed struct {
 
 func (d deed) String() string { return string(d.action) + " " + d.item }
 
-// recording returns a list that takes activation and adjustments, declines everything
-// else, and what it has done.
 func recording(items ...string) (*base.List[string], *[]deed) {
 	var done []deed
 	list := base.NewList(base.ListConfig[string]{
@@ -96,9 +93,6 @@ func TestAnActionNobodyTakesIsLeftToTheContainer(t *testing.T) {
 	}
 }
 
-// A key acts on what its reader could see. Pressed after the item under the cursor has
-// changed or scrolled away, it is used up rather than handed to whatever contains the
-// list, which it was never meant for.
 func TestAKeyActsOnlyOnAnItemTheReaderCouldSee(t *testing.T) {
 	for _, test := range []struct {
 		name string
@@ -148,7 +142,6 @@ func TestActionsReachAutomationByRowAddress(t *testing.T) {
 	}
 }
 
-// Moving the cursor tells subscribers, who may replace the rows the address was for.
 func TestAnActionDoesNotReachARowReplacedByItsOwnCursorMove(t *testing.T) {
 	list, done := recording("one", "two")
 	root := semanticOwner(t, list.Element())
@@ -186,7 +179,6 @@ func TestMovementAndActionsCanShareAKeyPrefix(t *testing.T) {
 	}
 }
 
-// outcome is a list whose every action ends the way the test says.
 func outcome(end func(item string, action keymap.Action) (scene.ActionState, error)) *base.List[string] {
 	return base.NewList(base.ListConfig[string]{
 		Items: []string{"volume"}, Text: itself, Keys: base.DefaultSettingsKeys(),
@@ -285,7 +277,6 @@ func TestFeedbackBelongsToTheNewestReentrantAction(t *testing.T) {
 	}
 }
 
-// Declining is not an outcome: it must not silence the action it was tried inside.
 func TestADeclinedActionLeavesTheOneAroundItItsFeedback(t *testing.T) {
 	problem := errors.New("setting failed")
 	var list *base.List[string]

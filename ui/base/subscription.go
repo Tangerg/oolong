@@ -6,9 +6,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/fifo"
 )
 
-// Subscriptions are owner-sequence notifications. A snapshot allows a callback to
-// unsubscribe itself without corrupting the current delivery; removal takes effect
-// before the next callback is considered.
+// subscriptions delivers each change to the callbacks present at that moment. One that is
+// removed meanwhile is not called.
 type (
 	subscription[T any] struct{ callback func(T) }
 	notice[T any]       struct {
@@ -39,8 +38,7 @@ func (s *subscriptions[T]) add(callback func(T)) func() {
 	}
 }
 
-// Capture membership at commit. Waking scenes may execute application code;
-// every committed change still belongs to the listeners present before that wake.
+// publish fixes the receivers before wake, which can run application code that subscribes.
 func (s *subscriptions[T]) publish(value T, wake func()) {
 	for _, entry := range s.entries {
 		s.pending.Push(notice[T]{entry, value})
@@ -56,8 +54,7 @@ func (s *subscriptions[T]) publish(value T, wake func()) {
 }
 
 func (s *subscriptions[T]) drain() {
-	// Only an abnormal exit can leave work here. Run its successors while the
-	// interrupted call unwinds, without replaying it or waiting for a later edit.
+	// Only a panic in a callback leaves notices behind. Deliver them while it unwinds.
 	defer func() {
 		if s.pending.Len() != 0 {
 			s.drain()

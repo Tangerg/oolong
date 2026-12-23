@@ -74,7 +74,6 @@ func TestDialogPlacementUsesConfiguredRectangle(t *testing.T) {
 	}
 }
 
-// spy is a body that records whether it was told it has the keyboard.
 type spy struct{ focused bool }
 
 func (s *spy) Draw(scene.Frame)        {}

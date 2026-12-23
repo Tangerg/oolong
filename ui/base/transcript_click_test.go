@@ -48,8 +48,6 @@ func TestTranscriptClickRunsBelongToThePresentedTextMapping(t *testing.T) {
 	}
 }
 
-// A click that does not drag selects nothing, so it neither highlights the cell it
-// landed on nor gives a copy that one character; a drag still selects.
 func TestATranscriptClickSelectsNothingAndADragSelects(t *testing.T) {
 	model := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, model, transcriptBody("alpha beta"))

@@ -8,10 +8,9 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
-// EditSession owns document bytes, element identities, input and masking policy,
-// the revision and one undo sequence. Editors own their caret, selection and scroll.
-// Construct it with [NewEditSession]. It is used on one UI owner sequence and must
-// not be copied after first use.
+// EditSession holds a document, its elements and its undo history. Several editors can show
+// one session, each with its own cursor, selection and scroll position. Create it with
+// [NewEditSession], and use it on the UI goroutine. It must not be copied after first use.
 type EditSession struct {
 	changes subscriptions[ChangeMap]
 	_       identity.NoCopy
@@ -26,25 +25,20 @@ type EditSession struct {
 	lastChange     ChangeMap
 }
 
-// EditSessionConfig supplies the initial document and its single-line and masking
-// policy. Views sharing a session cannot configure a second document policy.
+// EditSessionConfig applies to every editor of the session.
 type EditSessionConfig struct {
-	// AcceptElements checks the resulting document before inserting structured
-	// content, including yanks and whole-document restores. A false result leaves
-	// text, selection, history and observers untouched. The callback runs on the
-	// UI owner. Editing the same session during admission panics before any
-	// document change. Nil accepts every insertion.
+	// AcceptElements checks the resulting document before elements are inserted, which includes
+	// a yank and a restore. If it returns false, nothing changes. It must not edit the session.
+	// Nil accepts everything.
 	AcceptElements func(EditContent) bool
 	Initial        string
 	SingleLine     bool
-	// Mask presents every character as itself, for a password; empty shows the text.
-	// A masked document holds one line.
+	// Mask is drawn in place of each character, for example for a password. Empty shows the
+	// text. A masked document has one line.
 	Mask string
 }
 
-// NewEditSession creates the sole document, revision and undo-history owner. Each
-// Editor keeps its own selection and scroll intent. It panics for a Mask that is
-// invisible or joins a copy of itself.
+// NewEditSession panics for a Mask that is invisible or whose copies join.
 func NewEditSession(config EditSessionConfig) *EditSession {
 	requireMaskable(config.Mask)
 	s := &EditSession{editBuffer: newEditBuffer(), acceptElements: config.AcceptElements, singleLine: config.SingleLine, mask: strings.Clone(config.Mask)}
@@ -52,23 +46,21 @@ func NewEditSession(config EditSessionConfig) *EditSession {
 	return s
 }
 
-// Text returns the complete current document without mutating its revision.
 func (s *EditSession) Text() string {
 	return strings.Join(s.lines, "\n")
 }
 
-// Revision identifies one committed document state; caret and scroll changes do not advance it.
+// Revision changes with the document, but not with a cursor or a scroll position.
 func (s *EditSession) Revision() uint64 {
 	return s.lastChange.After
 }
 
-// LastChange returns the mapping for the most recent committed text transaction.
+// LastChange returns the most recent change of the document.
 func (s *EditSession) LastChange() ChangeMap {
 	return s.lastChange
 }
 
-// Reset replaces the document and starts a new undo sequence. Existing views are
-// mapped by the same transaction as a normal edit, never synchronized afterward.
+// Reset replaces the document and starts a new undo history.
 func (s *EditSession) Reset(value string) {
 	s.requireMutable()
 	s.replaceContent(nil, EditContent{value: s.canonicalText(value)}, discardEdits, nil)
@@ -86,7 +78,7 @@ func (s *EditSession) commit(initiator *Editor, previous editPatch, change Chang
 }
 
 func invalidateViews(views []*Editor) {
-	// Register all wakes before the first focus predicate can interrupt delivery.
+	// A focus predicate can panic here, and the other views must still be published.
 	for _, view := range slices.Backward(views) {
 		defer view.publishViewUpdate()
 	}
@@ -101,9 +93,8 @@ func (s *EditSession) requireMutable() {
 	}
 }
 
-// Subscribe receives the committed change after all connected view anchors have
-// been mapped. Callbacks run synchronously on the UI owner sequence.
-// Subscribe panics for a nil callback.
+// Subscribe calls callback after each change, when all editors have moved their cursors. The
+// result ends the subscription. A nil callback panics.
 func (s *EditSession) Subscribe(callback func(ChangeMap)) func() {
 	if callback == nil {
 		panic("base: nil edit session subscriber")

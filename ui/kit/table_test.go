@@ -28,7 +28,6 @@ func BenchmarkDirectTablePaint(b *testing.B) {
 }
 
 func TestTableColumnWidthsFillTheSpaceExactly(t *testing.T) {
-	// The right edge has to line up with whatever is drawn beside it.
 	table := kit.Table{Columns: []kit.Column{
 		{Size: layout.Fixed(6)}, {Size: layout.Flex(1)}, {Size: layout.Flex(2)},
 	}, Gap: 1}
@@ -112,9 +111,6 @@ func TestTableFlexibleColumnsHaveAFloor(t *testing.T) {
 		t.Fatalf("widths %v, want the flexible column to keep its floor", widths)
 	}
 
-	// And keeps it only while there is room for it. A floor that was handed out
-	// anyway would tell the column it had a width the view then clipped, which the
-	// column cannot see and lays its cells out against.
 	squeezed := kit.Table{Columns: []kit.Column{
 		{Size: layout.Fixed(20)}, {Size: layout.Flex(1).AtLeast(4)},
 	}, Gap: 1}
@@ -208,7 +204,6 @@ func TestTableCellsAreTruncatedToTheirColumn(t *testing.T) {
 		},
 	}
 	rows := gridtest.Paint(12, 1, func(v grid.View) { table.Draw(v) })
-	// Neither cell may spill into the other's column.
 	if !strings.HasPrefix(rows[0], "far …") {
 		t.Fatalf("row = %q, want the first cell truncated at its column", rows[0])
 	}

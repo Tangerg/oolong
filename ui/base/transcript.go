@@ -18,26 +18,23 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// ErrTranscriptCapacity refuses another retained reference without discarding existing content.
+// ErrTranscriptCapacity reports that the transcript already holds MaxItems items.
 var ErrTranscriptCapacity = errors.New("base: transcript item budget exhausted")
 
-// errNilContent refuses absent content, which a transcript could neither measure nor draw.
 var errNilContent = errors.New("base: transcript content is nil")
 
-// ErrNotRetained refuses an identity the transcript no longer holds or never issued.
-// Publication can retire an item before its owner revises it, so callers of a
-// publishing transcript should expect it.
+// ErrNotRetained reports an ID that the transcript does not hold, or no longer. In a
+// publishing transcript an item can be gone before the caller changes it.
 var ErrNotRetained = errors.New("base: transcript item is not retained")
 
-// BlockID is a stable, never-reused identity within one transcript; zero identifies no item.
+// BlockID identifies an item within its transcript and is never used again. Zero is no
+// item.
 type BlockID uint64
 
-// TranscriptPublisher admits complete content and notifies the UI owner when progress
-// may allow a refused prefix to resume. Only successful admission transfers the content.
-// Return [publication.ErrCapacity] or [publication.ErrLayoutNotReady] directly to wait.
-// Use a stable, comparable error for an unchanged refusal on successive attempts.
-// Subscribe follows [publication.Publisher.Subscribe]'s deferred notification contract:
-// the consumer holds a read-only borrow until it can settle the returned receipt.
+// TranscriptPublisher accepts completed content. To make the transcript wait, TryPublish
+// returns [publication.ErrCapacity] or [publication.ErrLayoutNotReady] itself, not wrapped.
+// For any other refusal it should return the same comparable error each time. Subscribe
+// works as in [publication.Publisher]: fn never runs inside TryPublish.
 type TranscriptPublisher interface {
 	TryPublish(body grid.Drawable) (publication.Receipt, error)
 	Subscribe(fn func()) func()
@@ -45,39 +42,36 @@ type TranscriptPublisher interface {
 
 const defaultTranscriptItems = 64
 
-// TranscriptConfig combines reading policy, bounded retention and an optional publication owner.
-// A Publisher transfers completed items to permanent output. Without one,
-// a positive KeepCompleted retires the surplus of the settled prefix locally.
+// TranscriptConfig describes a transcript. With a Publisher, completed items are handed
+// over to it and leave the transcript. Without one, a positive KeepCompleted drops the
+// oldest completed items.
 type TranscriptConfig struct {
-	// Gesture runs on the UI owner once a primary gesture completes.
+	// Gesture runs on the UI goroutine when a gesture with the left button is complete.
 	Gesture func(TranscriptGesture)
-	// Retired runs once per removed identity, including on Close. It may release
-	// host resources but must not mutate this transcript.
+	// Retired runs once for each item that leaves, also on Close. It must not change the
+	// transcript.
 	Retired   func(BlockID)
 	Key       string
 	Name      string
 	Publisher TranscriptPublisher
-	// PublishPartial permits terminal failures too. A failed document with no
-	// body transfers an empty capture while its item retains the failure cause.
+	// PublishPartial also publishes items that have failed. One without a body is published
+	// empty, and the item keeps the error.
 	PublishPartial bool
-	// KeepCompleted retains this many trailing items of the complete leading run.
-	// With local retention and a positive KeepCompleted, zero MaxItems allows
-	// unlimited outstanding work. Otherwise zero uses the default budget.
-	// A hard limit must leave room for one more reference.
+	// KeepCompleted is how many completed items stay before the oldest may leave. MaxItems
+	// limits all items and must be greater than KeepCompleted. Zero MaxItems means 64, or
+	// no limit without a Publisher and with a positive KeepCompleted.
 	KeepCompleted int
 	MaxItems      int
-	// Keys of nil uses [DefaultScrollKeys].
+	// Keys may be nil, which uses [DefaultScrollKeys].
 	Keys *keymap.Map
 }
 
-// Transcript owns retained references and reading behavior. Content semantics
-// stay in StreamDocument; permanent-output responsibility moves only after the
-// publisher accepts an immutable capture. Layout is a scene-owned projection.
-// Commands belong to the UI owner and reject mutation during scene presentation
-// or content capture. Revision and row counters panic rather than wrap identities.
-// Construct it with [NewTranscript]. A Transcript must not be copied after first use.
+// Transcript shows items below one another, follows the end, and lets the user scroll and
+// select text. Use it on the UI goroutine, and do not change it while a frame is drawn or
+// its content is published. Create it with [NewTranscript]. A Transcript must not be copied
+// after first use.
 type Transcript struct {
-	namespace       *byte // Does not retain content when an endpoint outlives the transcript.
+	namespace       *byte // identifies the transcript without keeping it alive
 	search          transcriptSearch
 	policy          transcriptPolicy
 	keys            *Bindings
@@ -86,13 +80,13 @@ type Transcript struct {
 	next            BlockID
 	startRow        int
 	revision        uint64
-	firstChange     BlockID // the committed layout still places every earlier block
+	firstChange     BlockID // the blocks before it have not changed since the committed layout
 	stopPublication func()
 	element         scene.Element
 	scroll          Scroll
 	selection       Selection
-	// current is the item the reader acts on. Retention can retire it; Current reads
-	// the oldest retained item in its place, so retirement needs no second update.
+	// current may name an item that has left. [Transcript.Current] then returns the oldest
+	// one.
 	current BlockID
 
 	sticky       Sticky
@@ -100,9 +94,6 @@ type Transcript struct {
 	presentation scene.Snapshot[transcriptPresentation]
 }
 
-// transcriptPolicy is the configuration a transcript keeps. Its key belongs to
-// the element and its key map to the binding, so neither is retained here. A
-// publisher is present exactly when the transcript publishes completed items.
 type transcriptPolicy struct {
 	gesture        func(TranscriptGesture)
 	retired        func(BlockID)
@@ -120,8 +111,7 @@ func (c TranscriptConfig) itemLimit() int {
 	return cmp.Or(c.MaxItems, defaultTranscriptItems)
 }
 
-// Validate reports whether the retention settings depend on each other
-// consistently, for settings that come from outside the program.
+// Validate returns an error for settings that [NewTranscript] would panic for.
 func (c TranscriptConfig) Validate() error {
 	if c.MaxItems < 0 || c.KeepCompleted < 0 {
 		return errors.New("base: invalid transcript configuration")
@@ -141,8 +131,7 @@ func (c TranscriptConfig) Validate() error {
 	return nil
 }
 
-// NewTranscript creates one stable scene element. It panics for a configuration
-// [TranscriptConfig.Validate] refuses.
+// NewTranscript panics for a configuration that [TranscriptConfig.Validate] rejects.
 func NewTranscript(cfg TranscriptConfig) *Transcript {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
@@ -195,7 +184,7 @@ func (t *Transcript) assertMutable() {
 	}
 }
 
-// changed advances the content revision for a change to the blocks from id on.
+// changed records that the blocks from id on have changed.
 func (t *Transcript) changed(id BlockID) {
 	if t.geometry.Value().key.revision != t.revision {
 		id = min(id, t.firstChange)
@@ -208,16 +197,13 @@ func (t *Transcript) changed(id BlockID) {
 
 func (t *Transcript) Element() scene.Element { return t.element }
 
-// Bindings reads [DefaultScrollKeys] until a map is set. A closed transcript answers no
-// key.
+// Bindings uses [DefaultScrollKeys] until a map is set.
 func (t *Transcript) Bindings() *Bindings { return t.keys }
 
-// Scroll returns the owned reading-intent controller, not a copy of its current projection.
 func (t *Transcript) Scroll() *Scroll { return &t.scroll }
 
-// Current is the item commands act on, such as the one a copy reads, and whether
-// there is one. Retention retires the oldest items first; when it retires the
-// current one, the oldest item still retained becomes current.
+// Current returns the item that commands act on, such as copying. If it has left the
+// transcript, the oldest item takes its place.
 func (t *Transcript) Current() (BlockID, bool) {
 	if t.current == 0 || t.entries.Len() == 0 {
 		return 0, false
@@ -225,8 +211,8 @@ func (t *Transcript) Current() (BlockID, bool) {
 	return max(t.current, t.FirstBlock()), true
 }
 
-// ClearCurrent leaves the reading position and text selection intact. The
-// next navigation step starts in the visible window.
+// ClearCurrent keeps the scroll position and the selection. The next step starts in the
+// visible part.
 func (t *Transcript) ClearCurrent() {
 	t.assertMutable()
 	if t.setCurrent(0) {
@@ -234,9 +220,8 @@ func (t *Transcript) ClearCurrent() {
 	}
 }
 
-// SetCurrent makes a retained item current, reporting whether id is retained. It
-// does not scroll; [Transcript.RevealBlock] does. It panics if the transcript is
-// closed or its scene forbids model mutation.
+// SetCurrent makes an item current without scrolling, and reports whether the transcript
+// holds it.
 func (t *Transcript) SetCurrent(id BlockID) bool {
 	t.assertMutable()
 	if t.Item(id) == nil {
@@ -254,10 +239,9 @@ func (t *Transcript) setCurrent(id BlockID) bool {
 	return changed
 }
 
-// Do moves the current item for SelectPrev, SelectNext, SelectFirst and SelectLast,
-// revealing where it lands, and scrolls for the scroll actions. A step with no
-// current item lands on what the reader can see: SelectPrev on the last item in
-// view and SelectNext on the first, or on the last and first item before any frame.
+// Do moves the current item for [SelectPrev], [SelectNext], [SelectFirst] and [SelectLast]
+// and scrolls to it. Any other action goes to the scroll position. Without a current item a
+// step starts in the visible part: SelectPrev at its last item and SelectNext at its first.
 func (t *Transcript) Do(action keymap.Action) bool {
 	t.assertMutable()
 	if t.entries.Len() == 0 {
@@ -292,8 +276,8 @@ func (t *Transcript) Do(action keymap.Action) bool {
 	return true
 }
 
-// Visible returns the first and last retained body blocks under current scroll
-// intent, inclusive, or two zeroes when the body has no visible blocks.
+// Visible returns the first and the last item in view below the pinned header, or zeros. It
+// follows a scroll command before the next frame does.
 func (t *Transcript) Visible() (BlockID, BlockID) {
 	l, at := t.retained(), t.scroll.resolved()
 	window := t.viewport(l, at.offset, at.window)
@@ -304,8 +288,8 @@ func (t *Transcript) Visible() (BlockID, BlockID) {
 	return first, end - 1
 }
 
-// inView is the retained span the last presented frame showed in its body, or the
-// whole retained span before a frame has shown any of it.
+// inView goes by the last presented frame. Before one has shown any item it returns first
+// and last.
 func (t *Transcript) inView(first, last BlockID) (BlockID, BlockID) {
 	shown := t.presentation.Value()
 	from, end := shown.layout.Visible(shown.bodyFrom, shown.body.Dy())
@@ -315,16 +299,14 @@ func (t *Transcript) inView(first, last BlockID) (BlockID, BlockID) {
 	return max(from, first), min(end-1, last)
 }
 
-// Selection returns the owned logical selection shared by input, copying and appearance.
 func (t *Transcript) Selection() *Selection { return &t.selection }
 
-// Sticky returns the owned set of pinnable content identities.
 func (t *Transcript) Sticky() *Sticky { return &t.sticky }
 
 func (t *Transcript) Len() int { return t.entries.Len() }
 
-// Bodies yields what every retained item shows, oldest first. It is nil for a
-// document that has not been prepared yet.
+// Bodies yields the bodies from the oldest to the newest, with nil for a document that is
+// not prepared yet.
 func (t *Transcript) Bodies() iter.Seq[grid.Drawable] {
 	return func(yield func(grid.Drawable) bool) {
 		for item := range t.entries.Values() {
@@ -335,8 +317,8 @@ func (t *Transcript) Bodies() iter.Seq[grid.Drawable] {
 	}
 }
 
-// SetMaxItems changes the retained-reference budget without retiring content.
-// A positive limit must accommodate the current entries and the retention policy.
+// SetMaxItems returns [ErrTranscriptCapacity] for a limit below the present number of items
+// or not above KeepCompleted.
 func (t *Transcript) SetMaxItems(limit int) error {
 	t.assertMutable()
 	if limit <= t.policy.keepCompleted || limit < t.entries.Len() {
@@ -346,11 +328,10 @@ func (t *Transcript) SetMaxItems(limit int) error {
 	return nil
 }
 
-// ContentRevision identifies the displayed collection and its accepted bodies.
-// Source bytes awaiting preparation, EOF alone and width changes preserve it.
+// ContentRevision changes when the items or what they show change, but not with the width.
 func (t *Transcript) ContentRevision() uint64 { return t.revision }
 
-// FirstBlock is the first retained identity, or the next identity when the transcript is empty.
+// FirstBlock returns the oldest item, or the next ID if there are none.
 func (t *Transcript) FirstBlock() BlockID {
 	if t.entries.Len() > 0 {
 		return t.entries.At(0).id
@@ -358,8 +339,7 @@ func (t *Transcript) FirstBlock() BlockID {
 	return t.next
 }
 
-// add installs one item. A source that can revise supplies subscribe, through
-// which its later revisions reach the transcript; passive content has none.
+// add gets a nil subscribe for passive content, which cannot change by itself.
 func (t *Transcript) add(source itemSource, subscribe func(func(content.DocumentChange)) func()) (*TranscriptItem, error) {
 	t.assertMutable()
 	if t.policy.maxItems > 0 && t.entries.Len() >= t.policy.maxItems {
@@ -376,9 +356,9 @@ func (t *Transcript) add(source itemSource, subscribe func(func(content.Document
 	return item, nil
 }
 
-// Add takes passive content that is already final. The body must not change behind
-// the transcript's back: revise it with [Transcript.Replace], and give text that is still
-// arriving to AddDocument, whose document owns its revision and completion.
+// Add appends content that is complete. Do not change body afterwards; use
+// [Transcript.Replace]. Text that is still arriving belongs in a document, see
+// [Transcript.AddDocument].
 func (t *Transcript) Add(body grid.Drawable) (*TranscriptItem, error) {
 	if grid.IsNilDrawable(body) {
 		return nil, errNilContent
@@ -386,8 +366,8 @@ func (t *Transcript) Add(body grid.Drawable) (*TranscriptItem, error) {
 	return t.add(passiveContent{body: body, revision: 1}, nil)
 }
 
-// AddPending appends a revisable passive block. It protects the block and
-// everything after it from automatic retirement until Complete.
+// AddPending appends content that may still be replaced. It and all items behind it stay
+// until [Transcript.Complete].
 func (t *Transcript) AddPending(body grid.Drawable) (*TranscriptItem, error) {
 	if grid.IsNilDrawable(body) {
 		return nil, errNilContent
@@ -395,8 +375,8 @@ func (t *Transcript) AddPending(body grid.Drawable) (*TranscriptItem, error) {
 	return t.add(passiveContent{body: body, revision: 1, pending: true}, nil)
 }
 
-// Complete settles a pending block and releases the protected prefix. A document
-// settles through its own source. False reports an absent or nonpending block.
+// Complete ends the pending state of an item and reports whether it was pending. A document
+// completes by itself.
 func (t *Transcript) Complete(id BlockID) bool {
 	t.assertMutable()
 	item := t.Item(id)
@@ -413,13 +393,13 @@ func (t *Transcript) Complete(id BlockID) bool {
 	return true
 }
 
-// Item returns the retained reference for id, or nil. A reference held by
-// the caller keeps its receipt after it leaves the transcript.
+// Item returns nil if the transcript does not hold id. An item that the caller keeps still
+// gives its receipt after it has left.
 func (t *Transcript) Item(id BlockID) *TranscriptItem {
 	return t.ItemAt(t.BlockIndex(id))
 }
 
-// ItemAt returns the retained reference at a zero-based display index, or nil.
+// ItemAt returns the item at an index counted from the oldest one, or nil.
 func (t *Transcript) ItemAt(index int) *TranscriptItem {
 	if index < 0 || index >= t.Len() {
 		return nil
@@ -427,7 +407,7 @@ func (t *Transcript) ItemAt(index int) *TranscriptItem {
 	return t.entries.At(index)
 }
 
-// BlockIndex returns the current display index, or -1 for an absent block.
+// BlockIndex returns -1 if the transcript does not hold id.
 func (t *Transcript) BlockIndex(id BlockID) int {
 	first := t.FirstBlock()
 	if id < first || id >= t.next {
@@ -436,7 +416,6 @@ func (t *Transcript) BlockIndex(id BlockID) int {
 	return int(id - first) //nolint:gosec // G115: bounded by the number of retained entries.
 }
 
-// BlockIDs returns retained identities in display order, independent of future edits.
 func (t *Transcript) BlockIDs() []BlockID {
 	ids := make([]BlockID, 0, t.Len())
 	for item := range t.entries.Values() {
@@ -445,11 +424,9 @@ func (t *Transcript) BlockIDs() []BlockID {
 	return ids
 }
 
-// Replace gives retained passive content a new body in place, such as a disclosure
-// opening or a result arriving. Its identity, its position and the reader's place in
-// the transcript all stay; a selection touching it ends, because the text it named is
-// gone. Content added with AddDocument belongs to its document and is refused. A retired
-// or never-issued identity returns [ErrNotRetained].
+// Replace gives content from Add or AddPending a new body. The item keeps its place, and a
+// selection that touches it ends. A document changes only by itself. For an item that is
+// gone Replace returns [ErrNotRetained].
 func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 	t.assertMutable()
 	if grid.IsNilDrawable(body) {
@@ -470,7 +447,7 @@ func (t *Transcript) Replace(id BlockID, body grid.Drawable) error {
 	return nil
 }
 
-// AddDocument subscribes once to source revisions, final preparation and automatic retention transitions.
+// AddDocument appends a document and follows its changes.
 func (t *Transcript) AddDocument(document *content.StreamDocument) (*TranscriptItem, error) {
 	if document == nil {
 		return nil, errors.New("base: transcript document is nil")
@@ -490,8 +467,8 @@ func (t *Transcript) accept(item *TranscriptItem, change content.DocumentChange)
 	t.retryAfter(item)
 }
 
-// Close disconnects subscriptions and releases retained references; it does not cancel accepted publications.
-// It panics if called during content capture, scene presentation or an uncommitted scene frame.
+// Close drops all items. What was published is still written. It panics while a frame is
+// drawn or content is published, and any later change of the transcript panics too.
 func (t *Transcript) Close() {
 	if t.closed {
 		return
@@ -515,16 +492,14 @@ func (t *Transcript) Close() {
 	t.keys.reset(nil)
 	t.selection.clear()
 	t.sticky.setBlocks(nil)
-	// Close must release its projections even if no later frame is painted.
+	// There may be no later frame to replace these.
 	t.geometry = scene.Snapshot[TranscriptLayout]{}
 	t.presentation = scene.Snapshot[transcriptPresentation]{}
 	t.changed(t.next)
 }
 
-// RevealBlock brings a retained item into view, reporting whether id is retained. The
-// next frame finds the item in its own layout, so nothing that happens before it, such
-// as a resize or a revision above the item, can leave the request pointing elsewhere.
-// A request made before the first frame decides what that frame shows.
+// RevealBlock scrolls to an item and reports whether the transcript holds it. The next
+// frame finds the item in its own layout, so a resize or an edit before it does no harm.
 func (t *Transcript) RevealBlock(id BlockID) bool {
 	t.assertMutable()
 	if t.Item(id) == nil {
@@ -542,26 +517,21 @@ func transcriptRowEnd(top, rows int) int {
 	return end
 }
 
-// Last returns the final retained passive result, which can be nil before its first preparation.
+// Last returns the body of the newest item. It is nil without items and for a document that
+// is not prepared yet.
 func (t *Transcript) Last() grid.Drawable {
 	return t.ItemAt(t.Len() - 1).Body()
 }
 
-// Stage pins each accepted body at this width, using its prepared layout when
-// available. The chosen drawable supplies painted cells and selectable text.
-// Stage measures into immutable candidate storage. It never updates content,
-// scroll intention or subscriptions and a failed outer frame discards the layout.
-// It panics if the cumulative row coordinates overflow int, or the frame is expired
-// or has already staged this transcript projection. Its Element must be mounted in
-// the frame's scene, outside a read-only projection; violations panic before measurement.
+// Stage lays out all items at width for this frame. If the frame fails, the former layout
+// stays. It panics like [scene.Snapshot.Stage], for a frame of another scene, and if the
+// rows overflow an int.
 func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	requireProjection(t.element, frame)
 	width = max(width, 0)
 	key := transcriptLayoutKey{owner: t.namespace, revision: t.revision, width: width}
 	previous := t.geometry.Value()
 	if previous.key == key {
-		// Only an admitted immutable projection can be reused; an aborted frame
-		// must not replace the geometry or retain a second cache of its content.
 		t.geometry.Stage(frame, previous)
 		return previous
 	}
@@ -591,21 +561,21 @@ func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	return state
 }
 
-// TranscriptView is a single candidate shared by paint and pointer projection.
-// The borrowed Body remains writable only during its scene Prepare call.
+// TranscriptView is what [Transcript.StageWindow] has prepared for drawing. Body is valid
+// only while the frame is drawn.
 type TranscriptView struct {
 	Content TranscriptLayout
 	Body    grid.View
-	// BodyFrom is an absolute content row aligned with Body's first local row.
-	// The Scroll offset instead addresses the full viewport, including its overlay.
+	// BodyFrom is the row of Content at the top of Body. It is not the scroll offset, which
+	// ignores the pinned header.
 	BodyFrom   int
 	Header     image.Rectangle
 	HeaderFrom int
 	Pinned     Pinned
 }
 
-// VisibleBlock clips a retained block to the visible body, excluding sticky
-// headers. The rectangle uses Body coordinates and is empty off screen.
+// VisibleBlock returns the visible part of a block in coordinates of Body, or an empty
+// rectangle.
 func (v TranscriptView) VisibleBlock(id BlockID) image.Rectangle {
 	top, height, ok := v.Content.Extent(id)
 	if !ok {
@@ -614,8 +584,8 @@ func (v TranscriptView) VisibleBlock(id BlockID) image.Rectangle {
 	return grid.Area(0, top-v.BodyFrom, v.Content.Width(), height).Intersect(v.Body.Visible())
 }
 
-// Sticky furniture covers part of the full scroll viewport; it never changes the
-// scroll range or page size. BodyFrom skips exactly the rows that the overlay hides.
+// transcriptViewport splits the view into a pinned header and the body below it. The header
+// covers rows and does not change the scroll range.
 type transcriptViewport struct {
 	viewportFrom int
 	pinned       Pinned
@@ -637,10 +607,9 @@ func (t *Transcript) viewport(content TranscriptLayout, offset, height int) tran
 
 func (v transcriptViewport) bodyFrom() int { return layout.Sum(v.viewportFrom, v.pinned.Rows) }
 
-// Body starts stay ordered as the viewport advances, including collapsed and
-// pushed headers. Their inverse gives reveal and reflow the latest offset whose
-// visible body has not passed the requested row, without duplicating Sticky's
-// geometry policy. Scroll remains the sole position owner.
+// offsetForBodyRow returns the greatest offset at which row is still in the body. The first
+// row of the body grows with the offset, even while a header shrinks or is pushed out, so a
+// binary search finds it.
 func (t *Transcript) offsetForBodyRow(content TranscriptLayout, row, height int) int {
 	low, high := 0, min(layout.Remaining(row, content.StartRow()), layout.Remaining(content.Height(), height))
 	for low < high {
@@ -654,8 +623,8 @@ func (t *Transcript) offsetForBodyRow(content TranscriptLayout, row, height int)
 	return low
 }
 
-// offsetKeeping puts a body row back below the rows that covered it. Furniture that
-// changed height with a reflow needs the new boundary of the visible body instead.
+// offsetKeeping keeps covered rows above row. If the header has another height after a
+// reflow, row goes to the top of the body instead.
 func (t *Transcript) offsetKeeping(content TranscriptLayout, row, covered, height int) int {
 	offset := min(layout.Remaining(row, content.StartRow(), covered), layout.Remaining(content.Height(), height))
 	if t.viewport(content, offset, height).bodyFrom() == row {
@@ -664,8 +633,8 @@ func (t *Transcript) offsetKeeping(content TranscriptLayout, row, covered, heigh
 	return t.offsetForBodyRow(content, row, height)
 }
 
-// placeTarget scrolls the least that shows target in content, below a pinned header.
-// Text that content no longer holds leaves the reader where they were.
+// placeTarget scrolls as little as possible to show target below the pinned header. If its
+// text is gone, the position stays.
 func (t *Transcript) placeTarget(content TranscriptLayout, target any, from scrollGeometry) scrollGeometry {
 	var first, last int
 	switch target := target.(type) {
@@ -674,7 +643,7 @@ func (t *Transcript) placeTarget(content TranscriptLayout, target any, from scro
 	case BlockID:
 		top, height, ok := content.Extent(max(target, t.FirstBlock()))
 		if !ok {
-			// An item added since this layout follows everything in it.
+			// The item is newer than this layout, so it goes behind everything in it.
 			top = content.EndRow()
 		}
 		first, last = top, layout.Sum(top, max(height-1, 0))
@@ -693,10 +662,10 @@ func (t *Transcript) placeTarget(content TranscriptLayout, target any, from scro
 	return from
 }
 
-// RestoreReading positions the mapped target block at the logical point of
-// anchor. The caller establishes the correspondence across transcripts. A zero
-// anchor requests the start of target. FollowingEnd ignores target. Only an
-// admitted nonempty window consumes the request. Manual scrolling supersedes it.
+// RestoreReading scrolls to the position that anchor had, in the block target of this
+// transcript. A zero anchor means the start of target, and one that follows the end ignores
+// target. It returns false if the transcript does not hold target. A scroll command before
+// the next frame takes precedence.
 func (t *Transcript) RestoreReading(anchor ReadingAnchor, target BlockID) bool {
 	t.assertMutable()
 	if anchor.FollowingEnd {
@@ -711,8 +680,8 @@ func (t *Transcript) RestoreReading(anchor ReadingAnchor, target BlockID) bool {
 	return true
 }
 
-// StageWindow composes layout, reading anchor, sticky header and pointer mapping into one frame candidate.
-// It has the same frame-owner and panic contract as Stage.
+// StageWindow prepares everything to draw the transcript in frame: the layout, the scroll
+// position and the pinned header. It panics like [Transcript.Stage].
 func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	width, height := frame.Size()
 	old, now := t.geometry.Value(), t.scroll.standing()
@@ -720,8 +689,8 @@ func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	scroll := t.scroll.stage(frame, state.Height(), height, func(target any, from scrollGeometry) scrollGeometry {
 		return t.placeTarget(state, target, from)
 	})
-	// Content that changed above the reader, a reflow and a retired prefix all move
-	// rows; the text the reader was looking at must not move with them.
+	// An edit above, another width and retired items all move rows. Keep the text at the
+	// top in place.
 	if old.key != state.key && !now.following {
 		if id, row, covered, ok := t.readingRow(now.from); ok {
 			if at, valid := state.rowFrom(old, id, row); valid {

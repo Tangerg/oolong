@@ -29,7 +29,7 @@ func TestAFormSubmitsOnlyWhatStillPassedItsChecks(t *testing.T) {
 	} {
 		for _, phase := range []string{"later field", "whole form"} {
 			if test.check != nil && phase == "whole form" {
-				continue // The answers are checked together only once each is good.
+				continue // The whole form is checked only when every field is fine.
 			}
 			t.Run(test.name+"/"+phase, func(t *testing.T) {
 				first, answer := lineField("", "answer", test.check)

@@ -56,8 +56,6 @@ func TestReplacingItemsKeepsTheCursorOnTheSameItem(t *testing.T) {
 	}
 }
 
-// Two items with one key would leave the cursor to follow whichever a lookup happened
-// to find, so they are refused while the list can still be left as it was.
 func TestItemsThatShareAKeyAreRefusedWhole(t *testing.T) {
 	list := base.NewList(base.ListConfig[string]{Items: []string{"a", "b"}, Key: itself, Text: itself})
 	list.SetPattern("b")

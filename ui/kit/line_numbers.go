@@ -10,26 +10,20 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// LineNumbers draws the logical source line beside visual rows.
-//
-// Continuation rows are deliberately blank: a number names a logical line, not
-// every row the current width happened to wrap it into. It implements
-// [base.RowGutter], so the same value dresses an editor and a passive [Code]
-// block without either component learning the other's layout.
+// LineNumbers is a [base.RowGutter] with the number of each source line. The further rows
+// of a wrapped line get none.
 type LineNumbers struct {
 	Style grid.Style
-	// First is the number of source line one. Zero uses one, which is how a whole
-	// document is numbered; a snippet beginning later sets the actual first line.
+	// First is the number of the first line. Zero means one.
 	First int
-	// Separator is drawn after the number column. Empty draws none.
+	// Separator is drawn after the number.
 	Separator string
-	// Gap is the clear space after Separator. Zero uses one column.
+	// Gap is the space after Separator. Zero means one column.
 	Gap int
 }
 
 var _ base.RowGutter = LineNumbers{}
 
-// Width is the stable gutter width for this many logical lines.
 func (n LineNumbers) Width(lines int) int {
 	last := layout.Sum(n.first(), layout.Remaining(lines, 1))
 	return layout.Sum(decimalWidth(last), text.Width(n.Separator), n.gap())

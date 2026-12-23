@@ -22,7 +22,6 @@ func picker(config base.ListConfig[string], source func(context.Context, string,
 	return pickerOver(base.EditorConfig{SingleLine: true}, config, source, beside...)
 }
 
-// pickerOver lays a query out above its matches, and beside below them.
 func pickerOver(over base.EditorConfig, config base.ListConfig[string], source func(context.Context, string, func(base.Matches[string])), beside ...scene.Element) *base.Picker[string] {
 	query, list := base.NewEditor(over), base.NewList(config)
 	items := []scene.Item{{Element: query.Element(), Size: layout.Fixed(1)}, {Element: list.Element(), Size: layout.Fixed(3)}}
@@ -65,7 +64,6 @@ func TestTheQueryKeepsTheKeyboardWhileItsListIsWorked(t *testing.T) {
 		t.Fatalf("picked %q, then a click selected %d with the query focused = %t", picked, p.List().Selected(), p.Query().Element().Focused())
 	}
 
-	// What stands beside the query keeps the keys typed at it.
 	testcheck.NoError(t, button.Element().RequestFocus())
 	send(key(input.Enter))
 	if len(picked) != 1 || len(pressed) != 1 {
@@ -92,7 +90,6 @@ func TestAPickerBeginsWithTheTextOfItsQuery(t *testing.T) {
 		t.Fatalf("enter picked %q", picked)
 	}
 
-	// The matches can have been found before the picker was made.
 	var asked inquiries[string, base.Matches[string]]
 	p = pickerOver(prefilled, colours, asked.source)
 	scenetest.For(t).Mount(p.Element())
@@ -235,7 +232,6 @@ func TestAPickerOffTheScreenSearchesOnItsReturn(t *testing.T) {
 	if !slices.Equal(asked.queries(), []string{"a", "abc"}) || !p.Pending() {
 		t.Fatalf("after two edits it came back asking %q", asked.queries())
 	}
-	// The query is the same, but nobody has heard the answer yet.
 	leave(func() {})
 	asked.last().deliver(base.Matches[string]{Items: []string{"abc"}})
 	leave(func() {})
@@ -244,7 +240,6 @@ func TestAPickerOffTheScreenSearchesOnItsReturn(t *testing.T) {
 	}
 }
 
-// A dialog can have its matches before it opens.
 func TestAPickerOffTheScreenSearchesWhenItIsToldTo(t *testing.T) {
 	var asked inquiries[string, base.Matches[string]]
 	p := picker(base.ListConfig[string]{Text: itself}, asked.source)

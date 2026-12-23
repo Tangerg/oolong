@@ -11,17 +11,17 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Virtual resolution failures preserve the previous mounted window and measurements.
+// After one of these errors the window and its measurements are unchanged.
 var (
 	ErrVirtualLimit         = errors.New("base: virtual window resource budget exhausted")
 	ErrVirtualSourceChanged = errors.New("base: virtual source changed during resolution")
 )
 
-// ItemKey is the dataset-owned stable identity used across reordering and materialization.
+// ItemKey identifies an item when the source is reordered.
 type ItemKey string
 
-// VirtualSource owns dataset order and identity. Measure is a pure query. A
-// revision must change whenever keys, order or intrinsic heights change.
+// VirtualSource is the data of a [VirtualWindow]. Revision must change whenever the keys,
+// their order or a height at the same width changes. Measure must be pure.
 type VirtualSource interface {
 	Revision() uint64
 	Len() int
@@ -29,10 +29,10 @@ type VirtualSource interface {
 	Measure(index, width int) int
 }
 
-// VirtualConfig separates geometry retention from per-resolution measurement work.
-// Geometry knowledge survives scrolling until the source revision or width changes.
-// MaxItems bounds its retained measurements; MaxMeasurementsPerResolve bounds new
-// measurements in one call. Build runs only for materialized visible/overscan rows.
+// VirtualConfig describes a window. Measured heights are kept until the revision or the
+// width changes. MaxItems and MaxKeyBytes limit the source, and MaxMeasurementsPerResolve
+// limits the calls of Measure in one Resolve. Zero limits mean 100,000 items, 4 MiB of keys
+// and 512 measurements. Build is called only for items in the window.
 type VirtualConfig struct {
 	Source                    VirtualSource
 	Build                     func(ItemKey) scene.Element
@@ -49,7 +49,7 @@ const (
 	defaultVirtualMeasurementsPerResolve = 512
 )
 
-// VirtualItem is one materialized content identity with its projected dataset index and row extent.
+// VirtualItem is an item in the window, with its rows in the whole list.
 type VirtualItem struct {
 	Key    ItemKey
 	Index  int
@@ -57,7 +57,7 @@ type VirtualItem struct {
 	Height int
 }
 
-// VirtualRange is a bounded materialized window; Total is an estimate unless Exact is true.
+// VirtualRange is the resolved window. Total is an estimate unless Exact is set.
 type VirtualRange struct {
 	Items    []VirtualItem
 	Offset   int
@@ -66,10 +66,9 @@ type VirtualRange struct {
 	Revision uint64
 }
 
-// VirtualWindow owns the measured-height cache and materialized window. Its
-// scene Group alone owns actual attachment. Resolve is an explicit owner-stage
-// operation and must run before painting; it never runs from Paint or Measure.
-// A VirtualWindow must not be copied after first use.
+// VirtualWindow mounts only the items of a long list that are in view. Create it with
+// [NewVirtualWindow]. Call [VirtualWindow.Resolve] before a frame is drawn, never while
+// drawing. A VirtualWindow must not be copied after first use.
 type VirtualWindow struct {
 	_         identity.NoCopy
 	cfg       VirtualConfig
@@ -81,8 +80,7 @@ type VirtualWindow struct {
 	resolving bool
 }
 
-// Validate reports whether the configuration names a source and non-negative
-// budgets, for settings that come from outside the program.
+// Validate returns an error for settings that [NewVirtualWindow] would panic for.
 func (c VirtualConfig) Validate() error {
 	if identity.IsNil(c.Source) || c.EstimatedHeight < 0 || c.Overscan < 0 || c.MaxItems < 0 || c.MaxKeyBytes < 0 || c.MaxMeasurementsPerResolve < 0 {
 		return errors.New("base: invalid virtual window configuration")
@@ -90,8 +88,7 @@ func (c VirtualConfig) Validate() error {
 	return nil
 }
 
-// NewVirtualWindow creates the sole scene group for materialized items. It panics
-// for a configuration [VirtualConfig.Validate] refuses.
+// NewVirtualWindow panics for a configuration that [VirtualConfig.Validate] rejects.
 func NewVirtualWindow(cfg VirtualConfig) *VirtualWindow {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
@@ -116,21 +113,20 @@ func (v *VirtualWindow) Element() scene.Element {
 	return v.group.Element()
 }
 
-// Snapshot returns a detached description of the most recently resolved window.
+// Snapshot returns the window of the last [VirtualWindow.Resolve].
 func (v *VirtualWindow) Snapshot() VirtualRange {
 	out := v.window
 	out.Items = slices.Clone(out.Items)
 	return out
 }
 
-// Cached includes offscreen measurements needed to keep absolute row positions stable.
+// Cached returns the number of measured items, including those out of view.
 func (v *VirtualWindow) Cached() int {
 	return v.heights.count()
 }
 
-// Resolve measures a bounded candidate window and publishes it only after every validation succeeds.
-// It may invoke Build and therefore belongs to the owner phase, before scene preparation.
-// It panics if a source or Build callback reenters Resolve on the same window.
+// Resolve measures and mounts the items for a view of this size and offset. After an error
+// nothing has changed. It panics if the source or Build calls it again.
 func (v *VirtualWindow) Resolve(width, height, offset int) (VirtualRange, error) {
 	if v.resolving {
 		panic("base: reentrant virtual window resolution")
@@ -190,8 +186,6 @@ func (v *VirtualWindow) prepare(width, height, offset int) (virtualCandidate, er
 	if !v.sameSource(revision, count) {
 		return virtualCandidate{}, ErrVirtualSourceChanged
 	}
-	// Prefix positions depend on measurements outside the mounted window. Their
-	// lifetime follows the bounded dataset revision and width, not visibility.
 	return virtualCandidate{keys: keys, heights: heights, window: result}, nil
 }
 

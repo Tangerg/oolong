@@ -40,7 +40,6 @@ func TestExactConfirmationCanBeAPrefixOfTheOtherAnswer(t *testing.T) {
 	}
 }
 
-// The options of a question on one line have no numbers beside them.
 func TestANumberNamesAnOptionOnlyWhereTheQuestionShowsIt(t *testing.T) {
 	field := yesOrNo("yes", "no")
 	if err := field.Reply("1"); err == nil {

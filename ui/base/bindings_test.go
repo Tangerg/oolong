@@ -16,7 +16,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-// rowControl is a control whose keys act on the item under a cursor.
 type rowControl interface {
 	Element() scene.Element
 	Bindings() *base.Bindings
@@ -24,8 +23,6 @@ type rowControl interface {
 	Select(at int)
 }
 
-// rowControls returns one control of each kind over the same items, reading keys. Act
-// receives the item an action reached.
 func rowControls(keys *keymap.Map, act func(item string)) map[string]rowControl {
 	config := base.RowsConfig[string]{
 		Items: []string{"a", "b", "c", "d", "e", "f"}, Keys: keys,

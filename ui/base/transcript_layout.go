@@ -18,7 +18,7 @@ type placed struct {
 	height, top int
 }
 
-// TranscriptLayout is immutable geometry and text mapping for one complete scene candidate.
+// TranscriptLayout is where each block and its text stand in one frame. It never changes.
 type TranscriptLayout struct {
 	key         transcriptLayoutKey
 	blocks      persistent.Sequence[placed]
@@ -26,7 +26,6 @@ type TranscriptLayout struct {
 	first       BlockID
 }
 
-// from yields the blocks from id on in display order.
 func (l TranscriptLayout) from(id BlockID) iter.Seq2[BlockID, placed] {
 	return func(yield func(BlockID, placed) bool) {
 		for i, block := range l.blocks.From(int(id - l.first)) { //nolint:gosec // G115: callers pass a placed identity.
@@ -37,8 +36,7 @@ func (l TranscriptLayout) from(id BlockID) iter.Seq2[BlockID, placed] {
 	}
 }
 
-// interior identifies the content between two blocks, without retaining it.
-// Zero means that there is none.
+// interior returns a digest of the blocks between two others, or zero if there are none.
 func (l TranscriptLayout) interior(first, last BlockID) uint64 {
 	if last-first <= 1 {
 		return 0
@@ -64,8 +62,8 @@ type transcriptLayoutKey struct {
 	width    int
 }
 
-// Only a committed placement at the same width can lend its measured body and
-// text mapping. Its absolute top belongs to the new frame.
+// measure reuses the body and the text of a block that has not changed since l at the same
+// width. The caller sets its top.
 func (l TranscriptLayout) measure(item *TranscriptItem, width int) placed {
 	change := item.content()
 	revision := uint64(change.BodyRevision)
@@ -85,8 +83,8 @@ func (l TranscriptLayout) measure(item *TranscriptItem, width int) placed {
 	return placed{revision: revision, block: body, height: height}
 }
 
-// retained is the committed layout without the rows retirement has removed since. Its
-// coordinates are unchanged, and it starts where scroll offsets count from.
+// retained returns the committed layout without the rows retired since. The rows keep their
+// numbers, and scroll offsets count from its start.
 func (t *Transcript) retained() TranscriptLayout {
 	l := t.geometry.Value()
 	retired := min(t.startRow-l.start, l.rows)
@@ -94,32 +92,28 @@ func (t *Transcript) retained() TranscriptLayout {
 	return l
 }
 
-// SameProjection reports whether physical row coordinates refer to the same
-// transcript, content revision and width.
+// SameProjection reports whether row numbers mean the same in both layouts: the same
+// transcript, revision and width.
 func (l TranscriptLayout) SameProjection(other TranscriptLayout) bool { return l.key == other.key }
 
-// Width is the column count used by every placement in this projection.
 func (l TranscriptLayout) Width() int { return l.key.width }
 
-// Height is the total retained row span in this projection.
 func (l TranscriptLayout) Height() int { return l.rows }
 
-// StartRow is the inclusive origin shared by drawing, selection and hit testing.
+// StartRow returns the number of the first row, which grows as blocks are retired.
 func (l TranscriptLayout) StartRow() int { return l.start }
 
-// EndRow is the exclusive end of the checked row span.
+// EndRow returns the row after the last one.
 func (l TranscriptLayout) EndRow() int { return l.start + l.rows }
 
-// FirstBlock identifies the first retained content at preparation time.
 func (l TranscriptLayout) FirstBlock() BlockID { return l.first }
 
-// Block resolves the passive content held by this immutable layout, including earlier committed frames.
+// Block returns what the block shows in this layout, or nil if it is not part of it.
 func (l TranscriptLayout) Block(id BlockID) grid.Drawable {
 	b, _ := l.placed(id)
 	return b.block
 }
 
-// Extent reads the placement in this immutable frame.
 func (l TranscriptLayout) Extent(id BlockID) (top, height int, ok bool) {
 	b, ok := l.placed(id)
 	return b.top, b.height, ok
@@ -134,7 +128,7 @@ func (l TranscriptLayout) window(from, count int) (int, int, bool) {
 	return from, max(end-from, 0), end > from
 }
 
-// visible is the half-open index span of the blocks touching a row window.
+// visible returns the indexes of the blocks that touch a range of rows, last excluded.
 func (l TranscriptLayout) visible(from, rows int) (first, last int) {
 	n := l.blocks.Len()
 	from, rows, ok := l.window(from, rows)
@@ -145,7 +139,7 @@ func (l TranscriptLayout) visible(from, rows int) (first, last int) {
 	return first, first + sort.Search(n-first, func(i int) bool { return l.blocks.At(first+i).top >= from+rows })
 }
 
-// At resolves a row to its content identity and local row offset, skipping empty placements.
+// At returns the block at a row, and the row within the block.
 func (l TranscriptLayout) At(row int) (BlockID, int, bool) {
 	first, last := l.visible(row, 1)
 	if first == last {
@@ -154,7 +148,7 @@ func (l TranscriptLayout) At(row int) (BlockID, int, bool) {
 	return l.first + BlockID(first), row - l.blocks.At(first).top, true //nolint:gosec // G115: an index is never negative.
 }
 
-// Draw clips the committed rows to view without reflowing their bodies.
+// Draw draws the layout with row from at the top of view.
 func (l TranscriptLayout) Draw(view grid.View, from int) {
 	visible := view.Visible()
 	if visible.Empty() {
@@ -171,7 +165,7 @@ func (l TranscriptLayout) Draw(view grid.View, from int) {
 	}
 }
 
-// Rows returns a bounded physical row window, preserving empty slots for content without text.
+// Rows returns the text of a range of rows. A row without text is empty.
 func (l TranscriptLayout) Rows(from, count int) []text.Row {
 	from, count, ok := l.window(from, count)
 	if !ok {
@@ -197,7 +191,7 @@ func (l TranscriptLayout) Rows(from, count int) []text.Row {
 	return out
 }
 
-// Visible returns the half-open identity span touched by a row window.
+// Visible returns the blocks that touch a range of rows, the second one excluded.
 func (l TranscriptLayout) Visible(from, rows int) (BlockID, BlockID) {
 	a, b := l.visible(from, rows)
 	return l.first + BlockID(a), l.first + BlockID(max(a, b)) //nolint:gosec // G115: indices are never negative.

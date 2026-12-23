@@ -7,37 +7,33 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Bindings is the keyboard side of one control: the key map it reads, the sequence a
-// user has begun, and the action a finished sequence runs. Every control returns its
-// own, so help asks the control which keys work instead of describing a second map.
+// Bindings connects a control to its keys: the key map, a sequence in progress and the
+// action that a finished sequence runs. Help text can ask it which keys work.
 //
-// A sequence acts under the keyboard route that typed it, on the item it was typed
-// at. Moving focus, covering the control with a modal or moving its cursor revokes a
-// sequence that is still waiting for a key or a timeout. A Bindings must not be
-// copied: its control and its map share one live identity.
+// A sequence in progress ends when focus moves, when a modal covers the control, or when
+// the item it was typed at is no longer the current one. A Bindings must not be copied.
 type Bindings struct {
 	_ identity.NoCopy
 	bindingsConfig
 	subscription *keymap.Subscription
 	matcher      keymap.Matcher
-	// aimed is the subject the latest key or its action left. A subject moved by
-	// anything else, such as a click, revokes a sequence still waiting.
+	// aimed is the subject after the last key. If something else has changed it since, a
+	// sequence in progress ends.
 	aimed uint64
 }
 
-// bindingsConfig is what a control supplies once, with the element it has built.
 type bindingsConfig struct {
 	element scene.Element
-	// keys is the control's own map. Nil reads defaults.
+	// keys may be nil, which uses defaults.
 	keys     *keymap.Map
 	defaults func() *keymap.Map
 	do       func(keymap.Action) bool
-	// typed answers a key the map does not bind. Nil declines it.
+	// typed handles a key that the map does not bind. It may be nil.
 	typed func(input.Key) bool
-	// live reports whether the control answers any key at present. Nil always does.
+	// live reports whether the control answers keys at the moment. Nil means always.
 	live func() bool
-	// subject identifies what an action applies to, such as the item under a cursor.
-	// Nil applies every action to the whole control.
+	// subject identifies what an action applies to, such as the current item. Nil means the
+	// whole control.
 	subject func() uint64
 }
 
@@ -50,12 +46,11 @@ func newBindings(config bindingsConfig) *Bindings {
 	return b
 }
 
-// Map is the map set for this control, or nil while it reads its defaults.
+// Map returns the custom key map, or nil while the defaults are in use.
 func (b *Bindings) Map() *keymap.Map { return b.keys }
 
-// SetMap replaces the control's map and abandons a sequence in progress. Nil restores
-// the defaults. Controls may share one map: each follows its changes. SetMap panics
-// during scene presentation or observation.
+// SetMap replaces the key map and ends a sequence in progress. Nil restores the
+// defaults. Controls can share a map, and each follows its changes.
 func (b *Bindings) SetMap(keys *keymap.Map) {
 	requireMutable(b.element)
 	if b.keys == keys {
@@ -67,13 +62,12 @@ func (b *Bindings) SetMap(keys *keymap.Map) {
 	})
 }
 
-// Keys returns the sequences that run action, defaults included.
+// Keys returns the sequences that run action.
 func (b *Bindings) Keys(action keymap.Action) []input.Keys { return b.effective().Keys(action) }
 
-// Handle answers key as the control does when it has focus, reporting whether it used
-// the key. The scene delivers keys to the focused control; a composition that keeps
-// focus on one control calls Handle to pass a key to another, such as from a search
-// field to the matches below it. It panics during scene presentation or observation.
+// Handle passes key to the control and reports whether it used it. The scene does this
+// for the focused control. Call it for another one, such as the result list below a
+// search field.
 func (b *Bindings) Handle(key input.Key) bool {
 	if !b.takes(key) {
 		return false
@@ -86,17 +80,16 @@ func (b *Bindings) Handle(key input.Key) bool {
 	return handled
 }
 
-// Answer is [Bindings.Handle] in the shape of a scene handler. Given to an element that
-// surrounds two controls, it passes this one the keys typed at the other. As the
-// element's Shortcut it is asked before the other control, and as its Handle after.
+// Answer is [Bindings.Handle] as a scene handler, for an element around this control and
+// another one. As the element's Shortcut it gets a key before the other control, and as
+// its Handle after.
 func (b *Bindings) Answer(event scene.Event) scene.EventResult {
 	key, ok := event.Input().(input.Key)
 	return event.Result(ok && b.Handle(key))
 }
 
-// resume is the Shortcut of a control that surrounds other controls. Its own keys reach
-// it only after theirs, so without this a key that continues its sequence would go to
-// them first, and an editor would type it.
+// resume is the Shortcut of a control that contains others. Without it, the next key of
+// its sequence would go to them first, and an editor would type it.
 func (b *Bindings) resume(event scene.Event) scene.EventResult {
 	key, ok := event.Input().(input.Key)
 	if !ok || len(b.matcher.Keys()) == 0 || !b.takes(key) {
@@ -106,8 +99,7 @@ func (b *Bindings) resume(event scene.Event) scene.EventResult {
 	return event.Result(b.matcher.Continue(b.effective(), key, lease.Valid, b.under(lease)))
 }
 
-// takes reports whether the control answers key at all at present. A sequence typed at
-// an item that something else has moved the control off is over.
+// takes also ends a sequence whose subject has changed.
 func (b *Bindings) takes(key input.Key) bool {
 	requireMutable(b.element)
 	if !key.Down() || b.live != nil && !b.live() {
@@ -120,13 +112,11 @@ func (b *Bindings) takes(key input.Key) bool {
 	return true
 }
 
-// under runs actions for as long as the keyboard route that typed them lasts.
 func (b *Bindings) under(lease scene.KeyboardLease) func(keymap.Action) bool {
 	return func(action keymap.Action) bool { return b.run(action, lease) }
 }
 
-// run performs the action of a finished sequence. A delayed one still has to find the
-// subject it was typed at.
+// run checks the subject again, because a timeout can finish a sequence later.
 func (b *Bindings) run(action keymap.Action, lease scene.KeyboardLease) bool {
 	if b.aimed != b.subject() {
 		return false
@@ -151,8 +141,6 @@ func (b *Bindings) effective() *keymap.Map {
 	return b.defaults()
 }
 
-// follow publishes changes of a custom map through this control. The defaults are
-// immutable, so there is nothing to follow while the control reads them.
 func (b *Bindings) follow(keys *keymap.Map) {
 	b.subscription.Close()
 	b.keys, b.subscription = keys, nil
@@ -162,7 +150,7 @@ func (b *Bindings) follow(keys *keymap.Map) {
 	var subscription *keymap.Subscription
 	subscription = keys.Subscribe(keymap.SubscriptionConfig{
 		Check: b.element.CheckMutation,
-		// Closing a subscription does not remove it from an already committed delivery.
+		// A closed subscription can still get a change whose delivery had begun.
 		Publish: func() {
 			if b.subscription == subscription {
 				b.element.Invalidate()
@@ -177,6 +165,6 @@ func (b *Bindings) follow(keys *keymap.Map) {
 	b.subscription = subscription
 }
 
-// reset abandons a sequence in progress around change, so its cancellation observes
-// the completed change. It reports whether nothing superseded that change meanwhile.
+// reset applies change and then ends a sequence in progress. It returns false if
+// something has replaced that change meanwhile.
 func (b *Bindings) reset(change func()) bool { return b.matcher.Reset(change) }

@@ -14,30 +14,26 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// FormConfig keeps Submit's accepted effects independent of an accompanying error. Started
-// keeps the attempt pending until Settle, even when a later admission step failed.
+// FormConfig describes a form. If Submit returns [scene.Started], the attempt stays pending
+// until [Form.Settle], even with an error.
 type FormConfig struct {
 	Key, Title string
 	Fields     []*Field
-	// Keys of nil uses [DefaultFormKeys].
+	// Keys may be nil, which uses [DefaultFormKeys].
 	Keys   *keymap.Map
 	Gap    int
 	Check  func() error
 	Submit func(SubmissionID) (scene.ActionState, error)
-	// Cancel requests cancellation by attempt ID. The Cancel key only requests it for the
-	// current pending attempt, which its owner still settles with Settle. Otherwise the key
-	// is left to the enclosing handler. A replacement also requests cancellation for its
-	// predecessor if Submit accepted work, including when acceptance is reported after the
-	// replacement. The superseded attempt can no longer settle or report cancellation errors.
+	// Cancel asks to cancel an attempt, which still has to be settled. The Cancel key calls
+	// it only for a pending attempt and is otherwise left to the surrounding control. It also
+	// runs for a pending attempt that was replaced; its error is ignored then.
 	Cancel func(SubmissionID) error
-	// Look is what the form draws with, and every field that has no look of its own
-	// while it is in the form. Nil draws with the zero [Look].
+	// Look may be nil, which uses the zero [Look]. Fields without a look use that of the form.
 	Look LookSource
 }
 
-// Form owns validation and attempt settlement. Scene owns its mounted fields,
-// keyboard target and pointer route; a form stores no parallel focus ring.
-// Form must not be copied after first use; its collaborators share one live identity.
+// Form shows fields below one another, checks them together and tracks one attempt to submit
+// them. It must not be copied after first use.
 type Form struct {
 	_ identity.NoCopy
 	dress
@@ -56,8 +52,8 @@ type Form struct {
 	submitted      []checkedField
 }
 
-// NewForm panics for negative Gap, nil or duplicate fields, or fields already
-// owned by an incompatible scene relation.
+// NewForm panics for a negative Gap, for nil or duplicate fields and for fields that are
+// mounted elsewhere.
 func NewForm(config FormConfig) *Form {
 	requireNonNegative("form Gap", config.Gap)
 	f := &Form{title: strings.Clone(config.Title), gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel}
@@ -66,8 +62,7 @@ func NewForm(config FormConfig) *Form {
 	submit := scene.NewAction(scene.ActionConfig[struct{}, SubmissionID]{ID: scene.ActionSubmit, Label: "Submit", Run: func(context.Context, struct{}) (scene.ActionResult[SubmissionID], error) { return f.Submit() }})
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{f.status},
-		// A form without fields is still answered, by its submit and cancel keys, so
-		// it takes the keyboard itself rather than leave them nowhere to go.
+		// A form without fields takes the focus itself, so that its submit and cancel keys work.
 		Element: scene.ElementConfig{Key: config.Key, Measure: layout.MeasureRows(f.HeightForWidth), Shortcut: f.resume, Handle: f.handleEvent, Focusable: func() bool { return len(f.fields) == 0 }, Semantics: func() scene.Semantic {
 			state := scene.SemanticState(0)
 			if f.attempt.State == SubmissionPending {
@@ -90,7 +85,6 @@ func NewForm(config FormConfig) *Form {
 	return f
 }
 
-// newStatus is the row below the fields that reports the form's current problem.
 func (f *Form) newStatus() scene.Item {
 	return scene.Item{Element: scene.NewElement(scene.ElementConfig{
 		Measure: layout.MeasureRows(func(int) int { return feedbackRows(f.Error()) }),
@@ -110,12 +104,11 @@ func errorText(err error) string {
 
 func (f *Form) Element() scene.Element { return f.element }
 
-// Bindings reads [DefaultFormKeys] until a map is set.
+// Bindings uses [DefaultFormKeys] until a map is set.
 func (f *Form) Bindings() *Bindings { return f.keys }
 
-// Set preflights the entire field relation before replacing it. Input begun for
-// the previous questions cannot submit their replacements. It panics for nil or
-// duplicate fields, an invalid attachment relation, or mutation during presentation or observation.
+// Set replaces the fields and gives up the current attempt. For nil or duplicate fields, or
+// fields mounted elsewhere, it panics and changes nothing.
 func (f *Form) Set(fields ...*Field) {
 	requireMutable(f.element)
 	fields = slices.Clone(fields)
@@ -145,8 +138,7 @@ func (f *Form) Set(fields ...*Field) {
 	}
 }
 
-// dressFields lends the form's look to the fields it is about to hold, for as long as
-// it holds them. One with a look of its own keeps that.
+// dressFields gives the form's look to fields without one, for as long as they are in it.
 func (f *Form) dressFields(next []*Field) {
 	for _, field := range f.fields {
 		if field.source == f {
@@ -160,9 +152,7 @@ func (f *Form) dressFields(next []*Field) {
 	}
 }
 
-// Once replacement revokes an attempt, publication and resolver cleanup cannot
-// revoke the obligation to notify its work. Cancellation still sees the complete
-// replacement and runs after the matcher has released the old input sequence.
+// supersede cancels the replaced attempt once change is complete, even if change panics.
 func (f *Form) supersede(change func()) {
 	superseded := f.attempt
 	defer func() {
@@ -173,23 +163,22 @@ func (f *Form) supersede(change func()) {
 	change()
 }
 
-// A superseded attempt has no feedback to report the cancellation error into.
+// revoke ignores the error, because the form no longer shows that attempt.
 func (f *Form) revoke(id SubmissionID) {
 	if f.cancel != nil {
 		_ = f.cancel(id)
 	}
 }
 
-// Add appends fields using the same validation and ownership rules as Set.
+// Add appends fields under the rules of [Form.Set].
 func (f *Form) Add(fields ...*Field) *Form {
 	f.Set(slices.Concat(f.fields, fields)...)
 	return f
 }
 
-// Fields returns a detached ordered slice of the current fields.
 func (f *Form) Fields() []*Field { return slices.Clone(f.fields) }
 
-// Error is the current field, form or submission problem exposed by the form.
+// Error returns the problem that the form shows at the moment.
 func (f *Form) Error() error {
 	if f.attempt.Err != nil {
 		return f.attempt.Err
@@ -203,7 +192,7 @@ func (f *Form) Error() error {
 	return f.problem()
 }
 
-// Focused is the field whose control has focus, or nil.
+// Focused returns the field that has the focus, or nil.
 func (f *Form) Focused() *Field {
 	for _, field := range f.fields {
 		if field.Element().FocusedWithin() {
@@ -218,7 +207,7 @@ func (f *Form) HeightForWidth(width int) int {
 	return layout.Sum(flow.Wanted(width, slots), extra)
 }
 
-// The status is the final child and occupies its own row without an inter-field gap.
+// fieldLayout leaves out the last item, the status row, which has no gap before it.
 func (f *Form) fieldLayout(items []scene.Item) (layout.Flow, []layout.Slot, int) {
 	fields := items[:len(items)-1]
 	slots := make([]layout.Slot, len(fields))
@@ -232,7 +221,7 @@ func (f *Form) resume(event scene.Event) scene.EventResult { return f.keys.resum
 
 func (f *Form) handleEvent(event scene.Event) scene.EventResult { return f.keys.Answer(event) }
 
-// Do executes a named submit or cancel request through the same attempt owner.
+// Do runs [Submit] or [Cancel]. The form shows an error.
 func (f *Form) Do(action keymap.Action) bool {
 	requireMutable(f.element)
 	switch action {
@@ -250,15 +239,13 @@ func (f *Form) Do(action keymap.Action) bool {
 
 func (f *Form) Title() string { return f.title }
 
-// SetTitle changes the semantic name and invalidates the same form identity.
-// It panics if the scene is being presented or observed.
 func (f *Form) SetTitle(title string) {
 	setting.AssignText(f.element, &f.title, title)
 }
 
 func (f *Form) Gap() int { return f.gap }
 
-// SetGap panics for a negative gap before changing layout or publishing a revision.
+// SetGap panics for a negative gap.
 func (f *Form) SetGap(value int) {
 	requireNonNegative("form Gap", value)
 	setting.Assign(f.element, &f.gap, value)

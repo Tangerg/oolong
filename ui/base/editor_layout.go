@@ -2,9 +2,7 @@ package base
 
 import "github.com/Tangerg/oolong/ui/core/text"
 
-// A single-line view has one visual row at every width. An edit re-wraps only the
-// lines it changed; a policy change discards the cached projection before
-// revealing the caret.
+// layoutFor uses one layout for every width of a single line, which never wraps.
 func (e *Editor) layoutFor(width int) *text.Layout {
 	width = max(width, 0)
 	if e.oneLine() {

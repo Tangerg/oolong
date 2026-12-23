@@ -15,8 +15,7 @@ type editorPresentation struct {
 	visible                    image.Rectangle
 }
 
-// firstRow is the first visible row of a presentation laid out at width. Rows
-// of another width cannot be addressed through it, so they start at zero.
+// firstRow returns zero for another width, which wraps the text into other rows.
 func (p editorPresentation) firstRow(width int) int {
 	if p.width != width {
 		return 0
@@ -32,8 +31,8 @@ func (p editorPresentation) textPoint(point image.Point) (image.Point, bool) {
 	return point, true
 }
 
-// At maps field-local coordinates to a caret, accounting for scrolling and gutter.
-// It shares the cursor and selection wrap so hit testing agrees with rendering.
+// At returns the text position under a point of the editor, as scrolled at the moment.
+// width includes the gutter, in which there is no position.
 func (e *Editor) At(x, y, width int) (text.Position, bool) {
 	gutter := e.gutterWidth()
 	if x < gutter {
@@ -42,7 +41,6 @@ func (e *Editor) At(x, y, width int) (text.Position, bool) {
 	return e.hit(image.Pt(x-gutter, y), layout.Remaining(width, gutter), e.presentation.Value())
 }
 
-// hit is the caret at a point of the text laid out at width, scrolled as shown was.
 func (e *Editor) hit(point image.Point, width int, shown editorPresentation) (text.Position, bool) {
 	if width <= 0 || point.X < 0 || point.Y < 0 {
 		return text.Position{}, false
@@ -54,7 +52,7 @@ func (e *Editor) hit(point image.Point, width int, shown editorPresentation) (te
 	return e.visualHit(e.layoutFor(width), point, text.Forward), true
 }
 
-// handleMouse settles ev, the event's report in the coordinates of the staged text.
+// handleMouse gets ev in the coordinates of the text as it was drawn.
 func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
 	shown, _ := event.Read(&e.presentation)
 	if ev.Action == input.WheelUp || ev.Action == input.WheelDown {
@@ -83,8 +81,7 @@ func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
 	}
 }
 
-// pointAt moves the caret under point. A point is aimed at what was on the screen, so
-// an editor no frame has shown, or whose document changed since, stays where it is.
+// pointAt ignores a point if the text has changed since it was on the screen.
 func (e *Editor) pointAt(point image.Point, shown editorPresentation) bool {
 	if shown.content != e.projectionKey() {
 		return false
@@ -102,8 +99,7 @@ func (e *Editor) pointAt(point image.Point, shown editorPresentation) bool {
 	return true
 }
 
-// handleWheel scrolls a field whose text overflows its rows, as any scrolled view
-// does. A field showing all of its text leaves the wheel to what encloses it.
+// handleWheel leaves the wheel to the surrounding control if all text is visible.
 func (e *Editor) handleWheel(ev input.Mouse, shown editorPresentation) bool {
 	if e.oneLine() || !ev.Pos.In(shown.visible) {
 		return false

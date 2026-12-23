@@ -15,9 +15,9 @@ const (
 	discardEdits
 )
 
-// Text already follows the session policy and positions address ordered
-// document bytes. Only the public Replace boundary expands arbitrary offsets.
-// A yank must keep its own bytes even when they join an adjacent grapheme.
+// editReplacement holds normalized text and ordered positions. The positions are not moved
+// to cluster boundaries, because a yank must keep its bytes even if they join their
+// neighbor.
 type editReplacement struct {
 	start, end text.Position
 	text       string
@@ -48,7 +48,7 @@ func (s *EditSession) replaceContent(view *Editor, content EditContent, history 
 	if content.value != previous || !slices.Equal(s.marks, content.marks) {
 		edit.patch, edit.caret = s.linePatch(text.Position{}, s.end(), content.value)
 		edit.patch.marks = slices.Clone(content.marks)
-		// A whole replacement has no edit location. Keep unchanged edges stable for peer views.
+		// It is not known where the text changed, so other views keep their place in equal edges.
 		start := commonRunePrefix(previous, content.value)
 		oldEnd, newEnd := commonRuneSuffixStarts(previous, content.value, start)
 		edit.change = singleChange(start, oldEnd, newEnd)
@@ -56,9 +56,8 @@ func (s *EditSession) replaceContent(view *Editor, content EditContent, history 
 	s.apply(view, edit, settleView)
 }
 
-// Text, marks and history settle before the view callback, which may only settle
-// its local interaction state. Publication is last so a subscriber's newer edit
-// cannot be overwritten by unfinished work from this transaction.
+// apply settles the text, marks and history before it calls settleView, and it publishes
+// last, because a subscriber may edit again.
 func (s *EditSession) apply(view *Editor, edit editProposal, settleView func(text.Position, bool)) {
 	var undo editPatch
 	changed := edit.patch.lines != nil
@@ -91,7 +90,7 @@ func (s *EditSession) admitElements(next editBuffer) bool {
 	return s.acceptElements(EditContent{value: strings.Join(next.lines, "\n"), marks: slices.Clone(next.marks)})
 }
 
-// Equal text can still replace an atomic identity; an empty insertion cannot.
+// replacementChanges is also true for equal text that replaces an element.
 func (s *EditSession) replacementChanges(start, end text.Position, value string) bool {
 	if s.textBetween(start, end) != value {
 		return true
@@ -120,7 +119,7 @@ func (s *EditSession) setPolicy(view *Editor, singleLine bool, mask string) {
 		current.policyChanged()
 	}
 	if entering {
-		// Clearing history also prevents a later undo from restoring old line breaks.
+		// An undo could bring the old line breaks back.
 		s.forgetHistory()
 		if len(s.lines) > 1 {
 			before := editPatch{lines: s.lines, count: 1}
@@ -161,8 +160,8 @@ func (s *EditSession) elementRemoval(id ElementID) (text.Position, text.Position
 	return text.Position{}, text.Position{}, false
 }
 
-// requireMaskable refuses a mask that would hide how many characters were typed:
-// one that draws nothing, or one that joins its own copies into fewer cells.
+// requireMaskable refuses a mask that would hide how many characters there are: an invisible
+// one, or one whose copies join.
 func requireMaskable(mask string) {
 	if mask != "" && !maskable(mask) {
 		panic("base: editor mask must be visible terminal text that does not join a copy of itself")

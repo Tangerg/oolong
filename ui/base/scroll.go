@@ -13,8 +13,7 @@ import (
 
 const ActionScroll scene.ActionID = "scroll"
 
-// ScrollRequest uses signed row deltas so callers do not depend on key bindings
-// or viewport size. Positive rows move toward the end.
+// ScrollRequest scrolls by Rows, toward the end if positive.
 type ScrollRequest struct{ Rows int }
 
 func (s *Scroll) action(label string, availability func(ScrollRequest) scene.Availability) scene.ActionBinding {
@@ -29,55 +28,50 @@ func (s *Scroll) action(label string, availability func(ScrollRequest) scene.Ava
 	}).Binding()
 }
 
-// Scroll owns where a reader is in content taller than its window, and whether the
-// window follows appended rows. A reader who scrolls up keeps the same content in view
-// as more rows arrive. The zero value shows the start. [Scroll.ToBottom] enables
-// following. A Scroll must not be copied after first use.
+// Scroll is the position in content that is taller than its window. Scrolling to the end,
+// or [Scroll.ToBottom], makes it follow the end as rows are added. Otherwise the same rows
+// stay in view. The zero value shows the start. A Scroll must not be copied after first
+// use.
 type Scroll struct {
 	element scene.Element
-	// place finds a target that only the content can locate, in the layout its reader
-	// last saw. Content that addresses nothing but rows leaves it nil.
+	// place finds a target that only the content can locate, in the layout that was last
+	// shown. It is nil if every target is a range of rows.
 	place func(target any, from scrollGeometry) scrollGeometry
 
-	// intent is the last command. Frames settle it and never write it.
+	// intent is the last command. A frame reads it and never changes it.
 	intent       *scrollIntent
 	presentation scene.Snapshot[scrollProjection]
-	// wheel turns the terminal's reports into rows, keeping the part of a row a
-	// report was worth but did not fill.
+	// wheel keeps the fraction of a row that is left over from the reports so far.
 	wheel input.WheelAccumulator
 }
 
-// scrollIntent is immutable. Every command installs a new one, so an admitted frame
-// that names it has shown exactly that request.
+// scrollIntent is immutable and compared by address, so a frame that names it has shown
+// exactly this command.
 type scrollIntent struct {
-	// from is where the reader was. A target is placed from here in every layout, so
-	// an old window cannot over-scroll a larger new one.
+	// from is where the user was. Each layout places the target from here, so that a small
+	// old window does not scroll a larger new one too far.
 	from      scrollGeometry
 	following bool
-	// target is what the reader asked to see, in the content's own coordinates. Rows
-	// exist only in a layout: a resize or a revision before the next frame moves them.
-	// Its dynamic type is comparable.
+	// target is in the coordinates of the content, because a resize or an edit before the
+	// next frame moves the rows. Its dynamic type must be comparable.
 	target any
-	// held keeps a shown target in view until the next command.
+	// held keeps the target in view until the next command.
 	held bool
 }
 
-// scrollRows is a target that names rows, counted from the start of the content.
+// scrollRows is a target given as a range of rows, including last.
 type scrollRows struct{ first, last int }
 
-// cursorTarget is the content's own cursor, wherever it is when a frame shows it.
+// cursorTarget is the cursor of the content, wherever it is when the frame is made.
 type cursorTarget struct{}
 
-// Offset is the current scroll position. Input may change it before another frame
-// commits; use [List.Hit] or [Tree.Hit] to query rows in the presented frame.
+// Offset returns the first visible row. It can be ahead of the screen until the next frame;
+// [List.Hit] and [Tree.Hit] go by what is on the screen.
 func (s *Scroll) Offset() int { return s.resolved().offset }
 
 func (s *Scroll) FollowingEnd() bool { return s.intent != nil && s.intent.following }
 
-// By scrolls a number of rows: negative towards the start, positive towards the end.
-//
-// Reaching the end starts following again, which is what every log viewer does and
-// what a reader means by scrolling to the bottom.
+// By scrolls toward the end if rows is positive. Reaching the end turns following on.
 func (s *Scroll) By(rows int) {
 	s.publish(s.change(func(now scrollIntent) scrollIntent {
 		if rows == 0 {
@@ -105,11 +99,9 @@ func (s *Scroll) toTop() bool {
 	})
 }
 
-// Discard removes rows from the start of the content while preserving the row under
-// the reader when it still exists.
-//
-// A streaming transcript uses this after publishing a prefix. A following window
-// stays at the new end; a reader above the new start lands on the first retained row.
+// Discard adjusts the position after rows were removed from the start of the content. The
+// same row stays in view, or the first one that is left. A window that follows stays at the
+// end.
 func (s *Scroll) Discard(rows int) { s.publish(s.discard(rows)) }
 
 func (s *Scroll) discard(rows int) bool {
@@ -125,36 +117,29 @@ func (s *Scroll) discard(rows int) bool {
 	})
 }
 
-// Reveal stops following and makes as much of the inclusive range [first, last]
-// visible as fits, with minimal scrolling. A range taller than the window aligns
-// at its start. The next complete frame resolves the request against its actual
-// size, including after a resize or before first layout. Manual scrolling starts
-// from the revealed rows, and a later request replaces one no frame has shown.
+// Reveal scrolls as little as possible to show the rows first to last, including last, and
+// stops following. A range taller than the window shows its start. The next frame decides,
+// so this works before the first layout and after a resize.
 func (s *Scroll) Reveal(first, last int) {
 	s.publish(s.show(scrollRows{first: min(first, last), last: max(first, last)}))
 }
 
-// show asks for target once, in place of anything asked for before.
 func (s *Scroll) show(target any) bool {
 	return s.change(func(now scrollIntent) scrollIntent { return scrollIntent{from: now.from, target: target} })
 }
 
-// hold asks for target and keeps it in view through later frames.
 func (s *Scroll) hold(target any) bool {
 	return s.change(func(now scrollIntent) scrollIntent {
 		return scrollIntent{from: now.from, target: target, held: true}
 	})
 }
 
-// HalfPages scrolls by half the admitted viewport for each step.
 func (s *Scroll) HalfPages(n int) { s.By(scrollPages(n, s.standing().from.window/2)) }
 
-// Pages scrolls whole windows, keeping one row of overlap so the reader has
-// something to recognise on the other side of the jump.
+// Pages scrolls by whole windows, less one row that stays in view.
 func (s *Scroll) Pages(n int) { s.By(scrollPages(n, s.standing().from.window-1)) }
 
-// HandleWheel consumes vertical wheel reports, each worth what its
-// [input.Mouse.Wheel] says. Other mouse actions pass through to the caller.
+// HandleWheel scrolls by a wheel report and returns false for any other action.
 func (s *Scroll) HandleWheel(mouse input.Mouse) bool {
 	requireMutable(s.element)
 	if mouse.Action != input.WheelUp && mouse.Action != input.WheelDown {
@@ -184,17 +169,14 @@ func (s *Scroll) Do(action keymap.Action) bool {
 	return true
 }
 
-// Stage returns the layout to draw for this frame. Its bounds and offset become
-// visible to input when the complete [scene.Root] frame commits. Stage a Scroll
-// once per frame and use [ScrollLayout.Reveal] to refine it.
-// Stage panics during read-only projection or outside the attached owner's scene.
-// A Scroll without an Element follows the supplied frame's lifetime.
+// Stage returns the layout to draw in this frame. Input uses it once the frame is complete.
+// Call it once per frame and refine the result with [ScrollLayout.Reveal]. It panics like
+// [scene.Snapshot.Stage], and for a frame of another scene than the control's.
 func (s *Scroll) Stage(frame scene.Frame, total, window int) ScrollLayout {
 	return s.stage(frame, total, window, s.locate)
 }
 
-// stage places a target with the content's candidate layout, which its reader has not
-// seen yet.
+// stage gets place from content whose new layout has not been shown yet.
 func (s *Scroll) stage(frame scene.Frame, total, window int, place func(any, scrollGeometry) scrollGeometry) ScrollLayout {
 	if !s.element.IsZero() {
 		requireProjection(s.element, frame)
@@ -204,7 +186,7 @@ func (s *Scroll) stage(frame scene.Frame, total, window int, place func(any, scr
 	return ScrollLayout{staged: staged, candidate: candidate}
 }
 
-// Resolve is the pure layout projection used when a scene group positions content.
+// Resolve returns the offset that a window would get, and changes nothing.
 func (s *Scroll) Resolve(total, window int) int {
 	return s.candidate(total, window, s.locate).geometry().offset
 }
@@ -217,9 +199,8 @@ func (s *Scroll) candidate(total, window int, place func(any, scrollGeometry) sc
 	}
 }
 
-// standing is the last command as the latest admitted frame left it. The next input
-// and the next paint both start here: at that frame's geometry, no longer owing a
-// target it showed.
+// standing returns the last command as the last frame has left it: at the geometry of that
+// frame, and without a target that it showed. Input and drawing both start from here.
 func (s *Scroll) standing() scrollIntent {
 	var now scrollIntent
 	if s.intent != nil {
@@ -250,7 +231,7 @@ func (s *Scroll) locate(target any, from scrollGeometry) scrollGeometry {
 	}
 }
 
-// placeRows leaves the reader alone for a target only the content could locate.
+// placeRows ignores a target that only the content can locate.
 func placeRows(target any, from scrollGeometry) scrollGeometry {
 	if rows, ok := target.(scrollRows); ok {
 		from.revealRange(rows.first, rows.last)
@@ -258,8 +239,7 @@ func placeRows(target any, from scrollGeometry) scrollGeometry {
 	return from
 }
 
-// change installs what command makes of the standing intent, reporting whether that
-// asks for anything new.
+// change reports whether command asks for anything new.
 func (s *Scroll) change(command func(now scrollIntent) scrollIntent) bool {
 	requireMutable(s.element)
 	now := s.standing()
@@ -267,7 +247,7 @@ func (s *Scroll) change(command func(now scrollIntent) scrollIntent) bool {
 	if next == now {
 		return false
 	}
-	installed := next // Repeating a command allocates nothing.
+	installed := next // &next would allocate for a repeated command too.
 	s.intent = &installed
 	return true
 }
@@ -283,10 +263,10 @@ type scrollProjection struct {
 	intent   *scrollIntent
 }
 
-// A scrollCandidate keeps the facts that decide one frame's window, so refining them
-// gives the same window in any order.
+// scrollCandidate keeps everything that decides the window of a frame, so that refinements
+// give the same window in any order.
 type scrollCandidate struct {
-	origin        int // Before this frame's extents clamp it.
+	origin        int // not clamped yet
 	total, window int
 	following     bool
 	target        any
@@ -305,17 +285,14 @@ func (c scrollCandidate) geometry() scrollGeometry {
 	return geometry
 }
 
-// ScrollLayout borrows the sole staged scroll projection during its producing paint
-// callback. It must not be copied after first use. Its operations panic after Prepare
-// returns; read Scroll.Offset for the current controller position.
+// ScrollLayout is the scroll position of the frame being prepared. Its methods panic once
+// the preparation has ended. It must not be copied after first use.
 type ScrollLayout struct {
 	_         identity.NoCopy
 	staged    *scene.Staged[scrollProjection]
 	candidate scrollCandidate
 }
 
-// Offset returns the offset of this in-progress candidate layout.
-// It panics after the frame's preparation borrow has expired.
 func (l *ScrollLayout) Offset() int {
 	if l.staged == nil {
 		return 0
@@ -323,26 +300,23 @@ func (l *ScrollLayout) Offset() int {
 	return l.staged.Value().geometry.offset
 }
 
-// Reveal refines this candidate to include the requested rows without changing scroll intent.
-// It panics after Prepare returns or during the frame owner's read-only projection.
+// Reveal scrolls this frame as little as possible to show the rows first to last. It does
+// not turn following off.
 func (l *ScrollLayout) Reveal(first, last int) {
 	next := l.candidate
 	next.target, next.place = scrollRows{first: min(first, last), last: max(first, last)}, placeRows
 	l.refine(next)
 }
 
-// Resize refines the candidate viewport, retaining its original offset before provisional clamping.
-// It panics after Prepare returns or during the frame owner's read-only projection.
+// Resize changes the height of the window for this frame.
 func (l *ScrollLayout) Resize(window int) {
 	next := l.candidate
 	next.window = window
 	l.refine(next)
 }
 
-// Anchor maps the position a reader had in an earlier layout into this one. Following
-// and a reveal are what the reader asked for since, so they still decide the window;
-// a reveal scrolls no further from offset than it must.
-// It panics after Prepare returns or during the frame owner's read-only projection.
+// Anchor starts from offset, where the user was in an earlier layout. Following and a
+// reveal still take precedence.
 func (l *ScrollLayout) Anchor(offset int) {
 	next := l.candidate
 	next.origin = offset
@@ -375,7 +349,7 @@ func (s *scrollGeometry) discard(rows int) {
 	s.clamp()
 }
 
-// revealRange scrolls the least that shows the ordered rows first to last.
+// revealRange expects first <= last and scrolls as little as possible.
 func (s *scrollGeometry) revealRange(first, last int) {
 	if s.window <= 0 {
 		return
@@ -393,8 +367,7 @@ func (s *scrollGeometry) max() int { return layout.Remaining(s.total, s.window) 
 
 func (s *scrollGeometry) clamp() { s.offset = min(max(s.offset, 0), s.max()) }
 
-// scrollPages multiplies a signed page count by a positive page size, saturating
-// before multiplication. By then clamps the result to the actual scroll range.
+// scrollPages saturates instead of overflowing.
 func scrollPages(pages, size int) int {
 	size = max(size, 1)
 	switch {

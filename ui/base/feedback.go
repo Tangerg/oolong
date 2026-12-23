@@ -9,9 +9,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// requestFeedback is what became of the latest request a reader made with a key or a
-// click. A callback may start a newer request before returning, and must not replace
-// that one's outcome when it finishes.
+// requestFeedback keeps the error of the user's last request. A callback may start a newer
+// one, whose result must stay when the older one returns.
 type requestFeedback struct {
 	turn *byte
 	err  error
@@ -31,10 +30,8 @@ func (f *requestFeedback) finish(turn *byte, err error) bool {
 	return changed
 }
 
-// run performs a request and keeps what went wrong until the next one. It reports
-// whether the request's owner took it. An owner declines with [scene.ErrUnavailable]
-// and no effect, which says nothing about the request this one may have been made
-// inside, so that one keeps its turn.
+// run returns false if request declined with [scene.ErrUnavailable] and had no effect. A
+// request around it then keeps its turn.
 func (f *requestFeedback) run(element scene.Element, request func() (scene.ActionState, error)) bool {
 	requireMutable(element)
 	around := f.turn
@@ -52,15 +49,13 @@ func (f *requestFeedback) run(element scene.Element, request func() (scene.Actio
 	return true
 }
 
-// settle replaces whatever is known with the outcome of something that is not a
-// request, such as a search. Nil clears it.
+// settle sets the result of something that is not a request, such as a search.
 func (f *requestFeedback) settle(err error) {
 	f.begin()
 	f.err = err
 }
 
-// An invalid flag alone cannot tell a user or assistive client how to recover.
-// Error details are read from their owner, never retained as a second UI value.
+// withFeedback adds the text of err, because an invalid state alone does not say what to do.
 func withFeedback(semantic scene.Semantic, err error) scene.Semantic {
 	if err == nil {
 		return semantic
@@ -81,8 +76,8 @@ func feedbackRows(err error) int {
 	return 0
 }
 
-// Feedback has its own row so text and list hit testing cannot treat an error
-// message as editable content. Semantics retain the full message when it clips.
+// feedbackFrame draws err in a row of its own, so that a click on it does not hit the
+// content, and returns the rest of the frame.
 func feedbackFrame(frame scene.Frame, err error, look Look) scene.Frame {
 	width, height := frame.Size()
 	rows := feedbackRows(err)
@@ -94,7 +89,7 @@ func feedbackFrame(frame scene.Frame, err error, look Look) scene.Frame {
 	return frame.Sub(grid.Area(0, 0, width, contentHeight))
 }
 
-// drawMessage fits a message of any number of lines on one row.
+// drawMessage puts a message with line breaks on one row.
 func drawMessage(view grid.View, message string, style grid.Style, ellipsis string) {
 	width, _ := view.Size()
 	text.Of(strings.ReplaceAll(message, "\n", "; "), style).Truncate(width, ellipsis).Draw(view, 0, 0)

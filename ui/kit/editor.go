@@ -12,20 +12,16 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// EditorConfig carries the [base.EditorConfig] in Behavior and adds the prompt. The
-// skin draws the field with its theme, so Behavior.Look must be nil.
+// EditorConfig describes a [base.Editor] with a prompt. Look in Behavior must be nil.
 type EditorConfig struct {
 	Behavior base.EditorConfig
 	Scope    *ThemeScope
-	// Prompt picks what stands before the text from the theme's glyphs, such as
-	// [Glyphs.Prompt]. Nil leaves nothing. It runs during measurement and drawing and
-	// must be observationally pure.
+	// Prompt returns what stands before the text, such as [Glyphs.Prompt]. Nil means
+	// nothing. It must be pure.
 	Prompt func(Glyphs) string
 }
 
-// Editor dresses one [base.Editor] with a prompt. Scene supplies the inset transform,
-// so this component has no private pointer or keyboard forwarding path.
-// Editor must not be copied after first use; its collaborators share one live identity.
+// Editor is a [base.Editor] with a prompt. An Editor must not be copied after first use.
 type Editor struct {
 	_          identity.NoCopy
 	appearance *appearance
@@ -34,9 +30,7 @@ type Editor struct {
 	group      *scene.Group
 }
 
-// NewEditor panics for a Behavior that [base.NewEditor] refuses or that sets Look.
-// Behavior.MaxRows means what it means for a [base.Editor]: zero leaves the field
-// unlimited, so an editor that should stay short sets its cap.
+// NewEditor panics for a Look in Behavior and like [base.NewEditor].
 func NewEditor(config EditorConfig) *Editor {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == nil)
@@ -65,7 +59,6 @@ func (c *Editor) HeightForWidth(width int) int {
 	return c.editor.HeightForWidth(layout.Remaining(width, text.Width(c.lead())))
 }
 
-// lead is what the prompt reads as in the current theme.
 func (c *Editor) lead() string {
 	if c.prompt == nil {
 		return ""
@@ -75,8 +68,6 @@ func (c *Editor) lead() string {
 
 func (c *Editor) Prompt() func(Glyphs) string { return c.prompt }
 
-// SetPrompt panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
 func (c *Editor) SetPrompt(value func(Glyphs) string) {
 	setting.Replace(c.Element(), &c.prompt, value)
 }

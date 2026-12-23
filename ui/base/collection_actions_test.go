@@ -274,8 +274,6 @@ func TestViewportScrollActionUsesThePresentedScrollOwner(t *testing.T) {
 	}
 }
 
-// A document read beside a decision scrolls by the keys forwarded to it while the
-// decision keeps the arrows.
 func TestAViewportAnswersForwardedKeysFromItsOwnMap(t *testing.T) {
 	scenes := scenetest.For(t)
 

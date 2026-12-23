@@ -40,7 +40,6 @@ func commonRuneSuffixStarts(a, b string, prefix int) (int, int) {
 	return aEnd, bEnd
 }
 
-// Pure projections share one-line normalization without constructing or mutating an Editor.
 func oneLineText(s string) string { return text.Printable(text.SingleLine(s)) }
 
 func (s *EditSession) canonicalText(value string) string {
@@ -60,8 +59,7 @@ func (s *EditSession) canonicalText(value string) string {
 	return strings.Join(lines, "\n")
 }
 
-// Retaining a deleted line's backing storage would keep its removed bytes alive.
-// Surviving prefixes and suffixes therefore receive owned storage.
+// ownedEditLine copies, because a slice would keep the deleted text of the line in memory.
 func ownedEditLine(parts ...string) string {
 	length := 0
 	for _, part := range parts {

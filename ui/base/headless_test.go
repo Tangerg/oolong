@@ -23,9 +23,6 @@ var (
 	command = base.Trigger{Prefix: "/", AtStart: true}
 )
 
-// transcriptFrame is the one test path for establishing and drawing transcript
-// geometry. Tests deliberately go through Root rather than growing privileged
-// alternatives to the frame transaction used by applications.
 type transcriptFrame struct {
 	transcript *base.Transcript
 	width      int
@@ -114,8 +111,6 @@ func altKey(r rune) input.Key {
 	return input.Key{Code: input.Character, Rune: r, Mods: input.Alt}
 }
 
-// The screen owns cursor placement; observing it exercises the same projection
-// boundary as a terminal instead of reading editor-internal geometry.
 func cursorAt(scenes *scenetest.Scope, e *base.Editor, w, h int) (int, int) {
 	screen := grid.NewScreen(w, h)
 	scenes.Mount(e).Draw(screen.Frame())
@@ -135,7 +130,6 @@ func items(n int) []string {
 	return out
 }
 
-// newList builds a list that draws each item as its text, marking the selected one.
 func newList(n int) *base.List[string] {
 	return base.NewList(base.ListConfig[string]{
 		Items: items(n),
@@ -154,9 +148,6 @@ func press(x, y int, action input.MouseAction, button input.Button) input.Event 
 }
 
 func TestAWidgetAnswersToTheNameOfWhatItDoes(t *testing.T) {
-	// The other half of a keymap. A widget names what it can do and answers to the
-	// name, which is what lets an action be reached from somewhere that is not the
-	// keyboard — a menu, a command typed by name, or a test that presses nothing.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("hello world")
 	if !e.Do(base.MoveLineStart) {
@@ -171,8 +162,6 @@ func TestAWidgetAnswersToTheNameOfWhatItDoes(t *testing.T) {
 }
 
 func TestOneKeyCanBeReboundWithoutReplacingTheRest(t *testing.T) {
-	// The whole point of the split: what a field can do and what produces it are two
-	// tables, and moving one keystroke leaves the other twenty alone.
 	keys := base.DefaultEditorKeys()
 	keys.Bind(base.DeleteWordBack, input.Ctrl.Rune('q'))
 
@@ -184,15 +173,12 @@ func TestOneKeyCanBeReboundWithoutReplacingTheRest(t *testing.T) {
 	if got := e.Text(); got != "one " {
 		t.Fatalf("text = %q, want the last word gone", got)
 	}
-	// And everything that was not rebound still works.
 	if !e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'w', Mods: input.Ctrl}) || e.Text() != "" {
 		t.Fatalf("text = %q, want the original binding untouched", e.Text())
 	}
 }
 
 func TestAHintReadsTheKeyOutOfTheMapThatBoundIt(t *testing.T) {
-	// A hint and a handler that are told the same fact twice are a hint that goes
-	// stale. There is one table, and the hint row asks it.
 	keys := base.DefaultEditorKeys()
 	bound := keys.Keys(base.DeleteWordBack)
 	if len(bound) != 2 {
@@ -251,7 +237,6 @@ func TestTokenAt(t *testing.T) {
 }
 
 func TestTokenAtRejectsOutOfRangeCursor(t *testing.T) {
-	// A cursor from somewhere that has since changed the text must not index out of it.
 	for _, cursor := range []int{-5, 100} {
 		if _, ok := base.TokenAt("@src", cursor, file); ok {
 			t.Errorf("cursor %d found a token", cursor)
@@ -259,10 +244,7 @@ func TestTokenAtRejectsOutOfRangeCursor(t *testing.T) {
 	}
 }
 
-// offer opens a completion on a token with plain candidates.
-
 func TestAnEmptyOfferIsADismissal(t *testing.T) {
-	// A popup with nothing in it is a popup in the way.
 	c := base.NewCompletion(base.CompletionConfig{})
 	offer(c, "one")
 	c.Offer(base.Token{}, nil)
@@ -275,7 +257,6 @@ func TestAnEmptyOfferIsADismissal(t *testing.T) {
 }
 
 func TestAClosedCompletionAnswersNothing(t *testing.T) {
-	// It would be a completion with opinions about text it is not offering anything for.
 	c := base.NewCompletion(base.CompletionConfig{})
 	c.SetAccept(func(base.Candidate, base.Token) { t.Fatal("a closed completion accepted") })
 	for _, ev := range []input.Key{
@@ -334,8 +315,6 @@ func TestAcceptingReportsTheCandidateAndTheTokenItReplaces(t *testing.T) {
 }
 
 func TestAcceptingClosesBeforeTheCallbackRuns(t *testing.T) {
-	// The callback is about to change the text the token came from, and that change
-	// must not read as another query for a completion that is still open.
 	c := base.NewCompletion(base.CompletionConfig{})
 	openDuring := true
 	c.SetAccept(func(base.Candidate, base.Token) { openDuring = c.Open() })
@@ -347,8 +326,6 @@ func TestAcceptingClosesBeforeTheCallbackRuns(t *testing.T) {
 }
 
 func TestWithNowhereToSendItAcceptingIsNotConsumed(t *testing.T) {
-	// A key swallowed by a widget that then does nothing with it is a key the user
-	// pressed for no reason.
 	c := base.NewCompletion(base.CompletionConfig{})
 	offer(c, "one")
 	if c.Bindings().Handle(input.Key{Code: input.Tab}) {
@@ -381,8 +358,6 @@ func TestMovingThroughTheCandidates(t *testing.T) {
 	if got, _ := c.Current(); got.Text != "three" {
 		t.Fatalf("after two moves down = %q", got.Text)
 	}
-	// Not past the end: the list does not wrap, because in a long one wrapping loses
-	// the reader's place.
 	c.Bindings().Handle(input.Key{Code: input.Down})
 	if got, _ := c.Current(); got.Text != "three" {
 		t.Fatalf("moved past the last candidate to %q", got.Text)
@@ -390,8 +365,6 @@ func TestMovingThroughTheCandidates(t *testing.T) {
 }
 
 func TestANewOfferStartsAtTheFirstCandidate(t *testing.T) {
-	// The query changed, so which candidate was under the cursor answers a question
-	// nobody asked.
 	c := base.NewCompletion(base.CompletionConfig{})
 	offer(c, "one", "two")
 	c.Bindings().Handle(input.Key{Code: input.Down})
@@ -470,14 +443,11 @@ func TestTheMatchedCharactersArePickedOut(t *testing.T) {
 func TestAMatchInsideAClusterEmphasisesTheWholeCluster(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A pattern character can match a combining mark, whose offset is inside the
-	// cluster rather than at its start. Testing for equality there would leave the
-	// character the reader sees unhighlighted.
 	c := base.NewCompletion(base.CompletionConfig{})
 	cLook := c.Look()
 	cLook.Accent = grid.Style{Attr: grid.Bold}
 	c.SetLook(cLook)
-	// "e" plus a combining acute: one cluster, two runes, the mark at offset 1.
+	// é is e with a combining accent at offset 1.
 	c.Offer(base.Token{}, []base.Candidate{{Text: "éx", LabelMatches: []int{1}}})
 
 	s := grid.NewSurface(10, 1)
@@ -513,7 +483,6 @@ func TestTheSelectedRowIsTheOneUnderTheCursor(t *testing.T) {
 func TestADetailWithNoRoomIsDropped(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Half a description reads as a broken label. None of this may overflow the row.
 	c := base.NewCompletion(base.CompletionConfig{})
 	c.Offer(base.Token{}, []base.Candidate{{Text: "a-fairly-long-label", Detail: "and a description"}})
 	rows := scenes.Paint(12, 1, c)
@@ -533,8 +502,6 @@ func TestACompletionWithNoRoomDrawsNothing(t *testing.T) {
 }
 
 func TestAcceptingACompletionIsOneUndoStep(t *testing.T) {
-	// Which is the reason base.Editor.Replace exists: taking back one thing the user did
-	// should not take two.
 	e := base.NewEditor(base.EditorConfig{})
 	e.SetText("look at @src")
 	token, ok := base.TokenAt(e.Text(), len("look at @src"), file)
@@ -576,8 +543,6 @@ func TestEditorTyping(t *testing.T) {
 }
 
 func TestEditorRefusesControlCharacters(t *testing.T) {
-	// A control character has no width and would be dropped at the cell, leaving a
-	// cursor position with nothing under it.
 	e := base.NewEditor(base.EditorConfig{})
 	e.InsertRune('\x1b')
 	e.InsertRune('\r')
@@ -599,7 +564,6 @@ func TestEditorMovesByClusterNotByByteOrRune(t *testing.T) {
 		t.Fatalf("after one right the cursor is at %d, want past the letter", col)
 	}
 	e.MoveRight()
-	// The wide character is three bytes and one cluster: one press crosses it whole.
 	if col := e.Cursor().Byte; col != 4 {
 		t.Fatalf("after two rights the cursor is at %d, want past the wide character", col)
 	}
@@ -615,7 +579,6 @@ func TestEditorCursorSitsOnTheColumnItsCharacterOccupies(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("中文x")
 	_, column := cursorAt(scenes, e, 20, 3)
-	// Two wide characters are four columns, so the cursor after the letter is at five.
 	if column != 5 {
 		t.Fatalf("cursor column = %d, want 5", column)
 	}
@@ -639,8 +602,6 @@ func TestEditorNewlineSplitsTheLine(t *testing.T) {
 }
 
 func TestEditorPasteArrivesAsText(t *testing.T) {
-	// The point of a bracketed paste: what was pasted goes in as it was, newlines and
-	// all, rather than being interpreted a keystroke at a time.
 	e := base.NewEditor(base.EditorConfig{})
 	scenetest.For(t).Mount(e).Handle(input.Paste{Text: "func main() {\n\tprintln(1)\n}"})
 	if got := e.Text(); got != "func main() {\n\tprintln(1)\n}" {
@@ -697,8 +658,6 @@ func TestEditorWordMotions(t *testing.T) {
 		t.Fatalf("cursor at %d, want the start of the last word", col)
 	}
 	e.MoveWordLeft()
-	// The underscore is part of a word, so a word motion in code stops where a reader
-	// expects rather than in the middle of an identifier.
 	if col := e.Cursor().Byte; col != len("alpha ") {
 		t.Fatalf("cursor at %d, want the start of the identifier", col)
 	}
@@ -708,9 +667,6 @@ func TestEditorWordMotions(t *testing.T) {
 	}
 }
 
-// TestEditorWordMotionsStopWhereTheScriptChanges: mixed-script text has no
-// space between its words, so the script boundary is the word boundary a
-// double-click selects.
 func TestEditorWordMotionsStopWhereTheScriptChanges(t *testing.T) {
 	const line = "使用go语言, 写代码"
 	e := base.NewEditor(base.EditorConfig{})
@@ -747,7 +703,6 @@ func TestEditorDeleteWordBack(t *testing.T) {
 	if got := e.Text(); got != "one two " {
 		t.Fatalf("text = %q", got)
 	}
-	// What it removed is kept, so it can be put back.
 	e.Bindings().Handle(ctrlKey('y'))
 	if got := e.Text(); got != "one two three" {
 		t.Fatalf("text after putting it back = %q", got)
@@ -772,7 +727,6 @@ func TestEditorKillToEndAndBack(t *testing.T) {
 }
 
 func TestEditorKillToEndSwallowsTheLineBreakWhenThereIsNothingElse(t *testing.T) {
-	// What makes repeated presses take a paragraph rather than stop at the first line.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("one\ntwo")
 	e.MoveLineStart()
@@ -801,7 +755,6 @@ func TestEditorKillToStart(t *testing.T) {
 }
 
 func TestEditorUndoStepsOverAPhraseNotALetter(t *testing.T) {
-	// One undo per keystroke would make undo useless in an editor.
 	e := base.NewEditor(base.EditorConfig{})
 	typeText(e, "hello world")
 	e.Undo()
@@ -828,8 +781,6 @@ func TestEditorUndoAndRedo(t *testing.T) {
 	if got := e.Text(); got != "first\n" {
 		t.Fatalf("after redo = %q", got)
 	}
-	// A change after an undo abandons the redo history, which is what every editor
-	// does and what stops a redo from resurrecting text the user has moved past.
 	typeText(e, "third")
 	e.Redo()
 	if got := e.Text(); got != "first\nthird" {
@@ -840,8 +791,6 @@ func TestEditorUndoAndRedo(t *testing.T) {
 func TestEditorVerticalMovementFollowsTheScreenNotTheParagraph(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A field that wraps has to move down the screen. Jumping to the next paragraph
-	// would move the cursor somewhere the user cannot see the reason for.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("aaa bbb ccc ddd")
 	if got := e.HeightForWidth(8); got != 2 {
@@ -865,8 +814,6 @@ func TestEditorVerticalMovementFollowsTheScreenNotTheParagraph(t *testing.T) {
 func TestEditorVerticalMovementKeepsItsColumnThroughShortLines(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Travelling down through a short line and out the other side has to come back to
-	// the column it went in at, or the cursor drifts left and stays there.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("aaaaaaaa\nbb\ncccccccc")
 	e.MoveLineStart()
@@ -919,7 +866,6 @@ func TestEditorMeasuresTheWidthAndItsCap(t *testing.T) {
 func TestEditorScrollsToKeepTheCursorVisible(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A field that jumped to the end would lose the line the user is typing on.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("l1\nl2\nl3\nl4\nl5\nl6")
 	row, _ := cursorAt(scenes, e, 20, 3)
@@ -953,8 +899,6 @@ func TestEditorPlaceholderIsNotText(t *testing.T) {
 }
 
 func TestEditorLeavesEnterToItsContainer(t *testing.T) {
-	// Whether Enter sends or breaks the line is the container's decision. An editor
-	// that swallowed it would take that decision away from every container.
 	e := base.NewEditor(base.EditorConfig{})
 	if e.Bindings().Handle(input.Key{Code: input.Enter}) {
 		t.Fatal("the editor consumed Enter")
@@ -962,7 +906,6 @@ func TestEditorLeavesEnterToItsContainer(t *testing.T) {
 	if !e.Empty() {
 		t.Fatalf("text = %q, want Enter to have done nothing", e.Text())
 	}
-	// Alt+Enter is the editor's own way to break a line, which leaves plain Enter free.
 	if !e.Bindings().Handle(input.Key{Code: input.Enter, Mods: input.Alt}) {
 		t.Fatal("the editor ignored its newline binding")
 	}
@@ -998,9 +941,6 @@ func TestEditorAcceptsShiftedCharacters(t *testing.T) {
 }
 
 func TestEditorPrefersTheTextTheTerminalReported(t *testing.T) {
-	// The key's own code is the unshifted key on the physical keyboard. On a layout
-	// where the key beside "1" produces "@", inserting the code would type "2", so
-	// what the terminal says the key produced has to win.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Bindings().Handle(input.Key{Code: input.Character, Rune: '2', Text: "@"})
 	if got := e.Text(); got != "@" {
@@ -1024,7 +964,6 @@ func TestAnUnconfiguredEditorIsUsable(t *testing.T) {
 	if got := e.Text(); got != "x" {
 		t.Fatalf("text = %q", got)
 	}
-	// None of this may panic on a field nobody configured.
 	e.MoveUp()
 	e.MoveDown()
 	e.DeleteBack()
@@ -1035,7 +974,6 @@ func TestAnUnconfiguredEditorIsUsable(t *testing.T) {
 func TestEditorTextAndDrawnRowsAgree(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// The invariant the cursor rests on: what the layout says is what is drawn.
 	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("alpha beta gamma delta")
 	const width = 12
@@ -1051,7 +989,6 @@ func TestEditorTextAndDrawnRowsAgree(t *testing.T) {
 func TestAFreshScrollShowsTheStart(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// Which is what a list of items wants. Following is asked for, not assumed.
 	var s base.Scroll
 	stageScroll(scenes, &s, 10, 5)
 	if s.FollowingEnd() || s.Offset() != 0 {
@@ -1082,7 +1019,6 @@ func TestScrollingUpKeepsThePlaceAsContentArrives(t *testing.T) {
 	s.ToBottom()
 	s.By(-20)
 	before := s.Offset()
-	// Ten more rows arrive while the reader is looking at something further up.
 	stageScroll(scenes, &s, 110, 10)
 	if got := s.Offset(); got != before {
 		t.Fatalf("offset moved from %d to %d as content arrived", before, got)
@@ -1106,7 +1042,6 @@ func TestScrollClampsToTheContent(t *testing.T) {
 	if !s.FollowingEnd() || s.Offset() != 5 {
 		t.Fatalf("offset = %d, want the end", s.Offset())
 	}
-	// Content that shrank under a scrolled window must not leave it out of bounds.
 	s.By(-3)
 	stageScroll(scenes, &s, 6, 5)
 	if got := s.Offset(); got > 1 {
@@ -1162,8 +1097,6 @@ func TestScrollPagesKeepOneRowOfOverlap(t *testing.T) {
 	stageScroll(scenes, &s, 100, 10)
 	s.ToTop()
 	s.Pages(1)
-	// Nine rows, not ten: the reader needs one row they recognise on the other side
-	// of the jump.
 	if got := s.Offset(); got != 9 {
 		t.Fatalf("offset after a page = %d, want 9", got)
 	}
@@ -1184,9 +1117,7 @@ func TestViewportHandlesKeysAndTheWheel(t *testing.T) {
 	if !fixture.Handle(key(input.Down)) || s.Offset() != 1 {
 		t.Fatalf("offset after one down = %d", s.Offset())
 	}
-	// One report, not one notch. By default a terminal is assumed to send three
-	// reports to a notch worth three rows, so a report is worth one — and a whole
-	// notch is three, which is what every other program moves.
+	// By default a terminal sends three reports for a notch of three rows.
 	if !fixture.Handle(wheel(input.WheelDown)) || s.Offset() != 1+1 {
 		t.Fatalf("offset after one wheel report = %d", s.Offset())
 	}
@@ -1201,7 +1132,6 @@ func TestViewportHandlesKeysAndTheWheel(t *testing.T) {
 	if !fixture.Handle(key(input.Home)) || s.Offset() != 0 {
 		t.Fatal("Home did not go to the start")
 	}
-	// An event it has no use for carries on to whoever else might want it.
 	if fixture.Handle(key(input.Enter)) {
 		t.Fatal("the scroll swallowed a key it does nothing with")
 	}
@@ -1209,8 +1139,6 @@ func TestViewportHandlesKeysAndTheWheel(t *testing.T) {
 		t.Fatal("the scroll swallowed a click")
 	}
 }
-
-// items builds a list of numbered strings.
 
 func TestListSelectionMoves(t *testing.T) {
 	l := newList(5)
@@ -1230,8 +1158,6 @@ func TestListSelectionMoves(t *testing.T) {
 	if got := l.Selected(); got != 4 {
 		t.Fatalf("selection after End = %d, want the last item", got)
 	}
-	// Without wrapping the selection stops at the end, because in a long list
-	// wrapping loses the user's place.
 	l.Bindings().Handle(key(input.Down))
 	if got := l.Selected(); got != 4 {
 		t.Fatalf("selection = %d, want it to have stayed at the end", got)
@@ -1282,7 +1208,6 @@ func TestListMovementKeepsItsDirectionAtIntegerLimits(t *testing.T) {
 func TestListScrollsToKeepTheSelectionVisible(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A selection the user cannot see is one they will act on by mistake.
 	l := newList(20)
 	rows := scenes.Paint(10, 4, l)
 	if !strings.Contains(rows[0], ">item0") {
@@ -1314,14 +1239,12 @@ func TestListPageMovesByAWindow(t *testing.T) {
 }
 
 func TestListKeepsItsPlaceWhenTheItemsAreRefreshed(t *testing.T) {
-	// A list refreshed while the user is reading it must not jump.
 	l := newList(10)
 	l.Select(5)
 	l.SetItems(items(10))
 	if got := l.Selected(); got != 5 {
 		t.Fatalf("selection = %d, want it kept", got)
 	}
-	// And when the list shrank past it, the selection lands on what is there.
 	l.SetItems(items(3))
 	if got := l.Selected(); got != 2 {
 		t.Fatalf("selection = %d, want the last item of the shorter list", got)
@@ -1338,7 +1261,6 @@ func TestListWithNothingInIt(t *testing.T) {
 	if _, ok := l.Current(); ok {
 		t.Fatal("an empty list handed out an item")
 	}
-	// None of this may panic.
 	scenes.Mount(l).Handle(key(input.Down))
 	scenes.Mount(l).Handle(key(input.End))
 	scenes.Paint(10, 3, l)
@@ -1370,7 +1292,6 @@ func TestListIgnoresKeysItHasNoUseFor(t *testing.T) {
 func TestPointerTracksWhereItIs(t *testing.T) {
 	p := newPointerControl(t, grid.Area(0, 0, 12, 12))
 	if _, inside := p.Position(); inside {
-		// A pointer that has never been reported is nowhere, not at the origin.
 		t.Fatal("a fresh pointer claims to be somewhere")
 	}
 	if !p.Handle(press(3, 4, input.MouseMove, input.ButtonNone)) {
@@ -1398,8 +1319,6 @@ func TestPointerHover(t *testing.T) {
 }
 
 func TestAClickCommitsOnReleaseOverTheTargetThatTookThePress(t *testing.T) {
-	// A control that fired on the way down fires when the user was aiming at it and
-	// changed their mind.
 	p := newPointerControl(t, grid.Area(0, 0, 4, 1))
 
 	p.Handle(press(1, 0, input.MouseDown, input.ButtonLeft))
@@ -1416,7 +1335,6 @@ func TestAClickCommitsOnReleaseOverTheTargetThatTookThePress(t *testing.T) {
 }
 
 func TestAPressDraggedAwayAndBackIsStillHeld(t *testing.T) {
-	// It follows the press, not the pointer: the press was never released.
 	p := newPointerControl(t, grid.Area(0, 0, 4, 1))
 	p.Handle(press(1, 0, input.MouseDown, input.ButtonLeft))
 
@@ -1432,7 +1350,6 @@ func TestAPressDraggedAwayAndBackIsStillHeld(t *testing.T) {
 }
 
 func TestAReleaseSomewhereElseIsNotAClick(t *testing.T) {
-	// Which is how a user takes back a press they did not mean.
 	p := newPointerControl(t, grid.Area(0, 0, 4, 1))
 	p.Handle(press(1, 0, input.MouseDown, input.ButtonLeft))
 	p.Handle(press(9, 9, input.MouseUp, input.ButtonLeft))
@@ -1442,8 +1359,6 @@ func TestAReleaseSomewhereElseIsNotAClick(t *testing.T) {
 }
 
 func TestAClickIsAnsweredOnce(t *testing.T) {
-	// A widget asking twice in one frame, or two widgets asking in turn, must not both
-	// act on the same click.
 	p := newPointerControl(t, grid.Area(0, 0, 4, 1))
 	p.Handle(press(1, 0, input.MouseDown, input.ButtonLeft))
 	p.Handle(press(1, 0, input.MouseUp, input.ButtonLeft))
@@ -1469,8 +1384,6 @@ func TestAClickIsTheButtonThatWasPressed(t *testing.T) {
 }
 
 func TestLeavingTheInterfaceEndsHoverAndAnyPress(t *testing.T) {
-	// A hover left highlighted under an unfocused window looks like the interface is
-	// still live.
 	p := newPointerControl(t, grid.Area(0, 0, 4, 1))
 	p.Handle(press(1, 0, input.MouseDown, input.ButtonLeft))
 
@@ -1489,15 +1402,11 @@ func TestLeavingTheInterfaceEndsHoverAndAnyPress(t *testing.T) {
 func TestAListRowCanBePressed(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A list could be walked with the arrow keys and not pointed at, which is not
-	// something any list anywhere does.
 	l := newList(10)
 	scenes.Paint(12, 4, l)
 	if !scenes.Mount(l).Handle(press(2, 2, input.MouseDown, input.ButtonLeft)) || l.Selected() != 2 {
 		t.Fatalf("pressing the third row selected %d", l.Selected())
 	}
-	// A drag carries the selection, and a press past the last row is a press on
-	// nothing rather than on the row that happens to be nearest.
 	if !scenes.Mount(l).Handle(press(2, 0, input.MouseDrag, input.ButtonLeft)) || l.Selected() != 0 {
 		t.Fatalf("dragging back up selected %d", l.Selected())
 	}
@@ -1509,8 +1418,6 @@ func TestAListRowCanBePressed(t *testing.T) {
 func TestAPressOnAListScrolledDownReachesTheRowUnderIt(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	// A press arrives between two frames and is about the one on screen, which is
-	// scrolled — so the row under the pointer is not the row at that index.
 	l := newList(20)
 	scenes.Paint(12, 4, l)
 	l.Select(10)

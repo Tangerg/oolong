@@ -9,24 +9,19 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// percentWidth reserves room for "100%", so the bar keeps its length as the
-// number grows instead of moving backwards while the work moves forwards.
+// percentWidth fits "100%", so that the bar does not get shorter as the number grows.
 const percentWidth = 4
 
-// Progress is a one-row bar for work with a known total; work without one belongs
-// to a [Spinner]. It keeps no counts of its own: Done and Total are the caller's,
-// read on every frame.
+// Progress is a one-row bar for work with a known total. Use [Spinner] for other work.
 type Progress struct {
 	Theme Theme
 
-	// Done of Total is drawn as a fraction clamped to [0, 1]. A Total of zero or
-	// less draws an empty bar: nothing to do is not the same as done.
+	// Done of Total is clamped to [0, 1]. A Total of zero or less draws an empty bar.
 	Done, Total int
-	// Label precedes the bar and is truncated to fit.
+	// Label is drawn before the bar and truncated to fit.
 	Label string
-	// Percent appends the fraction as a whole number, rounded down as the bar is,
-	// so it reads 100% only once the work is finished. It is omitted rather than
-	// clipped when it does not fit, since a clipped percentage reads as another value.
+	// Percent adds the percentage, rounded down, so that 100% means finished. It is left
+	// out if it does not fit in full.
 	Percent bool
 }
 

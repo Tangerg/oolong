@@ -7,9 +7,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// A node covers a fixed interval of source indices at one revision and width.
-// A missing subtree consists entirely of estimated heights. Measured nodes are
-// immutable so a refused resolve can discard its root, including after Build.
+// virtualRows is a node of an immutable tree over the item indexes, for one revision and
+// width. nil stands for items with estimated heights. A failed resolve drops its new root
+// and leaves the old tree intact.
 type virtualRows struct {
 	left, right *virtualRows
 	rows, known int
@@ -57,7 +57,7 @@ func (m *virtualMeasure) resolve(rows *virtualRows, height, offset int) (Virtual
 		}
 		total := rows.extent(estimate)
 		if next := clamp(total); next != at {
-			// Resolving the end of the document can move a clamped viewport.
+			// Measuring the end can change the total, and with it the clamped offset.
 			at = next
 			continue
 		}
@@ -65,8 +65,8 @@ func (m *virtualMeasure) resolve(rows *virtualRows, height, offset int) (Virtual
 	}
 }
 
-// visit skips intervals outside the viewport by their row totals. Measuring
-// the left half establishes the right half's actual top in this same walk.
+// visit skips subtrees outside the view by their total height. It measures the left half
+// first, because that decides where the right half starts.
 func (m *virtualMeasure) visit(node *virtualRows, lo, hi, top int) (*virtualRows, error) {
 	extent := node.extent((hi - lo) * m.cfg.EstimatedHeight)
 	if top >= m.end || extent <= m.from-top || m.from == m.end || extent == 0 {

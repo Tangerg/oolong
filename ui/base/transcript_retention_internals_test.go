@@ -109,8 +109,7 @@ func transcriptHeap(t *testing.T, blocks int) uint64 {
 	t.Helper()
 	exe, err := os.Executable()
 	testcheck.NoError(t, err)
-	// The executable is the already-running test binary returned by the runtime, not
-	// user input. A fresh process is what keeps one probe's heap from biasing the next.
+	// In a process of its own, one measurement cannot affect the next.
 	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestTranscriptCommittedHeapDoesNotFollowSessionAge$") //nolint:gosec // exe is os.Executable, never user input.
 	cmd.Env = append(os.Environ(),
 		"OOLONG_TRANSCRIPT_HEAP_PROBE=1",

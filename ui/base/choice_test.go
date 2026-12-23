@@ -18,7 +18,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// numbered are options whose values are their places.
 func numbered(labels ...string) []base.Option[int] {
 	options := make([]base.Option[int], len(labels))
 	for i, label := range labels {
@@ -28,8 +27,6 @@ func numbered(labels ...string) []base.Option[int] {
 }
 
 func TestAChoiceFollowsTheCursor(t *testing.T) {
-	// There is nothing to press. A list that made somebody move to a row and then take
-	// it is a list that can be left on a row nobody took.
 	field := base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "good", "cheap")})
 	if field.Value() != "fast" {
 		t.Fatalf("started on %q, want the first option", field.Value())
@@ -144,8 +141,6 @@ func TestOptionsAreOwnedAndReadAsSnapshots(t *testing.T) {
 	}
 }
 
-// An answer could not say which of two options it means, so the control keeps the
-// options and the answer it had.
 func TestOptionsThatShareAValueAreRefusedWhole(t *testing.T) {
 	shared := []base.Option[int]{{Label: "first", Value: 1}, {Label: "second", Value: 2}, {Label: "again", Value: 1}}
 	one := base.NewSelect(base.SelectConfig[int]{Items: numbered("a", "b"), Initial: 1})
@@ -168,8 +163,6 @@ func TestOptionsThatShareAValueAreRefusedWhole(t *testing.T) {
 }
 
 func TestPickingSeveralIsMovingAndThenTaking(t *testing.T) {
-	// The whole difference between picking one and picking some: here the cursor and
-	// the choice are two things.
 	field := base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("a", "b", "c")})
 	before := field.Revision()
 	field.Bindings().Handle(input.Key{Code: input.Down})
@@ -252,8 +245,6 @@ func TestChoicesOfNothingDoNotInventAnswers(t *testing.T) {
 	}
 }
 
-// A click only ever moved the cursor of a MultiSelect: the pointer could reach every
-// option and take none of them.
 func TestEveryWayToAnswerTakesTheOptionItReaches(t *testing.T) {
 	field := base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("A", "B", "C")})
 	root := scenetest.For(t).Mount(field)
