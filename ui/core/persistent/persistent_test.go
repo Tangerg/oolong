@@ -110,10 +110,13 @@ func TestReadingFromTheEndYieldsNothing(t *testing.T) {
 }
 
 func TestKeptPrefixReleasesDiscardedValues(t *testing.T) {
-	kept, discarded := func() (persistent.Sequence[*int], weak.Pointer[int]) {
-		var b persistent.Builder[*int]
+	// The runtime packs small pointer-free values into one allocation, where a kept
+	// neighbour would hold a discarded one. This is too large to be packed.
+	type value [4]int
+	kept, discarded := func() (persistent.Sequence[*value], weak.Pointer[value]) {
+		var b persistent.Builder[*value]
 		for i := range size {
-			b.Append(&i)
+			b.Append(&value{i})
 		}
 		s := b.Sequence()
 		prefix := s.Keep(33)
@@ -123,7 +126,7 @@ func TestKeptPrefixReleasesDiscardedValues(t *testing.T) {
 	if discarded.Value() != nil {
 		t.Fatal("a kept prefix holds the first value after it")
 	}
-	if got := *kept.At(32); got != 32 {
+	if got := kept.At(32)[0]; got != 32 {
 		t.Fatalf("last kept value = %d", got)
 	}
 }
