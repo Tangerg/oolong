@@ -18,7 +18,7 @@ func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
-	choice := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Label: "Model", Options: base.Options("fast", "good")})
+	choice := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
 	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field, choice}, Title: "New session"}, Scope: kit.Dark(kit.Unicode()).Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
 	owner := form.Controller()
 	if owner == nil || form.Controller() != owner {
@@ -68,7 +68,7 @@ func TestAFormCanBeAnsweredWithoutAScreen(t *testing.T) {
 		}
 		return nil
 	}})
-	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Same: base.Equal[string], Options: base.Options("fast", "good")})
+	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
 	sure := base.NewConfirm(base.ConfirmConfig{Label: "Sure?"})
 	form := base.NewForm(base.FormConfig{Fields: []base.Field{name, model, sure}})
 	var out strings.Builder

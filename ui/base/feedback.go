@@ -1,6 +1,7 @@
 package base
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -27,6 +28,26 @@ func (f *requestFeedback) finish(turn *byte, err error) bool {
 	changed := f.err != nil || err != nil
 	f.err = err
 	return changed
+}
+
+// run performs a request a reader made with a key or a click and keeps what went wrong
+// until their next one. It reports whether the request's owner took it. An owner
+// declines with [scene.ErrUnavailable] and no effect, which says nothing about the
+// request this one may have been made inside, so that one keeps its turn.
+func (f *requestFeedback) run(element scene.Element, request func() (scene.ActionState, error)) bool {
+	around := f.turn
+	turn := f.begin()
+	state, err := request()
+	if state == scene.Unchanged && errors.Is(err, scene.ErrUnavailable) {
+		if f.turn == turn {
+			f.turn = around
+		}
+		return false
+	}
+	if f.finish(turn, err) || state != scene.Unchanged {
+		element.Invalidate()
+	}
+	return true
 }
 
 // An invalid flag alone cannot tell a user or assistive client how to recover.

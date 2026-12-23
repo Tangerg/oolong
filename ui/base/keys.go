@@ -317,7 +317,6 @@ var (
 	treeKeys        = sync.OnceValue(DefaultTreeKeys)
 	tabsKeys        = sync.OnceValue(DefaultTabsKeys)
 	sliderKeys      = sync.OnceValue(DefaultSliderKeys)
-	settingsKeys    = sync.OnceValue(DefaultSettingsKeys)
 	multiSelectKeys = sync.OnceValue(DefaultMultiSelectKeys)
 	confirmKeys     = sync.OnceValue(DefaultConfirmKeys)
 	formKeys        = sync.OnceValue(DefaultFormKeys)

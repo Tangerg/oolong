@@ -9,22 +9,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-type choicePayload struct {
-	id      int
-	allowed bool
-}
+type choicePayload struct{ allowed bool }
 
-func sameChoiceIdentity(a, b choicePayload) bool { return a.id == b.id }
-
-func TestSelectAliasCannotCarryValidationToAnotherPayload(t *testing.T) {
+func TestAKeyCannotCarryValidationToAnotherPayload(t *testing.T) {
 	for _, transition := range []string{"navigate", "replace options", "retain selected option"} {
 		t.Run(transition, func(t *testing.T) {
 			denied := errors.New("choice payload is not allowed")
 			first := base.NewSelect(base.SelectConfig[choicePayload]{
-				Same: sameChoiceIdentity,
 				Options: []base.Option[choicePayload]{
-					{Label: "allowed alias", Value: choicePayload{id: 1, allowed: true}},
-					{Label: "denied alias", Value: choicePayload{id: 1}},
+					{Key: "first", Label: "allowed", Value: choicePayload{allowed: true}},
+					{Key: "second", Label: "denied"},
 				},
 				Check: func(value choicePayload) error {
 					if !value.allowed {
@@ -44,9 +38,9 @@ func TestSelectAliasCannotCarryValidationToAnotherPayload(t *testing.T) {
 				case "navigate":
 					first.Do(base.SelectNext)
 				case "replace options":
-					first.SetOptions([]base.Option[choicePayload]{{Label: "denied", Value: choicePayload{id: 1}}})
+					first.SetOptions([]base.Option[choicePayload]{{Key: "first", Label: "denied"}})
 				case "retain selected option":
-					first.Choose(choicePayload{id: 1})
+					first.Choose("first")
 				}
 				if receipt() != unchanged {
 					t.Fatal("validation receipt does not describe its selected payload")
@@ -81,17 +75,15 @@ func TestSelectAliasCannotCarryValidationToAnotherPayload(t *testing.T) {
 func TestChoiceReplacementRevokesSubmissionSnapshot(t *testing.T) {
 	for _, kind := range []string{"select", "multi-select"} {
 		t.Run(kind, func(t *testing.T) {
-			initial := []base.Option[choicePayload]{{Label: "initial", Value: choicePayload{id: 1, allowed: true}}}
-			replacement := []base.Option[choicePayload]{{Label: "replacement", Value: choicePayload{id: 1}}}
+			initial := []base.Option[choicePayload]{{Key: "one", Label: "initial", Value: choicePayload{allowed: true}}}
+			replacement := []base.Option[choicePayload]{{Key: "one", Label: "replacement"}}
 			var field base.Field
 			var replace func()
 			if kind == "select" {
-				choice := base.NewSelect(base.SelectConfig[choicePayload]{Same: sameChoiceIdentity, Options: initial})
+				choice := base.NewSelect(base.SelectConfig[choicePayload]{Options: initial})
 				field, replace = choice, func() { choice.SetOptions(replacement) }
 			} else {
-				choice := base.NewMultiSelect(base.MultiSelectConfig[choicePayload]{
-					Same: sameChoiceIdentity, Options: initial, Initial: []choicePayload{initial[0].Value},
-				})
+				choice := base.NewMultiSelect(base.MultiSelectConfig[choicePayload]{Options: initial, Initial: []string{"one"}})
 				field, replace = choice, func() { choice.SetOptions(replacement) }
 			}
 			form := base.NewForm(base.FormConfig{Fields: []base.Field{field}})
@@ -110,26 +102,20 @@ func TestChoiceReplacementRevokesSubmissionSnapshot(t *testing.T) {
 	}
 }
 
-func TestMultiSelectAliasesReadTheirCanonicalPayload(t *testing.T) {
-	canonical := choicePayload{id: 1, allowed: true}
-	alias := choicePayload{id: 1}
+func TestAMultiSelectAnswersWithThePayloadsOnOffer(t *testing.T) {
 	field := base.NewMultiSelect(base.MultiSelectConfig[choicePayload]{
-		Same: sameChoiceIdentity,
-		Options: []base.Option[choicePayload]{
-			{Label: "canonical", Value: canonical},
-			{Label: "alias", Value: alias},
-		},
-		Initial: []choicePayload{canonical},
+		Options: []base.Option[choicePayload]{{Label: "one", Value: choicePayload{allowed: true}}, {Label: "two"}},
+		Initial: []string{"one"},
 	})
 	before := field.Revision()
 	field.Do(base.SelectNext)
-	field.SetTaken([]choicePayload{alias, canonical})
-	if !slices.Equal(field.Taken(), []choicePayload{canonical}) || field.Revision() != before {
-		t.Fatal("cursor movement or identity lookup replaced the canonical answer")
+	field.SetTaken([]string{"one", "one"})
+	if !slices.Equal(field.Taken(), []choicePayload{{allowed: true}}) || field.Revision() != before {
+		t.Fatal("cursor movement or naming the same option again replaced the answer")
 	}
-	field.SetOptions([]base.Option[choicePayload]{{Label: "new canonical", Value: alias}})
-	if !slices.Equal(field.Taken(), []choicePayload{alias}) || field.Revision() != before+1 {
-		t.Fatal("option replacement did not publish the complete canonical answer")
+	field.SetOptions([]base.Option[choicePayload]{{Label: "one"}})
+	if !slices.Equal(field.Taken(), []choicePayload{{}}) || field.Revision() != before+1 {
+		t.Fatal("option replacement did not publish the complete answer")
 	}
 }
 
@@ -145,27 +131,15 @@ func TestEmptyChoiceOwnersDoNotInventAnswerChanges(t *testing.T) {
 		if field.Revision() != before {
 			t.Fatal("empty options advanced the empty answer")
 		}
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Fatal("non-empty options were accepted without an identity policy")
-				}
-			}()
-			field.SetOptions(base.Options("unavailable"))
-		}()
-		if field.Revision() != before {
-			t.Fatal("rejected options changed the answer revision")
-		}
 		if err := field.Validate(); err != nil {
-			t.Fatalf("empty zero-value field cannot validate: %v", err)
+			t.Fatalf("a field with nothing on offer cannot validate: %v", err)
 		}
 	}
 	if _, exists := single.Chosen(); exists || len(multiple.Taken()) != 0 {
-		t.Fatal("rejected options changed a zero-value field")
+		t.Fatal("a field with nothing on offer has an answer")
 	}
-	configured := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string]})
-	configured.SetOptions(base.Options("available"))
-	if chosen, exists := configured.Chosen(); !exists || chosen.Value != "available" {
-		t.Fatal("constructor identity was lost while the field was empty")
+	single.SetOptions(base.Options("available"))
+	if chosen, exists := single.Chosen(); !exists || chosen.Value != "available" {
+		t.Fatal("the first options after none left nothing chosen")
 	}
 }

@@ -1,96 +1,119 @@
 package base_test
 
 import (
-	"cmp"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-func TestDetachedCollectionIdentityReadsCannotChangeSelection(t *testing.T) {
-	for _, kind := range []string{"list", "table", "filter"} {
-		t.Run(kind, func(t *testing.T) {
-			var control interface {
-				Select(index int)
-				Selected() int
-				Items() []string
-			}
-			var replace func([]string)
-			original := []string{"one", "two"}
-			same := func(a, b string) bool {
-				control.Select(1)
-				return a == b
-			}
-			switch kind {
-			case "list":
-				list := base.NewList(base.ListConfig[string]{Items: original, Same: same})
-				control, replace = list, list.SetItems
-			case "table":
-				table := base.NewTable(base.ListConfig[string]{Items: original, Same: same})
-				control, replace = table, table.SetItems
-			case "filter":
-				filter := base.NewFilter(base.FilterConfig[string]{Same: same})
-				control, replace = filter, func(items []string) { filter.SetItems(items, func(s string) string { return s }) }
-				replace(original)
-			}
-			failure := func() (failure any) {
-				defer func() { failure = recover() }()
-				replace([]string{"two", "one"})
-				return nil
-			}()
-			err, _ := failure.(error)
-			if !errors.Is(err, scene.ErrBusy) || control.Selected() != 0 || !slices.Equal(control.Items(), original) {
-				t.Fatalf("comparison returned %v, selection %d, items %v", failure, control.Selected(), control.Items())
-			}
-		})
+func TestReadingAKeyCannotChangeTheSelection(t *testing.T) {
+	var list *base.List[string]
+	reading := false
+	list = base.NewList(base.ListConfig[string]{Items: []string{"one", "two"}, Key: func(item string) string {
+		if reading {
+			list.Select(1)
+		}
+		return item
+	}})
+	reading = true
+	err, _ := configurationFailure(func() { list.SetItems([]string{"two", "one"}) }).(error)
+	if !errors.Is(err, scene.ErrBusy) || list.Selected() != 0 || !slices.Equal(list.Items(), []string{"one", "two"}) {
+		t.Fatalf("reading a key returned %v, selection %d, items %v", err, list.Selected(), list.Items())
 	}
 }
 
 func TestReplacingItemsKeepsTheCursorOnTheSameItem(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		same func(a, b string) bool
-		want string
+		name                     string
+		key                      func(string) string
+		before, after, selection string
 	}{
-		{name: "identity", same: base.Equal[string], want: "b"},
-		{name: "index", want: "a"},
+		{"by key", itself, "b", "new a b c", "b"},
+		{"by place without keys", nil, "b", "new a b c", "a"},
+		{"on its row when the item is gone", itself, "b", "a c d", "c"},
+		{"on the last row when there is no such row", itself, "c", "d e", "e"},
+		{"by place where an item has no key", func(item string) string {
+			if item == "b" || item == "x" {
+				return ""
+			}
+			return item
+		}, "b", "c x a", "x"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			list := base.NewList(base.ListConfig[string]{Items: []string{"a", "b", "c"}, Same: test.same})
-			list.Select(1)
-			list.SetItems([]string{"new", "a", "b", "c"})
-			if got, _ := list.Current(); got != test.want {
-				t.Fatalf("cursor on %q, want %q", got, test.want)
+			items := []string{"a", "b", "c"}
+			list := base.NewList(base.ListConfig[string]{Items: items, Key: test.key})
+			list.Select(slices.Index(items, test.before))
+			list.SetItems(strings.Fields(test.after))
+			if got, _ := list.Current(); got != test.selection {
+				t.Fatalf("cursor on %q, want %q", got, test.selection)
 			}
 		})
 	}
 }
 
-func TestAFilterFollowsItsItemAcrossASourceRefreshButNotANewPattern(t *testing.T) {
-	text := func(s string) string { return s }
-	filter := base.NewFilter(base.FilterConfig[string]{Same: base.Equal[string]})
-	filter.SetItems([]string{"alpha", "beta", "gamma"}, text)
-	filter.Select(2)
-	filter.SetItems([]string{"delta", "gamma", "alpha", "beta"}, text)
-	if got, _ := filter.Current(); got != "gamma" {
-		t.Fatalf("refresh moved the cursor to %q, want gamma", got)
+// Two items with one key would leave the cursor to follow whichever a lookup happened
+// to find, so they are refused while the list can still be left as it was.
+func TestItemsThatShareAKeyAreRefusedWhole(t *testing.T) {
+	list := base.NewList(base.ListConfig[string]{Items: []string{"a", "b"}, Key: itself, Text: itself})
+	list.SetPattern("b")
+	published := 0
+	list.Subscribe(func() { published++ })
+	for name, change := range map[string]func(){
+		"items": func() { list.SetItems([]string{"b", "c", "b"}) },
+		"reset": func() { list.Reset("", []string{"c", "c"}) },
+	} {
+		if configurationFailure(change) == nil {
+			t.Fatalf("%s accepted two items with one key", name)
+		}
 	}
-	filter.SetPattern("a")
-	if filter.Selected() != 0 {
-		t.Fatalf("a new pattern left the cursor at %d, want the top", filter.Selected())
+	if got := shownItems(list); published != 0 || list.Pattern() != "b" || !slices.Equal(got, []string{"b"}) {
+		t.Fatalf("a refused change published %d times and left %q matching %q", published, list.Pattern(), got)
 	}
 }
 
-func TestATableFollowsItsItemThroughItsSort(t *testing.T) {
-	table := base.NewTable(base.ListConfig[int]{Items: []int{3, 1, 2}, Same: base.Equal[int]})
-	table.SetSortColumns(func(int) func(a, b int) int { return cmp.Compare[int] })
-	table.SortBy(0)
-	table.Select(2)
-	table.SetItems([]int{0, 3, 2, 1})
-	if got, _ := table.Current(); got != 3 {
-		t.Fatalf("cursor on %d after replacement, want 3", got)
+func TestARefreshFollowsTheItemButNotANewPattern(t *testing.T) {
+	list := base.NewList(base.ListConfig[string]{Items: []string{"alpha", "beta", "gamma"}, Key: itself, Text: itself})
+	list.Select(2)
+	list.SetItems([]string{"delta", "gamma", "alpha", "beta"})
+	if got, _ := list.Current(); got != "gamma" {
+		t.Fatalf("refresh moved the cursor to %q, want gamma", got)
+	}
+	list.SetPattern("a")
+	if list.Selected() != 0 {
+		t.Fatalf("a new pattern left the cursor at %d, want the top", list.Selected())
+	}
+	list.Select(1)
+	before, _ := list.Current()
+	list.SetItems([]string{"zebra", "alpha", "gamma", "beta", "delta"})
+	if got, _ := list.Current(); got != before {
+		t.Fatalf("a refresh under a pattern moved the cursor from %q to %q", before, got)
+	}
+}
+
+func TestARefreshKeepsTheItemUnderTheCursorInView(t *testing.T) {
+	scenes := scenetest.For(t)
+	list := base.NewList(base.ListConfig[string]{Items: []string{"a", "b", "c"}, Key: itself, Text: itself})
+	scenes.Paint(1, 2, list)
+	list.SetItems([]string{"x", "y", "z", "a", "b", "c"})
+	if got := scenes.Paint(1, 2, list); !slices.Equal(got, []string{"z", "a"}) {
+		t.Fatalf("the cursor's item moved to the fourth row and the window shows %q", got)
+	}
+}
+
+func TestARefreshFollowsTheItemThroughASort(t *testing.T) {
+	list := base.NewList(base.ListConfig[record]{
+		Items: []record{{"three", 3}, {"one", 1}, {"two", 2}}, Key: func(r record) string { return r.name },
+		SortColumns: []func(a, b record) int{func(a, b record) int { return a.size - b.size }},
+	})
+	list.SortBy(0)
+	list.Select(2)
+	list.SetItems([]record{{"zero", 0}, {"three", 3}, {"two", 2}, {"nine", 9}})
+	if got, _ := list.Current(); got.name != "three" || list.Selected() != 2 {
+		t.Fatalf("cursor on %q at row %d after replacement, want three on row 2", got.name, list.Selected())
 	}
 }

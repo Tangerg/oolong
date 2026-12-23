@@ -1,12 +1,13 @@
 package base_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/fuzzy"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -36,16 +37,36 @@ func TestAppearanceCallbacksCannotRewriteMatchOffsetsAfterTheyReturn(t *testing.
 		}
 	}
 
-	f := base.NewFilter(base.FilterConfig[string]{})
 	var saved []int
-	f.SetRow(func(_ grid.View, _ int, _ string, match fuzzy.Match, _ bool) { saved = match.At })
-	f.SetItems([]string{"ab"}, func(s string) string { return s })
-	f.SetPattern("b")
-	filterRoot := scenes.Mount(f.Element())
-	filterRoot.Draw(grid.NewSurface(8, 1).View())
+	list := base.NewList(base.ListConfig[string]{
+		Items: []string{"ab"}, Text: itself,
+		Row: func(_ base.RowView, row base.Row[string]) { saved = row.Match.At },
+	})
+	list.SetPattern("b")
+	listRoot := scenes.Mount(list.Element())
+	listRoot.Draw(grid.NewSurface(8, 1).View())
 	saved[0] = 9
-	filterRoot.Draw(grid.NewSurface(8, 1).View())
+	listRoot.Draw(grid.NewSurface(8, 1).View())
 	if !slices.Equal(saved, []int{1}) {
 		t.Errorf("retained match offsets changed a later frame: %v", saved)
+	}
+}
+
+func TestReadingAnItemCannotPaintThroughARetainedRow(t *testing.T) {
+	var previous base.RowView
+	list := base.NewList(base.ListConfig[string]{
+		Items: []string{"x", "y"},
+		Text: func(item string) string {
+			if !previous.Empty() {
+				previous.Text(0, 0, "unexpected", grid.Style{})
+			}
+			return item
+		},
+		Row: func(view base.RowView, _ base.Row[string]) { previous = view },
+	})
+	surface := grid.NewSurface(12, 2)
+	root := scenetest.For(t).Mount(list)
+	if err, _ := configurationFailure(func() { root.Draw(surface.View()) }).(error); !errors.Is(err, scene.ErrBusy) {
+		t.Fatalf("reading an item could write through a retained row: panic=%v, rows=%q", err, surface.Rows())
 	}
 }

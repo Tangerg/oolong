@@ -3,6 +3,7 @@ package base
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -34,7 +35,7 @@ var (
 )
 
 func (s *Select[T]) Ask() string {
-	return s.label + choices(s.list.items)
+	return s.label + spokenOptions(s.list.items)
 }
 
 // Reply takes a number or one of the labels.
@@ -44,13 +45,13 @@ func (s *Select[T]) Reply(said string) error {
 		if err != nil {
 			return err
 		}
-		s.selectAt(at)
+		s.list.Select(at)
 		return nil
 	}, s.Revision, s.checkAnswer)
 }
 
 func (m *MultiSelect[T]) Ask() string {
-	return m.label + choices(m.list.items) + " — several, separated by commas"
+	return m.label + spokenOptions(m.list.items) + " — several, separated by commas"
 }
 
 // Reply takes numbers or labels, separated by commas. A reply that is exactly one
@@ -62,7 +63,7 @@ func (m *MultiSelect[T]) Reply(said string) error {
 		if named := namedBy(strings.TrimSpace(said), m.list.items); named.exact >= 0 && !named.ambiguousExact {
 			parts = []string{said}
 		}
-		var values []T
+		var taken []int
 		for _, part := range parts {
 			if strings.TrimSpace(part) == "" {
 				continue
@@ -71,9 +72,10 @@ func (m *MultiSelect[T]) Reply(said string) error {
 			if err != nil {
 				return err
 			}
-			values = append(values, m.list.items[at].Value)
+			taken = append(taken, at)
 		}
-		taken, _ := m.indices(m.list.items, values)
+		slices.Sort(taken)
+		taken = slices.Compact(taken)
 		if !m.admits(len(taken)) {
 			return fmt.Errorf("at most %d may be chosen", m.limit)
 		}
@@ -82,7 +84,7 @@ func (m *MultiSelect[T]) Reply(said string) error {
 	}, m.Revision, m.checkAnswer)
 }
 
-func choices[T any](options []Option[T]) string {
+func spokenOptions[T any](options []Option[T]) string {
 	var b strings.Builder
 	for i, option := range options {
 		b.WriteString(" ")

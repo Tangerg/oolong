@@ -23,8 +23,8 @@ func TestChoiceFieldsEndTheListsAcceptedGesture(t *testing.T) {
 	} {
 		for _, end := range []string{"outside release", "label press", "blur"} {
 			t.Run(end+"/"+test.name, func(t *testing.T) {
-				one := base.NewSelect(base.SelectConfig[string]{Label: "Choice", Same: base.Equal[string]})
-				many := base.NewMultiSelect(base.MultiSelectConfig[string]{Label: "Choice", Same: base.Equal[string]})
+				one := base.NewSelect(base.SelectConfig[string]{Label: "Choice"})
+				many := base.NewMultiSelect(base.MultiSelectConfig[string]{Label: "Choice"})
 				one.SetOptions(base.Options("a", "b", "c"))
 				many.SetOptions(base.Options("a", "b", "c"))
 				var field base.Field = one
@@ -116,8 +116,8 @@ func TestChoiceFieldsDoNotScrollThroughTheirLabels(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	for _, multiple := range []bool{false, true} {
-		one := base.NewSelect(base.SelectConfig[string]{Label: "Choice", Same: base.Equal[string]})
-		many := base.NewMultiSelect(base.MultiSelectConfig[string]{Label: "Choice", Same: base.Equal[string]})
+		one := base.NewSelect(base.SelectConfig[string]{Label: "Choice"})
+		many := base.NewMultiSelect(base.MultiSelectConfig[string]{Label: "Choice"})
 		one.SetOptions(base.Options("a", "b", "c"))
 		many.SetOptions(base.Options("a", "b", "c"))
 		var field base.Field = one

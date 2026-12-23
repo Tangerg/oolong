@@ -242,6 +242,30 @@ func TestFilterPreservesEachCandidatesScoreAndOffsets(t *testing.T) {
 	}
 }
 
+// Rank differs from FilterFunc only in what it leaves out, so a list ordered by one
+// and highlighted by the other cannot disagree with itself.
+func TestRankOrdersItemsAsFilterFuncDoes(t *testing.T) {
+	items := []string{"core/term/pty.go", "", "pty", "README.md", "examples/party.go", "PTY", "p/t/y"}
+	text := func(item string) string { return item }
+	for _, pattern := range []string{"pty", "e", "go", "absent"} {
+		matcher := fuzzy.NewMatcher(pattern)
+		if matcher.Pattern() != pattern {
+			t.Fatalf("a matcher for %q says it looks for %q", pattern, matcher.Pattern())
+		}
+		want := []int{}
+		for _, hit := range fuzzy.FilterFunc(pattern, items, text) {
+			want = append(want, hit.Index)
+		}
+		if got := matcher.Rank(items, text); !slices.Equal(got, want) {
+			t.Errorf("Rank(%q) = %v, want %v", pattern, got, want)
+		}
+	}
+	every := fuzzy.NewMatcher("")
+	if got := every.Rank(items, nil); !slices.Equal(got, []int{0, 1, 2, 3, 4, 5, 6}) {
+		t.Errorf("an empty pattern ranked %v, want every item in its place", got)
+	}
+}
+
 func BenchmarkMissingPaletteSuffix(b *testing.B) {
 	label := strings.Repeat("a ", 3000)
 	b.ReportAllocs()

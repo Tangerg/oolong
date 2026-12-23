@@ -89,6 +89,8 @@ func (t Theme) Look() base.Look {
 		Danger:    t.Danger,
 		Taken:     t.Glyphs.Taken,
 		Free:      t.Glyphs.Free,
+		Expanded:  t.Glyphs.Expanded,
+		Collapsed: t.Glyphs.Collapsed,
 	}
 }
 

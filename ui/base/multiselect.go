@@ -1,66 +1,73 @@
 package base
 
 import (
+	"context"
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// MultiSelect keeps a set of choices independently of its cursor. Options with
-// the same identity are aliases. Selecting any alias changes all of them, and
-// the first supplies the value and order in [MultiSelect.Taken].
+// MultiSelect keeps a set of choices independently of its cursor. [Toggle] or a click
+// takes the option on a row, or gives it back.
 // Construct it with [NewMultiSelect]. A MultiSelect must not be copied after first use.
 type MultiSelect[T any] struct {
-	choiceList[T]
-	// Each selected value is represented by its first equivalent option index.
+	choices[T]
+	// taken lists the options in the answer by their place, ascending.
 	taken []int
 	limit int
 	check func([]T) error
 }
 
-// MultiSelectConfig supplies available options and an initial chosen set. Unknown values and duplicates are removed at the owner boundary.
 type MultiSelectConfig[T any] struct {
-	Key     string
-	Initial []T
+	Key string
+	// Initial holds the keys of the options taken to start with. Keys not on offer are
+	// ignored.
+	Initial []string
 	Options []Option[T]
 	Label   string
-	// Same has the same lifetime and purity contract as SelectConfig.Same.
-	Same  func(T, T) bool
-	Check func([]T) error
-	Rows  int
+	Check   func([]T) error
+	// Rows caps how many options are shown at once. Zero shows them all.
+	Rows int
 	// Limit is how many choices may be taken at once; zero allows every option.
 	// It applies before Initial, which must respect it.
 	Limit int
 	// Keys of nil uses [DefaultMultiSelectKeys].
 	Keys *keymap.Map
-	Row  ChoiceRow[T]
+	// Row draws one option. Nil draws its label with a mark for the answer.
+	Row RowPainter[Option[T]]
 }
 
 // NewMultiSelect panics for negative Rows or Limit, an Initial set larger than
-// Limit, or non-empty Options without Same. Its chosen set is canonical; returned
-// slices are detached observations.
+// Limit, or two options that share a key.
 func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
-	requireNonNegative("choice Rows", config.Rows)
 	requireNonNegative("multi-select Limit", config.Limit)
-	m := &MultiSelect[T]{
-		check: config.Check, limit: config.Limit,
-		label: strings.Clone(config.Label), sameIdentity: config.Same, rowLimit: config.Rows, rowPainter: config.Row,
-	}
-	element := scene.NewElement(scene.ElementConfig{
+	m := &MultiSelect[T]{check: config.Check, limit: config.Limit}
+	m.configure(config.Label, config.Rows, config.Row, rowsPolicy[Option[T]]{
+		describe: func(at int, row Row[Option[T]]) Row[Option[T]] {
+			_, row.Taken = slices.BinarySearch(m.taken, at)
+			return row
+		},
+		own: func(row int, action keymap.Action) bool {
+			if action == Toggle {
+				m.toggle(row)
+			}
+			return action == Toggle
+		},
+		click: Toggle,
+	})
+	m.attach(scene.NewElement(scene.ElementConfig{
 		Key: config.Key, Measure: layout.MeasureRows(m.HeightForWidth), Paint: m.Draw,
 		Handle: m.handleEvent, Focusable: always, FocusChanged: m.focusChanged,
 		Content: m.list.contentVersion,
 		Semantics: func() scene.Semantic {
 			return withFeedback(scene.Semantic{Role: scene.RoleList, Name: m.label, Value: m.takenLabels()}, m.Error())
-		}, Actions: append(collectionActions(&m.list, m.choiceState), m.setTakenAction()),
-	})
-	m.present(element, config.Keys, multiSelectKeys, m.Do)
+		}, Actions: []scene.ActionBinding{m.list.readAction(), m.list.selectAction(), m.setTakenAction()},
+	}), config.Keys, multiSelectKeys)
 	m.SetOptions(config.Options)
-	taken, _ := m.indices(m.list.items, config.Initial)
+	taken := m.places(config.Initial)
 	if !m.admits(len(taken)) {
 		panic("base: multi-select Initial exceeds its Limit")
 	}
@@ -68,21 +75,24 @@ func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
 	return m
 }
 
-// SetOptions replaces what is on offer. MultiSelect owns the slice and preserves
-// each taken identity that remains available, wherever it moved. The replacement
-// supplies the complete values, so a non-empty prior answer advances Revision even
-// when every identity is retained. Non-empty options panic without Same.
-// Required reads and identity comparisons finish before options or selection change.
-// An abnormal exit during preparation preserves the previous field.
+// SetOptions replaces what is on offer. Every option taken stays taken wherever it
+// moved, as the cursor stays on its own. The slice is copied. The replacement supplies
+// the complete values, so a non-empty prior answer advances Revision even when every
+// option in it remains. SetOptions panics, leaving the field as it was, for two options
+// that share a key.
 func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
-	m.requireReplacement(options)
-	before := m.Taken()
-	taken, _ := m.indices(options, before)
-	revision := m.revision
-	if len(before) != 0 {
-		revision++
-	}
-	m.replace(options, m.list.selected, revision, func() { m.taken = taken })
+	m.replace(options, func(successor func(int) int) bool {
+		answered := len(m.taken) != 0
+		taken := make([]int, 0, len(m.taken))
+		for _, at := range m.taken {
+			if next := successor(at); next >= 0 {
+				taken = append(taken, next)
+			}
+		}
+		slices.Sort(taken)
+		m.taken = taken
+		return answered
+	})
 }
 
 // SetLimit changes how many choices may be taken at once. Zero allows every option.
@@ -96,25 +106,21 @@ func (m *MultiSelect[T]) SetLimit(limit int) {
 	}
 	m.limit = limit
 	m.invalidateValidation()
-	if !limitAdmits(limit, len(m.taken)) {
+	if !m.admits(len(m.taken)) {
 		m.store(m.taken[:limit])
 		return
 	}
 	m.element.Invalidate()
 }
 
-// limitAdmits is the one choice-limit rule. Interactive paths refuse a count it
-// does not admit; programmatic replacement keeps the earliest choices it does.
-func limitAdmits(limit, count int) bool { return limit == 0 || count <= limit }
-
-func (m *MultiSelect[T]) admits(count int) bool { return limitAdmits(m.limit, count) }
+// admits is the one choice-limit rule. Interactive paths refuse a count it does not
+// admit; programmatic replacement keeps the earliest choices it does.
+func (m *MultiSelect[T]) admits(count int) bool { return m.limit == 0 || count <= m.limit }
 
 // Limit reports how many choices may be taken at once. Zero allows every option.
-func (m *MultiSelect[T]) Limit() int {
-	return m.limit
-}
+func (m *MultiSelect[T]) Limit() int { return m.limit }
 
-// Taken returns a copy of the selected values in option order.
+// Taken returns the values taken, in option order.
 func (m *MultiSelect[T]) Taken() []T {
 	if len(m.taken) == 0 {
 		return nil
@@ -126,81 +132,56 @@ func (m *MultiSelect[T]) Taken() []T {
 	return out
 }
 
-func (m *MultiSelect[T]) indices(options []Option[T], values []T) ([]int, bool) {
-	var indices []int
-	complete := true
-	m.element.ReadOnly(func() {
-		for _, value := range values {
-			if at := optionIndex(options, value, m.sameIdentity); at >= 0 {
-				indices = append(indices, at)
-			} else {
-				complete = false
-			}
+// takenKeys are the keys of the options taken, in option order.
+func (m *MultiSelect[T]) takenKeys() []string {
+	keys := make([]string, len(m.taken))
+	for i, at := range m.taken {
+		keys[i] = m.list.items[at].key()
+	}
+	return keys
+}
+
+func (m *MultiSelect[T]) takenLabels() string {
+	labels := make([]string, len(m.taken))
+	for i, at := range m.taken {
+		labels[i] = m.list.items[at].Label
+	}
+	return strings.Join(labels, ", ")
+}
+
+// places finds the options with the given keys, each once and in option order.
+func (m *MultiSelect[T]) places(keys []string) []int {
+	var places []int
+	for _, key := range keys {
+		if at, ok := m.find(key); ok {
+			places = append(places, at)
 		}
-	})
-	slices.Sort(indices)
-	return slices.Compact(indices), complete
+	}
+	slices.Sort(places)
+	return slices.Compact(places)
 }
 
 // Toggle takes the option under the cursor, or gives it back, and reports whether
 // anything changed. Nothing changes when the limit is reached.
 func (m *MultiSelect[T]) Toggle() bool {
 	requireMutable(m.element)
-	return m.toggle()
+	return m.toggle(m.list.Selected())
 }
 
-func (m *MultiSelect[T]) toggle() bool {
-	option, ok := m.list.Current()
-	if !ok {
+func (m *MultiSelect[T]) toggle(at int) bool {
+	place, taken := slices.BinarySearch(m.taken, at)
+	switch {
+	case at < 0:
 		return false
-	}
-	at := readProjection(m.element, func() int { return optionIndex(m.list.items, option.Value, m.sameIdentity) })
-	if at < 0 {
+	case taken:
+		m.taken = slices.Delete(m.taken, place, place+1)
+	case !m.admits(len(m.taken) + 1):
 		return false
-	}
-	pos, selected := slices.BinarySearch(m.taken, at)
-	if selected {
-		m.taken = slices.Delete(m.taken, pos, pos+1)
-	} else {
-		if !m.admits(len(m.taken) + 1) {
-			return false
-		}
-		m.taken = slices.Insert(m.taken, pos, at)
+	default:
+		m.taken = slices.Insert(m.taken, place, at)
 	}
 	m.answerChanged()
 	return true
-}
-
-func (m *MultiSelect[T]) Draw(v scene.Frame) {
-	m.DrawWith(v, Look{})
-}
-
-func (m *MultiSelect[T]) DrawWith(v scene.Frame, look Look) {
-	m.drawRows(v, look, func(option Option[T], _ bool) bool {
-		return readProjection(m.element, func() bool { return m.isTaken(option.Value) })
-	})
-}
-
-func (m *MultiSelect[T]) isTaken(value T) bool {
-	return slices.ContainsFunc(m.taken, func(at int) bool {
-		return m.sameIdentity(m.list.items[at].Value, value)
-	})
-}
-
-func (m *MultiSelect[T]) handleEvent(event scene.Event) scene.EventResult {
-	if mouse, ok := event.Input().(input.Mouse); ok {
-		return event.Result(m.list.mouse(event, m.local(event, mouse), m.list.Select))
-	}
-	return m.list.keys.answer(event)
-}
-
-func (m *MultiSelect[T]) Do(action keymap.Action) bool {
-	requireMutable(m.element)
-	if action == Toggle {
-		m.toggle()
-		return true
-	}
-	return m.list.Do(action)
 }
 
 func (m *MultiSelect[T]) Validate() error { return m.validate(nil, m.Revision, m.checkAnswer) }
@@ -220,14 +201,14 @@ func (m *MultiSelect[T]) checkAnswer() error {
 	return m.check(m.Taken())
 }
 
-func (m *MultiSelect[T]) focusChanged(has bool) { m.choiceList.focusChanged(has, m.Validate) }
+func (m *MultiSelect[T]) focusChanged(has bool) { m.choices.focusChanged(has, m.Validate) }
 
-// SetTaken replaces the chosen set. Unavailable and duplicate values are discarded,
-// and beyond the limit the earliest choices in option order are kept, as when the
-// limit is lowered.
-func (m *MultiSelect[T]) SetTaken(values []T) {
+// SetTaken takes the options with the given keys and no others. Keys not on offer are
+// ignored, and beyond the limit the earliest choices in option order are kept, as when
+// the limit is lowered.
+func (m *MultiSelect[T]) SetTaken(keys []string) {
 	requireMutable(m.element)
-	taken, _ := m.indices(m.list.items, values)
+	taken := m.places(keys)
 	if !m.admits(len(taken)) {
 		taken = taken[:m.limit]
 	}
@@ -245,4 +226,26 @@ func (m *MultiSelect[T]) store(taken []int) {
 func (m *MultiSelect[T]) answerChanged() {
 	m.revision++
 	m.element.Invalidate()
+}
+
+func (m *MultiSelect[T]) setTakenAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[[]string, []string]{
+		ID: scene.ActionSetValue, Label: "Set chosen values",
+		Availability: func(keys []string) scene.Availability {
+			for _, key := range keys {
+				if _, ok := m.find(key); !ok {
+					return scene.Unavailable(unavailableValue)
+				}
+			}
+			if !m.admits(len(m.places(keys))) {
+				return scene.Unavailable("selection exceeds the choice limit")
+			}
+			return scene.Availability{}
+		},
+		Run: func(_ context.Context, keys []string) (scene.ActionResult[[]string], error) {
+			before := m.revision
+			m.SetTaken(keys)
+			return scene.ActionResult[[]string]{State: scene.AppliedIf(m.revision != before), Value: m.takenKeys()}, nil
+		},
+	}).Binding()
 }

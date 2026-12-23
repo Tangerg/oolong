@@ -1,8 +1,8 @@
 package base
 
 import (
-	"cmp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,8 +62,8 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 	list := NewList(ListConfig[string]{})
 	list.SetItems([]string{"one"})
 	text := NewText(TextConfig{Initial: "text"})
-	one := NewSelect(SelectConfig[string]{Same: Equal[string], Options: Options("one")})
-	many := NewMultiSelect(MultiSelectConfig[string]{Same: Equal[string], Options: Options("one")})
+	one := NewSelect(SelectConfig[string]{Options: Options("one")})
+	many := NewMultiSelect(MultiSelectConfig[string]{Options: Options("one")})
 	confirm := NewConfirm(ConfirmConfig{})
 	for _, test := range []struct {
 		name    string
@@ -96,7 +96,7 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 }
 
 func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
-	many := NewMultiSelect(MultiSelectConfig[string]{Same: Equal[string]})
+	many := NewMultiSelect(MultiSelectConfig[string]{})
 	many.SetOptions(Options("a", "b"))
 	many.Toggle()
 	var observed []string
@@ -124,41 +124,31 @@ func TestCompletionDismissCancellationMayReopen(t *testing.T) {
 }
 
 func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
-	filter := NewFilter(FilterConfig[string]{})
-	filter.SetItems([]string{"aa", "ab", "ba", "bb"}, func(s string) string { return s })
-	table := NewTable(ListConfig[int]{})
-	table.SetSortColumns(func(column int) func(int, int) int {
-		if column != 0 {
-			return nil
-		}
-		return cmp.Compare[int]
+	list := NewList(ListConfig[string]{
+		Items: []string{"aa", "ab", "ba", "bb"}, Text: func(s string) string { return s },
+		SortColumns: []func(string, string) int{strings.Compare},
 	})
-	table.SetItems([]int{3, 2, 1})
-	table.Select(0)
 	for _, test := range []struct {
-		name     string
-		bindings *Bindings
-		change   func()
-		cancel   func()
-		verify   func() bool
+		name   string
+		change func()
+		cancel func()
+		verify func() bool
 	}{
 		{
-			name:     "filter",
-			bindings: filter.Bindings(),
-			change:   func() { filter.SetPattern("a") },
-			cancel:   func() { filter.SetPattern("b"); filter.Select(1) },
-			verify:   func() bool { return filter.Pattern() == "b" && filter.Selected() == 1 },
+			name:   "pattern",
+			change: func() { list.SetPattern("a") },
+			cancel: func() { list.SetPattern("b"); list.Select(1) },
+			verify: func() bool { return list.Pattern() == "b" && list.Selected() == 1 },
 		},
 		{
-			name:     "table",
-			bindings: table.Bindings(),
-			change:   func() { table.SortBy(0) },
-			cancel:   func() { table.Select(1) },
-			verify:   func() bool { return table.Selected() == 1 },
+			name:   "sort",
+			change: func() { list.SortBy(0) },
+			cancel: func() { list.Select(0) },
+			verify: func() bool { return list.Selected() == 0 },
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			begin(t, test.bindings, test.cancel)
+			begin(t, list.Bindings(), test.cancel)
 			test.change()
 			if !test.verify() {
 				t.Fatal("older derived-collection operation overwrote cancellation's completed transition")
@@ -167,21 +157,20 @@ func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
 	}
 }
 
-func TestSettingsContextCancellationCannotContinueANewerSequence(t *testing.T) {
-	settings := NewSettings(SettingsConfig[string]{})
-	settings.SetItems([]string{"a", "b"})
+func TestCursorCancellationCannotContinueANewerSequence(t *testing.T) {
+	list := NewList(ListConfig[string]{Items: []string{"a", "b"}})
 	var keys keymap.Map
 	keys.Bind("prefix", input.Chord{Rune: 'g'})
 	keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 	keys.Bind("other", input.Chord{Rune: 'h'}, input.Chord{Rune: 'h'})
-	settings.Bindings().SetMap(&keys)
+	list.Bindings().SetMap(&keys)
 	keys.SetResolver(func(time.Duration, func()) func() {
-		return func() { settings.Bindings().Handle(input.Key{Rune: 'h'}) }
+		return func() { list.Bindings().Handle(input.Key{Rune: 'h'}) }
 	})
-	settings.Bindings().Handle(input.Key{Rune: 'g'})
-	settings.Select(1)
-	settings.Bindings().Handle(input.Key{Rune: 'x'})
-	if got := settings.Bindings().matcher.Keys().String(); got != "h" {
+	list.Bindings().Handle(input.Key{Rune: 'g'})
+	list.Select(1)
+	list.Bindings().Handle(input.Key{Rune: 'x'})
+	if got := list.Bindings().matcher.Keys().String(); got != "h" {
 		t.Fatalf("interrupted key replaced cancellation's sequence: %q", got)
 	}
 }
@@ -191,8 +180,8 @@ func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
 	tabs := NewTabs(TabsConfig{})
 	completion := NewCompletion(CompletionConfig{})
 	tree := NewTree(TreeConfig[string]{})
-	one := NewSelect(SelectConfig[string]{Same: Equal[string]})
-	many := NewMultiSelect(MultiSelectConfig[string]{Same: Equal[string]})
+	one := NewSelect(SelectConfig[string]{})
+	many := NewMultiSelect(MultiSelectConfig[string]{})
 	for _, test := range []struct {
 		name     string
 		set      func(string)
@@ -204,7 +193,7 @@ func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
 		{"completion", func(value string) { completion.Offer(Token{}, []Candidate{{Label: value}}) }, func() string { return completion.list.items[0].Label }, completion.Bindings()},
 		{"select", func(value string) { one.SetOptions(Options(value)) }, func() string { return one.list.items[0].Label }, one.Bindings()},
 		{"multi", func(value string) { many.SetOptions(Options(value)) }, func() string { return many.list.items[0].Label }, many.Bindings()},
-		{"tree", func(value string) { tree.SetNodes([]Node[string]{{Item: value}}) }, func() string { return tree.nodes[0].item }, tree.Bindings()},
+		{"tree", func(value string) { tree.SetItems([]string{value}) }, func() string { return tree.items[0] }, tree.Bindings()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.set("initial")

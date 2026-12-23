@@ -94,7 +94,7 @@ type Table struct {
 	Header bool
 	// Sorted says which order the rows are in, when they are in one at all, so the
 	// header can mark it — the only way a reader can tell an order from a
-	// coincidence. It is [base.Table.Sorted]'s shape, so wiring the two together is
+	// coincidence. It is [base.List.Sorted]'s shape, so wiring the two together is
 	// Sorted: rows.Sorted. It may run during drawing and must only observe
 	// ordering state.
 	Sorted func() (base.SortOrder, bool)

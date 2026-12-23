@@ -27,7 +27,6 @@ func TestKeysForNamesTheDefaultsAControllerHandles(t *testing.T) {
 		want    *keymap.Map
 	}{
 		"list":       {base.NewList(base.ListConfig[string]{}).Bindings().Keys, base.SelectNext, base.DefaultListKeys()},
-		"filter":     {base.NewFilter(base.FilterConfig[string]{}).Bindings().Keys, base.SelectNext, base.DefaultListKeys()},
 		"tree":       {base.NewTree(base.TreeConfig[string]{}).Bindings().Keys, base.Expand, base.DefaultTreeKeys()},
 		"tabs":       {base.NewTabs(base.TabsConfig{}).Bindings().Keys, base.NextTab, base.DefaultTabsKeys()},
 		"completion": {base.NewCompletion(base.CompletionConfig{}).Bindings().Keys, base.Accept, base.DefaultCompletionKeys()},

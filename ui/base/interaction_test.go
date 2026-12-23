@@ -1,11 +1,14 @@
 package base_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
@@ -34,7 +37,11 @@ func TestCommandCandidatesRankVisibleFieldsAndPreserveHighlights(t *testing.T) {
 
 func TestKeyboardActivationRequiresTheWrittenRow(t *testing.T) {
 	var chosen string
-	list := base.NewList(base.ListConfig[string]{Items: []string{"first", "second"}, Activate: func(_ int, item string) { chosen = item }})
+	choose := func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
+		chosen = item
+		return scene.Applied, nil
+	}
+	list := base.NewList(base.ListConfig[string]{Items: []string{"first", "second"}, Act: choose})
 	root := scenetest.For(t).Mount(list.Element())
 	enter := input.Key{Code: input.Enter}
 	blocked := func() {
@@ -58,17 +65,16 @@ func TestKeyboardActivationRequiresTheWrittenRow(t *testing.T) {
 		t.Fatalf("chosen %q", chosen)
 	}
 
-	filter := base.NewFilter(base.FilterConfig[string]{Activate: func(_ int, item string) { chosen = item }})
-	filter.SetItems([]string{"red", "green"}, func(s string) string { return s })
-	f := scenetest.For(t).Mount(filter.Element())
-	f.Draw(view)
-	filter.SetPattern("gr")
-	if _, ok := filter.PresentedCurrent(); ok || !filter.Bindings().Handle(enter) || chosen != "B" {
+	list = base.NewList(base.ListConfig[string]{Items: []string{"red", "green"}, Text: itself, Act: choose})
+	root = scenetest.For(t).Mount(list.Element())
+	root.Draw(view)
+	list.SetPattern("gr")
+	if _, ok := list.PresentedCurrent(); ok || !list.Bindings().Handle(enter) || chosen != "B" {
 		t.Fatal("unpainted match accepted")
 	}
-	f.Draw(view)
-	if v, ok := filter.PresentedCurrent(); !ok || v != "green" || !filter.Bindings().Handle(enter) || chosen != v {
-		t.Fatalf("filtered selection = %q, chosen = %q", v, chosen)
+	root.Draw(view)
+	if v, ok := list.PresentedCurrent(); !ok || v != "green" || !list.Bindings().Handle(enter) || chosen != v {
+		t.Fatalf("matching selection = %q, chosen = %q", v, chosen)
 	}
 }
 

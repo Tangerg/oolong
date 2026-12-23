@@ -21,52 +21,39 @@ func TestCollectionPreparationCannotMutateTheSelectionItProjects(t *testing.T) {
 		func() { defer func() { failure, _ = recover().(error) }(); attempt() }()
 		return errors.Is(failure, scene.ErrBusy)
 	}
-	t.Run("table", func(t *testing.T) {
-		table := base.NewTable(base.ListConfig[int]{})
-		table.SetItems([]int{3, 2, 1})
-		table.SetSortColumns(singleSortColumn(func(a, b int) int {
-			if !denied(func() { table.Select(1) }) {
+	t.Run("sort", func(t *testing.T) {
+		var list *base.List[int]
+		list = numbers(func(a, b int) int {
+			if !denied(func() { list.Select(1) }) {
 				t.Fatal("comparator moved the cursor before ordering committed")
 			}
 			return cmp.Compare(a, b)
-		}))
-		table.SortBy(0)
-		if value, _ := table.Current(); value != 3 {
+		}, 3, 2, 1)
+		list.SortBy(0)
+		if value, _ := list.Current(); value != 3 {
 			t.Fatal(value)
 		}
 	})
-	t.Run("filter", func(t *testing.T) {
-		filter := base.NewFilter(base.FilterConfig[string]{})
-		filter.SetItems([]string{"alfa", "beta"}, func(s string) string {
-			if !denied(func() { filter.Select(1) }) {
+	t.Run("pattern", func(t *testing.T) {
+		var list *base.List[string]
+		list = base.NewList(base.ListConfig[string]{Items: []string{"alfa", "beta"}, Text: func(s string) string {
+			if !denied(func() { list.Select(1) }) {
 				t.Fatal("ranking moved the source cursor")
 			}
 			return s
-		})
-		filter.SetPattern("a")
+		}})
+		list.SetPattern("a")
 	})
-	t.Run("select", func(t *testing.T) {
-		var s *base.Select[string]
-		s = base.NewSelect(base.SelectConfig[string]{Same: func(a, b string) bool {
-			if s != nil && !denied(func() { s.SetOptions(nil) }) {
-				t.Fatal("comparison replaced its own option set")
+	t.Run("depth", func(t *testing.T) {
+		var tree *base.Tree[int]
+		config := base.TreeConfig[int]{Items: []int{0, 1}, Depth: func(level int) int {
+			if tree != nil && !denied(func() { tree.Open(0) }) {
+				t.Fatal("reading a depth opened a branch of the hierarchy being replaced")
 			}
-			return a == b
-		}, Options: base.Options("one", "two")})
-		s.Choose("two")
-		if item, _ := s.Chosen(); item.Value != "two" {
-			t.Fatal(item)
-		}
-	})
-	t.Run("multi", func(t *testing.T) {
-		var m *base.MultiSelect[string]
-		m = base.NewMultiSelect(base.MultiSelectConfig[string]{Same: func(a, b string) bool {
-			if m != nil && !denied(func() { m.Toggle() }) {
-				t.Fatal("comparison changed selection while assembling it")
-			}
-			return a == b
-		}, Options: base.Options("one", "two")})
-		m.SetTaken([]string{"two"})
+			return level
+		}}
+		tree = base.NewTree(config)
+		tree.SetItems([]int{0, 1, 2})
 	})
 }
 

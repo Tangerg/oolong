@@ -107,35 +107,11 @@ func TestComponentCachesReleaseRemovedChildren(t *testing.T) {
 		}
 	}
 	values := []int{1, 2, 3}
-	tree := NewTree(TreeConfig[*int]{Nodes: []Node[*int]{{Item: &values[0]}, {Item: &values[1]}, {Item: &values[2]}}})
-	tree.SetNodes(tree.Nodes()[:1])
-	for i, row := range tree.list.items[:cap(tree.list.items)] {
-		if i >= len(tree.list.items) && row.node != nil {
-			t.Fatalf("tree row %d retained removed node", i)
-		}
-	}
-}
-
-func TestTreeReplacementReleasesRemovedHierarchy(t *testing.T) {
-	tree := NewTree(TreeConfig[string]{Nodes: []Node[string]{{
-		Item: "root",
-		Children: []Node[string]{{
-			Item: "branch", Children: []Node[string]{{Item: "leaf"}},
-		}},
-	}}})
-	tree.Open(0)
-	tree.Open(1)
-	if len(tree.Rows()) != 3 {
-		t.Fatal("opening both branches did not reveal the complete hierarchy")
-	}
-
-	tree.SetNodes([]Node[string]{{Item: "replacement"}})
-	if tree.nodes[0].open || len(tree.nodes[0].children) != 0 {
-		t.Fatal("replacement leaf retained the removed branch")
-	}
-	for _, row := range tree.list.items[:cap(tree.list.items)] {
-		if row.node != nil && row.node != &tree.nodes[0] {
-			t.Fatal("visible row storage retained the removed hierarchy")
+	list := NewList(ListConfig[*int]{Items: []*int{&values[0], &values[1], &values[2]}})
+	list.SetItems(list.Items()[:1])
+	for i, item := range list.items[:cap(list.items)] {
+		if i >= len(list.items) && item != nil {
+			t.Fatalf("list slot %d retained a removed item", i)
 		}
 	}
 }
@@ -159,17 +135,6 @@ func TestOwnedCollectionsReleaseOversizedBackingStorage(t *testing.T) {
 		t.Fatalf("list retains capacity %d for %d item", cap(list.items), len(list.items))
 	}
 
-	filter := NewFilter(FilterConfig[*retainedWidget]{})
-	readWidget := func(*retainedWidget) string { return "item" }
-	filter.SetItems(children, readWidget)
-	filter.SetItems(children[:1], readWidget)
-	if cap(filter.items) > 2*len(filter.items)+16 {
-		t.Fatalf("filter retains capacity %d for %d item", cap(filter.items), len(filter.items))
-	}
-	if cap(filter.list.items) > 2*len(filter.list.items)+16 {
-		t.Fatalf("filtered list retains capacity %d for %d hit", cap(filter.list.items), len(filter.list.items))
-	}
-
 	fields := make([]Field, len(children))
 	for i := range fields {
 		field := &retainedField{}
@@ -184,16 +149,13 @@ func TestOwnedCollectionsReleaseOversizedBackingStorage(t *testing.T) {
 		t.Fatalf("form retains capacity %d for %d field", cap(form.fields), len(form.fields))
 	}
 
-	nodes := make([]Node[*retainedWidget], len(children))
-	for i, child := range children {
-		nodes[i] = Node[*retainedWidget]{Item: child}
-	}
-	tree := NewTree(TreeConfig[*retainedWidget]{Nodes: nodes})
-	tree.Rows()
-	tree.SetNodes(nodes[:1])
-	tree.Rows()
-	if cap(tree.list.items) > 2*len(tree.list.items)+16 {
-		t.Fatalf("tree retains capacity %d for %d row", cap(tree.list.items), len(tree.list.items))
+	tree := NewTree(TreeConfig[*retainedWidget]{
+		Items: children, Depth: func(child *retainedWidget) int { return min(int(child.payload[0]), 1) },
+	})
+	tree.Open(0)
+	tree.Close(0)
+	if cap(tree.order) > 2*len(tree.order)+16 {
+		t.Fatalf("a closed branch retains capacity %d for %d row", cap(tree.order), len(tree.order))
 	}
 }
 
@@ -229,17 +191,17 @@ func TestLongLivedModelsDetachConcreteStrings(t *testing.T) {
 	slider.SetLabel(source)
 	assertDetached("slider label", slider.Label())
 
-	filter := NewFilter(FilterConfig[string]{})
-	filter.SetItems(nil, func(item string) string { return item })
-	filter.SetPattern(source)
-	assertDetached("filter pattern", filter.Pattern())
+	list := NewList(ListConfig[string]{})
+	list.SetPattern(source)
+	assertDetached("list pattern", list.Pattern())
 
 	editor := NewEditor(EditorConfig{})
 	editor.SetText(source)
 	assertDetached("editor text", editor.Text())
 
-	selectField := NewSelect(SelectConfig[string]{Same: Equal[string]})
-	selectField.SetOptions([]Option[string]{{Label: source, Value: "value"}})
+	selectField := NewSelect(SelectConfig[string]{})
+	selectField.SetOptions([]Option[string]{{Key: source, Label: source, Value: "value"}})
+	assertDetached("option key", selectField.Options()[0].Key)
 	assertDetached("option label", selectField.Options()[0].Label)
 }
 

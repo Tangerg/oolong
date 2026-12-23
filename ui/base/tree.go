@@ -1,394 +1,262 @@
 package base
 
 import (
+	"context"
 	"slices"
-	"strconv"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
-	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/internal/setting"
+	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-type Node[T any] struct {
-	Item     T
-	Children []Node[T]
-}
-
-type Shown[T any] struct {
-	Item T
-	// Ancestor depth starts at zero for roots; visible row order does not affect it.
-	Depth        int
-	Branch, Open bool
-}
-
-type treeNode[T any] struct {
-	item     T
-	children []treeNode[T]
-	open     bool
-}
-
-// Visible rows borrow their node; detached public snapshots retain no hierarchy.
-type treeRow[T any] struct {
-	node  *treeNode[T]
-	depth int
-}
-
-func (r treeRow[T]) shown() Shown[T] {
-	return Shown[T]{Item: r.node.item, Depth: r.depth, Branch: len(r.node.children) > 0, Open: r.node.open}
-}
-
-// Tree owns open branches, the visible cursor and keyboard navigation for a
-// hierarchy of [Node] values. The caller supplies the row painter and branch marks.
+// Tree shows a hierarchy one item to a row. It owns which branches are open, the
+// cursor and scrolling. The items are a flat list in the order a fully open tree shows
+// them, and [TreeConfig.Depth] says how deep each one is.
 // Construct it with [NewTree]. A Tree must not be copied after first use.
 type Tree[T any] struct {
-	element scene.Element
-
-	nodes []treeNode[T]
-	// Row draws one row. at is where it sits among the rows on screen and selected
-	// says whether it is the one under the cursor. It runs during drawing and must be
-	// an observationally pure projection; state changes belong in event handlers.
-	rowPainter func(v grid.View, at int, row Shown[T], selected bool)
-	list       rows[treeRow[T]]
+	rows[T]
+	depth  func(T) int
+	indent int
+	// nodes hold the place of each item in the hierarchy. The rows' order lists the
+	// items that no closed branch hides, so it always ascends.
+	nodes []treeNode
 }
 
-// TreeConfig fixes a tree's initial hierarchy, row appearance and key map.
+type treeNode struct {
+	// depth counts the items this one is under.
+	depth int
+	// end is the first item after everything under this one.
+	end  int
+	open bool
+}
+
+// treeIndent is the columns to a level when TreeConfig leaves the indent zero.
+const treeIndent = 2
+
 type TreeConfig[T any] struct {
-	// Nodes is copied; the caller keeps ownership of every input slice.
-	Nodes []Node[T]
-	// Row draws one row. It runs during drawing and must be an observationally pure
-	// projection. Nil draws nothing, for a skin that draws rows with [Tree.DrawRows].
-	Row func(v grid.View, at int, row Shown[T], selected bool)
-	// Keys of nil uses [DefaultTreeKeys].
-	Keys *keymap.Map
+	RowsConfig[T]
+	// Depth says how deep an item is. An item is under the nearest one before it with
+	// a smaller depth, so only the comparison matters: any numbers describe a tree. Nil
+	// puts every item at the top. It must be observationally pure.
+	Depth func(item T) int
+	// Indent is the columns a level moves the default row. Zero means two.
+	Indent int
 }
 
-// NewTree panics for a cyclic node collection, like [Tree.SetNodes].
+// NewTree panics for a negative Indent or two items that share a key.
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
-	t := &Tree[T]{rowPainter: config.Row}
-	t.element = scene.NewElement(scene.ElementConfig{
-		Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
-		Handle: t.list.handleEvent, Focusable: always, FocusChanged: t.list.focusChanged,
-		Content: t.list.contentVersion,
-		Semantics: func() scene.Semantic {
-			return scene.Semantic{Role: scene.RoleTree, Value: strconv.Itoa(t.Selected())}
-		}, Actions: append(collectionActions(&t.list, treeRow[T].shown), t.branchAction(true), t.branchAction(false)),
+	requireNonNegative("tree Indent", config.Indent)
+	t := &Tree[T]{depth: config.Depth, indent: config.Indent}
+	if t.indent == 0 {
+		t.indent = treeIndent
+	}
+	t.configure(config.RowsConfig, rowsPolicy[T]{
+		describe: t.describeNode, paint: t.paintNode, own: t.turn, click: Activate,
 	})
-	t.list.configure(t.element, ListConfig[treeRow[T]]{})
-	t.list.bind(config.Keys, treeKeys, t.Do)
-	t.SetNodes(config.Nodes)
+	t.present(config.RowsConfig, treeKeys, func() scene.Semantic {
+		return scene.Semantic{Role: scene.RoleTree}
+	}, t.branchAction(true), t.branchAction(false))
+	t.SetItems(config.Items)
 	return t
 }
 
-func (t *Tree[T]) Element() scene.Element { return t.element }
-
-// Bindings reads [DefaultTreeKeys] until a map is set.
-func (t *Tree[T]) Bindings() *Bindings { return t.list.keys }
-
-// SetNodes copies the hierarchy. The caller can reuse every input slice and retains
-// ownership of item values. Branches stay open at positions that still denote
-// branches, and selection stays on the same visible row when possible.
-// Traversal is iterative. A cyclic slice graph panics before changing the tree
-// or cancelling pending navigation.
-func (t *Tree[T]) SetNodes(nodes []Node[T]) {
+// SetItems replaces the hierarchy. The cursor and every open branch stay with their
+// items; a cursor whose item is hidden moves to the branch that hides it, and one
+// whose item is gone keeps its row. The slice is copied. A panic from a callback, or
+// for two items that share a key, leaves the tree as it was.
+func (t *Tree[T]) SetItems(items []T) {
 	requireMutable(t.element)
-	next := copyTree(nodes, t.nodes)
-	t.list.keys.reset(func() {
-		t.nodes = next
-		t.list.installItems(visibleTreeRows(next, 0), t.list.selected)
-		t.list.notifyChange()
+	var nodes []treeNode
+	cursor := -1
+	t.element.ReadOnly(func() {
+		successor := t.successors(items)
+		nodes = hierarchy(items, t.depth)
+		for at, node := range t.nodes {
+			if !node.open {
+				continue
+			}
+			if next := successor(at); next >= 0 {
+				nodes[next].open = nodes[next].branch(next)
+			}
+		}
+		if t.Shown() != 0 {
+			cursor = successor(t.source(t.cursor))
+		}
+	})
+	t.publish(func() ([]int, int) {
+		t.items, t.nodes = own(t.items, items), nodes
+		order := visible(nil, nodes, 0, len(nodes))
+		if cursor < 0 {
+			return order, t.cursor
+		}
+		return order, covering(order, cursor)
 	})
 }
 
-// Nodes returns a complete copy of the hierarchy.
-func (t *Tree[T]) Nodes() []Node[T] {
-	return exportNodes(t.nodes)
-}
-
-// Rows are the rows the tree is showing, top to bottom, as a copy.
-//
-// A copy because the visible-row buffer belongs to the tree and changes when nodes
-// are replaced or branches open and close. The allocation happens only when somebody
-// outside asks for a snapshot; drawing reads the owned buffer directly.
-func (t *Tree[T]) Rows() []Shown[T] {
-	if t.list.items == nil {
-		return nil
-	}
-	rows := make([]Shown[T], len(t.list.items))
-	for i, row := range t.list.items {
-		rows[i] = row.shown()
-	}
-	return rows
-}
-
-// Each stack entry holds the unvisited siblings at one open depth.
-func visibleTreeRows[T any](nodes []treeNode[T], depth int) []treeRow[T] {
-	rows := make([]treeRow[T], 0, len(nodes))
-	stack := [][]treeNode[T]{nodes}
-	for len(stack) > 0 {
-		last := len(stack) - 1
-		siblings := stack[last]
-		if len(siblings) == 0 {
-			stack = stack[:last]
-			continue
+// hierarchy finds what each item is under. Only the items around the current one can
+// still gain anything, and each leaves that chain once.
+func hierarchy[T any](items []T, depth func(T) int) []treeNode {
+	type ancestor struct{ at, depth int }
+	var around []ancestor
+	nodes := make([]treeNode, len(items))
+	for at, item := range items {
+		level := 0
+		if depth != nil {
+			level = depth(item)
 		}
-		node := &siblings[0]
-		stack[last] = siblings[1:]
-		rows = append(rows, treeRow[T]{node: node, depth: depth + last})
-		if node.open {
-			stack = append(stack, node.children)
+		for len(around) > 0 && around[len(around)-1].depth >= level {
+			nodes[around[len(around)-1].at].end = at
+			around = around[:len(around)-1]
+		}
+		nodes[at] = treeNode{depth: len(around), end: len(items)}
+		around = append(around, ancestor{at, level})
+	}
+	return nodes
+}
+
+// branch reports whether anything is under the item at a place in the source.
+func (n treeNode) branch(at int) bool { return n.end > at+1 }
+
+// visible appends the items from first to end that no closed branch among them hides.
+func visible(order []int, nodes []treeNode, first, end int) []int {
+	for at := first; at < end; {
+		order = append(order, at)
+		if nodes[at].open {
+			at++
+		} else {
+			at = nodes[at].end
 		}
 	}
-	return rows
+	return order
 }
 
-// Selected is the row the cursor is on, or -1 when the tree is showing nothing.
-func (t *Tree[T]) Selected() int { return t.list.Selected() }
-
-func (t *Tree[T]) Current() (T, bool) {
-	row, ok := t.CurrentRow()
-	return row.Item, ok
-}
-
-// CurrentRow is the whole row under the cursor and whether there is one: what a
-// caller asks when it needs more than the item — whether it can be opened, how deep
-// it sits, where it came from.
-func (t *Tree[T]) CurrentRow() (Shown[T], bool) {
-	row, ok := t.list.Current()
-	if !ok {
-		return Shown[T]{}, false
+// covering is the row of an item, or of the closed branch that hides it: everything
+// between the two is hidden as well.
+func covering(order []int, at int) int {
+	row, shown := slices.BinarySearch(order, at)
+	if !shown {
+		row--
 	}
-	return row.shown(), true
+	return row
 }
 
-// Select moves the cursor to a row, clamped to what is showing.
-func (t *Tree[T]) Select(at int) {
-	t.list.Select(at)
+func (t *Tree[T]) describeNode(at int, row Row[T]) Row[T] {
+	node := t.nodes[at]
+	row.Depth, row.Branch, row.Open = node.depth, node.branch(at), node.open
+	return row
 }
 
-// Open and Close preserve the selected identity so changing another branch cannot
-// retarget the next action. A hidden descendant moves onto its closing ancestor.
-func (t *Tree[T]) Open(at int) bool { return t.set(at, true) }
+// Open shows what is directly under the branch on a row and reports whether that
+// changed anything. The cursor stays on its item.
+func (t *Tree[T]) Open(row int) bool { return t.set(row, true) }
 
-func (t *Tree[T]) Close(at int) bool { return t.set(at, false) }
+// Close hides everything under the branch on a row and reports whether that changed
+// anything. A cursor inside it moves to the branch.
+func (t *Tree[T]) Close(row int) bool { return t.set(row, false) }
 
-func (t *Tree[T]) set(at int, open bool) bool {
+func (t *Tree[T]) set(row int, open bool) bool {
 	requireMutable(t.element)
-	rows := t.list.items
-	if at < 0 || at >= len(rows) || len(rows[at].node.children) == 0 || rows[at].node.open == open {
+	at, ok := t.branchAt(row)
+	if !ok || t.nodes[at].open == open {
 		return false
 	}
-	t.list.keys.reset(func() {
-		branch := rows[at]
-		branch.node.open = open
-		before := len(rows)
+	t.publish(func() ([]int, int) {
+		node, cursor, order := &t.nodes[at], t.source(t.cursor), t.order
+		node.open = open
 		if open {
-			children := visibleTreeRows(branch.node.children, branch.depth+1)
-			rows = slices.Insert(rows, at+1, children...)
+			order = slices.Insert(order, row+1, visible(nil, t.nodes, at+1, node.end)...)
 		} else {
-			end := at + 1
-			for end < len(rows) && rows[end].depth > branch.depth {
-				end++
-			}
-			rows = slices.Delete(rows, at+1, end)
+			end, _ := slices.BinarySearch(order, node.end)
+			order = retention.Trim(slices.Delete(order, row+1, end))
 		}
-		selected := t.list.selected
-		if selected > at {
-			selected = max(at, selected+(len(rows)-before))
-		}
-		t.list.installItems(rows, selected)
-		t.list.notifyChange()
+		return order, covering(order, cursor)
 	})
 	return true
 }
 
-// Do leaves moving through the rows to the list, because that is what it is. What
-// is the tree's is opening and closing — and the two edges that make a
-// tree feel like a tree: opening a leaf does nothing, and closing something already
-// closed goes up to whatever it is under.
-func (t *Tree[T]) Do(action keymap.Action) bool {
-	at := t.Selected()
+// branchAt is the place among the items of the branch on a row, if there is one there.
+func (t *Tree[T]) branchAt(row int) (at int, ok bool) {
+	if row < 0 || row >= t.Shown() {
+		return 0, false
+	}
+	at = t.source(row)
+	return at, t.nodes[at].branch(at)
+}
+
+// turn opens and closes branches, and moves over the two edges that make a tree feel
+// like one: going into a branch that is already open reaches the first item in it, and
+// leaving something with nothing to close goes up to whatever it is under.
+func (t *Tree[T]) turn(row int, action keymap.Action) bool {
 	switch action {
 	case Expand:
-		if !t.Open(at) {
-			return t.into(at)
-		}
-		return true
+		return t.Open(row) || t.into(row)
 	case Collapse:
-		if !t.Close(at) {
-			return t.upToParent(at)
-		}
-		return true
+		return t.Close(row) || t.out(row)
 	case Toggle:
-		if row, ok := t.CurrentRow(); ok && row.Open {
-			return t.Close(at)
-		}
-		return t.Open(at)
+		return t.Open(row) || t.Close(row)
 	default:
-		return t.list.Do(action)
+		return false
 	}
 }
 
-func (t *Tree[T]) into(at int) bool {
-	rows := t.list.items
-	if at < 0 || at+1 >= len(rows) || rows[at+1].depth <= rows[at].depth {
+func (t *Tree[T]) into(row int) bool {
+	if _, ok := t.branchAt(row); !ok {
 		return false
 	}
-	t.list.Select(at + 1)
+	t.Select(row + 1)
 	return true
 }
 
-func (t *Tree[T]) upToParent(at int) bool {
-	rows := t.list.items
-	if at < 0 || at >= len(rows) || rows[at].depth == 0 {
+func (t *Tree[T]) out(row int) bool {
+	if row < 0 || row >= t.Shown() {
 		return false
 	}
-	for i := at - 1; i >= 0; i-- {
-		if rows[i].depth < rows[at].depth {
-			t.list.Select(i)
+	depth := t.nodes[t.source(row)].depth
+	for above := row - 1; above >= 0; above-- {
+		if t.nodes[t.source(above)].depth < depth {
+			t.Select(above)
 			return true
 		}
 	}
 	return false
 }
 
-func (t *Tree[T]) HeightForWidth(int) int { return t.list.Len() }
-
-func (t *Tree[T]) Scroll() *Scroll { return t.list.Scroll() }
-
-func (t *Tree[T]) Draw(v scene.Frame) {
-	t.DrawRows(v, t.rowPainter)
-}
-
-// DrawRows paints the rows that fit with draw.
-//
-// Like [List.DrawRows], it lets an appearance compose with the controller without
-// replacing Row. Selection, scrolling and committed pointer geometry remain owned by
-// the tree; only the appearance of this frame is supplied by the caller.
-func (t *Tree[T]) DrawRows(v scene.Frame, draw func(grid.View, int, Shown[T], bool)) {
-	var paint func(grid.View, int, treeRow[T], bool)
-	if draw != nil {
-		paint = func(view grid.View, at int, row treeRow[T], selected bool) {
-			draw(view, at, row.shown(), selected)
-		}
-	}
-	t.list.DrawRows(v, paint)
-}
-
-// treeSlice identifies one caller-owned child slice by its first element and
-// length, which is what makes revisiting it detectable.
-type treeSlice[T any] struct {
-	first  *Node[T]
-	length int
-}
-
-// treeCopy owns one iterative transfer from caller-owned nodes into the tree. Its
-// active slice identities make a cycle an explicit state transition instead of an
-// accidental exhaustion of stack or heap.
-type treeCopy[T any] struct {
-	active map[treeSlice[T]]struct{}
-	stack  []treeCopyFrame[T]
-}
-
-type treeCopyFrame[T any] struct {
-	source []Node[T]
-	old    []treeNode[T]
-	target []treeNode[T]
-	at     int
-	key    treeSlice[T]
-}
-
-func copyTree[T any](source []Node[T], old []treeNode[T]) []treeNode[T] {
-	if len(source) == 0 {
-		return nil
-	}
-	target := make([]treeNode[T], len(source))
-	rootKey := treeSlice[T]{&source[0], len(source)}
-	copying := treeCopy[T]{
-		active: map[treeSlice[T]]struct{}{rootKey: {}},
-		stack: []treeCopyFrame[T]{
-			{source: source, old: old, target: target, key: rootKey},
-		},
-	}
-	copying.run()
-	return target
-}
-
-func (c *treeCopy[T]) run() {
-	for len(c.stack) > 0 {
-		current := &c.stack[len(c.stack)-1]
-		if current.at == len(current.source) {
-			delete(c.active, current.key)
-			c.stack = c.stack[:len(c.stack)-1]
-			continue
-		}
-		c.copyNext(current)
-	}
-}
-
-func (c *treeCopy[T]) copyNext(current *treeCopyFrame[T]) {
-	i := current.at
-	current.at++
-	source := current.source[i]
-	current.target[i] = treeNode[T]{item: source.Item}
-	if len(source.Children) == 0 {
+// paintNode indents a row by its depth and lets the mark of a branch open and close it.
+func (t *Tree[T]) paintNode(view RowView, row Row[T]) {
+	style := view.Band(row.Selected)
+	width, _ := view.Size()
+	if row.Depth > width/t.indent {
 		return
 	}
-	var oldChildren []treeNode[T]
-	if i < len(current.old) {
-		previous := &current.old[i]
-		current.target[i].open = previous.open
-		oldChildren = previous.children
+	x := row.Depth * t.indent
+	mark, columns := view.Look.branchMark(row.Branch, row.Open)
+	view.label(x, mark, nil, view.Look.Subtle.Merge(style))
+	if row.Branch {
+		view.Target(grid.Area(x, 0, columns, 1), Toggle)
 	}
-	key := treeSlice[T]{&source.Children[0], len(source.Children)}
-	if _, cyclic := c.active[key]; cyclic {
-		panic("base: cyclic tree node collection")
-	}
-	children := make([]treeNode[T], len(source.Children))
-	current.target[i].children = children
-	c.active[key] = struct{}{}
-	c.stack = append(c.stack, treeCopyFrame[T]{
-		source: source.Children, old: oldChildren, target: children, key: key,
-	})
+	view.label(x+columns, row.Text, row.Match.At, style)
 }
 
-// exportNodes copies the owned hierarchy without making valid depth a call-stack
-// limit. The internal graph is acyclic by construction, so no second cycle check is
-// needed at this boundary.
-func exportNodes[T any](nodes []treeNode[T]) []Node[T] {
-	if len(nodes) == 0 {
-		return nil
+func (t *Tree[T]) branchAction(open bool) scene.ActionBinding {
+	id, label := scene.ActionCollapse, "Collapse branch"
+	if open {
+		id, label = scene.ActionExpand, "Expand branch"
 	}
-	exported := make([]Node[T], len(nodes))
-	type frame struct {
-		source []treeNode[T]
-		target []Node[T]
-	}
-	stack := []frame{{source: nodes, target: exported}}
-	for len(stack) > 0 {
-		last := len(stack) - 1
-		current := stack[last]
-		stack = stack[:last]
-		for i := range current.source {
-			source := &current.source[i]
-			current.target[i].Item = source.item
-			if len(source.children) == 0 {
-				continue
+	return scene.NewAction(scene.ActionConfig[CollectionIndex, bool]{
+		ID: id, Label: label,
+		Availability: func(address CollectionIndex) scene.Availability {
+			if availability := t.rowAvailability(address); availability.Disabled() {
+				return availability
 			}
-			children := make([]Node[T], len(source.children))
-			current.target[i].Children = children
-			stack = append(stack, frame{source: source.children, target: children})
-		}
-	}
-	return exported
-}
-
-// Subscribe observes the same completed visible collection and selection owned by List.
-func (t *Tree[T]) Subscribe(callback func()) func() { return t.list.Subscribe(callback) }
-
-func (t *Tree[T]) Row() func(grid.View, int, Shown[T], bool) { return t.rowPainter }
-
-func (t *Tree[T]) SetRow(value func(grid.View, int, Shown[T], bool)) {
-	setting.Replace(t.element, &t.rowPainter, value)
+			if _, ok := t.branchAt(address.Index); !ok {
+				return scene.Unavailable("item is not a branch")
+			}
+			return scene.Availability{}
+		},
+		Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[bool], error) {
+			state := scene.AppliedIf(t.set(address.Index, open))
+			return scene.ActionResult[bool]{State: state, Value: open}, nil
+		},
+	}).Binding()
 }

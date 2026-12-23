@@ -12,10 +12,11 @@ import (
 type PickerConfig[T any] struct {
 	Scope       *ThemeScope
 	Placeholder string
-	Filter      base.FilterConfig[T]
-	Text        func(T) string
+	// List shows the choices and is dressed with Scope. Its Text is what the query is
+	// matched against, and its Act takes the one a reader picks.
+	List base.ListConfig[T]
 	// Source runs on Reset and query edits. Deliver once on the UI owner.
-	// Use an empty pattern for pre-ranked items, or supply a local filter.
+	// Use an empty pattern for items already ranked, or one the list ranks them by.
 	// The returned cancellation runs on supersession or Stop while pending.
 	Source func(query string, deliver func(pattern string, items []T, err error)) func()
 	// Status observes a pending request, or its accepted result or error.
@@ -25,11 +26,10 @@ type PickerConfig[T any] struct {
 }
 
 // Picker keeps editing focus on the query while routing navigation and
-// activation to the matches. Its source and selection live in Filter.
+// activation to the matches, which its list holds together with the cursor.
 type Picker[T any] struct {
 	query         *base.Editor
-	filter        *base.Filter[T]
-	text          func(T) string
+	list          *base.List[T]
 	cancel        func()
 	group         *scene.Group
 	source        func(string, func(string, []T, error)) func()
@@ -43,11 +43,12 @@ func NewPicker[T any](cfg PickerConfig[T]) *Picker[T] {
 		Behavior: base.EditorConfig{SingleLine: true, Placeholder: cfg.Placeholder},
 		Scope:    cfg.Scope, Prompt: Glyphs.Prompt,
 	})
-	p := &Picker[T]{query: editor.Controller(), filter: base.NewFilter(cfg.Filter), text: cfg.Text, cancel: cfg.Cancel}
+	p := &Picker[T]{query: editor.Controller(), list: base.NewList(cfg.List), cancel: cfg.Cancel}
 	p.source, p.status = cfg.Source, cfg.Status
 	p.query.Session().Subscribe(func(base.ChangeMap) { p.refresh() })
-	p.filter.Element().SetFocusable(func() bool { return false })
-	items := []scene.Item{{Element: editor.Element(), Size: layout.Fixed(1)}, {Element: p.filter.Element(), Size: layout.Flex(1)}}
+	Dress(p.list, cfg.Scope)
+	p.list.Element().SetFocusable(func() bool { return false })
+	items := []scene.Item{{Element: editor.Element(), Size: layout.Fixed(1)}, {Element: p.list.Element(), Size: layout.Flex(1)}}
 	if !cfg.Footer.IsZero() {
 		items = append(items, scene.Item{Element: cfg.Footer, Size: layout.Fixed(1)})
 	}
@@ -57,18 +58,18 @@ func NewPicker[T any](cfg PickerConfig[T]) *Picker[T] {
 	}}})
 	return p
 }
-func (p *Picker[T]) Element() scene.Element  { return p.group.Element() }
-func (p *Picker[T]) Query() *base.Editor     { return p.query }
-func (p *Picker[T]) Filter() *base.Filter[T] { return p.filter }
-func (p *Picker[T]) SetItems(items []T)      { p.filter.SetItems(items, p.text) }
-func (p *Picker[T]) Current() (T, bool)      { return p.filter.Current() }
+func (p *Picker[T]) Element() scene.Element { return p.group.Element() }
+func (p *Picker[T]) Query() *base.Editor    { return p.query }
+func (p *Picker[T]) List() *base.List[T]    { return p.list }
+func (p *Picker[T]) SetItems(items []T)     { p.list.SetItems(items) }
+func (p *Picker[T]) Current() (T, bool)     { return p.list.Current() }
 
 // Reset starts a new query without exposing the previous search through undo.
 func (p *Picker[T]) Reset() {
 	empty := p.query.Empty()
 	p.query.Session().Reset("")
 	if p.source == nil {
-		p.filter.Select(0)
+		p.list.Select(0)
 	} else if empty {
 		p.refresh()
 	}
@@ -87,7 +88,7 @@ func (p *Picker[T]) Stop() {
 func (p *Picker[T]) refresh() {
 	query := p.query.Text()
 	if p.source == nil {
-		p.filter.SetPattern(query)
+		p.list.SetPattern(query)
 		return
 	}
 	request := new(byte)
@@ -109,7 +110,7 @@ func (p *Picker[T]) refresh() {
 		if err != nil {
 			items = nil
 		}
-		p.filter.Reset(pattern, items, p.text)
+		p.list.Reset(pattern, items)
 		if p.request == request && p.status != nil {
 			p.status(false, err)
 		}
@@ -124,7 +125,7 @@ func (p *Picker[T]) refresh() {
 		return
 	}
 	p.cancelRequest = stop
-	p.filter.Reset("", nil, p.text)
+	p.list.Reset("", nil)
 	if p.request == request && p.status != nil {
 		p.status(true, nil)
 	}
@@ -135,7 +136,7 @@ func (p *Picker[T]) HandleKey(key input.Key) bool {
 	if !key.Down() {
 		return false
 	}
-	if p.filter.Bindings().Handle(key) {
+	if p.list.Bindings().Handle(key) {
 		return true
 	}
 	if key.Is(input.Esc, 0) && p.cancel != nil {

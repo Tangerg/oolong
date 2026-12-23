@@ -6,7 +6,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
-	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
@@ -44,58 +43,6 @@ type Field interface {
 	// Revision identifies the complete answer snapshot. Owners may advance it
 	// conservatively when replacing opaque values whose equality cannot be proved.
 	Revision() uint64
-}
-
-// Look supplies semantic styles and choice marks to the default field, editor and
-// completion renderers. Its zero value uses terminal colors. Custom choice rows and
-// completion renderers receive the same roles while owning their own row layout.
-type Look struct {
-	Text, Label, Subtle grid.Style
-	Selection, Accent   grid.Style
-	Danger              grid.Style
-	// Choice rows reserve the wider of Taken and Free so changing an answer cannot
-	// move its label.
-	Taken, Free string
-	// Ellipsis is the truncation marker. Empty clips without a marker.
-	Ellipsis string
-}
-
-// mark is the mark for a choice, and how many columns the pair of them takes. The pair
-// is measured rather than the one being drawn, so that a row with a mark and a row
-// without line up.
-func (l Look) mark(taken bool) (string, int) {
-	width := max(text.Width(l.Taken), text.Width(l.Free))
-	if width == 0 {
-		return "", 0
-	}
-	mark := l.Free
-	if taken {
-		mark = l.Taken
-	}
-	return mark, layout.Sum(width, choiceMarkGap)
-}
-
-// choiceMarkGap separates a choice mark from its label.
-const choiceMarkGap = 1
-
-// Cursor focus and accepted choice are distinct in MultiSelect, so their appearances must remain separate.
-func (l Look) choice(v grid.View, label string, under, taken bool) {
-	w, _ := v.Size()
-	style := l.Text
-	if under {
-		style = l.Selection
-		v.Fill(v.Bounds(), style)
-	}
-	x := 0
-	if mark, width := l.mark(taken); width > 0 {
-		marked := style
-		if taken {
-			marked = style.Merge(l.Accent)
-		}
-		text.Of(mark, marked).Draw(v, x, 0)
-		x = width
-	}
-	text.Of(label, style).Truncate(layout.Remaining(w, x), l.Ellipsis).Draw(v, x, 0)
 }
 
 // ThemedField optionally receives a Form look for one frame. Built-in and external

@@ -22,8 +22,8 @@ func TestFieldValidationReasonsReachSemanticObservation(t *testing.T) {
 	}{
 		{"text", base.NewText(base.TextConfig{Check: func(string) error { return problem }})},
 		{"confirm", base.NewConfirm(base.ConfirmConfig{Check: func(bool) error { return problem }})},
-		{"select", base.NewSelect(base.SelectConfig[string]{Options: base.Options("one"), Same: base.Equal[string], Check: func(string) error { return problem }})},
-		{"multiselect", base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("one"), Same: base.Equal[string], Check: func([]string) error { return problem }})},
+		{"select", base.NewSelect(base.SelectConfig[string]{Options: base.Options("one"), Check: func(string) error { return problem }})},
+		{"multiselect", base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("one"), Check: func([]string) error { return problem }})},
 	}
 	for _, test := range fields {
 		t.Run(test.name, func(t *testing.T) {

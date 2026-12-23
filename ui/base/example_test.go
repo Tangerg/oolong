@@ -25,7 +25,7 @@ func ExampleForm() {
 	defer scenes.Close()
 
 	name := base.NewText(base.TextConfig{Label: "Name"})
-	model := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Label: "Model", Options: base.Options("fast", "good")})
+	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
 	sure := base.NewConfirm(base.ConfirmConfig{Label: "Sure?"})
 	form := base.NewForm(base.FormConfig{Fields: []base.Field{name, model, sure}, Submit: func(base.SubmissionID) (scene.ActionState, error) {
 		fmt.Println("collected:", name.Text(), chosenValue(model), sure.Answer())

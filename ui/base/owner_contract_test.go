@@ -39,7 +39,7 @@ func TestFieldOwnersAdvanceOnlyForSemanticChanges(t *testing.T) {
 	if confirm.Revision() != revision+1 {
 		t.Fatal("changed answer did not advance revision")
 	}
-	choices := base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b", "c"), Initial: []string{"b", "b", "missing"}})
+	choices := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b", "c"), Initial: []string{"b", "b", "missing"}})
 	if !slices.Equal(choices.Taken(), []string{"b"}) {
 		t.Fatalf("canonical choice=%v", choices.Taken())
 	}
@@ -119,8 +119,8 @@ func TestValidationReceiptRejectsAnEditAwayAndBack(t *testing.T) {
 	}{
 		{base.NewText(base.TextConfig{Initial: "a"}), nil},
 		{base.NewConfirm(base.ConfirmConfig{}), nil},
-		{base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b"), Initial: "a"}), nil},
-		{base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b"), Initial: []string{"a"}}), nil},
+		{base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b"), Initial: "a"}), nil},
+		{base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"a"}}), nil},
 	}
 	for _, test := range fields {
 		testcheck.NoError(t, test.field.Validate())
@@ -344,13 +344,10 @@ func TestControllerInputRejectsPurePhaseBeforeAdvancingMatchers(t *testing.T) {
 	owners := map[string]inputOwner{
 		"confirm":    base.NewConfirm(base.ConfirmConfig{}),
 		"text":       base.NewText(base.TextConfig{}),
-		"select":     base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b")}),
-		"multi":      base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b")}),
+		"select":     base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b")}),
+		"multi":      base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b")}),
 		"list":       base.NewList(base.ListConfig[string]{}),
-		"filter":     base.NewFilter(base.FilterConfig[string]{}),
-		"table":      base.NewTable(base.ListConfig[string]{}),
-		"tree":       base.NewTree(base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root"}}}),
-		"settings":   base.NewSettings(base.SettingsConfig[string]{}),
+		"tree":       base.NewTree(outline("root")),
 		"completion": base.NewCompletion(base.CompletionConfig{}),
 		"slider":     base.NewSlider(base.SliderConfig{Maximum: 5}),
 	}

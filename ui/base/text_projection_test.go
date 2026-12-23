@@ -83,7 +83,6 @@ func TestChoiceMarksShareTheirReservedColumns(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			scenes := scenetest.For(t)
 			field := base.NewSelect(base.SelectConfig[int]{
-				Same: base.Equal[int], Initial: 1,
 				Options: []base.Option[int]{{Label: "one", Value: 1}, {Label: "two", Value: 2}},
 			})
 			field.Element().SetPaint(func(frame scene.Frame) { field.DrawWith(frame, test.look) })

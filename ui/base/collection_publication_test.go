@@ -12,41 +12,43 @@ import (
 )
 
 func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testing.T) {
-	for _, kind := range []string{"list", "select", "multi", "table", "filter", "completion"} {
+	for _, kind := range []string{"items", "select", "multi", "sort", "pattern", "branch", "completion"} {
 		t.Run(kind, func(t *testing.T) {
 			var part scene.Element
 			var change func()
 			var complete func() bool
 			switch kind {
-			case "list":
+			case "items":
 				l := base.NewList(base.ListConfig[int]{})
 				l.SetItems([]int{1, 2})
 				l.Select(1)
 				part, change = l.Element(), func() { l.SetItems([]int{3}) }
 				complete = func() bool { n, ok := l.Current(); return ok && n == 3 && l.Selected() == 0 }
 			case "select":
-				s := base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b"), Initial: "b", Same: base.Equal[string]})
+				s := base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b"), Initial: "b"})
 				part, change = s.Element(), func() { s.SetOptions(base.Options("b", "a")) }
 				complete = func() bool { n, ok := s.Chosen(); return ok && n.Value == "b" && s.Options()[0].Value == "b" }
 			case "multi":
-				m := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"b"}, Same: base.Equal[string]})
+				m := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"b"}})
 				part, change = m.Element(), func() { m.SetOptions(base.Options("b", "a")) }
 				complete = func() bool { return slices.Equal(m.Taken(), []string{"b"}) && m.Options()[0].Value == "b" }
-			case "table":
-				b := base.NewTable(base.ListConfig[int]{})
-				b.SetItems([]int{3, 1, 2})
-				b.SetSortColumns(singleSortColumn(cmp.Compare[int]))
-				part, change = b.Element(), func() { b.SortBy(0) }
+			case "sort":
+				l := numbers(cmp.Compare[int], 3, 1, 2)
+				part, change = l.Element(), func() { l.SortBy(0) }
 				complete = func() bool {
-					n, ok := b.Current()
-					return ok && n == 3 && b.Selected() == 2 && slices.Equal(b.Items(), []int{1, 2, 3})
+					n, ok := l.Current()
+					return ok && n == 3 && l.Selected() == 2 && slices.Equal(shownItems(l), []int{1, 2, 3})
 				}
-			case "filter":
-				f := base.NewFilter(base.FilterConfig[string]{})
-				f.SetItems([]string{"a", "b"}, func(v string) string { return v })
-				f.Select(1)
-				part, change = f.Element(), func() { f.SetPattern("a") }
-				complete = func() bool { n, ok := f.Current(); return ok && n == "a" && f.Selected() == 0 }
+			case "pattern":
+				l := base.NewList(base.ListConfig[string]{Items: []string{"a", "b"}, Text: itself})
+				l.Select(1)
+				part, change = l.Element(), func() { l.SetPattern("a") }
+				complete = func() bool { n, ok := l.Current(); return ok && n == "a" && l.Selected() == 0 && l.Pattern() == "a" }
+			case "branch":
+				tree := base.NewTree(outline("a", " b", "c"))
+				tree.Select(1)
+				part, change = tree.Element(), func() { tree.Open(0) }
+				complete = func() bool { n, ok := tree.Current(); return ok && n == "c" && shape(tree) == "a/ b/c" }
 			case "completion":
 				c := base.NewCompletion(base.CompletionConfig{})
 				c.Offer(base.Token{Query: "old"}, []base.Candidate{{Text: "old"}})
@@ -79,21 +81,22 @@ func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testi
 }
 
 func TestCollectionSourceCommandsRejectProjectionBeforeChangingInputs(t *testing.T) {
-	for _, kind := range []string{"table", "filter"} {
+	for _, kind := range []string{"sort", "pattern", "branch"} {
 		t.Run(kind, func(t *testing.T) {
 			var part scene.Element
 			var change func()
 			var unchanged func() bool
-			if kind == "table" {
-				b := base.NewTable(base.ListConfig[int]{})
-				b.SetItems([]int{3, 1, 2})
-				b.SetSortColumns(singleSortColumn(cmp.Compare[int]))
-				b.SortBy(0)
-				part, change, unchanged = b.Element(), func() { b.ClearSort() }, func() bool { _, sorted := b.Sorted(); return sorted }
-			} else {
-				f := base.NewFilter(base.FilterConfig[string]{})
-				f.SetItems([]string{"a", "b"}, func(v string) string { return v })
-				part, change, unchanged = f.Element(), func() { f.SetPattern("a") }, func() bool { return f.Pattern() == "" }
+			switch kind {
+			case "sort":
+				l := numbers(cmp.Compare[int], 3, 1, 2)
+				l.SortBy(0)
+				part, change, unchanged = l.Element(), func() { l.ClearSort() }, func() bool { _, sorted := l.Sorted(); return sorted }
+			case "pattern":
+				l := base.NewList(base.ListConfig[string]{Items: []string{"a", "b"}, Text: itself})
+				part, change, unchanged = l.Element(), func() { l.SetPattern("a") }, func() bool { return l.Pattern() == "" }
+			case "branch":
+				tree := base.NewTree(outline("a", " b"))
+				part, change, unchanged = tree.Element(), func() { tree.Open(0) }, func() bool { return tree.Shown() == 1 }
 			}
 			checking := false
 			part.SetFocusable(func() bool {

@@ -43,7 +43,7 @@ func TestListNavigationDoesNotOverrideLaterManualScroll(t *testing.T) {
 	}
 	list.Select(25)
 	fail := true
-	list.SetRow(func(grid.View, int, int, bool) {
+	list.SetRow(func(base.RowView, base.Row[int]) {
 		if fail {
 			panic("aborted frame")
 		}
@@ -75,17 +75,17 @@ func TestListNavigationDoesNotOverrideLaterManualScroll(t *testing.T) {
 	}
 }
 
-func TestOptionIdentityAndGettersUseValuesWithoutWrites(t *testing.T) {
+func TestOptionKeysNameAnswersAndGettersDoNotWrite(t *testing.T) {
 	type language string
-	field := base.NewSelect(base.SelectConfig[language]{Same: base.Equal[language], Initial: "en", Options: []base.Option[language]{{Label: "中文", Value: "zh"}, {Label: "English", Value: "en"}}})
+	field := base.NewSelect(base.SelectConfig[language]{Initial: "en", Options: []base.Option[language]{{Key: "zh", Label: "中文", Value: "zh"}, {Key: "en", Label: "English", Value: "en"}}})
 	if choice, ok := field.Chosen(); !ok || choice.Value != "en" {
-		t.Fatal("label determined identity")
+		t.Fatal("the initial key did not name its option")
 	}
 	field.SetOptions(base.Options(language("en"), language("zh")))
 	if choice, _ := field.Chosen(); choice.Value != "en" {
-		t.Fatal("reordering changed value identity")
+		t.Fatal("reordering the options changed the answer")
 	}
-	multi := base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b"), Initial: []string{"missing", "b", "b", "a"}})
+	multi := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"missing", "b", "b", "a"}})
 	revision := multi.Revision()
 	_ = multi.Ask()
 	if !slices.Equal(multi.Taken(), []string{"a", "b"}) || multi.Revision() != revision {
@@ -154,8 +154,8 @@ func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
 	if external.look != look {
 		t.Fatal("external field could not receive form theme")
 	}
-	selected := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Row: func(v grid.View, o base.Option[string], _, _ bool, _ base.Look) {
-		v.Text(0, 0, "/"+o.Value, grid.Style{})
+	selected := base.NewSelect(base.SelectConfig[string]{Row: func(v base.RowView, row base.Row[base.Option[string]]) {
+		v.Text(0, 0, "/"+row.Item.Value, grid.Style{})
 	}})
 	selected.SetOptions(base.Options("one"))
 	gridtest.RequireRows(t, scenes.Paint(8, 1, selected), []string{"/one...."})
@@ -200,7 +200,7 @@ func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 					keys.Bind(base.DeleteBack, g)
 					keys.Bind(base.Undo, g, g)
 				} else {
-					control := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b", "c"), Keys: keys})
+					control := base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b", "c"), Keys: keys})
 					field = control
 					value = func() string { return chosenValue(control) }
 					keys.Bind(base.SelectNext, g)

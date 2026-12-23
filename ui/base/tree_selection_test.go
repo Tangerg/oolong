@@ -8,8 +8,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-func TestTreeBranchChangesPreserveTheSelectedNode(t *testing.T) {
-	tree := base.NewTree(base.TreeConfig[string]{Nodes: files()})
+func TestTreeBranchChangesPreserveTheSelectedItem(t *testing.T) {
+	tree := base.NewTree(outline(files()...))
 	tree.Select(1)
 	var observed []string
 	tree.Subscribe(func() {
@@ -38,8 +38,8 @@ func TestTreeBranchChangesPreserveTheSelectedNode(t *testing.T) {
 	}
 }
 
-func TestTreeCollapseSelectsTheAncestorOfAHiddenNode(t *testing.T) {
-	tree := base.NewTree(base.TreeConfig[string]{Nodes: files()})
+func TestTreeCollapseSelectsTheBranchAroundAHiddenItem(t *testing.T) {
+	tree := base.NewTree(outline(files()...))
 	tree.Open(0)
 	tree.Open(2)
 	tree.Select(3)
@@ -60,7 +60,7 @@ func TestTreeBranchChangesCancelDeferredNavigation(t *testing.T) {
 	}{{"open", true}, {"close", false}} {
 		t.Run(test.name, func(t *testing.T) {
 			keys, resolve := deferredKeys(base.SelectNext, base.SelectLast)
-			tree := base.NewTree(base.TreeConfig[string]{Nodes: files()})
+			tree := base.NewTree(outline(files()...))
 			tree.Bindings().SetMap(keys)
 			if !test.open {
 				tree.Open(0)
@@ -86,22 +86,16 @@ func TestTreeBranchChangesCancelDeferredNavigation(t *testing.T) {
 
 func TestTreeRejectedReplacementPreservesPendingNavigation(t *testing.T) {
 	keys, resolve := deferredKeys(base.SelectNext, base.SelectLast)
-	tree := base.NewTree(base.TreeConfig[string]{Nodes: files(), Keys: keys})
+	tree := base.NewTree(outline(files()...))
+	tree.Bindings().SetMap(keys)
 	root := scenetest.For(t).Mount(tree.Element())
 	focusElement(t, tree.Element())
 	if !root.Handle(input.Key{Rune: 'x'}) || *resolve == nil {
 		t.Fatal("tree navigation was not deferred")
 	}
-	cyclic := make([]base.Node[string], 1)
-	cyclic[0].Children = cyclic
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Fatal("cyclic hierarchy did not panic")
-			}
-		}()
-		tree.SetNodes(cyclic)
-	}()
+	if configurationFailure(func() { tree.SetItems([]string{"core", " core"}) }) == nil {
+		t.Fatal("two items with one key were accepted")
+	}
 	if got := shape(tree); got != "core/README" || tree.Selected() != 0 {
 		t.Fatalf("rejected replacement left %q with row %d selected", got, tree.Selected())
 	}

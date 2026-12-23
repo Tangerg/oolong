@@ -43,10 +43,10 @@ func TestCollectionActionsUseBoundedSnapshotsAndRevisionQualifiedAddresses(t *te
 		t.Fatalf("read = %+v, %v", read, err)
 	}
 	page := read.Value.(base.CollectionPage[string])
-	if page.Start != 1 || page.Total != 3 || page.Selected != 0 || !slices.Equal(page.Items, []string{"second"}) {
+	if page.Start != 1 || page.Total != 3 || page.Selected != 0 || len(page.Rows) != 1 || page.Rows[0].Item != "second" || page.Rows[0].At != 1 {
 		t.Fatalf("page = %+v", page)
 	}
-	page.Items[0] = "modified snapshot"
+	page.Rows[0].Item = "modified snapshot"
 	if item, _ := list.At(1); item != "second" {
 		t.Fatal("snapshot retained the owned item slice")
 	}
@@ -55,7 +55,7 @@ func TestCollectionActionsUseBoundedSnapshotsAndRevisionQualifiedAddresses(t *te
 	if err != nil || selected.State != scene.Applied || list.Selected() != 1 {
 		t.Fatalf("selection = %+v, %v", selected, err)
 	}
-	if value := selected.Value.(base.CollectionSelection[string]); value.Address != address || value.Item != "second" || !value.Present {
+	if value := selected.Value.(base.CollectionSelection[string]); value.Address != address || value.Row.Item != "second" || !value.Row.Selected || !value.Present {
 		t.Fatalf("selected value = %+v", value)
 	}
 	unchanged, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionSelect, address)
@@ -83,53 +83,76 @@ func TestCollectionActionsUseBoundedSnapshotsAndRevisionQualifiedAddresses(t *te
 	}
 }
 
-func TestFilterSemanticFillAndSelectionShareTheRankedCollection(t *testing.T) {
-	filter := base.NewFilter(base.FilterConfig[string]{})
-	filter.SetItems([]string{"alpha", "beta", "alpine"}, func(value string) string { return value })
-	root := semanticOwner(t, filter.Element())
-	before := semanticRevision(t, root, filter.Element())
-	filled, err := root.Invoke(t.Context(), filter.Element().Target(), scene.ActionFill, "alp")
-	if err != nil || filled.State != scene.Applied || filled.Value != "alp" || filter.Matched() != 2 {
-		t.Fatalf("filter fill = %+v, %v", filled, err)
+func TestAPatternSetByAutomationNarrowsTheRowsItThenReads(t *testing.T) {
+	list := base.NewList(base.ListConfig[string]{Items: []string{"alpha", "beta", "alpine"}, Text: itself})
+	root := semanticOwner(t, list.Element())
+	before := semanticRevision(t, root, list.Element())
+	for _, want := range []scene.ActionState{scene.Applied, scene.Unchanged} {
+		filled, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionFill, "alp")
+		if err != nil || filled.State != want || filled.Value != "alp" || list.Shown() != 2 {
+			t.Fatalf("pattern = %+v, %v; %d rows", filled, err, list.Shown())
+		}
 	}
-	if _, err = root.Invoke(t.Context(), filter.Element().Target(), scene.ActionSelect, base.CollectionIndex{ContentRevision: before, Index: 0}); !errors.Is(err, scene.ErrUnavailable) {
-		t.Fatalf("pre-filter address = %v", err)
+	if _, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionSelect, base.CollectionIndex{ContentRevision: before, Index: 0}); !errors.Is(err, scene.ErrUnavailable) {
+		t.Fatalf("address from before the pattern = %v", err)
 	}
-	revision := semanticRevision(t, root, filter.Element())
-	read, err := root.Invoke(t.Context(), filter.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: revision})
+	revision := semanticRevision(t, root, list.Element())
+	read, err := root.Invoke(t.Context(), list.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: revision})
 	testcheck.NoError(t, err)
 	page := read.Value.(base.CollectionPage[string])
-	selected, err := root.Invoke(t.Context(), filter.Element().Target(), scene.ActionSelect, base.CollectionIndex{ContentRevision: revision, Index: 1})
-	current, ok := filter.Current()
-	if err != nil || !ok || current != page.Items[1] || selected.Value.(base.CollectionSelection[string]).Item != current {
+	if page.Total != 2 || page.Rows[1].Text != page.Rows[1].Item || !slices.Equal(page.Rows[1].Match.At, []int{0, 1, 2}) {
+		t.Fatalf("matching rows = %+v", page)
+	}
+	selected, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionSelect, base.CollectionIndex{ContentRevision: revision, Index: 1})
+	current, ok := list.Current()
+	if err != nil || !ok || current != page.Rows[1].Item || selected.Value.(base.CollectionSelection[string]).Row.Item != current {
 		t.Fatalf("ranked selection = %+v, %q, %v", selected, current, err)
+	}
+	unread := base.NewList(base.ListConfig[string]{Items: []string{"alpha"}})
+	root = semanticOwner(t, unread.Element())
+	if _, err := root.Invoke(t.Context(), unread.Element().Target(), scene.ActionFill, "alp"); !errors.Is(err, scene.ErrActionNotFound) {
+		t.Fatalf("a list that reads nothing offered a pattern: %v", err)
 	}
 }
 
-func TestMultiSelectActionsExposeChoiceIdentityAndHonorTheLimit(t *testing.T) {
-	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{Same: base.Equal[int]})
-	multi.SetOptions([]base.Option[int]{{Label: "one", Value: 1}, {Label: "alias", Value: 1}, {Label: "two", Value: 2}})
+func TestSelectActionsNameOptionsByKey(t *testing.T) {
+	field := base.NewSelect(base.SelectConfig[int]{Options: []base.Option[int]{{Label: "one", Value: 1}, {Key: "again", Label: "one", Value: 2}}})
+	root := semanticOwner(t, field.Element())
+	for _, want := range []scene.ActionState{scene.Applied, scene.Unchanged} {
+		result, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSelect, "again")
+		if err != nil || result.State != want || result.Value.(base.Option[int]).Value != 2 || chosenValue(field) != 2 {
+			t.Fatalf("select = %+v, %v; chosen %d", result, err, chosenValue(field))
+		}
+	}
+	if _, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSelect, "two"); !errors.Is(err, scene.ErrUnavailable) {
+		t.Fatalf("an option that is not on offer = %v", err)
+	}
+}
+
+func TestMultiSelectActionsNameOptionsByKeyAndHonorTheLimit(t *testing.T) {
+	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{})
+	multi.SetOptions([]base.Option[int]{{Label: "one", Value: 1}, {Key: "again", Label: "one", Value: 1}, {Label: "two", Value: 2}})
 	multi.SetLimit(1)
 	root := semanticOwner(t, multi.Element())
-	result, err := root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, []int{1, 1})
-	if err != nil || result.State != scene.Applied || !slices.Equal(result.Value.([]int), []int{1}) {
+	result, err := root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, []string{"one", "one"})
+	if err != nil || result.State != scene.Applied || !slices.Equal(result.Value.([]string), []string{"one"}) {
 		t.Fatalf("set values = %+v, %v", result, err)
 	}
-	result, err = root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, []int{1})
+	result, err = root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, []string{"one"})
 	if err != nil || result.State != scene.Unchanged {
 		t.Fatalf("repeated chosen value = %+v, %v", result, err)
 	}
-	for _, values := range [][]int{{1, 2}, {3}} {
-		if _, err = root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, values); !errors.Is(err, scene.ErrUnavailable) {
-			t.Fatalf("unavailable values %v = %v", values, err)
+	for _, keys := range [][]string{{"one", "again"}, {"three"}} {
+		if _, err = root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, keys); !errors.Is(err, scene.ErrUnavailable) {
+			t.Fatalf("unavailable options %q = %v", keys, err)
 		}
 	}
 	revision := semanticRevision(t, root, multi.Element())
 	read, err := root.Invoke(t.Context(), multi.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: revision})
 	testcheck.NoError(t, err)
-	choices := read.Value.(base.CollectionPage[base.ChoiceState[int]]).Items
-	if len(choices) != 3 || !choices[0].Taken || !choices[1].Taken || choices[2].Taken || choices[1].Option.Value != 1 {
-		t.Fatalf("choice identities and aliases = %+v", choices)
+	rows := read.Value.(base.CollectionPage[base.Option[int]]).Rows
+	if len(rows) != 3 || !rows[0].Taken || rows[1].Taken || rows[2].Taken || rows[1].Item.Key != "again" {
+		t.Fatalf("options with one label and value = %+v", rows)
 	}
 	observed, err := root.Observe(scene.Query{})
 	if err != nil || observed.Nodes[0].Value != "one" {
@@ -138,11 +161,11 @@ func TestMultiSelectActionsExposeChoiceIdentityAndHonorTheLimit(t *testing.T) {
 }
 
 func TestTreeActionsOperateOnCurrentBranches(t *testing.T) {
-	tree := base.NewTree(base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "branch", Children: []base.Node[string]{{Item: "leaf"}}}}})
+	tree := base.NewTree(outline("branch", " leaf"))
 	root := semanticOwner(t, tree.Element())
 	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, tree.Element())}
 	expanded, err := root.Invoke(t.Context(), tree.Element().Target(), scene.ActionExpand, address)
-	if err != nil || expanded.State != scene.Applied || expanded.Value != true || len(tree.Rows()) != 2 {
+	if err != nil || expanded.State != scene.Applied || expanded.Value != true || tree.Shown() != 2 {
 		t.Fatalf("expand = %+v, %v", expanded, err)
 	}
 	if _, err = root.Invoke(t.Context(), tree.Element().Target(), scene.ActionCollapse, address); !errors.Is(err, scene.ErrUnavailable) {
@@ -158,21 +181,24 @@ func TestTreeActionsOperateOnCurrentBranches(t *testing.T) {
 	if _, err = root.Invoke(t.Context(), tree.Element().Target(), scene.ActionExpand, leaf); !errors.Is(err, scene.ErrUnavailable) {
 		t.Fatalf("leaf expansion = %v", err)
 	}
+	read, err := root.Invoke(t.Context(), tree.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: address.ContentRevision})
+	testcheck.NoError(t, err)
+	if rows := read.Value.(base.CollectionPage[string]).Rows; !rows[0].Branch || !rows[0].Open || rows[1].Branch || rows[1].Depth != 1 {
+		t.Fatalf("rows of an open branch = %+v", rows)
+	}
 	collapsed, err := root.Invoke(t.Context(), tree.Element().Target(), scene.ActionCollapse, address)
-	if err != nil || collapsed.State != scene.Applied || collapsed.Value != false || len(tree.Rows()) != 1 {
+	if err != nil || collapsed.State != scene.Applied || collapsed.Value != false || tree.Shown() != 1 {
 		t.Fatalf("collapse = %+v, %v", collapsed, err)
 	}
 }
 
-func TestTableSemanticSortIsExplicitIdempotentAndInvalidatesRowAddresses(t *testing.T) {
-	table := base.NewTable(base.ListConfig[int]{})
-	table.SetItems([]int{3, 1, 2})
-	table.SetSortColumns(singleSortColumn(cmp.Compare[int]))
+func TestSemanticSortIsExplicitIdempotentAndInvalidatesRowAddresses(t *testing.T) {
+	table := numbers(cmp.Compare[int], 3, 1, 2)
 	root := semanticOwner(t, table.Element())
 	before := semanticRevision(t, root, table.Element())
 	order := base.SortOrder{Column: 0, Descending: true}
 	result, err := root.Invoke(t.Context(), table.Element().Target(), base.ActionSort, order)
-	if err != nil || result.State != scene.Applied || !slices.Equal(table.Items(), []int{3, 2, 1}) {
+	if err != nil || result.State != scene.Applied || !slices.Equal(shownItems(table), []int{3, 2, 1}) {
 		t.Fatalf("sort = %+v, %v", result, err)
 	}
 	returned := result.Value.(*base.SortOrder)
@@ -188,43 +214,44 @@ func TestTableSemanticSortIsExplicitIdempotentAndInvalidatesRowAddresses(t *test
 		t.Fatalf("pre-sort address = %v", err)
 	}
 	result, err = root.Invoke(t.Context(), table.Element().Target(), base.ActionClearSort, nil)
-	if _, sorted := table.Sorted(); err != nil || result.State != scene.Applied || sorted || !slices.Equal(table.Items(), []int{3, 2, 1}) {
+	if _, sorted := table.Sorted(); err != nil || result.State != scene.Applied || sorted || !slices.Equal(shownItems(table), []int{3, 1, 2}) {
 		t.Fatalf("clear sort = %+v, %v", result, err)
 	}
 }
 
-func TestSettingsSemanticActionsKeepAcceptanceSeparateFromDomainChange(t *testing.T) {
-	settings := base.NewSettings(base.SettingsConfig[string]{})
-	settings.SetItems([]string{"volume"})
-	root := semanticOwner(t, settings.Element())
-	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, settings.Element())}
-	if _, err := root.Invoke(t.Context(), settings.Element().Target(), scene.ActionIncrement, address); !errors.Is(err, scene.ErrUnavailable) {
-		t.Fatalf("read-only setting = %v", err)
-	}
+func TestAnActionSaysWhetherItChangedAnythingAndWhetherItWasTaken(t *testing.T) {
 	volume := 1
-	settings.SetChange(func(_ context.Context, index int, item string, action keymap.Action) (scene.ActionResult[bool], error) {
-		if index != 0 || item != "volume" {
-			t.Fatal("action reached the wrong domain item")
-		}
-		if action != base.Increase {
-			return scene.ActionResult[bool]{}, nil
-		}
-		result := scene.ActionResult[bool]{Value: true}
-		if volume < 2 {
+	list := base.NewList(base.ListConfig[string]{
+		Items: []string{"volume"},
+		Actions: []base.RowAction{
+			{ID: scene.ActionIncrement, Label: "Increase value", Action: base.Increase},
+			{ID: scene.ActionDecrement, Label: "Decrease value", Action: base.Decrease},
+		},
+		Act: func(_ context.Context, item string, action keymap.Action) (scene.ActionState, error) {
+			if item != "volume" {
+				t.Fatal("action reached the wrong item")
+			}
+			if action != base.Increase {
+				return scene.Unchanged, scene.ErrUnavailable
+			}
+			if volume == 2 {
+				return scene.Unchanged, nil
+			}
 			volume++
-			result.State = scene.Applied
-		}
-		return result, nil
+			return scene.Applied, nil
+		},
 	})
+	root := semanticOwner(t, list.Element())
+	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, list.Element())}
 	for _, expected := range []scene.ActionState{scene.Applied, scene.Unchanged} {
-		result, err := root.Invoke(t.Context(), settings.Element().Target(), scene.ActionIncrement, address)
-		if err != nil || result.State != expected || result.Value != true || volume != 2 {
-			t.Fatalf("setting result = %+v, volume=%d, error=%v", result, volume, err)
+		result, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionIncrement, address)
+		if err != nil || result.State != expected || volume != 2 {
+			t.Fatalf("increase = %+v, volume=%d, error=%v", result, volume, err)
 		}
 	}
-	declined, err := root.Invoke(t.Context(), settings.Element().Target(), scene.ActionDecrement, address)
-	if err != nil || declined.State != scene.Unchanged || declined.Value != false {
-		t.Fatalf("declined value action = %+v, %v", declined, err)
+	declined, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionDecrement, address)
+	if !errors.Is(err, scene.ErrUnavailable) || declined.State != scene.Unchanged {
+		t.Fatalf("declined action = %+v, %v", declined, err)
 	}
 }
 

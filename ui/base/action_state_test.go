@@ -37,23 +37,23 @@ func TestConfirmRejectsUnknownOutcomesAcrossRequestPaths(t *testing.T) {
 	}
 }
 
-func TestSettingsRejectsUnknownOutcomesAcrossRequestPaths(t *testing.T) {
-	problem := errors.New("settings owner failed")
-	settings := base.NewSettings(base.SettingsConfig[string]{
-		Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
-			return scene.ActionResult[bool]{State: scene.Started + 1, Value: true}, problem
+func TestAListRejectsUnknownOutcomesAcrossRequestPaths(t *testing.T) {
+	problem := errors.New("item owner failed")
+	list := base.NewList(base.ListConfig[string]{
+		Items: []string{"volume"},
+		Act: func(context.Context, string, keymap.Action) (scene.ActionState, error) {
+			return scene.Started + 1, problem
 		},
 	})
-	settings.SetItems([]string{"volume"})
-	root := semanticOwner(t, settings.Element())
-	result, err := settings.Request(t.Context(), 0, base.Increase)
-	assertRejectedOutcome(t, result.State, err, problem)
-	if result.Value || root.Handle(input.Key{Code: input.Right}) {
-		t.Fatal("invalid result reported accepted input")
+	state, err := list.Request(t.Context(), 0, base.Activate)
+	assertRejectedOutcome(t, state, err, problem)
+	if !list.Do(base.Activate) {
+		t.Fatal("a failed action was handed on as if nobody had taken it")
 	}
-	assertRejectedOutcome(t, scene.Unchanged, settings.ChangeError(), problem)
-	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, settings.Element())}
-	invoked, err := root.Invoke(t.Context(), settings.Element().Target(), scene.ActionIncrement, address)
+	assertRejectedOutcome(t, scene.Unchanged, list.Error(), problem)
+	root := semanticOwner(t, list.Element())
+	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, list.Element())}
+	invoked, err := root.Invoke(t.Context(), list.Element().Target(), scene.ActionActivate, address)
 	assertRejectedOutcome(t, invoked.State, err, problem)
 }
 

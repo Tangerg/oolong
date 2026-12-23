@@ -44,7 +44,7 @@ A scope validates its attachment against the session once and observes that moun
 
 The compositor observes both drain completion and the writer's error before changing display ownership. A failed frame can count toward completion. Receipt settlement first accounts for the written prefix, then closes the remaining publications with the transport failure.
 
-Table ordering reads its inputs through pure comparators. It publishes the ordered rows and cursor together through the shared collection owner. The workspace command likewise derives the public module set from Go package facts in one scan for each release target.
+A collection never reorders its items. A pattern, a sort and closed branches each prepare another order of the rows through pure callbacks. The shared collection owner publishes that order together with the cursor, so undoing one of them has nothing to restore. The workspace command likewise derives the public module set from Go package facts in one scan for each release target.
 
 Transcript uses committed rows for physical cell queries and a logical layout for copy text across wraps. A prepared drawable supplies both its cells and its selectable rows. Repainting the committed frame clips at its original width. The editor keeps one current layout cache. A composition copies the rows it places.
 
@@ -58,7 +58,7 @@ A scene candidate keeps the list of staged projections and publishes them with i
 
 Screen frames, inline frames and inline finish reserve and settle output through the same canvas path. Each encoder supplies its terminal bytes and the baseline to install on commit.
 
-Form owns supersession of accepted work, including when an older callback reports acceptance after a replacement. Cancellation carries the older attempt ID. Multi-select owns selected identities and shares the membership query between paint and automation.
+Form owns supersession of accepted work, including when an older callback reports acceptance after a replacement. Cancellation carries the older attempt ID. Multi-select owns which options are taken, and paint and automation read that from the same row.
 
 The runtime admits capability calls through one immutable host binding and revokes it before settling work. The binding captured by an admitted call stays valid for accessing its services. The dispatcher reads its owned queue prefix under lock and hands the owner the callbacks for one turn.
 
@@ -72,7 +72,7 @@ A virtual window seeks by interval row totals. It reports an exact extent once i
 
 A publication batch keeps its frozen content readable. Once the writer accepts the frame, the publisher needs only the receipt and byte charge until the writer reports completion. This lets a slow writer exert backpressure while releasing captured cells. During scene frame admission, the candidate holds the previous input history. Abort restores that history and commit publishes its bounded successor. Input arriving in the gap cannot acquire a hit map.
 
-Command registration owns compact, immutable strings. Readers can share those strings and receive their own alias slices. Collection identity comparisons run under their control's read-only borrow, including source refreshes before mounting.
+Command registration owns compact, immutable strings. Readers can share those strings and receive their own alias slices. A collection reads its items' keys, text and depths under its control's read-only borrow, including source refreshes before mounting.
 
 Diffs detach line text and paragraphs detach span text and links from the caller's source buffer when accepting input. A reader of complete hunks or logical lines gets independent slices and can edit the snapshot. Sharing the already owned strings keeps reading a snapshot independent of the number of text bytes. A code block uses its paragraph for the same guarantee. A clipped row may still reference part of a larger line and detaches its text when transferring ownership.
 
@@ -80,7 +80,7 @@ A grid view intersects its assigned clip with current surface storage before acc
 
 A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers. A control's `Bindings` selects its effective map and captures keyboard ownership when dispatching an action. It also remembers the item a waiting sequence was typed at, so an action cannot reach another one. A help row reads that map when painting.
 
-Collection controls copy borrowed input at admission and transfer privately prepared rows into the row store. A sorted table, a filter and an expanded tree can therefore publish the data they just prepared. A retained table layout owns its column definitions. Direct painting borrows those definitions for the duration of its projection.
+Collection controls copy borrowed items at admission and hand the order of the rows they prepared to the shared collection owner. The items themselves are copied once, however they are narrowed, sorted or folded. A retained table layout owns its column definitions. Direct painting borrows those definitions for the duration of its projection.
 
 The text wrapper records the gap consumed before each continuation. Code and paragraph projections carry that record even when the preceding row is outside the view. The code gutter consumes up to the available width, which fixes the source origin for both painting and selection.
 

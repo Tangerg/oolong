@@ -150,7 +150,7 @@ func (c *Confirm) DrawWith(v scene.Frame, look Look) {
 		if yes == answer {
 			style = look.Selection.Merge(look.Accent)
 		}
-		if mark, width := look.mark(yes == answer); width > 0 {
+		if mark, width := look.choiceMark(yes == answer); width > 0 {
 			text.Of(mark, style).Draw(row.View, x, 0)
 			x = layout.Sum(x, width)
 		}

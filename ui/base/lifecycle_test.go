@@ -3,6 +3,7 @@ package base_test
 import (
 	"context"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,21 +147,16 @@ func TestPointerFollowsItsControlAndEndsAtAPresentationGap(t *testing.T) {
 	}
 }
 
-func TestFilterResetReturnsToTheFirstResult(t *testing.T) {
+func TestANewPatternReturnsToTheFirstResult(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	filter := base.NewFilter(base.FilterConfig[string]{})
-	items := make([]string, 30)
-	for i := range items {
-		items[i] = "matching"
-	}
-	filter.SetItems(items, func(s string) string { return s })
-	scenes.Paint(12, 3, filter)
-	filter.Scroll().By(5)
-	scenes.Paint(12, 3, filter)
-	filter.SetPattern("match")
-	scenes.Paint(12, 3, filter)
-	if filter.Scroll().Offset() != 0 {
+	list := base.NewList(base.ListConfig[string]{Items: slices.Repeat([]string{"matching"}, 30), Text: itself})
+	scenes.Paint(12, 3, list)
+	list.Scroll().By(5)
+	scenes.Paint(12, 3, list)
+	list.SetPattern("match")
+	scenes.Paint(12, 3, list)
+	if list.Scroll().Offset() != 0 {
 		t.Fatal("new query kept an old result window")
 	}
 }
@@ -223,7 +219,7 @@ func TestSliderSettlesInvalidatedGestures(t *testing.T) {
 	}
 }
 
-func TestDeferredSettingActionCannotEditAnotherRow(t *testing.T) {
+func TestADeferredActionCannotReachAnotherItem(t *testing.T) {
 	for _, change := range []string{"replace", "select", "select and return"} {
 		var resolve func()
 		keys := &keymap.Map{}
@@ -235,29 +231,28 @@ func TestDeferredSettingActionCannotEditAnotherRow(t *testing.T) {
 		keys.Bind(base.Increase, g)
 		keys.Bind(base.Decrease, g, g)
 		changes := 0
-		settings := base.NewSettings(base.SettingsConfig[string]{
-			Keys: keys,
-			Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
+		list := base.NewList(base.ListConfig[string]{
+			Items: []string{"one", "two"}, Keys: keys,
+			Act: func(context.Context, string, keymap.Action) (scene.ActionState, error) {
 				changes++
-				return scene.ActionResult[bool]{State: scene.Applied, Value: true}, nil
+				return scene.Applied, nil
 			},
 		})
-		settings.SetItems([]string{"one", "two"})
-		settings.Bindings().Handle(input.Key{Code: input.Character, Rune: 'g'})
+		list.Bindings().Handle(input.Key{Code: input.Character, Rune: 'g'})
 		switch change {
 		case "replace":
-			settings.SetItems([]string{"new", "items"})
+			list.SetItems([]string{"new", "items"})
 		case "select":
-			settings.Select(1)
+			list.Select(1)
 		case "select and return":
-			settings.Select(1)
-			settings.Select(0)
+			list.Select(1)
+			list.Select(0)
 		}
 		resolve()
 		if changes != 0 {
 			t.Fatalf("a deferred action edited a stale selection after %s", change)
 		}
-		settings.Bindings().Handle(input.Key{Code: input.Character, Rune: 'g'})
+		list.Bindings().Handle(input.Key{Code: input.Character, Rune: 'g'})
 		if changes != 0 {
 			t.Fatal("new row inherited a partial sequence")
 		}

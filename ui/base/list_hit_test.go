@@ -63,7 +63,7 @@ func TestSelectDeclinedPressCannotWriteThroughDrag(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	value := "a"
-	selectField := base.NewSelect(base.SelectConfig[string]{Initial: value, Options: base.Options("a", "b", "c"), Same: base.Equal[string]})
+	selectField := base.NewSelect(base.SelectConfig[string]{Initial: value, Options: base.Options("a", "b", "c")})
 	selectField.SetOptions(base.Options("a", "b", "c"))
 	scenes.Mount(selectField).Draw(grid.NewSurface(8, 3).View())
 	scenes.Mount(selectField).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonRight})
@@ -329,7 +329,7 @@ func TestListCallsRowRendererOnlyForUnclippedRows(t *testing.T) {
 	list := base.NewList(base.ListConfig[int]{})
 	list.SetItems(make([]int, 100))
 	var painted []int
-	list.SetRow(func(_ grid.View, index, _ int, _ bool) { painted = append(painted, index) })
+	list.SetRow(func(_ base.RowView, row base.Row[int]) { painted = append(painted, row.At) })
 	scenes.Mount(list).Draw(grid.NewSurface(4, 2).View().Sub(image.Rect(0, -50, 4, 50)))
 	if len(painted) != 2 || painted[0] != 50 || painted[1] != 51 {
 		t.Fatalf("painted %v, want just rows 50 and 51", painted)
@@ -344,5 +344,48 @@ func TestKeypadArrowMovesListSelection(t *testing.T) {
 	events := parser.Feed([]byte("\x1b[57420u"))
 	if len(events) != 1 || !root.Handle(events[0]) || list.Selected() != 1 {
 		t.Fatalf("keypad down: events=%v selected=%d", events, list.Selected())
+	}
+}
+
+func TestTheWheelScrollsAListOrMovesItsCursorWhereThatIsFollowed(t *testing.T) {
+	for _, follow := range []bool{false, true} {
+		list := base.NewList(base.ListConfig[int]{Items: make([]int, 20), FollowSelection: follow})
+		root := scenetest.For(t).Mount(list)
+		draw := func() { root.Draw(grid.NewSurface(4, 3).View()) }
+		draw()
+		list.Select(2)
+		draw()
+		// Where the cursor is followed the window scrolls only as far as still shows it.
+		for _, step := range []struct {
+			name                 string
+			scroll               func()
+			selected, offset     int
+			following, followsTo int
+		}{
+			{"down", func() { root.Handle(wheel(input.WheelDown)) }, 2, 1, 3, 1},
+			{"up", func() { root.Handle(wheel(input.WheelUp)) }, 2, 0, 2, 1},
+			{"by five rows", func() { list.Scroll().By(5) }, 2, 5, 2, 2},
+		} {
+			step.scroll()
+			draw()
+			want := [2]int{step.selected, step.offset}
+			if follow {
+				want = [2]int{step.following, step.followsTo}
+			}
+			if got := [2]int{list.Selected(), list.Scroll().Offset()}; got != want {
+				t.Fatalf("follow=%t: scrolling %s left the cursor and the window at %v, want %v", follow, step.name, got, want)
+			}
+		}
+	}
+}
+
+func TestAListShowsTheRowsItsScrollIsAskedFor(t *testing.T) {
+	list := base.NewList(base.ListConfig[int]{Items: make([]int, 20)})
+	root := scenetest.For(t).Mount(list)
+	root.Draw(grid.NewSurface(4, 3).View())
+	list.Scroll().Reveal(7, 8)
+	root.Draw(grid.NewSurface(4, 3).View())
+	if list.Selected() != 0 || list.Scroll().Offset() != 6 {
+		t.Fatalf("revealing rows 7 and 8 left the cursor on %d and the window at %d", list.Selected(), list.Scroll().Offset())
 	}
 }

@@ -43,6 +43,9 @@ type HistoryConfig[T any] struct {
 	Equal func(T, T) bool
 }
 
+// Equal compares values that need no comparison of their own, for [HistoryConfig.Equal].
+func Equal[T comparable](a, b T) bool { return a == b }
+
 // NewHistory constructs an empty history. Copying and equality cannot change after
 // construction, so previously retained entries keep the same ownership contract.
 func NewHistory[T any](config HistoryConfig[T]) *History[T] {

@@ -1,14 +1,12 @@
 package base_test
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/fuzzy"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -30,10 +28,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{})
 	editor := base.NewEditor(base.EditorConfig{})
 	list := base.NewList(base.ListConfig[int]{})
-	filter := base.NewFilter(base.FilterConfig[int]{})
 	tree := base.NewTree(base.TreeConfig[int]{})
-	table := base.NewTable(base.ListConfig[int]{})
-	settings := base.NewSettings(base.SettingsConfig[int]{})
 	slider := base.NewSlider(base.SliderConfig{})
 	tabs := base.NewTabs(base.TabsConfig{})
 	form := base.NewForm(base.FormConfig{})
@@ -67,11 +62,11 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 		{"confirm keys", confirm.Element(), func() { confirm.Bindings().SetMap(&keys) }, func() any { return confirm.Bindings().Map() }, &keys},
 		{"select label", choice.Element(), func() { choice.SetLabel("choice") }, func() any { return choice.Label() }, "choice"},
 		{"select rows", choice.Element(), func() { choice.SetRows(2) }, func() any { return choice.Rows() }, 2},
-		{"select row", choice.Element(), func() { choice.SetRow(func(grid.View, base.Option[int], bool, bool, base.Look) {}) }, func() any { return choice.Row() != nil }, true},
+		{"select row", choice.Element(), func() { choice.SetRow(func(base.RowView, base.Row[base.Option[int]]) {}) }, func() any { return choice.Row() != nil }, true},
 		{"select keys", choice.Element(), func() { choice.Bindings().SetMap(&keys) }, func() any { return choice.Bindings().Map() }, &keys},
 		{"multi label", multi.Element(), func() { multi.SetLabel("choices") }, func() any { return multi.Label() }, "choices"},
 		{"multi rows", multi.Element(), func() { multi.SetRows(2) }, func() any { return multi.Rows() }, 2},
-		{"multi row", multi.Element(), func() { multi.SetRow(func(grid.View, base.Option[int], bool, bool, base.Look) {}) }, func() any { return multi.Row() != nil }, true},
+		{"multi row", multi.Element(), func() { multi.SetRow(func(base.RowView, base.Row[base.Option[int]]) {}) }, func() any { return multi.Row() != nil }, true},
 		{"multi keys", multi.Element(), func() { multi.Bindings().SetMap(&keys) }, func() any { return multi.Bindings().Map() }, &keys},
 		{"editor placeholder", editor.Element(), func() { editor.SetPlaceholder("hint") }, func() any { return editor.Placeholder() }, "hint"},
 		{"editor look", editor.Element(), func() { editor.SetLook(look) }, func() any { return editor.Look() }, look},
@@ -80,22 +75,11 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 		{"editor gutter", editor.Element(), func() { editor.SetGutter(gutter) }, func() any { return editor.Gutter() }, gutter},
 		{"editor cursor", editor.Element(), func() { editor.SetCursorStyle(cursor) }, func() any { return editor.CursorStyle() }, cursor},
 		{"editor keys", editor.Element(), func() { editor.Bindings().SetMap(&keys) }, func() any { return editor.Bindings().Map() }, &keys},
-		{"list row", list.Element(), func() { list.SetRow(func(grid.View, int, int, bool) {}) }, func() any { return list.Row() != nil }, true},
+		{"list row", list.Element(), func() { list.SetRow(func(base.RowView, base.Row[int]) {}) }, func() any { return list.Row() != nil }, true},
 		{"list wrap", list.Element(), func() { list.SetWrap(true) }, func() any { return list.Wrap() }, true},
 		{"list keys", list.Element(), func() { list.Bindings().SetMap(&keys) }, func() any { return list.Bindings().Map() }, &keys},
-		{"filter row", filter.Element(), func() { filter.SetRow(func(grid.View, int, int, fuzzy.Match, bool) {}) }, func() any { return filter.Row() != nil }, true},
-		{"filter keys", filter.Element(), func() { filter.Bindings().SetMap(&keys) }, func() any { return filter.Bindings().Map() }, &keys},
-		{"tree row", tree.Element(), func() { tree.SetRow(func(grid.View, int, base.Shown[int], bool) {}) }, func() any { return tree.Row() != nil }, true},
+		{"tree row", tree.Element(), func() { tree.SetRow(func(base.RowView, base.Row[int]) {}) }, func() any { return tree.Row() != nil }, true},
 		{"tree keys", tree.Element(), func() { tree.Bindings().SetMap(&keys) }, func() any { return tree.Bindings().Map() }, &keys},
-		{"table row", table.Element(), func() { table.SetRow(func(grid.View, int, int, bool) {}) }, func() any { return table.Row() != nil }, true},
-		{"table wrap", table.Element(), func() { table.SetWrap(true) }, func() any { return table.Wrap() }, true},
-		{"table keys", table.Element(), func() { table.Bindings().SetMap(&keys) }, func() any { return table.Bindings().Map() }, &keys},
-		{"settings change", settings.Element(), func() {
-			settings.SetChange(func(context.Context, int, int, keymap.Action) (scene.ActionResult[bool], error) {
-				return scene.ActionResult[bool]{}, nil
-			})
-		}, func() any { return settings.Change() != nil }, true},
-		{"settings keys", settings.Element(), func() { settings.Bindings().SetMap(&keys) }, func() any { return settings.Bindings().Map() }, &keys},
 		{"slider keys", slider.Element(), func() { slider.Bindings().SetMap(&keys) }, func() any { return slider.Bindings().Map() }, &keys},
 		{"tabs wrap", tabs.Element(), func() { tabs.SetNoWrap(true) }, func() any { return tabs.NoWrap() }, true},
 		{"tabs keys", tabs.Element(), func() { tabs.Bindings().SetMap(&keys) }, func() any { return tabs.Bindings().Map() }, &keys},

@@ -1,11 +1,14 @@
 package kit_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -14,8 +17,13 @@ import (
 
 func TestPickerKeepsEditingFocusAndResetsTheQueryHistory(t *testing.T) {
 	var picked string
-	p := kit.NewPicker(kit.PickerConfig[string]{Text: func(v string) string { return v }, Filter: base.FilterConfig[string]{Activate: func(_ int, v string) { picked = v }}})
-	p.SetItems([]string{"red", "blue", "black"})
+	p := kit.NewPicker(kit.PickerConfig[string]{List: base.ListConfig[string]{
+		Items: []string{"red", "blue", "black"}, Text: func(v string) string { return v },
+		Act: func(_ context.Context, v string, _ keymap.Action) (scene.ActionState, error) {
+			picked = v
+			return scene.Applied, nil
+		},
+	}})
 	root := scenetest.For(t).Mount(p.Element())
 	root.Draw(grid.NewSurface(20, 4).View())
 	root.Handle(input.Key{Code: input.Character, Rune: 'b'})
@@ -23,12 +31,12 @@ func TestPickerKeepsEditingFocusAndResetsTheQueryHistory(t *testing.T) {
 	root.Draw(grid.NewSurface(20, 4).View())
 	root.Handle(input.Key{Code: input.Enter})
 	got, ok := p.Current()
-	if !ok || got != picked || got != "black" || p.Filter().Matched() != 2 || !p.Query().Element().Focused() {
+	if !ok || got != picked || got != "black" || p.List().Shown() != 2 || !p.Query().Element().Focused() {
 		t.Fatalf("picked %q, current=%q, query=%q", picked, got, p.Query().Text())
 	}
 	p.Reset()
 	p.Query().Undo()
-	if !p.Query().Empty() || p.Filter().Matched() != 3 || p.Filter().Selected() != 0 {
+	if !p.Query().Empty() || p.List().Shown() != 3 || p.List().Selected() != 0 {
 		t.Fatal("old picker session resurfaced")
 	}
 }
@@ -38,7 +46,7 @@ func TestPickerSupersedesPendingSourcesEvenForRepeatedQueries(t *testing.T) {
 	canceled := 0
 	pending := false
 	p := kit.NewPicker(kit.PickerConfig[string]{
-		Text: func(s string) string { return s },
+		List: base.ListConfig[string]{Text: func(s string) string { return s }},
 		Source: func(q string, reply func(string, []string, error)) func() {
 			if q == "sync" {
 				reply("ed", []string{"blue", "red"}, nil)
@@ -52,7 +60,7 @@ func TestPickerSupersedesPendingSourcesEvenForRepeatedQueries(t *testing.T) {
 	p.Reset()
 	p.Query().Insert("a")
 	p.Reset()
-	if !pending || len(replies) != 3 || canceled != 2 || p.Filter().Matched() != 0 {
+	if !pending || len(replies) != 3 || canceled != 2 || p.List().Shown() != 0 {
 		t.Fatal("pending results were not superseded")
 	}
 	replies[0]("", []string{"old"}, nil)
@@ -62,8 +70,8 @@ func TestPickerSupersedesPendingSourcesEvenForRepeatedQueries(t *testing.T) {
 		t.Fatalf("unowned result: %q", v)
 	}
 	p.Query().Insert("sync")
-	if v, _ := p.Current(); pending || v != "red" || p.Filter().Matched() != 1 {
-		t.Fatal("synchronous lookup did not publish its filter")
+	if v, _ := p.Current(); pending || v != "red" || p.List().Shown() != 1 {
+		t.Fatal("synchronous lookup did not publish its pattern")
 	}
 	p.Reset()
 	p.Stop()
@@ -77,8 +85,13 @@ func TestPickerHonorsActivationBinding(t *testing.T) {
 	keys := base.DefaultListKeys()
 	keys.Rebind(base.Activate, input.Keys{{Code: input.F2}})
 	var activations int
-	p := kit.NewPicker(kit.PickerConfig[string]{Text: func(s string) string { return s }, Filter: base.FilterConfig[string]{Keys: keys, Activate: func(int, string) { activations++ }}})
-	p.SetItems([]string{"one"})
+	p := kit.NewPicker(kit.PickerConfig[string]{List: base.ListConfig[string]{
+		Items: []string{"one"}, Keys: keys,
+		Act: func(context.Context, string, keymap.Action) (scene.ActionState, error) {
+			activations++
+			return scene.Applied, nil
+		},
+	}})
 	if p.HandleKey(input.Key{Code: input.Enter, Mods: input.Ctrl}) || !p.HandleKey(input.Key{Code: input.F2, Transition: input.Repeat}) || activations != 0 {
 		t.Fatal("unexpected activation or routing")
 	}

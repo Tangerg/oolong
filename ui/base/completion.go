@@ -121,14 +121,26 @@ func NewCompletion(config CompletionConfig) *Completion {
 		Handle: c.list.handleEvent, Content: c.list.contentVersion,
 		Semantics: func() scene.Semantic {
 			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
-		}, Actions: append([]scene.ActionBinding{c.acceptAction(), c.dismissAction()}, collectionActions(&c.list, Candidate.snapshot)...),
+		}, Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
 	})
-	list := ListConfig[Candidate]{}
-	if config.ClickAccept {
-		list.Activate = func(at int, _ Candidate) { c.acceptIndex(at) }
+	policy := rowsPolicy[Candidate]{
+		describe: func(_ int, row Row[Candidate]) Row[Candidate] {
+			row.Item = row.Item.snapshot()
+			return row
+		},
+		own: func(row int, action keymap.Action) bool {
+			if action != Accept {
+				return false
+			}
+			_, handled := c.acceptIndex(row)
+			return handled
+		},
 	}
-	c.list.configure(c.element, list)
-	c.list.bind(config.Keys, completionKeys, c.keyAction)
+	if config.ClickAccept {
+		policy.click = Accept
+	}
+	c.list.configure(RowsConfig[Candidate]{Text: Candidate.DisplayLabel}, policy)
+	c.list.attach(c.element, config.Keys, completionKeys, c.keyAction)
 	c.list.keys.live = func() bool { return c.Open() || c.Pending() }
 	return c
 }
@@ -138,7 +150,7 @@ func (c *Completion) acceptAction() scene.ActionBinding {
 		if !c.Open() || c.accept == nil {
 			return scene.Unavailable("completion is not accepting")
 		}
-		return c.list.indexAvailability(address)
+		return c.list.rowAvailability(address)
 	}, Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[Candidate], error) {
 		result, _ := c.acceptIndex(address.Index)
 		return result, nil
@@ -251,23 +263,21 @@ func (c *Completion) suppress() bool {
 }
 
 func (c *Completion) replace(next completionQuery, candidates []Candidate) (current bool) {
-	var revision uint64
+	var published uint64
 	if cancel := c.query.cancel; cancel != nil {
 		defer func() {
 			cancel()
-			current = current && revision == c.list.contentRevision
+			current = current && published == c.list.contentRevision
 		}()
 	}
-	return c.list.keys.reset(func() {
+	current = c.list.publish(func() ([]int, int) {
 		c.query = next
-		items := ownCandidates(c.list.items, candidates)
-		c.list.installItems(items, 0)
-		revision = c.list.contentRevision
-		if len(items) != 0 {
-			c.list.Scroll().ToTop()
-		}
-		c.list.notifyChange()
+		c.list.items = ownCandidates(c.list.items, candidates)
+		c.list.scroll.toTop()
+		return nil, 0
 	})
+	published = c.list.contentRevision
+	return current
 }
 
 // Open reports whether anything is being offered, which is what tells the interface
@@ -338,10 +348,6 @@ func (c *Completion) Do(action keymap.Action) bool {
 	}
 	if !c.Open() {
 		return false
-	}
-	if action == Accept {
-		_, handled := c.acceptIndex(c.list.Selected())
-		return handled
 	}
 	return c.list.Do(action)
 }
@@ -459,10 +465,11 @@ func (c *Completion) Draw(v scene.Frame) {
 	if !c.Open() {
 		return
 	}
+	requireProjection(c.element, v)
 	width, height := v.Size()
 	renderer := c.resolvedRenderer()
-	c.list.DrawRows(v.Sub(grid.Area(0, 0, width, min(height, c.rows()))), func(view grid.View, _ int, candidate Candidate, selected bool) {
-		renderer.DrawRow(view, c.forRenderer(candidate), selected, c.look)
+	c.list.draw(v.Sub(grid.Area(0, 0, width, min(height, c.rows()))), c.look, func(view RowView, row Row[Candidate]) {
+		renderer.DrawRow(view.View, row.Item, row.Selected, view.Look)
 	})
 }
 

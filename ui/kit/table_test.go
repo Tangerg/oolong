@@ -240,19 +240,18 @@ func TestAPressOnAHeadingSortsTheRowsUnderIt(t *testing.T) {
 	// The two halves meeting: the geometry is the table's, the order is the rows',
 	// and a press is turned into a column by the one that knows where the columns
 	// went.
-	rows := base.NewTable(base.ListConfig[[2]string]{})
-	rows.SetSortColumns(func(column int) func([2]string, [2]string) int {
-		if column < 0 || column >= len([2]string{}) {
-			return nil
-		}
-		return func(a, b [2]string) int { return strings.Compare(a[column], b[column]) }
+	rows := base.NewList(base.ListConfig[[2]string]{
+		Items: [][2]string{{"b", "2"}, {"a", "1"}},
+		SortColumns: []func(a, b [2]string) int{
+			func(a, b [2]string) int { return strings.Compare(a[0], b[0]) },
+			func(a, b [2]string) int { return strings.Compare(a[1], b[1]) },
+		},
 	})
-	rows.SetItems([][2]string{{"b", "2"}, {"a", "1"}})
 
 	view := kit.Table{
 		Theme:   kit.Dark(kit.ASCII()),
 		Columns: []kit.Column{{Title: "name"}, {Title: "size"}},
-		Rows:    rows.Len(),
+		Rows:    rows.Shown(),
 		Sorted:  rows.Sorted,
 		Header:  true,
 		Cell: func(row, column int) kit.Cell {

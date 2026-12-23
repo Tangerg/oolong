@@ -24,8 +24,8 @@ func TestSpokenReplyRetainsTheAcceptedDraftAfterValidationFails(t *testing.T) {
 	problem := errors.New("draft requires correction")
 	text := base.NewText(base.TextConfig{Initial: "before", Check: func(string) error { return problem }})
 	confirm := base.NewConfirm(base.ConfirmConfig{Check: func(bool) error { return problem }})
-	choice := base.NewSelect(base.SelectConfig[string]{Initial: "before", Options: base.Options("before", "after"), Same: base.Equal[string], Check: func(string) error { return problem }})
-	many := base.NewMultiSelect(base.MultiSelectConfig[string]{Initial: []string{"before"}, Options: base.Options("before", "after"), Same: base.Equal[string], Check: func([]string) error { return problem }})
+	choice := base.NewSelect(base.SelectConfig[string]{Initial: "before", Options: base.Options("before", "after"), Check: func(string) error { return problem }})
+	many := base.NewMultiSelect(base.MultiSelectConfig[string]{Initial: []string{"before"}, Options: base.Options("before", "after"), Check: func([]string) error { return problem }})
 	for _, test := range []struct {
 		name     string
 		field    base.SpokenField
@@ -52,8 +52,8 @@ func TestSpokenReplyRetainsTheAcceptedDraftAfterValidationFails(t *testing.T) {
 
 func TestSpokenParseRefusalPreservesThePreviousAnswer(t *testing.T) {
 	confirm := base.NewConfirm(base.ConfirmConfig{Initial: true})
-	choice := base.NewSelect(base.SelectConfig[string]{Initial: "before", Options: base.Options("before", "after"), Same: base.Equal[string]})
-	many := base.NewMultiSelect(base.MultiSelectConfig[string]{Initial: []string{"before"}, Options: base.Options("before", "after"), Same: base.Equal[string]})
+	choice := base.NewSelect(base.SelectConfig[string]{Initial: "before", Options: base.Options("before", "after")})
+	many := base.NewMultiSelect(base.MultiSelectConfig[string]{Initial: []string{"before"}, Options: base.Options("before", "after")})
 	for _, test := range []struct {
 		field     base.SpokenField
 		unchanged func() bool
@@ -87,7 +87,7 @@ func TestSpokenConfirmFailurePreservesAcceptedDomainEffects(t *testing.T) {
 }
 
 func TestDuplicateSpokenChoicesAreRefused(t *testing.T) {
-	field := selectWith(base.Options("same", "same"))
+	field := selectWith([]base.Option[int]{{Key: "one", Label: "same"}, {Key: "two", Label: "same"}})
 	if err := field.Reply("same"); err == nil {
 		t.Fatal("two choices with the same spoken label were guessed between")
 	}

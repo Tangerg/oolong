@@ -20,11 +20,9 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `SpokenField.Reply` 依次解析、应用并验证答案。选项与确认标签使用 Unicode 大小写折叠进行完整匹配与无歧义前缀匹配；完整标签优先于较长标签的前缀。解析或接纳阶段的拒绝保留原答案；应用后的检查失败会保留已接受的草稿，便于修正。错误不代表完全没有副作用：领域控制的 Confirm 可以已应用或启动变更，同时返回错误。`ErrReplyUnavailable` 和 `ErrValidationSuperseded` 要求口头适配器停止；普通解析与验证失败允许重新回答。字段不会回滚外部领域效果。
 
-初始设置放入组件的 `Config`。后续通过 `SetLabel`、`SetRows`、`SetLook` 等命令修改控制器，并通过对应的 `Label()`、`Rows()`、`Look()` 读取。命令检查场景的变更阶段，并使对应元素失效，因此标签、几何与代理观察不会绕过模型修订而改变。呈现期间或帧候选尚未结算时，修改会在设置改变前被拒绝。复合控制器将共享设置交给已有所有者：Text 使用内部 Editor 的编辑设置。Table 与 Settings 和 List 共用同一组行，因此直接提供列表 API（`Selected`、`Select`、`Hit`、`Subscribe`、`SetRow`、`SetWrap` 等）；Table 只替换 `SetItems`，替换时重新应用排序。
+初始设置放入组件的 `Config`。后续通过 `SetLabel`、`SetRows`、`SetLook` 等命令修改控制器，并通过对应的 `Label()`、`Rows()`、`Look()` 读取。命令检查场景的变更阶段，并使对应元素失效，因此标签、几何与代理观察不会绕过模型修订而改变。呈现期间或帧候选尚未结算时，修改会在设置改变前被拒绝。复合控制器将共享设置交给已有所有者：Text 使用内部 Editor 的编辑设置。
 
 使同一界面上叠加的多个浮层（例如相互打开的对话框）放进 `base.Layers`：`Show` 把浮层放到最上层或将其提升，最上层的模态浮层持有键盘焦点，直到它被关闭。
-
-在用户浏览期间会替换条目的集合可设置 `ListConfig.Same` 或 `FilterConfig.Same`，例如 `base.Equal[string]` 或按 ID 比较；`SetItems` 之后光标停留在同一条目而不是同一下标。Filter 换用新模式时光标仍回到顶部，因为此时的行已是另一批行。
 
 每个控制器都用构造函数创建，例如 `NewList(ListConfig[T])`。构造函数会建立场景看到的唯一元素，因此零值控制器无法显示，nil 控制器属于编程错误。构造函数遇到拒绝的配置时 panic；来自程序外部的设置应先用 `TranscriptConfig.Validate` 与 `VirtualConfig.Validate` 校验。`Do(action)` 报告控制器是否消费了该动作，而不是工作是否成功。`Completion.CurrentToken()` 在只读借用中查询配置的 token 来源，返回 token 及其是否可用；`SetCurrentToken` 替换该来源。
 
@@ -32,57 +30,68 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `Group` 和 `Overlay` 始终是 scene 机制。对话框焦点策略、标签激活和列表选择复用这些机制，不另建挂载或路由树。更换外观保留行为部件的元素身份与动作绑定。
 
-通过 `Filter.Subscribe` 在选中项、列表内容或筛选条件变化后更新预览。如果一次查询同时改变数据源和筛选词，用 `Filter.Reset` 一次提交，观察者只会看到新结果的首个匹配项。点击、键盘和语义动作通过 `FilterConfig.Activate` 激活条目。
-
 自动补全先调用 `request, start := popup.Begin(token)`，仅当 `start` 为真时发起查询，回到 UI 所有者后调用 `popup.Resolve(request, candidates)`。即使两次查询的文本相同，新请求也会撤销旧请求。`Pending` 表示正在等待结果。关闭动作会抑制同一词元的自动查询，直到词元变化。离开编辑上下文时调用 `Dismiss`。宿主决定如何取消查询和保留哪些按键。同步结果可以直接调用 `Offer`。设置 `ClickAccept` 可让点击直接接受候选项。
 
 每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。`DialogConfig.Preview` 可以在内容之前处理输入。
 
 本地搜索栏如果要立即接收快捷键之后的文字，可以在当前 `base.Layers` 中显示非模态编辑器。先用 `opener := layers.Content().RememberFocus()` 保存焦点，再调用 `layers.Show(field.Element())` 并检查 `field.Element().RequestFocus()` 返回的错误。同一批输入里的按键和粘贴都会交给该编辑器。关闭时移除编辑器并调用 `opener.Restore()`。确认操作仍使用对话框，避免尚未显示的请求收到答复。
 
+## 列表与树
+
+`List` 和 `Tree` 每行显示一个条目。两者都按给定的顺序保存条目，从不重排。列表显示模式匹配到的条目，匹配最好的在前，排序则按某一列排列这些条目。树显示没有被收起的分支遮住的条目。因此清除模式或排序后，之前的内容原样回来。`Items` 和 `Len` 针对条目，`Shown`、`At`、`RowAt`、`Selected`、`Current` 和 `Hit` 针对行。
+
+两者都接收 `RowsConfig`。如果用户阅读期间会替换条目，就设置 `Key`：`SetItems` 之后，光标和树中展开的分支仍在原来的条目上，无论它们移到了哪里。光标所在条目消失时，光标留在原来的行。没有键的条目按位置识别。两个条目的键相同时，在任何改变发生之前 panic。
+
+`Text` 给出条目读作什么。默认行绘制它，模式与它匹配，自动化读取它。`List.SetPattern` 把光标放在最佳匹配上。`List.Reset` 同时替换条目和模式，观察者只会看到新结果的首个匹配项。`Subscribe` 报告行或光标的每次变化，预览据此更新。
+
+`ListConfig.SortColumns` 给出按每一列比较条目的方法。`SortBy` 按某一列排序，对当前列则反转方向；`SetSort` 指定确切的顺序；`ClearSort` 结束排序。列表之后收到的条目按同样的方式筛选和排序。
+
+树的条目是一个扁平列表，顺序与完全展开的树一致，`TreeConfig.Depth` 说明每个条目有多深。只有两个深度的比较有意义，因此缩进、路径分隔符的个数或标题级别都可以直接使用。
+
+`Act` 对一个条目执行动作：点击或绑定的按键执行 `base.Activate`，按键映射绑定的其他动作只要控件自己不用，也会交给它。设置列表就这样绑定 `base.Increase` 和 `base.Decrease`。`Act` 返回实际产生的效果，并另外返回错误，错误显示在各行下方，直到下一次动作。没有产生效果并返回 `scene.ErrUnavailable` 表示谢绝该动作，按键留给外层控件。按键只对上一帧已写出、位于光标下的条目触发 `Act`。程序自己调用时用 `Request(ctx, row, action)`：它直接返回结果和错误，不移动光标，也不改变屏幕上的错误。
+
+`Row` 代替默认画法绘制一行。它收到 `RowView`，其中有单元格、本帧的外观和指针；还收到 `Row`，其中有条目、读作什么、匹配了哪些部分、深度，以及是否选中、展开或属于答案。`view.Band(row.Selected)` 填充选中的行并返回书写用的样式。`view.Target(area, action)` 给行内一块区域指定自己的动作，并说明指针是否在其上或正按住它。区域重叠时，最先声明的一个接收指针。在别处松开的按压，或者行已改变的按压，不执行任何动作。只有询问过指针的行会随指针移动重绘。`FollowSelection` 在调整大小后保持光标可见，并让滚轮移动光标。
+
+`Select` 和 `MultiSelect` 把选项显示为同一种行。选项以 `Key` 命名，没有键时以标签命名：`Choose("b")` 和 `SetTaken([]string{"a", "b"})` 按名称指定选项。替换选项时，答案跟随它的选项。点击或 `base.Toggle` 会选取 `MultiSelect` 的一个选项，或将其取消。
+
 ## 类型化集合与控制器动作
 
-List、Filter、Select、MultiSelect、Tree、Table、Settings 和 Completion 在已有元素上提供 `base.ActionReadItems`。传入 `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}`，得到复制的 `CollectionPage[T]`、当前选择与总条数。零 limit 使用 `DefaultCollectionPageSize`，超过 `MaxCollectionPageSize` 的请求不可用。条目内部引用沿用控制器普通快照 API 的所有权合同。Tree 返回当前显示的 `Shown[T]`，Filter 返回排序后的匹配项，MultiSelect 返回包含选项值、标签和已选状态的 `ChoiceState[T]`。Completion 返回 `Candidate`，其匹配偏移切片与所有者存储分离。
+List、Tree、Select、MultiSelect 和 Completion 在已有元素上提供 `base.ActionReadItems`。传入 `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}`，得到所显示各行的 `CollectionPage[T]`，以及当前选择与总条数。每一行就是绘制函数收到的 `Row[T]`。零 limit 使用 `DefaultCollectionPageSize`，超过 `MaxCollectionPageSize` 的请求不可用。条目内部引用沿用控制器普通快照 API 的所有权合同。Completion 的行保存 `Candidate`，选项控件的行保存 `Option[T]`。
 
-`CollectionIndex{ContentRevision: observed.Content.Revision, Index: index}` 仅指向该修订顺序中的条目。替换条目、过滤、排序或展开分支都会使旧位置地址失效。无效或过期地址返回 `scene.ErrUnavailable`，不会钳制到另一条目。重试前先观察当前内容修订，再读取新页。
+`CollectionIndex{ContentRevision: observed.Content.Revision, Index: index}` 仅指向该修订顺序中的一行。替换条目、筛选、排序或展开分支都会使旧位置地址失效。无效或过期地址返回 `scene.ErrUnavailable`，不会钳制到另一条目。重试前先观察当前内容修订，再读取新页。
 
 | 控制器 | 动作 | 参数 | 结果 |
 | --- | --- | --- | --- |
-| List、Filter、MultiSelect、Tree、Table、Settings、Completion | `scene.ActionSelect` | `CollectionIndex` | `CollectionSelection[R]`，其中 `R` 是页面条目类型 |
-| Select | `scene.ActionSelect` | `T` | 已选值 `T` |
+| List、Tree、MultiSelect、Completion | `scene.ActionSelect` | `CollectionIndex` | `CollectionSelection[T]`，包含光标所在的行 |
+| Select | `scene.ActionSelect` | 选项键 `string` | 选中的 `Option[T]` |
 | Completion | `scene.ActionActivate` | `CollectionIndex` | 已接受的 `Candidate` |
-| List、Filter、Table | `scene.ActionActivate` | `CollectionIndex` | `struct{}`；仅在配置了 `Activate` 回调时可用，光标先移到该条目再执行回调 |
-| Filter | `scene.ActionFill` | 模式 `string` | 当前模式 |
-| MultiSelect | `scene.ActionSetValue` | 已选值 `[]T` | 按选项顺序返回的实际已选值 |
+| List、Tree | `scene.ActionActivate` 以及 `RowsConfig.Actions` 中的每个 ID | `CollectionIndex` | `struct{}`；仅在配置了 `Act` 回调时提供，光标先移到该条目再执行回调 |
+| List | `scene.ActionFill` | 模式 `string` | 当前模式；仅在配置了 `Text` 时提供 |
+| MultiSelect | `scene.ActionSetValue` | 选项键 `[]string` | 按选项顺序返回的已选选项键 |
 | Tree | `scene.ActionExpand`、`scene.ActionCollapse` | `CollectionIndex` | 当前分支展开状态 |
-| Table | `base.ActionSort` | `SortOrder` | 脱离所有者存储的当前 `*SortOrder` |
-| Table | `base.ActionClearSort` | `struct{}` | `struct{}` |
-| Settings | `scene.ActionIncrement`、`scene.ActionDecrement`、`scene.ActionActivate` | `CollectionIndex` | 领域是否接受操作的 `bool` |
+| List | `base.ActionSort` | `SortOrder` | 脱离所有者存储的当前 `*SortOrder`；仅在配置了 `SortColumns` 时提供 |
+| List | `base.ActionClearSort` | `struct{}` | `struct{}`；仅在配置了 `SortColumns` 时提供 |
 | Viewport、Transcript | `base.ActionScroll` | `ScrollRequest` | 当前行偏移 |
 | Form | `base.ActionReadSubmission` | `struct{}` | 当前 `Submission`，包含其不透明 ID |
 | Form | `base.ActionCancel` | 提交返回的 `SubmissionID` | 当前 `Submission` |
 
-动作组合键盘和指针使用的同一所有者操作。重复设置相同 `SetSort` 顺序不改变状态；交互式 `SortBy` 仍切换升降序。MultiSelect 在变更前拒绝不可用值和超限选择，等价选项别名仍表示同一个选择。表单取消请求在应用结算前报告 `Started`；旧 attempt ID 不能取消后续提交。
+动作组合键盘和指针使用的同一所有者操作。设置已经生效的排序顺序报告没有变化，`SortBy` 则反转它。设置 MultiSelect 的答案时，不在选项中的键和超出上限的选择会在任何改变发生之前被拒绝。表单取消请求在应用结算前报告 `Started`；旧 attempt ID 不能取消后续提交。
 
 Completion 激活动作在一次操作中接受地址指定的候选，不依赖当前选择。后续 offer 会使旧地址失效，因此自动化不需要可能跨越候选版本的“先选择、再接受”流程。物理 Enter 仍接受当前候选。候选已关闭或编辑位置已过期时，所有集合动作均不可用。
 
-展开或收起其他树分支时，当前选择仍指向同一节点。收起当前节点的祖先时，选择转移到该祖先。可见列表独占选择状态；分支转换把节点身份映射到新行，并在通知订阅者前撤销待处理按键序列。
+展开或收起树的其他分支时，光标仍在它的条目上。收起光标外层的分支时，光标移到该分支。两种情况都会先结束仍在等待的按键序列，再通知订阅者。
 
 Button 和 Confirm 即使在后续步骤返回错误时，也会发布已接受的 `Applied` 或 `Started` 结果。物理输入还会发布其保留的 UI 错误，包括值未改变但旧错误被清除的情况。`Button.Press`、`Confirm.Request` 与语义动作直接返回错误，并保留上一次物理输入的反馈。Confirm 将同步领域通知延迟到请求结果和 UI 反馈结算后统一发布，答案始终仅由领域所有者持有。
 
 UI 反馈属于最近一次 UI 请求。回调同步发起新请求后，较早请求的返回不能覆盖新反馈。Form 在既有提交身份内按相同规则记录取消反馈，成功重试会清除之前的取消错误。类型化的程序请求与语义请求仍直接返回自己的结果和错误。
 
-领域回调必须返回合法的 `scene.ActionState`。类型化动作、Confirm、Settings 和 Form 共用 `ActionState.Validate`；未知结果会在成为控制器接纳的结果前被拒绝，返回 `scene.ErrInvalid` 并保留领域原始错误。拒绝非法报告不会回滚外部所有者已经执行的效果。
-
-`Table.SetSortColumns` 接受列所有者提供的查询，由列索引取得纯三路比较器。返回 nil 表示该列不可排序，直接排序和语义动作都在同一边界拒绝它。列是否受支持和如何比较来自同一个查询，Table 不再维护另一份列数或 schema。支持的列或比较规则变化时应替换查询；活动排序列被移除时，清除排序描述并保留当前行序。
+领域回调必须返回合法的 `scene.ActionState`。类型化动作、Confirm、`RowsConfig.Act` 和 Form 共用 `ActionState.Validate`；未知结果会在成为控制器接纳的结果前被拒绝，返回 `scene.ErrInvalid` 并保留领域原始错误。拒绝非法报告不会回滚外部所有者已经执行的效果。
 
 Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started` 结果及提交 ID。`Started` 继续等待结算，其伴随错误可通过 `Submission` 和 `Error` 查询。显式取代旧提交时返回 `ErrSubmissionStale`，但不抹掉旧回调已经接受的效果。
 
 没有字段的表单（例如只询问是否继续的提示）自己获得键盘焦点，让提交与取消键能到达它。`Form.Set` 在改变字段关系前校验完整替换。替换成功会撤销表单旧的延迟快捷键和未完成键序列，即使当前焦点字段仍然挂载。被拒绝的替换保留原有关系与键序列。发起提交会先发布新的空闲尝试和已清除的反馈，再进入外部验证。即使验证异常退出，观察者仍能看到旧尝试已经结束；随后返回的验证错误另行发布自己的反馈。待处理 ID 一旦被撤销，即使发布或 resolver 清理发生 panic 或调用 `Goexit`，已配置的 `Cancel` 回调仍会被调用。取消回调看到替换后的状态，也不能再结算旧 ID。取消回调自身的 panic 正常向外传播。
 
 按键序列通过 `Matcher.Handle` 的生命周期谓词捕获 `scene.KeyboardLease`。键盘路由内的接收者在焦点移动于其后代之间时保留凭证；显式转交给路由外接收者的输入（例如补全弹层）借用当前输入起点的生命周期。没有焦点时，活动模态层或 root 内容提供这个起点。离开作用域、卸载或关闭 root 会永久撤销旧凭证，包括已排队的 resolver；焦点回来不会恢复旧输入。未挂载控件可以接收新的本地输入，直到下次挂载。独立 matcher 可传 nil，由直接调用方管理生命周期。
-
-`SettingsConfig.Change` 回调的签名为 `func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)`。`Value` 表示是否消费输入，`State` 由领域所有者报告实际结果，错误独立表达失败。到达值边界但仍接受按键时返回 `Value: true, State: scene.Unchanged`；`Applied` 或 `Started` 可以与错误同时返回。`Settings.Request(ctx, index, action)` 按当前条目顺序寻址，直接返回结果与错误；带修订地址的语义动作同样如此。物理输入将最新请求的错误保留在 `ChangeError`，默认显示反馈行与语义说明。程序请求和语义请求保留该物理反馈。通过 `Settings.SetChange` 替换回调。Settings 不复制领域值，也不根据错误猜测值是否改变或输入是否被消费。
 
 ## 编辑器的插入位置
 
@@ -114,7 +123,7 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 在 composer 示例中输入 `see @arch`，再加一个 `z`，向左移动一格，等候选出现后按 Tab。查询内容是 `arch`，替换范围包含末尾的 `z`。[共用弹层](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) 订阅编辑器更新，随覆盖层移除而解绑。
 
-用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或筛选行。要执行动作时，用 `commands.Find(query)`。每个 `CommandMatch[T]` 在本次搜索中一并取得命令和注册值。之后重新注册命令不会改写这份结果。和 `Lookup` 一样，值里的指针仍指向原对象。
+用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或树的行。要执行动作时，用 `commands.Find(query)`。每个 `CommandMatch[T]` 在本次搜索中一并取得命令和注册值。之后重新注册命令不会改写这份结果。和 `Lookup` 一样，值里的指针仍指向原对象。
 
 给补全弹层或命令面板传入 `commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })`。回调为 nil 时只查名称和别名。`Candidate.LabelMatches` 的字节偏移从 `candidate.DisplayLabel()` 开头算起，`Label` 为空时显示 `Text`。`DetailMatches` 从 `Detail` 开头算起。`WithPrefix` 只移动标签的匹配位置，保留原来的插入文本。
 
@@ -128,9 +137,7 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 若恢复后的首帧尚未提交就再次更换内容，可以再调用一次 `Capture`。待恢复的锚点已经指向替换后的内容块。手动滚动会取代这次恢复请求。
 
-## 行内操作和对话框
-
-用 `ListConfig.InteractiveRow` 绘制行内操作并返回行内坐标矩形。同一单元格由最后一个覆盖它的目标处理。按下后拖过其他目标会取消激活。`FollowSelection` 在调整大小后保持选中行可见，并让滚轮移动选中行。
+## 对话框
 
 设置 `DialogConfig.Layers` 后，对话框在显示时自动挂载。`CloseRequest` 统一处理输入和语义动作发起的关闭请求。调用 `Dismiss` 直接关闭，或调用 `Pause` 以便下次 `Show` 时恢复原字段的焦点。
 

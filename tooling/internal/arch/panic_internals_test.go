@@ -21,7 +21,6 @@ import (
 // documented on the exported API or explained here.
 var internalAssertions = map[string]string{
 	"ui/base:Editor.applyContent":                      "SetContent and Restore document the foreign element panic before changing the document or undo history",
-	"ui/base:rows.configure":                           "NewList and NewTable document the mutually exclusive row painters before building any items",
 	"ui/base:newEditor":                                "NewEditor documents every setting it refuses, and NewText the ones its configuration can reach, before any document exists",
 	"ui/core/keymap:newBinding":                        "Map.Bind and Map.Rebind document the invalid-chord panic before consumer checks or changes to the ordered bindings",
 	"ui/core/keymap:requireAction":                     "Map.Bind and Map.Rebind document that an empty action panics before any consumer check or mutation",
@@ -60,7 +59,7 @@ var internalAssertions = map[string]string{
 	"ui/base:requireProjection":                    "Stage and drawing require the controller's mounted scene and refuse geometry writes during its read-only phase",
 	"ui/base:requireStickyOrder":                   "Sticky.SetBlocks and Add document strict nonzero identity ordering and validate the entire batch before mutation",
 	"ui/kit:Box.paint":                             "Box.Draw and Panel.Element document invalid title or footer alignment refusal before cells change",
-	"ui/base:choiceList.requireReplacement":        "Select.SetOptions and MultiSelect.SetOptions document refusal of non-empty options without Same before any identity read",
+	"ui/base:rows.successors":                      "each constructor and setter that takes items or options documents refusing two that share a key, before the collection changes",
 	"ui/base:subscriptions.add":                    "public Subscribe operations reject nil callbacks before entering the subscription owner",
 	"ui/base:requireNonNegative":                   "each constructor and setter that takes a count documents negative refusal; this guard words the one rule they share",
 	"ui/core/content:StreamDocument.assertMutable": "StreamDocument documents construction and prohibits reentrant source mutation from its synchronous change notification",
@@ -81,9 +80,6 @@ var internalAssertions = map[string]string{
 	"ui/core/grid/conformance:frameCursor.place": "the fixture consumes only literal cursor shapes and a seeded generator choosing block, underline or bar; it never parses caller-supplied shapes",
 
 	"ui/base:requireMaskable": "Editor.SetMask, NewEditSession, NewEditor and NewText document that an invisible or joining mask panics before any document change",
-
-	// Cycle detection during the ownership copy, which Tree.SetNodes documents.
-	"ui/base:treeCopy.copyNext": "Tree.SetNodes documents the cyclic-graph panic",
 }
 
 // TestEveryPanickingPreconditionIsDocumented makes the panic principle executable.

@@ -69,7 +69,7 @@ type scrollRows struct{ first, last int }
 type cursorTarget struct{}
 
 // Offset is the current scroll position. Input may change it before another frame
-// commits; use [List.Hit] or [Filter.Hit] to query rows in the presented frame.
+// commits; use [List.Hit] or [Tree.Hit] to query rows in the presented frame.
 func (s *Scroll) Offset() int { return s.resolved().offset }
 
 func (s *Scroll) FollowingEnd() bool { return s.intent != nil && s.intent.following }

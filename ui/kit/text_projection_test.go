@@ -1,6 +1,7 @@
 package kit_test
 
 import (
+	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -188,21 +189,18 @@ func TestEntryLabelDrawingAndSelectionShareOneProjection(t *testing.T) {
 func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 	scenes := scenetest.For(t)
 	theme := kit.NewThemeOwner(kit.Theme{Glyphs: kit.Glyphs{Expanded: "\t+", Collapsed: "❤\n\ufe0fX"}})
-	tree := kit.NewTree(kit.TreeConfig[string]{
-		Scope: theme.Scope(),
-		Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{
-			{Item: "root", Children: []base.Node[string]{{Item: "child"}}},
-			{Item: "tail"},
-		}},
-		Text: func(value string) string { return value },
+	tree := base.NewTree(base.TreeConfig[string]{
+		Items: []string{"root", "root/child", "tail"}, Text: path.Base,
+		Depth: func(item string) int { return strings.Count(item, "/") },
 	})
+	kit.Dress(tree, theme.Scope())
 	root := scenes.Mount(tree)
 	surface := grid.NewSurface(20, 3)
 	root.Draw(surface.View())
 	if got, want := surface.Rows(), []string{"❤X        root", "          tail", ""}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("closed rows = %q, want %q", got, want)
 	}
-	if !tree.Controller().Open(0) {
+	if !tree.Open(0) {
 		t.Fatal("root did not open")
 	}
 	surface.Reset()

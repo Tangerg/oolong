@@ -55,11 +55,11 @@ func TestFieldValidationCannotPublishForAnAnswerReplacedDuringCheck(t *testing.T
 				f := base.NewText(base.TextConfig{Check: func(string) error { return check() }})
 				field, change = f, func() { f.SetText("new") }
 			case "Select":
-				f := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Check: func(string) error { return check() }})
+				f := base.NewSelect(base.SelectConfig[string]{Check: func(string) error { return check() }})
 				f.SetOptions(base.Options("old", "new"))
 				field, change = f, func() { f.Do(base.SelectNext) }
 			case "MultiSelect":
-				f := base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Check: func([]string) error { return check() }})
+				f := base.NewMultiSelect(base.MultiSelectConfig[string]{Check: func([]string) error { return check() }})
 				f.SetOptions(base.Options("new"))
 				field, change = f, func() { f.Toggle() }
 			case "Confirm":
@@ -103,11 +103,11 @@ func TestSpokenReplyOwnsParsingAndValidationTogether(t *testing.T) {
 			case "Text":
 				field = base.NewText(base.TextConfig{Check: func(string) error { return check() }})
 			case "Select":
-				f := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Check: func(string) error { return check() }})
+				f := base.NewSelect(base.SelectConfig[string]{Check: func(string) error { return check() }})
 				f.SetOptions(base.Options("yes"))
 				field = f
 			case "MultiSelect":
-				f := base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Check: func([]string) error { return check() }})
+				f := base.NewMultiSelect(base.MultiSelectConfig[string]{Check: func([]string) error { return check() }})
 				f.SetOptions(base.Options("yes"))
 				field = f
 			case "Confirm":

@@ -3,6 +3,7 @@ package base
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -49,14 +50,14 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	field := NewText(TextConfig{Initial: "seed", Label: "name"})
 	field.editor.MoveLeft()
 	cases = append(cases, scenes.DrawCase("Text", field, func() any { return meaningOfEditor(field.editor) }))
-	one := NewSelect(SelectConfig[string]{Same: Equal[string], Options: Options("one", "two", "three"), Initial: "two"})
+	one := NewSelect(SelectConfig[string]{Options: Options("one", "two", "three"), Initial: "two"})
 	cases = append(cases, scenes.DrawCase("Select", one, func() any {
 		return struct {
 			value    string
 			revision uint64
 		}{chosenValue(one), one.Revision()}
 	}))
-	many := NewMultiSelect(MultiSelectConfig[string]{Same: Equal[string], Options: Options("one", "two"), Initial: []string{"two"}})
+	many := NewMultiSelect(MultiSelectConfig[string]{Options: Options("one", "two"), Initial: []string{"two"}})
 	cases = append(cases, scenes.DrawCase("MultiSelect", many, func() any {
 		return struct {
 			value    []string
@@ -74,33 +75,36 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	completion.Offer(Token{Start: 1, End: 3, Query: "tw"}, []Candidate{{Text: "two"}, {Text: "twelve"}})
 	completion.Do(SelectNext)
 	cases = append(cases, scenes.DrawCase("Completion", completion, func() any { current, _ := completion.Current(); return current }))
-	list := NewList(ListConfig[string]{Row: func(v grid.View, _ int, item string, _ bool) { v.Text(0, 0, item, grid.Style{}) }})
-	list.SetItems([]string{"one", "two", "three"})
-	list.Select(1)
-	cases = append(cases, scenes.DrawCase("List", list, func() any {
-		return struct {
-			selected int
-			reading  scrollIntent
-		}{list.Selected(), *list.scroll.intent}
-	}))
-	settings := NewSettings(SettingsConfig[string]{
-		Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
-			return scene.ActionResult[bool]{Value: true}, errors.New("setting unavailable")
+	read := func(item string) string { return item }
+	list := NewList(ListConfig[string]{
+		Items: []string{"alpha", "beta", "alphabet"}, Text: read, SortColumns: []func(string, string) int{strings.Compare},
+		Act: func(context.Context, string, keymap.Action) (scene.ActionState, error) {
+			return scene.Unchanged, errors.New("item unavailable")
 		},
 	})
-	settings.SetItems([]string{"volume", "theme"})
-	settings.SetRow(list.Row())
-	settings.Do(Increase)
-	cases = append(cases, scenes.DrawCase("Settings", settings, func() any {
+	list.SetPattern("alp")
+	list.SortBy(0)
+	list.Select(1)
+	list.Do(Activate)
+	cases = append(cases, scenes.DrawCase("List", list, func() any {
 		return struct {
+			pattern  string
+			order    []int
 			selected int
+			reading  scrollIntent
 			feedback requestFeedback
-		}{settings.Selected(), settings.feedback}
+		}{list.Pattern(), list.order, list.Selected(), *list.scroll.intent, list.feedback}
 	}))
-	tree := NewTree(TreeConfig[string]{Nodes: []Node[string]{{Item: "root", Children: []Node[string]{{Item: "leaf"}}}}})
+	tree := NewTree(TreeConfig[string]{Items: []string{"root", " leaf"}, Text: read, Depth: func(item string) int { return strings.Count(item, " ") }})
 	tree.Open(0)
 	tree.Select(1)
-	cases = append(cases, scenes.DrawCase("Tree", tree, func() any { return tree.Rows() }))
+	cases = append(cases, scenes.DrawCase("Tree", tree, func() any {
+		return struct {
+			nodes    []treeNode
+			order    []int
+			selected int
+		}{tree.nodes, tree.order, tree.Selected()}
+	}))
 	editor := NewEditor(EditorConfig{Initial: "one two"})
 	editor.KillToStart()
 	editor.Undo()
@@ -108,16 +112,6 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	editor.Anchor()
 	editor.MoveWordLeft()
 	cases = append(cases, scenes.DrawCase("Editor", editor, func() any { return meaningOfEditor(editor) }))
-	filter := NewFilter(FilterConfig[string]{})
-	filter.SetItems([]string{"alpha", "beta", "alphabet"}, func(item string) string { return item })
-	filter.SetPattern("alp")
-	filter.Select(1)
-	cases = append(cases, scenes.DrawCase("Filter", filter, func() any {
-		return struct {
-			pattern  string
-			selected int
-		}{filter.Pattern(), filter.Selected()}
-	}))
 	formField := NewText(TextConfig{Initial: "value"})
 	form := NewForm(FormConfig{Fields: []Field{formField}})
 	cases = append(cases, scenes.DrawCase("Form", form, func() any {

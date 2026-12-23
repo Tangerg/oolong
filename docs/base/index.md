@@ -20,11 +20,9 @@ Default fields expose their current validation reason through semantic `Descript
 
 `SpokenField.Reply` parses, applies and then validates an answer. Choice and confirmation labels use Unicode case folding for exact matches and unambiguous prefixes; an exact label takes precedence over longer prefixes. A parse or admission refusal preserves the previous answer; a failed check retains the accepted draft for correction. An error does not prove that no effect occurred: a domain-controlled Confirm can apply or start a change and also report an error. `ErrReplyUnavailable` and `ErrValidationSuperseded` tell a spoken adapter to stop, while ordinary parse and validation failures allow another answer. The field does not roll back external domain effects.
 
-Initial settings belong in the component's `Config`. Change a live controller through its setters, such as `SetLabel`, `SetRows` and `SetLook`; read the corresponding `Label()`, `Rows()` and `Look()` methods. These commands check the scene's mutation phase and invalidate the affected element, so labels, geometry and automation observations cannot change behind an unchanged model revision. Presentation and pending-frame borrows refuse these mutations before the setting changes. Composite controllers delegate shared settings to their existing owner: Text uses its Editor's editing settings. Table and Settings share List's rows, so they answer the list API (`Selected`, `Select`, `Hit`, `Subscribe`, `SetRow`, `SetWrap` and the rest) themselves; Table only replaces `SetItems`, which reapplies its sort.
+Initial settings belong in the component's `Config`. Change a live controller through its setters, such as `SetLabel`, `SetRows` and `SetLook`; read the corresponding `Label()`, `Rows()` and `Look()` methods. These commands check the scene's mutation phase and invalidate the affected element, so labels, geometry and automation observations cannot change behind an unchanged model revision. Presentation and pending-frame borrows refuse these mutations before the setting changes. Composite controllers delegate shared settings to their existing owner: Text uses its Editor's editing settings.
 
 Several overlays over one interface, such as dialogs opened from one another, go in a `base.Layers`: `Show` puts an overlay on top or raises it, and the top modal overlay holds the keyboard until it is dismissed.
-
-Collections that replace their items while the user reads them set `ListConfig.Same` or `FilterConfig.Same`, such as `base.Equal[string]` or a comparison of IDs; the cursor then stays on the same item after `SetItems` instead of the same index. A filter's new pattern still starts at the top, because its rows are different rows.
 
 Build every controller with its constructor, such as `NewList(ListConfig[T])`. The constructor creates the one element its scene sees, so a zero controller cannot be shown, and a nil one is a programming error. Constructors panic for a configuration they refuse; `TranscriptConfig.Validate` and `VirtualConfig.Validate` check settings read from outside the program before construction. `Do(action)` reports whether the controller consumed the action, not whether any work succeeded. `Completion.CurrentToken()` queries the configured token source under a read-only borrow and returns the token and its availability; `SetCurrentToken` replaces that source.
 
@@ -32,57 +30,68 @@ Every controller that answers keys has one `Bindings()`. `SetMap` replaces its k
 
 `Group` and `Overlay` remain scene mechanisms. Dialog focus policy, tab activation and list selection reuse those mechanisms without creating another attachment or routing tree. Replacing appearance preserves the behavior part's element identity and action binding.
 
-Use `Filter.Subscribe` to update a preview after the selection, items or pattern change. Use `Filter.Reset` when a single query changes both the source and pattern. Observers see only the first match of the new result. Bind `FilterConfig.Activate` for clicks, keyboard activation and semantic actions.
-
 For automatic completion call `request, start := popup.Begin(token)`. Only start a lookup when `start` is true. Return to the UI owner to call `popup.Resolve(request, candidates)`. Even a later query with identical text revokes the earlier request. `Pending` covers the time before results arrive. The dismissal action suppresses automatic queries for that token until it changes. Call `Dismiss` when leaving the editing context. The host decides how to cancel the lookup and which keys to reserve. `Offer` explicitly opens a synchronous result. Set `ClickAccept` to let clicking a candidate accept it.
 
 Each `Dialog.Show` begins a new presentation. A repeated call leaves the body mounted and returns false. Check `dialog.Presentation().Valid()` on a presentation captured before delayed work. The scene waits for a confirmed frame of the new presentation before routing ordinary keys or paste. `DialogConfig.Preview` can handle input before the body.
 
 For a local search bar that should take text immediately after its shortcut, use a non-modal editor in the current `base.Layers`. Save `opener := layers.Content().RememberFocus()`, call `layers.Show(field.Element())` and check the error from `field.Element().RequestFocus()`. Typing and paste now reach the field in the same input batch. Dismiss the field and call `opener.Restore()` when finished. Keep confirmations in a dialog so unseen prompts cannot take an answer.
 
+## Lists and trees
+
+`List` and `Tree` show one item to a row. Both keep the items in the order they were given and never reorder them. A list shows the items its pattern matches, best first, and a sort orders those by a column. A tree shows the items no closed branch hides. Clearing the pattern or the sort therefore brings back what was there before it. `Items` and `Len` answer about the items. `Shown`, `At`, `RowAt`, `Selected`, `Current` and `Hit` answer about the rows.
+
+Both take a `RowsConfig`. Set `Key` when the items are replaced while someone reads them: after `SetItems` the cursor and a tree's open branches are on the same items as before, wherever those moved. A cursor whose item is gone keeps its row, and an item without a key is known by its place. Two items that share a key panic before anything changes.
+
+`Text` says what an item reads as. The default row draws it, a pattern is matched against it and automation reads it. `List.SetPattern` puts the cursor on the best match. `List.Reset` replaces the items and the pattern together, so an observer sees only the first match of the new result. `Subscribe` reports every change of the rows or the cursor, which is what a preview follows.
+
+`ListConfig.SortColumns` compares items by each column. `SortBy` sorts by a column and reverses the current one, `SetSort` asks for an exact order and `ClearSort` ends it. Items the list receives later are narrowed and sorted the same way.
+
+A tree takes its items as a flat list in the order a fully open tree shows them, and `TreeConfig.Depth` says how deep each one is. Only the comparison between two depths matters, so an indentation, a count of path separators or a heading level will do.
+
+`Act` runs an action on an item: `base.Activate` for a click or the key bound to it, and every other action the key map binds that the control has no use for itself. A settings list binds `base.Increase` and `base.Decrease` this way. `Act` returns what took effect and, apart from that, an error, which is shown below the rows until the next action. Return `scene.ErrUnavailable` without an effect to decline an action and leave its key to the containing control. A key reaches `Act` only for an item the last written frame showed under the cursor. `Request(ctx, row, action)` runs `Act` for the program instead: it returns the result and the error, and leaves the cursor and the error on screen alone.
+
+`Row` draws a row in place of the default one. It receives a `RowView`, which holds the cells, the look of this frame and the pointer, and a `Row` with the item, what it reads as, what matched, its depth and whether it is selected, open or part of an answer. `view.Band(row.Selected)` fills a selected row and returns the style to write with. `view.Target(area, action)` gives an area of the row an action of its own and says whether the pointer is on it or holding it down. Where areas overlap the first one declared takes the pointer. A press that ends elsewhere, or whose rows have changed, runs nothing. Only rows that ask about the pointer are drawn again as it moves. `FollowSelection` keeps the cursor visible through a resize and moves it with the wheel.
+
+`Select` and `MultiSelect` show their options as the same kind of rows. An option is named by its `Key`, or by its label when it has none: `Choose("b")` and `SetTaken([]string{"a", "b"})` ask for options by name. An answer stays with its options when they are replaced. A click or `base.Toggle` takes an option of a `MultiSelect` or gives it back.
+
 ## Typed collection and controller actions
 
-List, Filter, Select, MultiSelect, Tree, Table, Settings and Completion expose `base.ActionReadItems` on their existing element. Pass `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}` to read a copied `CollectionPage[T]`, including the current selection and total count. A zero limit uses `DefaultCollectionPageSize`; requests beyond `MaxCollectionPageSize` are unavailable. Item values keep the same reference ownership as the controller's ordinary snapshot API. Tree pages contain the currently shown `Shown[T]` rows, filter pages contain ranked matches, and multi-select pages contain `ChoiceState[T]` with each option's value, label and chosen state. Completion pages contain `Candidate` values with detached match offsets.
+List, Tree, Select, MultiSelect and Completion expose `base.ActionReadItems` on their existing element. Pass `CollectionQuery{ContentRevision: observed.Content.Revision, Start: start, Limit: limit}` to read a `CollectionPage[T]` of the rows shown, with the current selection and total count. Each row is the `Row[T]` its painter receives. A zero limit uses `DefaultCollectionPageSize`; requests beyond `MaxCollectionPageSize` are unavailable. Item values keep the same reference ownership as the controller's ordinary snapshot API. The rows of a completion hold a `Candidate`, and those of a choice an `Option[T]`.
 
-`CollectionIndex{ContentRevision: observed.Content.Revision, Index: index}` addresses an item in that exact order. Replacing items, filtering, sorting or expanding a branch invalidates old positional addresses. An invalid or stale address returns `scene.ErrUnavailable` instead of clamping to a different item. Read the current content revision and request a new page before retrying.
+`CollectionIndex{ContentRevision: observed.Content.Revision, Index: index}` addresses a row in that exact order. Replacing items, narrowing, sorting or expanding a branch invalidates old positional addresses. An invalid or stale address returns `scene.ErrUnavailable` instead of clamping to a different item. Read the current content revision and request a new page before retrying.
 
 | Controller | Action | Parameter | Result |
 | --- | --- | --- | --- |
-| List, Filter, MultiSelect, Tree, Table, Settings, Completion | `scene.ActionSelect` | `CollectionIndex` | `CollectionSelection[R]`, where `R` is the page item type |
-| Select | `scene.ActionSelect` | `T` | Selected value `T` |
+| List, Tree, MultiSelect, Completion | `scene.ActionSelect` | `CollectionIndex` | `CollectionSelection[T]` with the row under the cursor |
+| Select | `scene.ActionSelect` | Option key `string` | Chosen `Option[T]` |
 | Completion | `scene.ActionActivate` | `CollectionIndex` | Accepted `Candidate` |
-| List, Filter, Table | `scene.ActionActivate` | `CollectionIndex` | `struct{}`; available only with an `Activate` callback, which runs after the cursor moves to the item |
-| Filter | `scene.ActionFill` | Pattern `string` | Current pattern |
-| MultiSelect | `scene.ActionSetValue` | Chosen values `[]T` | Actual chosen values, in option order |
+| List, Tree | `scene.ActionActivate` and every ID in `RowsConfig.Actions` | `CollectionIndex` | `struct{}`; offered only with an `Act` callback, which runs after the cursor moves to the item |
+| List | `scene.ActionFill` | Pattern `string` | Current pattern; offered only with `Text` |
+| MultiSelect | `scene.ActionSetValue` | Option keys `[]string` | Keys of the options taken, in option order |
 | Tree | `scene.ActionExpand`, `scene.ActionCollapse` | `CollectionIndex` | Current branch openness |
-| Table | `base.ActionSort` | `SortOrder` | Detached current `*SortOrder` |
-| Table | `base.ActionClearSort` | `struct{}` | `struct{}` |
-| Settings | `scene.ActionIncrement`, `scene.ActionDecrement`, `scene.ActionActivate` | `CollectionIndex` | Domain acceptance `bool` |
+| List | `base.ActionSort` | `SortOrder` | Detached current `*SortOrder`; offered only with `SortColumns` |
+| List | `base.ActionClearSort` | `struct{}` | `struct{}`; offered only with `SortColumns` |
 | Viewport, Transcript | `base.ActionScroll` | `ScrollRequest` | Current row offset |
 | Form | `base.ActionReadSubmission` | `struct{}` | Current `Submission`, including its opaque ID |
 | Form | `base.ActionCancel` | The `SubmissionID` returned by submit | Current `Submission` |
 
-Actions compose the same owner operations as pointer and keyboard input. Repeating an explicit table `SetSort` order is unchanged; `SortBy` retains its interactive toggle behavior. Multi-select set-value rejects unavailable values and excess choices before mutation, while equivalent option aliases still name one choice. A form cancellation request reports `Started` until the application settles the attempt; an old attempt ID cannot cancel a later submission.
+Actions compose the same owner operations as pointer and keyboard input. Setting the sort order already in force reports no change; `SortBy` reverses it. Setting the answer of a multi-select rejects keys that are not on offer and more choices than the limit before anything changes. A form cancellation request reports `Started` until the application settles the attempt; an old attempt ID cannot cancel a later submission.
 
 Completion activation accepts the addressed candidate in one operation, independently of the current selection. A later offer invalidates its address, so automation does not need a selection-then-accept sequence that could cross offer versions. Physical Enter continues to accept the current candidate. Closed or expired offers are unavailable to all collection actions.
 
-Opening or closing another tree branch preserves the selected node. Closing an ancestor of the selected node selects that ancestor. The visible list owns selection; a branch transition maps the node identity into its new rows and revokes pending key sequences before notifying subscribers.
+Opening or closing another branch of a tree keeps the cursor on its item. Closing a branch around the cursor moves the cursor to that branch. Either ends a key sequence that is still waiting before subscribers hear of the change.
 
 Button and Confirm publish accepted `Applied` or `Started` outcomes even when a later step returns an error. Physical input also publishes its retained UI error, including clearing an earlier error without changing the value. `Button.Press`, `Confirm.Request` and semantic actions return their errors directly and preserve the last physical-input feedback. Confirm batches synchronous domain notifications until its request outcome and UI feedback have settled; the domain remains the sole owner of the answer.
 
 UI feedback belongs to the latest UI request. If a callback synchronously starts another request, the earlier return cannot replace that newer feedback. Form cancellation follows the same rule within its existing submission identity; a successful retry clears the earlier cancellation error. Typed programmatic and semantic requests keep returning their own result and error directly.
 
-Owner callbacks must return a valid `scene.ActionState`. Typed actions, Confirm, Settings and Form share `ActionState.Validate`; an unknown outcome returns `scene.ErrInvalid` together with any owner error, before it can become an accepted controller result. Refusing an invalid report does not roll back effects the external owner has already performed.
-
-`Table.SetSortColumns` accepts the column owner's lookup from a column index to a pure three-way comparator. A nil comparator marks that column unavailable to both direct sorting and semantic actions. The lookup owns column support and comparison together; the table keeps no second column count or schema. Replace the lookup when supported columns or their ordering change. Removing an active sort column clears the reported sort while preserving row order.
+Owner callbacks must return a valid `scene.ActionState`. Typed actions, Confirm, `RowsConfig.Act` and Form share `ActionState.Validate`; an unknown outcome returns `scene.ErrInvalid` together with any owner error, before it can become an accepted controller result. Refusing an invalid report does not roll back effects the external owner has already performed.
 
 Form preserves the callback's `Applied` or `Started` result and submission ID alongside an error. `Started` remains pending and can still be settled; its accompanying error is available through `Submission` and `Error`. An explicitly superseded attempt reports `ErrSubmissionStale` without erasing effects already accepted by its callback.
 
 A form without fields, such as a notice asking only whether to go ahead, takes keyboard focus itself so its submit and cancel keys reach it. `Form.Set` validates the complete replacement before changing the field relation. A successful replacement revokes the form's old deferred shortcuts and partial key sequences even when its focused field remains mounted. A rejected replacement preserves the current relation and keyboard sequence. Starting a submission publishes its new idle attempt and cleared feedback before entering external validation. If validation exits abnormally, observers can still see that the previous attempt has ended; a later validation error publishes its own feedback separately. Once a pending ID has been revoked, its configured `Cancel` callback is invoked even if publication or resolver cleanup panics or calls `Goexit`. Cancellation sees the replacement and cannot settle the old ID. A cancellation callback’s own panic propagates.
 
 Key sequences capture a `scene.KeyboardLease` through `Matcher.Handle`'s lifetime predicate. A receiver on the keyboard route keeps its lease while focus moves among its descendants. Explicitly forwarding input to another receiver, such as a completion popup, borrows the current origin's lifetime. With no focus, the active modal or root content supplies that origin. Leaving the scope, detaching or closing the root permanently revokes the old lease, including already queued resolvers; returning focus never revives it. Unmounted controls can accept fresh local input until their next attachment. Standalone matchers may pass nil when their caller owns lifetime directly.
-
-The `SettingsConfig.Change` callback has signature `func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)`. `Value` reports input consumption, `State` reports the domain owner’s outcome, and the error reports failure independently of accepted effects. An accepted action at a value boundary returns `Value: true, State: scene.Unchanged`; `Applied` or `Started` may accompany an error. `Settings.Request(ctx, index, action)` addresses the current list order and returns both results directly, as do revision-qualified semantic actions. Physical input retains the latest request’s error in `ChangeError`, with a default feedback row and semantic description. Programmatic and semantic requests preserve that physical feedback. Replace the callback through `Settings.SetChange`. Settings neither duplicates the domain value nor infers mutation or input consumption from an error.
 
 ## Editor insertion positions
 
@@ -114,7 +123,7 @@ Keep the function returned by `Completion.Bind` and call it when removing the po
 
 In the composer example, type `see @arch`, add a final `z`, move left once and press Tab after the suggestion appears. The query is `arch` and the replaced range includes the final `z`. The [shared popup](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) binds to editor updates and detaches with its overlay.
 
-Use `PresentedCurrent` to direct a keyboard shortcut at a list or filter row in the last written frame. Use `commands.Find(query)` when you need the action. Each `CommandMatch[T]` captures the command and its registered value in the same search. Later registration changes leave the result intact. As with `Lookup`, copying a value that holds a pointer shares its target.
+Use `PresentedCurrent` to direct a keyboard shortcut at a list or tree row in the last written frame. Use `commands.Find(query)` when you need the action. Each `CommandMatch[T]` captures the command and its registered value in the same search. Later registration changes leave the result intact. As with `Lookup`, copying a value that holds a pointer shares its target.
 
 For a popup or palette, pass `commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })`. A nil callback searches names and aliases only. `Candidate.LabelMatches` contains byte offsets in `candidate.DisplayLabel()`, which uses `Text` when `Label` is empty. `DetailMatches` counts bytes from the start of `Detail`. `WithPrefix` shifts only the label offsets and preserves the text to insert.
 
@@ -128,9 +137,7 @@ For a custom search order, create one matcher with `fuzzy.NewMatcher(pattern)` p
 
 If another replacement arrives before the restored view has a committed frame, capture again. The pending anchor already names the replacement block. Manual scrolling supersedes that request.
 
-## Interactive rows and dialogs
-
-Use `ListConfig.InteractiveRow` to draw row actions. Return rectangles in row coordinates. The last target covering a cell wins. Moving across targets during a press cancels activation. `FollowSelection` keeps the cursor visible on resize and routes wheel movement to the cursor.
+## Dialogs
 
 Attach a dialog to `DialogConfig.Layers` to mount it when shown. `CloseRequest` decides how to handle dismissal through input or semantic actions. Call `Dismiss` to close unconditionally or `Pause` to resume at the same field on the next `Show`.
 

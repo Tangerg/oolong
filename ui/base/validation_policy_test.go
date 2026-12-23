@@ -24,10 +24,10 @@ func fieldWithPolicy(kind string) (validationPolicyField, func(func() error)) {
 		field := base.NewText(base.TextConfig{Initial: "answer"})
 		return field, func(check func() error) { field.SetCheck(answerIndependentCheck[string](check)) }
 	case "select":
-		field := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Options: base.Options("answer")})
+		field := base.NewSelect(base.SelectConfig[string]{Options: base.Options("answer")})
 		return field, func(check func() error) { field.SetCheck(answerIndependentCheck[string](check)) }
 	case "multi-select":
-		field := base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("answer"), Initial: []string{"answer"}})
+		field := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("answer"), Initial: []string{"answer"}})
 		return field, func(check func() error) { field.SetCheck(answerIndependentCheck[[]string](check)) }
 	case "confirm":
 		field := base.NewConfirm(base.ConfirmConfig{Initial: true})

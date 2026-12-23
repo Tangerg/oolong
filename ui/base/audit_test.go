@@ -38,17 +38,6 @@ func TestMaskedSpansUseDisplayedGeometry(t *testing.T) {
 	}
 }
 
-func TestTreeAcceptsAcyclicSharedPrefix(t *testing.T) {
-	nodes := make([]base.Node[string], 2)
-	nodes[0].Item = "leaf"
-	nodes[1] = base.Node[string]{Item: "branch", Children: nodes[:1]}
-	tree := base.NewTree(base.TreeConfig[string]{Nodes: nodes})
-	tree.Open(1)
-	if len(tree.Rows()) != 3 {
-		t.Fatalf("rows: %#v", tree.Rows())
-	}
-}
-
 func TestElementPayloadReachabilityIncludesUndoAndRedo(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
 	element := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "label", Value: "original"})

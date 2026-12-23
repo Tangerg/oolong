@@ -2,61 +2,64 @@ package kit
 
 import (
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// Settings dresses a browsable list of application-owned values.
+// Settings dresses a [base.List] of application-owned values as two columns: what a
+// value is called, and what it is now.
 //
-// [base.Settings] owns selection, scrolling and action routing. Label and Value
-// are projections supplied by the application, so this component can display any
-// setting without naming a product schema or storing a second copy of it. The value
-// column is fitted to its widest cell and the label receives the remaining width.
+// Both are projections, so this component can display any setting without naming a
+// product schema or storing a second copy of it. The value column is fitted to its
+// widest cell and the label receives the remaining width.
 // Settings must not be copied after first use: its controller retains this appearance.
 type Settings[T any] struct {
 	_          identity.NoCopy
 	appearance *appearance
-	label      func(T) string
 	value      func(T) string
 	valueWidth int
 
-	controller *base.Settings[T]
+	controller *base.List[T]
 }
 
-// SettingsConfig carries the base settings configuration in Behavior and adds the
-// two visible columns.
 type SettingsConfig[T any] struct {
-	Behavior base.SettingsConfig[T]
+	// Behavior lists the values: Text is the label of one and Act changes it, for
+	// [base.Decrease], [base.Increase] and [base.Activate] with the keys used here. Nil
+	// Keys uses [base.DefaultSettingsKeys], and nil Actions offers automation the two
+	// adjustments. The skin draws the rows, so Row must be nil.
+	Behavior base.ListConfig[T]
 	Scope    *ThemeScope
-	// Label and Value project the two visible columns. Nil produces an empty column.
-	// They run during measurement and drawing and must be observationally pure.
-	Label func(T) string
+	// Value projects the right column. Nil leaves it empty. It runs during measurement
+	// and drawing and must be observationally pure.
 	Value func(T) string
 	// ValueWidth caps the right column. Zero leaves it uncapped.
 	ValueWidth int
 }
 
-// NewSettings panics for negative ValueWidth. Its controller owns an item-slice snapshot; item payloads
-// retain their domain ownership.
+// NewSettings panics for negative ValueWidth, a row painter in Behavior, or two items
+// that share a key.
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 	look := newAppearance(config.Scope)
-	controller := base.NewSettings(config.Behavior)
-	settings := &Settings[T]{
-		appearance: look, controller: controller, label: config.Label,
-		value: config.Value,
+	requireSkinOwned("settings Behavior.Row", config.Behavior.Row == nil)
+	if config.Behavior.Keys == nil {
+		config.Behavior.Keys = base.DefaultSettingsKeys()
 	}
+	if config.Behavior.Actions == nil {
+		config.Behavior.Actions = []base.RowAction{
+			{ID: scene.ActionIncrement, Label: "Increase value", Action: base.Increase},
+			{ID: scene.ActionDecrement, Label: "Decrease value", Action: base.Decrease},
+		}
+	}
+	settings := &Settings[T]{appearance: look, controller: base.NewList(config.Behavior), value: config.Value}
 	settings.SetValueWidth(config.ValueWidth)
-	settings.controller.Element().SetPaint(settings.Draw)
+	settings.Element().SetPaint(settings.Draw)
 	settings.appearance.bind(settings.Element())
 	return settings
 }
 
-func (s *Settings[T]) Controller() *base.Settings[T] {
-	return s.controller
-}
+func (s *Settings[T]) Controller() *base.List[T] { return s.controller }
 
 func (s *Settings[T]) HeightForWidth(width int) int {
 	return s.controller.HeightForWidth(width)
@@ -64,11 +67,9 @@ func (s *Settings[T]) HeightForWidth(width int) int {
 
 func (s *Settings[T]) Draw(frame scene.Frame) {
 	width, _ := frame.Size()
-	table := s.table()
-	columns := table.Layout(width)
-	s.controller.DrawRows(frame, s.appearance.theme.Look(), func(view grid.View, row int, _ T, selected bool) {
-		style := s.appearance.paintRow(view, selected)
-		columns.Cells(view, row, style)
+	columns := s.table().Layout(width)
+	s.controller.DrawRows(frame, s.appearance.theme.Look(), func(view base.RowView, row base.Row[T]) {
+		columns.Cells(view.View, row.At, view.Band(row.Selected))
 	})
 }
 
@@ -80,41 +81,29 @@ func (s *Settings[T]) table() Table {
 			{Size: layout.Flex(1).AtLeast(1)},
 			{Align: layout.End, Size: layout.Measured(0, s.valueWidth)},
 		},
-		Rows: s.controller.Len(),
-		Cell: func(row, column int) Cell {
-			item, ok := s.controller.At(row)
-			if !ok {
-				return Cell{}
-			}
+		Rows: s.controller.Shown(),
+		Cell: func(at, column int) Cell {
 			if column == 0 {
-				return LabelCell(Label{Text: project(s.label, item), Ellipsis: theme.Glyphs.Ellipsis})
+				row, _ := s.controller.RowAt(at)
+				return LabelCell(Label{Text: row.Text, Ellipsis: theme.Glyphs.Ellipsis})
 			}
+			item, _ := s.controller.At(at)
 			return LabelCell(Label{
-				Text: project(s.value, item), Style: theme.Accent,
+				Text: s.reads(item), Style: theme.Accent,
 				Align: layout.End, Ellipsis: theme.Glyphs.Ellipsis,
 			})
 		},
 	}
 }
 
-func project[T any](f func(T) string, item T) string {
-	if f == nil {
+func (s *Settings[T]) reads(item T) string {
+	if s.value == nil {
 		return ""
 	}
-	return f(item)
+	return s.value(item)
 }
 
-func (s *Settings[T]) Element() scene.Element {
-	return s.controller.Element()
-}
-
-func (s *Settings[T]) Label() func(T) string { return s.label }
-
-// SetLabel panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
-func (s *Settings[T]) SetLabel(value func(T) string) {
-	setting.Replace(s.Element(), &s.label, value)
-}
+func (s *Settings[T]) Element() scene.Element { return s.controller.Element() }
 
 func (s *Settings[T]) Value() func(T) string { return s.value }
 

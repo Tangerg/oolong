@@ -75,6 +75,9 @@ func NewMatcher(pattern string) Matcher {
 	return Matcher{pattern: pattern, first: first, literal: unicode.SimpleFold(first) == first}
 }
 
+// Pattern is what the matcher looks for.
+func (q *Matcher) Pattern() string { return q.pattern }
+
 // Score uses the same matching rules as [Score]. Each result owns its
 // offsets, including after the next call on the same matcher.
 func (q *Matcher) Score(candidate string) (Match, bool) {
@@ -279,7 +282,24 @@ func Filter(pattern string, candidates []string) []Ranked {
 // FilterFunc ranks caller-owned items directly. An empty pattern keeps source
 // order with no highlights and does not call text.
 func FilterFunc[T any](pattern string, items []T, text func(T) string) []Ranked {
-	if pattern == "" {
+	q := NewMatcher(pattern)
+	return q.ranked(items, text, true)
+}
+
+// Rank returns the indices of the matching items in the order [FilterFunc] gives
+// them. It collects no offsets: a caller that shows a few of many matches asks Score
+// for the ones it draws.
+func (q *Matcher) Rank[T any](items []T, text func(T) string) []int {
+	ranked := q.ranked(items, text, false)
+	indices := make([]int, len(ranked))
+	for i, hit := range ranked {
+		indices[i] = hit.Index
+	}
+	return indices
+}
+
+func (q *Matcher) ranked[T any](items []T, text func(T) string, offsets bool) []Ranked {
+	if q.pattern == "" {
 		all := make([]Ranked, len(items))
 		for i := range all {
 			all[i].Index = i
@@ -287,9 +307,8 @@ func FilterFunc[T any](pattern string, items []T, text func(T) string) []Ranked 
 		return all
 	}
 	out := []Ranked{}
-	q := NewMatcher(pattern)
 	for i, item := range items {
-		if m, ok := q.Score(text(item)); ok {
+		if m, ok := q.match(text(item), offsets); ok {
 			if len(out) == cap(out) {
 				// Double on demand, bounded by the candidates still able to match.
 				out = slices.Grow(out, min(len(out)+1, len(items)-i))

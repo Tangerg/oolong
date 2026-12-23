@@ -2,152 +2,95 @@ package base
 
 import (
 	"context"
-	"slices"
-	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Option values may contain references; copying an option does not copy its domain data.
-// Keep that data immutable while installed and publish replacements with SetOptions
-// so validation and submission receipts describe the complete answer.
-type Option[T any] struct {
-	Label string
-	Value T
-}
-
-// Equal can supply Same when Go equality defines the choice's identity.
-func Equal[T comparable](a, b T) bool { return a == b }
-
-func Options[T ~string](values ...T) []Option[T] {
-	out := make([]Option[T], len(values))
-	for i, v := range values {
-		out[i] = Option[T]{Label: string(v), Value: v}
-	}
-	return out
-}
-
 // Select keeps one choice under the cursor. Moving the cursor selects immediately.
-// Construct it with [NewSelect], whose Initial selects an available option;
-// [Select.Choose] changes it later. A Select must not be copied after first use.
+// Construct it with [NewSelect]. A Select must not be copied after first use.
 type Select[T any] struct {
-	choiceList[T]
+	choices[T]
 	check func(T) error
 }
 
-// SelectConfig fixes identity matching for the field's lifetime. Validation and
-// row callbacks have distinct roles: checks may request changes, rows must be pure.
 type SelectConfig[T any] struct {
-	Key     string
-	Initial T
+	Key string
+	// Initial is the key of the option to start on. The first one is used for a key
+	// that is not on offer.
+	Initial string
 	Options []Option[T]
 	Label   string
-	// Same is required for non-empty options and must remain a pure, stable
-	// identity relation. It does not compare the complete payload for validation.
-	Same  func(T, T) bool
-	Check func(T) error
-	Rows  int
+	Check   func(T) error
+	// Rows caps how many options are shown at once. Zero shows them all.
+	Rows int
 	// Keys of nil uses [DefaultListKeys].
 	Keys *keymap.Map
-	Row  ChoiceRow[T]
+	// Row draws one option. Nil draws its label with a mark for the answer.
+	Row RowPainter[Option[T]]
 }
 
-// NewSelect panics for negative Rows or non-empty Options without Same.
-// An unavailable Initial leaves the first available option selected.
+// NewSelect panics for negative Rows or two options that share a key.
 func NewSelect[T any](config SelectConfig[T]) *Select[T] {
-	requireNonNegative("choice Rows", config.Rows)
-	s := &Select[T]{
-		check: config.Check,
-		label: strings.Clone(config.Label), sameIdentity: config.Same, rowLimit: config.Rows, rowPainter: config.Row,
-	}
-	element := scene.NewElement(scene.ElementConfig{
+	s := &Select[T]{check: config.Check}
+	s.configure(config.Label, config.Rows, config.Row, rowsPolicy[Option[T]]{
+		describe: func(_ int, row Row[Option[T]]) Row[Option[T]] {
+			row.Taken = row.Selected
+			return row
+		},
+		moved: func() { s.revision++ },
+	})
+	s.attach(scene.NewElement(scene.ElementConfig{
 		Key: config.Key, Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw,
 		Handle: s.handleEvent, Focusable: always, FocusChanged: s.focusChanged,
 		Content: s.list.contentVersion,
 		Semantics: func() scene.Semantic {
 			choice, _ := s.Chosen()
 			return withFeedback(scene.Semantic{Role: scene.RoleList, Name: s.label, Value: choice.Label}, s.Error())
-		}, Actions: []scene.ActionBinding{s.selectAction(), collectionReadAction(&s.list, unchangedItem[Option[T]])},
-	})
-	s.present(element, config.Keys, listKeys, s.Do)
+		}, Actions: []scene.ActionBinding{s.chooseAction(), s.list.readAction()},
+	}), config.Keys, listKeys)
 	s.SetOptions(config.Options)
 	s.Choose(config.Initial)
 	return s
 }
 
-func (s *Select[T]) selectAction() scene.ActionBinding {
-	return scene.NewAction(scene.ActionConfig[T, T]{ID: scene.ActionSelect, Label: "Select", Availability: func(value T) scene.Availability {
-		if _, ok := s.indexOf(s.list.items, value); !ok {
-			return scene.Unavailable(unavailableValue)
-		}
-		return scene.Availability{}
-	}, Run: func(_ context.Context, value T) (scene.ActionResult[T], error) {
-		before := s.selected()
-		s.Choose(value)
-		state := scene.AppliedIf(before != s.selected())
-		selected, _ := s.Chosen()
-		return scene.ActionResult[T]{State: state, Value: selected.Value}, nil
-	}}).Binding()
+func (s *Select[T]) chooseAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[string, Option[T]]{
+		ID: scene.ActionSelect, Label: "Select",
+		Availability: func(key string) scene.Availability {
+			if _, ok := s.find(key); !ok {
+				return scene.Unavailable(unavailableValue)
+			}
+			return scene.Availability{}
+		},
+		Run: func(_ context.Context, key string) (scene.ActionResult[Option[T]], error) {
+			before := s.revision
+			s.Choose(key)
+			chosen, _ := s.Chosen()
+			return scene.ActionResult[Option[T]]{State: scene.AppliedIf(before != s.revision), Value: chosen}, nil
+		},
+	}).Binding()
 }
 
-// SetOptions replaces what is on offer. Select owns the slice. If the selected
-// choice still exists under Same, the cursor follows it to its new position.
-// Otherwise the cursor is clamped. Non-empty options panic without Same.
-// Replacing an available answer advances Revision even when its identity is retained:
-// identity does not establish that the complete payload is unchanged.
-// Required reads and identity comparisons finish before options or selection change.
-// An abnormal exit during preparation preserves the previous field.
+// SetOptions replaces what is on offer. The cursor stays on the chosen option wherever
+// it moved, and on its row when that option is gone. The slice is copied. Replacing an
+// available answer advances Revision even when its option remains. SetOptions panics,
+// leaving the field as it was, for two options that share a key.
 func (s *Select[T]) SetOptions(options []Option[T]) {
-	s.requireReplacement(options)
-	previous, exists := s.Chosen()
-	at := s.list.Selected()
-	if exists && len(options) != 0 {
-		if found, retained := s.indexOf(options, previous.Value); retained {
-			at = found
-		}
+	s.replace(options, func(func(int) int) bool { return s.list.Len() != 0 || len(options) != 0 })
+}
+
+// Chosen is the option under the cursor, and whether there is one.
+func (s *Select[T]) Chosen() (Option[T], bool) { return s.list.Current() }
+
+// Choose selects the option with a key and reports whether there is one.
+func (s *Select[T]) Choose(key string) bool {
+	at, ok := s.find(key)
+	if ok {
+		s.list.Select(at)
 	}
-	revision := s.revision
-	if exists || len(options) != 0 {
-		revision++
-	}
-	s.replace(options, at, revision, nil)
-}
-
-func (s *Select[T]) Chosen() (Option[T], bool) {
-	return s.list.At(s.selected())
-}
-
-func (s *Select[T]) selected() int { return s.list.Selected() }
-
-func (s *Select[T]) Draw(v scene.Frame) {
-	s.DrawWith(v, Look{})
-}
-
-func (s *Select[T]) DrawWith(v scene.Frame, look Look) {
-	s.drawRows(v, look, func(_ Option[T], under bool) bool { return under })
-}
-
-func optionIndex[T any](options []Option[T], value T, sameIdentity func(T, T) bool) int {
-	return slices.IndexFunc(options, func(option Option[T]) bool { return sameIdentity(option.Value, value) })
-}
-
-func (s *Select[T]) indexOf(options []Option[T], value T) (int, bool) {
-	at := readProjection(s.element, func() int { return optionIndex(options, value, s.sameIdentity) })
-	return at, at >= 0
-}
-
-func (s *Select[T]) handleEvent(event scene.Event) scene.EventResult {
-	if mouse, ok := event.Input().(input.Mouse); ok {
-		return event.Result(s.list.mouse(event, s.local(event, mouse), s.selectAt))
-	}
-	return s.list.keys.answer(event)
-}
-
-func (s *Select[T]) Do(action keymap.Action) bool {
-	return s.list.navigate(action, s.selectAt)
+	return ok
 }
 
 func (s *Select[T]) Validate() error {
@@ -170,22 +113,4 @@ func (s *Select[T]) checkAnswer() error {
 	return s.check(chosen.Value)
 }
 
-func (s *Select[T]) focusChanged(has bool) { s.choiceList.focusChanged(has, s.Validate) }
-
-// Choose selects an available value using the configured identity rule.
-func (s *Select[T]) Choose(value T) bool {
-	at, ok := s.indexOf(s.list.items, value)
-	if !ok {
-		return false
-	}
-	s.selectAt(at)
-	return true
-}
-
-func (s *Select[T]) selectAt(at int) {
-	requireMutable(s.element)
-	if s.list.clampIndex(at) != s.list.selected {
-		s.revision++
-	}
-	s.list.Select(at)
-}
+func (s *Select[T]) focusChanged(has bool) { s.choices.focusChanged(has, s.Validate) }

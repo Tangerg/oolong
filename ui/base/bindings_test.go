@@ -23,20 +23,20 @@ type rowControl interface {
 	Select(at int)
 }
 
-// rowControls returns one control of each kind over the same rows, reading keys. Act
-// receives the row an action reached.
-func rowControls(keys *keymap.Map, act func(at int)) map[string]rowControl {
-	rows := []string{"a", "b", "c", "d", "e", "f"}
-	list := base.NewList(base.ListConfig[string]{Items: rows, Keys: keys, Activate: func(at int, _ string) { act(at) }})
-	table := base.NewTable(base.ListConfig[string]{Items: rows, Keys: keys, Activate: func(at int, _ string) { act(at) }})
-	filter := base.NewFilter(base.FilterConfig[string]{Keys: keys, Activate: func(at int, _ string) { act(at) }})
-	filter.SetItems(rows, func(row string) string { return row })
-	settings := base.NewSettings(base.SettingsConfig[string]{Keys: keys, Change: func(_ context.Context, at int, _ string, _ keymap.Action) (scene.ActionResult[bool], error) {
-		act(at)
-		return scene.ActionResult[bool]{State: scene.Applied, Value: true}, nil
-	}})
-	settings.SetItems(rows)
-	return map[string]rowControl{"list": list, "table": table, "filter": filter, "settings": settings}
+// rowControls returns one control of each kind over the same items, reading keys. Act
+// receives the item an action reached.
+func rowControls(keys *keymap.Map, act func(item string)) map[string]rowControl {
+	config := base.RowsConfig[string]{
+		Items: []string{"a", "b", "c", "d", "e", "f"}, Keys: keys,
+		Act: func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
+			act(item)
+			return scene.Applied, nil
+		},
+	}
+	return map[string]rowControl{
+		"list": base.NewList(base.ListConfig[string]{RowsConfig: config}),
+		"tree": base.NewTree(base.TreeConfig[string]{RowsConfig: config}),
+	}
 }
 
 func TestAnAmbiguousKeyIsNotLostToTheMoveItSettles(t *testing.T) {
@@ -48,7 +48,7 @@ func TestAnAmbiguousKeyIsNotLostToTheMoveItSettles(t *testing.T) {
 	})
 	keys.Bind(base.SelectNext, input.Chord{Rune: 'j'})
 	keys.Bind(base.SelectLast, input.Chord{Rune: 'j'}, input.Chord{Rune: 'k'})
-	for name, control := range rowControls(keys, func(int) {}) {
+	for name, control := range rowControls(keys, func(string) {}) {
 		t.Run(name, func(t *testing.T) {
 			for range 3 {
 				control.Bindings().Handle(input.Key{Rune: 'j'})
@@ -61,14 +61,14 @@ func TestAnAmbiguousKeyIsNotLostToTheMoveItSettles(t *testing.T) {
 	}
 }
 
-func TestADelayedActionOnlyReachesTheRowItWasTypedAt(t *testing.T) {
+func TestADelayedActionOnlyReachesTheItemItWasTypedAt(t *testing.T) {
 	keys, resolve := deferredKeys(base.Activate, base.SelectLast)
 	for _, tc := range []struct {
 		name string
 		move func(root *scenetest.Scene, control rowControl)
-		want []int
+		want []string
 	}{
-		{name: "nothing moved", move: func(*scenetest.Scene, rowControl) {}, want: []int{0}},
+		{name: "nothing moved", move: func(*scenetest.Scene, rowControl) {}, want: []string{"a"}},
 		{name: "press", move: func(root *scenetest.Scene, _ rowControl) { root.Handle(regionPress(0, 1)) }},
 		{name: "select", move: func(_ *scenetest.Scene, control rowControl) { control.Select(1) }},
 		{name: "select and return", move: func(_ *scenetest.Scene, control rowControl) {
@@ -77,8 +77,8 @@ func TestADelayedActionOnlyReachesTheRowItWasTypedAt(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var reached []int
-			for name, control := range rowControls(keys, func(at int) { reached = append(reached, at) }) {
+			var reached []string
+			for name, control := range rowControls(keys, func(item string) { reached = append(reached, item) }) {
 				reached = nil
 				root := scenetest.For(t).Mount(control)
 				root.Draw(grid.NewSurface(8, 4).View())
@@ -88,7 +88,7 @@ func TestADelayedActionOnlyReachesTheRowItWasTypedAt(t *testing.T) {
 				tc.move(root, control)
 				(*resolve)()
 				if !slices.Equal(reached, tc.want) {
-					t.Fatalf("%s acted on rows %v, want %v", name, reached, tc.want)
+					t.Fatalf("%s acted on %q, want %q", name, reached, tc.want)
 				}
 			}
 		})
@@ -131,9 +131,8 @@ func TestEveryControlsMapCanMoveTheFocus(t *testing.T) {
 		"confirm": base.NewConfirm(base.ConfirmConfig{Keys: keys}),
 		"editor":  base.NewEditor(base.EditorConfig{Keys: keys}),
 		"slider":  base.NewSlider(base.SliderConfig{Maximum: 5, Keys: keys}),
-		"tree":    base.NewTree(base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root"}}, Keys: keys}),
 	}
-	for name, control := range rowControls(keys, func(int) {}) {
+	for name, control := range rowControls(keys, func(string) {}) {
 		controls[name] = control
 	}
 	for name, control := range controls {

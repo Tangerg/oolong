@@ -20,14 +20,14 @@ import (
 // read off a surface.
 func bare() base.Look { return base.Look{Taken: "x", Free: "-"} }
 
-func selectWith[T comparable](options []base.Option[T]) *base.Select[T] {
-	field := base.NewSelect(base.SelectConfig[T]{Same: base.Equal[T]})
+func selectWith[T any](options []base.Option[T]) *base.Select[T] {
+	field := base.NewSelect(base.SelectConfig[T]{})
 	field.SetOptions(options)
 	return field
 }
 
-func multiWith[T comparable](options []base.Option[T]) *base.MultiSelect[T] {
-	field := base.NewMultiSelect(base.MultiSelectConfig[T]{Same: base.Equal[T]})
+func multiWith[T any](options []base.Option[T]) *base.MultiSelect[T] {
+	field := base.NewMultiSelect(base.MultiSelectConfig[T]{})
 	field.SetOptions(options)
 	return field
 }
@@ -246,7 +246,7 @@ func TestReplacingChoicesPreservesTheChosenValueRatherThanItsOldPosition(t *test
 
 func TestAChoiceOwnsItsOptionsAndReturnsSnapshots(t *testing.T) {
 	options := base.Options("a", "b")
-	field := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string]})
+	field := base.NewSelect(base.SelectConfig[string]{})
 	field.SetOptions(options)
 	options[0].Label = "changed input"
 	if got := field.Options()[0].Label; got != "a" {
@@ -310,17 +310,12 @@ func TestLoweringMultipleChoiceLimitSettlesTheBoundValue(t *testing.T) {
 	}
 }
 
-func TestMultipleChoiceLimitClampsTheInitialBoundValue(t *testing.T) {
-	picked := []string{"a", "b", "c"}
+func TestAnAnswerBeyondTheLimitKeepsItsFirstOptions(t *testing.T) {
 	field := multiWith(base.Options("a", "b", "c"))
-	field.SetTaken(picked)
 	field.SetLimit(2)
-
-	if got := field.Taken(); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+	field.SetTaken([]string{"c", "b", "a"})
+	if got := field.Taken(); !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("taken = %v, want the first two options", got)
-	}
-	if len(field.Taken()) != 2 || field.Taken()[0] != "a" || field.Taken()[1] != "b" {
-		t.Fatalf("settled binding = %v, want the first two options", field.Taken())
 	}
 }
 
@@ -355,30 +350,36 @@ func TestReplacingMultipleChoicesMovesTheTakenSetByValue(t *testing.T) {
 	}
 }
 
-func TestReplacingChoicesUsesExplicitValueIdentity(t *testing.T) {
+// An answer is kept by the option's key, so a value needs no comparison of its own and
+// an option may be relabelled while it is chosen.
+func TestReplacingChoicesKeepsTheAnswerByKey(t *testing.T) {
 	type payload []int
 	options := []base.Option[payload]{
-		{Label: "one", Value: payload{1}},
-		{Label: "two", Value: payload{2}},
+		{Key: "1", Label: "one", Value: payload{1}},
+		{Key: "2", Label: "two", Value: payload{2}},
+	}
+	replacement := []base.Option[payload]{
+		{Key: "2", Label: "second", Value: payload{20}},
+		{Key: "1", Label: "first", Value: payload{10}},
 	}
 
-	one := base.NewSelect(base.SelectConfig[payload]{Same: slices.Equal[payload]})
+	one := base.NewSelect(base.SelectConfig[payload]{})
 	one.SetOptions(options)
 	one.Do(base.SelectNext)
-	one.SetOptions([]base.Option[payload]{options[1], options[0]})
+	one.SetOptions(replacement)
 	chosen, ok := one.Chosen()
-	if !ok || chosen.Label != "two" {
-		t.Fatalf("single choice after reorder = %+v, %v; want label two", chosen, ok)
+	if !ok || chosen.Label != "second" || chosen.Value[0] != 20 {
+		t.Fatalf("single choice after reorder = %+v, %v; want the option that took its key", chosen, ok)
 	}
 
-	many := base.NewMultiSelect(base.MultiSelectConfig[payload]{Same: slices.Equal[payload]})
+	many := base.NewMultiSelect(base.MultiSelectConfig[payload]{})
 	many.SetOptions(options)
 	many.Do(base.SelectNext)
 	many.Do(base.Toggle)
-	many.SetOptions([]base.Option[payload]{options[1], options[0]})
+	many.SetOptions(replacement)
 	taken := many.Taken()
-	if len(taken) != 1 || len(taken[0]) != 1 || taken[0][0] != 2 {
-		t.Fatalf("multiple choices after reorder = %v; want the value labelled two", taken)
+	if len(taken) != 1 || len(taken[0]) != 1 || taken[0][0] != 20 {
+		t.Fatalf("multiple choices after reorder = %v; want the value that took its key", taken)
 	}
 }
 
@@ -600,25 +601,20 @@ func TestAFieldNobodyHasDrawnAnswersNoPress(t *testing.T) {
 	}
 }
 
-// kind is a value a form collects that is not a string, which is what the comparison
-// rules are about.
-type kind int
-
-func TestAChoiceOfSomethingThatIsNotAStringFindsWhatWasAlreadyChosen(t *testing.T) {
-	picked := kind(1)
-	shown := selectWith([]base.Option[kind]{{Label: "file", Value: 0}, {Label: "folder", Value: 1}})
-	shown.Choose(picked)
-	if chosen, _ := shown.Chosen(); chosen.Value != 1 {
-		t.Fatalf("cursor on %+v, want what the value is shown as", chosen)
+func TestAChoiceIsNamedByItsKeyOrByItsLabelWithoutOne(t *testing.T) {
+	options := []base.Option[int]{{Label: "file", Value: 1}, {Key: "dir", Label: "folder", Value: 2}}
+	field := base.NewSelect(base.SelectConfig[int]{Options: options, Initial: "dir"})
+	if chosen, _ := field.Chosen(); chosen.Value != 2 {
+		t.Fatalf("started on %+v, want the option with the initial key", chosen)
 	}
-
-	byValue := base.NewSelect(base.SelectConfig[kind]{
-		Options: []base.Option[kind]{{Label: "one", Value: 0}, {Label: "two", Value: 1}},
-		Same:    func(a, b kind) bool { return a == b },
-	})
-	byValue.Choose(picked)
-	if chosen, _ := byValue.Chosen(); chosen.Value != 1 {
-		t.Fatalf("cursor on %+v, want the caller's rule to have found it", chosen)
+	if !field.Choose("file") || field.Choose("folder") {
+		t.Fatal("an option answered to the wrong name")
+	}
+	if chosen, _ := field.Chosen(); chosen.Value != 1 {
+		t.Fatalf("cursor on %+v, want the option chosen last", chosen)
+	}
+	if elsewhere := base.NewSelect(base.SelectConfig[int]{Options: options, Initial: "gone"}); chosenValue(elsewhere) != 1 {
+		t.Fatalf("a key that is not on offer started on %d", chosenValue(elsewhere))
 	}
 }
 
@@ -874,29 +870,62 @@ func TestFormUsesTheMountedElementForValidationFocus(t *testing.T) {
 	}
 }
 
-func TestMultiSelectAliasesShareOneChoiceAcrossInputPaths(t *testing.T) {
-	scenes := scenetest.For(t)
-
+// A click only ever moved the cursor of a MultiSelect: the pointer could reach every
+// option and take none of them.
+func TestEveryWayToAnswerTakesTheOptionItReaches(t *testing.T) {
 	field := multiWith([]base.Option[string]{{Label: "A", Value: "a"}, {Label: "B", Value: "b"}, {Label: "Also A", Value: "a"}})
-	field.SetLimit(1)
-	if err := field.Reply("A,Also A"); err != nil || !slices.Equal(field.Taken(), []string{"a"}) {
-		t.Fatalf("aliases exceeded a one-value limit: taken=%v error=%v", field.Taken(), err)
-	}
+	root := scenetest.For(t).Mount(field)
 	var drawn []bool
-	field.SetRow(func(_ grid.View, _ base.Option[string], _, taken bool, _ base.Look) { drawn = append(drawn, taken) })
-	scenes.Mount(field).Draw(grid.NewSurface(8, 3).View())
-	if !slices.Equal(drawn, []bool{true, false, true}) {
-		t.Fatalf("rows disagree about the selected identity: %v", drawn)
+	field.SetRow(func(_ base.RowView, row base.Row[base.Option[string]]) { drawn = append(drawn, row.Taken) })
+	taken := func() []bool {
+		drawn = nil
+		root.Draw(grid.NewSurface(8, 3).View())
+		return drawn
 	}
-	field.Do(base.SelectLast)
-	if !field.Toggle() || len(field.Taken()) != 0 {
-		t.Fatalf("toggling an alias could not clear the selected identity: %v", field.Taken())
+	taken()
+	for _, test := range []struct {
+		name   string
+		answer func()
+		want   []bool
+	}{
+		{"a click", func() { root.Handle(regionPress(1, 2)); root.Handle(regionRelease(1, 2)) }, []bool{false, false, true}},
+		{"a press dragged to another option", func() {
+			root.Handle(regionPress(1, 2))
+			root.Handle(regionDrag(1, 0))
+			root.Handle(regionRelease(1, 0))
+		}, []bool{false, false, true}},
+		{"space", func() { root.Handle(input.Key{Rune: ' '}) }, []bool{true, false, true}},
+		{"another click", func() { root.Handle(regionPress(1, 2)); root.Handle(regionRelease(1, 2)) }, []bool{true, false, false}},
+		{"a reply", func() { testcheck.NoError(t, field.Reply("B, Also A")) }, []bool{false, true, true}},
+		{"its method", func() { field.Toggle() }, []bool{false, true, false}},
+	} {
+		if test.answer(); !slices.Equal(taken(), test.want) {
+			t.Fatalf("after %s the options taken are %v, want %v", test.name, drawn, test.want)
+		}
 	}
-	field.Toggle()
 	before := field.Revision()
-	field.SetOptions(base.Options("b", "a"))
-	if field.Revision() != before+1 || !slices.Equal(field.Taken(), []string{"a"}) {
-		t.Fatal("replacing the representative option lost its answer revision or selected identity")
+	field.SetOptions([]base.Option[string]{{Label: "new"}, {Label: "A"}, {Label: "B", Value: "newer b"}})
+	if field.Revision() != before+1 || !slices.Equal(field.Taken(), []string{"newer b"}) {
+		t.Fatalf("replaced options left %q taken", field.Taken())
+	}
+}
+
+func TestAnOptionWithoutANameIsKnownByItsPlaceAlone(t *testing.T) {
+	unnamed := []base.Option[int]{{Value: 1}, {Value: 2}, {Label: "three", Value: 3}}
+	one := base.NewSelect(base.SelectConfig[int]{Options: unnamed[1:]})
+	if one.Choose("") {
+		t.Fatal("an empty name found an option")
+	}
+	many := base.NewMultiSelect(base.MultiSelectConfig[int]{Options: unnamed, Initial: []string{"", "three"}})
+	many.Do(base.SelectNext)
+	many.Toggle()
+	many.SetOptions([]base.Option[int]{{Label: "three", Value: 30}, {Value: 20}})
+	if got := many.Taken(); !slices.Equal(got, []int{30, 20}) {
+		t.Fatalf("taken after a replacement = %v", got)
+	}
+	many.SetOptions(numbered("four", "five"))
+	if got := many.Taken(); len(got) != 0 {
+		t.Fatalf("a named option inherited the answer of an unnamed one: %v", got)
 	}
 }
 
@@ -905,15 +934,15 @@ func TestSelectRevisionsFollowOptionSelectionAndReplacement(t *testing.T) {
 	version := field.Revision()
 	field.Do(base.SelectNext)
 	if field.Revision() != version+1 {
-		t.Fatal("moving to an alias lost its answer revision")
+		t.Fatal("moving to an option with the same value lost its answer revision")
 	}
 	testcheck.NoError(t, field.Reply("A"))
 	if field.Revision() != version+2 {
-		t.Fatal("replying with another alias lost its answer revision")
+		t.Fatal("replying with another label lost its answer revision")
 	}
-	field.SetOptions(base.Options("b", "a"))
+	field.SetOptions([]base.Option[string]{{Key: "b", Label: "B"}, {Key: "A", Label: "renamed"}})
 	chosen, _ := field.Chosen()
-	if field.Revision() != version+3 || chosen.Value != "a" {
+	if field.Revision() != version+3 || chosen.Label != "renamed" {
 		t.Fatal("replacing the options lost its answer revision or selected identity")
 	}
 	if !field.Choose("b") || field.Revision() != version+4 {
@@ -942,30 +971,4 @@ func TestConfirmLabelsAndHitRegionsKeepTheirColumnsWhenTheAnswerChanges(t *testi
 			t.Fatalf("first choice lost the last cell of its hit region when %t was selected", answer)
 		}
 	}
-}
-
-func TestMultiSelectIdentityCannotPaintFromARetainedRow(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	var previous grid.View
-	field := base.NewMultiSelect(base.MultiSelectConfig[string]{
-		Options: base.Options("x", "y"),
-		Same: func(a, b string) bool {
-			if !previous.Empty() {
-				previous.Text(0, 0, "unexpected", grid.Style{})
-			}
-			return a == b
-		},
-	})
-	field.SetTaken([]string{"x"})
-	field.SetRow(func(v grid.View, _ base.Option[string], _, _ bool, _ base.Look) {
-		previous = v
-	})
-	surface := grid.NewSurface(12, 2)
-	defer func() {
-		if got, _ := recover().(error); !errors.Is(got, scene.ErrBusy) {
-			t.Fatalf("identity comparison could write through a retained row: panic=%v, rows=%q", got, surface.Rows())
-		}
-	}()
-	scenes.Mount(field).Draw(surface.View())
 }

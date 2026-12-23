@@ -99,6 +99,8 @@ func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 	scenes := scenetest.For(t)
 	owner := kit.NewThemeOwner(kit.Dark(kit.Unicode()))
 	scope, long := owner.Scope(), strings.Repeat("long ", 10)
+	tree := paths()
+	kit.Dress(tree, scope)
 	skins := map[string]any{
 		"button": kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: long}, Scope: scope}),
 		"dialog": kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: scope}),
@@ -109,12 +111,10 @@ func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 		"input":    kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Label: long}, Scope: scope}),
 		"panel":    kit.NewPanel(kit.PanelConfig{Scope: scope}),
 		"picker":   kit.NewPicker(kit.PickerConfig[string]{Scope: scope}),
-		"settings": kit.NewSettings(kit.SettingsConfig[string]{Behavior: base.SettingsConfig[string]{Items: []string{long}}, Scope: scope, Label: strings.TrimSpace}),
+		"settings": kit.NewSettings(kit.SettingsConfig[string]{Behavior: base.ListConfig[string]{Items: []string{long}, Text: strings.TrimSpace}, Scope: scope}),
 		"slider":   kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 10}, Scope: scope}),
 		"tabs":     kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "one"}}}, Scope: scope}),
-		"tree": kit.NewTree(kit.TreeConfig[string]{Behavior: base.TreeConfig[string]{
-			Nodes: []base.Node[string]{{Children: []base.Node[string]{{}}}},
-		}, Scope: scope}),
+		"tree":     tree,
 	}
 	ascii := func(skin any) bool {
 		return !strings.ContainsFunc(strings.Join(scenes.Paint(20, 6, skin), ""), func(r rune) bool { return r > unicode.MaxASCII })

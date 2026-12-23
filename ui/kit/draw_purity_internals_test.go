@@ -2,7 +2,9 @@ package kit
 
 import (
 	"context"
+	"path"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -117,11 +119,13 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	settingValues := []string{"dark", "on"}
 	settingChanges := 0
 	settings := NewSettings(SettingsConfig[int]{
-		Behavior: base.SettingsConfig[int]{Items: []int{0, 1}, Change: func(context.Context, int, int, keymap.Action) (scene.ActionResult[bool], error) {
-			settingChanges++
-			return scene.ActionResult[bool]{State: scene.Applied, Value: true}, nil
-		}},
-		Label: func(index int) string { return []string{"theme", "wrap"}[index] },
+		Behavior: base.ListConfig[int]{
+			Items: []int{0, 1}, Text: func(index int) string { return []string{"theme", "wrap"}[index] },
+			Act: func(context.Context, int, keymap.Action) (scene.ActionState, error) {
+				settingChanges++
+				return scene.Applied, nil
+			},
+		},
 		Value: func(index int) string { return settingValues[index] },
 	})
 	settings.Controller().Select(1)
@@ -217,14 +221,19 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		},
 	})
 
-	tree := NewTree(TreeConfig[string]{Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root", Children: []base.Node[string]{{Item: "leaf"}}}}}, Text: func(item string) string { return item }, Indent: 2})
-	tree.Controller().Open(0)
-	tree.Controller().Select(1)
-	cases = append(cases, scenes.DrawCase("Tree", tree, func() any {
+	tree := base.NewTree(base.TreeConfig[string]{
+		Items: []string{"root", "root/leaf"}, Text: path.Base,
+		Depth: func(item string) int { return strings.Count(item, "/") },
+	})
+	Dress(tree, nil)
+	tree.Open(0)
+	tree.Select(1)
+	cases = append(cases, scenes.DrawCase("Dress", tree, func() any {
+		first, _ := tree.RowAt(0)
 		return struct {
 			selected int
-			rows     []base.Shown[string]
-		}{tree.Controller().Selected(), tree.Controller().Rows()}
+			open     bool
+		}{tree.Selected(), first.Open}
 	}))
 
 	return cases

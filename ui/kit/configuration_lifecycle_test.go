@@ -19,10 +19,9 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 	panel := kit.NewPanel(kit.PanelConfig{})
 	dialog := kit.NewDialog(kit.DialogConfig{})
 	editor := kit.NewEditor(kit.EditorConfig{})
-	settings := kit.NewSettings(kit.SettingsConfig[int]{Behavior: base.SettingsConfig[int]{Items: []int{1}}})
+	settings := kit.NewSettings(kit.SettingsConfig[int]{Behavior: base.ListConfig[int]{Items: []int{1}}})
 	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 10}})
 	tabs := kit.NewTabs(kit.TabsConfig{})
-	tree := kit.NewTree(kit.TreeConfig[int]{})
 
 	for _, tc := range []struct {
 		name    string
@@ -37,7 +36,6 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 		{"settings width", settings.Element(), func() { settings.SetValueWidth(4) }, func() any { return settings.ValueWidth() }},
 		{"slider format", slider.Element(), func() { slider.SetFormat(strconv.Itoa) }, func() any { return slider.Format() == nil }},
 		{"tabs rule", tabs.Element(), func() { tabs.SetNoRule(true) }, func() any { return tabs.NoRule() }},
-		{"tree indent", tree.Element(), func() { tree.SetIndent(4) }, func() any { return tree.Indent() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, err := scene.NewRoot(scene.RootConfig{Element: tc.element})

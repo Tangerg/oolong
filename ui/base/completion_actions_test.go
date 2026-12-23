@@ -27,18 +27,18 @@ func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
 		t.Fatalf("read = %+v, %v", read, err)
 	}
 	page := read.Value.(base.CollectionPage[base.Candidate])
-	if page.ContentRevision != revision || page.Total != len(candidates) || page.Selected != 0 || len(page.Items) != base.DefaultCollectionPageSize {
+	if page.ContentRevision != revision || page.Total != len(candidates) || page.Selected != 0 || len(page.Rows) != base.DefaultCollectionPageSize {
 		t.Fatalf("page = %+v", page)
 	}
-	page.Items[0].Text = "changed snapshot"
-	page.Items[0].LabelMatches[0] = 9
+	page.Rows[0].Item.Text = "changed snapshot"
+	page.Rows[0].Item.LabelMatches[0] = 9
 	current, _ := completion.Current()
 	if current.Text != candidates[0].Text || current.LabelMatches[0] != 0 {
 		t.Fatalf("read borrowed the owned candidate: %+v", current)
 	}
 	query := base.CollectionQuery{ContentRevision: revision, Start: base.DefaultCollectionPageSize, Limit: 1}
 	read, err = root.Invoke(t.Context(), completion.Element().Target(), base.ActionReadItems, query)
-	if err != nil || len(read.Value.(base.CollectionPage[base.Candidate]).Items) != 1 {
+	if err != nil || len(read.Value.(base.CollectionPage[base.Candidate]).Rows) != 1 {
 		t.Fatalf("last page = %+v, %v", read, err)
 	}
 	query.Limit = base.MaxCollectionPageSize + 1
@@ -51,10 +51,10 @@ func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
 		t.Fatalf("selection = %+v, %v", selected, err)
 	}
 	selection := selected.Value.(base.CollectionSelection[base.Candidate])
-	if selection.Address != address || !selection.Present || selection.Item.Text != candidates[1].Text {
+	if selection.Address != address || !selection.Present || selection.Row.Item.Text != candidates[1].Text {
 		t.Fatalf("selected candidate = %+v", selection)
 	}
-	selection.Item.LabelMatches[0] = 9
+	selection.Row.Item.LabelMatches[0] = 9
 	current, _ = completion.Current()
 	if current.Text != candidates[1].Text || current.LabelMatches[0] != 0 {
 		t.Fatalf("selection borrowed the owned candidate: %+v", current)

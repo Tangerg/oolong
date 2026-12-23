@@ -136,20 +136,17 @@ func items(n int) []string {
 }
 
 // newList builds a list that draws each item as its text, marking the selected one.
-
 func newList(n int) *base.List[string] {
-	list := base.NewList(base.ListConfig[string]{
-		Keys: base.DefaultListKeys(),
-		Row: func(v grid.View, _ int, item string, selected bool) {
+	return base.NewList(base.ListConfig[string]{
+		Items: items(n),
+		Row: func(v base.RowView, row base.Row[string]) {
 			prefix := " "
-			if selected {
+			if row.Selected {
 				prefix = ">"
 			}
-			v.Text(0, 0, prefix+item, grid.Style{})
+			v.Text(0, 0, prefix+row.Item, grid.Style{})
 		},
 	})
-	list.SetItems(items(n))
-	return list
 }
 
 func press(x, y int, action input.MouseAction, button input.Button) input.Event {

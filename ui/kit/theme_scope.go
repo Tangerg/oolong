@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
@@ -144,15 +143,4 @@ func newAppearance(scope *ThemeScope) *appearance {
 func (a *appearance) bind(element scene.Element) {
 	a.element, a.theme = element, a.scope.resolve()
 	a.scope.owner.skins.Add(a)
-}
-
-// paintRow fills a selected list row with its band and returns the style the
-// row's text is drawn with. Every list skin shares this one selection policy, so
-// a row reads as selected the same way wherever it is shown.
-func (a *appearance) paintRow(view grid.View, selected bool) grid.Style {
-	if !selected {
-		return a.theme.Text
-	}
-	view.Fill(view.Bounds(), a.theme.Selection)
-	return a.theme.Text.Merge(a.theme.Selection)
 }
