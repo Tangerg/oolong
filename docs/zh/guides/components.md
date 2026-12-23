@@ -43,9 +43,9 @@ for _, form := range forms {
 }
 ```
 
-这里的 `forms` 是应用持有的有序 `[]*base.Form`；带外观的 `kit.Form` 通过 `Controller()` 提供已有所有者。字段提供自身的 `Ask` 和 `Reply` 行为，表单拥有校验回执与提交，prompter 不另存一份答案模型。[Form 示例](https://github.com/Tangerg/oolong/tree/main/examples/form) 展示了屏幕与文本流程如何共享同一组字段。
+这里的 `forms` 是应用持有的有序 `[]*base.Form`；带外观的 `kit.Form` 通过 `Controller()` 提供已有所有者。每个字段里的控件说明如何提问、接受什么回答，表单拥有校验与提交，prompter 不另存一份答案模型。[Form 示例](https://github.com/Tangerg/oolong/tree/main/examples/form) 展示了屏幕与文本流程如何共享同一组字段。
 
-安装字段时，表单先保存字段顺序，再向每个字段获取一次元素。校验失败会把焦点移到为该字段安装的元素上。需要更换元素时，调用 `Form.Set`。
+表单按给定的顺序保存字段。提交时没有通过检查的字段会获得焦点。需要替换字段时，调用 `Form.Set`。
 
 `PrompterConfig.MaxAnswerBytes` 是显式的传输字节预算。零值不限制大小；正值不计 LF 或 CRLF 行尾。最后一条未带换行的答案仍可被接受，末尾可选的 CR 也会移除。超长行会被丢弃至行尾，然后 `Ask` 返回 `kit.ErrAnswerTooLong`，下次调用可以读取下一条答案。尚未读到答案就遇到空输入时返回 `io.ErrUnexpectedEOF`；读取失败不会提交尚未完整读取的答案。提示输出失败时，对应答案保持未读。
 
@@ -71,7 +71,7 @@ for _, form := range forms {
 
 若外观只属于某一次组合，在子关系的 `scene.Item.Paint` 上提供画法；移出子项后，元素自己的画法仍然有效。用 `Group.Replace` 一次安装子关系并提交控制器状态。传入一个指向组自身的 `GroupItems`，或为每个受影响的直属子组提供一个。所有关系成功安装后才会调用回调。如果清理操作可能重入，请在清理前调用回调收到的通知函数，让观察者先看到已提交的状态。
 
-`state` 示例包含四个自有草稿：提交时归一化，拒绝时保留草稿；另有 `ConfirmControl` 以同一领域所有者与外部重置动作共享答案，并演示动态 ThemeOwner 与 ThemeScope 组合。
+`state` 示例包含四个自有草稿：提交时归一化，拒绝时保留草稿；另有一个 `base.Value` 由表单里的选项和表单外的按钮共享，并演示动态 ThemeOwner 与 ThemeScope 组合。
 
 ## 使用终端图像和跨布局快捷键
 

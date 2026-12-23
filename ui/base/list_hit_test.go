@@ -62,14 +62,12 @@ func TestListDragRequiresAnAcceptedPrimaryGesture(t *testing.T) {
 func TestSelectDeclinedPressCannotWriteThroughDrag(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	value := "a"
-	selectField := base.NewSelect(base.SelectConfig[string]{Initial: value, Options: base.Options("a", "b", "c")})
-	selectField.SetOptions(base.Options("a", "b", "c"))
+	selectField := base.NewSelect(base.SelectConfig[string]{Items: base.Options("a", "b", "c")})
 	scenes.Mount(selectField).Draw(grid.NewSurface(8, 3).View())
 	scenes.Mount(selectField).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonRight})
 	scenes.Mount(selectField).Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonRight, Pos: image.Pt(0, 2)})
-	if chosenValue(selectField) != "a" {
-		t.Fatalf("declined gesture wrote %q", chosenValue(selectField))
+	if selectField.Value() != "a" {
+		t.Fatalf("declined gesture wrote %q", selectField.Value())
 	}
 }
 

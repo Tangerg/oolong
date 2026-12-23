@@ -263,9 +263,7 @@ func TestATreeDrawsTheRowsThatFit(t *testing.T) {
 func TestATreesOwnRowsAlignWhateverHasNothingUnderIt(t *testing.T) {
 	scenes := scenetest.For(t)
 	tree := base.NewTree(outline(files()...))
-	tree.Element().SetPaint(func(frame scene.Frame) {
-		tree.DrawWith(frame, base.Look{Expanded: "v", Collapsed: ">", Ellipsis: "~"})
-	})
+	tree.SetLook(base.Look{Expanded: "v", Collapsed: ">", Ellipsis: "~"})
 	tree.Open(0)
 	gridtest.RequireRows(t, scenes.Paint(9, 4, tree), []string{"v.core...", "....grid.", "..>.term.", "..README."})
 
@@ -294,7 +292,7 @@ func activating(items ...string) (*base.Tree[string], *[]string) {
 // not be opened with the key that opens everything else.
 func TestATreeActivatesItsItemsAndItsMarksOpenBranches(t *testing.T) {
 	tree, opened := activating(files()...)
-	tree.Element().SetPaint(func(frame scene.Frame) { tree.DrawWith(frame, base.Look{Expanded: "v", Collapsed: ">"}) })
+	tree.SetLook(base.Look{Expanded: "v", Collapsed: ">"})
 	root := scenetest.For(t).Mount(tree)
 	draw := func() { root.Draw(grid.NewSurface(12, 5).View()) }
 	click := func(x, y int) {

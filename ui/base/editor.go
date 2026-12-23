@@ -15,10 +15,9 @@ import (
 // Editor is one view of an EditSession, with its own caret, selection and navigation.
 // Construct it with [NewEditor]. An Editor must not be copied after first use.
 type Editor struct {
-	element scene.Element
+	dress
 
 	placeholder string
-	look        Look
 	keys        *Bindings
 	clipboard   Clipboard
 	maxRows     int
@@ -49,6 +48,7 @@ type Editor struct {
 // EditorConfig chooses the document owner. Initial is used only when Session is
 // absent; supplying both is a construction error rather than an arbitration rule.
 type EditorConfig struct {
+	Key         string
 	Session     *EditSession
 	Initial     string
 	Placeholder string
@@ -59,7 +59,8 @@ type EditorConfig struct {
 	// Mask presents every character as itself, for a password, as
 	// [EditSessionConfig.Mask] does for the editor's own document.
 	Mask string
-	Look Look
+	// Look is what the editor is drawn with. Nil draws it with the zero [Look].
+	Look LookSource
 	// Keys of nil uses [DefaultEditorKeys].
 	Keys *keymap.Map
 	// Clipboard of nil disables clipboard actions.
@@ -74,21 +75,6 @@ type EditorConfig struct {
 // or joining Mask, or a Session combined with Initial, SingleLine or Mask, which
 // would supply competing document owners.
 func NewEditor(config EditorConfig) *Editor {
-	e := newEditor(config)
-	e.present(scene.NewElement(scene.ElementConfig{
-		Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
-		Handle: e.handleEvent, Focusable: always, FocusChanged: e.focusChanged,
-		Content: e.contentVersion,
-		Semantics: func() scene.Semantic {
-			return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != ""}, e.ClipboardError())
-		}, Actions: []scene.ActionBinding{e.fillAction()},
-	}), config.Keys)
-	return e
-}
-
-// newEditor builds the view without the element presenting it, which belongs to the
-// control the view is part of: an [Editor] of its own or a [Text] field.
-func newEditor(config EditorConfig) *Editor {
 	requireNonNegative("editor MaxRows", config.MaxRows)
 	if err := config.CursorStyle.Shape.Validate(); err != nil {
 		panic(err)
@@ -96,23 +82,28 @@ func newEditor(config EditorConfig) *Editor {
 	if config.Session != nil && (config.Initial != "" || config.SingleLine || config.Mask != "") {
 		panic("base: editor Session cannot be combined with Initial, SingleLine or Mask")
 	}
-	e := &Editor{session: config.Session, placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, look: config.Look, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
+	e := &Editor{session: config.Session, placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
 	if e.session == nil {
 		e.session = NewEditSession(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
 		e.caret = e.session.end()
 		e.revealCursor()
 	}
 	e.session.views.Add(e)
-	return e
-}
-
-// present connects the view to the element that shows it.
-func (e *Editor) present(element scene.Element, keys *keymap.Map) {
-	e.element, e.scroll.element = element, element
+	e.source = config.Look
+	e.element = scene.NewElement(scene.ElementConfig{
+		Key: config.Key, Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
+		Handle: e.handleEvent, Focusable: always, FocusChanged: e.focusChanged,
+		Content: e.contentVersion,
+		Semantics: func() scene.Semantic {
+			return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != ""}, e.ClipboardError())
+		}, Actions: []scene.ActionBinding{e.fillAction()},
+	})
+	e.scroll.element = e.element
 	e.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
 		return e.placeTarget(e.layoutFor(e.presentation.Value().width), target, from)
 	}
-	e.keys = newBindings(bindingsConfig{element: element, keys: keys, defaults: editorKeys, do: e.Do, typed: e.typed})
+	e.keys = newBindings(bindingsConfig{element: e.element, keys: config.Keys, defaults: editorKeys, do: e.Do, typed: e.typed})
+	return e
 }
 
 func (e *Editor) Element() scene.Element { return e.element }
@@ -207,12 +198,6 @@ func (e *Editor) Placeholder() string { return e.placeholder }
 
 func (e *Editor) SetPlaceholder(value string) {
 	setting.AssignText(e.element, &e.placeholder, value)
-}
-
-func (e *Editor) Look() Look { return e.look }
-
-func (e *Editor) SetLook(value Look) {
-	setting.Assign(e.element, &e.look, value)
 }
 
 func (e *Editor) MaxRows() int { return e.maxRows }

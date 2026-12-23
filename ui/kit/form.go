@@ -12,16 +12,15 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// FormConfig adds a title, help and theme to a base form. Scope supplies the live
-// look for fields implementing [base.ThemedField]. Behavior.FieldLook must be nil.
-// Other fields keep their own element painter.
+// FormConfig adds a title, help and theme to a base form. The skin supplies the form's
+// look, so Behavior.Look must be nil. A field with a look of its own keeps that.
 type FormConfig struct {
 	Behavior base.FormConfig
 	Scope    *ThemeScope
 	Hints    []keymap.Action
 }
 
-// Form composes one base.Form with a title, help and field appearance. It does not own a second field collection, validation state or submission attempt.
+// Form composes one base.Form with a title, help and theme. It does not own a second field collection, validation state or submission attempt.
 // A Form must not be copied after first use: its controller and group retain this appearance.
 type Form struct {
 	_          identity.NoCopy
@@ -31,14 +30,14 @@ type Form struct {
 	group      *scene.Group
 }
 
-// NewForm panics for negative Gap, invalid fields or scene relations, or a field
-// look in Behavior.
+// NewForm panics for negative Gap, invalid fields or scene relations, or a look in
+// Behavior.
 func NewForm(config FormConfig) *Form {
 	look := newAppearance(config.Scope)
-	requireSkinOwned("form Behavior.FieldLook", config.Behavior.FieldLook == nil)
+	requireSkinOwned("form Behavior.Look", config.Behavior.Look == nil)
 	f := &Form{appearance: look, hints: slices.Clone(config.Hints)}
 	behavior := config.Behavior
-	behavior.FieldLook = func() base.Look { return f.appearance.theme.Look() }
+	behavior.Look = look
 	f.controller = base.NewForm(behavior)
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: f.controller.Element(), Size: layout.Flex(1)}},

@@ -11,29 +11,21 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-type invalidConfirmControl struct{ failure error }
-
-func (*invalidConfirmControl) Snapshot() base.ConfirmSnapshot { return base.ConfirmSnapshot{} }
-func (*invalidConfirmControl) Subscribe(func()) func()        { return func() {} }
-func (c *invalidConfirmControl) Change(context.Context, base.ConfirmRequest) (scene.ActionResult[base.ConfirmSnapshot], error) {
-	return scene.ActionResult[base.ConfirmSnapshot]{State: scene.Started + 1}, c.failure
-}
-
-func TestConfirmRejectsUnknownOutcomesAcrossRequestPaths(t *testing.T) {
-	problem := errors.New("confirmation owner failed")
-	field := base.NewConfirm(base.ConfirmConfig{Control: &invalidConfirmControl{failure: problem}})
-	t.Cleanup(field.Close)
-	root := semanticOwner(t, field.Element())
-	result, err := field.Request(t.Context(), base.ConfirmRequest{Value: true})
-	assertRejectedOutcome(t, result.State, err, problem)
-	if !root.Handle(input.Key{Rune: ' '}) {
-		t.Fatal("confirmation input was not handled")
+func TestAValueRejectsUnknownOutcomesAcrossRequestPaths(t *testing.T) {
+	problem := errors.New("value owner failed")
+	owner := deciding(scene.Started+1, problem)
+	slider := base.NewSlider(base.SliderConfig{Owner: owner, Maximum: 9})
+	root := semanticOwner(t, slider.Element())
+	state, err := owner.Request(t.Context(), 1)
+	assertRejectedOutcome(t, state, err, problem)
+	if !root.Handle(input.Key{Code: input.Right}) {
+		t.Fatal("slider input was not handled")
 	}
-	assertRejectedOutcome(t, scene.Unchanged, field.ChangeError(), problem)
-	invoked, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, true)
+	assertRejectedOutcome(t, scene.Unchanged, slider.Error(), problem)
+	invoked, err := root.Invoke(t.Context(), slider.Element().Target(), scene.ActionSetValue, 1)
 	assertRejectedOutcome(t, invoked.State, err, problem)
-	if field.Answer() {
-		t.Fatal("controller invented an accepted answer")
+	if owner.Get() != 0 {
+		t.Fatal("an outcome nobody could read was taken as accepted")
 	}
 }
 

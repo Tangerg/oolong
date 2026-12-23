@@ -19,67 +19,43 @@ func (e *Editor) HeightForWidth(width int) int {
 	return layout.Sum(rows, feedbackRows(e.ClipboardError()))
 }
 
+// Draw panics unless the editor is mounted in the frame's scene outside read-only
+// projection.
 func (e *Editor) Draw(frame scene.Frame) {
-	e.DrawWith(frame, e.look)
-}
-
-// DrawWith paints one projection with look without changing the editor's configured
-// appearance.
-//
-// Appearance components use this when an editor participates in a larger theme. The
-// editor remains the single owner of its text, cursor and input configuration; drawing
-// it through another look does not make that look its configuration.
-// It panics unless the editor is mounted in the frame's scene outside read-only projection.
-func (e *Editor) DrawWith(frame scene.Frame, look Look) {
 	requireProjection(e.element, frame)
+	look := e.Look()
 	frame = feedbackFrame(frame, e.ClipboardError(), look)
-	presented := &e.presentation
-	if e.oneLine() {
-		e.lineView().draw(frame, look, presented)
-		return
-	}
-	v := frame.View
-	total, height := v.Size()
-	if total <= 0 || height <= 0 {
-		presented.Stage(frame, editorPresentation{})
-		return
-	}
-	gutter := min(e.gutterWidth(), total)
+	total, height := frame.Size()
+	gutter := min(e.gutterWidth(), max(total, 0))
 	width := layout.Remaining(total, gutter)
-	gutterView := v.Sub(grid.Area(0, 0, gutter, height))
-	v = v.Sub(grid.Area(gutter, 0, width, height))
-	if width <= 0 {
-		presented.Stage(frame, editorPresentation{})
+	if width <= 0 || height <= 0 {
+		e.presentation.Stage(frame, editorPresentation{})
 		return
 	}
-	presentation := e.drawMultiline(frame, v, gutterView, look, width, height, gutter)
-	presented.Stage(frame, presentation)
+	shown := editorPresentation{content: e.projectionKey(), width: width, gutter: gutter, visible: frame.Visible()}
+	beside, content := frame.Sub(grid.Area(0, 0, gutter, height)), frame.Sub(grid.Area(gutter, 0, width, height))
+	if e.oneLine() {
+		shown.left = e.drawLine(content.View, beside.View, look)
+	} else {
+		shown.first = e.drawLines(content, beside.View, look)
+	}
+	e.presentation.Stage(frame, shown)
 }
 
-func (e *Editor) drawMultiline(
-	frame scene.Frame,
-	view, gutterView grid.View,
-	look Look,
-	width, height, gutter int,
-) editorPresentation {
+// drawLines draws the wrapped text and returns the first row of it in view.
+func (e *Editor) drawLines(frame scene.Frame, gutter grid.View, look Look) (first int) {
+	width, height := frame.Size()
 	projection := e.layoutFor(width)
 	cursor := projection.Caret(e.caret)
-
 	scroll := e.scroll.stage(frame, projection.Len(), height, func(target any, from scrollGeometry) scrollGeometry {
 		return e.placeTarget(projection, target, from)
 	})
-	first := scroll.Offset()
-	presentation := editorPresentation{content: e.projectionKey(), width: width, gutter: gutter, first: first, visible: frame.Visible()}
-	last := min(layout.Sum(first, height), projection.Len())
-	e.drawGutter(gutterView, projection, first, last)
-
-	if e.Empty() && e.placeholder != "" {
-		text.Of(e.placeholder, look.Subtle).Truncate(width, look.Ellipsis).Draw(view, 0, 0)
-		e.placeCursor(view, 0, 0)
-		return presentation
+	first = scroll.Offset()
+	e.drawGutter(gutter, projection, first, min(layout.Sum(first, height), projection.Len()))
+	if e.drawPlaceholder(frame.View, look) {
+		return first
 	}
-
-	document := view.Sub(grid.Area(0, -first, width, projection.Len()))
+	document := frame.View.Sub(grid.Area(0, -first, width, projection.Len()))
 	projection.Draw(document, look.Text)
 	if start, end, ok := e.Selection(); ok {
 		visible := document.Visible()
@@ -91,9 +67,20 @@ func (e *Editor) drawMultiline(
 		}
 	}
 	if y := cursor.Y - first; y >= 0 && y < height {
-		e.placeCursor(view, cursor.X, y)
+		e.placeCursor(frame.View, cursor.X, y)
 	}
-	return presentation
+	return first
+}
+
+// drawPlaceholder stands in for the text of an empty editor, and reports whether it did.
+func (e *Editor) drawPlaceholder(view grid.View, look Look) bool {
+	if !e.Empty() || e.placeholder == "" {
+		return false
+	}
+	width, _ := view.Size()
+	text.Of(e.placeholder, look.Subtle).Truncate(width, look.Ellipsis).Draw(view, 0, 0)
+	e.placeCursor(view, 0, 0)
+	return true
 }
 
 func (e *Editor) gutterWidth() int {
@@ -160,42 +147,4 @@ type editorProjectionKey struct {
 
 func (e *Editor) projectionKey() editorProjectionKey {
 	return editorProjectionKey{revision: e.Revision(), singleLine: e.oneLine(), mask: e.Mask()}
-}
-
-func (e *Editor) lineView() editorLineView {
-	return editorLineView{
-		editorProjectionKey: e.projectionKey(),
-		value:               e.Text(), placeholder: e.placeholder,
-		cursorByte: e.caret.Byte, anchorByte: e.anchor.Byte, selecting: e.selection != editorSelectionNone,
-		focused: e.element.Focused(), left: e.presentation.Value().left,
-		gutter: e.gutter, cursorStyle: e.cursorStyle,
-	}
-}
-
-// sourceByteOf maps a byte offset in the shown one-line text to the source byte
-// it stands for. A mask shows one copy of itself for every source cluster.
-func (e *Editor) sourceByteOf(shownByte int) int {
-	if e.Mask() == "" {
-		return shownByte
-	}
-	line := e.session.lines[0]
-	if shownByte <= 0 {
-		return 0
-	}
-	want := shownByte / len(e.Mask())
-	seen := 0
-	for offset := range text.Clusters(line) {
-		if seen == want {
-			return offset
-		}
-		seen++
-	}
-	return len(line)
-}
-
-// caretAtColumn is the caret a column of the one-line view addresses once left
-// columns of its text have slid out of view.
-func (e *Editor) caretAtColumn(x, left int) text.Position {
-	byteOffset := e.sourceByteOf(text.OffsetAt(e.lineView().shown(), layout.Translate(x, left)))
-	return text.Position{Byte: e.session.snapElementBoundary(0, byteOffset, text.Forward)}
 }

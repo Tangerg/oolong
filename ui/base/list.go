@@ -15,7 +15,7 @@ import (
 // brings back what was there before it. Moving the cursor keeps it visible.
 // Construct it with [NewList]. A List must not be copied after first use.
 type List[T any] struct {
-	rows[T]
+	collection[T]
 	arrangement
 	sortColumns []func(a, b T) int
 }
@@ -45,11 +45,11 @@ const (
 	ActionClearSort scene.ActionID = "clear-sort"
 )
 
-// NewList panics when two items share a key.
+// NewList panics for a negative MaxRows, or two items that share a key.
 func NewList[T any](config ListConfig[T]) *List[T] {
 	l := &List[T]{sortColumns: slices.Clone(config.SortColumns)}
 	l.matcher = matching("")
-	l.configure(config.RowsConfig, rowsPolicy[T]{describe: l.describeMatch, paint: paintLabel[T], click: Activate})
+	l.configure(config.RowsConfig, rowsPolicy[T]{describe: l.describeMatch, paint: paintLabel[T]})
 	role := scene.RoleList
 	var actions []scene.ActionBinding
 	if config.Text != nil {
@@ -216,7 +216,7 @@ func (l *List[T]) follow(order []int, successor func(at int) int) int {
 	if l.Shown() == 0 {
 		return l.cursor
 	}
-	row := successor(l.source(l.cursor))
+	row := successor(l.place(l.cursor))
 	if order != nil && row >= 0 {
 		row = slices.Index(order, row)
 	}

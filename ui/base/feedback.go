@@ -9,8 +9,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// A callback may start a newer UI request before returning. Its feedback must
-// not replace the newer request's outcome when that older callback finishes.
+// requestFeedback is what became of the latest request a reader made with a key or a
+// click. A callback may start a newer request before returning, and must not replace
+// that one's outcome when it finishes.
 type requestFeedback struct {
 	turn *byte
 	err  error
@@ -30,11 +31,12 @@ func (f *requestFeedback) finish(turn *byte, err error) bool {
 	return changed
 }
 
-// run performs a request a reader made with a key or a click and keeps what went wrong
-// until their next one. It reports whether the request's owner took it. An owner
-// declines with [scene.ErrUnavailable] and no effect, which says nothing about the
-// request this one may have been made inside, so that one keeps its turn.
+// run performs a request and keeps what went wrong until the next one. It reports
+// whether the request's owner took it. An owner declines with [scene.ErrUnavailable]
+// and no effect, which says nothing about the request this one may have been made
+// inside, so that one keeps its turn.
 func (f *requestFeedback) run(element scene.Element, request func() (scene.ActionState, error)) bool {
+	requireMutable(element)
 	around := f.turn
 	turn := f.begin()
 	state, err := request()
@@ -48,6 +50,11 @@ func (f *requestFeedback) run(element scene.Element, request func() (scene.Actio
 		element.Invalidate()
 	}
 	return true
+}
+
+func (f *requestFeedback) clear() {
+	f.begin()
+	f.err = nil
 }
 
 // An invalid flag alone cannot tell a user or assistive client how to recover.
@@ -81,12 +88,12 @@ func feedbackFrame(frame scene.Frame, err error, look Look) scene.Frame {
 		return frame
 	}
 	contentHeight := max(height-rows, 0)
-	message := strings.ReplaceAll(err.Error(), "\n", "; ")
-	text.Of(message, look.Danger).Truncate(width, look.Ellipsis).Draw(frame.View, 0, contentHeight)
+	drawMessage(frame.Sub(grid.Area(0, contentHeight, width, rows)).View, err.Error(), look.Danger, look.Ellipsis)
 	return frame.Sub(grid.Area(0, 0, width, contentHeight))
 }
 
-func (f *requestFeedback) clear() {
-	f.begin()
-	f.err = nil
+// drawMessage fits a message of any number of lines on one row.
+func drawMessage(view grid.View, message string, style grid.Style, ellipsis string) {
+	width, _ := view.Size()
+	text.Of(strings.ReplaceAll(message, "\n", "; "), style).Truncate(width, ellipsis).Draw(view, 0, 0)
 }

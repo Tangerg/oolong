@@ -1,23 +1,14 @@
 package kit
 
-import (
-	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/scene"
-)
+import "github.com/Tangerg/oolong/ui/base"
 
-// Themed is a control that draws itself with the look it is given, as the collections
-// and fields of package base do.
-type Themed interface {
-	Element() scene.Element
-	DrawWith(frame scene.Frame, look base.Look)
-}
-
-// Dress gives a control its appearance: from then on its element paints it with the
-// theme scope resolves to, and is painted again when that changes. Nothing else about
-// the control changes, and a row painter it was configured with receives the same look.
-// It panics once the element is mounted, or for a scope without an owner.
-func Dress(control Themed, scope *ThemeScope) {
+// Dress gives a control of package base its appearance: from then on it draws itself
+// with the theme scope resolves to, and is drawn again when that changes. A row painter
+// it was configured with receives the same look, and a form or a field shares it with
+// the controls in it that have none of their own. It panics for a scope without an
+// owner, or during scene presentation or observation.
+func Dress(control base.Themed, scope *ThemeScope) {
 	look := newAppearance(scope)
-	control.Element().SetPaint(func(frame scene.Frame) { control.DrawWith(frame, look.theme.Look()) })
+	control.SetLook(look)
 	look.bind(control.Element())
 }

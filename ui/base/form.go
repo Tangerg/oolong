@@ -10,7 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
@@ -19,7 +18,7 @@ import (
 // keeps the attempt pending until Settle, even when a later admission step failed.
 type FormConfig struct {
 	Key, Title string
-	Fields     []Field
+	Fields     []*Field
 	// Keys of nil uses [DefaultFormKeys].
 	Keys   *keymap.Map
 	Gap    int
@@ -31,37 +30,38 @@ type FormConfig struct {
 	// predecessor if Submit accepted work, including when acceptance is reported after the
 	// replacement. The superseded attempt can no longer settle or report cancellation errors.
 	Cancel func(SubmissionID) error
-	// FieldLook supplies the current appearance for a ThemedField during paint.
-	// Other fields always use their own element painter.
-	FieldLook func() Look
+	// Look is what the form draws with, and every field that has no look of its own
+	// while it is in the form. Nil draws with the zero [Look].
+	Look LookSource
 }
 
 // Form owns validation and attempt settlement. Scene owns its mounted fields,
 // keyboard target and pointer route; a form stores no parallel focus ring.
 // Form must not be copied after first use; its collaborators share one live identity.
 type Form struct {
-	_              identity.NoCopy
+	_ identity.NoCopy
+	dress
 	title          string
-	fields         []Field
+	fields         []*Field
 	keys           *Bindings
 	gap            int
 	check          func() error
 	submit         func(SubmissionID) (scene.ActionState, error)
 	cancel         func(SubmissionID) error
-	fieldLook      func() Look
 	group          *scene.Group
 	status         scene.Item
 	problem        func() error
 	cancelFeedback requestFeedback
 	attempt        Submission
-	submitted      []fieldVersion
+	submitted      []checkedField
 }
 
 // NewForm panics for negative Gap, nil or duplicate fields, or fields already
 // owned by an incompatible scene relation.
 func NewForm(config FormConfig) *Form {
 	requireNonNegative("form Gap", config.Gap)
-	f := &Form{title: strings.Clone(config.Title), gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel, fieldLook: config.FieldLook}
+	f := &Form{title: strings.Clone(config.Title), gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel}
+	f.source = config.Look
 	f.status = f.newStatus()
 	submit := scene.NewAction(scene.ActionConfig[struct{}, SubmissionID]{ID: scene.ActionSubmit, Label: "Submit", Run: func(context.Context, struct{}) (scene.ActionResult[SubmissionID], error) { return f.Submit() }})
 	f.group = scene.NewGroup(scene.GroupConfig{
@@ -84,29 +84,31 @@ func NewForm(config FormConfig) *Form {
 			return append(rects, grid.Area(0, layout.Remaining(space.Y, extra), space.X, extra))
 		},
 	})
-	f.keys = newBindings(bindingsConfig{element: f.group.Element(), keys: config.Keys, defaults: formKeys, do: f.Do})
+	f.element = f.group.Element()
+	f.keys = newBindings(bindingsConfig{element: f.element, keys: config.Keys, defaults: formKeys, do: f.Do})
 	f.Set(config.Fields...)
 	return f
 }
 
 // newStatus is the row below the fields that reports the form's current problem.
 func (f *Form) newStatus() scene.Item {
-	problem := func() string {
-		if err := f.Error(); err != nil {
-			return err.Error()
-		}
-		return ""
-	}
 	return scene.Item{Element: scene.NewElement(scene.ElementConfig{
-		Paint: func(frame scene.Frame) {
-			width, _ := frame.Size()
-			text.Of(problem(), grid.Style{}).Truncate(width, "").Draw(frame.View, 0, 0)
+		Measure: layout.MeasureRows(func(int) int { return feedbackRows(f.Error()) }),
+		Paint:   func(frame scene.Frame) { feedbackFrame(frame, f.Error(), f.Look()) },
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleStatus, Value: errorText(f.Error())}
 		},
-		Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleStatus, Value: problem()} },
 	})}
 }
 
-func (f *Form) Element() scene.Element { return f.group.Element() }
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func (f *Form) Element() scene.Element { return f.element }
 
 // Bindings reads [DefaultFormKeys] until a map is set.
 func (f *Form) Bindings() *Bindings { return f.keys }
@@ -114,26 +116,21 @@ func (f *Form) Bindings() *Bindings { return f.keys }
 // Set preflights the entire field relation before replacing it. Input begun for
 // the previous questions cannot submit their replacements. It panics for nil or
 // duplicate fields, an invalid attachment relation, or mutation during presentation or observation.
-func (f *Form) Set(fields ...Field) {
-	requireMutable(f.group.Element())
+func (f *Form) Set(fields ...*Field) {
+	requireMutable(f.element)
 	fields = slices.Clone(fields)
 	items := make([]scene.Item, 0, len(fields)+1)
-	f.group.Element().ReadOnly(func() {
-		for _, field := range fields {
-			if identity.IsNil(field) {
-				panic("base: nil form field")
-			}
-			item := scene.Item{Element: field.Element(), Size: layout.Measured(1, 0)}
-			if themed, ok := field.(ThemedField); ok && f.fieldLook != nil {
-				item.Paint = func(frame scene.Frame) { themed.DrawWith(frame, f.fieldLook()) }
-			}
-			items = append(items, item)
+	for _, field := range fields {
+		if field == nil {
+			panic("base: nil form field")
 		}
-	})
+		items = append(items, scene.Item{Element: field.Element(), Size: layout.Measured(1, 0)})
+	}
 	items = append(items, f.status)
 	err := f.group.Replace(func(notify func()) {
 		f.supersede(func() {
 			f.keys.reset(func() {
+				f.dressFields(fields)
 				f.fields = fields
 				f.attempt = Submission{}
 				f.submitted = nil
@@ -145,6 +142,21 @@ func (f *Form) Set(fields ...Field) {
 	}, scene.GroupItems{Group: f.group, Items: items})
 	if err != nil {
 		panic(err)
+	}
+}
+
+// dressFields lends the form's look to the fields it is about to hold, for as long as
+// it holds them. One with a look of its own keeps that.
+func (f *Form) dressFields(next []*Field) {
+	for _, field := range f.fields {
+		if field.source == f {
+			field.source = nil
+		}
+	}
+	for _, field := range next {
+		if field.source == nil {
+			field.source = f
+		}
 	}
 }
 
@@ -169,13 +181,13 @@ func (f *Form) revoke(id SubmissionID) {
 }
 
 // Add appends fields using the same validation and ownership rules as Set.
-func (f *Form) Add(fields ...Field) *Form {
+func (f *Form) Add(fields ...*Field) *Form {
 	f.Set(slices.Concat(f.fields, fields)...)
 	return f
 }
 
 // Fields returns a detached ordered slice of the current fields.
-func (f *Form) Fields() []Field { return slices.Clone(f.fields) }
+func (f *Form) Fields() []*Field { return slices.Clone(f.fields) }
 
 // Error is the current field, form or submission problem exposed by the form.
 func (f *Form) Error() error {
@@ -188,13 +200,13 @@ func (f *Form) Error() error {
 	if f.problem == nil {
 		return nil
 	}
-	return readProjection(f.group.Element(), f.problem)
+	return f.problem()
 }
 
-func (f *Form) Focused() Field {
-	for i, field := range f.fields {
-		item, _ := f.group.At(i)
-		if item.Element.FocusedWithin() {
+// Focused is the field whose control has focus, or nil.
+func (f *Form) Focused() *Field {
+	for _, field := range f.fields {
+		if field.Element().FocusedWithin() {
 			return field
 		}
 	}
@@ -213,35 +225,25 @@ func (f *Form) fieldLayout(items []scene.Item) (layout.Flow, []layout.Slot, int)
 	for i, field := range fields {
 		slots[i] = layout.Slot{Size: field.Size, Of: field.Element}
 	}
-	extra := 0
-	if f.Error() != nil {
-		extra = 1
-	}
-	return layout.Flow{Axis: layout.Down, Gap: f.gap}, slots, extra
+	return layout.Flow{Axis: layout.Down, Gap: f.gap}, slots, feedbackRows(f.Error())
 }
 
 func (f *Form) handleEvent(event scene.Event) scene.EventResult { return f.keys.answer(event) }
 
 // Do executes a named submit or cancel request through the same attempt owner.
 func (f *Form) Do(action keymap.Action) bool {
-	requireMutable(f.Element())
+	requireMutable(f.element)
 	switch action {
 	case Submit:
 		_, _ = f.Submit()
+		return true
 	case Cancel:
-		if !f.canCancel() {
-			return false
-		}
-		id := f.attempt.ID
-		turn := f.cancelFeedback.begin()
-		err := f.Cancel()
-		if f.attempt.ID == id && f.attempt.State == SubmissionPending && f.cancelFeedback.finish(turn, err) {
-			f.Element().Invalidate()
-		}
+		return f.canCancel() && f.cancelFeedback.run(f.element, func() (scene.ActionState, error) {
+			return scene.Unchanged, f.Cancel()
+		})
 	default:
 		return false
 	}
-	return true
 }
 
 func (f *Form) Title() string { return f.title }
@@ -249,7 +251,7 @@ func (f *Form) Title() string { return f.title }
 // SetTitle changes the semantic name and invalidates the same form identity.
 // It panics if the scene is being presented or observed.
 func (f *Form) SetTitle(title string) {
-	setting.AssignText(f.Element(), &f.title, title)
+	setting.AssignText(f.element, &f.title, title)
 }
 
 func (f *Form) Gap() int { return f.gap }
@@ -257,5 +259,5 @@ func (f *Form) Gap() int { return f.gap }
 // SetGap panics for a negative gap before changing layout or publishing a revision.
 func (f *Form) SetGap(value int) {
 	requireNonNegative("form Gap", value)
-	setting.Assign(f.Element(), &f.gap, value)
+	setting.Assign(f.element, &f.gap, value)
 }

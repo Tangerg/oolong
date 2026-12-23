@@ -3,6 +3,7 @@ package base
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/enum"
@@ -52,9 +53,18 @@ type Submission struct {
 	Current bool
 }
 
-type fieldVersion struct {
-	field    Field
-	revision uint64
+// checkedField is a field and the check its answer passed through in one attempt.
+type checkedField struct {
+	field *Field
+	check *fieldCheck
+}
+
+// stand reports whether every answer is still the one its check was about, and that
+// check still its field's latest.
+func stand(checked []checkedField) bool {
+	return !slices.ContainsFunc(checked, func(c checkedField) bool {
+		return c.check == nil || c.field.found() != c.check
+	})
 }
 
 var (
@@ -72,11 +82,11 @@ func (f *Form) Submit() (scene.ActionResult[SubmissionID], error) {
 }
 
 // SubmitWith collects and validates each field through collect before submitting.
-// A successful collector must leave a current Validation receipt on that field;
+// A collector that succeeds must leave the field validated, as [Field.Reply] does;
 // a collection error stops immediately. A nil collector validates all fields.
 // Changing the field relation or starting another attempt supersedes this call.
-func (f *Form) SubmitWith(collect func(Field) error) (scene.ActionResult[SubmissionID], error) {
-	requireMutable(f.Element())
+func (f *Form) SubmitWith(collect func(*Field) error) (scene.ActionResult[SubmissionID], error) {
+	requireMutable(f.element)
 	id := SubmissionID{identity: new(byte)}
 	f.supersede(func() {
 		f.problem = nil
@@ -84,19 +94,19 @@ func (f *Form) SubmitWith(collect func(Field) error) (scene.ActionResult[Submiss
 		f.attempt = Submission{ID: id, State: SubmissionIdle}
 		f.submitted = nil
 		// Validation may exit without returning after the previous attempt was revoked.
-		f.Element().Invalidate()
+		f.element.Invalidate()
 	})
 	if f.attempt.ID != id {
 		return scene.ActionResult[SubmissionID]{}, ErrSubmissionStale
 	}
-	versions, validationErr := f.validateSubmission(id, collect)
+	checked, validationErr := f.validateSubmission(id, collect)
 	if validationErr != nil {
 		if f.attempt.ID == id {
-			f.Element().Invalidate()
+			f.element.Invalidate()
 		}
 		return scene.ActionResult[SubmissionID]{}, validationErr
 	}
-	f.submitted = versions
+	f.submitted = checked
 	state, err := f.start(id)
 	if stateErr := state.Validate(); stateErr != nil {
 		err = errors.Join(err, stateErr)
@@ -114,7 +124,7 @@ func (f *Form) SubmitWith(collect func(Field) error) (scene.ActionResult[Submiss
 	}
 	if state == scene.Started {
 		f.attempt.State, f.attempt.Err = SubmissionPending, err
-		f.Element().Invalidate()
+		f.element.Invalidate()
 	} else {
 		f.complete(SubmissionOutcome{Err: err})
 	}
@@ -138,21 +148,10 @@ func (f *Form) start(id SubmissionID) (scene.ActionState, error) {
 	return state, err
 }
 
-func (f *Form) currentValidations(validations []func() bool) bool {
-	return readProjection(f.group.Element(), func() bool {
-		for _, current := range validations {
-			if current == nil || !current() {
-				return false
-			}
-		}
-		return true
-	})
-}
-
 // Settle accepts only the active attempt. Success describes the submitted snapshot;
 // Current reports whether it still describes the draft now visible to the user.
 func (f *Form) Settle(id SubmissionID, outcome SubmissionOutcome) bool {
-	requireMutable(f.Element())
+	requireMutable(f.element)
 	if f.attempt.ID != id || f.attempt.State != SubmissionPending {
 		return false
 	}
@@ -170,29 +169,21 @@ func (f *Form) complete(outcome SubmissionOutcome) {
 	f.attempt.State, f.attempt.Err = state, outcome.Err
 	f.problem = nil
 	f.cancelFeedback.clear()
-	f.Element().Invalidate()
+	f.element.Invalidate()
 }
 
 // Submission returns the current attempt, with Current computed from the exact submitted field revisions.
 func (f *Form) Submission() Submission {
 	result := f.attempt
-	result.Current = result.State != SubmissionIdle
-	if len(f.submitted) > 0 {
-		f.group.Element().ReadOnly(func() {
-			for _, field := range f.submitted {
-				if field.field.Revision() != field.revision {
-					result.Current = false
-					break
-				}
-			}
-		})
-	}
+	result.Current = result.State != SubmissionIdle && !slices.ContainsFunc(f.submitted, func(c checkedField) bool {
+		return c.field.revision() != c.check.revision
+	})
 	return result
 }
 
 // Cancel requests cancellation of the pending attempt. It does not settle the attempt; the worker or application must deliver Settle.
 func (f *Form) Cancel() error {
-	requireMutable(f.Element())
+	requireMutable(f.element)
 	if !f.canCancel() {
 		return ErrNotCancellable
 	}
@@ -232,16 +223,6 @@ func (f *Form) cancelAction() scene.ActionBinding {
 	}).Binding()
 }
 
-func (f *Form) checkSubmissionField(field Field, collect func(Field) error) error {
-	if collect == nil {
-		return field.Validate()
-	}
-	if err := collect(field); err != nil {
-		return err
-	}
-	return readProjection(f.group.Element(), field.Error)
-}
-
 func (f *Form) fieldProblem() error {
 	for _, field := range f.fields {
 		if err := field.Error(); err != nil {
@@ -251,43 +232,48 @@ func (f *Form) fieldProblem() error {
 	return nil
 }
 
-func (f *Form) validateSubmission(id SubmissionID, collect func(Field) error) ([]fieldVersion, error) {
-	var validations []func() bool
-	var versions []fieldVersion
-	var firstInvalid scene.Element
-	var problem error
-	for i, field := range f.fields {
-		err := f.checkSubmissionField(field, collect)
+func (f *Form) validateSubmission(id SubmissionID, collect func(*Field) error) ([]checkedField, error) {
+	checked := make([]checkedField, 0, len(f.fields))
+	var invalid *Field
+	for _, field := range f.fields {
+		err := checkField(field, collect)
 		if f.attempt.ID != id {
 			return nil, ErrSubmissionStale
 		}
 		if err != nil && (collect != nil || errors.Is(err, ErrValidationSuperseded)) {
 			return nil, err
 		}
-		if err != nil && problem == nil {
-			item, _ := f.group.At(i)
-			firstInvalid, problem = item.Element, err
+		if err != nil && invalid == nil {
+			invalid = field
 		}
-		f.group.Element().ReadOnly(func() {
-			validations = append(validations, field.Validation())
-			versions = append(versions, fieldVersion{field: field, revision: field.Revision()})
-		})
+		checked = append(checked, checkedField{field: field, check: field.found()})
 	}
-	if !f.currentValidations(validations) {
+	if !stand(checked) {
 		return nil, ErrValidationSuperseded
 	}
-	if problem != nil {
+	if invalid != nil {
+		problem := invalid.Error()
 		f.problem = f.fieldProblem
-		_ = firstInvalid.RequestFocusFirst()
+		_ = invalid.Element().RequestFocusFirst()
 		return nil, problem
 	}
-	if err := f.checkDraft(id, validations); err != nil {
+	if err := f.checkDraft(id, checked); err != nil {
 		return nil, err
 	}
-	return versions, nil
+	return checked, nil
 }
 
-func (f *Form) checkDraft(id SubmissionID, validations []func() bool) error {
+func checkField(field *Field, collect func(*Field) error) error {
+	if collect == nil {
+		return field.Validate()
+	}
+	if err := collect(field); err != nil {
+		return err
+	}
+	return field.Error()
+}
+
+func (f *Form) checkDraft(id SubmissionID, checked []checkedField) error {
 	if f.check == nil {
 		return nil
 	}
@@ -295,12 +281,12 @@ func (f *Form) checkDraft(id SubmissionID, validations []func() bool) error {
 	if f.attempt.ID != id {
 		return ErrSubmissionStale
 	}
-	if !f.currentValidations(validations) {
+	if !stand(checked) {
 		return ErrValidationSuperseded
 	}
 	if err != nil {
 		f.problem = func() error {
-			if f.currentValidations(validations) {
+			if stand(checked) {
 				return err
 			}
 			return nil

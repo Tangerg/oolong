@@ -69,45 +69,25 @@ func TestInterruptedSubmitDoesNotLeaveImaginaryPendingWork(t *testing.T) {
 	}
 }
 
-func TestFieldEvidenceDoesNotMarkTheReplacementDraftInvalid(t *testing.T) {
-	missing := errors.New("missing")
-	field := base.NewText(base.TextConfig{Check: func(v string) error {
-		if v == "" {
-			return missing
-		}
-		return nil
-	}})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{field}})
-	if _, err := form.Submit(); !errors.Is(err, missing) {
-		t.Fatal(err)
-	}
-	field.SetText("available")
-	if field.Error() != nil || form.Error() != nil {
-		t.Errorf("field/form still display the rejected old answer: %v, %v", field.Error(), form.Error())
-	}
-}
-
 func TestFormShowsCurrentFieldProblemsAfterAnUnrelatedDraftChanges(t *testing.T) {
-	bad := func(problem error) *base.Text {
-		return base.NewText(base.TextConfig{Check: func(s string) error {
-			if s == "" {
-				return problem
-			}
-			return nil
-		}})
-	}
 	first, second := errors.New("first"), errors.New("second")
-	a, b, c := bad(first), bad(second), base.NewText(base.TextConfig{})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{a, b, c}})
+	a, answer := lineField("", "", required(first))
+	b, next := lineField("", "", required(second))
+	c, other := lineField("", "", nil)
+	form := base.NewForm(base.FormConfig{Fields: []*base.Field{a, b, c}})
 	if _, err := form.Submit(); !errors.Is(err, first) {
 		t.Fatal(err)
 	}
-	c.SetText("unrelated")
+	other.SetText("unrelated")
 	if err := form.Error(); !errors.Is(err, first) {
 		t.Fatalf("unrelated edit cleared a current error: %v", err)
 	}
-	a.SetText("valid")
+	answer.SetText("valid")
 	if err := form.Error(); !errors.Is(err, second) {
 		t.Fatalf("next current field problem: %v", err)
+	}
+	next.SetText("valid")
+	if err := form.Error(); err != nil {
+		t.Fatalf("the form still displays the rejected old answers: %v", err)
 	}
 }

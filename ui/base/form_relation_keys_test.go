@@ -22,11 +22,11 @@ func TestFormFieldReplacementCancelsItsPreviousKeyboardSequence(t *testing.T) {
 					keys = &keymap.Map{}
 					keys.Bind(base.Submit, input.Chord{Rune: 'x'}, input.Chord{Rune: 'x'})
 				}
-				first := base.NewConfirm(base.ConfirmConfig{Label: "original"})
-				replacement := base.NewConfirm(base.ConfirmConfig{Label: "replacement"})
+				first := questionField()
+				replacement := questionField()
 				submissions := 0
 				form := base.NewForm(base.FormConfig{
-					Fields: []base.Field{first}, Keys: keys,
+					Fields: []*base.Field{first}, Keys: keys,
 					Submit: func(base.SubmissionID) (scene.ActionState, error) {
 						submissions++
 						return scene.Applied, nil
@@ -34,7 +34,7 @@ func TestFormFieldReplacementCancelsItsPreviousKeyboardSequence(t *testing.T) {
 				})
 				fixture := scenes.Mount(form)
 				t.Cleanup(fixture.Root.Close)
-				focusElement(t, first.Element())
+				focusElement(t, first.Control().Element())
 				if !fixture.Handle(input.Key{Rune: 'x'}) {
 					t.Fatal("form did not retain the first key")
 				}
@@ -63,10 +63,10 @@ func TestRejectedFormFieldReplacementKeepsItsKeyboardSequence(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	keys, resolve := deferredKeys(base.Submit, base.Cancel)
-	field := base.NewConfirm(base.ConfirmConfig{})
+	field := questionField()
 	submissions := 0
 	form := base.NewForm(base.FormConfig{
-		Fields: []base.Field{field}, Keys: keys,
+		Fields: []*base.Field{field}, Keys: keys,
 		Submit: func(base.SubmissionID) (scene.ActionState, error) {
 			submissions++
 			return scene.Applied, nil
@@ -74,7 +74,7 @@ func TestRejectedFormFieldReplacementKeepsItsKeyboardSequence(t *testing.T) {
 	})
 	fixture := scenes.Mount(form)
 	t.Cleanup(fixture.Root.Close)
-	focusElement(t, field.Element())
+	focusElement(t, field.Control().Element())
 	fixture.Handle(input.Key{Rune: 'x'})
 	func() {
 		defer func() {
@@ -97,10 +97,10 @@ func TestFormFieldPublicationPrecedesReentrantResolverCancellation(t *testing.T)
 	scenes := scenetest.For(t)
 
 	keys, _ := deferredKeys(base.Submit, base.Cancel)
-	first := base.NewConfirm(base.ConfirmConfig{Label: "retained"})
-	second := base.NewConfirm(base.ConfirmConfig{Label: "published"})
-	latest := base.NewConfirm(base.ConfirmConfig{Label: "newer"})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{first}, Keys: keys})
+	first := questionField()
+	second := questionField()
+	latest := questionField()
+	form := base.NewForm(base.FormConfig{Fields: []*base.Field{first}, Keys: keys})
 	cancellations := 0
 	keys.SetResolver(func(_ time.Duration, _ func()) func() {
 		return func() {
@@ -114,7 +114,7 @@ func TestFormFieldPublicationPrecedesReentrantResolverCancellation(t *testing.T)
 	})
 	fixture := scenes.Mount(form)
 	t.Cleanup(fixture.Root.Close)
-	focusElement(t, first.Element())
+	focusElement(t, first.Control().Element())
 	fixture.Handle(input.Key{Rune: 'x'})
 	form.Set(first, second)
 	fields := form.Fields()

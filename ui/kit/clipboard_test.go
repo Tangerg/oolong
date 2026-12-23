@@ -8,7 +8,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -23,69 +22,23 @@ func (c *inputClipboard) Read(_ context.Context, receive func(string, error)) er
 	return nil
 }
 
-func TestPasteFailureIsVisibleThroughTheDefaultInputAndEditorSkins(t *testing.T) {
-	for _, kind := range []string{"input", "editor"} {
-		t.Run(kind, func(t *testing.T) {
-			transport := &inputClipboard{}
-			var element scene.Element
-			var paste func(keymap.Action) bool
-			var measure func(int) int
-			if kind == "input" {
-				field := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Initial: "draft", Clipboard: transport}})
-				element, paste, measure = field.Element(), field.Controller().Do, field.HeightForWidth
-			} else {
-				editor := kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Initial: "draft", Clipboard: transport, MaxRows: 1}})
-				element, paste, measure = editor.Element(), editor.Controller().Do, editor.HeightForWidth
-			}
-			root, err := scene.NewRoot(scene.RootConfig{Element: element})
-			testcheck.NoError(t, err)
-			t.Cleanup(root.Close)
-			problem := errors.New("clipboard unavailable")
-			paste(base.Paste)
-			transport.receive("", problem)
-			if height := measure(40); height != 2 {
-				t.Fatalf("measured rows = %d, want value and feedback", height)
-			}
-			surface := grid.NewSurface(40, 2)
-			frame, err := root.Prepare(surface.View())
-			testcheck.NoError(t, err)
-			frame.Commit(1)
-			if !strings.Contains(strings.Join(surface.Rows(), "\n"), problem.Error()) {
-				t.Fatalf("default skin lost feedback: %q", surface.Rows())
-			}
-			observation, err := root.Observe(scene.Query{})
-			testcheck.NoError(t, err)
-			for _, node := range observation.Nodes {
-				if node.Role == scene.RoleTextBox && node.State.Has(scene.StateInvalid) && node.Description == problem.Error() {
-					return
-				}
-			}
-			t.Fatalf("default skin lost semantic feedback: %+v", observation.Nodes)
-		})
-	}
-}
-
-func TestInputControllerExposesDirectedPasteAndKeyboardFailure(t *testing.T) {
+func TestPasteFailureIsVisibleThroughTheEditorSkin(t *testing.T) {
 	transport := &inputClipboard{}
-	field := kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Clipboard: transport}})
-	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
+	editor := kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Initial: "draft", Clipboard: transport, MaxRows: 1}})
+	root, err := scene.NewRoot(scene.RootConfig{Element: editor.Element()})
 	testcheck.NoError(t, err)
-	defer root.Close()
-	problem := errors.New("host read failed")
-	field.Controller().Do(base.Paste)
+	t.Cleanup(root.Close)
+	problem := errors.New("clipboard unavailable")
+	editor.Controller().Do(base.Paste)
 	transport.receive("", problem)
-	if !errors.Is(field.Controller().ClipboardError(), problem) {
-		t.Fatalf("hidden input failure: %v", field.Controller().ClipboardError())
+	if height := editor.HeightForWidth(40); height != 2 {
+		t.Fatalf("measured rows = %d, want value and feedback", height)
 	}
-	completed := false
-	testcheck.NoError(t, field.Controller().Paste(t.Context(), func(err error) {
-		completed = true
-		if err != nil {
-			t.Error(err)
-		}
-	}))
-	transport.receive("single\nline", nil)
-	if !completed || field.Controller().Text() != "single line" {
-		t.Fatalf("input paste: text=%q completed=%t", field.Controller().Text(), completed)
+	surface := grid.NewSurface(40, 2)
+	frame, err := root.Prepare(surface.View())
+	testcheck.NoError(t, err)
+	frame.Commit(1)
+	if !strings.Contains(strings.Join(surface.Rows(), "\n"), problem.Error()) {
+		t.Fatalf("the skin lost the feedback: %q", surface.Rows())
 	}
 }

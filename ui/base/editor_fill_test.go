@@ -35,16 +35,16 @@ func TestFillReplacesAtomicIdentityThroughTheSharedDocument(t *testing.T) {
 }
 
 func TestFillProjectsCanonicalDocumentChanges(t *testing.T) {
-	field := base.NewText(base.TextConfig{Initial: "a b"})
-	root := semanticOwner(t, field.Element())
+	editor := base.NewEditor(base.EditorConfig{Initial: "a b", SingleLine: true})
+	root := semanticOwner(t, editor.Element())
 	for _, step := range []struct {
 		input string
 		want  string
 		state scene.ActionState
 	}{{"a\nb", "a b", scene.Unchanged}, {"c\nb", "c b", scene.Applied}, {"c b", "c b", scene.Unchanged}} {
-		result, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionFill, step.input)
-		if err != nil || result.State != step.state || result.Value != step.want || field.Text() != step.want {
-			t.Fatalf("fill %q = %+v, %v, text=%q", step.input, result, err, field.Text())
+		result, err := root.Invoke(t.Context(), editor.Element().Target(), scene.ActionFill, step.input)
+		if err != nil || result.State != step.state || result.Value != step.want || editor.Text() != step.want {
+			t.Fatalf("fill %q = %+v, %v, text=%q", step.input, result, err, editor.Text())
 		}
 	}
 }

@@ -10,33 +10,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-type submissionProbeField struct {
-	observedField
-	inspect func(string)
-}
-
-func (f *submissionProbeField) Validate() error {
-	f.inspect("Validate")
-	return nil
-}
-
-func (f *submissionProbeField) Error() error {
-	f.inspect("Error")
-	return nil
-}
-
-func (f *submissionProbeField) Revision() uint64 {
-	f.inspect("Revision")
-	return 0
-}
-
-func (f *submissionProbeField) Validation() func() bool {
-	f.inspect("Validation")
-	return func() bool { f.inspect("receipt"); return true }
-}
-
 func TestInterruptedFormValidationPublishesItsNewAttempt(t *testing.T) {
-	for _, callback := range []string{"Check", "collect", "Validate", "Error", "Validation", "Revision", "receipt"} {
+	for _, callback := range []string{"form check", "field check", "collect", "revision"} {
 		for _, exit := range []string{"panic", "Goexit"} {
 			t.Run(callback+"/"+exit, func(t *testing.T) {
 				interrupted := false
@@ -49,12 +24,15 @@ func TestInterruptedFormValidationPublishesItsNewAttempt(t *testing.T) {
 					}
 					panic("interrupted callback")
 				}
-				field := &submissionProbeField{inspect: inspect}
+				field := base.NewField(base.FieldConfig{
+					Control: &probingControl{observedControl: newObservedControl(), inspect: func() { inspect("revision") }},
+					Check:   func() error { inspect("field check"); return nil },
+				})
 				cancelError := errors.New("cancellation refused")
 				starts := 0
 				form := base.NewForm(base.FormConfig{
-					Fields: []base.Field{field},
-					Check:  func() error { inspect("Check"); return nil },
+					Fields: []*base.Field{field},
+					Check:  func() error { inspect("form check"); return nil },
 					Submit: func(base.SubmissionID) (scene.ActionState, error) { starts++; return scene.Started, nil },
 					Cancel: func(base.SubmissionID) error { return cancelError },
 				})
@@ -68,8 +46,8 @@ func TestInterruptedFormValidationPublishesItsNewAttempt(t *testing.T) {
 				changed := root.Changes()
 				interrupted = true
 				runInterruptedCallback(t, exit, func() {
-					if callback == "collect" || callback == "Error" {
-						_, _ = form.SubmitWith(func(field base.Field) error {
+					if callback == "collect" {
+						_, _ = form.SubmitWith(func(field *base.Field) error {
 							inspect("collect")
 							return field.Validate()
 						})

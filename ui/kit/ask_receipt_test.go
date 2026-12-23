@@ -12,27 +12,26 @@ import (
 )
 
 func TestAskSubmitsOnlyTheQuestionsAndAnswersItCollected(t *testing.T) {
+	var form *base.Form
+	var one, two *base.Editor
 	for _, test := range []struct {
-		name          string
-		replaceFields bool
-		wantErr       error
+		name    string
+		during  func()
+		wantErr error
 	}{
-		{"replace fields", true, base.ErrSubmissionStale},
-		{"edit previous answer", false, base.ErrValidationSuperseded},
+		{"replace the fields", func() {
+			unasked, _ := lineField("", "never asked", nil)
+			form.Set(unasked)
+		}, base.ErrSubmissionStale},
+		{"edit the answer before", func() { one.SetText("never answered") }, base.ErrValidationSuperseded},
+		{"edit the answer being checked", func() { two.SetText("never answered") }, base.ErrValidationSuperseded},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var form *base.Form
 			submitted := false
-			first := base.NewText(base.TextConfig{})
-			second := base.NewText(base.TextConfig{Check: func(string) error {
-				if test.replaceFields {
-					form.Set(base.NewText(base.TextConfig{Initial: "never asked"}))
-				} else {
-					first.SetText("never answered")
-				}
-				return nil
-			}})
-			form = base.NewForm(base.FormConfig{Fields: []base.Field{first, second}, Submit: func(base.SubmissionID) (scene.ActionState, error) {
+			var first, second *base.Field
+			first, one = lineField("", "", nil)
+			second, two = lineField("", "", func(string) error { test.during(); return nil })
+			form = base.NewForm(base.FormConfig{Fields: []*base.Field{first, second}, Submit: func(base.SubmissionID) (scene.ActionState, error) {
 				submitted = true
 				return scene.Applied, nil
 			}})
@@ -45,13 +44,13 @@ func TestAskSubmitsOnlyTheQuestionsAndAnswersItCollected(t *testing.T) {
 }
 
 func TestAskWritesPromptsAndValidationErrorsAsTerminalText(t *testing.T) {
-	field := base.NewText(base.TextConfig{Label: "Name\x1b[2J\nrequired", Check: func(answer string) error {
+	field, _ := lineField("Name\x1b[2J\nrequired", "", func(answer string) error {
 		if answer == "" {
 			return errors.New("bad\x1b]0;title\abell")
 		}
 		return nil
-	}})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{field}})
+	})
+	form := formOf(field)
 	var out strings.Builder
 	result, err := newPrompter(t, kit.PrompterConfig{Input: strings.NewReader("\nok\n"), Output: &out}).Ask(form)
 	if err != nil || result.State != scene.Applied {

@@ -43,9 +43,9 @@ for _, form := range forms {
 }
 ```
 
-Here `forms` is the application's ordered `[]*base.Form`; a styled `kit.Form` supplies its existing owner through `Controller()`. The fields provide their own `Ask` and `Reply` behavior, and the form owns validation receipts and submission. The prompter keeps no second answer model. See the [form example](https://github.com/Tangerg/oolong/tree/main/examples/form) for screen and textual flows sharing the same fields.
+Here `forms` is the application's ordered `[]*base.Form`; a styled `kit.Form` supplies its existing owner through `Controller()`. The control in each field says how it is asked and what it accepts, and the form owns validation and submission. The prompter keeps no second answer model. See the [form example](https://github.com/Tangerg/oolong/tree/main/examples/form) for screen and textual flows sharing the same fields.
 
-When installing fields, the form snapshots their order and asks each field for its element once. A validation error focuses the element installed for that field. Call `Form.Set` to install a replacement element.
+A form keeps the order of the fields it was given, and a check that fails on submission moves the focus to its field. Call `Form.Set` to replace the fields.
 
 `PrompterConfig.MaxAnswerBytes` is an explicit transport budget in bytes. Zero imposes no size limit; a positive value excludes the LF or CRLF line ending. A final unterminated answer is accepted, with an optional trailing CR removed. An oversized line is discarded through its ending before `Ask` returns `kit.ErrAnswerTooLong`; the next call can read the following answer. Empty input before an answer returns `io.ErrUnexpectedEOF`, and a read failure cannot commit an unfinished answer. Failure to print a prompt leaves its answer unread.
 
@@ -69,7 +69,7 @@ A `text.Projector` exposes the same `text.Line` projection that it draws through
 
 For a skin that belongs only to a particular composition, set `scene.Item.Paint` on the child relation. Removing the child reveals its own painter again. Use `Group.Replace` to install child relations and settle their controller together. Supply one `GroupItems` for the group itself or one for each affected direct child group. The callback runs only after all relations are installed. Call its notification before reentrant cleanup needs to observe the new model.
 
-The [base reference](../base/index.md) and [kit reference](../kit/index.md) define what belongs on each side. The [state example](https://github.com/Tangerg/oolong/tree/main/examples/state) shows four owned drafts with submission normalization and rejection that preserves the draft, a `ConfirmControl` backed by one domain owner shared with an external reset action, and live ThemeOwner / ThemeScope composition.
+The [base reference](../base/index.md) and [kit reference](../kit/index.md) define what belongs on each side. The [state example](https://github.com/Tangerg/oolong/tree/main/examples/state) shows four owned drafts with submission normalization and rejection that preserves the draft, a `base.Value` shared by a choice in the form and a button outside it, and live ThemeOwner / ThemeScope composition.
 
 ## Use terminal images and layout-aware shortcuts
 

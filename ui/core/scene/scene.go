@@ -89,9 +89,12 @@ type ElementConfig struct {
 	// Semantics declares an observable node even when it returns a zero
 	// Semantic. Omit the callback, key and actions for structural elements.
 	// Observation calls it only while projecting this node.
-	Semantics    func() Semantic
-	Actions      []ActionBinding
-	FocusChanged func(bool)
+	Semantics func() Semantic
+	Actions   []ActionBinding
+	// FocusChanged hears that focus came to this element or to one inside it, and that
+	// it left them all. Focus moving from one element inside to another is neither, and
+	// a focus that is back before the report is delivered is not reported.
+	FocusChanged func(within bool)
 	Detached     func()
 }
 
@@ -108,6 +111,8 @@ type node struct {
 	observing     int
 	// lifecycle counts callbacks queued or running for this node's generation.
 	lifecycle int
+	// focusReported is what FocusChanged last heard.
+	focusReported bool
 }
 
 // NewElement creates an unmounted opaque node. It panics for an empty or duplicated action identifier.
@@ -434,6 +439,18 @@ func (e Element) Measure(axis layout.Axis, across int) int {
 		}
 		return 0
 	})
+}
+
+// relation is the node as its parent holds it.
+func (n *node) relation() Item {
+	if n != nil && n.parent != nil {
+		for _, item := range n.parent.group.items {
+			if item.Element.node == n {
+				return item
+			}
+		}
+	}
+	return Item{Element: Element{node: n}}
 }
 
 func (n *node) target() Target {

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/weakset"
@@ -137,6 +138,9 @@ func newAppearance(scope *ThemeScope) *appearance {
 	}
 	return &appearance{scope: *scope, theme: scope.resolve()}
 }
+
+// Look makes the appearance the [base.LookSource] of the controls the skin is made of.
+func (a *appearance) Look() base.Look { return a.theme.Look() }
 
 // bind registers a finished skin. It resolves the theme again, because the behaviour
 // it wraps may have run application code that changed the theme.

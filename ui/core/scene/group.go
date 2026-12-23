@@ -17,6 +17,10 @@ type Item struct {
 	// Paint supplies this child's appearance while in this relation. Nil uses
 	// the element's own painter. Descendants are traversed in either case.
 	Paint func(Frame)
+	// Describe supplies this child's semantics while in this relation from the
+	// element's own, such as the name a label beside it gives. The child is then
+	// observable even when it declares nothing itself. Nil leaves its own semantics.
+	Describe func(Semantic) Semantic
 }
 
 // GroupConfig arranges children in two independent respects. Placement is

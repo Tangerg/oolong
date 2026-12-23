@@ -69,21 +69,19 @@ func (p *Prompter) Ask(form *base.Form) (scene.ActionResult[base.SubmissionID], 
 	}
 	p.asking = true
 	defer func() { p.asking = false }()
-	return form.SubmitWith(func(field base.Field) error {
-		spoken, ok := field.(base.SpokenField)
-		if !ok {
-			return fmt.Errorf("kit: %q cannot be answered in words", field.Label())
-		}
-		return p.ask(spoken)
-	})
+	return form.SubmitWith(p.ask)
 }
 
 // answerPrompt marks where the reader's answer goes after each question.
 const answerPrompt = "> "
 
-func (p *Prompter) ask(field base.SpokenField) error {
+func (p *Prompter) ask(field *base.Field) error {
 	for {
-		if err := writeAnswerLines(p.output, field.Ask()); err != nil {
+		question, spoken := field.Ask()
+		if !spoken {
+			return fmt.Errorf("kit: %q cannot be answered in words", field.Label())
+		}
+		if err := writeAnswerLines(p.output, question); err != nil {
 			return err
 		}
 		if err := writePromptText(p.output, answerPrompt); err != nil {

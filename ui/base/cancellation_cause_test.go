@@ -9,15 +9,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-func TestConfirmationAndSearchPreserveCancellationCause(t *testing.T) {
+func TestValueRequestsAndSearchPreserveCancellationCause(t *testing.T) {
 	cause := errors.New("request owner ended")
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cancel(cause)
-	confirm := base.NewConfirm(base.ConfirmConfig{})
-	before := confirm.Snapshot()
-	result, err := confirm.Request(ctx, base.ConfirmRequest{ExpectedRevision: before.Revision, Value: true})
-	if !errors.Is(err, cause) || result.State != scene.Unchanged || confirm.Snapshot() != before {
-		t.Errorf("confirmation cancellation = %+v, %v; snapshot=%+v", result, err, confirm.Snapshot())
+	owner := base.NewValue(base.ValueConfig[bool]{})
+	if state, err := owner.Request(ctx, true); !errors.Is(err, cause) || state != scene.Unchanged || owner.Get() {
+		t.Errorf("a cancelled request = %v, %v and left %v in force", state, err, owner.Get())
 	}
 	if _, err := base.Scan(ctx, base.ScanConfig{Query: "query"}); !errors.Is(err, cause) {
 		t.Errorf("search cancellation = %v", err)

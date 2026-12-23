@@ -1,6 +1,7 @@
 package base
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -61,10 +62,13 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 
 	list := NewList(ListConfig[string]{})
 	list.SetItems([]string{"one"})
-	text := NewText(TextConfig{Initial: "text"})
-	one := NewSelect(SelectConfig[string]{Options: Options("one")})
-	many := NewMultiSelect(MultiSelectConfig[string]{Options: Options("one")})
-	confirm := NewConfirm(ConfirmConfig{})
+	editor := NewEditor(EditorConfig{Initial: "text"})
+	one := NewSelect(SelectConfig[string]{Items: Options("one")})
+	many := NewMultiSelect(MultiSelectConfig[string]{Items: Options("one")})
+	slider := NewSlider(SliderConfig{})
+	button := NewButton(ButtonConfig{Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
+		return scene.ActionResult[struct{}]{}, nil
+	}})
 	for _, test := range []struct {
 		name    string
 		control interface {
@@ -72,7 +76,7 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 			Bindings() *Bindings
 		}
 	}{
-		{"list", list}, {"text", text}, {"select", one}, {"multi", many}, {"confirm", confirm},
+		{"list", list}, {"editor", editor}, {"select", one}, {"multi", many}, {"slider", slider}, {"button", button},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			element := test.control.Element()
@@ -97,11 +101,11 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 
 func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
 	many := NewMultiSelect(MultiSelectConfig[string]{})
-	many.SetOptions(Options("a", "b"))
+	many.SetItems(Options("a", "b"))
 	many.Toggle()
 	var observed []string
 	begin(t, many.Bindings(), func() { observed = many.Taken() })
-	many.SetOptions(Options("b", "a"))
+	many.SetItems(Options("b", "a"))
 	if !slices.Equal(observed, []string{"a"}) || !slices.Equal(many.Taken(), observed) {
 		t.Fatalf("cancellation saw an unfinished selection: observed=%v current=%v", observed, many.Taken())
 	}
@@ -191,8 +195,8 @@ func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
 		{"list", func(value string) { list.SetItems([]string{value}) }, func() string { return list.items[0] }, list.Bindings()},
 		{"tabs", func(value string) { tabs.Set(Tab{Title: value}) }, func() string { return tabs.Items()[0].Title }, tabs.Bindings()},
 		{"completion", func(value string) { completion.Offer(Token{}, []Candidate{{Label: value}}) }, func() string { return completion.list.items[0].Label }, completion.Bindings()},
-		{"select", func(value string) { one.SetOptions(Options(value)) }, func() string { return one.list.items[0].Label }, one.Bindings()},
-		{"multi", func(value string) { many.SetOptions(Options(value)) }, func() string { return many.list.items[0].Label }, many.Bindings()},
+		{"select", func(value string) { one.SetItems(Options(value)) }, func() string { return one.items[0].Label }, one.Bindings()},
+		{"multi", func(value string) { many.SetItems(Options(value)) }, func() string { return many.items[0].Label }, many.Bindings()},
 		{"tree", func(value string) { tree.SetItems([]string{value}) }, func() string { return tree.items[0] }, tree.Bindings()},
 	} {
 		t.Run(test.name, func(t *testing.T) {

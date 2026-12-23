@@ -2,198 +2,218 @@ package base
 
 import (
 	"errors"
+	"fmt"
 	"image"
+	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
+	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// ErrValidationSuperseded reports a Validate or Reply whose callback started a
-// newer validation, changed its rule, or replaced the answer being checked.
-// The interrupted call cannot publish or report success.
+// ErrValidationSuperseded reports a check whose callback started a newer one, changed
+// the rule, or replaced the answer being checked. The interrupted check can neither
+// publish what it found nor report success.
 var ErrValidationSuperseded = errors.New("base: validation superseded")
 
-// ErrInvalidValue reports an answer outside the field's available values.
-var ErrInvalidValue = errors.New("base: invalid field value")
-
-// Field supplies its answer and the scene element that presents it to a [Form].
-// Implement [ThemedField] to draw with the containing form's look.
-type Field interface {
-	// Form reads the element before installing the field; the method must not
-	// mutate its containing form. Focus and validation
-	// use that attachment until the next field replacement.
+// Control is anything with an answer that a [Field] can put a label on and check: an
+// [Editor], a [Slider], a [Select], a [MultiSelect], a [List] or [Tree] whose answer is
+// the item under its cursor, or a control of the application's own. One that is
+// [Themed] is drawn with the field's look, and one that is [Spoken] can be answered in
+// words.
+type Control interface {
+	// Element presents the control. A field mounts it once and keeps it.
 	Element() scene.Element
-
-	Label() string
-	// Validate checks what has been entered, remembers what was wrong with it, and
-	// reports that. It is called when the field loses the keyboard and again when the
-	// form is submitted. Built-in fields return ErrValidationSuperseded if a callback
-	// starts a newer Validate or Reply, invalidates the rule, or replaces the checked
-	// answer. An obsolete check cannot publish Error.
-	Validate() error
-	// Validation returns a read-only receipt for the last completed answer check, or
-	// nil when none is current. The receipt reports false when another Validate or
-	// Reply has begun, its rule was invalidated, or the checked answer is no longer
-	// current. Reading it must be pure; it cannot validate again or advance the
-	// answer. Form retains it across later callbacks.
-	Validation() func() bool
-	Error() error
-	// Revision identifies the complete answer snapshot. Owners may advance it
-	// conservatively when replacing opaque values whose equality cannot be proved.
+	// Revision identifies the whole answer. It changes with every change of the answer,
+	// and may change where the control cannot tell. Reading it must be pure.
 	Revision() uint64
 }
 
-// ThemedField optionally receives a Form look for one frame. Built-in and external
-// fields use the same capability; the look must not replace stored configuration.
-type ThemedField interface {
-	DrawWith(frame scene.Frame, look Look)
+// FieldConfig puts one control under a label and a rule.
+type FieldConfig struct {
+	// Label is what the field asks for. It has its own row above the control, and is
+	// the control's name to assistive clients. Empty leaves both to the control.
+	Label   string
+	Control Control
+	// Check reads the answer from its control and returns what is wrong with it. Nil
+	// accepts every answer.
+	Check func() error
+	// Look is what the field is drawn with. Nil draws it with that of the [Form] it is
+	// in, or else with the zero [Look].
+	Look LookSource
 }
 
-// field is what every field in this package has in common: whether it has the
-// keyboard, what was wrong with the answer, and the committed geometry used by
-// pointer input. Appearance is deliberately absent; a Form passes it as a projection
-// argument while drawing.
-type field struct {
-	element scene.Element
-	checked fieldCheck
-	// focused is scene's last focus notification and focusTurn its identity; nil
-	// means none has arrived. They are recorded before answer or resolver callbacks,
-	// which can neither refuse the notification nor revoke its lifetime.
-	focused   bool
-	focusTurn *byte
-	// presentation is the label offset and visible answer area from the complete root
-	// frame. Field drawing stages it; pointer handling never observes a partial tree.
-	presentation scene.Snapshot[fieldPresentation]
+// Field puts a label above a control and what is wrong with its answer below it. The
+// answer stays the control's, and so does everything a reader does to it.
+//
+// Construct it with [NewField]. A Field must not be copied after first use.
+type Field struct {
+	_ identity.NoCopy
+	dress
+	group   *scene.Group
+	label   string
+	control Control
+	check   func() error
+	// checked is the latest check, whether or not it has finished.
+	checked *fieldCheck
 }
 
-// Error describes the current answer, not a replacement for the one that failed validation.
-func (f *field) Error() error {
-	c := f.checked
-	if c.err == nil || !c.current() {
-		return nil
-	}
-	return c.err
-}
-
-// Validation returns a receipt whose validity belongs to this field's checked answer.
-func (f *field) Validation() func() bool {
-	checked := f.checked
-	if !checked.validated || !checked.current() {
-		return nil
-	}
-	turn := checked.turn
-	return func() bool { return f.checked.turn == turn && f.checked.current() }
-}
-
+// fieldCheck is one check of an answer. What it found counts for as long as it is its
+// field's latest and the answer is the one it was about.
 type fieldCheck struct {
-	validated bool
-	err       error
-	current   func() bool
-	turn      *byte
+	done     bool
+	revision uint64
+	err      error
 }
 
-func (f *field) invalidateValidation() {
-	f.checked = fieldCheck{}
+// NewField panics for a nil control, or one that another composition holds.
+func NewField(config FieldConfig) *Field {
+	if identity.IsNil(config.Control) {
+		panic("base: a field requires a control")
+	}
+	f := &Field{label: strings.Clone(config.Label), control: config.Control, check: config.Check}
+	f.source = config.Look
+	f.group = scene.NewGroup(scene.GroupConfig{
+		Items: []scene.Item{{Element: config.Control.Element(), Describe: f.describe}},
+		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
+			label := f.labelRows()
+			return []image.Rectangle{grid.Area(0, label, space.X, layout.Remaining(space.Y, label, feedbackRows(f.Error())))}
+		},
+		Element: scene.ElementConfig{
+			Measure: layout.MeasureRows(f.HeightForWidth), Paint: f.paint,
+			FocusChanged: func(within bool) {
+				if !within {
+					_ = f.Validate()
+				}
+			},
+		},
+	})
+	f.element = f.group.Element()
+	if themed, ok := config.Control.(Themed); ok && themed.LookSource() == nil {
+		themed.SetLook(f)
+	}
+	return f
 }
 
-// InvalidateValidation revokes results when a check's domain dependencies change
-// without replacing the callback or answer. The dependency owner must call it
-// before publishing that change; it does not run a check or advance Revision.
-func (f *field) InvalidateValidation() {
+// describe names the control by the label beside it and reports what the check found.
+func (f *Field) describe(semantic scene.Semantic) scene.Semantic {
+	if f.label != "" {
+		semantic.Name = f.label
+	}
+	return withFeedback(semantic, f.Error())
+}
+
+func (f *Field) Element() scene.Element { return f.element }
+
+// Control is the control whose answer the field checks.
+func (f *Field) Control() Control { return f.control }
+
+// HeightForWidth is the control's own height and a row each for a label and an error.
+// A control that measures nothing still gets a row.
+func (f *Field) HeightForWidth(width int) int {
+	control, _ := f.group.At(0)
+	return layout.Sum(f.labelRows(), max(control.Element.Measure(layout.Down, width), 1), feedbackRows(f.Error()))
+}
+
+func (f *Field) labelRows() int {
+	if f.label == "" {
+		return 0
+	}
+	return 1
+}
+
+// paint writes the rows around the control, which draws itself. What is wrong comes
+// before the label where there is room for only one of them.
+func (f *Field) paint(frame scene.Frame) {
+	look := f.Look()
+	drawMessage(feedbackFrame(frame, f.Error(), look).View, f.label, look.Label, look.Ellipsis)
+}
+
+func (f *Field) Label() string { return f.label }
+
+func (f *Field) SetLabel(value string) { setting.AssignText(f.element, &f.label, value) }
+
+// Validate checks the answer, remembers what was wrong with it and returns that. It
+// runs when focus leaves the control and again when a [Form] is submitted. It returns
+// [ErrValidationSuperseded], and remembers nothing, when the check makes itself
+// obsolete.
+func (f *Field) Validate() error {
 	requireMutable(f.element)
-	f.invalidateValidation()
-	f.element.Invalidate()
-}
-
-func (f *field) feedbackError(operation error) error { return errors.Join(f.Error(), operation) }
-
-func (f *field) rows(label string, operation error) int {
-	extra := 0
-	if label != "" {
-		extra++
-	}
-	return extra + feedbackRows(f.feedbackError(operation))
-}
-
-func (f *field) frame(v scene.Frame, label string, look Look, operation error) scene.Frame {
-	requireProjection(f.element, v)
-	w, h := v.Size()
-	if w <= 0 || h <= 0 {
-		f.presentation.Stage(v, fieldPresentation{})
-		return v.Sub(grid.Area(0, 0, 0, 0))
-	}
-	top := 0
-	if label != "" {
-		text.Of(label, look.Label).Truncate(w, look.Ellipsis).Draw(v.View, 0, 0)
-		top = 1
-	}
-	inner := feedbackFrame(v.Sub(grid.Area(0, top, w, max(h-top, 0))), f.feedbackError(operation), look)
-	f.presentation.Stage(v, fieldPresentation{top: top, visible: inner.Visible()})
-	return inner
-}
-
-// local translates the event's pointer report into the answer's coordinates: the label
-// occupies a row of its own above the answer.
-func (f *field) local(event scene.Event, mouse input.Mouse) input.Mouse {
-	shown, _ := event.Read(&f.presentation)
-	mouse.Pos.Y -= shown.top
-	return mouse
-}
-
-type fieldPresentation struct {
-	top     int
-	visible image.Rectangle
-}
-
-func (f *field) validate(prepare func() error, revision func() uint64, check func() error) error {
-	requireMutable(f.element)
-	turn := new(byte)
-	f.checked = fieldCheck{turn: turn}
-	// Revocation is observable even when a callback aborts or another request
-	// makes the rest of this validation obsolete.
+	check := &fieldCheck{revision: f.revision()}
+	// What an earlier check found ends here, even if this one never returns.
+	f.checked = check
 	f.element.Invalidate()
 	var err error
-	if prepare != nil {
-		err = prepare()
+	if f.check != nil {
+		err = f.check()
 	}
-	if turn != f.checked.turn || errors.Is(err, ErrValidationSuperseded) {
+	if f.checked != check || f.revision() != check.revision || errors.Is(err, ErrValidationSuperseded) {
 		return ErrValidationSuperseded
 	}
-	if errors.Is(err, ErrReplyUnavailable) {
-		return err
-	}
-	version := revision()
-	checked := fieldCheck{
-		err: err, validated: err == nil, turn: turn,
-		current: func() bool { return revision() == version },
-	}
-	if checked.validated {
-		checked.err = check()
-	}
-	if turn != f.checked.turn || errors.Is(checked.err, ErrValidationSuperseded) || !checked.current() {
-		return ErrValidationSuperseded
-	}
-	f.checked = checked
+	check.done, check.err = true, err
 	f.element.Invalidate()
-	return checked.err
+	return err
 }
 
-// focus validates the answer when the field loses the keyboard. A nested
-// notification from a callback supersedes that validation. An implicit standalone
-// initial focus is not a notification, so it never requires blur validation.
-func (f *field) focus(has bool, forward func(bool), validate func() error) {
-	leaving := false
-	if f.focusTurn == nil || f.focused != has {
-		leaving = f.focusTurn != nil && f.focused && !has
-		f.focused, f.focusTurn = has, new(byte)
+// Error is what the last check found wrong with the answer the control still has.
+func (f *Field) Error() error {
+	if check := f.found(); check != nil {
+		return check.err
 	}
-	turn := f.focusTurn
-	if forward != nil {
-		forward(has)
+	return nil
+}
+
+// found is the latest check once it has finished, and nil after the answer changes.
+func (f *Field) found() *fieldCheck {
+	if f.checked == nil || !f.checked.done || f.checked.revision != f.revision() {
+		return nil
 	}
-	if leaving && turn == f.focusTurn {
-		_ = validate()
+	return f.checked
+}
+
+func (f *Field) revision() uint64 { return readProjection(f.element, f.control.Revision) }
+
+// SetCheck replaces the rule, and with it whatever an earlier one found, even when it
+// is the same callback again. Nil removes it. Nothing is checked before the next
+// Validate.
+func (f *Field) SetCheck(check func() error) {
+	requireMutable(f.element)
+	f.check = check
+	f.InvalidateValidation()
+}
+
+// InvalidateValidation revokes what the last check found when something else it depends
+// on changes. Whoever owns that calls it before publishing the change. It does not run
+// the check.
+func (f *Field) InvalidateValidation() {
+	requireMutable(f.element)
+	f.checked = nil
+	f.element.Invalidate()
+}
+
+// Ask puts the field in words, with what may be answered, and reports whether its
+// control is [Spoken].
+func (f *Field) Ask() (question string, ok bool) {
+	spoken, ok := f.control.(Spoken)
+	if !ok {
+		return f.label, false
 	}
+	return spoken.Ask(f.label), true
+}
+
+// Reply gives the control an answer in words and checks it. An error alone does not
+// mean that nothing changed: an answer that fails its check stays, for the reader to
+// correct. [ErrReplyUnavailable] and [ErrValidationSuperseded] say that asking again
+// cannot help.
+func (f *Field) Reply(said string) error {
+	spoken, ok := f.control.(Spoken)
+	if !ok {
+		return fmt.Errorf("%w: %q cannot be answered in words", ErrReplyUnavailable, f.label)
+	}
+	if err := spoken.Reply(said); err != nil {
+		return err
+	}
+	return f.Validate()
 }

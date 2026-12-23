@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -47,29 +48,43 @@ func meaningOfEditor(e *Editor) any {
 
 func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	var cases []drawtest.Case
-	field := NewText(TextConfig{Initial: "seed", Label: "name"})
-	field.editor.MoveLeft()
-	cases = append(cases, scenes.DrawCase("Text", field, func() any { return meaningOfEditor(field.editor) }))
-	one := NewSelect(SelectConfig[string]{Options: Options("one", "two", "three"), Initial: "two"})
+	line := NewEditor(EditorConfig{Initial: "seed", SingleLine: true})
+	line.MoveLeft()
+	field := NewField(FieldConfig{Label: "name", Control: line, Check: func() error { return errors.New("not a name") }})
+	_ = field.Validate()
+	cases = append(cases, scenes.DrawCase("Field", field, func() any {
+		return struct {
+			answer  any
+			checked fieldCheck
+		}{meaningOfEditor(line), *field.checked}
+	}))
+	one := NewSelect(SelectConfig[string]{Items: Options("one", "two", "three"), Initial: "two"})
 	cases = append(cases, scenes.DrawCase("Select", one, func() any {
 		return struct {
 			value    string
 			revision uint64
-		}{chosenValue(one), one.Revision()}
+		}{one.Value(), one.Revision()}
 	}))
-	many := NewMultiSelect(MultiSelectConfig[string]{Options: Options("one", "two"), Initial: []string{"two"}})
+	many := NewMultiSelect(MultiSelectConfig[string]{Items: Options("one", "two"), Initial: []string{"two"}})
 	cases = append(cases, scenes.DrawCase("MultiSelect", many, func() any {
 		return struct {
 			value    []string
 			revision uint64
 		}{many.Taken(), many.Revision()}
 	}))
-	confirm := NewConfirm(ConfirmConfig{Initial: true})
-	cases = append(cases, scenes.DrawCase("Confirm", confirm, func() any {
+	confirm := NewSelect(SelectConfig[bool]{Axis: layout.Across, Items: YesNo("yes", "no"), Initial: true})
+	cases = append(cases, scenes.DrawCase("Select across", confirm, func() any {
 		return struct {
 			value    bool
 			revision uint64
-		}{confirm.Answer(), confirm.Revision()}
+		}{confirm.Value(), confirm.Revision()}
+	}))
+	slider := NewSlider(SliderConfig{Initial: 3, Maximum: 9})
+	cases = append(cases, scenes.DrawCase("Slider", slider, func() any {
+		return struct {
+			value    int
+			revision uint64
+		}{slider.Value(), slider.Revision()}
 	}))
 	completion := NewCompletion(CompletionConfig{MaxRows: 2})
 	completion.Offer(Token{Start: 1, End: 3, Query: "tw"}, []Candidate{{Text: "two"}, {Text: "twelve"}})
@@ -112,13 +127,13 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	editor.Anchor()
 	editor.MoveWordLeft()
 	cases = append(cases, scenes.DrawCase("Editor", editor, func() any { return meaningOfEditor(editor) }))
-	formField := NewText(TextConfig{Initial: "value"})
-	form := NewForm(FormConfig{Fields: []Field{formField}})
+	answer := NewEditor(EditorConfig{Initial: "value"})
+	form := NewForm(FormConfig{Fields: []*Field{NewField(FieldConfig{Control: answer})}})
 	cases = append(cases, scenes.DrawCase("Form", form, func() any {
 		return struct {
 			value      string
 			submission Submission
-		}{formField.Text(), form.Submission()}
+		}{answer.Text(), form.Submission()}
 	}))
 	viewport := NewViewport(ViewportConfig{Content: scenes.Element(&purityWidget{text: "tall", height: 8})})
 	cases = append(cases, scenes.DrawCase("Viewport", viewport, func() any { return viewport.scroll.intent }))

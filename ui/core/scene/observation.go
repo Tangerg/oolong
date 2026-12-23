@@ -178,8 +178,9 @@ func (r *Root) Progress() Progress {
 }
 
 // Observe returns a bounded detached projection without changing model, layout
-// or focus. Each element with a Semantics callback, key or actions contributes
-// a node. Other elements pass their semantic parent on to their children.
+// or focus. Each element with a Semantics callback, key or actions, or described by
+// its relation, contributes a node. Other elements pass their semantic parent on to
+// their children.
 // Pagination is pinned to the model revision that produced its cursor.
 // An unsettled frame candidate returns ErrBusy before any projection callback runs.
 func (r *Root) Observe(query Query) (Observation, error) {
@@ -207,7 +208,7 @@ func (r *Root) Observe(query Query) (Observation, error) {
 		builder.modal = r.resolve(cursor.modal)
 		builder.result.Truncated = true
 	}
-	builder.visit(origin, Target{}, 0)
+	builder.visit(origin.relation(), Target{}, 0)
 	if builder.err != nil {
 		return Observation{}, builder.err
 	}
@@ -288,7 +289,8 @@ type observationBuilder struct {
 	err    error
 }
 
-func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
+func (b *observationBuilder) visit(item Item, parent Target, depth int) bool {
+	n := item.Element.node
 	if n == nil {
 		return true
 	}
@@ -303,7 +305,7 @@ func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
 	} else {
 		b.resume = nil
 		var more bool
-		parent, more = b.project(n, parent)
+		parent, more = b.project(item, parent)
 		if !more {
 			if b.err == nil {
 				b.path = make([]observationStep, depth)
@@ -315,7 +317,7 @@ func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
 		return true
 	}
 	for child := first; child < len(n.group.items); child++ {
-		if !b.visit(n.group.items[child].Element.node, parent, depth+1) {
+		if !b.visit(n.group.items[child], parent, depth+1) {
 			if b.path != nil {
 				b.path[depth] = observationStep{child: child, parent: parent}
 			}
@@ -325,20 +327,18 @@ func (b *observationBuilder) visit(n *node, parent Target, depth int) bool {
 	return true
 }
 
-func (b *observationBuilder) project(n *node, parent Target) (Target, bool) {
-	if n.config.Semantics == nil && n.config.Key == "" && len(n.config.Actions) == 0 {
+func (b *observationBuilder) project(item Item, parent Target) (Target, bool) {
+	n := item.Element.node
+	if n.config.Semantics == nil && n.config.Key == "" && len(n.config.Actions) == 0 && item.Describe == nil {
 		return parent, true
 	}
 	if len(b.result.Nodes) == b.query.Limit {
 		return parent, false
 	}
-	var semantic Semantic
-	if n.config.Semantics != nil {
-		semantic = n.config.Semantics()
-		if err := semantic.validate(); err != nil {
-			b.err = err
-			return parent, false
-		}
+	semantic, err := item.semantic()
+	if err != nil {
+		b.err = err
+		return parent, false
 	}
 	remaining := b.budget
 	entry := b.semanticNode(n, parent, semantic, &remaining)
@@ -351,6 +351,18 @@ func (b *observationBuilder) project(n *node, parent Target) (Target, bool) {
 	b.budget = remaining
 	b.result.Nodes = append(b.result.Nodes, entry)
 	return n.target(), true
+}
+
+// semantic is what the child says of itself, as this relation completes it.
+func (i Item) semantic() (Semantic, error) {
+	var semantic Semantic
+	if declare := i.Element.node.config.Semantics; declare != nil {
+		semantic = declare()
+	}
+	if i.Describe != nil {
+		semantic = i.Describe(semantic)
+	}
+	return semantic, semantic.validate()
 }
 
 func (b *observationBuilder) semanticNode(n *node, parent Target, semantic Semantic, budget *observationBudget) SemanticNode {

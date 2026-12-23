@@ -215,16 +215,12 @@ func TestOneLineModeCannotRestoreMultilineHistory(t *testing.T) {
 	}
 }
 
-func TestDrawingTextDoesNotChangeItsEditorsHistory(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	field := base.NewText(base.TextConfig{})
-	editor := field
+func TestDrawingALineDoesNotChangeItsHistory(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{SingleLine: true})
 	editor.SetText("one")
 	editor.SetText("one\ntwo")
 
-	rows := scenes.Paint(20, 1, field)
-	gridtest.RequireRows(t, rows, []string{"one two............."})
+	gridtest.RequireRows(t, scenetest.For(t).Paint(20, 1, editor), []string{"one two............."})
 	editor.Do(base.Undo)
 	if got := editor.Text(); got != "one" {
 		t.Fatalf("undo after Draw restored %q, want one", got)
@@ -245,47 +241,16 @@ func TestEditorRejectsAMaskWithNoStableCellGeometry(t *testing.T) {
 	}
 }
 
-func TestTextRejectsAnInvalidMaskBeforeDrawing(t *testing.T) {
-	for _, mask := range []string{"\t", "\a", "\u200b"} {
-		t.Run(fmt.Sprintf("%q", mask), func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Fatalf("Editor.SetMask(%q) did not reject invalid configuration", mask)
-				}
-			}()
-			field := base.NewText(base.TextConfig{})
-			field.SetMask(mask)
-		})
-	}
-}
-
-func TestTextAcceptsAndDrawsAConfiguredMask(t *testing.T) {
+// The gutter and the mask stand beside and in place of the text, before the editor has
+// focus as well as after.
+func TestAMaskedLineIsShownTheSameWithAndWithoutFocus(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	value := "secret"
-	field := base.NewText(base.TextConfig{Initial: value})
-	field.SetMask("*")
-	if got := field.Mask(); got != "*" {
-		t.Fatalf("Mask() = %q, want *", got)
-	}
-	rows := scenes.Paint(8, 1, field)
-	gridtest.RequireRows(t, rows, []string{"******.."})
-}
-
-func TestControlledTextUsesOneProjectionBeforeAndAfterInitialization(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	value := "a\r\nb\x7f"
-	field := base.NewText(base.TextConfig{Initial: value})
-	field.SetGutter(numberedGutter{})
-	field.SetMask("*")
-
-	before := scenes.Paint(8, 1, field)
-	scenes.Focus(field, true)
-	after := scenes.Paint(8, 1, field)
-
-	gridtest.RequireRows(t, before, []string{"1.***..."})
-	gridtest.RequireRows(t, after, before)
+	editor := base.NewEditor(base.EditorConfig{Initial: "a\r\nb\x7f", Mask: "*", Gutter: numberedGutter{}})
+	want := []string{"1.***..."}
+	gridtest.RequireRows(t, scenes.Paint(8, 1, editor), want)
+	scenes.Focus(editor, true)
+	gridtest.RequireRows(t, scenes.Paint(8, 1, editor), want)
 }
 
 func TestEveryTextEntryPathBuildsTheSameTerminalSafeDocument(t *testing.T) {

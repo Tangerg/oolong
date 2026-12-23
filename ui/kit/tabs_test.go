@@ -12,7 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-func TestTheStripSaysWhichPaneIsShowingAndAPressChangesIt(t *testing.T) {
+func TestTheStripSaysWhichPaneIsShowingAndAClickChangesIt(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
@@ -26,15 +26,13 @@ func TestTheStripSaysWhichPaneIsShowingAndAPressChangesIt(t *testing.T) {
 		"..............",
 	})
 
-	// A press on a name selects it; a press below the strip belongs to the pane, in
-	// the pane's own coordinates.
-	if !scenes.Mount(tabs).Handle(input.Mouse{Pos: image.Pt(7, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
-		t.Fatal("a press on a name did nothing")
-	}
+	root := scenes.Mount(tabs)
+	root.Handle(input.Mouse{Pos: image.Pt(7, 0), Action: input.MouseDown, Button: input.ButtonLeft})
+	root.Handle(input.Mouse{Pos: image.Pt(7, 0), Action: input.MouseUp, Button: input.ButtonLeft})
 	if tabs.Controller().Selected() != 1 {
 		t.Fatalf("the pane showing is %d", tabs.Controller().Selected())
 	}
-	if scenes.Mount(tabs).Handle(input.Mouse{Pos: image.Pt(5, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if root.Handle(input.Mouse{Pos: image.Pt(5, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("the room between two names belongs to one of them")
 	}
 }

@@ -149,14 +149,14 @@ func TestDialogTraversesFocusOncePerFreshPress(t *testing.T) {
 		{"shift_tab", input.Shift, []int{2, 1, 0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fields := []*base.Text{base.NewText(base.TextConfig{Key: "a"}), base.NewText(base.TextConfig{Key: "b"}), base.NewText(base.TextConfig{Key: "c"})}
-			form := base.NewForm(base.FormConfig{Fields: []base.Field{fields[0], fields[1], fields[2]}})
+			fields := []*base.Field{questionField(), questionField(), questionField()}
+			form := base.NewForm(base.FormConfig{Fields: fields})
 			dialog := base.NewDialog(base.DialogConfig{Initial: true, Content: form.Element(), Place: func(image.Point) image.Rectangle { return image.Rect(0, 0, 20, 8) }})
 			root := scenes.Mount(dialog)
 			root.Draw(grid.NewSurface(20, 8).View())
 			focused := func() int {
 				for i, field := range fields {
-					if field.Element().Focused() {
+					if field.Control().Element().Focused() {
 						return i
 					}
 				}

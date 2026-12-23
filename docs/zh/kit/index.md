@@ -30,13 +30,13 @@ Kit 提供主题、字形选择、被动内容块和常用复合控件。它组�
 
 `kit.Frame` 保存 `Box` 或 `Panel` 围绕内容的线条、标签和内边距。它的 `Border` 从主题字形中选择线条：留空使用圆角，也可以设为 `kit.Glyphs.Square` 或 `kit.NoBorder`。因此面板显示期间，线条会跟随主题更新。`EditorConfig.Prompt` 以同样方式选择文字，`kit.Glyphs.Prompt` 是主题的标记加一个空格。
 
-`kit.Dress(control, scope)` 为 base 控件提供外观：列表、树、选项或其他用 `base.Look` 绘制自己的控件都可以。此后它的元素按主题绘制，并在主题变化时重绘。控件保留自己的元素、按键和行绘制函数，后者从收到的视图中读取外观。`kit.Settings` 把列表排成两列：值的名称和当前的值。
+`kit.Dress(control, scope)` 为 base 控件提供外观，列表、树、选项、字段或其他任何 `base.Themed` 控件都可以，控件已经在屏幕上时也可以。此后控件按主题绘制，并在主题变化时重绘。控件保留自己的元素、按键和行绘制函数，后者从收到的视图中读取外观。表单把外观分享给它的字段，字段再分享给它的控件；自带外观的不受影响。`kit.Settings` 把列表排成两列：值的名称和当前的值。
 
 替换绘制槽后仍保留控制器的类型化集合动作和带修订的条目地址。显示错误的那一行不属于指针可以选择的行，语义观察读取同一个错误。详见[类型化控制器动作](../base/index.md#类型化集合与控制器动作)。
 
 Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由同一个边框标签内缩策略推导。截断与对齐始终保留角点及其相邻边框。
 
-所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`InputConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.FieldLook`）必须留空，设置会触发构造错误。主题表单将配色传给实现 `base.ThemedField` 的字段。其他字段保留自己的元素绘制函数。
+所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.Look`）必须留空，设置会触发构造错误。
 
 `NewPicker` 组合单行编辑器和显示匹配项的列表。列表在 `PickerConfig.List` 中配置，用户选中的条目交给它的 `Act`。导航和激活针对匹配项，查询框保持焦点。`Reset` 启动新搜索并清除旧撤销历史。
 

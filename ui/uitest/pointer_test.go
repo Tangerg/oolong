@@ -3,14 +3,12 @@ package uitest_test
 import (
 	"context"
 	"image"
-	"strconv"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -29,13 +27,11 @@ func TestPointerAfterRepaintAcknowledgementNeedsNoClockAdvance(t *testing.T) {
 		done := make(chan error, 1)
 		app := program.ScreenConfig{Host: host, Build: func(*program.Runtime) (scene.Element, error) {
 			slider := base.NewSlider(base.SliderConfig{Maximum: 100})
-			element := slider.Element()
-			element.SetPaint(func(frame scene.Frame) {
-				slider.Stage(frame, frame.Bounds())
-				frame.Text(0, 0, strconv.Itoa(slider.Value()), grid.Style{})
+			slider.Element().SetPaint(func(frame scene.Frame) {
+				slider.Draw(frame)
 				painted.Store(int64(slider.Value()))
 			})
-			return element, nil
+			return slider.Element(), nil
 		}}
 		go func() { done <- app.Run(ctx) }()
 		defer func() {

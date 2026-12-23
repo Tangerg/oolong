@@ -81,9 +81,9 @@ func TestDeferredFormInputTracksContinuousFocusWithin(t *testing.T) {
 	for _, transition := range []string{"within", "leave-return", "close", "remount"} {
 		t.Run(transition, func(t *testing.T) {
 			keys, resolve := deferredKeys(base.Submit, base.Cancel)
-			first, second := base.NewConfirm(base.ConfirmConfig{}), base.NewConfirm(base.ConfirmConfig{})
+			first, second := questionField(), questionField()
 			calls := 0
-			form := base.NewForm(base.FormConfig{Fields: []base.Field{first, second}, Keys: keys, Submit: func(base.SubmissionID) (scene.ActionState, error) {
+			form := base.NewForm(base.FormConfig{Fields: []*base.Field{first, second}, Keys: keys, Submit: func(base.SubmissionID) (scene.ActionState, error) {
 				calls++
 				return scene.Applied, nil
 			}})
@@ -91,22 +91,22 @@ func TestDeferredFormInputTracksContinuousFocusWithin(t *testing.T) {
 			group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: form.Element()}, {Element: other}}})
 			fixture := scenes.Mount(group.Element())
 			t.Cleanup(fixture.Root.Close)
-			focusElement(t, first.Element())
+			focusElement(t, first.Control().Element())
 			if !fixture.Handle(input.Key{Rune: 'x'}) || *resolve == nil {
 				t.Fatal("form did not retain its prefix")
 			}
 			switch transition {
 			case "within":
-				focusElement(t, second.Element())
+				focusElement(t, second.Control().Element())
 			case "leave-return":
 				focusElement(t, other)
-				focusElement(t, first.Element())
+				focusElement(t, first.Control().Element())
 			case "close":
 				fixture.Root.Close()
 			case "remount":
 				fixture.SetContent(scene.Element{})
 				fixture.SetContent(group.Element())
-				focusElement(t, first.Element())
+				focusElement(t, first.Control().Element())
 			}
 			(*resolve)()
 			want := 0
@@ -125,19 +125,19 @@ func TestPartialSequenceCannotResumeAfterFocusReturns(t *testing.T) {
 
 	keys := &keymap.Map{}
 	keys.Bind(base.Submit, input.Chord{Rune: 'x'}, input.Chord{Rune: 'x'})
-	field := base.NewConfirm(base.ConfirmConfig{})
+	field := questionField()
 	calls := 0
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{field}, Keys: keys, Submit: func(base.SubmissionID) (scene.ActionState, error) {
+	form := base.NewForm(base.FormConfig{Fields: []*base.Field{field}, Keys: keys, Submit: func(base.SubmissionID) (scene.ActionState, error) {
 		calls++
 		return scene.Applied, nil
 	}})
 	other := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 	fixture := scenes.Mount(scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: form.Element()}, {Element: other}}}).Element())
 	t.Cleanup(fixture.Root.Close)
-	focusElement(t, field.Element())
+	focusElement(t, field.Control().Element())
 	fixture.Handle(input.Key{Rune: 'x'})
 	focusElement(t, other)
-	focusElement(t, field.Element())
+	focusElement(t, field.Control().Element())
 	fixture.Handle(input.Key{Rune: 'x'})
 	if calls != 0 {
 		t.Fatal("the new focus resumed an old partial sequence")
@@ -152,17 +152,17 @@ func TestDeferredFormNavigationUsesItsKeyboardLifetime(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	keys, resolve := deferredKeys(base.FocusNext, base.FocusPrev)
-	first, second := base.NewConfirm(base.ConfirmConfig{}), base.NewConfirm(base.ConfirmConfig{})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{first, second}, Keys: keys})
+	first, second := questionField(), questionField()
+	form := base.NewForm(base.FormConfig{Fields: []*base.Field{first, second}, Keys: keys})
 	fixture := scenes.Mount(form.Element())
 	t.Cleanup(fixture.Root.Close)
-	focusElement(t, first.Element())
+	focusElement(t, first.Control().Element())
 	fixture.Handle(input.Key{Rune: 'x'})
 	if *resolve == nil {
 		t.Fatal("navigation was not deferred")
 	}
 	(*resolve)()
-	if !second.Element().Focused() {
+	if !second.Control().Element().Focused() {
 		t.Fatal("deferred navigation retained an expired event delivery")
 	}
 }
@@ -221,7 +221,7 @@ func TestDelegatedCompletionKeepsOnlyItsOriginalKeyboardLifetime(t *testing.T) {
 			calls := 0
 			completion := base.NewCompletion(base.CompletionConfig{Keys: keys, Accept: func(base.Candidate, base.Token) { calls++ }})
 			completion.Offer(base.Token{}, []base.Candidate{{Text: "candidate"}})
-			editor := base.NewText(base.TextConfig{})
+			editor := base.NewEditor(base.EditorConfig{})
 			other := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 			group := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Preview: func(event scene.Event) scene.EventResult {
 				key, ok := event.Input().(input.Key)

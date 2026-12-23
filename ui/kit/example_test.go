@@ -104,9 +104,16 @@ func ExampleForm() {
 	scenes := scenetest.New()
 	defer scenes.Close()
 
-	name := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
-	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
-	view := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Fields: []base.Field{name, model}}, Scope: kit.Dark(kit.ASCII()).Scope(), Hints: []keymap.Action{base.Submit}})
+	name := base.NewEditor(base.EditorConfig{Placeholder: "who?", SingleLine: true})
+	model := base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "good")})
+	view := kit.NewForm(kit.FormConfig{
+		Behavior: base.FormConfig{Title: "New session", Fields: []*base.Field{
+			base.NewField(base.FieldConfig{Label: "Name", Control: name}),
+			base.NewField(base.FieldConfig{Label: "Model", Control: model}),
+		}},
+		Scope: kit.Dark(kit.ASCII()).Scope(),
+		Hints: []keymap.Action{base.Submit},
+	})
 	showWidget(scenes, 22, view.HeightForWidth(22), view)
 	// Output:
 	// |New session           |
@@ -155,7 +162,7 @@ func ExampleNewSlider_value() {
 	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Initial: value, Minimum: 1, Maximum: 8, Label: "workers"}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	slider.Controller().Move(2)
 	fmt.Println(slider.Controller().Value())
-	slider.Controller().Set(8)
+	slider.Controller().Owner().Set(8)
 	fmt.Println(slider.Controller().Value())
 
 	// Output:

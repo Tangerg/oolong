@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"errors"
 	"image"
 	"math"
 	"testing"
@@ -9,53 +10,55 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestSliderOwnsOneBoundedValue(t *testing.T) {
-	slider := base.NewSlider(base.SliderConfig{Minimum: -10, Maximum: 10})
-	if got := slider.Value(); got != 0 {
-		t.Fatalf("initial value = %d, want configured zero", got)
-	}
-	if !slider.Set(3) || slider.Value() != 3 {
-		t.Fatalf("Set(3) left value %d", slider.Value())
-	}
-	if !slider.Set(99) || slider.Value() != 10 {
-		t.Fatalf("Set past maximum left value %d", slider.Value())
-	}
-	if slider.Set(10) {
-		t.Fatal("setting the current value reported a change")
-	}
-
-	slider.SetStep(4)
-	slider.Move(-2)
-	if got := slider.Value(); got != 2 {
-		t.Fatalf("two decreases left %d, want 2", got)
-	}
-	slider.Move(-100)
-	if got := slider.Value(); got != -10 {
-		t.Fatalf("large decrease left %d, want minimum", got)
-	}
-	slider.Move(100)
-	if got := slider.Value(); got != 10 {
-		t.Fatalf("large increase left %d, want maximum", got)
+func TestASliderAsksOnlyForNumbersWithinItsBounds(t *testing.T) {
+	slider := base.NewSlider(base.SliderConfig{Initial: 3, Minimum: -10, Maximum: 10, Step: 4})
+	for _, step := range []struct{ steps, value int }{{-1, -1}, {-2, -9}, {-100, -10}, {4, 6}, {math.MaxInt, 10}, {math.MinInt, -10}} {
+		if !slider.Move(step.steps) || slider.Value() != step.value {
+			t.Fatalf("%d steps left %d, want %d", step.steps, slider.Value(), step.value)
+		}
 	}
 }
 
-func TestSliderClampsAtItsOnlyMutationBoundary(t *testing.T) {
-	slider := base.NewSlider(base.SliderConfig{Initial: 50, Maximum: 10})
-	if slider.Value() != 10 {
-		t.Fatal("initial value was not clamped")
+func TestBoundsMoveOnlyANumberOfTheSlidersOwn(t *testing.T) {
+	own := base.NewSlider(base.SliderConfig{Initial: 50, Maximum: 10})
+	if own.Value() != 10 {
+		t.Fatalf("started on %d, want the nearest number within the bounds", own.Value())
 	}
-	slider.Set(-4)
-	if slider.Value() != 0 {
-		t.Fatal("setter published out-of-range value")
+	own.SetBounds(2, 5)
+	if own.Value() != 5 {
+		t.Fatalf("narrower bounds left %d", own.Value())
 	}
-	slider.Set(7)
-	slider.SetBounds(2, 5)
-	if slider.Value() != 5 {
-		t.Fatal("bounds did not atomically clamp current value")
+	owner := base.NewValue(base.ValueConfig[int]{Initial: 50})
+	shared := base.NewSlider(base.SliderConfig{Owner: owner, Maximum: 10})
+	shared.SetBounds(0, 20)
+	if owner.Get() != 50 || shared.Position(21) != 20 {
+		t.Fatalf("a shared number became %d with the thumb on cell %d", owner.Get(), shared.Position(21))
+	}
+	// A step from beyond the bounds starts where the thumb is.
+	if shared.Move(-1); owner.Get() != 19 {
+		t.Fatalf("one step down left %d", owner.Get())
+	}
+	shared.SetBounds(1, 20)
+	if owner.Set(math.MinInt); shared.Position(21) != 0 {
+		t.Fatalf("a number far below the bounds put the thumb on cell %d", shared.Position(21))
+	}
+}
+
+func TestSliderBoundsAreRefusedWholeWhileItsNumberIsShown(t *testing.T) {
+	slider := base.NewSlider(base.SliderConfig{Initial: 8, Maximum: 10})
+	mirror := base.NewSlider(base.SliderConfig{Owner: slider.Owner(), Maximum: 10})
+	mirror.Element().ReadOnly(func() {
+		if failure, _ := configurationFailure(func() { slider.SetBounds(0, 4) }).(error); !errors.Is(failure, scene.ErrBusy) {
+			t.Errorf("bounds changed a number that was being read: %v", failure)
+		}
+	})
+	if minimum, maximum := slider.Bounds(); minimum != 0 || maximum != 10 || slider.Value() != 8 {
+		t.Fatalf("refused bounds left %d to %d around %d", minimum, maximum, slider.Value())
 	}
 }
 
@@ -97,7 +100,9 @@ func (s *sliderTrack) Element() scene.Element {
 	return element
 }
 
-func (s *sliderTrack) Draw(frame scene.Frame) { s.control.Stage(frame, s.rect) }
+func (s *sliderTrack) Draw(frame scene.Frame) {
+	s.control.DrawTrack(frame, func(scene.Frame) image.Rectangle { return s.rect })
+}
 
 func TestSliderDragsAgainstCommittedTrackGeometry(t *testing.T) {
 	scenes := scenetest.For(t)
@@ -152,9 +157,7 @@ func TestPressingACellPutsTheThumbOnIt(t *testing.T) {
 func TestSliderSemanticsCarryItsMeaning(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	slider := base.NewSlider(base.SliderConfig{Maximum: 10})
-	slider.SetLabel("speed")
-	slider.Set(4)
+	slider := base.NewSlider(base.SliderConfig{Initial: 4, Maximum: 10, Label: "speed"})
 	scenes.Focus(slider, true)
 	observed, err := scenes.Mount(slider).Observe(scene.Query{})
 	testcheck.NoError(t, err)
@@ -167,26 +170,52 @@ func TestSliderSemanticsCarryItsMeaning(t *testing.T) {
 	}
 }
 
-func TestSliderRejectsInvalidConfiguration(t *testing.T) {
-	for _, build := range []func(){
-		func() { base.NewSlider(base.SliderConfig{Minimum: 2, Maximum: 1}) },
-		func() {
-			slider := base.NewSlider(base.SliderConfig{Maximum: 1})
-			slider.SetStep(0)
-		},
-		func() {
-			maxInt := int(^uint(0) >> 1)
-			base.NewSlider(base.SliderConfig{Minimum: -maxInt - 1, Maximum: maxInt})
-		},
-	} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Error("invalid slider configuration did not panic")
-				}
-			}()
-			build()
-		}()
+func TestASliderRefusesASpanItCannotMeasure(t *testing.T) {
+	if configurationFailure(func() { base.NewSlider(base.SliderConfig{Minimum: math.MinInt, Maximum: math.MaxInt}) }) == nil {
+		t.Fatal("bounds whose span overflows were accepted")
+	}
+}
+
+func TestAutomationSetsANumberWithinTheBounds(t *testing.T) {
+	slider := base.NewSlider(base.SliderConfig{Maximum: 10})
+	root := semanticOwner(t, slider.Element())
+	result, err := root.Invoke(t.Context(), slider.Element().Target(), scene.ActionSetValue, 7)
+	if err != nil || result.State != scene.Applied || result.Value != 7 || slider.Value() != 7 {
+		t.Fatalf("set value = %+v, %v; number %d", result, err, slider.Value())
+	}
+	if _, err = root.Invoke(t.Context(), slider.Element().Target(), scene.ActionSetValue, 11); !errors.Is(err, scene.ErrUnavailable) || slider.Value() != 7 {
+		t.Fatalf("a number beyond the bounds = %v; number %d", err, slider.Value())
+	}
+}
+
+func TestASliderShowsWhyARequestFailedBelowItsTrack(t *testing.T) {
+	scenes := scenetest.For(t)
+	problem := errors.New("not saved")
+	slider := base.NewSlider(base.SliderConfig{Owner: deciding(scene.Unchanged, problem), Maximum: 10})
+	root := scenes.Mount(slider)
+	root.Draw(grid.NewSurface(11, 1).View())
+	root.Handle(regionPress(5, 0))
+	root.Handle(regionRelease(5, 0))
+	if slider.Value() != 0 || !errors.Is(slider.Error(), problem) {
+		t.Fatalf("a refused press left %d and showed %v", slider.Value(), slider.Error())
+	}
+	gridtest.RequireRows(t, scenes.Paint(11, slider.HeightForWidth(11), slider), []string{"0..........", "not saved.."})
+	if root.Handle(regionPress(5, 1)) {
+		t.Fatal("the error's row answers as part of the track")
+	}
+}
+
+// A row of settings can stand for a slider shown elsewhere. The reader acts on that row
+// and looks there for what became of it.
+func TestARequestToASliderIsAnsweredToWhoMadeIt(t *testing.T) {
+	problem := errors.New("not saved")
+	slider := base.NewSlider(base.SliderConfig{Owner: deciding(scene.Applied, problem), Maximum: 10, Step: 3})
+	state, err := slider.Request(t.Context(), base.Increase)
+	if state != scene.Applied || !errors.Is(err, problem) || slider.Value() != 3 || slider.Error() != nil {
+		t.Fatalf("request returned %v, %v and left %d with %v below the slider", state, err, slider.Value(), slider.Error())
+	}
+	if state, err = slider.Request(t.Context(), base.Activate); state != scene.Unchanged || !errors.Is(err, scene.ErrUnavailable) {
+		t.Fatalf("an action a slider does not have returned %v, %v", state, err)
 	}
 }
 

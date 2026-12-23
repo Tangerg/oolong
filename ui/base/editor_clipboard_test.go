@@ -333,25 +333,3 @@ func TestEditorClipboardCancellationAndFailuresAreExplicit(t *testing.T) {
 		t.Fatal("missing completion receiver accepted")
 	}
 }
-
-func TestTextExposesItsEditorsPasteResultAndKeyboardFailure(t *testing.T) {
-	transport := &clip{}
-	field := base.NewText(base.TextConfig{Clipboard: transport})
-	problem := errors.New("clipboard denied")
-	field.Do(base.Paste)
-	transport.receive("", problem)
-	if !errors.Is(field.ClipboardError(), problem) {
-		t.Fatalf("field paste failure = %v", field.ClipboardError())
-	}
-	completed := false
-	testcheck.NoError(t, field.Paste(t.Context(), func(err error) {
-		completed = true
-		if err != nil {
-			t.Error(err)
-		}
-	}))
-	transport.receive("one\ntwo", nil)
-	if !completed || field.Text() != "one two" || !errors.Is(field.ClipboardError(), problem) {
-		t.Fatalf("field completion: text=%q completed=%t keyboard=%v", field.Text(), completed, field.ClipboardError())
-	}
-}

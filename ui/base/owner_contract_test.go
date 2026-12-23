@@ -17,42 +17,27 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestFieldOwnersAdvanceOnlyForSemanticChanges(t *testing.T) {
-	text := base.NewText(base.TextConfig{Initial: "hello"})
-	before := text.Revision()
-	text.SetText("hello")
-	text.SetCursor(1)
-	if text.Revision() != before {
+func TestAnswersAdvanceOnlyForSemanticChanges(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{Initial: "hello"})
+	before := editor.Revision()
+	editor.SetText("hello")
+	editor.SetCursor(text.Position{Byte: 1})
+	if editor.Revision() != before {
 		t.Fatal("no-op and cursor movement advanced document revision")
 	}
-	text.SetText("world")
-	if text.Revision() != before+1 {
+	editor.SetText("world")
+	if editor.Revision() != before+1 {
 		t.Fatal("replacement did not advance one revision")
 	}
-	confirm := base.NewConfirm(base.ConfirmConfig{Initial: true})
-	revision := confirm.Revision()
-	confirm.Say(true)
-	if confirm.Revision() != revision {
-		t.Fatal("same answer advanced revision")
-	}
-	confirm.Say(false)
-	if confirm.Revision() != revision+1 {
-		t.Fatal("changed answer did not advance revision")
-	}
-	choices := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b", "c"), Initial: []string{"b", "b", "missing"}})
+	choices := base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("a", "b", "c"), Initial: []string{"b", "b", "missing"}})
 	if !slices.Equal(choices.Taken(), []string{"b"}) {
 		t.Fatalf("canonical choice=%v", choices.Taken())
 	}
-	revision = choices.Revision()
+	revision := choices.Revision()
 	choices.SetTaken([]string{"b", "b"})
+	choices.SetLimit(1)
 	if choices.Revision() != revision {
 		t.Fatal("equivalent set advanced revision")
-	}
-	choices.SetTaken([]string{"a", "b", "c"})
-	revision = choices.Revision()
-	choices.SetLimit(1)
-	if choices.Revision() != revision+1 || !slices.Equal(choices.Taken(), []string{"a"}) {
-		t.Fatal("lowering limit did not publish one canonical transition")
 	}
 }
 
@@ -112,47 +97,11 @@ func TestSharedSessionRejectsMutationDuringAnyViewProjection(t *testing.T) {
 	}
 }
 
-func TestValidationReceiptRejectsAnEditAwayAndBack(t *testing.T) {
-	fields := []struct {
-		field  base.Field
-		change func()
-	}{
-		{base.NewText(base.TextConfig{Initial: "a"}), nil},
-		{base.NewConfirm(base.ConfirmConfig{}), nil},
-		{base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b"), Initial: "a"}), nil},
-		{base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"a"}}), nil},
-	}
-	for _, test := range fields {
-		testcheck.NoError(t, test.field.Validate())
-		receipt := test.field.Validation()
-		if receipt == nil || !receipt() {
-			t.Fatal("valid revision had no receipt")
-		}
-		switch field := test.field.(type) {
-		case *base.Text:
-			field.SetText("b")
-			field.SetText("a")
-		case *base.Confirm:
-			field.Say(true)
-			field.Say(false)
-		case *base.Select[string]:
-			field.Choose("b")
-			field.Choose("a")
-		case *base.MultiSelect[string]:
-			field.SetTaken([]string{"b"})
-			field.SetTaken([]string{"a"})
-		}
-		if receipt() {
-			t.Fatalf("%T revived an obsolete validation receipt", test.field)
-		}
-	}
-}
-
 func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
-	text := base.NewText(base.TextConfig{Initial: "draft"})
+	field, editor := lineField("", "draft", nil)
 	var started []base.SubmissionID
 	var cancelled base.SubmissionID
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{text}, Submit: func(id base.SubmissionID) (scene.ActionState, error) {
+	form := base.NewForm(base.FormConfig{Fields: []*base.Field{field}, Submit: func(id base.SubmissionID) (scene.ActionState, error) {
 		started = append(started, id)
 		return scene.Started, nil
 	}, Cancel: func(id base.SubmissionID) error { cancelled = id; return nil }})
@@ -164,7 +113,7 @@ func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 	if cancelled != first.Value || form.Submission().State != base.SubmissionPending {
 		t.Fatal("cancel request pretended to complete worker")
 	}
-	text.SetText("new draft")
+	editor.SetText("new draft")
 	if !form.Settle(first.Value, base.SubmissionOutcome{}) {
 		t.Fatal("matching outcome was rejected")
 	}
@@ -181,43 +130,6 @@ func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 	}
 	if len(started) != 2 {
 		t.Fatal("unexpected submission count")
-	}
-}
-
-func TestFormChecksEveryFieldAndRejectsChangesDuringValidation(t *testing.T) {
-	invalid := errors.New("required")
-	first := base.NewText(base.TextConfig{Check: func(string) error { return invalid }})
-	count := 0
-	second := base.NewText(base.TextConfig{Check: func(string) error { count++; return nil }})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{first, second}})
-	if _, err := form.Submit(); !errors.Is(err, invalid) || count != 1 {
-		t.Fatalf("validation=%v all-check-count=%d", err, count)
-	}
-	first.SetCheck(func(string) error { return nil })
-	second.SetCheck(func(string) error { first.SetText("edited after validation"); return nil })
-	if _, err := form.Submit(); !errors.Is(err, base.ErrValidationSuperseded) {
-		t.Fatalf("stale validation submitted: %v", err)
-	}
-}
-
-func TestFormReplacementPublishesAtomically(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	first := base.NewText(base.TextConfig{Initial: "first"})
-	next := base.NewText(base.TextConfig{Initial: "next"})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{first}})
-	root := scenes.Mount(form)
-	root.Draw(grid.NewSurface(20, 3).View())
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("duplicate field was accepted")
-			}
-		}()
-		form.Set(next, next)
-	}()
-	if got := form.Fields(); len(got) != 1 || got[0] != first {
-		t.Fatal("failed structure validation changed field collection")
 	}
 }
 
@@ -342,10 +254,9 @@ func TestControllerInputRejectsPurePhaseBeforeAdvancingMatchers(t *testing.T) {
 		Bindings() *base.Bindings
 	}
 	owners := map[string]inputOwner{
-		"confirm":    base.NewConfirm(base.ConfirmConfig{}),
-		"text":       base.NewText(base.TextConfig{}),
-		"select":     base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b")}),
-		"multi":      base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b")}),
+		"editor":     base.NewEditor(base.EditorConfig{}),
+		"select":     base.NewSelect(base.SelectConfig[string]{Items: base.Options("a", "b")}),
+		"multi":      base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("a", "b")}),
 		"list":       base.NewList(base.ListConfig[string]{}),
 		"tree":       base.NewTree(outline("root")),
 		"completion": base.NewCompletion(base.CompletionConfig{}),

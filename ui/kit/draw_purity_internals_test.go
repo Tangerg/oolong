@@ -98,19 +98,10 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		}{tabs.Controller().Selected(), meaningOfEditor(firstPane), meaningOfEditor(secondPane)}
 	}))
 
-	input := NewInput(InputConfig{Behavior: base.TextConfig{Label: "name", Initial: "你好"}})
-	cases = append(cases, scenes.DrawCase("Input", input, func() any {
-		return struct {
-			text     string
-			revision uint64
-		}{input.Controller().Text(), input.Controller().Revision()}
-	}))
-
 	button := NewButton(ButtonConfig{Behavior: base.ButtonConfig{Label: "save"}})
 	cases = append(cases, scenes.DrawCase("Button", button, func() any { return button.Controller().Label() }))
 
-	slider := NewSlider(SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Scope: Theme{Glyphs: Unicode()}.Scope()})
-	slider.Controller().Set(4)
+	slider := NewSlider(SliderConfig{Behavior: base.SliderConfig{Initial: 4, Maximum: 10, Label: "speed"}, Scope: Theme{Glyphs: Unicode()}.Scope()})
 	scenes.Focus(slider, true)
 	cases = append(cases, scenes.DrawCase("Slider", slider, func() any {
 		return slider.Controller().Value()
@@ -197,14 +188,16 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		},
 	})
 
-	formField := base.NewText(base.TextConfig{Label: "field", Initial: "answer"})
-	form := NewForm(FormConfig{Behavior: base.FormConfig{Fields: []base.Field{formField}, Title: "form"}})
+	answer := base.NewEditor(base.EditorConfig{Initial: "你好", SingleLine: true})
+	form := NewForm(FormConfig{Behavior: base.FormConfig{Title: "form", Fields: []*base.Field{
+		base.NewField(base.FieldConfig{Label: "field", Control: answer}),
+	}}})
 	cases = append(cases, scenes.DrawCase("Form", form, func() any {
 		return struct {
 			value      string
 			revision   uint64
 			submission base.Submission
-		}{formField.Text(), formField.Revision(), form.Controller().Submission()}
+		}{answer.Text(), answer.Revision(), form.Controller().Submission()}
 	}))
 
 	status := &Status{Theme: Theme{Glyphs: ASCII()}, Label: "working", Elapsed: "2s"}

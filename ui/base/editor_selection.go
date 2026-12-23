@@ -140,10 +140,8 @@ func (e *Editor) Spans(from, to text.Position, width int) []RowSpan {
 		if to.Compare(from) < 0 {
 			from, to = to, from
 		}
-		view := e.lineView()
-		shown := view.shown()
-		start := text.ColumnOf(shown, view.shownAt(from.Byte))
-		end := text.ColumnOf(shown, view.shownAt(to.Byte))
+		shown := e.shownLine()
+		start, end := e.shownColumn(shown, from.Byte), e.shownColumn(shown, to.Byte)
 		if end <= start {
 			return nil
 		}

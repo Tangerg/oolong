@@ -54,14 +54,14 @@ type CollectionSelection[T any] struct {
 
 // actions are the ways automation reaches the rows. Acting on one exists only where
 // the application supplied something to do.
-func (l *rows[T]) actions(config RowsConfig[T]) []scene.ActionBinding {
-	actions := []scene.ActionBinding{l.readAction(), l.selectAction()}
+func (c *collection[T]) actions(config RowsConfig[T]) []scene.ActionBinding {
+	actions := []scene.ActionBinding{c.readAction(), c.selectAction()}
 	if config.Act == nil {
 		return actions
 	}
-	actions = append(actions, l.rowAction(RowAction{ID: scene.ActionActivate, Label: "Activate item", Action: Activate}))
+	actions = append(actions, c.rowAction(RowAction{ID: scene.ActionActivate, Label: "Activate item", Action: Activate}))
 	for _, action := range config.Actions {
-		actions = append(actions, l.rowAction(action))
+		actions = append(actions, c.rowAction(action))
 	}
 	return actions
 }
@@ -96,9 +96,9 @@ func (l *rows[T]) selectAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionIndex, CollectionSelection[T]]{
 		ID: scene.ActionSelect, Label: "Select item", Availability: l.rowAvailability,
 		Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[CollectionSelection[T]], error) {
-			before := l.version
+			before := l.revision
 			l.Select(address.Index)
-			state := scene.AppliedIf(before != l.version)
+			state := scene.AppliedIf(before != l.revision)
 			selected := CollectionSelection[T]{Address: CollectionIndex{ContentRevision: l.contentRevision, Index: l.Selected()}}
 			selected.Row, selected.Present = l.RowAt(l.Selected())
 			return scene.ActionResult[CollectionSelection[T]]{State: state, Value: selected}, nil
@@ -109,17 +109,17 @@ func (l *rows[T]) selectAction() scene.ActionBinding {
 // rowAction lets automation act on an item the way a click does: the cursor moves to
 // it first, so Act finds the item it is given under the cursor. The caller receives the
 // error instead of the reader.
-func (l *rows[T]) rowAction(offered RowAction) scene.ActionBinding {
+func (c *collection[T]) rowAction(offered RowAction) scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionIndex, struct{}]{
-		ID: offered.ID, Label: offered.Label, Availability: l.rowAvailability,
+		ID: offered.ID, Label: offered.Label, Availability: c.rowAvailability,
 		Run: func(ctx context.Context, address CollectionIndex) (scene.ActionResult[struct{}], error) {
-			before := l.version
-			l.Select(address.Index)
-			moved := scene.AppliedIf(before != l.version)
-			if address.ContentRevision != l.contentRevision {
+			before := c.revision
+			c.Select(address.Index)
+			moved := scene.AppliedIf(before != c.revision)
+			if address.ContentRevision != c.contentRevision {
 				return scene.ActionResult[struct{}]{State: moved}, scene.ErrStale
 			}
-			state, err := l.Request(ctx, address.Index, offered.Action)
+			state, err := c.Request(ctx, address.Index, offered.Action)
 			return scene.ActionResult[struct{}]{State: max(state, moved)}, err
 		},
 	}).Binding()

@@ -1,6 +1,7 @@
 package base
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -48,12 +49,8 @@ func (c Candidate) DisplayLabel() string {
 // the candidates, implements acceptance and chooses where the list is drawn.
 // Construct it with [NewCompletion]. A Completion must not be copied after first use.
 type Completion struct {
-	element scene.Element
-
-	look         Look
 	currentToken func() (Token, bool)
 	renderer     CompletionRenderer
-	maxRows      int
 	accept       func(c Candidate, t Token)
 
 	list    rows[Candidate]
@@ -86,7 +83,8 @@ func (b *completionBinding) observe(token Token, active bool) {
 const DefaultCompletionRows = 8
 
 type CompletionConfig struct {
-	Look Look
+	// Look is what the candidates are drawn with. Nil draws them with the zero [Look].
+	Look LookSource
 	// CurrentToken ties an offer to a live editing position. Cursor movement alone
 	// can invalidate it without an edit-session notification. The query must be pure.
 	CurrentToken func() (Token, bool)
@@ -112,23 +110,13 @@ type CompletionConfig struct {
 // NewCompletion panics for negative MaxRows; zero selects DefaultCompletionRows.
 func NewCompletion(config CompletionConfig) *Completion {
 	requireNonNegative("completion MaxRows", config.MaxRows)
-	c := &Completion{
-		look: config.Look, currentToken: config.CurrentToken, renderer: config.Renderer,
-		maxRows: config.MaxRows, accept: config.Accept,
-	}
-	c.element = scene.NewElement(scene.ElementConfig{
-		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
-		Handle: c.list.handleEvent, Content: c.list.contentVersion,
-		Semantics: func() scene.Semantic {
-			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
-		}, Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
-	})
+	c := &Completion{currentToken: config.CurrentToken, renderer: config.Renderer, accept: config.Accept}
 	policy := rowsPolicy[Candidate]{
 		describe: func(_ int, row Row[Candidate]) Row[Candidate] {
 			row.Item = row.Item.snapshot()
 			return row
 		},
-		own: func(row int, action keymap.Action) bool {
+		handle: func(row int, action keymap.Action) bool {
 			if action != Accept {
 				return false
 			}
@@ -139,9 +127,19 @@ func NewCompletion(config CompletionConfig) *Completion {
 	if config.ClickAccept {
 		policy.click = Accept
 	}
-	c.list.configure(RowsConfig[Candidate]{Text: Candidate.DisplayLabel}, policy)
-	c.list.attach(c.element, config.Keys, completionKeys, c.keyAction)
-	c.list.keys.live = func() bool { return c.Open() || c.Pending() }
+	c.list.configure(RowsConfig[Candidate]{
+		Text: Candidate.DisplayLabel, Look: config.Look, MaxRows: cmp.Or(config.MaxRows, DefaultCompletionRows),
+	}, policy)
+	c.list.attach(scene.NewElement(scene.ElementConfig{
+		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
+		Handle: c.list.handleEvent, Content: c.list.contentVersion,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
+		}, Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
+	}), bindingsConfig{
+		keys: config.Keys, defaults: completionKeys, do: c.keyAction,
+		live: func() bool { return c.Open() || c.Pending() },
+	})
 	return c
 }
 
@@ -165,7 +163,7 @@ func (c *Completion) dismissAction() scene.ActionBinding {
 
 // Element is the completion's one candidate-list identity. It receives pointer
 // input while keyboard focus remains with the composing editor.
-func (c *Completion) Element() scene.Element { return c.element }
+func (c *Completion) Element() scene.Element { return c.list.element }
 
 // Bindings reads [DefaultCompletionKeys] until a map is set. The composition passes it
 // the keys its editor receives, before the editor sees them. A completion with nothing
@@ -184,7 +182,7 @@ func (c *Completion) Begin(t Token) (CompletionRequest, bool) {
 }
 
 func (c *Completion) begin(t Token, lookup func(CompletionRequest, Token) func()) (_ CompletionRequest, started bool) {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	if c.query.suppressed && c.query.token == t {
 		return CompletionRequest{}, false
 	}
@@ -218,7 +216,7 @@ func (c *Completion) Pending() bool {
 // Resolve delivers one result on the UI owner. A superseded request, even
 // for an identical token, cannot close or replace a newer offer.
 func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) bool {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	if request.id == nil || c.query.pending != request {
 		return false
 	}
@@ -239,7 +237,7 @@ func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) 
 // The completion copies the token and candidates, including match offsets; the caller
 // may reuse or change its inputs after this returns.
 func (c *Completion) Offer(t Token, candidates []Candidate) {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	c.offer(t.clone(), candidates)
 }
 
@@ -254,7 +252,7 @@ func (c *Completion) offer(token Token, candidates []Candidate) {
 // Dismiss closes the completion and reports whether this dismissal retained its
 // ownership through resolver cancellation. A newer Offer or Dismiss revokes it.
 func (c *Completion) Dismiss() bool {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	return c.replace(completionQuery{}, nil)
 }
 
@@ -290,7 +288,7 @@ func (c *Completion) valid(offered Token) bool {
 	if c.currentToken == nil {
 		return true
 	}
-	return readProjection(c.element, func() bool {
+	return readProjection(c.Element(), func() bool {
 		token, ok := c.currentToken()
 		return ok && token == offered
 	})
@@ -341,7 +339,7 @@ func ownCandidates(dst, src []Candidate) []Candidate {
 // the same map: an event offered twice would be resolved twice, and the second lookup
 // would know nothing about the first.
 func (c *Completion) Do(action keymap.Action) bool {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	if action == Dismiss && (c.Open() || c.Pending()) {
 		c.suppress()
 		return true
@@ -380,18 +378,18 @@ func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool
 	return scene.ActionResult[Candidate]{State: scene.Applied, Value: candidate}, true
 }
 
-func (c *Completion) HeightForWidth(int) int {
+func (c *Completion) HeightForWidth(width int) int {
 	if !c.Open() {
 		return 0
 	}
-	return min(c.list.Len(), c.rows())
+	return c.list.HeightForWidth(width)
 }
 
 // Width is how wide the widest row wants to be. The element reports the same
 // width when measured across, so a panel or box around it adds its own frame
 // instead of its caller adding the frame to this.
 func (c *Completion) Width() int {
-	return readProjection(c.element, c.widest)
+	return readProjection(c.Element(), c.widest)
 }
 
 // widest measures the rows; renderer callbacks need the read-only projection
@@ -461,14 +459,13 @@ func (c *Completion) resolvedRenderer() CompletionRenderer {
 
 const detailGap = 2
 
-func (c *Completion) Draw(v scene.Frame) {
+func (c *Completion) Draw(frame scene.Frame) {
 	if !c.Open() {
 		return
 	}
-	requireProjection(c.element, v)
-	width, height := v.Size()
+	width, height := frame.Size()
 	renderer := c.resolvedRenderer()
-	c.list.draw(v.Sub(grid.Area(0, 0, width, min(height, c.rows()))), c.look, func(view RowView, row Row[Candidate]) {
+	c.list.DrawRows(frame.Sub(grid.Area(0, 0, width, min(height, c.MaxRows()))), func(view RowView, row Row[Candidate]) {
 		renderer.DrawRow(view.View, row.Item, row.Selected, view.Look)
 	})
 }
@@ -500,18 +497,15 @@ func (r DefaultCompletionRenderer) DrawRow(v grid.View, candidate Candidate, sel
 	detail.Draw(v, width-detail.Width(), 0)
 }
 
-func (c *Completion) rows() int {
-	if c.maxRows > 0 {
-		return c.maxRows
-	}
-	return DefaultCompletionRows
-}
+// Look is what the candidates are drawn with at present.
+func (c *Completion) Look() Look { return c.list.Look() }
 
-func (c *Completion) Look() Look { return c.look }
+// LookSource is where the candidates take their look from, or nil.
+func (c *Completion) LookSource() LookSource { return c.list.LookSource() }
 
-func (c *Completion) SetLook(value Look) {
-	setting.Assign(c.element, &c.look, value)
-}
+// SetLook replaces where the candidates take their look from. Nil draws them with the
+// zero [Look]. It panics during scene presentation or observation.
+func (c *Completion) SetLook(source LookSource) { c.list.SetLook(source) }
 
 func (c *Completion) CurrentToken() (Token, bool) {
 	if c.currentToken == nil {
@@ -519,13 +513,12 @@ func (c *Completion) CurrentToken() (Token, bool) {
 	}
 	var token Token
 	var current bool
-	c.element.ReadOnly(func() { token, current = c.currentToken() })
+	c.Element().ReadOnly(func() { token, current = c.currentToken() })
 	return token, current
 }
 
 func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
-	element := c.element
-	requireMutable(element)
+	requireMutable(c.Element())
 	c.currentToken = value
 	if c.Dismiss() && c.binding != nil {
 		c.Refresh()
@@ -535,21 +528,18 @@ func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 func (c *Completion) Renderer() CompletionRenderer { return c.renderer }
 
 func (c *Completion) SetRenderer(value CompletionRenderer) {
-	setting.Replace(c.element, &c.renderer, value)
+	setting.Replace(c.Element(), &c.renderer, value)
 }
 
-func (c *Completion) MaxRows() int { return c.maxRows }
+func (c *Completion) MaxRows() int { return c.list.MaxRows() }
 
 // SetMaxRows panics for a negative limit. Zero selects DefaultCompletionRows.
-func (c *Completion) SetMaxRows(value int) {
-	requireNonNegative("completion MaxRows", value)
-	setting.Assign(c.element, &c.maxRows, value)
-}
+func (c *Completion) SetMaxRows(value int) { c.list.SetMaxRows(cmp.Or(value, DefaultCompletionRows)) }
 
 func (c *Completion) Accept() func(Candidate, Token) { return c.accept }
 
 func (c *Completion) SetAccept(value func(Candidate, Token)) {
-	element := c.element
+	element := c.Element()
 	requireMutable(element)
 	c.list.keys.reset(func() {
 		c.accept = value
@@ -565,7 +555,7 @@ func (c *Completion) SetAccept(value func(Candidate, Token)) {
 // initial lookup performs the same cleanup before the panic propagates.
 // Bind panics for a nil editor, lookup or CurrentToken, or a second active binding.
 func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) func()) (detach func()) {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	if editor == nil || lookup == nil || c.currentToken == nil || c.binding != nil {
 		panic("base: invalid completion binding")
 	}
@@ -576,7 +566,7 @@ func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) 
 		if c.binding != binding {
 			return
 		}
-		requireMutable(c.element)
+		requireMutable(c.Element())
 		stop()
 		c.binding = nil
 		c.Dismiss()
@@ -612,7 +602,7 @@ func (c *Completion) refresh(force bool) {
 // Refresh repeats a bound lookup after a change to the candidate source.
 // An explicitly dismissed token stays dismissed.
 func (c *Completion) Refresh() {
-	requireMutable(c.element)
+	requireMutable(c.Element())
 	c.refresh(true)
 }
 
@@ -639,7 +629,7 @@ func (c *Completion) keyAction(action keymap.Action) bool {
 	if c.Pending() {
 		return true
 	}
-	if c.element.HasBeenAttached() {
+	if c.Element().HasBeenAttached() {
 		if _, ok := c.list.PresentedCurrent(); !ok {
 			return true
 		}

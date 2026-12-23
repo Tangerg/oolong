@@ -99,21 +99,43 @@ func TestTabMovementKeepsItsDirectionAtIntegerLimits(t *testing.T) {
 	}
 }
 
-func TestTabStripUsesDistinctScenePartsForPointerAndKeyboard(t *testing.T) {
-	scenes := scenetest.For(t)
-
+func TestATabIsSelectedThroughItsTrigger(t *testing.T) {
 	tabs := base.NewTabs(base.TabsConfig{Gap: 1, Items: []base.Tab{{Title: "one"}, {Title: "two"}}})
-	root := scenes.Mount(tabs)
+	root := scenetest.For(t).Mount(tabs)
 	root.Draw(grid.NewSurface(12, 2).View())
-	if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(5, 0)}) || tabs.Selected() != 1 {
-		t.Fatal("second tab was not hit through its scene part")
+	expect := func(step string, selected int) {
+		t.Helper()
+		seen, err := root.Observe(scene.Query{Root: tabs.Strip().Target()})
+		testcheck.NoError(t, err)
+		for at, trigger := range seen.Nodes[1:] {
+			if trigger.Role != scene.RoleTab || trigger.State.Has(scene.StateSelected) != (at == selected) {
+				t.Fatalf("%s: tab %d is observed as %+v", step, at, trigger.Semantic)
+			}
+		}
+		if tabs.Selected() != selected {
+			t.Fatalf("%s: selected %d, want %d", step, tabs.Selected(), selected)
+		}
 	}
-	if !root.Handle(input.Key{Code: input.Left, Mods: input.Alt}) || tabs.Selected() != 0 {
-		t.Fatal("tab command did not reach group")
+	root.Handle(regionPress(5, 0))
+	expect("a press", 0)
+	root.Handle(regionRelease(5, 0))
+	expect("its release", 1)
+	root.Handle(input.Key{Code: input.Left, Mods: input.Alt})
+	expect("the key for the tab before", 0)
+	root.Handle(input.Key{Code: input.Enter})
+	expect("activating the trigger that has focus", 1)
+	root.Handle(regionPress(0, 0))
+	root.Handle(regionDrag(5, 0))
+	root.Handle(regionRelease(5, 0))
+	expect("a press dragged off its trigger", 1)
+	if root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonRight, Pos: image.Pt(0, 0)}) {
+		t.Fatal("a secondary press was taken by a tab")
 	}
-	if root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonRight, Pos: image.Pt(5, 0)}) {
-		t.Fatal("secondary click selected a tab")
-	}
+	seen, err := root.Observe(scene.Query{Root: tabs.Strip().Target()})
+	testcheck.NoError(t, err)
+	_, err = root.Invoke(t.Context(), seen.Nodes[1].Target, scene.ActionActivate, nil)
+	testcheck.NoError(t, err)
+	expect("automation", 0)
 }
 
 func TestTabChangeMovesPaneFocusWithoutStealingStripFocus(t *testing.T) {

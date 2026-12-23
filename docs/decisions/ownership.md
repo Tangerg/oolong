@@ -102,7 +102,7 @@ Selection identity includes the displayed bytes and the positions where a forced
 
 A stream document reports completion through `DocumentState.Settled`. The transcript owns the retained prefix. With a publisher it offers final bodies in order, including partial or failed work only under `PublishPartial`. Without a publisher a positive `KeepCompleted` retires surplus settled items locally. The head item holds the current admission refusal. Once accepted, its receipt owns the write result.
 
-A field records the scene's last focus notification and the turn that delivered it. Blur validation compares that turn after its callbacks return, so a nested notification supersedes it. No helper outside the field keeps a second copy of the focus state.
+A field checks its answer when focus leaves what it holds, and keeps no copy of the focus state. A check counts while it is the field's latest and the control still has the answer it was about. A callback that starts another check or changes the answer therefore ends the check it runs in, and what it found cannot be published.
 
 A rendered body that can complete its layout at a width off the UI owner implements `grid.WidthPreparer`. The grid package owns that contract and the rule that any other body is its own projection at every width, so a scheduler and a renderer cannot disagree about it without a compile error.
 

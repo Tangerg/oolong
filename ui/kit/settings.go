@@ -28,7 +28,7 @@ type SettingsConfig[T any] struct {
 	// Behavior lists the values: Text is the label of one and Act changes it, for
 	// [base.Decrease], [base.Increase] and [base.Activate] with the keys used here. Nil
 	// Keys uses [base.DefaultSettingsKeys], and nil Actions offers automation the two
-	// adjustments. The skin draws the rows, so Row must be nil.
+	// adjustments. The skin draws the rows, so Row and Look must be nil.
 	Behavior base.ListConfig[T]
 	Scope    *ThemeScope
 	// Value projects the right column. Nil leaves it empty. It runs during measurement
@@ -38,11 +38,13 @@ type SettingsConfig[T any] struct {
 	ValueWidth int
 }
 
-// NewSettings panics for negative ValueWidth, a row painter in Behavior, or two items
-// that share a key.
+// NewSettings panics for negative ValueWidth, a row painter or a look in Behavior, or
+// two items that share a key.
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("settings Behavior.Row", config.Behavior.Row == nil)
+	requireSkinOwned("settings Behavior.Look", config.Behavior.Look == nil)
+	config.Behavior.Look = look
 	if config.Behavior.Keys == nil {
 		config.Behavior.Keys = base.DefaultSettingsKeys()
 	}
@@ -68,7 +70,7 @@ func (s *Settings[T]) HeightForWidth(width int) int {
 func (s *Settings[T]) Draw(frame scene.Frame) {
 	width, _ := frame.Size()
 	columns := s.table().Layout(width)
-	s.controller.DrawRows(frame, s.appearance.theme.Look(), func(view base.RowView, row base.Row[T]) {
+	s.controller.DrawRows(frame, func(view base.RowView, row base.Row[T]) {
 		columns.Cells(view.View, row.At, view.Band(row.Selected))
 	})
 }

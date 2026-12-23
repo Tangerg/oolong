@@ -104,9 +104,10 @@ func (e *Editor) pasteFromInput() {
 	}
 }
 
-// recordClipboard is the feedback of a keyboard copy or cut, which settles at once.
-func (e *Editor) recordClipboard(err error) {
-	e.finishClipboardFeedback(e.clipboardFeedback.begin(), err)
+// transfer runs a keyboard copy or cut, which settles at once. Either publishes what
+// it changes in the text itself.
+func (e *Editor) transfer(run func() error) {
+	e.clipboardFeedback.run(e.element, func() (scene.ActionState, error) { return scene.Unchanged, run() })
 }
 
 func (e *Editor) finishClipboardFeedback(turn *byte, err error) {

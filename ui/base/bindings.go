@@ -22,7 +22,7 @@ type Bindings struct {
 	matcher      keymap.Matcher
 	// aimed is the subject the latest key or its action left. A subject moved by
 	// anything else, such as a click, revokes a sequence still waiting.
-	aimed *byte
+	aimed uint64
 }
 
 // bindingsConfig is what a control supplies once, with the element it has built.
@@ -38,12 +38,12 @@ type bindingsConfig struct {
 	live func() bool
 	// subject identifies what an action applies to, such as the item under a cursor.
 	// Nil applies every action to the whole control.
-	subject func() *byte
+	subject func() uint64
 }
 
 func newBindings(config bindingsConfig) *Bindings {
 	if config.subject == nil {
-		config.subject = func() *byte { return nil }
+		config.subject = func() uint64 { return 0 }
 	}
 	b := &Bindings{bindingsConfig: config}
 	b.follow(config.keys)
@@ -154,13 +154,3 @@ func (b *Bindings) follow(keys *keymap.Map) {
 // reset abandons a sequence in progress around change, so its cancellation observes
 // the completed change. It reports whether nothing superseded that change meanwhile.
 func (b *Bindings) reset(change func()) bool { return b.matcher.Reset(change) }
-
-// focusChange runs change for a focus notification. Losing focus also abandons a
-// sequence in progress.
-func (b *Bindings) focusChange(has bool, change func()) {
-	if has {
-		change()
-		return
-	}
-	b.reset(change)
-}

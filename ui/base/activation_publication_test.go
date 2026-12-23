@@ -121,112 +121,46 @@ func TestButtonProgrammaticActivationPreservesPhysicalFeedback(t *testing.T) {
 	}
 }
 
-func TestConfirmPublishesRejectedAndClearedFeedbackWithoutAValueChange(t *testing.T) {
-	problem := errors.New("domain declined the change")
-	domain := &confirmDomain{reject: true, problem: problem}
-	confirm := base.NewConfirm(base.ConfirmConfig{Control: domain})
-	t.Cleanup(confirm.Close)
-	root := semanticOwner(t, confirm.Element())
+func TestAChoiceShowsWhatBecameOfTheLatestRequest(t *testing.T) {
+	refused, late := errors.New("refused"), errors.New("applied with a problem")
+	var state scene.ActionState
+	var problem error
+	owner := base.NewValue(base.ValueConfig[bool]{Change: func(context.Context, bool) (scene.ActionState, error) { return state, problem }})
+	field := base.NewSelect(base.SelectConfig[bool]{Owner: owner, Items: base.YesNo("yes", "no")})
+	root := semanticOwner(t, field.Element())
 	for _, step := range []struct {
-		value   bool
-		err     error
+		name    string
+		ask     bool
+		state   scene.ActionState
+		problem error
+		shown   error
+		answer  bool
 		publish bool
-	}{{true, problem, true}, {false, nil, true}, {false, nil, false}} {
-		before, changed := root.Progress().ModelRevision, root.Changes()
-		confirm.Say(step.value)
-		if confirm.Answer() || !errors.Is(confirm.ChangeError(), step.err) {
-			t.Fatalf("answer=%t error=%v want=%v", confirm.Answer(), confirm.ChangeError(), step.err)
-		}
-		assertModelPublication(t, root, before, changed, step.publish)
-	}
-}
-
-func TestConfirmPublishesSynchronousAnswerAndFeedbackTogether(t *testing.T) {
-	previous := errors.New("previous rejection")
-	problem := errors.New("notification failed after the domain changed")
-	for _, failure := range []error{nil, problem} {
-		domain := &confirmDomain{reject: true, problem: previous}
-		confirm := base.NewConfirm(base.ConfirmConfig{Control: domain})
-		t.Cleanup(confirm.Close)
-		confirm.Say(true)
-		checking, observed := false, false
-		confirm.Element().SetFocusable(func() bool {
-			if checking {
-				observed = true
-				if !confirm.Answer() || !errors.Is(confirm.ChangeError(), failure) {
-					t.Errorf("predicate saw an unsettled answer/feedback: %t, %v", confirm.Answer(), confirm.ChangeError())
-				}
+	}{
+		{"refused", true, scene.Unchanged, refused, refused, false, true},
+		{"the answer in force", false, scene.Unchanged, refused, nil, false, true},
+		{"the same again", false, scene.Unchanged, refused, nil, false, false},
+		{"started", true, scene.Started, nil, nil, false, true},
+		{"applied with a problem", true, scene.Applied, late, late, true, true},
+		{"applied", false, scene.Applied, nil, nil, false, true},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			state, problem = step.state, step.problem
+			before, changed := root.Progress().ModelRevision, root.Changes()
+			if !field.Choose(step.ask) || field.Value() != step.answer || !errors.Is(field.Error(), step.shown) {
+				t.Fatalf("answer %v with %v, want %v with %v", field.Value(), field.Error(), step.answer, step.shown)
 			}
-			return true
+			woken := false
+			select {
+			case <-changed:
+				woken = true
+			default:
+			}
+			if woken != step.publish || (root.Progress().ModelRevision != before) != step.publish {
+				t.Fatalf("scene was told: %v, want %v", woken, step.publish)
+			}
 		})
-		root := semanticOwner(t, confirm.Element())
-		domain.reject, domain.problem = false, failure
-		before, changed := root.Progress().ModelRevision, root.Changes()
-		checking = true
-		confirm.Say(true)
-		checking = false
-		if !observed || !confirm.Answer() || !errors.Is(confirm.ChangeError(), failure) {
-			t.Fatalf("observed=%t answer=%t error=%v", observed, confirm.Answer(), confirm.ChangeError())
-		}
-		assertModelPublication(t, root, before, changed, true)
 	}
-}
-
-func TestConfirmRequestPublishesAcceptedOutcomesAndReturnsErrorsDirectly(t *testing.T) {
-	previous := errors.New("physical request failed")
-	problem := errors.New("accepted request has a later failure")
-	for _, asynchronous := range []bool{false, true} {
-		domain := &confirmDomain{reject: true, problem: previous}
-		confirm := base.NewConfirm(base.ConfirmConfig{Control: domain})
-		t.Cleanup(confirm.Close)
-		confirm.Say(true)
-		root := semanticOwner(t, confirm.Element())
-		domain.reject, domain.problem, domain.asynchronous = false, problem, asynchronous
-		before, changed := root.Progress().ModelRevision, root.Changes()
-		result, err := confirm.Request(t.Context(), base.ConfirmRequest{Value: true})
-		want := scene.Applied
-		if asynchronous {
-			want = scene.Started
-		}
-		wantAnswer := !asynchronous
-		if result.State != want || !errors.Is(err, problem) || !errors.Is(confirm.ChangeError(), previous) || confirm.Answer() != wantAnswer {
-			t.Fatalf("request = %+v, %v, UI error=%v answer=%t", result, err, confirm.ChangeError(), confirm.Answer())
-		}
-		assertModelPublication(t, root, before, changed, true)
-	}
-}
-
-func TestConfirmCoalescesSynchronousNestedDomainNotifications(t *testing.T) {
-	domain := &confirmDomain{}
-	confirm := base.NewConfirm(base.ConfirmConfig{Control: domain})
-	t.Cleanup(confirm.Close)
-	notify, nested := domain.notify, false
-	domain.notify = func() {
-		notify()
-		if !nested {
-			nested = true
-			confirm.Say(false)
-		}
-	}
-	checking, observed := false, false
-	confirm.Element().SetFocusable(func() bool {
-		if checking {
-			observed = true
-			if confirm.Answer() || confirm.Revision() != 2 {
-				t.Errorf("predicate saw an intermediate domain snapshot: %+v", confirm.Snapshot())
-			}
-		}
-		return true
-	})
-	root := semanticOwner(t, confirm.Element())
-	before, changed := root.Progress().ModelRevision, root.Changes()
-	checking = true
-	result, err := confirm.Request(t.Context(), base.ConfirmRequest{Value: true})
-	checking = false
-	if err != nil || result.State != scene.Applied || !observed || confirm.Answer() || confirm.Revision() != 2 {
-		t.Fatalf("nested request = %+v, %v, observed=%t snapshot=%+v", result, err, observed, confirm.Snapshot())
-	}
-	assertModelPublication(t, root, before, changed, true)
 }
 
 func assertModelPublication(t *testing.T, root *scene.Root, before uint64, changed <-chan struct{}, publish bool) {

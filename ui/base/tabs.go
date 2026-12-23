@@ -6,16 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
-
-const TabPart scene.PartID = "tab"
 
 // Tab identifies one logical pane. Key preserves trigger identity across reordering; empty keys use positional identity.
 type Tab struct {
@@ -23,15 +19,17 @@ type Tab struct {
 	Title   string
 	Content scene.Element
 }
+
+// tabPart is a pane and the button that selects it.
 type tabPart struct {
-	keys    *Bindings
-	element scene.Element
-	title   string
+	trigger *Button
 	content scene.Element
 }
 
+func (p *tabPart) key() string { return p.trigger.Element().Key() }
+
 func (p *tabPart) tab() Tab {
-	return Tab{Key: p.element.Key(), Title: p.title, Content: p.content}
+	return Tab{Key: p.key(), Title: p.trigger.Label(), Content: p.content}
 }
 
 // TabsConfig supplies the initial pane relation and navigation policy. PaintTab is a pure appearance slot on each owned trigger.
@@ -48,7 +46,8 @@ type TabsConfig struct {
 }
 
 // Tabs owns the selected logical part. The strip and panel are scene groups;
-// their children receive focus and input from the one scene router.
+// their children receive focus and input from the one scene router. Each trigger in
+// the strip is a [Button].
 // Tabs must not be copied after first use; its collaborators share one live identity.
 type Tabs struct {
 	_                   identity.NoCopy
@@ -56,6 +55,7 @@ type Tabs struct {
 	selected            int
 	keys                *Bindings
 	noWrap              bool
+	gap                 int
 	stripRows           func() int
 	paintTab            func(scene.Frame, Tab, bool)
 	strip, panel, group *scene.Group
@@ -64,8 +64,11 @@ type Tabs struct {
 // NewTabs constructs one selection owner. It panics for duplicate nonempty keys or an invalid initially selected content relation.
 func NewTabs(config TabsConfig) *Tabs {
 	requireNonNegative("tab Gap", config.Gap)
-	t := &Tabs{selected: config.Initial, noWrap: config.NoWrap, stripRows: config.StripRows, paintTab: config.PaintTab}
-	t.strip = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: config.Gap, Element: scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleTabList} }}})
+	t := &Tabs{selected: config.Initial, noWrap: config.NoWrap, gap: config.Gap, stripRows: config.StripRows, paintTab: config.PaintTab}
+	t.strip = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: config.Gap, Element: scene.ElementConfig{
+		Measure:   t.measureStrip,
+		Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleTabList} },
+	}})
 	t.panel = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{Semantics: func() scene.Semantic {
 		tab, _ := t.Current()
 		return scene.Semantic{Role: scene.RoleTabPanel, Name: tab.Title}
@@ -92,6 +95,18 @@ func (t *Tabs) flow() (layout.Flow, []layout.Slot) {
 	}
 }
 
+// measureStrip gives the strip its appearance's height, which no trigger knows.
+func (t *Tabs) measureStrip(axis layout.Axis, across int) int {
+	if axis == layout.Down {
+		return t.stripHeight()
+	}
+	slots := make([]layout.Slot, len(t.parts))
+	for i, part := range t.parts {
+		slots[i] = layout.Slot{Size: layout.Measured(0, 0), Of: part.trigger.Element()}
+	}
+	return layout.Flow{Axis: layout.Across, Gap: t.gap}.Wanted(across, slots)
+}
+
 func (t *Tabs) stripHeight() int {
 	if t.stripRows == nil {
 		return 1
@@ -116,7 +131,7 @@ func (t *Tabs) Set(items ...Tab) {
 	parts, selected := t.reconcileParts(items)
 	children := make([]scene.Item, len(parts))
 	for i, part := range parts {
-		children[i] = scene.Item{Key: part.element.Key(), Size: layout.Measured(0, 0), Element: part.element}
+		children[i] = t.triggerItem(part)
 	}
 	var panel []scene.Item
 	if len(items) > 0 && !items[selected].Content.IsZero() {
@@ -127,8 +142,8 @@ func (t *Tabs) Set(items ...Tab) {
 	err := t.group.Replace(func(notify func()) {
 		t.keys.reset(func() {
 			for i, part := range parts {
-				if part.title != items[i].Title {
-					part.title = strings.Clone(items[i].Title)
+				if part.trigger.label != items[i].Title {
+					part.trigger.label = strings.Clone(items[i].Title)
 				}
 				part.content = items[i].Content
 			}
@@ -142,6 +157,28 @@ func (t *Tabs) Set(items ...Tab) {
 	if err != nil {
 		panic(err)
 	}
+}
+
+// triggerItem makes a button the strip's tab for one part: it says which one is
+// selected, and may paint it.
+func (t *Tabs) triggerItem(part *tabPart) scene.Item {
+	item := scene.Item{
+		Key: part.key(), Size: layout.Measured(0, 0), Element: part.trigger.Element(),
+		Describe: func(semantic scene.Semantic) scene.Semantic {
+			semantic.Role = scene.RoleTab
+			if t.selectedPart() == part {
+				semantic.State |= scene.StateSelected
+			}
+			return semantic
+		},
+	}
+	if t.paintTab != nil {
+		item.Paint = func(frame scene.Frame) {
+			part.trigger.Stage(frame)
+			t.paintTab(frame, part.tab(), t.selectedPart() == part)
+		}
+	}
+	return item
 }
 
 // Items returns detached tab descriptors in their current order.
@@ -201,13 +238,6 @@ func (t *Tabs) Select(index int) {
 	}
 }
 
-func (t *Tabs) selectPart(part *tabPart) {
-	at := slices.Index(t.parts, part)
-	if at >= 0 {
-		t.Select(at)
-	}
-}
-
 // Move advances selection by delta using the configured wrap policy.
 func (t *Tabs) Move(delta int) bool {
 	if len(t.parts) < 2 {
@@ -243,7 +273,7 @@ func (t *Tabs) HeightForWidth(width int) int {
 func (t *Tabs) reconcileParts(items []Tab) ([]*tabPart, int) {
 	byKey := make(map[string]*tabPart, len(t.parts))
 	for _, part := range t.parts {
-		if key := part.element.Key(); key != "" {
+		if key := part.key(); key != "" {
 			byKey[key] = part
 		}
 	}
@@ -252,7 +282,7 @@ func (t *Tabs) reconcileParts(items []Tab) ([]*tabPart, int) {
 	parts := make([]*tabPart, len(items))
 	for i, item := range items {
 		part := byKey[item.Key]
-		if item.Key == "" && i < len(t.parts) && t.parts[i].element.Key() == "" {
+		if item.Key == "" && i < len(t.parts) && t.parts[i].key() == "" {
 			part = t.parts[i]
 		}
 		switch part {
@@ -268,52 +298,12 @@ func (t *Tabs) reconcileParts(items []Tab) ([]*tabPart, int) {
 
 func (t *Tabs) newPart(key string) *tabPart {
 	part := &tabPart{}
-	choose := scene.NewAction(scene.ActionConfig[struct{}, int]{ID: scene.ActionSelect, Label: "Select tab", Run: func(context.Context, struct{}) (scene.ActionResult[int], error) {
-		before := t.Selected()
-		t.selectPart(part)
-		state := scene.AppliedIf(before != t.Selected())
-		return scene.ActionResult[int]{State: state, Value: t.Selected()}, nil
-	}})
-	part.element = scene.NewElement(scene.ElementConfig{
-		Key: key, Part: TabPart, Focusable: always,
-		FocusChanged: func(has bool) {
-			if !has {
-				part.keys.reset(nil)
-			}
-		},
-		Measure: func(axis layout.Axis, _ int) int {
-			if axis == layout.Down {
-				return t.stripHeight()
-			}
-			return text.Width(part.title)
-		},
-		Paint: func(frame scene.Frame) {
-			if t.paintTab != nil {
-				t.paintTab(frame, part.tab(), t.selectedPart() == part)
-			} else {
-				text.Of(part.title, Look{}.Text).Draw(frame.View, 0, 0)
-			}
-		},
-		Handle: func(event scene.Event) scene.EventResult {
-			if mouse, ok := event.Input().(input.Mouse); ok && mouse.Presses(input.ButtonLeft) {
-				t.selectPart(part)
-				return scene.EventResult{Consumed: true, Focus: true}
-			}
-			return part.keys.answer(event)
-		}, Semantics: func() scene.Semantic {
-			state := scene.SemanticState(0)
-			if t.selectedPart() == part {
-				state = scene.StateSelected
-			}
-			return scene.Semantic{Role: scene.RoleTab, Name: part.title, State: state}
-		}, Actions: []scene.ActionBinding{choose.Binding()},
-	})
-	part.keys = newBindings(bindingsConfig{element: part.element, defaults: activationKeys, do: func(action keymap.Action) bool {
-		if action != Activate {
-			return false
+	part.trigger = NewButton(ButtonConfig{Key: key, Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
+		before := t.selectedPart()
+		if at := slices.Index(t.parts, part); at >= 0 {
+			t.Select(at)
 		}
-		t.selectPart(part)
-		return true
+		return scene.ActionResult[struct{}]{State: scene.AppliedIf(before != t.selectedPart())}, nil
 	}})
 	return part
 }

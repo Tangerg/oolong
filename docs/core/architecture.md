@@ -31,7 +31,7 @@ The package graph is checked from Go import facts. Mentioning an upper-layer con
 
 The [ownership map](https://github.com/Tangerg/oolong/blob/main/DESIGN.md#ownership-map) is the one list of facts, the owner that advances each of them and the representations that only read or derive them.
 
-An accessor that reads application state and also keeps an independently writable local value is not a controlled component contract. Owned fields expose one controller and typed domain operations. Explicit controlled protocols such as `ConfirmControl` instead delegate Snapshot, revision-checked Change and Subscribe to the domain owner and do not retain a second writable answer. Skins receive their controller; they do not copy its value, selection, focus, or routing policy.
+An accessor that reads application state and also keeps an independently writable local value is not a controlled component contract. A control either owns its answer or shows a `base.Value` that belongs to someone else, and never keeps a second writable one. Skins receive their controller; they do not copy its value, selection, focus, or routing policy.
 
 ## Model, layout and write progress differ
 

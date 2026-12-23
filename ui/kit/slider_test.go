@@ -15,8 +15,7 @@ import (
 func TestSliderComposesLabelTrackThumbAndValue(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope()})
-	slider.Controller().Set(5)
+	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Initial: 5, Maximum: 10, Label: "speed"}, Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope()})
 	gridtest.RequireRows(t, scenes.Paint(20, 1, slider), []string{"speed.──────●─────.5"})
 
 	if !scenes.Mount(slider).Handle(input.Mouse{Pos: image.Pt(17, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
@@ -33,8 +32,7 @@ func TestSliderComposesLabelTrackThumbAndValue(t *testing.T) {
 func TestSliderMayFormatItsValue(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 1, Maximum: 8, Label: "workers"}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
-	slider.Controller().Set(3)
+	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Initial: 3, Minimum: 1, Maximum: 8, Label: "workers"}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	slider.SetFormat(func(value int) string { return strconv.Itoa(value) + "x" })
 	gridtest.RequireRows(t, scenes.Paint(18, 1, slider), []string{"workers.--O----.3x"})
 }
@@ -42,8 +40,7 @@ func TestSliderMayFormatItsValue(t *testing.T) {
 func TestSliderNeverClipsAFormattedValueIntoAnotherNumber(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 100}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
-	slider.Controller().Set(50)
+	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Initial: 50, Maximum: 100}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	slider.SetFormat(func(int) string { return "7000%" })
 	gridtest.RequireRows(t, scenes.Paint(3, 1, slider), []string{"-O-"})
 	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"7000%"})

@@ -58,23 +58,29 @@ func TestADressedControlsOwnRowReceivesTheTheme(t *testing.T) {
 	}
 }
 
-func TestDressRefusesAControlOrAScopeItCannotServe(t *testing.T) {
-	list := base.NewList(base.ListConfig[int]{})
-	mounted := base.NewList(base.ListConfig[int]{})
-	scenetest.For(t).Mount(mounted)
-	for name, dress := range map[string]func(){
-		"a scope without an owner": func() { kit.Dress(list, &kit.ThemeScope{}) },
-		"a mounted control":        func() { kit.Dress(mounted, nil) },
-	} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("%s was accepted", name)
-				}
-			}()
-			dress()
-		}()
+func TestAControlCanBeDressedWhileItIsShown(t *testing.T) {
+	scenes := scenetest.For(t)
+	tree := paths()
+	root := scenes.Mount(tree)
+	gridtest.RequireRows(t, scenes.Paint(12, 1, tree), []string{"core........"})
+	changed := root.Changes()
+	kit.Dress(tree, kit.Dark(kit.ASCII()).Scope())
+	select {
+	case <-changed:
+	default:
+		t.Fatal("a control dressed on screen kept its earlier look")
 	}
+	gridtest.RequireRows(t, scenes.Paint(12, 1, tree), []string{"+.core......"})
+}
+
+func TestDressRefusesAScopeWithoutAnOwner(t *testing.T) {
+	list := base.NewList(base.ListConfig[int]{})
+	defer func() {
+		if got := recover(); got != "kit: theme scope has no owner" || list.LookSource() != nil {
+			t.Fatalf("outcome = %v, look source = %v", got, list.LookSource())
+		}
+	}()
+	kit.Dress(list, &kit.ThemeScope{})
 }
 
 func TestADressedControlRefusesAThemeWhileItIsDrawn(t *testing.T) {

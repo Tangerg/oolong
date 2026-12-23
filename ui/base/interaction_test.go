@@ -189,12 +189,12 @@ func TestKillPreservesValuesUntilReset(t *testing.T) {
 	if target.Current(e) || e.Text() != "" {
 		t.Fatal("empty reset retained old edit rights or history")
 	}
-	field := base.NewText(base.TextConfig{Mask: "*"})
-	field.SetText("old")
-	field.Reset("")
-	field.Bindings().Handle(input.Key{Rune: '_', Mods: input.Ctrl})
-	if field.Text() != "" {
-		t.Fatal("old field recovered")
+	masked := base.NewEditor(base.EditorConfig{Mask: "*"})
+	masked.SetText("old")
+	masked.Session().Reset("")
+	masked.Bindings().Handle(input.Key{Rune: '_', Mods: input.Ctrl})
+	if masked.Text() != "" {
+		t.Fatal("a masked editor recovered what was reset")
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -24,14 +25,21 @@ func ExampleForm() {
 	scenes := scenetest.New()
 	defer scenes.Close()
 
-	name := base.NewText(base.TextConfig{Label: "Name"})
-	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
-	sure := base.NewConfirm(base.ConfirmConfig{Label: "Sure?"})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{name, model, sure}, Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		fmt.Println("collected:", name.Text(), chosenValue(model), sure.Answer())
-		return scene.Applied, nil
-	}})
-	styleFields(form, base.Look{Taken: "x", Free: "-"})
+	name := base.NewEditor(base.EditorConfig{SingleLine: true})
+	model := base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "good")})
+	sure := base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("yes", "no")})
+	form := base.NewForm(base.FormConfig{
+		Fields: []*base.Field{
+			base.NewField(base.FieldConfig{Label: "Name", Control: name}),
+			base.NewField(base.FieldConfig{Label: "Model", Control: model}),
+			base.NewField(base.FieldConfig{Label: "Sure?", Control: sure}),
+		},
+		Look: base.Look{Taken: "x", Free: "-"},
+		Submit: func(base.SubmissionID) (scene.ActionState, error) {
+			fmt.Println("collected:", name.Text(), model.Value(), sure.Value())
+			return scene.Applied, nil
+		},
+	})
 	root := scenes.Mount(form)
 	for _, r := range "ada" {
 		root.Handle(input.Key{Code: input.Character, Rune: r})

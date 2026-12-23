@@ -28,8 +28,8 @@ type Row[T any] struct {
 	// anything is under it, and Open whether that is shown.
 	Depth        int
 	Branch, Open bool
-	// Taken marks an option that is part of the answer. A [MultiSelect] keeps it apart
-	// from the cursor, so either may hold without the other.
+	// Taken marks an option that is part of the answer. The cursor may be on another
+	// one: always in a [MultiSelect], and in a [Select] whose answer is not on offer.
 	Taken bool
 }
 
@@ -71,10 +71,10 @@ func (v RowView) Target(area image.Rectangle, action keymap.Action) RowTarget {
 	if p == nil || area.Empty() {
 		return RowTarget{}
 	}
-	p.targets = append(p.targets, rowTarget{area: area.Add(image.Pt(0, p.y)), action: action})
+	p.targets = append(p.targets, rowTarget{area: area.Add(p.origin), action: action})
 	target := RowTarget{
 		pointer: p,
-		hovered: p.over && !p.claimed && image.Pt(p.x, 0).In(area),
+		hovered: p.over && !p.claimed && p.at.In(area),
 		pressed: p.pressed && p.action == action,
 	}
 	p.claimed = p.claimed || target.hovered
@@ -96,7 +96,8 @@ func (t RowTarget) Pressed() bool { return t.pointer.ask() && t.pressed }
 // rowPointer is what one frame's rows learn about the pointer and declare to it. The
 // first fields describe the row being painted; the last two gather the frame's.
 type rowPointer struct {
-	x, y          int
+	// origin is where the row is in its control, and at the pointer from there.
+	origin, at    image.Point
 	over, pressed bool
 	action        keymap.Action
 	claimed       bool

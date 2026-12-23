@@ -14,13 +14,17 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 ## 值与部件
 
-字段控制器拥有值；表单输出与语义值是投影。验证和提交使用类型化操作并返回显式结果，不通过回调读取另一份可写副本。`EditSession` 拥有文本与修订映射；编辑器组合文档并拥有视图交互。
+控件拥有自己的答案。表单提交的内容、自动化读到的内容和绘制出来的内容都取自控件。`Select` 和 `Slider` 把答案放在 `base.Value[T]` 里：把同一个 `Value` 作为 `Owner` 交给多个控件，它们显示并修改的就是同一个值，没有需要同步的副本。`EditSession` 拥有文本与修订映射；编辑器组合文档并拥有视图交互。
 
-默认字段在语义 `Description` 中提供当前验证原因，同时标记 `StateInvalid`。Text 与 Editor 从 `ClipboardError` 投影键盘复制、剪切与粘贴失败，Confirm 从 `ChangeError` 投影领域失败。这些操作错误与 `Field.Error` 分别归属各自所有者，不会成为验证失败。默认呈现预留一行不可编辑的反馈，同时发生的原因在该行合并显示，语义观察保留完整文本。Editor 的 `MaxRows` 只限制文本行，反馈另占一行。
+`Value.Set` 让一个值生效，供决定这个值的代码使用。`Value.Request` 请求一个值，按键、点击和自动化请求都是这样做的，由 `ValueConfig.Change` 决定。它返回 `scene.Applied` 表示接受，返回 `scene.Started` 表示稍后再调用 `Set`，返回 `scene.Unchanged` 表示谢绝。在稍后那次调用之前，原来的值仍然有效；再次请求原来的值会撤回仍在等待的请求。所有显示这个值的控件都跟上之后，观察者才会收到变更通知。
 
-`SpokenField.Reply` 依次解析、应用并验证答案。选项与确认标签使用 Unicode 大小写折叠进行完整匹配与无歧义前缀匹配；完整标签优先于较长标签的前缀。解析或接纳阶段的拒绝保留原答案；应用后的检查失败会保留已接受的草稿，便于修正。错误不代表完全没有副作用：领域控制的 Confirm 可以已应用或启动变更，同时返回错误。`ErrReplyUnavailable` 和 `ErrValidationSuperseded` 要求口头适配器停止；普通解析与验证失败允许重新回答。字段不会回滚外部领域效果。
+`base.NewField` 在控件上方放标签，在下方留一行显示答案的问题。只要有 `Element()` 和 `Revision()`，任何控件都能放进字段：任意高度的编辑器、滑块、列表、树，或你自己的控件。焦点离开控件时和表单提交时会运行 `Check`，它发现的问题在答案改变后失效。如果检查还读取了其他内容，那些内容改变时请调用 `InvalidateValidation`。
 
-初始设置放入组件的 `Config`。后续通过 `SetLabel`、`SetRows`、`SetLook` 等命令修改控制器，并通过对应的 `Label()`、`Rows()`、`Look()` 读取。命令检查场景的变更阶段，并使对应元素失效，因此标签、几何与代理观察不会绕过模型修订而改变。呈现期间或帧候选尚未结算时，修改会在设置改变前被拒绝。复合控制器将共享设置交给已有所有者：Text 使用内部 Editor 的编辑设置。
+检查发现的问题出现在控件的语义节点上：`StateInvalid` 加上 `Description`。控件自身的失败也在那里报告，例如请求被拒绝或复制失败，并占用控件自己的一行只读反馈。`Field.Error` 只保存检查发现的问题。即使一行放不下，语义观察仍保留完整文本。Editor 的 `MaxRows` 只限制文本行，反馈另占一行。
+
+控件实现 `base.Spoken` 时，`Field.Ask` 和 `Field.Reply` 用文字提问和回答。回答用标签指明选项，不区分大小写。没有其他标签以同样的文字开头时，只说开头即可；完整标签优先于更长的标签。控件无法接受的回答不会改变任何内容；没有通过检查的回答会保留下来，供读者修正。`ErrReplyUnavailable` 和 `ErrValidationSuperseded` 表示换一种说法也无济于事，提问方应当停止。返回错误不代表什么都没有发生：值的所有者可以在应用或启动变更的同时报告错误，字段不会撤销它。
+
+初始设置放入组件的 `Config`。后续通过 `SetLabel`、`SetMaxRows`、`SetLook` 等命令修改控制器，并通过对应的 `Label()`、`MaxRows()`、`Look()` 读取。命令检查场景的变更阶段，并使对应元素失效，因此标签、几何与代理观察不会绕过模型修订而改变。呈现期间或帧候选尚未结算时，修改会在设置改变前被拒绝。字段不转发其中控件的设置，请直接在控件上修改。
 
 使同一界面上叠加的多个浮层（例如相互打开的对话框）放进 `base.Layers`：`Show` 把浮层放到最上层或将其提升，最上层的模态浮层持有键盘焦点，直到它被关闭。
 
@@ -52,7 +56,7 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `Row` 代替默认画法绘制一行。它收到 `RowView`，其中有单元格、本帧的外观和指针；还收到 `Row`，其中有条目、读作什么、匹配了哪些部分、深度，以及是否选中、展开或属于答案。`view.Band(row.Selected)` 填充选中的行并返回书写用的样式。`view.Target(area, action)` 给行内一块区域指定自己的动作，并说明指针是否在其上或正按住它。区域重叠时，最先声明的一个接收指针。在别处松开的按压，或者行已改变的按压，不执行任何动作。只有询问过指针的行会随指针移动重绘。`FollowSelection` 在调整大小后保持光标可见，并让滚轮移动光标。
 
-`Select` 和 `MultiSelect` 把选项显示为同一种行。选项以 `Key` 命名，没有键时以标签命名：`Choose("b")` 和 `SetTaken([]string{"a", "b"})` 按名称指定选项。替换选项时，答案跟随它的选项。点击或 `base.Toggle` 会选取 `MultiSelect` 的一个选项，或将其取消。
+`Select` 和 `MultiSelect` 把选项显示为同一种行，默认上下排列，设置 `Axis: layout.Across` 则左右排列。选项由它的值识别：`Choose(value)` 和 `SetTaken(values)` 按值指定选项，替换选项时答案跟随它的选项，两个选项的值相同会 panic。`base.YesNo("是", "否")` 为 `Select[bool]` 提供两个答案。点击或 `base.Toggle` 会选取 `MultiSelect` 的一个选项，或将其取消。
 
 ## 类型化集合与控制器动作
 
@@ -63,11 +67,12 @@ List、Tree、Select、MultiSelect 和 Completion 在已有元素上提供 `base
 | 控制器 | 动作 | 参数 | 结果 |
 | --- | --- | --- | --- |
 | List、Tree、MultiSelect、Completion | `scene.ActionSelect` | `CollectionIndex` | `CollectionSelection[T]`，包含光标所在的行 |
-| Select | `scene.ActionSelect` | 选项键 `string` | 选中的 `Option[T]` |
+| Select | `scene.ActionSetValue` | 某个选项的值 `T` | 当前生效的值 |
+| Slider | `scene.ActionSetValue` | 范围内的 `int` | 当前生效的值 |
 | Completion | `scene.ActionActivate` | `CollectionIndex` | 已接受的 `Candidate` |
 | List、Tree | `scene.ActionActivate` 以及 `RowsConfig.Actions` 中的每个 ID | `CollectionIndex` | `struct{}`；仅在配置了 `Act` 回调时提供，光标先移到该条目再执行回调 |
 | List | `scene.ActionFill` | 模式 `string` | 当前模式；仅在配置了 `Text` 时提供 |
-| MultiSelect | `scene.ActionSetValue` | 选项键 `[]string` | 按选项顺序返回的已选选项键 |
+| MultiSelect | `scene.ActionSetValue` | 选项的值 `[]T` | 按选项顺序返回的已选值 |
 | Tree | `scene.ActionExpand`、`scene.ActionCollapse` | `CollectionIndex` | 当前分支展开状态 |
 | List | `base.ActionSort` | `SortOrder` | 脱离所有者存储的当前 `*SortOrder`；仅在配置了 `SortColumns` 时提供 |
 | List | `base.ActionClearSort` | `struct{}` | `struct{}`；仅在配置了 `SortColumns` 时提供 |
@@ -75,17 +80,17 @@ List、Tree、Select、MultiSelect 和 Completion 在已有元素上提供 `base
 | Form | `base.ActionReadSubmission` | `struct{}` | 当前 `Submission`，包含其不透明 ID |
 | Form | `base.ActionCancel` | 提交返回的 `SubmissionID` | 当前 `Submission` |
 
-动作组合键盘和指针使用的同一所有者操作。设置已经生效的排序顺序报告没有变化，`SortBy` 则反转它。设置 MultiSelect 的答案时，不在选项中的键和超出上限的选择会在任何改变发生之前被拒绝。表单取消请求在应用结算前报告 `Started`；旧 attempt ID 不能取消后续提交。
+动作组合键盘和指针使用的同一所有者操作。设置已经生效的排序顺序报告没有变化，`SortBy` 则反转它。设置答案时，不在选项中的值、超出范围的数字和超过上限的选择，都会在任何改变发生之前被拒绝。表单取消请求在应用结算前报告 `Started`；旧 attempt ID 不能取消后续提交。
 
 Completion 激活动作在一次操作中接受地址指定的候选，不依赖当前选择。后续 offer 会使旧地址失效，因此自动化不需要可能跨越候选版本的“先选择、再接受”流程。物理 Enter 仍接受当前候选。候选已关闭或编辑位置已过期时，所有集合动作均不可用。
 
 展开或收起树的其他分支时，光标仍在它的条目上。收起光标外层的分支时，光标移到该分支。两种情况都会先结束仍在等待的按键序列，再通知订阅者。
 
-Button 和 Confirm 即使在后续步骤返回错误时，也会发布已接受的 `Applied` 或 `Started` 结果。物理输入还会发布其保留的 UI 错误，包括值未改变但旧错误被清除的情况。`Button.Press`、`Confirm.Request` 与语义动作直接返回错误，并保留上一次物理输入的反馈。Confirm 将同步领域通知延迟到请求结果和 UI 反馈结算后统一发布，答案始终仅由领域所有者持有。
+所有者返回错误时，请求已被接受的 `Applied` 或 `Started` 效果仍然保留。按键或点击发起的请求把错误留在控件上，直到下一次请求。`Button.Press`、`Value.Request`、`Slider.Request` 与语义动作把错误返回给调用方，控件上关于上一次按键或点击的反馈保持不变。
 
 UI 反馈属于最近一次 UI 请求。回调同步发起新请求后，较早请求的返回不能覆盖新反馈。Form 在既有提交身份内按相同规则记录取消反馈，成功重试会清除之前的取消错误。类型化的程序请求与语义请求仍直接返回自己的结果和错误。
 
-领域回调必须返回合法的 `scene.ActionState`。类型化动作、Confirm、`RowsConfig.Act` 和 Form 共用 `ActionState.Validate`；未知结果会在成为控制器接纳的结果前被拒绝，返回 `scene.ErrInvalid` 并保留领域原始错误。拒绝非法报告不会回滚外部所有者已经执行的效果。
+领域回调必须返回合法的 `scene.ActionState`。类型化动作、`ValueConfig.Change`、`RowsConfig.Act` 和 Form 共用 `ActionState.Validate`；未知结果会在成为控制器接纳的结果前被拒绝，返回 `scene.ErrInvalid` 并保留领域原始错误。拒绝非法报告不会回滚外部所有者已经执行的效果。
 
 Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started` 结果及提交 ID。`Started` 继续等待结算，其伴随错误可通过 `Submission` 和 `Error` 查询。显式取代旧提交时返回 `ErrSubmissionStale`，但不抹掉旧回调已经接受的效果。
 
@@ -113,7 +118,7 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 多行编辑器启用 `text.LayoutConfig.ReserveCaret`。逻辑行恰好填满末行时，投影添加空续行容纳末尾插入位置。高度、滚动、垂直移动、命中和选区共用这份投影，行号槽和缩放同样遵守此映射。每个视图只重新排版会话替换的行。撤销和重做对被替换的行执行同样的操作。普通文本布局仅在明确请求这项编辑策略时才改变被动行数。
 
-用 `ElementSpec.SpaceAfter` 请求可移除的尾空格。标签会与相邻字素合并时，编辑器也会插入分隔空格。移除元素或在投影中省略它会一并去掉归它所有的空格。用户重新输入的空格归正文所有。`EditContent.Split` 返回正文和按字节定位的元素，`Editor.ResetContent` 一次重建文档并赋予新身份，偏移相同时保留原顺序。内部剪回保留元素值，外部剪贴板只传递文本。`Text.Reset` 和编辑器重置会清空撤销与剪回历史，并使原有的 `Editor.Target` 失效。
+用 `ElementSpec.SpaceAfter` 请求可移除的尾空格。标签会与相邻字素合并时，编辑器也会插入分隔空格。移除元素或在投影中省略它会一并去掉归它所有的空格。用户重新输入的空格归正文所有。`EditContent.Split` 返回正文和按字节定位的元素，`Editor.ResetContent` 一次重建文档并赋予新身份，偏移相同时保留原顺序。内部剪回保留元素值，外部剪贴板只传递文本。`EditSession.Reset` 和 `Editor.ResetContent` 会清空撤销与剪回历史，并使原有的 `Editor.Target` 失效。
 
 `Editor.RemoveElements` 将同类元素的删除合并为一次撤销操作，各个视图都按实际删除的区间映射光标。用 `change.Position(offset)` 跟踪区间之间未改动的文本。`change.Bounds()` 返回包含所有改动的字节范围，起点共用，前后两个终点都不包含在内。插入和恢复元素时才会调用准入回调。粘贴的内容经过滤变为空时会保留选区。
 

@@ -104,21 +104,9 @@ func (b *Button) Availability() scene.Availability { return b.action.Availabilit
 
 // Press checks the current action policy and invokes its owner. It panics during presentation or observation; action failures are returned unchanged.
 func (b *Button) Press(ctx context.Context) (scene.ActionResult[struct{}], error) {
-	return b.press(ctx, false)
-}
-
-func (b *Button) press(ctx context.Context, recordError bool) (scene.ActionResult[struct{}], error) {
 	requireMutable(b.element)
-	var turn *byte
-	if recordError {
-		turn = b.feedback.begin()
-	}
 	result, err := b.action.Invoke(ctx, struct{}{})
-	changed := result.State != scene.Unchanged
-	if recordError {
-		changed = b.feedback.finish(turn, err) || changed
-	}
-	if changed {
+	if result.State != scene.Unchanged {
 		b.element.Invalidate()
 	}
 	return result, err
@@ -142,10 +130,11 @@ func (b *Button) Stage(frame scene.Frame) {
 	b.pointer.Stage(frame, frame.Bounds())
 }
 
+// Do activates the button for a reader, who finds what went wrong in [Button.Error]. It
+// reports whether the action was available.
 func (b *Button) Do(action keymap.Action) bool {
-	if action != Activate {
-		return false
-	}
-	_, _ = b.press(context.Background(), true)
-	return true
+	return action == Activate && b.feedback.run(b.element, func() (scene.ActionState, error) {
+		result, err := b.action.Invoke(context.Background(), struct{}{})
+		return result.State, err
+	})
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -128,9 +129,9 @@ func TestEveryControlsMapCanMoveTheFocus(t *testing.T) {
 		"button": base.NewButton(base.ButtonConfig{Label: "go", Keys: keys, Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
 			return scene.ActionResult[struct{}]{}, nil
 		}}),
-		"confirm": base.NewConfirm(base.ConfirmConfig{Keys: keys}),
-		"editor":  base.NewEditor(base.EditorConfig{Keys: keys}),
-		"slider":  base.NewSlider(base.SliderConfig{Maximum: 5, Keys: keys}),
+		"across": base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("yes", "no"), Keys: keys}),
+		"editor": base.NewEditor(base.EditorConfig{Keys: keys}),
+		"slider": base.NewSlider(base.SliderConfig{Maximum: 5, Keys: keys}),
 	}
 	for name, control := range rowControls(keys, func(string) {}) {
 		controls[name] = control

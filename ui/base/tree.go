@@ -15,7 +15,7 @@ import (
 // them, and [TreeConfig.Depth] says how deep each one is.
 // Construct it with [NewTree]. A Tree must not be copied after first use.
 type Tree[T any] struct {
-	rows[T]
+	collection[T]
 	depth  func(T) int
 	indent int
 	// nodes hold the place of each item in the hierarchy. The rows' order lists the
@@ -44,16 +44,14 @@ type TreeConfig[T any] struct {
 	Indent int
 }
 
-// NewTree panics for a negative Indent or two items that share a key.
+// NewTree panics for a negative MaxRows or Indent, or two items that share a key.
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	requireNonNegative("tree Indent", config.Indent)
 	t := &Tree[T]{depth: config.Depth, indent: config.Indent}
 	if t.indent == 0 {
 		t.indent = treeIndent
 	}
-	t.configure(config.RowsConfig, rowsPolicy[T]{
-		describe: t.describeNode, paint: t.paintNode, own: t.turn, click: Activate,
-	})
+	t.configure(config.RowsConfig, rowsPolicy[T]{describe: t.describeNode, paint: t.paintNode, handle: t.turn})
 	t.present(config.RowsConfig, treeKeys, func() scene.Semantic {
 		return scene.Semantic{Role: scene.RoleTree}
 	}, t.branchAction(true), t.branchAction(false))
@@ -81,7 +79,7 @@ func (t *Tree[T]) SetItems(items []T) {
 			}
 		}
 		if t.Shown() != 0 {
-			cursor = successor(t.source(t.cursor))
+			cursor = successor(t.place(t.cursor))
 		}
 	})
 	t.publish(func() ([]int, int) {
@@ -162,7 +160,7 @@ func (t *Tree[T]) set(row int, open bool) bool {
 		return false
 	}
 	t.publish(func() ([]int, int) {
-		node, cursor, order := &t.nodes[at], t.source(t.cursor), t.order
+		node, cursor, order := &t.nodes[at], t.place(t.cursor), t.order
 		node.open = open
 		if open {
 			order = slices.Insert(order, row+1, visible(nil, t.nodes, at+1, node.end)...)
@@ -180,7 +178,7 @@ func (t *Tree[T]) branchAt(row int) (at int, ok bool) {
 	if row < 0 || row >= t.Shown() {
 		return 0, false
 	}
-	at = t.source(row)
+	at = t.place(row)
 	return at, t.nodes[at].branch(at)
 }
 
@@ -212,9 +210,9 @@ func (t *Tree[T]) out(row int) bool {
 	if row < 0 || row >= t.Shown() {
 		return false
 	}
-	depth := t.nodes[t.source(row)].depth
+	depth := t.nodes[t.place(row)].depth
 	for above := row - 1; above >= 0; above-- {
-		if t.nodes[t.source(above)].depth < depth {
+		if t.nodes[t.place(above)].depth < depth {
 			t.Select(above)
 			return true
 		}

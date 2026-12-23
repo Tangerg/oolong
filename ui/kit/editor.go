@@ -16,7 +16,7 @@ import (
 
 // EditorConfig carries the [base.EditorConfig] in Behavior and adds the prompt and
 // help appearance. The skin draws the field with its theme, so Behavior.Look must be
-// left zero.
+// nil.
 type EditorConfig struct {
 	Behavior base.EditorConfig
 	Scope    *ThemeScope
@@ -44,12 +44,10 @@ type Editor struct {
 // unlimited, so an editor that should stay short sets its cap.
 func NewEditor(config EditorConfig) *Editor {
 	look := newAppearance(config.Scope)
-	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == (base.Look{}))
-	c := &Editor{
-		appearance: look, prompt: config.Prompt, hints: slices.Clone(config.Hints),
-		editor: base.NewEditor(config.Behavior),
-	}
-	c.editor.Element().SetPaint(func(frame scene.Frame) { c.editor.DrawWith(frame, c.appearance.theme.Look()) })
+	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == nil)
+	behavior := config.Behavior
+	behavior.Look = look
+	c := &Editor{appearance: look, prompt: config.Prompt, hints: slices.Clone(config.Hints), editor: base.NewEditor(behavior)}
 	c.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: c.editor.Element(), Size: layout.Flex(1)}},
 		Element: scene.ElementConfig{Measure: layout.MeasureRows(c.HeightForWidth), Paint: func(frame scene.Frame) {

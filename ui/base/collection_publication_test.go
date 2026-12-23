@@ -25,13 +25,16 @@ func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testi
 				part, change = l.Element(), func() { l.SetItems([]int{3}) }
 				complete = func() bool { n, ok := l.Current(); return ok && n == 3 && l.Selected() == 0 }
 			case "select":
-				s := base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b"), Initial: "b"})
-				part, change = s.Element(), func() { s.SetOptions(base.Options("b", "a")) }
-				complete = func() bool { n, ok := s.Chosen(); return ok && n.Value == "b" && s.Options()[0].Value == "b" }
+				s := base.NewSelect(base.SelectConfig[string]{Items: base.Options("a", "b"), Initial: "b"})
+				part, change = s.Element(), func() { s.SetItems(base.Options("c", "a")) }
+				complete = func() bool {
+					n, ok := s.Chosen()
+					return ok && n.Value == "a" && s.Selected() == 1 && s.Revision() == 1
+				}
 			case "multi":
-				m := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"b"}})
-				part, change = m.Element(), func() { m.SetOptions(base.Options("b", "a")) }
-				complete = func() bool { return slices.Equal(m.Taken(), []string{"b"}) && m.Options()[0].Value == "b" }
+				m := base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("a", "b"), Initial: []string{"b"}})
+				part, change = m.Element(), func() { m.SetItems(base.Options("b", "a")) }
+				complete = func() bool { return slices.Equal(m.Taken(), []string{"b"}) && m.Items()[0].Value == "b" }
 			case "sort":
 				l := numbers(cmp.Compare[int], 3, 1, 2)
 				part, change = l.Element(), func() { l.SortBy(0) }

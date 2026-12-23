@@ -14,13 +14,17 @@ Base supplies behavior that remains useful with a different appearance: editing,
 
 ## Values and parts
 
-A field controller owns its value. Form output and semantic values are projections. Validation and submission are typed operations with explicit results, rather than a callback that reads another writable copy. `EditSession` owns text and revision maps; editors own view-level interaction while composing the document.
+A control owns its answer. What a form submits, what automation reads and what is painted are all taken from it. `Select` and `Slider` keep the answer in a `base.Value[T]`: give the same one to several controls as their `Owner`, and they show and change one value, with no copy to keep in step. `EditSession` owns text and revision maps; editors own view-level interaction while composing the document.
 
-Default fields expose their current validation reason through semantic `Description` together with `StateInvalid`. Text and Editor project keyboard copy, cut and paste failures from `ClipboardError`; Confirm projects domain failures from `ChangeError`. These operation errors remain separate from `Field.Error` and do not become validation failures. The default renderer reserves one read-only feedback row, combining simultaneous reasons there while semantic observations retain their full text. Editor `MaxRows` caps text rows; feedback adds its own row.
+`Value.Set` puts a value in force. It is for the code that decides what the value is. `Value.Request` asks for one, as a key press, a click or an automation request does, and `ValueConfig.Change` decides. It returns `scene.Applied` to accept the value, `scene.Started` when it will call `Set` later, or `scene.Unchanged` to decline. Until that later call the earlier value stays in force, and asking for the earlier value withdraws the request that is waiting. Every control that shows the value has followed before any observer hears of a change.
 
-`SpokenField.Reply` parses, applies and then validates an answer. Choice and confirmation labels use Unicode case folding for exact matches and unambiguous prefixes; an exact label takes precedence over longer prefixes. A parse or admission refusal preserves the previous answer; a failed check retains the accepted draft for correction. An error does not prove that no effect occurred: a domain-controlled Confirm can apply or start a change and also report an error. `ErrReplyUnavailable` and `ErrValidationSuperseded` tell a spoken adapter to stop, while ordinary parse and validation failures allow another answer. The field does not roll back external domain effects.
+`base.NewField` puts a label above a control and, below it, a row for what is wrong with the answer. The control can be anything with an `Element()` and a `Revision()`: an editor of any height, a slider, a list, a tree or a control of your own. `Check` runs when focus leaves the control and when the form is submitted. What it found ends when the answer changes. If the check also reads something else, call `InvalidateValidation` when that changes.
 
-Initial settings belong in the component's `Config`. Change a live controller through its setters, such as `SetLabel`, `SetRows` and `SetLook`; read the corresponding `Label()`, `Rows()` and `Look()` methods. These commands check the scene's mutation phase and invalidate the affected element, so labels, geometry and automation observations cannot change behind an unchanged model revision. Presentation and pending-frame borrows refuse these mutations before the setting changes. Composite controllers delegate shared settings to their existing owner: Text uses its Editor's editing settings.
+A finding appears on the control's semantic node as `StateInvalid` with a `Description`. A control reports its own failures there too, such as a refused request or a failed copy, and shows them on a read-only row of its own. `Field.Error` holds only what the check found. Semantic observations keep the full text of a message that its row clips. Editor `MaxRows` caps text rows; feedback adds its own row.
+
+`Field.Ask` and `Field.Reply` put the question in words, for a control that implements `base.Spoken`. A reply names an option by its label, whatever the case of its letters. The beginning of a label is enough when no other label starts that way, and an exact label wins over a longer one. A reply the control cannot take changes nothing. One that fails the check stays, for the reader to correct. `ErrReplyUnavailable` and `ErrValidationSuperseded` tell the asker to stop, because other words would not help. An error does not prove that nothing happened: the owner of a value can apply or start a change and report an error next to it, and the field does not take that back.
+
+Initial settings belong in the component's `Config`. Change a live controller through its setters, such as `SetLabel`, `SetMaxRows` and `SetLook`; read the corresponding `Label()`, `MaxRows()` and `Look()` methods. These commands check the scene's mutation phase and invalidate the affected element, so labels, geometry and automation observations cannot change behind an unchanged model revision. Presentation and pending-frame borrows refuse these mutations before the setting changes. A field has no settings for the control in it; change those on the control.
 
 Several overlays over one interface, such as dialogs opened from one another, go in a `base.Layers`: `Show` puts an overlay on top or raises it, and the top modal overlay holds the keyboard until it is dismissed.
 
@@ -52,7 +56,7 @@ A tree takes its items as a flat list in the order a fully open tree shows them,
 
 `Row` draws a row in place of the default one. It receives a `RowView`, which holds the cells, the look of this frame and the pointer, and a `Row` with the item, what it reads as, what matched, its depth and whether it is selected, open or part of an answer. `view.Band(row.Selected)` fills a selected row and returns the style to write with. `view.Target(area, action)` gives an area of the row an action of its own and says whether the pointer is on it or holding it down. Where areas overlap the first one declared takes the pointer. A press that ends elsewhere, or whose rows have changed, runs nothing. Only rows that ask about the pointer are drawn again as it moves. `FollowSelection` keeps the cursor visible through a resize and moves it with the wheel.
 
-`Select` and `MultiSelect` show their options as the same kind of rows. An option is named by its `Key`, or by its label when it has none: `Choose("b")` and `SetTaken([]string{"a", "b"})` ask for options by name. An answer stays with its options when they are replaced. A click or `base.Toggle` takes an option of a `MultiSelect` or gives it back.
+`Select` and `MultiSelect` show their options as the same kind of rows, one below another, or side by side with `Axis: layout.Across`. An option is known by its value: `Choose(value)` and `SetTaken(values)` ask for options by value, an answer stays with its option when the options are replaced, and two options that share a value panic. `base.YesNo("Yes", "No")` offers a `Select[bool]` its two answers. A click or `base.Toggle` takes an option of a `MultiSelect` or gives it back.
 
 ## Typed collection and controller actions
 
@@ -63,11 +67,12 @@ List, Tree, Select, MultiSelect and Completion expose `base.ActionReadItems` on 
 | Controller | Action | Parameter | Result |
 | --- | --- | --- | --- |
 | List, Tree, MultiSelect, Completion | `scene.ActionSelect` | `CollectionIndex` | `CollectionSelection[T]` with the row under the cursor |
-| Select | `scene.ActionSelect` | Option key `string` | Chosen `Option[T]` |
+| Select | `scene.ActionSetValue` | The value `T` of an option | Value in force |
+| Slider | `scene.ActionSetValue` | `int` within the bounds | Value in force |
 | Completion | `scene.ActionActivate` | `CollectionIndex` | Accepted `Candidate` |
 | List, Tree | `scene.ActionActivate` and every ID in `RowsConfig.Actions` | `CollectionIndex` | `struct{}`; offered only with an `Act` callback, which runs after the cursor moves to the item |
 | List | `scene.ActionFill` | Pattern `string` | Current pattern; offered only with `Text` |
-| MultiSelect | `scene.ActionSetValue` | Option keys `[]string` | Keys of the options taken, in option order |
+| MultiSelect | `scene.ActionSetValue` | Option values `[]T` | Values taken, in option order |
 | Tree | `scene.ActionExpand`, `scene.ActionCollapse` | `CollectionIndex` | Current branch openness |
 | List | `base.ActionSort` | `SortOrder` | Detached current `*SortOrder`; offered only with `SortColumns` |
 | List | `base.ActionClearSort` | `struct{}` | `struct{}`; offered only with `SortColumns` |
@@ -75,17 +80,17 @@ List, Tree, Select, MultiSelect and Completion expose `base.ActionReadItems` on 
 | Form | `base.ActionReadSubmission` | `struct{}` | Current `Submission`, including its opaque ID |
 | Form | `base.ActionCancel` | The `SubmissionID` returned by submit | Current `Submission` |
 
-Actions compose the same owner operations as pointer and keyboard input. Setting the sort order already in force reports no change; `SortBy` reverses it. Setting the answer of a multi-select rejects keys that are not on offer and more choices than the limit before anything changes. A form cancellation request reports `Started` until the application settles the attempt; an old attempt ID cannot cancel a later submission.
+Actions compose the same owner operations as pointer and keyboard input. Setting the sort order already in force reports no change; `SortBy` reverses it. Setting an answer refuses a value that is not on offer, a number outside the bounds and more choices than the limit, before anything changes. A form cancellation request reports `Started` until the application settles the attempt; an old attempt ID cannot cancel a later submission.
 
 Completion activation accepts the addressed candidate in one operation, independently of the current selection. A later offer invalidates its address, so automation does not need a selection-then-accept sequence that could cross offer versions. Physical Enter continues to accept the current candidate. Closed or expired offers are unavailable to all collection actions.
 
 Opening or closing another branch of a tree keeps the cursor on its item. Closing a branch around the cursor moves the cursor to that branch. Either ends a key sequence that is still waiting before subscribers hear of the change.
 
-Button and Confirm publish accepted `Applied` or `Started` outcomes even when a later step returns an error. Physical input also publishes its retained UI error, including clearing an earlier error without changing the value. `Button.Press`, `Confirm.Request` and semantic actions return their errors directly and preserve the last physical-input feedback. Confirm batches synchronous domain notifications until its request outcome and UI feedback have settled; the domain remains the sole owner of the answer.
+A request keeps its accepted `Applied` or `Started` effect when its owner also returns an error. One made with a key or a click leaves the error on the control until the next request. `Button.Press`, `Value.Request`, `Slider.Request` and semantic actions return the error to their caller, and what the control shows about the last key or click stays.
 
 UI feedback belongs to the latest UI request. If a callback synchronously starts another request, the earlier return cannot replace that newer feedback. Form cancellation follows the same rule within its existing submission identity; a successful retry clears the earlier cancellation error. Typed programmatic and semantic requests keep returning their own result and error directly.
 
-Owner callbacks must return a valid `scene.ActionState`. Typed actions, Confirm, `RowsConfig.Act` and Form share `ActionState.Validate`; an unknown outcome returns `scene.ErrInvalid` together with any owner error, before it can become an accepted controller result. Refusing an invalid report does not roll back effects the external owner has already performed.
+Owner callbacks must return a valid `scene.ActionState`. Typed actions, `ValueConfig.Change`, `RowsConfig.Act` and Form share `ActionState.Validate`; an unknown outcome returns `scene.ErrInvalid` together with any owner error, before it can become an accepted controller result. Refusing an invalid report does not roll back effects the external owner has already performed.
 
 Form preserves the callback's `Applied` or `Started` result and submission ID alongside an error. `Started` remains pending and can still be settled; its accompanying error is available through `Submission` and `Error`. An explicitly superseded attempt reports `ErrSubmissionStale` without erasing effects already accepted by its callback.
 
@@ -113,7 +118,7 @@ Completion checks the full grapheme before a trigger. The @ sign in `café@exam
 
 Multiline editors opt into `text.LayoutConfig.ReserveCaret`. A full logical line receives an empty continuation row for its final insertion position. Height, scrolling, vertical movement, hit testing and selection all consume the same projection, including gutter and resize handling. Each view rewraps the lines replaced by the session. Undo and redo apply the same operation to the displaced lines. Ordinary text layouts keep their existing passive row count unless they request this editing policy.
 
-Use `ElementSpec.SpaceAfter` to request a removable trailing space. The editor also separates labels from neighboring graphemes when they would join. Removing or projecting out an element drops its owned spaces. Retyping a separator makes it ordinary text. `EditContent.Split` returns the plain text and byte-positioned elements. `Editor.ResetContent` rebuilds them with fresh identities in one publication, preserving the order of equal offsets. Internal yanks preserve values. The external clipboard carries plain text. `Text.Reset` and editor resets drop undo and kill history and invalidate any previously captured `Editor.Target`.
+Use `ElementSpec.SpaceAfter` to request a removable trailing space. The editor also separates labels from neighboring graphemes when they would join. Removing or projecting out an element drops its owned spaces. Retyping a separator makes it ordinary text. `EditContent.Split` returns the plain text and byte-positioned elements. `Editor.ResetContent` rebuilds them with fresh identities in one publication, preserving the order of equal offsets. Internal yanks preserve values. The external clipboard carries plain text. `EditSession.Reset` and `Editor.ResetContent` drop undo and kill history and invalidate any previously captured `Editor.Target`.
 
 `Editor.RemoveElements` deletes a family in one undo step. Every view maps its caret through the actual removals. Use `change.Position(offset)` to follow unchanged text between them. `change.Bounds()` returns the enclosing byte interval as a common start and two exclusive ends. Element admission runs for insertion and restoration, and leaves removal alone. Pasting text that becomes empty after filtering preserves the selection.
 

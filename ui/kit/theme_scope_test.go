@@ -101,14 +101,14 @@ func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 	scope, long := owner.Scope(), strings.Repeat("long ", 10)
 	tree := paths()
 	kit.Dress(tree, scope)
+	field, _ := lineField(long, "", nil)
+	kit.Dress(field, scope)
 	skins := map[string]any{
-		"button": kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: long}, Scope: scope}),
-		"dialog": kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: scope}),
-		"editor": kit.NewEditor(kit.EditorConfig{Scope: scope, Prompt: kit.Glyphs.Prompt}),
-		"form": kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{
-			base.NewConfirm(base.ConfirmConfig{Label: "sure?"}),
-		}}, Scope: scope}),
-		"input":    kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Label: long}, Scope: scope}),
+		"button":   kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: long}, Scope: scope}),
+		"dialog":   kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: scope}),
+		"editor":   kit.NewEditor(kit.EditorConfig{Scope: scope, Prompt: kit.Glyphs.Prompt}),
+		"field":    field,
+		"form":     kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{base.NewField(base.FieldConfig{Control: yesOrNo(nil)})}}, Scope: scope}),
 		"panel":    kit.NewPanel(kit.PanelConfig{Scope: scope}),
 		"picker":   kit.NewPicker(kit.PickerConfig[string]{Scope: scope}),
 		"settings": kit.NewSettings(kit.SettingsConfig[string]{Behavior: base.ListConfig[string]{Items: []string{long}, Text: strings.TrimSpace}, Scope: scope}),
@@ -199,8 +199,8 @@ func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing
 	scenes := scenetest.For(t)
 
 	owner := kit.NewThemeOwner(kit.Dark(kit.Glyphs{}))
-	first := kit.NewInput(kit.InputConfig{Scope: owner.Scope()})
-	second := kit.NewInput(kit.InputConfig{Scope: owner.Scope()})
+	first := kit.NewEditor(kit.EditorConfig{Scope: owner.Scope()})
+	second := kit.NewEditor(kit.EditorConfig{Scope: owner.Scope()})
 	armed := false
 	first.Element().SetFocusable(func() bool {
 		if armed {

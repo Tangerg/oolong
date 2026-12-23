@@ -115,48 +115,49 @@ func TestAPatternSetByAutomationNarrowsTheRowsItThenReads(t *testing.T) {
 	}
 }
 
-func TestSelectActionsNameOptionsByKey(t *testing.T) {
-	field := base.NewSelect(base.SelectConfig[int]{Options: []base.Option[int]{{Label: "one", Value: 1}, {Key: "again", Label: "one", Value: 2}}})
+func TestAutomationAnswersAChoiceByValue(t *testing.T) {
+	field := base.NewSelect(base.SelectConfig[int]{Items: numbered("one", "two")})
 	root := semanticOwner(t, field.Element())
 	for _, want := range []scene.ActionState{scene.Applied, scene.Unchanged} {
-		result, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSelect, "again")
-		if err != nil || result.State != want || result.Value.(base.Option[int]).Value != 2 || chosenValue(field) != 2 {
-			t.Fatalf("select = %+v, %v; chosen %d", result, err, chosenValue(field))
+		result, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, 1)
+		if err != nil || result.State != want || result.Value != 1 || field.Value() != 1 {
+			t.Fatalf("set value = %+v, %v; chosen %d", result, err, field.Value())
 		}
 	}
-	if _, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSelect, "two"); !errors.Is(err, scene.ErrUnavailable) {
-		t.Fatalf("an option that is not on offer = %v", err)
+	if _, err := root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, 2); !errors.Is(err, scene.ErrUnavailable) {
+		t.Fatalf("a value that is not on offer = %v", err)
+	}
+	if node := observedNode(t, root, field.Element()); node.Role != scene.RoleList || node.Value != "two" {
+		t.Fatalf("chosen option is observed as %+v", node.Semantic)
 	}
 }
 
-func TestMultiSelectActionsNameOptionsByKeyAndHonorTheLimit(t *testing.T) {
-	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{})
-	multi.SetOptions([]base.Option[int]{{Label: "one", Value: 1}, {Key: "again", Label: "one", Value: 1}, {Label: "two", Value: 2}})
-	multi.SetLimit(1)
+func TestAutomationTakesSeveralChoicesWithinTheirLimit(t *testing.T) {
+	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{Items: numbered("one", "again", "two"), Limit: 1})
 	root := semanticOwner(t, multi.Element())
-	result, err := root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, []string{"one", "one"})
-	if err != nil || result.State != scene.Applied || !slices.Equal(result.Value.([]string), []string{"one"}) {
-		t.Fatalf("set values = %+v, %v", result, err)
+	for _, step := range []struct {
+		values []int
+		state  scene.ActionState
+	}{{[]int{1, 1}, scene.Applied}, {[]int{1}, scene.Unchanged}} {
+		result, err := root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, step.values)
+		if err != nil || result.State != step.state || !slices.Equal(result.Value.([]int), []int{1}) {
+			t.Fatalf("set values %v = %+v, %v", step.values, result, err)
+		}
 	}
-	result, err = root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, []string{"one"})
-	if err != nil || result.State != scene.Unchanged {
-		t.Fatalf("repeated chosen value = %+v, %v", result, err)
-	}
-	for _, keys := range [][]string{{"one", "again"}, {"three"}} {
-		if _, err = root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, keys); !errors.Is(err, scene.ErrUnavailable) {
-			t.Fatalf("unavailable options %q = %v", keys, err)
+	for _, values := range [][]int{{0, 1}, {3}} {
+		if _, err := root.Invoke(t.Context(), multi.Element().Target(), scene.ActionSetValue, values); !errors.Is(err, scene.ErrUnavailable) {
+			t.Fatalf("unavailable values %v = %v", values, err)
 		}
 	}
 	revision := semanticRevision(t, root, multi.Element())
 	read, err := root.Invoke(t.Context(), multi.Element().Target(), base.ActionReadItems, base.CollectionQuery{ContentRevision: revision})
 	testcheck.NoError(t, err)
 	rows := read.Value.(base.CollectionPage[base.Option[int]]).Rows
-	if len(rows) != 3 || !rows[0].Taken || rows[1].Taken || rows[2].Taken || rows[1].Item.Key != "again" {
-		t.Fatalf("options with one label and value = %+v", rows)
+	if len(rows) != 3 || rows[0].Taken || !rows[1].Taken || rows[2].Taken || rows[1].Text != "again" {
+		t.Fatalf("options read = %+v", rows)
 	}
-	observed, err := root.Observe(scene.Query{})
-	if err != nil || observed.Nodes[0].Value != "one" {
-		t.Fatalf("chosen semantic value = %+v, %v", observed, err)
+	if node := observedNode(t, root, multi.Element()); node.Value != "again" {
+		t.Fatalf("chosen options are observed as %+v", node.Semantic)
 	}
 }
 

@@ -50,6 +50,25 @@ func TestCancellationMayStartANewerCapture(t *testing.T) {
 	}
 }
 
+func TestARedrawDuringCancellationCannotRetargetThePress(t *testing.T) {
+	a, b := control(), control()
+	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a.element), item("b", b.element)}})
+	r := root(t, g.Element())
+	draw(t, r, 10, 2, 0)
+	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
+	a.onEvent = func(event scene.Event) {
+		if mouse, ok := event.Input().(input.Mouse); ok && mouse.Action == input.MouseCancel {
+			a.onEvent = nil
+			testcheck.NoError(t, g.Move(0, 1))
+			draw(t, r, 10, 2, 0)
+		}
+	}
+	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(0, 1)})
+	if got := mouseActions(b.events); !slices.Equal(got, []input.MouseAction{input.MouseDown}) {
+		t.Fatalf("the press left what was under it when it arrived: %v", got)
+	}
+}
+
 func TestAbnormalCallbackDoesNotClearNewerCapture(t *testing.T) {
 	a, b := control(), control()
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("a", a.element), item("b", b.element)}})

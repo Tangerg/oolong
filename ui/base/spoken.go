@@ -14,94 +14,130 @@ import (
 // requested effect; an adapter must stop rather than repeat or roll it back.
 var ErrReplyUnavailable = errors.New("base: reply unavailable")
 
-// SpokenField accepts answers without mounting a scene. Reply parses and applies
-// an answer before checking the resulting draft. A parse or admission refusal
-// leaves the answer unchanged; a failed check retains the accepted draft so the
-// caller can correct it. Error alone does not imply that no effect occurred:
-// an external owner can return Applied or Started together with an error.
-// ErrReplyUnavailable and ErrValidationSuperseded tell adapters to stop; repeating
-// the input cannot repair an owner failure or restore a superseded request.
-type SpokenField interface {
-	Field
-	Ask() string
+// Spoken is a [Control] that can also be answered in words, without a scene.
+type Spoken interface {
+	// Ask puts a question about label in words, with what may be answered.
+	Ask(label string) string
+	// Reply takes an answer in words. One the control cannot read or does not offer
+	// changes nothing and can be corrected. [ErrReplyUnavailable] reports what no other
+	// words would help with.
 	Reply(said string) error
 }
 
 var (
-	_ SpokenField = (*Text)(nil)
-	_ SpokenField = (*Confirm)(nil)
-	_ SpokenField = (*Select[struct{}])(nil)
-	_ SpokenField = (*MultiSelect[struct{}])(nil)
+	_ Spoken = (*Editor)(nil)
+	_ Spoken = (*Slider)(nil)
+	_ Spoken = (*Select[struct{}])(nil)
+	_ Spoken = (*MultiSelect[struct{}])(nil)
 )
 
-func (s *Select[T]) Ask() string {
-	return s.label + spokenOptions(s.list.items)
+// Ask adds the placeholder to the question.
+func (e *Editor) Ask(label string) string { return askWithin(label, e.placeholder) }
+
+// Reply replaces the text.
+func (e *Editor) Reply(said string) error {
+	e.SetText(said)
+	return nil
 }
 
-// Reply takes a number or one of the labels.
-func (s *Select[T]) Reply(said string) error {
-	return s.validate(func() error {
-		at, err := choose(said, s.list.items)
-		if err != nil {
-			return err
+// Ask adds the bounds to the question.
+func (s *Slider) Ask(label string) string {
+	return askWithin(label, fmt.Sprintf("%d to %d", s.minimum, s.maximum))
+}
+
+// Reply takes a whole number within the bounds.
+func (s *Slider) Reply(said string) error {
+	value, err := strconv.Atoi(strings.TrimSpace(said))
+	if err != nil {
+		return fmt.Errorf("%q is not a whole number", said)
+	}
+	if !s.admits(value) {
+		return fmt.Errorf("%d is not between %d and %d", value, s.minimum, s.maximum)
+	}
+	return s.owner.reply(value)
+}
+
+// Ask lists the options, numbered when each has a line of its own.
+func (c *choices[T]) Ask(label string) string {
+	if len(c.items) == 0 {
+		return label
+	}
+	names := make([]string, len(c.items))
+	for i, option := range c.items {
+		names[i] = option.Label
+		if !c.across() {
+			names[i] = fmt.Sprintf("%d) %s", i+1, option.Label)
 		}
-		s.list.Select(at)
-		return nil
-	}, s.Revision, s.checkAnswer)
+	}
+	if c.across() {
+		return askWithin(label, strings.Join(names, "/"))
+	}
+	return label + ": " + strings.Join(names, " ")
 }
 
-func (m *MultiSelect[T]) Ask() string {
-	return m.label + spokenOptions(m.list.items) + " — several, separated by commas"
+// Reply takes the number or the label of an option, whichever [Select.Ask] offers.
+func (s *Select[T]) Reply(said string) error {
+	at, err := s.named(said)
+	if err != nil {
+		return err
+	}
+	return s.owner.reply(s.items[at].Value)
+}
+
+func (m *MultiSelect[T]) Ask(label string) string {
+	return m.choices.Ask(label) + " — several, separated by commas"
 }
 
 // Reply takes numbers or labels, separated by commas. A reply that is exactly one
 // label is that choice even when the label itself contains a comma. Nothing at all
 // takes nothing, which is how a reader says they want none of them.
 func (m *MultiSelect[T]) Reply(said string) error {
-	return m.validate(func() error {
-		parts := strings.Split(said, ",")
-		if named := namedBy(strings.TrimSpace(said), m.list.items); named.exact >= 0 && !named.ambiguousExact {
-			parts = []string{said}
+	requireMutable(m.element)
+	parts := strings.Split(said, ",")
+	if named := namedBy(strings.TrimSpace(said), m.items); named.exact >= 0 && !named.ambiguousExact {
+		parts = []string{said}
+	}
+	var taken []int
+	for _, part := range parts {
+		if strings.TrimSpace(part) == "" {
+			continue
 		}
-		var taken []int
-		for _, part := range parts {
-			if strings.TrimSpace(part) == "" {
-				continue
-			}
-			at, err := choose(part, m.list.items)
-			if err != nil {
-				return err
-			}
-			taken = append(taken, at)
+		at, err := m.named(part)
+		if err != nil {
+			return err
 		}
-		slices.Sort(taken)
-		taken = slices.Compact(taken)
-		if !m.admits(len(taken)) {
-			return fmt.Errorf("at most %d may be chosen", m.limit)
-		}
-		m.store(taken)
-		return nil
-	}, m.Revision, m.checkAnswer)
+		taken = append(taken, at)
+	}
+	slices.Sort(taken)
+	taken = slices.Compact(taken)
+	if !m.admits(len(taken)) {
+		return fmt.Errorf("at most %d may be chosen", m.limit)
+	}
+	m.store(taken)
+	return nil
 }
 
-func spokenOptions[T any](options []Option[T]) string {
-	var b strings.Builder
-	for i, option := range options {
-		b.WriteString(" ")
-		b.WriteString(strconv.Itoa(i + 1))
-		b.WriteString(") ")
-		b.WriteString(option.Label)
+// askWithin puts what may be answered in brackets after the question.
+func askWithin(label, answers string) string {
+	if answers == "" {
+		return label
 	}
-	if b.Len() == 0 {
-		return ""
+	return label + " (" + answers + ")"
+}
+
+// named is the option a reply means. A number counts only where the question numbered
+// its options.
+func (c *choices[T]) named(said string) (int, error) {
+	if c.across() {
+		return chooseLabel(strings.TrimSpace(said), c.items)
 	}
-	return ":" + b.String()
+	return choose(said, c.items)
 }
 
 // choose reads a reply as a label or a 1-based number. A label said exactly is
 // what was meant, so it wins over the number it might also be; a numeral that is
 // one choice's number and another choice's label cannot be settled and is refused.
-func choose[T any](said string, options []Option[T]) (int, error) {
+func choose[T comparable](said string, options []Option[T]) (int, error) {
 	said = strings.TrimSpace(said)
 	n, err := strconv.Atoi(said)
 	if err != nil {
@@ -123,7 +159,7 @@ func choose[T any](said string, options []Option[T]) (int, error) {
 	}
 }
 
-func chooseLabel[T any](said string, options []Option[T]) (int, error) {
+func chooseLabel[T comparable](said string, options []Option[T]) (int, error) {
 	if said == "" {
 		return 0, errors.New("nothing was said")
 	}
@@ -148,7 +184,7 @@ type naming struct {
 	ambiguousExact, ambiguousPrefix bool
 }
 
-func namedBy[T any](said string, options []Option[T]) naming {
+func namedBy[T comparable](said string, options []Option[T]) naming {
 	found := naming{exact: -1, prefix: -1}
 	for i, option := range options {
 		switch {

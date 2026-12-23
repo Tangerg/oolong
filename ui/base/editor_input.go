@@ -80,7 +80,7 @@ var editorActions = map[keymap.Action]func(*Editor){
 	Undo:           (*Editor).Undo,
 	Redo:           (*Editor).Redo,
 	SelectAll:      (*Editor).SelectAll,
-	Copy:           func(e *Editor) { e.recordClipboard(e.Copy()) },
-	Cut:            func(e *Editor) { e.recordClipboard(e.Cut()) },
+	Copy:           func(e *Editor) { e.transfer(e.Copy) },
+	Cut:            func(e *Editor) { e.transfer(e.Cut) },
 	Paste:          (*Editor).pasteFromInput,
 }

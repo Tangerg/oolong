@@ -2,7 +2,6 @@ package base_test
 
 import (
 	"image"
-	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -11,73 +10,42 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-func TestChoiceFieldsEndTheListsAcceptedGesture(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	for _, test := range []struct {
-		name     string
-		multiple bool
-	}{
-		{"select", false},
-		{"multi", true},
-	} {
-		for _, end := range []string{"outside release", "label press", "blur"} {
-			t.Run(end+"/"+test.name, func(t *testing.T) {
-				one := base.NewSelect(base.SelectConfig[string]{Label: "Choice"})
-				many := base.NewMultiSelect(base.MultiSelectConfig[string]{Label: "Choice"})
-				one.SetOptions(base.Options("a", "b", "c"))
-				many.SetOptions(base.Options("a", "b", "c"))
-				var field base.Field = one
-				if test.multiple {
-					field = many
-				}
-				root := scenes.Mount(field)
-				root.Draw(grid.NewSurface(8, 4).View())
-				scenes.Focus(field, true)
-				if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 1)}) {
-					t.Fatal("primary press refused")
-				}
-				switch end {
-				case "outside release":
-					root.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: image.Pt(1, 8)})
-				case "label press":
-					root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 0)})
-				case "blur":
-					scenes.Focus(field, false)
-				}
-				if root.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft, Pos: image.Pt(1, 3)}) && end != "blur" {
-					t.Fatal("ended gesture continued selecting")
-				}
-				if test.multiple {
-					many.Toggle()
-					if !slices.Equal(many.Taken(), []string{"a"}) {
-						t.Fatalf("orphan drag moved the cursor: %v", many.Taken())
-					}
-				} else if chosen, _ := one.Chosen(); chosen.Value != "a" {
-					t.Fatalf("orphan drag selected %q", chosen.Value)
-				}
-			})
-		}
+func TestALabelledChoiceEndsTheGestureItAccepted(t *testing.T) {
+	for _, end := range []string{"outside release", "label press", "blur"} {
+		t.Run(end, func(t *testing.T) {
+			scenes := scenetest.For(t)
+			choice := base.NewSelect(base.SelectConfig[string]{Items: base.Options("a", "b", "c")})
+			field := base.NewField(base.FieldConfig{Label: "Choice", Control: choice})
+			root := scenes.Mount(field)
+			root.Draw(grid.NewSurface(8, 4).View())
+			scenes.Focus(field, true)
+			if !root.Handle(regionPress(1, 1)) {
+				t.Fatal("primary press refused")
+			}
+			switch end {
+			case "outside release":
+				root.Handle(regionRelease(1, 8))
+			case "label press":
+				root.Handle(regionPress(1, 0))
+			case "blur":
+				scenes.Focus(field, false)
+			}
+			if root.Handle(regionDrag(1, 3)) && end != "blur" {
+				t.Fatal("ended gesture continued selecting")
+			}
+			if choice.Value() != "a" {
+				t.Fatalf("orphan drag selected %q", choice.Value())
+			}
+		})
 	}
 }
 
-func TestClippedFieldsRejectInvisiblePresses(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	for name, field := range map[string]base.Field{
-		"text":    base.NewText(base.TextConfig{Label: "Label"}),
-		"confirm": base.NewConfirm(base.ConfirmConfig{Label: "Label"}),
-		"select":  selectWith(base.Options("a", "b")),
-		"multi":   multiWith(base.Options("a", "b")),
-	} {
-		t.Run(name, func(t *testing.T) {
-			view := grid.NewSurface(3, 1).View().Sub(image.Rect(-2, -1, 8, 4))
-			root := scenes.Mount(field)
-			root.Draw(view)
-			if root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(0, 1)}) {
-				t.Fatal("clipped part of the field accepted a press")
-			}
-		})
+func TestAClippedFieldRejectsInvisiblePresses(t *testing.T) {
+	field, _ := lineField("Label", "", nil)
+	root := scenetest.For(t).Mount(field)
+	root.Draw(grid.NewSurface(3, 1).View().Sub(image.Rect(-2, -1, 8, 4)))
+	if root.Handle(regionPress(0, 1)) {
+		t.Fatal("clipped part of the field accepted a press")
 	}
 }
 
@@ -112,25 +80,14 @@ func TestPrimaryControlsRejectAnotherButtonsDrag(t *testing.T) {
 	}
 }
 
-func TestChoiceFieldsDoNotScrollThroughTheirLabels(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	for _, multiple := range []bool{false, true} {
-		one := base.NewSelect(base.SelectConfig[string]{Label: "Choice"})
-		many := base.NewMultiSelect(base.MultiSelectConfig[string]{Label: "Choice"})
-		one.SetOptions(base.Options("a", "b", "c"))
-		many.SetOptions(base.Options("a", "b", "c"))
-		var field base.Field = one
-		if multiple {
-			field = many
-		}
-		root := scenes.Mount(field)
-		root.Draw(grid.NewSurface(8, 2).View())
-		if root.Handle(input.Mouse{Action: input.WheelDown, Pos: image.Pt(0, 0)}) {
-			t.Fatal("label wheel was treated as a list wheel")
-		}
-		if !root.Handle(input.Mouse{Action: input.WheelDown, Pos: image.Pt(0, 1)}) {
-			t.Fatal("visible list wheel was refused")
-		}
+func TestAChoiceDoesNotScrollThroughItsLabel(t *testing.T) {
+	choice := base.NewSelect(base.SelectConfig[string]{Items: base.Options("a", "b", "c")})
+	root := scenetest.For(t).Mount(base.NewField(base.FieldConfig{Label: "Choice", Control: choice}))
+	root.Draw(grid.NewSurface(8, 2).View())
+	if root.Handle(input.Mouse{Action: input.WheelDown, Pos: image.Pt(0, 0)}) {
+		t.Fatal("label wheel was treated as a list wheel")
+	}
+	if !root.Handle(input.Mouse{Action: input.WheelDown, Pos: image.Pt(0, 1)}) {
+		t.Fatal("visible list wheel was refused")
 	}
 }

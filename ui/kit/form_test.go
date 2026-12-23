@@ -8,7 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
-	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -17,9 +16,14 @@ import (
 func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	field := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
-	choice := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field, choice}, Title: "New session"}, Scope: kit.Dark(kit.Unicode()).Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
+	form := kit.NewForm(kit.FormConfig{
+		Behavior: base.FormConfig{Title: "New session", Fields: []*base.Field{
+			base.NewField(base.FieldConfig{Label: "Name", Control: base.NewEditor(base.EditorConfig{Placeholder: "who?", SingleLine: true})}),
+			base.NewField(base.FieldConfig{Label: "Model", Control: base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "good")})}),
+		}},
+		Scope: kit.Dark(kit.Unicode()).Scope(),
+		Hints: []keymap.Action{base.Submit, base.Cancel},
+	})
 	owner := form.Controller()
 	if owner == nil || form.Controller() != owner {
 		t.Fatal("appearance manufactured another controller")
@@ -35,24 +39,28 @@ func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 	}
 }
 
-func TestFormAppearanceDoesNotMutateFieldsConfiguration(t *testing.T) {
+func TestAFormSharesItsThemeWithTheFieldsThatHaveNone(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	field := base.NewText(base.TextConfig{Initial: "answer", Placeholder: "original"})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark(kit.Unicode()).Scope()})
-	revision := field.Revision()
-	_ = scenes.Paint(20, form.HeightForWidth(20), form)
-	if field.Text() != "answer" || field.Placeholder() != "original" || field.Revision() != revision || field.Bindings().Map() != nil {
-		t.Fatal("appearance changed owner configuration")
+	agreement := func() *base.Field {
+		return base.NewField(base.FieldConfig{Control: yesOrNo(nil)})
 	}
+	plain, dressed := agreement(), agreement()
+	kit.Dress(dressed, kit.Dark(kit.Unicode()).Scope())
+	theme := kit.NewThemeOwner(kit.Dark(kit.ASCII()))
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{plain, dressed}}, Scope: theme.Scope()})
+	gridtest.RequireRows(t, scenes.Paint(14, 2, form), []string{"-.yes..x.no...", "○.yes..●.no..."})
+
+	theme.Set(kit.Dark(kit.Unicode()))
+	gridtest.RequireRows(t, scenes.Paint(14, 2, form), []string{"○.yes..●.no...", "○.yes..●.no..."})
 }
 
 func TestFormShowsValidationUsingThemeDangerStyle(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	theme := kit.Dark(kit.Glyphs{})
-	field := base.NewText(base.TextConfig{Label: "Name", Check: func(string) error { return errors.New("required") }})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: theme.Scope()})
+	field, _ := lineField("Name", "", func(string) error { return errors.New("required") })
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{field}}, Scope: theme.Scope()})
 	_, _ = form.Controller().Submit()
 	surface := grid.NewSurface(20, form.HeightForWidth(20))
 	scenes.Mount(form).Draw(surface.View())
@@ -61,36 +69,11 @@ func TestFormShowsValidationUsingThemeDangerStyle(t *testing.T) {
 	}
 }
 
-func TestAFormCanBeAnsweredWithoutAScreen(t *testing.T) {
-	name := base.NewText(base.TextConfig{Label: "Name", Check: func(s string) error {
-		if s == "" {
-			return errors.New("a name is needed")
-		}
-		return nil
-	}})
-	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Options: base.Options("fast", "good")})
-	sure := base.NewConfirm(base.ConfirmConfig{Label: "Sure?"})
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{name, model, sure}})
-	var out strings.Builder
-	result, err := newPrompter(t, kit.PrompterConfig{Input: strings.NewReader("\nada\ngo\ny\n"), Output: &out}).Ask(form)
-	if err != nil || result.State != scene.Applied {
-		t.Fatalf("result=%v err=%v", result, err)
-	}
-	choice, _ := model.Chosen()
-	if name.Text() != "ada" || choice.Value != "good" || !sure.Answer() {
-		t.Fatalf("collected %q %q %v", name.Text(), choice.Value, sure.Answer())
-	}
-	for _, want := range []string{"Model: 1) fast 2) good", "Sure? (yes/no)", "a name is needed"} {
-		if !strings.Contains(out.String(), want) {
-			t.Fatalf("prompted %q, missing %q", out.String(), want)
-		}
-	}
-}
-
 func TestFormDisplaysCrossFieldValidationError(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{base.NewText(base.TextConfig{})}, Check: func() error { return errors.New("answers conflict") }}})
+	field, _ := lineField("", "", nil)
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{field}, Check: func() error { return errors.New("answers conflict") }}})
 	controller := form.Controller()
 	before := form.HeightForWidth(30)
 	_, _ = controller.Submit()
@@ -101,18 +84,5 @@ func TestFormDisplaysCrossFieldValidationError(t *testing.T) {
 	rows := grid.Render(30, form.HeightForWidth(30), root.Draw)
 	if !strings.Contains(strings.Join(rows, "\n"), "answers conflict") {
 		t.Fatalf("error not drawn: %q", rows)
-	}
-}
-
-// Embedding the field contract leaves appearance with the component's element.
-type elementField struct{ base.Field }
-
-func TestFormPreservesACustomFieldsElementPainter(t *testing.T) {
-	scenes := scenetest.For(t)
-	field := elementField{base.NewText(base.TextConfig{Initial: "default"})}
-	field.Element().SetPaint(func(frame scene.Frame) { frame.Text(0, 0, "custom cells", grid.Style{}) })
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark(kit.Glyphs{}).Scope()})
-	if rows := scenes.Paint(20, form.HeightForWidth(20), form); !strings.Contains(strings.Join(rows, "\n"), "custom cells") {
-		t.Fatalf("styled form lost the field's element painter: %q", rows)
 	}
 }

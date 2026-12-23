@@ -91,25 +91,34 @@ func (r *Root) setFocus(target Target, keyboard []Target) {
 	if r.focus == target {
 		return
 	}
-	previous := r.focus
+	previous := r.resolve(r.focus)
 	r.focus = target
 	r.focusTurn = new(byte)
-	if old := r.nodes[previous.node]; previous.root == r && old != nil && old.generation == previous.generation {
-		if notify := old.config.FocusChanged; notify != nil {
-			r.notify(old, func() { notify(false) })
-		}
-	}
-	if n := r.resolve(target); n != nil && n.config.FocusChanged != nil {
-		notify := n.config.FocusChanged
-		turn := r.focusTurn
-		r.notify(n, func() {
-			if r.focusTurn == turn {
-				notify(true)
-			}
-		})
-	}
+	r.reportFocus(previous)
+	r.reportFocus(r.resolve(target))
 	r.modelRevision++
 	r.signal()
+}
+
+// reportFocus owes n and the elements around it a report of whether focus is inside
+// them.
+func (r *Root) reportFocus(n *node) {
+	for ; n != nil; n = n.parent {
+		if n.config.FocusChanged != nil {
+			r.notify(n, n.settleFocusReport)
+		}
+	}
+}
+
+// settleFocusReport compares where focus is now with what the element was last told,
+// so a focus that moved on or came back in the meantime is not reported as it was.
+func (n *node) settleFocusReport() {
+	within := Element{node: n}.FocusedWithin()
+	if n.focusReported == within {
+		return
+	}
+	n.focusReported = within
+	n.config.FocusChanged(within)
 }
 
 func (r *Root) keyboardRoute(focus Target, modal *node) []Target {

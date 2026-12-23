@@ -10,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
@@ -22,10 +23,8 @@ func configurationFailure(change func()) (failure any) {
 }
 
 func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T) {
-	text := base.NewText(base.TextConfig{})
-	confirm := base.NewConfirm(base.ConfirmConfig{})
+	field, multi := fieldOf(newObservedControl()), base.NewMultiSelect(base.MultiSelectConfig[int]{})
 	choice := base.NewSelect(base.SelectConfig[int]{})
-	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{})
 	editor := base.NewEditor(base.EditorConfig{})
 	list := base.NewList(base.ListConfig[int]{})
 	tree := base.NewTree(base.TreeConfig[int]{})
@@ -50,23 +49,14 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 		read    func() any
 		want    any
 	}{
-		{"text label", text.Element(), func() { text.SetLabel("name") }, func() any { return text.Label() }, "name"},
-		{"text placeholder", text.Element(), func() { text.SetPlaceholder("hint") }, func() any { return text.Placeholder() }, "hint"},
-		{"text keys", text.Element(), func() { text.Bindings().SetMap(&keys) }, func() any { return text.Bindings().Map() }, &keys},
-		{"text clipboard", text.Element(), func() { text.SetClipboard(clipboard) }, func() any { return text.Clipboard() }, clipboard},
-		{"text gutter", text.Element(), func() { text.SetGutter(gutter) }, func() any { return text.Gutter() }, gutter},
-		{"text cursor", text.Element(), func() { text.SetCursorStyle(cursor) }, func() any { return text.CursorStyle() }, cursor},
-		{"confirm label", confirm.Element(), func() { confirm.SetLabel("continue") }, func() any { return confirm.Label() }, "continue"},
-		{"confirm yes", confirm.Element(), func() { confirm.SetYes("accept") }, func() any { return confirm.Yes() }, "accept"},
-		{"confirm no", confirm.Element(), func() { confirm.SetNo("decline") }, func() any { return confirm.No() }, "decline"},
-		{"confirm keys", confirm.Element(), func() { confirm.Bindings().SetMap(&keys) }, func() any { return confirm.Bindings().Map() }, &keys},
-		{"select label", choice.Element(), func() { choice.SetLabel("choice") }, func() any { return choice.Label() }, "choice"},
-		{"select rows", choice.Element(), func() { choice.SetRows(2) }, func() any { return choice.Rows() }, 2},
+		{"field label", field.Element(), func() { field.SetLabel("name") }, func() any { return field.Label() }, "name"},
+		{"field look", field.Element(), func() { field.SetLook(look) }, func() any { return field.Look() }, look},
+		{"select rows", choice.Element(), func() { choice.SetMaxRows(2) }, func() any { return choice.MaxRows() }, 2},
+		{"select wrap", choice.Element(), func() { choice.SetWrap(true) }, func() any { return choice.Wrap() }, true},
+		{"select look", choice.Element(), func() { choice.SetLook(look) }, func() any { return choice.Look() }, look},
 		{"select row", choice.Element(), func() { choice.SetRow(func(base.RowView, base.Row[base.Option[int]]) {}) }, func() any { return choice.Row() != nil }, true},
 		{"select keys", choice.Element(), func() { choice.Bindings().SetMap(&keys) }, func() any { return choice.Bindings().Map() }, &keys},
-		{"multi label", multi.Element(), func() { multi.SetLabel("choices") }, func() any { return multi.Label() }, "choices"},
-		{"multi rows", multi.Element(), func() { multi.SetRows(2) }, func() any { return multi.Rows() }, 2},
-		{"multi row", multi.Element(), func() { multi.SetRow(func(base.RowView, base.Row[base.Option[int]]) {}) }, func() any { return multi.Row() != nil }, true},
+		{"multi limit", multi.Element(), func() { multi.SetLimit(2) }, func() any { return multi.Limit() }, 2},
 		{"multi keys", multi.Element(), func() { multi.Bindings().SetMap(&keys) }, func() any { return multi.Bindings().Map() }, &keys},
 		{"editor placeholder", editor.Element(), func() { editor.SetPlaceholder("hint") }, func() any { return editor.Placeholder() }, "hint"},
 		{"editor look", editor.Element(), func() { editor.SetLook(look) }, func() any { return editor.Look() }, look},
@@ -80,9 +70,11 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 		{"list keys", list.Element(), func() { list.Bindings().SetMap(&keys) }, func() any { return list.Bindings().Map() }, &keys},
 		{"tree row", tree.Element(), func() { tree.SetRow(func(base.RowView, base.Row[int]) {}) }, func() any { return tree.Row() != nil }, true},
 		{"tree keys", tree.Element(), func() { tree.Bindings().SetMap(&keys) }, func() any { return tree.Bindings().Map() }, &keys},
+		{"slider look", slider.Element(), func() { slider.SetLook(look) }, func() any { return slider.Look() }, look},
 		{"slider keys", slider.Element(), func() { slider.Bindings().SetMap(&keys) }, func() any { return slider.Bindings().Map() }, &keys},
 		{"tabs wrap", tabs.Element(), func() { tabs.SetNoWrap(true) }, func() any { return tabs.NoWrap() }, true},
 		{"tabs keys", tabs.Element(), func() { tabs.Bindings().SetMap(&keys) }, func() any { return tabs.Bindings().Map() }, &keys},
+		{"form look", form.Element(), func() { form.SetLook(look) }, func() any { return form.Look() }, look},
 		{"form gap", form.Element(), func() { form.SetGap(2) }, func() any { return form.Gap() }, 2},
 		{"form keys", form.Element(), func() { form.Bindings().SetMap(&keys) }, func() any { return form.Bindings().Map() }, &keys},
 		{"viewport keys", viewport.Element(), func() { viewport.Bindings().SetMap(&keys) }, func() any { return viewport.Bindings().Map() }, &keys},
@@ -134,8 +126,8 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 }
 
 func TestLabelChangeInvalidatesSemanticPagination(t *testing.T) {
-	first := base.NewText(base.TextConfig{Label: "first"})
-	second := base.NewText(base.TextConfig{Label: "second"})
+	first, _ := lineField("first", "", nil)
+	second, editor := lineField("second", "", nil)
 	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: first.Element()}, {Element: second.Element()}}})
 	root := semanticOwner(t, group.Element())
 	page, err := root.Observe(scene.Query{Limit: 1})
@@ -146,7 +138,7 @@ func TestLabelChangeInvalidatesSemanticPagination(t *testing.T) {
 	if _, err = root.Observe(scene.Query{Limit: 1, Cursor: page.Next}); !errors.Is(err, scene.ErrObservationChanged) {
 		t.Fatalf("stale semantic cursor accepted: %v", err)
 	}
-	observation, err := root.Observe(scene.Query{Root: second.Element().Target()})
+	observation, err := root.Observe(scene.Query{Root: editor.Element().Target()})
 	if err != nil || len(observation.Nodes) != 1 || observation.Nodes[0].Name != "renamed" || observation.Progress.ModelRevision <= page.Progress.ModelRevision {
 		t.Fatalf("renamed field = %+v, %v", observation, err)
 	}
@@ -203,10 +195,10 @@ func TestBorrowedKeyMapChecksEveryConsumerAndNotifiesOnlyCurrentBorrowers(t *tes
 }
 
 func TestInvalidConfigurationIsRefusedBeforePublication(t *testing.T) {
-	text := base.NewText(base.TextConfig{})
 	editor := base.NewEditor(base.EditorConfig{})
-	choice := base.NewSelect(base.SelectConfig[int]{Rows: 2})
-	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{Rows: 2})
+	choice := base.NewSelect(base.SelectConfig[int]{MaxRows: 2})
+	multi := base.NewMultiSelect(base.MultiSelectConfig[int]{Limit: 2})
+	slider := base.NewSlider(base.SliderConfig{Maximum: 2})
 	form := base.NewForm(base.FormConfig{Gap: 2})
 	completion := base.NewCompletion(base.CompletionConfig{MaxRows: 2})
 	transcript := base.NewTranscript(base.TranscriptConfig{})
@@ -222,11 +214,12 @@ func TestInvalidConfigurationIsRefusedBeforePublication(t *testing.T) {
 		change  func()
 		read    func() any
 	}{
-		{"text cursor", text.Element(), func() { text.SetCursorStyle(invalidCursor) }, func() any { return text.CursorStyle() }},
 		{"editor cursor", editor.Element(), func() { editor.SetCursorStyle(invalidCursor) }, func() any { return editor.CursorStyle() }},
 		{"editor rows", editor.Element(), func() { editor.SetMaxRows(-1) }, func() any { return editor.MaxRows() }},
-		{"select rows", choice.Element(), func() { choice.SetRows(-1) }, func() any { return choice.Rows() }},
-		{"multi rows", multi.Element(), func() { multi.SetRows(-1) }, func() any { return multi.Rows() }},
+		{"select rows", choice.Element(), func() { choice.SetMaxRows(-1) }, func() any { return choice.MaxRows() }},
+		{"multi limit", multi.Element(), func() { multi.SetLimit(-1) }, func() any { return multi.Limit() }},
+		{"slider step", slider.Element(), func() { slider.SetStep(0) }, func() any { return slider.Step() }},
+		{"slider bounds", slider.Element(), func() { slider.SetBounds(2, 1) }, func() any { minimum, maximum := slider.Bounds(); return [2]int{minimum, maximum} }},
 		{"form gap", form.Element(), func() { form.SetGap(-1) }, func() any { return form.Gap() }},
 		{"completion rows", completion.Element(), func() { completion.SetMaxRows(-1) }, func() any { return completion.MaxRows() }},
 		{"sticky gap", transcript.Element(), func() { sticky.SetGap(-1) }, func() any { return sticky.Gap() }},
@@ -244,11 +237,13 @@ func TestInvalidConfigurationIsRefusedBeforePublication(t *testing.T) {
 		})
 	}
 	for name, construct := range map[string]func(){
-		"text cursor":     func() { base.NewText(base.TextConfig{CursorStyle: invalidCursor}) },
 		"editor cursor":   func() { base.NewEditor(base.EditorConfig{CursorStyle: invalidCursor}) },
 		"editor rows":     func() { base.NewEditor(base.EditorConfig{MaxRows: -1}) },
-		"select rows":     func() { base.NewSelect(base.SelectConfig[int]{Rows: -1}) },
-		"multi rows":      func() { base.NewMultiSelect(base.MultiSelectConfig[int]{Rows: -1}) },
+		"select rows":     func() { base.NewSelect(base.SelectConfig[int]{MaxRows: -1}) },
+		"select axis":     func() { base.NewSelect(base.SelectConfig[int]{Axis: layout.Across + 1}) },
+		"multi limit":     func() { base.NewMultiSelect(base.MultiSelectConfig[int]{Limit: -1}) },
+		"slider step":     func() { base.NewSlider(base.SliderConfig{Step: -1}) },
+		"slider bounds":   func() { base.NewSlider(base.SliderConfig{Minimum: 2, Maximum: 1}) },
 		"form gap":        func() { base.NewForm(base.FormConfig{Gap: -1}) },
 		"completion rows": func() { base.NewCompletion(base.CompletionConfig{MaxRows: -1}) },
 		"tabs gap":        func() { base.NewTabs(base.TabsConfig{Gap: -1}) },
@@ -278,12 +273,12 @@ func TestPresentationConfigurationReadsAreDetachedValues(t *testing.T) {
 	}
 }
 
-func TestTextSettingsBeforeMountingFollowTheFieldsIdentity(t *testing.T) {
+func TestSettingsBeforeMountingFollowTheControlsIdentity(t *testing.T) {
 	var keys keymap.Map
-	field := base.NewText(base.TextConfig{})
-	field.Bindings().SetMap(&keys)
-	field.SetPlaceholder("name")
-	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
+	editor := base.NewEditor(base.EditorConfig{})
+	editor.Bindings().SetMap(&keys)
+	editor.SetPlaceholder("name")
+	root, err := scene.NewRoot(scene.RootConfig{Element: editor.Element()})
 	testcheck.NoError(t, err)
 	defer root.Close()
 	candidate, err := root.Prepare(grid.NewSurface(10, 1).View())
@@ -294,14 +289,14 @@ func TestTextSettingsBeforeMountingFollowTheFieldsIdentity(t *testing.T) {
 	select {
 	case <-changes:
 	default:
-		t.Fatal("a key map set before mounting did not invalidate the mounted field")
+		t.Fatal("a key map set before mounting did not invalidate the mounted editor")
 	}
 }
 
 func TestAMaskIsConstructionState(t *testing.T) {
-	field := base.NewText(base.TextConfig{Initial: "secret", Mask: "•"})
-	if field.Mask() != "•" || field.Text() != "secret" {
-		t.Fatalf("masked field mask %q text %q", field.Mask(), field.Text())
+	editor := base.NewEditor(base.EditorConfig{Initial: "secret", Mask: "•"})
+	if editor.Mask() != "•" || editor.Text() != "secret" {
+		t.Fatalf("masked editor mask %q text %q", editor.Mask(), editor.Text())
 	}
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "one\ntwo", Mask: "*"})
 	if got := session.Text(); got != "one two" {

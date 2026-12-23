@@ -226,16 +226,15 @@ func TestMaskedFillReceiptCannotExposeTheValue(t *testing.T) {
 		}
 	})
 	defer cancel()
-	field := base.NewText(base.TextConfig{})
-	field.SetMask("*")
+	plain := base.NewEditor(base.EditorConfig{Mask: "*"})
 	for _, test := range []struct {
 		name    string
 		element scene.Element
 		want    string
 		read    func() string
 	}{
-		{"editor", editor.Element(), "replacement secret", editor.Text},
-		{"text field", field.Element(), "input", field.Text},
+		{"replaced by a subscriber", editor.Element(), "replacement secret", editor.Text},
+		{"taken as given", plain.Element(), "input", plain.Text},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := scenes.Mount(test.element)

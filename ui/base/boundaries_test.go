@@ -2,7 +2,6 @@ package base_test
 
 import (
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -75,24 +74,6 @@ func TestListNavigationDoesNotOverrideLaterManualScroll(t *testing.T) {
 	}
 }
 
-func TestOptionKeysNameAnswersAndGettersDoNotWrite(t *testing.T) {
-	type language string
-	field := base.NewSelect(base.SelectConfig[language]{Initial: "en", Options: []base.Option[language]{{Key: "zh", Label: "中文", Value: "zh"}, {Key: "en", Label: "English", Value: "en"}}})
-	if choice, ok := field.Chosen(); !ok || choice.Value != "en" {
-		t.Fatal("the initial key did not name its option")
-	}
-	field.SetOptions(base.Options(language("en"), language("zh")))
-	if choice, _ := field.Chosen(); choice.Value != "en" {
-		t.Fatal("reordering the options changed the answer")
-	}
-	multi := base.NewMultiSelect(base.MultiSelectConfig[string]{Options: base.Options("a", "b"), Initial: []string{"missing", "b", "b", "a"}})
-	revision := multi.Revision()
-	_ = multi.Ask()
-	if !slices.Equal(multi.Taken(), []string{"a", "b"}) || multi.Revision() != revision {
-		t.Fatal("read changed canonical set")
-	}
-}
-
 func TestMeasuredGroupsKeepAxisUnitsDistinct(t *testing.T) {
 	child := scene.NewElement(scene.ElementConfig{Measure: func(axis layout.Axis, _ int) int {
 		if axis == layout.Across {
@@ -121,17 +102,7 @@ func (alternateCompletion) DrawRow(v grid.View, c base.Candidate, selected bool,
 	v.Text(0, 0, mark+c.Text, look.Text)
 }
 
-type themedExternalField struct {
-	observedField
-	look base.Look
-}
-
-func (f *themedExternalField) DrawWith(v scene.Frame, look base.Look) {
-	f.look = look
-	v.Text(0, 0, "external", look.Accent)
-}
-
-func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
+func TestCompletionCanReplaceItsAppearance(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	completion := base.NewCompletion(base.CompletionConfig{Renderer: alternateCompletion{}})
@@ -146,19 +117,6 @@ func TestCompletionAndExternalFieldsCanReplaceTheirAppearance(t *testing.T) {
 	if again.LabelMatches[0] != 0 {
 		t.Fatal("candidate snapshot exposed mutable storage")
 	}
-	external := &themedExternalField{}
-	form := base.NewForm(base.FormConfig{Fields: []base.Field{external}})
-	look := base.Look{Accent: grid.Style{Attr: grid.Bold}}
-	styleFields(form, look)
-	scenes.Paint(10, 1, form)
-	if external.look != look {
-		t.Fatal("external field could not receive form theme")
-	}
-	selected := base.NewSelect(base.SelectConfig[string]{Row: func(v base.RowView, row base.Row[base.Option[string]]) {
-		v.Text(0, 0, "/"+row.Item.Value, grid.Style{})
-	}})
-	selected.SetOptions(base.Options("one"))
-	gridtest.RequireRows(t, scenes.Paint(8, 1, selected), []string{"/one...."})
 }
 
 func TestTokenLookupSkipsInvalidRepeatedTriggers(t *testing.T) {
@@ -178,7 +136,7 @@ func TestTokenLookupSkipsInvalidRepeatedTriggers(t *testing.T) {
 	}
 }
 
-func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
+func TestControlsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 	for _, delayed := range []bool{false, true} {
 		for _, kind := range []string{"text", "choice"} {
 			t.Run(fmt.Sprintf("%s/%t", kind, delayed), func(t *testing.T) {
@@ -188,39 +146,37 @@ func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 					keys.SetResolver(func(_ time.Duration, fn func()) func() { resolve = fn; return func() {} })
 				}
 				g := input.Chord{Rune: 'g'}
-				var field interface {
+				var control interface {
 					Bindings() *base.Bindings
 					Revision() uint64
 				}
 				var value func() string
 				if kind == "text" {
-					control := base.NewText(base.TextConfig{Initial: "abc", Keys: keys})
-					field = control
-					value = control.Text
+					editor := base.NewEditor(base.EditorConfig{Initial: "abc", Keys: keys})
+					control, value = editor, editor.Text
 					keys.Bind(base.DeleteBack, g)
 					keys.Bind(base.Undo, g, g)
 				} else {
-					control := base.NewSelect(base.SelectConfig[string]{Options: base.Options("a", "b", "c"), Keys: keys})
-					field = control
-					value = func() string { return chosenValue(control) }
+					choice := base.NewSelect(base.SelectConfig[string]{Items: base.Options("a", "b", "c"), Keys: keys})
+					control, value = choice, choice.Value
 					keys.Bind(base.SelectNext, g)
 					keys.Bind(base.SelectLast, g, g)
 				}
-				before := field.Revision()
-				if !field.Bindings().Handle(input.Key{Rune: 'g'}) || field.Revision() != before {
+				before := control.Revision()
+				if !control.Bindings().Handle(input.Key{Rune: 'g'}) || control.Revision() != before {
 					t.Fatal("ambiguous prefix changed owner early")
 				}
 				if delayed {
 					resolve()
-				} else if field.Bindings().Handle(input.Key{Code: input.Esc}) {
+				} else if control.Bindings().Handle(input.Key{Code: input.Esc}) {
 					t.Fatal("unbound continuation swallowed")
 				}
 				want := "ab"
 				if kind == "choice" {
 					want = "b"
 				}
-				if value() != want || field.Revision() != before+1 {
-					t.Fatalf("resolved=%q revision=%d, want %q once", value(), field.Revision(), want)
+				if value() != want || control.Revision() != before+1 {
+					t.Fatalf("resolved=%q revision=%d, want %q once", value(), control.Revision(), want)
 				}
 			})
 		}

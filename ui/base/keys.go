@@ -279,11 +279,10 @@ func DefaultMultiSelectKeys() *keymap.Map {
 	return m
 }
 
-// DefaultConfirmKeys are the keystrokes a yes or no answers.
-//
-// Left and right rather than up and down, because the two answers are drawn side by
-// side and a key that moved the other way would be pointing at nothing.
-func DefaultConfirmKeys() *keymap.Map {
+// DefaultAcrossKeys are the keystrokes of options that follow one another across a
+// line, such as a yes and a no. Left and right move between them, because a key that
+// pointed up or down would be pointing at nothing.
+func DefaultAcrossKeys() *keymap.Map {
 	m := &keymap.Map{}
 	m.Bind(SelectPrev, input.Chord{Code: input.Left})
 	m.Bind(SelectNext, input.Chord{Code: input.Right})
@@ -318,6 +317,6 @@ var (
 	tabsKeys        = sync.OnceValue(DefaultTabsKeys)
 	sliderKeys      = sync.OnceValue(DefaultSliderKeys)
 	multiSelectKeys = sync.OnceValue(DefaultMultiSelectKeys)
-	confirmKeys     = sync.OnceValue(DefaultConfirmKeys)
+	acrossKeys      = sync.OnceValue(DefaultAcrossKeys)
 	formKeys        = sync.OnceValue(DefaultFormKeys)
 )

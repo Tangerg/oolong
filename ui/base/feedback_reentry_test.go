@@ -12,7 +12,24 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestConfirmKeepsFeedbackFromTheNewestReentrantUIRequest(t *testing.T) {
+// interrupted is a choice whose owner makes a newer request, for the last option, while
+// it decides on the first one asked of it. That one then ends with finish.
+func interrupted(fresh error, finish func() error) *base.Select[int] {
+	var field *base.Select[int]
+	nested := false
+	owner := base.NewValue(base.ValueConfig[int]{Change: func(context.Context, int) (scene.ActionState, error) {
+		if nested {
+			return scene.Applied, fresh
+		}
+		nested = true
+		field.Choose(2)
+		return scene.Applied, finish()
+	}})
+	field = base.NewSelect(base.SelectConfig[int]{Owner: owner, Items: numbered("none", "first", "last")})
+	return field
+}
+
+func TestAChoiceKeepsFeedbackFromTheNewestReentrantRequest(t *testing.T) {
 	older := errors.New("earlier request failed")
 	newer := errors.New("newer request failed")
 	for _, test := range []struct {
@@ -24,36 +41,23 @@ func TestConfirmKeepsFeedbackFromTheNewestReentrantUIRequest(t *testing.T) {
 	} {
 		for _, source := range []string{"command", "keyboard", "programmatic", "semantic"} {
 			t.Run(test.name+"/"+source, func(t *testing.T) {
-				domain := &confirmDomain{problem: test.old}
-				field := base.NewConfirm(base.ConfirmConfig{Control: domain})
-				t.Cleanup(field.Close)
-				notify := domain.notify
-				nested := false
-				domain.notify = func() {
-					notify()
-					if !nested {
-						nested = true
-						domain.problem = test.fresh
-						field.Say(false)
-						domain.problem = test.old
-					}
-				}
+				field := interrupted(test.fresh, func() error { return test.old })
 				root := semanticOwner(t, field.Element())
 				switch source {
 				case "command":
-					field.Say(true)
+					field.Choose(1)
 				case "keyboard":
-					root.Handle(input.Key{Rune: ' '})
+					root.Handle(input.Key{Code: input.Down})
 				case "programmatic":
-					_, _ = field.Request(t.Context(), base.ConfirmRequest{Value: true})
+					_, _ = field.Owner().Request(t.Context(), 1)
 				case "semantic":
-					_, _ = root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, true)
+					_, _ = root.Invoke(t.Context(), field.Element().Target(), scene.ActionSetValue, 1)
 				}
-				if !nested || field.Answer() || field.Revision() != 2 {
-					t.Fatalf("nested request did not publish the final answer: %+v", field.Snapshot())
+				if field.Value() != 2 || field.Revision() != 1 || field.Selected() != 2 {
+					t.Fatalf("answer %d at revision %d with the cursor on row %d, want the newer request's", field.Value(), field.Revision(), field.Selected())
 				}
-				if !errors.Is(field.ChangeError(), test.fresh) {
-					t.Fatalf("earlier request replaced newer feedback: got %v, want %v", field.ChangeError(), test.fresh)
+				if !errors.Is(field.Error(), test.fresh) {
+					t.Fatalf("earlier request replaced newer feedback: got %v, want %v", field.Error(), test.fresh)
 				}
 			})
 		}
@@ -190,7 +194,7 @@ func TestFormCancellationFeedbackEndsWithItsSubmissionAttempt(t *testing.T) {
 }
 
 func TestInterruptedUIRequestKeepsItsNewerCompletedFeedback(t *testing.T) {
-	for _, kind := range []string{"button", "confirm", "form"} {
+	for _, kind := range []string{"button", "choice", "form"} {
 		for _, exit := range []string{"panic", "Goexit"} {
 			t.Run(kind+"/"+exit, func(t *testing.T) {
 				problem := errors.New("newer request failed")
@@ -198,7 +202,7 @@ func TestInterruptedUIRequestKeepsItsNewerCompletedFeedback(t *testing.T) {
 					if exit == "Goexit" {
 						runtime.Goexit()
 					}
-					panic("interrupted older request")
+					panic("interrupted callback")
 				}
 				var invoke func()
 				var feedback func() error
@@ -217,21 +221,10 @@ func TestInterruptedUIRequestKeepsItsNewerCompletedFeedback(t *testing.T) {
 					}})
 					root = semanticOwner(t, button.Element())
 					invoke, feedback = func() { root.Handle(input.Key{Code: input.Enter}) }, button.Error
-				case "confirm":
-					domain := &confirmDomain{}
-					field := base.NewConfirm(base.ConfirmConfig{Control: domain})
-					t.Cleanup(field.Close)
-					notify := domain.notify
-					domain.notify = func() {
-						notify()
-						if !nested {
-							nested = true
-							domain.problem = problem
-							field.Say(false)
-							abort()
-						}
-					}
-					invoke, feedback = func() { field.Say(true) }, field.ChangeError
+				case "choice":
+					nested = true
+					field := interrupted(problem, func() error { abort(); return nil })
+					invoke, feedback = func() { field.Choose(1) }, field.Error
 				case "form":
 					var form *base.Form
 					form = base.NewForm(base.FormConfig{
@@ -251,19 +244,7 @@ func TestInterruptedUIRequestKeepsItsNewerCompletedFeedback(t *testing.T) {
 					}
 					invoke, feedback = func() { form.Do(base.Cancel) }, form.Error
 				}
-				done := make(chan struct{})
-				go func() {
-					defer close(done)
-					defer func() {
-						failure := recover()
-						if exit == "panic" && failure != "interrupted older request" || exit == "Goexit" && failure != nil {
-							t.Errorf("interrupted request exited with %v", failure)
-						}
-					}()
-					invoke()
-					t.Error("interrupted request returned normally")
-				}()
-				<-done
+				runInterruptedCallback(t, exit, invoke)
 				if !nested || !errors.Is(feedback(), problem) {
 					t.Fatalf("abnormal exit changed newer feedback: %v", feedback())
 				}

@@ -4,113 +4,142 @@ import (
 	"context"
 
 	"github.com/Tangerg/oolong/ui/core/keymap"
-	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Select keeps one choice under the cursor. Moving the cursor selects immediately.
+// Select asks for one of its options. Its cursor is its answer: moving to an option
+// chooses it, and an answer that changes elsewhere moves the cursor.
+//
+// The answer belongs to a [Value]. A Select that made its own starts on one of its
+// options, and takes another when the one it has is no longer offered. It only ever asks
+// for an answer shared through [SelectConfig.Owner], which may not be on offer. Nothing
+// is chosen then.
+//
 // Construct it with [NewSelect]. A Select must not be copied after first use.
-type Select[T any] struct {
+type Select[T comparable] struct {
 	choices[T]
-	check func(T) error
+	owner *Value[T]
+	view  *valueView
+	// own says that the Select made its owner, so it may take another option by itself.
+	own bool
 }
 
-type SelectConfig[T any] struct {
-	Key string
-	// Initial is the key of the option to start on. The first one is used for a key
-	// that is not on offer.
-	Initial string
-	Options []Option[T]
-	Label   string
-	Check   func(T) error
-	// Rows caps how many options are shown at once. Zero shows them all.
-	Rows int
-	// Keys of nil uses [DefaultListKeys].
-	Keys *keymap.Map
-	// Row draws one option. Nil draws its label with a mark for the answer.
-	Row RowPainter[Option[T]]
+type SelectConfig[T comparable] struct {
+	OptionsConfig[T]
+	// Initial is the answer to start from. The first option is used when it is not on
+	// offer.
+	Initial T
+	// Owner is where the answer lives when it does not belong to this control alone. It
+	// excludes Initial.
+	Owner *Value[T]
 }
 
-// NewSelect panics for negative Rows or two options that share a key.
-func NewSelect[T any](config SelectConfig[T]) *Select[T] {
-	s := &Select[T]{check: config.Check}
-	s.configure(config.Label, config.Rows, config.Row, rowsPolicy[Option[T]]{
+// NewSelect panics for a negative MaxRows, an unknown Axis, two options that share a
+// value, or an Owner next to an Initial.
+func NewSelect[T comparable](config SelectConfig[T]) *Select[T] {
+	s := &Select[T]{}
+	s.owner, s.own = ownedValue(config.Owner, config.Initial)
+	s.configure(config.OptionsConfig, rowsPolicy[Option[T]]{
 		describe: func(_ int, row Row[Option[T]]) Row[Option[T]] {
-			row.Taken = row.Selected
+			row.Taken = row.Item.Value == s.Value()
 			return row
 		},
-		moved: func() { s.revision++ },
+		handle: s.turn,
+		choose: func(row int) {
+			if option, ok := s.At(row); ok {
+				s.ask(option.Value)
+			}
+		},
 	})
-	s.attach(scene.NewElement(scene.ElementConfig{
-		Key: config.Key, Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw,
-		Handle: s.handleEvent, Focusable: always, FocusChanged: s.focusChanged,
-		Content: s.list.contentVersion,
-		Semantics: func() scene.Semantic {
-			choice, _ := s.Chosen()
-			return withFeedback(scene.Semantic{Role: scene.RoleList, Name: s.label, Value: choice.Label}, s.Error())
-		}, Actions: []scene.ActionBinding{s.chooseAction(), s.list.readAction()},
-	}), config.Keys, listKeys)
-	s.SetOptions(config.Options)
-	s.Choose(config.Initial)
+	s.present(config.OptionsConfig, listKeys, func() scene.Semantic {
+		chosen, _ := s.Chosen()
+		return scene.Semantic{Role: scene.RoleList, Value: chosen.Label}
+	}, s.owner.action(s.offers))
+	s.view = s.owner.show(s.element, s.follow, s.notifyChange)
+	s.SetItems(config.Items)
 	return s
 }
 
-func (s *Select[T]) chooseAction() scene.ActionBinding {
-	return scene.NewAction(scene.ActionConfig[string, Option[T]]{
-		ID: scene.ActionSelect, Label: "Select",
-		Availability: func(key string) scene.Availability {
-			if _, ok := s.find(key); !ok {
-				return scene.Unavailable(unavailableValue)
-			}
-			return scene.Availability{}
-		},
-		Run: func(_ context.Context, key string) (scene.ActionResult[Option[T]], error) {
-			before := s.revision
-			s.Choose(key)
-			chosen, _ := s.Chosen()
-			return scene.ActionResult[Option[T]]{State: scene.AppliedIf(before != s.revision), Value: chosen}, nil
-		},
-	}).Binding()
-}
-
-// SetOptions replaces what is on offer. The cursor stays on the chosen option wherever
-// it moved, and on its row when that option is gone. The slice is copied. Replacing an
-// available answer advances Revision even when its option remains. SetOptions panics,
-// leaving the field as it was, for two options that share a key.
-func (s *Select[T]) SetOptions(options []Option[T]) {
-	s.replace(options, func(func(int) int) bool { return s.list.Len() != 0 || len(options) != 0 })
-}
-
-// Chosen is the option under the cursor, and whether there is one.
-func (s *Select[T]) Chosen() (Option[T], bool) { return s.list.Current() }
-
-// Choose selects the option with a key and reports whether there is one.
-func (s *Select[T]) Choose(key string) bool {
-	at, ok := s.find(key)
-	if ok {
-		s.list.Select(at)
+// ownedValue is the value a control shows: the one it was given, or one of its own.
+func ownedValue[T comparable](owner *Value[T], initial T) (value *Value[T], own bool) {
+	if owner == nil {
+		return NewValue(ValueConfig[T]{Initial: initial}), true
 	}
-	return ok
+	var zero T
+	if initial != zero {
+		panic("base: Initial and Owner are mutually exclusive")
+	}
+	return owner, false
 }
 
-func (s *Select[T]) Validate() error {
-	return s.validate(nil, s.Revision, s.checkAnswer)
-}
-
-// SetCheck revokes old results because validation belongs to the rule as well as
-// the answer. Reinstalling the same callback also revokes receipts; nil removes it.
-func (s *Select[T]) SetCheck(check func(T) error) {
+// SetItems replaces the options. The answer keeps its option wherever that moved. When
+// it is gone, a Select with an answer of its own takes the option now on the cursor's
+// row. The slice is copied. SetItems panics, leaving the control as it was, for two
+// options that share a value.
+func (s *Select[T]) SetItems(options []Option[T]) {
 	requireMutable(s.element)
-	s.check = check
-	s.InvalidateValidation()
-}
-
-func (s *Select[T]) checkAnswer() error {
-	if s.check == nil {
-		return nil
+	at, offered := optionPlaces(options)[s.Value()]
+	replaced := s.own && !offered && len(options) != 0
+	if !offered {
+		at = min(s.cursor, max(len(options)-1, 0))
 	}
-	chosen, _ := s.Chosen()
-	return s.check(chosen.Value)
+	if replaced {
+		s.owner.requireMutable()
+		defer s.owner.announce(s.view)
+	}
+	s.publish(func() ([]int, int) {
+		s.adopt(options)
+		if replaced {
+			s.owner.assign(options[at].Value)
+		}
+		return nil, at
+	})
 }
 
-func (s *Select[T]) focusChanged(has bool) { s.choices.focusChanged(has, s.Validate) }
+// follow moves the cursor to the answer in force, if that is on offer.
+func (s *Select[T]) follow() {
+	if at, offered := s.find(s.Value()); offered {
+		s.moveTo(at)
+	}
+}
+
+// Owner is where the answer lives.
+func (s *Select[T]) Owner() *Value[T] { return s.owner }
+
+// Value is the answer in force. It is not on offer when [Select.Chosen] finds nothing.
+func (s *Select[T]) Value() T { return s.owner.Get() }
+
+// Revision identifies the answer in force.
+func (s *Select[T]) Revision() uint64 { return s.owner.Revision() }
+
+// Chosen is the option in force, and whether the answer is on offer.
+func (s *Select[T]) Chosen() (Option[T], bool) {
+	at, _ := s.find(s.Value())
+	return s.At(at)
+}
+
+// Choose asks for the option with a value, as a reader who moves there does, and
+// reports whether it is on offer.
+func (s *Select[T]) Choose(value T) bool {
+	offered := s.offers(value)
+	if offered {
+		s.ask(value)
+	}
+	return offered
+}
+
+// ask requests an answer for a reader, who is shown what went wrong.
+func (s *Select[T]) ask(value T) {
+	s.feedback.run(s.element, func() (scene.ActionState, error) {
+		return s.owner.Request(context.Background(), value)
+	})
+}
+
+// turn goes around the options, so one key can answer a yes or a no.
+func (s *Select[T]) turn(row int, action keymap.Action) bool {
+	if action != Toggle || row < 0 {
+		return false
+	}
+	s.Select(moveIndex(row, 1, s.Shown(), true))
+	return true
+}

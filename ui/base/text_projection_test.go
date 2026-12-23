@@ -1,16 +1,13 @@
 package base_test
 
 import (
-	"image"
 	"reflect"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -67,50 +64,6 @@ func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
 				})
 			}
 		})
-	}
-}
-
-func TestChoiceMarksShareTheirReservedColumns(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		look        base.Look
-		first, last string
-	}{
-		{name: "tab in taken", look: base.Look{Taken: "a\tb", Free: "-"}, first: "a       b one", last: "-         two"},
-		{name: "tab in free", look: base.Look{Taken: "+", Free: "a\tb"}, first: "+         one", last: "a       b two"},
-		{name: "filtered mark", look: base.Look{Taken: "❤\n\ufe0fX", Free: "-"}, first: "❤X one", last: "-  two"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			scenes := scenetest.For(t)
-			field := base.NewSelect(base.SelectConfig[int]{
-				Options: []base.Option[int]{{Label: "one", Value: 1}, {Label: "two", Value: 2}},
-			})
-			field.Element().SetPaint(func(frame scene.Frame) { field.DrawWith(frame, test.look) })
-			surface := grid.NewSurface(20, 2)
-			scenes.Mount(field).Draw(surface.View().Sub(grid.Area(3, 0, 17, 2)))
-			if got, want := surface.Rows(), []string{"   " + test.first, "   " + test.last}; !reflect.DeepEqual(got, want) {
-				t.Fatalf("choice rows = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestConfirmTextProjectionOwnsItsPointerSplit(t *testing.T) {
-	scenes := scenetest.For(t)
-	field := base.NewConfirm(base.ConfirmConfig{Initial: true, Yes: "a\tb", No: "N"})
-	look := base.Look{Taken: "❤\n\ufe0fX", Free: "-"}
-	field.Element().SetPaint(func(frame scene.Frame) { field.DrawWith(frame, look) })
-	root := scenes.Mount(field)
-	surface := grid.NewSurface(24, 1)
-	root.Draw(surface.View())
-	if got, want := surface.Rows()[0], "❤X a       b  -  N"; got != want {
-		t.Fatalf("answers = %q, want %q", got, want)
-	}
-	if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(13, 0)}) || !field.Answer() {
-		t.Fatal("last column before the second answer did not belong to yes")
-	}
-	if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(14, 0)}) || field.Answer() {
-		t.Fatal("first column of the second answer did not belong to no")
 	}
 }
 

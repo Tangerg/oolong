@@ -62,25 +62,13 @@ type retainedWidget struct{ payload []byte }
 func (*retainedWidget) Draw(scene.Frame)       {}
 func (*retainedWidget) HeightForWidth(int) int { return 1 }
 
-type retainedField struct {
-	retainedWidget
-	element scene.Element
-}
-
-func (f *retainedField) Element() scene.Element {
-	if f.element.IsZero() {
-		f.element = scene.NewElement(scene.ElementConfig{Paint: f.Draw, Focusable: func() bool { return true }})
+func retainedFields(count int) []*Field {
+	fields := make([]*Field, count)
+	for i := range fields {
+		fields[i] = NewField(FieldConfig{Control: NewEditor(EditorConfig{})})
 	}
-	return f.element
+	return fields
 }
-func (*retainedField) Revision() uint64 { return 0 }
-
-func (*retainedField) Handle(input.Event) bool { return false }
-func (*retainedField) Focus(bool)              {}
-func (*retainedField) Label() string           { return "" }
-func (*retainedField) Validate() error         { return nil }
-func (*retainedField) Validation() func() bool { return func() bool { return true } }
-func (*retainedField) Error() error            { return nil }
 
 type retainedModal struct{ retainedWidget }
 
@@ -98,8 +86,8 @@ func TestComponentCachesReleaseRemovedChildren(t *testing.T) {
 			t.Fatalf("tab %d retained removed part", i)
 		}
 	}
-	fields := []*retainedField{{}, {}, {}}
-	form := NewForm(FormConfig{Fields: []Field{fields[0], fields[1], fields[2]}})
+	fields := retainedFields(3)
+	form := NewForm(FormConfig{Fields: fields})
 	form.Set(fields[0])
 	for i, field := range form.fields[:cap(form.fields)] {
 		if i >= len(form.fields) && field != nil {
@@ -135,12 +123,7 @@ func TestOwnedCollectionsReleaseOversizedBackingStorage(t *testing.T) {
 		t.Fatalf("list retains capacity %d for %d item", cap(list.items), len(list.items))
 	}
 
-	fields := make([]Field, len(children))
-	for i := range fields {
-		field := &retainedField{}
-		field.payload = []byte{byte(i)}
-		fields[i] = field
-	}
+	fields := retainedFields(len(children))
 	form := NewForm(FormConfig{Fields: fields})
 	form.HeightForWidth(10)
 	form.Set(fields[0])
@@ -199,10 +182,11 @@ func TestLongLivedModelsDetachConcreteStrings(t *testing.T) {
 	editor.SetText(source)
 	assertDetached("editor text", editor.Text())
 
-	selectField := NewSelect(SelectConfig[string]{})
-	selectField.SetOptions([]Option[string]{{Key: source, Label: source, Value: "value"}})
-	assertDetached("option key", selectField.Options()[0].Key)
-	assertDetached("option label", selectField.Options()[0].Label)
+	choice := NewSelect(SelectConfig[string]{Items: []Option[string]{{Label: source, Value: "value"}}})
+	assertDetached("option label", choice.Items()[0].Label)
+
+	field := NewField(FieldConfig{Label: source, Control: editor})
+	assertDetached("field label", field.Label())
 }
 
 func makeTabs(scenes *scenetest.Scope, children []*retainedWidget) []Tab {
