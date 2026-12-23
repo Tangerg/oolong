@@ -22,8 +22,8 @@ func TestTranscriptFrameSharesTheHistoryBeforeAChange(t *testing.T) {
 	surface := grid.NewSurface(20, 3)
 	root.Draw(surface.View())
 	before := transcript.geometry.Value()
-	for _, index := range []int{changed, blocks - 1} {
-		testcheck.NoError(t, transcript.Replace(before.first+BlockID(index), &retainedBlock{payload: []byte("next")}))
+	for _, index := range []BlockID{changed, blocks - 1} {
+		testcheck.NoError(t, transcript.Replace(before.first+index, &retainedBlock{payload: []byte("next")}))
 	}
 	root.Draw(surface.View())
 	after := transcript.geometry.Value()

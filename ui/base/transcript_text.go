@@ -1,7 +1,6 @@
 package base
 
 import (
-	"encoding/binary"
 	"hash/maphash"
 	"image"
 	"iter"
@@ -101,41 +100,42 @@ func newTranscriptTextMap(prior persistent.Sequence[transcriptRow], kept int, ta
 	return &transcriptTextMap{rows: rows.Sequence()}
 }
 
+// fragments yields the logical text from a row on, each part with its position.
+// A separator starts where the row above it ends: the gap a wrapped row consumed
+// takes up bytes of the line, and a line break is the end of its line.
+func (m *transcriptTextMap) fragments(first int) iter.Seq2[text.Position, string] {
+	return func(yield func(text.Position, string) bool) {
+		var at text.Position
+		for i, row := range m.rows.From(first) {
+			if i > first && !yield(at, row.Separator()) {
+				return
+			}
+			at = row.start()
+			for _, span := range row.Content {
+				if !yield(at, span.Text) {
+					return
+				}
+				at.Byte += len(span.Text)
+			}
+		}
+	}
+}
+
 // pieces yields the logical text of an ordered range in reading order.
 func (m *transcriptTextMap) pieces(selected text.Range) iter.Seq[string] {
 	return func(yield func(string) bool) {
-		first := m.rowAt(selected.Start)
-		for i, row := range m.rows.From(first) {
-			from, to := 0, math.MaxInt
-			if row.line == selected.Start.Line {
-				from = selected.Start.Byte
+		for at, part := range m.fragments(m.rowAt(selected.Start)) {
+			if at.Compare(selected.End) >= 0 {
+				return
 			}
-			if row.line == selected.End.Line {
-				to = selected.End.Byte
+			from, to := 0, len(part)
+			if at.Line == selected.Start.Line {
+				from = min(max(selected.Start.Byte-at.Byte, 0), to)
 			}
-			clip := func(part string, at int) string {
-				end := min(max(to-at, 0), len(part))
-				return part[min(max(from-at, 0), end):end]
+			if at.Line == selected.End.Line {
+				to = min(selected.End.Byte-at.Byte, to)
 			}
-			if i > first {
-				separator := row.Separator()
-				if row.Joined {
-					separator = clip(separator, row.byteStart-len(separator))
-				} else if row.line > selected.End.Line {
-					return
-				}
-				if !yield(separator) {
-					return
-				}
-			}
-			at := row.byteStart
-			for _, span := range row.Content {
-				if !yield(clip(span.Text, at)) {
-					return
-				}
-				at += len(span.Text)
-			}
-			if row.line == selected.End.Line && at >= to {
+			if !yield(part[from:to]) {
 				return
 			}
 		}
@@ -169,20 +169,16 @@ var projectionSeed = maphash.MakeSeed()
 // The displayed bytes already determine all natural grapheme boundaries.
 // Only an explicit break cutting through a cluster adds information. Record
 // those cuts, ignoring style changes and redundant breaks from wrapping.
-// Display removes NUL, so it unambiguously separates the text from offsets.
 func (m *transcriptTextMap) fingerprint() uint64 {
 	m.once.Do(func() {
 		body := joinPieces(m.pieces(text.Range{End: m.end()}))
 		var h maphash.Hash
 		h.SetSeed(projectionSeed)
-		h.WriteString(body)
-		h.WriteByte(0)
+		maphash.WriteComparable(&h, body)
 		start, at := 0, 0
 		cut := func() {
 			if !text.IsClusterBoundary(body[start:], at-start) {
-				var offset [8]byte
-				binary.LittleEndian.PutUint64(offset[:], uint64(at)) //nolint:gosec // G115: a byte offset is never negative.
-				h.Write(offset[:])
+				maphash.WriteComparable(&h, at)
 			}
 			start = at
 		}
@@ -396,7 +392,7 @@ func (r TextRange) in(id BlockID, mapping *transcriptTextMap) text.Range {
 
 func (l TranscriptLayout) placed(id BlockID) (placed, bool) {
 	// IDs are allocated consecutively and retirement removes only a prefix.
-	if id < l.first || id-l.first >= BlockID(l.blocks.Len()) {
+	if id < l.first || id-l.first >= BlockID(l.blocks.Len()) { //nolint:gosec // G115: a length is never negative.
 		return placed{}, false
 	}
 	return l.blocks.At(int(id - l.first)), true //nolint:gosec // G115: bounded by the number of placed blocks.

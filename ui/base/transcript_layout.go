@@ -1,7 +1,6 @@
 package base
 
 import (
-	"encoding/binary"
 	"hash/maphash"
 	"iter"
 	"sort"
@@ -50,12 +49,11 @@ func (l TranscriptLayout) interior(first, last BlockID) uint64 {
 		if id == last {
 			break
 		}
-		var identity [16]byte
-		binary.LittleEndian.PutUint64(identity[:8], block.revision)
+		identity := struct{ revision, text uint64 }{revision: block.revision}
 		if block.mapping != nil {
-			binary.LittleEndian.PutUint64(identity[8:], block.mapping.fingerprint())
+			identity.text = block.mapping.fingerprint()
 		}
-		h.Write(identity[:])
+		maphash.WriteComparable(&h, identity)
 	}
 	return h.Sum64()
 }

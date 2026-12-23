@@ -27,7 +27,8 @@ type SequenceProjector interface {
 func SharedRows(a, b persistent.Sequence[Row]) int {
 	n := a.Shared(b)
 	// The first incomplete chunk copies row descriptors but keeps their spans.
-	for end := min(a.Len(), b.Len()); n < end && a.At(n).shares(b.At(n)); n++ {
+	for end := min(a.Len(), b.Len()); n < end && a.At(n).shares(b.At(n)); {
+		n++
 	}
 	return n
 }

@@ -13,11 +13,11 @@ import (
 // A frame continues the placements of the committed one. Whatever changed since
 // then, in any order and across refused frames, it must read like a new layout.
 func TestTranscriptFramesAfterAnyChangesMatchAFreshLayout(t *testing.T) {
-	random := rand.New(rand.NewPCG(1, 2))
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // reproducibility is the point
 	body := func() string {
 		// The narrow width wraps between words, which consumes the space.
 		words := strings.Join(slices.Repeat([]string{"abcdefg"}, random.IntN(4)), " ")
-		return words + strings.Repeat("\nline", random.IntN(3))
+		return words + strings.Repeat("\nline", random.IntN(3)) + strings.Repeat("\n", random.IntN(2))
 	}
 	m := transcriptModel(t, base.TranscriptConfig{MaxItems: 1 << 10})
 	root := transcriptScene(t, m)
@@ -32,11 +32,11 @@ func TestTranscriptFramesAfterAnyChangesMatchAFreshLayout(t *testing.T) {
 				transcriptAdd(t, m, transcriptBody(want[len(want)-1]))
 			case random.IntN(20) == 0:
 				at = min(at, 3)
-				m.DiscardBefore(first + base.BlockID(at))
+				m.DiscardBefore(first + base.BlockID(at)) //nolint:gosec // G115: an index is never negative.
 				want = slices.Delete(want, 0, at)
 			default:
 				want[at] = body()
-				if err := m.Replace(first+base.BlockID(at), transcriptBody(want[at])); err != nil {
+				if err := m.Replace(first+base.BlockID(at), transcriptBody(want[at])); err != nil { //nolint:gosec // G115: an index is never negative.
 					t.Fatal(err)
 				}
 			}

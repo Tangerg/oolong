@@ -2,6 +2,7 @@ package base
 
 import (
 	"slices"
+	"sort"
 
 	"github.com/Tangerg/oolong/ui/core/anim"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -62,17 +63,8 @@ func (s *Sticky) SetBlocks(blocks []BlockID) {
 func (s *Sticky) setBlocks(blocks []BlockID) bool {
 	requireMutable(s.element)
 	requireStickyOrder(blocks, 0)
-	if s.blocks.Len() == len(blocks) {
-		equal := true
-		for i, id := range blocks {
-			if s.blocks.At(i) != id {
-				equal = false
-				break
-			}
-		}
-		if equal {
-			return false
-		}
+	if slices.Equal(s.Blocks(), blocks) {
+		return false
 	}
 	s.blocks.Clear()
 	s.blocks.Push(blocks...)
@@ -135,25 +127,23 @@ func (p Pinned) Visible() int { return max(p.Height-p.ClipTop, 0) }
 // header repeating something already visible two rows below is noise, and the moment
 // it stops being visible is exactly the moment it starts being worth showing.
 func (s *Sticky) At(t TranscriptLayout, from, rows int) (Pinned, bool) {
-	if rows <= 0 || s.blocks.Len() == 0 ||
-		from < t.StartRow() || from >= t.EndRow() {
-		// A view scrolled past everything has nothing below the header for the header
-		// to give context to.
+	// A view scrolled past everything has nothing below the header for the header
+	// to give context to.
+	reading, _, ok := t.At(from)
+	if !ok || rows <= 0 {
 		return Pinned{}, false
 	}
-	i, ok := s.pinnedAt(t, from)
-	if !ok {
+	next := s.from(reading + 1)
+	if next == 0 {
 		return Pinned{}, false
 	}
-	top, height, ok := t.Extent(i)
-	if !ok || height == 0 {
-		return Pinned{}, false
-	}
-	if top >= from {
+	id := s.blocks.At(next - 1)
+	top, height, ok := t.Extent(id)
+	if !ok || height == 0 || top >= from {
 		return Pinned{}, false
 	}
 
-	p := Pinned{Block: i, Height: height}
+	p := Pinned{Block: id, Height: height}
 	if s.minHeight > 0 {
 		// Collapsed towards the floor as its own rows scroll away, so a tall header
 		// does not go on eating the view it was meant to explain.
@@ -163,8 +153,10 @@ func (s *Sticky) At(t TranscriptLayout, from, rows int) (Pinned, bool) {
 	p.Rows = layout.Sum(p.Height, s.gap)
 	p.Fade = 1
 
-	if next, ok := s.nextAfter(t, i); ok {
-		if room := next - from; room < p.Rows {
+	if next < s.blocks.Len() {
+		// A block added since this layout has no place in it yet.
+		if following, _, ok := t.Extent(s.blocks.At(next)); ok && following-from < p.Rows {
+			room := following - from
 			p.ClipTop = min(p.Rows-max(room, 0), p.Height)
 			p.Rows = max(room, 0)
 			if p.Height > 0 {
@@ -178,32 +170,9 @@ func (s *Sticky) At(t TranscriptLayout, from, rows int) (Pinned, bool) {
 	return p, true
 }
 
-func (s *Sticky) pinnedAt(t TranscriptLayout, row int) (BlockID, bool) {
-	var found BlockID
-	ok := false
-	for id := range s.blocks.Values() {
-		top, _, exists := t.Extent(id)
-		if !exists {
-			continue
-		}
-		if top > row {
-			break
-		}
-		found, ok = id, true
-	}
-	return found, ok
-}
-
-func (s *Sticky) nextAfter(t TranscriptLayout, id BlockID) (int, bool) {
-	for candidate := range s.blocks.Values() {
-		if candidate <= id {
-			continue
-		}
-		if top, _, ok := t.Extent(candidate); ok {
-			return top, true
-		}
-	}
-	return 0, false
+// from is the index of the first pinnable block at or after id.
+func (s *Sticky) from(id BlockID) int {
+	return sort.Search(s.blocks.Len(), func(i int) bool { return s.blocks.At(i) >= id })
 }
 
 // DiscardBefore forgets pinnable blocks that can no longer be addressed.
@@ -219,10 +188,7 @@ func (s *Sticky) DiscardBefore(first BlockID) {
 
 func (s *Sticky) discardBefore(first BlockID) bool {
 	requireMutable(s.element)
-	n := 0
-	for n < s.blocks.Len() && s.blocks.At(n) < first {
-		n++
-	}
+	n := s.from(first)
 	s.blocks.Discard(n)
 	return n > 0
 }

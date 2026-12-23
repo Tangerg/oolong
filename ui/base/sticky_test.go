@@ -199,11 +199,10 @@ func TestAPinnedBlockOfNoHeightIsNotPinned(t *testing.T) {
 	transcriptAdd(t, tr, &block{name: "first", lines: 2})
 	transcriptAdd(t, tr, &block{name: "nothing", lines: 0})
 	transcriptAdd(t, tr, &block{name: "answer", lines: 20})
-	s := &base.Sticky{}
-	s.SetBlocks([]base.BlockID{2})
+	s := base.NewSticky(base.StickyConfig{Blocks: []base.BlockID{2}, Gap: 1})
 
-	if _, ok := s.At(transcriptLayout(tr), 6, 8); ok {
-		t.Error("a block with no rows was pinned")
+	if p, ok := s.At(transcriptLayout(tr), 6, 8); ok {
+		t.Errorf("a block with no rows was pinned: %+v", p)
 	}
 }
 
