@@ -46,18 +46,17 @@ func main() {
 }
 
 type reader struct {
-	runtime  *program.InlineRuntime
-	theme    kit.Theme
-	element  scene.Element
-	document *content.StreamDocument
-	render   content.Renderer
-	view     *kit.Transcript
-	pieces   [][]byte
-	at       int
-	timer    *program.Timer
-	prepare  *docprep.Queue
-	spinner  kit.Spinner
-	keys     keymap.Map
+	runtime   *program.InlineRuntime
+	theme     kit.Theme
+	shortcuts *base.Shortcuts
+	document  *content.StreamDocument
+	render    content.Renderer
+	view      *kit.Transcript
+	pieces    [][]byte
+	at        int
+	timer     *program.Timer
+	prepare   *docprep.Queue
+	spinner   kit.Spinner
 }
 
 // Tests control the mock delivery pace without introducing real-time waits.
@@ -84,7 +83,6 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		pieces:  slices.Collect(slices.Chunk([]byte(answer()), size)),
 		spinner: kit.Spinner{Theme: theme, Label: "writing"},
 	}
-	r.keys.Bind(leave, input.Ctrl.Rune('c'))
 	r.render = documentLook(theme, code, runtime.Environment().Locale()).Renderer()
 	r.document, err = content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
@@ -111,10 +109,16 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		return nil, err
 	}
 	status := scene.NewElement(scene.ElementConfig{Paint: r.paintStatus})
-	r.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
-		Key: "read", Preview: func(event scene.Event) scene.EventResult { return event.Result(r.Handle(event.Input())) },
-		Detached: closeReader,
-	}, Items: []scene.Item{{Element: r.view.Element(), Size: layout.Flex(1)}, {Element: status, Size: layout.Fixed(1)}}}).Element()
+	page := scene.NewGroup(scene.GroupConfig{
+		Axis: layout.Down, Element: scene.ElementConfig{Key: "read", Detached: closeReader},
+		Items: []scene.Item{{Element: r.view.Element(), Size: layout.Flex(1)}, {Element: status, Size: layout.Fixed(1)}},
+	})
+	keys := &keymap.Map{}
+	keys.Bind(leave, input.Ctrl.Rune('c'))
+	r.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: keys, Do: func(keymap.Action) bool {
+		runtime.Quit()
+		return true
+	}})
 	if r.timer, err = scope.Every(every, r.advance); err != nil {
 		closeReader()
 		return nil, err
@@ -138,7 +142,7 @@ func (r *reader) advance() {
 		r.fail(err)
 		return
 	}
-	r.element.Invalidate()
+	r.shortcuts.Element().Invalidate()
 }
 
 func (r *reader) finish(cause error) {
@@ -180,26 +184,14 @@ func (r *reader) paintStatus(frame scene.Frame) {
 	case change.State == content.Final:
 		x := frame.Text(0, 0, "that is the whole answer — ", r.theme.Muted)
 		width, _ := frame.Size()
-		kit.Help{Theme: r.theme, Keys: &r.keys, Show: []keymap.Action{leave}}.
+		kit.Help{Theme: r.theme, Keys: r.shortcuts.Bindings(), Show: []keymap.Action{leave}}.
 			Draw(frame.View.Sub(grid.Area(x, 0, width-x, 1)))
 	default:
 		r.spinner.Draw(frame.View)
 	}
 }
 
-func (r *reader) Element() scene.Element { return r.element }
-
-func (r *reader) Handle(ev input.Event) bool {
-	key, ok := ev.(input.Key)
-	if !ok {
-		return false
-	}
-	if action, bound := r.keys.ActionFor(key); bound && action == leave {
-		r.runtime.Quit()
-		return true
-	}
-	return false
-}
+func (r *reader) Element() scene.Element { return r.shortcuts.Element() }
 
 func answer() string {
 	return strings.Join([]string{

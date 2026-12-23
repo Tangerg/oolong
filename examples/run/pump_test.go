@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tangerg/oolong/examples/internal/drawn"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/publication"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -31,10 +30,10 @@ func TestOutputRefusalPreservesTheAcceptedPrefixDeliveryFailure(t *testing.T) {
 					return scene.Element{}, buildErr
 				}
 				r = &runner{
-					runtime: runtime, keys: runnerKeys(), out: out,
+					runtime: runtime, out: out,
 					command: []string{os.Args[0], "-test.run=^TestCommandOutputDeliveryFixture$", "--", outputDeliveryFixture},
 				}
-				r.element = drawn.Element("run", r)
+				r.compose()
 				close(ready)
 				return r.Element(), nil
 			}}
@@ -120,8 +119,8 @@ func TestOutputLimitKeepsTheAcceptedPrefixUnderPublicationBackpressure(t *testin
 			if buildErr != nil {
 				return scene.Element{}, buildErr
 			}
-			r = &runner{runtime: runtime, keys: runnerKeys(), out: out}
-			r.element = drawn.Element("run", r)
+			r = &runner{runtime: runtime, out: out}
+			r.compose()
 			runtime.Publisher().Subscribe(func() {
 				select {
 				case progress <- struct{}{}:

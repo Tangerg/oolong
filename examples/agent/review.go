@@ -69,11 +69,8 @@ func newReviewPane(theme kit.Theme, form *kit.Form) *reviewPane {
 		kit.Label{Text: p.proposal.title(), Style: p.theme.Subtle, Ellipsis: p.theme.Glyphs.Ellipsis}.Draw(frame.View)
 	}})
 	p.element = scene.NewGroup(scene.GroupConfig{
-		Items: []scene.Item{{Element: title}, {Element: p.window.Element()}, {Element: p.form.Element()}},
-		Element: scene.ElementConfig{Preview: func(event scene.Event) scene.EventResult {
-			key, ok := event.Input().(input.Key)
-			return scene.EventResult{Consumed: ok && p.window.Bindings().Handle(key)}
-		}},
+		Items:   []scene.Item{{Element: title}, {Element: p.window.Element()}, {Element: p.form.Element()}},
+		Element: scene.ElementConfig{Handle: p.window.Bindings().Answer},
 		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
 			// The change keeps a row even on a short terminal: approval must never
 			// be asked for a change that is not on the screen.

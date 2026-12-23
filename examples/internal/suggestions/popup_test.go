@@ -9,12 +9,12 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-func TestRemovingPopupStopsLookupsInTheSurvivingEditor(t *testing.T) {
+func TestRemovingTheContentStopsLookupsForItsEditor(t *testing.T) {
 	editor := kit.NewEditor(kit.EditorConfig{})
 	control := editor.Controller()
 	var queries []string
-	list, popup := suggestions.New(suggestions.Config{
-		Editor: editor, Theme: kit.Dark(kit.Unicode()),
+	list, assisted := suggestions.New(suggestions.Config{
+		Editor: editor, Content: editor.Element(), Theme: kit.Dark(kit.Unicode()),
 		CurrentToken: func() (base.Token, bool) {
 			return control.TokenAtCursor(base.Trigger{Prefix: "@"})
 		},
@@ -23,8 +23,7 @@ func TestRemovingPopupStopsLookupsInTheSurvivingEditor(t *testing.T) {
 			return []base.Candidate{{Text: "root"}}
 		},
 	})
-	field := scene.Item{Element: editor.Element()}
-	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{field, {Element: popup}}})
+	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: assisted}}})
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +33,7 @@ func TestRemovingPopupStopsLookupsInTheSurvivingEditor(t *testing.T) {
 	if !list.Open() {
 		t.Fatal("expected a live offer before removal")
 	}
-	if err := group.Set(field); err != nil {
+	if err := group.Set(); err != nil {
 		t.Fatal(err)
 	}
 	root.FlushNotifications()

@@ -54,7 +54,7 @@ type toolbarButton struct {
 
 // drawToolbar paints one button per action on the first row of view, each
 // hinting its current first binding, and returns where the buttons landed.
-func drawToolbar(view grid.View, keys *keymap.Map, style grid.Style, pictures bool) []toolbarButton {
+func drawToolbar(view grid.View, keys kit.KeyBindings, style grid.Style, pictures bool) []toolbarButton {
 	buttons := make([]toolbarButton, 0, len(toolbarActions))
 	x := 0
 	for _, entry := range toolbarActions {

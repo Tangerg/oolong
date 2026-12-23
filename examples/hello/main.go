@@ -8,7 +8,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/Tangerg/oolong/examples/internal/drawn"
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -28,41 +28,46 @@ func main() {
 }
 
 type hello struct {
-	element scene.Element
-	runtime *program.Runtime
-	keys    keymap.Map
-	pressed int
+	counter   scene.Element
+	shortcuts *base.Shortcuts
+	pressed   int
 }
 
 const quitHello keymap.Action = "quit"
 
 func newHello(runtime *program.Runtime) *hello {
-	h := &hello{runtime: runtime}
-	h.element = drawn.Element("hello", h)
-	h.keys.Bind(quitHello, input.Chord{Rune: 'q'})
-	h.keys.Bind(quitHello, input.Ctrl.Rune('c'))
+	h := &hello{}
+	h.counter = scene.NewElement(scene.ElementConfig{
+		Key:       "hello",
+		Focusable: func() bool { return true },
+		Paint:     func(frame scene.Frame) { h.draw(frame.View) },
+		Handle:    func(event scene.Event) scene.EventResult { return event.Result(h.count(event.Input())) },
+	})
+	keys := &keymap.Map{}
+	keys.Bind(quitHello, input.Chord{Rune: 'q'})
+	keys.Bind(quitHello, input.Ctrl.Rune('c'))
+	// The counter takes every key it is given, so quitting has to be asked first.
+	h.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: h.counter, Keys: keys, First: true, Do: func(keymap.Action) bool {
+		runtime.Quit()
+		return true
+	}})
 	return h
 }
 
-func (h *hello) Draw(view grid.View) {
+func (h *hello) draw(view grid.View) {
 	view.Text(0, 0, "Oolong", grid.Style{Attr: grid.Bold})
 	x := view.Text(0, 1, strconv.Itoa(h.pressed)+" keys | ", grid.Style{})
 	width, _ := view.Size()
-	kit.Help{Keys: &h.keys, Show: []keymap.Action{quitHello}}.Draw(view.Sub(grid.Area(x, 1, width-x, 1)))
+	kit.Help{Keys: h.shortcuts.Bindings(), Show: []keymap.Action{quitHello}}.Draw(view.Sub(grid.Area(x, 1, width-x, 1)))
 }
 
-func (h *hello) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok || !key.Down() {
+func (h *hello) count(event input.Event) bool {
+	if key, ok := event.(input.Key); !ok || !key.Down() {
 		return false
 	}
-	if action, bound := h.keys.ActionFor(key); bound && action == quitHello {
-		h.runtime.Quit()
-		return true
-	}
 	h.pressed++
-	h.element.Invalidate()
+	h.counter.Invalidate()
 	return true
 }
 
-func (h *hello) Element() scene.Element { return h.element }
+func (h *hello) Element() scene.Element { return h.shortcuts.Element() }

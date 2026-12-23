@@ -14,7 +14,9 @@ import (
 )
 
 type Config struct {
-	Editor       *kit.Editor
+	Editor *kit.Editor
+	// Content is what the popup covers part of. Its last rows are the editor.
+	Content      scene.Element
 	Theme        kit.Theme
 	Title        string
 	MinColumns   int
@@ -24,8 +26,10 @@ type Config struct {
 	Candidates   func(query string) []base.Candidate
 }
 
-// New binds the editor for the lifetime of the overlay. Acceptance replaces the
-// entire token after the prefix, including any suffix to the right of the cursor.
+// New returns the content with the popup over it. An open popup is asked for a key
+// before anything in the content. The editor stays bound for the lifetime of the
+// element. Acceptance replaces the entire token after the prefix, including any suffix
+// to the right of the cursor.
 func New(cfg Config) (*base.Completion, scene.Element) {
 	editor := cfg.Editor
 	list := base.NewCompletion(base.CompletionConfig{
@@ -63,5 +67,8 @@ func New(cfg Config) (*base.Completion, scene.Element) {
 			return []image.Rectangle{grid.Area(inset, y, width, height)}
 		},
 	})
-	return list, popup.Element()
+	assisted := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
+		Shortcut: list.Bindings().Answer,
+	}, Items: []scene.Item{{Element: cfg.Content}, {Element: popup.Element()}}})
+	return list, assisted.Element()
 }

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tangerg/oolong/examples/internal/drawn"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
@@ -68,12 +67,11 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 			// Not newRunner: that one starts a process, and what is being tested is
 			// what happens to what it says.
 			r = &runner{
-				keys:    runnerKeys(),
 				out:     new(text.Decoder),
 				runtime: runtime,
 				command: []string{"a", "command"},
 			}
-			r.element = drawn.Element("run", r)
+			r.compose()
 			close(ready)
 			return r.Element(), nil
 		},

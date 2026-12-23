@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tangerg/oolong/examples/internal/drawn"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
@@ -44,12 +43,11 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 			ready := make(chan *program.Task, 1)
 			app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
 				r := &runner{
-					keys:    runnerKeys(),
 					out:     new(text.Decoder),
 					runtime: runtime,
 					command: []string{os.Args[0], "-test.run=^TestCommandPipeHolder$", "--", pipeHolderFixture, ending, listener.Addr().String()},
 				}
-				r.element = drawn.Element("run", r)
+				r.compose()
 				scope, err := runtime.NewScope(program.ScopeConfig{})
 				if err != nil {
 					return scene.Element{}, err

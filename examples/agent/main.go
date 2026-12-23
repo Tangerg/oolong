@@ -71,7 +71,9 @@ type agent struct {
 	commands     base.Commands[commandAction]
 	completion   *base.Completion
 	planningMode planningMode
-	element      scene.Element
+
+	// sending stands around the prompt and session around everything.
+	sending, session *base.Shortcuts
 
 	// run is the current backend run; outcome reports the last settled one while
 	// no run is current. Exactly one of them owns the status line at a time.
@@ -85,6 +87,19 @@ type agent struct {
 	reviewDialog  *kit.Dialog
 }
 
+func sendingKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(sendPrompt, input.Chord{Code: input.Enter})
+	return keys
+}
+
+func sessionKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(cancelSource, input.Ctrl.Rune('x'))
+	keys.Bind(quitAgent, input.Ctrl.Rune('c'))
+	return keys
+}
+
 func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, error) {
 	environment := runtime.Environment()
 	theme := kit.Suited(environment.Ground(), environment.Locale())
@@ -93,21 +108,19 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		workflow: newWorkflow(theme), planningMode: planningCareful,
 	}
 	a.buildReview()
-	keys := base.DefaultEditorKeys()
-	keys.Bind(sendPrompt, input.Chord{Code: input.Enter})
-	keys.Bind(cancelSource, input.Ctrl.Rune('x'))
-	keys.Bind(quitAgent, input.Ctrl.Rune('c'))
 	a.composer = kit.NewEditor(kit.EditorConfig{
 		Behavior: base.EditorConfig{
 			Placeholder: "Ask the mock agent to change something",
 			MaxRows:     composerMaxRows,
-			Keys:        keys,
 			Clipboard:   runtime.Clipboard(),
 		},
 		Scope:  theme.Scope(),
 		Prompt: kit.Glyphs.Prompt,
-		Hints:  []keymap.Action{sendPrompt, cancelSource, quitAgent},
 	})
+	a.sending = base.NewShortcuts(base.ShortcutsConfig{Content: a.composer.Element(), Keys: sendingKeys(), Do: func(keymap.Action) bool {
+		a.submit()
+		return true
+	}})
 	a.registerCommands()
 
 	scope, err := runtime.NewScope(program.ScopeConfig{})
@@ -133,61 +146,40 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		{Size: layout.Flex(1), Element: a.conversation.Element()},
 		{Size: layout.Measured(0, 0), Element: workflow},
 		{Size: layout.Fixed(1), Element: status},
-		{Size: layout.Measured(1, 0), Element: a.composer.Element()},
+		{Size: layout.Measured(1, 0), Element: a.sending.Element()},
 	}})
 	commands := base.DefaultCompletionKeys()
 	commands.Bind(base.Accept, input.Chord{Code: input.Enter})
-	var popup scene.Element
-	a.completion, popup = suggestions.New(suggestions.Config{
-		Editor: a.composer, Theme: theme, Title: commandsTitle, MinColumns: 32,
+	var assisted scene.Element
+	a.completion, assisted = suggestions.New(suggestions.Config{
+		Editor: a.composer, Content: body.Element(), Theme: theme, Title: commandsTitle, MinColumns: 32,
 		Keys: commands, CurrentToken: a.commandToken,
 		Candidates: func(query string) []base.Candidate {
 			return a.commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })
 		},
 	})
-	a.element = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
+	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { a.drawHelp(frame.View) }})
+	workspace := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
+		{Size: layout.Flex(1), Element: assisted},
+		{Size: layout.Fixed(1), Element: help},
+	}})
+	page := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
 		Key: agentKey,
-		// Session commands are shortcuts: they still answer behind an open review,
-		// which every other key of the conversation must leave alone.
-		Shortcut: func(event scene.Event) scene.EventResult { return event.Result(a.sessionKey(event.Input())) },
-		Preview:  func(event scene.Event) scene.EventResult { return event.Result(a.Handle(event.Input())) },
 		Detached: func() {
 			a.withdrawReview(program.ErrScopeClosed)
 			a.scope.Close()
 			a.conversation.Close()
 		},
-	}, Items: []scene.Item{{Element: body.Element()}, {Element: popup}, {Element: a.reviewDialog.Element()}}}).Element()
+	}, Items: []scene.Item{{Element: workspace.Element()}, {Element: a.reviewDialog.Element()}}})
+	// The session's keys still answer behind an open review, which every other key of
+	// the conversation must leave alone.
+	a.session = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: sessionKeys(), First: true, Do: a.sessionAction})
 	// The scene and source lifecycle do not require terminal metadata support.
 	_ = runtime.Session().SetTitle("agent mock")
 	return a, nil
 }
 
-func (a *agent) Element() scene.Element { return a.element }
-
-func (a *agent) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok || !key.Down() {
-		return false
-	}
-	action, _ := a.composer.Controller().Bindings().Map().ActionFor(key)
-	if a.completion.Bindings().Handle(key) {
-		return true
-	}
-	if action == sendPrompt {
-		a.submit()
-		return true
-	}
-	return false
-}
-
-func (a *agent) sessionKey(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	action, _ := a.composer.Controller().Bindings().Map().ActionFor(key)
-	return a.sessionAction(action)
-}
+func (a *agent) Element() scene.Element { return a.session.Element() }
 
 func (a *agent) sessionAction(action keymap.Action) bool {
 	switch action {
@@ -232,6 +224,13 @@ func (a *agent) inform(message string) {
 
 func (a *agent) status() outcome.Outcome {
 	return a.outcome.WithPublication(a.conversation.transcript.PublicationError())
+}
+
+func (a *agent) drawHelp(view grid.View) {
+	kit.Help{
+		Theme: a.theme, Keys: kit.KeySources{a.session.Bindings(), a.sending.Bindings()},
+		Show: []keymap.Action{sendPrompt, cancelSource, quitAgent},
+	}.Draw(view)
 }
 
 // An idle spinner would imply unfinished work, so settled outcomes use a plain

@@ -15,7 +15,7 @@ func (c *chat) startReply(prompt string) {
 	_, err := c.content.Add(&kit.Entry{Theme: c.theme, Label: "you", LabelStyle: c.theme.Accent, Body: kit.NewParagraph(prompt, c.theme.Text)})
 	if err != nil {
 		c.outcome = outcome.Of(err)
-		c.element.Invalidate()
+		c.Element().Invalidate()
 		return
 	}
 	c.composer.Controller().Clear()
@@ -44,7 +44,7 @@ func (c *chat) startReply(prompt string) {
 		c.finishReply(err)
 		return
 	}
-	c.element.Invalidate()
+	c.Element().Invalidate()
 }
 
 // The ingress owner appends each accepted batch once. Rendering consumes immutable
@@ -111,11 +111,11 @@ func (c *chat) setOutcome(err error) {
 		_ = c.runtime.Session().Notify("the answer is complete")
 	}
 	_ = c.runtime.Session().SetTitle("streaming")
-	c.element.Invalidate()
+	c.Element().Invalidate()
 }
 
 func (c *chat) stopSource() {
 	if c.producer.Cancel() {
-		c.element.Invalidate()
+		c.Element().Invalidate()
 	}
 }

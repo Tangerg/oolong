@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/extensions/mermaid"
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/graphics"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -59,14 +60,13 @@ func runScreen(ctx context.Context, host program.Host, source string) (err error
 }
 
 type diagramScreen struct {
-	element    scene.Element
+	shortcuts  *base.Shortcuts
 	runtime    *program.Runtime
 	config     mermaid.Config
 	renderSlot chan struct{}
 	textOnly   bool
 	open       func(context.Context, string) error
 	theme      kit.Theme
-	keys       *keymap.Map
 	images     imageLedger
 	toolbar    scene.Snapshot[[]toolbarButton]
 	doc        *markdown.Snapshot
@@ -80,22 +80,20 @@ func newDiagramScreen(runtime *program.Runtime, images program.ImageHost) *diagr
 		renderSlot: make(chan struct{}, 1),
 		open:       openImage,
 		theme:      kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()),
-		keys:       diagramKeys(),
 		images:     imageLedger{host: images, pending: make(map[graphics.Resource]struct{})},
 	}
 	if runtime.Environment().Ground().Light() {
 		s.config.Theme = "flexoki"
 	}
-	s.element = scene.NewElement(scene.ElementConfig{
-		Key:       "mermaid",
-		Focusable: func() bool { return true },
-		Paint:     s.paint,
-		Handle:    s.handle,
+	// The toolbar's buttons and the keys ask for the same actions.
+	s.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
+		Content: scene.NewElement(scene.ElementConfig{Key: "mermaid", Paint: s.paint, Handle: s.press}),
+		Keys:    diagramKeys(), Do: s.act,
 	})
 	return s
 }
 
-func (s *diagramScreen) Element() scene.Element { return s.element }
+func (s *diagramScreen) Element() scene.Element { return s.shortcuts.Element() }
 
 func (s *diagramScreen) paint(frame scene.Frame) {
 	view := frame.View
@@ -104,7 +102,7 @@ func (s *diagramScreen) paint(frame scene.Frame) {
 		return
 	}
 	_, pictures := s.runtime.Images().LiveCell()
-	s.toolbar.Stage(frame, drawToolbar(view, s.keys, s.theme.Accent, pictures))
+	s.toolbar.Stage(frame, drawToolbar(view, s.shortcuts.Bindings(), s.theme.Accent, pictures))
 	footer := s.footer()
 	top := max(1, height-footer.HeightForWidth(width))
 	s.doc.Draw(view.Sub(grid.Area(0, 1, width, top-1)))
@@ -120,34 +118,20 @@ func (s *diagramScreen) footer() grid.Drawable {
 	case s.current.preparing:
 		return kit.Label{Text: "Preparing Mermaid…", Style: s.theme.Subtle}
 	default:
-		return kit.Help{Theme: s.theme, Keys: s.keys, Show: []keymap.Action{replaceDiagramSource, quitDiagram}}
+		return kit.Help{Theme: s.theme, Keys: s.shortcuts.Bindings(), Show: []keymap.Action{replaceDiagramSource, quitDiagram}}
 	}
 }
 
-func (s *diagramScreen) handle(event scene.Event) scene.EventResult {
-	action, ok := s.actionFor(event)
-	if !ok || !s.act(action) {
+// press resolves a click against the toolbar of the frame it arrived in, which is the
+// toolbar the user aimed at even if the bindings changed since.
+func (s *diagramScreen) press(event scene.Event) scene.EventResult {
+	mouse, ok := event.Input().(input.Mouse)
+	if !ok || !mouse.Presses(input.ButtonLeft) {
 		return scene.EventResult{}
 	}
-	s.element.Invalidate()
-	return scene.EventResult{Consumed: true}
-}
-
-// actionFor resolves a click against the toolbar of the frame it arrived in,
-// which is the toolbar the user aimed at even if the bindings changed since.
-func (s *diagramScreen) actionFor(event scene.Event) (keymap.Action, bool) {
-	switch in := event.Input().(type) {
-	case input.Mouse:
-		if in.Action != input.MouseDown || in.Button != input.ButtonLeft {
-			return "", false
-		}
-		buttons, _ := event.Read(&s.toolbar)
-		return buttonAt(buttons, in.Pos)
-	case input.Key:
-		return s.keys.ActionFor(in)
-	default:
-		return "", false
-	}
+	buttons, _ := event.Read(&s.toolbar)
+	action, ok := buttonAt(buttons, mouse.Pos)
+	return scene.EventResult{Consumed: ok && s.act(action)}
 }
 
 func (s *diagramScreen) act(action keymap.Action) bool {
@@ -174,6 +158,7 @@ func (s *diagramScreen) act(action keymap.Action) bool {
 	default:
 		return false
 	}
+	s.Element().Invalidate()
 	return true
 }
 

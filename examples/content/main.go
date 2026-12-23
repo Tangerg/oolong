@@ -8,11 +8,11 @@ import (
 	"os"
 
 	"github.com/Tangerg/oolong/examples/internal/codelook"
-	"github.com/Tangerg/oolong/examples/internal/drawn"
 	"github.com/Tangerg/oolong/examples/internal/latexlook"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/latex"
 	"github.com/Tangerg/oolong/extensions/markdown"
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -34,13 +34,12 @@ func main() {
 }
 
 type contentScreen struct {
-	element   scene.Element
+	shortcuts *base.Shortcuts
 	runtime   *program.Runtime
 	theme     kit.Theme
 	body      grid.Drawable
 	registry  *content.Registry
 	renderErr error
-	keys      keymap.Map
 }
 
 const (
@@ -63,7 +62,7 @@ func buildContent(runtime *program.Runtime) (scene.Element, error) {
 	if err != nil {
 		return scene.Element{}, err
 	}
-	return screen.element, nil
+	return screen.shortcuts.Element(), nil
 }
 
 func newContent(runtime *program.Runtime) (*contentScreen, error) {
@@ -75,12 +74,16 @@ func newContent(runtime *program.Runtime) (*contentScreen, error) {
 	}
 	formulaLook := latexlook.New(theme, runtime.Environment().Locale())
 	screen := &contentScreen{runtime: runtime, theme: theme}
-	screen.element = drawn.Element("content", screen)
-	screen.keys.Bind(showMarkdown, input.Chord{Rune: '1'})
-	screen.keys.Bind(showCode, input.Chord{Rune: '2'})
-	screen.keys.Bind(showFormula, input.Chord{Rune: '3'})
-	screen.keys.Bind(quitContent, input.Chord{Rune: 'q'})
-	screen.keys.Bind(quitContent, input.Ctrl.Rune('c'))
+	keys := &keymap.Map{}
+	keys.Bind(showMarkdown, input.Chord{Rune: '1'})
+	keys.Bind(showCode, input.Chord{Rune: '2'})
+	keys.Bind(showFormula, input.Chord{Rune: '3'})
+	keys.Bind(quitContent, input.Chord{Rune: 'q'})
+	keys.Bind(quitContent, input.Ctrl.Rune('c'))
+	screen.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
+		Content: scene.NewElement(scene.ElementConfig{Key: "content", Paint: func(frame scene.Frame) { screen.draw(frame.View) }}),
+		Keys:    keys, Do: screen.do,
+	})
 	look.RenderCode = func(ctx context.Context, info, source string) (grid.Drawable, error) {
 		if content.Format(info) != goFormat {
 			return nil, markdown.ErrUnhandled
@@ -110,10 +113,10 @@ func newContent(runtime *program.Runtime) (*contentScreen, error) {
 
 func (s *contentScreen) show(format content.Format, source string) {
 	s.body, s.renderErr = s.registry.Render(context.Background(), format, source)
-	s.element.Invalidate()
+	s.shortcuts.Element().Invalidate()
 }
 
-func (s *contentScreen) Draw(view grid.View) {
+func (s *contentScreen) draw(view grid.View) {
 	rows := view.Subs((layout.Flow{Axis: layout.Down}).Rects(view.Bounds().Size(), []layout.Slot{
 		{Size: layout.Fixed(1)},
 		{Size: layout.Flex(1)},
@@ -127,18 +130,10 @@ func (s *contentScreen) Draw(view grid.View) {
 		kit.Label{Text: s.renderErr.Error(), Style: s.theme.Danger}.Draw(rows[2])
 		return
 	}
-	kit.Help{Theme: s.theme, Keys: &s.keys, Show: []keymap.Action{showMarkdown, showCode, showFormula, quitContent}}.Draw(rows[2])
+	kit.Help{Theme: s.theme, Keys: s.shortcuts.Bindings(), Show: []keymap.Action{showMarkdown, showCode, showFormula, quitContent}}.Draw(rows[2])
 }
 
-func (s *contentScreen) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	action, bound := s.keys.ActionFor(key)
-	if !bound {
-		return false
-	}
+func (s *contentScreen) do(action keymap.Action) bool {
 	switch action {
 	case showMarkdown:
 		s.show(markdownFormat, contentSource)

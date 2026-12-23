@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/program"
@@ -23,7 +22,7 @@ func TestModifiedEnterCannotSubmitThePrompt(t *testing.T) {
 		p := newPrompt(new(program.Runtime))
 		editor := p.composer.Controller()
 		editor.SetText("draft")
-		if p.Handle(key) {
+		if p.drafting.Bindings().Handle(key) {
 			t.Fatalf("prompt consumed an editor key: %+v", key)
 		}
 		editor.Bindings().Handle(key)
@@ -33,25 +32,19 @@ func TestModifiedEnterCannotSubmitThePrompt(t *testing.T) {
 	}
 }
 
-func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
+func TestPromptActionsUseTheCurrentKeyMap(t *testing.T) {
 	p := newPrompt(new(program.Runtime))
 	p.composer.Controller().SetText("earlier")
 	p.submit()
-	editor := p.composer.Controller()
+	editor, bindings := p.composer.Controller(), p.drafting.Bindings()
 	editor.SetText("draft")
 	keys := &keymap.Map{}
 	keys.Bind(submitPrompt, input.Ctrl.Rune('s'))
 	keys.Bind(previousPrompt, input.Ctrl.Rune('p'))
 	keys.Bind(nextPrompt, input.Ctrl.Rune('n'))
-	keys.Bind(quitPrompt, input.Ctrl.Rune('q'))
-	editor.Bindings().SetMap(keys)
-	for _, obsolete := range []input.Key{
-		{Code: input.Enter},
-		{Code: input.Up},
-		{Code: input.Down},
-		{Code: input.Character, Rune: 'c', Mods: input.Ctrl},
-	} {
-		if p.Handle(obsolete) || editor.Text() != "draft" || p.history.Walking() {
+	bindings.SetMap(keys)
+	for _, obsolete := range []input.Key{{Code: input.Enter}, {Code: input.Up}, {Code: input.Down}} {
+		if bindings.Handle(obsolete) || editor.Text() != "draft" || p.history.Walking() {
 			t.Fatalf("obsolete binding %+v still advanced prompt state", obsolete)
 		}
 	}
@@ -59,9 +52,9 @@ func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
 		key  rune
 		want string
 	}{
-		{'p', "earlier"}, {'n', "draft"}, {'s', ""}, {'q', ""},
+		{'p', "earlier"}, {'n', "draft"}, {'s', ""},
 	} {
-		if !p.Handle(input.Key{Code: input.Character, Rune: step.key, Mods: input.Ctrl}) {
+		if !bindings.Handle(input.Key{Code: input.Character, Rune: step.key, Mods: input.Ctrl}) {
 			t.Fatalf("rebound ctrl+%c was ignored", step.key)
 		}
 		if got := editor.Text(); got != step.want {
@@ -74,21 +67,23 @@ func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
 }
 
 func TestCompletionPrecedesPromptNavigationBindings(t *testing.T) {
-	p := newPrompt(new(program.Runtime))
-	p.composer.Controller().SetText("earlier")
-	p.submit()
-	editor := p.composer.Controller()
-	editor.Bindings().Map().Bind(previousPrompt, input.Chord{Code: input.Tab})
-	editor.SetText("@rea")
-	if !p.completion.Open() {
-		t.Fatal("reference completion did not open")
-	}
-	if !p.Handle(input.Key{Code: input.Tab}) {
-		t.Fatal("completion did not consume its accept key")
-	}
-	if editor.Text() != "@README.md" || p.history.Walking() {
-		t.Fatalf("history overrode the active completion: %q", editor.Text())
-	}
+	host := uitest.New(t, uitest.Config{Width: 80, Height: 16})
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		p := newPrompt(runtime)
+		p.drafting.Bindings().Map().Bind(previousPrompt, input.Chord{Code: input.Tab})
+		return p.Element(), nil
+	}}
+	session := uitest.Start(t, app.Run)
+	host.Type("earlier")
+	host.Press(input.Enter)
+	host.Shows(t, "sent: earlier")
+	host.Type("@rea")
+	host.Shows(t, "project introduction")
+	host.Press(input.Tab)
+	host.Press(input.Enter)
+	host.Shows(t, "sent: @README.md")
+	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
+	session.Wait()
 }
 
 func TestReboundPromptHintsAndActionsAgreeInTheScene(t *testing.T) {
@@ -100,12 +95,12 @@ func TestReboundPromptHintsAndActionsAgreeInTheScene(t *testing.T) {
 		defer close(finished)
 		app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 			p := newPrompt(runtime)
-			keys := base.DefaultEditorKeys()
+			keys := &keymap.Map{}
 			keys.Bind(submitPrompt, input.Ctrl.Rune('s'))
 			keys.Bind(previousPrompt, input.Ctrl.Rune('p'))
 			keys.Bind(nextPrompt, input.Ctrl.Rune('n'))
-			keys.Bind(quitPrompt, input.Ctrl.Rune('q'))
-			p.composer.Controller().Bindings().SetMap(keys)
+			p.drafting.Bindings().SetMap(keys)
+			p.leaving.Bindings().Map().Rebind(quitPrompt, input.Keys{input.Ctrl.Rune('q')})
 			return p.Element(), nil
 		}}
 		err := app.Run(ctx)

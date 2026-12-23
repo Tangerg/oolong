@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"image"
 	"os"
 
 	"github.com/Tangerg/oolong/examples/internal/suggestions"
@@ -51,17 +50,26 @@ type prompt struct {
 	status     string
 	references []reference
 
-	element scene.Element
+	// drafting stands around the editor and leaving around everything.
+	drafting, leaving *base.Shortcuts
+}
+
+func draftingKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(submitPrompt, input.Chord{Code: input.Enter})
+	keys.Bind(previousPrompt, input.Chord{Code: input.Up})
+	keys.Bind(nextPrompt, input.Chord{Code: input.Down})
+	return keys
+}
+
+func leavingKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(quitPrompt, input.Ctrl.Rune('c'))
+	return keys
 }
 
 func newPrompt(runtime *program.Runtime) *prompt {
 	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
-	keys := base.DefaultEditorKeys()
-	keys.Bind(submitPrompt, input.Chord{Code: input.Enter})
-	keys.Bind(previousPrompt, input.Chord{Code: input.Up})
-	keys.Bind(nextPrompt, input.Chord{Code: input.Down})
-	keys.Bind(quitPrompt, input.Ctrl.Rune('c'))
-
 	p := &prompt{
 		runtime: runtime, theme: theme,
 		status: fmt.Sprintf("paste %d or more lines to make one atomic chip", largePasteLines),
@@ -80,76 +88,61 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			Placeholder: "Type @ to reference something",
 			SingleLine:  true,
 			MaxRows:     1,
-			Keys:        keys,
 			Clipboard:   runtime.Clipboard(),
 		},
 		Scope:  theme.Scope(),
 		Prompt: kit.Glyphs.Prompt,
-		Hints:  []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt},
 	})
-	var popup scene.Element
-	p.completion, popup = suggestions.New(suggestions.Config{
-		Editor: p.composer, Theme: theme, Title: "references", MinColumns: 38, MaxRows: 5,
+	// History takes the arrows the editor would move its cursor with.
+	p.drafting = base.NewShortcuts(base.ShortcutsConfig{Content: p.composer.Element(), Keys: draftingKeys(), First: true, Do: p.draft})
+	p.output.SetText([]text.Line{
+		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),
+	})
+	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
+		{Element: scene.NewElement(scene.ElementConfig{Paint: p.drawHeader}), Size: layout.Fixed(2)},
+		{Element: scene.NewElement(scene.Passive(&p.output)), Size: layout.Flex(1)},
+		{Element: p.drafting.Element(), Size: layout.Measured(1, 0)},
+	}})
+	var assisted scene.Element
+	p.completion, assisted = suggestions.New(suggestions.Config{
+		Editor: p.composer, Content: body.Element(), Theme: theme, Title: "references", MinColumns: 38, MaxRows: 5,
 		Candidates: p.referenceCandidates,
 		CurrentToken: func() (base.Token, bool) {
 			return p.composer.Controller().TokenAtCursor(base.Trigger{Prefix: "@"})
 		},
 	})
-	p.output.SetText([]text.Line{
-		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),
-	})
-	body := scene.NewGroup(scene.GroupConfig{
-		Element: scene.ElementConfig{Paint: p.Draw}, Items: []scene.Item{{Element: p.composer.Element()}},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
-			height := min(p.composer.HeightForWidth(space.X), space.Y)
-			return []image.Rectangle{grid.Area(0, space.Y-height, space.X, height)}
+	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
+		Key: "composer",
+		Preview: func(event scene.Event) scene.EventResult {
+			paste, ok := event.Input().(input.Paste)
+			return event.Result(ok && p.attach(paste.Text))
 		},
-	})
-	p.element = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
-		Key: "composer", Preview: func(event scene.Event) scene.EventResult { return event.Result(p.Handle(event.Input())) },
-	}, Items: []scene.Item{{Element: body.Element()}, {Element: popup}}}).Element()
+	}, Items: []scene.Item{
+		{Element: assisted, Size: layout.Flex(1)},
+		{Element: scene.NewElement(scene.ElementConfig{Paint: p.drawHelp}), Size: layout.Fixed(1)},
+	}})
+	p.leaving = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: leavingKeys(), First: true, Do: func(keymap.Action) bool {
+		runtime.Quit()
+		return true
+	}})
 	return p
 }
 
-func (p *prompt) Draw(frame scene.Frame) {
-	width, height := frame.Size()
-	composerRows := min(p.composer.HeightForWidth(width), height)
-	rects := (layout.Flow{Axis: layout.Down}).Rects(frame.Bounds().Size(), []layout.Slot{
-		{Size: layout.Fixed(2)},
-		{Size: layout.Flex(1)},
-		{Size: layout.Fixed(composerRows)},
-	})
-	rows := frame.Subs(rects)
-	kit.Label{Text: "Composable prompt", Style: p.theme.Heading}.Draw(rows[0].View)
+func (p *prompt) drawHeader(frame scene.Frame) {
+	width, _ := frame.Size()
+	kit.Label{Text: "Composable prompt", Style: p.theme.Heading}.Draw(frame.View)
 	kit.Label{Text: p.status, Style: p.theme.Subtle, Ellipsis: p.theme.Glyphs.Ellipsis}.
-		Draw(rows[0].View.Sub(grid.Area(0, 1, width, 1)))
-	p.output.Draw(rows[1].View)
+		Draw(frame.View.Sub(grid.Area(0, 1, width, 1)))
 }
 
-func (p *prompt) Handle(event input.Event) bool {
-	switch event := event.(type) {
-	case input.Key:
-		return p.handleKey(event)
-	case input.Paste:
-		if pasteText(event.Text).lineCount() < largePasteLines {
-			return false
-		}
-		p.insertPaste(event.Text)
-		return true
-	default:
-		return false
-	}
+func (p *prompt) drawHelp(frame scene.Frame) {
+	kit.Help{
+		Theme: p.theme, Keys: kit.KeySources{p.leaving.Bindings(), p.drafting.Bindings()},
+		Show: []keymap.Action{submitPrompt, previousPrompt, nextPrompt, quitPrompt},
+	}.Draw(frame.View)
 }
 
-func (p *prompt) handleKey(key input.Key) bool {
-	action, _ := p.composer.Controller().Bindings().Map().ActionFor(key)
-	if action == quitPrompt {
-		p.runtime.Quit()
-		return true
-	}
-	if p.completion.Bindings().Handle(key) {
-		return true
-	}
+func (p *prompt) draft(action keymap.Action) bool {
 	switch action {
 	case submitPrompt:
 		p.submit()
@@ -163,4 +156,4 @@ func (p *prompt) handleKey(key input.Key) bool {
 	return true
 }
 
-func (p *prompt) Element() scene.Element { return p.element }
+func (p *prompt) Element() scene.Element { return p.leaving.Element() }

@@ -100,11 +100,7 @@ func dress(runtime *program.Runtime, form *sessionForm) scene.Element {
 	form.done = runtime.Quit
 	environment := runtime.Environment()
 	form.theme.Set(kit.Suited(environment.Ground(), environment.Locale()))
-	return scene.NewGroup(scene.GroupConfig{
-		Overlay: true,
-		Element: scene.ElementConfig{Handle: formnav.Quit(runtime.Quit)},
-		Items:   []scene.Item{{Element: form.view.Element()}},
-	}).Element()
+	return formnav.Quit(form.view.Element(), runtime.Quit)
 }
 
 func report(got *answers) {

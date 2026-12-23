@@ -27,7 +27,6 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 		keys := new(keymap.Map)
 		keys.Bind(base.Accept, input.Ctrl.Rune('l'))
 		p.completion.Bindings().SetMap(keys)
-		p.element.Invalidate()
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -255,7 +254,7 @@ func TestLargePasteKeepsPhysicalLineEndingsThroughHistory(t *testing.T) {
 	for _, body := range []string{"one\ntwo\nthree", "one\r\ntwo\r\nthree", "one\rtwo\rthree", "one\r\ntwo\rthree"} {
 		t.Run(body, func(t *testing.T) {
 			p := newPrompt(new(program.Runtime))
-			if !p.Handle(input.Paste{Text: body}) {
+			if !p.attach(body) {
 				t.Fatal("three physical lines were not attached")
 			}
 			if got := p.composer.Controller().Text(); got != "[paste 3 lines] " {
@@ -276,7 +275,7 @@ func TestLargePasteKeepsPhysicalLineEndingsThroughHistory(t *testing.T) {
 
 func TestLargePasteCountsCRLFAsOneBoundary(t *testing.T) {
 	p := newPrompt(new(program.Runtime))
-	if p.Handle(input.Paste{Text: "one\r\ntwo"}) {
+	if p.attach("one\r\ntwo") {
 		t.Fatal("two physical lines crossed the three-line attachment threshold")
 	}
 }

@@ -68,7 +68,7 @@ type browser struct {
 	treeBox      *kit.Panel
 	viewBox      *kit.Panel
 	body         *scene.Group
-	element      scene.Element
+	shortcuts    *base.Shortcuts
 	previewScope *program.Scope
 }
 
@@ -79,13 +79,8 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 		theme:   theme,
 		preview: &kit.Paragraph{},
 	}
-	keys := base.DefaultTreeKeys()
-	for _, binding := range base.DefaultFocusKeys().Bindings() {
-		keys.Bind(binding.Action, binding.Keys...)
-	}
-	keys.Bind(quitBrowser, input.Chord{Rune: 'q'})
 	b.tree = base.NewTree(base.TreeConfig[entry]{
-		Items: entries, Keys: keys,
+		Items: entries,
 		Key:   func(e entry) string { return e.path },
 		Text:  func(e entry) string { return e.name },
 		Depth: func(e entry) int { return e.depth },
@@ -106,22 +101,11 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 		if b.tree.Element().FocusedWithin() {
 			actions = []keymap.Action{base.FocusNext, base.Expand, base.Collapse, quitBrowser}
 		}
-		kit.Help{Theme: b.theme, Keys: b.tree.Bindings(), Show: actions}.Draw(frame.View)
+		kit.Help{Theme: b.theme, Keys: kit.KeySources{b.tree.Bindings(), b.shortcuts.Bindings()}, Show: actions}.Draw(frame.View)
 	}})
 	unsubscribe := b.tree.Subscribe(b.show)
-	b.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
+	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
 		Key: "files",
-		Preview: func(event scene.Event) scene.EventResult {
-			if key, ok := event.Input().(input.Key); ok {
-				switch action, _ := b.tree.Bindings().Map().ActionFor(key); action {
-				case base.FocusNext:
-					return scene.EventResult{Consumed: event.FocusNext()}
-				case base.FocusPrev:
-					return scene.EventResult{Consumed: event.FocusPrev()}
-				}
-			}
-			return event.Result(b.Handle(event.Input()))
-		},
 		Detached: func() {
 			unsubscribe()
 			if b.previewScope != nil {
@@ -131,12 +115,18 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 	}, Items: []scene.Item{
 		{Size: layout.Flex(1), Element: b.body.Element()},
 		{Size: layout.Fixed(1), Element: footer},
-	}}).Element()
+	}})
+	keys := base.DefaultFocusKeys()
+	keys.Bind(quitBrowser, input.Chord{Rune: 'q'})
+	b.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: keys, Do: func(keymap.Action) bool {
+		runtime.Quit()
+		return true
+	}})
 	b.show()
 	return b
 }
 
-func (b *browser) Element() scene.Element { return b.element }
+func (b *browser) Element() scene.Element { return b.shortcuts.Element() }
 
 func (b *browser) show() {
 	if b.previewScope != nil {
@@ -174,16 +164,6 @@ func (b *browser) show() {
 		scope.Close()
 		b.showPreview(nil, err)
 	}
-}
-
-func (b *browser) Handle(ev input.Event) bool {
-	if key, ok := ev.(input.Key); ok {
-		if action, bound := b.tree.Bindings().Map().ActionFor(key); bound && action == quitBrowser {
-			b.runtime.Quit()
-			return true
-		}
-	}
-	return false
 }
 
 func (b *browser) showPreview(lines []text.Line, err error) {

@@ -150,35 +150,46 @@ func TestTaskStatusIsDerivedFromCompletedWork(t *testing.T) {
 }
 
 func TestNumberedPaneShortcutsAndHelpFollowTheTabOwner(t *testing.T) {
-	d := &dashboard{tabs: base.NewTabs(base.TabsConfig{Keys: base.DefaultTabsKeys(), Items: []base.Tab{
-		{Title: "first"}, {Title: "second"}, {Title: "third"}, {Title: "fourth"},
-	}})}
-	if !d.Handle(input.Key{Rune: '4'}) || d.tabs.Selected() != 3 {
-		t.Fatal("a newly added fourth pane has no numeric shortcut")
+	host := uitest.New(t, uitest.Config{Width: 80, Height: 14})
+	ready := make(chan *dashboard, 1)
+	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
+		d, err := newDashboard(runtime)
+		ready <- d
+		return d.Element(), err
+	}}
+	session := uitest.Start(t, app.Run)
+	d := uitest.Await(session, "dashboard construction", ready)
+	change := func(apply func()) {
+		t.Helper()
+		if err := d.runtime.Dispatcher().Invoke(t.Context(), func() error { apply(); return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if d.Handle(input.Key{Rune: '2', Mods: input.Ctrl}) || d.tabs.Selected() != 3 {
-		t.Fatal("modified digit unexpectedly selected a pane")
-	}
-	visible := func() string {
-		surface := grid.NewSurface(80, 1)
-		d.drawHelp(scene.Frame{View: surface.View()})
-		return surface.Rows()[0]
-	}
-	if help := visible(); !strings.Contains(help, "1-4 pane") {
-		t.Fatalf("help does not reflect the fourth pane: %q", help)
-	}
-	d.tabs.Set(base.Tab{Title: "only"})
-	if d.Handle(input.Key{Rune: '4'}) {
-		t.Fatal("removed pane retained a numeric shortcut")
-	}
-	if help := visible(); !strings.Contains(help, "1 pane") || strings.Contains(help, "1-4") {
-		t.Fatalf("help retained a removed pane: %q", help)
-	}
-	keys := new(keymap.Map)
-	keys.Bind(base.NextTab, input.Alt.Rune('n'))
-	keys.Bind(quitDashboard, input.Chord{Rune: 'x'})
-	d.tabs.Bindings().SetMap(keys)
-	if help := visible(); !strings.Contains(help, "alt+n next tab") || !strings.Contains(help, "x quit") {
-		t.Fatalf("help retained a replaced key map: %q", help)
-	}
+	host.Shows(t, "1-3 pane")
+	fourth := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { frame.Text(0, 0, "fourth pane", grid.Style{}) }})
+	change(func() { d.tabs.Set(append(d.tabs.Items(), base.Tab{Title: "more", Content: fourth})...) })
+	host.Shows(t, "1-4 pane")
+	host.Type("4")
+	host.Shows(t, "fourth pane")
+	host.Send(input.Key{Rune: '2', Mods: input.Ctrl})
+	change(func() {
+		if d.tabs.Selected() != 3 {
+			t.Error("a modified digit opened a pane")
+		}
+		d.tabs.Set(d.tabs.Items()[:1]...)
+	})
+	host.Shows(t, "1 pane")
+	host.Type("4")
+	change(func() {
+		if d.tabs.Selected() != 0 {
+			t.Error("a removed pane kept its shortcut")
+		}
+		keys := new(keymap.Map)
+		keys.Bind(base.NextTab, input.Alt.Rune('n'))
+		d.tabs.Bindings().SetMap(keys)
+		d.shortcuts.Bindings().Map().Rebind(quitDashboard, input.Keys{{Rune: 'x'}})
+	})
+	host.Shows(t, "alt+n next tab  x quit")
+	host.Type("x")
+	session.Wait()
 }

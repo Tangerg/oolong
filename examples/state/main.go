@@ -120,12 +120,11 @@ func fields(values *answers) (*stateForm, *base.Editor) {
 func dress(runtime *program.Runtime, form *stateForm) scene.Element {
 	form.done = runtime.Quit
 	form.theme.Set(kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()))
-	return scene.NewGroup(scene.GroupConfig{
-		Axis:    layout.Down,
-		Element: scene.ElementConfig{Handle: formnav.Quit(runtime.Quit)},
+	return formnav.Quit(scene.NewGroup(scene.GroupConfig{
+		Axis: layout.Down,
 		Items: []scene.Item{
 			{Element: form.view.Element(), Size: layout.Flex(1)},
 			{Element: form.buttons.Element(), Size: layout.Fixed(1)},
 		},
-	}).Element()
+	}).Element(), runtime.Quit)
 }

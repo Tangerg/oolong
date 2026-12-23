@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -38,33 +39,43 @@ type dashboard struct {
 	runtime *program.Runtime
 	theme   kit.Theme
 
-	element scene.Element
-	timer   *program.Timer
-	scope   *program.Scope
-	tabs    *base.Tabs
-	strip   *kit.Tabs
-	work    *queue
-	watch   *activity
-	prefs   *kit.Settings[preference]
-	motion  bool
+	shortcuts *base.Shortcuts
+	timer     *program.Timer
+	scope     *program.Scope
+	tabs      *base.Tabs
+	strip     *kit.Tabs
+	work      *queue
+	watch     *activity
+	prefs     *kit.Settings[preference]
+	motion    bool
 }
 
 type preference string
 
 const (
-	ratePreference    preference    = "rate"
-	motionPreference  preference    = "motion"
-	quitDashboard     keymap.Action = "quit"
-	firstPaneShortcut               = '1'
-	lastPaneShortcut                = '9'
+	ratePreference   preference    = "rate"
+	motionPreference preference    = "motion"
+	quitDashboard    keymap.Action = "quit"
 )
+
+// openPane is the action that opens each pane a digit can name, in pane order.
+var openPane = [...]keymap.Action{
+	"pane-1", "pane-2", "pane-3", "pane-4", "pane-5", "pane-6", "pane-7", "pane-8", "pane-9",
+}
+
+func dashboardKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(quitDashboard, input.Chord{Rune: 'q'})
+	for pane, action := range openPane {
+		keys.Bind(action, input.Chord{Rune: '1' + rune(pane)})
+	}
+	return keys
+}
 
 func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 
 	d := &dashboard{runtime: runtime, theme: theme, motion: true}
-	keys := base.DefaultTabsKeys()
-	keys.Bind(quitDashboard, input.Chord{Rune: 'q'})
 	d.work = newQueue(theme)
 	d.watch = newActivity(theme, d.work)
 	d.prefs = kit.NewSettings(kit.SettingsConfig[preference]{
@@ -77,16 +88,17 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 		Value: d.preferenceValue,
 	})
 
-	d.strip = kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Keys: keys, Items: []base.Tab{
+	d.strip = kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "tasks", Content: d.work.Element()},
 		{Title: "activity", Content: d.watch.Element()},
 		{Title: "settings", Content: d.prefs.Element()},
 	}}, Scope: theme.Scope()})
 	d.tabs = d.strip.Controller()
 	footer := scene.NewElement(scene.ElementConfig{Paint: d.drawHelp})
-	d.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Key: "dashboard", Preview: func(event scene.Event) scene.EventResult { return event.Result(d.Handle(event.Input())) }}, Items: []scene.Item{
+	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Key: "dashboard"}, Items: []scene.Item{
 		{Element: d.strip.Element(), Size: layout.Flex(1)}, {Element: footer, Size: layout.Fixed(1)},
-	}}).Element()
+	}})
+	d.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: dashboardKeys(), Do: d.do})
 	var err error
 	d.scope, err = runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
@@ -100,55 +112,39 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	return d, nil
 }
 
-func (d *dashboard) Element() scene.Element { return d.element }
+func (d *dashboard) Element() scene.Element { return d.shortcuts.Element() }
 
-func (d *dashboard) Handle(ev input.Event) bool {
-	if key, ok := ev.(input.Key); ok && key.Down() {
-		if action, ok := d.tabs.Bindings().Map().ActionFor(key); ok && action == quitDashboard {
-			d.runtime.Quit()
-			return true
-		}
-		first, last := d.paneShortcutRange()
-		if first == 0 {
-			return false
-		}
-		for chord := range key.ShortcutChords() {
-			if chord.Code != input.Character || chord.Mods != 0 || chord.Rune < first || chord.Rune > last {
-				continue
-			}
-			d.tabs.Select(int(chord.Rune - first))
-			if tab, ok := d.tabs.Current(); ok {
-				_ = tab.Content.RequestFocusFirst()
-			}
-			return true
-		}
+func (d *dashboard) do(action keymap.Action) bool {
+	if action == quitDashboard {
+		d.runtime.Quit()
+		return true
 	}
-	return false
-}
-
-func (d *dashboard) paneShortcutRange() (first, last rune) {
-	count := d.tabs.Len()
-	if count <= 0 {
-		return 0, 0
+	pane := slices.Index(openPane[:], action)
+	if pane < 0 || pane >= d.tabs.Len() {
+		return false
 	}
-	if count >= lastPaneShortcut-firstPaneShortcut+1 {
-		return firstPaneShortcut, lastPaneShortcut
+	d.tabs.Select(pane)
+	if tab, ok := d.tabs.Current(); ok {
+		_ = tab.Content.RequestFocusFirst()
 	}
-	return firstPaneShortcut, firstPaneShortcut + rune(count) - 1
+	return true
 }
 
 func (d *dashboard) drawHelp(frame scene.Frame) {
 	width, height := frame.Size()
 	var prefix string
-	first, last := d.paneShortcutRange()
-	if first != 0 && first == last {
-		prefix = fmt.Sprintf("%c pane  ", first)
-	} else if first != 0 {
-		prefix = fmt.Sprintf("%c-%c pane  ", first, last)
+	switch numbered := min(d.tabs.Len(), len(openPane)); numbered {
+	case 0:
+	case 1:
+		prefix = "1 pane  "
+	default:
+		prefix = fmt.Sprintf("1-%d pane  ", numbered)
 	}
 	x := frame.Text(0, 0, prefix, d.theme.Subtle)
-	kit.Help{Theme: d.theme, Keys: d.tabs.Bindings(), Show: []keymap.Action{base.PrevTab, base.NextTab, quitDashboard}}.
-		Draw(frame.View.Sub(grid.Area(x, 0, width-x, height)))
+	kit.Help{
+		Theme: d.theme, Keys: kit.KeySources{d.tabs.Bindings(), d.shortcuts.Bindings()},
+		Show: []keymap.Action{base.PrevTab, base.NextTab, quitDashboard},
+	}.Draw(frame.View.Sub(grid.Area(x, 0, width-x, height)))
 }
 
 func (d *dashboard) advance() {

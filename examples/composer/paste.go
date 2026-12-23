@@ -8,6 +8,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
+// attach takes a paste too long to read inside the prompt as one element of it, and
+// leaves a shorter one to the editor.
+func (p *prompt) attach(body string) bool {
+	if pasteText(body).lineCount() < largePasteLines {
+		return false
+	}
+	p.insertPaste(body)
+	return true
+}
+
 func (p *prompt) insertPaste(body string) {
 	paste := pasteText(body)
 	p.composer.Controller().InsertElement(base.ElementSpec{SpaceAfter: true, Kind: pasteElement, Text: paste.label(), Value: paste})

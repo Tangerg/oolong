@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Tangerg/oolong/examples/internal/drawn"
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -103,11 +103,10 @@ func commandStatus(err error) int {
 }
 
 type runner struct {
-	element scene.Element
-	runtime *program.InlineRuntime
-	theme   kit.Theme
-	command []string
-	keys    *keymap.Map
+	shortcuts *base.Shortcuts
+	runtime   *program.InlineRuntime
+	theme     kit.Theme
+	command   []string
 
 	// Escape sequences may span command chunks, so one decoder must retain colour
 	// and partial-sequence state for the whole output stream.
@@ -134,8 +133,8 @@ func newRunner(runtime *program.InlineRuntime, command []string, decoding text.D
 	if err != nil {
 		return nil, err
 	}
-	r := &runner{runtime: runtime, theme: theme, command: command, keys: runnerKeys(), out: out}
-	r.element = drawn.Element("run", r)
+	r := &runner{runtime: runtime, theme: theme, command: command, out: out}
+	r.compose()
 	r.spinner = kit.Spinner{Theme: theme}
 
 	// Terminal metadata is optional; the visible status remains authoritative
@@ -157,16 +156,20 @@ func newRunner(runtime *program.InlineRuntime, command []string, decoding text.D
 	return r, nil
 }
 
-func runnerKeys() *keymap.Map {
+// compose builds the screen around a runner whose fields say what it shows.
+func (r *runner) compose() {
 	keys := new(keymap.Map)
 	keys.Bind(leaveRunner, input.Ctrl.Rune('c'))
 	keys.Bind(openEditor, input.Ctrl.Rune('e'))
 	keys.Bind(suspendRunner, input.Ctrl.Rune('z'))
-	return keys
+	r.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
+		Content: scene.NewElement(scene.ElementConfig{Key: "run", Paint: func(frame scene.Frame) { r.draw(frame.View) }}),
+		Keys:    keys, Do: r.do,
+	})
 }
 
 func (r *runner) hint(action keymap.Action) string {
-	bound := r.keys.Keys(action)
+	bound := r.shortcuts.Bindings().Keys(action)
 	if len(bound) == 0 {
 		return ""
 	}
@@ -229,7 +232,7 @@ func (r *runner) finish(err error) {
 	_ = r.runtime.Session().Notify(strings.Join(r.command, " ") + ": " + r.outcome.String())
 }
 
-func (r *runner) Draw(v grid.View) {
+func (r *runner) draw(v grid.View) {
 	slots := []layout.Slot{
 		{Size: layout.Fixed(1)},
 		{Size: layout.Fixed(1)},
@@ -270,15 +273,7 @@ func (r *runner) hints(actions ...keymap.Action) string {
 	return strings.Join(hints, ", ")
 }
 
-func (r *runner) Handle(ev input.Event) bool {
-	key, ok := ev.(input.Key)
-	if !ok {
-		return false
-	}
-	action, bound := r.keys.ActionFor(key)
-	if !bound {
-		return false
-	}
+func (r *runner) do(action keymap.Action) bool {
 	switch action {
 	case leaveRunner:
 		r.runtime.Quit()
@@ -311,4 +306,4 @@ func edit() error {
 	return cmd.Run()
 }
 
-func (r *runner) Element() scene.Element { return r.element }
+func (r *runner) Element() scene.Element { return r.shortcuts.Element() }

@@ -285,8 +285,7 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 	app := program.ScreenConfig{Host: host, Build: func(r *program.Runtime) (scene.Element, error) {
 		screen = newDiagramScreen(r, host)
 		screen.open = func(_ context.Context, path string) error { opened <- path; return nil }
-		screen.keys.Unbind(input.Chord{Rune: 'o'})
-		screen.keys.Bind(openDiagram, input.Ctrl.Rune('o'))
+		screen.shortcuts.Bindings().Map().Rebind(openDiagram, input.Keys{input.Ctrl.Rune('o')})
 		screen.show(flowchart)
 		return screen.Element(), r.SetFramePreparation(screen.prepareFrame)
 	}}

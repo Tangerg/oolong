@@ -12,19 +12,18 @@ import (
 func TestHelpAndQuitFollowLiveKeyBindings(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 8})
 	ready := make(chan *hello, 1)
+	var owner program.Dispatcher
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		h := newHello(runtime)
+		owner = runtime.Dispatcher()
 		ready <- h
 		return h.Element(), nil
 	}}
 	session := uitest.Start(t, app.Run)
 	h := uitest.Await(session, "hello construction", ready)
 	host.Shows(t, "q quit")
-	if err := h.runtime.Dispatcher().Invoke(t.Context(), func() error {
-		h.keys.Unbind(input.Chord{Rune: 'q'})
-		h.keys.Unbind(input.Ctrl.Rune('c'))
-		h.keys.Bind(quitHello, input.Alt.Rune('x'))
-		h.element.Invalidate()
+	if err := owner.Invoke(t.Context(), func() error {
+		h.shortcuts.Bindings().Map().Rebind(quitHello, input.Keys{input.Alt.Rune('x')})
 		return nil
 	}); err != nil {
 		t.Fatal(err)

@@ -71,7 +71,6 @@ type chat struct {
 	composer    *kit.Editor
 	spinner     kit.Spinner
 	outcome     outcome.Outcome
-	element     scene.Element
 	confirm     *base.Select[bool]
 	form        *base.Form
 	dialog      *kit.Dialog
@@ -81,6 +80,22 @@ type chat struct {
 	preparation *docprep.Queue
 
 	producer *program.Task
+
+	// sending stands around the prompt and leaving around everything.
+	sending, leaving *base.Shortcuts
+}
+
+func sendingKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(send, input.Chord{Code: input.Enter})
+	keys.Bind(cancelSource, input.Ctrl.Rune('x'))
+	return keys
+}
+
+func leavingKeys() *keymap.Map {
+	keys := &keymap.Map{}
+	keys.Bind(quit, input.Ctrl.Rune('c'))
+	return keys
 }
 
 func newChat(runtime *program.InlineRuntime) (*chat, error) {
@@ -89,11 +104,6 @@ func newChat(runtime *program.InlineRuntime) (*chat, error) {
 
 func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*chat, error) {
 	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
-	keys := base.DefaultEditorKeys()
-	keys.Bind(send, input.Chord{Code: input.Enter})
-	keys.Bind(cancelSource, input.Ctrl.Rune('x'))
-	keys.Bind(quit, input.Ctrl.Rune('c'))
-
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
 		return nil, err
@@ -124,67 +134,59 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		Behavior: base.EditorConfig{
 			Placeholder: "Ask something",
 			MaxRows:     composerMaxRows,
-			Keys:        keys,
 			Clipboard:   runtime.Clipboard(),
 		},
 		Scope:  theme.Scope(),
 		Prompt: kit.Glyphs.Prompt,
-		Hints:  []keymap.Action{send, base.InsertNewline, cancelSource, quit},
 	})
+	c.sending = base.NewShortcuts(base.ShortcutsConfig{Content: c.composer.Element(), Keys: sendingKeys(), Do: c.act})
 	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
 	status := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { c.drawStatus(frame.View) }})
+	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { c.drawHelp(frame.View) }})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Size: layout.Flex(1), Element: c.view.Element()},
 		{Size: layout.Fixed(1), Element: status},
-		{Size: layout.Measured(1, 0), Element: c.composer.Element()},
+		{Size: layout.Measured(1, 0), Element: c.sending.Element()},
+		{Size: layout.Fixed(1), Element: help},
 	}})
 	c.buildApproval()
-	c.element = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
+	page := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
 		Key: "streaming",
-		// Quitting is a shortcut, so it still works behind the approval dialog.
-		Shortcut: func(event scene.Event) scene.EventResult { return event.Result(c.quitKey(event.Input())) },
-		Preview:  func(event scene.Event) scene.EventResult { return event.Result(c.Handle(event.Input())) },
 		Detached: func() {
 			c.scope.Close()
 			c.preparation.Close()
 			c.content.Close()
 		},
-	}, Items: []scene.Item{{Element: body.Element()}, {Element: c.dialog.Element()}}}).Element()
+	}, Items: []scene.Item{{Element: body.Element()}, {Element: c.dialog.Element()}}})
+	// Quitting comes first, so it still works behind the approval dialog.
+	c.leaving = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: leavingKeys(), First: true, Do: func(keymap.Action) bool {
+		runtime.Quit()
+		return true
+	}})
 	// Optional window metadata has no bearing on source acceptance.
 	_ = runtime.Session().SetTitle("streaming")
 	return c, nil
 }
 
-func (c *chat) Element() scene.Element { return c.element }
+func (c *chat) Element() scene.Element { return c.leaving.Element() }
 
-func (c *chat) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	action, _ := c.composer.Controller().Bindings().Map().ActionFor(key)
+func (c *chat) act(action keymap.Action) bool {
 	switch action {
 	case send:
 		c.requestApproval()
-		return true
 	case cancelSource:
 		c.stopSource()
-		return true
 	default:
 		return false
 	}
+	return true
 }
 
-func (c *chat) quitKey(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	if action, _ := c.composer.Controller().Bindings().Map().ActionFor(key); action != quit {
-		return false
-	}
-	c.runtime.Quit()
-	return true
+func (c *chat) drawHelp(view grid.View) {
+	kit.Help{
+		Theme: c.theme, Keys: kit.KeySources{c.leaving.Bindings(), c.composer.Controller().Bindings(), c.sending.Bindings()},
+		Show: []keymap.Action{send, base.InsertNewline, cancelSource, quit},
+	}.Draw(view)
 }
 
 func (c *chat) status() outcome.Outcome {

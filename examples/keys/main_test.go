@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/program"
+	"github.com/Tangerg/oolong/ui/kit"
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
@@ -32,9 +33,9 @@ func TestHelpReadsTheCurrentBindingsAndTimeout(t *testing.T) {
 	bindings.Bind(next, input.Chord{Rune: 'j'})
 	bindings.Bind(top, input.Chord{Rune: 'j'}, input.Chord{Rune: 'j'})
 	bindings.Bind(quit, input.Chord{Rune: 'x'})
-	k := &keys{bindings: bindings}
+	k := newSequences(nil, kit.Theme{}, bindings)
 	surface := grid.NewSurface(70, 12)
-	k.Draw(surface.View())
+	k.draw(surface.View())
 	visible := strings.Join(surface.Rows(), "\n")
 	//nolint:dupword // "j j" denotes two consecutive presses in the bound sequence.
 	for _, want := range []string{"j next", "j j top", "x quit", "prefix timeout: 750ms"} {

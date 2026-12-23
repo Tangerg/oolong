@@ -1,6 +1,8 @@
+// Package drawn builds the whole screen of an example that only shows something.
 package drawn
 
 import (
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -17,45 +19,29 @@ type DocumentConfig struct {
 	Quit       func()
 }
 
-type document struct {
-	heading kit.Label
-	body    func(grid.View)
-	footer  grid.Drawable
-	keys    keymap.Map
-	quit    func()
-}
-
+// Document is a heading, a body and a footer naming the key that leaves. An error takes
+// the footer's place.
 func Document(cfg DocumentConfig) scene.Element {
 	const quit keymap.Action = "quit"
-	d := &document{heading: kit.Label{Text: cfg.Title, Style: cfg.Theme.Heading}, body: cfg.Draw, quit: cfg.Quit}
-	d.keys.Bind(quit, input.Chord{Rune: 'q'})
-	d.keys.Bind(quit, input.Ctrl.Rune('c'))
-	d.footer = kit.Help{Theme: cfg.Theme, Keys: &d.keys, Show: []keymap.Action{quit}}
-	if cfg.Err != nil {
-		d.footer = kit.Label{Text: cfg.Err.Error(), Style: cfg.Theme.Danger}
-	}
-	return Element(cfg.Key, d)
-}
-
-func (d *document) Draw(view grid.View) {
-	rows := view.Subs((layout.Flow{Axis: layout.Down}).Rects(view.Bounds().Size(), []layout.Slot{
-		{Size: layout.Fixed(1)},
-		{Size: layout.Flex(1)},
-		{Size: layout.Fixed(1)},
-	}))
-	d.heading.Draw(rows[0])
-	d.body(rows[1])
-	d.footer.Draw(rows[2])
-}
-
-func (d *document) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	if _, bound := d.keys.ActionFor(key); !bound {
-		return false
-	}
-	d.quit()
-	return true
+	keys := &keymap.Map{}
+	keys.Bind(quit, input.Chord{Rune: 'q'})
+	keys.Bind(quit, input.Ctrl.Rune('c'))
+	page := scene.NewElement(scene.ElementConfig{Key: cfg.Key, Paint: func(frame scene.Frame) {
+		rows := frame.View.Subs((layout.Flow{Axis: layout.Down}).Rects(frame.Bounds().Size(), []layout.Slot{
+			{Size: layout.Fixed(1)},
+			{Size: layout.Flex(1)},
+			{Size: layout.Fixed(1)},
+		}))
+		kit.Label{Text: cfg.Title, Style: cfg.Theme.Heading}.Draw(rows[0])
+		cfg.Draw(rows[1])
+		if cfg.Err != nil {
+			kit.Label{Text: cfg.Err.Error(), Style: cfg.Theme.Danger}.Draw(rows[2])
+			return
+		}
+		kit.Help{Theme: cfg.Theme, Keys: keys, Show: []keymap.Action{quit}}.Draw(rows[2])
+	}})
+	return base.NewShortcuts(base.ShortcutsConfig{Content: page, Keys: keys, Do: func(keymap.Action) bool {
+		cfg.Quit()
+		return true
+	}}).Element()
 }

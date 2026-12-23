@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Tangerg/oolong/examples/internal/drawn"
+	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -38,13 +38,11 @@ func main() {
 }
 
 type keys struct {
-	element  scene.Element
-	runtime  *program.Runtime
-	bindings *keymap.Map
-	matcher  keymap.Matcher
-	theme    kit.Theme
-	row      int
-	last     string
+	shortcuts *base.Shortcuts
+	runtime   *program.Runtime
+	theme     kit.Theme
+	row       int
+	last      string
 }
 
 func newKeys(runtime *program.Runtime) (scene.Element, error) {
@@ -52,14 +50,8 @@ func newKeys(runtime *program.Runtime) (scene.Element, error) {
 	if err != nil {
 		return scene.Element{}, err
 	}
-	k := &keys{
-		runtime:  runtime,
-		bindings: new(keymap.Map),
-		theme:    kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()),
-		last:     "waiting for a shortcut",
-	}
-	k.element = drawn.Element("keys", k)
-	bindings := k.bindings
+	bindings := new(keymap.Map)
+	k := newSequences(runtime, kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()), bindings)
 	bindings.SetTimeout(sequenceTimeout)
 	bindings.SetResolver(func(delay time.Duration, resolve func()) func() {
 		timer, err := scope.After(delay, resolve)
@@ -73,10 +65,19 @@ func newKeys(runtime *program.Runtime) (scene.Element, error) {
 	bindings.Bind(top, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 	bindings.Bind(quit, input.Chord{Rune: 'q'})
 	bindings.Bind(quit, input.Ctrl.Rune('c'))
-	return k.Element(), nil
+	return k.shortcuts.Element(), nil
 }
 
-func (k *keys) Draw(view grid.View) {
+func newSequences(runtime *program.Runtime, theme kit.Theme, bindings *keymap.Map) *keys {
+	k := &keys{runtime: runtime, theme: theme, last: "waiting for a shortcut"}
+	k.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
+		Content: scene.NewElement(scene.ElementConfig{Key: "keys", Paint: func(frame scene.Frame) { k.draw(frame.View) }}),
+		Keys:    bindings, Do: k.do,
+	})
+	return k
+}
+
+func (k *keys) draw(view grid.View) {
 	width, height := view.Size()
 	box := kit.Box{
 		Theme: k.theme, Title: "key sequences",
@@ -84,23 +85,14 @@ func (k *keys) Draw(view grid.View) {
 	}
 	area := grid.Area(max((width-panelColumns)/2, 0), max((height-panelRows)/2, 0), min(width, panelColumns), min(height, panelRows))
 	inside := box.Draw(view.Sub(area))
-	kit.Help{Theme: k.theme, Keys: k.bindings, Show: []keymap.Action{next, top, quit}}.Draw(inside)
-	kit.Label{Text: fmt.Sprintf("prefix timeout: %s", k.bindings.Timeout()), Style: k.theme.Subtle}.
+	kit.Help{Theme: k.theme, Keys: k.shortcuts.Bindings(), Show: []keymap.Action{next, top, quit}}.Draw(inside)
+	kit.Label{Text: fmt.Sprintf("prefix timeout: %s", k.shortcuts.Bindings().Map().Timeout()), Style: k.theme.Subtle}.
 		Draw(inside.Sub(grid.Area(0, 1, inside.Bounds().Dx(), 1)))
 	kit.Label{Text: fmt.Sprintf("row %d — %s", k.row, k.last), Style: k.theme.Accent}.
 		Draw(inside.Sub(grid.Area(0, 2, inside.Bounds().Dx(), 1)))
 }
 
-func (k *keys) Handle(event input.Event) bool {
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	_, handled := k.matcher.Handle(k.bindings, key, k.Element().KeyboardLease().Valid, k.Do)
-	return handled
-}
-
-func (k *keys) Do(action keymap.Action) bool {
+func (k *keys) do(action keymap.Action) bool {
 	switch action {
 	case next:
 		k.row++
@@ -112,8 +104,6 @@ func (k *keys) Do(action keymap.Action) bool {
 		return false
 	}
 	k.last = "resolved " + action.String()
-	k.element.Invalidate()
+	k.shortcuts.Element().Invalidate()
 	return true
 }
-
-func (k *keys) Element() scene.Element { return k.element }
