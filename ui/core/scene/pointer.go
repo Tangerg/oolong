@@ -106,11 +106,9 @@ func (r *Root) capturedMouse(mouse input.Mouse, snapshot *layoutSnapshot) (consu
 	return q.dispatch(n, handle, mouse, placement.area).Consumed, true
 }
 
-// Routing can exit before the release reaches its handler. Only the original
-// gesture still awaiting an end needs cancellation; a new press owns itself. A
-// notification may have prepared a frame while the release was routed; the model
-// must then stay unchanged until it settles, so the cancellation waits in the
-// notification queue like every other callback in that phase.
+// Routing can panic before the release reaches its handler, which then needs a cancellation.
+// A newer press is a gesture of its own. If a frame was prepared meanwhile, the model must
+// not change until it is settled, so the cancellation waits like any other notification.
 func (r *Root) finishCapture(held capture, n *node) {
 	if r.capture.press != held.press {
 		return
@@ -165,9 +163,8 @@ func (r *Root) hitMouse(mouse input.Mouse, snapshot *layoutSnapshot) bool {
 	return false
 }
 
-// modalPointer gives a pointer blocked by a modal layer to that layer through the
-// ordinary route: it becomes the hovered target, so what it covers is left, and
-// its Preview sees the event before its Handle, as for any other delivery.
+// modalPointer gives a pointer that a modal layer blocks to that layer, so that what it
+// covers is no longer hovered.
 func (r *Root) modalPointer(mouse input.Mouse, snapshot *layoutSnapshot) bool {
 	modal := r.modal()
 	if modal == nil {
@@ -209,8 +206,8 @@ func (r *Root) hoverTo(target Target, mouse input.Mouse, snapshot *layoutSnapsho
 
 func (r *Root) leave(mouse input.Mouse) { r.hoverTo(Target{}, mouse, r.writtenGeometry()) }
 
-// Geometry loss and detachment revoke the hit before user code can reenter.
-// A newer hit on the same attachment supersedes its queued leave.
+// Revoke the hit before application code runs. A newer hit on the same attachment replaces
+// the leave that is waiting.
 func (r *Root) revokeHover(n *node) {
 	previous := r.hover
 	r.hover = Target{}

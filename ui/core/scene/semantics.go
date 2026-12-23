@@ -7,7 +7,6 @@ import (
 
 type Role uint8
 
-// Standard roles describe the composed scene rather than a second editable tree.
 const (
 	RoleNone Role = iota
 	RoleButton
@@ -46,8 +45,8 @@ func (r Role) validate() error {
 
 type SemanticState uint16
 
-// Semantic flags project current state. StateFocused and StateDisabled appear only
-// in observations: the scene derives them, and a behavior reporting them is refused.
+// StateFocused and StateDisabled come from the scene. An element that reports them itself is
+// refused.
 const (
 	StateFocused SemanticState = 1 << iota
 	StateSelected
@@ -64,12 +63,10 @@ const (
 
 func (state SemanticState) Has(flags SemanticState) bool { return flags != 0 && state&flags == flags }
 
-// Observation derives these flags from actual focus and eligibility.
 const sceneStates = StateFocused | StateDisabled
 
 type ContentAvailability uint8
 
-// Content locations describe which capability can still provide an item.
 const (
 	ContentLive ContentAvailability = iota
 	ContentVirtualized
@@ -85,14 +82,13 @@ const (
 	Controls
 )
 
-// Relation links one semantic node to another current attachment.
+// Relation points from a node to another attachment.
 type Relation struct {
 	Kind   RelationKind
 	Target Target
 }
 
-// validate refuses values no automation client can interpret. The behavior owner
-// supplies them, so Observe checks them where they cross into an observation.
+// validate refuses values an automation client could not interpret.
 func (s Semantic) validate() error {
 	if err := s.Role.validate(); err != nil {
 		return err
@@ -113,7 +109,7 @@ func (s Semantic) validate() error {
 	return nil
 }
 
-// Semantic describes the behavior owner for observation.
+// Semantic describes an element for observation.
 type Semantic struct {
 	Role         Role
 	Name         string
@@ -125,9 +121,8 @@ type Semantic struct {
 	Availability ContentAvailability
 }
 
-// ActionDescription is a read-only operation signature and availability projection.
-// Disabled is kept apart from Reason because the query budget may truncate the
-// reason, even to nothing, without making a refused operation available.
+// ActionDescription describes an operation and whether it can run. Disabled is separate from
+// Reason, which the query budget may cut off entirely.
 type ActionDescription struct {
 	ID                 ActionID
 	Label              string
@@ -139,10 +134,9 @@ type ActionDescription struct {
 	TruncatedText      TextTruncation
 }
 
-// TextTruncation records which displayed fields lost a suffix to the query budget.
+// TextTruncation records which fields lost text to the query budget.
 type TextTruncation uint8
 
-// Truncation flags distinguish incomplete names used by locators from unrelated display text.
 const (
 	NameTruncated TextTruncation = 1 << iota
 	DescriptionTruncated
@@ -151,7 +145,6 @@ const (
 	ReasonTruncated
 )
 
-// SemanticNode combines model meaning with geometry from the admitted frame.
 type SemanticNode struct {
 	Target  Target
 	Parent  Target

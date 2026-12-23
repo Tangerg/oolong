@@ -231,7 +231,6 @@ func TestProgressRetriesOwedClearWithoutAnExtraKeepalive(t *testing.T) {
 	}
 }
 
-// clearedProgress is the OSC 9;4 removal a session owes after showing progress.
 const clearedProgress = "\x1b]9;4;0\x07"
 
 func TestProgressRetriesOnlyAnAdmissionRefusal(t *testing.T) {

@@ -1,6 +1,4 @@
-// Package fuzzy returns original UTF-8 byte offsets so consumers can highlight
-// matches without translating coordinates. Matching favors word starts and runs
-// of adjacent characters, with case used to distinguish otherwise equal matches.
+// Package fuzzy finds and ranks text by the characters a pattern types in order.
 package fuzzy
 
 import (
@@ -14,10 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// What a match is worth. The numbers matter only relative to each other: a word-start
-// match is worth twice a plain one, a run of two adjacent characters beats the same
-// two characters a word apart, and a gap costs enough to break ties without being
-// able to push a real match below a worse one.
+// Only the proportions between these matter.
 const (
 	perCharacter     = 16
 	bonusWordStart   = 32
@@ -25,40 +20,32 @@ const (
 	bonusSameCase    = 8
 	penaltyGap       = 3
 
-	// bonusStart is what beginning the candidate is worth on top of beginning a word.
-	// Without it "status_line" and "test_status" answer "st" equally well, and they do
-	// not: the thing that starts with what was typed is the thing that was meant.
+	// bonusStart adds to bonusWordStart, so "status_line" beats "test_status" for "st".
 	bonusStart = 24
 )
 
 type Match struct {
-	// Score is meaningful only against other scores for the same pattern; higher
-	// is better. Whether there was a match at all is Score's boolean result, not
-	// this value: an empty pattern matches with a score of zero.
+	// Score compares only with other matches of the same pattern. Higher is better.
 	Score int
-	// At is the byte offset in the candidate of each character the pattern matched,
-	// ascending. An offset can fall inside a grapheme cluster — a pattern character
-	// can match a combining mark — so something highlighting the matches should ask
-	// whether a cluster contains an offset rather than begins at one.
+	// At holds the byte offset of each matched character, ascending. A pattern can match a
+	// combining mark, so an offset may fall inside a grapheme cluster.
 	At []int
 }
 
-// Score matches pattern against candidate, case-insensitively, and reports whether
-// it matched at all. An empty pattern matches everything, with nothing highlighted.
+// Score matches pattern against candidate without regard to case. An empty pattern
+// matches everything.
 //
-// It is not a full alignment search. Where a pattern character could bind to several
-// places this tries the first and every one that begins a word, which is what makes
-// "st" find the "status" in "test_status" rather than the "st" in "test". A better
-// placement with no word boundary to hint at it can still be missed: candidates are
-// palette-sized and the alternative is a scoring matrix per candidate.
+// It is not a full alignment search. Where a character could match in several places it
+// tries the first and each one that begins a word, so a better placement between those
+// can be missed.
 func Score(pattern, candidate string) (Match, bool) {
 	m := NewMatcher(pattern)
 	return m.Score(candidate)
 }
 
-// Matcher scores successive candidates against one pattern, reusing the
-// alignment workspace. The zero value matches an empty pattern. A Matcher
-// must not be copied after first use or used concurrently.
+// Matcher scores candidates against one pattern and reuses its workspace. The zero
+// value matches everything. A Matcher must not be copied after first use or used
+// concurrently.
 type Matcher struct {
 	_       identity.NoCopy
 	pattern string
@@ -69,23 +56,19 @@ type Matcher struct {
 	scratch []matchPoint
 }
 
-// NewMatcher prepares a pattern for a caller that needs its own ranking or order.
 func NewMatcher(pattern string) Matcher {
 	first, _ := utf8.DecodeRuneInString(pattern)
 	return Matcher{pattern: pattern, first: first, literal: unicode.SimpleFold(first) == first}
 }
 
-// Pattern is what the matcher looks for.
 func (q *Matcher) Pattern() string { return q.pattern }
 
-// Score uses the same matching rules as [Score]. Each result owns its
-// offsets, including after the next call on the same matcher.
+// Score is [Score] for this pattern. The result owns its offsets.
 func (q *Matcher) Score(candidate string) (Match, bool) {
 	return q.match(candidate, true)
 }
 
-// BestScore reports the highest score among matching candidates. It skips
-// collecting positions for alternatives that are searched but never shown.
+// BestScore is the highest score among the candidates that match.
 func (q *Matcher) BestScore(candidates []string) (int, bool) {
 	var best int
 	var found bool
@@ -137,8 +120,8 @@ func (q *Matcher) match(candidate string, offsets bool) (Match, bool) {
 }
 
 func (q *Matcher) positions(available int) []matchPoint {
-	// A partial prefix can occur in many labels too short for the pattern.
-	// Count it once, but allocate alignment storage only if it might fit.
+	// Many candidates match the first character and are too short for the rest, so nothing
+	// is allocated before the pattern can fit.
 	if q.runes == 0 {
 		q.runes = utf8.RuneCountInString(q.pattern)
 	}
@@ -178,8 +161,8 @@ func anchors(candidate string, first rune) iter.Seq[matchPoint] {
 	}
 }
 
-// Advancing the anchor can only move each greedy match forward. Reuse the
-// previous suffix positions until a preceding match overtakes them.
+// Moving the anchor forward can only move each match forward, so a position from the
+// previous anchor holds until the match before it overtakes it.
 func extend(candidate string, pattern []rune, points []matchPoint) (int, bool) {
 	score := 0
 	for i, want := range pattern {
@@ -229,9 +212,8 @@ func (p matchPoint) next(candidate string, want rune) (matchPoint, bool) {
 	return matchPoint{}, false
 }
 
-// folds reports whether two characters are the same under Unicode's simple case
-// folding. Lowercasing both is not equivalent: some letters, such as the two forms
-// of Greek sigma, share a fold but have different lowercase forms.
+// folds compares under Unicode simple case folding. Lowercasing is not equivalent: the
+// two lowercase forms of Greek sigma share a fold.
 func folds(a, b rune) bool {
 	if a == b {
 		return true
@@ -250,11 +232,7 @@ func folds(a, b rune) bool {
 	return false
 }
 
-// opensWord reports whether a character makes what follows it the start of a word.
-//
-// Separators only, not a case change: treating a capital as a word start would score
-// "SQL" as three words, and the point of the bonus is to find the beginning of
-// something a person would name.
+// A capital does not open a word: "SQL" is one word, not three.
 func opensWord(prev rune) bool {
 	switch prev {
 	case ' ', '\t', '_', '-', '.', '/', ':':
@@ -263,32 +241,26 @@ func opensWord(prev rune) bool {
 	return prev < 0
 }
 
-// Ranked uses an index so callers retain their item identity without matching
-// the resulting text back to their records.
+// Ranked is a match with the index of its candidate.
 type Ranked struct {
 	Index int
 	Match Match
 }
 
-// Filter scores every candidate and returns those that matched, best first.
-//
-// Candidates that score the same stay in the order they were given, so a caller that
-// sorted its items meaningfully keeps that order for ties — which is where a caller's
-// own idea of importance belongs.
+// Filter returns the candidates that match, best first. Equal scores keep their order.
 func Filter(pattern string, candidates []string) []Ranked {
 	return FilterFunc(pattern, candidates, func(s string) string { return s })
 }
 
-// FilterFunc ranks caller-owned items directly. An empty pattern keeps source
-// order with no highlights and does not call text.
+// FilterFunc is [Filter] over the text of each item. An empty pattern keeps every item
+// in order and does not call text.
 func FilterFunc[T any](pattern string, items []T, text func(T) string) []Ranked {
 	q := NewMatcher(pattern)
 	return q.ranked(items, text, true)
 }
 
-// Rank returns the indices of the matching items in the order [FilterFunc] gives
-// them. It collects no offsets: a caller that shows a few of many matches asks Score
-// for the ones it draws.
+// Rank returns the indices of the matching items in the order of [FilterFunc], without
+// collecting offsets.
 func (q *Matcher) Rank[T any](items []T, text func(T) string) []int {
 	ranked := q.ranked(items, text, false)
 	indices := make([]int, len(ranked))
@@ -310,7 +282,7 @@ func (q *Matcher) ranked[T any](items []T, text func(T) string, offsets bool) []
 	for i, item := range items {
 		if m, ok := q.match(text(item), offsets); ok {
 			if len(out) == cap(out) {
-				// Double on demand, bounded by the candidates still able to match.
+				// Never reserve more than the candidates that are left.
 				out = slices.Grow(out, min(len(out)+1, len(items)-i))
 			}
 			out = append(out, Ranked{Index: i, Match: m})

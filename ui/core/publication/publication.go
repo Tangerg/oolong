@@ -1,6 +1,5 @@
-// Package publication owns admission and settlement of permanent content.
-// It has no terminal writer: the session compositor commits accepted candidates
-// together with its live frame and projects writer progress back into receipts.
+// Package publication admits permanent content and reports when it was written. A
+// compositor writes it together with its live frame.
 package publication
 
 import (
@@ -14,7 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Admission errors transfer no responsibility and leave the producer-owned content intact.
 var (
 	ErrLayoutNotReady = errors.New("publication: layout is not prepared at the viewport width")
 	ErrCapacity       = errors.New("publication: no pending capacity")
@@ -26,17 +24,14 @@ type Config struct {
 	Viewport Viewport
 }
 
-// Viewport supplies the current cell dimensions and terminal colours for each
-// capture on the UI owner. Both queries must be pure. An inline canvas or an
-// independent grid surface can supply it. One row at the capture width must
-// satisfy [grid.ValidateTerminalSize] before layout is requested.
+// Viewport is the size and the colors to capture content for. Its methods must be pure. One
+// row at its width must satisfy [grid.ValidateTerminalSize].
 type Viewport interface {
 	Size() (width, height int)
 	Ground() grid.Ground
 }
 
-// Limits bounds retained captures independently of host geometry. Zero fields
-// use conservative defaults for one item and for the session as a whole.
+// Limits bounds the content that waits to be written. Zero means the default.
 type Limits struct {
 	MaxItems        int
 	MaxItemBytes    int64
@@ -49,12 +44,12 @@ const (
 	defaultMaxPendingBytes = 8 << 20
 )
 
-// ID identifies an accepted publication independently of its eventual writer sequence.
+// ID numbers accepted content. It is not a sequence of the writer.
 type ID uint64
 
 type State uint8
 
-// Publication states never infer a physical write from queue admission.
+// Written means that the terminal has it, not that it was queued.
 const (
 	Accepted State = iota
 	Written
@@ -62,7 +57,7 @@ const (
 	UnknownPartial
 )
 
-// Status is a detached receipt value; Sequence is zero until writer admission.
+// Status is a copy. Its Sequence is zero until the writer accepted the content.
 type Status struct {
 	ID       ID
 	State    State
@@ -70,8 +65,8 @@ type Status struct {
 	Err      error
 }
 
-// Receipt is a concurrency-safe projection of one accepted responsibility.
-// Retaining it does not retain content or the publisher. ID is not a wire sequence.
+// Receipt follows accepted content from any goroutine, without keeping the content or its
+// publisher.
 type Receipt struct{ record *record }
 
 type record struct {
@@ -79,7 +74,6 @@ type record struct {
 	status Status
 }
 
-// Snapshot may be read concurrently with owner-side settlement and retains no content.
 func (r Receipt) Snapshot() Status {
 	r.record.mu.RLock()
 	defer r.record.mu.RUnlock()
@@ -108,12 +102,9 @@ type admitted struct {
 	bytes   int64
 }
 
-// Publisher belongs to the UI owner. Capacity covers both not-yet-composed and
-// accepted-by-writer items; a slow writer cannot move growth into an unbounded
-// second queue. Drawable callbacks run during Capture, before admission, and
-// cannot reenter publisher mutation. Deferred progress subscribers run only in
-// FlushNotifications after the compositor has settled all owners.
-// A Publisher must not be copied after first use.
+// Publisher belongs to the UI goroutine. Its capacity covers content until it is written,
+// so a slow writer cannot grow a second queue. Capturing a drawable must not call back into
+// the publisher. A Publisher must not be copied after first use.
 type Publisher struct {
 	_         identity.NoCopy
 	cfg       Config
@@ -123,9 +114,7 @@ type Publisher struct {
 	inflight  []admitted
 	preparing bool
 	phase     phase
-	// refusal is why new content is refused. It is nil exactly while the phase
-	// is accepting; closing replaces a draining cause because settlement, not
-	// the earlier admission stop, then explains every refusal.
+	// refusal is why new content is refused, or nil while it is accepted.
 	refusal      error
 	lastSequence uint64
 	written      uint64
@@ -137,9 +126,8 @@ type Publisher struct {
 
 type listener struct{ fn func() }
 
-// phase orders a publisher's lifetime. Draining refuses new content while the
-// compositor still writes and settles what was accepted; closed has settled
-// every accepted responsibility.
+// A draining publisher refuses new content and still settles what it accepted. A closed
+// one has settled everything.
 type phase uint8
 
 const (
@@ -181,11 +169,9 @@ func (p *Publisher) assertIdle() {
 	}
 }
 
-// TryPublish freezes a complete drawable at the current viewport width. A
-// [grid.WidthPreparer] must have a prepared projection there. ErrLayoutNotReady
-// leaves the body with its caller to prepare and retry.
-// Only a direct [ErrCapacity] or [ErrLayoutNotReady] indicates a wait.
-// A closed publisher can preserve either one as part of its terminal cause.
+// TryPublish captures body at the current width, for which a [grid.WidthPreparer] needs a
+// layout. Retry after a bare [ErrCapacity] or [ErrLayoutNotReady]. A closed publisher may
+// wrap one of them in its cause, and then there is nothing to wait for.
 func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	p.assertIdle()
 	if p.phase != accepting {
@@ -223,8 +209,7 @@ func (p *Publisher) TryPublish(body grid.Drawable) (Receipt, error) {
 	return Receipt{record: r}, nil
 }
 
-// A refusal belongs to its closing transition; reading it must not manufacture a
-// new error identity that observers would publish as another state change.
+// The refusal is created once, because observers would take a new error for a change.
 func closedRefusal(cause error) error {
 	if cause == nil {
 		return ErrClosed
@@ -235,9 +220,8 @@ func closedRefusal(cause error) error {
 	return errors.Join(ErrClosed, cause)
 }
 
-// CloseAdmission ends new requests while preserving every accepted contribution
-// for the compositor's final frame and writer drain. Close settles any
-// responsibilities still outstanding.
+// CloseAdmission refuses new content. What was accepted can still be written, and Close
+// settles the rest.
 func (p *Publisher) CloseAdmission(err error) {
 	p.assertIdle()
 	if p.phase != accepting {
@@ -248,19 +232,19 @@ func (p *Publisher) CloseAdmission(err error) {
 	p.dirty = true
 }
 
-// Batch names a pending prefix. Reading it cannot advance any receipt. Prepare
-// and Commit belong to one owner turn with writer admission between them.
+// Batch is the content that waits for the next frame. Prepare and Commit belong to one turn
+// with the write between them.
 type Batch struct {
 	entries []*entry
 }
 
-// Prepare snapshots the pending prefix without removing it or advancing any receipt.
+// Prepare does not change any receipt.
 func (p *Publisher) Prepare() Batch {
 	p.assertIdle()
 	return Batch{entries: slices.Clone(p.pending)}
 }
 
-// Contents returns the frozen captures in publication order, in a caller-owned slice.
+// Contents returns the captures in publication order.
 func (b Batch) Contents() []grid.Frozen {
 	out := make([]grid.Frozen, len(b.entries))
 	for i, e := range b.entries {
@@ -271,8 +255,8 @@ func (b Batch) Contents() []grid.Frozen {
 
 func (b Batch) Len() int { return len(b.entries) }
 
-// Commit cannot fail after writer admission. A stale batch, wrong owner or
-// non-monotonic sequence is a compositor programming error and panics.
+// Commit records the sequence at which the writer accepted b. It panics if b is stale or
+// foreign, or if the sequence does not increase.
 func (p *Publisher) Commit(b Batch, sequence uint64) {
 	p.assertIdle()
 	if len(b.entries) == 0 {
@@ -298,15 +282,15 @@ func (p *Publisher) Commit(b Batch, sequence uint64) {
 }
 
 func (p *Publisher) checkPrefix(b Batch) {
-	// Entries are unique to this queue. Only appends and prefix removal can
-	// intervene, so the first entry identifies the entire nonempty prefix.
+	// Entries are only appended or removed from the front, so the first one identifies the
+	// batch.
 	if len(b.entries) > len(p.pending) || b.entries[0] != p.pending[0] {
 		panic("publication: stale or foreign batch")
 	}
 }
 
-// Written projects the physical writer watermark, including completion reported
-// between writer admission and Commit. Earlier observations cannot undo it.
+// Written settles everything up to sequence. It may come before Commit, and an older
+// sequence changes nothing.
 func (p *Publisher) Written(sequence uint64) {
 	p.assertIdle()
 	p.written = max(p.written, sequence)
@@ -329,15 +313,13 @@ func (p *Publisher) Written(sequence uint64) {
 	}
 }
 
-// Close terminates every accepted responsibility with err. Still-pending items
-// are definitely unwritten and fail; an item a writer accepted may have reached
-// the terminal in part, so it settles as unknown partial.
+// Close settles what is left. Content that still waits was not written and fails with err.
+// Content the writer accepted may have been written in part, so its outcome is unknown.
 func (p *Publisher) Close(err error) { p.fail(err, Batch{}) }
 
-// FailAdmission settles an attempted batch when the transport returned no reliable
-// admission decision. A zero batch means that frame carried no publications.
-// A later contribution outside the attempted prefix is definitely unwritten.
-// It panics for a nonempty stale or foreign batch.
+// FailAdmission settles b when nobody can tell whether the writer accepted it. Content
+// outside of b fails with err. A zero b means that the frame carried none. It panics if b is
+// stale or foreign.
 func (p *Publisher) FailAdmission(b Batch, err error) { p.fail(err, b) }
 
 func (p *Publisher) fail(err error, attempted Batch) {
@@ -369,13 +351,13 @@ func (p *Publisher) fail(err error, attempted Batch) {
 	p.dirty = true
 }
 
-// Pending reports the items and bytes charged to capacity until writer settlement.
+// Pending returns what counts against the limits.
 func (p *Publisher) Pending() (items int, bytes int64) {
 	return len(p.pending) + len(p.inflight), p.bytes
 }
 
-// ViewportChanged schedules a retry after the capture width or ground changes.
-// Previously refused bodies may now fit. Accepted captures remain immutable.
+// ViewportChanged tells subscribers that refused content may fit now. Accepted content does
+// not change.
 func (p *Publisher) ViewportChanged() {
 	p.assertIdle()
 	if p.phase == accepting {
@@ -383,13 +365,10 @@ func (p *Publisher) ViewportChanged() {
 	}
 }
 
-// Subscribe observes admission, progress and changes to the capture viewport on a later UI-owner turn,
-// after both producer and consumer finish the current responsibility transfer.
-// Consumers can hold read-only borrows across TryPublish, so fn must not run from
-// Subscribe, TryPublish, capture, candidate commit or transport settlement. The
-// returned cancellation is idempotent. Alternate implementations of a consumer's
-// publication subscription follow this same contract; Publisher dispatches through
-// FlushNotifications after all owners have settled.
+// Subscribe calls fn after content was accepted, after progress and after a change of the
+// viewport, until the returned function is called. fn runs in a later turn and never inside
+// another method: a consumer can hold a read-only borrow across TryPublish. Any other
+// implementation must do the same.
 func (p *Publisher) Subscribe(fn func()) func() {
 	p.assertIdle()
 	if p.phase == closed || fn == nil {
@@ -406,10 +385,9 @@ func (p *Publisher) Subscribe(fn func()) func() {
 	}
 }
 
-// FlushNotifications is called after the compositor has settled all owners.
-// Transitions requested by callbacks remain dirty for the next turn, so they
-// cannot recursively observe a half-committed frame or starve terminal input.
-// If a callback exits abnormally, the next flush resumes with its successor.
+// FlushNotifications calls the subscribers once the compositor has settled everything.
+// Changes they cause wait for the next turn. After a panic the next flush goes on with the
+// subscriber that follows.
 func (p *Publisher) FlushNotifications() bool {
 	p.assertIdle()
 	if p.notifying {
@@ -421,8 +399,8 @@ func (p *Publisher) FlushNotifications() bool {
 		}
 		p.dirty = false
 		if p.phase == closed {
-			// The terminal turn takes the registry itself. A Close during an
-			// earlier callback instead schedules this turn after its delivery.
+			// This turn takes the subscribers with it. A Close during an earlier callback schedules
+			// it for later.
 			p.delivery, p.listeners = p.listeners, nil
 		} else {
 			p.delivery = slices.Clone(p.listeners)

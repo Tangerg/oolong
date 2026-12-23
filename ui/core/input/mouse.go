@@ -6,8 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// Both report encodings carry the same three fields with the same button layout;
-// they differ only in framing and in how a release is told apart from a press.
+// The X10 and SGR encodings carry the same three fields.
 const mouseReportFields = 3
 
 const (
@@ -37,24 +36,21 @@ const (
 	sgrMouseRelease = 'm'
 )
 
-// A terminal that tracks motion but not SGR coordinates falls back to the X10
-// encoding: each field is one raw byte offset by a space. The report is framed
-// by its length, and a coordinate past what a byte can hold arrives out of range.
+// A terminal without SGR coordinates reports in the X10 encoding: three raw bytes
+// offset by a space, without a terminator.
 const (
 	x10MouseIntro  = ansi.CSI + "M"
 	x10MouseOffset = ' '
 )
 
-// mouseReport is a pointer report with its encoding removed. Coordinates count
-// from one, as the terminal does.
+// mouseReport is a report of either encoding. Its coordinates count from one.
 type mouseReport struct {
 	bits     int
 	x, y     int
 	released bool
 }
 
-// Recognized mouse payload is never Escape-ambiguous. At EOF discard an
-// incomplete report instead of interpreting its fields as keys.
+// The bytes of an incomplete report are not keys, so the end of input discards them.
 func (p *Parser) advanceX10Mouse(trigger parseTrigger) (Event, bool) {
 	if len(p.buf) < mouseReportFields {
 		if trigger != inputEnded {
@@ -70,8 +66,7 @@ func (p *Parser) advanceX10Mouse(trigger parseTrigger) (Event, bool) {
 		bits: bits,
 		x:    int(fields[1]) - x10MouseOffset,
 		y:    int(fields[2]) - x10MouseOffset,
-		// The encoding has no release form. A release reports no button, so it
-		// cannot say which one was let go.
+		// X10 reports a release as no button, without saying which.
 		released: bits&(mouseButtonMask|mouseMotionBit|mouseWheelBit) == mouseNoButton,
 	}
 	p.take(mouseReportFields)
@@ -83,7 +78,7 @@ func (r mouseReport) event() Event {
 	if r.bits&^mouseReportMask != 0 || r.x < 1 || r.y < 1 {
 		return nil
 	}
-	// The terminal counts from one; everything above this package counts from zero.
+	// The terminal counts from one.
 	ev := Mouse{Pos: image.Pt(r.x-1, r.y-1), Mods: r.mods()}
 	if r.bits&mouseWheelBit != 0 {
 		action, ok := r.wheel()
@@ -107,8 +102,8 @@ func (r mouseReport) event() Event {
 	return ev
 }
 
-// wheel reads the direction from the button field, which a wheel report reuses.
-// The horizontal wheel is refused because nothing here reads it.
+// A wheel report has its direction in the button field. The horizontal wheel is not
+// supported.
 func (r mouseReport) wheel() (MouseAction, bool) {
 	switch r.bits & mouseButtonMask {
 	case mouseWheelUp:

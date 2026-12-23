@@ -13,7 +13,7 @@ import (
 )
 
 func TestTerminalOutputOwnsConsoleModeOnlyWhileActive(t *testing.T) {
-	// An inactive screen buffer isolates the test from the runner's real display.
+	// An inactive screen buffer keeps the test away from the real display.
 	create := windows.NewLazySystemDLL("kernel32.dll").NewProc("CreateConsoleScreenBuffer")
 	const consoleTextmodeBuffer = 1
 	h, _, err := create.Call(windows.GENERIC_READ|windows.GENERIC_WRITE,

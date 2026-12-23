@@ -7,13 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-// The parser is the one place in this repository that reads bytes somebody else
-// wrote. A terminal sends what it likes, a multiplexer rewrites it on the way, and
-// a pasted payload can carry anything at all — so "it did not crash on the
-// sequences we thought of" is not the property worth asserting. These are.
-
-// seeds are the shapes worth starting from: every kind of sequence the parser
-// claims to understand, plus the ones that are deliberately malformed.
 var seeds = []string{
 	"",
 	"a",
@@ -70,10 +63,6 @@ func FuzzParserNeverPanics(f *testing.F) {
 }
 
 func FuzzParserEmitsOnlyValidRunes(f *testing.F) {
-	// A Key carries a rune, and a rune that is not one is a rune something further
-	// up will write into a cell and a terminal will be handed. The parser reads
-	// numbers out of a sequence and turns them into runes, so this is the boundary
-	// where an arbitrary integer stops being arbitrary.
 	for _, seed := range seeds {
 		f.Add([]byte(seed))
 	}
@@ -95,9 +84,6 @@ func FuzzParserEmitsOnlyValidRunes(f *testing.F) {
 }
 
 func FuzzParserEmitsOnlyValidText(f *testing.F) {
-	// Every string this parser hands out came from bytes somebody else wrote, and
-	// every one of them ends up in a document or on a screen. Invalid UTF-8
-	// reaching a cell is a glyph nobody can measure.
 	for _, seed := range seeds {
 		f.Add([]byte(seed))
 	}
@@ -130,9 +116,6 @@ func FuzzParserEmitsOnlyValidText(f *testing.F) {
 	})
 }
 
-// FuzzOSCCommandIsNeverNegative because a command number is fed straight into a
-// switch by whoever asked the question, and a negative one means the digits
-// overflowed on the way in.
 func FuzzOSCCommandIsNeverNegative(f *testing.F) {
 	for _, seed := range seeds {
 		f.Add([]byte(seed))
@@ -148,10 +131,6 @@ func FuzzOSCCommandIsNeverNegative(f *testing.F) {
 }
 
 func FuzzParserDoesNotCareHowBytesArrive(f *testing.F) {
-	// The property the whole design rests on: a terminal splits its output wherever
-	// the read happened to land, so feeding the same bytes one at a time has to
-	// produce the same events as feeding them at once. A parser that only worked on
-	// whole sequences would drop keys under load and look like a flaky terminal.
 	for _, seed := range seeds {
 		f.Add([]byte(seed))
 	}
@@ -180,14 +159,7 @@ func FuzzParserDoesNotCareHowBytesArrive(f *testing.F) {
 }
 
 func FuzzFlushResolvesEverythingItCan(f *testing.F) {
-	// Flush declares the wait over, so a second one has nothing left to say. A
-	// parser that needed two would hold a byte until the next keystroke, which is
-	// the shape of every "the first Escape does nothing" bug.
-	//
-	// Stated as idempotence rather than as "nothing is pending", because one thing
-	// legitimately survives a flush: a paste that has been opened and not closed is
-	// incomplete rather than ambiguous, and cutting it short would corrupt the text
-	// it is carrying.
+	// An open paste may stay pending, so check only that a second Flush has nothing to add.
 	for _, seed := range seeds {
 		f.Add([]byte(seed))
 	}

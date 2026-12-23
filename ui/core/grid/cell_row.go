@@ -1,12 +1,12 @@
 package grid
 
-// A surface row always contains complete atoms. A continuation stores only the
-// offset to its head. Inspection projects the head's appearance onto that column.
+// cellRow always holds complete atoms. A continuation stores only the distance to
+// its head.
 type cellRow []Cell
 
 func (r cellRow) head(x int) int { return x + min(int(r[x].span), 0) }
 
-// firstHead returns the first atom owned by [from,to), or to if there is none.
+// firstHead returns the first atom that starts in [from, to), or to.
 func (r cellRow) firstHead(from, to int) int {
 	if from >= to {
 		return to
@@ -27,8 +27,8 @@ func (r cellRow) cell(x int) Cell {
 	return c
 }
 
-// Replacing [from,to) consumes all atoms inside it. Only atoms crossing an
-// edge need repair. Their exposed columns keep the old style and lose the link.
+// replace clears every atom that touches [from, to). Columns outside keep their
+// style and lose their link.
 func (r cellRow) replace(from, to int) []Cell {
 	r.cut(from)
 	r.cut(to)

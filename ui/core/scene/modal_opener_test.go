@@ -7,9 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A modal that stays mounted and opens by enabling itself was never seen by the
-// root until its next settlement. Focusing inside it first recorded that inside
-// control as the opener, so closing it lost the original focus.
 func TestFocusingIntoAnEnabledModalKeepsItsOpener(t *testing.T) {
 	first, opener, inside := control(), control(), control()
 	open := false

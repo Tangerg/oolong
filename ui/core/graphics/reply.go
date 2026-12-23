@@ -33,9 +33,8 @@ func (r Reply) valid() bool {
 	return r.Message != "" && (r.ID != 0 || r.Message != replyAccepted && r.Number != 0)
 }
 
-// MatchReplyPrefix keeps a terminal response distinct from Alt+_ typing. A
-// pending prefix needs more bytes; an unmatched, nonpending prefix is ordinary
-// input. Only the response header is recognized here, not its field values.
+// MatchReplyPrefix reports whether body begins a Kitty reply, or needs more bytes to
+// tell it from typed Alt+_.
 func MatchReplyPrefix(body []byte) (matched, pending bool) {
 	_, matched, pending = replyFields(string(body))
 	return matched, pending
@@ -48,7 +47,7 @@ func replyFields(body string) (fields string, matched, pending bool) {
 	if body[0] != graphicsCommand {
 		return "", false, false
 	}
-	// A failed allocation can omit i while retaining the separator before I.
+	// After a failed allocation Kitty may leave out i and still write the separator.
 	fields, _ = strings.CutPrefix(body[1:], ",")
 	if fields == "" {
 		return "", false, true
@@ -62,11 +61,9 @@ func replyFields(body string) (fields string, matched, pending bool) {
 	return fields, fields[1] == '=', false
 }
 
-// ParseReply preserves a readable request number when another field is malformed,
-// so its owner can fail the request instead of attributing a guessed identity.
+// ParseReply returns the request number even when another field is malformed, so that
+// the request can be failed.
 func ParseReply(body string) (Reply, error) {
-	// The APC terminator already bounds the header. A missing status must
-	// not discard a complete request number or turn it into a timeout.
 	header, message, _ := strings.Cut(body, ";")
 	fields, introduced, _ := replyFields(header)
 	if !introduced {
@@ -118,8 +115,8 @@ func (n *replyNumber) read(raw string) bool {
 	return true
 }
 
-// QueryPNG tests the same direct PNG path used for uploads without replacing or
-// retaining any existing terminal image with the correlation identity.
+// QueryPNG asks whether the terminal accepts a PNG the way [Transmit] sends it. It
+// neither stores nor replaces an image.
 func QueryPNG(w io.Writer, id uint32) error {
 	if id == 0 {
 		return errImageIdentity

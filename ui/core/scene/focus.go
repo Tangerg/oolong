@@ -23,7 +23,6 @@ func (r *Root) allowed(n *node) bool {
 
 func (r *Root) allowedIn(n, modal *node) bool { return r.eligibilityIn(n, modal) == eligible }
 
-// eligibility is whether a node can take input now, and if not, why not.
 type eligibility uint8
 
 func (e eligibility) reason() string {
@@ -66,10 +65,10 @@ func (r *Root) focusableIn(n, modal *node) bool {
 	return r.allowedIn(n, modal) && n.config.Focusable != nil && r.project(n.config.Focusable)
 }
 
-// Focus returns the single current keyboard target, or zero when none is eligible.
+// Focus returns the target of the keyboard, or zero.
 func (r *Root) Focus() Target { return r.focus }
 
-// RequestFocus focuses an eligible current target and defers notifications until state has settled.
+// RequestFocus moves focus to a target that is attached and eligible.
 func (r *Root) RequestFocus(target Target) error {
 	if err := r.mutable(); err != nil {
 		return err
@@ -100,8 +99,6 @@ func (r *Root) setFocus(target Target, keyboard []Target) {
 	r.signal()
 }
 
-// reportFocus owes n and the elements around it a report of whether focus is inside
-// them.
 func (r *Root) reportFocus(n *node) {
 	for ; n != nil; n = n.parent {
 		if n.config.FocusChanged != nil {
@@ -110,8 +107,8 @@ func (r *Root) reportFocus(n *node) {
 	}
 }
 
-// settleFocusReport compares where focus is now with what the element was last told,
-// so a focus that moved on or came back in the meantime is not reported as it was.
+// settleFocusReport compares the focus of now with what the element heard last. A focus that
+// came back in the meantime is not reported.
 func (n *node) settleFocusReport() {
 	within := Element{node: n}.FocusedWithin()
 	if n.focusReported == within {
@@ -141,8 +138,8 @@ func (r *Root) keyboardRoute(focus Target, modal *node) []Target {
 	return current
 }
 
-// History can revoke earlier scopes but cannot authorize input. Input and leases
-// derive current eligibility from focus, modals and the composition in keyboardRoute.
+// The history only revokes scopes. Whether input is eligible now follows from focus, modals
+// and the composition in keyboardRoute.
 func (r *Root) recordKeyboardRoute(current []Target) {
 	for _, previous := range r.previousKeyboardRoute {
 		if !slices.Contains(current, previous) {
@@ -163,14 +160,14 @@ func containsNode(ancestor, descendant *node) bool {
 	return false
 }
 
-// Each modal layer remembers the focus to restore when that layer disappears.
+// Each modal layer remembers the focus to restore when it is gone.
 type focusScope struct{ modal, opener Target }
 
 func (r *Root) settleFocus() {
 	settled := false
 	defer func() {
-		// Eligibility callbacks may exit after the composition changes. Without a
-		// completed route, returning to the old composition must not revive input.
+		// Eligibility callbacks can panic after the composition changed. Returning to the old
+		// composition must not revive input then.
 		if !settled {
 			r.recordKeyboardRoute(nil)
 		}
@@ -211,10 +208,8 @@ func autofocused(n *node) bool {
 	return false
 }
 
-// reconcileModals brings the remembered layers up to the live modal stack and
-// returns its top. A new layer records the current focus as its opener, so it runs
-// before anything moves focus into that layer; a layer that has gone returns focus
-// to its opener.
+// reconcileModals follows the current stack of modal layers and returns its top. It runs
+// before focus moves into a new layer, which therefore remembers what had focus.
 func (r *Root) reconcileModals() (active *node) {
 	var modals []Target
 	r.walkModals(func(n *node) {
@@ -226,9 +221,8 @@ func (r *Root) reconcileModals() (active *node) {
 		common++
 	}
 	if common < len(r.scopes) || common < len(modals) {
-		// A layer's last focus is the next layer's opener, or the current focus
-		// for the top layer. Carry it by attachment when layers move. Removing a
-		// covered layer splices its opener into the surviving return path.
+		// The last focus of a layer is what the next layer remembers, or the current focus for
+		// the top one. When a covered layer goes, the layer above inherits what it remembered.
 		within := make(map[Target]Target, len(r.scopes)-common)
 		opener := r.focus
 		for i := len(r.scopes) - 1; i >= common; i-- {
@@ -250,16 +244,13 @@ func (r *Root) reconcileModals() (active *node) {
 	return active
 }
 
-// FocusNext moves focus to the next eligible target, wrapping after the last.
-// Composite controllers may request a particular target instead to implement
-// roving or validation-error policies.
+// FocusNext focuses the next eligible target, wrapping around.
 func (r *Root) FocusNext() bool { return r.cycleFocus(1) }
 
-// FocusPrev moves focus to the previous eligible target, wrapping before the first.
+// FocusPrev focuses the previous eligible target, wrapping around.
 func (r *Root) FocusPrev() bool { return r.cycleFocus(-1) }
 
-// cycleFocus steps one eligible target in direction, which is 1 or -1. Without a
-// current target, a step forward lands on the first and a step back on the last.
+// Without a target, a step forward lands on the first and a step back on the last.
 func (r *Root) cycleFocus(direction int) bool {
 	if r.mutable() != nil {
 		return false
@@ -315,11 +306,10 @@ func (r *Root) walk(n *node, visit func(*node) bool) bool {
 	return true
 }
 
-// FocusBookmark remembers the focused element under a subtree across detachment.
-// It carries no authority to address the old presentation.
+// FocusBookmark remembers which element of a subtree had focus while it is detached.
 type FocusBookmark struct{ scope, focused *node }
 
-// RememberFocus records focus only when it is inside this element.
+// RememberFocus returns a bookmark that is empty unless focus is inside e.
 func (e Element) RememberFocus() FocusBookmark {
 	if !e.FocusedWithin() {
 		return FocusBookmark{}
@@ -327,9 +317,8 @@ func (e Element) RememberFocus() FocusBookmark {
 	return FocusBookmark{scope: e.node, focused: e.node.root.resolve(e.node.root.focus)}
 }
 
-// Restore requests focus through the new attachment. Removed or disabled
-// descendants and descendants outside the active modal cannot claim focus.
-// It panics if the attached scene forbids mutation.
+// Restore focuses the remembered element where it is attached now, unless it is disabled or
+// behind a modal layer. It panics while the scene must not change.
 func (b FocusBookmark) Restore() bool {
 	if b.scope == nil || b.scope.root == nil || !containsNode(b.scope, b.focused) {
 		return false

@@ -109,8 +109,6 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 	}
 }
 
-// A single slot is released only by Drain, so cleanup cannot depend on the
-// scheduler making the final frame leave an asynchronous writer quickly enough.
 type drainingWriter struct {
 	mu       sync.Mutex
 	queued   uint64

@@ -1,7 +1,5 @@
-// Package termenv owns how a terminal is identified from its session environment.
-// That environment may belong to a remote PTY rather than this process, so every
-// reading goes through an explicit [Lookup]. Consumers ask their own questions —
-// wheel batching, image protocol, keyboard compatibility — of the same evidence.
+// Package termenv recognizes a terminal by the environment of its session. That environment
+// can belong to a remote terminal, so it is always read through a [Lookup].
 package termenv
 
 import (
@@ -10,11 +8,10 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
 
-// Lookup reads one variable of the driven terminal's environment, in the shape of
-// os.LookupEnv. A nil Lookup is an environment that makes no claims.
+// Lookup reads a variable as os.LookupEnv does. A nil Lookup finds nothing.
 type Lookup func(name string) (string, bool)
 
-// Value is name's value, or empty when it is unset.
+// Value returns an empty string for a variable that is not set.
 func (l Lookup) Value(name string) string {
 	if l == nil {
 		return ""
@@ -23,27 +20,26 @@ func (l Lookup) Value(name string) string {
 	return value
 }
 
-// Set reports a non-empty value; an exported empty variable makes no claim,
-// which is also the NO_COLOR convention.
+// Set reports a value that is not empty. An empty variable counts as unset, as NO_COLOR
+// requires.
 func (l Lookup) Set(name string) bool { return l.Value(name) != "" }
 
-// Is compares name's value case-insensitively, because terminals disagree on
-// the capitalization of the names they export.
+// Is ignores case, because terminals write their names differently.
 func (l Lookup) Is(name, want string) bool { return strings.EqualFold(l.Value(name), want) }
 
-// Term is the terminfo name in lower case. Its spelling is a family convention
-// rather than a registry, so consumers compare prefixes and substrings of it.
+// Term is the terminfo name in lower case. The names follow families and no registry, so
+// compare prefixes and parts of it.
 func (l Lookup) Term() string { return strings.ToLower(l.Value("TERM")) }
 
-// Identity joins the variables through which terminals name themselves, in lower
-// case. Spellings differ by terminal and transport — "iTerm.app" in TERM_PROGRAM,
-// "iTerm2" in LC_TERMINAL — so [Recognize] matches identifying substrings of it.
+// Identity joins the variables in which terminals name themselves, in lower case, for
+// [Recognize]. The same terminal can be "iTerm.app" in TERM_PROGRAM and "iTerm2" in
+// LC_TERMINAL.
 func (l Lookup) Identity() string {
 	return l.Term() + " " + strings.ToLower(l.Value("TERM_PROGRAM")+" "+l.Value("LC_TERMINAL"))
 }
 
-// Terminal identifies the emulator from its native markers before its names,
-// because a marker survives a TERM that ssh or a configuration has rewritten.
+// Terminal looks for the variables only one terminal sets before it looks at names, because
+// those survive a TERM that ssh or a configuration has changed.
 func (l Lookup) Terminal() Terminal {
 	switch {
 	case l.Set("KITTY_WINDOW_ID"):
@@ -59,9 +55,8 @@ func (l Lookup) Terminal() Terminal {
 	}
 }
 
-// Multiplexed reports a tmux, screen or Zellij session. A multiplexer re-encodes
-// what the outer terminal sends, so the outer terminal's identity no longer
-// describes the byte stream this program receives.
+// Multiplexed reports tmux, screen or Zellij. They encode what the outer terminal sends anew,
+// so that terminal no longer describes the bytes that arrive here.
 func (l Lookup) Multiplexed() bool {
 	if l.Set("TMUX") || l.Set("STY") || l.Set("ZELLIJ") || l.Set("ZELLIJ_SESSION_NAME") {
 		return true
@@ -70,13 +65,10 @@ func (l Lookup) Multiplexed() bool {
 	return l.Is("TERM_PROGRAM", "tmux") || strings.HasPrefix(term, "screen") || strings.HasPrefix(term, "tmux")
 }
 
-// WSL reports a Windows Subsystem for Linux session, whose terminal is bridged
-// from Windows rather than attached to this kernel.
+// WSL reports the Windows Subsystem for Linux, whose terminal belongs to Windows.
 func (l Lookup) WSL() bool { return l.Set("WSL_INTEROP") || l.Set("WSL_DISTRO_NAME") }
 
-// Memoized reads each variable from l at most once. A caller that must settle
-// every environment fact before acquiring a terminal can then hand one stable
-// view to detectors that read overlapping names.
+// Memoized reads each variable once, so that several detectors see the same environment.
 func (l Lookup) Memoized() Lookup {
 	if l == nil {
 		return nil
@@ -96,9 +88,7 @@ func (l Lookup) Memoized() Lookup {
 	}
 }
 
-// Terminal is an emulator whose behaviour differs here in ways no protocol
-// reports: wheel batching, image protocol and keyboard defects are answered per
-// emulator by the package that owns each policy.
+// Terminal is a terminal that differs from others in ways no protocol reports.
 type Terminal uint8
 
 const (
@@ -118,9 +108,8 @@ const (
 	Zed
 )
 
-// identifyingNames are the lowercase substrings by which each emulator names itself
-// in its environment or in an XTVERSION reply. Order settles an identity that
-// contains more than one name.
+// identifyingNames are parts of the names that terminals give themselves in the environment
+// or in an XTVERSION reply. The first match wins.
 var identifyingNames = [...]struct {
 	name     string
 	terminal Terminal
@@ -140,8 +129,8 @@ var identifyingNames = [...]struct {
 	{"rio", Rio},
 }
 
-// Recognize reads which emulator a name describes: one a terminal reported for
-// itself, or an environment's [Lookup.Identity].
+// Recognize returns the terminal that name describes: one it reported itself, or
+// [Lookup.Identity].
 func Recognize(name string) Terminal {
 	name = strings.ToLower(name)
 	for _, known := range identifyingNames {

@@ -42,7 +42,6 @@ func TestResizePollingReportsChangesAndStops(t *testing.T) {
 	ticks := make(chan time.Time)
 	reports := make(chan result, 4)
 	done := make(chan struct{})
-	// The terminal owns what counts as a change, so the loop is driven through one.
 	terminal := &Terminal{resized: make(chan input.Resize, 1), lastSize: &dimensions{cells: input.Resize{Width: 80, Height: 24}}}
 	go func() {
 		defer close(done)
@@ -85,7 +84,7 @@ func TestResizePollingReportsChangesAndStops(t *testing.T) {
 	case <-t.Context().Done():
 		t.Fatal("resize polling did not report changed geometry")
 	}
-	tick() // unchanged after the change
+	tick() // unchanged
 	noReport()
 
 	close(stop)
@@ -107,24 +106,14 @@ func TestResizeMailboxKeepsTheNewestObservation(t *testing.T) {
 	}
 }
 
-// TestTakingTheTerminalBackTellsTheWatcherWhatItMissed is the reason the last size
-// has one owner.
-//
-// While a child holds the terminal, its process group gets the resize signals and
-// this one does not, so the watcher comes back remembering a size that may not have
-// been true for a while. If the measurement taken on the way back is not also the
-// watcher's, a change back to the remembered size reads as no change at all — and
-// the session goes on drawing at a size the terminal is not.
 func TestTakingTheTerminalBackTellsTheWatcherWhatItMissed(t *testing.T) {
 	terminal := &Terminal{resized: make(chan input.Resize, 1), lastSize: &dimensions{cells: input.Resize{Width: 80, Height: 24}}}
 
-	// The child resized it and nothing here was told.
 	terminal.noteResize(fixedSize(100, 30), true)
 	if got := <-terminal.resized; got != (input.Resize{Width: 100, Height: 30}) {
 		t.Fatalf("taking the terminal back reported %+v", got)
 	}
 
-	// And now the user puts it back the way it was.
 	terminal.noteResize(fixedSize(80, 24), false)
 	select {
 	case got := <-terminal.resized:

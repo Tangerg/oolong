@@ -20,8 +20,8 @@ func TestStoppedChildRemainsUnfinished(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	// A separate child group makes SIGTSTP stop only this child, and BSD's
-	// WaitStatus helpers distinguish that stop from continuation.
+	// On a BSD syscall.WaitStatus reads SIGSTOP as a continuation, so use SIGTSTP. That
+	// does not stop a process in an orphaned group, so the child gets a group of its own.
 	cmd := exec.CommandContext(ctx, "sh", "-c", "kill -TSTP $$; exit 0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	testcheck.NoError(t, cmd.Start())

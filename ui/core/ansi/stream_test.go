@@ -46,9 +46,6 @@ func TestScannerBoundsAndReleasesAnUnfinishedSequence(t *testing.T) {
 	if pending := scanner.Pending(); pending != "" {
 		t.Fatalf("runaway sequence left %d bytes pending", len(pending))
 	}
-	// Refused but not forgotten. A sequence is over when its terminator says so and
-	// not when the next read begins, so the rest of its body is not handed on as the
-	// text it is not.
 	var got string
 	visit := func(piece ansi.Piece) error {
 		got += piece.Raw

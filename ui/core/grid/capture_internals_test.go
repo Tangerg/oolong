@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// A native paint region that crosses the edge between two of a capture's
-// drawings fits in neither, and is still native paint the capture cannot keep.
 func TestCaptureRefusesNativePaintAcrossItsDrawings(t *testing.T) {
 	const width = 4
 	window := captureWindowCells / width
@@ -18,8 +16,6 @@ func TestCaptureRefusesNativePaintAcrossItsDrawings(t *testing.T) {
 	}
 }
 
-// The scratch a capture draws through holds one window of cells however tall
-// the content is, so its memory follows the width rather than the height.
 func TestCaptureDrawsThroughAScratchOfOneWindow(t *testing.T) {
 	const width, height = 160, 2000
 	body := drawableFunc{rows: height, draw: func(v View) {
@@ -32,8 +28,6 @@ func TestCaptureDrawsThroughAScratchOfOneWindow(t *testing.T) {
 	}
 }
 
-// StoredBytes is what a capture keeps: its row ends, runs, text and one copy of
-// each link target.
 func TestFrozenStoredBytesCountsWhatItKeeps(t *testing.T) {
 	links := []string{"https://example.test/a", "https://example.test/bb"}
 	body := drawableFunc{rows: 4, draw: func(v View) {

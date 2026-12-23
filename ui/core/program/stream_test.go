@@ -176,7 +176,7 @@ func TestStreamCancellationInterruptsWriteAndDeliversAcceptedPrefix(t *testing.T
 			if err != nil {
 				return scene.Element{}, err
 			}
-			// Keep the owner inside Build so only cancellation can release Write.
+			// The UI goroutine stays in Build, so only the cancellation can end Write.
 			synctest.Wait()
 			if !task.Cancel() {
 				t.Error("producer did not block at the byte limit")

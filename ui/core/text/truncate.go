@@ -9,9 +9,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// Truncate cuts the line to at most width columns, adding ellipsis only when the
-// line exceeds that width. An uncut line keeps its tabs; a cut uses [Line.WithSuffix]
-// so the marker cannot alter the last retained grapheme or acquire its hyperlink.
+// Truncate cuts the line to width columns. Only a line that is cut gets the ellipsis, as
+// [Line.WithSuffix] adds it.
 func (l Line) Truncate(width int, ellipsis string) Line {
 	if width <= 0 {
 		return nil
@@ -26,9 +25,8 @@ func (l Line) Truncate(width int, ellipsis string) Line {
 	return l.Display()
 }
 
-// Preview wraps a line into a bounded display area. Only a hidden row adds
-// the suffix. Measuring the real breaks accounts for wide glyphs and words
-// that leave space at the end of an earlier row.
+// Preview wraps the line to at most height rows. The last one gets suffix if any row is
+// hidden.
 func (l Line) Preview(width, height int, suffix string) []Line {
 	if width <= 0 || height <= 0 {
 		return nil
@@ -44,17 +42,12 @@ func (l Line) Preview(width, height int, suffix string) []Line {
 	return shown
 }
 
-// WithSuffix appends suffix within width columns, shortening the line as needed.
-// It preserves the longest drawable prefix that both fits and has a grapheme
-// boundary before the suffix. This boundary keeps the suffix from modifying source
-// text or inheriting its hyperlink. A joining-only suffix, such as a variation
-// selector, therefore survives alone, with no source prefix.
+// WithSuffix appends suffix and shortens the line until both fit in width columns. The line is
+// cut at a cluster boundary, and suffix never joins what is before it.
 //
-// The suffix takes the last retained source atom's style, or the zero style if none
-// survives, and never carries a link. Source tabs become their original spaces;
-// suffix tabs advance from the retained prefix. A suffix wider than the budget is
-// itself cut at a grapheme boundary. Controls and malformed bytes are omitted from
-// both parts, and nonpositive widths return no text.
+// suffix takes the style of the last cluster that is kept and never a link. If it is too wide
+// itself, it is cut and stands alone. Tabs become spaces, and what a terminal does not show is
+// left out. A width that is not positive returns nothing.
 func (l Line) WithSuffix(width int, suffix string) Line {
 	if width <= 0 {
 		return nil
@@ -71,8 +64,7 @@ func (l Line) WithSuffix(width int, suffix string) Line {
 		b.units = append(b.units, u)
 		used = next
 	}
-	// Only the final cluster carries context across its trailing edge. The next
-	// rune decides that edge, so neither the prefix nor a long suffix is rescanned.
+	// Only the last cluster can join what follows, and only the next rune decides that.
 	kept := b.units
 	for len(kept) > 0 && Joins(kept[len(kept)-1].cluster, ending.firstRune) {
 		kept = kept[:len(kept)-1]
@@ -111,8 +103,7 @@ func newSuffix(value string, width int) suffix {
 func (s suffix) endColumn(column int) int {
 	end := layout.Sum(column, s.headWidth)
 	if s.hasTab {
-		// A tab restores a column modulo TabStop, making everything after the
-		// first tab independent of where the suffix began.
+		// After its first tab, suffix no longer depends on the column it began at.
 		end = layout.Sum(advanceCluster("\t", end), s.tailWidth)
 	}
 	return end

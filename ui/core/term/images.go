@@ -24,14 +24,14 @@ var (
 )
 
 const (
-	// Pending deletions retain capacity until the writer accepts them, so
-	// an unresponsive terminal cannot admit unbounded further uploads.
+	// A deletion counts until the writer accepts it, so a terminal that does not answer
+	// cannot pile up uploads.
 	maxImageUploads      = 32
 	imageResponseTimeout = 10 * time.Second
 )
 
-// Request numbers correlate replies across successive sessions in this process.
-// A wrapped number could match a late reply from an earlier session.
+// graphicsRequests numbers the requests of all sessions in this process. A late reply
+// to an earlier session must not match a new request.
 var graphicsRequests graphicsRequestSequence
 
 type graphicsRequestSequence struct {
@@ -49,8 +49,8 @@ func (s *graphicsRequestSequence) next() (uint32, error) {
 	return s.last, nil
 }
 
-// Result delivery and allocation ownership end independently: cancellation must
-// leave a reply correlation until the terminal's allocation can be released.
+// imageUpload outlives a canceled Transmit, because the terminal may still create the
+// image, which then has to be deleted.
 type imageUpload struct {
 	ctx    context.Context //nolint:containedctx // The request owns cancellation eligibility until its asynchronous terminal reply settles.
 	until  time.Time
@@ -59,8 +59,7 @@ type imageUpload struct {
 	done   chan struct{}
 }
 
-// A cancelled allocation and an explicitly retired resource both reserve their
-// physical ID until the ordered writer takes the deletion.
+// imageDeletion keeps the image's ID reserved until the writer accepts the deletion.
 type imageDeletion struct {
 	wire graphics.Image
 	done chan struct{}
@@ -71,12 +70,10 @@ type uploadResult struct {
 	err      error
 }
 
-// Transmit waits for the terminal to acknowledge a PNG and returns its live resource.
-// Call it from a worker so the UI owner can consume input while the terminal replies.
-// The byte limit applies to the whole encoded frame, including each chunk header.
-// Cancellation observed before queue admission leaves no pending request.
-// After admission it ends the wait and the terminal deletes a late allocation.
-// Exhausting the nonzero request numbers returns [ErrImageNumbersExhausted].
+// Transmit sends a PNG and waits until the terminal confirms it. Call it from a
+// worker, because the UI goroutine has to go on reading for the reply to arrive. The
+// encoded image has to fit in one frame. Canceling ctx ends the wait, and an image
+// that is confirmed later is deleted. [ErrImageNumbersExhausted] is permanent.
 func (t *Terminal) Transmit(ctx context.Context, png []byte) (graphics.Resource, error) {
 	upload, err := t.startUpload(ctx, png)
 	if err != nil {
@@ -112,8 +109,8 @@ func (t *Terminal) startUpload(ctx context.Context, png []byte) (*imageUpload, e
 	if err != nil {
 		return nil, err
 	}
-	// Preparing a frame can take longer than the request's remaining
-	// lifetime. Once queued, even a cancelled upload needs a reply.
+	// Encoding can take longer than ctx allows. Once queued, even a canceled upload needs
+	// a reply.
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
@@ -165,7 +162,7 @@ func (t *Terminal) waitUpload(ctx context.Context, upload *imageUpload) uploadRe
 		case <-advanced:
 		}
 	}
-	// A reply may have won before cancellation acquired the lock.
+	// A reply may have come first.
 	t.modeMu.Lock()
 	upload.settle(graphics.Resource{}, cause)
 	t.modeMu.Unlock()
@@ -190,8 +187,8 @@ func (u *imageUpload) expire() {
 	}
 }
 
-// Cancelling a result cannot retire its physical allocation obligation. A late
-// acknowledgement must still be deleted while this session owns the terminal.
+// cancelUploads ends the waits and keeps the uploads: an image that is confirmed late
+// still has to be deleted.
 func (t *Terminal) cancelUploads(cause error) {
 	if cause == nil {
 		cause = io.EOF
@@ -203,9 +200,8 @@ func (t *Terminal) cancelUploads(cause error) {
 	}
 }
 
-// Ordinary writer admission must be sealed before this snapshot: no later
-// upload may cross the boundary after its outstanding obligations were checked.
-// Input stays owned and active until every request has a resource or deletion.
+// awaitImageCleanup expects sealed or paused admission, so that no upload starts after
+// the snapshot. Reading goes on, because it brings the replies.
 func (t *Terminal) awaitImageCleanup() error {
 	t.modeMu.Lock()
 	pending := make([]<-chan struct{}, 0, len(t.uploads)+len(t.deletions))
@@ -294,8 +290,7 @@ func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error 
 		return nil
 	}
 
-	// Transfer the existing completion signal so a handover already waiting
-	// for this upload cannot miss the deletion.
+	// Keep the upload's channel, because a handover may already wait for it.
 	delete(t.uploads, reply.Number)
 	accepted, err := t.tryDeleteImage(wire, true)
 	if accepted {
@@ -324,8 +319,8 @@ func (t *Terminal) retireDeletion(id uint32) {
 	delete(t.deletions, id)
 }
 
-// One worker shares the writer's progress broadcast. The interface loop
-// remains the only consumer of Writer.Changes.
+// retryImageDeletes waits for the broadcast, because the UI loop is the only consumer
+// of Writer.Changes.
 func (t *Terminal) retryImageDeletes() {
 	for {
 		advanced := t.writer.advanceSignal()
@@ -352,21 +347,18 @@ func (t *Terminal) retryImageDeletes() {
 	}
 }
 
-// Graphics is the richest way this terminal will take an image.
-//
-// An answered direct-transfer probe takes precedence over terminal name hints. A
-// session that did not ask — see [Features.Probe] — gets the answer
-// [graphics.Detect] derives from its environment alone.
+// Graphics returns the best image protocol the terminal supports. An answer to
+// [Features.Probe] counts more than a name. Without a probe, only the environment is
+// known.
 func (t *Terminal) Graphics() graphics.Protocol {
 	return t.imageProtocol
 }
 
 func (t *Terminal) NativeTarget() grid.NativeTarget { return t.imageOwner.NativeTarget() }
 
-// ReleaseImage queues deletion of transmitted image data and all its placements.
-// The caller must stop drawing the image before releasing it. On success the
-// handle is retired, including when the terminal must wait for output capacity.
-// Refused admission during handover or closure leaves the handle with the caller.
+// ReleaseImage deletes an image and all its placements. Stop drawing it first. On
+// success the resource is spent, even if the deletion still waits for room in the
+// queue. During a handover and after Close it fails and the resource stays valid.
 func (t *Terminal) ReleaseImage(resource graphics.Resource) error {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
@@ -388,8 +380,8 @@ func (t *Terminal) tryDeleteImage(img graphics.Image, control bool) (bool, error
 	return seq != 0, err
 }
 
-// Never delete by ID after the child takes over. Draining between admissions
-// keeps cleanup inside the writer's fixed control budget for any image count.
+// releaseImages has to finish before a child takes over, which may use the same IDs.
+// Draining before each deletion keeps any number of them within the control budget.
 func (t *Terminal) releaseImages() error {
 	release := func(img graphics.Image) error {
 		if err := t.writer.Drain(DrainGrace); err != nil {
@@ -397,7 +389,7 @@ func (t *Terminal) releaseImages() error {
 		}
 		accepted, err := t.tryDeleteImage(img, true)
 		if _, failed := errors.AsType[*deliveryError](err); failed {
-			// The following mode restoration owns the transport result.
+			// The mode sequence that follows reports the transport failure.
 			return fmt.Errorf("%w: image %d", ErrImageCleanupIncomplete, img.ID)
 		}
 		if !accepted && err == nil {

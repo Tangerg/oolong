@@ -193,7 +193,6 @@ func TestALaterPainterReadsWhatTheFrameHasStaged(t *testing.T) {
 	testcheck.NoError(t, err)
 	refused("after its painter returned", held)
 	first.Commit(0)
-	// The frame before this one is no candidate, even though its value is committed.
 	value = 2
 	second, err := r.Prepare(grid.NewSurface(1, 1).View())
 	testcheck.NoError(t, err)
@@ -203,7 +202,6 @@ func TestALaterPainterReadsWhatTheFrameHasStaged(t *testing.T) {
 	}
 }
 
-// Two roots can prepare a frame at the same time, and either can still be aborted.
 func TestAFrameCannotReadWhatAnotherRootHasStaged(t *testing.T) {
 	var staged, copied scene.Snapshot[int]
 	one := root(t, scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { staged.Stage(frame, 1) }}))

@@ -4,12 +4,11 @@ import "errors"
 
 var errFrameNotReady = errors.New("program: frame preparation is pending")
 
-// ErrRepaintBackpressure ends a preparation barrier so bounded input can advance.
-// No frame was completed; the session continues with its queued input in order.
+// ErrRepaintBackpressure ends a repaint that would block input. No frame was drawn, and
+// the session goes on.
 var ErrRepaintBackpressure = errors.New("program: repaint preparation blocks input")
 
-// Size remains valid during final preparation and painting, after task admission
-// has stopped. Cleanup releases the canvas; retained runtimes then return zero.
+// Size stays valid through the last frame and is zero after the session.
 func (r *Runtime) Size() (width, height int) {
 	if r.p != nil && r.p.canvas() != nil {
 		return r.p.canvas().Size()
@@ -17,16 +16,16 @@ func (r *Runtime) Size() (width, height int) {
 	return 0, 0
 }
 
-// SetFramePreparation installs the one readiness check before scene painting.
-// It runs on the UI owner and may start scoped background work, but must not
-// block. Reentering rendering from the check panics. False retains the requested
-// frame without polling; completion must wake the owner through a task delivery
-// or Refresh. Nil removes the check. An error ends the session without repainting
-// or retrying that model.
-// Finalization may check readiness after workers have been cancelled.
-// If still unprepared, accepted publications replace the old live block in FIFO
-// order; without pending publications the old block is finished in place. The
-// unprepared model is never painted during that settlement.
+// SetFramePreparation sets the check that runs before each frame, or removes it if nil.
+// The check runs on the UI goroutine. It may start background work, but must not block or
+// render.
+//
+// While it reports false the frame is held back. Nothing polls it, so a task delivery or
+// [Runtime.Refresh] must bring the frame back. An error ends the session.
+//
+// At the end of a session workers are already canceled. A model that is not prepared then
+// is not painted: accepted publications replace the old block, or it stays if there are
+// none.
 func (r *Runtime) SetFramePreparation(prepare func(width, height int) (bool, error)) error {
 	p := r.owner()
 	if p == nil {

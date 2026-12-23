@@ -12,8 +12,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/known"
 )
 
-// Environment is the stable set of terminal facts learned before a program runs.
-// Its zero value reports that nothing was learned.
+// Environment is what was learned about the terminal before the program ran. The zero
+// value says that nothing was.
 type Environment struct{ facts *environmentFacts }
 
 type environmentFacts struct {
@@ -61,10 +61,7 @@ func (e Environment) Color() grid.Depth { return e.learned().color }
 
 func (e Environment) Wheel() input.Wheel { return e.learned().wheel }
 
-// batched gives a wheel report the batching its host reported, so every view reads
-// the same measure from the report instead of each being told it separately. The
-// session is the only writer: whatever a source put there is replaced, and a host
-// that reported nothing gives the common arrangement.
+// batched sets the batching the host reported, in place of whatever a source put there.
 func (e Environment) batched(mouse input.Mouse) input.Mouse {
 	if mouse.Action == input.WheelUp || mouse.Action == input.WheelDown {
 		mouse.Wheel = e.learned().wheel
@@ -74,17 +71,16 @@ func (e Environment) batched(mouse input.Mouse) input.Mouse {
 
 func (e Environment) Keyboard() (input.KeyboardFeatures, bool) { return e.learned().keyboard.Get() }
 
-// Locale reports the character locale of the user-facing terminal. An empty string
-// means the host made no claim; it does not mean the process locale should be used.
+// Locale is the locale of the user's terminal. When it is empty, that locale is unknown and
+// not the one of this process.
 func (e Environment) Locale() string { return e.learned().locale }
 
-// Clipboard is the clipboard associated with the user-facing host. A host without
-// one refuses with [errors.ErrUnsupported]; a zero Clipboard, like one whose
-// program has ended, refuses with [ErrStopped].
+// Clipboard is the clipboard of the user's terminal. A host without one fails with
+// [errors.ErrUnsupported]. The zero value fails with [ErrStopped], as does any Clipboard
+// after its program ended.
 type Clipboard struct{ runtime *Runtime }
 
-// Copy queues text for the host's clipboard. A nil error means it was queued, not
-// that the terminal accepted it: terminals may refuse clipboard access silently.
+// Copy queues text for the clipboard. A terminal may refuse it without saying so.
 func (c Clipboard) Copy(text string) error {
 	host, err := c.runtime.capability[CopyHost]()
 	if err != nil {
@@ -93,10 +89,9 @@ func (c Clipboard) Copy(text string) error {
 	return host.Copy(text)
 }
 
-// Read reserves completion capacity before starting a host read. receive runs
-// once on this UI owner with the result or failure. Caller cancellation or runtime
-// shutdown revokes the callback; ctx communicates cancellation to the caller.
-// A returned error means no work was accepted. A nil callback is invalid.
+// Read starts reading the clipboard and calls receive once, on the UI goroutine, with the
+// result. The end of ctx or of the program revokes that call. An error from Read means that
+// nothing was started.
 func (c Clipboard) Read(ctx context.Context, receive func(string, error)) error {
 	reader, err := c.runtime.capability[ClipboardReader]()
 	if err != nil {
@@ -122,14 +117,9 @@ func (c Clipboard) Read(ctx context.Context, receive func(string, error)) error 
 	return err
 }
 
-// Session controls the live terminal session around rendered frames. It groups
-// operations that must remain ordered with the interface owner's state. A running
-// host without a capability returns [errors.ErrUnsupported] for it; directory
-// reporting remains optional host metadata and succeeds silently instead. A zero
-// Session, like one whose program has ended, returns [ErrStopped].
-//
-// Like Clipboard and Images, it retains the runtime lifetime, so a copied capability
-// cannot continue changing an externally owned host after that program ends.
+// Session controls the terminal around the rendered frames. What the host cannot do fails
+// with [errors.ErrUnsupported], except for a directory report, which is ignored. The zero
+// value fails with [ErrStopped], as does any Session after its program ended.
 type Session struct{ runtime *Runtime }
 
 // ReportDirectory tells the host which directory relative links belong to.
@@ -144,15 +134,12 @@ func (s Session) ReportDirectory(path string) error {
 	return host.ReportDirectory(path)
 }
 
-// Hand gives exclusive display ownership to run and repaints after it returns. If
-// pending frames cannot drain, it returns [ErrFrameTimeout] without calling run.
-// It returns [ErrStopped] once the program has ended and [errors.ErrUnsupported]
-// for a host that is not a [HandoverHost], in both cases without calling run or
-// disturbing the display. Once a frame
-// or the transport has failed it returns [ErrDisplayFailed] on the same terms: the
-// display cannot be left in a describable state, so it is not given away and the
-// failure is not made to happen a second time.
-// A nil callback is a no-op.
+// Hand gives the display to run and repaints after it returns.
+//
+// It fails without calling run: with [ErrFrameTimeout] if pending frames cannot be written,
+// with [ErrDisplayFailed] once a frame or the transport has failed, with [ErrStopped] once
+// the program has ended, and with [errors.ErrUnsupported] if the host is not a
+// [HandoverHost].
 func (s Session) Hand(run func() error) error {
 	if run == nil {
 		return nil
@@ -166,8 +153,8 @@ func (s Session) Hand(run func() error) error {
 		return ErrDisplayFailed
 	}
 	return handover.Hand(func() error {
-		// Preparation belongs inside the host's claim: otherwise a refused nested
-		// handover can draw the interface over a child that still owns the display.
+		// The last frame is drawn inside the host's claim. Outside of it, a refused nested
+		// handover would draw over the child that has the display.
 		defer p.present.RequestFull()
 		if p.inline != nil && p.root != nil {
 			if err := p.leaveBlock(); err != nil {
@@ -180,7 +167,7 @@ func (s Session) Hand(run func() error) error {
 			}
 			return err
 		}
-		// A builder can hand over before its root exists and anything was drawn.
+		// A builder can hand over before there is a root.
 		if p.root != nil {
 			p.root.InvalidateGeometry()
 		}
@@ -188,9 +175,7 @@ func (s Session) Hand(run func() error) error {
 	}, run)
 }
 
-// Suspend uses [Session.Hand] so terminal ownership is released before job
-// control can stop this process. Hand owns admission and restoration; [term.Suspend]
-// preserves the host's signal policy and owns the platform's delivery boundary.
+// Suspend stops this process as job control does, with the terminal released first.
 func (s Session) Suspend() error { return s.Hand(term.Suspend) }
 
 func (s Session) SetTitle(title string) error {
@@ -201,10 +186,8 @@ func (s Session) SetTitle(title string) error {
 	return host.SetTitle(title)
 }
 
-// SetProgress presents task progress outside the cell grid when supported. The
-// zero value clears an earlier value. It is independent of progress drawn inside
-// the interface, which remains ordinary component state.
-// Unknown states return [term.ErrInvalidProgressState] before the host is called.
+// SetProgress shows progress outside the cell grid, where the terminal can. The zero value
+// clears it. An unknown state fails with [term.ErrInvalidProgressState].
 func (s Session) SetProgress(progress term.Progress) error {
 	if err := progress.State.Validate(); err != nil {
 		return err
@@ -232,12 +215,11 @@ func (s Session) Notify(text string) error {
 	return host.Notify(text)
 }
 
-// Images is the host's image transport. Its zero value, like one whose program has
-// ended, reports no protocol and refuses transmission and release with [ErrStopped].
+// Images transmits images to the host. The zero value has no protocol and fails with
+// [ErrStopped], as does any Images after its program ended.
 //
-// Its methods may run on any goroutine. Transmit waits for terminal confirmation,
-// so a worker calls it and delivers the live resource to the UI owner. Each call
-// uses the host binding it acquired on entry.
+// Its methods may run on any goroutine. Transmit waits for the terminal, so call it on a
+// worker.
 type Images struct{ runtime *Runtime }
 
 func (i Images) Protocol() graphics.Protocol {
@@ -264,8 +246,7 @@ func (i Images) Transmit(ctx context.Context, png []byte) (graphics.Resource, er
 	return host.Transmit(ctx, png)
 }
 
-// Release ends the transmitted image's lifetime. Remove all its placements before
-// calling this; the handle must not be placed again without retransmission.
+// Release ends the lifetime of img. Remove its placements first.
 func (i Images) Release(img graphics.Resource) error {
 	host, err := i.runtime.capability[ImageHost]()
 	if err != nil {

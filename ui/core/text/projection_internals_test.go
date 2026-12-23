@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 )
 
-// Display returns a line untouched when every span keeps every byte, which holds
-// only if joining such spans into a section keeps every byte too.
+// Display leaves a line as it is if every span keeps every byte, so the joined spans must
+// keep every byte too.
 func FuzzDisplayableSpansJoinIntoDisplayableText(f *testing.F) {
 	for _, seed := range []struct{ a, b string }{
 		{"plain", "text"},
@@ -37,8 +37,6 @@ func FuzzDisplayableSpansJoinIntoDisplayableText(f *testing.F) {
 	})
 }
 
-// A separable section is walked rune by rune instead of being joined and
-// segmented. Every walk of a line's clusters must see the same clusters either way.
 func FuzzSeparableSectionsWalkTheirSegmentedClusters(f *testing.F) {
 	for _, seed := range []string{
 		"plain ASCII", "tab\there\x01linked\ttab", "中文：“引号”\x01《书名》\t——…\x02宽\x03字",

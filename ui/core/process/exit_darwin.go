@@ -11,8 +11,7 @@ import (
 
 const supported = true
 
-// Darwin's wait4 ignores WNOWAIT. Its waitid siginfo ABI is needed because
-// x/sys does not provide the libSystem waitid wrapper or siginfo type.
+// Darwin's wait4 ignores WNOWAIT, and x/sys has neither waitid nor its siginfo.
 type childSiginfo struct {
 	signo, errno, code int32
 	pid                int32
@@ -25,7 +24,7 @@ type childSiginfo struct {
 }
 
 func observeExit(pid int) (int, os.Signal, error) {
-	// waitid's idtype selecting one process by its ID; Darwin's P_PID is 1.
+	// idTypePID is Darwin's P_PID.
 	const idTypePID = 1
 	var info childSiginfo
 	//nolint:staticcheck,gosec // SA1019/G103: x/sys has no waitid wrapper; this exact Darwin ABI buffer stays live for the synchronous syscall.

@@ -32,7 +32,7 @@ func TestAFrameWaitsForItsLayoutAndThenCostsNothing(t *testing.T) {
 					t.Error("a prepared frame waited")
 				}
 			}
-			// The last frame of a session comes after its scopes have ended.
+			// The last frame of a program comes after its scopes have closed.
 			s.scope.Close()
 			if !s.frame(screenWidth, shown) {
 				t.Error("a prepared frame needed the scope")
@@ -55,7 +55,6 @@ func TestOnlyTheLatestFrameIsLaidOut(t *testing.T) {
 			s.queue.Prepare(document(t, "waiting", true), r.render)
 			s.frame(30, shown)
 			s.frame(20, shown)
-			// Content that arrives before the worker is free belongs to the same layout.
 			shown.show(slow, added)
 		})
 		release()
@@ -110,7 +109,6 @@ func TestAFrameThatNeedsNothingWithdrawsTheOneBeforeIt(t *testing.T) {
 			t.Errorf("laid out at %v after returning to the first width", kept.widths)
 		}
 
-		// Nor does a layout start for content that no longer needs one.
 		held, release = gate(t)
 		r.hold["running"] = held
 		s.do(func() {
@@ -126,7 +124,6 @@ func TestAFrameThatNeedsNothingWithdrawsTheOneBeforeIt(t *testing.T) {
 	})
 }
 
-// uncooperative replaces its layout and then neither returns nor heeds its context.
 type uncooperative struct{ body }
 
 func (u *uncooperative) PrepareWidth(_ context.Context, width int) error {
@@ -214,7 +211,6 @@ func TestAFailureEndsWithTheFrameItWasAbout(t *testing.T) {
 			}
 		})
 
-		// The body can be laid out by now, and every width is asked for once.
 		failing.err = nil
 		for _, width := range []int{80, 40} {
 			s.do(func() { s.frame(width, shown) })
@@ -287,8 +283,6 @@ func TestASessionCanEndDuringALayout(t *testing.T) {
 	})
 }
 
-// A transcript hands finished content over to the scrollback only with a layout. It
-// does not ask again unless the queue tells it that the layout has arrived.
 func TestATranscriptPublishesOnceItsContentHasBeenLaidOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		host := uitest.New(t, uitest.Config{Width: 4, Height: 8})

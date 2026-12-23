@@ -230,8 +230,8 @@ func TestInvalidPayloadSettlesWithAnExplicitFailure(t *testing.T) {
 	})
 }
 
-// tmux leaves the reply's selection empty when the terminal it asked named
-// several, as xterm names "s0" for tmux's unnamed query.
+// tmux names no selection when its terminal has named more than one. xterm answers a query
+// without a selection with "s0".
 func TestAReplyNamingNoSelectionAnswersTheQuery(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -462,7 +462,6 @@ func TestTimeoutDoesNotLetAnOldReplyClaimTheNextRead(t *testing.T) {
 		if _, err := channel.Read(t.Context(), clipboard.System, func(string) error { t.Fatal("expired query replaced"); return nil }); !errors.Is(err, clipboard.ErrPending) {
 			t.Fatalf("retry after timeout = %v", err)
 		}
-		// Even timely transport bytes decoded after settlement cannot revive delivery.
 		if !channel.Answer("c;b2xk", at, at) {
 			t.Fatal("old reply was not absorbed")
 		}

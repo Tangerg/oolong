@@ -1,6 +1,6 @@
-// Package scene owns attachment identity, geometry, focus, pointer capture and
-// semantic action routing. Elements compose independent capabilities; application
-// state remains with the controller supplying those capabilities.
+// Package scene composes elements into a tree and owns what they share: attachment, geometry,
+// focus, pointer capture and semantic actions. Application state stays with the controllers
+// that supply the elements.
 package scene
 
 import (
@@ -15,8 +15,8 @@ import (
 var (
 	ErrDetached = errors.New("scene: element is not attached")
 	ErrMounted  = errors.New("scene: element is already attached")
-	// ErrCleanupPending means the previous attachment still has lifecycle
-	// callbacks to finish. Flush the previous root's notifications, then retry.
+	// ErrCleanupPending means that the element still has callbacks of its previous
+	// attachment to deliver. Flush the notifications of that root and try again.
 	ErrCleanupPending = errors.New("scene: previous attachment cleanup pending")
 	ErrStale          = errors.New("scene: target attachment has expired")
 	ErrBusy           = errors.New("scene: mutation during presentation or observation")
@@ -27,17 +27,17 @@ var (
 	ErrInvalid        = errors.New("scene: invalid configuration")
 )
 
-// NodeID identifies a retained node within one scene namespace.
+// NodeID identifies a node within one scene.
 type (
 	NodeID uint64
-	// Generation distinguishes successive attachments of the same node.
+	// Generation counts the attachments of a node.
 	Generation uint64
-	// PartID identifies a logical part within a component.
+	// PartID identifies a part of a component.
 	PartID string
 )
 
-// Target names one attachment in one root. Copying it does not extend that
-// attachment's lifetime; a later element with the same key is a different target.
+// Target is one attachment of an element. It ends with that attachment, and a later element
+// with the same key is another target.
 type Target struct {
 	node       NodeID
 	generation Generation
@@ -53,53 +53,45 @@ func (t Target) Part() PartID { return t.part }
 
 func (t Target) IsZero() bool { return t.root == nil || t.node == 0 }
 
-// Valid is an owner-turn query, not a concurrency-safe lifetime lease.
+// Valid reports whether the target is still attached. It must be called on the UI goroutine.
 func (t Target) Valid() bool { return t.root != nil && t.root.resolve(t) != nil }
 
-// Element is a copyable handle. The retained node owns its attachment; a Group
-// owns its child sequence. Neither handle exposes a second editable tree.
+// Element is a handle to a node. Copies are the same element.
 type Element struct{ node *node }
 
-// ElementConfig composes independent painting, input, semantics and lifecycle capabilities. Projection callbacks must be pure.
+// ElementConfig describes an element. Every field is optional. Functions that only answer a
+// question must be pure.
 type ElementConfig struct {
 	Key     string
 	Part    PartID
 	Measure layout.MeasureFunc
 	Paint   func(Frame)
-	// Shortcut sees every key bound for anything inside this element first, root
-	// first, before any Preview. Unlike Preview and Handle, it still runs while a
-	// modal layer inside this element holds the keyboard: an element that contains a
-	// layer is not covered by it, while one inside the layer waits like the rest of it
-	// for a written frame to show the layer. It is for commands that belong to the
-	// whole composition, such as quitting or cancelling work, which must keep working
-	// behind a dialog.
+	// Shortcut sees every key for something inside this element first, before any Preview
+	// and from the root down. It also runs while a modal layer inside this element has the
+	// keyboard. It is for commands that must work behind a dialog, such as quitting.
 	Shortcut  func(Event) EventResult
 	Preview   func(Event) EventResult
 	Handle    func(Event) EventResult
 	Focusable func() bool
-	// Autofocus marks where keyboard focus starts when its layer settles focus
-	// with nothing focused: the first focusable element, in tree order, inside an
-	// autofocus element, ahead of every focusable element outside one. An editor
-	// below a scrolling log, or a form below the document it concerns, starts
-	// with the keys while what precedes it stays focusable.
+	// Autofocus makes the first focusable element in here the one where focus starts,
+	// ahead of those outside. An editor below a scrolling log can start with the keys that
+	// way.
 	Autofocus bool
 	Enabled   func() bool
-	// Content supplies the same identity to frame preparation, pointer
-	// routing and observation. Omit it when the attachment alone suffices.
+	// Content tells apart what the element shows over time, so that a pointer aimed at the
+	// old content does not hit the new. Without it the attachment alone counts.
 	Content func() ContentVersion
-	// Semantics declares an observable node even when it returns a zero
-	// Semantic. Omit the callback, key and actions for structural elements.
-	// Observation calls it only while projecting this node.
+	// Semantics describes the element for observation, which then has a node even if the
+	// description is empty. Leave it out for an element that is only structure.
 	Semantics func() Semantic
 	Actions   []ActionBinding
-	// FocusChanged hears that focus came to this element or to one inside it, and that
-	// it left them all. Focus moving from one element inside to another is neither, and
-	// a focus that is back before the report is delivered is not reported.
+	// FocusChanged hears that focus came inside this element or left it. Moving from one
+	// element inside to another is neither, and a focus that came back before the report is
+	// not reported.
 	FocusChanged func(within bool)
-	// Attached and Detached hear that this element has come into a scene and that it has
-	// left one, after the change that did it is complete. A control ends the work nobody
-	// can see any more in Detached and catches up in Attached. Every Attached is followed
-	// by its Detached, also when the element had left again before either was delivered.
+	// Attached and Detached run after the change that brought the element into a scene or
+	// took it out. Every Attached is followed by its Detached, even if the element had left
+	// before either was delivered. End work that nobody can see any more in Detached.
 	Attached func()
 	Detached func()
 }
@@ -115,13 +107,13 @@ type node struct {
 	done          chan struct{}
 	keyboardEpoch *byte
 	observing     int
-	// lifecycle counts callbacks queued or running for this node's generation.
+	// lifecycle counts callbacks queued or running for this attachment.
 	lifecycle int
-	// focusReported is what FocusChanged last heard.
+	// focusReported is what FocusChanged heard last.
 	focusReported bool
 }
 
-// NewElement creates an unmounted opaque node. It panics for an empty or duplicated action identifier.
+// NewElement panics for an empty or duplicated action identifier.
 func NewElement(cfg ElementConfig) Element {
 	seen := make(map[ActionID]bool, len(cfg.Actions))
 	for _, action := range cfg.Actions {
@@ -136,10 +128,8 @@ func NewElement(cfg ElementConfig) Element {
 	return Element{node: &node{config: cfg}}
 }
 
-// Passive configures an element for passive content: it draws content and measures
-// its height for a width, and takes neither input nor focus. Callers add a Key or
-// semantics to the returned configuration before [NewElement]. It panics for absent
-// content, which would draw nothing and measure as nothing in silence.
+// Passive configures an element that draws content and takes neither input nor focus. It
+// panics without content.
 func Passive(content grid.Drawable) ElementConfig {
 	if grid.IsNilDrawable(content) {
 		panic("scene: passive element requires content")
@@ -159,7 +149,7 @@ func (e Element) Key() string {
 	return e.node.config.Key
 }
 
-// Target returns the current attachment identity, or zero when unmounted.
+// Target returns the current attachment, or zero if there is none.
 func (e Element) Target() Target {
 	if e.node == nil || e.node.root == nil {
 		return Target{}
@@ -169,9 +159,7 @@ func (e Element) Target() Target {
 
 func (e Element) Alive() bool { return !e.Target().IsZero() }
 
-// HasBeenAttached distinguishes a standalone element from one whose scene lifetime
-// ended. Zero and never-mounted elements return false; detachment keeps it true.
-// Like Target, this is an owner-turn query, not a concurrency-safe lifetime lease.
+// HasBeenAttached tells an element whose attachment ended from one that never had any.
 func (e Element) HasBeenAttached() bool { return e.node != nil && e.node.identityRoot != nil }
 
 func (e Element) Focused() bool {
@@ -185,11 +173,11 @@ func (e Element) FocusedWithin() bool {
 	return containsNode(e.node, e.node.root.resolve(e.node.root.focus))
 }
 
-// KeyboardLease binds input to its receiver and a continuous keyboard route.
-// A receiver on that route owns its subtree's lifetime; a delegated receiver
-// borrows the current origin's lifetime. With no focus, the active modal or root
-// content is the origin. Leaving that route or remounting never revives a lease.
-// Standalone input lasts until attachment. Queries belong to the UI owner sequence.
+// KeyboardLease lasts as long as its receiver is attached and focus stays inside the
+// receiver. If the receiver is not an ancestor of the focused element, the lease follows that
+// element instead. Without focus the active modal layer or the root content counts as
+// focused. A lease that ended never comes back. For an element outside a scene the lease
+// lasts until it is attached.
 type KeyboardLease struct {
 	element Element
 	target  Target
@@ -236,8 +224,7 @@ func (l KeyboardLease) Valid() bool {
 	return slices.Contains(r.keyboardRoute(r.focus, r.modal()), l.scope)
 }
 
-// FocusNext lets a deferred key operation move focus forward only while its
-// original keyboard scope still owns input.
+// FocusNext lets a delayed key operation move focus while the lease lasts.
 func (l KeyboardLease) FocusNext() bool {
 	return l.target.root != nil && l.Valid() && l.target.root.FocusNext()
 }
@@ -270,8 +257,7 @@ func (e Element) RequestFocusFirst() error {
 	return r.RequestFocus(target)
 }
 
-// Attachment is an immutable generation lease. Done closes synchronously before
-// detachment notifications; it is safe to observe from a worker goroutine.
+// Attachment is one attachment of an element that any goroutine can watch.
 type Attachment struct {
 	target Target
 	done   <-chan struct{}
@@ -279,7 +265,6 @@ type Attachment struct {
 
 var closedSignal = func() <-chan struct{} { done := make(chan struct{}); close(done); return done }()
 
-// Attachment returns an immutable lifetime lease for this mount generation.
 func (e Element) Attachment() Attachment {
 	if e.node == nil || e.node.root == nil {
 		return Attachment{}
@@ -289,7 +274,8 @@ func (e Element) Attachment() Attachment {
 
 func (a Attachment) Target() Target { return a.target }
 
-// Done closes synchronously when this attachment is revoked. An empty lease is already done.
+// Done closes when the attachment ends, before any notification of it. For an empty
+// Attachment it is closed.
 func (a Attachment) Done() <-chan struct{} {
 	if a.done == nil {
 		return closedSignal
@@ -304,9 +290,8 @@ func (e Element) RequestFocus() error {
 	return e.node.root.RequestFocus(e.node.target())
 }
 
-// Invalidate announces a completed controller mutation. It is not a setter for
-// semantic values: Observe obtains those directly from the controller.
-// It panics during a read-only projection or presentation.
+// Invalidate reports that the controller of e changed its model. It panics during a
+// projection.
 func (e Element) Invalidate() {
 	if err := e.CheckMutation(); err != nil {
 		panic(err)
@@ -316,8 +301,8 @@ func (e Element) Invalidate() {
 	}
 }
 
-// CheckMutation lets a behavior owner reject a prohibited phase before changing
-// its own model, including a read-only borrow before the composition is mounted.
+// CheckMutation reports why a controller must not change its model now. It also works before
+// the element is attached.
 func (e Element) CheckMutation() error {
 	if e.node == nil {
 		return nil
@@ -331,9 +316,9 @@ func (e Element) CheckMutation() error {
 	return nil
 }
 
-// CheckProjection validates a controller's preparation boundary. Its element
-// must be mounted in the frame's scene; ordinary Prepare may stage geometry,
-// while a read-only projection or an unsettled candidate may not advance it.
+// CheckProjection reports why a controller must not derive its presentation in frame. The
+// element must be attached to the scene of frame. Preparing a frame may stage geometry; a
+// read-only projection and an unsettled frame may not.
 func (e Element) CheckProjection(frame Frame) error {
 	if e.node == nil {
 		return ErrDetached
@@ -356,11 +341,9 @@ func (e Element) CheckProjection(frame Frame) error {
 	return nil
 }
 
-// ReadOnly borrows the composition for a synchronous projection. Controller and
-// attachment mutations are refused until read returns, including before mounting.
-// Nested borrows preserve the enclosing phase. Panic and Goexit release the borrow
-// before propagating. It panics for an empty element, nil callback, or an unsettled
-// frame candidate; settle that candidate before entering another projection.
+// ReadOnly runs read while the composition and its controllers must not change. Calls nest,
+// and a panic ends the phase before it propagates. It panics for an empty element, a nil read
+// and an unsettled frame.
 func (e Element) ReadOnly(read func()) {
 	if e.node == nil || read == nil {
 		panic(ErrInvalid)
@@ -383,17 +366,14 @@ func (e Element) detachedOwner() *node {
 	return owner
 }
 
-// SetPaint fills an unmounted behavior part's visual slot. After mounting, its
-// painter is fixed; changing appearance is data consumed by that same painter.
-// It panics for a zero or mounted element, or during presentation or observation.
+// SetPaint sets the painter of a part before it is attached. It panics for a zero or attached
+// element and during a projection.
 func (e Element) SetPaint(paint func(Frame)) {
 	e.configure().Paint = paint
 }
 
-// configure is the one rule every configuration slot obeys: it can be filled only
-// on an unmounted element outside a read-only phase. Filling a slot is assembly, so
-// a zero element, a mounted one or a slot filled during presentation is a program
-// error and panics with [ErrInvalid], [ErrMounted] or [ErrBusy].
+// configure is the rule for every setter of an unattached element. It panics with
+// [ErrInvalid], [ErrMounted] or [ErrBusy].
 func (e Element) configure() *ElementConfig {
 	if e.node == nil {
 		panic(ErrInvalid)
@@ -407,28 +387,26 @@ func (e Element) configure() *ElementConfig {
 	return &e.node.config
 }
 
-// SetMeasure fills the measurement slot before attachment. The callback must be a
-// pure projection. It panics as [Element.SetPaint] does.
+// SetMeasure sets the measurement before the element is attached. measure must be pure. It
+// panics as [Element.SetPaint] does.
 func (e Element) SetMeasure(measure layout.MeasureFunc) {
 	e.configure().Measure = measure
 }
 
-// SetAutofocus marks the element as where focus starts in its layer, as
-// [ElementConfig.Autofocus] does. It panics as [Element.SetPaint] does.
+// SetAutofocus sets [ElementConfig.Autofocus]. It panics as [Element.SetPaint] does.
 func (e Element) SetAutofocus(autofocus bool) {
 	e.configure().Autofocus = autofocus
 }
 
-// SetFocusable configures keyboard eligibility before attachment. Composite
-// controls may keep keyboard focus on an input while a list remains pointer
-// interactive; nil makes the element never focusable. The predicate must be pure;
-// the scene still owns actual focus. It panics as [Element.SetPaint] does.
+// SetFocusable sets when the element takes focus, or never if nil. A list beside an input
+// can stay clickable that way while the input keeps the keys. focusable must be pure. It
+// panics as [Element.SetPaint] does.
 func (e Element) SetFocusable(focusable func() bool) {
 	e.configure().Focusable = focusable
 }
 
-// Measure returns the nonnegative intrinsic extent, delegating group composition when no callback is supplied.
-// It panics before calling application code for an invalid axis or while its scene has an unsettled frame candidate.
+// Measure returns the extent the element asks for. A group without a measurement of its own
+// measures its items. It panics for an invalid axis and while a prepared frame is unsettled.
 func (e Element) Measure(axis layout.Axis, across int) int {
 	if err := axis.Validate(); err != nil {
 		panic(err)
@@ -447,7 +425,6 @@ func (e Element) Measure(axis layout.Axis, across int) int {
 	})
 }
 
-// relation is the node as its parent holds it.
 func (n *node) relation() Item {
 	if n != nil && n.parent != nil {
 		for _, item := range n.parent.group.items {

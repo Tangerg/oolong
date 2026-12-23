@@ -15,8 +15,8 @@ const (
 	cursorStyleFinal        = 'q'
 )
 
-// CursorStyle is the DECSCUSR wire selector. Reset has terminal-specific
-// semantics; it does not identify either the user's preference or the entry state.
+// CursorStyle is a DECSCUSR selector. What CursorReset restores depends on the
+// terminal.
 type CursorStyle uint8
 
 const (
@@ -29,8 +29,7 @@ const (
 	CursorSteadyBar
 )
 
-// Sequence panics for an unknown selector, so unchecked values cannot become
-// terminal control parameters.
+// Sequence panics for an unknown style.
 func (s CursorStyle) Sequence() string {
 	if s > CursorSteadyBar {
 		panic("ansi: invalid cursor style")
@@ -38,8 +37,8 @@ func (s CursorStyle) Sequence() string {
 	return CSI + strconv.Itoa(int(s)) + cursorStyleSelector
 }
 
-// CursorStyle reads p as DECSCUSR. False means p is another sequence or selects a
-// style this package does not know.
+// CursorStyle reads p as DECSCUSR. It reports false for another sequence or an
+// unknown style.
 func (p Piece) CursorStyle() (CursorStyle, bool) {
 	if p.Kind != Control || p.Final != cursorStyleFinal || p.Intermediates != string(cursorStyleIntermediate) {
 		return 0, false
@@ -50,8 +49,6 @@ func (p Piece) CursorStyle() (CursorStyle, bool) {
 	return cursorStyleSelection(p.Parameters)
 }
 
-// cursorStyleSelection reads the one-digit selector that DECSCUSR and its DECRQSS
-// answer both carry.
 func cursorStyleSelection(value string) (CursorStyle, bool) {
 	if len(value) != 1 || value[0] < '0' || value[0] > '0'+byte(CursorSteadyBar) {
 		return 0, false
@@ -59,8 +56,7 @@ func cursorStyleSelection(value string) (CursorStyle, bool) {
 	return CursorStyle(value[0] - '0'), true
 }
 
-// ParseCursorStyleReply requires a successful DECRQSS response for this setting
-// to establish a restorable style. Other replies belong to their own consumers.
+// ParseCursorStyleReply reads a successful DECRQSS answer about the cursor style.
 func ParseCursorStyleReply(body string) (CursorStyle, bool) {
 	value, ok := strings.CutPrefix(body, statusStringAccepted)
 	if !ok {

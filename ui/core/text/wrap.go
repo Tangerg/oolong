@@ -9,23 +9,17 @@ import (
 
 type Wrapped struct {
 	Line Line
-	// Joined marks a row that continues the line above it rather than starting a
-	// line of its own. Anything rejoining rows — copying a selection, say — needs
-	// to know which line breaks were the text's and which were the width's.
+	// Joined marks a row that continues the one before it.
 	Joined bool
-	// From and To retain the source byte interval so selection and search can
-	// map through wrapping. They describe provenance: tabs may be expanded,
-	// controls dropped, and break whitespace excluded from the displayed row.
+	// From and To are the bytes of the source this row comes from. Not all of them are
+	// shown.
 	From, To int
-	// Column is the row's start in the unwrapped display line. Rows that
-	// split one tab share a source byte but start at different columns.
+	// Column is where the row starts in the line without wrapping. Rows that split one tab
+	// start at the same byte and at different columns.
 	Column int
-	// Gap is the text the break before this row consumed, which rejoining it to the
-	// row above has to put back.
-	//
-	// It is content, and it is here because the wrap is the only thing that knows it.
-	// The bytes between one row's end and the next row's start are not it: that is
-	// where everything the wrap decided not to lay out ends up. See [dropped].
+	// Gap is what the break before this row consumed, for joining the rows again. It is not
+	// everything between the two rows, because the source also has bytes that are not
+	// shown.
 	Gap string
 }
 
@@ -33,31 +27,20 @@ func (w Wrapped) Width() int { return w.Line.Width() }
 
 func (w Wrapped) Draw(v grid.View, x, y int) int { return w.Line.Draw(v, x, y) }
 
-// Wrap breaks the line into rows of at most width columns. A grapheme wider than
-// width gets a row of its own and overflows it, since splitting or dropping it
-// would misstate the text.
-//
-// Breaks are preferred at spaces, and a word longer than the width is broken
-// between grapheme clusters instead. The run of spaces at a break is consumed:
-// it hangs off neither the end of one row nor the start of the next. Styles
-// survive every break.
-//
-// A width of zero or less returns the line whole: a caller with no width to lay out
-// in is better served by text it can measure than by text silently thrown away.
-// Whole, but still laid out, because a row is what a terminal would be shown.
+// Wrap breaks the line into rows of at most width columns. It breaks at spaces, which it
+// drops, and inside a word only if the word does not fit on a row of its own. A cluster wider
+// than width gets a row and overflows it. A width that is not positive gives one row.
 func (l Line) Wrap(width int) []Wrapped {
 	rows, _ := l.WrapLimit(width, 0)
 	return rows
 }
 
-// WrapLimit returns up to maxRows of [Line.Wrap] and reports whether another
-// row would follow. A nonpositive limit leaves the line uncapped. Gaps and
-// source coordinates belong to the returned rows exactly as in a full wrap.
+// WrapLimit returns at most maxRows of the rows of [Line.Wrap], and whether there are more.
+// A limit that is not positive means none.
 func (l Line) WrapLimit(width, maxRows int) (rows []Wrapped, hidden bool) {
 	return l.wrapInto(width, maxRows, nil)
 }
 
-// A displayable span without tabs uses at most one column per byte.
 func (l Line) fitsUnchanged(width int) bool {
 	return len(l) == 1 && len(l[0].Text) <= width && !strings.Contains(l[0].Text, "\t") && displayable(l[0].Text)
 }
@@ -69,8 +52,7 @@ func (l Line) wrapInto(width, maxRows int, dst []Wrapped) (rows []Wrapped, hidde
 	}
 	w := wrapper{unitBuffer: borrowUnits(), width: width, limit: maxRows}
 	defer w.release()
-	// Bytes alone predict neither output height nor live units. A line of
-	// filtered controls or trailing blanks may need only one row.
+	// The number of bytes says little: a line of controls or blanks may need one row.
 	const initialRows = 64
 	reserve := min(initialRows, size/width+1)
 	if maxRows > 0 {
@@ -91,9 +73,8 @@ type wrapper struct {
 	column, used int
 	gap          int
 
-	// The window contains a committed row, a separator and an unfinished
-	// word. Only the prefix of the separator that could fit is kept.
-	// Every space, including each column of a tab, still counts in spaces.
+	// The buffer holds a row, the separator after it and an unfinished word. Of the separator only
+	// the part that could fit is kept, but spaces counts all of it.
 	*unitBuffer
 	rowEnd, wordAt    int
 	spaces, wordWidth int
@@ -111,8 +92,8 @@ func (w *wrapper) wrap(l Line) (hidden bool) {
 			return true
 		}
 		if mode == indent && u.space {
-			// Only a first word can turn overflowing leading spaces into
-			// indentation. A blank line shows just the spaces that fit.
+			// Leading spaces become indentation only before a word. A blank line shows the ones that
+			// fit.
 			if len(w.rows) == 0 && w.used == w.width && !l.hasWord() {
 				break
 			}
@@ -142,8 +123,7 @@ func (w *wrapper) wrap(l Line) (hidden bool) {
 	}
 	w.acceptWord()
 	w.flush()
-	// A final word can start a row beyond the limit. Only a row that
-	// actually reached the result consumes its units.
+	// The last word can start a row beyond the limit. It then stays in the buffer.
 	return len(w.units) != 0
 }
 
@@ -161,7 +141,7 @@ func (w *wrapper) acceptWord() {
 	if len(word) == 0 {
 		return
 	}
-	// A long word breaks between graphemes and only needs room for its first one.
+	// A long word breaks inside and only needs room for its first cluster.
 	need := w.wordWidth
 	if need > w.width {
 		need = word[0].width
@@ -175,8 +155,8 @@ func (w *wrapper) acceptWord() {
 		w.used += w.spaces
 		w.units = w.units[:w.wordAt]
 	}
-	// The word shares the window. Placement can only move units toward
-	// the front, never overwriting a unit before it is read.
+	// The word is in the same buffer. Units only move forward, so none is overwritten before
+	// it was read.
 	if w.wordWidth > w.width {
 		for _, u := range word {
 			w.place(u)

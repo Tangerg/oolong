@@ -11,8 +11,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/diff"
 )
 
-// The tests assert on what a diff reads as, not on which internal path produced it.
-
 func split(s string) []string {
 	if s == "" {
 		return nil
@@ -71,11 +69,6 @@ func TestWhatChangedReadsAsTheChange(t *testing.T) {
 }
 
 func TestEveryLineOfBothTextsAppearsExactlyOnce(t *testing.T) {
-	// The property that makes a diff a diff, checked against inputs nobody chose. A
-	// script that dropped a line or showed one twice would still look plausible on the
-	// cases somebody thought to write down.
-	// A fixed seed, so a failure is one anybody can reproduce. Nothing here is a
-	// secret; the point is inputs nobody chose, not inputs nobody can predict.
 	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // reproducibility is the point
 	letters := []string{"a", "b", "c", "d", "e", "f"}
 	pick := func(n int) []string {
@@ -110,8 +103,6 @@ func TestEveryLineOfBothTextsAppearsExactlyOnce(t *testing.T) {
 }
 
 func TestALineKnowsWhereItIsInBothTexts(t *testing.T) {
-	// A reader looking for what to open needs the number in the text that still
-	// exists; one reading the change needs both.
 	lines := diff.Between(split("a\nb\nc"), split("a\nB\nc"))
 	want := []diff.Line{
 		{Text: "a", Old: 1, New: 1},
@@ -158,7 +149,6 @@ func TestAHunkIsAnIndependentSnapshotOfTheScript(t *testing.T) {
 }
 
 func TestTwoChangesCloseTogetherAreOneHunk(t *testing.T) {
-	// A gap of one unchanged line is not a gap worth drawing a break across.
 	before := strings.Split("1\n2\n3\n4\n5", "\n")
 	after := strings.Split("1\nX\n3\nY\n5", "\n")
 	if got := len(diff.Between(before, after).Hunks(1)); got != 1 {
@@ -185,8 +175,6 @@ func TestHunksAcceptTheLargestContext(t *testing.T) {
 }
 
 func TestTwoTextsWithTooLittleInCommonAreSaidToBeReplaced(t *testing.T) {
-	// Past a point the two have nothing much to line up, and the honest answer is
-	// cheaper than the exact one nobody would read.
 	before := make([]string, 2000)
 	after := make([]string, 2000)
 	for i := range before {

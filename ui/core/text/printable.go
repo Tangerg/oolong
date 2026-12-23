@@ -6,9 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-// Printable cleans one logical line before layout so measurement, byte offsets,
-// and drawing agree. Tabs remain for layout; other controls, including newlines,
-// are removed. Each malformed UTF-8 byte becomes a replacement rune.
+// Printable cleans one line of text that will be stored. It removes controls other than tabs,
+// newlines included, and puts a replacement character for each malformed byte.
 func Printable(s string) string {
 	if utf8.ValidString(s) && !strings.ContainsFunc(s, droppedRune) {
 		return s
@@ -28,10 +27,7 @@ var (
 	lineEndingsAsSpace = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
 )
 
-// NormalizeLineEndings turns CRLF and lone CR into LF. Every source format reads
-// lines the same way, so a document written on any platform splits into the same
-// lines everywhere it is parsed or edited. Source without CR is returned as is:
-// a replacer with two patterns copies its whole input even when nothing matches.
+// NormalizeLineEndings turns CRLF and CR into LF.
 func NormalizeLineEndings(s string) string {
 	if strings.IndexByte(s, '\r') < 0 {
 		return s
@@ -39,14 +35,13 @@ func NormalizeLineEndings(s string) string {
 	return lineEndings.Replace(s)
 }
 
-// LogicalLines splits plain source at LF, CRLF and CR. Empty source yields one
-// empty line, and a final line ending leaves an empty line after it.
+// LogicalLines splits s at LF, CRLF and CR. A final line ending leaves an empty line after it,
+// so an empty s is one empty line.
 func LogicalLines(s string) iter.Seq[string] {
 	return strings.SplitSeq(NormalizeLineEndings(s), "\n")
 }
 
-// SingleLine turns each line ending into one space, so text from several source
-// lines reads as one line without joining the words on either side of a break.
+// SingleLine puts one space for each line ending.
 func SingleLine(s string) string {
 	if !strings.ContainsAny(s, "\n\r") {
 		return s

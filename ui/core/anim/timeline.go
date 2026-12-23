@@ -7,15 +7,11 @@ type Keyframe struct {
 	Value float64
 }
 
-// Timeline owns sequence progress so callers do not maintain a parallel step
-// index. It holds its endpoints; the zero value holds zero.
+// Timeline interpolates through keyframes. The zero value holds zero.
 type Timeline struct {
-	// frames are owned and strictly ordered so interpolation cannot observe a
-	// different sequence from the one Span and Done describe.
 	frames []Keyframe
-	// Nil Ease is linear: each keyframe already specifies the duration, and
-	// easing every interval separately would introduce a stop at each boundary.
-	// Ease must produce a finite weight and result; Value panics otherwise.
+	// Ease shapes the interval between two keyframes; nil is linear. Value panics if
+	// it leads to a number that is not finite.
 	Ease func(t float64) float64
 	Loop bool
 
@@ -28,11 +24,8 @@ func NewTimeline(frames ...Keyframe) *Timeline {
 	return t
 }
 
-// SetFrames replaces the sequence and resets the timeline to its beginning. The
-// frames are copied; the caller may reuse or change its input after the call. Ticks
-// must be strictly increasing. A duplicate or decreasing tick is a programmer error
-// and panics here rather than producing an unsigned interpolation span later.
-// Values must be finite; invalid input leaves the previous timeline intact.
+// SetFrames copies frames and starts from the beginning. It panics, keeping the
+// previous frames, unless ticks strictly increase and values are finite.
 func (t *Timeline) SetFrames(frames []Keyframe) {
 	for i, frame := range frames {
 		requireFinite(frame.Value)
@@ -44,21 +37,19 @@ func (t *Timeline) SetFrames(frames []Keyframe) {
 	t.tick = 0
 }
 
-// Frames returns an owned snapshot so edits cannot alter interpolation.
+// Frames returns a copy.
 func (t *Timeline) Frames() []Keyframe { return slices.Clone(t.frames) }
 
-// Tick advances the timeline by one step. It is safe to keep calling after the end,
-// which is what lets a caller drive several from one clock without checking each.
+// Tick advances one step. At the end it starts over if Loop is set, and does
+// nothing otherwise.
 func (t *Timeline) Tick() {
 	if t.Loop {
 		span := t.Span()
 		switch span {
 		case 0:
-			// The zero timeline and a frame at tick zero are one-state cycles.
 			t.tick = 0
 		case ^uint64(0):
-			// The cycle has every uint64 tick in it. Natural overflow is exactly
-			// its wrap; span+1 would itself overflow and make the modulus zero.
+			// The wrap of uint64 is this cycle's own; span+1 would be a zero modulus.
 			t.tick++
 		default:
 			t.tick = (t.tick + 1) % (span + 1)
@@ -81,11 +72,10 @@ func (t *Timeline) Span() uint64 {
 	return t.frames[len(t.frames)-1].At
 }
 
-// Done remains false while looping, because no terminal state will be reached.
+// Done is never true while Loop is set.
 func (t *Timeline) Done() bool { return !t.Loop && t.tick >= t.Span() }
 
-// Value holds the first and last keyframes outside their interval so a late
-// draw still receives the endpoint.
+// Value holds the first and last keyframes outside their interval.
 func (t *Timeline) Value() float64 {
 	if len(t.frames) == 0 {
 		return 0

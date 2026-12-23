@@ -10,9 +10,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// A separable section is drawn without segmenting it, which is sound only while
-// every standalone rune is kept by display and takes columns, as printable ASCII
-// does: a zero-width or dropped one would need the line's own placement.
+// Line.Draw does not segment a separable section, so every standalone rune must be kept and
+// take columns.
 func TestStandaloneRunesAreDrawnAsTheyAre(t *testing.T) {
 	for r := rune(0x80); r <= unicode.MaxRune; r++ {
 		if !grapheme.Standalone(r) {
@@ -32,8 +31,7 @@ func TestStandaloneRunesAreDrawnAsTheyAre(t *testing.T) {
 	}
 }
 
-// drawByCluster is how Line.Draw worked before it drew runs: one View.Text call
-// per unit. It is the reference the run drawing must reproduce cell for cell.
+// drawByCluster draws every unit on its own. Line.Draw must give the same cells.
 func drawByCluster(l Line, v grid.View, x, y int) int {
 	col, linkStart := 0, 0
 	var target string
@@ -56,8 +54,8 @@ func drawByCluster(l Line, v grid.View, x, y int) int {
 	return col
 }
 
-// fuzzLine turns bytes into spans. A byte below 8 ends the current span and
-// chooses how the next one differs: style, link, or a BreakBefore boundary.
+// fuzzLine ends a span at each byte below 8, whose value chooses the style, link and break
+// of the next one.
 func fuzzLine(data string) Line {
 	var line Line
 	span := Span{}

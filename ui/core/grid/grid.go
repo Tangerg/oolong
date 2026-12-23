@@ -1,7 +1,6 @@
-// Package grid owns styled grapheme cells, clipped [View]s and terminal frame
-// encoding. [Screen] uses absolute screen geometry; [Inline] uses a relative block
-// and terminal scrollback. Higher layers draw cells rather than escape sequences.
-// Geometry uses standard half-open image rectangles.
+// Package grid draws styled cells and encodes them for the terminal. [Screen] draws
+// the whole screen, and [Inline] a block below the scrollback. Rectangles are
+// half-open, as in package image.
 package grid
 
 import (
@@ -13,14 +12,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// MaxTerminalCells bounds a physical terminal's reported geometry before its
-// cell stores are allocated. It does not limit independently owned surfaces.
+// MaxTerminalCells is the largest terminal that [ValidateTerminalSize] accepts. A
+// [Surface] can be larger.
 const MaxTerminalCells = 1 << 18
 
 var ErrInvalidTerminalSize = errors.New("grid: invalid terminal size")
 
-// The dimensions identify a refusal. Retrying unchanged geometry must not
-// publish a fresh error to every observer of a retained item.
+// terminalSizeError is comparable, so that a caller can tell a repeated refusal from
+// a new one.
 type terminalSizeError struct{ width, height int }
 
 func (e terminalSizeError) Error() string {
@@ -29,8 +28,7 @@ func (e terminalSizeError) Error() string {
 
 func (terminalSizeError) Unwrap() error { return ErrInvalidTerminalSize }
 
-// ValidateTerminalSize reports whether the reported dimensions can safely back a
-// terminal screen. Hosts and screen assertion models share this admission rule.
+// ValidateTerminalSize requires positive dimensions and at most [MaxTerminalCells].
 func ValidateTerminalSize(width, height int) error {
 	if width <= 0 || height <= 0 || width > MaxTerminalCells/height {
 		return terminalSizeError{width, height}
@@ -38,9 +36,8 @@ func ValidateTerminalSize(width, height int) error {
 	return nil
 }
 
-// Area names origin-and-size geometry separately from image.Rect's two-corner
-// geometry, because their identical argument types cannot catch a mix-up. The
-// rectangle is half-open; negative sizes collapse and overflowing ends saturate.
+// Area is the rectangle of size w×h at (x, y); [image.Rect] takes two corners
+// instead. A negative size is empty, and an end that overflows saturates.
 func Area(x, y, w, h int) image.Rectangle {
 	w, h = max(w, 0), max(h, 0)
 	return image.Rectangle{
@@ -79,39 +76,29 @@ func coordinateExtent(from, to int) int {
 	return int(extent)
 }
 
-// span describes one display atom. Zero is an ordinary one-column cell, a
-// positive value counts additional columns after the head, and a negative value is
-// a continuation cell's distance back to that head.
-//
-// It is unexported so an atom cannot be split from outside the package. Unicode
-// grapheme boundaries and terminal columns are related but not identical: a
-// grapheme containing a spacing modifier can occupy more than two columns, so a
-// head/trail pair is not a sufficient storage model. An atom is never wider
-// than its row, and no row that wide fits in memory, so 32 bits always suffice;
-// they also fit beside Style in the cell's padding.
+// span links the cells of one atom. A head holds how many columns follow it, and a
+// continuation the negative distance back to its head. A flag for wide cells would
+// not do: a grapheme with a spacing mark can take more than two columns.
 type span int32
 
 func (s span) width() int { return max(int(s), -1) + 1 }
 
-// Cell content changes only through View so an atom's measured width and
-// continuation cells cannot diverge. Copied rows may change Style and Link
-// without changing geometry. The zero value is a valid blank single-column cell.
+// Cell is one column of a row. Only a [View] changes its content, so the width
+// always fits it. A copied row may change Style and Link. The zero value is a blank.
 type Cell struct {
 	content string
 	Style   Style
 	span    span
-	// Link is an OSC 8 hyperlink target. It is cell metadata rather than part of
-	// Style because a hyperlink has its own open/close protocol on the wire,
-	// while everything in Style is one SGR parameter list.
+	// Link is an OSC 8 target.
 	Link string
 }
 
-// Content is empty for blanks and continuations. Inspect Width for coordinates:
-// concatenating text alone cannot preserve independently placed atom boundaries.
+// Content is empty for a blank and for a continuation. [Cell.Width] tells them
+// apart.
 func (c Cell) Content() string { return c.content }
 
-// Width is how many columns the cell occupies: the complete display width on an
-// atom's head, zero on a continuation cell, and one otherwise.
+// Width is how many columns the atom takes at its head, zero for a continuation and
+// one for a blank.
 func (c Cell) Width() int { return c.span.width() }
 
 func (c Cell) Blank() bool { return c.content == "" && c.span >= 0 }

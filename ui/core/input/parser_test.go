@@ -14,7 +14,6 @@ func feed(s string) []input.Event {
 	return p.Feed([]byte(s))
 }
 
-// one decodes a string that must produce exactly one event.
 func one(t *testing.T, s string) input.Event {
 	t.Helper()
 	events := feed(s)
@@ -53,8 +52,6 @@ func TestNamedKeysAndControlChords(t *testing.T) {
 		{"\x03", input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl}},
 		{"\x01", input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl}},
 		{"\x0a", input.Key{Code: input.Character, Rune: 'j', Mods: input.Ctrl}},
-		// The C0 bytes that are not keys of their own. A decoder that dropped these
-		// would make the chords unbindable, which is how input.Ctrl+Space stops working.
 		{"\x00", input.Key{Code: input.Character, Rune: ' ', Mods: input.Ctrl}},
 		{"\x1c", input.Key{Code: input.Character, Rune: '\\', Mods: input.Ctrl}},
 		{"\x1d", input.Key{Code: input.Character, Rune: ']', Mods: input.Ctrl}},
@@ -153,8 +150,6 @@ func TestExtendedKeyReports(t *testing.T) {
 }
 
 func TestExtendedKeyReportsThatMustBeRefused(t *testing.T) {
-	// A key event with the wrong modifiers fires something the user did not ask
-	// for, so a report that cannot be trusted produces nothing at all.
 	for _, in := range []string{
 		"\x1b[u",               // a cursor report, not a key
 		"\x1b[0u",              // no key has code zero
@@ -223,7 +218,7 @@ func TestMouseReportsThatMustBeRefused(t *testing.T) {
 	}
 }
 
-// x10 encodes a report the way a terminal without SGR coordinates writes it.
+// x10 encodes a report as a terminal without SGR coordinates sends it.
 func x10(bits, column, row byte) string {
 	const offset = ' '
 	return "\x1b[M" + string([]byte{offset + bits, offset + column, offset + row})
@@ -260,7 +255,7 @@ func TestX10MouseReportsThatMustBeRefusedConsumeTheirFields(t *testing.T) {
 		name string
 		in   string
 	}{
-		// xterm writes a NUL for a coordinate past what a byte can encode.
+		// xterm sends NUL for a coordinate that does not fit into a byte.
 		{"column past the encoding", "\x1b[M " + "\x00" + "!"},
 		{"row past the encoding", "\x1b[M !" + "\x00"},
 		{"column zero", x10(0, 0, 1)},
@@ -278,9 +273,6 @@ func TestX10MouseReportsThatMustBeRefusedConsumeTheirFields(t *testing.T) {
 }
 
 func TestX10MouseReportsDoNotCareHowBytesArrive(t *testing.T) {
-	// Every field byte is printable, so a report read in pieces must not leak any of
-	// them into the focused control as typing — under any-event tracking that is
-	// three characters for every movement of the pointer.
 	in := x10(0, 35, 40) + x10(35, 36, 40) + x10(32, 37, 41) + x10(3, 37, 41) + x10(64, 37, 41)
 	var whole input.Parser
 	want := append(whole.Feed([]byte(in)), whole.Flush()...)
@@ -341,8 +333,6 @@ func TestAnEmptyPasteProducesNoInput(t *testing.T) {
 }
 
 func TestPasteKeepsWhatWouldOtherwiseBeInterpreted(t *testing.T) {
-	// The whole point of a bracketed paste: what is inside is text, even when it
-	// looks like keys. Interpreting it is how pasting code runs commands.
 	ev := one(t, "\x1b[200~line\rnext\ttab\x1b[Anot-a-key\x1b[201~")
 	paste := ev.(input.Paste)
 	if paste.Text != "line\rnext\ttab\x1b[Anot-a-key" {
@@ -355,8 +345,6 @@ func TestPasteSplitAcrossReads(t *testing.T) {
 	if events := p.Feed([]byte("\x1b[200~part one ")); len(events) != 0 {
 		t.Fatalf("an unfinished paste produced %+v", events)
 	}
-	// Split inside the closing sequence, which is where a naive decoder loses the
-	// paste or emits its terminator as keys.
 	if events := p.Feed([]byte("part two\x1b[20")); len(events) != 0 {
 		t.Fatalf("a split terminator produced %+v", events)
 	}
@@ -372,7 +360,6 @@ func TestPasteSplitAcrossReads(t *testing.T) {
 func TestFlushDoesNotCutAPasteShort(t *testing.T) {
 	var p input.Parser
 	p.Feed([]byte("\x1b[200~half"))
-	// A paste is incomplete, not ambiguous: forcing it would corrupt the text.
 	if events := p.Flush(); len(events) != 0 {
 		t.Fatalf("Flush produced %+v mid-paste", events)
 	}
@@ -406,13 +393,7 @@ func TestLoneEscapeResolvesOnlyOnFlush(t *testing.T) {
 }
 
 func TestAnIntroducerThatNeverCompletedIsAChord(t *testing.T) {
-	// An introducer is also the character a terminal sends for Alt with that key,
-	// and by the time the wait is over the two are no longer ambiguous: both bytes
-	// arrived before the pause, so they came in one burst. A burst is what a chord
-	// is — an escape the user pressed on its own is followed by a human gap, and
-	// resolves as Escape while nothing has followed it at all.
-	//
-	// Getting this wrong is what makes Alt+[, Alt+] and Alt+Shift+O unbindable.
+	// A terminal sends the same bytes for Alt with that key.
 	for _, tc := range []struct {
 		in   string
 		want rune
@@ -434,8 +415,6 @@ func TestAnIntroducerThatNeverCompletedIsAChord(t *testing.T) {
 }
 
 func TestEscapeThenTypingIsTwoKeystrokes(t *testing.T) {
-	// The other half: the user pressed Escape, the wait ran out, and only then did
-	// they type. The gap is the whole difference, and the parser sees it as one.
 	var p input.Parser
 	p.Feed([]byte("\x1b"))
 	events := p.Flush()
@@ -451,9 +430,7 @@ func TestEscapeThenTypingIsTwoKeystrokes(t *testing.T) {
 	}
 }
 
-// A second Escape can be the Meta prefix of a sequence (ESC ESC [ A is Alt+Up on
-// urxvt and PuTTY), so it waits to see what follows; only then is it a key of its
-// own.
+// For Alt+Up, urxvt and PuTTY put an ESC before ESC [ A.
 func TestTwoEscapesInARow(t *testing.T) {
 	var p input.Parser
 	if events := p.Feed([]byte("\x1b\x1b")); len(events) != 0 {
@@ -483,8 +460,6 @@ func TestMetaPrefixModifiesTheSequenceItIntroduces(t *testing.T) {
 	}
 }
 
-// ESC O followed by a byte that cannot end an SS3 sequence was Alt+O. The byte
-// that proved it used to be swallowed, turning Alt+O then Up into typed "[A".
 func TestSS3RereadsTheByteThatProvedItWasAltO(t *testing.T) {
 	altO := input.Key{Code: input.Character, Rune: 'O', Mods: input.Alt}
 	if events := feed("\x1bO\x1b[A"); !slices.Equal(events, []input.Event{altO, input.Key{Code: input.Up}}) {
@@ -495,8 +470,6 @@ func TestSS3RereadsTheByteThatProvedItWasAltO(t *testing.T) {
 	}
 }
 
-// A sequence split by the transport across the Escape wait is not typing. Its body
-// used to be replayed as keys once the wait expired.
 func TestAnExpiredSequenceBodyIsNotReplayedAsKeys(t *testing.T) {
 	var p input.Parser
 	if events := p.Feed([]byte("\x1b[<35;12;")); len(events) != 0 {
@@ -523,8 +496,6 @@ func TestRxvtModifiedNumberedKeys(t *testing.T) {
 }
 
 func TestSequencesSplitAtEveryBoundary(t *testing.T) {
-	// A read can land anywhere. Every split of a sequence has to decode to the
-	// same event as the whole, or keys are lost under load.
 	const seq = "\x1b[1;5A"
 	for split := 1; split < len(seq); split++ {
 		var p input.Parser
@@ -577,9 +548,6 @@ func TestCharacterSplitAcrossReads(t *testing.T) {
 
 func TestABrokenCharacterIsDroppedWithoutTakingTheNextOneWithIt(t *testing.T) {
 	var p input.Parser
-	// The leading byte of a three-byte character, followed by something that cannot
-	// continue it. The pair is already known to be invalid — it does not wait for a
-	// flush — and the letter after it still has to arrive.
 	events := p.Feed([]byte("中")[:1])
 	if len(events) != 0 {
 		t.Fatalf("a lone leading byte decoded as %+v", events)
@@ -605,8 +573,6 @@ func TestInvalidUTF8IsDropped(t *testing.T) {
 }
 
 func TestMalformedSequenceRecoversAtTheOffendingByte(t *testing.T) {
-	// A byte that cannot appear inside a sequence ends it. What follows is ordinary
-	// input and must not be swallowed with the malformed prefix.
 	events := feed("\x1b[1\x01a")
 	if len(events) != 2 {
 		t.Fatalf("got %+v, want the control chord and the letter", events)
@@ -632,8 +598,6 @@ func TestKeyMatching(t *testing.T) {
 	if !k.IsRune('c', input.Ctrl) {
 		t.Error("input.Ctrl+C does not match itself")
 	}
-	// Exactly, not at least: a binding on input.Ctrl+C that also fired for input.Ctrl+input.Shift+C
-	// would swallow a keystroke it never claimed.
 	withShift := input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl | input.Shift}
 	if withShift.IsRune('c', input.Ctrl) {
 		t.Error("input.Ctrl+input.Shift+C matched a binding on input.Ctrl+C")
@@ -649,8 +613,6 @@ func TestKeyMatching(t *testing.T) {
 }
 
 func TestKeyDownCoversRepeats(t *testing.T) {
-	// Most handlers want this: holding a key stops working on terminals that report
-	// repeats if only a press counts.
 	repeat := input.Key{Transition: input.Repeat}
 	if !repeat.Down() {
 		t.Error("a repeat does not count as going down")
@@ -691,8 +653,6 @@ func TestDeviceAttributes(t *testing.T) {
 		{"\x1b[?1;2c", 1, []int{2}},
 		{"\x1b[?64c", 64, nil},
 		{"\x1b[?6c", 6, nil},
-		// A claim that cannot be read is left out, and the rest of the list is
-		// still worth having: unlike a key report, a bad number here fires nothing.
 		{"\x1b[?62;;4c", 62, []int{4}},
 		{"\x1b[?62;99999999999999999999;4c", 62, []int{4}},
 	} {
@@ -719,8 +679,7 @@ func TestDeviceAttributes(t *testing.T) {
 }
 
 func TestOnlyThePrivateFormIsDeviceAttributes(t *testing.T) {
-	// "CSI c" without the marker is a request, not an answer, and a terminal that
-	// sent one would be asking this program what it is.
+	// CSI c without ? is a request and no answer.
 	for _, in := range []string{"\x1b[c", "\x1b[62c", "\x1b[>0;1;0c"} {
 		for _, ev := range feed(in) {
 			if _, ok := ev.(input.DeviceAttributes); ok {
@@ -731,8 +690,6 @@ func TestOnlyThePrivateFormIsDeviceAttributes(t *testing.T) {
 }
 
 func TestDeviceAttributesWithAClassNobodyCanRead(t *testing.T) {
-	// A number beyond any encoding is not a class, and reporting it as a negative
-	// one would hand a caller a value the terminal never sent.
 	ev, ok := one(t, "\x1b[?99999999999999999999;4c").(input.DeviceAttributes)
 	if !ok {
 		t.Fatal("the answer did not decode")
@@ -745,13 +702,6 @@ func TestDeviceAttributesWithAClassNobodyCanRead(t *testing.T) {
 	}
 }
 
-// TestEveryEventIsComparable is the invariant a slice field in one of them broke.
-//
-// Events are handed about as an interface, so comparing two of them compiles whatever
-// they hold and panics at run time when what they hold cannot be compared. A caller
-// keeping the last event to see whether anything changed, or a test asserting that a
-// split read decoded the same way, finds that out the hard way — which is how this was
-// found, in CI, by the fuzz target that feeds the same bytes twice.
 func TestEveryEventIsComparable(t *testing.T) {
 	for _, ev := range []input.Event{
 		input.Key{Code: input.Character, Rune: 'a'},
@@ -769,8 +719,6 @@ func TestEveryEventIsComparable(t *testing.T) {
 					t.Errorf("comparing two %T panicked: %v", ev, r)
 				}
 			}()
-			// Both sides are the interface, which is what makes this the comparison
-			// a caller would actually write.
 			other := ev
 			if ev != other {
 				t.Errorf("%T does not equal itself", ev)
@@ -780,14 +728,11 @@ func TestEveryEventIsComparable(t *testing.T) {
 }
 
 func TestAttributesBuildsWhatTheParserWouldHave(t *testing.T) {
-	// A host standing in for a terminal has to be able to make one of these, and it
-	// has to be the same value the bytes would have decoded to.
 	decoded := one(t, "\x1b[?62;4;22c")
 	built := input.Attributes(62, 4, 22)
 	if decoded != built {
 		t.Errorf("decoded %+v, built %+v", decoded, built)
 	}
-	// A claim of nothing is not a claim.
 	if got := input.Attributes(62, 0, -1); got != input.Attributes(62) {
 		t.Errorf("zero and negative claims were kept: %+v", got.Features())
 	}
@@ -797,32 +742,24 @@ func TestAttributesBuildsWhatTheParserWouldHave(t *testing.T) {
 }
 
 func TestAReportThisPackageCannotReadIsNotAKeystroke(t *testing.T) {
-	// A key form reads the groups it uses and no others, so checking each of them
-	// where it is read leaves whatever the form does not read unexamined — and that
-	// is where an unreadable number goes unnoticed. A key nobody pressed fires a
-	// binding nobody asked for, which is worse than a report nobody decodes, so the
-	// whole parameter section has to be readable before any of it is a keystroke.
 	for _, sequence := range []string{
 		"\x1b[99999999;2A",
 		"\x1b[7;2A",
 		"\x1b[99999999;2Z",
 		"\x1b[4Z",
 		"\x1b[1:2;2A",
-		// Groups past the ones this form reads.
 		"\x1b[1;1;999999999999A",
 		"\x1b[1;1;999999999999Z",
 		"\x1b[1;1;65A",
 		"\x1b[1;1;2Z",
 		"\x1b[3;5;1~",
 		"\x1b[3:1~",
-		// A subparameter of the group that names the key.
 		"\x1b[3:999999999999~",
 	} {
 		if events := feed(sequence); len(events) != 0 {
 			t.Errorf("%q decoded as %+v, want nothing", sequence, events)
 		}
 	}
-	// What the protocol does say stays readable.
 	for sequence, want := range map[string]input.Key{
 		"\x1b[A":      {Code: input.Up},
 		"\x1b[1;2A":   {Code: input.Up, Mods: input.Shift},
@@ -839,10 +776,6 @@ func TestAReportThisPackageCannotReadIsNotAKeystroke(t *testing.T) {
 }
 
 func TestAPasteThisPackageCannotReadDoesNotOpenOne(t *testing.T) {
-	// The opener is the one key-family sequence whose effect is a state change
-	// rather than an event, so nothing coming out of it proves nothing. A paste
-	// opened by a sequence this package could not read swallows everything typed
-	// afterwards into a document as text.
 	for _, opener := range []string{"\x1b[200;999999999999~", "\x1b[200;1~", "\x1b[200:1~", "\x1b[0200~"} {
 		var p input.Parser
 		if events := p.Feed([]byte(opener)); len(events) != 0 || p.Pending() {
@@ -855,9 +788,6 @@ func TestAPasteThisPackageCannotReadDoesNotOpenOne(t *testing.T) {
 }
 
 func TestTheHighestUnicodePlaneIsAKeyLikeAnyOther(t *testing.T) {
-	// A Kitty report names its key by code point, and the last plane runs to
-	// U+10FFFF. A parameter bound below that refuses the top plane and blames the
-	// terminal for it.
 	got := one(t, "\x1b[1114109;1u")
 	want := input.Key{Code: input.Character, Rune: 0x10FFFD}
 	if got != input.Event(want) {
@@ -866,10 +796,6 @@ func TestTheHighestUnicodePlaneIsAKeyLikeAnyOther(t *testing.T) {
 }
 
 func TestAnOpenPasteIsStillPending(t *testing.T) {
-	// The bytes of a paste are consumed into its payload rather than left in the
-	// buffer, so a report drawn from the buffer alone says an unterminated paste is
-	// nothing at all — and a caller deciding whether the stream still owes it
-	// something believes it.
 	var p input.Parser
 	if events := p.Feed([]byte("\x1b[200~hello")); len(events) != 0 {
 		t.Fatalf("an open paste produced %+v", events)
@@ -964,9 +890,7 @@ func TestFunctionalKeyModifiersBelongToTheirKeyboardDialect(t *testing.T) {
 	}
 }
 
-// TestModifyOtherKeysReportsTheKeyItModifies: XTerm and multiplexers following
-// it report Shift+Enter and similar chords only in this form, so dropping it
-// loses the keystroke.
+// XTerm and multiplexers like it report Shift+Enter and similar keys only in this form.
 func TestModifyOtherKeysReportsTheKeyItModifies(t *testing.T) {
 	for _, test := range []struct {
 		sequence string
@@ -987,7 +911,6 @@ func TestModifyOtherKeysReportsTheKeyItModifies(t *testing.T) {
 			}
 		}
 	}
-	// The same keystroke reported by Kitty: one binding identity either way.
 	xterm, kitty := feed("\x1b[27;6;65~"), feed("\x1b[97:65;6u")
 	if len(xterm) != 1 || len(kitty) != 1 || xterm[0] != kitty[0] {
 		t.Errorf("Ctrl+Shift+A = %+v from XTerm, %+v from Kitty", xterm, kitty)

@@ -47,14 +47,6 @@ func BenchmarkInlineScrollbackFrame(b *testing.B) {
 	}
 }
 
-// The positioning claims three things about what a frame costs, and none of them
-// was measured. These measure them.
-//
-// What is being compared is not another library — that would need one — but this
-// library against itself: a frame that changed nothing against one that changed a
-// row, and a cell diff against the full repaint it replaces. Those are the numbers
-// the design rests on.
-
 func paragraph(s *grid.Screen) grid.View {
 	v := s.Frame()
 	w, h := s.Size()
@@ -68,8 +60,6 @@ func paragraph(s *grid.Screen) grid.View {
 }
 
 func BenchmarkFrameThatChangedNothing(b *testing.B) {
-	// The claim: an idle interface is silent on the wire. What this measures is
-	// what silence costs, which is the diff of a screen against itself.
 	s := grid.NewScreen(120, 40)
 	paragraph(s)
 	testcheck.NoError(b, s.Flush(io.Discard))
@@ -87,8 +77,6 @@ func BenchmarkFrameThatChangedNothing(b *testing.B) {
 }
 
 func BenchmarkFrameThatChangedOneRow(b *testing.B) {
-	// A streamed token changes one row. This is what that costs against a screen
-	// the terminal is already showing.
 	s := grid.NewScreen(120, 40)
 	paragraph(s)
 	_ = s.Flush(io.Discard)
@@ -104,7 +92,6 @@ func BenchmarkFrameThatChangedOneRow(b *testing.B) {
 }
 
 func BenchmarkFullRepaint(b *testing.B) {
-	// What the diff is being compared against: every cell, every frame.
 	s := grid.NewScreen(120, 40)
 
 	b.ReportAllocs()
@@ -116,8 +103,6 @@ func BenchmarkFullRepaint(b *testing.B) {
 }
 
 func BenchmarkDrawingText(b *testing.B) {
-	// Every frame goes through this, and a grapheme walk per cell is the price of
-	// never splitting a wide cluster.
 	s := grid.NewSurface(120, 40)
 	const line = "the quick brown fox 中文 with a combining é and an emoji 🙂"
 
@@ -141,10 +126,6 @@ func BenchmarkEncodeRow(b *testing.B) {
 	}
 }
 
-// BenchmarkComplexFrameThatChangedNothing keeps the expensive cell invariants in
-// one product-shaped frame: wide and combining graphemes, a hyperlink, styled text,
-// and a terminal-owned painted region. The second and later frames must preserve all
-// of them without repainting the picture or writing a byte.
 func BenchmarkComplexFrameThatChangedNothing(b *testing.B) {
 	s := grid.NewScreen(120, 40)
 	picture := benchmarkPicture{}
@@ -163,8 +144,6 @@ func BenchmarkComplexFrameThatChangedNothing(b *testing.B) {
 	b.ReportMetric(float64(written)/float64(b.N), "wire-bytes/frame")
 }
 
-// A screen of wide text redrawn unchanged, which is every frame of a transcript
-// in a CJK language that only moved its cursor.
 func BenchmarkCJKFrameThatChangedNothing(b *testing.B) {
 	s := grid.NewScreen(120, 40)
 	row := strings.Repeat("终端界面框架", 10)

@@ -6,26 +6,19 @@ import (
 	"strings"
 )
 
-// Params owns shared parameter syntax so decoders cannot disagree about empty,
-// malformed, or out-of-range fields.
+// Params is a parsed parameter section.
 type Params struct {
 	marker byte
 	values []int
 	ends   []int // exclusive field offsets, one per semicolon-separated group
 }
 
-// Parameter is one semicolon-separated parameter and its colon-separated
-// subparameters.
-//
-// A field left empty is the protocol's default, which is zero. A field that is not
-// a number, or is far larger than any parameter legitimately gets, is -1: a decoder
-// can then refuse the sequence instead of acting on a value invented for it.
-// Parameter is an immutable view into its [Params]; its methods do not expose the
-// parser's storage.
+// Parameter is one semicolon-separated parameter with its colon-separated
+// subparameters. An empty field is zero, the protocol's default. A field that is not
+// a number up to [Limit] is -1.
 type Parameter struct{ values []int }
 
-// Limit includes the full 21-bit space needed for Kitty Unicode key reports;
-// a smaller bound would reject valid keys in the last Unicode plane.
+// Limit covers the 21 bits of a Unicode code point, which kitty key reports carry.
 const Limit = 1 << 21
 
 func Parse(body string) Params {
@@ -67,13 +60,10 @@ func parseParam(s string) int {
 	return value
 }
 
-// Marker is the byte a private sequence begins with — '<' for a mouse report, '?'
-// for a terminal's answer about a mode — or zero for an ordinary sequence.
+// Marker is the byte that makes the section private, such as '<' or '?', or zero.
 func (ps Params) Marker() byte { return ps.marker }
 
-// Valid reports whether every parameter field was numeric and within [Limit]. Empty
-// fields are valid protocol defaults; malformed and excessive fields are represented
-// by a negative value and make the complete parameter section invalid.
+// Valid reports whether every field is empty or a number up to [Limit].
 func (ps Params) Valid() bool { return !slices.Contains(ps.values, -1) }
 
 // At is the leading value of group i, or zero when the group is absent.
@@ -82,8 +72,7 @@ func (ps Params) At(i int) int {
 	return group.At(0)
 }
 
-// Group is parameter i and its subparameters, or an empty parameter when i is
-// outside the sequence.
+// Group is parameter i, or an empty one when the group is absent.
 func (ps Params) Group(i int) Parameter {
 	if i < 0 || i >= len(ps.ends) {
 		return Parameter{}
@@ -99,8 +88,7 @@ func (ps Params) Len() int { return len(ps.ends) }
 
 func (p Parameter) Len() int { return len(p.values) }
 
-// At returns field i, or zero when i is outside the parameter. Zero is also the
-// protocol default for an omitted field.
+// At is field i, or zero when the field is absent.
 func (p Parameter) At(i int) int {
 	if i < 0 || i >= len(p.values) {
 		return 0
@@ -108,6 +96,4 @@ func (p Parameter) At(i int) int {
 	return p.values[i]
 }
 
-// Values visits the parameter's fields in wire order without exposing mutable
-// parser storage.
 func (p Parameter) Values() iter.Seq[int] { return slices.Values(p.values) }

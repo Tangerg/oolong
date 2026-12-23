@@ -51,10 +51,8 @@ func TestMalformedBytesCloseValidationWindows(t *testing.T) {
 	}
 }
 
-// The runes the fast path lets stand alone are checked against the segmentation
-// tables rather than trusted: beside ASCII of every break class and beside each
-// other, each must form a cluster of its own in either order, and each must have
-// the encoding standaloneSize looks for.
+// The fast path does not look these runes up, so check them against the segmentation
+// tables.
 func TestStandaloneRunesNeverJoinSimpleNeighbours(t *testing.T) {
 	neighbours := []string{"a", " ", "\t", "\n", "\r", "\x01", "\x7f", "\u4e2d", "\u3400", "\uff0c", "\u3001"}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
@@ -92,8 +90,6 @@ func FuzzValidUTF8MatchesUnicodeSegmentation(f *testing.F) {
 	})
 }
 
-// Malformed bytes are clusters of their own and split the valid runs around them,
-// each of which segments as uax29 segments it alone.
 func FuzzMalformedBytesSplitValidRuns(f *testing.F) {
 	for _, source := range []string{
 		"\xe2\u0301\ufffdz", "\u4e2d\xff\u6587", "a\xe4\xb8\u4e2d", "\U0001f469\u200d\U0001f4bb\xe2\u0301\u4e2d",

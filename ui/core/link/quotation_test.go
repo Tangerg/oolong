@@ -6,7 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/link"
 )
 
-// A URL inside a quoted sentence used to keep the sentence's final period.
 func TestAURLInsideAQuotedSentenceLeavesItsPunctuation(t *testing.T) {
 	links := link.Detect(`He said "see https://go.dev/doc." and left`, nil)
 	if len(links) != 1 || links[0].Target != "https://go.dev/doc" {
@@ -18,8 +17,6 @@ func TestAURLInsideAQuotedSentenceLeavesItsPunctuation(t *testing.T) {
 	}
 }
 
-// A quoted sentence used to be taken whole as a relative file name, hiding the
-// rooted path inside it.
 func TestARootedPathInsideAQuotedSentenceIsTheLink(t *testing.T) {
 	source := `error: "cannot open /etc/app/config.yaml"`
 	for name, exists := range map[string]func(string) bool{

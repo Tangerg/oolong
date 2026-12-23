@@ -260,7 +260,6 @@ func TestNestedReadOnlyCannotStageOrRefineActiveGeometry(t *testing.T) {
 	}
 }
 
-// recoveredPanic runs fill and returns the error it panicked with, or nil.
 func recoveredPanic(fill func()) (err error) {
 	defer func() { err, _ = recover().(error) }()
 	fill()

@@ -7,9 +7,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/termenv"
 )
 
-// DetectDepth uses the driven terminal's environment, which may belong to a
-// remote PTY rather than this process. Nonempty NO_COLOR has priority. Unknown
-// terminals default to truecolor because capable peers often advertise only xterm.
+// DetectDepth judges the color depth by the terminal's environment, which for a remote
+// session is not this process's. A nonempty NO_COLOR means none, and so does an unset
+// or dumb TERM. An unknown terminal counts as truecolor, because many capable ones
+// only claim to be xterm.
 func DetectDepth(env termenv.Lookup) grid.Depth {
 	if env.Set("NO_COLOR") {
 		return grid.NoColor

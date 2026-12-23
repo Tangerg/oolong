@@ -65,9 +65,6 @@ func TestShiftReleasesDestroyedMetadataFromRetainedStorage(t *testing.T) {
 	}
 }
 
-// The property everything else rests on: a mark shifted over an edit is over the same
-// words it was over before. Stating it as "the same words" rather than as arithmetic
-// is what makes the test survive a change to how the arithmetic is done.
 func covered(document string, m text.Mark[int]) string {
 	if m.Start < 0 || m.End > len(document) || m.Start >= m.End {
 		return ""
@@ -106,8 +103,6 @@ func TestAMarkStillCoversTheSameWordsAfterAnEditElsewhere(t *testing.T) {
 	}
 }
 
-// TestTextTypedAgainstAMarkStaysOutsideIt is the rule that lets a user type up
-// against a chip in a prompt. The other answer swallows whatever they write next.
 func TestTextTypedAgainstAMarkStaysOutsideIt(t *testing.T) {
 	const document = "see file.go now"
 	mark := text.Mark[int]{ID: 1, Start: 4, End: 11, Atomic: true}
@@ -133,8 +128,6 @@ func TestTextTypedAgainstAMarkStaysOutsideIt(t *testing.T) {
 }
 
 func TestAnEditInsideAnAtomicMarkDestroysIt(t *testing.T) {
-	// A chip that still looks like a file and points at half of one is worse than no
-	// chip.
 	mark := text.Mark[int]{ID: 1, Start: 4, End: 11, Atomic: true}
 	for _, tc := range []struct {
 		name string
@@ -191,8 +184,6 @@ func TestAnEmptyEditDoesNotShiftAnyMark(t *testing.T) {
 }
 
 func TestAMarkThatIsNotAtomicStretchesOverWhatWasTypedInIt(t *testing.T) {
-	// A highlight is about the text it covers, and text inserted in the middle of it
-	// is still covered.
 	const document = "the quick brown fox"
 	mark := text.Mark[int]{ID: 1, Start: 4, End: 9}
 	edit := text.Edit{Start: 6, End: 6, Text: "XY"}
@@ -207,8 +198,6 @@ func TestAMarkThatIsNotAtomicStretchesOverWhatWasTypedInIt(t *testing.T) {
 }
 
 func TestAMarkTheEditTookEntirelyIsGone(t *testing.T) {
-	// Whatever kind it is: a range covering nothing says nothing about the text, and
-	// a caller keying a record off it would keep the record for ever.
 	for _, atomic := range []bool{false, true} {
 		mark := text.Mark[int]{ID: 1, Start: 4, End: 9, Atomic: atomic}
 		if got := (text.Edit{Start: 4, End: 9}).Shift([]text.Mark[int]{mark}, len("the quick brown fox")); len(got) != 0 {
@@ -236,8 +225,6 @@ func TestShiftKeepsTheOrderAndTheIdentities(t *testing.T) {
 }
 
 func TestAnEditOutsideTheDocumentDoesNotPanic(t *testing.T) {
-	// An edit worked out from a position that has since moved has to be survivable:
-	// the alternative is a program that dies because two things raced.
 	for _, e := range []text.Edit{
 		{Start: -5, End: 2, Text: "x"},
 		{Start: 2, End: 900, Text: "x"},

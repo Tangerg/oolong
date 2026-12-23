@@ -11,20 +11,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// ErrInvalidInput rejects host input that fails [input.Validate].
+// ErrInvalidInput means that an event did not pass [input.Validate].
 var ErrInvalidInput = errors.New("program: input source returned an invalid event")
 
-// ErrInputTooLarge ends input instead of retaining a single unbounded event.
 var ErrInputTooLarge = errors.New("program: input event exceeds queue byte budget")
 
 const defaultInputEventCapacity = 256
 
-// A repaint request carries no event bytes but still occupies queue budget, so a
-// flood of requests is bounded like any other input.
+// A repaint request takes queue budget as well, which bounds a flood of them.
 const repaintRequestBytes = 1
 
-// ownerInput is either one captured event or, when repaint is non-nil, one
-// repaint request ordered among them.
+// ownerInput is an event, or a repaint request among them if repaint is set.
 type ownerInput struct {
 	event   scene.CapturedInput
 	repaint *repaintRequest
@@ -37,18 +34,17 @@ func (i ownerInput) byteSize() int {
 	return i.event.ByteSize()
 }
 
-// The reader captures the written layout before waiting for the UI owner. The
-// finite queue applies backpressure without discarding key or gesture edges.
+// The reader captures the written layout before it waits for the UI goroutine. The queue
+// is finite and makes the reader wait instead of dropping a key or a gesture.
 type inputPipe struct {
 	events   chan ownerInput
 	consumed chan int
-	// pressure asks the reader whether it is blocked: holding input the queue
-	// cannot admit. The owner sends a reply channel and receives true while it is.
+	// pressure asks the reader whether it holds input that the queue cannot take.
 	pressure chan chan<- bool
 	done     chan struct{}
-	result   func() error // Transferred to the owner by closing events.
-	// Only the reader advances the byte budget. The owner asks it to recheck
-	// admission while a repaint barrier prevents normal queue consumption.
+	result   func() error // Handed to the UI goroutine by closing events.
+	// Only the reader changes the byte budget. The UI goroutine asks it to check again
+	// while a repaint keeps the queue from being read.
 	pendingBytes int
 	byteLimit    int
 }
@@ -72,8 +68,8 @@ func newInputPipe(ctx context.Context, root *scene.Root, environment Environment
 			if completed {
 				return
 			}
-			// A host's input callbacks run on the reader, but their abnormal exit
-			// must unwind the Run owner and its terminal cleanup, not this worker.
+			// The host's callbacks run on the reader, but their panic must unwind Run and its
+			// cleanup.
 			if cause := recover(); cause != nil {
 				p.result = func() error { panic(cause) }
 			} else {
@@ -136,8 +132,7 @@ func (p *inputPipe) receive(ctx context.Context, root *scene.Root, environment E
 	}
 }
 
-// capturePhysical is the physical counterpart of the pointer binding's capture:
-// both give wheel reports the session's batching before the root captures them.
+// capturePhysical applies the session's batching before the root captures a wheel report.
 func capturePhysical(root *scene.Root, environment Environment, event input.Event, writtenAt func(time.Time) (uint64, bool)) scene.CapturedInput {
 	if mouse, isMouse := event.(input.Mouse); isMouse {
 		event = environment.batched(mouse)
@@ -156,9 +151,8 @@ func (p *inputPipe) deliver(ctx context.Context, item ownerInput) bool {
 		case p.outputFor(item) <- item:
 			sent = true
 		case reply := <-p.pressure:
-			// The owner is waiting for this answer, so no new credit can arrive.
-			// Collect its preceding acknowledgements before deciding whether the
-			// barrier must yield; a queued pressure notification could be stale.
+			// The UI goroutine waits for this answer, so no new credit can arrive. Take what
+			// is there first: the queue may have room again.
 			p.collectCredits()
 			select {
 			case p.outputFor(item) <- item:
@@ -191,8 +185,8 @@ func (p *inputPipe) collectCredits() {
 	}
 }
 
-// Closing events transfers the terminal result to the Run owner. Claim it before
-// invoking external code so EOF and shutdown cannot settle or unwind it twice.
+// Taking the result before running external code keeps the end of input and the shutdown
+// from settling it twice.
 func (p *inputPipe) takeResult() error {
 	result := p.result
 	p.result = nil

@@ -8,10 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// BenchmarkByteIngressProducerBurst measures the boundary where a producer can run
-// ahead of the interface owner. The producer writes one MiB in small chunks while
-// the owner drains only posted work. The pending-byte limit, rather than the amount
-// produced, is the maximum lead the producer can acquire.
 func BenchmarkByteIngressProducerBurst(b *testing.B) {
 	const total = 1 << 20
 	payload := bytes.Repeat([]byte{'x'}, total)

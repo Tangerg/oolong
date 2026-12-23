@@ -2,8 +2,6 @@ package grid
 
 import "slices"
 
-// frameBuffer owns the drawing lease, requested cursor and accepted raster.
-// The encoders own the terminal positions that each publication establishes.
 type frameBuffer struct {
 	front, back *Surface
 	depth       Depth
@@ -14,31 +12,28 @@ type frameBuffer struct {
 
 func newFrameBuffer(w, h int, target NativeTarget) frameBuffer {
 	front, back := NewSurface(w, h), NewSurface(w, h)
-	// Whichever way the two have swapped, the one drawn is over the one shown.
+	// swap exchanges the two, so each has to know the other as the one on display.
 	front.shown, back.shown = back, front
 	return frameBuffer{target: target, front: front, back: back}
 }
 
-// Size returns the canvas dimensions in cells.
 func (b *frameBuffer) Size() (w, h int) { return b.back.Size() }
 
-// Ground returns the terminal colours used for drawing into this canvas.
 func (b *frameBuffer) Ground() Ground { return b.back.Ground() }
 
-// Cursor returns the drawing frame's requested cursor in canvas coordinates.
+// Cursor is the cursor the current frame asked for, in canvas coordinates.
 func (b *frameBuffer) Cursor() Cursor { return b.placed }
 
-// resize changes both surfaces as one operation and reports whether they changed.
-// Validation happens before either surface is touched, so recovering a dimension
-// panic cannot leave a renderer with mismatched buffers.
+// resize validates before it touches either surface: after a recovered panic both
+// still have the same size. It reports whether the size changed.
 func (b *frameBuffer) resize(w, h int) bool {
 	b.publication.requireIdle()
 	w, h, _ = surfaceSize(w, h)
 	if cw, ch := b.back.Size(); cw == w && ch == h {
 		return false
 	}
-	// Front regions describe native content still on the terminal; the next
-	// full repaint must erase them, so only their cells are resized.
+	// The front regions are still on the terminal, and the next full repaint has to
+	// erase them.
 	b.front.resizeCells(w, h)
 	b.back.Resize(w, h)
 	return true
@@ -56,19 +51,18 @@ func (b *frameBuffer) setDepth(depth Depth) bool {
 	return true
 }
 
-// SetGround supplies terminal colours for future drawing. Both surfaces keep
-// those colours across swaps. It panics during a pending publication.
+// SetGround sets the terminal's own colors for later drawing. It panics during a
+// publication.
 func (b *frameBuffer) SetGround(ground Ground) {
 	b.publication.requireIdle()
 	b.front.SetGround(ground)
 	b.back.SetGround(ground)
 }
 
-// Frame clears the drawing surface and returns the next candidate's view.
-// Resizing, opening another frame or starting publication ends the drawing
-// lease. Writes through an expired view panic, as does a call during publication.
-// An inline view covers the available viewport; the drawn content determines
-// the live block's height.
+// Frame clears the canvas and returns the view to draw the next frame into. The
+// view expires at the next Frame, resize or publication, and writing through it
+// then panics; so does calling Frame during a publication. The view of an Inline
+// covers the whole viewport, and the rows drawn decide the block's height.
 func (b *frameBuffer) Frame() View {
 	b.publication.requireIdle()
 	b.back.Reset()
@@ -78,8 +72,8 @@ func (b *frameBuffer) Frame() View {
 	return view
 }
 
-// prepareOutput transfers the drawing lease to an encoded candidate. If encoding
-// unwinds, the canvas becomes available again without advancing its baseline.
+// prepareOutput ends drawing. If encode fails or panics, the canvas is free again
+// and its baseline has not moved.
 func (b *frameBuffer) prepareOutput(encode func() ([]byte, func(), error)) (output Output, err error) {
 	b.publication.begin()
 	b.back.endDrawing()
@@ -100,9 +94,8 @@ func (b *frameBuffer) prepareOutput(encode func() ([]byte, func(), error)) (outp
 
 func (b *frameBuffer) swap() { b.front, b.back = b.back, b.front }
 
-// Opaque painters can replace cells without recording those changes in either
-// surface. A changed composition must restore the base cells and then paint its
-// ordered regions again, including regions whose own identity did not change.
+// An opaque painter can change cells that neither surface records, so any change
+// to the cells or regions repaints both.
 func (b *frameBuffer) regionsNeedRepaint() bool {
 	was, now := b.front.regions(), b.back.regions()
 	if len(was) == 0 && len(now) == 0 {
@@ -111,8 +104,8 @@ func (b *frameBuffer) regionsNeedRepaint() bool {
 	return !sameRegions(was, now) || !slices.Equal(b.front.cells, b.back.cells)
 }
 
-// Validate even unchanged regions: a different terminal may have issued the
-// same numeric painter ID for the same cell rectangle.
+// Unchanged regions are checked too: another terminal may have issued the same
+// painter ID for the same rectangle.
 func (b *frameBuffer) checkTargets() error {
 	for _, r := range b.back.regions() {
 		if p, ok := r.by.(NativePainter); ok {

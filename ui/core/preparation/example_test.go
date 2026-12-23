@@ -13,9 +13,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// A source streams into a document, the queue renders it in the background, and the
-// transcript is painted once everything in it has a layout. Validate only checks the
-// configuration, where an application calls Run.
+// A document streams into a transcript and is rendered in the background. An application
+// calls Run instead of Validate.
 func Example() {
 	var render content.Renderer // such as the one a markdown.Look returns
 

@@ -21,33 +21,27 @@ const (
 )
 
 type SubscriptionConfig struct {
-	// Check is pure and refuses a mutation before any binding or policy changes.
-	// Every live consumer must permit the change; a refusal panics with its error.
-	// Mutating or subscribing during a check panics with ErrChecking.
+	// Check refuses a change by returning an error. It must not change anything.
 	Check func() error
-	// Publish updates the consumer's projection of the committed map. Pure
-	// projection predicates are allowed; reentrant application notifications are
-	// not. All consumers publish before Changed runs;
-	// mutating or subscribing during publication panics with ErrPublishing.
-	// Nil requires no publication before notifications.
+	// Publish updates what the subscriber derives from the map. It must not notify others.
+	// It may be nil.
 	Publish func()
-	// Changed runs synchronously after publication and may reenter the map. Delivery
-	// already owned by that commit survives a later Close, panic, or Goexit.
+	// Changed runs once every subscriber has published, and may change the map. It still
+	// runs when the subscription closes or another callback panics in the meantime.
 	Changed func()
 }
 
-// Subscription belongs to a consumer. The map retains it weakly, so sharing a
-// long-lived map cannot retain abandoned consumers. Calls use the map's owner
-// goroutine; a subscription must not be copied after first use.
+// Subscription belongs to a subscriber. The map refers to it weakly, so it ends when the
+// subscriber is gone. It belongs to the map's goroutine and must not be copied after
+// first use.
 type Subscription struct {
 	_      identity.NoCopy
 	config SubscriptionConfig
 }
 
-// Subscribe borrows map changes until the returned subscription is closed or
-// becomes unreachable. It panics if Check or Changed is nil, with ErrChecking
-// during consumer checks, or with ErrPublishing during publication. A nil Map
-// returns nil after validating the callbacks.
+// Subscribe reports changes until the subscription is closed or unreachable. It panics
+// if Check or Changed is nil, with [ErrChecking] inside a Check, and with
+// [ErrPublishing] during publication. It returns nil for a nil Map.
 func (m *Map) Subscribe(config SubscriptionConfig) *Subscription {
 	if config.Check == nil || config.Changed == nil {
 		panic("keymap: subscription requires Check and Changed")

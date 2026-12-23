@@ -8,30 +8,24 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// View bounds drawing intent, but display atoms remain indivisible. Replacing
-// any column clears the complete old atom; appearance changes follow the head.
-// Those repairs are the only writes allowed beyond the clip.
+// View draws into a rectangle of a surface. Nothing is drawn outside its clip, except
+// that an atom is never split: overwriting one column clears the whole atom.
 //
-// Canvas views are borrowed: copies and subviews lose write authority when the
-// frame or callback ends. Surface.View instead follows its surface's lifetime.
-// The zero value draws nowhere.
+// A view of a canvas, and every subview, expires with its frame or callback. A view
+// from [Surface.View] lasts as long as the surface. The zero value draws nothing.
 type View struct {
 	surface *Surface
 	scope   *viewScope
 	origin  image.Point
-	// size is the box the view was laid out into, which is not what it may draw on:
-	// content half scrolled off the screen still lays out for its whole size.
+	// size is the whole layout box, which the clip may show only in part.
 	size image.Point
-	// clip is the region an operation must intersect, in surface coordinates, never
-	// wider than the surface itself.
+	// clip is in surface coordinates.
 	clip image.Rectangle
-	// cursor is shared by every view of the frame, and nil for a surface that is not
-	// one, where placing a cursor is meaningless rather than an error.
+	// cursor is shared by all views of a frame, and nil without a terminal cursor.
 	cursor *Cursor
 }
 
-// A standalone view keeps its layout box across resize. Only the surface owns
-// the storage extent; an earlier clip cannot authorize cells removed since.
+// The surface may have shrunk since the view was made.
 func (v View) clipped() image.Rectangle {
 	if v.surface == nil {
 		return image.Rectangle{}
@@ -47,8 +41,7 @@ func (v View) Size() (w, h int) { return v.size.X, v.size.Y }
 
 func (v View) Bounds() image.Rectangle { return image.Rectangle{Max: v.size} }
 
-// Visible is the part of the view that will actually reach the screen, in the view's
-// own coordinates. It is empty for a view with nowhere to draw.
+// Visible is the part inside the clip, in the view's own coordinates.
 func (v View) Visible() image.Rectangle {
 	if v.surface == nil {
 		return image.Rectangle{}
@@ -58,8 +51,7 @@ func (v View) Visible() image.Rectangle {
 
 func (v View) Empty() bool { return v.clipped().Empty() }
 
-// Sub returns a view onto r, expressed in this view's coordinates. Clipping only ever
-// narrows: a caller cannot hand a child room it does not have itself.
+// Sub returns a view onto r, given in v's coordinates and clipped to v.
 func (v View) Sub(r image.Rectangle) View {
 	if v.surface == nil {
 		return View{}
@@ -74,9 +66,7 @@ func (v View) Sub(r image.Rectangle) View {
 	}
 }
 
-// Subs returns child views for rects expressed in this view's coordinates. It
-// projects rather than lays out, which is what lets geometry stay independent of the
-// cell store.
+// Subs is [View.Sub] for several rectangles.
 func (v View) Subs(rects []image.Rectangle) []View {
 	views := make([]View, len(rects))
 	for i, r := range rects {
@@ -85,13 +75,8 @@ func (v View) Subs(rects []image.Rectangle) []View {
 	return views
 }
 
-// PlaceCursor asks for the terminal's cursor at local (x, y) with style. The view
-// already knows where it sits on the screen, so translating is nobody else's job.
-//
-// A position outside what the view may draw on is ignored, for the same reason a
-// glyph there would be. A frame in which nobody places the cursor has no cursor.
-// An unknown shape is a programmer error and panics before changing the cursor,
-// including on a clipped or offscreen view.
+// PlaceCursor puts the terminal's cursor at (x, y). A position outside the clip is
+// ignored, and a frame that places no cursor hides it. An unknown shape panics.
 func (v View) PlaceCursor(x, y int, style CursorStyle) {
 	v.scope.requireWritable()
 	style = style.normalized()
@@ -105,9 +90,7 @@ func (v View) PlaceCursor(x, y int, style CursorStyle) {
 	*v.cursor = Cursor{Visible: true, Pos: p, Style: style}
 }
 
-// CellAt copies the cell at local (x, y) and reports whether it is inside the clip.
-// Content and appearance change through [View.Text], [View.Fill], [View.MergeStyle]
-// and [View.Link].
+// CellAt returns a copy of the cell at (x, y). ok is false outside the clip.
 func (v View) CellAt(x, y int) (Cell, bool) {
 	p := translatePoint(image.Pt(x, y), v.origin)
 	if !p.In(v.clipped()) {
@@ -116,10 +99,8 @@ func (v View) CellAt(x, y int) (Cell, bool) {
 	return v.surface.row(p.Y).cell(p.X), true
 }
 
-// MergeStyle lays style over the display atom whose head is at local (x, y),
-// preserving the roles it already carries, and reports whether it named a head inside
-// the view. It is an operation rather than a mutable Cell pointer so that changing
-// appearance cannot also replace one half of a wide grapheme.
+// MergeStyle merges style into the atom whose head is at (x, y), and reports whether
+// there is one inside the clip.
 func (v View) MergeStyle(x, y int, style Style) bool {
 	v.scope.requireWritable()
 	p := translatePoint(image.Pt(x, y), v.origin)
@@ -141,10 +122,8 @@ func (v View) Ground() Ground {
 	return v.surface.Ground()
 }
 
-// Blend changes foreground and background together so a region recedes
-// without moving or replacing its text. Terminal defaults resolve through
-// Ground first; unknown colors remain unchanged.
-// NaN opacity panics before changing cells, including for an empty region.
+// Blend mixes over into the foreground and background of r. Colors that the terminal
+// did not report stay as they are. NaN opacity panics.
 func (v View) Blend(r image.Rectangle, over Color, opacity float64) {
 	v.scope.requireWritable()
 	opacity = normalizedOpacity(opacity)
@@ -163,10 +142,9 @@ func (v View) Blend(r image.Rectangle, over Color, opacity float64) {
 	})
 }
 
-// Fade blends each foreground toward its own background, preserving mixed
-// themes without guessing one overlay color. Zero leaves text unchanged and
-// one hides it; unresolved terminal-default colors are left alone.
-// A NaN amount panics before changing cells, including for an empty region.
+// Fade mixes each foreground in r into its own background: 0 changes nothing, and 1
+// hides the text. Colors that the terminal did not report stay as they are. A NaN
+// amount panics.
 func (v View) Fade(r image.Rectangle, amount float64) {
 	v.scope.requireWritable()
 	amount = normalizedOpacity(amount)
@@ -195,11 +173,10 @@ func (v View) Fill(r image.Rectangle, style Style) {
 	}
 }
 
-// Text never splits a multi-column cluster: one that would straddle an edge is dropped
-// and its visible columns blanked, because part of a glyph is worse than a gap. A
-// zero-width cluster joins the display atom to its left rather than taking a column.
-// Text returns the column advance, including any width change of that preceding
-// atom and any columns outside the clip.
+// Text draws s at (x, y) and returns how many columns it takes, counting those
+// outside the clip. A cluster that crosses an edge of the clip leaves blanks. A
+// zero-width cluster joins the atom to its left, and the result includes any change
+// of that atom's width.
 func (v View) Text(x, y int, s string, style Style) int {
 	v.scope.requireWritable()
 	if v.surface == nil {
@@ -207,8 +184,6 @@ func (v View) Text(x, y int, s string, style Style) int {
 	}
 	clip := v.clipped()
 	p := translatePoint(image.Pt(x, y), v.origin)
-	// A row outside the clip is measured exactly as a visible one; it only skips
-	// the writes. Clipping must not change the advance a caller chains from.
 	visible := p.Y >= clip.Min.Y && p.Y < clip.Max.Y
 
 	cx := p.X
@@ -230,8 +205,7 @@ func (v View) Text(x, y int, s string, style Style) int {
 		advanced = layout.Translate(advanced, w)
 		switch {
 		case !visible || end <= clip.Min.X || cx >= clip.Max.X:
-			// The column still advances: a caller measuring what it drew is asking
-			// about the text, not about how much of it landed.
+			// Not drawn, but its columns still count.
 		case cx < clip.Min.X || end > clip.Max.X:
 			v.surface.row(p.Y).fill(max(cx, clip.Min.X), min(end, clip.Max.X), style)
 		default:
@@ -242,12 +216,10 @@ func (v View) Text(x, y int, s string, style Style) int {
 	return advanced
 }
 
-// ownCluster returns the text that the cell at (x, y) keeps. A cluster can be a
-// short slice of a much larger string, so a cell never keeps the caller's. Most
-// are one rune, whose text the package holds. Redrawing a longer one that a live
-// frame already shows there reuses that cell's copy, so an unchanged screen
-// copies none of its text. A capture's scratch keeps the cluster itself, because
-// its frozen rows copy the text they keep.
+// ownCluster returns text that the cell may keep, since cluster can be a small slice
+// of a large string. A single rune comes from the package's own table, and an
+// unchanged cell shares the copy on display. A capture copies its text when it
+// freezes a row.
 func (s *Surface) ownCluster(x, y int, cluster string) string {
 	if s.capture != nil {
 		return cluster
@@ -263,7 +235,6 @@ func (s *Surface) ownCluster(x, y int, cluster string) string {
 	return strings.Clone(cluster)
 }
 
-// ownLink is ownCluster for the hyperlink target stamped from (x, y).
 func (s *Surface) ownLink(x, y int, target string) string {
 	if s.capture != nil {
 		return s.capture.ownLink(target)
@@ -285,7 +256,7 @@ func (v View) combine(cx, y int, cluster string) int {
 	prev := row[head]
 	base := prev.content
 	if base == "" {
-		// The implicit blank still advances a column on the wire.
+		// A mark on a blank cell joins a space.
 		base = " "
 	}
 	if !v.surface.capture.reserve(int64(len(base)) + int64(len(cluster))) {
@@ -297,7 +268,6 @@ func (v View) combine(cx, y int, cluster string) int {
 	delta := width - prev.Width()
 	clip := v.clipped()
 	if !image.Pt(head, y).In(clip) {
-		// Measuring a clipped join still builds the cluster and reports its advance.
 		return delta
 	}
 	end := layout.Translate(head, width)
@@ -309,9 +279,8 @@ func (v View) combine(cx, y int, cluster string) int {
 	return delta
 }
 
-// Link stamps target onto the display atoms whose heads occupy w columns from local
-// (x, y). It is separate from [View.Text] because a link usually spans a run that was
-// drawn in several pieces.
+// Link sets target on the atoms whose heads are in the w columns from (x, y). See
+// [LinkTarget] for the targets it accepts.
 func (v View) Link(x, y, w int, target string) {
 	v.scope.requireWritable()
 	clip := v.clipped()
@@ -331,12 +300,10 @@ func (v View) Link(x, y, w int, target string) {
 	}
 }
 
-// Paint registers r in the frame's [Painter] composition. Native content stays
-// below the text plane; registration order resolves overlap within each plane.
-// Unchanged cells and ordered regions with equal identities at equal positions
-// persist across frames. Identity zero repaints every frame. The region must fit
-// entirely because grid cannot crop opaque terminal content. Cells remain available
-// for captions where the terminal supports layering.
+// Paint adds r to the frame's native regions. A later region covers an earlier one,
+// and text stays above both. As long as the cells and regions stay the same, nothing
+// is painted again, unless a region's id is zero. A region that is not entirely
+// inside the clip is dropped, because native content cannot be cropped.
 func (v View) Paint(r image.Rectangle, id uint64, by Painter) {
 	v.scope.requireWritable()
 	if v.surface == nil || by == nil || r.Empty() {
@@ -344,8 +311,7 @@ func (v View) Paint(r image.Rectangle, id uint64, by Painter) {
 	}
 	area := translateRect(r, v.origin)
 	if store := v.surface.capture; store != nil {
-		// A capture draws tall content a window of rows at a time, so a region
-		// can cross the edge of the window being drawn and fit in none of them.
+		// A capture draws a window of rows at a time, and a region may fit in none of them.
 		if area.Overlaps(v.clipped()) {
 			store.nativePaint = true
 		}

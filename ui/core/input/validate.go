@@ -9,10 +9,8 @@ import (
 
 var ErrInvalidEvent = errors.New("input: invalid event")
 
-// Validate checks an immutable terminal report and returns its queue charge:
-// one unit plus its variable payload bytes. Invalid reports have zero charge.
-// Terminal size policy and the meaning of query payloads belong to their owners.
-// Unknown nonnegative keyboard feature bits remain valid.
+// Validate checks an event and returns what it costs in a queue: one unit plus the bytes
+// it carries. An invalid event costs nothing. Unknown keyboard features are valid.
 func Validate(event Event) (int, error) {
 	var payload int
 	var err error
@@ -87,8 +85,7 @@ func (k Key) validateIdentity() error {
 		if !utf8.ValidRune(r) {
 			return fmt.Errorf("%w: key identity is not a Unicode scalar", ErrInvalidEvent)
 		}
-		// A control character is never a key's printed identity: the keys that send
-		// one have codes of their own, and modified letters keep their letter.
+		// The keys that send a control character have codes of their own.
 		if r != 0 && unicode.IsControl(r) {
 			return fmt.Errorf("%w: key identity is a control character", ErrInvalidEvent)
 		}

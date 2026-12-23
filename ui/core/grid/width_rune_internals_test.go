@@ -6,8 +6,6 @@ import (
 	"unsafe"
 )
 
-// A cluster of one rune skips the passes a sequence needs, so it must measure what
-// the general path measures for every scalar value, whatever the width tables say.
 func TestOneRuneClustersMeasureAsSequencesDo(t *testing.T) {
 	for r := rune(0); r <= utf8.MaxRune; r++ {
 		if !utf8.ValidRune(r) {
@@ -19,7 +17,6 @@ func TestOneRuneClustersMeasureAsSequencesDo(t *testing.T) {
 	}
 }
 
-// Drawing one rune costs no copy: every cell that shows it holds the same text.
 func TestCellsShareTheTextOfOneRune(t *testing.T) {
 	for r := rune(0); r <= utf8.MaxRune; r++ {
 		if !utf8.ValidRune(r) {

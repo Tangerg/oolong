@@ -11,9 +11,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/term"
 )
 
-// canvas is somewhere frames go: a screen of the program's own, or a block in the
-// terminal's. The program drives both the same way, and the difference between them
-// is entirely in how a frame reaches the wire.
+// canvas is where frames go: a screen of the program's own, or a block in the terminal's
+// output.
 type canvas interface {
 	Size() (w, h int)
 	Resize(w, h int)
@@ -34,8 +33,7 @@ func (p *program) canvas() canvas {
 	}
 }
 
-// drainWriter waits while the display is still in use. A timeout leaves the
-// unwritten suffix eligible for a later drain.
+// drainWriter waits for the pending frames. After a timeout the rest may be drained later.
 func (p *program) drainWriter() error {
 	waitErr, writeErr := p.waitWriter()
 	if writeErr != nil {
@@ -47,7 +45,7 @@ func (p *program) drainWriter() error {
 	return writeErr
 }
 
-// The confirmed prefix advances through a timeout or a transport failure.
+// What was written counts even if waiting for it failed.
 func (p *program) waitWriter() (waitErr, writeErr error) {
 	waitErr = p.writer.Drain(term.DrainGrace)
 	writeErr = p.observeWriter()
@@ -98,8 +96,8 @@ func (p *program) compose(full bool) (uint64, error) {
 	return p.commitOutput(output, prepared, batch)
 }
 
-// The terminal baseline, scene geometry and publications advance together after
-// admission. Cleanup can have output without a scene or publications.
+// The terminal baseline, the scene geometry and the publications advance together. Output
+// of a cleanup has no scene and no publications.
 func (p *program) commitOutput(output grid.Output, frame *scene.Prepared, batch publication.Batch) (uint64, error) {
 	defer output.Abort()
 	var seq uint64
@@ -131,14 +129,14 @@ func (p *program) wrote(sequence uint64) {
 	}
 }
 
-// queue owns frame admission for both painting and inline settlement.
-// After a transport failure the terminal position is no longer known.
+// After a transport failure the position in the terminal is unknown, so nothing more is
+// queued.
 func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	if p.outputFailed {
 		return 0, ErrDisplayFailed
 	}
-	// A panic or Goexit inside an external writer can follow a real write.
-	// Neither the attempted batch nor the physical display is safe to replay.
+	// An external writer can panic after it wrote. Then neither the batch nor the display is
+	// safe to write again.
 	uncertain := errAdmissionInterrupted
 	defer func() {
 		if uncertain != nil {
@@ -167,22 +165,11 @@ func (p *program) queue(frame []byte, batch publication.Batch) (uint64, error) {
 	return seq, nil
 }
 
-// finish settles what the program leaves behind.
+// finish settles what the program leaves behind. An inline block is drawn a last time with
+// the cursor below it, or the shell's prompt would land on it, and content that was
+// published but not written goes with it. A screen takes its content along.
 //
-// An inline interface's last state is what stays in the terminal, so it is drawn one
-// more time and the cursor is left below it — otherwise the shell's next prompt lands
-// on top of what the program was showing. The last frame is drawn without asking the
-// presenter: pacing is about not drawing more often than a terminal can keep up with,
-// and there is no next frame to be too close to. Anything printed but not yet written
-// goes out with it, because output the caller asked for must not be lost to the timing
-// of the exit.
-//
-// A program on a screen of its own needs none of that. Giving the screen back takes
-// the interface with it, which is what makes that mode simple and this one not.
-//
-// Both wait for the terminal to catch up, so that Run returning means what the
-// program drew has been written. Without it a caller printing its own output next
-// would find the program's last frame arriving in the middle of it.
+// Both wait for the writer, or the last frame could land in what the caller prints next.
 func (p *program) finish(result error) error {
 	var err error
 	if p.inline != nil && !p.outputFailed && p.writer.Err() == nil {
@@ -200,19 +187,11 @@ func (p *program) finish(result error) error {
 	return term.JoinDelivery(errors.Join(result, err, waitErr), writeErr)
 }
 
-// leaveBlock draws the interface one last time and leaves it in the terminal's own
-// output, with the cursor below it.
+// leaveBlock draws the interface a last time and leaves the cursor below it, for the end
+// of a session and for a handover. The next frame begins wherever the cursor is then.
 //
-// It is what the end of an inline program is made of, and it is also what handing
-// the terminal to a child is made of, which is why it is not written inside either:
-// both mean "this block is finished with, and whatever writes next starts on a line
-// of its own". After it, the block has no position to write relative to, so the next
-// frame draws wherever the cursor has ended up.
-//
-// A construction already known to have failed is not repeated. The pending logical
-// frame never existed, so building it again would only run the application's painters
-// a second time to arrive at the same failure — while the block last delivered still
-// needs its cursor moved below it.
+// A frame that already failed is not built again: that would run the painters a second
+// time to the same failure, while the block on display still needs its cursor moved.
 func (p *program) leaveBlock() error {
 	var err error
 	if !p.frameFailed {
@@ -227,9 +206,9 @@ func (p *program) leaveBlock() error {
 	return errors.Join(err, p.finishBlock())
 }
 
-// The pending model may have retired content now owned by a publication. Leaving
-// that old live projection in place would print it twice. Accepted publications
-// replace it without repainting the unprepared model; otherwise the old block stays.
+// The model may have moved content of the old block into a publication, and leaving the
+// block would show it twice. Accepted publications therefore replace the block without
+// painting the unprepared model. Without any, the block stays.
 func (p *program) finishPreparedOutput() error {
 	batch := p.inline.publisher.Prepare()
 	if batch.Len() == 0 {
@@ -249,10 +228,8 @@ func (p *program) finishPreparedOutput() error {
 	return p.finishBlock()
 }
 
-// renderBlock builds one inline frame. It owns the frameFailed transition because
-// construction is where it is discovered; no caller has to remember to record it.
 func (p *program) renderBlock() error {
-	// Shutdown may finish only after the previous frame has left the writer.
+	// The previous frame must have left the writer.
 	if err := p.drainWriter(); err != nil {
 		return err
 	}
@@ -264,8 +241,8 @@ func (p *program) renderBlock() error {
 }
 
 func (p *program) finishBlock() error {
-	// The final live frame can occupy all ordinary writer capacity. Cleanup must
-	// wait for that frame rather than lose the cursor restoration to backpressure.
+	// The last live frame can fill the writer, and restoring the cursor must not be lost to
+	// that.
 	if err := p.drainWriter(); err != nil {
 		return err
 	}
@@ -291,24 +268,18 @@ func (p *program) repaint() error {
 	return p.drainWriter()
 }
 
-// RepaintSource optionally supplies ordered requests for a complete output frame.
-// The source must deliver preceding input before delivering its repaint request.
-// A claimed request receives the drawn size in cells or zero dimensions and an
-// error. An interrupted repaint reports [ErrInvocationAborted] as it unwinds.
-// Callbacks run on the program owner and must not block. Closing the stream only
-// ends repaint requests. Run can stop before claiming a request, so callers must
-// also observe their Run context or completion.
-// A claimed request waits through frame preparation without consuming later
-// input. If the next input cannot enter the bounded queue, the owner answers
-// ErrRepaintBackpressure, then resumes normal FIFO delivery. Once the reader
-// observes input EOF, it answers a waiting request with ErrStopped and zero
-// dimensions, then drains admitted input before Run returns the source result.
-// Shutdown also answers it with ErrStopped if no complete repaint was written.
+// RepaintSource is an input source that also asks for complete frames. It must deliver
+// the input that came before a request first.
+//
+// A request receives the size that was drawn, in cells, or zero and an error:
+// [ErrRepaintBackpressure] if waiting for the frame would block input, [ErrStopped] if the
+// input or the program ended first, and [ErrInvocationAborted] if the repaint panicked. It
+// runs on the UI goroutine and must not block. The program can end without taking a
+// request, so its sender must watch for the end of Run as well.
 type RepaintSource interface {
 	Repaints() <-chan func(width, height int, err error)
 }
 
-// failOutput closes publication after transport progress has been observed.
 func (p *program) failOutput(err error) {
 	p.outputFailed = true
 	p.closePublications(err)

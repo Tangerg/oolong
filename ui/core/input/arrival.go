@@ -39,8 +39,6 @@ func (p *Parser) buffer(chunk []byte, at time.Time) {
 	p.arrivals = append(p.arrivals, arrivedBytes{count: len(chunk), at: at})
 }
 
-// Consuming the framing bytes advances their provenance in the same operation.
-// Retained payload may disappear at its budget while this unit's origin survives.
 func (p *Parser) consumeArrival(n int) {
 	for n > 0 {
 		part := &p.arrivals[0]

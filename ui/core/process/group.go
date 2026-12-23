@@ -6,9 +6,9 @@ import (
 	"syscall"
 )
 
-// SignalGroup requires a child group leader whose PID remains reserved until
-// return. The caller owns final reaping and must finish all group signals first.
-// An absent group or one whose members have all entered exit needs no further signal.
+// SignalGroup signals the process group of leader. The leader must not be reaped before
+// SignalGroup returns, because that would release the group ID for reuse. A group that is
+// gone, or whose members are all exiting, needs no signal and is no error.
 func SignalGroup(leader *os.Process, signal syscall.Signal) error {
 	if leader == nil || leader.Pid <= 1 {
 		return fmt.Errorf("process: signal child group: %w", os.ErrInvalid)

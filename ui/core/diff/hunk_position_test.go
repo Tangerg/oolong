@@ -6,8 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/diff"
 )
 
-// A hunk with no lines on one side used to report position zero for it, losing
-// where an insertion or deletion applies.
 func TestOneSidedHunksKeepTheirPositions(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

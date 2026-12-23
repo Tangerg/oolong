@@ -6,17 +6,14 @@ import (
 	"time"
 )
 
-// Timer owns one coalesced scheduled callback. Stop revokes a callback that has
-// not started; it cannot undo one already running on the UI owner.
-// A Timer must not be copied after construction.
+// Timer is a scheduled callback. A Timer must not be copied after construction.
 type Timer struct {
 	once sync.Once
 	done chan struct{}
 	slot *reservation
 }
 
-// Stop revokes callbacks that have not started and releases reserved capacity.
-// A nil Timer is one that was never scheduled, so there is nothing to stop.
+// Stop revokes a callback that has not begun. A nil Timer has nothing to stop.
 func (t *Timer) Stop() {
 	if t == nil {
 		return
@@ -33,14 +30,14 @@ func (t *Timer) stopped() bool {
 	}
 }
 
-// After reserves one delivery before starting the clock. A nonpositive delay
-// schedules the next owner turn; closing scope revokes that delivery.
+// After calls fn on the UI goroutine after delay, or on its next turn if delay is not
+// positive. Closing the scope revokes the call.
 func (s *Scope) After(delay time.Duration, fn func()) (*Timer, error) {
 	return s.schedule(delay, false, fn)
 }
 
-// Every coalesces missed ticks into one reserved callback rather than replaying
-// a backlog. The interval must be positive and the callback must not block.
+// Every calls fn on the UI goroutine at every interval. Ticks that were missed become one
+// call. fn must not block.
 func (s *Scope) Every(interval time.Duration, fn func()) (*Timer, error) {
 	if interval <= 0 {
 		return nil, errors.New("program: repeating interval must be positive")

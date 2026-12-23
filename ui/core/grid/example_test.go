@@ -6,9 +6,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Render is the way out of the grid for a caller with no terminal — a test, a run
-// under a build server, output being piped to a file. Everything above this package
-// draws into a View, so this is where drawing becomes something you can read.
+// Render needs no terminal, so it suits tests and output to a file.
 func ExampleRender() {
 	rows := grid.Render(20, 3, func(v grid.View) {
 		v.Text(0, 0, "oolong", grid.Style{Attr: grid.Bold})
@@ -23,16 +21,12 @@ func ExampleRender() {
 	// ""
 }
 
-// A view is a clipped window addressed in its own coordinates: a widget handed one
-// draws from (0, 0) and cannot reach outside its box, so nothing has to be told where
-// on screen it ended up.
 func ExampleView_Sub() {
 	rows := grid.Render(24, 2, func(v grid.View) {
 		right := v.Sub(grid.Area(12, 0, 12, 2))
-		// Local coordinates: (0, 0) is the left edge of the sub-view, not the screen.
+		// (0, 0) is the corner of the view and not of the screen.
 		right.Text(0, 0, "right half", grid.Style{})
-		// Discarded rather than reported: the box is a boundary, not a convention a
-		// widget could break by accident and see on screen.
+		// Text outside the view is dropped.
 		right.Text(0, 5, "below", grid.Style{})
 	})
 	for _, row := range rows {
@@ -43,11 +37,9 @@ func ExampleView_Sub() {
 	// ""
 }
 
-// A multi-column cluster is never split. One that would straddle an edge is dropped
-// and its columns are blanked, because half a glyph is worse than a gap.
+// A wide character needs both of its columns, or it is not drawn.
 func ExampleView_Text() {
 	rows := grid.Render(5, 2, func(v grid.View) {
-		// Widths chosen so the last cluster has one column and needs two.
 		v.Text(0, 0, "ab中", grid.Style{})
 		v.Text(0, 1, "中中中", grid.Style{})
 	})
@@ -59,8 +51,7 @@ func ExampleView_Text() {
 	// "中中"
 }
 
-// Relative atom boundaries let finished rows survive in scrollback without a
-// live screen position.
+// EncodeRow uses no absolute position, so its output can be written where the cursor is.
 func ExampleEncodeRow() {
 	s := grid.NewSurface(12, 1)
 	v := s.View()

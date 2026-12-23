@@ -11,22 +11,21 @@ type BlockConfig struct {
 	Wrap  bool
 }
 
-// Block is passive styled text. Construction owns its lines; measurement,
-// drawing and text projection share the same wrap or clip rule. Its zero value
-// is explicit empty content.
+// Block is immutable styled text with one rule for wrapping or clipping. The zero value is
+// empty.
 type Block struct {
 	lines []Line
 	wrap  bool
 	cache *blockCache
 }
 
-// NewBlock copies the source, including strings retained by spans.
+// NewBlock copies the lines and their strings.
 func NewBlock(cfg BlockConfig) *Block {
 	return &Block{lines: CloneLines(cfg.Lines), wrap: cfg.Wrap, cache: &blockCache{}}
 }
 
-// A single width projection bounds retention during resize. Published rows are
-// immutable, so concurrent draws can keep using the previous projection.
+// Keeping only one width bounds memory during a resize. Finished rows never change, so a
+// concurrent draw can go on with those of another width.
 type blockCache struct {
 	mu    sync.Mutex
 	width int
@@ -49,7 +48,6 @@ func (b *Block) physical(width int) []Row {
 			rows = append(rows, Row{Content: line.Truncate(width, ""), SourceLine: index + 1})
 			continue
 		}
-		// The block owns this span. Expansion would only copy it.
 		if line.fitsUnchanged(width) && !line[0].BreakBefore && line[0].Text != "" {
 			rows = append(rows, Row{Content: line, SourceLine: index + 1})
 			continue
@@ -63,8 +61,8 @@ func (b *Block) physical(width int) []Row {
 	return rows
 }
 
-// HeightForWidth reports physical rows, with no rows at nonpositive widths.
-// Clipping changes the contents of a source line but never its row count.
+// HeightForWidth returns the rows Draw needs, which are none for a width that is not
+// positive.
 func (b *Block) HeightForWidth(width int) int {
 	if width <= 0 {
 		return 0
@@ -87,13 +85,12 @@ func (b *Block) Draw(view grid.View) {
 	}
 }
 
-// Rows projects the same physical lines used by Draw for selection and search.
+// Rows returns the rows that Draw shows, for selection and search.
 func (b *Block) Rows(width int) []Row {
 	if width <= 0 {
 		return nil
 	}
-	// Construction detached the strings from the producer. Only the row
-	// and span slices can be mutated by the caller.
+	// The strings belong to the block. A caller can change only the slices.
 	physical := b.physical(width)
 	rows := make([]Row, len(physical))
 	for i, row := range physical {

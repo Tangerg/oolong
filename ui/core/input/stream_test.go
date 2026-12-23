@@ -55,9 +55,6 @@ func TestStreamUsesArrivalTimeToResolveBufferedEscape(t *testing.T) {
 	}
 }
 
-// What a transport is entitled to assume, stated once here because every transport
-// now assumes it rather than deciding it again.
-
 func TestEmptyReadsCannotExtendAnEscapeDeadline(t *testing.T) {
 	var stream input.Stream
 	at := time.Unix(1, 0)
@@ -82,8 +79,6 @@ func TestEndAfterEscapeDeadlineKeepsTheArrivalTime(t *testing.T) {
 }
 
 func TestTheZeroStreamIsADecoderOfItsOwn(t *testing.T) {
-	// A transport with nothing to say about the parser, the grace or the clipboard
-	// should not have to say it. Nothing here is constructed.
 	at := time.Unix(1, 0)
 	var stream input.Stream
 
@@ -176,8 +171,6 @@ func TestEventsCarryWhenTheyArrived(t *testing.T) {
 }
 
 func TestAnUnaskedClipboardAnswerStaysTheCommandItWas(t *testing.T) {
-	// A terminal has no reason to volunteer one, and text arriving in a document
-	// nobody asked to put it in is not a thing to relax about.
 	stream := input.NewStream(input.StreamConfig{Clipboard: &clipboard.Channel{}})
 	events := stream.Feed([]byte("\x1b]52;c;cGFzdGVk\x1b\\"), time.Unix(1, 0))
 	if len(events) != 1 {

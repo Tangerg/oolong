@@ -76,8 +76,6 @@ func TestAttachmentIdentitySurvivesMoveButNotUnmount(t *testing.T) {
 	}
 }
 
-// Filling a capability slot is assembly: a slot on nothing or on an element
-// already in a scene has no caller that could recover, so it panics.
 func TestCapabilitySlotsAreFilledBeforeMounting(t *testing.T) {
 	var zero scene.Element
 	if got := recoveredPanic(func() { zero.SetPaint(nil) }); !errors.Is(got, scene.ErrInvalid) {

@@ -8,12 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// scanChunked feeds input in fixed-size pieces and reports everything the scanner
-// delivered, joined back into the bytes it came from.
-//
-// Where a Plain run is cut is a chunk's business — a scanner fed one byte at a time
-// has one byte to deliver — so the pieces are joined rather than compared one by
-// one. What must not change is the bytes and whether the stream was refused.
 func scanChunked(input string, chunk int) (string, error) {
 	var scanner ansi.Scanner
 	var delivered strings.Builder
@@ -29,13 +23,6 @@ func scanChunked(input string, chunk int) (string, error) {
 	return delivered.String(), nil
 }
 
-// TestAScannersAnswerDoesNotDependOnWhereTheReadSplit is the property the retention
-// bound used to break.
-//
-// The bound was measured against what the scanner happened to be holding, so an
-// escape sequence longer than it was refused when it arrived in pieces and accepted
-// when it arrived whole. A terminal read splits wherever the kernel says, which made
-// the same byte stream mean two different things on two different runs.
 func TestAScannersAnswerDoesNotDependOnWhereTheReadSplit(t *testing.T) {
 	for name, input := range map[string]string{
 		"a control sequence that never ends":  "\x1b[" + strings.Repeat("1;", 40000),
@@ -62,8 +49,6 @@ func TestAScannersAnswerDoesNotDependOnWhereTheReadSplit(t *testing.T) {
 }
 
 func TestASequenceLongerThanTheBoundIsRefusedHoweverItArrives(t *testing.T) {
-	// Refusing it only while it was unfinished let a hostile stream buy itself an
-	// unbounded piece by remembering to terminate it.
 	input := "\x1b]" + strings.Repeat("a", 80000) + "\x07"
 	for _, chunk := range []int{1, 4096, len(input)} {
 		if _, err := scanChunked(input, chunk); !errors.Is(err, ansi.ErrSequenceTooLong) {

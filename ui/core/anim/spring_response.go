@@ -52,7 +52,7 @@ func springResponse(frequency, damping float64) springStep {
 }
 
 // Integrating the velocity response keeps the O(frequency²) position response
-// separate from the cancelling O(frequency) terms in the closed forms.
+// separate from the canceling O(frequency) terms in the closed forms.
 func seriesStep(frequency, attenuation float64) springStep {
 	squared := frequency * frequency
 	previous, term := 0.0, 1.0

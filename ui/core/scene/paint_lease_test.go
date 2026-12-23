@@ -45,12 +45,12 @@ func TestOnlyTheActivePainterCanWriteCellsAndRefineGeometry(t *testing.T) {
 	if snap.Value() != 1 || src.Rows()[0] != "A" {
 		t.Errorf("changed committed geometry/cells: %d, %q", snap.Value(), src.Rows())
 	}
-	src.View().Text(0, 0, "C", grid.Style{}) // The caller still owns the underlying destination.
+	src.View().Text(0, 0, "C", grid.Style{})
 }
 
 func TestNestedLayoutCannotOverwriteItsParentsGeometry(t *testing.T) {
-	// Two legitimate layout calls reuse a scratch slice. The parent result must
-	// be consumed as one value before visiting the child's callback.
+	// Both layouts return the same slice, so the scene must read the first result before it
+	// asks for the second.
 	reused := make([]image.Rectangle, 2)
 	leaf := scene.NewElement(scene.ElementConfig{Paint: func(f scene.Frame) { f.Text(0, 0, "B", grid.Style{}) }})
 	inner := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("spacer", scene.NewElement(scene.ElementConfig{})), item("leaf", scene.NewElement(scene.ElementConfig{}))}, Layout: func(scene.Space, []scene.Item) []image.Rectangle {

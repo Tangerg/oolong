@@ -12,7 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Source and preparation errors preserve the failed stage without advancing it.
 var (
 	ErrSourceClosed       = errors.New("content: source already ended")
 	ErrSourceLimit        = errors.New("content: source exceeds its byte budget")
@@ -20,8 +19,8 @@ var (
 	ErrForeignPreparation = errors.New("content: preparation belongs to another document")
 )
 
-// Revision identifies one immutable source version within its document.
-// The initial empty source is revision 1. Zero means no accepted preparation.
+// Revision numbers the versions of one document's source. The empty source is 1, and
+// zero means that no preparation was accepted.
 type Revision uint64
 
 type DocumentState uint8
@@ -37,8 +36,7 @@ const (
 
 const defaultMaxSourceBytes = 4 << 20
 
-// StreamConfig bounds source retention independently of renderer preparation.
-// A zero MaxSourceBytes selects the package default.
+// StreamConfig limits the source a document holds. Zero means the default.
 type StreamConfig struct {
 	MaxSourceBytes int
 }
@@ -49,35 +47,32 @@ type sourceVersion struct {
 	projection *byte
 }
 
-// SourceSnapshot is immutable input for worker-side preparation. Its identity
-// includes the document and display choice as well as the source revision.
+// SourceSnapshot is one immutable version of a document's source. It may be prepared
+// on any goroutine.
 type SourceSnapshot struct {
 	version sourceVersion
 	source  string
 	final   bool
-	// Only bodies from the same presentation may supply incremental work.
 	earlier grid.Drawable
 }
 
 func (s SourceSnapshot) Revision() Revision { return s.version.revision }
 
-// Text returns immutable complete source bytes, including any incomplete final UTF-8 sequence.
+// Text may end inside a UTF-8 character.
 func (s SourceSnapshot) Text() string { return s.source }
 
-// Final reports source EOF, not whether a final preparation has been accepted.
+// Final reports whether the source has ended.
 func (s SourceSnapshot) Final() bool { return s.final }
 
-// Prepared transfers its passive result to the document on Accept. Renderers
-// must stop mutating that result before returning it; there is no hidden second
-// parse or renderer running on the UI goroutine.
+// Prepared is a rendering for [StreamDocument.Accept]. Nothing may change its body.
 type Prepared struct {
 	version sourceVersion
 	body    grid.Drawable
 	err     error
 }
 
-// Prepare renders the complete snapshot, supplying the last compatible body
-// for incremental rendering. It may run on a worker and changes no document state.
+// Prepare renders the snapshot, giving render the body of an earlier revision if it
+// can still be reused.
 func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
 	if err := context.Cause(ctx); err != nil {
 		return Prepared{version: s.version, err: err}
@@ -86,19 +81,17 @@ func (s SourceSnapshot) Prepare(ctx context.Context, render Renderer) Prepared {
 	return Prepared{version: s.version, body: body, err: err}
 }
 
-// Failed records a preparation that ended with err before producing a body, such
-// as a refused or abandoned worker, so Accept can still settle this revision.
+// Failed is a preparation that ended with err and no body.
 func (s SourceSnapshot) Failed(err error) Prepared {
 	_, err = checkedResult(nil, err)
 	return Prepared{version: s.version, err: err}
 }
 
-// DocumentChange describes one settled document version. Body is a read-only
-// passive projection; it may not be mutated by subscribers or retained renderers.
+// DocumentChange describes one version of a document. Its body is read-only.
 type DocumentChange struct {
 	Revision         Revision
 	PreparedRevision Revision
-	// BodyRevision advances for each accepted body, including a new rendering of unchanged source.
+	// BodyRevision advances for each accepted body, also for unchanged source.
 	BodyRevision Revision
 	State        DocumentState
 	Body         grid.Drawable
@@ -106,8 +99,7 @@ type DocumentChange struct {
 	PrepareError error
 }
 
-// Err reports both stages of this revision. A single cause is returned unchanged
-// so callers can distinguish a bare cancellation from a failure that includes it.
+// Err joins the source and preparation errors. A single one is returned unchanged.
 func (c DocumentChange) Err() error {
 	if c.SourceError == nil {
 		return c.PrepareError
@@ -118,11 +110,10 @@ func (c DocumentChange) Err() error {
 	return errors.Join(c.SourceError, c.PrepareError)
 }
 
-// StreamDocument owns source, source revision, prepared content and finalization.
-// It starts no goroutine. All methods other than SourceSnapshot.Prepare belong
-// to one owner sequence; notifications may read, but cannot mutate the document.
-// Construct it with NewStreamDocument; the zero value is not usable.
-// A StreamDocument must not be copied after first use.
+// StreamDocument holds a growing source and its latest rendering. It starts no
+// goroutine and belongs to one; only [SourceSnapshot.Prepare] may run elsewhere.
+// Changing the document inside a notification panics. Create it with
+// [NewStreamDocument]. It must not be copied after first use.
 type StreamDocument struct {
 	_            identity.NoCopy
 	limit        int
@@ -151,8 +142,8 @@ func (d *StreamDocument) assertMutable() {
 	}
 }
 
-// Append atomically accepts the entire batch or refuses it. Network boundaries
-// never finalize syntax and never cause an implicit language downgrade.
+// Append takes the whole batch or none of it. A batch may end anywhere, even inside a
+// UTF-8 character.
 func (d *StreamDocument) Append(batch []byte) error {
 	d.assertMutable()
 	if d.ended {
@@ -170,9 +161,8 @@ func (d *StreamDocument) Append(batch []byte) error {
 	return nil
 }
 
-// End closes the source and creates a new revision, even for unchanged bytes.
-// Final parsing may settle an incomplete UTF-8 sequence or unresolved syntax
-// differently from a provisional preview. A source error retains useful content.
+// End closes the source, with a cause if it ended early. This makes a new revision even
+// without new bytes, because the end can settle syntax that was provisional.
 func (d *StreamDocument) End(cause error) error {
 	d.assertMutable()
 	if d.ended {
@@ -183,9 +173,9 @@ func (d *StreamDocument) End(cause error) error {
 	return nil
 }
 
-// Finish seals the source with its complete authoritative text. Over-budget
-// input leaves the stream open. A corrected source revokes provisional work
-// even before the final body arrives. Existing snapshots stay immutable.
+// Finish closes the source with its complete text in place of what was appended.
+// Preparations of the appended source are no longer accepted. A text over the limit
+// leaves the source open.
 func (d *StreamDocument) Finish(source string) error {
 	d.assertMutable()
 	if d.ended {
@@ -209,10 +199,9 @@ func (d *StreamDocument) end(cause error) {
 	d.version.revision++
 }
 
-// Abort settles a document that cannot complete final preparation. It closes an
-// open source, records cause as the preparation failure, and publishes one final
-// change with no body. An earlier End keeps its source cause. A nil cause means
-// ErrInvalidResult. Repeated calls return the original settled outcome.
+// Abort settles a document whose final preparation cannot complete. It closes an open
+// source and publishes a final change without a body, with cause or [ErrInvalidResult]
+// as its error. A settled document stays as it is.
 func (d *StreamDocument) Abort(cause error) DocumentChange {
 	d.assertMutable()
 	if !d.state().Settled() {
@@ -226,8 +215,6 @@ func (d *StreamDocument) Abort(cause error) DocumentChange {
 	return d.Current()
 }
 
-// Snapshot shares an immutable prefix of the append-only source. New bytes
-// extend the builder beyond this string, even when its backing allocation is reused.
 func (d *StreamDocument) Snapshot() SourceSnapshot {
 	snapshot := SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended}
 	if !d.projectionChanged() {
@@ -236,41 +223,35 @@ func (d *StreamDocument) Snapshot() SourceSnapshot {
 	return snapshot
 }
 
-// Refresh and Finish revoke the old rendering as a base, even while it
-// stays visible. Append and End can reuse work from an earlier revision.
+// A revoked rendering may stay visible, but nothing may be built on it.
 func (d *StreamDocument) projectionChanged() bool {
 	return d.version.projection != d.prepared.version.projection
 }
 
-// NeedsPreparation reports whether the current source or an explicit Refresh
-// still needs a result. Refresh can request new work while the previous body
-// remains visible and the source is already settled.
+// NeedsPreparation reports whether the current source or a Refresh waits for a result.
 func (d *StreamDocument) NeedsPreparation() bool {
 	state := d.state()
 	return state == Preparing || state == Finalizing || d.projectionChanged()
 }
 
-// IsCurrent reports whether a snapshot targets the current source and display
-// choice of this document. Older previews may still be accepted as progress.
+// IsCurrent reports whether nothing changed since snapshot. Accept also takes older
+// snapshots of the same presentation.
 func (d *StreamDocument) IsCurrent(snapshot SourceSnapshot) bool {
 	return snapshot.version == d.version
 }
 
-// Refresh starts a new rendering of the current source, even after EOF.
-// Use it when a display choice or external resource changes. It revokes
-// outstanding preparations without changing the source, the visible body
-// or its settlement. Preparation starts without the old body because even
-// unchanged source can look different. Only Accept publishes the replacement.
+// Refresh starts a new presentation of the same source, for a display choice or a
+// resource that changed. Earlier preparations are no longer accepted. The visible body
+// stays until Accept replaces it.
 func (d *StreamDocument) Refresh() SourceSnapshot {
 	d.assertMutable()
 	d.version.projection = new(byte)
 	return d.Snapshot()
 }
 
-// Accept publishes a newer result for the current display choice. A preview
-// can land as progress even after more source arrives. Only a result for
-// the final revision settles the document. Refresh revokes older display
-// choices even when their source revision still matches.
+// Accept publishes a preparation unless a newer one was accepted or its presentation
+// was replaced. The source may have grown since. Only a preparation of the final
+// revision settles the document.
 func (d *StreamDocument) Accept(prepared Prepared) error {
 	d.assertMutable()
 	if prepared.version.owner != d.version.owner {
@@ -286,7 +267,6 @@ func (d *StreamDocument) Accept(prepared Prepared) error {
 	return nil
 }
 
-// Current returns the settled source and prepared-result projection without triggering work.
 func (d *StreamDocument) Current() DocumentChange {
 	return DocumentChange{
 		Revision: d.version.revision, PreparedRevision: d.prepared.version.revision, State: d.state(), BodyRevision: d.bodyRevision,
@@ -317,8 +297,8 @@ func (d *StreamDocument) state() DocumentState {
 	}
 }
 
-// Subscribe returns an idempotent owner-side cancellation function. Cancellation
-// during notification is allowed and prevents later delivery in that turn.
+// Subscribe calls fn after every change until the returned function is called, which
+// may happen inside fn.
 func (d *StreamDocument) Subscribe(fn func(DocumentChange)) func() {
 	d.assertMutable()
 	if fn == nil {
@@ -334,8 +314,7 @@ func (d *StreamDocument) Subscribe(fn func(DocumentChange)) func() {
 	}
 }
 
-// pruneListeners drops cancelled listeners. Cancellation during notification
-// defers it so the delivery loop never sees its slice shift.
+// Canceling inside a notification leaves this to the end of the delivery loop.
 func (d *StreamDocument) pruneListeners() {
 	d.listeners = slices.DeleteFunc(d.listeners, func(l *documentListener) bool { return l.fn == nil })
 }
@@ -347,8 +326,8 @@ func (d *StreamDocument) notify() {
 		d.pruneListeners()
 	}()
 	change := d.Current()
-	// Install delivery in reverse so callbacks run in registration order, even
-	// when a predecessor panics or exits its goroutine after the final transition.
+	// Deferred in reverse, the listeners run in order even when one panics or exits the
+	// goroutine.
 	for _, listener := range slices.Backward(d.listeners) {
 		defer func() {
 			if listener.fn != nil {
@@ -363,8 +342,8 @@ var documentStateNames = [...]string{
 	Final: "final", Partial: "partial", Failed: "failed",
 }
 
-// Settled reports that a result for the final source revision is available.
-// The source stays closed. Refresh can still replace the displayed result.
+// Settled reports whether the final revision has a result. Refresh can still replace
+// the body.
 func (s DocumentState) Settled() bool {
 	return s == Final || s == Partial || s == Failed
 }

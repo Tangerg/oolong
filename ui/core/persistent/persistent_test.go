@@ -10,7 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/persistent"
 )
 
-// Large enough to cross several chunks and end inside one.
+// size fills several chunks and ends inside one.
 const size = 101
 
 func numbers(from, count int) []int {
@@ -38,8 +38,6 @@ func collect[T any](s persistent.Sequence[T], first int) []T {
 	return values
 }
 
-// Whichever chunk a kept prefix ends in, growing it leaves the original as it
-// was, even while the original is being read.
 func TestKeptPrefixesGrowWithoutChangingTheirSource(t *testing.T) {
 	want := numbers(0, size)
 	original := sequence(want...)
@@ -93,7 +91,7 @@ func TestSharedCountsOnlyStorageHeldInCommon(t *testing.T) {
 		grown := original.Keep(count)
 		grown.Append(numbers(1000, size)...)
 		next := grown.Sequence()
-		// Only one incomplete chunk may be copied, however long the prefix is.
+		// A chunk has 32 values, and at most one incomplete chunk is copied.
 		if n := original.Shared(next); n > count || count-n > 31 || n != next.Shared(original) {
 			t.Fatalf("sharing %d of %d kept values", n, count)
 		}
@@ -110,8 +108,8 @@ func TestReadingFromTheEndYieldsNothing(t *testing.T) {
 }
 
 func TestKeptPrefixReleasesDiscardedValues(t *testing.T) {
-	// The runtime packs small pointer-free values into one allocation, where a kept
-	// neighbour would hold a discarded one. This is too large to be packed.
+	// The runtime packs smaller values without pointers into one block, where a kept
+	// neighbor would hold them.
 	type value [4]int
 	kept, discarded := func() (persistent.Sequence[*value], weak.Pointer[value]) {
 		var b persistent.Builder[*value]

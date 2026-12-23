@@ -8,8 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// focusReports is a group of two controls beside a third, and what the group heard
-// about focus since it settled on the first.
 type focusReports struct {
 	root            *scene.Root
 	outer           *scene.Group

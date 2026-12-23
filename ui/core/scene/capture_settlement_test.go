@@ -10,9 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A notification flushed by a release can prepare a frame. Ending the gesture
-// then ran the captured handler while that candidate still awaited settlement,
-// when the model must not change.
 func TestEndingAGestureWaitsForAPreparedFrame(t *testing.T) {
 	var r *scene.Root
 	var prepared *scene.Prepared

@@ -8,8 +8,6 @@ import (
 )
 
 func ExampleFlow_Rects() {
-	// The order of business is measure, then arrange. The caller projects the
-	// rectangles into whatever coordinate model it uses.
 	rects := (layout.Flow{Axis: layout.Down}).Rects(image.Pt(20, 10), []layout.Slot{
 		{Size: layout.Fixed(1)},
 		{Size: layout.Flex(1)},
@@ -26,8 +24,8 @@ func ExampleFlow_Rects() {
 }
 
 func ExampleMeasured() {
-	// A measured slot is asked about the axis being divided, given the room across
-	// the other one — so Measured means the same thing in a row and in a column.
+	// MeasureFunc gets the size across the divided axis: the width in a column and the
+	// height in a row.
 	wide := layout.MeasureFunc(func(_ layout.Axis, across int) int { return across / 4 })
 	rows := (layout.Flow{Axis: layout.Down}).Rects(image.Pt(20, 10), []layout.Slot{
 		{Size: layout.Measured(0, 0), Of: wide},
@@ -46,8 +44,6 @@ func ExampleMeasured() {
 }
 
 func ExampleFlow() {
-	// A gap belongs to the division rather than to every region but the last. Cross
-	// placement independently constrains and aligns a region on the other axis.
 	rows := (layout.Flow{Axis: layout.Down}).Rects(image.Pt(24, 4), []layout.Slot{
 		{Size: layout.Flex(1)},
 		{Size: layout.Fixed(1), Cross: layout.Cross{Size: 8, Align: layout.Center}},

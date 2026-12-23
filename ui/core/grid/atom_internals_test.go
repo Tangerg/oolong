@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// FuzzSurfaceMaintainsDisplayAtoms protects the private representation rather
-// than one spelling of the drawing code. All six public cell-changing operations
-// may meet a previous atom at either edge; none may split its geometry or
-// appearance.
 func FuzzSurfaceMaintainsDisplayAtoms(f *testing.F) {
 	for _, seed := range [][]byte{
 		{8, 0, 0, 0, 0, 0},
@@ -71,9 +67,6 @@ func FuzzSurfaceMaintainsDisplayAtoms(f *testing.F) {
 	})
 }
 
-// FuzzAppearancePartitionsMatchWhole protects the ownership rule that a display
-// atom belongs to the region containing its head. Applying a non-idempotent
-// appearance to adjacent regions must therefore equal applying it to their union.
 func FuzzAppearancePartitionsMatchWhole(f *testing.F) {
 	f.Add(byte(7), byte(3), []byte{0, 0, 3, 0, 0, 0}, false)
 	f.Add(byte(15), byte(8), []byte{1, 2, 4, 5, 0, 3}, true)
@@ -169,10 +162,8 @@ func assertDisplayAtoms(t *testing.T, surface *Surface) {
 	}
 }
 
-// assertClipChanges makes View's ownership boundary executable. Outside a clip,
-// content operations may only clear an intersected old atom while preserving its
-// style; appearance operations may only restyle or relink an atom whose head the
-// clip owns.
+// assertClipChanges allows two changes outside clip: a content write clears an atom that it
+// intersects, and an appearance change covers an atom whose head is inside.
 func assertClipChanges(t *testing.T, before [][]Cell, surface *Surface, clip image.Rectangle, kind clipMutation) {
 	t.Helper()
 	for y, beforeRow := range before {

@@ -1,16 +1,16 @@
 package scene
 
-// frameLedger matches committed frames to reported writer completion in either
-// arrival order. Only a confirmed prefix can release frame capacity or route input.
+// frameLedger matches committed frames with the progress of the writer, whichever comes
+// first.
 type frameLedger struct {
 	inFlight []*layoutSnapshot
 	written  *layoutSnapshot
-	// Nil distinguishes no confirmation from a confirmed zero-byte prefix.
+	// completion is nil before the first report, which can be of sequence zero.
 	completion *uint64
 }
 
-// admit records a committed frame. A frame committed under the sequence of the
-// newest frame in flight replaces it: the writer will never cover the older one.
+// admit records a committed frame. A second frame with the same sequence replaces the first,
+// which the writer will never report on its own.
 func (l *frameLedger) admit(frame *layoutSnapshot) {
 	if n := len(l.inFlight); n != 0 && l.inFlight[n-1].sequence == frame.sequence {
 		l.inFlight[n-1] = frame
@@ -20,7 +20,7 @@ func (l *frameLedger) admit(frame *layoutSnapshot) {
 	l.settle()
 }
 
-// wrote advances writer progress and reports whether anything changed.
+// wrote reports whether anything changed.
 func (l *frameLedger) wrote(sequence uint64) bool {
 	if l.completion != nil && sequence < *l.completion {
 		return false

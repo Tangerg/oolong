@@ -14,8 +14,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// blockedWriter is a terminal that will not take the query: the write parks until
-// its own deadline, which is what a terminal under output backpressure does.
 type blockedWriter struct {
 	deadline time.Time
 	armed    bool
@@ -29,7 +27,6 @@ func (w *blockedWriter) SetWriteDeadline(deadline time.Time) error {
 
 func (w *blockedWriter) WriteString(string) (int, error) {
 	if w.deadline.IsZero() {
-		// No deadline means no way to stop waiting to be allowed to write.
 		select {}
 	}
 	time.Sleep(time.Until(w.deadline))
@@ -43,9 +40,6 @@ func (deadlineError) Timeout() bool   { return true }
 func (deadlineError) Temporary() bool { return true }
 
 func TestProbeBudgetCoversTheQueryWrite(t *testing.T) {
-	// A write with no deadline never reaches the wait that bounds the rest, and the
-	// caller cannot intervene: Open has not returned the terminal whose Close would
-	// give raw mode back.
 	synctest.Test(t, func(t *testing.T) {
 		deadline := time.Now().Add(answerGrace)
 		out := &blockedWriter{}
@@ -72,8 +66,6 @@ func TestProbeBudgetCoversTheQueryWrite(t *testing.T) {
 }
 
 func TestProbeBudgetIsOneBudgetForAskingAndAnswering(t *testing.T) {
-	// Spending most of it on the write leaves the rest for the answer, rather than
-	// starting a fresh full wait once the write is through.
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		deadline := start.Add(answerGrace)

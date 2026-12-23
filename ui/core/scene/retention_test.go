@@ -77,7 +77,6 @@ func TestClosedRootReleasesItsProjectionCallbacks(t *testing.T) {
 	runtime.KeepAlive(r)
 }
 
-// The last frame stays on the terminal, and pointer reports can still be about it.
 func TestAFrameDoesNotKeepTheControlsThatHaveLeftIt(t *testing.T) {
 	r := root(t, scene.Element{})
 	control := func() weak.Pointer[scene.Snapshot[int]] {

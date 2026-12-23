@@ -6,17 +6,16 @@ import (
 	"io"
 )
 
-// StreamWork sends ordered bytes from Produce on a worker to Consume on the UI
-// owner. Writes block while Limit bytes are pending. Produce owns the writer for
-// the duration of the call. Its return value closes the stream. Bare io.EOF
-// succeeds. Panics and runtime.Goexit fail with ErrTaskAborted as for Work.
+// StreamWork sends what Produce writes on a worker to Consume on the UI goroutine. A write
+// blocks while Limit bytes wait. The result of Produce ends the stream, and a bare io.EOF
+// is a successful end. A Produce that panics fails with [ErrTaskAborted].
 type StreamWork struct {
 	Limit   int
 	Produce func(context.Context, io.Writer) error
 	Consume func(ByteBatch)
 }
 
-// A producer can write bytes. Only its returned outcome can end the stream.
+// streamWriter cannot close the stream; only the result of the producer can.
 type streamWriter struct {
 	ingress *ByteIngress
 	cancel  <-chan struct{}
@@ -24,13 +23,13 @@ type streamWriter struct {
 
 func (w streamWriter) Write(p []byte) (int, error) { return w.ingress.write(p, w.cancel) }
 
-// StartStream reserves a worker and a bounded byte ingress on this scope's
-// session. Refusal starts neither. While the scope is live, every accepted byte
-// precedes or accompanies the single final batch. Task.Done observes Produce's
-// outcome and Task.Settled observes final delivery or revocation. Task.Cancel
-// interrupts pending and future writes with context.Canceled and the count
-// accepted so far. Produce still owns its outcome. Closing the scope revokes
-// pending batches and unblocks writers with ErrStopped.
+// StartStream starts work, or nothing if it fails. While the scope is open, every accepted
+// byte arrives before or with the final batch. [Task.Done] follows Produce, and
+// [Task.Settled] the final delivery.
+//
+// [Task.Cancel] fails pending and later writes with [context.Canceled], and Produce still
+// decides the result. Closing the scope drops pending batches and fails writes with
+// [ErrStopped].
 func (s *Scope) StartStream(work StreamWork) (*Task, error) {
 	if work.Produce == nil {
 		return nil, errors.New("program: stream requires Produce")

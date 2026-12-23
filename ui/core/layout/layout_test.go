@@ -8,7 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// wants is a measurer that asks for a fixed amount, remembering what it was asked.
 type wants struct {
 	give   int
 	across int
@@ -62,7 +61,6 @@ func TestFlexSlotsSplitWhatIsLeftInProportion(t *testing.T) {
 }
 
 func TestTheRoundingRemainderIsNotLost(t *testing.T) {
-	// A unit lost to rounding makes the allocation smaller than its input.
 	views := (layout.Flow{Axis: layout.Down}).Rects(image.Pt(4, 10), []layout.Slot{
 		{Size: layout.Flex(1)},
 		{Size: layout.Flex(2)},
@@ -92,8 +90,6 @@ func TestAMeasuredSlotIsAskedAcrossTheOtherAxis(t *testing.T) {
 }
 
 func TestMeasuringWorksAcrossBothAxes(t *testing.T) {
-	// The reason HeightForWidth takes the axis it is not deciding: a slot divided Across is
-	// asked for a width at a height, and one method means the same thing in both.
 	w := &wants{give: 4}
 	views := (layout.Flow{Axis: layout.Across}).Rects(image.Pt(30, 5), []layout.Slot{
 		{Size: layout.Measured(0, 0), Of: w},
@@ -138,8 +134,6 @@ func TestAMeasuredSlotWithNothingToAskGetsItsFloor(t *testing.T) {
 }
 
 func TestNeverHandsOutMoreThanThereIs(t *testing.T) {
-	// Two floors that do not both fit. Honouring them both would make the reported
-	// allocation larger than the space it divides.
 	views := (layout.Flow{Axis: layout.Down}).Rects(image.Pt(20, 10), []layout.Slot{
 		{Size: layout.Flex(1).AtLeast(8)},
 		{Size: layout.Flex(1).AtLeast(8)},
@@ -269,7 +263,6 @@ func TestASlotSqueezedToNothingStillGetsARectangle(t *testing.T) {
 }
 
 func TestDivideAnswersWithoutRectangles(t *testing.T) {
-	// Related geometry can use the allocation without constructing rectangles.
 	got := (layout.Flow{}).Divide(10, 4, []layout.Slot{{Size: layout.Fixed(3)}, {Size: layout.Flex(1)}})
 	equal(t, got, []int{3, 7})
 }
@@ -388,8 +381,6 @@ func TestPlacementNormalizesNegativeSpaceAndMargin(t *testing.T) {
 }
 
 func TestARowOfSlotsCanHaveRoomBetweenThem(t *testing.T) {
-	// Written once for the whole division rather than as padding on every slot but
-	// the last — which is the version where the last one is wrong.
 	flow := layout.Flow{Axis: layout.Across, Gap: 2}
 	rects := flow.Rects(image.Pt(13, 1), []layout.Slot{
 		{Size: layout.Flex(1)}, {Size: layout.Flex(1)}, {Size: layout.Flex(1)},
@@ -403,8 +394,6 @@ func TestARowOfSlotsCanHaveRoomBetweenThem(t *testing.T) {
 		}
 	}
 
-	// And what is asked for altogether includes them, so something made of slots can
-	// answer for itself when it is in a slot.
 	slots := []layout.Slot{{Size: layout.Fixed(3)}, {Size: layout.Fixed(3)}}
 	if got := flow.Wanted(1, slots); got != 8 {
 		t.Fatalf("two slots of three with two between them want %d", got)
@@ -412,8 +401,6 @@ func TestARowOfSlotsCanHaveRoomBetweenThem(t *testing.T) {
 }
 
 func TestTheRoomBetweenSlotsDoesNotDependOnWhatIsInThem(t *testing.T) {
-	// A gap that appeared and disappeared with its neighbour's extent would move
-	// every following slot whenever an item happened to be empty.
 	flow := layout.Flow{Axis: layout.Across, Gap: 1}
 	full := flow.Rects(image.Pt(12, 1), []layout.Slot{
 		{Size: layout.Fixed(4)}, {Size: layout.Fixed(3)}, {Size: layout.Fixed(2)},
@@ -474,13 +461,10 @@ func TestASlotSaysWhereContentNarrowerThanItSits(t *testing.T) {
 	if got := rects[1]; got.Min.X != 6 || got.Dx() != 4 {
 		t.Fatalf("content against the end is at %v", got)
 	}
-	// The zero value fills the region, which is what every slot did before there was
-	// a way to say otherwise.
 	if got := rects[2]; got.Min.X != 0 || got.Dx() != 10 {
 		t.Fatalf("a slot that said nothing about the cross axis is %v", got)
 	}
 
-	// The same question the other way round: dividing width, a slot says how tall.
 	across := (layout.Flow{Axis: layout.Across}).Rects(image.Pt(3, 8), []layout.Slot{
 		{Size: layout.Fixed(1), Cross: layout.Cross{Size: 2, Align: layout.Center}},
 	})
@@ -490,19 +474,14 @@ func TestASlotSaysWhereContentNarrowerThanItSits(t *testing.T) {
 }
 
 func TestAShareOfTheWholeIsNotAShareOfWhatIsLeft(t *testing.T) {
-	// The sentence a caller means literally: half of this, whatever else happens. A
-	// share of the remainder cannot say it, because the remainder moves when anything
-	// beside it does.
 	half := layout.Slot{Size: layout.Part(1, 2)}
 	rest := layout.Slot{Size: layout.Flex(1)}
 	flow := layout.Flow{}
 	equal(t, flow.Divide(20, 1, []layout.Slot{half, rest}), []int{10, 10})
 
-	// Another fixed slot appears before it, and the half is still a half.
 	fixed := layout.Slot{Size: layout.Fixed(4)}
 	equal(t, flow.Divide(20, 1, []layout.Slot{fixed, half, rest}), []int{4, 10, 6})
 
-	// Where a share of what is left would have been six and then four.
 	third := layout.Slot{Size: layout.Flex(1)}
 	equal(t, flow.Divide(20, 1, []layout.Slot{fixed, third, rest}), []int{4, 8, 8})
 }
@@ -530,10 +509,6 @@ func TestArithmeticSaturatesInsteadOfWrapping(t *testing.T) {
 	if nearWhole[0] != maxInt-1 {
 		t.Fatalf("near-whole fraction = %d, want %d", nearWhole[0], maxInt-1)
 	}
-	// Three weights past the cap all saturate to the same value, so the ratio between
-	// them is still one to one to one and the rounding remainder still goes to the
-	// last of them. That is what saturating buys: weights nobody can tell apart
-	// behave like the smallest weights that say the same thing.
 	weighted := flow.Divide(10, 1, []layout.Slot{
 		{Size: layout.Flex(maxInt)},
 		{Size: layout.Flex(maxInt)},
@@ -638,8 +613,6 @@ func TestMeasuredSlotUsesItsAssignedCrossSize(t *testing.T) {
 }
 
 func TestASatisfiableFloorSurvivesASlotBeforeIt(t *testing.T) {
-	// A floor is a minimum, not a share, so it cannot depend on where its slot sits
-	// in the ring: an earlier slot must not spend room a later one asked for by name.
 	for _, tc := range []struct {
 		name  string
 		slots []layout.Slot

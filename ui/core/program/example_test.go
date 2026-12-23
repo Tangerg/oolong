@@ -11,8 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Validate checks the configuration without acquiring a terminal. Run invokes
-// Build after the host is ready.
+// Validate needs no terminal. Run calls Build once the host is ready.
 func ExampleScreenConfig_Validate() {
 	cfg := program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
 		now := time.Now()

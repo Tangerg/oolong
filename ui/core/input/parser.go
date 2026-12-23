@@ -13,35 +13,26 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// DefaultEscapeTimeout belongs to the protocol boundary so local and remote
-// transports resolve the same ambiguous bytes consistently. Parser owns no clock.
+// DefaultEscapeTimeout is how long a lone Escape waits for the rest of a sequence.
 const DefaultEscapeTimeout = 30 * time.Millisecond
 
 const esc = ansi.Escape
 
-// introducerLen is how many bytes open a sequence: Escape and the byte that
-// selects its family.
+// introducerLen covers Escape and the byte that selects the family.
 const introducerLen = 2
 
 const (
-	// Rejected OSC replies keep only a complete correlation header within the
-	// ordinary parameter budget, never the oversized payload behind it.
+	// An OSC too long to keep still reports its first parameter within this limit.
 	maxParameterBytes = 64 << 10
 
-	// maxPaste bounds what one paste may accumulate. A terminal that opens a
-	// paste and never closes it would otherwise swallow everything typed
-	// afterwards into a buffer that only grows. On reaching the bound the text so
-	// far is delivered as one Paste event and accumulation begins again, so the
-	// allocation stays bounded without interpreting any of the payload as input.
-	// Each malformed input byte can expand to a UTF-8 replacement rune.
+	// A terminal may open a paste and never close it. At this limit the text so far is
+	// delivered and a new paste begins. Every malformed byte can grow to a replacement.
 	maxPaste = (MaxDecodedEventBytes - eventOverhead) / len(replacement)
 )
 
-// replacement stands in for malformed bytes where untrusted input becomes text.
 const replacement = string(utf8.RuneError)
 
-// KeyboardDialect owns overlapping wire meanings; enhancement flags do not
-// change a protocol family's modifier namespace.
+// KeyboardDialect decides how a sequence is read that xterm and Kitty use differently.
 type KeyboardDialect uint8
 
 const (
@@ -59,12 +50,12 @@ func (d KeyboardDialect) Validate() error {
 }
 
 type ParserConfig struct {
-	// Legacy modified F3 overlaps an unmarked cursor-position reply. Query
-	// owners must use DEC private CPR (CSI ?6n) while this dialect is active.
+	// Keyboard is the dialect to read. In xterm's a modified F3 looks like a cursor
+	// position reply, so ask for the position with CSI ?6n.
 	Keyboard KeyboardDialect
 }
 
-// NewParser panics for an invalid dialect because modifier interpretation requires a known protocol.
+// NewParser panics for an invalid dialect.
 func NewParser(cfg ParserConfig) *Parser {
 	if err := cfg.Keyboard.Validate(); err != nil {
 		panic(err)
@@ -72,27 +63,22 @@ func NewParser(cfg ParserConfig) *Parser {
 	return &Parser{keyboard: cfg.Keyboard}
 }
 
-// Once a payload introducer is complete, its bytes cannot regain keyboard
-// meaning through a timeout. One frame kind owns that interpretation until the
-// payload ends; paste, mouse, overrun and control-string bodies are mutually
-// exclusive.
+// frameKind is the payload being read. Its bytes never become keys, however long they
+// take to arrive.
 type frameKind uint8
 
 const (
 	noFrame frameKind = iota
 	pasteFrame
 	x10MouseFrame
-	// overrunFrame is a control sequence whose parameter section overran what one
-	// may hold. It ends at the first byte a sequence could have ended with.
+	// overrunFrame skips a control sequence whose parameters were too long.
 	overrunFrame
-	// stringFrame accumulates [Parser.str].
 	stringFrame
 )
 
-// Parser retains ambiguous bytes across arbitrary chunks so split escape sequences
-// and UTF-8 cannot lose keys. A lone escape needs an external deadline: Pending
-// reports it and Flush ends the wait. A Parser belongs to one reader goroutine,
-// must not be copied after first use, and is not safe for concurrent use.
+// Parser decodes bytes that arrive in arbitrary chunks. It has no clock: while
+// Ambiguous reports true, call Expire once the Escape timeout has passed. A Parser
+// belongs to one goroutine and must not be copied after first use.
 type Parser struct {
 	_        identity.NoCopy
 	keyboard KeyboardDialect
@@ -116,36 +102,25 @@ func (p *Parser) feed(b []byte, at time.Time) []receivedEvent {
 	return p.drain(inputAvailable)
 }
 
-// Flush resolves pending input at the end of the byte stream.
-// Use Ambiguous and Expire for an Escape timer while input can still arrive.
-//
-// A buffered escape becomes the Escape key, and anything after it is re-read as
-// ordinary input. A half-arrived character is dropped, since the rest is never
-// coming. A paste in progress is left alone: it is incomplete rather than
-// ambiguous, and cutting it short would corrupt the text.
-// Incomplete control strings and X10 reports are discarded because their payloads
-// cannot become keys, and EOF cannot authorize a protocol reply.
+// Flush ends the byte stream. A buffered Escape becomes a key and what follows it
+// ordinary input. An incomplete character, control string or mouse report is dropped. An
+// open paste stays incomplete, because cutting it short would corrupt the text. Use
+// Expire while input can still arrive.
 func (p *Parser) Flush() []Event { return eventsOnly(p.drain(inputEnded)) }
 
-// Pending reports whether the parser is waiting for more input. It does not
-// indicate a timeout: partial UTF-8 and paste data must continue waiting. Arm an
-// Escape timer only when Ambiguous reports true, and call Expire when it fires.
-//
-// An open paste and a string being accumulated count even with nothing buffered.
-// Their bytes have been consumed into the payload rather than left in the buffer,
-// so a report drawn from the buffer alone would say a paste that had not reached
-// its terminator was nothing at all.
+// Pending reports whether the parser waits for more bytes, including the rest of a
+// paste or a string. Only Ambiguous calls for a timeout.
 func (p *Parser) Pending() bool {
 	return len(p.buf) > 0 || p.frame != noFrame
 }
 
-// Ambiguous reports whether an Escape timeout can resolve pending input.
-// Incomplete UTF-8 and recognized paste, mouse or string payloads must wait for more bytes.
+// Ambiguous reports whether a timeout can settle the pending bytes. A partial character,
+// paste, mouse report or string must wait for more.
 func (p *Parser) Ambiguous() bool {
 	return p.frame == noFrame && len(p.buf) > 0 && p.buf[0] == esc
 }
 
-// Expire resolves Escape ambiguity without declaring the byte stream finished.
+// Expire settles an ambiguous Escape. Input may continue.
 func (p *Parser) Expire() []Event {
 	return eventsOnly(p.expire())
 }
@@ -170,9 +145,8 @@ func (p *Parser) drain(trigger parseTrigger) (events []receivedEvent) {
 	observations := len(p.arrivals)
 	defer func() {
 		if len(p.buf) > 0 && len(p.buf) < initial/2 {
-			// The undecided tail is short by construction. Clone it after draining so
-			// a lone escape or partial UTF-8 sequence cannot keep an otherwise consumed
-			// terminal read buffer alive while input is idle.
+			// The undecided tail is short. Cloning it releases the read buffer while input is
+			// idle.
 			p.buf = bytes.Clone(p.buf)
 		}
 		if len(p.arrivals) > 0 && len(p.arrivals) < observations/2 {
@@ -193,8 +167,8 @@ func (p *Parser) drain(trigger parseTrigger) (events []receivedEvent) {
 	}
 }
 
-// advance makes one state transition. Its boolean distinguishes waiting from
-// consuming bytes that deliberately produce no event.
+// advance reports false while it waits for bytes. True with a nil event means input
+// that produces none.
 func (p *Parser) advance(trigger parseTrigger) (Event, bool) {
 	switch p.frame {
 	case pasteFrame:
@@ -238,11 +212,6 @@ func (p *Parser) advancePaste() (Event, bool) {
 	if !done || text == "" {
 		return nil, done
 	}
-	// A paste is bytes a terminal was handed by something else, and Text is a
-	// string, which every consumer will treat as text and eventually put in a cell.
-	// Invalid UTF-8 is replaced rather than passed on, for the same reason a control
-	// character is dropped at the cell: this is where untrusted bytes stop being
-	// untrusted.
 	return Paste{Text: strings.ToValidUTF8(text, replacement)}, true
 }
 
@@ -262,18 +231,13 @@ func (p *Parser) advanceInput(trigger parseTrigger) (Event, bool) {
 		p.take(1)
 		return Key{Code: Esc}, true
 	}
-	// A character whose remaining bytes will never arrive. Dropping one byte rather
-	// than the buffer keeps whatever follows decodable.
+	// The rest of this character will never arrive, but what follows may be readable.
 	p.take(1)
 	return nil, true
 }
 
-// skipParams drops the rest of a control sequence whose parameter section
-// overran, and reports whether it found the end.
-//
-// The bytes are dropped rather than re-read as text. A stream of parameter bytes
-// would otherwise arrive as a flood of keystrokes, which is a worse answer to a
-// malformed sequence than silence — and one that a hostile terminal could aim.
+// skipParams drops the rest of an overlong control sequence and reports whether it
+// found the end. Read as text the bytes would be a flood of keystrokes.
 func (p *Parser) skipParams() bool {
 	i := 0
 	for i < len(p.buf) && ansi.Body(p.buf[i]) {
@@ -283,9 +247,7 @@ func (p *Parser) skipParams() bool {
 		p.take(i)
 		return false
 	}
-	// The byte that ended the run of parameter bytes ends the sequence too, if it
-	// is one a sequence could have ended with. Anything else proved the sequence
-	// malformed and is left to be read on its own terms.
+	// Any other byte starts something new.
 	if ansi.Final(p.buf[i]) {
 		i++
 	}
@@ -294,8 +256,7 @@ func (p *Parser) skipParams() bool {
 	return true
 }
 
-// take drops n decoded bytes, releasing the buffer once it is empty so an idle
-// parser holds nothing.
+// take releases an empty buffer, so an idle parser holds nothing.
 func (p *Parser) take(n int) {
 	p.consumeArrival(n)
 	p.controlAt = 0

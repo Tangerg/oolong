@@ -5,9 +5,8 @@ import (
 	"slices"
 )
 
-// Clusters retains source byte intervals while respecting independent span
-// boundaries. Filtering can join source fragments, so To need not equal
-// From plus the byte length of Text.
+// Clusters yields the clusters that are shown. Dropping something can join what was around
+// it, so To need not be From plus the length of Text.
 func (l Line) Clusters() iter.Seq[Cluster] {
 	return func(yield func(Cluster) bool) {
 		for cluster := range l.clusters() {
@@ -34,10 +33,8 @@ func (l Line) asciiPrefix(limit int) (int, bool) {
 	return width, true
 }
 
-// NormalizeOffset clamps a byte offset to this line. Inside a displayed
-// cluster, Forward moves to the end and Backward to the start. Filtering and
-// explicit span breaks can give a line different boundaries from its source.
-// An unknown affinity panics before clamping.
+// NormalizeOffset limits at to the line and moves it out of a cluster: to its end for
+// Forward, to its start for Backward. It panics for an unknown affinity.
 func (l Line) NormalizeOffset(at int, affinity Affinity) int {
 	if err := affinity.Validate(); err != nil {
 		panic(err)
@@ -62,16 +59,15 @@ func (l Line) NormalizeOffset(at int, affinity Affinity) int {
 	return min(at, l.ByteLen())
 }
 
-// ColumnOf returns the width of all display clusters starting before at.
-// Offsets outside the source clamp to the nearest end of the line.
+// ColumnOf returns the column at byte at. Inside a cluster that is the column after it.
 func (l Line) ColumnOf(at int) int {
 	offsets := [...]int{at}
 	l.MapColumns(offsets[:])
 	return offsets[0]
 }
 
-// MapColumns replaces sorted source byte offsets with their display columns
-// in one pass. It clamps like ColumnOf and panics if offsets are out of order.
+// MapColumns replaces byte offsets with the columns [Line.ColumnOf] returns, in one pass. It
+// panics if they are not sorted.
 func (l Line) MapColumns(offsets []int) {
 	if !slices.IsSorted(offsets) {
 		panic("text: byte offsets out of order")
@@ -79,10 +75,9 @@ func (l Line) MapColumns(offsets []int) {
 	l.mapColumns(offsets, false)
 }
 
-// MapColumnRanges converts sorted pairs of source byte offsets to half-open
-// column ranges in place. A nonempty range covers every cluster it touches.
-// An empty range stays empty at ColumnOf's column. Offsets clamp to the line.
-// It panics before writing if any offset is out of order or unpaired.
+// MapColumnRanges replaces pairs of byte offsets with columns. A range covers every cluster
+// it touches, and an empty one stays empty. It panics before writing if the offsets are not
+// sorted pairs.
 func (l Line) MapColumnRanges(offsets []int) {
 	if len(offsets)%2 != 0 || !slices.IsSorted(offsets) {
 		panic("text: expected ordered pairs of byte offsets")
@@ -114,8 +109,7 @@ func (l Line) mapClusters(offsets []int, ranges bool) {
 		left := column
 		column = advanceCluster(cluster.Text, left)
 		for len(offsets) > 0 && offsets[0] < cluster.To {
-			// Inside the cluster only the start of a nonempty pair
-			// rounds down. Ordinary caret offsets always round up.
+			// Inside a cluster only the start of a range that is not empty rounds down.
 			if offsets[0] <= cluster.From || ranges && len(offsets)%2 == 0 && offsets[0] < offsets[1] {
 				offsets[0] = left
 			} else {
@@ -183,9 +177,8 @@ func (l Line) PrevCluster(at int) int {
 	return previous
 }
 
-// Slice keeps span appearance and independent boundaries at the requested byte
-// interval. It panics for invalid indices, following ordinary Go slicing, and
-// does not round a caller's range to grapheme boundaries.
+// Slice returns the bytes [from, to) with their styles. It panics like a slice expression
+// and does not round to clusters.
 func (l Line) Slice(from, to int) Line {
 	if from < 0 || to < from || to > l.ByteLen() {
 		panic("text: line slice out of range")
@@ -197,8 +190,7 @@ func (l Line) copySlice(from, to int) Line {
 	return slices.Collect(l.spans(from, to))
 }
 
-// Layout already has valid bounds and advances through the spans. Remeasuring
-// the whole line at each soft break would make wrapping quadratic.
+// Measuring the whole line at every break would make wrapping quadratic.
 func (l Line) spans(from, to int) iter.Seq[Span] {
 	return func(yield func(Span) bool) {
 		if from == to {

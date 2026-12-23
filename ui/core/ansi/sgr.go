@@ -1,7 +1,5 @@
 package ansi
 
-// SGR parameters are shared wire vocabulary. Renderers and decoders interpret
-// them independently, but must not assign different numbers to the same command.
 const (
 	SGRReset                 = 0
 	SGRBold                  = 1
@@ -29,13 +27,12 @@ const (
 	SGRBrightForegroundLast  = 97
 	SGRBrightBackgroundFirst = 100
 	SGRBrightBackgroundLast  = 107
-	// ColorsPerIntensity is how many palette colours each standard and bright
+	// ColorsPerIntensity is how many palette colors each standard and bright
 	// range holds.
 	ColorsPerIntensity = 8
 )
 
-// Subparameters have their own namespace: their numeric overlap with top-level
-// attributes must not make a color mode change an attribute.
+// Subparameters share numbers with top-level attributes, not their meaning.
 const (
 	SGRColorRGB     = 2
 	SGRColorIndexed = 5

@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// Final bytes of the control sequences a terminal reports input with.
 const (
 	focusInFinal      = 'I'
 	focusOutFinal     = 'O'
@@ -18,21 +17,19 @@ const (
 	deviceReplyFinal  = byte(ansi.DA)
 )
 
-// ss3Introducer is the byte after Escape that begins a single-shift key report,
-// which only input reads.
 const ss3Introducer = 'O'
 
-// rxvt reports a modified numbered key by replacing its tilde: '$' adds Shift,
-// '^' Ctrl and '@' both. '$' is an intermediate byte, so without this reading the
-// sequence would never complete and its bytes would wait for an unrelated final.
+// rxvt reports a modified numbered key by replacing its tilde: '$' adds Shift, '^' Ctrl
+// and '@' both. '$' is an intermediate byte, so a parser that does not know the key
+// waits for a final byte that never comes.
 const (
 	rxvtShifted        = '$'
 	rxvtControl        = '^'
 	rxvtControlShifted = '@'
 )
 
-// decode consumes nothing when more bytes may change the result. A nil event
-// with consumed bytes means recognized input that deliberately produces no event.
+// decode consumes nothing while more bytes may change the result. A nil event with
+// consumed bytes is input that produces none.
 func (p *Parser) decode(b []byte, trigger parseTrigger) (n int, ev Event, done bool) {
 	switch c := b[0]; {
 	case c == esc:
@@ -44,8 +41,7 @@ func (p *Parser) decode(b []byte, trigger parseTrigger) (n int, ev Event, done b
 	case c == ansi.Delete, c == '\b':
 		return 1, Key{Code: Backspace}, true
 	case ansi.C0(c):
-		// Enter, Tab and Backspace are C0 codes too and are answered above, where
-		// their own names are the truer report.
+		// The C0 codes that have keys of their own were matched above.
 		return 1, Key{Code: Character, Rune: ctrlRune(c), Mods: Ctrl}, true
 	default:
 		if !utf8.FullRune(b) {
@@ -53,18 +49,16 @@ func (p *Parser) decode(b []byte, trigger parseTrigger) (n int, ev Event, done b
 		}
 		r, size := utf8.DecodeRune(b)
 		if r == utf8.RuneError && size == 1 || unicode.IsControl(r) {
-			// Invalid UTF-8, and the C1 controls and DEL that no key types, are
-			// dropped rather than reported as printable keys.
+			// No key types invalid UTF-8, a C1 control or DEL.
 			return size, nil, true
 		}
 		return size, Key{Code: Character, Rune: r}, true
 	}
 }
 
-// ctrlRune names the key held with Ctrl to send the C0 code c. The code is that
-// key's ASCII value with its upper bits cleared, so setting ctrlBit restores
-// it; letters are named in lower case like every other key. NUL is named as
-// the space bar, which sends it more commonly than the at sign does.
+// ctrlRune names the key that sends the C0 code c with Ctrl. The code is the key's
+// ASCII value without its upper bits. NUL is the space bar, which sends it more often
+// than the at sign does.
 func ctrlRune(c byte) rune {
 	const ctrlBit = 0x40
 	if c == 0 {
@@ -84,13 +78,11 @@ func (p *Parser) decodeEscape(b []byte, trigger parseTrigger) (n int, ev Event, 
 	return p.expireIntroduced(b, trigger)
 }
 
-// expireIntroduced settles an introducer whose sequence did not complete. A bare
-// introducer is an Alt chord: ESC [ names Alt+[ as well as a CSI prefix. When the
-// Escape wait expires after body bytes arrived inside it, those bytes are part of
-// a protocol unit the transport split, not keys anybody pressed, so they are never
-// replayed as typing: a control sequence is discarded through its final byte, and
-// a string head is discarded on its own. At the end of input there is no timing
-// evidence, and the bytes are read as the Alt chord and keys they spell.
+// expireIntroduced settles an introducer whose sequence did not complete. ESC [ on its
+// own is Alt+[. Body bytes that arrived within the Escape wait belong to a sequence the
+// transport split, so they are not replayed as typing: a control sequence is discarded
+// through its final byte, a string introducer on its own. At the end of input there was
+// no wait to tell the two apart, and the bytes are read as keys.
 func (p *Parser) expireIntroduced(b []byte, trigger parseTrigger) (int, Event, bool) {
 	switch second := b[1]; {
 	case second == esc:
@@ -134,9 +126,8 @@ func (p *Parser) decodeIntroduced(b []byte) (n int, ev Event, done bool) {
 	}
 }
 
-// decodeSS3 reads ESC O <final>, and the legacy form that carries an xterm
-// modifier parameter as one digit before the final. A byte that cannot continue
-// the sequence proves ESC O was Alt+O; it is left to be read on its own terms.
+// decodeSS3 reads ESC O <final>, or the older form with xterm's modifier digit before
+// the final byte. Any other byte proves that ESC O was Alt+O.
 func decodeSS3(b []byte) (n int, ev Event, done bool) {
 	if len(b) <= introducerLen {
 		return 0, nil, false
@@ -162,11 +153,10 @@ func decodeSS3(b []byte) (n int, ev Event, done bool) {
 	return at + 1, Key{Code: code, Mods: mods}, true
 }
 
-// decodeMetaPrefixed reads two Escapes in a row: terminals that send Meta as an
-// Escape prefix report Alt+Up as an Escape before ESC [ A. Only a following CSI or
-// SS3 introducer makes the first Escape a modifier; otherwise it is a key of its own.
+// decodeMetaPrefixed reads two Escapes in a row. Terminals that send Meta as an Escape
+// prefix report Alt+Up as an Escape before ESC [ A. Without a CSI or SS3 introducer the
+// first Escape is a key of its own.
 func (p *Parser) decodeMetaPrefixed(b []byte) (n int, ev Event, done bool) {
-	// The second Escape opens the introducer that follows the first.
 	if len(b) <= introducerLen {
 		return 0, nil, false
 	}
@@ -204,12 +194,8 @@ func (p *Parser) decodeControl(b []byte) (n int, ev Event, done bool) {
 		i++
 	}
 	if i-introducerLen > maxParameterBytes {
-		// Overran what one may hold. The check does not wait to see whether a
-		// final byte happens to be in this chunk, and it does not drop "whatever
-		// is buffered": either would make the cap depend on where the read split,
-		// and the same bytes would decode differently for arriving in different
-		// pieces. What is dropped is the introducer and the body seen so far, and
-		// [Parser.skipParams] drops the rest wherever it turns up.
+		// The limit must not depend on where reads split, so a final byte that is already
+		// here does not save the sequence. [Parser.skipParams] drops the rest of it.
 		p.frame = overrunFrame
 		return i, nil, true
 	}
@@ -219,8 +205,7 @@ func (p *Parser) decodeControl(b []byte) (n int, ev Event, done bool) {
 	}
 	final := b[i]
 	if !ansi.Final(final) {
-		// A byte that cannot appear in a control sequence. Drop the malformed
-		// prefix and start again at the byte that proved it malformed.
+		// The byte that broke the sequence starts the next one.
 		return i, nil, true
 	}
 	n = i + 1
@@ -242,9 +227,7 @@ func (p *Parser) decodeControl(b []byte) (n int, ev Event, done bool) {
 }
 
 func (p *Parser) controlEvent(ps params, final byte) Event {
-	// A private marker says the sequence is a report and not a key, because a key
-	// never carries one. Dispatching on the final byte alone let a keyboard-flags
-	// reply — "CSI ? 31 u" — decode as a keystroke of an invisible control character.
+	// A private marker makes this a report, such as CSI ? 31 u.
 	if ps.Marker() != 0 {
 		event := ps.report(final)
 		if _, ok := event.(KeyboardFlags); ok {
@@ -253,14 +236,8 @@ func (p *Parser) controlEvent(ps params, final byte) Event {
 		return event
 	}
 
-	// Everything past here turns a sequence into a keystroke, and a keystroke nobody
-	// pressed is worse than none — so the whole parameter section has to be readable,
-	// not merely the groups this form looks at. The group a form ignores is the one
-	// something pretending to be a terminal is free to fill.
-	//
-	// A report is the other way round: an extension nobody can read is a claim nobody
-	// can act on, and the rest of the list is still worth having. See
-	// [params.deviceAttributes].
+	// A keystroke nobody pressed is worse than none, so every parameter must be
+	// readable, even one that this form of key ignores.
 	if !ps.Valid() {
 		return nil
 	}
@@ -285,9 +262,7 @@ func (p *Parser) controlEvent(ps params, final byte) Event {
 	case rxvtControl, rxvtControlShifted:
 		return ps.numberedKey(p.keyboard, rxvtModifiers(final))
 	case backtabFinal:
-		// Shift and tab, not a key of its own. A terminal speaking the Kitty protocol
-		// reports the same keystroke as tab with shift held, and one keystroke that
-		// arrives under two names is one nothing can be bound to.
+		// The Kitty protocol reports the same keystroke as Tab with Shift.
 		return ps.modifiedKey(Tab, Shift, p.keyboard)
 	default:
 		code, ok := finalByteKeys[final]
@@ -317,8 +292,7 @@ func rxvtKeyNumber(body []byte) bool {
 	return true
 }
 
-// tildeKey reads XTerm's tilde form, which also carries modifyOtherKeys. The
-// rxvt finals that replace the tilde have no such form.
+// tildeKey also reads modifyOtherKeys, which the rxvt finals do not carry.
 func (ps params) tildeKey(dialect KeyboardDialect) Event {
 	if ps.At(keyField) == otherKeyNumber {
 		return ps.otherKey()
@@ -334,11 +308,10 @@ func (ps params) numberedKey(dialect KeyboardDialect, extra Mods) Event {
 	return ps.functionalKey(code, extra, dialect)
 }
 
-// XTerm's modifyOtherKeys reports a modified key that has no escape sequence of
-// its own, such as Shift+Enter, under the unused function-key number 27:
-// CSI 27 ; modifiers ; character ~. Terminals and multiplexers may send it
-// unrequested, so it is decoded in either dialect. Its modifiers are always
-// XTerm's, as CSI u's are always Kitty's.
+// xterm's modifyOtherKeys reports a modified key without a sequence of its own, such as
+// Shift+Enter, as CSI 27 ; modifiers ; character ~. Terminals and multiplexers may send
+// it unrequested, so both dialects decode it. Its modifiers are always xterm's, as those
+// of CSI u are always Kitty's.
 const (
 	otherKeyNumber    = 27
 	otherKeyCharacter = textField
@@ -359,17 +332,13 @@ func (ps params) otherKey() Event {
 	}
 	key := Key{Code: code, Rune: r, Mods: mods}
 	if code == Character && mods.Has(Shift) {
-		// XTerm reports the character Shift produced, where Kitty names the key
-		// and its shifted character apart. One keystroke keeps one binding
-		// identity whichever terminal reported it; only a letter's unshifted
-		// key is known without the layout.
+		// xterm reports the character Shift produced, Kitty the key and its shifted
+		// character. Without the layout, only the unshifted key of a letter is known.
 		key.Rune, key.ShiftedRune = unicode.ToLower(r), r
 	}
 	return key
 }
 
-// characterKey names the key a code point reports: a control character that is
-// a key of its own, or the printable character typed.
 func characterKey(cp int) (Code, rune, bool) {
 	r, ok := codePoint(cp)
 	if !ok {
@@ -384,9 +353,8 @@ func characterKey(cp int) (Code, rune, bool) {
 	return Character, r, true
 }
 
-// Unknown Kitty private-use key numbers are refused so unsupported keys do not
-// insert glyphs the user never typed. Zero names no key: the report carries
-// only text, which [params.extendedKey] requires.
+// Unknown private-use numbers are refused, because they would insert glyphs nobody
+// typed. Zero names no key, in a report that carries only text.
 func extendedKeyCode(num int) (Code, rune, bool) {
 	if code, ok := kittyKeyNumbers[num]; ok {
 		return code, 0, true
@@ -396,8 +364,6 @@ func extendedKeyCode(num int) (Code, rune, bool) {
 		// Kitty numbers the function row and then the keypad consecutively.
 		return F1 + Code(num-kittyF1), 0, true
 	case num >= kittyFunctionKeysFrom && num <= kittyFunctionKeysTo:
-		// The private use area is where a terminal puts keys that are not
-		// characters, and the cases above have taken the ones known here.
 		return 0, 0, false
 	case num == 0:
 		return Character, 0, true

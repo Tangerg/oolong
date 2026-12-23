@@ -6,8 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// The advance a caller chains the next draw from used to depend on whether the
-// atom a zero-width cluster joins was inside the clip.
 func TestTextAdvanceDoesNotDependOnClipping(t *testing.T) {
 	measure := func(clip bool) int {
 		surface := grid.NewSurface(4, 2)

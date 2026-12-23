@@ -10,7 +10,7 @@ func suspendProcess() error {
 	if mask.Val[0]&(1<<(unix.SIGTSTP-1)) != 0 {
 		return errSuspendSignalBlocked
 	}
-	// Process-directed kill may return before another thread receives the stop,
-	// letting Hand restore raw mode too early. Target this locked thread instead.
+	// A signal to the whole process may stop it after kill has returned, and Hand would
+	// take the terminal back too early. The caller has locked this thread.
 	return unix.Tgkill(unix.Getpid(), unix.Gettid(), unix.SIGTSTP)
 }

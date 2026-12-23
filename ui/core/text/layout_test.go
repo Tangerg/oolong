@@ -66,7 +66,7 @@ func TestRowRangeReportsTheLogicalIntervalAtEachSoftBreak(t *testing.T) {
 }
 
 func TestCaretInsideAWrappedGraphemeResolvesAtItsLogicalBoundary(t *testing.T) {
-	// The flag crosses a style boundary and fills the entire second row.
+	// The flag is split between two spans and fills the second row.
 	line := text.Line{{Text: "ab🇯"}, {Text: "🇵", Style: grid.Style{Attr: grid.Bold}}}
 	for _, reserve := range []bool{false, true} {
 		l := text.NewLayout(text.LayoutConfig{Lines: []text.Line{nil, line, nil}, Width: 2, ReserveCaret: reserve})

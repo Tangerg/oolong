@@ -16,8 +16,6 @@ func bindingsOf(m *keymap.Map) []string {
 	return out
 }
 
-// A configured shortcut replaces the default rather than joining it: the default
-// would otherwise stay live and lead the help text.
 func TestRebindReplacesAnActionsSequencesInOneChange(t *testing.T) {
 	var bindings keymap.Map
 	bindings.Bind("send", input.Chord{Code: input.Enter})

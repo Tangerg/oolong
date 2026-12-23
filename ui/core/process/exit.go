@@ -1,6 +1,6 @@
-// Package process preserves operating-system identities through process cleanup.
-// Unix exit observation leaves the child waitable until group signals finish;
-// Windows jobs install descendant membership at creation and observe completion.
+// Package process runs and ends whole process trees. On Unix the exit of a child is
+// observed without reaping it, so its ID stays reserved until the last signal. On
+// Windows a job contains the tree from its creation.
 package process
 
 import (
@@ -10,9 +10,8 @@ import (
 	"syscall"
 )
 
-// ExitError is an immutable observation, not a reaping
-// receipt; the caller must still wait through the original os.Process or exec.Cmd.
-// A signaled child has Code -1.
+// ExitError is how a child ended. It has not been reaped: the caller still waits through
+// its os.Process or exec.Cmd. A signaled child has Code -1.
 type ExitError struct {
 	Code   int
 	Signal os.Signal
@@ -25,13 +24,12 @@ func (e *ExitError) Error() string {
 	return fmt.Sprintf("process: exit status %d", e.Code)
 }
 
-// Supported reports whether non-reaping Unix exit observation is available.
-// Windows Job support is independent of this capability.
+// Supported reports whether [WaitExit] works on this system. Windows jobs do not need it.
 func Supported() bool { return supported }
 
-// WaitExit leaves the child waitable, reserving its PID until the caller reaps it.
-// The caller must own that final wait and must not enable automatic SIGCHLD reaping.
-// Cancellation belongs to the process owner, which can signal while this blocks.
+// WaitExit waits for child without reaping it, which keeps its PID reserved. The caller
+// must reap it and must not enable automatic reaping through SIGCHLD. To end the wait
+// early, signal the child.
 func WaitExit(child *os.Process) error {
 	if child == nil || child.Pid <= 0 {
 		return fmt.Errorf("process: observe child exit: %w", os.ErrInvalid)

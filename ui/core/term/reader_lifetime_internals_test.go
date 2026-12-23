@@ -46,8 +46,7 @@ func TestCloseJoinsInputBeforeRestoringTheTerminal(t *testing.T) {
 	rawState, err := xterm.GetState(tty.inFD)
 	testcheck.NoError(t, err)
 
-	// Hold the real input claim before starting the reader. Shutdown must wait
-	// for that owner; a wake request alone cannot transfer its descriptor or modes.
+	// The reader cannot end while the test holds this lock, so Close has to wait.
 	tty.handed.mu.Lock()
 	testcheck.NoError(t, tty.start(Config{}))
 	closed := make(chan error, 1)

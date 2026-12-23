@@ -14,10 +14,9 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// ImagePNG prepares encoded image data for an ImageBatch on a worker.
-// The caller registers accepted decoders and supplies a positive pixel limit.
-// An existing PNG is borrowed after its header is checked. Otherwise only
-// the first image is decoded and encoded.
+// ImagePNG returns an image as a PNG for an [ImageBatch]. It does not copy one that
+// already is a PNG. Other formats need a registered decoder, and only their first image
+// counts. More than maxPixels fails.
 func ImagePNG(data []byte, maxPixels int) ([]byte, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -40,8 +39,7 @@ func ImagePNG(data []byte, maxPixels int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// LiveCell reports whether the current terminal can place live images with
-// known positive pixel dimensions for each cell.
+// LiveCell returns the size of a cell in pixels, if live images can be placed.
 func (i Images) LiveCell() (image.Point, bool) {
 	_, cell, err := i.liveHost()
 	return cell, err == nil
@@ -62,30 +60,29 @@ func (i Images) liveHost() (ImageHost, image.Point, error) {
 	return host, cell, nil
 }
 
-// ImageBatch describes ordered occurrences. Equal keys share the PNG work
-// and transmission, even on failure. PNG runs on a worker. Ready runs on the
-// UI owner and receives results in input order, or a batch-level error.
+// ImageBatch lists images in the order they occur. Equal keys share one PNG and one
+// transmission, also if it fails. PNG runs on a worker. Ready runs on the UI goroutine with
+// the results in the same order, or with an error for the whole batch.
 type ImageBatch struct {
 	Keys  []string
 	PNG   func(context.Context, string) ([]byte, error)
 	Ready func([]PreparedImage, error)
 }
 
-// PreparedImage borrows its resource from an ImageSet. Repeated occurrences
-// have independent placement identities.
+// PreparedImage borrows its resource from the [ImageSet]. Every occurrence has a placement
+// of its own.
 type PreparedImage struct {
 	Resource  graphics.Resource
 	Placement uint32
 	Err       error
 }
 
-// ImageSet owns the lifetime of one admitted batch. Close it on the UI owner
-// after removing its placements, or earlier to revoke delivery. An ImageSet
-// must not be copied.
+// ImageSet keeps the images of one batch. Close it on the UI goroutine, after removing
+// their placements or earlier to give the batch up. An ImageSet must not be copied.
 type ImageSet struct {
 	scope *Scope
-	// The worker owns its uploads until delivery or disposal. A refused
-	// disposal can hand back the remaining resources after Close returns.
+	// The worker has its uploads until they are delivered or disposed of. A refused disposal
+	// can hand some back after Close returned.
 	resources atomic.Pointer[imageResources]
 }
 
@@ -95,8 +92,8 @@ type imageResources struct {
 }
 
 func (s *ImageSet) release(r *imageResources) error {
-	// Only the host knows whether a deletion was admitted. If it panics,
-	// keep refused and unattempted uploads without replaying a retired one.
+	// Only the host knows whether a deletion was queued. After a panic, keep the uploads it
+	// refused or never saw.
 	defer func() {
 		r.live = slices.DeleteFunc(r.live, func(img graphics.Resource) bool { return !img.Live() })
 		if len(r.live) != 0 {
@@ -116,13 +113,12 @@ func (s *ImageSet) release(r *imageResources) error {
 	return errors.Join(failures...)
 }
 
-// Close revokes pending delivery without waiting for the worker. After
-// delivery it releases each remaining resource. A refused release remains
-// retryable, even when Run reports the refusal from a revoked worker.
-// Call Close again after Run to retry those releases on a caller-owned host.
+// Close gives up a batch that was not delivered yet, without waiting for its worker, and
+// releases the images of one that was. If the host refuses a release, call Close again to
+// retry it, also after Run returned.
 func (s *ImageSet) Close() error {
-	// Claim before revocation. This call must not immediately replay a
-	// refusal made by the disposal it just triggered.
+	// Take the resources first, or this call would at once repeat a release that the
+	// revocation just had refused.
 	held := s.resources.Swap(nil)
 	if s.scope != nil {
 		s.scope.Close()
@@ -165,9 +161,8 @@ func (r *imageResources) prepare(ctx context.Context, cfg ImageBatch) ([]Prepare
 	return results, nil
 }
 
-// PrepareImages admits a cancellable image batch on the UI owner. The host
-// binding stays with the batch so revoked work can release completed uploads
-// while the program is draining its workers.
+// PrepareImages starts a batch on a worker. A batch that is given up still releases what
+// it uploaded while the program ends.
 func (r *Runtime) PrepareImages(cfg ImageBatch) (*ImageSet, error) {
 	if cfg.PNG == nil || cfg.Ready == nil || len(cfg.Keys) == 0 {
 		return nil, errors.New("program: images require keys, PNG and Ready")

@@ -29,8 +29,6 @@ func TestAQueueNeedsItsRuntimeAndScope(t *testing.T) {
 	})
 }
 
-// Source that arrives during a rendering neither cancels it nor keeps it out: it lands
-// as progress. All that arrived is then rendered once, on top of the body it left.
 func TestSourceThatArrivesDuringARenderingIsRenderedOnceAfterIt(t *testing.T) {
 	inSession(t, 0, func(s *session) {
 		held, release := gate(t)
@@ -73,7 +71,6 @@ func TestDocumentsAreRenderedOneAtATimeInTheOrderTheyAsked(t *testing.T) {
 	inSession(t, 0, func(s *session) {
 		r := &renderer{}
 		first, second, third := document(t, "first", true), document(t, "second", true), document(t, "third", true)
-		// What a delivery asks for waits until the delivery is over.
 		first.Subscribe(func(change content.DocumentChange) {
 			if change.State.Settled() {
 				s.queue.Prepare(second, r.render)
@@ -107,7 +104,6 @@ func TestARefreshDropsTheRunningRenderingAndKeepsTheLatestRenderer(t *testing.T)
 		if got := doc.Current(); got.Body != line("new") || got.BodyRevision != 1 {
 			t.Fatalf("the refresh left %+v", got)
 		}
-		// A settled document can be refreshed too.
 		s.do(func() {
 			doc.Refresh()
 			s.queue.Prepare(doc, func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return line("newer"), nil })
@@ -151,7 +147,6 @@ func TestOnlyADocumentThatStillNeedsItIsRendered(t *testing.T) {
 	})
 }
 
-// Whatever goes wrong, the document says so once, and keeps what its source reported.
 func TestTheDocumentCarriesEveryFailure(t *testing.T) {
 	returns := func(body grid.Drawable, err error) content.Renderer {
 		return func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, err }

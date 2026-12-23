@@ -12,10 +12,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The owned duplicate is registered with Go's poller while nonblocking. Never call
-// File.Fd on it: that switches it back to blocking and defeats write deadlines.
-// Descriptor flags belong to the shared open-file description, so handover and
-// shutdown restore the caller's original mode only after our writer has stopped.
+// terminalOutput writes through a nonblocking duplicate, so that deadlines work. Never
+// call File.Fd on it, which would make it blocking again. The duplicate shares its
+// flags with the caller's descriptor, so they are restored once the writer has stopped.
 type terminalOutput struct {
 	*os.File
 	original *os.File
@@ -34,7 +33,7 @@ func newTerminalOutput(original *os.File) (*terminalOutput, error) {
 		if setup != nil {
 			return
 		}
-		// A concurrent Go child must not inherit the duplicate before close-on-exec is set.
+		// A child started right now must not inherit the duplicate.
 		syscall.ForkLock.RLock()
 		defer syscall.ForkLock.RUnlock()
 		fd, setup = unix.Dup(int(source))
@@ -96,9 +95,9 @@ func (o *terminalOutput) writeFrame(f frame, history *writeHistory) error {
 	return errors.Join(err, writeErr)
 }
 
-// The peer can react to the last byte before the writing goroutine runs again.
-// Readers must see its receipt then. Only the nonblocking syscall holds the
-// lock; waiting for terminal capacity happens in the poller after it is released.
+// writeNonblocking records the completion before it unlocks, because the terminal may
+// answer the last byte before this goroutine runs again. Waiting for the terminal
+// happens in the poller, without the lock.
 func (h *writeHistory) writeNonblocking(fd uintptr, sequence uint64, data []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -7,10 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// A span carries appearance, so a style change can fall anywhere a reader would not
-// see one — including between the bytes of a single character. Every question about
-// the line has to be answered from the line, or that invisible boundary decides what
-// the text says.
 func TestSpanBoundariesDoNotSplitGraphemes(t *testing.T) {
 	for _, source := range []string{"é", "中文", "👩‍💻", "ｶﾞ"} {
 		width := text.Width(source)
@@ -26,8 +22,6 @@ func TestSpanBoundariesDoNotSplitGraphemes(t *testing.T) {
 			if len(wrapped) != 1 || wrapped[0].Line.String() != source {
 				t.Fatalf("%q split %d: %#v", source, split, wrapped)
 			}
-			// Exactly the width and more than it, because a line that gets cut and a
-			// line that fits leave Truncate by different routes.
 			for _, budget := range []int{width, width + 4} {
 				cut := line.Truncate(budget, "…")
 				if cut.String() != source || cut.Width() > budget {

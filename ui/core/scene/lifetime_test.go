@@ -84,7 +84,6 @@ func TestAnElementHearsOfEveryArrivalAndThenOfItsDeparture(t *testing.T) {
 	r.FlushNotifications()
 	expect("child out", "page out")
 
-	// It has left again before anyone was told that it was there.
 	testcheck.NoError(t, r.SetContent(page))
 	testcheck.NoError(t, r.SetContent(scene.Element{}))
 	if err := r.SetContent(page); !errors.Is(err, scene.ErrCleanupPending) {

@@ -11,8 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// Chord excludes occurrence-specific text, transition, and arrival time so
-// bindings compare only the identity that can be specified in advance.
+// Chord is a key with its modifiers, without the text, transition and time of a press.
 type Chord struct {
 	Code Code
 	Rune rune
@@ -25,8 +24,6 @@ func (m Mods) With(code Code) Chord { return Chord{Code: code, Mods: m} }
 
 func (k Key) Chord() Chord { return Chord{Code: k.Code, Rune: k.Rune, Mods: k.Mods} }
 
-// A dedicated keypad binding takes precedence over the corresponding ordinary
-// key. Keypad Begin has no ordinary equivalent.
 var keypadKeys = map[Code]struct {
 	name       string
 	equivalent Chord
@@ -62,9 +59,9 @@ var keypadKeys = map[Code]struct {
 	KeypadBegin:     {"kp-begin", Chord{}},
 }
 
-// ShortcutChords yields binding candidates in priority order. A local binding wins
-// over a shifted symbol and the base layout. A dedicated keypad key wins over its
-// ordinary equivalent. Text-only events have no shortcut identity.
+// ShortcutChords yields the chords a binding may name this key by, in the order they
+// win. A keypad key comes before its ordinary equivalent. A character comes before its
+// shifted symbol and the same key of the PC-101 layout. Text without a key has none.
 func (k Key) ShortcutChords() iter.Seq[Chord] {
 	return func(yield func(Chord) bool) {
 		if k.Code == Character && k.Rune == 0 {
@@ -90,11 +87,9 @@ func (k Key) ShortcutChords() iter.Seq[Chord] {
 	}
 }
 
-// Typed is the text this key enters into an editor, or "" when it enters none. A
-// release, a key held with any modifier other than Shift, and a key that names no
-// character enter nothing. What the terminal reported the key produced wins over its
-// code, because the code is the unshifted physical key: on a layout where the key
-// beside "1" produces "@", the code would type "2".
+// Typed is the text the key enters into an editor. A release, a modifier other than
+// Shift and a key without a character enter nothing. The text a terminal reported wins
+// over the code, which is the unshifted key.
 func (k Key) Typed() string {
 	if !k.Down() || k.Mods&^Shift != 0 {
 		return ""
@@ -108,8 +103,6 @@ func (k Key) Typed() string {
 	return ""
 }
 
-// fallbackRune is the character a key stands for when the terminal reported no
-// associated text. A base-layout shortcut identity never supplies text.
 func (k Key) fallbackRune() rune {
 	if k.Code != Character {
 		return keypadKeys[k.Code].equivalent.Rune
@@ -120,10 +113,7 @@ func (k Key) fallbackRune() rune {
 	return k.Rune
 }
 
-// String and ParseChord share the configuration spelling so displayed bindings
-// can be read back without a second naming convention.
-// The spellings a chord is written in and read back from. A code point outside the
-// printable set is written as fmt's %U writes it: the prefix and four to six hex digits.
+// An unprintable character is written as %U does: a prefix and four to six hex digits.
 const (
 	modSeparator     = '+'
 	chordSeparator   = ' '
@@ -148,7 +138,6 @@ func (c Chord) String() string {
 	case c.Rune == ' ':
 		b.WriteString(spaceName)
 	case unicode.IsSpace(c.Rune) || !unicode.IsPrint(c.Rune):
-		// Keep controls and separators out of help output and sequence syntax.
 		fmt.Fprintf(&b, "%U", c.Rune)
 	default:
 		b.WriteRune(c.Rune)
@@ -156,8 +145,7 @@ func (c Chord) String() string {
 	return b.String()
 }
 
-// Validate shares the configuration grammar so programmatic bindings cannot name
-// a shortcut that input and persisted configuration cannot represent.
+// Validate reports whether [ParseChord] can read what String writes for c.
 func (c Chord) Validate() error {
 	written := c.String()
 	if read, ok := ParseChord(written); !ok || read != c {
@@ -166,8 +154,6 @@ func (c Chord) Validate() error {
 	return nil
 }
 
-// MarshalText writes the chord as [Chord.String] does, so a keybinding survives being
-// written to a configuration file and read back.
 func (c Chord) MarshalText() ([]byte, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -175,8 +161,6 @@ func (c Chord) MarshalText() ([]byte, error) {
 	return []byte(c.String()), nil
 }
 
-// UnmarshalText shares ParseChord so configuration decoders cannot introduce
-// a second chord grammar.
 func (c *Chord) UnmarshalText(b []byte) error {
 	chord, ok := ParseChord(string(b))
 	if !ok {
@@ -190,11 +174,7 @@ func notAKeystroke(s string) error {
 	return errors.New("input: " + strconv.Quote(s) + " is not a keystroke")
 }
 
-// ParseChord reads what [Chord.String] writes, and reports whether it was a keystroke
-// this package can name.
-//
-// Together with String it supplies a stable configuration representation without
-// coupling this package to a particular decoder or configuration format.
+// ParseChord reads what [Chord.String] writes.
 func ParseChord(s string) (Chord, bool) {
 	var mods Mods
 	for {
@@ -218,8 +198,6 @@ func ParseChord(s string) (Chord, bool) {
 	if code, ok := codesByName[s]; ok {
 		return Chord{Code: code, Mods: mods}, true
 	}
-	// One character and no more. A name this package does not know is not a key, and
-	// guessing that the first rune of it was meant would bind "contrl+a" to "c".
 	r, ok := parseRune(s)
 	if !ok {
 		return Chord{}, false
@@ -227,8 +205,7 @@ func ParseChord(s string) (Chord, bool) {
 	return Chord{Code: Character, Rune: r, Mods: mods}, true
 }
 
-// parseRune refuses control characters: no key reports one as its identity, so
-// a chord naming one could never match and its binding would be silently dead.
+// No key reports a control character, so a chord that names one could never match.
 func parseRune(s string) (rune, bool) {
 	r, ok := spelledRune(s)
 	return r, ok && !unicode.IsControl(r)
@@ -257,13 +234,8 @@ func modNamed(name string) (Mods, bool) {
 	return 0, false
 }
 
-// codesByName is [Code.String] read the other way, built from it rather than
-// written again so that the two cannot say different things. Only the spelling
-// String writes parses: "f01" or "f+1" name no key.
-//
-// [Character] is left out on purpose. It is not a key anybody presses — it is what a
-// key that produced text is called — and a name that parsed to it would be a chord
-// with no character in it.
+// codesByName reads [Code.String] backwards. [Character] has no name to read: it needs
+// a rune.
 var codesByName = func() map[string]Code {
 	out := make(map[string]Code, int(codeEnd))
 	for code := Character + 1; code < codeEnd; code++ {
@@ -274,8 +246,7 @@ var codesByName = func() map[string]Code {
 
 type Keys []Chord
 
-// String writes the sequence with a space between the chords, which is how a
-// keybinding file spells one and what [ParseKeys] reads back.
+// String writes the chords with a space between them. [ParseKeys] reads it.
 func (k Keys) String() string {
 	parts := make([]string, len(k))
 	for i, c := range k {
@@ -301,8 +272,7 @@ func (k *Keys) UnmarshalText(b []byte) error {
 	return nil
 }
 
-// ParseKeys reads a sequence: chords separated by spaces. A chord that is itself the
-// space bar is written "space", so there is nothing ambiguous to split on.
+// ParseKeys reads chords separated by spaces. The space bar is written "space".
 func ParseKeys(s string) (Keys, bool) {
 	fields := strings.Fields(s)
 	if len(fields) == 0 {

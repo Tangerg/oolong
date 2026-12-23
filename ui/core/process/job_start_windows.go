@@ -19,11 +19,9 @@ const (
 	jobListAttribute          = 0x0002000d
 )
 
-// JobStartConfig borrows Args and prepared standard files until Start returns;
-// callers must not mutate those arguments or close the files during the call.
-// The child inherits the current environment. Path is resolved with exec.LookPath
-// in the caller's working directory; Dir selects only the child's directory.
-// Empty Args uses Path as argv[0]. All three standard files must be non-nil.
+// JobStartConfig describes a launcher. Path is resolved by exec.LookPath in the caller's
+// directory; Dir is the directory of the child. Empty Args means Path. All three files are
+// required. Args and the files must stay unchanged until Start returns.
 type JobStartConfig struct {
 	Path   string
 	Args   []string
@@ -33,11 +31,9 @@ type JobStartConfig struct {
 	Stderr *os.File
 }
 
-// Start admits one launcher with job membership installed at creation. It copies
-// only the supplied standard handles, leaving their inheritance flags unchanged.
-// On success, the caller must reap the returned process and eventually Close the
-// job. On failure, any partially created process is terminated and reaped here.
-// A failed attempt before process creation can be retried on the same job.
+// Start creates the launcher inside the job and gives it no other handle than the three
+// files. The caller must reap the process and close the job. If Start fails, it has ended
+// and reaped any process it created; a failure before that can be retried on the same job.
 func (j *Job) Start(cfg JobStartConfig) (*os.Process, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -87,7 +83,7 @@ func (j *Job) start(cfg JobStartConfig) (_ *os.Process, err error) {
 	if err = attributes.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil { //nolint:gosec // G103: the attribute container retains the inherited handles until CreateProcess returns.
 		return nil, err
 	}
-	// Assigning a job after Start would let application code spawn outside it.
+	// Assigning the job later would let the launcher create a process outside it.
 	if err = attributes.Update(jobListAttribute, unsafe.Pointer(&j.handle), unsafe.Sizeof(j.handle)); err != nil { //nolint:gosec // G103: a live job handle retained by the attribute container.
 		return nil, err
 	}

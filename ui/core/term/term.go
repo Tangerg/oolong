@@ -1,5 +1,5 @@
-// Package term owns OS terminal acquisition, input, output, and restoration so
-// higher layers can operate on cells and events without a terminal.
+// Package term runs a session on a terminal: it sets the modes, reads events, queues
+// output and restores everything at the end.
 package term
 
 import (
@@ -27,48 +27,33 @@ const (
 	inputReadCapacity  = 4
 )
 
-// Features can cross transport boundaries without carrying screen ownership.
-// The zero value requests no optional capabilities.
+// Features are the optional terminal features to request. The zero value requests none.
 type Features struct {
 	Clipboard clipboard.Config
-	// Mouse asks for mouse reporting, including movement and not only clicks.
+	// Mouse reports movement as well as clicks.
 	Mouse bool
-	// Focus asks to be told when the terminal window gains or loses focus, which is
-	// what lets a UI stop animating while nobody is looking.
+	// Focus reports when the window gains or loses focus.
 	Focus bool
-	// Keyboard is the Kitty keyboard protocol enhancements to request. Use
-	// [KeyboardCompatible] for the portable set and add features such as
-	// [input.KeyboardReportEvents] only when the application consumes them.
-	// Terminals that do not implement the protocol ignore the request.
+	// Keyboard is the set of Kitty keyboard enhancements to request. Terminals without the
+	// protocol ignore it. [KeyboardCompatible] is safe everywhere.
 	Keyboard input.KeyboardFeatures
-	// Probe trades a bounded startup round trip for the destination's own
-	// color and capability replies; environment hints cannot provide those facts.
+	// Probe makes Open ask the terminal for its colors and capabilities and wait briefly
+	// for the replies.
 	Probe bool
 }
 
-// Config is the complete construction state of a terminal session.
-//
-// Features are requests the driven terminal may or may not support. AltScreen is
-// ownership: it decides whether closing the session restores the screen that was
-// present before it opened. Keeping the two facts distinct lets adapters share
-// feature requests without duplicating that ownership decision.
 type Config struct {
 	Features Features
-	// AltScreen draws on a screen of its own, leaving the user's scrollback as it
-	// was. Without it, frames are drawn in place among whatever else is on screen.
+	// AltScreen draws on a separate screen and leaves the scrollback untouched. Without it,
+	// frames are drawn below the existing output.
 	AltScreen bool
-	// RestoreCursor is the restoration target when discovery cannot report the
-	// entry style. The zero value requests a terminal-specific protocol reset; it
-	// cannot promise to restore a user preference. A successful probe uses the
-	// actual entry style instead. Remote transports use this explicit target.
+	// RestoreCursor is the cursor style to leave behind when the terminal did not report the
+	// one it had. The zero value resets the cursor to the terminal's default.
 	RestoreCursor grid.CursorStyle
 }
 
-// Terminal binds raw mode, requested modes, readers, writer, and restoration
-// to one session. Close restores resources in reverse acquisition order and is
-// idempotent, including after failure. The caller must exclusively own foreground
-// terminal input and output: correlation IDs cannot authenticate foreign bytes.
-// A Terminal must not be copied.
+// Terminal is a session on a terminal in raw mode. Until Close, nothing else may read
+// from or write to the terminal. A Terminal must not be copied.
 type Terminal struct {
 	in, out     *os.File
 	inFD, outFD int
@@ -76,50 +61,35 @@ type Terminal struct {
 	modes       Modes
 	oldState    *xterm.State
 
-	// The reader claim begins before prepare, while the session still owns the
-	// display. Only a successful release hands the modes and descriptor flags
-	// to a child. Serialize physical transitions with Close, never callbacks.
+	// modeMu orders handover, Close and the image state. ownsModes is false while a child
+	// has the terminal.
 	modeMu    sync.Mutex
 	ownsModes bool
 
-	source *terminalInput
-	writer *Writer
-	// Closing application delivery must release its backpressure while the sole
-	// input pump still owns replies needed to settle terminal resources.
+	source          *terminalInput
+	writer          *Writer
 	deliveryStopped chan struct{}
-	// inputReader owns interruptible input, including the platform's buffered characters.
-	// Only the reader may consume it; Close joins that owner before restoring modes.
-	inputReader *inputReader
-	handed      handover
-	// The reader orders this boundary after its earlier bytes and before its
-	// next read, even if backpressure outlasted the handover.
+	inputReader     *inputReader
+	handed          handover
+	// restartInput makes the reader drop decoding state from before a handover. It takes
+	// effect before the next read.
 	restartInput atomic.Bool
-	// said is what the terminal was willing to say about itself, when it was asked.
-	// It is written once during Open and only read afterwards.
-	said answers
-	// clipboard owns OSC 52 encoding and the one live read request. Paste may be
-	// called from any goroutine while the pump settles its answer.
-	clipboard *clipboard.Channel
-	// locale, wheelProfile and imageProtocol are immutable facts of this session.
-	// They are resolved once from the environment passed to OpenOn and the answers
-	// received from this terminal, so later process-environment changes cannot alter
-	// a live terminal's capabilities.
+	// said is written once, during Open.
+	said          answers
+	clipboard     *clipboard.Channel
 	locale        string
 	color         grid.Depth
 	wheelProfile  input.Wheel
 	imageProtocol graphics.Protocol
 	title         title
-	// task is progress shown outside the cell grid. It owns its keepalive and
-	// pauses it whenever another process owns the terminal.
-	task       *taskProgress
-	uploads    map[uint32]*imageUpload
-	deletions  map[uint32]imageDeletion
-	imageOwner graphics.ImageOwner
+	task          *taskProgress
+	uploads       map[uint32]*imageUpload
+	deletions     map[uint32]imageDeletion
+	imageOwner    graphics.ImageOwner
 
 	resized  chan input.Resize
 	resizeMu sync.Mutex
-	// The watcher and handover both publish through one resize owner, so the
-	// latest accepted measurement alone decides whether another size is new.
+	// lastSize requires resizeMu.
 	lastSize   *dimensions
 	readerDone chan struct{}
 	stop       chan struct{}
@@ -130,22 +100,20 @@ type Terminal struct {
 	restoreErr, closeErr error
 }
 
-// Open refuses redirected input or output with ErrNotTerminal so callers can
-// choose ordinary text instead of writing frames into a pipe.
+// Open takes over standard input and output. If either is redirected it returns
+// [ErrNotTerminal], and the caller can print plain text instead.
 func Open(cfg Config) (*Terminal, error) {
 	return OpenOn(os.Stdin, os.Stdout, cfg, os.LookupEnv)
 }
 
-// OpenOn accepts explicit files and their terminal environment so PTY and
-// remote sessions do not inherit this process's terminal assumptions. Nil
-// env means no environment facts are available.
+// OpenOn opens a session on the given files. env describes their terminal, which may not
+// be this process's; nil means that nothing is known.
 func OpenOn(
 	in, out *os.File,
 	cfg Config,
 	env termenv.Lookup,
 ) (*Terminal, error) {
-	// Resolve every caller-provided environment fact before raw mode, files or
-	// readers need cleanup. A lookup may panic or leave its goroutine.
+	// env is the caller's code and may panic, so read it before anything needs cleanup.
 	environment := env.Memoized()
 	modes, err := cfg.Modes(environment)
 	if err != nil {
@@ -183,8 +151,7 @@ func OpenOn(
 }
 
 func checkedTerminalFD(file *os.File, role string) (int, error) {
-	// File.Fd can switch a pollable descriptor back to blocking, even when
-	// this file is rejected and no session will ever restore its flags.
+	// File.Fd could make the descriptor blocking for good.
 	raw, err := file.SyscallConn()
 	if err != nil {
 		return 0, err
@@ -229,16 +196,14 @@ func newTerminal(
 	}
 }
 
-// takeOver acquires the output-side resources in order. Any failure rolls back the
-// complete prefix already acquired, leaving start to run only for a usable session.
+// takeOver undoes what it acquired if it fails.
 func (t *Terminal) takeOver() error {
 	output, err := newTerminalOutput(t.out)
 	if err != nil {
 		return errors.Join(err, xterm.Restore(t.inFD, t.oldState))
 	}
 	t.output = output
-	// Acquire everything that can fail before entering terminal modes. Rollback
-	// never needs to send restoration through a writer it has already stopped.
+	// Everything that can fail comes before the modes are entered.
 	inputReader, err := newInputReader(t.inFD)
 	if err != nil {
 		return t.abortOpen(err)
@@ -248,25 +213,19 @@ func (t *Terminal) takeOver() error {
 		return t.abortOpen(err)
 	}
 	defer func() { _ = t.output.SetWriteDeadline(time.Time{}) }()
-	t.ownsModes = true // Even a failed write may have entered a prefix of the modes.
+	t.ownsModes = true // Even a failed write may have entered some modes.
 	if _, err := t.output.WriteString(t.modes.Enter()); err != nil {
 		return t.abortOpen(fmt.Errorf("term: take over the terminal: %w", err))
 	}
 	return nil
 }
 
-// Every started worker belongs to Close, including when discovery fails. This
-// keeps startup rollback on the same join-and-restore path as normal shutdown.
+// start leaves the cleanup to Close, even if it fails.
 func (t *Terminal) start(cfg Config) error {
-	// Subscribed before the size is measured, and for that reason: a change between
-	// the measurement and the subscription is one nothing would ever hear about.
-	// See [resizeSource].
+	// Subscribe before measuring, or a resize in between goes unnoticed.
 	resizes := subscribeResize()
 
-	// The size is delivered as an event rather than left to be asked for, so a
-	// session learns its size the same way it learns about every later change. No
-	// watcher is running yet, so this is the one write to size that needs no lock;
-	// the event waits for the pump, which alone writes the event channel.
+	// The session learns its first size as an event, like every later one.
 	var early []input.Event
 	if d, err := t.measure(); err == nil {
 		t.lastSize = new(d)
@@ -276,19 +235,12 @@ func (t *Terminal) start(cfg Config) error {
 	raw := make(chan readResult, inputReadCapacity)
 	go t.read(raw)
 
-	// Asking has to happen here, between the reader starting and the pump starting.
-	// A terminal has exactly one reader; asking any earlier means nothing is
-	// listening for the answer, and any later means two readers race for it.
-	//
-	// The decoder is this session's for the whole of it. Startup input is ordinary
-	// input — the same timing, the same escape grace — so the probe and the pump read
-	// through one stream rather than two agreeing decoders.
+	// The probe runs after the reader starts and before the pump does, because only one of
+	// them may decode. The pump goes on with the same stream.
 	stream := input.NewStream(input.StreamConfig{Clipboard: t.clipboard})
 	var end *readResult
 	var probeErr error
 	if cfg.Features.Probe {
-		// One budget covers asking and being answered; the probe holds the transport
-		// to the same instant.
 		pr := &probe{
 			raw: raw, out: t.output, stream: stream,
 			deadline: time.Now().Add(answerGrace),
@@ -300,8 +252,7 @@ func (t *Terminal) start(cfg Config) error {
 		early = append(early, pr.early...)
 		end = pr.end
 	}
-	// The writer takes the byte stream only once the probe has finished writing
-	// to it directly, so the stream has exactly one owner at every moment.
+	// The probe wrote to the output directly. From here on only the writer does.
 	t.writer = NewWriter(WriterConfig{Destination: t.output})
 	go t.task.run(t.stop, t.writer.Queue)
 	name, _ := t.said.name.Get()
@@ -326,9 +277,6 @@ func (t *Terminal) start(cfg Config) error {
 	return nil
 }
 
-// abortOpen rolls back every resource acquired before a Terminal became usable.
-// Acquisition grows in one direction; every failure leaves through this one edge so
-// adding a resource cannot create a new path that forgets an older one.
 func (t *Terminal) abortOpen(cause error) error {
 	errs := []error{cause}
 	if t.ownsModes {
@@ -351,27 +299,23 @@ type terminalInput struct {
 func (s *terminalInput) Events() <-chan input.Event { return s.events }
 func (s *terminalInput) Err() error                 { return s.err }
 
-// Input exposes the event stream and its terminal result. Closing Events
-// publishes the input pump's result to its reader.
+// Input returns the event stream. Its Err is valid once Events is closed.
 func (t *Terminal) Input() input.Source { return t.source }
 
 func (t *Terminal) Writer() FrameSink { return t.writer.Frames() }
 
-// Ground preserves unknown colors as terminal defaults. Blending needs known
-// RGB values for both colors; guessing them can make text unreadable on a
-// different terminal theme.
+// Ground returns the terminal's default colors, where it reported them.
 func (t *Terminal) Ground() grid.Ground { return t.said.ground }
 
-// Attributes exposes the terminal's claims, including sixel support. These
-// claims are negotiation evidence rather than proof that rendering will succeed.
+// Attributes returns the terminal's DA1 reply. ok is false if it was not asked or did not
+// answer.
 func (t *Terminal) Attributes() (input.DeviceAttributes, bool) {
 	return t.said.attributes.Get()
 }
 
-// Copy addresses the user's terminal clipboard, which may be remote from this
-// process. Admission is serialized with frames so OSC bytes cannot split one.
-// A nil error means queued: terminals may refuse clipboard access silently.
-// Oversized text is refused with [clipboard.ErrTooLarge].
+// Copy puts text on the clipboard of the terminal's user, which may be on another
+// machine. A nil error means that the request is queued; the terminal may refuse it
+// silently. Text that is too long returns [clipboard.ErrTooLarge].
 func (t *Terminal) Copy(text string) error {
 	seq, err := t.clipboard.Copy(clipboard.System, text)
 	if err != nil {
@@ -381,8 +325,9 @@ func (t *Terminal) Copy(text string) error {
 	return err
 }
 
-// ReadClipboard waits outside terminal mode locks. Cancellation ends delivery;
-// an unanswered OSC 52 query still owns its protocol slot across handover.
+// ReadClipboard asks the terminal for its clipboard and waits for the reply. Canceling
+// ctx ends the wait, but until the terminal answers another read returns
+// [clipboard.ErrPending].
 func (t *Terminal) ReadClipboard(ctx context.Context) (string, error) {
 	return t.clipboard.Read(ctx, clipboard.System, func(sequence string) error {
 		_, err := t.writer.Queue([]byte(sequence))
@@ -390,42 +335,35 @@ func (t *Terminal) ReadClipboard(ctx context.Context) (string, error) {
 	})
 }
 
-// Name is the name the terminal gave in reply to the startup probe, and whether
-// it gave one. It never comes from the environment, which may describe an outer
-// or remote terminal. Its spelling is terminal-defined.
+// Name returns the name the terminal gave when probed. It never comes from the
+// environment, which may describe an outer terminal.
 func (t *Terminal) Name() (string, bool) { return t.said.name.Get() }
 
-// Version is the number a terminal gives when it will not give a name, and whether it
-// gave one. See [input.DeviceVersion] for why the numbers are not interpreted here.
+// Version returns the terminal's DA2 reply. [input.DeviceVersion] explains the numbers.
 func (t *Terminal) Version() (input.DeviceVersion, bool) {
 	return t.said.version.Get()
 }
 
-// Keyboard reports the startup probe's accepted-feature snapshot. Consumers
-// cannot infer release-event support from presses alone. The boolean requires
-// Features.Probe and a matching reply; later protocol-family observations belong
-// to the input decoder and do not advance this startup snapshot.
+// Keyboard returns the enhancements that were on at startup. ok is false without
+// [Features.Probe] or without a reply.
 func (t *Terminal) Keyboard() (input.KeyboardFeatures, bool) {
 	return t.said.keyboard.Get()
 }
 
-// Locale is the terminal environment's character locale. It is the explicit
-// OpenOn environment's answer, not the process environment's, and an empty string
-// means none was supplied.
+// Locale returns the locale from the terminal's environment, or an empty string.
 func (t *Terminal) Locale() string { return t.locale }
 
 func (t *Terminal) Color() grid.Depth { return t.color }
 
-// Wheel is the batching for the terminal's own reported name when it gave one,
-// and otherwise the one its environment suggests.
+// Wheel returns how the terminal groups wheel events, judged by its reported name or
+// else by its environment.
 func (t *Terminal) Wheel() input.Wheel {
 	return t.wheelProfile
 }
 
-// Close attempts every restoration step even after failure: output errors
-// must not leave raw mode active for the next terminal owner. If pending image
-// cleanup cannot settle within DrainGrace, it returns ErrImageCleanupIncomplete
-// without guessing which physical allocation the next owner may inherit.
+// Close restores the terminal. It goes on after an error, so raw mode never stays on, and
+// later calls return the same result. [ErrImageCleanupIncomplete] means that the terminal
+// did not answer in time and may keep some images.
 func (t *Terminal) Close() error {
 	t.closeOnce.Do(func() {
 		t.modeMu.Lock()
@@ -436,28 +374,22 @@ func (t *Terminal) Close() error {
 		t.cancelUploads(ErrClosed)
 		uploadErr := t.awaitImageCleanup()
 		close(t.stop)
-		// Wake both kernel waits and handover parking so shutdown can join the
-		// reader without requiring input or a child to return.
 		stopErr := t.inputReader.stop()
-		// A wake request is not a completed read. Modes and input belong to this
-		// session until the reader has actually stopped consuming the descriptor.
+		// The modes may change only after the reader has stopped.
 		<-t.readerDone
 		<-t.resizeDone
 		<-t.task.done
 
 		t.restoreErr = errors.Join(uploadErr, stopErr, t.closeOutput())
 		t.closeErr = JoinDelivery(t.restoreErr, t.writer.Err())
-		// The pump owns the event channel, so it has to have finished before anyone
-		// could observe the channel closed.
+		// Events is closed before Close returns.
 		<-t.pumpDone
 	})
 	return t.closeErr
 }
 
-// CloseAfter combines the caller's result with the restoration and final
-// delivery results. Use this at the end of a session that can already have
-// observed Writer().Err(). Repeated calls restore once and keep each caller's
-// result separate.
+// CloseAfter closes the terminal and joins result with the errors of restoring it and of
+// the writer. An error that result already contains is not repeated.
 func (t *Terminal) CloseAfter(result error) error {
 	closed := t.Close()
 	if result == nil {
@@ -466,18 +398,15 @@ func (t *Terminal) CloseAfter(result error) error {
 	return JoinDelivery(errors.Join(result, t.restoreErr), t.writer.Err())
 }
 
-// closeOutput releases only the display the session still owns. A child may
-// close its parent session after changing its own modes or descriptor flags.
+// closeOutput leaves the modes alone while a child has the terminal.
 func (t *Terminal) closeOutput() error {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	defer t.imageOwner.RevokeAll()
 	defer t.revokePendingImages()
-	// One deadline bounds the queued frames, image release and leave sequences, so
-	// raw mode is still restored when the display stops draining. It is restored
-	// last, in reverse acquisition order: cooked mode while mouse, paste and screen
-	// modes are still on would let a keystroke raise a signal or echo into the
-	// display before the leave sequence reaches it.
+	// One deadline covers all remaining output, so a terminal that stopped reading cannot
+	// keep raw mode on. Raw mode ends last: while mouse, paste and screen modes are still on,
+	// a key could raise a signal or echo.
 	errs := []error{t.output.SetWriteDeadline(time.Now().Add(DrainGrace))}
 	var final string
 	if t.ownsModes {
@@ -485,8 +414,7 @@ func (t *Terminal) closeOutput() error {
 		final = t.leaveSequence()
 	}
 	errs = append(errs, t.writer.stop(final))
-	// The descriptor deadline also bounds an outstanding system call.
-	// It must return before the caller's descriptor flags can be restored.
+	// No system call may still use the descriptor when its flags are restored.
 	<-t.writer.loopDone
 	var flagsErr error
 	if t.ownsModes {
@@ -503,12 +431,9 @@ func (t *Terminal) closeOutput() error {
 
 func (t *Terminal) leaveSequence() string { return t.task.leave() + t.title.leave() + t.modes.Leave() }
 
-// giveBack restores modes during startup rollback or a handover. The caller owns
-// an output deadline; Close instead queues these sequences behind pending frames.
+// giveBack expects a deadline on the output.
 func (t *Terminal) giveBack() []error {
 	var errs []error
-	// Session metadata is cleared before modes, so neither a task nor a title leaks
-	// into the next owner.
 	errs = append(errs, t.releaseImages())
 	if err := t.control(t.leaveSequence()); err != nil {
 		errs = append(errs, fmt.Errorf("term: give the terminal back: %w", err))
@@ -519,8 +444,7 @@ func (t *Terminal) giveBack() []error {
 	return errs
 }
 
-// control joins the session writer once it exists. Before that, during startup
-// and its rollback, nothing else owns the byte stream and the write is direct.
+// control writes directly as long as there is no writer.
 func (t *Terminal) control(value string) error {
 	if t.writer == nil {
 		_, err := t.output.WriteString(value)

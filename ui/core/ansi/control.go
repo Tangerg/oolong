@@ -4,13 +4,12 @@ import "strconv"
 
 const (
 	CSI = escapeText + string(rune(ControlIntroducer))
-	// ST is the seven-bit string terminator. Its C1 form is never emitted because
-	// that byte is also a UTF-8 continuation byte.
+	// ST is the string terminator. Its C1 form is a UTF-8 continuation byte, so it is
+	// never emitted.
 	ST = escapeText + string(rune(stringTerminatorFinal))
 )
 
-// Function is the final byte that selects an ECMA-48 or DEC control function.
-// Encoders share these mnemonics instead of spelling final bytes independently.
+// Function is the final byte that selects a control function.
 type Function byte
 
 const (
@@ -33,8 +32,8 @@ const (
 	DECSTBM Function = 'r'
 )
 
-// AppendCSI appends one control sequence with decimal parameters. Omitted
-// parameters take the function's protocol default.
+// AppendCSI appends a control sequence. Omitted parameters take the function's
+// protocol default.
 func AppendCSI(dst []byte, function Function, params ...int) []byte {
 	dst = append(dst, CSI...)
 	for i, param := range params {
@@ -46,8 +45,7 @@ func AppendCSI(dst []byte, function Function, params ...int) []byte {
 	return append(dst, byte(function))
 }
 
-// Mode is a DEC private mode. Its number is spelled once so that the halves
-// that set and reset it cannot drift apart.
+// Mode is a DEC private mode.
 type Mode uint16
 
 const (
@@ -55,26 +53,25 @@ const (
 	ModeAutoWrap Mode = 7
 	// ModeCursorVisible is DECTCEM.
 	ModeCursorVisible Mode = 25
-	// ModeAnyEventMouse reports motion without a button, so hover is visible.
+	// ModeAnyEventMouse also reports motion without a button.
 	ModeAnyEventMouse Mode = 1003
 	ModeFocusReports  Mode = 1004
-	// ModeSGRMouse is the only mouse coordinate encoding that works past column 223.
+	// ModeSGRMouse is the only encoding of coordinates past column 223.
 	ModeSGRMouse           Mode = 1006
 	ModeAltScreen          Mode = 1049
 	ModeBracketedPaste     Mode = 2004
 	ModeSynchronizedOutput Mode = 2026
 )
 
-// Set is DECSET for m.
+// Set is the sequence that turns m on.
 func (m Mode) Set() string { return m.sequence(SM) }
 
-// Reset is DECRST for m.
+// Reset is the sequence that turns m off.
 func (m Mode) Reset() string { return m.sequence(RM) }
 
 func (m Mode) sequence(function Function) string {
 	return CSI + string(rune(DECPrivate)) + strconv.Itoa(int(m)) + string(function)
 }
 
-// DECPrivate marks a parameter section as DEC's rather than ECMA-48's: a private
-// mode, and a terminal's answer about one.
+// DECPrivate begins the parameter section of a DEC private sequence.
 const DECPrivate = '?'

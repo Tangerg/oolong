@@ -8,15 +8,15 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-// EventResult controls propagation, focus and pointer capture. Consumption does not imply model mutation.
+// EventResult decides about propagation, focus and pointer capture. Consuming an event says
+// nothing about a change of the model.
 type EventResult struct {
 	Consumed bool
 	Capture  bool
 	Focus    bool
 }
 
-// Event coordinates belong to Target, not to the terminal or its parent. The
-// scene has already checked attachment, scope and current interaction eligibility.
+// Event is input for one target, in the coordinates of that target.
 type Event struct {
 	input    input.Event
 	target   Target
@@ -24,16 +24,14 @@ type Event struct {
 	delivery *byte
 }
 
-// A route keeps the original hit/focus as well as each callback's receiver.
-// Preview, propagation and commands returned by a handler all use this evidence.
+// inputRoute remembers where the input was aimed and who is receiving it.
 type inputRoute struct {
 	root            *Root
 	origin          Target
 	layout          *layoutSnapshot
 	turn, focusTurn *byte
 	pointer         bool
-	// crossesModal admits the origin's ancestors above an active modal, which
-	// hold that layer rather than sit beneath it. Only shortcuts cross it.
+	// crossesModal lets shortcuts reach the elements that contain the active modal layer.
 	crossesModal bool
 }
 
@@ -76,8 +74,7 @@ func (q inputRoute) checkTarget(target Target) error {
 	return nil
 }
 
-// eligible applies the interaction rule of this route: a shortcut route asks only
-// that n be enabled, because it reaches the ancestors that hold a modal layer.
+// A shortcut asks only that n be enabled, because it reaches elements around a modal layer.
 func (q inputRoute) eligible(n *node) bool {
 	if q.crossesModal {
 		return q.root.enabled(n)
@@ -85,18 +82,17 @@ func (q inputRoute) eligible(n *node) bool {
 	return q.root.allowed(n)
 }
 
-// Input returns the routed input in local coordinates.
 func (e Event) Input() input.Event { return e.input }
 
 func (e Event) Target() Target { return e.target }
 
-// Read returns a value staged in this pointer's arrival frame or, for other
-// input, the scene's current admitted frame. A missing projection is distinct
-// from a producer that deliberately staged the zero value.
-// After [Root.InvalidateGeometry], non-pointer input also reads false until a
-// replacing frame is admitted. That revokes coordinates only: keyboard routing
-// still follows focus, so a handler whose action does not depend on geometry
-// must not treat a false read as a rejected input.
+// Read returns what the frame this input belongs to staged for snapshot. For a pointer that
+// is the frame the pointer was aimed at, and otherwise the latest one. It reports false if
+// the frame staged nothing.
+//
+// After [Root.InvalidateGeometry] it also reports false for other input, until the next
+// frame. Keys still follow focus then, so an action that needs no geometry must not take
+// false for a refusal.
 func (e Event) Read[T any](snapshot *Snapshot[T]) (T, bool) {
 	var zero T
 	layout := e.route.layout
@@ -113,9 +109,8 @@ func (e Event) Read[T any](snapshot *Snapshot[T]) (T, bool) {
 	return snapshot.in(layout)
 }
 
-// CurrentLayout reports whether this input belongs to the latest admitted geometry.
-// It agrees with Read: input that is not a pointer belongs to the latest frame
-// while that frame's geometry is current.
+// CurrentLayout reports whether the input belongs to the latest frame and that frame is
+// still valid.
 func (e Event) CurrentLayout() bool {
 	r := e.route.root
 	if r == nil || r.closed {
@@ -140,7 +135,7 @@ func (e Event) checkDelivery() error {
 	return e.route.check(e.target)
 }
 
-// RequestFocus asks the scene to focus the target during its current delivery.
+// RequestFocus focuses the target.
 func (e Event) RequestFocus() error {
 	if err := e.checkDelivery(); err != nil {
 		return err
@@ -148,23 +143,22 @@ func (e Event) RequestFocus() error {
 	return e.route.root.RequestFocus(e.target)
 }
 
-// FocusNext moves focus to the next eligible target while this delivery is current.
+// FocusNext moves focus while this event is being delivered.
 func (e Event) FocusNext() bool { return e.checkDelivery() == nil && e.route.root.FocusNext() }
 
-// FocusPrev moves focus to the previous eligible target while this delivery is current.
+// FocusPrev moves focus while this event is being delivered.
 func (e Event) FocusPrev() bool { return e.checkDelivery() == nil && e.route.root.FocusPrev() }
 
-// Result answers this event for a handler that reports only whether it consumed the
-// input. A consumed left-button press also takes focus and captures the pointer, so
-// the drag and release completing the gesture come back to this target even after the
-// pointer leaves it. Every other consumed event only stops propagation.
+// Result is the answer of a handler that only knows whether it consumed the input. A
+// consumed press of the left button also takes focus and captures the pointer, so that the
+// drag and the release come back even after the pointer left the target.
 func (e Event) Result(consumed bool) EventResult {
 	mouse, pointer := e.input.(input.Mouse)
 	press := consumed && pointer && mouse.Presses(input.ButtonLeft)
 	return EventResult{Consumed: consumed, Capture: press, Focus: press}
 }
 
-// Capture claims and consumes this delivered press until release or revocation.
+// Capture consumes this press and claims the pointer until its release.
 func (e Event) Capture() error {
 	if err := e.checkDelivery(); err != nil {
 		return err
@@ -178,9 +172,8 @@ func (e Event) Capture() error {
 	return nil
 }
 
-// CapturedInput binds a report to at most one layout. A report captured
-// during admission carries the writer evidence needed to verify that exact
-// candidate after settlement. A later layout cannot retarget the report.
+// CapturedInput is input tied to the layout it was aimed at. A later layout cannot change
+// its target.
 type CapturedInput struct {
 	bytes           int
 	input           input.Event
@@ -191,15 +184,15 @@ type CapturedInput struct {
 
 func (c CapturedInput) Input() input.Event { return c.input }
 
-// ByteSize returns the queue charge established at admission. A zero capture has no charge.
+// ByteSize is what the input costs in a queue.
 func (c CapturedInput) ByteSize() int { return c.bytes }
 
-// CaptureInput associates physical input with the writer's completed prefix at
-// Mouse.At, or its reception time when At is zero. writtenAt must be a pure,
-// concurrency-safe query and return false for uncertain or expired evidence.
-// Invalid input returns a zero capture; uncertain coordinates retain no hit map.
-// Equality with layout admission cannot prove which geometry preceded the input.
-// This operation and CapturePresentedInput may run outside the UI owner.
+// CaptureInput ties input from the terminal to the last layout that was written when it
+// arrived: at Mouse.At, or now if that is zero. writtenAt must be pure and safe for
+// concurrent use, and must report false when it does not know. Without that answer the
+// pointer hits nothing. Invalid input returns a zero capture.
+//
+// CaptureInput and CapturePresentedInput may run on any goroutine.
 func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64, bool)) CapturedInput {
 	size, err := input.Validate(event)
 	if err != nil {
@@ -230,12 +223,10 @@ func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64
 	return captured
 }
 
-// CapturePresentedInput binds synthetic pointer intent to a completed writer
-// prefix observed by its source at admission. It does not infer causal order from
-// the clock. Physical reports must use CaptureInput instead. The source must
-// capture before buffering, using this root's writer sequence space; expired or
-// unsettled geometry returns a zero capture. Mouse.At remains gesture timing.
-// The immutable geometry query is safe outside the UI owner.
+// CapturePresentedInput ties synthetic pointer input to a layout that its source saw
+// written, named by the sequence of this root's writer. The source must capture before it
+// buffers. A layout that is no longer known returns a zero capture. Mouse.At only times the
+// gesture.
 func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) CapturedInput {
 	size, err := input.Validate(mouse)
 	if err != nil {
@@ -248,8 +239,7 @@ func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) Capture
 	return CapturedInput{bytes: size, input: input.Stamp(mouse, time.Now()), root: r, layout: layout}
 }
 
-// Only a new writer sequence can prove that this layout was written before
-// its admission. Inherited or repeated sequences cannot identify a candidate.
+// Only a sequence of its own proves when this layout was written.
 func (s *layoutSnapshot) matchesWrite(sequence uint64, at time.Time) bool {
 	return s.sequence == sequence && !s.writeReady.IsZero() &&
 		at.After(s.writeReady) && !at.Equal(s.admittedAt)
@@ -273,9 +263,8 @@ func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSna
 	return nil
 }
 
-// Handle injects synthetic input against the owner's current written geometry.
-// Physical input must use CaptureInput with transport completion evidence; an
-// event timestamp alone cannot prove which output had completed at its arrival.
+// Handle sends synthetic input to the last written layout. Input from the terminal needs
+// [Root.CaptureInput], because its time alone does not say what had been written by then.
 func (r *Root) Handle(event input.Event) bool {
 	size, err := input.Validate(event)
 	if err != nil {
@@ -284,15 +273,15 @@ func (r *Root) Handle(event input.Event) bool {
 	return r.HandleInput(CapturedInput{bytes: size, input: event, root: r, layout: r.frames.written})
 }
 
-// HandleInput routes an arrival snapshot while checking current attachment and interaction eligibility.
+// HandleInput sends captured input to targets that are still attached and eligible.
 func (r *Root) HandleInput(event CapturedInput) bool {
 	if r.mutable() != nil || event.root != r {
 		return false
 	}
 	held := r.capture
 	if held.endsOn(event.input) {
-		// Eligibility and lifecycle callbacks can unwind before routing. The
-		// physical edge must still end its old gesture, never a reentrant one.
+		// Callbacks can panic before the event is routed. The release must still end its own
+		// gesture, and no newer one.
 		defer r.finishCapture(held, r.resolve(held.target))
 	}
 	r.inputTurn = new(byte)
@@ -314,8 +303,8 @@ func (r *Root) HandleInput(event CapturedInput) bool {
 	return consumed || r.inputTurn != turn
 }
 
-// A reported repeat belongs to the press that started it. Keep only the
-// repeating key, without retaining a detached node or arbitrary input text.
+// A repeat belongs to the press that started it. Only the key is kept, not the node or
+// any text.
 type repeatOrigin struct {
 	target Target
 	epoch  *byte
@@ -337,10 +326,9 @@ func (r *Root) foreignRepeat(origin *node, key input.Key) bool {
 	return false
 }
 
-// keyboard routes input that follows focus. Shortcuts see a key first. A modal
-// layer that has not reached the screen as it is now composed takes nothing typed,
-// because the key or paste was meant for what the user could see; terminal reports
-// and focus notices still arrive.
+// keyboard routes input that follows focus. Shortcuts see a key first. A modal layer that
+// has not been written as it is now gets nothing typed, which was meant for what the user
+// could see. Terminal reports and focus notices still arrive.
 func (r *Root) keyboard(event input.Event) bool {
 	route := r.keyboardRoute(r.focus, r.modal())
 	if len(route) == 0 {
@@ -360,7 +348,7 @@ func (r *Root) keyboard(event input.Event) bool {
 	return q.bubble(event)
 }
 
-// typed reports whether event is something a person entered.
+// typed reports whether a person entered event.
 func typed(event input.Event) bool {
 	switch event.(type) {
 	case input.Key, input.Paste:
@@ -370,9 +358,8 @@ func typed(event input.Event) bool {
 	}
 }
 
-// shortcuts offers a key to the Shortcut of every node from the root content down
-// to the origin, including those above an active modal. Those the modal holds are part
-// of what the user has to see before typing at it.
+// shortcuts offers a key to every node from the root down to the origin, including those
+// around an active modal layer.
 func (q inputRoute) shortcuts(event input.Event) bool {
 	if _, ok := event.(input.Key); !ok {
 		return false
@@ -394,8 +381,8 @@ func (q inputRoute) shortcuts(event input.Event) bool {
 	return false
 }
 
-// A modal can reuse the same children for a new decision. Both its content
-// version and the child attachments must have reached the writer.
+// A modal can reuse its children for a new decision, so both its content version and the
+// attachments of the children must have been written.
 func (r *Root) presented(modal *node) bool {
 	if shown, ok := r.frames.written.lookup(modal.target()); !ok || shown.content != r.contentVersion(modal) {
 		return false
@@ -489,7 +476,6 @@ func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event inpu
 			return EventResult{Consumed: true}
 		}
 	}
-	// Capturing a gesture claims it, so a capture implies consumption.
 	if result.Capture {
 		result.Consumed = true
 		_ = delivery.Capture()

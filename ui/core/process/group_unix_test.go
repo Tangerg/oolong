@@ -40,8 +40,8 @@ func TestSignalGroupTerminatesDescendantsBeforeReapingTheLeader(t *testing.T) {
 		t.Fatalf("descendant startup = %q, %v", ready, err)
 	}
 	testcheck.NoError(t, process.SignalGroup(command.Process, syscall.SIGKILL))
-	// The descendant inherits this pipe. EOF proves it released its descriptor
-	// without consulting a numeric PID that its own parent might already reap.
+	// The descendant has inherited the pipe, so the end of the output shows that it is
+	// gone.
 	if _, err := io.ReadAll(reader); err != nil {
 		t.Fatalf("descendant retained the group's output after termination: %v", err)
 	}
@@ -92,8 +92,6 @@ func TestRunGroupDoesNotStartAfterCancellation(t *testing.T) {
 	}
 }
 
-// A descendant that inherited the output would keep Wait copying forever; the
-// group ends with its leader, so the run returns without any drain delay.
 func TestRunGroupEndsDescendantsThatHoldItsOutput(t *testing.T) {
 	var output strings.Builder
 	cmd := shell("sleep 60 & echo done")
@@ -140,8 +138,6 @@ func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
 	}
 }
 
-// shell leaves cancellation to RunGroup, which signals the whole group rather than
-// only the leader as CommandContext would.
 func shell(script string) *exec.Cmd {
 	return exec.Command("sh", "-c", script) //nolint:noctx,gosec // RunGroup owns cancellation; every script is a test constant.
 }

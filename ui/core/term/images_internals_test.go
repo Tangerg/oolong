@@ -41,7 +41,7 @@ func uploadTerminal(t *testing.T, destination io.Writer) *Terminal {
 	return terminal
 }
 
-// Admit synchronously so a fixture can inject a reply for this exact request.
+// beginUpload returns once the request is queued, so that the test can send its reply.
 func beginUpload(ctx context.Context, t *testing.T, terminal *Terminal, png []byte) <-chan uploadResult {
 	t.Helper()
 	upload, err := terminal.startUpload(ctx, png)
@@ -407,8 +407,6 @@ func TestImageUploadReportsTheWriterFrameLimit(t *testing.T) {
 func TestImageCancelledBeforeAdmissionLeavesNoAllocation(t *testing.T) {
 	terminal := uploadTerminal(t, io.Discard)
 	ctx := &delayedImageCancellation{done: make(chan struct{})}
-	// Model cancellation just after the first context check, before
-	// the terminal has finished preparing the frame.
 	ctx.afterCheck = sync.OnceFunc(func() {
 		ctx.cancelled.Store(true)
 		close(ctx.done)

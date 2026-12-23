@@ -8,9 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/deadline"
 )
 
-// The timer is driven by a clock, so the clock is controlled: these state when a
-// wake-up arrives, not how promptly a loaded machine manages to deliver one.
-
 func armed(t *testing.T, timer *deadline.Timer) bool {
 	t.Helper()
 	synctest.Wait()
@@ -49,8 +46,6 @@ func TestAScheduledDeadlineWakesTheDriver(t *testing.T) {
 }
 
 func TestADeadlineAlreadyPastWakesTheDriverAtOnce(t *testing.T) {
-	// The one correctness decision in here: arming for a negative duration is not a
-	// thing a timer does, and the driver still has to be told.
 	synctest.Test(t, func(t *testing.T) {
 		timer := deadline.NewTimer()
 		defer timer.Stop()
@@ -75,8 +70,6 @@ func TestNoDeadlineDisarmsAnArmedTimer(t *testing.T) {
 }
 
 func TestReschedulingDiscardsTheDeadlineItReplaces(t *testing.T) {
-	// The driver schedules on every turn, so only the newest answer may arrive: a
-	// stale wake-up would settle something that is no longer waiting.
 	synctest.Test(t, func(t *testing.T) {
 		timer := deadline.NewTimer()
 		defer timer.Stop()

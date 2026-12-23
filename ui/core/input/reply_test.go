@@ -8,17 +8,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-// TestAPrivateMarkerIsNeverAKeystroke is the rule, and the two below are what it was
-// found by. A key never carries a private marker, so a sequence that does is a
-// terminal answering — and reading one as a key puts whatever the terminal said into
-// whatever had focus.
 func TestAPrivateMarkerIsNeverAKeystroke(t *testing.T) {
 	for _, in := range []string{
-		"\x1b[?31u",       // the keyboard flags, which used to decode as U+001F
-		"\x1b[?0u",        // the same, with nothing turned on
+		"\x1b[?31u",       // the keyboard flags
+		"\x1b[?0u",        // the keyboard flags with nothing turned on
 		"\x1b[?1;2;3;4$y", // a mode report, which nothing here asks for
-		"\x1b[>0;276;0c",  // the version, which nothing used to read
-		"\x1b[?2026$y",    // synchronised output's own report
+		"\x1b[>0;276;0c",  // the version
+		"\x1b[?2026$y",    // the report of synchronized output
 		"\x1b[<1;2;3z",    // a mouse marker with a final byte that is not a mouse report
 	} {
 		for _, ev := range feed(in) {
@@ -29,10 +25,6 @@ func TestAPrivateMarkerIsNeverAKeystroke(t *testing.T) {
 	}
 }
 
-// TestTheKeyboardFlagsRead is the answer to what a terminal actually turned on.
-// Asking is not the same as being answered: a terminal may take the request for
-// unambiguous codes and give nothing for releases, and nothing in the events
-// themselves says so.
 func TestTheKeyboardFlagsRead(t *testing.T) {
 	got, ok := one(t, "\x1b[?31u").(input.KeyboardFlags)
 	if !ok {
@@ -50,8 +42,6 @@ func TestTheKeyboardFlagsRead(t *testing.T) {
 		}
 	}
 
-	// The case the whole thing exists for: the protocol is live and releases will
-	// never come.
 	partial := one(t, "\x1b[?1u").(input.KeyboardFlags)
 	if !partial.Features.Has(input.KeyboardDisambiguate) {
 		t.Error("disambiguation was not reported")
@@ -79,15 +69,12 @@ func TestTheVersionRead(t *testing.T) {
 	if got.Kind != 0 || got.Version != 276 || got.Patch != 0 {
 		t.Errorf("got %+v, want kind 0 version 276 patch 0", got)
 	}
-	// The numbers come back as the terminal sent them, however it packs them.
 	alacritty := one(t, "\x1b[>0;10000;1c").(input.DeviceVersion)
 	if alacritty.Version != 10000 {
 		t.Errorf("version = %d, want it unchanged", alacritty.Version)
 	}
 }
 
-// TestTheVersionStringRead. It is the query the terminals that answer nothing else
-// answer, and it used to arrive as Alt+Shift+P and fourteen more keystrokes.
 func TestTheVersionStringRead(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"\x1bP>|kitty(0.32.2)\x1b\\", ">|kitty(0.32.2)"},
@@ -106,8 +93,6 @@ func TestTheVersionStringRead(t *testing.T) {
 	}
 }
 
-// TestTheVersionIntroducerIsAlsoAKeystroke, exactly as the other one is. Nothing a
-// person types after Alt+Shift+P looks like a reply.
 func TestTheVersionIntroducerIsAlsoAKeystroke(t *testing.T) {
 	for _, in := range []string{
 		"\x1bP",      // the chord alone
@@ -147,7 +132,6 @@ func TestAVersionStringSplitAcrossReads(t *testing.T) {
 }
 
 func TestBothStringsShareTheirBound(t *testing.T) {
-	// One accumulator, two introducers: the runaway rule is the same for both.
 	for _, tc := range []struct {
 		intro string
 		want  []input.Event

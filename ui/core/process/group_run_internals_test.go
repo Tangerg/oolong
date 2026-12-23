@@ -22,8 +22,7 @@ func TestLostExitIdentityCannotAuthorizeAGroupSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	// The stale owner's numeric ID now names this controlled live group. Its
-	// released handle cannot acquire either signaling or reaping authority.
+	// staleProcess stands for an earlier process with the same ID.
 	staleProcess, err := os.FindProcess(cmd.Process.Pid)
 	testcheck.NoError(t, err)
 	stale := &exec.Cmd{Process: staleProcess}

@@ -1,12 +1,11 @@
-// Package present coalesces redraw requests and waits for accepted output to
-// finish, preventing fast event sources from queuing redundant terminal frames.
-// Its driver owns clocks and I/O so pacing can be tested independently.
+// Package present decides when a frame is drawn. Requests coalesce, and no frame is queued
+// behind one that is still being written. Its driver owns the clock and the I/O.
 package present
 
 import "time"
 
-// debt orders what the next frame must satisfy. Requests only raise it, so many
-// collapse into one draw and a later plain request cannot downgrade a repaint.
+// debt is what the next frame owes. Requests only raise it, so a plain one cannot replace
+// a repaint.
 type debt uint8
 
 const (
@@ -15,49 +14,37 @@ const (
 	repaintDebt
 )
 
-// Presenter belongs to one driver goroutine so frame admission and completion
-// have one owner. Concurrent use is unsupported.
+// Presenter belongs to one goroutine.
 type Presenter struct {
 	owed debt
 
-	// queued and written project one writer's acceptance and completion watermarks.
-	// Completion can arrive during draw, before its accepted sequence is returned.
+	// queued and written are sequences of the writer. A frame can be written before draw
+	// returns its sequence.
 	queued, written uint64
 
-	// Driver timestamps may be zero; only nil means no history or deadline.
+	// A driver's clock may stand at zero, so nil means no time.
 	drawnAt *time.Time
 	dueAt   *time.Time
-	// drawing is the unfinished frame's time. It excludes reentry and establishes
-	// pacing for requests made by its composition callback.
+	// drawing is the time of the frame being drawn. It refuses reentry and paces requests
+	// made by that frame.
 	drawing *time.Time
 }
 
-// Request asks for a frame, now. It never draws: it records that one is owed, and
-// cancels any wait a throttled request had put in the way.
+// Request asks for a frame without pacing.
 func (p *Presenter) Request() {
 	p.owed = max(p.owed, frameDebt)
 	p.dueAt = nil
 }
 
-// RequestFull asks for a frame drawn from scratch, for when what the terminal is
-// showing can no longer be trusted.
+// RequestFull asks for a repaint, because what the terminal shows is unknown.
 func (p *Presenter) RequestFull() {
-	// Through Request, so a repaint is never left waiting behind a throttled stream: the
-	// terminal's contents are no longer known, and pacing a correction is pointless.
 	p.Request()
 	p.owed = repaintDebt
 }
 
 // RequestBy asks for a frame no sooner than minInterval after the last one, and reports
-// whether pacing permits it straight away; unfinished output still holds drawing.
-//
-// It is for sources that fire faster than a terminal can usefully be redrawn — a token
-// stream, a scroll wheel held down. A request too soon still owes a frame: the interval
-// decides when it is drawn, not whether. It arms [Presenter.DueAt] so a driver that parks
-// knows when to wake, and [Presenter.Present] holds the frame until then.
-// During drawing, the unfinished frame establishes the next request's interval.
-// Coalesced requests keep their earliest deadline, so a later interval cannot
-// postpone work already due.
+// whether that time has come. A request that is too soon is still owed, at the time
+// [Presenter.DueAt] reports. The earliest time wins.
 func (p *Presenter) RequestBy(now time.Time, minInterval time.Duration) bool {
 	p.rebaseClock(now)
 	if p.owed != noDebt && p.dueAt == nil {
@@ -81,25 +68,15 @@ func (p *Presenter) RequestBy(now time.Time, minInterval time.Duration) bool {
 	return true
 }
 
-// Present draws the owed frame, if one is owed and the terminal is not still busy
-// with the last, and reports whether it drew.
+// Present draws the owed frame unless the last one is still being written, and reports
+// whether it drew.
 //
-// draw is given whether this frame must be a repaint from scratch, and returns the
-// writer sequence its bytes were queued under — zero when it queued nothing. A
-// frame that reached the writer becomes the one being waited for, so the next
-// request coalesces instead of piling a second frame behind the first.
-// Sequences belong to one writer lifetime and increase with accepted output.
-// Wrote may report completion before draw returns its sequence.
+// draw is told whether to repaint everything, and returns the writer's sequence for its
+// output or zero if there was none. The next frame waits for [Presenter.Wrote] to reach
+// that sequence, which can happen before draw returns.
 //
-// A failed draw does not satisfy the request. Its full-repaint requirement remains
-// and the retry is due at once, so a caller that can recover tries again; a caller
-// for which frame construction is fatal can return the error. A nonzero sequence still records
-// accepted output even when draw also returns an error; the next draw waits for Wrote
-// to settle that output before retrying the incomplete request.
-// Requests made by draw belong to a later frame. Present is not reentrant and panics
-// if draw calls it again before returning.
-// Once a draw starts its pacing deadline is spent. A refusal remains ready for
-// the next driver wakeup without continuously rearming an expired timer.
+// If draw fails, the request remains and is due at once, after any output it did queue is
+// written. A request made by draw is for a later frame. Present panics if draw calls it.
 func (p *Presenter) Present(now time.Time, draw func(full bool) (uint64, error)) (bool, error) {
 	if p.drawing != nil {
 		panic("present: Present is not reentrant")
@@ -132,10 +109,7 @@ func (p *Presenter) Present(now time.Time, draw func(full bool) (uint64, error))
 	return true, nil
 }
 
-// rebaseClock forgets pacing deadlines from a later clock epoch. Production callers
-// normally pass a monotonic time, but Presenter accepts a clock value precisely so a
-// driver can own time and a test can control it. A clock that moved backwards cannot
-// meaningfully owe a wait measured from the old epoch.
+// rebaseClock forgets the deadlines of a clock that was set back.
 func (p *Presenter) rebaseClock(now time.Time) {
 	if p.drawnAt != nil && now.Before(*p.drawnAt) {
 		p.drawnAt = nil
@@ -143,18 +117,14 @@ func (p *Presenter) rebaseClock(now time.Time) {
 	}
 }
 
-// Wrote reports that the writer has finished with everything up to seq. The frame
-// being waited for is released once seq reaches it. Earlier receipts cannot move
-// completion backwards, including when called from draw before its sequence returns.
+// Wrote reports that the writer is done with everything up to seq. An older sequence
+// changes nothing.
 func (p *Presenter) Wrote(seq uint64) {
 	p.written = max(p.written, seq)
 }
 
-// DueAt is when a turned-away throttled request becomes allowed, if one is pending.
-//
-// A driver that parks until something happens has to know to wake then, or the last
-// update of a burst is never drawn. While a frame is in flight, no timer is
-// actionable: Wrote is the wakeup that makes the retained deadline eligible.
+// DueAt is when a paced request may be drawn, if one waits. There is none while a frame is
+// being written, because Wrote wakes the driver.
 func (p *Presenter) DueAt() (time.Time, bool) {
 	if p.dueAt == nil {
 		return time.Time{}, false

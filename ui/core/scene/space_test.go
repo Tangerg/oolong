@@ -8,8 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// A popup is laid out from where the frame being painted shows its owner, wherever that
-// is in the tree and however much of it an ancestor cuts off.
 func TestALayoutFindsWhatThisFrameHasAlreadyPainted(t *testing.T) {
 	block := scene.NewElement
 	owner, hidden := block(scene.ElementConfig{}), block(scene.ElementConfig{})
@@ -47,7 +45,7 @@ func TestALayoutFindsWhatThisFrameHasAlreadyPainted(t *testing.T) {
 		{Element: block(scene.ElementConfig{}), Size: layout.Fixed(1)}, {Element: page.Element(), Size: layout.Flex(1)},
 	}}).Element())
 	draw(t, r, 12, 8, 0)
-	// The owner starts at 3,2 of the page and is cut off after column 6.
+	// The owner starts at (3, 2) of the page and is cut off after column 6.
 	want := image.Rect(1, 1, 5, 3)
 	if len(found) != 1 || found["owner"] != want || room != image.Pt(10, 6) {
 		t.Fatalf("in %v found %v, want the owner at %v", room, found, want)

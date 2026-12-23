@@ -12,14 +12,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/process"
 )
 
-// stageEnv is how the helper below knows which run of itself it is.
 const stageEnv = "OOLONG_RELAUNCH_STAGE"
 
-// TestRelaunchHelper is not a test. It is the program the real test runs, in a
-// process of its own, because a relaunch replaces the process that asks for one and
-// there would be no test left to report the result.
-//
-// It reports which run it is and what process it is, then relaunches itself once.
+// TestRelaunchHelper is the program that the other tests start, because Relaunch replaces
+// the process that calls it.
 func TestRelaunchHelper(t *testing.T) {
 	stage := os.Getenv(stageEnv)
 	if stage == "" {
@@ -43,8 +39,7 @@ func TestRelaunchHelper(t *testing.T) {
 		fmt.Printf("relaunch failed: %v\n", err)
 		os.Exit(1)
 	}
-	// Reached on Windows, where a process cannot be replaced and the exit code of
-	// the one that ran comes back instead. Unreachable everywhere else.
+	// Only Windows gets here, with the exit code of the second run.
 	os.Exit(code)
 }
 
@@ -78,14 +73,12 @@ func TestRelaunchStartsTheProgramAgain(t *testing.T) {
 	if len(pids) != 2 {
 		t.Fatalf("the program ran %d times, want 2:\n%s", len(pids), out)
 	}
-	// The second run saw the value the first one set, which is the environment
-	// question: the test appends to os.Environ, so the name is in there twice and
-	// only the last value ending the loop proves which one won.
+	// The environment of the second run has the name twice, and the last value must win.
 	if stages[0] != "1" || stages[1] != "2" {
 		t.Fatalf("the runs saw stages %v, want [1 2]:\n%s", stages, out)
 	}
 	if runtime.GOOS == "windows" {
-		return // a process cannot be replaced there, only run beside
+		return // Windows cannot replace a process.
 	}
 	if pids[0] != pids[1] {
 		t.Errorf("%s then %s: the process was not replaced, it was spawned", pids[0], pids[1])

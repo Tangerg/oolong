@@ -13,8 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// at is a keystroke that arrived at a given moment, which is what a sequence is judged
-// by. The zero time means nothing timed it.
 func at(chord input.Chord, when time.Time) input.Key {
 	return input.Key{Code: chord.Code, Rune: chord.Rune, Mods: chord.Mods, At: when}
 }
@@ -66,9 +64,6 @@ func match(matcher *keymap.Matcher, bindings *keymap.Map, key input.Key) (keymap
 }
 
 func TestAChordSurvivesBeingWrittenDownAndReadBack(t *testing.T) {
-	// A keybinding in a configuration file is a string, and the whole point of writing
-	// one is that it comes back as the keystroke it names. Anything that only goes one
-	// way is a binding a user can write and never press.
 	for _, chord := range []input.Chord{
 		{Code: input.Enter},
 		{Code: input.Esc},
@@ -103,8 +98,6 @@ func TestAChordSurvivesBeingWrittenDownAndReadBack(t *testing.T) {
 }
 
 func TestWhatIsNotAKeystrokeIsNotReadAsOne(t *testing.T) {
-	// Guessing would be worse than refusing: "contrl+a" is a typo in somebody's
-	// configuration, and reading it as the letter c binds a key they never asked for.
 	for _, s := range []string{"", "ctrl+", "contrl+a", "unknown", "char", "f36", "f0", "ab"} {
 		if chord, ok := input.ParseChord(s); ok {
 			t.Errorf("%q was read as %+v, want it refused", s, chord)
@@ -123,7 +116,6 @@ func TestASequenceIsWrittenWithSpacesBetweenTheChords(t *testing.T) {
 	if got := keys.String(); got != "ctrl+x ctrl+s" {
 		t.Fatalf("written back as %q", got)
 	}
-	// The space bar has a name, so there is nothing ambiguous to split on.
 	spaced, ok := input.ParseKeys("ctrl+x space")
 	if !ok || len(spaced) != 2 || spaced[1] != (input.Chord{Code: input.Character, Rune: ' '}) {
 		t.Fatalf("a sequence ending in the space bar read as %+v (ok=%v)", spaced, ok)
@@ -141,12 +133,9 @@ func TestAKeystrokeNamesTheActionItIsBoundTo(t *testing.T) {
 	if !mine || action != "delete-word-back" {
 		t.Fatalf("ctrl+w = %q (mine=%v)", action, mine)
 	}
-	// A keystroke the map says nothing about is not the map's, which is what lets it
-	// carry on to whatever else might want it.
 	if _, mine := match(&keymap.Matcher{}, m, input.Key{Code: input.Character, Rune: 'q'}); mine {
 		t.Error("the map claimed a keystroke nothing was bound to")
 	}
-	// A key coming back up is not a keystroke.
 	up := input.Key{Code: input.Character, Rune: 'w', Mods: input.Ctrl, Transition: input.Release}
 	if _, mine := match(&keymap.Matcher{}, m, up); mine {
 		t.Error("the map answered a key being let go of")
@@ -176,8 +165,6 @@ func TestASequenceIsFinishedByItsLastChord(t *testing.T) {
 	var matcher keymap.Matcher
 	now := time.Unix(1700000000, 0)
 
-	// The first chord is the map's and names nothing yet. Consumed all the same: a
-	// caller that passed it on would let half a sequence act somewhere else too.
 	action, mine := match(&matcher, m, at(input.Chord{Rune: 'g'}, now))
 	if !mine || action != "" {
 		t.Fatalf("the first chord = %q (mine=%v), want it taken and nothing done", action, mine)
@@ -195,8 +182,6 @@ func TestASequenceIsFinishedByItsLastChord(t *testing.T) {
 }
 
 func TestASequenceLeftTooLongIsOver(t *testing.T) {
-	// The pause is the whole difference between a sequence and two keystrokes that
-	// happen to be adjacent, and only the arrival time can tell them apart.
 	m := &keymap.Map{}
 	m.SetTimeout(100 * time.Millisecond)
 	m.Bind("go-to-top", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
@@ -213,8 +198,6 @@ func TestASequenceLeftTooLongIsOver(t *testing.T) {
 		t.Fatalf("the late chord did not begin the sequence again: %q (mine=%v)", matcher.Keys().String(), mine)
 	}
 
-	// A chord that does not continue what was being typed is read on its own, because
-	// the user has plainly stopped spelling one thing and started another.
 	action, mine = match(&matcher, m, at(input.Chord{Rune: 'q'}, now.Add(time.Second)))
 	if !mine || action != "quit" {
 		t.Fatalf("the chord that broke off the sequence = %q (mine=%v)", action, mine)
@@ -250,8 +233,6 @@ func TestASequenceFromTheFutureDoesNotJoinThePresent(t *testing.T) {
 }
 
 func TestAKeystrokeNothingTimedNeverGoesStale(t *testing.T) {
-	// A caller feeding synthetic events has no clock in them, and a
-	// sequence that could never be completed would be worse than one with no deadline.
 	m := &keymap.Map{}
 	m.SetTimeout(time.Nanosecond)
 	m.Bind("go-to-top", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
@@ -410,9 +391,6 @@ func TestBindingTheSameKeysAgainReplacesWhatTheyDid(t *testing.T) {
 }
 
 func TestUnbindingLeavesNothingBehindToSwallowAKeystroke(t *testing.T) {
-	// A tree pruned in place keeps the node the sequence went through, and a node with
-	// nothing under it takes the keystroke and names nothing — a key that stops working
-	// for a reason nobody can see.
 	m := &keymap.Map{}
 	m.Bind("go-to-top", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 	if !m.Unbind(input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'}) {
@@ -427,7 +405,6 @@ func TestUnbindingLeavesNothingBehindToSwallowAKeystroke(t *testing.T) {
 }
 
 func TestAnActionListsItsKeysInTheOrderTheyWereBound(t *testing.T) {
-	// Order is part of the binding model rather than an iteration accident.
 	m := &keymap.Map{}
 	m.Bind("delete-word-back", input.Ctrl.Rune('w'))
 	m.Bind("delete-word-back", input.Alt.With(input.Backspace))
@@ -468,9 +445,7 @@ func TestAnActionRetainsItsIdentifier(t *testing.T) {
 }
 
 func TestShiftAndTabAreOneKeystrokeHoweverTheTerminalSpelledIt(t *testing.T) {
-	// The legacy sequence and the Kitty protocol report the same physical keystroke
-	// two different ways. A binding can only name one of them, so the two are decoded
-	// into one — or shift+tab moves the keyboard on half the terminals there are.
+	// A terminal sends CSI Z, or CSI 9;2u with the Kitty protocol.
 	m := &keymap.Map{}
 	m.Bind("focus-prev", input.Shift.With(input.Tab))
 
@@ -491,9 +466,6 @@ func TestShiftAndTabAreOneKeystrokeHoweverTheTerminalSpelledIt(t *testing.T) {
 }
 
 func TestAKeybindingSurvivesAConfigurationFile(t *testing.T) {
-	// The reason the round trip has to be exact: a keybinding written to a file and
-	// read back has to be the same keystroke. Implementing the text encoding is what
-	// lets any of the usual decoders fill a map in without being told how.
 	var keys map[keymap.Action]input.Keys
 	if err := json.Unmarshal([]byte(`{
 		"delete-word-back": "ctrl+w",
@@ -665,8 +637,6 @@ func TestKeybindingTextPreservesWhitespaceAndCannotEmitTerminalControls(t *testi
 	if _, ok := input.ParseChord("\xff"); ok {
 		t.Fatal("invalid UTF-8 became a replacement-character binding")
 	}
-	// A control character is never a key's identity, so a chord naming one could
-	// never match; it is refused rather than written as a dead binding.
 	for _, invalid := range []input.Chord{{Code: input.Enter, Rune: 'z'}, {Mods: 255, Rune: 'x'}, {Rune: 0xd800}, input.Ctrl.Rune('\t'), {Rune: '\x1b'}} {
 		if _, err := invalid.MarshalText(); err == nil {
 			t.Fatalf("an unrepresentable chord serialized successfully: %#v", invalid)

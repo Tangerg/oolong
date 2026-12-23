@@ -7,8 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// CurrentLayout and Read used to disagree for keys: Read refused revoked geometry
-// while CurrentLayout still claimed the input belonged to it.
 func TestKeyboardInputAgreesAboutRevokedGeometry(t *testing.T) {
 	var current []bool
 	element := scene.NewElement(scene.ElementConfig{

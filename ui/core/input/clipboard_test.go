@@ -196,8 +196,8 @@ func TestOversizedClipboardRepliesSettleAcrossDecoderBoundaries(t *testing.T) {
 	}
 }
 
-// These are the bytes tmux sends when get-clipboard asks the outer terminal: it
-// leaves the selection empty because xterm named "s0" for tmux's unnamed query.
+// tmux answers like this when its terminal has named several selections, as xterm does with
+// "s0".
 func TestAClipboardReplyNamingNoSelectionAnswersTheRead(t *testing.T) {
 	for _, tc := range []struct {
 		name, payload string

@@ -1,6 +1,5 @@
-// Package link keeps detection independent of presentation, opening policy and
-// the local filesystem. Ambiguous file references require the caller's evidence
-// through Detect; text from another machine cannot authorize a local lookup.
+// Package link finds URLs and file references in text. It neither opens them nor reads
+// the file system.
 package link
 
 import (
@@ -24,26 +23,18 @@ var kindNames = [...]string{URL: "url", File: "file"}
 func (k Kind) String() string { return enum.Name(kindNames[:], k, "Kind") }
 
 type Link struct {
-	// Start and End are the byte range of the text that was matched, so a caller can
-	// attach the destination to its own representation of that range.
+	// Start and End are the byte range of the match.
 	Start, End int
 	Kind       Kind
-	// Target is the destination. It is not always the matched text: a bare host is
-	// given the scheme it was written without, a quoted path loses its quotes, and a
-	// line and column suffix is taken off and reported separately.
+	// Target is the destination. It differs from the match for a bare host, which gets a
+	// scheme, for a quoted path, which loses its quotes, and for a path with a position.
 	Target string
-	// Line and Column are where in a file the reference points, counting from one, or
-	// zero when it did not say. Both are always zero for a URL.
-	// Decimal positions may have leading zeros. A zero or overflowing token refuses
-	// the complete position suffix; the path itself remains a link without a location.
-	//
-	// "src/main.go:42" is the shape a compiler, a stack trace and a model all use, and
-	// a link that opened the file at the top would throw away the useful half of what
-	// was written.
+	// Line and Column are the position after a path, as in src/main.go:42, counted from
+	// one. Zero means none. A position with a zero or a number too large is ignored.
 	Line, Column int
 }
 
-// Links is an ordered, non-overlapping set of links detected in one text.
+// Links holds the links of one text, in order and without overlap.
 type Links []Link
 
 func (l Link) Text(s string) string {
@@ -53,8 +44,7 @@ func (l Link) Text(s string) string {
 	return s[l.Start:l.End]
 }
 
-// At uses a half-open byte interval so a following character cannot activate the
-// preceding link. A linear scan suits the handful of links in an ordinary line.
+// At returns the link that contains the byte at offset.
 func (links Links) At(offset int) (Link, bool) {
 	for _, link := range links {
 		if offset >= link.Start && offset < link.End {
@@ -73,8 +63,7 @@ const (
 
 var urlPrefixes = [...]string{httpsPrefix, httpPrefix, wwwPrefix}
 
-// Searching only prefixes lets the scanner stop at a quotation boundary without
-// rescanning a suffix already consumed by a greedy URI match.
+// Matching only the prefix lets the scanner stop at a closing quotation mark.
 var urlPrefixPattern = func() *regexp.Regexp {
 	patterns := make([]string, 0, len(urlPrefixes))
 	for _, prefix := range urlPrefixes {
@@ -87,21 +76,21 @@ var urlPrefixPattern = func() *regexp.Regexp {
 	return regexp.MustCompile("(?i)" + strings.Join(patterns, "|"))
 }()
 
-// trailing is trimmed from the end of a match: the punctuation that almost always
-// belongs to the sentence around a link rather than to the link.
+// trailing is punctuation that usually ends the sentence around a link.
 const (
 	closingDelimiters = ")]}"
 	trailing          = ".,;:!?" + closingDelimiters
 )
 
-// Detect delegates filesystem evidence to exists so remote text does not trigger
-// implicit local I/O. The callback receives relative paths exactly as written;
-// URLs, rooted paths and home-relative paths never trigger it. A nil callback
-// leaves ambiguous bare filenames out. File names retain their Unicode spelling
-// and original byte ranges; quotes admit spaces and punctuation within a name.
-// Drive and backslash paths retain their source grammar regardless of the host OS.
-// URLs are http, https and www addresses; a reference under any other scheme
-// with an authority is not a link, and no part of it is a local path.
+// Detect finds the links in s. URLs are http, https and www addresses. Under any other
+// scheme with an authority there is no link, and no part of it is a local path.
+//
+// exists confirms relative paths, which it gets as written. No other path is asked
+// about, and without exists a bare file name is not a link. Detect itself does no I/O,
+// because text from another machine says nothing about local files.
+//
+// Paths of every operating system are recognized. Quotes allow spaces and punctuation in
+// a name.
 func Detect(s string, exists func(path string) bool) Links {
 	found := detectURLs(s)
 	found = append(found, detectPaths(s, exists != nil)...)
@@ -125,17 +114,16 @@ func detectURLs(s string) []Link {
 	}
 }
 
-// Quotation context must advance with candidate consumption. Finding every
-// match first would hide a later URL swallowed by an earlier quoted candidate.
+// The quotation state advances with the candidates, because a quoted one can swallow a
+// later URL.
 type urlScanner struct {
 	source string
 	offset int
 	quote  byte
 }
 
-// next reports whether the candidate is delimited: quoted on both sides, so its
-// final punctuation is part of it. A URL inside a quoted sentence is not; the
-// sentence's closing punctuation still belongs to the sentence.
+// next reports delimited for a candidate between quotes, which keeps its final
+// punctuation. For a URL inside a quoted sentence that belongs to the sentence.
 func (s *urlScanner) next() (from, to int, delimited, ok bool) {
 	match := urlPrefixPattern.FindStringIndex(s.source[s.offset:])
 	if match == nil {
@@ -180,9 +168,8 @@ func (s *urlScanner) quotationBefore(until int) {
 	}
 }
 
-// Word-internal apostrophes do not end a quotation. Within a single-quoted URI,
-// other apostrophes delimit it; percent-encoding disambiguates URI data there.
-// Without a surrounding quotation every URI apostrophe remains data.
+// An apostrophe inside a word does not end a quotation. In a single-quoted URI any other
+// one does, and in a URI without quotes none does.
 func wordApostrophe(source string, at int) bool {
 	return at > 0 && at+1 < len(source) && wordByte(source[at-1]) && wordByte(source[at+1])
 }
@@ -191,12 +178,12 @@ func wordByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
 }
 
-// ASCII URI syntax keeps adjacent non-Latin prose outside the destination.
+// ASCII only: prose in another script right after a URL is not part of it.
 func uriByte(b byte) bool {
 	return wordByte(b) || strings.IndexByte(uriPunctuation, b) >= 0
 }
 
-// urlTarget completes a scheme-less www address; every other URL is its own target.
+// urlTarget gives a www address its scheme.
 func urlTarget(text, scheme string) string {
 	if scheme == wwwPrefix {
 		return httpsPrefix + text
@@ -204,9 +191,7 @@ func urlTarget(text, scheme string) string {
 	return text
 }
 
-// Overlap is possible because the shapes are looked for separately, and two links over
-// the same cells would stamp one target on top of the other — leaving whichever ran
-// last, which is not a rule anybody could predict from the text.
+// inOrder drops overlaps. URLs and paths are looked for separately and can both match.
 func inOrder(found []Link, exists func(string) bool) Links {
 	slices.SortStableFunc(found, func(a, b Link) int { return cmp.Compare(a.Start, b.Start) })
 	out := found[:0]
@@ -215,14 +200,11 @@ func inOrder(found []Link, exists func(string) bool) Links {
 		if l.Start < end {
 			continue
 		}
-		// A filesystem lookup can do I/O. Only a relative file that can
-		// actually win its range has anything for the caller to confirm.
+		// exists can do I/O, so ask only about a file that would win its range.
 		if l.Kind == File && exists != nil && pathAnchorLength(l.Target) == 0 && !exists(l.Target) {
 			continue
 		}
-		// Detection slices targets out of s. The result is the ownership boundary: a
-		// caller retaining one short link must not retain the complete document it was
-		// found in.
+		// A clone keeps a retained link from keeping the whole text.
 		l.Target = strings.Clone(l.Target)
 		out = append(out, l)
 		end = l.End
@@ -231,9 +213,9 @@ func inOrder(found []Link, exists func(string) bool) Links {
 	return Links(out)
 }
 
-// Keep a closing delimiter that belongs to the URL, including an IPv6 host's
-// final bracket. Count surplus closers once so removing a run of punctuation
-// does not repeatedly rescan the entire candidate.
+// trimTrailing keeps a closing delimiter that belongs to the URL, such as the bracket of
+// an IPv6 host. Counting surplus closers once keeps a run of punctuation from rescanning
+// the candidate.
 func trimTrailing(text string, delimited bool) string {
 	punctuation := trailing
 	if delimited {

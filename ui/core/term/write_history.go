@@ -5,9 +5,8 @@ import (
 	"time"
 )
 
-// Only the FIFO worker advances this evidence. Readers can prove a settled
-// prefix between writes, but a timestamp inside a write cannot identify what
-// the terminal displayed while that frame was only partly delivered.
+// writeHistory tells which frames the terminal had received at a given time. During a
+// write, nobody knows how much of the frame has arrived.
 type writeHistory struct {
 	mu               sync.RWMutex
 	opened           time.Time
@@ -32,8 +31,7 @@ func (h *writeHistory) begin(sequence uint64, at time.Time) {
 	*h.record(sequence) = record
 }
 
-// Starts follow FIFO sequence order. An overwritten slot belongs to the
-// newest sequence at that position, even if the old write succeeded.
+// record treats the slots as a ring, in which a new sequence overwrites the oldest.
 func (h *writeHistory) record(sequence uint64) *writeRecord {
 	return &h.records[(sequence-1)%uint64(len(h.records))]
 }

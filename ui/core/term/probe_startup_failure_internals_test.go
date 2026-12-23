@@ -48,8 +48,7 @@ func TestProbeStartupFailureJoinsWorkersAndRestoresRawMode(t *testing.T) {
 	defer func() { _ = xterm.Restore(tty.inFD, tty.oldState) }()
 	testcheck.NoError(t, tty.takeOver())
 
-	// Fail the session's duplicate without closing the caller's PTY. The real
-	// reader, writer and resize workers still need a completed shutdown.
+	// The session writes to a duplicate, so the PTY itself stays open.
 	closeErr := tty.output.Close()
 	startErr := tty.start(cfg)
 	defer func() { _ = tty.Close() }()
@@ -77,8 +76,7 @@ func TestProbeStartupFailureJoinsWorkersAndRestoresRawMode(t *testing.T) {
 	}
 	restored, stateErr := xterm.GetState(tty.inFD)
 	testcheck.NoError(t, stateErr)
-	// Kernels may add transient flags on restoration, such as Darwin's PENDIN.
-	// Capture the session's result before obtaining the platform's restored state.
+	// A kernel can add flags when it restores the mode, such as PENDIN on Darwin.
 	testcheck.NoError(t, xterm.Restore(tty.inFD, tty.oldState))
 	wantState, err := xterm.GetState(tty.inFD)
 	testcheck.NoError(t, err)

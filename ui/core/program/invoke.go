@@ -6,32 +6,24 @@ import (
 	"sync"
 )
 
-// ErrInvocationAborted means an invoked callback exited without returning. A panic
-// still propagates from Run; the waiting caller receives this error instead of
-// waiting forever or mistaking the callback for a successful operation.
+// ErrInvocationAborted means that a callback panicked or exited its goroutine. The panic
+// still propagates from Run.
 var ErrInvocationAborted = errors.New("program: invoked callback did not return")
 
-// Invoke runs fn on the interface goroutine in Post acceptance order and returns
-// its error. It must be called from another goroutine: the interface owner cannot
-// wait for work that only it can run. A nil fn returns an error; a nil ctx panics.
+// Invoke runs fn on the UI goroutine, in order with Post, and returns its error. It must be
+// called from another goroutine.
 //
-// Cancellation before the callback is claimed prevents it from starting and returns
-// context.Cause(ctx). Once claimed, Invoke waits for the callback to finish even if
-// ctx is cancelled, so the callback can never start or continue after Invoke returns.
-// A zero or stopped dispatcher returns ErrStopped for unapplied work. If stopping
-// and cancellation compete, either cause may win before the callback is claimed.
+// If ctx ends before fn has begun, fn never runs and the cause is returned. Once fn has
+// begun, Invoke waits for it, so fn never runs after Invoke returned. If the program ends
+// first, Invoke fails with [ErrStopped], and if fn panics, with [ErrInvocationAborted].
 //
-// A callback panic or goroutine exit returns ErrInvocationAborted to the caller;
-// panics still unwind Run with their original value. Normal completion requests a
-// frame, but Invoke does not wait for that frame to be drawn or written.
+// A frame is requested when fn returns. Invoke does not wait for it.
 func (d Dispatcher) Invoke(ctx context.Context, fn func() error) error {
 	return d.dispatch(ctx, fn, true)
 }
 
-// Dispatch runs fn on the interface goroutine with the admission, cancellation
-// and completion guarantees of Invoke. A frame is requested when fn advances the
-// scene revision, including before returning an error. This lets semantic actions
-// own their change outcome and keeps observations from invalidating the model.
+// Dispatch is Invoke, but requests a frame only if fn changed the scene, whether or not fn
+// failed.
 func (d Dispatcher) Dispatch(ctx context.Context, fn func() error) error {
 	return d.dispatch(ctx, fn, false)
 }
@@ -69,9 +61,8 @@ func (d Dispatcher) dispatch(ctx context.Context, fn func() error, invalidate bo
 	return call.err
 }
 
-// Taking pending under mu gives run or cancel sole ownership of completion.
-// Clearing it also releases the callback and its context while a cancelled task
-// is still waiting in the dispatcher's FIFO.
+// Taking pending under mu decides whether run or cancel completes the call. It also
+// releases the callback while a canceled task still waits in the queue.
 type invocation struct {
 	mu      sync.Mutex
 	pending func() (bool, error)

@@ -14,7 +14,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// WithCancel calls the parent's stop callback synchronously when unlinking.
+// context.WithCancel calls AfterFunc of such a parent, and its stop function when the child
+// is canceled.
 type sessionParent struct {
 	done chan struct{}
 	stop func()

@@ -6,16 +6,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// The width table is the one thing every measurement and every draw in this
-// repository goes through, and it comes from a dependency. A bump that changed
-// its mind about a character would move every column of every interface built on
-// this, and would do it quietly: nothing else here would fail.
-//
-// So this pins the answers, and pins the ones where versions actually differ —
-// the ambiguous-width set, emoji with and without a variation selector, the
-// combining marks a cursor steps over, and the glyphs this repository itself
-// draws with. A dependency update that changes any of them has to say so here
-// before it can land.
+// The widths come from a dependency. An update that changes one would move columns in every
+// interface.
 func TestTheWidthTableHasNotChangedItsMind(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -25,33 +17,28 @@ func TestTheWidthTableHasNotChangedItsMind(t *testing.T) {
 		{"plain ascii", "a", 1},
 		{"a space", " ", 1},
 
-		// East Asian wide, which is the whole reason a cell can hold two columns.
 		{"han", "中", 2},
 		{"hangul", "한", 2},
 		{"kana", "あ", 2},
 
-		// Ambiguous width: narrow here, because the table is built explicitly
-		// rather than taken from the locale. A machine whose environment said
-		// otherwise would lay out differently from every other one.
+		// Ambiguous characters are narrow, whatever the locale says.
 		{"ellipsis", "…", 1},
 		{"plus minus", "±", 1},
 		{"degree", "°", 1},
 		{"arrow", "→", 1},
 
-		// A cluster is one thing however many code points it took.
 		{"precomposed e-acute", "é", 1},
 		{"decomposed e-acute", "é", 1},
 		{"han with a combining mark", "中́", 2},
-		// Spacing marks outside a joined glyph contribute their own columns.
+		// A spacing mark that does not join takes a column of its own.
 		{"han with a devanagari spacing mark", "中ा", 3},
 		{"space with a skin tone modifier", " 🏻", 3},
 		{"joined skin tone modifier", "👍🏻", 2},
 		{"bidi isolate", "\u2066", 0},
 		{"bidi isolate terminator", "\u2069", 0},
 
-		// Unicode groups halfwidth katakana sound marks with their base, while
-		// terminals still give each mark a column. A display atom can therefore
-		// exceed the usual two-column grapheme width.
+		// Unicode joins a halfwidth sound mark to its base, but a terminal gives it a
+		// column of its own.
 		{"halfwidth katakana", "ｶ", 1},
 		{"halfwidth voiced mark", "ﾞ", 1},
 		{"halfwidth semivoiced mark", "ﾟ", 1},
@@ -60,9 +47,7 @@ func TestTheWidthTableHasNotChangedItsMind(t *testing.T) {
 		{"wide base with halfwidth voiced mark", "あﾞ", 3},
 		{"replacement character with a spacing mark", "\ufffdﾞ", 2},
 
-		// Emoji are wide. A text-default symbol is narrow until a variation
-		// selector asks for its emoji presentation, which terminals and
-		// multiplexers now draw two columns wide; asking for text keeps it narrow.
+		// Some symbols are text by default, and a variation selector makes them wide.
 		{"emoji", "🙂", 2},
 		{"thumbs up", "👍", 2},
 		{"warning sign", "⚠", 1},
@@ -73,13 +58,11 @@ func TestTheWidthTableHasNotChangedItsMind(t *testing.T) {
 		{"wide emoji asking to be emoji", "🙂️", 2},
 		{"a selector with no base", "\ufe0f", 0},
 
-		// What this repository draws its own furniture with.
 		{"braille spinner", "⠋", 1},
 		{"box side", "│", 1},
 		{"box corner", "╭", 1},
 		{"scrollbar thumb", "█", 1},
 
-		// Control characters have no width and never reach a cell.
 		{"a tab", "\t", 0},
 		{"an escape", "\x1b", 0},
 		{"a newline", "\n", 0},

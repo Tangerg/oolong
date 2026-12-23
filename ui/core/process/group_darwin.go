@@ -20,9 +20,9 @@ func signalGroup(pid int, signal syscall.Signal) error {
 	if !errors.Is(err, unix.EPERM) {
 		return err
 	}
-	// Darwin can exclude a process from group signaling before its public state
-	// becomes SZOMB. P_WEXIT already proves irreversible exit. Inspect while the
-	// unreaped leader still reserves this ID; reaping would permit group-ID reuse.
+	// Darwin can leave a process out of group signaling before its state becomes SZOMB.
+	// P_WEXIT already proves that it exits. Look while the unreaped leader still reserves
+	// the group ID.
 	members, inspectErr := unix.SysctlKinfoProcSlice(processGroupQuery, pid)
 	if inspectErr != nil {
 		return errors.Join(err, inspectErr)

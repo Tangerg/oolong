@@ -35,8 +35,6 @@ func TestAPatternHasToBeASubsequence(t *testing.T) {
 }
 
 func TestMatchedOffsetsAreWhereTheCharactersAre(t *testing.T) {
-	// They are byte offsets because what asks is about to draw the candidate with them
-	// picked out, and drawing walks a string by offset.
 	m, ok := fuzzy.Score("hé", "chèz hér")
 	if !ok {
 		t.Fatal("no match")
@@ -55,8 +53,6 @@ func TestMatchedOffsetsAreWhereTheCharactersAre(t *testing.T) {
 }
 
 func TestAWordStartBeatsTheMiddleOfAWord(t *testing.T) {
-	// The case that makes a palette feel right or wrong: typing "st" should find the
-	// status, not the st in test.
 	m, ok := fuzzy.Score("st", "test_status")
 	if !ok {
 		t.Fatal("no match")
@@ -67,7 +63,6 @@ func TestAWordStartBeatsTheMiddleOfAWord(t *testing.T) {
 }
 
 func TestAnEarlierPlacementWinsWhenNothingBeatsIt(t *testing.T) {
-	// The greedy answer is the right one when there is no later word to prefer.
 	m, ok := fuzzy.Score("ts", "test")
 	if !ok {
 		t.Fatal("no match")
@@ -104,8 +99,7 @@ func TestTheSameCaseIsWorthALittleMore(t *testing.T) {
 }
 
 func TestCaseInsensitiveMeansUnicodeCaseFolding(t *testing.T) {
-	// Capital sigma and final sigma have different lowercase forms, but Unicode
-	// defines them as members of the same case-folding class.
+	// In Unicode ς and Σ fold to the same letter, but their lower cases differ.
 	for _, pair := range [][2]string{{"ς", "Σ"}, {"K", "K"}, {"ſ", "S"}, {"A", "a"}} {
 		m, ok := fuzzy.Score(pair[0], pair[1])
 		if !ok || !slices.Equal(m.At, []int{0}) {
@@ -131,8 +125,6 @@ func TestFilterRanksBestFirst(t *testing.T) {
 }
 
 func TestFilterKeepsTheOrderItWasGivenForTies(t *testing.T) {
-	// Which is where a caller's own idea of importance belongs: it sorted its items
-	// before asking, and equal scores must not undo that.
 	candidates := []string{"ab", "ab", "ab"}
 	got := fuzzy.Filter("ab", candidates)
 	if len(got) != 3 {
@@ -166,8 +158,6 @@ func TestNothingMatchesNothing(t *testing.T) {
 }
 
 func TestFilterFuncRanksItemsThatAreNotStrings(t *testing.T) {
-	// The reason it exists: a caller ranking its own items should not have to build a
-	// parallel slice of strings and map the answers back through it.
 	type file struct {
 		name string
 		kind int
@@ -185,7 +175,6 @@ func TestFilterFuncRanksItemsThatAreNotStrings(t *testing.T) {
 	}
 	for _, r := range ranked {
 		got := files[r.Index]
-		// The whole item comes back, not the string it was ranked by.
 		if got.kind == 0 || !strings.HasPrefix(got.name, "ma") {
 			t.Fatalf("index %d addresses %+v, want one of the names holding \"ma\"", r.Index, got)
 		}
@@ -242,8 +231,6 @@ func TestFilterPreservesEachCandidatesScoreAndOffsets(t *testing.T) {
 	}
 }
 
-// Rank differs from FilterFunc only in what it leaves out, so a list ordered by one
-// and highlighted by the other cannot disagree with itself.
 func TestRankOrdersItemsAsFilterFuncDoes(t *testing.T) {
 	items := []string{"core/term/pty.go", "", "pty", "README.md", "examples/party.go", "PTY", "p/t/y"}
 	text := func(item string) string { return item }

@@ -18,7 +18,7 @@ func TestTransferRequiresOnlyThisElementsOutstandingCleanup(t *testing.T) {
 	original := root(t, group.Element())
 	original.FlushNotifications()
 	testcheck.NoError(t, other.RequestFocus())
-	// The old blur was scheduled before removal, not by detach.
+	// The blur of first is already waiting when first is removed.
 	testcheck.NoError(t, group.Set(item("other", other)))
 	destination := root(t, scene.Element{})
 	if err := destination.SetContent(spare); err != nil {

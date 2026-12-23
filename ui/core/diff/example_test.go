@@ -20,8 +20,6 @@ func ExampleBetween() {
 }
 
 func ExampleScript_Hunks() {
-	// A file that changed in one place is a hundred lines of which three matter, and
-	// hunks are what is left once the rest is dropped.
 	before := strings.Split("1\n2\n3\n4\n5\n6\n7", "\n")
 	after := strings.Split("1\n2\n3\nX\n5\n6\n7", "\n")
 

@@ -16,8 +16,6 @@ func counter(count *int) scene.Element {
 	}})
 }
 
-// A key typed while the screen still shows what lies beneath a layer was meant
-// for that, not for an answer the user has not seen.
 func TestAModalTakesKeysOnlyOnceItReachesTheScreen(t *testing.T) {
 	var below, first, second int
 	layer := scene.NewGroup(scene.GroupConfig{Modal: true})

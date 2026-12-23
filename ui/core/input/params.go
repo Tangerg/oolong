@@ -7,14 +7,11 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// ansi.Params owns syntax validation; these readers interpret terminal report
-// semantics only after Valid accepts the complete section, including unused fields.
 type params struct{ ansi.Params }
 
 func parseParams(body string) params { return params{ansi.Parse(body)} }
 
-// A key report's parameter groups: the key, then its modifiers and event type,
-// then the text it produced. Only a Kitty report carries text.
+// The parameter groups of a key report. Only Kitty's carries text.
 const (
 	keyField = iota
 	modifierField
@@ -22,11 +19,11 @@ const (
 	keyReportFields
 )
 
-// functionalKeyFields is a key and its modifiers: a functional key produces no text.
+// A functional key produces no text.
 const functionalKeyFields = textField
 
-// The values in a Kitty report's key field: the key, the same key shifted in the
-// active layout, and the key in the standard PC-101 layout.
+// The key field of a Kitty report: the key, the same key with Shift in the active
+// layout, and the key in the PC-101 layout.
 const (
 	keyCode = iota
 	shiftedKey
@@ -34,15 +31,14 @@ const (
 	keyIdentities
 )
 
-// The values in a modifier field: the modifier bits plus one, then the event type.
+// The modifier field: the modifier bits plus one, then the event type.
 const (
 	modifierBits = iota
 	eventType
 	modifierValues
 )
 
-// Malformed capability claims are omitted independently: unlike malformed key
-// modifiers, an unreadable claim cannot trigger an unintended user action.
+// An unreadable claim is left out, and the others still count.
 func (ps params) deviceAttributes() DeviceAttributes {
 	class := max(ps.At(0), 0)
 	features := make([]int, 0, max(ps.Len()-1, 0))
@@ -52,15 +48,14 @@ func (ps params) deviceAttributes() DeviceAttributes {
 	return Attributes(class, features...)
 }
 
-// Final-byte keys permit only an absent or one-valued leading group. Other
-// values may identify unrelated replies and must not become keystrokes.
+// A key named by its final byte has an absent first group, or one with the value one.
+// Anything else is another reply.
 func (ps params) namesNoKey() bool {
 	group := ps.Group(keyField)
 	return group.Len() <= 1 && group.At(0) <= 1
 }
 
-// keyMeta rejects malformed metadata because guessed modifiers could execute
-// a binding the user did not press.
+// Guessing at malformed modifiers could run a binding nobody pressed.
 func (ps params) keyMeta(dialect KeyboardDialect) (Mods, Transition, bool) {
 	group := ps.Group(modifierField)
 	if group.Len() > modifierValues {
@@ -69,13 +64,6 @@ func (ps params) keyMeta(dialect KeyboardDialect) (Mods, Transition, bool) {
 
 	var mods Mods
 	if group.At(modifierBits) > 1 {
-		// The encoding is the modifier bits plus one, so that a parameter of one
-		// means no modifiers and the field is never empty.
-		//
-		// Masked before it is narrowed, not after. A terminal can put any number
-		// here, and narrowing first would let a large one wrap into a modifier
-		// nobody held — the same class of mistake as reading a rune out of an
-		// integer and asking afterwards whether it was one.
 		var ok bool
 		mods, ok = dialect.modifiers(group.At(modifierBits) - 1)
 		if !ok {
@@ -94,7 +82,7 @@ func (ps params) keyMeta(dialect KeyboardDialect) (Mods, Transition, bool) {
 	}
 }
 
-// Kitty event types follow the modifier field; an omitted type is a press.
+// The event type may be omitted.
 const (
 	kittyEventDefault = iota
 	kittyEventPress
@@ -117,8 +105,7 @@ func (ps params) text() (string, bool) {
 	return b.String(), true
 }
 
-// Validate before converting to rune: narrowing an out-of-range wire integer
-// can turn it into a valid but different Unicode scalar.
+// An out-of-range integer could become a valid rune by conversion.
 func codePoint(cp int) (rune, bool) {
 	if cp < 0 || cp > utf8.MaxRune {
 		return 0, false
@@ -127,8 +114,7 @@ func codePoint(cp int) (rune, bool) {
 	return r, utf8.ValidRune(r)
 }
 
-// modifiedKey is code with the modifiers the sequence carried, or nil when the
-// sequence names a key of its own as well — one keystroke has one name.
+// modifiedKey returns nil when the sequence names a key of its own as well.
 func (ps params) modifiedKey(code Code, extra Mods, dialect KeyboardDialect) Event {
 	if !ps.namesNoKey() {
 		return nil
@@ -198,8 +184,8 @@ func (ps params) sgrMouse(final byte) Event {
 	return report.event()
 }
 
-// Private-marker sequences are terminal reports. Unknown reports cannot fall
-// through to keys without injecting unsolicited text into the focused control.
+// An unknown report yields no event. Read as keys it would type into the focused
+// control.
 func (ps params) report(final byte) Event {
 	switch {
 	case ps.Marker() == sgrMouseMarker && (final == sgrMousePress || final == sgrMouseRelease):
@@ -215,7 +201,6 @@ func (ps params) report(final byte) Event {
 	}
 }
 
-// Private markers that open terminal reports rather than keystrokes.
 const (
 	sgrMouseMarker     = '<'
 	privateReplyMarker = ansi.DECPrivate

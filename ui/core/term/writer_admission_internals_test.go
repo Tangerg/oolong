@@ -8,8 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A failed reacquisition used to leave admission paused for a handover that had
-// ended, so every later frame reported ErrHandoverActive instead of the failure.
 func TestASealedWriterReportsItsFirstCause(t *testing.T) {
 	w := NewWriter(WriterConfig{Destination: io.Discard})
 	t.Cleanup(func() { _ = w.Close() })

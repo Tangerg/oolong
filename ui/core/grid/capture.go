@@ -12,7 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 )
 
-// ErrCaptureLimit refuses content before a permanent-output owner accepts it.
+// ErrCaptureLimit reports content that does not fit in [CaptureConfig] MaxBytes.
 var ErrCaptureLimit = errors.New("grid: captured content exceeds its budget")
 
 var (
@@ -22,7 +22,7 @@ var (
 
 const defaultCaptureBytes = 16 << 20
 
-// Each window holds at most this many cells or one wider terminal row.
+// captureWindowCells is the most cells drawn at once, unless one row is wider.
 const captureWindowCells = 1 << 16
 
 const (
@@ -30,9 +30,9 @@ const (
 	frozenRunBytes = int64(unsafe.Sizeof(frozenRun{}))
 )
 
-// CaptureConfig bounds what a capture keeps, its rows, text and link targets,
-// together with the strings it allocates while drawing. The bound covers
-// framework allocations, not allocations made inside user callbacks.
+// CaptureConfig describes one capture. MaxBytes limits the rows, text and links it
+// keeps and, separately, the strings it builds while drawing; zero means the
+// default. What Content itself allocates does not count.
 type CaptureConfig struct {
 	Content  Drawable
 	Width    int
@@ -40,28 +40,24 @@ type CaptureConfig struct {
 	MaxBytes int64
 }
 
-// Frozen contains only owned cell values. It retains no drawable, painter,
-// borrowed view, or caller-owned slice, so accepted output cannot change later.
-// Its zero value is empty and copies share immutable storage.
-//
-// A row is kept as runs of display atoms that share an appearance and a shape,
-// so it costs about its text rather than a [Cell] per column.
+// Frozen is immutable captured content. It keeps no reference to the drawable, its
+// painters or any slice of the caller. The zero value is empty, and copies share
+// storage.
 type Frozen struct {
-	// text is every atom's content, row after row.
 	text string
 	runs []frozenRun
-	// rows are where each row ends in text and runs.
+	// rows holds where each row ends in text and runs.
 	rows  []frozenRow
 	width int
-	// widest is the widest atom, the narrowest width the rows reflow to.
+	// widest is the widest atom. No narrower width can hold the rows.
 	widest int
 	bytes  int64
 }
 
 type frozenRow struct{ text, runs int }
 
-// frozenRun is atoms consecutive display atoms with one appearance. Each takes
-// size bytes of text and has span as its head's span; a blank has no text.
+// frozenRun is a run of atoms with one appearance. Each takes size bytes of text;
+// a blank takes none.
 type frozenRun struct {
 	link        string
 	size, atoms int
@@ -73,12 +69,11 @@ func (r *frozenRun) matches(head *Cell) bool {
 	return r.style == head.Style && r.link == head.Link && r.size == len(head.content) && r.span == head.span
 }
 
-// Capture measures once. Content taller than the scratch it draws through is
-// drawn once per window of rows, and each row is visible to exactly one drawing.
-// Failure transfers nothing; the drawing view expires even if the callback exits
-// abnormally. Native paint needs a live frame and cannot be made permanent by
-// copying its cell rectangle. A single row must pass [ValidateTerminalSize]
-// before measurement. Refusals from the same drawing are joined.
+// Capture measures cfg.Content once and keeps what it draws. Tall content is drawn
+// several times, each time through a view that shows other rows; a view expires
+// when Draw returns. Content over the budget fails with [ErrCaptureLimit], and
+// native paint with [errors.ErrUnsupported]; one error can match both. The width
+// must pass [ValidateTerminalSize].
 func Capture(cfg CaptureConfig) (Frozen, error) {
 	var err error
 	cfg, err = cfg.normalized()
@@ -116,9 +111,8 @@ func Capture(cfg CaptureConfig) (Frozen, error) {
 
 var captureBuilders sync.Pool
 
-// A capture borrows text and owns its joined clusters and distinct links.
-// Each of the two budgets uses MaxBytes. Overwritten strings count against
-// scratch space even if they never reach the frozen rows.
+// frozenBuilder has two budgets of MaxBytes. bytes counts the frozen rows, and
+// scratchBytes every string built while drawing, even one overwritten later.
 type frozenBuilder struct {
 	Frozen
 	content                 []byte
@@ -128,8 +122,8 @@ type frozenBuilder struct {
 	overBudget, nativePaint bool
 }
 
-// Pool at most one window of cells plus the same amount of encoding
-// scratch. A large document must not set the cost of later small captures.
+// release pools only storage of ordinary size, so that one large document does not
+// set the cost of later small captures.
 func (b *frozenBuilder) release() {
 	const windowBytes = captureWindowCells * int64(unsafe.Sizeof(Cell{}))
 	if cap(b.cells) > captureWindowCells || int64(cap(b.runs))*frozenRunBytes+int64(cap(b.content)) > windowBytes {
@@ -149,7 +143,7 @@ func (b *frozenBuilder) draw(cfg CaptureConfig, height int) error {
 	if top > 0 {
 		clear(cells)
 	}
-	// A retained view must expire before another window sees these cells.
+	// The view must expire before another window reuses the cells.
 	surface := Surface{w: b.width, h: rows, cells: cells, ground: cfg.Ground, capture: b}
 	defer surface.releaseScratch()
 	cfg.Content.Draw(surface.borrow(nil).Sub(Area(0, -top, b.width, height)))
@@ -169,8 +163,6 @@ func (b *frozenBuilder) draw(cfg CaptureConfig, height int) error {
 	return nil
 }
 
-// capturedLink is a capture's copy of a link target, and whether a frozen row
-// has already paid for it.
 type capturedLink struct {
 	owned   string
 	charged bool
@@ -194,9 +186,8 @@ func (b *frozenBuilder) ownLink(target string) string {
 	return owned
 }
 
-// reserve is the one budget rule for strings a capture allocates while drawing.
-// Callers reserve before building a string, so an oversized one is refused
-// without first being copied.
+// reserve charges a string before it is built, so one that is too long is never
+// copied. A nil builder has no limit.
 func (b *frozenBuilder) reserve(cost int64) bool {
 	if b == nil {
 		return true
@@ -209,9 +200,7 @@ func (b *frozenBuilder) reserve(cost int64) bool {
 	return true
 }
 
-// Once a window's drawing ends, a frozen row charges only the first retained
-// occurrence of each link. Overwritten data never counts against a published
-// receipt.
+// retainedCost charges a link once, to the first frozen row that keeps it.
 func (b *frozenBuilder) retainedCost(target string) int64 {
 	link, ok := b.links[target]
 	if !ok || link.charged {
@@ -222,8 +211,8 @@ func (b *frozenBuilder) retainedCost(target string) int64 {
 	return int64(len(target))
 }
 
-// freeze appends one drawn row within the limit. View keeps every row a
-// sequence of complete atoms, so a head's span says how many cells it covers.
+// freeze appends one drawn row. Rows hold only complete atoms, so a head's width
+// leads to the next head.
 func (b *frozenBuilder) freeze(cells cellRow) error {
 	cells = trimBlankTail(cells)
 	first := len(b.runs)
@@ -253,7 +242,7 @@ func (b *frozenBuilder) freeze(cells cellRow) error {
 	return nil
 }
 
-// Only exact-sized, independently owned rows and runs leave the capture.
+// finish copies the runs to their exact size, because the pool reuses the builder's.
 func (b *frozenBuilder) finish() Frozen {
 	f := b.Frozen
 	f.text = string(b.content)
@@ -273,18 +262,17 @@ func (cfg CaptureConfig) normalized() (CaptureConfig, error) {
 	return cfg, nil
 }
 
-// Width is the capture width; Rows can project these same atoms at another width.
+// Width is the width the content was captured at. [Frozen.Rows] can use another.
 func (f Frozen) Width() int { return f.width }
 
-// RowCount includes intentional empty rows in the complete captured content.
+// RowCount counts the rows at the captured width, including empty ones.
 func (f Frozen) RowCount() int { return len(f.rows) }
 
-// StoredBytes counts owned row, run, text and link storage, excluding caller allocations and encoding.
+// StoredBytes is the memory f owns: its rows, runs, text and links.
 func (f Frozen) StoredBytes() int64 { return f.bytes }
 
-// Rows returns owned rows reflowed at width. A complete display atom is never
-// split. An atom wider than the target refuses the whole projection, leaving
-// accepted content available to the compositor at a representable width.
+// Rows returns new rows, reflowed to width. An atom is never split, so an atom
+// wider than width is an error.
 func (f Frozen) Rows(width int) ([][]Cell, error) {
 	if err := f.fits(width); err != nil {
 		return nil, err
@@ -310,17 +298,14 @@ func (f Frozen) fits(width int) error {
 	return nil
 }
 
-// frozenPart is the first atoms of a run, whose content is text.
 type frozenPart struct {
 	run   *frozenRun
 	text  string
 	atoms int
 }
 
-// reflow yields each captured row in pieces no wider than width, which must fit
-// f, filling each piece with whole atoms before starting the next. A piece is
-// the parts of runs it holds and the columns they take; the parts are valid
-// only until yield returns.
+// reflow yields each captured row in pieces of whole atoms, at most width columns
+// wide. The caller must have checked fits. The parts are valid until yield returns.
 func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
 	var parts []frozenPart
 	text, runs := 0, 0
@@ -350,8 +335,8 @@ func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
 	}
 }
 
-// One-byte cell content is printable ASCII. Other multi-atom runs can be
-// written together only if the terminal will preserve every internal boundary.
+// Atoms are written together only if the terminal cannot join them. One-byte
+// content is printable ASCII, which never joins.
 func (part frozenPart) paint(p *painter) {
 	run, text := part.run, part.text
 	cells := run.span.width()

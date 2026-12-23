@@ -6,10 +6,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// Field prepares l as an independent field. Tabs expand from the field's origin,
-// and a grapheme that would absorb a neighbouring space gains its own space base,
-// so padding or a separator cannot take its width, style or link. That completion
-// can increase the natural width: measure or wrap the field, not l.
+// Field makes l independent of what stands beside it. Tabs count from its start, and a
+// cluster that would join a neighboring space gets a space of its own, which can make the
+// line wider. Measure and wrap the result, not l.
 func (l Line) Field() Line {
 	out := l.ExpandTabs()
 	if len(out) > 0 {
@@ -24,10 +23,8 @@ func (l Line) Field() Line {
 	return out
 }
 
-// Pad pads l, prepared as a [Line.Field], to at least width columns.
-// Padding has default appearance and no link. Wider fields remain whole.
-// Invalid alignment panics even when no padding is needed, so an empty field
-// cannot hide malformed configuration.
+// Pad widens the [Line.Field] of l to width with spaces of default appearance. A wider field
+// stays whole. It panics for an invalid alignment.
 func (l Line) Pad(width int, alignment layout.Align) Line {
 	out := l.Field()
 	padding := layout.Remaining(width, out.Width())

@@ -9,7 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// coldBody becomes ready at one width only after PrepareWidth completes it.
 type coldBody struct {
 	captureBlock
 	prepared int

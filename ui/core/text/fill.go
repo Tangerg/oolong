@@ -5,10 +5,8 @@ import (
 	"strings"
 )
 
-// Fill repeats independent copies of the line and fills unused columns with
-// unlinked, default-appearance spaces. Tabs keep their in-pattern columns. A
-// pattern with no drawable width produces only padding. The returned Line owns
-// its span storage and retains atom boundaries between copies and padding.
+// Fill repeats the line up to width and pads the rest with spaces of default appearance. A
+// line without width gives only padding. The result is independent of l.
 func (l Line) Fill(width int) Line {
 	if width <= 0 {
 		return nil

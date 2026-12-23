@@ -12,22 +12,19 @@ import (
 )
 
 var (
-	// ErrScopeClosed revokes new work and application of later results.
-	// When cancellation ends a scope, admission errors also match its cause
-	// through errors.Is, even before the external notification runs.
+	// ErrScopeClosed refuses new work. If a cancellation ended the scope, the error also
+	// matches its cause.
 	ErrScopeClosed = errors.New("program: task scope is closed")
-	// ErrTaskAborted settles a worker that exited without returning an outcome.
 	ErrTaskAborted = errors.New("program: worker exited without returning")
 )
 
-// Scope owns cancellation and delivery eligibility, not the worker's outcome.
-// Closing a scope requests cooperative cancellation and revokes UI delivery.
-// Start, StartStream, After and Every belong to the UI owner that created the scope.
-// A nil or zero Scope refuses admission with ErrScopeClosed.
-// A Scope must not be copied after construction.
+// Scope is a lifetime for background work. Closing it cancels the work and drops results
+// that were not delivered. Work is started on the UI goroutine. A nil or zero Scope fails
+// with [ErrScopeClosed]. A Scope must not be copied after construction.
 type Scope struct {
 	ctx context.Context //nolint:containedctx // The scope owns cancellation for all resources attached to its lifetime.
-	// Admission observes both lifetimes directly while their cancellation bridges catch up.
+	// Admission checks both lifetimes itself, because the cancellation they cause comes
+	// later.
 	attachmentDone <-chan struct{}
 	cancel         context.CancelCauseFunc
 	slot           *reservation
@@ -35,24 +32,23 @@ type Scope struct {
 	closeOnce      sync.Once
 }
 
-// Close releases both callbacks together so a retained scope cannot keep the
-// external context alive. Admission can observe Done before AfterFunc runs.
+// Closing releases both callbacks, so that a scope that is kept does not keep the external
+// context.
 type scopeParent struct {
 	done      <-chan struct{}
 	propagate func()
 	stop      func() bool
 }
 
-// ScopeConfig combines an optional external lifetime with attachment lifetime.
-// Either ending revokes result delivery; the runtime remains the parent owner.
+// ScopeConfig can end a scope before the session does, with a context, an attachment or
+// both.
 type ScopeConfig struct {
 	Context context.Context //nolint:containedctx // This optional lifetime parent is retained by construction, not by an individual request.
-	// Nil leaves the scope session-bound; a supplied empty or ended lease is invalid.
+	// Attachment may be nil. An empty or ended one is an error.
 	Attachment *scene.Attachment
 }
 
-// NewScope reserves bounded lifetime capacity before starting its cancellation
-// watcher. A detached attachment is rejected before any work is accepted.
+// NewScope opens a lifetime for background work.
 func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	p := r.owner()
 	if p == nil {
@@ -77,7 +73,7 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	external := cfg.Context
 	scope := &Scope{ctx: ctx, cancel: cancel, slot: slot, attachmentDone: attachmentDone}
 	constructed := false
-	// External context observation can exit before the scope is returned.
+	// An external context can run code that panics before the scope is returned.
 	defer func() {
 		if !constructed {
 			scope.Close()
@@ -100,11 +96,10 @@ func (r *Runtime) NewScope(cfg ScopeConfig) (*Scope, error) {
 	return scope, nil
 }
 
-// Context shares cancellation with accepted work without granting UI access.
+// Context ends when the scope closes.
 func (s *Scope) Context() context.Context { return s.ctx }
 
-// Close requests cancellation and revokes application of later results. It does
-// not report a worker as finished or wait for workers to return.
+// Close cancels the work and drops later results, without waiting for the workers.
 func (s *Scope) Close() {
 	var parent *scopeParent
 	s.closeOnce.Do(func() {
@@ -112,14 +107,13 @@ func (s *Scope) Close() {
 		s.slot.close()
 		parent = s.parent.Swap(nil)
 	})
-	// External observation may reenter Close or exit; owned cleanup must already be complete.
+	// An external context can call Close again or panic, so everything else comes first.
 	if parent != nil {
 		parent.stop()
 	}
 }
 
-// reserve charges the same session that admitted the scope. The reservation
-// carries no reference back to the terminal, canvas or application tree.
+// The reservation refers to neither the terminal nor the canvas nor the interface.
 func (s *Scope) reserve() (*reservation, error) {
 	if s == nil || s.slot == nil {
 		return nil, ErrScopeClosed
@@ -158,11 +152,11 @@ func (s *Scope) eligible() bool {
 	}
 }
 
-// TaskState records the worker outcome, independently of cancellation requests.
+// TaskState is how the worker ended, whatever was asked of it.
 type TaskState uint8
 
-// Worker outcomes change once. Only bare cancellation, deadline or scope closure
-// denotes a cancelled outcome; wrapped and joined errors retain a failed outcome.
+// Only a bare cancellation, deadline or closed scope counts as canceled. A wrapped or
+// joined error is a failure.
 const (
 	TaskRunning TaskState = iota
 	TaskSucceeded
@@ -170,18 +164,16 @@ const (
 	TaskCancelled
 )
 
-// DeliveryState records whether a completed result reached its current UI owner.
+// DeliveryState is what became of the result.
 type DeliveryState uint8
 
-// Delivery has its own terminal state because successful work can outlive a view.
-// Delivered means Apply or a stream's final Consume was entered, including panic or runtime.Goexit.
+// Delivered means that Apply, or the last Consume of a stream, was entered.
 const (
 	DeliveryPending DeliveryState = iota
 	DeliveryDelivered
 	DeliveryRevoked
 )
 
-// TaskStatus is a detached observation of execution, cancellation and delivery.
 type TaskStatus struct {
 	ID              uint64
 	State           TaskState
@@ -191,9 +183,8 @@ type TaskStatus struct {
 	DiscardErr      error
 }
 
-// Task owns execution status. Results move from Run to Apply; the handle does
-// not retain a second writable copy of an application result.
-// A Task must not be copied after construction.
+// Task follows background work. The result goes from Run to Apply and is not kept here. A
+// Task must not be copied after construction.
 type Task struct {
 	mu                      sync.Mutex
 	status                  TaskStatus
@@ -202,23 +193,19 @@ type Task struct {
 	stopDelivery            func() bool
 }
 
-// Work transfers a result from Run on a worker to Apply on the UI owner. Run
-// must cooperate with cancellation. A Run panic becomes an ErrTaskAborted failure
-// on that task; an error panic remains discoverable via errors.Is. Apply runs
-// synchronously, must not block, and may be revoked before entry. An Apply panic
-// propagates on the UI owner; it does not change the worker outcome or revoke a
-// result already delivered to application code.
+// Work passes the result of Run on a worker to Apply on the UI goroutine. Run must honor
+// its context. If it panics, the task fails with [ErrTaskAborted], and with the error it
+// panicked with. Apply must not block. It is not called once the scope has closed, and its
+// panic unwinds the program.
 type Work[T any] struct {
 	Run   func(context.Context) (T, error)
 	Apply func(T, error)
-	// Discard receives Run's result on its worker if delivery was revoked before
-	// Apply began. It may block while releasing the result. The program joins
-	// these disposals before returning the host and reports their errors from Run.
+	// Discard receives a result that was not delivered, on the worker. It may block. The
+	// program waits for it before it returns the host, and Run reports its error.
 	Discard func(T, error) error
 }
 
-// Start reserves completion capacity before launching work. Ordinary Post
-// saturation cannot lose the result or leave an accepted task permanently busy.
+// Start starts work. A full queue cannot lose its result.
 func (s *Scope) Start[T any](work Work[T]) (*Task, error) {
 	if work.Run == nil {
 		return nil, errors.New("program: work requires Run")
@@ -246,7 +233,7 @@ func (s *Scope) newTask(q *taskQueue, discard bool) (*Task, context.Context) {
 		task.delivery = make(chan struct{})
 		q.disposals.Add(1)
 	}
-	// A scope may already be cancelling while AfterFunc installs its callback.
+	// The scope may be ending while AfterFunc installs its callback.
 	task.mu.Lock()
 	task.stopDelivery = context.AfterFunc(s.ctx, task.revoke)
 	task.mu.Unlock()
@@ -257,8 +244,8 @@ func (t *Task) run[T any](ctx context.Context, run func(context.Context) (T, err
 	stopCancellation := context.AfterFunc(ctx, t.noteCancellation)
 	var value T
 	err := ErrTaskAborted
-	// Formatting a recovered value can itself exit. Its diagnostics cannot
-	// share the defer that must settle the already accepted task.
+	// Formatting a recovered value can panic again, so it must not share the defer that
+	// settles the task.
 	defer func() {
 		stopCancellation()
 		if ctx.Err() != nil {
@@ -298,8 +285,8 @@ func (t *Task) deliver[T any](scope *Scope, slot *reservation, work Work[T], val
 		t.revoke()
 		return
 	}
-	// Shutdown cancels the scope. Revocation can release the queued
-	// completion's captures even when there is no later owner turn.
+	// Revocation releases what the queued completion holds, even without another turn of
+	// the UI goroutine.
 	<-t.delivery
 	slot.close()
 }
@@ -327,16 +314,15 @@ func catchWorkerPanic(err *error) {
 	}
 }
 
-// Snapshot is safe from any goroutine and never grants access to the result.
+// Snapshot may be called from any goroutine.
 func (t *Task) Snapshot() TaskStatus {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.status
 }
 
-// Cancel requests cooperative cancellation once. A worker may still succeed;
-// closing its Scope is the operation that independently revokes UI delivery.
-// A nil Task is one that was never started and reports false.
+// Cancel asks the worker to stop and reports whether it was the first to ask. The worker
+// may still succeed, and its result is still delivered. A nil Task reports false.
 func (t *Task) Cancel() bool {
 	if t == nil {
 		return false
@@ -361,12 +347,11 @@ func (t *Task) noteCancellation() {
 	}
 }
 
-// Done closes on the worker outcome, before application or frame publication.
+// Done closes when the worker has ended, before its result is applied.
 func (t *Task) Done() <-chan struct{} { return t.done }
 
-// Settled closes after Apply or a stream's final Consume unwinds, or on revocation. With Discard,
-// it includes completion of the disposition. Otherwise a revoked worker may still be running. DeliveryDelivered records entry into Apply, not successful
-// completion of application effects or publication of a resulting frame.
+// Settled closes when the result was applied, discarded or dropped. Without Discard the
+// worker of a dropped one may still be running.
 func (t *Task) Settled() <-chan struct{} { return t.settled }
 
 func (t *Task) complete(err error) {
@@ -413,8 +398,8 @@ func (t *Task) finishApply() {
 	t.finishDelivery()
 }
 
-// A retained task needs only its receipt after settlement. The callback used
-// to revoke delivery otherwise keeps the entire parent context alive.
+// A task that is kept must not keep the parent context, which the callback that revokes
+// delivery holds.
 func (t *Task) finishDelivery() {
 	t.stopDelivery()
 	t.stopDelivery = nil

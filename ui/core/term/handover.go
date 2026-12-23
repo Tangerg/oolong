@@ -10,28 +10,26 @@ import (
 	xterm "golang.org/x/term"
 )
 
-// ErrHandoverActive means another Hand already owns terminal reacquisition.
+// ErrHandoverActive reports that the terminal is already handed over.
 var ErrHandoverActive = errors.New("term: terminal handover already active")
 
-// An input queue waiting on the UI owner cannot drain while that owner is
-// handing over the terminal. Refuse the handover before changing modes in
-// that case: only the reader can confirm it stopped consuming keystrokes.
+// parkGrace bounds the wait for the reader. It cannot stop if it waits for the UI
+// goroutine to take its events while that goroutine is in Hand.
 const parkGrace = 100 * time.Millisecond
 
-// handover parks the sole reader before input ownership changes. A flag
-// checked between reads would leave a race in which the next read steals the
-// child's keystroke.
+// handover stops the only reader before a child may read. A flag checked between
+// reads would let one more read steal a keystroke.
 type handover struct {
 	mu sync.Mutex
-	// resume is closed to let the reader go on. Nil when no handover is claimed.
+	// resume is closed when the handover ends, and nil when there is none.
 	resume chan struct{}
-	// Parking is requested only after terminal replies have settled. The sole
-	// reader closes parked once before blocking until this claim is released.
+	// parked is closed by the reader once it has stopped. It exists only after all
+	// replies of the terminal have arrived.
 	parked chan struct{}
 }
 
-// hold claims the handover lifetime before any modes or reader state can change.
-// Input remains available for outstanding replies until pause requests parking.
+// hold claims the handover. Reading goes on until pause, because replies may still
+// arrive.
 func (h *handover) hold() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -49,7 +47,6 @@ func (h *handover) pause() <-chan struct{} {
 	return h.parked
 }
 
-// release ends the claim after restoration or rollback, including a child panic.
 func (h *handover) release() {
 	h.mu.Lock()
 	resume := h.resume
@@ -60,10 +57,8 @@ func (h *handover) release() {
 	}
 }
 
-// park is what the reader calls before each read. It returns at once unless the
-// terminal has been handed over, and otherwise waits until it comes back — or
-// until the session ends, because a terminal handed over and never taken back must
-// not keep a goroutine alive for ever.
+// park blocks the reader while the terminal is handed over, at most until the session
+// ends.
 func (h *handover) park(stop <-chan struct{}) {
 	h.mu.Lock()
 	resume, parked := h.resume, h.parked
@@ -79,24 +74,18 @@ func (h *handover) park(stop <-chan struct{}) {
 	}
 }
 
-// Hand parks the reader before restoring modes so the child owns every input
-// byte. It runs synchronously on the caller's goroutine; the caller must keep
-// other output producers idle until return. Ownership is restored even if run
-// panics, unless the session was closed from run.
+// Hand gives the terminal to run, such as a child process, and takes it back when run
+// returns or panics. No other goroutine may write to the terminal meanwhile. When Hand
+// returns, the screen has to be repainted, images have to be sent again, and pending
+// clipboard reads have failed.
 //
-// prepare runs after the handover claim while interface modes remain active.
-// A prepare error leaves modes unchanged and skips run. Failure to park within
-// the grace period wraps os.ErrDeadlineExceeded and also skips run. Nested or
-// concurrent calls return ErrHandoverActive; closed sessions return ErrClosed.
-// Unsupported input handover returns errors.ErrUnsupported without changes.
-//
-// Pending image cleanup that cannot settle within DrainGrace returns
-// ErrImageCleanupIncomplete without relinquishing terminal ownership. Upload
-// requests remain eligible for later replies. Successful handoff revokes images
-// and outstanding clipboard reads. Retransmit
-// live images before repainting; accepted deletions remain effective if a later
-// step fails. Reacquisition publishes a fresh size because foreground resize
-// signals may have belonged to the child.
+// prepare may be nil. It runs first, while the interface is still active. If prepare
+// fails, run does not start, and neither does it for these errors:
+//   - [ErrClosed] after Close
+//   - [ErrHandoverActive] during another Hand
+//   - [errors.ErrUnsupported] if reading cannot be interrupted
+//   - [os.ErrDeadlineExceeded] if the reader does not stop in time
+//   - [ErrImageCleanupIncomplete] if the terminal does not answer image requests
 func (t *Terminal) Hand(prepare, run func() error) (err error) {
 	if run == nil {
 		return nil
@@ -122,22 +111,18 @@ func (t *Terminal) Hand(prepare, run func() error) (err error) {
 	if releaseErr := t.release(); releaseErr != nil {
 		return releaseErr
 	}
-	// Resume in a defer so a panicking child cannot strand the caller in cooked mode
-	// with its terminal still parked. The panic continues after ownership is restored.
+	// If run panics, the panic goes on once the terminal is back.
 	defer func() { err = errors.Join(err, t.resume()) }()
 	return run()
 }
 
 func (t *Terminal) release() error {
-	// Keepalives are output too. Pause before taking the writer's watermark so a
-	// refresh cannot appear after the drain and inside the child's output.
+	// Keepalives are output too, so they stop before the drain.
 	t.task.pause()
 	if err := t.writer.pauseAdmission(); err != nil {
 		return err
 	}
-	// Drain before changing modes: a late frame would otherwise enter the
-	// child's screen. Refusal here only needs to release the reader claim
-	// and resume keepalives, leaving mode ownership intact.
+	// A late frame would end up on the child's screen.
 	if err := errors.Join(t.writer.Drain(DrainGrace), t.writer.Err()); err != nil {
 		return t.resumeOutput(fmt.Errorf("term: drain before handover: %w", err))
 	}
@@ -153,8 +138,8 @@ func (t *Terminal) release() error {
 	if t.stopped() {
 		return ErrClosed
 	}
-	// Close can seal admission while replies settle. Its seal and this final
-	// handoff check share modeMu, so handoff cannot commit after that seal.
+	// Close seals admission under modeMu, so it cannot start between this check and the
+	// handover.
 	if err := t.writer.pauseAdmission(); err != nil {
 		return err
 	}
@@ -162,8 +147,7 @@ func (t *Terminal) release() error {
 		return t.resumeOutput(err)
 	}
 	if err := errors.Join(append(t.giveBack(), t.output.active(false))...); err != nil {
-		// release is transactional: on failure no child runs and the session is made
-		// live again before the error reaches the caller.
+		// run does not start, so the session takes the terminal back.
 		return t.retakeModes(err)
 	}
 	t.ownsModes = false
@@ -181,8 +165,7 @@ func (t *Terminal) resume() error {
 	return t.retakeModes(nil)
 }
 
-// The caller holds modeMu. From the first attempt, Close again owns cleanup
-// even if reacquisition only succeeds in part.
+// retakeModes requires modeMu. Even if it fails in part, Close restores the modes.
 func (t *Terminal) retakeModes(previous error) error {
 	t.ownsModes = true
 	var errs []error
@@ -191,23 +174,22 @@ func (t *Terminal) retakeModes(previous error) error {
 	if _, err := xterm.MakeRaw(t.inFD); err != nil {
 		errs = append(errs, fmt.Errorf("term: enter raw mode: %w", err))
 	}
-	// A lost stream cannot accept re-entry. The descriptor and raw input
-	// modes still belong to this session and must be restored independently.
+	// A lost stream takes no more output, but raw mode and the descriptor flags still
+	// belong to this session.
 	if t.writer.Err() == nil {
 		errs = append(errs, t.control(t.modes.Enter()+t.title.enter()))
 	}
 	errs = append(errs, t.output.SetWriteDeadline(time.Time{}))
 	if err := errors.Join(errs...); err != nil {
-		// The display is in a state nobody can describe. Sealing admission makes
-		// every later frame report this failure instead of a handover that is
-		// no longer happening.
+		// Nobody knows what the terminal shows now, so every later frame reports this
+		// failure.
 		failure := fmt.Errorf("term: take the terminal back: %w", err)
 		t.writer.seal(failure)
 		return errors.Join(previous, failure)
 	}
 
 	result := t.resumeOutput(previous)
-	// Even unchanged dimensions require repaint after a child owned the display.
+	// The child used the display, so repaint even at the same size.
 	t.noteResize(t.measure, true)
 	return result
 }

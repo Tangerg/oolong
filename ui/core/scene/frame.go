@@ -9,14 +9,14 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Frame borrows the candidate drawing space. Derived presentation state staged
-// here becomes observable only after the entire frame is admitted and committed.
+// Frame is a clipped area of a frame being prepared. What is staged in it becomes visible
+// when the whole frame is committed.
 type Frame struct {
 	grid.View
 	lease *paintLease
 }
 
-// Sub creates a clipped child frame sharing the same atomic preparation transaction.
+// Sub returns a clipped part of the same frame.
 func (f Frame) Sub(area image.Rectangle) Frame {
 	return Frame{View: f.View.Sub(area), lease: f.lease}
 }
@@ -29,39 +29,37 @@ func (f Frame) Subs(areas []image.Rectangle) []Frame {
 	return children
 }
 
-// Snapshot is derived geometry, never mutable application state. T must be a
-// value or own immutable backing storage: Value does not deep-copy arbitrary T.
-// A Snapshot must not be copied after first use.
+// Snapshot is what the last frame derived for painting and input, such as geometry. It is
+// not application state. T is a value or never changes what it refers to, because Value does
+// not copy it deeply. A Snapshot must not be copied after first use.
 type Snapshot[T any] struct {
 	_        identity.NoCopy
 	current  T
 	revision uint64
 	// staged is what the frame being prepared will publish, and nil between frames.
 	staged *stagedValue[T]
-	// identity is what frames know this snapshot by. A frame outlives the controls it
-	// showed, so it must not refer to the one this snapshot is part of.
+	// identity is what frames know this snapshot by. They outlive the controls they
+	// showed, so they must not refer to the snapshot itself.
 	identity *byte
 }
 
-// stagedValue belongs to the transaction of the frame that staged it. Another root can
-// be preparing a frame at the same time and may not read it. Its painter alone can
-// refine it, so from then on the frames that published it share it.
+// stagedValue belongs to the frame that staged it, because another root can prepare one at
+// the same time. Only its painter changes it, and afterwards the frames share it.
 type stagedValue[T any] struct {
 	tx    *transaction
 	value T
 }
 
-// Value returns the last admitted immutable projection; it does not prepare or publish anything.
+// Value returns what the last committed frame published.
 func (s *Snapshot[T]) Value() T { return s.current }
 
-// Revision returns the layout revision that last published this projection.
+// Revision returns the layout revision that published Value.
 func (s *Snapshot[T]) Revision() uint64 { return s.revision }
 
-// publish enters the staged value in the record of its frame.
 func (s *Snapshot[T]) publish(frame *layoutSnapshot) { frame.projections[s.identity] = s.staged }
 
-// Presented reads a projection from the last written frame for this attachment
-// and content. A resize, detach or content replacement revokes that evidence.
+// Presented returns what the last written frame published while element was attached with the
+// content it has now. A resize, a detach and new content revoke it.
 func (s *Snapshot[T]) Presented(element Element) (T, bool) {
 	var zero T
 	if !element.Alive() {
@@ -75,7 +73,6 @@ func (s *Snapshot[T]) Presented(element Element) (T, bool) {
 	return s.in(frame)
 }
 
-// in reads what a frame published for this snapshot, and whether it published anything.
 func (s *Snapshot[T]) in(frame *layoutSnapshot) (T, bool) {
 	published, ok := frame.projections[s.identity].(*stagedValue[T])
 	if !ok {
@@ -85,11 +82,10 @@ func (s *Snapshot[T]) in(frame *layoutSnapshot) (T, bool) {
 	return published.value, true
 }
 
-// Stage reserves the sole producer of this snapshot in a candidate frame.
-// The returned handle can refine that producer's value until its paint callback returns.
-// It panics for a nil snapshot, outside an active Prepare, during read-only
-// projection, or when a second producer stages the same snapshot, in this frame or
-// in one another root has not settled.
+// Stage sets the value for this frame. The returned handle can change it until the paint
+// callback returns. Stage panics for a nil snapshot, outside of a frame, during a read-only
+// projection, and if the value was staged already, in this frame or in an unsettled one of
+// another root.
 func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	if s == nil {
 		panic(ErrInvalid)
@@ -108,10 +104,9 @@ func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	return &Staged[T]{staged: s.staged, lease: frame.lease}
 }
 
-// Candidate reads what an earlier painter staged in this frame, such as geometry a
-// parent worked out for the children it is about to have painted. It panics for a nil
-// snapshot, outside the paint callback frame belongs to, or when this frame has staged
-// nothing, whatever another root is preparing.
+// Candidate returns what an earlier painter staged in this frame, such as geometry that a
+// parent worked out for its children. It panics for a nil snapshot, outside the paint
+// callback of frame, and if this frame staged nothing.
 func (s *Snapshot[T]) Candidate(frame Frame) T {
 	if s == nil {
 		panic(ErrInvalid)
@@ -125,7 +120,7 @@ func (s *Snapshot[T]) Candidate(frame Frame) T {
 	return s.staged.value
 }
 
-// Staged is a temporary capability for refining one projection during its producing paint callback.
+// Staged can change a staged value until its paint callback returns.
 type Staged[T any] struct {
 	staged *stagedValue[T]
 	lease  *paintLease
@@ -137,11 +132,10 @@ func (s *Staged[T]) valid(write bool) {
 	}
 }
 
-// Value reads the candidate. It panics after its painter returns.
+// Value panics after the paint callback returned.
 func (s *Staged[T]) Value() T { s.valid(false); return s.staged.value }
 
-// Set refines the candidate. It panics outside the issuing paint callback or
-// while that callback has entered a read-only projection.
+// Set panics after the paint callback returned and during a read-only projection.
 func (s *Staged[T]) Set(value T) { s.valid(true); s.staged.value = value }
 
 func (s *Snapshot[T]) commit(revision uint64) {
@@ -161,8 +155,8 @@ type transaction struct {
 	painter *paintLease
 }
 
-// Cells and staged geometry carry the same borrow; neither can be changed by a
-// later painter or by a nested measurement using a saved handle.
+// paintLease ends with the paint callback, so that a kept handle cannot change the frame
+// later.
 type paintLease struct{ tx *transaction }
 
 func (p *paintLease) check(write bool) error {
@@ -206,8 +200,8 @@ type geometry struct {
 	content ContentVersion
 }
 
-// ContentVersion identifies the model content addressed by a pointer hit.
-// A change to either field revokes hits on earlier content.
+// ContentVersion identifies the content a pointer hit belongs to. A change of either field
+// revokes hits on earlier content.
 type ContentVersion struct {
 	ID       string
 	Revision uint64
@@ -226,7 +220,7 @@ type layoutSnapshot struct {
 	sequence uint64
 	geometry []geometry
 	byNode   map[NodeID]int
-	// projections has the staged value of every snapshot in the frame by its identity.
+	// projections holds the staged values by the identity of their snapshots.
 	projections map[*byte]any
 	admittedAt  time.Time
 	writeReady  time.Time
@@ -234,8 +228,7 @@ type layoutSnapshot struct {
 	epoch       *byte
 }
 
-// The index addresses paint order in this frame. Remounting can reuse a node ID,
-// so only the full attachment stored at that position can authorize a hit.
+// Attaching a node again can reuse its ID, so only the full target proves a hit.
 func (s *layoutSnapshot) lookup(target Target) (geometry, bool) {
 	if s != nil {
 		if i, ok := s.byNode[target.node]; ok && s.geometry[i].target == target {
@@ -245,9 +238,8 @@ func (s *layoutSnapshot) lookup(target Target) (geometry, bool) {
 	return geometry{}, false
 }
 
-// Prepared owns one complete candidate. Commit publishes only prepared values;
-// it performs no user callbacks and cannot reject already-admitted output.
-// A Prepared must not be copied after first use.
+// Prepared is a complete frame waiting for the writer. A Prepared must not be copied after
+// first use.
 type Prepared struct {
 	_        identity.NoCopy
 	root     *Root
@@ -257,11 +249,11 @@ type Prepared struct {
 	readyAt  time.Time
 }
 
-// Commit atomically publishes the candidate after writer admission. Zero inherits
-// the previous writer sequence without creating transport completion. Physical
-// input still needs the writer's evidence; Wrote updates owner-side progress.
-// Completion already reported through Wrote also applies to this admission.
-// It panics if the candidate has already settled, is foreign, regresses the writer sequence, or settlement interrupts a pure phase.
+// Commit publishes the frame under the sequence the writer gave it. Zero keeps the previous
+// sequence. [Root.Wrote] may already have reported it as written.
+//
+// Commit panics if the frame was settled, if it belongs to another root, if the sequence
+// goes backwards, and during a projection.
 func (p *Prepared) Commit(sequence uint64) {
 	if p.root == nil {
 		panic("scene: candidate already settled")
@@ -286,8 +278,8 @@ func (p *Prepared) Commit(sequence uint64) {
 	r.signal()
 }
 
-// Abort discards an unsettled candidate without undoing model or attachment changes.
-// It panics if called on a copy of a live candidate or during a pure projection.
+// Abort discards an unsettled frame. The model and the attachments stay as they are. It
+// panics for a copy of the Prepared and during a projection.
 func (p *Prepared) Abort() {
 	if p.root == nil {
 		return
@@ -297,16 +289,14 @@ func (p *Prepared) Abort() {
 	p.settle(p.previous)
 }
 
-// A settled handle owns no frame. Retaining it must not pin obsolete projections
-// or the live scene, and losing the owner is itself the terminal state.
+// A settled handle must keep neither old projections nor the scene.
 func (p *Prepared) settle(history *inputGeometry) {
 	p.root.published.Store(history)
 	p.root.pending = nil
 	p.root, p.tx, p.layout, p.previous = nil, nil, nil, nil
 }
 
-// A projection borrows candidate storage; settlement cannot revoke or publish
-// that storage from inside the read that currently owns the borrow.
+// A projection borrows the frame, so it cannot settle it.
 func (p *Prepared) requireSettlement() {
 	if p.root.pending != p {
 		panic("scene: candidate is not owned by this root")
@@ -316,7 +306,8 @@ func (p *Prepared) requireSettlement() {
 	}
 }
 
-// Prepare paints a complete candidate without publishing geometry. A panic aborts every staged projection before propagating.
+// Prepare paints a frame without publishing it. A panic of a painter discards the frame and
+// propagates.
 func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 	if err := r.mutable(); err != nil {
 		return nil, err
@@ -351,8 +342,8 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 		state.publish(candidate)
 	}
 	r.pending = prepared
-	// A fast writer can complete before Commit returns. A physical report
-	// can retain this candidate's identity, never the previous hit map.
+	// A fast writer can finish before Commit returns, so a report may already belong to
+	// this frame.
 	prepared.readyAt = time.Now()
 	prepared.previous = r.published.Swap(&inputGeometry{pending: candidate})
 	succeeded = true
@@ -391,9 +382,8 @@ func (r *Root) paint(item Item, view grid.View, tx *transaction, origin image.Po
 	}
 }
 
-// Wrote advances transport completion. It is distinct from logical layout and
-// does not claim that a physical terminal has displayed the bytes. It panics during
-// paint or observation; report writer progress between these pure phases.
+// Wrote reports that the writer has finished with everything up to sequence. This does not
+// prove that the terminal shows it. It panics during paint or observation.
 func (r *Root) Wrote(sequence uint64) {
 	if r.closed {
 		return
@@ -406,8 +396,7 @@ func (r *Root) Wrote(sequence uint64) {
 	}
 }
 
-// committedSequence is the writer sequence of the newest committed frame, which
-// a later commit may not precede.
+// committedSequence is the sequence no later commit may precede.
 func (r *Root) committedSequence() uint64 {
 	if r.layout == nil {
 		return 0
@@ -415,9 +404,8 @@ func (r *Root) committedSequence() uint64 {
 	return r.layout.sequence
 }
 
-// InvalidateGeometry refuses coordinate input until a complete replacement frame
-// is written, for example after a terminal resize or uncertain external output.
-// It panics during a pure phase or while a prepared candidate awaits settlement.
+// InvalidateGeometry refuses coordinates until a new frame is written, for example after a
+// resize. It panics during a projection and while a prepared frame is unsettled.
 func (r *Root) InvalidateGeometry() {
 	if r.closed {
 		return
@@ -440,8 +428,8 @@ func (r *Root) InvalidateGeometry() {
 
 type inputGeometry struct {
 	layouts []*layoutSnapshot
-	// Readers outside the owner may copy this pointer but must not inspect
-	// the candidate. Only the owner can resolve it after settlement.
+	// pending may be copied by a reader on another goroutine, which must not look inside
+	// before the frame is settled.
 	pending *layoutSnapshot
 }
 
@@ -457,14 +445,14 @@ func (g *inputGeometry) withFrame(snapshot *layoutSnapshot, limit int) *inputGeo
 	return &inputGeometry{layouts: layouts}
 }
 
-// current reports whether snapshot is admitted geometry that no invalidation has
-// revoked. It is the one rule every coordinate reader applies.
+// current is the rule for everything that reads coordinates: snapshot is committed and was
+// not invalidated.
 func (r *Root) current(snapshot *layoutSnapshot) bool {
 	return snapshot != nil && snapshot.epoch == r.geometryEpoch
 }
 
-// A resize invalidates coordinates even when the corresponding write receipt
-// arrives later. The same receipt still establishes which modal was shown.
+// A resize invalidates the coordinates even if the frame is written later. It still counts
+// as evidence of which modal layer was shown.
 func (r *Root) writtenGeometry() *layoutSnapshot {
 	if frame := r.frames.written; r.current(frame) {
 		return frame

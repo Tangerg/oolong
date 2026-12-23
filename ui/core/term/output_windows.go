@@ -12,24 +12,22 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Windows console writes are synchronous. Pin each write to its OS thread so a
-// shutdown deadline can cancel that exact I/O operation and join it before the
-// display is returned to another owner.
+// terminalOutput pins each write to an OS thread, because a blocked console write can
+// only be canceled through its thread.
 type terminalOutput struct {
 	file         *os.File
 	originalMode uint32
 	mu           sync.Mutex
 	deadline     time.Time
-	// moved is closed and replaced whenever the deadline changes, waking the
-	// watcher of a write in progress to wait for the new deadline instead.
+	// moved is closed and replaced whenever the deadline changes, to wake the goroutine
+	// that waits for it.
 	moved chan struct{}
 }
 
 var cancelSynchronousIO = windows.NewLazySystemDLL("kernel32.dll").NewProc("CancelSynchronousIo")
 
-// cancelRetryInterval paces repeated cancellation once a deadline has passed:
-// CancelSynchronousIo affects only I/O already in progress, so a cancellation
-// that lands just before the write starts must be tried again.
+// cancelRetryInterval is how often a cancellation repeats. CancelSynchronousIo affects
+// only a write that has started, so one that comes just before it does nothing.
 const cancelRetryInterval = time.Millisecond
 
 func newTerminalOutput(file *os.File) (*terminalOutput, error) {
@@ -49,7 +47,7 @@ func newTerminalOutput(file *os.File) (*terminalOutput, error) {
 func (o *terminalOutput) active(active bool) error {
 	mode := o.originalMode
 	if active {
-		// The renderer assumes VT parsing and delayed wrap at the right margin.
+		// The renderer needs escape sequences and delayed wrapping at the margin.
 		mode |= windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING |
 			windows.ENABLE_WRAP_AT_EOL_OUTPUT | windows.DISABLE_NEWLINE_AUTO_RETURN
 	}
@@ -71,8 +69,8 @@ func (o *terminalOutput) watch() (deadline time.Time, moved <-chan struct{}) {
 	return o.deadline, o.moved
 }
 
-// cancelAtDeadline cancels the pinned thread's write once the deadline passes,
-// and keeps cancelling until the write ends. Until then it sleeps.
+// cancelAtDeadline cancels the thread's write again and again from the deadline until
+// stop.
 func (o *terminalOutput) cancelAtDeadline(thread windows.Handle, stop <-chan struct{}) {
 	if !o.awaitDeadline(stop) {
 		return
@@ -89,8 +87,7 @@ func (o *terminalOutput) cancelAtDeadline(thread windows.Handle, stop <-chan str
 	}
 }
 
-// awaitDeadline reports whether the deadline passed before stop, following the
-// deadline wherever SetWriteDeadline moves it.
+// awaitDeadline reports whether the deadline, which may move, passed before stop.
 func (o *terminalOutput) awaitDeadline(stop <-chan struct{}) bool {
 	for {
 		deadline, moved := o.watch()

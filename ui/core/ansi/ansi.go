@@ -1,5 +1,5 @@
-// Package ansi owns escape-sequence syntax shared by terminal input and output
-// decoders. Semantic interpretation remains with each consumer.
+// Package ansi splits terminal bytes into escape sequences and text, and encodes
+// sequences. It does not interpret them.
 package ansi
 
 import (
@@ -9,87 +9,65 @@ import (
 
 const (
 	Escape = 0x1b
-	// Bell remains necessary for OSC peers that do not send ST.
-	Bell = 0x07
-	// Delete is outside both control sets, yet no sequence can contain it either.
+	// Bell also ends an OSC string, for terminals that do not send ST.
+	Bell   = 0x07
 	Delete = 0x7f
 
-	// ControlIntroducer is the byte after Escape that begins a [Control] sequence.
 	ControlIntroducer = '['
 
-	// escapeText is Escape as text, so composed sequences spell each byte once.
-	escapeText = string(rune(Escape))
-	// stringTerminatorFinal is the byte after Escape that ends a [String] sequence.
+	escapeText            = string(rune(Escape))
 	stringTerminatorFinal = '\\'
 )
 
-// C0 reports the seven-bit control set, which can interrupt a sequence but
-// never continue one.
 func C0(b byte) bool { return b < ' ' }
 
-// Body accepts both parameter and intermediate bytes so scanners can share the
-// framing rule; Piece keeps those sections separate for semantic decoding.
+// Body reports whether b is a parameter or an intermediate byte.
 func Body(b byte) bool { return intermediate(b) || parameter(b) }
 
 func intermediate(b byte) bool { return b >= ' ' && b <= '/' }
 
 func parameter(b byte) bool { return b >= '0' && b <= '?' }
 
-// privateMarker opens a parameter section that only private sequences use.
 func privateMarker(b byte) bool { return b >= '<' && b <= '?' }
 
 func Final(b byte) bool { return b >= '@' && b <= '~' }
 
-// escapeFinal ends an escape sequence that has no parameter section, so the
-// parameter bytes are finals here rather than continuation.
+// Without a parameter section, ECMA-48 counts the parameter bytes as finals.
 func escapeFinal(b byte) bool { return b >= '0' && b <= '~' }
 
 type Kind uint8
 
 const (
 	Plain Kind = iota
-	// Control is ESC [ — parameters and a final byte. Styling, cursor movement,
-	// erasure and mode changes are all this shape.
+	// Control is CSI, parameters, intermediates and a final byte.
 	Control
-	// String is a command with a body and a terminator: an operating system
-	// command, a device control string, and the three like them. [Piece.Family]
-	// says which.
+	// String is a command with a body and a terminator. [Piece.Family] says which.
 	String
-	// Other is an escape with intermediates and a final byte and no parameters:
-	// selecting a character set, entering keypad mode, saving the cursor.
+	// Other is Escape, intermediates and a final byte.
 	Other
-	// Malformed is bytes that began like a sequence and cannot be one. They are a
-	// piece of their own rather than text, because a reader that fell back to
-	// reading them as text would print the introducer.
+	// Malformed began like a sequence and cannot be one. It is not text either:
+	// showing it would print the introducer.
 	Malformed
 )
 
 type Piece struct {
 	Kind Kind
-	// Raw is the piece's own bytes, whole. For a sequence it includes the
-	// introducer and the terminator, so that a reader passing what it does not
-	// understand through to a terminal can pass it on exactly as it came.
+	// Raw is every byte of the piece, with its introducer and terminator.
 	Raw string
-	// Parameters is the parameter-byte section of a [Control] piece. Keeping it
-	// separate from Intermediates prevents a semantic decoder from trying to parse
-	// an intermediate byte as a number.
+	// Parameters belongs to a [Control] piece.
 	Parameters string
-	// Intermediates selects a variant of a [Control] piece. DECSCUSR, for example,
-	// is CSI Ps SP q and therefore carries one space here.
+	// Intermediates belongs to a [Control] piece, such as the space of DECSCUSR.
 	Intermediates string
-	// Body is a [String] piece's payload without its introducer or terminator. It is
-	// empty for the other piece kinds.
+	// Body is what a [String] piece carries between introducer and terminator.
 	Body string
-	// Family is the kind of command a [String] piece is. It is zero for the other
-	// piece kinds.
+	// Family belongs to a [String] piece.
 	Family StringFamily
-	// Final is the byte that ended a [Control] or [Other] piece and says what it
-	// was. It is zero for the other piece kinds.
+	// Final ends a [Control] or [Other] piece and selects its function.
 	Final byte
 }
 
-// Next consumes nothing while the prefix could still grow into a sequence or
-// UTF-8 character. Scanner retains that undecided suffix across arbitrary chunks.
+// Next returns the first piece of s and its size. It reports false while s could
+// still grow into a sequence or a UTF-8 character.
 func Next(s string) (p Piece, n int, ok bool) {
 	if s == "" {
 		return Piece{}, 0, false
@@ -114,9 +92,8 @@ func plainSize(s string) int {
 	return completeText(s)
 }
 
-// completeText returns the end of the complete UTF-8 prefix of s. Invalid bytes
-// are complete input and remain a semantic decoder's decision; only a valid rune
-// prefix missing its final bytes must wait for the next chunk.
+// completeText leaves out only a character that more bytes could finish. Invalid
+// bytes are complete.
 func completeText(s string) int {
 	start := len(s) - 1
 	for start > 0 && !utf8.RuneStart(s[start]) {
@@ -128,8 +105,8 @@ func completeText(s string) int {
 	return start
 }
 
-// A suspended sequence can end anywhere in the incoming read. Inspect both
-// fragments in place so a short pending prefix never requires copying the read.
+// fragments is a pending prefix and the next chunk, read as one string without
+// joining them.
 type fragments struct{ prefix, chunk string }
 
 func (s fragments) at(i int) byte {
@@ -160,8 +137,8 @@ func (b boundary) piece(raw string) Piece {
 	return p
 }
 
-// at counts bytes known to belong to this escape. A trailing ESC in a string
-// remains undecided until the next byte selects ST or starts another sequence.
+// at counts the bytes known to belong to the escape. A trailing ESC in a string is
+// not one of them until the next byte makes it ST or the start of another sequence.
 type sequenceCursor struct{ at, paramsEnd int }
 
 func (c *sequenceCursor) read(s fragments) boundary {

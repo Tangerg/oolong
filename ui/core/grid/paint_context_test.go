@@ -47,9 +47,8 @@ func TestPainterRenditionIsConfinedToItsCallback(t *testing.T) {
 	}
 }
 
-// assertPlainOutput follows rendition along the byte stream, not the screen.
-// The decoder starts a line over at a carriage return, which a frame writes only
-// to position the cursor, so returns are removed as other cursor motion is ignored.
+// assertPlainOutput checks the text in the order of its bytes. It removes carriage returns,
+// because Decode would start the line again.
 func assertPlainOutput(t *testing.T, output, plain string) {
 	t.Helper()
 	var painted strings.Builder

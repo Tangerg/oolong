@@ -6,11 +6,10 @@ import (
 	"os/exec"
 )
 
-// Relaunch hands the foreground to argv and inherits its standard streams.
-// Restore the terminal and finish cleanup first. On Unix success replaces the
-// current process. Windows waits for the child and returns its exit code.
-// Nil env inherits the environment. Otherwise the last value for each name wins.
-// A launch failure wraps its underlying error.
+// Relaunch hands the foreground and the standard streams to argv. Restore the terminal
+// before calling it. On Unix it replaces this process and returns only on failure. Windows
+// waits for the child and returns its exit code. A nil env is inherited; otherwise the last
+// value of a name wins.
 func Relaunch(argv, env []string) (int, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return 0, fmt.Errorf("process: relaunch needs a program: %w", os.ErrInvalid)

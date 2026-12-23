@@ -8,39 +8,30 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Matcher reads one [Map] for one event owner.
-//
-// It owns partial sequence progress, exact-prefix resolution and action dispatch.
-// The zero value is ready to use. A Matcher belongs to one goroutine and must not be
-// copied after first use. Changing bindings or switching maps abandons pending
-// sequences; a delayed resolver cannot execute a binding from an older map version.
+// Matcher follows a sequence through a [Map] and runs the action it completes. The zero
+// value is ready. A Matcher belongs to one goroutine and must not be copied after first
+// use. Changing the bindings or using another map drops the pending sequence.
 type Matcher struct {
 	_ identity.NoCopy
 
 	pending *sequence
-	// A fresh identity on abandonment makes a late resolver inert without a
-	// finite counter that could eventually revive it.
+	// ticket is replaced when a sequence is dropped, which makes its resolver inert.
 	ticket *byte
 }
 
-// sequence is one partially typed chord sequence. It exists only while a prefix
-// waits for its next chord and is replaced as a whole, so its parts can never
-// describe different sequences.
 type sequence struct {
 	bindings *Map
 	version  *byte
 	keys     input.Keys
 	at       time.Time
 	current  func() bool
-	// exact is the action the prefix already names, settled by the resolver or by
-	// a chord that proves no longer binding will arrive.
+	// exact is the action the keys already name.
 	exact  Action
 	do     func(Action) bool
 	cancel func()
 }
 
-// Keys returns the live prefix. Revoked lifetimes and superseded bindings
-// cannot provide hints while a delayed resolver waits for its turn.
+// Keys returns the chords of a pending sequence that can still continue.
 func (m *Matcher) Keys() input.Keys {
 	if p := m.pending; p == nil || p.bindings.version != p.version || !lifetimeCurrent(p.current) {
 		return nil
@@ -48,18 +39,16 @@ func (m *Matcher) Keys() input.Keys {
 	return slices.Clone(m.pending.keys)
 }
 
-// Clear abandons the partially typed sequence and cancels its resolver.
+// Clear drops the pending sequence and cancels its resolver.
 func (m *Matcher) Clear() {
 	m.Reset(nil)
 }
 
-// Reset abandons matching before change replaces the consumer's state, and cancels
-// the old resolver after change returns. Cancellation may reenter the consumer; it
-// sees the completed change and cannot erase matching started by that change.
-// The cancellation also runs when change panics. Nil change only clears matching.
-// Current reports whether matching and the old map stayed unchanged through change
-// and cancellation. Input callers must stop dispatch when a newer sequence or map
-// supersedes this reset.
+// Reset drops the pending sequence, runs change, and only then cancels the resolver, even
+// if change panics. A cancellation that calls back therefore finds the change complete.
+//
+// It reports whether no other sequence or map took over meanwhile. If one did, the
+// caller must stop handling the current input.
 func (m *Matcher) Reset(change func()) (current bool) {
 	var bindings *Map
 	var version *byte
@@ -81,9 +70,8 @@ func (m *Matcher) Reset(change func()) (current bool) {
 	return true
 }
 
-// ResetStale cancels matching only when its map has changed. A delayed map
-// notification cannot erase a sequence already started at the current version.
-// Change runs in either case, with the same cancellation ordering as Reset.
+// ResetStale is Reset if the map changed since the sequence began. Otherwise it only
+// runs change.
 func (m *Matcher) ResetStale(change func()) {
 	if m.pending != nil && m.pending.version != m.pending.bindings.version {
 		m.Reset(change)
@@ -104,22 +92,19 @@ func (m *Matcher) abandon() func() {
 	return cancel
 }
 
-// Handle advances the matcher with key and runs a completed action through do.
-// current is an optional pure lifetime receipt captured for this input. Once it
-// becomes false it must stay false; the matcher cannot observe transitions between
-// calls. A revoked sequence cannot continue or dispatch, even if its resolver was
-// already queued. Nil leaves lifetime control with the direct caller.
-// Matched reports whether this key belonged to bindings. Handled reports the
-// callback's answer to a single-key binding. Every key of a longer sequence is
-// handled, including the last when the callback declines: what the user typed was
-// the sequence, so none of its keys can mean something else afterwards.
+// Handle continues the pending sequence with key or begins one, and passes a completed
+// action to do.
 //
-// A prefix belongs to the map before it names an action. If an earlier ambiguous
-// exact match is settled while this key is being read, this key is still matched
-// independently and the result reports whether the new key belongs. A nil Map or
-// callback handles nothing.
-// If resolving the older prefix cancels this matcher, replaces its map, or starts
-// another sequence, the interrupted key is consumed without further dispatch.
+// matched reports whether key belongs to a binding. handled is the answer of do for a
+// binding of one chord. Every key of a longer sequence is handled, whatever do answers,
+// because the user typed it as part of the sequence. A nil Map or do handles nothing.
+//
+// current reports whether the focus that received this input still holds. Once false it
+// must stay false, and the sequence neither continues nor runs. Nil means that it always
+// holds.
+//
+// A key that does not continue the sequence settles it and is then matched on its own,
+// unless settling it dropped the matcher's state or changed the map.
 func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do func(Action) bool) (matched, handled bool) {
 	if m.Continue(bindings, key, current, do) {
 		return true, true
@@ -137,20 +122,18 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 	return true, m.take(bindings, node, input.Keys{chord}, key, current, do)
 }
 
-// Continue gives key to the sequence in progress and reports whether that used it. A
-// key that does not continue the sequence ends it, running the action its prefix
-// already named, and is then free for other input. Without a sequence in progress it
-// uses no key.
+// Continue gives key to the pending sequence and reports whether that used it. A key
+// that does not continue the sequence settles it and is free for other input.
 //
-// A composition reads its map after the input it surrounds, so that input would take
-// the later keys of a sequence the composition has begun. It calls Continue ahead of
-// that input and Handle behind it. The parameters are those of [Matcher.Handle].
+// A composition calls Continue before the input it surrounds and Handle after it, so
+// that input cannot take the later keys of a sequence. The parameters are those of
+// [Matcher.Handle].
 func (m *Matcher) Continue(bindings *Map, key input.Key, current func() bool, do func(Action) bool) bool {
 	switch p := m.pending; {
 	case p == nil || !key.Down():
 		return false
 	case do == nil || p.bindings != bindings || p.version != bindings.version || !lifetimeCurrent(p.current):
-		// The sequence was typed at bindings or under a keyboard route that is gone.
+		// The bindings or the focus of the sequence are gone.
 		return !m.Reset(nil)
 	case !lifetimeCurrent(current):
 		m.Clear()
@@ -161,15 +144,13 @@ func (m *Matcher) Continue(bindings *Map, key input.Key, current func() bool, do
 	prefix := m.pending.keys
 	node, chord := bindings.matchKey(prefix, key)
 	if node == nil {
-		// The key proves the longer binding will not arrive.
+		// No longer binding can follow.
 		return m.resolveExact()
 	}
 	m.take(bindings, node, append(prefix, chord), key, current, do)
 	return true
 }
 
-// take accepts the key that led to node: it runs the action of a finished sequence and
-// holds an unfinished one.
 func (m *Matcher) take(bindings *Map, node *trieNode, keys input.Keys, key input.Key, current func() bool, do func(Action) bool) (handled bool) {
 	action, _ := bindings.actionAt(node)
 	if bindings.suppresses(key, action) || !m.Reset(nil) || !lifetimeCurrent(current) {
@@ -185,12 +166,8 @@ func (m *Matcher) take(bindings *Map, node *trieNode, keys input.Keys, key input
 
 func lifetimeCurrent(current func() bool) bool { return current == nil || current() }
 
-// expired reports whether timed input can no longer continue the held sequence.
-// A chord arriving exactly at the timeout is still in the sequence: Timeout is an
-// inclusive interaction window, while a Resolver callback is an owner-queue task
-// that settles the prefix once that window has elapsed without another chord.
-// Synthetic events with no arrival time never expire because no elapsed time can be
-// inferred from them.
+// expired reports whether timed input came too late to continue. A chord exactly at the
+// timeout is in time, and one without an arrival time always is.
 func (m *Matcher) expired(timeout time.Duration, now time.Time) bool {
 	if m.pending == nil || m.pending.at.IsZero() || now.IsZero() {
 		return false
@@ -199,8 +176,7 @@ func (m *Matcher) expired(timeout time.Duration, now time.Time) bool {
 	return elapsed < 0 || elapsed > timeout
 }
 
-// A prefix with no shorter action also expires, so a view never has to
-// schedule an independent timeout for its continuation hints.
+// A prefix without an action expires too, or hints about it would stay.
 func (m *Matcher) schedulePrefix(bindings *Map, action Action, do func(Action) bool) {
 	m.pending.exact, m.pending.do = action, do
 	if bindings.resolver == nil {
@@ -209,8 +185,8 @@ func (m *Matcher) schedulePrefix(bindings *Map, action Action, do func(Action) b
 	ticket := m.ticket
 	returned := false
 	defer func() {
-		// A scheduler can retain resolve before unwinding. Revoke that unfinished
-		// dispatch without clearing a newer sequence started by scheduler reentry.
+		// A scheduler may keep resolve and then panic. Revoke that dispatch, but not a newer
+		// sequence that began meanwhile.
 		if !returned && m.ticket == ticket {
 			m.Clear()
 		}
@@ -220,8 +196,7 @@ func (m *Matcher) schedulePrefix(bindings *Map, action Action, do func(Action) b
 	if m.ticket == ticket && m.pending != nil {
 		m.pending.cancel = cancel
 	} else if cancel != nil {
-		// A resolver is allowed to resolve synchronously. If it also returns a
-		// cancellation function, nothing should retain the already-finished work.
+		// The resolver may have resolved at once and still returned a cancellation.
 		cancel()
 	}
 }

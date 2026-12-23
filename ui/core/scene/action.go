@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
-// ActionID names a semantic operation independently of its input binding.
+// ActionID names an operation, whatever key is bound to it.
 type ActionID string
 
-// Standard action identifiers let different appearances expose the same operations.
 const (
 	ActionActivate  ActionID = "activate"
 	ActionSubmit    ActionID = "submit"
@@ -27,18 +26,15 @@ const (
 	ActionRedo      ActionID = "redo"
 )
 
-// ActionState is the owner-reported outcome of an operation.
 type ActionState uint8
 
-// Action outcomes come from the owner; consumption and revision guesses are insufficient.
 const (
 	Unchanged ActionState = iota
 	Applied
 	Started
 )
 
-// AppliedIf is the outcome of an action that finished synchronously: Applied when
-// it changed its owner, Unchanged when it did not.
+// AppliedIf is the outcome of an action that has finished: Applied if it changed anything.
 func AppliedIf(changed bool) ActionState {
 	if changed {
 		return Applied
@@ -46,8 +42,6 @@ func AppliedIf(changed bool) ActionState {
 	return Unchanged
 }
 
-// Validate lets typed and semantic request boundaries share the same admission
-// rule for owner-reported outcomes.
 func (s ActionState) Validate() error {
 	if s > Started {
 		return fmt.Errorf("%w: unknown action state %d", ErrInvalid, s)
@@ -55,20 +49,17 @@ func (s ActionState) Validate() error {
 	return nil
 }
 
-// ActionResult reports what took effect even when a later part of the operation failed.
+// ActionResult is what took effect, even if a later part of the operation failed.
 type ActionResult[T any] struct {
 	State ActionState
 	Value T
 }
 
-// Availability is a pure precondition projection; execution still checks it
-// immediately before calling its owner. The zero value allows the operation, and
-// a refusal always carries the reason its caller is shown, so an available
-// operation cannot report one.
+// Availability says whether an operation can run now, and why not. The zero value is
+// available. The operation checks it again before it runs.
 type Availability struct{ reason string }
 
-// Unavailable refuses an operation. It panics for an empty reason, which would be
-// indistinguishable from availability.
+// Unavailable panics for an empty reason, which would mean available.
 func Unavailable(reason string) Availability {
 	if reason == "" {
 		panic("scene: an unavailable operation requires a reason")
@@ -80,7 +71,7 @@ func (a Availability) Disabled() bool { return a.reason != "" }
 
 func (a Availability) Reason() string { return a.reason }
 
-// ActionConfig supplies one operation and its pure availability projection.
+// ActionConfig describes an operation. Its Availability function must be pure.
 type ActionConfig[P, R any] struct {
 	ID           ActionID
 	Label        string
@@ -88,10 +79,10 @@ type ActionConfig[P, R any] struct {
 	Run          func(context.Context, P) (ActionResult[R], error)
 }
 
-// Action preserves compile-time parameter and result types for ordinary callers.
+// Action is an operation with typed parameters and result.
 type Action[P, R any] struct{ config ActionConfig[P, R] }
 
-// NewAction creates a typed operation. It panics for an empty identifier or nil handler.
+// NewAction panics for an empty identifier or a nil handler.
 func NewAction[P, R any](cfg ActionConfig[P, R]) *Action[P, R] {
 	if cfg.ID == "" || cfg.Run == nil {
 		panic("scene: action requires an identifier and handler")
@@ -101,7 +92,6 @@ func NewAction[P, R any](cfg ActionConfig[P, R]) *Action[P, R] {
 	return &Action[P, R]{config: cfg}
 }
 
-// Availability projects whether these parameters can currently execute without changing state.
 func (a *Action[P, R]) Availability(params P) Availability {
 	if a.config.Availability != nil {
 		return a.config.Availability(params)
@@ -109,8 +99,8 @@ func (a *Action[P, R]) Availability(params P) Availability {
 	return Availability{}
 }
 
-// Invoke checks context and current availability before calling the owner handler.
-// Cancellation before entry returns context.Cause(ctx), retaining the request owner's reason.
+// Invoke runs the operation if it is available. If ctx has ended it returns the cause
+// instead.
 func (a *Action[P, R]) Invoke(ctx context.Context, params P) (ActionResult[R], error) {
 	var zero ActionResult[R]
 	if err := context.Cause(ctx); err != nil {
@@ -143,31 +133,29 @@ func (a *Action[P, R]) run(ctx context.Context, params P) (ActionResult[R], erro
 
 func (a *Action[P, R]) ID() ActionID { return a.config.ID }
 
-// ActionBinding is the single heterogeneous boundary used by discovery and AX.
-// Ordinary application calls retain Action[P,R] and its compile-time types.
+// ActionBinding is an [Action] without its types, for discovery and automation.
 type ActionBinding struct {
 	id        ActionID
 	label     string
 	parameter reflect.Type
 	result    reflect.Type
-	// Only a parameterless action can report availability during discovery.
+	// Only an action without parameters can be asked before it is called.
 	discover func() Availability
 	invoke   func(context.Context, *Root, any) (Invocation, error)
 }
 
-// Invocation is the erased result used only at the heterogeneous automation boundary.
+// Invocation is the result of an [ActionBinding].
 type Invocation struct {
 	State ActionState
 	Value any
 }
 
-// Action errors distinguish missing operations from invalid parameter types.
 var (
 	ErrActionNotFound = errors.New("scene: action not found")
 	ErrArgument       = errors.New("scene: action parameter has the wrong type")
 )
 
-// UnavailableError reports why a current target or operation cannot execute.
+// UnavailableError says why a target or an operation cannot run now.
 type UnavailableError struct {
 	Action ActionID
 	Reason string
@@ -178,7 +166,7 @@ func (e *UnavailableError) Error() string {
 }
 func (e *UnavailableError) Unwrap() error { return ErrUnavailable }
 
-// Binding erases an action once for heterogeneous scene discovery while retaining exact runtime types.
+// Binding returns a for automation, which must pass parameters of exactly type P.
 func (a *Action[P, R]) Binding() ActionBinding {
 	parameter := reflect.TypeFor[P]()
 	var discover func() Availability
@@ -206,7 +194,6 @@ func (a *Action[P, R]) Binding() ActionBinding {
 	}
 }
 
-// nilable reports whether an untyped nil names this kind's zero value.
 func nilable(kind reflect.Kind) bool {
 	switch kind {
 	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice, reflect.UnsafePointer:
@@ -218,8 +205,8 @@ func nilable(kind reflect.Kind) bool {
 
 func (a ActionBinding) ID() ActionID { return a.id }
 
-// Invoke resolves an exact current attachment, validates scope and calls its typed operation.
-// Cancellation before entry returns context.Cause(ctx), retaining the request owner's reason.
+// Invoke runs an action of a target that is attached, enabled and not behind a modal
+// layer. If ctx has ended it returns the cause instead.
 func (r *Root) Invoke(ctx context.Context, target Target, action ActionID, params any) (Invocation, error) {
 	if err := r.mutable(); err != nil {
 		return Invocation{}, err
@@ -239,9 +226,8 @@ func (r *Root) Invoke(ctx context.Context, target Target, action ActionID, param
 			continue
 		}
 		result, err := binding.invoke(ctx, r, params)
-		// A changed outcome always settles here, even when the action already
-		// advanced the revision: moving focus does so without settling modal
-		// layers and eligibility, and a revision cannot tell the two apart.
+		// Always settle, even if the action already advanced the revision: moving focus does
+		// that without settling modal layers.
 		if result.State != Unchanged {
 			r.Changed()
 		}

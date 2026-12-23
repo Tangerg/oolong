@@ -5,8 +5,8 @@ import (
 	"unicode/utf8"
 )
 
-// Separable reports a run of printable ASCII, tabs and standalone CJK runes.
-// Each rune is a complete cluster even where two such runs meet.
+// Separable reports whether s holds only printable ASCII, tabs and standalone CJK runes.
+// Each of those is a cluster of its own, also next to another.
 func Separable(s string) bool {
 	for len(s) > 0 {
 		if b := s[0]; b < utf8.RuneSelf {
@@ -25,8 +25,8 @@ func Separable(s string) bool {
 	return true
 }
 
-// certainBreak recognizes boundaries that hold in every surrounding context.
-// Other pairs need the iterator, including CR LF, combining marks and flags.
+// certainBreak reports a boundary that holds in every context. Other pairs, such as CR
+// LF, combining marks and flags, need the iterator.
 func certainBreak(left, right string) bool {
 	if left == "" || right == "" {
 		return true
@@ -74,7 +74,6 @@ func Prev(s string, at int) int {
 	return start
 }
 
-// A byte inside a rune can be up to UTFMax-1 bytes past its start.
 func nearbyBreak(s string, at int) int {
 	for start := at; start > 0 && at-start < utf8.UTFMax; start-- {
 		if certainBreak(s[:start], s[start:]) {
@@ -85,10 +84,9 @@ func nearbyBreak(s string, at int) int {
 		return 0
 	}
 
-	// A window can start inside a cluster. Missing left context can hide
-	// a join before a pictograph (GB11) or consonant (GB9c), but consuming
-	// that rune restores the context. Only regional indicators can shift
-	// every subsequent pair, so retain their full prefix.
+	// The window can start inside a cluster. Missing left context can hide a join before a
+	// pictograph (GB11) or consonant (GB9c), which consuming that rune restores. Only
+	// regional indicators shift every later pair, so keep all of them.
 	start, end := at-initialValidationBytes, at
 	for start < end && !utf8.RuneStart(s[start]) {
 		start++
@@ -101,8 +99,7 @@ func nearbyBreak(s string, at int) int {
 	if unicode.Is(unicode.Regional_Indicator, first) {
 		return 0
 	}
-	// Require a second break inside the window. Its end alone proves
-	// nothing, especially when Joins is about to complete a split rune.
+	// The end of the window proves nothing, so a break counts only with another after it.
 	it := New(window)
 	for range 2 {
 		if !it.Next() || it.End() == len(window) {
@@ -122,9 +119,8 @@ func bounds(s string, at, start int) (int, int) {
 	return len(s), len(s)
 }
 
-// Joins reports whether concatenation places the seam inside one cluster.
-// The break before a rune depends on what precedes it. At most UTFMax bytes
-// on the right can finish a split encoding or supply the first complete rune.
+// Joins reports whether the seam of left+right falls inside a cluster. The first UTFMax
+// bytes of right complete a split rune or hold the first whole one.
 func Joins(left, right string) bool {
 	if certainBreak(left, right) {
 		return false

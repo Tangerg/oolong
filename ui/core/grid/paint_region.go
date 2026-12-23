@@ -6,21 +6,18 @@ import (
 	"io"
 )
 
-// Painter borrows terminal output for one synchronous callback. Both operations
-// must preserve the cursor and terminal modes; Paint starts at the region's top-left.
-// Paint must also preserve existing soft-wrap boundaries: Inline keeps its live
-// rows in the cursor's logical line so terminal reflow cannot split the anchor.
-// SGR and OSC 8 are isolated by the context. Native placements must use its Layer
-// rather than inventing another stacking order. Native layers stay below text;
-// registration order determines overlap within each plane. Erase removes persistent
-// content; cell-only painters may leave erasure to the renderer's cell restoration.
+// Painter writes output that the grid cannot see, such as an image. Paint starts at
+// the region's top left. Both methods must leave the cursor, the terminal's modes and
+// its soft-wrapped lines as they were. Colors, attributes and links are reset around
+// each call. Native content goes on the context's Layer. Erase removes what
+// redrawing the cells would leave behind.
 type Painter interface {
 	Paint(context PaintContext) error
 	Erase(context PaintContext) error
 }
 
-// NativePainter binds a resource generation to its destination. Validation also
-// runs before an unchanged region can be elided from a frame.
+// NativePainter is a [Painter] whose content belongs to one terminal. CheckTarget
+// runs for every frame, even for an unchanged region.
 type NativePainter interface {
 	Painter
 	CheckTarget(target NativeTarget) error
@@ -33,7 +30,7 @@ type painted struct {
 	by   Painter
 }
 
-// Zero deliberately requests repainting when a caller has no stable generation.
+// An ID of zero never matches, so that region is painted in every frame.
 func (p painted) same(other painted) bool {
 	if p.id == 0 || p.id != other.id || p.rect != other.rect {
 		return false
@@ -45,26 +42,22 @@ func (p painted) same(other painted) bool {
 	return !native
 }
 
-// NativeTarget separates physical destinations. Its zero value grants no
-// host-bound resource access.
+// NativeTarget identifies one terminal. The zero value accepts no native content.
 type NativeTarget struct{ id *byte }
 
-// NewNativeTarget keeps resource capabilities from crossing terminal destinations.
+// NewNativeTarget returns a target that differs from all others.
 func NewNativeTarget() NativeTarget { return NativeTarget{id: new(byte)} }
 
-// Accepts confines native output to this destination's active callback; copied
-// contexts lose access together when their callback returns.
+// Accepts reports whether context belongs to a callback now running for t.
 func (t NativeTarget) Accepts(context PaintContext) bool {
 	return context.scope != nil && context.scope.out != nil && t.id != nil && context.scope.target == t
 }
 
-// ErrForeignPaint prevents terminal-local wire IDs from naming resources on
-// another destination.
+// ErrForeignPaint reports a native resource that belongs to another terminal.
 var ErrForeignPaint = errors.New("grid: native resource belongs to another destination")
 
-// PaintContext is a borrowed capability issued only by a renderer. Copies share
-// its lifetime: writes after the callback returns fail with io.ErrClosedPipe.
-// Size and Layer are immutable projections of the frame's composition.
+// PaintContext is the output of one [Painter] call. Once the call returns, writes
+// through any copy fail with [io.ErrClosedPipe].
 type PaintContext struct{ scope *paintScope }
 
 type paintScope struct {
@@ -82,8 +75,8 @@ func (c PaintContext) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Size bounds opaque output because the renderer cannot crop terminal-native
-// content after it has been encoded. Dimensions are in cells, not pixels.
+// Size is the region's size in cells. Native content must stay inside it, because
+// the renderer cannot crop it.
 func (c PaintContext) Size() image.Point {
 	if c.scope == nil {
 		return image.Point{}
@@ -91,8 +84,9 @@ func (c PaintContext) Size() image.Point {
 	return c.scope.size
 }
 
-// Layer orders native content below text: later regions have larger negative
-// layers. A protocol encoder must reject layers outside its representable range.
+// Layer is the z-index for native content. It is negative, below the text, and a
+// later region has a higher one. An encoder must refuse a layer that its protocol
+// cannot express.
 func (c PaintContext) Layer() int {
 	if c.scope == nil {
 		return 0
@@ -102,8 +96,7 @@ func (c PaintContext) Layer() int {
 
 func withPaintContext(target NativeTarget, out *[]byte, region painted, layer int, call func(PaintContext) error) error {
 	scope := &paintScope{out: out, target: target, size: region.rect.Size(), layer: layer}
-	// Opaque output can change rendition without updating any encoder cache.
-	// Re-establish the baseline unconditionally at both sides of the lease.
+	// A painter may leave any style behind.
 	*out = append(*out, osc8Close...)
 	*out = append(*out, sgrReset...)
 	defer func() {
@@ -114,7 +107,7 @@ func withPaintContext(target NativeTarget, out *[]byte, region painted, layer in
 	return call(PaintContext{scope: scope})
 }
 
-// Erasure may touch cells, so the renderer restores base cells only afterwards.
+// eraseRegions comes before the cells are drawn, because erasing may change them.
 func eraseRegions(target NativeTarget, out *[]byte, regions []painted) error {
 	for index, region := range regions {
 		if err := withPaintContext(target, out, region, index-len(regions), region.by.Erase); err != nil {

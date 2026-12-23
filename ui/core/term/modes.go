@@ -10,20 +10,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/termenv"
 )
 
-// KeyboardCompatible is the portable keyboard enhancement set. It makes modified
-// keys unambiguous and reports alternate-layout keycodes without asking for release
-// events or turning ordinary text into escape sequences. Applications needing those
-// less widely reliable behaviours add their features explicitly.
+// KeyboardCompatible is the set of keyboard features that is safe to request
+// everywhere. It makes modified keys unambiguous and reports alternate keys. It does
+// not report releases, and text still arrives as text.
 const KeyboardCompatible = input.KeyboardDisambiguate | input.KeyboardReportAlternates
 
-// Modes is the immutable set of terminal modes a session turns on and later puts
-// back. Its fields stay private so the only way to construct one is from [Config],
-// keeping feature requests, screen ownership, and the wire representation from
-// drifting.
-//
-// Enter and Leave are encodings rather than writes. A local terminal writes them
-// around raw-mode ownership; a transport such as SSH queues them around its own
-// session lifecycle.
+// Modes encodes the terminal modes of a session. [Config.Modes] creates one. Enter and
+// Leave only return the sequences, so that any transport can send them.
 type Modes struct {
 	altScreen       bool
 	mouse           bool
@@ -33,27 +26,20 @@ type Modes struct {
 	restoreCursor   string
 }
 
-// restoringCursor is these modes with the cursor style the terminal reported at
-// entry as the restoration target, which a probe learns only after acquisition.
 func (m Modes) restoringCursor(style ansi.CursorStyle) Modes {
 	m.restoreCursor = style.Sequence()
 	return m
 }
 
-// Validate refuses a configuration no session can honour. Every transport checks
-// it before acquiring a terminal, so a refusal leaves nothing to restore.
+// Validate reports a configuration that no session accepts. Call it before acquiring
+// the terminal, when there is nothing to undo.
 func (c Config) Validate() error {
 	return c.RestoreCursor.Shape.Validate()
 }
 
-// Modes includes keyboard observation in acquisition for both local and remote
-// transports so startup probing consumes that reply without a second query. It
-// returns the error Validate reports for a configuration no session can honour.
-//
-// lookup is the environment of the terminal being driven, not necessarily this
-// process. A local terminal passes its process environment lookup; an SSH adapter
-// passes the client's accepted PTY environment. Nil means no environment facts are
-// available.
+// Modes returns the terminal modes for c. env describes the terminal, which for a
+// remote session is not this process's environment. Nil means that nothing is known.
+// The error is that of [Config.Validate].
 func (c Config) Modes(env termenv.Lookup) (Modes, error) {
 	if err := c.Validate(); err != nil {
 		return Modes{}, err
@@ -78,18 +64,14 @@ func compatibleKeyboard(features input.KeyboardFeatures, env termenv.Lookup) inp
 		return features
 	}
 
-	// VS Code's terminal bridge in WSL can acknowledge progressive keyboard mode
-	// and then corrupt or lose the sequences it carries. An application running on
-	// another machine must use that session's environment, which is why this decision
-	// is made while Modes is built rather than by a package global.
+	// VS Code's terminal under WSL accepts the keyboard protocol and then corrupts its
+	// sequences.
 	terminal := env.Terminal()
 	if env.WSL() && terminal == termenv.VSCode {
 		return 0
 	}
 
-	// iTerm2 can leak a release belonging to the exiting application into its parent
-	// shell. The compatible set never asks for releases; callers that add them still
-	// get every other requested feature on this terminal.
+	// iTerm2 can send a key release to the parent shell after the program has ended.
 	if terminal == termenv.ITerm2 {
 		features &^= input.KeyboardReportEvents
 	}
@@ -103,8 +85,6 @@ func keyboardOn(features input.KeyboardFeatures) string {
 	return ansi.PushKeyboard(int(features))
 }
 
-// mode pairs acquisition with restoration: terminal modes outlive the process
-// and would otherwise affect the next foreground owner.
 type mode struct {
 	on, off string
 	wanted  bool
@@ -112,8 +92,7 @@ type mode struct {
 
 func decMode(m ansi.Mode, wanted bool) mode { return mode{m.Set(), m.Reset(), wanted} }
 
-// Bracketed paste is unconditional so pasted code cannot become shortcuts.
-// Mouse reporting pairs any-event tracking with the SGR coordinate encoding.
+// Bracketed paste is always on, so that pasted text cannot act as shortcuts.
 func (m Modes) sequence() []mode {
 	return []mode{
 		decMode(ansi.ModeAltScreen, m.altScreen),
@@ -138,9 +117,8 @@ func (m Modes) Enter() string {
 	return b.String()
 }
 
-// Leave is what to write to give the terminal back: every mode that was turned on,
-// turned off in the opposite order, followed by the chosen cursor restoration
-// target and visibility. The zero target is a protocol reset, not a saved shape.
+// Leave returns the sequence that turns the modes off in reverse order, restores the
+// cursor's style and shows it.
 func (m Modes) Leave() string {
 	seq := m.sequence()
 	var b strings.Builder

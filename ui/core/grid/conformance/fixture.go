@@ -1,5 +1,5 @@
-// Command fixture supplies the compositor's actual bytes to the independent
-// terminal oracle so no test-owned row encoder can conceal reflow mistakes.
+// Command fixture prints compositor output for the conformance test to run through
+// a real terminal emulator.
 package main
 
 import (
@@ -186,8 +186,7 @@ func clippedHeightScenario() scenario {
 		Want: expected(test.History, rows, grid.Cursor{}),
 	})
 	resize(&test, canvas, dimensions{5, 2})
-	// The terminal has already put this prefix in scrollback. Only its visible
-	// suffix remains addressable; clearing scrollback would also destroy history.
+	// The first two rows are now in scrollback, which cannot be redrawn.
 	history := []string{"history", "old0 old1"}
 	replacement := []string{"NEW"}
 	test.Steps = append(test.Steps, step{

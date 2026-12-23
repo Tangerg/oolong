@@ -10,8 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 )
 
-// rows renders wrapped rows as plain strings, one per row, so a test can state
-// the shape of the wrap.
 func rows(wrapped []text.Wrapped) []string {
 	out := make([]string, 0, len(wrapped))
 	for _, w := range wrapped {
@@ -89,15 +87,10 @@ func TestWrapHardBreaksAWordLongerThanTheWidth(t *testing.T) {
 }
 
 func TestWrapNeverSplitsAWideCluster(t *testing.T) {
-	// Three columns hold the letter and one wide cluster exactly.
 	gridtest.RequireRows(t, rows(text.Of("a中文", grid.Style{}).Wrap(3)), []string{"a中", "文"})
-	// Two cannot, so the row is left a column short rather than cutting a cluster
-	// in half.
 	gridtest.RequireRows(t, rows(text.Of("a中文", grid.Style{}).Wrap(2)), []string{"a", "中", "文"})
-	// At width one nothing can hold it, so it gets a row of its own and overflows.
 	gridtest.RequireRows(t, rows(text.Of("中", grid.Style{}).Wrap(1)), []string{"中"})
-	// A Unicode grapheme can occupy more than two terminal columns when it
-	// contains a spacing modifier. It remains one indivisible display atom.
+	// あﾞ takes three columns.
 	gridtest.RequireRows(t, rows(text.Of("aあﾞb", grid.Style{}).Wrap(3)), []string{"a", "あﾞ", "b"})
 }
 
@@ -131,7 +124,6 @@ func TestWrapAnEmptyLineIsOneEmptyRow(t *testing.T) {
 }
 
 func TestWrapExpandsTabs(t *testing.T) {
-	// A leading tab is eight columns, so only the first word fits in twelve.
 	gridtest.RequireRows(t, rows(text.Of("\tfunc main", grid.Style{}).Wrap(12)), []string{"        func", "main"})
 }
 
@@ -162,15 +154,12 @@ func TestTruncateLineKeepsStylesAndDressesTheEllipsis(t *testing.T) {
 	if text := got.String(); text != "keep dr…" {
 		t.Fatalf("truncated = %q", text)
 	}
-	// The ellipsis belongs to the sentence it ends, so it wears the style of the
-	// last text that survived.
 	if last := got[len(got)-1]; last.Style != red || !strings.HasSuffix(last.Text, "…") {
 		t.Fatalf("last span = %+v, want the ellipsis in the surviving style", last)
 	}
 }
 
 func TestTruncateLineNeverSplitsAWideCluster(t *testing.T) {
-	// Four columns, one for the ellipsis: the second wide cluster cannot half-fit.
 	got := text.Of("中文中", grid.Style{}).Truncate(4, "…")
 	if text := got.String(); text != "中…" {
 		t.Fatalf("truncated = %q, want the wide cluster left out whole", text)
@@ -240,8 +229,8 @@ func FuzzTruncatedLinesFitTheirColumnBudget(f *testing.F) {
 	})
 }
 
-// split is source divided into spans at cuts, with the styles alternating so that
-// nothing can pass by merging them back together.
+// split divides source into spans at cuts. The styles alternate, so that the spans cannot
+// be merged again.
 func split(source string, cuts []byte) text.Line {
 	at := make([]int, 0, len(cuts)+1)
 	for _, cut := range cuts {
@@ -263,14 +252,6 @@ func split(source string, cuts []byte) text.Line {
 	return line
 }
 
-// FuzzASplitLineSaysWhatTheWholeLineSays is what keeps a span carrying appearance
-// and nothing more.
-//
-// A reader cannot see where one span ends, so nothing about the text may depend on
-// it — and a division is free to land between the bytes of one character, which only
-// the whole line can see. Every answer is compared against the same line in a single
-// span rather than against an expectation, because the claim is that the division
-// does not matter and not that any particular answer is right.
 func FuzzASplitLineSaysWhatTheWholeLineSays(f *testing.F) {
 	for _, seed := range []struct {
 		source string
@@ -355,7 +336,6 @@ func TestDrawExpandsTabsIntoColumns(t *testing.T) {
 	if got := gridtest.CellAt(s, 0, 0).Content(); got != "a" {
 		t.Fatalf("cell 0 = %q", got)
 	}
-	// The tab is a gap, not a byte: the next letter lands on the tab stop.
 	for x := 1; x < 8; x++ {
 		if c := gridtest.CellAt(s, x, 0); !c.Blank() {
 			t.Fatalf("cell %d = %+v, want the tab to have left it blank", x, c)
@@ -367,8 +347,6 @@ func TestDrawExpandsTabsIntoColumns(t *testing.T) {
 }
 
 func TestControlCharactersAreDroppedRatherThanLaidOut(t *testing.T) {
-	// Tool output carries escapes and carriage returns. They have no width to lay
-	// out, and a cell holding one would replay it at the terminal.
 	line := text.Of("a\x1b[31mb\rc", grid.Style{})
 	got := line.Wrap(20)
 	if text := got[0].Line.String(); strings.ContainsAny(text, "\x1b\r") {
@@ -390,8 +368,6 @@ func TestOfEmptyTextIsNoSpans(t *testing.T) {
 }
 
 func TestClustersReportsWhereEachOneStarts(t *testing.T) {
-	// A cursor cannot live on a rune boundary: a letter and the accent that
-	// modifies it are two runes and one thing on screen.
 	var starts []int
 	var got []string
 	for at, cluster := range text.Clusters("aé中́x") {
@@ -527,13 +503,11 @@ func TestPlainASCIIByteAndColumnCoordinatesAgree(t *testing.T) {
 }
 
 func TestTheOffsetAtAColumn(t *testing.T) {
-	// How a click, and a cursor moving between lines of different lengths, find
-	// where they land.
 	const s = "a中b"
 	for _, tc := range []struct{ col, want int }{
 		{0, 0},
 		{1, 1},
-		{2, 1}, // inside the wide cluster: back to where it starts
+		{2, 1}, // inside the wide character
 		{3, 4},
 		{9, 5}, // past the end
 		{-1, 0},
@@ -565,8 +539,8 @@ func FuzzCoordinatesMatchCompleteSegmentation(f *testing.F) {
 		if len(s) > 256 {
 			s = s[:256]
 		}
-		// This oracle segments logical text. Raw source offsets additionally need
-		// the filtering map covered by the display-projection tests.
+		// The expected values come from logical text. The tests of the display projection
+		// cover dropped characters.
 		s = text.Printable(s)
 		for at := -1; at <= len(s)+1; at++ {
 			if got, want := text.ColumnOf(s, at), columnOfByIteration(s, at); got != want {
@@ -629,8 +603,6 @@ func TestAWrappedRowMeasuresAndDrawsItself(t *testing.T) {
 }
 
 func TestWrappingAWordWiderThanTheRow(t *testing.T) {
-	// Broken between clusters, because there is no break opportunity to use, and
-	// never through a wide one: half a glyph is worse than a short row.
 	rows := text.Of("中中中中", grid.Style{}).Wrap(3)
 	if len(rows) != 4 {
 		t.Fatalf("wrapped into %d rows, want one pair per row at width 3", len(rows))
@@ -643,7 +615,6 @@ func TestWrappingAWordWiderThanTheRow(t *testing.T) {
 }
 
 func TestAClusterWiderThanTheWholeRowStillGetsOne(t *testing.T) {
-	// The alternative is dropping it for ever.
 	rows := text.Of("中a", grid.Style{}).Wrap(1)
 	if len(rows) != 2 {
 		t.Fatalf("wrapped into %d rows, want the wide cluster on one of its own", len(rows))
@@ -674,7 +645,6 @@ func TestTrailingSpacesAreKeptOnlyWhileTheyFit(t *testing.T) {
 }
 
 func TestWrappingNothingStillGivesARow(t *testing.T) {
-	// A blank line in an editor is a blank line on screen.
 	rows := text.Of("", grid.Style{}).Wrap(10)
 	if len(rows) != 1 {
 		t.Fatalf("wrapped into %d rows, want the one blank row", len(rows))
@@ -689,23 +659,18 @@ func TestTruncatingALineToNothingOrToAnEllipsisThatCannotFit(t *testing.T) {
 	if got := line.Truncate(0, "…"); got != nil {
 		t.Fatalf("= %v, want nothing at all", got)
 	}
-	// The ellipsis is itself cut when the space cannot hold it.
 	if got := line.Truncate(1, "……").String(); got != "…" {
 		t.Fatalf("= %q, want the ellipsis cut to fit", got)
 	}
-	// A line that fits comes back untouched.
 	if got := line.Truncate(99, "…").String(); got != "abcdef" {
 		t.Fatalf("= %q, want it left alone", got)
 	}
-	// Without an ellipsis, the cut is silent.
 	if got := line.Truncate(3, "").String(); got != "abc" {
 		t.Fatalf("= %q, want a silent cut", got)
 	}
 }
 
 func TestTruncatingAcrossStyles(t *testing.T) {
-	// The ellipsis takes the style of the last text that survived, so it reads as
-	// part of the sentence it is ending.
 	line := text.Line{
 		{Text: "ab", Style: grid.Style{Attr: grid.Bold}},
 		{Text: "cdef", Style: grid.Style{Attr: grid.Italic}},
@@ -730,15 +695,13 @@ func TestTruncatingPlainTextToNothing(t *testing.T) {
 }
 
 func TestNextClusterFromInsideOne(t *testing.T) {
-	// An offset in the middle of a cluster still advances past the whole of it.
 	if got := text.NextCluster("中b", 1); got != 3 {
 		t.Fatalf("NextCluster from inside 中 = %d, want its end at 3", got)
 	}
 }
 
 func TestPrevClusterFromInsideOne(t *testing.T) {
-	// Scan the complete string rather than a prefix ending in the middle of UTF-8;
-	// otherwise the partial rune becomes replacement text and invents a boundary.
+	// Offset 6 is inside 文.
 	if got := text.PrevCluster("a中文b", 6); got != 4 {
 		t.Fatalf("PrevCluster from inside 文 = %d, want its start at 4", got)
 	}
@@ -817,9 +780,6 @@ func checkClusterSteps(t *testing.T, s string) {
 	check(len(s)+1, prev, len(s), false)
 }
 
-// TestWrapRecordsWhereEachRowCameFrom is what makes the wrap invertible. Anything
-// found in the text before it was wrapped — a URL, a search match, the end of a
-// selection — has to be locatable on the rows afterwards.
 func TestWrapRecordsWhereEachRowCameFrom(t *testing.T) {
 	const s = "the quick brown fox jumps"
 	rows := text.Of(s, grid.Style{}).Wrap(10)
@@ -828,8 +788,6 @@ func TestWrapRecordsWhereEachRowCameFrom(t *testing.T) {
 	}
 	for i, row := range rows {
 		drawn := row.Line.String()
-		// The range covers the row's text, and the row's text is what the range
-		// spans once the break's own spaces are excluded.
 		if got := s[row.From:row.To]; got != drawn {
 			t.Errorf("row %d covers %q but draws %q", i, got, drawn)
 		}
@@ -843,8 +801,6 @@ func TestWrapRecordsWhereEachRowCameFrom(t *testing.T) {
 }
 
 func TestWrapProvenanceSurvivesAHardBreak(t *testing.T) {
-	// A word longer than the row is split between clusters, and both halves still
-	// have to say where they came from.
 	const s = "https://example.com/a/very/long/path"
 	rows := text.Of(s, grid.Style{}).Wrap(12)
 	if len(rows) < 3 {
@@ -863,7 +819,6 @@ func TestWrapProvenanceSurvivesAHardBreak(t *testing.T) {
 }
 
 func TestWrapProvenanceWithWideCharacters(t *testing.T) {
-	// The counts differ: bytes, columns and clusters are three numbers here.
 	const s = "中文 abc 日本語"
 	rows := text.Of(s, grid.Style{}).Wrap(6)
 	for i, row := range rows {
@@ -877,8 +832,6 @@ func TestWrapProvenanceWithWideCharacters(t *testing.T) {
 }
 
 func TestWrapProvenanceOfADegenerateWidth(t *testing.T) {
-	// A width nothing fits in returns the line whole, and the range has to describe
-	// the whole of it rather than nothing.
 	const s = "unwrappable"
 	rows := text.Of(s, grid.Style{}).Wrap(0)
 	if len(rows) != 1 {
@@ -890,9 +843,6 @@ func TestWrapProvenanceOfADegenerateWidth(t *testing.T) {
 }
 
 func TestStampLinkConvertsBytesToColumns(t *testing.T) {
-	// The counts differ, and that is the whole point. A URL after an emoji does not
-	// start at the column its byte offset names, and getting it wrong underlines the
-	// wrong text — visibly, and only for people whose text is not ASCII.
 	const url = "https://a.test"
 	for _, tc := range []struct {
 		name    string
@@ -900,25 +850,20 @@ func TestStampLinkConvertsBytesToColumns(t *testing.T) {
 		wantCol int
 	}{
 		{"plain ASCII", "see " + url + " now", 4},
-		// Two clusters of two columns each, then a space.
 		{"after a wide character", "中文 " + url, 5},
 		{"after an emoji", "🚀 " + url, 3},
 		{"after a combining mark", "é " + url, 2},
 		{"after a tab", "\t" + url, text.TabStop},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// Found rather than written down: a byte offset into UTF-8 spelled out by
-			// hand is a test that fails for the wrong reason.
 			start := strings.Index(tc.s, url)
 			end := start + len(url)
-			wantWidth := len(url) // every byte of it is one ASCII column
+			wantWidth := len(url)
 			surface := grid.NewSurface(40, 1)
 			col, width := text.StampLink(surface.View(), 0, 0, tc.s, start, end, url)
 			if col != tc.wantCol || width != wantWidth {
 				t.Fatalf("stamped column %d width %d, want %d and %d", col, width, tc.wantCol, wantWidth)
 			}
-			// And the cells it named actually carry it, which is the part a reader
-			// of the arithmetic alone cannot check.
 			v := surface.View()
 			if c := gridtest.CellAt(v, col, 0); c.Link != url {
 				t.Errorf("the first column of the run carries %+v", c)
@@ -977,9 +922,6 @@ func TestClassOf(t *testing.T) {
 	}
 }
 
-// TestWordAtTakesTheRunOfOneScript is the refinement that matters for text written
-// without spaces. Taking the alphabetic rule would swallow the Latin beside a CJK
-// phrase; taking one character would select less than anybody meant.
 func TestWordAtTakesTheRunOfOneScript(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -1013,8 +955,6 @@ func TestWordAtTakesTheRunOfOneScript(t *testing.T) {
 }
 
 func TestWordAtFindsNothingWorthSelecting(t *testing.T) {
-	// Whitespace is not a word, so a double-click in the margin selects nothing rather
-	// than selecting the gap.
 	for _, tc := range []struct {
 		s  string
 		at int
@@ -1033,8 +973,6 @@ func TestWordAtFindsNothingWorthSelecting(t *testing.T) {
 }
 
 func TestWordAtLandsOnAClusterBoundary(t *testing.T) {
-	// An offset inside a multi-byte character belongs to that character, so a caller
-	// working in columns cannot get half of one.
 	const s = "中文词组"
 	start, end, ok := text.WordAt(s, 1)
 	if !ok {
@@ -1059,14 +997,6 @@ func TestWordAtDistinguishesAFilteredGapFromAGapInsideACluster(t *testing.T) {
 	}
 }
 
-// TestRejoiningWrappedRowsCannotRebuildWhatWasNeverDrawn.
-//
-// A copy of wrapped text is its rows and the gaps between them put back together. A
-// row is what was laid out; the gap used to be read out of the line, between one
-// row's end and the next row's start — which is exactly where the wrap put everything
-// it decided not to lay out. A control character dropped from a row landed in the
-// space beside it, so copying a paragraph reassembled the escape sequence the
-// terminal was never shown.
 func TestRejoiningWrappedRowsCannotRebuildWhatWasNeverDrawn(t *testing.T) {
 	line := text.Of("alpha \x1b]0;pwned\x07 beta", grid.Style{})
 	var rejoined strings.Builder
@@ -1084,8 +1014,6 @@ func TestRejoiningWrappedRowsCannotRebuildWhatWasNeverDrawn(t *testing.T) {
 	}
 }
 
-// FuzzWrappingRejoinsIntoTextThatCouldBeDrawn holds the same property over text
-// nobody chose.
 func FuzzWrappingRejoinsIntoTextThatCouldBeDrawn(f *testing.F) {
 	for _, seed := range []string{
 		"alpha beta", "alpha \x1b]0;t\x07 beta", "a\tb\tc", "中文 text", "\x00\x01\x02 x",
@@ -1118,16 +1046,11 @@ func FuzzWrappingRejoinsIntoTextThatCouldBeDrawn(f *testing.F) {
 }
 
 func TestTextHandedBackIsTextThatWouldBeDrawn(t *testing.T) {
-	// Laying text out leaves out what a terminal would obey rather than show, and
-	// anything reading a line back — a copy, a search — has to be reading what was
-	// drawn. A block that does not wrap hands its rows back through Truncate, and an
-	// uncut line used to come back exactly as it was written.
 	source := "alpha\x1b]0;pwned\x07beta"
 	line := text.Of(source, grid.Style{})
 	if got := line.Truncate(40, "…").String(); got != "alpha]0;pwnedbeta" {
 		t.Errorf("an uncut line came back as %q", got)
 	}
-	// Its tabs stay, because nothing has decided which column it will be placed at.
 	if got := text.Of("a\tb", grid.Style{}).Truncate(40, "").String(); got != "a\tb" {
 		t.Errorf("an uncut line came back as %q, want its tab kept", got)
 	}

@@ -6,9 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-// These fixed-width fields match INPUT_RECORD and its KEY_EVENT_RECORD union
-// member. Windows has already converted virtual-terminal input into character
-// records; this layer only preserves their UTF-16 stream.
+// consoleInputRecord is INPUT_RECORD with its KEY_EVENT_RECORD member. With virtual
+// terminal input, each record holds one UTF-16 unit of the byte stream.
 type consoleInputRecord struct {
 	eventType uint16
 	_         uint16
@@ -26,8 +25,8 @@ type consoleKeyEvent struct {
 
 const consoleKeyEventType = 0x0001
 
-// consoleText owns records already removed from the console, including a repeat
-// count or surrogate that does not fit in the current UTF-8 chunk.
+// consoleText decodes records already taken from the console. A repeat count or a
+// surrogate pair can go on in the next read.
 type consoleText struct {
 	records []consoleInputRecord
 	at      time.Time
@@ -60,8 +59,7 @@ func (c *consoleText) read() readResult {
 				c.consume()
 				out.data = utf8.AppendRune(out.data, utf16.DecodeRune(rune(leading.unit), rune(unit)))
 			} else {
-				// Keep the next unit for the next iteration: a malformed pair must
-				// neither lose that character nor exceed this chunk's byte budget.
+				// unit may be a character of its own, so leave it for the next round.
 				out.data = utf8.AppendRune(out.data, utf8.RuneError)
 			}
 			continue
@@ -83,9 +81,8 @@ func (c *consoleText) peek() (uint16, bool) {
 	for len(c.records) > 0 {
 		record := &c.records[0]
 		key := &record.key
-		// VT character records have scan code zero, including the NUL produced
-		// by Ctrl-Space. A zero character with a physical scan code is a key
-		// without text, such as an isolated modifier.
+		// Virtual terminal records have scan code zero, even for the NUL of Ctrl+Space. A
+		// zero character with a scan code is a key without text, such as a modifier.
 		if record.eventType == consoleKeyEventType && key.keyDown != 0 &&
 			key.repeatCount != 0 && (key.unicodeChar != 0 || key.virtualScanCode == 0) {
 			return key.unicodeChar, true
@@ -103,9 +100,7 @@ func (c *consoleText) consume() {
 	}
 }
 
-// UTF-16 encodes a supplementary character as a leading unit from the first range
-// followed by a trailing unit from the second; utf16 decodes a pair but does not
-// say which half a lone unit is.
+// Package utf16 does not tell which half of a pair a lone unit is.
 const (
 	leadingSurrogateFirst, leadingSurrogateLast   = 0xd800, 0xdbff
 	trailingSurrogateFirst, trailingSurrogateLast = 0xdc00, 0xdfff

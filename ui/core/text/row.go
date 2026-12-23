@@ -7,26 +7,22 @@ import (
 	"github.com/Tangerg/oolong/ui/core/persistent"
 )
 
-// Projector supplies a drawable's text as safe rendered rows with soft-wrap
-// metadata at a width. It does not promise a map back to a format's source.
-// The caller owns the returned rows and their spans, so a producer never hands
-// out storage it still reads. Strings are immutable and can stay shared.
+// Projector gives the text a drawable shows at a width, row by row. The rows belong to the
+// caller, except for their strings.
 type Projector interface{ Rows(width int) []Row }
 
-// SequenceProjector keeps its rows as an immutable sequence. RowSequence holds
-// the rows of Rows(width) in shared storage: nobody may modify them. Revisions
-// of growing content that keep the rows they did not change let a reader skip
-// those rows, because [SharedRows] finds them in the storage itself.
+// SequenceProjector also gives its rows as a shared sequence, which nobody may change. When
+// content grows, [SharedRows] finds the rows of an earlier revision in it.
 type SequenceProjector interface {
 	Projector
 	RowSequence(width int) persistent.Sequence[Row]
 }
 
-// SharedRows returns how many leading rows two projections hold in common.
-// Equal rows that were built separately do not count.
+// SharedRows returns how many leading rows both sequences have from the same storage. It can
+// miss equal ones.
 func SharedRows(a, b persistent.Sequence[Row]) int {
 	n := a.Shared(b)
-	// The first incomplete chunk copies row descriptors but keeps their spans.
+	// The first incomplete chunk is copied, but its rows keep their spans.
 	for end := min(a.Len(), b.Len()); n < end && a.At(n).shares(b.At(n)); {
 		n++
 	}
@@ -40,14 +36,12 @@ func (r Row) shares(other Row) bool {
 	return len(r.Content) == len(other.Content) && (len(r.Content) == 0 || &r.Content[0] == &other.Content[0])
 }
 
-// Row is the meaningful text of one visual row and where that text begins.
+// Row is the text of one visual row.
 //
-// Content excludes gutters, markers and other decoration. Offset keeps its columns
-// aligned with the rendered row without putting decoration into copied or searched
-// content. SourceLine is the one-based logical source line, when the producer has one;
-// zero means unspecified. Joined and Gap make a width-induced break reversible: a
-// copy can rejoin a wrapped paragraph while preserving a consumed space and not
-// inventing one inside a long word.
+// Content leaves out gutters, markers and other decoration, and Offset is the column it
+// starts at. SourceLine is the line of the source, counted from one, or zero if unknown.
+// Joined marks a row that continues the one above it, after the text in Gap, so a copy can
+// undo the wrap.
 type Row struct {
 	Content    Line
 	Offset     int
@@ -56,7 +50,6 @@ type Row struct {
 	Gap        string
 }
 
-// Clone returns the row with independently owned content and gap text.
 func (r Row) Clone() Row {
 	r.Content = r.Content.Clone()
 	r.Gap = strings.Clone(r.Gap)
@@ -74,8 +67,7 @@ func CloneRows(rows []Row) []Row {
 	return out
 }
 
-// Separator is what goes between this row and the one above it in copied or searched
-// logical text.
+// Separator returns what goes between the row above and this one when text is copied.
 func (r Row) Separator() string {
 	if r.Joined {
 		return r.Gap
@@ -83,18 +75,14 @@ func (r Row) Separator() string {
 	return "\n"
 }
 
-// Display is the row as it was drawn: its content and gap without what a terminal
-// shows nothing for. Copied and searched text are made of displayed rows, so a
-// control a producer left in cannot become text nobody saw.
+// Display returns the row without what a terminal does not show.
 func (r Row) Display() Row {
 	r.Content = r.Content.Display()
 	r.Gap = projectDisplay(r.Gap).text
 	return r
 }
 
-// JoinRows is the logical text of rows as drawn, which is what copying them all
-// takes: each displayed row after its [Row.Separator], so a soft wrap rejoins and a
-// hard break stays a line break.
+// JoinRows returns rows as copied text, with soft wraps undone.
 func JoinRows(rows []Row) string {
 	if len(rows) == 1 {
 		return rows[0].Content.Display().String()
@@ -120,11 +108,8 @@ func JoinRows(rows []Row) string {
 	return b.String()
 }
 
-// ProjectedRows lays d's text projection at width over the height rows d draws: its
-// own rows where it projects text, cut to height, and blank rows everywhere else. A
-// composition placing drawables one under another reports these so its rows stay
-// aligned with what it draws, including around content that projects no text.
-// The first row starts a new line, even when d projects part of a paragraph.
+// ProjectedRows returns exactly height rows for d: its own where it has text, and blank ones
+// otherwise. The first one starts a new line.
 func ProjectedRows(d grid.Drawable, width, height int) []Row {
 	if height <= 0 {
 		return nil

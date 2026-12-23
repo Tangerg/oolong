@@ -8,8 +8,7 @@ import (
 )
 
 func ExampleDecode() {
-	// What a command wrote, colour and all. The style an interface chose is what it
-	// arrives in, and the sequences in it say the rest.
+	// Text without a style of its own gets this one.
 	body := grid.Style{FG: grid.RGBColor(0xE2, 0xE6, 0xEF)}
 	for _, line := range text.Decode("ok \x1b[32mpassed\x1b[0m\nnext", body) {
 		for _, span := range line {
@@ -24,8 +23,7 @@ func ExampleDecode() {
 }
 
 func ExampleDecoder() {
-	// Output arrives in whatever pieces a read produced — here with a colour opened
-	// in one and closed in another, and a sequence split down the middle.
+	// A style continues in the next read, and a sequence can be split between two.
 	var d text.Decoder
 	for _, chunk := range []string{"building \x1b[3", "3mtwo\x1b[0m targets\nlin", "king\n"} {
 		lines, err := d.Feed(chunk)

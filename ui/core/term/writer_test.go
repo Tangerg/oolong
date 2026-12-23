@@ -15,7 +15,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// recorder collects everything written to it.
 type recorder struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -50,8 +49,7 @@ func (b batchDestination) Write(frame []byte) (int, error) {
 	return b.dst.Write(frame)
 }
 
-// Faults must occur after admission when a test checks the fate of already
-// accepted frames. Otherwise a fast destination can correctly refuse a later Queue.
+// queueBeforeDelivery queues every frame before the first write can fail.
 func queueBeforeDelivery(t *testing.T, dst io.Writer, frames ...string) *term.Writer {
 	t.Helper()
 	ready := make(chan struct{})
@@ -65,8 +63,6 @@ func queueBeforeDelivery(t *testing.T, dst io.Writer, frames ...string) *term.Wr
 	return w
 }
 
-// blocker holds writes until it is released, standing in for a terminal that has
-// stopped accepting bytes.
 type blocker struct {
 	release chan struct{}
 	writes  chan []byte
@@ -82,7 +78,6 @@ func (b *blocker) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// failing fails after letting a number of writes through.
 type failing struct {
 	mu    sync.Mutex
 	ok    int
@@ -102,7 +97,7 @@ func (f *failing) Write(p []byte) (int, error) {
 	return 0, errBroken
 }
 
-// brokenShort violates io.Writer by returning a short count without an error.
+// brokenShort breaks the contract of io.Writer: it returns a short count without an error.
 type brokenShort struct{ b bytes.Buffer }
 
 func (s *brokenShort) Write(p []byte) (int, error) {
@@ -112,7 +107,6 @@ func (s *brokenShort) Write(p []byte) (int, error) {
 	return s.b.Write(p[:1])
 }
 
-// partial accepts a visible prefix and fails in the same call.
 type partial struct {
 	b     bytes.Buffer
 	calls int
@@ -170,8 +164,6 @@ func TestQueueDoesNotWaitForTheTerminal(t *testing.T) {
 	w := newTestWriter(t, dst)
 	defer dst.releaseAll()
 
-	// The whole reason this type exists: a terminal that is not accepting bytes must
-	// not stop the loop that draws.
 	done := make(chan uint64, 1)
 	go func() {
 		var last uint64
@@ -224,14 +216,6 @@ func TestChangesWakesTheLoopWhenTheWatermarkMoves(t *testing.T) {
 }
 
 func TestChangesCoalesce(t *testing.T) {
-	// A loop that has not noticed the last advance does not need to be told twice,
-	// and a bounded signal is what keeps a burst of frames from queueing wake-ups.
-	//
-	// This depends on the writer publishing a wake-up before it moves the watermark
-	// Drain returns on: the other order leaves the last frame's wake-up in flight
-	// after Drain has returned, and one more arrives just after the first is taken.
-	// It failed that way once, on a machine that interleaved it differently from
-	// eight hundred runs here.
 	w := newTestWriter(t, &recorder{})
 	for range 5 {
 		if _, err := w.Queue([]byte("x")); err != nil {
@@ -276,8 +260,6 @@ func TestAFailedWriteIsReportedAndStopsFurtherWrites(t *testing.T) {
 	if err := w.Err(); !errors.Is(err, errBroken) {
 		t.Fatalf("Err = %v, want the write failure", err)
 	}
-	// A terminal that has failed a write does not recover. Continuing would produce
-	// the same error over and over, and a partly-written frame after it.
 	if dst.calls > 2 {
 		t.Fatalf("wrote %d times, want it to have stopped at the failure", dst.calls)
 	}
@@ -286,7 +268,6 @@ func TestAFailedWriteIsReportedAndStopsFurtherWrites(t *testing.T) {
 	}
 }
 
-// refusing declines the frames it was told to and carries the rest untouched.
 type refusing struct {
 	b    bytes.Buffer
 	deny string
@@ -326,8 +307,6 @@ func TestARefusedFrameIsNotADestinationThatWentAway(t *testing.T) {
 	if got := dst.b.String(); got != "firstthirdrestore" {
 		t.Fatalf("terminal received %q, want restoration after the accepted frames", got)
 	}
-	// The refused frame never reached the terminal, so the watermark may not claim
-	// it did — it is what a caller waits on to know its output arrived.
 	if got := w.Written(); got != 1 {
 		t.Fatalf("watermark = %d, want the last frame before the refusal", got)
 	}
@@ -384,7 +363,6 @@ func TestFramesQueuedAfterFailureCannotEnterTheAcceptedFIFO(t *testing.T) {
 }
 
 func TestDrainCountsFailedFramesAsAccountedFor(t *testing.T) {
-	// A broken terminal must not be able to wedge a shutdown.
 	w := newTestWriter(t, &failing{})
 	if _, err := w.Queue([]byte("doomed")); err != nil {
 		t.Error(err)
@@ -448,8 +426,6 @@ func TestCloseReportsAbandonedFrames(t *testing.T) {
 		if !errors.Is(err, term.ErrClosed) {
 			t.Fatalf("Close error = %v, want it to be recognisable as term.ErrClosed", err)
 		}
-		// A write already inside the terminal cannot be interrupted, so Close returns on
-		// its grace period rather than waiting for one that never comes back.
 		if elapsed := time.Since(start); elapsed != term.DrainGrace {
 			t.Fatalf("Close took %v, want the grace period %v", elapsed, term.DrainGrace)
 		}
@@ -488,8 +464,6 @@ func TestQueueAfterCloseIsRefusedRatherThanFatal(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	// Shutting down while something still wanted to draw is ordinary, and must not
-	// take the process down with it.
 	seq, err := w.Queue([]byte("too late"))
 	if !errors.Is(err, term.ErrClosed) {
 		t.Fatal(err)
@@ -566,7 +540,6 @@ func TestARefusedFrameCannotOvertakeABlockedWriteInDrain(t *testing.T) {
 	}
 	if _,
 
-		// Refused admission cannot settle the accepted write still inside the terminal.
 		err := w.Queue([]byte("too late")); err == nil {
 		t.Error("refused operation reported success")
 	}
@@ -581,8 +554,6 @@ func TestARefusedFrameCannotOvertakeABlockedWriteInDrain(t *testing.T) {
 }
 
 func TestManyProducersKeepSequenceAndWriteOrderTogether(t *testing.T) {
-	// Sequence order and write order have to agree, or the watermark would release a
-	// frame that has not landed.
 	dst := &recorder{}
 	w := newTestWriter(t, dst)
 	const frames = 50
@@ -651,17 +622,11 @@ func TestQueueAndCloseAreSafeTogether(t *testing.T) {
 }
 
 func TestDrainDoesNotTakeTheLoopsWakeUp(t *testing.T) {
-	// Two things wait for the watermark: the loop, through Changes, and Drain.
-	// Changes holds one wake-up and a taken one is gone, so a Drain that waited on
-	// it would leave the loop with nothing to wake on — and would do so only on a
-	// machine slow enough for Drain to get there first, which is how this hid.
 	synctest.Test(t, func(t *testing.T) {
 		dst := newBlocker()
 		w := newTestWriter(t, dst)
 		seq, _ := w.Queue([]byte("frame"))
 
-		// Wait until both the terminal write and Drain are blocked. This is the
-		// ordering the fast path never takes, expressed without scheduler timing.
 		drained := make(chan error, 1)
 		go func() { drained <- w.Drain(2 * time.Second) }()
 		synctest.Wait()
@@ -685,8 +650,6 @@ func TestDrainDoesNotTakeTheLoopsWakeUp(t *testing.T) {
 }
 
 func TestQueuedCountsWhatWasHandedOver(t *testing.T) {
-	// The sequence is reserved before the goroutine can see the frame, so the count
-	// already accounts for it by the time Queue returns.
 	w := newTestWriter(t, &recorder{})
 	if got := w.Queued(); got != 0 {
 		t.Fatalf("= %d before anything was queued", got)

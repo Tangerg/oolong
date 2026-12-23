@@ -10,8 +10,7 @@ import (
 )
 
 func relaunch(cmd *exec.Cmd) (int, error) {
-	// Environ applies os/exec's last-value rule but omits entries containing NUL.
-	// An invalid override must fail the launch before it can disappear.
+	// Environ silently drops an entry that contains NUL. An override must fail instead.
 	for _, entry := range cmd.Env {
 		if strings.IndexByte(entry, 0) >= 0 {
 			return 0, &os.PathError{Op: "exec", Path: cmd.Path, Err: syscall.EINVAL}

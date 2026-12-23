@@ -6,8 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-// A component is handed events and says whether it wanted them. Matching one is a type
-// switch and then a comparison — there is nothing to register and nothing to unbind.
 func ExampleKey() {
 	handle := func(event input.Event) string {
 		switch e := event.(type) {
@@ -37,9 +35,6 @@ func ExampleKey() {
 	// resized to 80x24
 }
 
-// A chord is a keystroke with the occurrence taken off — no timestamp, no transition,
-// no text the terminal happened to report. That is what makes it the thing you can
-// write down in advance, put in a configuration file, and bind to an action.
 func ExampleParseChord() {
 	for _, s := range []string{"ctrl+c", "shift+tab", "f5", "not a key"} {
 		chord, ok := input.ParseChord(s)
@@ -56,9 +51,6 @@ func ExampleParseChord() {
 	// "not a key"  unrecognised
 }
 
-// Several chords typed one after another are one binding. A terminal never says so —
-// it reports two keystrokes that happen to be adjacent — which is why the time a key
-// arrived travels with it.
 func ExampleParseKeys() {
 	keys, ok := input.ParseKeys("ctrl+x ctrl+s")
 	fmt.Println(ok, len(keys), keys)

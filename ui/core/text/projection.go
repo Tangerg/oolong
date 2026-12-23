@@ -9,9 +9,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 )
 
-// Filtering can join previously separated graphemes. The display is segmented
-// after filtering; source runs retain the original bytes for appearance and
-// selection without giving either projection its own interpretation of a cluster.
+// Dropping a control can join two clusters. The text is therefore cut into clusters after
+// that, and the runs keep the original bytes for styles and selection.
 type displayProjection struct {
 	source string
 	text   string
@@ -22,8 +21,8 @@ type sourceRun struct {
 	displayStart, sourceStart int
 }
 
-// Cluster is one display atom and the half-open source byte interval it occupies.
-// The interval can include filtered bytes that are absent from Text.
+// Cluster is one cluster on display and the bytes of the source it stands for, which can
+// include some that are not shown.
 type Cluster struct {
 	Text     string
 	From, To int
@@ -79,7 +78,7 @@ func projectDisplay(source string) displayProjection {
 	return p
 }
 
-// clusters yields each display cluster with where its Text starts in the display.
+// clusters also yields where each cluster starts in the display text.
 func (p displayProjection) clusters() iter.Seq2[int, Cluster] {
 	return func(yield func(int, Cluster) bool) {
 		run := 0
@@ -153,8 +152,7 @@ func (l Line) clusters() iter.Seq2[Cluster, *Span] {
 	}
 }
 
-// sectionClusters yields a section's display clusters with the span each starts
-// in. Separable spans can be walked together without building a joined string.
+// sectionClusters also yields the span each cluster starts in.
 func sectionClusters(section Line) iter.Seq2[Cluster, *Span] {
 	return func(yield func(Cluster, *Span) bool) {
 		if len(section) == 1 {
@@ -173,9 +171,8 @@ func sectionClusters(section Line) iter.Seq2[Cluster, *Span] {
 	}
 }
 
-// A reader may only need the first few rows of a long span. Keep one
-// cluster pending: a removed control can still join it to the next visible
-// cluster. At the first removal the regular projection resolves that seam.
+// A reader may need only the first rows of a long span. One cluster stays pending, because
+// after a dropped control it can still join the next.
 func spanClusters(span *Span, yield func(Cluster, *Span) bool) {
 	s := span.Text
 	g := grapheme.New(s)

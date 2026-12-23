@@ -27,14 +27,12 @@ var isProcessInJob = windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcess
 
 var errJobObservationStopped = errors.New("process: job observation stopped before completion")
 
-// Job owns one Windows launcher and its ordinary CreateProcess descendants,
-// including nested jobs. Start installs membership before application code can
-// run; breakaway is not enabled. Processes created by an unrelated broker remain
-// outside this membership. The caller owns the launcher's final os.Process.Wait.
+// Job contains one launcher and every process it creates, in nested jobs as well. A
+// process created by an unrelated broker is outside of it. The caller must reap the
+// launcher.
 //
-// Methods may run concurrently. Start admits at most one launcher. Close stops
-// remaining work and releases the job. Job must not be copied; its zero value is
-// not usable.
+// Methods may run concurrently. Start admits one launcher. A Job must not be copied, and
+// its zero value is not usable.
 type Job struct {
 	mu       sync.Mutex
 	handle   windows.Handle
@@ -46,8 +44,8 @@ type Job struct {
 	err      error
 }
 
-// NewJob requires Windows 10 or Windows Server 2016 and later. It creates an empty
-// containment owner; callers must Close it even if Start fails.
+// NewJob creates an empty job. Close it even if Start fails. It requires Windows 10 or
+// Windows Server 2016.
 func NewJob() (_ *Job, err error) {
 	handle, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
@@ -82,9 +80,8 @@ func NewJob() (_ *Job, err error) {
 	return job, nil
 }
 
-// Terminate requests forced termination for every process in the job. It does
-// not prove completion; Wait observes that separately. The caller chooses the
-// exit code and when cancellation or a grace period warrants termination.
+// Terminate asks every process in the job to end with exitCode. [Job.Wait] observes that
+// they did.
 func (j *Job) Terminate(exitCode uint32) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -94,10 +91,8 @@ func (j *Job) Terminate(exitCode uint32) error {
 	return windows.TerminateJobObject(j.handle, exitCode)
 }
 
-// Wait proves that admitted processes have ended, including their process
-// objects becoming signaled. It does not reap the launcher or terminate work.
-// Call it after termination or natural completion; an incomplete observation
-// after two seconds is an error. A job without an admitted launcher is invalid.
+// Wait waits until every process in the job has ended. It fails after two seconds, and
+// for a job without a launcher. It neither ends a process nor reaps the launcher.
 func (j *Job) Wait() error {
 	j.mu.Lock()
 	err := j.usable()
@@ -112,9 +107,9 @@ func (j *Job) Wait() error {
 	return j.wait()
 }
 
-// Close terminates outstanding processes, waits for completion, and releases all
-// job-owned handles. It also works before Start. Calls are idempotent and return
-// the same cleanup result. The caller must still reap any returned launcher.
+// Close ends what is still running, waits for it and releases the job. It may be called
+// before Start and more than once, with the same result. The caller must still reap the
+// launcher.
 func (j *Job) Close() error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -153,7 +148,7 @@ func (j *Job) observe() (err error) {
 	for {
 		var message uint32
 		var key, processID uintptr
-		// Job notifications carry a numeric PID, not a pointer for the GC to follow.
+		// Job notifications carry a PID where other completions carry a pointer.
 		payload := (**windows.Overlapped)(unsafe.Pointer(&processID)) //nolint:gosec // G103: API-sized integer storage for the documented job-message payload.
 		if err = windows.GetQueuedCompletionStatus(j.port, &message, &key, payload, windows.INFINITE); err != nil {
 			return err
@@ -193,8 +188,8 @@ func (j *Job) observeProcess(pid uint32) (windows.Handle, bool, error) {
 		if err != nil {
 			return 0, false, fmt.Errorf("process: observe job process %d: %w", pid, err)
 		}
-		// A queued PID may have been recycled. Each opened object must prove
-		// its own membership before the observer retains its handle.
+		// A queued PID may have been reused, so the opened process must prove that it
+		// belongs to the job.
 		var member int32
 		result, _, queryErr := isProcessInJob.Call(uintptr(handle), uintptr(j.handle), uintptr(unsafe.Pointer(&member))) //nolint:gosec // G103: exact Win32 BOOL output retained until the synchronous call returns.
 		if result != 0 && member != 0 {
@@ -204,8 +199,8 @@ func (j *Job) observeProcess(pid uint32) (windows.Handle, bool, error) {
 		if result != 0 {
 			return 0, false, closeErr
 		}
-		// Windows accepts limited query access. Wine 11 requires the other
-		// documented query right even after OpenProcess grants the limited one.
+		// Windows accepts limited query access. Wine 11 requires the other documented right
+		// even after OpenProcess grants the limited one.
 		if access == windows.PROCESS_QUERY_LIMITED_INFORMATION && errors.Is(queryErr, windows.ERROR_ACCESS_DENIED) && closeErr == nil {
 			access = windows.PROCESS_QUERY_INFORMATION
 			continue
@@ -239,8 +234,8 @@ func (j *Job) verifyObserved(observed uint32) error {
 		User, Kernel, PeriodUser, PeriodKernel int64
 		Faults, Total, Active, Terminated      uint32
 	}
-	// Notifications may be lost under resource pressure. Completion requires
-	// evidence for every process admitted by the job, not merely an empty queue.
+	// Windows may drop notifications when resources run short, so an empty queue proves
+	// nothing.
 	if err := windows.QueryInformationJobObject(j.handle, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil { //nolint:gosec // G103: documented accounting structure, exact size and lifetime.
 		return err
 	}
@@ -251,7 +246,7 @@ func (j *Job) verifyObserved(observed uint32) error {
 }
 
 func waitProcesses(handles []windows.Handle) error {
-	// Job accounting can reach zero before its final process object is signaled.
+	// The job can count zero processes before the last process object is signaled.
 	deadline := time.Now().Add(processHandleWaitTimeout)
 	for _, handle := range handles {
 		remaining := max(0, time.Until(deadline).Milliseconds())
@@ -287,8 +282,7 @@ func (j *Job) closeObserver() error {
 		<-j.done
 		err = windows.CloseHandle(j.port)
 	}
-	// A started job's observation result was already reported by wait; joining it
-	// again would report one failure twice.
+	// wait already reported the observation of a started job.
 	if j.started || errors.Is(j.err, errJobObservationStopped) {
 		return err
 	}

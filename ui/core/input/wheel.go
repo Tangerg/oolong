@@ -7,41 +7,23 @@ import (
 	"github.com/Tangerg/oolong/ui/core/termenv"
 )
 
-// Wheel compensates for terminal-specific report batching, which the mouse
-// protocol does not describe. The zero value uses three reports and three rows
-// per notch; explicit profiles can override that assumption.
+// Wheel is how a terminal batches wheel reports, which the mouse protocol does not say.
+// The zero value is three reports and three rows for one notch.
 type Wheel struct {
-	// Reports is how many wheel events the terminal sends for one physical notch.
+	// Reports is how many reports the terminal sends for one notch.
 	Reports int
-	// Rows is how far one notch should move a view.
+	// Rows is how far one notch moves a view.
 	Rows int
-	// Trackpad is how far a notch's worth of continuous scrolling should move it.
-	//
-	// A finger is not a notch. A terminal that coalesces a swipe into a few reports
-	// has to make each worth more, or a swipe crawls; one that reports every scrap of
-	// motion has to make each worth less, or a swipe flings. The two cannot be told
-	// apart from a report — only from how fast they arrive, which is why a mouse
-	// event carries when it came.
-	//
-	// It is divided by [trackpadReports] rather than by Reports, because a notch is
-	// what Reports counts and a finger does not have notches.
+	// Trackpad is how far three reports of continuous scrolling move a view. Terminals
+	// differ in how much of a swipe they merge into one report.
 	Trackpad int
 }
 
-// trackpadReports is how many reports a notch's worth of finger motion is taken to be.
-//
-// It is a constant rather than a per-terminal number because the thing it divides
-// already is one: what varies between terminals is how much motion they coalesce into
-// a report, and that is what Trackpad says.
 const trackpadReports = 3
 
-// wheelDefault supplies omitted report and row settings consistently.
 const wheelDefault = 3
 
-// Distance is how many rows one report of the wheel is worth, as a fraction of a row.
-//
-// A fraction, because a report is very often worth less than a row and rounding each
-// one to zero would stop the view moving at all — see [WheelAccumulator].
+// Distance is how many rows one wheel report is worth, which can be less than one.
 func (w Wheel) Distance() float64 {
 	reports, rows := w.effectiveReports(), w.Rows
 	if rows <= 0 {
@@ -50,11 +32,8 @@ func (w Wheel) Distance() float64 {
 	return float64(rows) / float64(reports)
 }
 
-// TrackpadDistance is how many rows one report of continuous scrolling is worth.
-//
-// A terminal that says nothing about it is taken to treat a finger like the wheel,
-// which is what nearly all of them do: the ones where it differs are the ones that
-// coalesce a swipe hardest.
+// TrackpadDistance is how many rows one report of continuous scrolling is worth. It is
+// [Wheel.Distance] unless Trackpad is set.
 func (w Wheel) TrackpadDistance() float64 {
 	if w.Trackpad <= 0 {
 		return w.Distance()
@@ -62,24 +41,17 @@ func (w Wheel) TrackpadDistance() float64 {
 	return float64(w.Trackpad) / trackpadReports
 }
 
-// The batching families terminals fall into.
 var (
-	// One report to a notch, and a notch is one row. A terminal that reports every
-	// notch separately is reporting finely, and matching it row for row is what makes
-	// the wheel feel the same on it as on one that batches.
 	perNotchWheel = Wheel{Reports: 1, Rows: 1, Trackpad: 3}
-	// An editor embedding a terminal sends one report and means a notch by it, and
-	// coalesces a swipe hardest of all — which is why its finger number is the one
-	// that is nothing like its wheel number.
+	// A terminal inside an editor sends one report per notch and merges a swipe into very
+	// few.
 	embeddedWheel  = Wheel{Reports: 1, Rows: 3, Trackpad: 15}
 	notchRowsWheel = Wheel{Reports: 1, Rows: 3, Trackpad: 3}
 	batchedWheel   = Wheel{Reports: 3, Rows: 3, Trackpad: 3}
 )
 
-// WheelFor chooses wheel batching from the driven terminal's environment, which
-// each session supplies explicitly. Multiplexers replace outer-terminal batching
-// because they emit one report per notch. A probe's answer refines the result
-// through [Wheel.Negotiated].
+// WheelFor returns the batching the environment implies. A multiplexer sends one report
+// per notch, whatever the outer terminal does.
 func WheelFor(env termenv.Lookup) Wheel {
 	if env.Multiplexed() {
 		return perNotchWheel
@@ -90,9 +62,7 @@ func WheelFor(env termenv.Lookup) Wheel {
 	return Wheel{}
 }
 
-// Negotiated applies a terminal's reported identity to an already measured
-// environment profile. An unrecognized or absent report preserves that profile,
-// because a reported name outranks an environment that may be remote.
+// Negotiated returns the batching of the terminal a probe named, or w if it is unknown.
 func (w Wheel) Negotiated(name string) Wheel {
 	if wheel, ok := terminalWheel(termenv.Recognize(name)); ok {
 		return wheel
@@ -100,8 +70,6 @@ func (w Wheel) Negotiated(name string) Wheel {
 	return w
 }
 
-// terminalWheel stays conservative: a wrong profile misjudges every gesture,
-// while an unknown terminal keeps the default.
 func terminalWheel(terminal termenv.Terminal) (Wheel, bool) {
 	switch terminal {
 	case termenv.ITerm2, termenv.WezTerm, termenv.Mintty:
@@ -117,48 +85,35 @@ func terminalWheel(terminal termenv.Terminal) (Wheel, bool) {
 	}
 }
 
-// WheelAccumulator converts wheel reports into rows, retaining fractional rows so
-// reports worth less than one row still produce movement after accumulating. Zero
-// rows is a valid intermediate result. Each report says how its terminal batches
-// them, so the zero value is ready for any session.
+// WheelAccumulator turns wheel reports into whole rows and keeps the fraction. The zero
+// value is ready.
 type WheelAccumulator struct {
 	carried float64
 	gesture wheelGesture
 }
 
-// Timing evidence belongs to one batching policy; a report under another policy
-// ends the gesture without discarding the fractional rows already earned.
+// A report with another batching ends the gesture and keeps the fraction.
 type wheelGesture struct {
 	began, last time.Time
 	reports     int
-	// batching is the reports per notch the evidence was gathered under.
-	batching int
-	finger   bool
+	batching    int
+	finger      bool
 }
 
 const (
-	// gestureGap ends a gesture. Anything arriving later than this is a new one, which
-	// on a wheel means the next notch and on a finger means the next swipe.
+	// gestureGap separates two notches or swipes.
 	gestureGap = 200 * time.Millisecond
 
-	// fingerInterval is how fast reports have to arrive to be a finger rather than a
-	// wheel, and fingerReports how many of them it takes to be sure.
-	//
-	// Only a terminal that sends one report per notch can be asked this: on one that
-	// sends three, a notch already looks like a burst, and the two numbers it would be
-	// asked to choose between come to the same thing anyway.
+	// More than fingerReports reports, each within fingerInterval, come from a trackpad.
+	// This is known only for terminals that send one report per notch: with three, a notch
+	// is already a burst.
 	fingerInterval = 30 * time.Millisecond
 	fingerReports  = 2
 )
 
-// Accumulate adds one wheel report and returns the whole rows it completes, worth
-// what [Mouse.Wheel] says a report from its terminal is worth. Any other mouse
-// action returns zero and leaves the state unchanged.
-//
-// The report's time is what tells a finger from the wheel. Both send the same report,
-// and only how fast they arrive is different: a wheel's notches come as far apart as a
-// hand can turn them, and a finger's motion arrives as fast as the terminal can report
-// it. A zero time deliberately disables temporal classification for synthetic input.
+// Accumulate adds a wheel report and returns the whole rows it completes. Any other
+// event returns zero and changes nothing. A trackpad sends the same reports as a wheel
+// and is told apart by how fast they come. A report without a time counts as the wheel.
 func (a *WheelAccumulator) Accumulate(report Mouse) int {
 	var direction float64
 	switch report.Action {
@@ -174,16 +129,14 @@ func (a *WheelAccumulator) Accumulate(report Mouse) int {
 		distance = report.Wheel.TrackpadDistance()
 	}
 	a.carried += direction * distance
-	// Truncated towards zero, so a direction change never crosses the boundary and
-	// spends a row it did not earn.
+	// Truncating toward zero keeps a change of direction from spending a row it did not
+	// earn.
 	rows, remainder := wholeRows(a.carried)
 	a.carried = remainder
 	return rows
 }
 
-// observe advances gesture identity and reports whether the current report comes
-// from a finger. Classification belongs to the gesture state itself; converting
-// reports to rows only consumes its answer.
+// observe reports whether the gesture comes from a trackpad.
 func (g *wheelGesture) observe(when time.Time, wheel Wheel) bool {
 	if batching := wheel.effectiveReports(); batching != g.batching {
 		*g = wheelGesture{batching: batching}
@@ -197,24 +150,21 @@ func (g *wheelGesture) observe(when time.Time, wheel Wheel) bool {
 	}
 	g.last = when
 	g.reports++
-	// A gesture is a finger once it has sent more reports, faster, than a hand
-	// could turn a wheel. It stays one until the gesture ends, because a finger
-	// slowing to a stop is still a finger.
+	// A finger that slows down is still a finger.
 	if !g.finger && g.batching == 1 && g.reports > fingerReports {
 		g.finger = withinReportRate(when.Sub(g.began), g.reports)
 	}
 	return g.finger
 }
 
-// Reset drops any part of a row accumulated and forgets the gesture, which a caller
-// does when the view moves for a reason that had nothing to do with scrolling.
+// Reset drops the fraction and the gesture, for a view that moved by other means.
 func (a *WheelAccumulator) Reset() {
 	a.carried = 0
 	a.gesture = wheelGesture{}
 }
 
-// withinReportRate compares elapsed <= reports*interval without overflowing the
-// duration multiplication in a long gesture.
+// withinReportRate compares elapsed <= reports*interval without the overflow of a long
+// gesture.
 func withinReportRate(elapsed time.Duration, reports int) bool {
 	if elapsed < 0 || reports <= 0 {
 		return false
@@ -224,8 +174,7 @@ func withinReportRate(elapsed time.Duration, reports int) bool {
 	return whole < allowed || whole == allowed && elapsed%fingerInterval == 0
 }
 
-// wholeRows turns the floating remainder into an int without letting a very large
-// configured row distance reverse direction at the conversion boundary.
+// A huge distance must not turn around when it is converted.
 func wholeRows(distance float64) (int, float64) {
 	if distance >= float64(math.MaxInt) {
 		return math.MaxInt, 0

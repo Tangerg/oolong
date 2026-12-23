@@ -16,8 +16,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// Affinity distinguishes the two visual caret locations at a soft wrap. It also
-// chooses the side when an external byte offset falls inside a grapheme.
+// Affinity chooses the side of a position that has two: the end of one row and the start of
+// the next at a soft wrap, or the two ends of a cluster.
 type Affinity uint8
 
 const (
@@ -34,17 +34,16 @@ func (a Affinity) Validate() error {
 	return nil
 }
 
-// Position addresses a byte boundary in one logical line. Positions belong to
-// the document revision carried by their enclosing Layout or model request; a
-// line index alone is not a persistent identity across edits.
+// Position is a byte in a logical line. It is valid for the revision of the text it was
+// taken from.
 type Position struct {
 	Line     int
 	Byte     int
 	Affinity Affinity
 }
 
-// Compare orders logical offsets within a document. The two sides of a soft
-// break are the same offset, so changing affinity alone selects no text.
+// Compare orders positions by line and byte. Affinity does not count, because both sides of
+// a soft wrap are the same place in the text.
 func (p Position) Compare(q Position) int {
 	if p.Line != q.Line {
 		return cmp.Compare(p.Line, q.Line)
@@ -52,19 +51,17 @@ func (p Position) Compare(q Position) int {
 	return cmp.Compare(p.Byte, q.Byte)
 }
 
-// Range identifies two logical document positions; projection orders its endpoints.
+// Range is the text between two positions in either order.
 type Range struct {
 	Start Position
 	End   Position
 }
 
-// WrapMode chooses wrapping while sharing one grapheme and terminal-column implementation.
 type WrapMode uint8
 
 const (
-	// WrapWords preserves all logical characters, preferring breaks after spaces.
-	// It is suitable for editable text. Paragraph-style whitespace consumption is
-	// the distinct contract of Line.Wrap and is never silently applied to edits.
+	// WrapWords breaks after spaces and keeps every character, which editable text needs.
+	// [Line.Wrap] drops the spaces at a break instead.
 	WrapWords WrapMode = iota
 	WrapGraphemes
 	WrapNone
@@ -79,27 +76,25 @@ func (m WrapMode) Validate() error {
 	return nil
 }
 
-// LayoutConfig supplies cleaned logical lines, target width and wrapping policy. Revision is caller-owned metadata.
+// LayoutConfig describes a layout. Lines must be printable. Revision is for the caller.
 type LayoutConfig struct {
 	Lines    []Line
 	Width    int
 	Wrap     WrapMode
 	Revision uint64
-	// ReserveCaret keeps insertion positions inside wrapped rows, including the
-	// continuation needed after a full logical line. Passive layouts leave it off.
+	// ReserveCaret leaves room for a caret at the end of every row. A line that fills its
+	// last row gets another one for it.
 	ReserveCaret bool
 }
 
-// Layout projects terminal-safe logical lines onto cells. Byte positions refer
-// to the cleaned text. Rendering, hit testing, caret placement and selection
-// share one wrap. Unknown position affinities panic, even on nil or empty layouts.
+// Layout places logical lines on cells, for drawing, hit testing, carets and selection.
+// Positions with an unknown affinity panic.
 //
-// A Layout must not be copied after first use. Readers may share it while no
-// one calls ReplaceLines. Row and Rows return detached snapshots.
+// A Layout must not be copied after first use. It can be read concurrently while nobody
+// calls ReplaceLines.
 type Layout struct {
 	_ identity.NoCopy
-	// Keep logical spans contiguous for copying. Visual rows borrow from
-	// this owned storage except at clipped boundaries.
+	// lines keeps the spans of a line together for copying. The rows borrow from it.
 	lines        []Line
 	rows         []LayoutRow
 	width        int
@@ -108,7 +103,7 @@ type Layout struct {
 	reserveCaret bool
 }
 
-// LayoutRow is one visual row with its logical byte interval and soft-break relationship.
+// LayoutRow is one visual row and the bytes of its line that it shows.
 type LayoutRow struct {
 	Line    int
 	From    int
@@ -119,7 +114,7 @@ type LayoutRow struct {
 
 func (r LayoutRow) Width() int { return r.Content.Width() }
 
-// NewLayout owns a copy of the printable lines. It panics for an unknown wrap mode.
+// NewLayout copies the lines. It panics for an unknown wrap mode.
 func NewLayout(cfg LayoutConfig) *Layout {
 	if err := cfg.Wrap.Validate(); err != nil {
 		panic(err)
@@ -136,8 +131,8 @@ func NewLayout(cfg LayoutConfig) *Layout {
 	return l
 }
 
-// ReplaceLines replaces count logical lines starting at first and sets the
-// revision. Only the new lines are wrapped. It panics for an invalid range.
+// ReplaceLines replaces count lines from first on and wraps only the new ones. It panics for
+// an invalid range.
 func (l *Layout) ReplaceLines(first, count int, lines []Line, revision uint64) {
 	if first < 0 || count < 0 || first > len(l.lines)-count {
 		panic("text: line replacement out of range")
@@ -173,8 +168,7 @@ func (l *Layout) Len() int {
 	return len(l.rows)
 }
 
-// RowRange returns the logical byte interval of a visual row. The start has
-// forward affinity and the end has backward affinity.
+// RowRange returns the text of a visual row.
 func (l *Layout) RowRange(index int) (Range, bool) {
 	if index < 0 || index >= len(l.rows) {
 		return Range{}, false
@@ -195,7 +189,7 @@ func (l *Layout) Row(index int) (LayoutRow, bool) {
 	return row, true
 }
 
-// Rows returns a detached copy of the prepared row descriptors.
+// Rows returns a copy.
 func (l *Layout) Rows() []LayoutRow {
 	rows := make([]LayoutRow, len(l.rows))
 	for i := range rows {
@@ -204,9 +198,8 @@ func (l *Layout) Rows() []LayoutRow {
 	return rows
 }
 
-// takeRow borrows complete spans from an owned line. A span crossing the
-// break stays at the front of rest, so the next row starts at to-advanced.
-// Clipping also handles which empty boundaries belong to the new row.
+// takeRow borrows complete spans. One that crosses the break stays at the front of rest, so
+// the next row starts at to-advanced.
 func (line Line) takeRow(from, to int) (row, rest Line, advanced int) {
 	n := 0
 	for advanced < to && len(line[n].Text) <= to-advanced {
@@ -220,9 +213,8 @@ func (line Line) takeRow(from, to int) (row, rest Line, advanced int) {
 	return row, line[n:], advanced
 }
 
-// An editing layout preserves all bytes, including spaces at soft breaks.
-// Tabs advance from each row's origin, so the tail after a word break
-// has to be measured again from column zero.
+// The rows keep every byte, including the spaces at a break. Tabs count from the start of
+// their row, so what follows a break is measured again.
 func (l *Layout) layLine(index int, source Line) {
 	line := source.Display().Clone()
 	l.lines[index] = line
@@ -262,9 +254,8 @@ func (l *Layout) layLine(index int, source Line) {
 	}
 }
 
-// A soft break belongs to both rows. Start with the earlier row so the caller
-// can choose the side by affinity. An offset beyond a line points at the
-// first row of the next line or at len(l.rows).
+// A soft break belongs to two rows. This returns the earlier one and leaves the choice to
+// the caller. A byte beyond its line points at the first row of the next.
 func (l *Layout) firstRowAt(position Position) int {
 	return sort.Search(len(l.rows), func(i int) bool {
 		row := &l.rows[i]
@@ -272,8 +263,8 @@ func (l *Layout) firstRowAt(position Position) int {
 	})
 }
 
-// Normalize clamps a logical position to a valid line and grapheme boundary.
-// An unknown affinity panics before clamping, so it cannot acquire a visual interpretation.
+// Normalize moves position to the nearest valid line and out of a cluster. It panics for an
+// unknown affinity.
 func (l *Layout) Normalize(position Position) Position {
 	if err := position.Affinity.Validate(); err != nil {
 		panic(err)
@@ -295,8 +286,7 @@ func (l *Layout) Normalize(position Position) Position {
 	return position
 }
 
-// Caret maps a normalized logical position and affinity to visual cell coordinates.
-// An unknown affinity panics, including on a nil or empty layout.
+// Caret returns the cell of position. It panics for an unknown affinity.
 func (l *Layout) Caret(position Position) image.Point {
 	position = l.Normalize(position)
 	if l == nil || len(l.rows) == 0 {
@@ -312,9 +302,8 @@ func (l *Layout) Caret(position Position) image.Point {
 	return image.Pt(row.Content.ColumnOf(position.Byte-row.From), i)
 }
 
-// Hit maps visual cell coordinates to a grapheme-aligned position. With
-// ReserveCaret, even a column beyond the right edge stays on the requested row.
-// A hit below the last row addresses the end of the document.
+// Hit returns the position at a cell. Right of a row it is the end of that row, and below
+// the last one the end of the text.
 func (l *Layout) Hit(point image.Point) Position {
 	if l == nil || len(l.rows) == 0 {
 		return Position{}
@@ -343,9 +332,8 @@ func (l *Layout) normalizeRange(selected Range) Range {
 	return selected
 }
 
-// Rects returns cell intervals for the selected logical characters. A selected
-// newline has one marker cell after its line when the width leaves room for it.
-// An unknown endpoint affinity panics, including on a nil or empty layout.
+// Rects returns the cells of the selected text. A selected line break has one cell after its
+// line if there is room. It panics for an unknown affinity.
 func (l *Layout) Rects(selected Range) []image.Rectangle {
 	var rectangles []image.Rectangle
 	for rect, newline := range l.selectedRows(selected, 0, math.MaxInt) {
@@ -362,9 +350,8 @@ func (l *Layout) Rects(selected Range) []image.Rectangle {
 	return rectangles
 }
 
-// TextRects yields the cells occupied by the selected text in visual rows
-// [first, limit). Coordinates are absolute. The view clips columns and
-// hard line breaks occupy no cells. Finish iteration before calling ReplaceLines.
+// TextRects yields the cells of the selected text in rows [first, limit), without line
+// breaks. Finish the iteration before calling ReplaceLines.
 func (l *Layout) TextRects(selected Range, first, limit int) iter.Seq[image.Rectangle] {
 	rows := l.selectedRows(selected, first, limit)
 	return func(yield func(image.Rectangle) bool) {
@@ -376,8 +363,7 @@ func (l *Layout) TextRects(selected Range, first, limit int) iter.Seq[image.Rect
 	}
 }
 
-// A hard newline may be the only selected character on a row, even an empty
-// insertion row. Keep it separate from the columns occupied by the text.
+// A line break can be all that is selected in a row, so it is kept apart from the text.
 func (l *Layout) selectedRows(selected Range, first, limit int) iter.Seq2[image.Rectangle, bool] {
 	selected = l.normalizeRange(selected)
 	return func(yield func(image.Rectangle, bool) bool) {
@@ -408,8 +394,8 @@ func (r LayoutRow) columns(selected Range) (left, right int) {
 	return left, right
 }
 
-// Text copies logical text, preserving hard newlines and omitting soft wraps.
-// An unknown endpoint affinity panics, including on a nil or empty layout.
+// Text returns the selected text with its line breaks and without soft wraps. It panics for
+// an unknown affinity.
 func (l *Layout) Text(selected Range) string {
 	selected = l.normalizeRange(selected)
 	if selected.Start.Compare(selected.End) == 0 {
@@ -420,9 +406,8 @@ func (l *Layout) Text(selected Range) string {
 	return out.String()
 }
 
-// AppendText appends the exact bytes of an ordered range, with a newline
-// between logical lines. It ignores affinity and never rounds a byte offset.
-// A reversed or out-of-bounds range panics before writing.
+// AppendText writes the bytes of r, with a newline between lines. It ignores affinity and
+// does not round to clusters. It panics for a reversed range and one outside of lines.
 func (r Range) AppendText(out *strings.Builder, lines []Line) {
 	if r.Start.Compare(r.End) > 0 {
 		panic("text: reversed byte range")
@@ -452,7 +437,6 @@ func (r Range) AppendText(out *strings.Builder, lines []Line) {
 	}
 }
 
-// Draw paints the same prepared rows used by hit testing, carets and selection.
 func (l *Layout) Draw(view grid.View, style grid.Style) {
 	visible := view.Visible()
 	for y := max(0, visible.Min.Y); y < min(len(l.rows), visible.Max.Y); y++ {

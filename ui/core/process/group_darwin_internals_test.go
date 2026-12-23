@@ -21,7 +21,7 @@ func TestGroupExitEvidenceRequiresTheRetainedLeaderAndEveryMemberExiting(t *test
 	}
 	exiting := func(pid int32, state int8) unix.KinfoProc {
 		result := member(pid, state)
-		result.Proc.P_flag = 0x00002000 // Darwin's published P_WEXIT flag.
+		result.Proc.P_flag = 0x00002000 // P_WEXIT
 		return result
 	}
 	for _, test := range []struct {

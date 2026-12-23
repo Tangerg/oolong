@@ -14,7 +14,8 @@ import (
 
 type imageHost struct {
 	owner graphics.ImageOwner
-	// Avoid the tiny allocator: weak pointers to its shared blocks may remain live.
+	// The runtime packs tiny values into shared blocks, which would keep the weak pointer
+	// alive.
 	_ [1024]byte
 }
 

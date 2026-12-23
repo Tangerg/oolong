@@ -10,7 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/link"
 )
 
-// files answers as a filesystem holding exactly these paths would.
 func files(paths ...string) func(string) bool {
 	set := make(map[string]bool, len(paths))
 	for _, p := range paths {
@@ -27,8 +26,6 @@ func targets(links []link.Link) []string {
 	return out
 }
 
-// TestPathsWhoseShapeIsEvidenceEnough are the ones found without asking anything: a
-// leading slash, a home marker, or a directory part with an extension after it.
 func TestPathsWhoseShapeIsEvidenceEnough(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
@@ -60,8 +57,6 @@ func TestPathsWhoseShapeIsEvidenceEnough(t *testing.T) {
 	}
 }
 
-// TestSlashedProseIsNotAPath. The extension is what keeps it out, which is the whole
-// reason a relative path needs one.
 func TestSlashedProseIsNotAPath(t *testing.T) {
 	for _, in := range []string{
 		"it works and/or it does not",
@@ -76,8 +71,6 @@ func TestSlashedProseIsNotAPath(t *testing.T) {
 	}
 }
 
-// TestABareNameNeedsConfirming. "node.js" is a file in one sentence and a runtime in
-// the next, and nothing in the text says which.
 func TestABareNameNeedsConfirming(t *testing.T) {
 	const in = "I edited main.go and node.js runs it, version 1.2.3"
 
@@ -94,8 +87,6 @@ func TestABareNameNeedsConfirming(t *testing.T) {
 	}
 }
 
-// TestARelativePathIsConfirmedWhenThereIsAnythingToConfirmItWith, so a program's
-// output does not underline a path from somebody else's machine.
 func TestARelativePathIsConfirmedWhenThereIsAnythingToConfirmItWith(t *testing.T) {
 	const in = "changed src/main.go and their/other.go"
 	got := link.Detect(in, files("src/main.go"))
@@ -104,8 +95,6 @@ func TestARelativePathIsConfirmedWhenThereIsAnythingToConfirmItWith(t *testing.T
 	}
 }
 
-// TestARootedPathIsNotAskedAbout: it says where it is, and a reference to a file that
-// has not been written yet is still a reference to that file.
 func TestARootedPathIsNotAskedAbout(t *testing.T) {
 	got := link.Detect("will write /tmp/output.txt", files())
 	if len(got) != 1 || got[0].Target != "/tmp/output.txt" {
@@ -113,8 +102,6 @@ func TestARootedPathIsNotAskedAbout(t *testing.T) {
 	}
 }
 
-// TestAQuotedPathKeepsItsSpaces, which is the only form where a space may appear
-// anywhere and what makes an application bundle one path rather than two words.
 func TestAQuotedPathKeepsItsSpaces(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{`open "/Applications/Demo App.app"`, "/Applications/Demo App.app"},
@@ -128,16 +115,12 @@ func TestAQuotedPathKeepsItsSpaces(t *testing.T) {
 		if got[0].Target != tc.want {
 			t.Errorf("%q found %q, want %q", tc.in, got[0].Target, tc.want)
 		}
-		// The quotes are part of what was matched, so the underline covers them.
 		if text := got[0].Text(tc.in); !strings.HasPrefix(text, `"`) && !strings.HasPrefix(text, `'`) {
 			t.Errorf("%q underlined %q, which leaves the quote out", tc.in, text)
 		}
 	}
 }
 
-// TestALineAndColumnBelongToTheLink. "src/main.go:42" is what a compiler, a stack
-// trace and a model all write, and opening the file at the top throws away the useful
-// half of it.
 func TestALineAndColumnBelongToTheLink(t *testing.T) {
 	for _, tc := range []struct {
 		in           string
@@ -157,8 +140,6 @@ func TestALineAndColumnBelongToTheLink(t *testing.T) {
 		if got[0].Target != tc.target || got[0].Line != tc.line || got[0].Column != tc.column {
 			t.Errorf("%q found %+v, want %q at %d:%d", tc.in, got[0], tc.target, tc.line, tc.column)
 		}
-		// And the underline covers the line number, because it is part of what the
-		// reader would click.
 		if tc.line != 0 && !strings.Contains(got[0].Text(tc.in), ":") {
 			t.Errorf("%q underlined %q, which leaves the line out", tc.in, got[0].Text(tc.in))
 		}
@@ -221,8 +202,6 @@ func TestFilePositionsPreserveQuotedPathsAndAdjacentPunctuation(t *testing.T) {
 	}
 }
 
-// TestAURLIsNotAlsoAPath, or a link would be stamped twice and whichever ran last
-// would win.
 func TestAURLIsNotAlsoAPath(t *testing.T) {
 	got := link.Detect("see https://example.com/a/b.html for it", nil)
 	if len(got) != 1 {
@@ -233,8 +212,6 @@ func TestAURLIsNotAlsoAPath(t *testing.T) {
 	}
 }
 
-// TestAnAuthorityIsNeverALocalPath: a colon ends a path token, so a scheme's
-// "//host/path" would otherwise read as a rooted file on this machine.
 func TestAnAuthorityIsNeverALocalPath(t *testing.T) {
 	for _, source := range []string{
 		"s3://bucket/key.txt",
@@ -312,15 +289,12 @@ func TestPathsThatAreTheTailOfALongerWord(t *testing.T) {
 			}
 		}
 	}
-	// At the very start of the text there is nothing before it, which is the case the
-	// check has to allow.
 	if got := link.Detect("/usr/bin/go is there", nil); len(got) != 1 {
 		t.Errorf("a path at the start of the text found %v", targets(got))
 	}
 }
 
 func TestABareNameIsNotFoundInTheMiddleOfOne(t *testing.T) {
-	// The same rule, on the branch that only the filesystem can decide.
 	got := link.Detect("nonsense.go", files("sense.go"))
 	if len(got) != 0 {
 		t.Errorf("found %v inside a longer word", targets(got))

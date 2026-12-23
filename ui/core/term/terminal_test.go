@@ -34,7 +34,7 @@ func pty(t *testing.T) (*ptyPeer, *os.File) {
 		t.Skip(err)
 	}
 	testcheck.NoError(t, err)
-	// On macOS closing the replica first waits for a peer that has stopped reading.
+	// On macOS, closing the replica first waits for a peer that has stopped reading.
 	t.Cleanup(func() { _ = primary.Close(); _ = replica.Close() })
 	return &ptyPeer{File: primary, replica: replica}, replica
 }
@@ -42,8 +42,6 @@ func pty(t *testing.T) (*ptyPeer, *os.File) {
 func open(t *testing.T, cfg term.Config) (*term.Terminal, *ptyPeer) {
 	t.Helper()
 	primary, replica := pty(t)
-	// The replica is the terminal, so that is the side the session takes over and
-	// the primary is where a test watches from.
 	tty, err := term.OpenOn(replica, replica, cfg, os.LookupEnv)
 	if err != nil {
 		t.Fatalf("opening a pty as a terminal: %v", err)
@@ -65,7 +63,7 @@ func TestTerminalPublishesWrittenPrefixWhenPeerCanReadWholeFrame(t *testing.T) {
 	reader := bufio.NewReader(peer)
 	testcheck.NoError(t, peer.SetReadDeadline(time.Now().Add(5*time.Second)))
 
-	// The first delimiter separates mode acquisition from the frame bytes.
+	// Skip what opening the terminal wrote.
 	_, err := writer.Queue([]byte{0})
 	testcheck.NoError(t, err)
 	_, err = reader.ReadBytes(0)
@@ -97,8 +95,6 @@ func TestTerminalPublishesWrittenPrefixWhenPeerCanReadWholeFrame(t *testing.T) {
 }
 
 func TestOpeningSomethingThatIsNotATerminal(t *testing.T) {
-	// The case a caller has to handle rather than force: a program whose output is
-	// being piped wants to write text, not frames.
 	f, err := os.Open(os.DevNull)
 	testcheck.NoError(t, err)
 	defer func() { _ = f.Close() }()
@@ -134,8 +130,6 @@ func TestOpenOnKeepsTheCapabilitiesOfItsTerminalEnvironment(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = tty.Close() })
 
-	// A terminal's capabilities are session facts. Neither mutation of the adapter's
-	// environment nor this process's unrelated environment may change them later.
 	values["TERM_PROGRAM"] = "Apple_Terminal"
 	values["TERM"] = "dumb"
 	values["LANG"] = "C"
@@ -170,7 +164,6 @@ func TestASessionSaysWhatItIsTurningOn(t *testing.T) {
 			t.Errorf("%s was never turned on: %q", name, seen)
 		}
 	}
-	// And not the alternate screen, which was not asked for.
 	if strings.Contains(seen, "\x1b[?1049h") {
 		t.Errorf("the alternate screen was taken without being asked for: %q", seen)
 	}
@@ -190,7 +183,6 @@ func TestASessionGivesTheTerminalBack(t *testing.T) {
 	if !strings.Contains(seen, "\x1b[?2004l") {
 		t.Errorf("bracketed paste was never turned off: %q", seen)
 	}
-	// Closing twice is safe, including from a deferred call on a failed path.
 	if err := tty.Close(); err != nil {
 		t.Fatalf("closing twice: %v", err)
 	}
@@ -204,10 +196,6 @@ func TestCloseStillAttemptsRawModeRestoreAfterItsOutputFails(t *testing.T) {
 	}
 	primary.output(t)
 
-	// Closing the underlying terminal injects failures into both independent teardown
-	// steps. Close must attempt both and join their errors; stopping after the failed
-	// leave sequence would strand a still-valid terminal in raw mode in the analogous
-	// real failure.
 	testcheck.NoError(t, replica.Close())
 	err = tty.Close()
 	if err == nil {
@@ -230,8 +218,6 @@ func TestATerminalReportsItsSizeAndItsOpeningResize(t *testing.T) {
 	if w < 0 || h < 0 {
 		t.Fatalf("size = %dx%d", w, h)
 	}
-	// The size arrives as an event too, so a session learns it the same way it
-	// learns about every later change.
 	select {
 	case ev := <-tty.Input().Events():
 		if _, ok := ev.(input.Resize); !ok {
@@ -279,7 +265,6 @@ func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 	}
 }
 
-// awaitOutput reads the far end until want has been written to it.
 func awaitOutput(t *testing.T, f *ptyPeer, want string) string {
 	t.Helper()
 	testcheck.NoError(t, f.SetReadDeadline(time.Now().Add(5*time.Second)))
@@ -295,9 +280,8 @@ func awaitOutput(t *testing.T, f *ptyPeer, want string) string {
 	return seen.String()
 }
 
-// After a synchronous write, Drain, Hand or Close, a marker from the same
-// replica follows every issued byte. This also observes an empty result
-// without inferring one from a timeout. The sequences under test omit NUL.
+// The marker follows everything that was sent, so that an empty output needs no timeout.
+// What is tested contains no NUL.
 func (p *ptyPeer) output(t *testing.T) string {
 	t.Helper()
 	const marker = "\x00"
@@ -369,7 +353,7 @@ func TestClosingASessionInAChildLeavesTheChildsTerminalAlone(t *testing.T) {
 	t.Cleanup(func() { _ = tty.Close() })
 	testcheck.NoError(t, tty.SetTitle("session"))
 	handErr := tty.Hand(nil, func() error {
-		primary.output(t) // Discard the session's acquisition and release.
+		primary.output(t) // skip what the session itself sent
 		original, err := xterm.MakeRaw(fd)
 		if err != nil {
 			return err
@@ -423,9 +407,6 @@ func TestConcurrentHandoverCannotReplaceAnActiveClaim(t *testing.T) {
 }
 
 func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
-	// The session records the modes it turned on and unwinds them in the opposite
-	// order, which is what closing does — so handing the terminal to a child is that
-	// twice, and the child gets a terminal with no idea a program was using it.
 	primary, replica := pty(t)
 	tty, err := term.OpenOn(replica, replica, term.Config{
 		Features: term.Features{Mouse: true}, AltScreen: true,
@@ -444,18 +425,12 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 
 	typed := make(chan string, 1)
 	err = tty.Hand(nil, func() error {
-		// The sequences are written out here rather than read from the package: what
-		// is asserted is what a terminal is sent, and a test that asked the code what
-		// it sends would pass whatever it happened to send.
 		if seen := primary.output(t); !strings.Contains(seen, "\x1b[?1049l") ||
 			!strings.Contains(seen, "\x1b[?1003l") ||
 			!strings.Contains(seen, "\x1b]9;4;0\x07") {
 			t.Errorf("the child was given a terminal still holding %q", seen)
 		}
 
-		// And the reader is off the terminal, which is the half nothing else can do
-		// for a caller: a session that only put the modes back would still be reading,
-		// and every other keystroke would go to this process instead of to the child.
 		go func() {
 			buf := make([]byte, 8)
 			n, _ := replica.Read(buf)
@@ -493,9 +468,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 	for {
 		select {
 		case ev := <-tty.Input().Events():
-			// A fresh size arrives as well, because nothing reported one while the
-			// terminal was somebody else's: the signal went to whatever was in the
-			// foreground.
+			// The terminal reports its size again too.
 			if key, ok := ev.(input.Key); ok {
 				if key.Rune != 'z' {
 					t.Fatalf("got %#v, want the keystroke", ev)
@@ -585,13 +558,8 @@ func TestAPanickingChildStillReturnsTerminalOwnership(t *testing.T) {
 }
 
 func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
-	// The values that are one sequence each and are ignored by a terminal that does
-	// not implement them, which is what makes them safe to send without asking.
 	tty, watch := open(t, term.Config{})
 	watch.output(t)
-	// With an escape byte in the text, because the text is a file name or a model's
-	// answer as often as it is a constant. One that survived would end the sequence
-	// and leave the rest to be read as commands.
 	if err := tty.SetTitle("building \x1b]0;oolong"); err != nil {
 		t.Error(err)
 	}
@@ -625,9 +593,6 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 		t.Errorf("bell output = %q", bell)
 	}
 
-	// And put back on the way out, for the same reason a mode is: a shell whose
-	// window is still called "building oolong" an hour later is a program that left
-	// something behind.
 	if err := tty.Close(); err != nil {
 		t.Fatalf("closing: %v", err)
 	}
@@ -654,7 +619,7 @@ func TestCloseBoundsBackpressuredOutput(t *testing.T) {
 		t.Fatal("close blocked behind terminal output")
 	}
 	written := tty.Writer().Written()
-	// Relieve backpressure so a stranded writer could advance.
+	// Make room for a writer that is still running.
 	testcheck.NoError(t, primary.SetReadDeadline(time.Now().Add(50*time.Millisecond)))
 	if _, err := io.Copy(io.Discard, primary); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("draining backpressured output: %v", err)
@@ -754,8 +719,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 	}
 	resource := outcome.resource
 	clipboardResult := beginTerminalClipboardRead(t, tty, primary)
-	// The key and open paste are decoded in the same read. Observing the key
-	// proves the parser entered paste mode before the foreground changes.
+	// Reading the key shows that the paste has begun.
 	if _, err := primary.WriteString("a\x1b[200~old"); err != nil {
 		t.Fatal(err)
 	}

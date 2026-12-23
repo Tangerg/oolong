@@ -129,8 +129,6 @@ func TestCropsShareOneTransmissionAndKeepIndependentPlacements(t *testing.T) {
 		t.Fatalf("unchanged crops were repainted: %q", unchanged)
 	}
 	left.Source = image.Rect(40, 10, 60, 40)
-	// A changed opaque composition is rebuilt in drawing order. Each crop must
-	// retain its own source and placement while sharing the transmitted image.
 	if next := draw(); !strings.Contains(next, "a=p,i=31,p=1,x=40,y=10,w=20,h=30,c=2,r=3,") ||
 		!strings.Contains(next, "a=p,i=31,p=2,x=20,y=10,w=20,h=30,c=2,r=3,") ||
 		strings.Contains(next, "a=t") {

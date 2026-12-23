@@ -11,13 +11,13 @@ import (
 	"time"
 )
 
-// RunGroup starts cmd as the leader of a new process group, waits for the leader
-// and ends the whole group before reaping it, so descendants cannot outlive the
-// run or keep its output pipes open. Construct cmd with [exec.Command]. RunGroup owns
-// cancellation and cmd.SysProcAttr. A cancelled context prevents startup. When ctx ends
-// first the group receives SIGINT and, after grace, SIGKILL; a zero grace kills at
-// once. The result joins the leader's exit with any signal failure; the caller
-// owns ctx and reports its cause.
+// RunGroup starts cmd as the leader of a new process group and ends the whole group
+// before it reaps the leader, so that no descendant outlives the run or holds its pipes
+// open. Create cmd with [exec.Command]; RunGroup sets its cancellation and SysProcAttr.
+//
+// When ctx ends first, the group receives SIGINT and, after grace, SIGKILL. A ctx that
+// has already ended starts nothing. The error joins the leader's exit with a failure to
+// signal. Reporting the cause of ctx is up to the caller.
 func RunGroup(ctx context.Context, cmd *exec.Cmd, grace time.Duration) error {
 	if !supported {
 		return errors.ErrUnsupported
@@ -34,7 +34,7 @@ func RunGroup(ctx context.Context, cmd *exec.Cmd, grace time.Duration) error {
 	go func() { stopped <- stopGroup(ctx, cmd.Process, grace, exited) }()
 	observed := WaitExit(cmd.Process)
 	close(exited)
-	// Every group signal finishes before reaping can release the numeric group ID.
+	// Reaping releases the group ID, so every group signal comes before it.
 	stopErr := <-stopped
 	return errors.Join(stopErr, finishGroup(cmd, observed))
 }
@@ -70,13 +70,13 @@ func signalBeforeExit(leader *os.Process, signal syscall.Signal, exited <-chan s
 
 func finishGroup(cmd *exec.Cmd, observed error) error {
 	if _, exited := errors.AsType[*ExitError](observed); observed != nil && !exited {
-		// Failed observation cannot authorize another numeric signal or wait.
-		// Release invalidates the handle; Wait then only joins Cmd's bounded pipes.
+		// Without an observed exit no further signal or wait by number is safe. Release
+		// invalidates the handle, and Wait then only joins the pipes of cmd.
 		released := cmd.Process.Release()
 		_ = cmd.Wait()
 		return errors.Join(observed, released)
 	}
-	// The unreaped leader reserves the group ID until this final signal completes.
+	// The unreaped leader still reserves the group ID.
 	killed := SignalGroup(cmd.Process, syscall.SIGKILL)
 	return errors.Join(killed, cmd.Wait())
 }

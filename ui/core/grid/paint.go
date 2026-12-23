@@ -17,19 +17,16 @@ import (
 const (
 	sgrReset = ansi.CSI + "0" + string(ansi.SGR)
 
-	// Rendition changes do not end a grapheme. A relative cursor round trip
-	// preserves an atom boundary without assuming the row's screen position.
+	// atomBoundary keeps an atom from joining the one before it. A change of style does
+	// not end a grapheme, but moving the cursor back and forth does.
 	atomBoundary = ansi.CSI + string(ansi.CUB) + ansi.CSI + string(ansi.CUF)
 )
 
 var (
 	osc8Close = ansi.OSCPrefix(ansi.OSCHyperlink) + ";" + ansi.ST
-	// osc8Named opens a hyperlink up to its id, which the painter derives from the
-	// target. See [appendLinkOpen].
+	// osc8Named is followed by the link's id; see [appendLinkOpen].
 	osc8Named = ansi.OSCPrefix(ansi.OSCHyperlink) + "id="
 
-	// Synchronized output. A frame wrapped in these is applied by the terminal in
-	// one go, which is what keeps a multiplexer from showing a half-drawn frame.
 	beginSync = ansi.ModeSynchronizedOutput.Set()
 	endSync   = ansi.ModeSynchronizedOutput.Reset()
 
@@ -39,8 +36,6 @@ var (
 	wrapOff    = ansi.ModeAutoWrap.Reset()
 )
 
-// synchronized wraps a frame body so the terminal applies it in one go. An empty
-// body writes nothing, not even the empty wrapper.
 func synchronized(body []byte) []byte {
 	if len(body) == 0 {
 		return nil
@@ -51,26 +46,21 @@ func synchronized(body []byte) []byte {
 	return append(payload, endSync...)
 }
 
-// painter owns established style, hyperlink, and cursor state while encoding
-// cells. Full redraws, diffs, and scroll repairs share it so their wire state
-// transitions cannot diverge.
 type painter struct {
-	out []byte
-	// Color depth is applied only at this wire boundary; stored cells stay
-	// truecolor so rendering never depends on the destination palette.
+	out   []byte
 	depth Depth
 	wire  wireState
 }
 
-// wireState is what the terminal is believed to hold after the bytes in out.
+// wireState is what the terminal holds after out, as far as the encoder knows.
 type wireState struct {
-	// sourceStyle avoids quantizing an unchanged logical style for every cell;
-	// style is the state actually established after that quantization.
+	// style is what sourceStyle became at the terminal's depth. Comparing sourceStyle
+	// saves reducing the same style again for every cell.
 	sourceStyle Style
 	style       wireStyle
 	link        string
-	// previous retains the last atom on an uninterrupted text run. Cursor
-	// positioning ends that run; SGR and OSC do not.
+	// previous is the last atom of a text run. Moving the cursor ends the run; SGR and
+	// OSC do not.
 	previous string
 	at       image.Point
 	known    bool
@@ -81,7 +71,7 @@ func (p *painter) restart(depth Depth) {
 	*p = painter{out: p.out[:0], depth: depth}
 }
 
-// Other programs may change terminal style between frames; establish the baseline before emitting cells.
+// Another program may have changed the terminal's style since the last frame.
 func (p *painter) begin() {
 	if p.wire.begun {
 		return
@@ -91,8 +81,6 @@ func (p *painter) begin() {
 	p.wire = wireState{begun: true}
 }
 
-// end leaves the terminal with no hyperlink open and the default style, so
-// whatever writes next — this program or the shell after it — starts clean.
 func (p *painter) end() {
 	if !p.wire.begun {
 		return
@@ -103,9 +91,8 @@ func (p *painter) end() {
 	p.wire.style = wireStyle{}
 }
 
-// forcePos makes the next moveTo emit even if it targets where the cursor is
-// believed to be. Sequences whose landing position is terminal-specific — a
-// scrolling-region change, for one — leave that belief unfounded.
+// forcePos is for sequences that leave the cursor in a place that differs between
+// terminals, such as a change of the scrolling region.
 func (p *painter) forcePos() { p.wire.known = false }
 
 func (p *painter) moveToPoint(at image.Point) { p.moveTo(at.X, at.Y) }
@@ -120,15 +107,15 @@ func (p *painter) moveTo(x, y int) {
 	p.wire.previous = ""
 }
 
-// The cursor must already be positioned at this atom's head.
+// cell expects the cursor at the atom's head.
 func (p *painter) cell(c *Cell, width int) {
 	p.run(c.content, len(c.content), width, c.Style, c.Link)
 }
 
-// run emits equal-sized atoms of one appearance whose internal boundaries are
-// already known to survive concatenation. An empty payload denotes blanks.
+// run writes atoms of one size and appearance that the terminal will not join. Empty
+// content stands for blanks.
 func (p *painter) run(content string, atomSize, columns int, style Style, link string) {
-	// Every one-byte cell is printable ASCII, including the space for a blank.
+	// One byte is printable ASCII, which never joins.
 	previous := p.wire.previous
 	if (len(previous) > 1 || atomSize > 1) && grapheme.Joins(previous, cmp.Or(content[:atomSize], " ")) {
 		p.out = append(p.out, atomBoundary...)
@@ -157,7 +144,7 @@ func (p *painter) run(content string, atomSize, columns int, style Style, link s
 	p.wire.at.X += columns
 }
 
-// Reset complete styles because terminals disagree on per-attribute reset behavior.
+// Terminals disagree on how to reset one attribute, so a change resets them all.
 func (p *painter) appendStyle(next wireStyle) {
 	p.wire.style = next
 	if next == (wireStyle{}) {
@@ -177,16 +164,13 @@ func (p *painter) appendStyle(next wireStyle) {
 }
 
 const (
-	// truecolorParams is an extended code, a colour mode and three channels.
+	// truecolorParams counts the layer's code, the color mode and three channels.
 	truecolorParams = 5
-	// maxSGRParams is a reset, every attribute, and both layers in truecolor.
-	maxSGRParams = 1 + len(attrCodes) + 2*truecolorParams
+	maxSGRParams    = 1 + len(attrCodes) + 2*truecolorParams
 )
 
-// wireStyle is the terminal state established by one SGR at a particular depth.
-// It deliberately is not Style: two truecolor values can become one palette index,
-// and NoColor drops both colours. Tracking the representation the terminal receives
-// makes equality mean that another SGR would have no effect.
+// wireStyle is a style as one depth sends it. Two RGB values can become one palette
+// index; equal wire styles need no new SGR.
 type wireStyle struct {
 	fg, bg wireColor
 	attr   Attr
@@ -240,9 +224,8 @@ func colorOnWire(color Color, depth Depth) wireColor {
 	}
 }
 
-// paletteOnWire keeps a palette entry an index at every depth that has it, so the
-// terminal's theme still decides how it looks; only an entry beyond sixteen
-// colours is approximated, and only for a sixteen-colour terminal.
+// paletteOnWire keeps the index wherever the depth has it, so the theme decides the
+// color. Only a 16-color terminal gets an approximation, for entries past 15.
 func paletteOnWire(index uint8, depth Depth) wireColor {
 	switch {
 	case index < cubeStart:
@@ -254,9 +237,8 @@ func paletteOnWire(index uint8, depth Depth) wireColor {
 	}
 }
 
-// colorLayer names the SGR codes of one colour layer. Foreground and background
-// each have their own standard, bright and extended codes; none is derived from
-// another by arithmetic over the ECMA-48 table.
+// colorLayer holds the first SGR code of the standard and of the bright colors, and
+// the code that introduces an extended color.
 type colorLayer struct{ standard, bright, extended int }
 
 var (
@@ -281,7 +263,6 @@ func (layer colorLayer) append(params []int, color wireColor) []int {
 	}
 }
 
-// Control bytes can terminate OSC 8 and inject terminal commands; refuse such hyperlink targets.
 func (p *painter) appendLink(target string) {
 	if target == p.wire.link {
 		return
@@ -297,14 +278,10 @@ func (p *painter) appendLink(target string) {
 	p.wire.link = target
 }
 
-// appendLinkOpen writes the OSC 8 that opens target, which [LinkTarget] admitted.
-//
-// The hyperlink specification allows only printable ASCII in a URI, so every other
-// byte is percent-encoded, which is how RFC 3987 maps an IRI to a URI and leaves
-// the destination unchanged. The id ties together every cell that carries the
-// target however the frame reached the terminal: without one VTE and tmux give each
-// OSC 8 an identity of its own, and a link repainted in part or carried onto the
-// next row hovers as separate pieces. Cells with the same target form one link.
+// appendLinkOpen opens a target that [LinkTarget] accepted. OSC 8 allows only
+// printable ASCII in a URI, so other bytes are percent-encoded, as RFC 3987 maps an
+// IRI to a URI. The id makes all cells with one target one link: without it VTE and
+// tmux give every OSC 8 an identity, and a link drawn in parts highlights in parts.
 func appendLinkOpen(out []byte, target string) []byte {
 	const hex = "0123456789ABCDEF"
 	id := fnv.New64a()
@@ -324,7 +301,6 @@ func appendLinkOpen(out []byte, target string) []byte {
 
 func (p *painter) closeLink() { p.appendLink("") }
 
-// Dirty checks must treat a wide glyph and all continuation cells as one atom; continuations alone paint nothing.
 func (p *painter) paint(s *Surface, y0, y1 int, dirty func(i, width int) bool) {
 	for y := max(y0, 0); y < min(y1, s.h); y++ {
 		row := s.row(y)
@@ -347,9 +323,9 @@ func (p *painter) paint(s *Surface, y0, y1 int, dirty func(i, width int) bool) {
 	}
 }
 
-// Bound the damage from a different width table, without changing layout.
-// Even a combining mark unknown to a terminal can occupy its own cell.
-// Each separately printed code point advances at most two columns.
+// splitColumns returns how many columns cluster may take on a terminal with another
+// width table, or zero if that cannot differ. Such a terminal may print each code
+// point by itself, at most two columns wide.
 func splitColumns(cluster string, width int) int {
 	if len(cluster) <= 1 {
 		return 0
@@ -365,8 +341,7 @@ func splitColumns(cluster string, width int) int {
 }
 
 func (p *painter) paintCluster(head *Cell, width int, crossesMargin bool) {
-	// Fill the entire selection or background even if the glyph ends early.
-	// Anchor both ends independently of the terminal's width estimate.
+	// The terminal may draw the glyph narrower, so fill the background first.
 	if width > 1 {
 		at := p.wire.at
 		p.run("", 0, width, head.Style, head.Link)
@@ -413,10 +388,9 @@ var attrCodes = [...]struct {
 	{Strike, ansi.SGRStrike},
 }
 
-// LinkTarget preserves a hyperlink destination verbatim or returns the empty
-// destination. Removing individual controls could create a different address.
-// Other text, such as a path in another script, is kept as written; the painter
-// percent-encodes what the wire cannot carry.
+// LinkTarget returns target unchanged, or an empty string if it holds control
+// characters or invalid UTF-8. Stripping those could name another address. Other text
+// is accepted, and percent-encoded when it is written.
 func LinkTarget(target string) string {
 	if !utf8.ValidString(target) {
 		return ""
@@ -429,18 +403,18 @@ func LinkTarget(target string) string {
 	return target
 }
 
-// EncodeRow uses only relative, position-preserving cursor barriers so separate
-// atoms cannot merge on the wire. The caller must position the cursor before
-// output to end any preceding grapheme; the row must fit to the terminal margin.
-// No absolute screen position is assumed. It closes links and resets style before
-// return. Partial atoms become styled blanks. An invalid depth panics before encoding.
+// EncodeRow encodes one row to be written where the cursor is; it uses no absolute
+// position. The caller has to have moved the cursor there, so that the first atom
+// cannot join earlier text, and the row must fit the terminal's width. Links are
+// closed and the style is reset at the end. An atom that is cut off becomes styled
+// blanks. An invalid depth panics.
 func EncodeRow(cells []Cell, depth Depth) string {
 	if err := depth.Validate(); err != nil {
 		panic(err)
 	}
 	p := painter{depth: depth}
 	p.begin()
-	// A caller can slice or rearrange detached cells, cutting through an atom.
+	// The caller may have cut the slice inside an atom.
 	for cells = trimBlankTail(cells); len(cells) > 0; {
 		head := &cells[0]
 		width := 1
@@ -458,7 +432,7 @@ func EncodeRow(cells []Cell, depth Depth) string {
 	return string(p.out)
 }
 
-// The inline compositor starts each complete row with default rendition and closed links.
+// appendTo expects the default style and no open link.
 func (row cellRow) appendTo(out []byte, depth Depth) []byte {
 	p := painter{out: out, depth: depth}
 	for x := 0; x < len(row); {
@@ -470,8 +444,6 @@ func (row cellRow) appendTo(out []byte, depth Depth) []byte {
 	return p.endRow()
 }
 
-// endRow leaves the wire with no link and the default style, so a standalone
-// row cannot leak its appearance into whatever the terminal writes next.
 func (p *painter) endRow() []byte {
 	p.closeLink()
 	if p.wire.style != (wireStyle{}) {
@@ -480,7 +452,8 @@ func (p *painter) endRow() []byte {
 	return p.out
 }
 
-// Trailing default blanks can wrap the terminal cursor. Styled blanks and wide-glyph continuations must remain.
+// trimBlankTail drops trailing default blanks, which could wrap the cursor at the
+// margin.
 func trimBlankTail(cells []Cell) []Cell {
 	end := len(cells)
 	for end > 0 && cells[end-1] == (Cell{}) {
@@ -489,7 +462,8 @@ func trimBlankTail(cells []Cell) []Cell {
 	return cells[:end]
 }
 
-// Reset before scrolling so background-aware erasure produces the default blanks used by the diff.
+// scroll resets the style first, because a terminal fills the new rows with the
+// current background.
 func (p *painter) scroll(next *Surface, shift verticalShift) {
 	p.begin()
 	region := shift.top != 0 || shift.bottom != next.h
@@ -502,9 +476,8 @@ func (p *painter) scroll(next *Surface, shift verticalShift) {
 		p.out = ansi.AppendCSI(p.out, ansi.SD, -shift.delta)
 	}
 	if region {
-		// Margins are dropped straight away: where the cursor ends up after a
-		// scrolling-region change differs between terminals, so every write from
-		// here on positions itself absolutely.
+		// Terminals differ in where a change of margins leaves the cursor, so every later
+		// write positions absolutely.
 		p.dropScrollRegion()
 	}
 	p.forcePos()

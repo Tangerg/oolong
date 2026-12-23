@@ -46,9 +46,6 @@ func TestNormalizedInputBudgetPreservesEdges(t *testing.T) {
 	testcheck.NoError(t, pipe.takeResult())
 }
 
-// TestAWheelReportCarriesItsHostsBatching: a report cannot say how its terminal
-// batches them, and every view it scrolls must read the same answer, so the session
-// puts its host's answer on each wheel report and on nothing else.
 func TestAWheelReportCarriesItsHostsBatching(t *testing.T) {
 	said := input.Wheel{Reports: 1, Rows: 3, Trackpad: 15}
 	own := input.Wheel{Reports: 3, Rows: 1}

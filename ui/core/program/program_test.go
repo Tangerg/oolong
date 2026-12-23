@@ -25,14 +25,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
-// Everything here is asserted against the bytes that reached the terminal, or against
-// state the test itself owns behind a lock.
-//
-// Nothing reads what the component holds without going through the runtime. That state
-// belongs to the program's goroutine, and a test that reached into it would be a data
-// race dressed up as a test — the very thing this package exists to make unnecessary.
-
-// host stands in for a terminal: a channel of events in, a buffer of frames out.
 type host struct {
 	events    chan input.Event
 	inputErr  error
@@ -45,8 +37,6 @@ type host struct {
 	saidKeys  bool
 	directory string
 
-	// clip stands in for a system clipboard, so a test can assert on what was put
-	// there instead of on the bytes that would have asked a terminal to do it.
 	clipMu         sync.Mutex
 	copied         []string
 	refuse         bool
@@ -61,8 +51,6 @@ type host struct {
 	releasedImages []graphics.Image
 }
 
-// minimalHost is the transport boundary and nothing else. Optional terminal
-// services must not be implementation requirements for an in-memory or remote host.
 type minimalHost struct {
 	events chan input.Event
 	writer *term.Writer
@@ -75,9 +63,6 @@ func (h *minimalHost) Err() error                 { return nil }
 func (h *minimalHost) Writer() term.FrameSink     { return h.writer }
 func (h *minimalHost) Size() (int, int, error)    { return h.w, h.h, nil }
 
-// partialHost deliberately implements one operation from each of three unrelated
-// capability families. If capabilities are grouped by convenience, all three
-// disappear behind failed type assertions.
 type partialHost struct {
 	*minimalHost
 	groundAnswer grid.Ground
@@ -106,9 +91,6 @@ func (h *partialHost) SetProgress(progress term.Progress) error {
 	return nil
 }
 
-// stalledWriter models transport that accepted frames but cannot account for them
-// before its deadline. It lets handover and shutdown be tested without a real blocked
-// goroutine surviving the test.
 type stalledWriter struct {
 	queued  atomic.Uint64
 	changes chan struct{}
@@ -246,7 +228,6 @@ func (c *paintedHandover) Handle(input.Event) bool {
 	return true
 }
 
-// insistentHandover asks for the display again after being told it could not have it.
 type insistentHandover struct {
 	paintedHandover
 	second error
@@ -259,9 +240,6 @@ func (c *insistentHandover) Handle(event input.Event) bool {
 	return consumed
 }
 
-// quittingHandover reacts to a failed handover the way a component ordinarily would:
-// it stops the program. That leaves no further loop turn, which is the path a
-// recorded failure has to survive.
 type quittingHandover struct{ paintedHandover }
 
 func (c *quittingHandover) Handle(event input.Event) bool {
@@ -296,12 +274,6 @@ func (h *stalledHost) Hand(prepare, run func() error) error {
 	return run()
 }
 
-// newHost is somewhere for a program to run that is not a terminal.
-//
-// The test is asked for so the host can put itself away: a [term.Writer] has a
-// goroutine behind it, and one that is never closed outlives the test that made it.
-// A test's context is cancelled before its cleanups run, so whatever was drawing has
-// been told to stop by the time the writer is closed.
 func newHost(t *testing.T) *host {
 	t.Helper()
 	f := &frames{}
@@ -323,9 +295,6 @@ func (h *host) Err() error                 { return h.inputErr }
 func (h *host) Writer() term.FrameSink     { return h.writer }
 func (h *host) Size() (int, int, error)    { return h.w, h.h, nil }
 
-// Ground says what a real terminal would only say if it were asked. A host that
-// can answer this is a host that can put an interface's look under test both ways
-// round, which no amount of driving keystrokes could.
 func (h *host) Ground() grid.Ground { return h.ground }
 
 func (h *host) Copy(text string) error {
@@ -352,9 +321,6 @@ func (h *host) ReadClipboard(ctx context.Context) (string, error) {
 	return "", context.Cause(ctx)
 }
 
-// Hand runs it. A host with no terminal has nothing to give away, and the half
-// worth testing is the program's: that the block is left behind first, that nothing
-// is drawn while it is gone, and that the interface is drawn again afterwards.
 func (h *host) Hand(prepare, run func() error) error {
 	if run == nil {
 		return nil
@@ -370,8 +336,6 @@ func (h *host) Hand(prepare, run func() error) error {
 	return run()
 }
 
-// SetTitle, Bell and Notify record rather than send. What a host with no terminal
-// does with them is nothing; what a test wants to know is that they were said.
 func (h *host) SetTitle(s string) error {
 	h.clipMu.Lock()
 	defer h.clipMu.Unlock()
@@ -406,9 +370,6 @@ func (h *host) said() (title string, rang int, notified []string) {
 	return h.title, h.rang, slices.Clone(h.notified)
 }
 
-// Graphics, CellSize and Transmit answer the way a host with no terminal has to:
-// there is nowhere to put a picture, and saying so is what lets an interface draw
-// something else instead.
 func (h *host) Graphics() graphics.Protocol { return graphics.None }
 
 func (h *host) CellSize() (image.Point, bool) { return image.Point{}, false }
@@ -445,7 +406,6 @@ func (h *host) endInput(err error) {
 	close(h.events)
 }
 
-// frames collects what reached the terminal.
 type frames struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -469,17 +429,12 @@ func (f *frames) size() int {
 	return f.b.Len()
 }
 
-// component is a test component: it draws a line of text and counts what it was given.
-//
-// Its counters are atomic because a test reads them; the text it draws is only ever
-// touched on the program's goroutine, which is the rule this package promises.
 type component struct {
 	runtime *program.Runtime
 
 	text    string
 	handled atomic.Int64
 	drawn   atomic.Int64
-	// consume decides whether Handle claims what it is given.
 	consume bool
 }
 
@@ -514,7 +469,6 @@ func (c *component) Handle(ev input.Event) bool {
 	return c.consume
 }
 
-// running is a program under test.
 type running struct {
 	host *host
 	root *component
@@ -557,15 +511,11 @@ func (r *running) wait() error {
 	}
 }
 
-// onLoop runs one test action where a component would run it. Tests are background
-// observers too; using Dispatcher here keeps them from teaching callers that the
-// owner-only Runtime may be driven directly from another goroutine.
 type dispatching interface {
 	Dispatcher() program.Dispatcher
 }
 
-// onLoop's fn runs on the owner goroutine, where FailNow cannot stop the test: it reports
-// with Error, or returns what it observed through fromLoop for the test to judge.
+// fn runs on the UI goroutine, where FailNow must not be called.
 func onLoop(t *testing.T, runtime dispatching, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -582,11 +532,6 @@ func onLoop(t *testing.T, runtime dispatching, fn func()) {
 
 func (r *running) onLoop(fn func()) { onLoop(r.t, r.root.runtime, fn) }
 
-// fromLoop observes one typed result from an owner goroutine. The result type belongs
-// to this call rather than to running itself, which is exactly the case a generic
-// method expresses: running owns the test's wait boundary without becoming a generic
-// fixture. runtime remains explicit because startOn may run a component other than
-// running.root.
 func (r *running) fromLoop[T any](runtime dispatching, fn func() T) T {
 	r.t.Helper()
 	result := make(chan T, 1)
@@ -597,8 +542,6 @@ func (r *running) fromLoop[T any](runtime dispatching, fn func() T) T {
 func (r *running) quit() { r.onLoop(r.root.runtime.Quit) }
 
 func TestTheInterfaceIsDrawnBeforeAnythingHappens(t *testing.T) {
-	// A program draws before it selects. Waiting for the user to press something would
-	// leave a blank terminal in front of them.
 	r := start(t, nil)
 	r.until("the opening frame", func() bool {
 		return strings.Contains(r.host.frames.String(), "ready")
@@ -621,9 +564,6 @@ func TestInputReachesTheComponent(t *testing.T) {
 }
 
 func TestAnEventTheComponentDeclinesIsDropped(t *testing.T) {
-	// A component is the root of its own tree. There is nobody above it to pass an
-	// unclaimed event on to, and pretending otherwise would mean inventing a policy for
-	// events nobody wanted.
 	r := start(t, func(c *component) { c.consume = false })
 	r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
 	r.host.rune('x')
@@ -635,8 +575,6 @@ func TestAnEventTheComponentDeclinesIsDropped(t *testing.T) {
 }
 
 func TestPostRunsOnTheProgramsGoroutineAndThenDraws(t *testing.T) {
-	// The whole of the concurrency model: work that happened elsewhere is applied where
-	// the state lives, and what it changed is shown.
 	r := start(t, nil)
 	r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
 
@@ -919,15 +857,6 @@ func TestRefreshAsksForAFrame(t *testing.T) {
 	}
 }
 
-// The tests about a clock are the ones that have to prove a negative: that nothing
-// ticked after it was stopped, that an idle program wrote nothing more. Waiting a
-// while and looking again only ever proves that nothing happened *yet*, and it costs
-// the wait every run. Inside a bubble the clock is this test's own — it moves only
-// when every goroutine in here has nothing left to do — so "and then nothing happened
-// for sixty milliseconds" is a statement about the program rather than about the
-// machine it ran on, and it is instant. It also holds the program to a second claim
-// nobody had written down: a bubble does not end until the goroutines inside it do.
-
 func TestAfterRunsOnceOnTheInterfaceOwner(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := start(t, nil)
@@ -1021,8 +950,6 @@ func TestEveryTicksUntilItIsStopped(t *testing.T) {
 		if grown := ticks.Load() - settled; grown != 0 {
 			t.Fatalf("the clock ticked %d more times after being stopped", grown)
 		}
-		// Stopping twice is not an error: an owner that stops a clock on more than one
-		// path should not have to remember which one ran.
 		r.onLoop(stop)
 
 		r.quit()
@@ -1033,7 +960,6 @@ func TestEveryTicksUntilItIsStopped(t *testing.T) {
 }
 
 func TestEveryStopsWhenTheProgramDoes(t *testing.T) {
-	// A clock nobody stopped must not outlive the program it was drawing for.
 	synctest.Test(t, func(t *testing.T) {
 		r := start(t, nil)
 		r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
@@ -1116,8 +1042,6 @@ func TestAnIntervalOfNothingIsNotAClock(t *testing.T) {
 }
 
 func TestPostAfterTheProgramHasStoppedIsDropped(t *testing.T) {
-	// Blocking a caller for ever would be worse than losing work there is nothing left
-	// to show.
 	r := start(t, nil)
 	r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
 	runtime := r.root.runtime
@@ -1166,7 +1090,6 @@ func TestAnInputFailureEndsTheProgramWithItsCause(t *testing.T) {
 }
 
 func TestACancelledContextEndsTheProgramWithoutAnError(t *testing.T) {
-	// Being asked to stop is not a failure.
 	h := newHost(t)
 	root := &component{text: "ready", consume: true}
 	done := make(chan error, 1)
@@ -1195,8 +1118,6 @@ func TestAResizeChangesTheGeometryAndRepaints(t *testing.T) {
 	if frame := resized(); strings.Contains(frame, "\x1b[5;1H") {
 		t.Fatalf("the repaint kept the old height: %q", frame)
 	}
-	// It is the program's own event: the component is never offered it, because it has
-	// nothing to decide about it.
 	if got := r.root.handled.Load(); got != 0 {
 		t.Fatalf("the component was offered %d events, want none", got)
 	}
@@ -1248,9 +1169,6 @@ func TestAnInvalidResizeEndsTheProgramInsteadOfAllocatingIt(t *testing.T) {
 }
 
 func TestRegainingFocusRepaintsAndReachesTheApplication(t *testing.T) {
-	// Another program may have written to the terminal while this one was not in front,
-	// so what it is showing can no longer be assumed. The application is told as well:
-	// it hears FocusOut, and an attention policy built on one half is guesswork.
 	r := start(t, nil)
 	r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
 	settled := r.host.frames.size()
@@ -1264,12 +1182,6 @@ func TestRegainingFocusRepaintsAndReachesTheApplication(t *testing.T) {
 }
 
 func TestAnIdleProgramStopsWriting(t *testing.T) {
-	// The reason the presenter exists: a terminal written to on every pass is a terminal
-	// whose cursor never blinks and whose remote session never settles.
-	//
-	// Four hundred milliseconds of a bubble's clock, which pass the moment there is
-	// nothing left for the program to do — so this asks whether an idle program has
-	// anything to do at all, rather than whether it managed to stay quiet for a while.
 	synctest.Test(t, func(t *testing.T) {
 		r := start(t, nil)
 		r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
@@ -1287,8 +1199,6 @@ func TestAnIdleProgramStopsWriting(t *testing.T) {
 }
 
 func TestABurstOfUpdatesIsCoalescedIntoFewerFrames(t *testing.T) {
-	// A stream of updates arriving faster than a terminal can be redrawn must not become
-	// a frame each, or the interface spends its time drawing instead of keeping up.
 	synctest.Test(t, func(t *testing.T) {
 		r := start(t, nil)
 		r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
@@ -1304,9 +1214,6 @@ func TestABurstOfUpdatesIsCoalescedIntoFewerFrames(t *testing.T) {
 				}
 			}); err != nil {
 				t.Error(err)
-
-				// Long enough for every frame the throttle held back to come due, which in a
-				// bubble is however long the program still has something waiting to happen.
 			}
 		}
 		<-settled
@@ -1323,8 +1230,6 @@ func TestABurstOfUpdatesIsCoalescedIntoFewerFrames(t *testing.T) {
 }
 
 func TestTheLastUpdateOfABurstIsStillDrawn(t *testing.T) {
-	// Coalescing must not lose the tail: a frame turned away for arriving too soon has
-	// to come due, or the final state of a stream is never shown.
 	synctest.Test(t, func(t *testing.T) {
 		r := start(t, nil)
 		showing := func(value string) bool {
@@ -1357,8 +1262,6 @@ func TestTheLastUpdateOfABurstIsStillDrawn(t *testing.T) {
 }
 
 func TestAFailedTerminalEndsTheProgramWithItsError(t *testing.T) {
-	// An interface that cannot reach its terminal has nothing left to do, and a runtime
-	// that kept going would spin on the same error for ever.
 	h := newHost(t)
 	faultWriter := term.NewWriter(term.WriterConfig{Destination: brokenTerminal{}})
 	t.Cleanup(func() { _ = faultWriter.Close() })
@@ -1378,9 +1281,6 @@ func TestAFailedTerminalEndsTheProgramWithItsError(t *testing.T) {
 }
 
 func TestAPartialTerminalWriteStopsPublicationAndPreservesItsCause(t *testing.T) {
-	// Once an unknown prefix of a frame has reached the terminal, retrying the frame
-	// would duplicate that prefix and continuing would put later output after a frame
-	// whose state is unknown. The only sound result is to stop with the cause intact.
 	dst := &partialTerminal{}
 	faultWriter := term.NewWriter(term.WriterConfig{Destination: dst})
 	t.Cleanup(func() { _ = faultWriter.Close() })
@@ -1516,8 +1416,7 @@ func TestAFrameConstructionFailureNeverBecomesAPresentedFrame(t *testing.T) {
 			}
 			wantFrames := uint64(0)
 			if inline {
-				// The failed logical frame is absent; only the independent cursor-restoring
-				// tail that gives the terminal back is accepted.
+				// The inline mode still writes a frame that restores the cursor.
 				wantFrames = 1
 			}
 			if got := writer.queued.Load(); got != wantFrames {
@@ -1588,8 +1487,6 @@ func TestAFailedDisplayIsNotBuiltAgainForASecondHandover(t *testing.T) {
 	if !errors.Is(root.second, program.ErrDisplayFailed) {
 		t.Fatalf("second Hand = %v, want ErrDisplayFailed", root.second)
 	}
-	// The painter belongs to the application. A construction known to fail must not
-	// make its side effects happen again.
 	if root.painter.paintCalls != 1 || root.painter.eraseCalls != 1 {
 		t.Fatalf("painter calls = paint %d erase %d, want one of each",
 			root.painter.paintCalls, root.painter.eraseCalls)
@@ -1621,8 +1518,6 @@ func TestAHandoverFailureIsReportedWhenTheComponentStopsTheProgram(t *testing.T)
 	if !errors.Is(root.handErr, cause) {
 		t.Fatalf("Hand error = %v, want frame cause", root.handErr)
 	}
-	// Quit ends the loop before it can draw again, so nothing but the recorded
-	// failure is left to carry the cause out of Run.
 	if !errors.Is(err, cause) {
 		t.Fatalf("Run error = %v, want the recorded failure to survive Quit", err)
 	}
@@ -1741,13 +1636,8 @@ func TestDisplayOwnershipDoesNotChangeAfterAWriterFailure(t *testing.T) {
 }
 
 func TestTheComponentIsGivenItsLoopBeforeItIsDrawn(t *testing.T) {
-	// So that a component can hand the runtime to whatever fetches on its behalf from the
-	// moment it exists, rather than having to wait for a first frame.
 	h := newHost(t)
 	done := make(chan error, 1)
-	// The runtime comes back over a channel rather than through a variable the test
-	// watches: the claim is that the component was handed one when it was built, and
-	// a channel says exactly that, at the moment it happened.
 	built := make(chan *program.Runtime, 1)
 	go func() {
 		done <- (program.ScreenConfig{
@@ -1802,16 +1692,12 @@ func TestAnInlineBuilderMayUseTheSessionBeforeItsRootExists(t *testing.T) {
 	}
 }
 
-// brokenTerminal fails every write.
 type brokenTerminal struct{}
 
 var errBrokenTerminal = errors.New("the terminal went away")
 
 func (brokenTerminal) Write([]byte) (int, error) { return 0, errBrokenTerminal }
 
-// partialTerminal accepts a prefix and fails in the same Write call. That is the
-// ambiguous transport outcome: the program can know the frame did not land whole,
-// but cannot know which cells the user saw.
 type partialTerminal struct {
 	mu    sync.Mutex
 	b     bytes.Buffer
@@ -1833,19 +1719,12 @@ func (p *partialTerminal) result() (string, int) {
 	return p.b.String(), p.calls
 }
 
-// The inline mode's own tests. What they are about is placement: an interface that
-// shares the terminal has to reach its own rows without ever naming one, and has to
-// leave the terminal usable when it stops.
-
-// printer is a component that draws a line and can send finished output above itself.
 type printer struct {
 	runtime *program.InlineRuntime
 
-	text  string
-	drawn atomic.Int64
-	// hand is what to give the terminal to on the next event, if anything.
-	hand func() error
-	// handErr is what handing it over came to.
+	text    string
+	drawn   atomic.Int64
+	hand    func() error
 	handErr atomic.Pointer[error]
 }
 
@@ -1928,8 +1807,6 @@ func TestAFrameIntervalCannotBeNegative(t *testing.T) {
 }
 
 func TestAnInlineInterfaceNeverNamesARowOfTheTerminal(t *testing.T) {
-	// The program's rows are wherever the session's output left them, and nothing here
-	// is allowed to assume otherwise.
 	h, root, done := startInline(t)
 	if err := root.runtime.Dispatcher().Post(func() { root.text = "typing" }); err != nil {
 		t.Error(err)
@@ -1968,16 +1845,12 @@ func TestPrintedOutputReachesTheTerminalAboveTheInterface(t *testing.T) {
 
 	got := h.frames.String()
 	printed := strings.Index(got, "finished")
-	// The interface is drawn again below what was printed, which is what pushes the
-	// printed row up and into the terminal's scrollback.
 	if after := strings.Index(got[printed:], "prompt"); after < 0 {
 		t.Fatalf("the interface was not redrawn below the printed row: %q", got)
 	}
 }
 
 func TestPrintedOutputIsNotLostToTheExit(t *testing.T) {
-	// Printing and then quitting in the same breath is what a one-shot run does: say
-	// the answer, then stop. Pacing must not be able to swallow the answer.
 	h, root, done := startInline(t)
 	if err := root.runtime.Dispatcher().Post(func() {
 		if err := publish(root.runtime, measurer{
@@ -2020,8 +1893,6 @@ func TestEarlyWriterCloseReportsUndeliveredPrint(t *testing.T) {
 }
 
 func TestTheLastStateOfAnInlineInterfaceIsWhatStays(t *testing.T) {
-	// It is not taken down on the way out — it is the last thing the session said, and
-	// the cursor has to end up below it so the next prompt does not land on top.
 	h, root, done := startInline(t)
 	if err := root.runtime.Dispatcher().Post(func() { root.text = "goodbye" }); err != nil {
 		t.Error(err)
@@ -2039,7 +1910,6 @@ func TestTheLastStateOfAnInlineInterfaceIsWhatStays(t *testing.T) {
 	}
 }
 
-// measurer is a grid.Drawable built from two functions.
 type measurer struct {
 	measure func(width int) int
 	draw    func(v grid.View)
@@ -2049,9 +1919,6 @@ func (m measurer) HeightForWidth(width int) int { return m.measure(width) }
 func (m measurer) Draw(v grid.View)             { m.draw(v) }
 
 func TestPrintingMeasuresAgainstTheBlocksOwnWidth(t *testing.T) {
-	// The width is the program's to know. A caller that had to remember how wide the
-	// last frame was would be keeping a copy of state the runtime already has — and
-	// measuring a mutable widget from their own goroutine while they were at it.
 	h, root, done := startInline(t)
 
 	measured := make(chan int, 1)
@@ -2119,8 +1986,6 @@ func TestPrintingNothingIsIgnored(t *testing.T) {
 	_ = h
 }
 
-// startOn runs a program over a host the caller prepared, so a test can say what
-// the terminal would have answered. The program is stopped when the test ends.
 func startOn(t *testing.T, h *host, root func(*program.Runtime) (scene.Element, error)) *running {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -2141,8 +2006,6 @@ func startOn(t *testing.T, h *host, root func(*program.Runtime) (scene.Element, 
 }
 
 func TestAComponentLearnsWhatTheTerminalDrawsOn(t *testing.T) {
-	// The one fact a look cannot be built without and cannot work out for itself.
-	// A component reads it from the runtime it already holds.
 	h := newHost(t)
 	h.ground = grid.Ground{BG: grid.RGBColor(0xfd, 0xf6, 0xe3)}
 
@@ -2165,11 +2028,6 @@ func TestAComponentLearnsWhatTheTerminalDrawsOn(t *testing.T) {
 	}
 }
 
-// TestTheFrameIsDrawnAgainstWhatTheTerminalSaid closes the chain that starts with
-// the startup probe. A widget that floats one thing over another mixes with what is
-// underneath, and a cell nobody coloured has no numbers of its own — so the answer
-// has to reach the surface being drawn on, not only the component. Nothing above
-// this carries it: the view already knows which terminal it is bound for.
 func TestTheFrameIsDrawnAgainstWhatTheTerminalSaid(t *testing.T) {
 	h := newHost(t)
 	h.ground = grid.Ground{FG: grid.RGBColor(0xC0, 0xCA, 0xF5), BG: grid.RGBColor(0x1A, 0x1B, 0x26)}
@@ -2185,7 +2043,6 @@ func TestTheFrameIsDrawnAgainstWhatTheTerminalSaid(t *testing.T) {
 	}
 }
 
-// drawer reports the ground the frame it was handed resolves defaults against.
 type drawer struct {
 	runtime *program.Runtime
 	seen    chan grid.Ground
@@ -2202,9 +2059,6 @@ func (d *drawer) Draw(v grid.View) {
 func (d *drawer) Handle(input.Event) bool { return true }
 
 func TestAComponentIsToldWhenTheTerminalNeverSaid(t *testing.T) {
-	// There is no safe guess, so the unknown has to be reportable as unknown rather
-	// than as the zero colour — which is black, and would silently mean "dark" to
-	// everything above it.
 	h := newHost(t)
 
 	known, dark := make(chan bool, 1), make(chan bool, 1)
@@ -2224,8 +2078,6 @@ func TestAComponentIsToldWhenTheTerminalNeverSaid(t *testing.T) {
 	}
 }
 
-// recorder is a component that keeps what it was handed, so a test can assert on
-// which event a reply turned into.
 type recorder struct {
 	runtime *program.Runtime
 	handled atomic.Int64
@@ -2264,8 +2116,6 @@ func startRecording(t *testing.T) (*running, *recorder) {
 }
 
 func TestCopyGoesToTheHost(t *testing.T) {
-	// Who does the copying is the host's business. A component asks, and what it
-	// asked for is observable without anyone parsing an escape sequence.
 	r, rec := startRecording(t)
 	if !r.fromLoop(rec.runtime, func() bool { return rec.runtime.Clipboard().Copy("hello") == nil }) {
 		t.Fatal("a copy the host accepts was reported as refused")
@@ -2335,8 +2185,6 @@ func (h *host) Wheel() input.Wheel { return h.wheel }
 
 func (h *host) Keyboard() (input.KeyboardFeatures, bool) { return h.keys, h.saidKeys }
 
-// ReportDirectory does nothing, which is what a host with no terminal to tell has to
-// do — and reports no error, because there was nothing to fail.
 func (h *host) ReportDirectory(path string) error {
 	h.clipMu.Lock()
 	defer h.clipMu.Unlock()
@@ -2345,8 +2193,6 @@ func (h *host) ReportDirectory(path string) error {
 }
 
 func TestAComponentLearnsWhatANotchIs(t *testing.T) {
-	// Wheel reports carry it, and a component that needs it before any arrives
-	// reads the same answer from the environment.
 	h := newHost(t)
 	h.wheel = input.Wheel{Reports: 1, Rows: 3}
 
@@ -2363,9 +2209,6 @@ func TestAComponentLearnsWhatANotchIs(t *testing.T) {
 }
 
 func TestAComponentLearnsWhatTheKeyboardActuallyDoes(t *testing.T) {
-	// The case this exists for: the protocol is live and no release will ever arrive.
-	// Nothing in the events says so, so a component that cannot ask cannot choose a
-	// different interaction.
 	h := newHost(t)
 	h.keys, h.saidKeys = input.KeyboardDisambiguate, true
 
@@ -2392,8 +2235,6 @@ func TestAComponentLearnsWhatTheKeyboardActuallyDoes(t *testing.T) {
 }
 
 func TestAComponentCanTellTheTerminalWhereItIs(t *testing.T) {
-	// The other half of leaving a relative path to the terminal: it can only resolve
-	// one against a directory it knows.
 	h := newHost(t)
 	done := make(chan error, 1)
 	r := startOn(t, h, func(l *program.Runtime) (scene.Element, error) {
@@ -2413,10 +2254,6 @@ func TestAComponentCanTellTheTerminalWhereItIs(t *testing.T) {
 }
 
 func TestTheBlockIsLeftBehindBeforeAnythingElseGetsTheTerminal(t *testing.T) {
-	// An editor, a pager, anything that wants the terminal for itself. The interface
-	// is left in the terminal's own output with the cursor below it, so the child
-	// starts on a line of its own rather than on top of a block that is no longer
-	// being redrawn.
 	h, root, done := startInline(t)
 
 	var (
@@ -2427,9 +2264,7 @@ func TestTheBlockIsLeftBehindBeforeAnythingElseGetsTheTerminal(t *testing.T) {
 	root.hand = func() error {
 		seenDuring.Store(h.frames.String())
 		before := root.drawn.Load()
-		// A queued redraw cannot run until display ownership returns. Posting one here
-		// gives the assertion a causal edge instead of asking the scheduler for a quiet
-		// interval and hoping the request had time to run.
+		// This redraw has to wait for the child.
 		root.runtime.Refresh()
 		drawnDuring.Store(root.drawn.Load() - before)
 		drawnBy.Store(root.drawn.Load())
@@ -2447,9 +2282,6 @@ func TestTheBlockIsLeftBehindBeforeAnythingElseGetsTheTerminal(t *testing.T) {
 		t.Fatalf("the host was handed the terminal %d times", h.timesHanded())
 	}
 
-	// The cursor is shown and the block finished before the child ran, and what was
-	// queued had reached the terminal: a frame arriving in the middle of a child's
-	// output is a frame drawn over it.
 	seen, _ := seenDuring.Load().(string)
 	if !strings.HasSuffix(seen, "\x1b[?25h") {
 		t.Errorf("the child was given a terminal still holding the block: %q", seen)
@@ -2458,9 +2290,6 @@ func TestTheBlockIsLeftBehindBeforeAnythingElseGetsTheTerminal(t *testing.T) {
 		t.Errorf("the interface drew %d frames while a child owned the terminal", n)
 	}
 
-	// And it is drawn again afterwards, in full, because what a child did to the
-	// screen is not knowable. Against what it had drawn while the terminal was
-	// somebody else's, not against now: the redraw may well have happened already.
 	waitFor(t, done, h, "the interface to be drawn again", func() bool {
 		return root.drawn.Load() > drawnBy.Load()
 	})
@@ -2472,10 +2301,6 @@ func TestTheBlockIsLeftBehindBeforeAnythingElseGetsTheTerminal(t *testing.T) {
 }
 
 func TestAnInterfaceCanSayThingsThatAreNotDrawn(t *testing.T) {
-	// A window title, a bell, a notification. All three reach somebody who is looking
-	// at another window, which is the one thing an interface cannot do by drawing —
-	// and all three are the host's, because what they mean depends entirely on what
-	// is at the other end.
 	r := start(t, nil)
 	r.until("the first frame", func() bool { return r.root.drawn.Load() > 0 })
 

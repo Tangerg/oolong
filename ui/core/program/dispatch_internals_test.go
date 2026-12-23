@@ -16,7 +16,6 @@ func TestTaskQueueYieldsWithinAnAcceptedBurst(t *testing.T) {
 	}
 	queue.requestFrame()
 
-	// Stand in for the program select that observed the coalesced initial wake.
 	<-queue.wake
 	first, refreshed := queue.take()
 	if refreshed {

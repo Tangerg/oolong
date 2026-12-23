@@ -1,6 +1,5 @@
-// Package persistent keeps growing content as immutable sequences. A revision
-// shares the storage of every value it keeps, so it costs about what changed
-// instead of the length of the whole document.
+// Package persistent provides immutable sequences that share storage, so that a revision
+// costs what it changed.
 package persistent
 
 import (
@@ -10,24 +9,21 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Smaller chunks copy fewer tail values but grow the index more often.
-// This size balances streamed replies and megabyte documents.
+// Smaller chunks copy fewer values and grow the index more often. This size balances
+// streamed replies and megabyte documents.
 const chunkSize = 32
 
-// Sequence is an immutable run of values. Copies share storage and can be read
-// concurrently. Its zero value is empty. Values that hold pointers or slices
-// are shared too, so treat what they refer to as immutable.
+// Sequence is an immutable run of values that can be read concurrently. The zero value is
+// empty. What its values point to is shared as well and must not change.
 type Sequence[T any] struct {
-	// Allocate chunks separately: sharing a small prefix must not
-	// pin discarded values in the same array.
+	// Each chunk is an allocation of its own, so a shared prefix does not keep the rest
+	// alive.
 	full []*[chunkSize]T
 	last []T
 }
 
-// Len returns the number of values.
 func (s Sequence[T]) Len() int { return len(s.full)*chunkSize + len(s.last) }
 
-// At returns the value at index, which must be in range.
 func (s Sequence[T]) At(index int) T {
 	if chunk := index / chunkSize; chunk < len(s.full) {
 		return s.full[chunk][index%chunkSize]
@@ -35,8 +31,7 @@ func (s Sequence[T]) At(index int) T {
 	return s.last[index-len(s.full)*chunkSize]
 }
 
-// From yields the values from first on, with their indexes. A first at or past
-// the end yields nothing.
+// From yields the values from first on with their indexes, and nothing past the end.
 func (s Sequence[T]) From(first int) iter.Seq2[int, T] {
 	return func(yield func(int, T) bool) {
 		index := first
@@ -55,9 +50,8 @@ func (s Sequence[T]) From(first int) iter.Seq2[int, T] {
 	}
 }
 
-// Shared returns how many leading values s and other certainly have in common,
-// because both hold the same storage. It compares no values: a value that a
-// builder copied into its first incomplete chunk is not counted.
+// Shared returns how many leading values both sequences take from the same storage. It
+// compares no values, so it can miss equal ones.
 func (s Sequence[T]) Shared(other Sequence[T]) int {
 	n := 0
 	for n < min(len(s.full), len(other.full)) && s.full[n] == other.full[n] {
@@ -66,8 +60,7 @@ func (s Sequence[T]) Shared(other Sequence[T]) int {
 	return n * chunkSize
 }
 
-// Keep starts a builder from the first count values, which must be in range.
-// The builder shares their complete chunks and nothing after them.
+// Keep starts a builder with the first count values, sharing their complete chunks.
 func (s Sequence[T]) Keep(count int) *Builder[T] {
 	chunks := count / chunkSize
 	full := s.full
@@ -87,18 +80,16 @@ func (s Sequence[T]) Keep(count int) *Builder[T] {
 	return kept
 }
 
-// Builder appends to a sequence. It has one owner: two copies would write their
-// next values into the same storage. Its zero value is empty and ready.
-// A Builder must not be copied after first use.
+// Builder appends to a sequence. The zero value is empty and ready. A Builder must not be
+// copied after first use, or both copies write to the same storage.
 type Builder[T any] struct {
 	_      identity.NoCopy
 	values Sequence[T]
 }
 
-// Len returns the number of values appended or kept so far.
 func (b *Builder[T]) Len() int { return b.values.Len() }
 
-// Append adds values at the end. Sequences taken earlier do not change.
+// Append does not change sequences taken earlier.
 func (b *Builder[T]) Append(values ...T) {
 	s := &b.values
 	for len(values) > 0 {
@@ -115,8 +106,7 @@ func (b *Builder[T]) Append(values ...T) {
 	}
 }
 
-// Sequence returns the values so far without copying them. The builder may
-// continue; it only ever writes past the end of the returned sequence.
+// Sequence returns the values so far without copying them. The builder may continue.
 func (b *Builder[T]) Sequence() Sequence[T] {
 	return Sequence[T]{full: slices.Clip(b.values.full), last: slices.Clip(b.values.last)}
 }

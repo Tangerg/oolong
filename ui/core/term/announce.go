@@ -13,8 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/link"
 )
 
-// Session metadata is separate from frames because its restoration obligation
-// survives ordinary redraws.
 var (
 	titleSet   = ansi.OSCPrefix(ansi.OSCTitle)
 	notifySend = ansi.OSCPrefix(ansi.OSCNotify)
@@ -22,17 +20,16 @@ var (
 
 const commandEnd = string(rune(ansi.Bell))
 
-// Title changes can originate outside the UI goroutine, so admission and the
-// restoration obligation share one lock.
 type title struct {
 	mu sync.Mutex
-	// An accepted command also owns the obligation to pop the saved title.
+	// set is the last accepted title command. While it is not empty, the saved title
+	// still has to be restored.
 	set string
 }
 
 func (t *title) to(s string, modeBytes int, queue func([]byte) (uint64, error)) error {
 	set := titleCommand(s)
-	// Reacquisition restores modes and the title stack in one reserved frame.
+	// After a handover the title is sent again in one control frame with the modes.
 	if len(set) > controlByteLimit-modeBytes-len(ansi.PushTitle) {
 		return ErrPayloadTooLarge
 	}
@@ -71,16 +68,15 @@ func titleCommand(text string) string { return titleSet + printable(text) + comm
 
 func notification(text string) string {
 	body := printable(text)
-	// OSC 9 also selects ConEmu commands by the first digit. Frame numeric
-	// text as a bullet so even a notification from an untrusted source stays text.
+	// ConEmu reads OSC 9 text that starts with a digit as a command.
 	if !ansi.OSC9Notification(body) {
 		body = "• " + body
 	}
 	return notifySend + body + commandEnd
 }
 
-// Strip control bytes before framing metadata: ESC and BEL can end an OSC
-// early and turn the remaining caller text into terminal commands.
+// printable drops control characters: ESC or BEL would end the OSC early and turn
+// the rest into commands.
 func printable(s string) string {
 	return strings.Map(dropControl, strings.ToValidUTF8(s, string(utf8.RuneError)))
 }
@@ -92,11 +88,10 @@ func dropControl(r rune) rune {
 	return r
 }
 
-// ReportDirectory lets the terminal resolve relative paths in output after
-// the program changes directory. The path becomes absolute; empty uses the
-// process working directory. UNC paths report their share server. Device namespaces
-// without a file URI return errors.ErrUnsupported. A nil error means queued with the frames, while
-// Writer reports delivery.
+// ReportDirectory tells the terminal the current directory, so that it can resolve
+// relative paths in the output. An empty path means the process's working directory.
+// A path that has no file URI, such as a Windows device path, returns
+// [errors.ErrUnsupported]. A nil error means that the report is queued.
 func (t *Terminal) ReportDirectory(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -111,19 +106,18 @@ func (t *Terminal) ReportDirectory(path string) error {
 	return err
 }
 
-// SetTitle retains the title-stack restoration obligation alongside writer
-// admission. Peers may omit title-stack support, so restoration is best-effort.
-// Titles too large to restate after handover return ErrPayloadTooLarge.
+// SetTitle sets the window title. The end of the session brings the old one back if
+// the terminal keeps a title stack. A title that is too long to be sent again after a
+// handover returns [ErrPayloadTooLarge].
 func (t *Terminal) SetTitle(s string) error {
 	return t.title.to(s, len(t.modes.Enter()), t.writer.Queue)
 }
 
-// Bell delegates attention policy to the user's terminal configuration.
 func (t *Terminal) Bell() error { _, err := t.writer.Queue([]byte{ansi.Bell}); return err }
 
-// Notify is supplementary: unsupported peers may ignore it without a reply.
-// Numeric-leading text receives a bullet so OSC 9 peers cannot interpret it as
-// a control command in their shared notification namespace.
+// Notify asks for a desktop notification, which a terminal may ignore. Text that
+// starts with a digit gets a bullet in front, because ConEmu would run it as a
+// command.
 func (t *Terminal) Notify(text string) error {
 	_, err := t.writer.Queue([]byte(notification(text)))
 	return err

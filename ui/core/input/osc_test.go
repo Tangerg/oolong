@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-// osc decodes a string that must produce exactly one operating system command.
 func osc(t *testing.T, s string) input.OSC {
 	t.Helper()
 	ev, ok := one(t, s).(input.OSC)
@@ -24,8 +23,6 @@ func TestOSCReplies(t *testing.T) {
 		want input.OSC
 	}{
 		{
-			// What a terminal answers a background-colour query with, and the
-			// reason any of this exists.
 			name: "background colour ended with BEL",
 			in:   "\x1b]11;rgb:1a1a/1b1b/2626\x07",
 			want: input.OSC{Command: 11, Params: "rgb:1a1a/1b1b/2626"},
@@ -74,9 +71,7 @@ func TestOSCReplies(t *testing.T) {
 	}
 }
 
-// TestOSCIntroducerIsAlsoAKeystroke pins the ambiguity the decoder exists to
-// resolve. A terminal sends the same two bytes for Alt+] as for the start of an
-// operating system command, so what follows has to decide.
+// A terminal sends the same two bytes for Alt+] and for the start of an OSC.
 func TestOSCIntroducerIsAlsoAKeystroke(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -107,8 +102,6 @@ func TestOSCIntroducerIsAlsoAKeystroke(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var p input.Parser
 			events := p.Feed([]byte(tc.in))
-			// "\x1b]" alone is ambiguous until time says otherwise, which is the
-			// same wait a lone escape gets.
 			if len(events) == 0 {
 				events = p.Flush()
 			}
@@ -126,8 +119,6 @@ func TestOSCIntroducerIsAlsoAKeystroke(t *testing.T) {
 	}
 }
 
-// TestOSCSplitAcrossReads is the property the whole parser is built for: where a
-// read happens to land must not change what the bytes mean.
 func TestOSCSplitAcrossReads(t *testing.T) {
 	const reply = "\x1b]11;rgb:1a1a/1b1b/2626\x07"
 	want := input.OSC{Command: 11, Params: "rgb:1a1a/1b1b/2626"}
@@ -164,8 +155,6 @@ func TestOSCOneByteAtATime(t *testing.T) {
 	}
 }
 
-// TestOSCAbandonedByAnEscape covers a terminal that stops mid-answer. The cost
-// has to be the command, not every keystroke after it.
 func TestOSCAbandonedByAnEscape(t *testing.T) {
 	events := feed("\x1b]11;rgb:1a\x1b[A")
 	if len(events) != 1 {
@@ -193,8 +182,6 @@ func TestOSCFollowedByOrdinaryInput(t *testing.T) {
 	}
 }
 
-// Without dropping the rest of an overrun, its payload would arrive as a flood
-// of keystrokes. Only complete framing proves that a rejected reply arrived.
 func TestOSCParamsOverrunIsRejectedAfterItsTerminator(t *testing.T) {
 	var p input.Parser
 	events := p.Feed([]byte("\x1b]52;" + strings.Repeat("A", 1<<20+16)))
@@ -204,7 +191,6 @@ func TestOSCParamsOverrunIsRejectedAfterItsTerminator(t *testing.T) {
 	if !p.Pending() {
 		t.Fatal("Pending is false while the rest of a runaway command is still being dropped")
 	}
-	// A rejection is protocol evidence, never replacement keys or clipboard data.
 	events = p.Feed([]byte("\x07xy"))
 	if len(events) != 3 || events[0] != (input.OSCRejection{Command: 52}) {
 		t.Fatalf("after the terminator: got %+v, want rejection and two keys", events)
@@ -226,8 +212,6 @@ func TestOSCOverrunEndedByST(t *testing.T) {
 	}
 }
 
-// TestOSCOverrunAbandonedByAnEscape leaves the escape for whatever comes next
-// rather than swallowing it as a terminator it never was.
 func TestOSCOverrunAbandonedByAnEscape(t *testing.T) {
 	var p input.Parser
 	p.Feed([]byte("\x1b]52;" + strings.Repeat("A", 1<<20+16)))
@@ -266,8 +250,6 @@ func TestOSCParamsAreValidUTF8(t *testing.T) {
 	}
 }
 
-// TestOSCInsideAPasteIsText because a paste is bytes the terminal was handed by
-// something else, and nothing in it is addressed to this program.
 func TestOSCInsideAPasteIsText(t *testing.T) {
 	events := feed("\x1b[200~\x1b]11;x\x07\x1b[201~")
 	if len(events) != 1 {
@@ -282,8 +264,6 @@ func TestOSCInsideAPasteIsText(t *testing.T) {
 	}
 }
 
-// TestOSCOverrunWaitsForTheRestOfAnST covers the one byte of ambiguity in the
-// terminator: an escape at the end of a chunk is not yet known to be ST.
 func TestOSCOverrunWaitsForTheRestOfAnST(t *testing.T) {
 	var p input.Parser
 	p.Feed([]byte("\x1b]52;" + strings.Repeat("A", 1<<20+16)))

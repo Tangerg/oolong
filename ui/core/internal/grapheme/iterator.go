@@ -1,5 +1,5 @@
-// Package grapheme keeps malformed UTF-8 outside Unicode segmentation so corrupt
-// bytes cannot consume adjacent text or change its original byte coordinates.
+// Package grapheme splits text into grapheme clusters. A malformed byte is a cluster of
+// its own.
 package grapheme
 
 import (
@@ -8,36 +8,31 @@ import (
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
-// A small first window keeps cursor queries independent of the unread tail.
-// Growing by the retained candidate's size bounds rescans of long clusters.
+// A small first window keeps cursor queries independent of the text after them. Growing
+// it by the size of the undecided cluster bounds how often a long one is scanned.
 const initialValidationBytes = 64
 
-// Iterator retains malformed bytes as separate clusters. Removing or replacing
-// them before segmentation would join text across corruption or move byte offsets.
+// Iterator yields clusters by their byte offsets in the original text.
 type Iterator struct {
 	source   string
 	clusters graphemes.Iterator[string]
-	// windowStart is where the uax29 window begins. The window is current only
-	// while uax29 stands where the last cluster ended; a cluster taken without
-	// it leaves the window behind, and the next one uax29 decides starts anew.
+	// windowStart is where the uax29 window begins. The window is current only while uax29
+	// stands where the last cluster ended.
 	windowStart  int
 	validatedEnd int
 	runEnded     bool
-	// knownEnd ends the standalone rune at end when the previous cluster already
-	// decoded it as the rune after itself, so a CJK run decodes each rune once.
+	// knownEnd is the end of the next rune if the last cluster already decoded it.
 	knownEnd int
 	start    int
 	end      int
 }
 
-// New defers validation so consumers that stop early do not scan the complete input.
 func New(s string) Iterator {
 	return Iterator{source: s, clusters: *graphemes.FromString("")}
 }
 
-// Next retains a provisional tail because more input can still change its boundary.
-// Every cluster that the fast paths can decide skips uax29, wherever it falls, so
-// one emoji or quotation mark does not hand the rest of a CJK line to uax29.
+// Next moves to the next cluster. The fast paths decide every cluster they can, so one
+// emoji does not hand the rest of a CJK line to uax29.
 func (i *Iterator) Next() bool {
 	if i.end == len(i.source) {
 		return false
@@ -72,17 +67,15 @@ func (i *Iterator) Next() bool {
 			i.end = end
 			return true
 		}
-		// More input can extend the window's last cluster. Only uax29 can
-		// confirm that candidate's boundary, so it remains private until then.
+		// The window's last cluster may continue behind it, so it is not a result yet.
 		i.windowStart = i.start
 		i.validateMore(max(initialValidationBytes, i.validatedEnd-i.start))
 		i.clusters.SetText(i.source[i.windowStart:i.validatedEnd])
 	}
 }
 
-// asciiCluster reports a cluster of the one ASCII byte at the boundary end.
-// Segmentation joins two ASCII bytes only as CR LF, and an ASCII byte to what
-// follows only when that is not ASCII, so neither needs uax29 to rule out.
+// asciiCluster reports whether the byte at end is a cluster. Two ASCII bytes join only
+// as CR LF, and before anything else uax29 decides.
 func (i *Iterator) asciiCluster() bool {
 	b := i.source[i.end]
 	if b >= utf8.RuneSelf || b == '\r' {
@@ -91,10 +84,9 @@ func (i *Iterator) asciiCluster() bool {
 	return i.end+1 == len(i.source) || i.source[i.end+1] < utf8.RuneSelf
 }
 
-// standaloneCluster returns the size of a one-rune cluster that asciiCluster
-// declines but uax29 is not needed for, or zero. Only CR LF joins two runes that
-// are each ASCII or standalone, so one followed by another or by nothing ends
-// its cluster, whatever came before it. That covers CJK text.
+// standaloneCluster returns the size of a one-rune cluster that asciiCluster does not
+// cover, or zero when uax29 must decide. Two runes that are each ASCII or standalone join
+// only as CR LF.
 func (i *Iterator) standaloneCluster() int {
 	size := 1
 	if b := i.source[i.end]; b >= utf8.RuneSelf {
@@ -117,10 +109,8 @@ func (i *Iterator) standaloneCluster() int {
 	return 0
 }
 
-// standaloneSize returns the size of the first standalone rune, or zero.
 func standaloneSize(s string) int {
-	// Every standalone rune takes three bytes led by E2 through EF, so other
-	// scripts are turned away before decoding.
+	// Every standalone rune takes three bytes and begins with E2 to EF.
 	if b := s[0]; b < 0xE2 || b > 0xEF {
 		return 0
 	}
@@ -148,13 +138,10 @@ func Standalone(r rune) bool {
 	return false
 }
 
-// Start counts original bytes so appearance can follow the cluster's source span.
 func (i *Iterator) Start() int { return i.start }
 
-// End counts original bytes so consumers can slice the source without normalization.
 func (i *Iterator) End() int { return i.end }
 
-// Value borrows the original bytes so iteration neither allocates nor rewrites input.
 func (i *Iterator) Value() string { return i.source[i.start:i.end] }
 
 func (i *Iterator) validateMore(budget int) {

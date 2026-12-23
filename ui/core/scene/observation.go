@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// Progress separates model, layout and confirmed writer advancement.
+// Progress counts the changes of the model, the layout and what was written.
 type Progress struct {
 	ModelRevision       uint64
 	LayoutRevision      uint64
@@ -16,12 +16,12 @@ type Progress struct {
 	WrittenSequence     uint64
 }
 
-// Cursor continues one root, model revision, subtree and depth. Its zero value
-// starts a traversal. Pass Observation.Next unchanged; page budgets may vary.
+// Cursor continues a traversal. The zero value starts one. Pass Observation.Next unchanged;
+// the budgets may differ from page to page.
 type Cursor struct{ next *continuation }
 
-// The model revision pins child order. The path leads to the first omitted node
-// and records its semantic ancestors across groups that have no semantics.
+// The model revision fixes the order of the children. The path leads to the first node left
+// out and records its semantic ancestors.
 type continuation struct {
 	origin   Target
 	revision uint64
@@ -37,20 +37,18 @@ type observationStep struct {
 	parent Target
 }
 
-// Query budgets keep each admitted node complete. Zero limits use package
-// defaults; positive limits are capped by the corresponding package maximum.
-// If the first node cannot fit, Observe returns ErrObservationBudget so callers
-// can increase the budget without mistaking an omitted node for absence.
-// Identities remain complete; only presentation text can be clipped.
+// Query limits an observation. Zero means the default, and every limit has a maximum. Nodes
+// are complete except for clipped text. If not even the first node fits, Observe fails with
+// [ErrObservationBudget].
 type Query struct {
 	Root      Target
 	RootKey   string
 	Depth     int
 	Limit     int
 	TextLimit int
-	// ByteLimit covers all strings in the returned nodes and action descriptions.
+	// ByteLimit covers every string of the nodes and their actions.
 	ByteLimit int
-	// DetailLimit bounds the combined number of actions and live relations.
+	// DetailLimit covers actions and relations together.
 	DetailLimit int
 	Cursor      Cursor
 }
@@ -66,7 +64,6 @@ const (
 	MaxDetailLimit     = 1 << 16
 )
 
-// Observation errors keep absence, ambiguity and stale pagination explicit.
 var (
 	ErrIncompleteObservation = errors.New("scene: incomplete observation")
 	ErrNotFound              = errors.New("scene: no matching target")
@@ -93,8 +90,8 @@ func queryLimit(value, fallback, maximum int) int {
 	return min(value, maximum)
 }
 
-// Observation is a detached bounded semantic projection. Truncated means that
-// nodes were omitted before, after, or below this page. Only Next requests another page.
+// Observation is a copy of part of the scene. Truncated means that nodes are missing before,
+// after or below this page. Only Next leads to another page.
 type Observation struct {
 	Progress  Progress
 	Nodes     []SemanticNode
@@ -102,8 +99,7 @@ type Observation struct {
 	Next      Cursor
 }
 
-// Match filters by key, role and name. Empty fields impose no condition.
-// An unknown role returns ErrInvalid, including on a partial observation.
+// Match selects nodes. Empty fields match everything, and an unknown role is an error.
 type Match struct {
 	Key  string
 	Role Role
@@ -126,7 +122,7 @@ func (m Match) evaluate(node SemanticNode) matchEvidence {
 		return exactMatch
 	}
 	if node.TruncatedText&NameTruncated != 0 {
-		// A clipped name is strictly longer than its displayed prefix.
+		// A clipped name is longer than the part that is shown.
 		if len(m.Name) > len(node.Name) && strings.HasPrefix(m.Name, node.Name) {
 			return possibleMatch
 		}
@@ -138,7 +134,7 @@ func (m Match) evaluate(node SemanticNode) matchEvidence {
 	return noMatch
 }
 
-// FindUnique rejects absent, ambiguous or truncated results instead of guessing a target.
+// FindUnique fails if no node matches, if several do and if the observation is truncated.
 func (o Observation) FindUnique(match Match) (Target, error) {
 	if err := match.Role.validate(); err != nil {
 		return Target{}, err
@@ -177,12 +173,12 @@ func (r *Root) Progress() Progress {
 	return p
 }
 
-// Observe returns a bounded detached projection without changing model, layout
-// or focus. Each element with a Semantics callback, key or actions, or described by
-// its relation, contributes a node. Other elements pass their semantic parent on to
-// their children.
-// Pagination is pinned to the model revision that produced its cursor.
-// An unsettled frame candidate returns ErrBusy before any projection callback runs.
+// Observe copies part of the scene without changing it. An element has a node if it has
+// semantics, a key or actions, or is described by its relation. The children of any other
+// element belong to the nearest ancestor that has one.
+//
+// A cursor is valid for the model revision that produced it. While a prepared frame is
+// unsettled, Observe fails with [ErrBusy].
 func (r *Root) Observe(query Query) (Observation, error) {
 	if err := r.mutable(); err != nil {
 		return Observation{}, err
@@ -353,7 +349,6 @@ func (b *observationBuilder) project(item Item, parent Target) (Target, bool) {
 	return n.target(), true
 }
 
-// semantic is what the child says of itself, as this relation completes it.
 func (i Item) semantic() (Semantic, error) {
 	var semantic Semantic
 	if declare := i.Element.node.config.Semantics; declare != nil {
@@ -449,8 +444,8 @@ func (b *observationBuilder) actionDescription(action ActionBinding, access elig
 	}
 }
 
-// A node spends a provisional budget. Admission publishes the node and its
-// remaining budget together, so pagination never exposes half of its metadata.
+// observationBudget is provisional until its node is admitted, so no page ends inside a
+// node.
 type observationBudget struct {
 	bytes   int
 	details int

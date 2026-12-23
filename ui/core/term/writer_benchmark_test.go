@@ -49,7 +49,7 @@ func BenchmarkWriterBurst(b *testing.B) {
 					}
 				}
 			}
-			// Measure steady-state delivery, including eviction at the history bound.
+			// Fill the history first, so that every burst also evicts from it.
 			for n := 0; n < max(64, tc.history); n += tc.size {
 				burst()
 			}

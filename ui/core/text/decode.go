@@ -12,10 +12,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// DecoderConfig bounds each retained logical line independently of read chunks.
-// Zero limits leave line admission unbounded. Bytes include printable UTF-8 text,
-// each span's link target and an active target not represented by the last span.
-// Escape framing has its own fixed scanner bound; discarded controls use no line budget.
+// DecoderConfig limits every line, however reads split it. Zero means no limit. The bytes of
+// a line include the targets of its links.
 type DecoderConfig struct {
 	Base         grid.Style
 	MaxLineBytes int
@@ -24,35 +22,30 @@ type DecoderConfig struct {
 
 var ErrLineLimit = errors.New("text: decoded line limit exceeded")
 
-// Decoder retains lines, styles and incomplete escapes across output chunks.
-// It belongs to one interface goroutine and must not be copied after first use;
-// background producers post bytes rather than writing into it directly. Supported
-// styles and links become [Span]s; other escapes are discarded so output cannot
-// issue commands when repainted. Named and indexed colors stay palette entries
-// ([grid.PaletteColor]), so they keep the colours of the user's theme.
+// Decoder turns command output into styled lines, whatever chunks it arrives in. It keeps
+// styles and links and drops every other escape sequence. Named and indexed colors stay
+// palette entries, so they follow the user's theme. A Decoder belongs to one goroutine and
+// must not be copied after first use.
 //
-// A carriage return starts the open line over: the text after it replaces the
-// line, as output that redraws a progress line expects. Erasing escapes are
-// discarded, so replacing the whole line is what keeps a shorter redraw from
-// showing the tail of a longer one. The return waits for that text, so CRLF ends
-// a line wherever a read splits it, and a final return leaves its line shown.
+// Text after a carriage return replaces the open line as a whole, because the sequences
+// that erase its end are dropped. The return takes effect with that text, so CRLF ends a
+// line wherever a read splits it, and a final return leaves its line visible.
 type Decoder struct {
-	// Base supplies defaults for attributes and colors not explicitly overridden by
-	// SGR. Changes affect subsequent text; existing spans keep their resolved style.
+	// Base is the style of text without SGR. A change applies to later text.
 	Base grid.Style
 
 	state rendition
 	link  string
 	scan  ansi.Scanner
 	line  Line
-	// Only the last span can grow. Builder strings keep earlier snapshots
-	// immutable across appends, and Reset never reuses a finished span's bytes.
+	// tail is the text of the last span, the only one that can grow. Its earlier strings stay
+	// valid when it does.
 	tail strings.Builder
 
 	maxLineBytes int
 	maxLineSpans int
 	lineBytes    int
-	// returned holds a carriage return until text arrives to replace the line.
+	// returned holds a carriage return until text arrives that replaces the line.
 	returned bool
 	failure  error
 }
@@ -64,16 +57,15 @@ func NewDecoder(cfg DecoderConfig) (*Decoder, error) {
 	return &Decoder{Base: cfg.Base, maxLineBytes: cfg.MaxLineBytes, maxLineSpans: cfg.MaxLineSpans}, nil
 }
 
-// Feed transfers completed lines even when later input exceeds a line limit.
-// Refusal preserves the accepted open prefix, discards the remaining input and
-// rejects further Feed calls until Reset. Read splits never change admission.
+// Feed returns the lines that chunk completes, also when it fails because a line exceeds a
+// limit. The open line then keeps what fitted, the rest of chunk is dropped, and every
+// further Feed fails until Reset.
 func (d *Decoder) Feed(chunk string) ([]Line, error) {
 	if d.failure != nil || chunk == "" {
 		return nil, d.failure
 	}
 	var lines []Line
-	// Scanner consumes refused escape framing completely. Only output admission
-	// failures stop this decoder; they are retained separately from framing errors.
+	// The scanner skips an overlong sequence. Only a limit of this decoder stops it.
 	_ = d.scan.Feed(chunk, func(piece ansi.Piece) error {
 		completed, err := d.piece(piece)
 		lines = append(lines, completed...)
@@ -83,13 +75,11 @@ func (d *Decoder) Feed(chunk string) ([]Line, error) {
 	return lines, d.failure
 }
 
-// Open returns a detached snapshot of the unfinished line.
+// Open returns a copy of the unfinished line.
 func (d *Decoder) Open() Line { return slices.Clone(d.line) }
 
-// Flush ends the stream. An incomplete escape is discarded; a partial UTF-8
-// character follows the malformed-byte policy and the same admission limits.
-// Success transfers the final line once. Refusal leaves its accepted prefix in
-// Open and remains observable until Reset; flushing cannot erase failed output.
+// Flush ends the stream and returns the last line. An incomplete escape sequence is
+// dropped. If Flush fails, the line stays in Open until Reset.
 func (d *Decoder) Flush() ([]Line, error) {
 	if pending := d.scan.Pending(); d.failure == nil && pending != "" && pending[0] != ansi.Escape {
 		d.failure = d.append(pending)
@@ -101,7 +91,7 @@ func (d *Decoder) Flush() ([]Line, error) {
 	return []Line{d.takeLine()}, nil
 }
 
-// Reset starts a new stream with the configured limits and current Base.
+// Reset starts a new stream.
 func (d *Decoder) Reset() {
 	d.state = rendition{}
 	d.link = ""
@@ -110,11 +100,10 @@ func (d *Decoder) Reset() {
 	d.failure = nil
 }
 
-// Decode applies base only where SGR has not supplied an explicit override.
-// An unfinished stream requires Decoder so partial sequences keep their state.
+// Decode decodes complete output. A [Decoder] takes it in parts.
 func Decode(s string, base grid.Style) []Line {
 	d := Decoder{Base: base}
-	// The zero decoder has no admission limits and cannot refuse retained text.
+	// Without limits a decoder cannot fail.
 	lines, _ := d.Feed(s)
 	tail, _ := d.Flush()
 	return append(lines, tail...)
@@ -126,9 +115,8 @@ func (d *Decoder) piece(p ansi.Piece) ([]Line, error) {
 		return d.write(p.Raw)
 	case ansi.Control:
 		if p.Final == byte(ansi.SGR) && p.Intermediates == "" {
-			// A private marker makes this somebody else's command that happens to end
-			// in m — XTerm's modifyOtherKeys is CSI > Ps m — and reading its numbers as
-			// select-graphic-rendition would style the text that follows by accident.
+			// A private sequence can also end in m, such as xterm's modifyOtherKeys, CSI > Ps m.
+			// It is not a style.
 			if params := ansi.Parse(p.Parameters); params.Marker() == 0 {
 				d.sgr(params)
 			}
@@ -142,7 +130,7 @@ func (d *Decoder) piece(p ansi.Piece) ([]Line, error) {
 	return nil, nil
 }
 
-// Only the destination survives repainting. Link parameters belong to the source terminal.
+// Only the target is kept. The parameters of a link belong to its terminal.
 func (d *Decoder) hyperlink(params string) error {
 	_, target, found := strings.Cut(params, ";")
 	if !found {
@@ -157,7 +145,7 @@ func (d *Decoder) hyperlink(params string) error {
 		return d.byteLimitError()
 	}
 	if target != d.link {
-		// The scanner may lend a much larger chunk; only an admitted target survives.
+		// A clone does not keep the whole chunk.
 		d.link = strings.Clone(target)
 	}
 	return nil
@@ -178,8 +166,6 @@ func (d *Decoder) write(s string) ([]Line, error) {
 	}
 }
 
-// writeLine writes text within one line, where each carriage return starts the
-// line over.
 func (d *Decoder) writeLine(s string) error {
 	for {
 		before, after, returned := strings.Cut(s, "\r")
@@ -194,7 +180,7 @@ func (d *Decoder) writeLine(s string) error {
 	}
 }
 
-// Chunk boundaries must not create additional style spans.
+// The chunks must not show in the spans.
 func (d *Decoder) append(s string) error {
 	if d.returned && strings.ContainsFunc(s, printableRune) {
 		d.takeLine()
@@ -233,8 +219,8 @@ func (d *Decoder) append(s string) error {
 	return d.byteLimitError()
 }
 
-// Count normalized bytes before allocating them: malformed UTF-8 expands, and a
-// large rejected piece must not first become a large temporary printable string.
+// Malformed UTF-8 grows. Count what it becomes before allocating it, or a piece that is too
+// long would first become a large string.
 func printablePrefix(s string, available int) (string, bool) {
 	for at, r := range s {
 		if droppedRune(r) {
@@ -253,7 +239,6 @@ func (d *Decoder) byteLimitError() error {
 	return fmt.Errorf("%w: at most %d bytes", ErrLineLimit, d.maxLineBytes)
 }
 
-// takeLine transfers the span slice and all its text to the caller.
 func (d *Decoder) takeLine() Line {
 	line := d.line
 	d.line = nil
@@ -263,11 +248,10 @@ func (d *Decoder) takeLine() Line {
 	return line
 }
 
-// SGR parameters are independent; unsupported attributes must not discard supported ones.
+// An unsupported attribute must not hide the ones after it.
 func (d *Decoder) sgr(ps ansi.Params) {
 	if ps.Len() == 0 {
-		// A bare "ESC [ m" is a reset, which is what an empty parameter defaulting to
-		// zero already means.
+		// ESC [ m is a reset.
 		d.state = rendition{}
 		return
 	}
@@ -278,8 +262,8 @@ func (d *Decoder) sgr(ps ansi.Params) {
 		}
 		switch code := group.At(0); code {
 		case ansi.SGRUnderline:
-			// The one attribute with a shape of its own: "4:0" is off and every other
-			// subparameter is a style of underline a cell cannot tell apart.
+			// 4:0 turns the underline off. Every other subparameter is a style of underline, which
+			// a cell cannot tell apart.
 			if group.Len() > 1 && group.At(1) == ansi.SGRNoUnderline {
 				d.state.attributes.set(grid.Underline, false)
 				continue
@@ -297,23 +281,21 @@ func (d *Decoder) sgr(ps ansi.Params) {
 			case ansi.SGRBackground:
 				d.state.background = colour
 			}
-			// 58 is the colour of the underline, which a cell has nowhere to keep. It
-			// is read this far so that its parameters cannot be mistaken for the next
-			// request in the list.
+			// 58 sets the color of the underline, which a cell cannot keep. Its parameters still
+			// have to be consumed.
 		default:
 			d.simple(code)
 		}
 	}
 }
 
-// maxColourArguments is the longest semicolon-form colour: 2;r;g;b. Reading
-// further would consume the next independent SGR parameter.
+// maxColourArguments is the length of 2;r;g;b. What follows is another parameter.
 const (
 	rgbChannels        = 3
 	maxColourArguments = 1 + rgbChannels
 )
 
-// Both extended-color parameter encodings share one reader; only their parameter locations differ.
+// colourAt reads both forms of an extended color, with semicolons and with colons.
 func colourAt(ps ansi.Params, i int, group ansi.Parameter) (grid.Color, int, bool) {
 	if group.Len() > 1 {
 		args := make([]int, 0, group.Len()-1)
@@ -331,7 +313,8 @@ func colourAt(ps ansi.Params, i int, group ansi.Parameter) (grid.Color, int, boo
 	return c, used, ok
 }
 
-// Consume every color parameter even when malformed, or channels can be misread as SGR attributes.
+// A malformed color still consumes its parameters, or its channels would be read as
+// attributes.
 func colourOf(args []int) (grid.Color, int, bool) {
 	if len(args) == 0 {
 		return grid.Color{}, 0, false
@@ -346,8 +329,7 @@ func colourOf(args []int) (grid.Color, int, bool) {
 	case ansi.SGRColorRGB:
 		channels, used := args[1:], 1
 		if len(channels) == rgbChannels+1 {
-			// The colon form reserves a color-space field before RGB. Skip it so
-			// it cannot be misread as the red channel.
+			// The colon form has a color space before the channels.
 			channels, used = channels[1:], 2
 		}
 		if len(channels) < rgbChannels {
@@ -389,7 +371,8 @@ func (d *Decoder) simple(code int) {
 	}
 }
 
-// Use the specified underline meaning for SGR 21; treating it as not-bold would erase unrelated emphasis.
+// SGR 21 is a double underline. Reading it as "not bold" would turn off a style nobody
+// ended.
 func attribute(code int) (grid.Attr, bool, bool) {
 	switch code {
 	case ansi.SGRBold:
@@ -419,8 +402,7 @@ func attribute(code int) (grid.Attr, bool, bool) {
 	}
 }
 
-// Reject out-of-byte-range values before narrowing; conversion would turn
-// a malformed value into a different, valid color.
+// Converting a value above 255 would make another valid color of it.
 func byteParameter(v int) (uint8, bool) {
 	if v < 0 || v > math.MaxUint8 {
 		return 0, false
@@ -428,8 +410,7 @@ func byteParameter(v int) (uint8, bool) {
 	return uint8(v), true
 }
 
-// ansiColor is a named colour: one of the terminal's sixteen palette entries, so
-// output keeps the colours of the user's theme.
+// ansiColor stays a palette entry, so it follows the user's theme.
 func ansiColor(index int) grid.Color {
 	if index < 0 || index >= 2*ansi.ColorsPerIntensity {
 		return grid.Color{}

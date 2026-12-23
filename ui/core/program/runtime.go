@@ -7,21 +7,13 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Runtime is the program resource owned by the interface goroutine.
-//
-// It is concrete rather than a provider-defined interface: consumers that need
-// only a subset declare that interface where they use it. Background work receives
-// only [Runtime.Dispatcher], preserving ownership in the type system. Host features
-// are grouped into the concrete [Environment], [Clipboard], [Session] and [Images]
-// values rather than flattened into one capability catalogue. The zero value is
-// inert; it is safe to embed in an object that has not been attached to a program.
-// Run's completion or a failed builder ends owner operations and revokes retained
-// Clipboard, Session and Images values. Environment snapshots remain readable.
+// Runtime is the program as the interface sees it, on the UI goroutine. Other goroutines
+// get only its [Runtime.Dispatcher]. The zero value does nothing. Once Run returns or the
+// builder fails, every operation ends and only the [Environment] stays readable.
 type Runtime struct{ p *program }
 
-// Operations that can change the host or start work end with task admission.
-// Final presentation may still read its canvas after that boundary closes.
-// A zero capability handle carries no runtime and reads as stopped.
+// An operation that changes the host or starts work ends with task admission. The last
+// frame may still read its canvas.
 func (r *Runtime) owner() *program {
 	if r.boundHost() == nil {
 		return nil
@@ -36,8 +28,8 @@ func (r *Runtime) boundHost() *Host {
 	return r.p.host.Load()
 }
 
-// One load admits the operation against this session. A worker already inside
-// the host can finish after revocation. Later operations see ErrStopped.
+// Loading the binding once admits the operation. A worker already inside the host may
+// finish after the program ended.
 func (r *Runtime) capability[T any]() (T, error) {
 	var zero T
 	host := r.boundHost()
@@ -51,7 +43,7 @@ func (r *Runtime) capability[T any]() (T, error) {
 	return service, nil
 }
 
-// Environment returns the immutable startup facts, including after Run ends.
+// Environment stays readable after Run returned.
 func (r *Runtime) Environment() Environment {
 	if r.p == nil {
 		return Environment{}
@@ -69,7 +61,6 @@ func (r *Runtime) Images() Images {
 	return Images{runtime: r}
 }
 
-// Dispatcher returns the concurrency-safe handle for background work.
 func (r *Runtime) Dispatcher() Dispatcher {
 	p := r.owner()
 	if p == nil {
@@ -78,7 +69,6 @@ func (r *Runtime) Dispatcher() Dispatcher {
 	return Dispatcher{tasks: p.tasks}
 }
 
-// Refresh requests a frame without changing component state.
 func (r *Runtime) Refresh() {
 	if p := r.owner(); p != nil {
 		p.tasks.requestFrame()
@@ -91,18 +81,16 @@ func (r *Runtime) Quit() {
 		return
 	}
 	p.quit.Store(true)
-	// Wake a parked loop so it can observe the transition. The signal carries no
-	// task and coalesces with any wake-up already waiting.
+	// A parked loop has to wake up to see it.
 	p.tasks.signal()
 }
 
-// Scene grants owner-side semantic access without transferring frame or transport
-// authority. A handle obtained during Build begins observing after attachment.
-// Background callers enter through Dispatcher.Dispatch before using it.
+// Scene returns semantic access to the interface, for the UI goroutine. Other goroutines
+// use it through [Dispatcher.Dispatch].
 func (r *Runtime) Scene() Scene { return Scene{runtime: r} }
 
-// Scene follows one runtime's attached UI. Its zero value and retained handles
-// after Run report ErrStopped; a live builder without a root reports scene.ErrDetached.
+// Scene follows the interface of one runtime. It fails with [ErrStopped] for the zero value
+// and after Run, and with [scene.ErrDetached] while there is no root.
 type Scene struct{ runtime *Runtime }
 
 func (s Scene) root() (*scene.Root, error) {
@@ -116,7 +104,7 @@ func (s Scene) root() (*scene.Root, error) {
 	return p.root, nil
 }
 
-// Observe reads bounded semantic evidence from the current attachment on the UI owner.
+// Observe must be called on the UI goroutine.
 func (s Scene) Observe(query scene.Query) (scene.Observation, error) {
 	root, err := s.root()
 	if err != nil {
@@ -125,7 +113,7 @@ func (s Scene) Observe(query scene.Query) (scene.Observation, error) {
 	return root.Observe(query)
 }
 
-// Invoke routes a semantic action to the same attachment and controller as human input.
+// Invoke runs an action as human input would. It must be called on the UI goroutine.
 func (s Scene) Invoke(ctx context.Context, target scene.Target, action scene.ActionID, params any) (scene.Invocation, error) {
 	root, err := s.root()
 	if err != nil {
@@ -134,8 +122,8 @@ func (s Scene) Invoke(ctx context.Context, target scene.Target, action scene.Act
 	return root.Invoke(ctx, target, action, params)
 }
 
-// Changes closes on the next attached scene transition. Before attachment it is
-// nil; after the session stops, or on the zero value, it is already closed.
+// Changes closes on the next change of the scene. It is nil while there is no root, and
+// closed once the program ended.
 func (s Scene) Changes() <-chan struct{} {
 	p := s.runtime.owner()
 	switch {

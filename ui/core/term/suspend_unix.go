@@ -10,13 +10,10 @@ import (
 
 var errSuspendSignalBlocked = fmt.Errorf("SIGTSTP is blocked on the calling thread: %w", errors.ErrUnsupported)
 
-// Suspend borrows the calling thread to deliver SIGTSTP before returning, so
-// [Terminal.Hand] cannot reclaim the terminal ahead of the stop. The operating
-// system owns stopping and continuation; an ignored signal, an orphaned process
-// group, or a host-installed handler may leave the process running.
-//
-// Suspend preserves the host's signal policy. A platform that cannot deliver the
-// signal synchronously, or a caller that blocks it, reports [errors.ErrUnsupported].
+// Suspend stops the process with SIGTSTP and returns when it is continued. Call it
+// inside [Terminal.Hand]. It returns [errors.ErrUnsupported] if the signal is blocked or
+// cannot be delivered before the call returns. A process that ignores or handles
+// SIGTSTP, or whose process group is orphaned, keeps running.
 func Suspend() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

@@ -12,27 +12,26 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// DefaultFrameInterval coalesces bursts without delaying ordinary interactive updates.
+// DefaultFrameInterval is the least time between paced frames.
 const DefaultFrameInterval = 16 * time.Millisecond
 
-// Config describes the session resources shared by both rendering modes. A nil
-// Host opens the local terminal. A supplied host retains its own lifecycle and must be exclusive to each active Run.
+// Config is what both kinds of session have in common. A nil Host opens the terminal. A
+// given Host serves one Run at a time and is not closed by it.
 type Config struct {
 	Terminal      term.Features
 	Color         grid.Depth
 	Host          Host
 	FrameInterval time.Duration
-	// Actions bounds ordinary pending callbacks; Resources bounds accepted tasks,
-	// clocks and ingress streams. Zero selects the documented finite defaults.
+	// Actions limits the callbacks that wait, and Resources the accepted tasks, clocks and
+	// streams. Zero means the default.
 	Actions   int
 	Resources int
-	// InputEvents and InputBytes bound the normalized-input queue. The default
-	// byte budget accommodates every event emitted by the terminal decoder.
+	// InputEvents and InputBytes limit the input that waits. The default has room for every
+	// event the decoder can produce.
 	InputEvents int
 	InputBytes  int
 }
 
-// Validate rejects impossible resource policies without opening a host.
 func (c Config) Validate() error {
 	if err := c.Color.Validate(); err != nil {
 		return err
@@ -49,20 +48,20 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// ScreenConfig builds an attached scene after the alternate-screen host is ready.
+// ScreenConfig describes a session on the alternate screen. Build runs once the host is
+// ready.
 type ScreenConfig struct {
 	Config
 	Build func(*Runtime) (scene.Element, error)
 }
 
-// InlineConfig adds a bounded publisher to an ordinary-screen session.
+// InlineConfig describes a session in the ordinary output of the terminal.
 type InlineConfig struct {
 	Config
 	Build       func(*InlineRuntime) (scene.Element, error)
 	Publication publication.Limits
 }
 
-// Validate checks the builder and resource policies without opening a terminal.
 func (c ScreenConfig) Validate() error {
 	if err := c.Config.Validate(); err != nil {
 		return err
@@ -73,7 +72,6 @@ func (c ScreenConfig) Validate() error {
 	return nil
 }
 
-// Validate checks the builder, resource policies and publication limits without opening a terminal.
 func (c InlineConfig) Validate() error {
 	if err := c.Config.Validate(); err != nil {
 		return err
@@ -84,8 +82,8 @@ func (c InlineConfig) Validate() error {
 	return c.Publication.Validate()
 }
 
-// Run starts an alternate-screen session and restores an owned terminal on exit.
-// Each call builds a fresh scene. An already cancelled context acquires nothing.
+// Run runs a session with a new scene and restores the terminal. A ctx that has already
+// ended opens nothing.
 func (c ScreenConfig) Run(ctx context.Context) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -93,8 +91,8 @@ func (c ScreenConfig) Run(ctx context.Context) error {
 	return run(ctx, runConfig{Config: c.Config, build: c.Build})
 }
 
-// Run starts an ordinary-screen session and drains accepted permanent content on exit.
-// Each call builds a fresh scene. The terminal must satisfy [grid.Inline]'s resize contract.
+// Run runs a session with a new scene and writes what was published before it returns. The
+// terminal must satisfy the resize contract of [grid.Inline].
 func (c InlineConfig) Run(ctx context.Context) error {
 	if err := c.Validate(); err != nil {
 		return err

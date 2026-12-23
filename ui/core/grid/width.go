@@ -19,24 +19,20 @@ func graphemeWidth(s string) int {
 	return total
 }
 
-// ClusterWidth is shared by measurement and drawing so terminal-column
-// geometry has one authority. Width remains an estimate of terminal behavior:
-// ambiguous characters use one column, an emoji presentation sequence uses two,
-// and halfwidth-katakana sound marks U+FF9E and U+FF9F contribute their own
-// spacing columns. Controls measure zero.
+// ClusterWidth estimates how many columns a terminal gives a grapheme cluster. An
+// ambiguous character takes one and an emoji presentation sequence two. The halfwidth
+// katakana sound marks U+FF9E and U+FF9F add a column of their own. Control
+// characters take none.
 func ClusterWidth(cluster string) int {
 	if len(cluster) == 1 {
-		// One byte is printable ASCII, an ASCII control or a malformed byte, and
-		// only the first takes a column. Most cells are this case.
+		// One byte is printable ASCII, a control character or malformed.
 		if b := cluster[0]; b >= ' ' && b < ansi.Delete {
 			return 1
 		}
 		return 0
 	}
 	if r, size := utf8.DecodeRuneInString(cluster); size == len(cluster) && r != utf8.RuneError {
-		// Most clusters of text that is not ASCII are one rune: an ideograph, a kana,
-		// a Hangul syllable. The width table already measures controls and the
-		// spacing marks as clusterWidth does, so one rune needs none of its passes.
+		// The width table already covers controls and sound marks for a single rune.
 		return runeWidth(r)
 	}
 	return clusterWidth(cluster)
@@ -44,16 +40,15 @@ func ClusterWidth(cluster string) int {
 
 const runesPerPage = 256
 
-// runePage holds what a cell needs to know about consecutive runes: the columns
-// each takes and its text, encoded at a fixed stride.
+// runePage holds the width and the text of consecutive runes. Each text starts at a
+// multiple of [utf8.UTFMax].
 type runePage struct {
 	width [runesPerPage]uint8
 	text  string
 }
 
-// runePages covers every rune, and each page is built when one of its runes is
-// first drawn or measured. Text in one script keeps to a few pages. Concurrent
-// first uses may each build a page; the pages are equal, so either can serve.
+// runePages is filled one page at a time, on first use. Two goroutines may build the
+// same page; the results are equal.
 var runePages [unicode.MaxRune/runesPerPage + 1]atomic.Pointer[runePage]
 
 func pageOf(r rune) *runePage {
@@ -76,7 +71,7 @@ func pageOf(r rune) *runePage {
 
 func runeWidth(r rune) int { return int(pageOf(r).width[r%runesPerPage]) }
 
-// Most cells are ASCII, where finding the page is a measurable part of drawing.
+// asciiText saves the page lookup for the most common cells.
 var asciiText = func() string {
 	var text [utf8.RuneSelf]byte
 	for i := range text {
@@ -85,8 +80,8 @@ var asciiText = func() string {
 	return string(text[:])
 }()
 
-// runeText returns the text of a cluster that is one rune in storage that no
-// caller owns, so a cell can keep it without a copy.
+// runeText returns a one-rune cluster from the package's own storage, so that a cell
+// can keep it without a copy.
 func runeText(cluster string) (string, bool) {
 	if len(cluster) == 1 && cluster[0] < utf8.RuneSelf {
 		return asciiText[cluster[0]:][:1], true
@@ -103,8 +98,8 @@ func clusterWidth(cluster string) int {
 	if control(cluster) {
 		return 0
 	}
-	// A halfwidth sound mark occupies its own column even after an emoji.
-	// Measuring the parts in place preserves variation-selector adjacency.
+	// A halfwidth sound mark takes its own column even after an emoji. Slicing in place
+	// keeps a variation selector next to its base.
 	width, start := 0, 0
 	for at, r := range cluster {
 		if r == halfwidthKatakanaVoicedSoundMark || r == halfwidthKatakanaSemivoicedSoundMark {
@@ -115,8 +110,8 @@ func clusterWidth(cluster string) int {
 	return layout.Sum(width, columns.StringWidth(cluster[start:]))
 }
 
-// Reject control bytes before they enter a cell: repaint writes cell content
-// verbatim, so a stored Escape or tab would become an instruction instead of text.
+// control finds text that must not reach a cell. Cells are written as they are, so a
+// stored Escape would act as a command.
 func control(cluster string) bool {
 	if cluster == "" {
 		return false

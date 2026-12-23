@@ -19,8 +19,8 @@ import (
 func resizeAndNotify(t *testing.T, replica *os.File, size ptytest.Size) {
 	t.Helper()
 	testcheck.NoError(t, ptytest.SetSize(replica, size))
-	// The replica is not the test process's controlling terminal. Deliver the
-	// signal the kernel would send to a real foreground process group.
+	// The PTY is not the controlling terminal of the test, so send the signal that the
+	// kernel would send.
 	testcheck.NoError(t, unix.Kill(os.Getpid(), unix.SIGWINCH))
 }
 
@@ -31,7 +31,7 @@ func TestATerminalReportsALaterResize(t *testing.T) {
 		t.Fatalf("opening a pty as a terminal: %v", err)
 	}
 	t.Cleanup(func() { _ = tty.Close() })
-	<-tty.Input().Events() // opening geometry
+	<-tty.Input().Events() // the opening size
 
 	width, height, err := tty.Size()
 	if err != nil {
@@ -54,13 +54,6 @@ func TestATerminalReportsALaterResize(t *testing.T) {
 	}
 }
 
-// TestASizeChangeWhileOpeningIsNotLost is why the resize subscription is taken out
-// before the opening size is measured.
-//
-// Between measuring and subscribing, the signal goes to the default handler, which
-// ignores it. The probe puts a fifth of a second in that gap, and a window resized
-// during it would be one nothing ever reported: the session would draw at the size
-// it was started with until some later, unrelated change happened to correct it.
 func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 	primary, replica := pty(t)
 	testcheck.NoError(t, ptytest.SetSize(replica, ptytest.Size{Cols: 80, Rows: 24}))
@@ -77,8 +70,7 @@ func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 		opened <- tty
 	}()
 
-	// The probe's last query reaching the far end proves the start is waiting for
-	// answers, so the resize lands inside the window this test is about.
+	// The last query shows that Open is waiting for the answers.
 	awaitOutput(t, primary, ansi.QueryPrimaryAttributes)
 	resizeAndNotify(t, replica, ptytest.Size{Cols: 100, Rows: 30})
 	select {
@@ -88,7 +80,6 @@ func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 		t.Fatalf("opening a pty as a terminal: %v", err)
 	default:
 	}
-	// Answering the last query ends the probe without waiting out its grace.
 	if _, err := primary.WriteString(ansi.CSI + "?62c"); err != nil {
 		t.Fatal(err)
 	}

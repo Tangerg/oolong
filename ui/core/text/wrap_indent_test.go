@@ -8,9 +8,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Indentation before a first word that does not fit with it used to become the
-// first row's Gap, which nothing reads on a row that continues nothing: copying
-// and searching lost it, and the screen did not show it.
 func TestWrappingKeepsLeadingIndentation(t *testing.T) {
 	for _, tc := range []struct {
 		source string

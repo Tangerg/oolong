@@ -135,8 +135,6 @@ func TestCellsOwnTextAndLinksAtTheDrawingBoundary(t *testing.T) {
 	}
 }
 
-// A live frame that redraws what is on display takes the displayed copies, so an
-// unchanged screen copies none of its text however often it is drawn.
 func TestRedrawnCellsKeepTheDisplayedCopies(t *testing.T) {
 	screen := NewScreen(4, 1)
 	draw := func() Cell {

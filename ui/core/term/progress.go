@@ -10,8 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// ProgressState values are the state parameters of OSC 9;4, so a state crosses
-// the wire as its own number.
+// ProgressState is the state parameter of OSC 9;4.
 type ProgressState uint8
 
 const (
@@ -31,13 +30,9 @@ func (s ProgressState) Validate() error {
 	return nil
 }
 
-// Progress is task progress shown by the terminal outside the cell grid, such as
-// in its window or taskbar. Percent is clamped to 0–100 and ignored for None and
-// Indeterminate. The zero value clears an earlier value.
-//
-// It is deliberately distinct from a progress component drawn inside an interface:
-// native progress remains useful while the terminal window is obscured and belongs
-// to the terminal session's lifecycle rather than to layout or theme.
+// Progress is an indicator that the terminal shows itself, for example in the taskbar.
+// Percent is clamped to 0–100, and ProgressNone and ProgressIndeterminate ignore it.
+// The zero value removes the indicator.
 type Progress struct {
 	State   ProgressState
 	Percent int
@@ -55,7 +50,6 @@ func (p Progress) normalized() Progress {
 	return p
 }
 
-// sequence omits the percentage for states that ignore it.
 func (p Progress) sequence() string {
 	p = p.normalized()
 	state := progressPrefix + strconv.Itoa(int(p.State))
@@ -67,20 +61,16 @@ func (p Progress) sequence() string {
 	}
 }
 
-// progressPrefix is ConEmu's task progress, the subcommand 4 of OSC 9.
 var progressPrefix = ansi.OSCPrefix(ansi.OSCNotify) + ansi.OSC9Progress
 
 const progressKeepalive = time.Second
 
-// taskProgress owns the terminal-native progress state and its keepalive.
-//
-// Some terminals clear OSC 9;4 if it is not refreshed. A ticker therefore exists
-// only while progress is active and this process owns the terminal. SetProgress may
-// be called from any goroutine, so state changes and keepalive writes share one lock.
+// taskProgress repeats the progress while it is active, because some terminals remove
+// an indicator that is not refreshed.
 type taskProgress struct {
 	mu        sync.Mutex
-	published Progress  // Last value admitted to the writer.
-	pending   *Progress // Value to restore after handover, until admission succeeds.
+	published Progress  // The last value the writer accepted.
+	pending   *Progress // A value to send once the terminal is back.
 	paused    bool
 
 	wake chan struct{}
@@ -115,8 +105,7 @@ func (p *taskProgress) to(next Progress, queue func([]byte) (uint64, error)) err
 	return nil
 }
 
-// pause stops keepalives before output is drained for a handover. Once it returns,
-// no keepalive write is in flight.
+// pause returns only when no keepalive is being written.
 func (p *taskProgress) pause() {
 	p.mu.Lock()
 	p.paused = true
@@ -127,7 +116,6 @@ func (p *taskProgress) pause() {
 	p.signal()
 }
 
-// restore readmits progress after ownership returns or a handover is abandoned.
 func (p *taskProgress) restore(queue func([]byte) (uint64, error)) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -139,7 +127,7 @@ func (p *taskProgress) restore(queue func([]byte) (uint64, error)) error {
 	return p.publish(*p.pending, queue)
 }
 
-// Building cleanup bytes cannot discharge the obligation: their admission can still fail.
+// leave keeps published, because queueing the sequence can still fail.
 func (p *taskProgress) leave() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -202,7 +190,8 @@ func (p *taskProgress) repeat(queue func([]byte) (uint64, error)) bool {
 	return true
 }
 
-// The caller holds mu. A pending clear also needs a tick until it is admitted.
+// refresh requires mu. A pending removal is repeated as well, until the writer accepts
+// it.
 func (p *taskProgress) refresh() (Progress, bool) {
 	if p.paused {
 		return Progress{}, false
@@ -213,8 +202,7 @@ func (p *taskProgress) refresh() (Progress, bool) {
 	return p.published, p.published.State != ProgressNone
 }
 
-// Admission creates or settles the cleanup obligation; a refused proposal cannot
-// replace what the writer already owns. The caller holds mu through admission.
+// publish requires mu. A refused value does not replace the one the terminal shows.
 func (p *taskProgress) publish(next Progress, queue func([]byte) (uint64, error)) error {
 	if _, err := queue([]byte(next.sequence())); err != nil {
 		return err
@@ -224,12 +212,9 @@ func (p *taskProgress) publish(next Progress, queue func([]byte) (uint64, error)
 	return nil
 }
 
-// SetProgress changes task progress outside the cell grid. Unsupported terminals
-// ignore it. Repeating an unchanged value writes nothing; active values are refreshed
-// often enough for terminals that expire the indicator.
-// Once the writer is unavailable even an unchanged value returns the failure.
-// While active, an unknown state returns [ErrInvalidProgressState] without
-// replacing accepted progress.
+// SetProgress changes the terminal's progress indicator. A terminal that has none
+// ignores it. An unknown state returns [ErrInvalidProgressState] and changes nothing.
+// Once the writer has failed, every call returns that failure.
 func (t *Terminal) SetProgress(progress Progress) error {
 	if err := t.writer.ordinaryError(); err != nil {
 		return err

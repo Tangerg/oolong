@@ -15,40 +15,34 @@ const (
 	SOS StringFamily = 'X'
 )
 
-// Each introducer is Escape followed by its family byte above.
 const (
 	OSCIntroducer = escapeText + string(OSC)
 	DCSIntroducer = escapeText + string(DCS)
 	APCIntroducer = escapeText + string(APC)
 )
 
-// OSC commands the framework sends or reads. Encoders, decoders and output models
-// share these numbers, as they share SGR parameters.
 const (
-	// OSCTitle sets the icon and window titles together, so destinations that tell
-	// them apart cannot keep inconsistent names.
+	// OSCTitle sets the icon and window titles together.
 	OSCTitle     = 0
 	OSCDirectory = 7
-	// OSCHyperlink opens and closes a hyperlink.
 	OSCHyperlink = 8
-	// OSCNotify posts a notification. ConEmu also reads task progress from it.
+	// OSCNotify posts a notification, or reports progress to ConEmu.
 	OSCNotify     = 9
 	OSCForeground = 10
 	OSCBackground = 11
 	OSCClipboard  = 52
-	// OSCiTerm2 multiplexes iTerm2 metadata and inline files.
+	// OSCiTerm2 carries iTerm2 metadata and inline files.
 	OSCiTerm2 = 1337
-	// OSC9Progress selects the taskbar progress subcommand inside OSC 9.
+	// OSC9Progress selects ConEmu's progress command inside OSC 9.
 	OSC9Progress = "4;"
 )
 
-// OSCPrefix starts an OSC sequence for command, up to its first parameter. The
-// caller adds the parameters and a terminator.
+// OSCPrefix starts an OSC sequence. The caller adds parameters and a terminator.
 func OSCPrefix(command int) string { return OSCIntroducer + strconv.Itoa(command) + ";" }
 
-// OSCHeader reads a decimal selector from a possibly incomplete OSC sequence.
-// A positive size includes the introducer and any parameter separator, leaving
-// a terminator for StringFamily.Step. Zero means incomplete and -1 means invalid.
+// OSCHeader reads the command of an OSC sequence that may be incomplete. The size
+// covers the introducer and the separator after the command. It is zero while more
+// bytes are needed and -1 when they cannot help.
 func OSCHeader[S ~string | ~[]byte](s S) (command, size int) {
 	for i := range len(OSCIntroducer) {
 		if i == len(s) {
@@ -81,7 +75,7 @@ func OSCHeader[S ~string | ~[]byte](s S) (command, size int) {
 	return 0, 0
 }
 
-// OSC returns the numeric selector and the exact parameters of a complete OSC piece.
+// OSC returns the command and parameters of a complete OSC piece.
 func (p Piece) OSC() (command int, params string, ok bool) {
 	if p.Kind != String || p.Family != OSC {
 		return 0, "", false
@@ -94,15 +88,15 @@ func (p Piece) OSC() (command int, params string, ok bool) {
 	return command, p.Body[start:], true
 }
 
-// OSC9Notification reports whether OSC 9 carries notification text. ConEmu
-// reserves numeric-leading bodies for commands, some of which can print text.
+// OSC9Notification reports whether OSC 9 carries notification text. ConEmu reserves
+// bodies that start with a number for commands, and some of those print text.
 func OSC9Notification(params string) bool {
 	body := strings.TrimSpace(params)
 	return body == "" || body[0] < '0' || body[0] > '9'
 }
 
-// Xterm's palette, special-color modes and dynamic colors affect appearance
-// without moving the cursor. The 100-series addresses the same color slots.
+// xterm's palette, special and dynamic colors change appearance without moving the
+// cursor. The 100-series addresses the same colors.
 func colorOSC(command int) bool {
 	const (
 		palette             = 4
@@ -117,7 +111,7 @@ func colorOSC(command int) bool {
 		command >= OSCForeground && command <= highlightForeground
 }
 
-// OSCPreservesText reports whether the OSC preserves cell text and cursor position.
+// OSCPreservesText reports whether p leaves cell text and cursor position alone.
 // Set atLineStart only when the cursor is known to be at the left margin.
 func (p Piece) OSCPreservesText(atLineStart bool) bool {
 	command, params, ok := p.OSC()
@@ -178,9 +172,9 @@ const (
 	substitute = 0x1a
 )
 
-// Step owns the boundary shared by retained and discarded string bodies. A
-// canceled Escape consumes nothing: it belongs to the next sequence. The C1 ST
-// byte is excluded because it can occur inside UTF-8 text.
+// Step reads one position of a string body and returns how many bytes it consumed.
+// An Escape that cancels the string is not consumed: it starts the next sequence. The
+// C1 ST does not end a string, because its byte occurs inside UTF-8 text.
 func (f StringFamily) Step(current, next byte, hasNext bool) (int, StringResult) {
 	switch {
 	case current == Bell && f == OSC:

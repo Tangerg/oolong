@@ -53,7 +53,6 @@ type frameAtom struct {
 	Link    string     `json:"link"`
 }
 
-// cursorShape is the wire name the terminal oracle reads for a grid cursor shape.
 type cursorShape string
 
 const (
@@ -307,8 +306,7 @@ func blankRows(size dimensions) [][]frameAtom {
 }
 
 func randomRows(random *rand.Rand, size dimensions) [][]frameAtom {
-	// These literal widths are a bounded Unicode oracle, independent of grid's
-	// segmentation and width estimator. Emoji presentation is terminal-dependent.
+	// The widths are written out, not taken from the code under test.
 	atoms := []frameAtom{
 		{Text: "a", Columns: 1},
 		{Text: "Z", Columns: 1},

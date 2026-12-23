@@ -9,8 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Owner-supplied enums crossed into observations unchecked, while the same
-// owners' action states were refused. An automation client cannot interpret them.
 func TestObserveRefusesUninterpretableSemantics(t *testing.T) {
 	for name, semantic := range map[string]scene.Semantic{
 		"role":         {Role: scene.Role(200)},
@@ -29,7 +27,6 @@ func TestObserveRefusesUninterpretableSemantics(t *testing.T) {
 	}
 }
 
-// A disabled target used to be described as outside the active scope.
 func TestUnavailableActionsSayWhy(t *testing.T) {
 	activate := scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionActivate, Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
 		return scene.ActionResult[struct{}]{}, nil

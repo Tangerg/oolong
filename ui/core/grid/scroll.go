@@ -2,20 +2,18 @@ package grid
 
 import "slices"
 
-// minShiftOverlap is how many rows a shift must carry over for it to be worth
-// asking the terminal to move them. Below that there is nothing to save.
+// minShiftOverlap is how many rows a scroll has to keep to be worth trying.
 const minShiftOverlap = 2
 
-// verticalShift is a whole-width move of the rows in [top, bottom). A positive
-// delta moves them up, a negative one down, and the rows the move exposes are
-// repainted afterwards.
+// verticalShift moves the rows in [top, bottom) up for a positive delta and down for
+// a negative one.
 type verticalShift struct {
 	top, bottom int
 	delta       int
 }
 
-// changedBand is the run of rows [top, bottom) outside of which prev and next are
-// identical, and is empty when nothing changed. Both surfaces have one size.
+// changedBand returns the rows [top, bottom) that hold every difference. The
+// surfaces must have one size.
 func changedBand(prev, next *Surface) (top, bottom int) {
 	for top < next.h && rowEqual(prev, top, next, top) {
 		top++
@@ -27,17 +25,13 @@ func changedBand(prev, next *Surface) (top, bottom int) {
 	return top, bottom
 }
 
-// detectShifts finds the row shifts that would turn prev into next within their
-// changed band: at most one upward and one downward candidate.
-//
-// Everything outside the band is known to be identical and can be left out of the
-// scrolling region. Within a direction the smallest shift wins, because it is the
-// one that carries the most rows over and exposes the fewest.
+// detectShifts returns at most one shift in each direction: the smallest, which
+// keeps the most rows.
 func detectShifts(prev, next *Surface, top, bottom int) []verticalShift {
 	if !diffable(prev, next) || prev.h <= minShiftOverlap {
 		return nil
 	}
-	// Scrolling would also move terminal-native placements.
+	// Scrolling would also move native content.
 	if len(prev.paints) > 0 || len(next.paints) > 0 {
 		return nil
 	}
@@ -57,8 +51,8 @@ func detectShifts(prev, next *Surface, top, bottom int) []verticalShift {
 	return shifts
 }
 
-// A shift preserves a suffix of from equal to a prefix of to. KMP failure
-// links skip overlaps already disproved, even in a long band of identical rows.
+// rowOverlap returns the longest suffix of from that is a prefix of to. KMP failure
+// links keep it linear even if many rows are equal.
 func rowOverlap(from, to *Surface, top, bottom int, links []int) int {
 	size := bottom - top - 1
 	if rowsEqual(from, top+1, to, top, size) {

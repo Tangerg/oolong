@@ -29,22 +29,17 @@ func (a Anchor) Validate() error {
 	return nil
 }
 
-// Placement is where a rectangle goes inside a larger space.
-//
-// It is geometry and has no knowledge of what occupies the returned rectangle. The
-// result is clamped to the space rather than allowed to hang off an edge.
+// Placement puts a rectangle inside a space, never past its edges.
 type Placement struct {
 	Anchor Anchor
-	// Width and Height are the rectangle's size. Zero means as large as the
-	// space allows, less Margin.
+	// Width and Height are the rectangle's size. Zero means all the space inside
+	// Margin.
 	Width, Height int
-	// Margin is kept clear between the rectangle and the edges of the space, so one
-	// anchored to a corner remains separated from it.
+	// Margin is kept clear between the rectangle and the edges of the space.
 	Margin int
 }
 
-// In panics for an invalid Anchor even without available space, so resizing cannot
-// turn malformed placement into an apparently valid empty rectangle.
+// In panics for an invalid Anchor.
 func (p Placement) In(space image.Point) image.Rectangle {
 	if err := p.Anchor.Validate(); err != nil {
 		panic(err)
@@ -67,8 +62,6 @@ func (p Placement) In(space image.Point) image.Rectangle {
 	return image.Rect(at.X, at.Y, at.X+size.X, at.Y+size.Y)
 }
 
-// alignment decomposes an anchor into the alignment it means on each axis, so
-// placement reuses Align's one offset rule instead of a second copy of it.
 func (a Anchor) alignment() (horizontal, vertical Align) {
 	switch a {
 	case TopLeft:

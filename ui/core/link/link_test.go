@@ -205,8 +205,6 @@ func TestDetect(t *testing.T) {
 }
 
 func TestTextButtedAgainstAUrlIsNotSwallowed(t *testing.T) {
-	// The normal case in Chinese and Japanese prose, and the reason the body is the
-	// URI character set rather than "anything that is not a space".
 	const doc = "见 https://example.com 页面"
 	got := link.Detect(doc, nil)
 	if len(got) != 1 {
@@ -267,8 +265,6 @@ func TestAt(t *testing.T) {
 		{"the first byte of the first", links[0].Start, links[0].Target},
 		{"inside the first", links[0].Start + 5, links[0].Target},
 		{"the last byte of the first", links[0].End - 1, links[0].Target},
-		// End is exclusive: the space after a URL is not part of it, or a click
-		// beside a link opens it.
 		{"just past the first", links[0].End, ""},
 		{"inside the second", links[1].Start + 2, links[1].Target},
 		{"past everything", len(s) - 1, ""},
@@ -287,8 +283,6 @@ func TestAt(t *testing.T) {
 }
 
 func FuzzDetectNeverPanicsAndStaysInside(f *testing.F) {
-	// Every one of these came out of a model, a tool, or a terminal, and the ranges go
-	// straight onto cells.
 	for _, seed := range []string{
 		"", "https://example.com", "www.example.com/a", "see /usr/bin/go",
 		"src/main.go:42:7", `"Demo App.app"`, "and/or", "~/x/y.txt",

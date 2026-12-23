@@ -19,12 +19,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// answered opens a terminal that has already been told what to say.
-//
-// A pty lets a test answer a question before it is asked: the bytes wait in the
-// replica's input buffer until the probe reads them, so nothing has to be timed.
-// Raw mode is set first because the line discipline would otherwise hold an escape
-// sequence back, waiting for a newline it will never have.
+// answered opens a terminal whose answers already wait in its input. Raw mode comes first,
+// because the line discipline would hold them back until a newline.
 func answered(t *testing.T, answer string) (*term.Terminal, *ptyPeer) {
 	t.Helper()
 	primary, replica := pty(t)
@@ -57,9 +53,6 @@ func TestProbeLearnsTheColoursTheTerminalDrawsWith(t *testing.T) {
 	if !ground.BG.RGB().Dark() {
 		t.Error("a background of #1a1b26 was not taken as dark")
 	}
-	// The foreground is asked for so that a cell nobody coloured can still be
-	// blended with — see [grid.Ground]. It is a separate answer and a separate
-	// question, so a terminal that gives one and not the other is ordinary.
 	if ground.FG.Default() {
 		t.Fatal("the terminal said what it draws with and the session did not learn it")
 	}
@@ -69,16 +62,13 @@ func TestProbeLearnsTheColoursTheTerminalDrawsWith(t *testing.T) {
 }
 
 func TestProbeLearnsATranslucentBackground(t *testing.T) {
-	// rxvt-unicode's answer when its window lets the desktop through.
+	// rxvt-unicode answers like this with a translucent background.
 	tty, _ := answered(t, "\x1b]11;rgba:fdfd/f6f6/e3e3/c8c8\x1b\\\x1b[?62;4;22c")
 	if want := (grid.RGB{R: 0xfd, G: 0xf6, B: 0xe3}); tty.Ground().BG.Default() || tty.Ground().BG.RGB() != want {
 		t.Fatalf("background = %+v, want %+v", tty.Ground().BG, want)
 	}
 }
 
-// TestProbeKeepsHalfAnAnswer because the two colour queries are two questions, and
-// a terminal that answers one and ignores the other is commoner than one that
-// answers neither.
 func TestProbeKeepsHalfAnAnswer(t *testing.T) {
 	tty, _ := answered(t, "\x1b]11;rgb:0/0/0\x07\x1b[?62;4;22c")
 
@@ -130,10 +120,6 @@ func TestProbeLearnsWhatTheTerminalClaims(t *testing.T) {
 	}
 }
 
-// TestProbeStopsWaitingWhenTheTerminalSaysWhatItIs is the whole reason the
-// attributes query is sent. A terminal that does not understand the colour query
-// says nothing about it, and only the answer it always gives can distinguish that
-// from an answer still on its way.
 func TestProbeStopsWaitingWhenTheTerminalSaysWhatItIs(t *testing.T) {
 	tty, _ := answered(t, "\x1b[?1;2c")
 
@@ -154,8 +140,6 @@ func TestProbeAsksNothingUnlessAsked(t *testing.T) {
 		t.Error("a terminal nobody questioned reported its attributes")
 	}
 
-	// And nothing was asked of it, which is the observable half: a session that did
-	// not ask must not be heard asking.
 	written := primary.output(t)
 	for _, query := range []string{"\x1b]11;?", "\x1b_G", "\x1b[c"} {
 		if strings.Contains(written, query) {
@@ -175,9 +159,6 @@ func next(t *testing.T, tty *term.Terminal) (input.Event, bool) {
 	}
 }
 
-// TestProbeDoesNotEatWhatTheUserTyped covers the handover. The probe has to read
-// the terminal before the pump exists, so anything it decodes that was not an
-// answer belongs to the session and has to arrive there.
 func TestProbeDoesNotEatWhatTheUserTyped(t *testing.T) {
 	tty, _ := answered(t, "ab\x1b]11;rgb:0/0/0\x07\x1b[?62c\x1b[A")
 
@@ -200,10 +181,6 @@ func TestProbeDoesNotEatWhatTheUserTyped(t *testing.T) {
 }
 
 func TestAKeyTypedDuringTheProbeStillKnowsWhenItArrived(t *testing.T) {
-	// When a key arrived is a fact only the reader has, and the session asks it:
-	// a double-click, a trackpad's run of wheel reports and a two-chord binding are
-	// all decided by time. A key the user managed to press before the terminal
-	// answered used to reach the session with none.
 	before := time.Now()
 	tty, _ := answered(t, "a\x1b]11;rgb:0/0/0\x07\x1b[?62c")
 
@@ -227,7 +204,6 @@ func TestAKeyTypedDuringTheProbeStillKnowsWhenItArrived(t *testing.T) {
 }
 
 func TestProbeHandsAnUnfinishedPasteToTheSession(t *testing.T) {
-	// An open paste must survive the handover regardless of when the next PTY read arrives.
 	tty, primary := answered(t, "\x1b[?62c\x1b[200~first ")
 	if _, err := primary.WriteString("second\x1b[201~"); err != nil {
 		t.Fatalf("finishing the paste: %v", err)
@@ -248,13 +224,6 @@ func TestProbeHandsAnUnfinishedPasteToTheSession(t *testing.T) {
 	}
 }
 
-// TestAnEscapePressedDuringTheProbeIsStillTheEscapeKey.
-//
-// An escape is ambiguous for as long as the grace lasts and no longer, and which
-// answer it gets depends on time rather than on bytes. A probe that decoded with a
-// parser of its own had no way to let that grace run out, so an Escape pressed
-// while the questions were in flight was still ambiguous when the next keystroke
-// arrived — and came back as the Alt-modified form of it.
 func TestAnEscapePressedDuringTheProbeIsStillTheEscapeKey(t *testing.T) {
 	primary, replica := pty(t)
 	if _, err := xterm.MakeRaw(int(replica.Fd())); err != nil {
@@ -292,9 +261,6 @@ func TestAnEscapePressedDuringTheProbeIsStillTheEscapeKey(t *testing.T) {
 	}
 }
 
-// TestProbeGivesUpOnATerminalThatSaysNothing is the backstop. A connection that
-// filters the queries, or a terminal that answers neither, must not hold the start
-// open indefinitely.
 func TestProbeGivesUpOnATerminalThatSaysNothing(t *testing.T) {
 	tty, _ := answered(t, "")
 
@@ -306,9 +272,6 @@ func TestProbeGivesUpOnATerminalThatSaysNothing(t *testing.T) {
 	}
 }
 
-// TestProbePassesOnAnAnswerToSomethingElse: an answer this session did not ask for
-// is still addressed to the program rather than to the terminal, so a host that
-// asked its own question earlier still gets its reply.
 func TestProbePassesOnAnAnswerToSomethingElse(t *testing.T) {
 	tty, _ := answered(t, "\x1b]52;c;aGk=\x07\x1b]11;rgb:0/0/0\x07\x1b[?62c")
 
@@ -330,8 +293,6 @@ func TestProbePassesOnAnAnswerToSomethingElse(t *testing.T) {
 }
 
 func TestCopyAsksTheTerminalToDoIt(t *testing.T) {
-	// The terminal does the copying because over ssh, in a container, or through a
-	// multiplexer running elsewhere it is the only end the user is at.
 	tty, primary := open(t, term.Config{})
 	if err := tty.Copy("hello"); err != nil {
 		t.Fatalf("a small copy was refused: %v", err)
@@ -392,9 +353,6 @@ func TestClipboardResultReturnsToTheReaderWithoutBecomingInput(t *testing.T) {
 	}
 }
 
-// TestAnAnswerNobodyAskedForIsNotAPaste. A terminal has no reason to volunteer one,
-// but the alternative rule would let text arrive in a document nobody asked to put
-// it in.
 func TestAnAnswerNobodyAskedForIsNotAPaste(t *testing.T) {
 	tty, primary := open(t, term.Config{})
 	<-tty.Input().Events()
@@ -451,10 +409,6 @@ func TestCloseInterruptsTheClipboardReader(t *testing.T) {
 	}
 }
 
-// TestGraphicsNeedsBothFacts is why the probe keeps the attributes. The environment
-// names the terminal; only the terminal names sixel, so a terminal that draws sixel
-// and nothing else is indistinguishable from one that draws nothing until it is
-// asked.
 func TestGraphicsNeedsBothFacts(t *testing.T) {
 	for _, name := range []string{"KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "TERM_PROGRAM", "LC_TERMINAL"} {
 		t.Setenv(name, "")
@@ -466,7 +420,6 @@ func TestGraphicsNeedsBothFacts(t *testing.T) {
 		t.Errorf("a terminal that claimed sixel reports %v", got)
 	}
 
-	// The same terminal, never asked, cannot know.
 	unasked, _ := open(t, term.Config{})
 	if got := unasked.Graphics(); got != graphics.None {
 		t.Errorf("a terminal nobody asked reports %v, want none", got)
@@ -481,9 +434,6 @@ func TestGraphicsMarkerRulesOutAnUnansweredKittyQuery(t *testing.T) {
 	}
 }
 
-// TestTheTerminalNamesItself is the answer worth more than any variable. An
-// environment describes the terminal a session started from; over ssh, in a container,
-// or under a multiplexer that is not the one it is talking to.
 func TestTheTerminalNamesItself(t *testing.T) {
 	tty, _ := answered(t, "\x1bP>|kitty(0.32.2)\x1b\\\x1b[?62c")
 
@@ -513,8 +463,7 @@ func TestTerminalNameCannotOverrideAnUnansweredGraphicsQuery(t *testing.T) {
 }
 
 func TestTheVersionNumberWhenThereIsNoName(t *testing.T) {
-	// Alacritty exports no version and declines to name itself; this is what it does
-	// answer.
+	// Alacritty does not name itself, but it gives this answer.
 	tty, _ := answered(t, "\x1b[>0;10000;1c\x1b[?62c")
 
 	if _, ok := tty.Name(); ok {
@@ -529,12 +478,8 @@ func TestTheVersionNumberWhenThereIsNoName(t *testing.T) {
 	}
 }
 
-// TestWhichKeyboardEnhancementsTookEffect. Asking for them is not the same as getting
-// them, and the difference is invisible in the events: a terminal that accepts
-// disambiguation and gives nothing for releases leaves every key held for ever as far
-// as this program can tell.
 func TestWhichKeyboardEnhancementsTookEffect(t *testing.T) {
-	// Only disambiguation, which is what an older Alacritty does.
+	// Older versions of Alacritty support only this flag.
 	tty, _ := answered(t, "\x1b[?1u\x1b[?62c")
 
 	flags, ok := tty.Keyboard()
@@ -562,20 +507,16 @@ func TestATerminalThatSaysNothingAboutItsKeyboard(t *testing.T) {
 	}
 }
 
-// TestNoAnswerIsReadAsTyping is the defect all of this was found by. Every one of
-// these used to arrive as keystrokes — the keyboard flags as one invisible control
-// character, the version string as fifteen.
 func TestNoAnswerIsReadAsTyping(t *testing.T) {
 	tty, _ := answered(t, "\x1bP>|kitty(0.32.2)\x1b\\\x1b[>0;276;0c\x1b[?31u\x1b[?62c!")
 
-	// The only thing the session should see is the exclamation mark typed after them.
 	for {
 		ev, ok := next(t, tty)
 		if !ok {
 			t.Fatal("the keystroke never arrived")
 		}
 		if _, resize := ev.(input.Resize); resize {
-			continue // the opening size, which every session is told
+			continue // the opening size
 		}
 		key, isKey := ev.(input.Key)
 		if !isKey {
@@ -616,7 +557,6 @@ func TestReportingTheDirectory(t *testing.T) {
 }
 
 func TestAnAnswerToSomethingElseIsPassedOn(t *testing.T) {
-	// SGR status answers belong to the requesting application, not startup discovery.
 	tty, _ := answered(t, "\x1bP1$r0m\x1b\\\x1b[?62c")
 	for {
 		ev, ok := next(t, tty)

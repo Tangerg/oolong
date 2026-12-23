@@ -11,8 +11,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// stuckWriter answers every frame with the same sequence, which is the one thing a
-// frame sink promises not to do.
 type stuckWriter struct{ accepted int }
 
 func (w *stuckWriter) Queue([]byte) (uint64, error)     { w.accepted++; return 1, nil }
@@ -42,13 +40,6 @@ func TestRefusedFrameReportsTheAdmissionCauseAndEndsPublication(t *testing.T) {
 	}
 }
 
-// TestNoFrameIsPublishedAfterTheSequenceContractBreaks holds the publication edge to
-// what the program says about itself.
-//
-// A host supplies its own writer, so the sequence contract is a promise this program
-// checks rather than one it makes. Once the check has failed, the position of the
-// terminal's byte stream is no longer known, and handing that stream another frame
-// is the one thing that cannot be undone.
 func TestNoFrameIsPublishedAfterTheSequenceContractBreaks(t *testing.T) {
 	writer := &stuckWriter{}
 	p := &program{writer: writer}

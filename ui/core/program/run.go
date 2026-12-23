@@ -18,10 +18,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// run draws until it is asked to stop, its input ends, or the terminal fails.
-//
-// A cancelled context stops the program without being reported as a failure: being
-// asked to stop is not one.
+// run draws until it is asked to stop, its input ends or the terminal fails. Being asked to
+// stop is not a failure.
 func run(ctx context.Context, cfg runConfig) (err error) {
 	if ctx.Err() != nil {
 		return nil
@@ -37,10 +35,8 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	return runOnHost(ctx, cfg, terminal)
 }
 
-// runOnHost owns the session from transport validation through final output.
 func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
-	// The size is asked for once rather than waited for. A program draws before it
-	// selects, and a first frame drawn onto a screen of no size is a blank terminal.
+	// The first frame is drawn before any event could report the size.
 	width, height, err := host.Size()
 	if err != nil {
 		return err
@@ -112,8 +108,7 @@ func (p *program) buildInterface(cfg runConfig, host Host, width, height int, de
 	} else {
 		p.screen = target.Screen(width, height)
 	}
-	// Construction may publish inline output. Its canvas must already interpret
-	// default colours against the same startup facts given to the component.
+	// The builder may publish, which already needs the colors of the terminal.
 	p.canvas().SetDepth(depth)
 	p.canvas().SetGround(p.environment.Ground())
 	runtime := &Runtime{p: p}
@@ -132,8 +127,8 @@ func (p *program) buildInterface(cfg runConfig, host Host, width, height int, de
 	return nil
 }
 
-// inlineBlock is an inline session's display: the live block in the terminal's
-// own output and the permanent content published above it, which exist together.
+// inlineBlock is the display of an inline session: the live block and the content
+// published above it.
 type inlineBlock struct {
 	*grid.Inline
 	publisher *publication.Publisher
@@ -144,21 +139,16 @@ type program struct {
 	root        *scene.Root
 	ctx         context.Context //nolint:containedctx // The runtime owns the session lifetime through final output settlement.
 	cancel      context.CancelFunc
-	// A bound host admits runtime operations. Workers may hold the immutable
-	// binding through a call while the owner revokes access during shutdown.
+	// A worker may hold the immutable binding through a call while shutdown revokes access.
 	host      atomic.Pointer[Host]
 	inputPipe *inputPipe
-	// Exactly one of screen and inline is set: the interface either has a screen
-	// to itself or draws a block in the terminal's own output, which is what
-	// printing needs and a screen cannot offer.
+	// Exactly one of screen and inline is set.
 	screen *grid.Screen
 	inline *inlineBlock
 	writer term.FrameSink
-	// queued is the last sequence this program received. Other users of the same
-	// writer may occupy values between frames; only strict forward movement matters.
+	// Others can use the same writer, so there may be gaps between sequences.
 	queued uint64
-	// progress is read once and then owned by the event loop. A writer returning a
-	// different channel per call would split one watermark into unrelated streams.
+	// changes is read once, because a writer may return another channel for every call.
 	changes <-chan struct{}
 
 	present          present.Presenter
@@ -167,27 +157,20 @@ type program struct {
 	preparingFrame   bool
 	pendingRepaint   *repaintRequest
 
-	// tasks separates finite ordinary action capacity from reserved completion
-	// slots. Neither admission path waits for work only this owner can consume.
 	tasks *taskQueue
 
 	quit atomic.Bool
 
-	// frameFailed prevents shutdown from invoking a painter that has already failed;
-	// outputFailed prevents any further frame from being queued after the transport
-	// is known to be unusable. Both belong to the single interface owner.
+	// frameFailed keeps shutdown from running painters that failed, and outputFailed keeps
+	// frames from a transport that did.
 	frameFailed  bool
 	outputFailed bool
-	// failure is the first fatal result discovered through an owner-side capability
-	// call, which has no return path into the loop of its own. This record and its
-	// sole reader, [program.takeFailure], preserve that cause exactly once however
-	// the program ends.
+	// failure is the first fatal result of an operation that has no way back into the loop.
 	failure error
 }
 
-// fail records a fatal result discovered outside the loop's own return path and
-// hands err back to the capability's caller. The caller learning of the failure is a
-// projection: it may report or recover, but only the record ends the program.
+// fail records a fatal result and returns it. The caller may react to it, but only the
+// record ends the program.
 func (p *program) fail(err error) error {
 	if p.failure == nil {
 		p.failure = err
@@ -195,9 +178,7 @@ func (p *program) fail(err error) error {
 	return err
 }
 
-// takeFailure consumes the recorded failure. The loop takes it on the next turn
-// when there is one, and endSession takes it when Quit or cancellation ends the loop.
-// Taking clears it, so the two paths cannot report the same failure twice.
+// takeFailure clears the failure, so that the loop and endSession cannot both report it.
 func (p *program) takeFailure() error {
 	err := p.failure
 	p.failure = nil
@@ -205,9 +186,7 @@ func (p *program) takeFailure() error {
 }
 
 func (p *program) loop(ctx context.Context) error {
-	// due fires when a frame that was turned away for arriving too soon becomes
-	// allowed. Without it the last update of a burst would sit undrawn until something
-	// else happened to wake the loop.
+	// Without a timer the last update of a burst would wait for some other event.
 	due := deadline.NewTimer()
 	defer due.Stop()
 
@@ -252,8 +231,8 @@ func (p *program) wait(ctx context.Context, due *deadline.Timer) (last bool, err
 		return true, nil
 
 	case <-inputEnded:
-		// EOF must end a readiness wait without discarding input already
-		// admitted behind it. Settle the barrier, then drain the normal queue.
+		// The end of input ends the wait for this frame. Input that was admitted behind the
+		// request still counts.
 		p.completeRepaint(ErrStopped)
 		return false, nil
 
@@ -270,13 +249,12 @@ func (p *program) wait(ctx context.Context, due *deadline.Timer) (last bool, err
 		select {
 		case p.inputPipe.consumed <- item.byteSize():
 		case <-p.inputPipe.done:
-			// EOF can leave buffered input. Its reader has released its budget,
-			// so draining the accepted events needs no further credit delivery.
+			// The reader has released its budget, so the events that are left need no credit.
 		}
 		if item.repaint != nil {
 			return false, p.answerRepaint(item.repaint)
 		}
-		// Input can win the select while a completed modal frame's notification is still pending.
+		// Input can win the select while the notification of a completed frame waits.
 		p.wrote(p.writer.Written())
 		return false, p.handleInput(item.event)
 
@@ -292,9 +270,8 @@ func (p *program) wait(ctx context.Context, due *deadline.Timer) (last bool, err
 	}
 }
 
-// answerRepaint redraws from nothing and tells whoever asked how it went, before the
-// loop ends on the same error: a caller waiting on the reply would otherwise learn
-// only that the program had stopped.
+// answerRepaint replies before the loop ends on the same error, or the caller would learn
+// only that the program stopped.
 func (p *program) answerRepaint(request *repaintRequest) error {
 	if p.pendingRepaint != nil {
 		panic("program: repaint request already pending")
@@ -303,8 +280,8 @@ func (p *program) answerRepaint(request *repaintRequest) error {
 	return p.attemptRepaint()
 }
 
-// runTasks takes one scheduling turn. Work posted while this batch runs leaves
-// another wake-up, so a burst already waiting cannot keep input out of the select.
+// runTasks runs one turn. Work posted meanwhile waits for another, so a burst cannot keep
+// input out.
 func (p *program) runTasks() {
 	tasks, refresh := p.tasks.take()
 	for _, task := range tasks {
@@ -326,8 +303,7 @@ func (p *program) writerChanged(open bool) error {
 	if err == nil {
 		return nil
 	}
-	// A terminal that has failed a write does not recover, and an interface that
-	// cannot reach its terminal has nothing left to do.
+	// A terminal that failed a write does not recover.
 	p.failOutput(err)
 	return err
 }
@@ -335,8 +311,7 @@ func (p *program) writerChanged(open bool) error {
 func (p *program) apply(task func() bool) {
 	before := p.root.Progress().ModelRevision
 	invalidate := task()
-	// An invalidating task always settles the scene: a revision it advanced may
-	// have been only a focus move, which does not settle modal layers itself.
+	// The change may have been only a focus move, which does not settle modal layers.
 	if invalidate {
 		p.root.Changed()
 	} else if p.root.Progress().ModelRevision == before {
@@ -361,12 +336,11 @@ func (p *program) handleInput(ev scene.CapturedInput) error {
 		p.present.RequestFull()
 		return nil
 	case input.FocusIn:
-		// A terminal regaining focus may have been drawn over, so it gets a complete
-		// frame; the application still hears about it, as it hears about FocusOut.
+		// Something may have been drawn over the terminal while it had no focus.
 		p.root.InvalidateGeometry()
 		p.present.RequestFull()
 	}
-	// Consumption controls propagation, not whether handling changed application state.
+	// The result says who used the event, not whether anything changed.
 	p.root.HandleInput(ev)
 	p.present.RequestBy(time.Now(), p.frameInterval)
 	return nil
@@ -381,8 +355,8 @@ func (p *program) stopWork() {
 		p.tasks.stop()
 		defer p.tasks.disposals.Wait()
 	}
-	// Unlinking the parent context can call application code. Admission and
-	// the joins must already be secured if that callback exits abnormally.
+	// Unlinking the parent context can run application code that panics, so everything else
+	// comes first.
 	if p.cancel != nil {
 		p.cancel()
 	}
@@ -401,8 +375,8 @@ func (p *program) flushNotifications() {
 	}
 }
 
-// A bound input pipe marks successful construction. Only a running session
-// owes a final frame; both construction and run failures must settle workers.
+// Only a session that ran owes a last frame, which the input pipe tells. Every session must
+// settle its workers.
 func (p *program) endSession(result *error) {
 	defer p.detach(result)
 	*result = errors.Join(*result, p.takeFailure())
@@ -418,14 +392,13 @@ func (p *program) drainSession(result *error) {
 	}
 	defer func() { *result = p.finish(*result) }()
 	p.completeRepaint(ErrStopped)
-	// Input callbacks unwind after the loop so they cannot classify an intact
-	// model as a failed frame and suppress its final paint.
+	// A panic of an input callback says nothing about the model, so the last frame is
+	// painted first.
 	*result = errors.Join(*result, p.inputPipe.takeResult())
 }
 
 func (p *program) detach(result *error) {
-	// A retained Runtime still exposes its startup environment. Once cleanup
-	// unwinds it must not keep the host, frame buffers or queued input reachable.
+	// A Runtime that is kept must not keep the host, the frames or the queued input.
 	defer func() {
 		if p.tasks != nil && p.tasks.disposalErr != nil {
 			*result = errors.Join(*result, p.tasks.disposalErr)
@@ -445,9 +418,8 @@ func (p *program) detach(result *error) {
 	}
 }
 
-// There is no later owner turn after stop. A closed publisher cannot register
-// more listeners and claims each callback before running it. Unwinding must
-// therefore finish only the uncalled suffix, never replay the interrupted call.
+// No further turn follows. After a panic the listeners that were not called yet still are,
+// and the one that panicked is not called again.
 func (p *program) flushClosedPublisher() {
 	finished := false
 	defer func() {

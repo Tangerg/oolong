@@ -25,8 +25,6 @@ func TestEaseOutCubicIsClampedAndMonotonic(t *testing.T) {
 }
 
 func TestEaseOutCubicCoversMostOfTheDistanceEarly(t *testing.T) {
-	// That is what makes a pane that grows read as having arrived rather than as
-	// having been cut off. Halfway through the time is well past halfway there.
 	if got := anim.EaseOutCubic(0.5); got <= 0.8 {
 		t.Fatalf("halfway = %v, want most of the distance already covered", got)
 	}
@@ -40,7 +38,7 @@ func TestTheZeroTransitionIsSettledAtZero(t *testing.T) {
 	if got := tr.Value(); got != 0 {
 		t.Fatalf("= %v, want 0", got)
 	}
-	tr.Tick() // must not panic or move
+	tr.Tick()
 	if got := tr.Value(); got != 0 {
 		t.Fatalf("after a tick = %v, want 0", got)
 	}
@@ -64,7 +62,6 @@ func TestATransitionArrivesAfterItsSpan(t *testing.T) {
 }
 
 func TestATransitionWithNoSpanArrivesAtOnce(t *testing.T) {
-	// Which is how a caller sets a value without animating it.
 	var tr anim.Transition
 	tr.To(7, 0)
 	if !tr.Done() || tr.Value() != 7 {
@@ -73,8 +70,6 @@ func TestATransitionWithNoSpanArrivesAtOnce(t *testing.T) {
 }
 
 func TestRetargetingStartsFromWhereItGotTo(t *testing.T) {
-	// Snapping back to the old start would be visible, and is what makes a widget
-	// that is retargeted mid-flight jump.
 	var tr anim.Transition
 	tr.To(10, 10)
 	tr.Tick()
@@ -101,9 +96,6 @@ func TestTickingPastTheEndIsSafe(t *testing.T) {
 }
 
 func TestASpringArrivesAndStops(t *testing.T) {
-	// The damping decides what arriving looks like. One arrives and stops; below one
-	// it goes past and comes back; above one it creeps in. All three have to end in
-	// the same place, or a caller's choice of feel would change where things land.
 	for _, damping := range []float64{0.4, 1, 2.5} {
 		s := anim.Spring{Frequency: 0.4, Damping: damping}
 		s.To(10)
@@ -143,9 +135,6 @@ func TestALooseSpringGoesPastAndAStiffOneDoesNot(t *testing.T) {
 }
 
 func TestASpringKeepsTheSpeedItHadWhenTheTargetMoves(t *testing.T) {
-	// The whole difference between a spring and a transition. A target that moves
-	// twice has to read as one movement, which it cannot if the second one starts
-	// from a standstill.
 	var s anim.Spring
 	s.To(10)
 	for range 5 {
@@ -186,8 +175,6 @@ func TestATimelineHoldsItsEndsAndPassesThroughItsFrames(t *testing.T) {
 		}
 		line.Tick()
 	}
-	// Past the end it holds the last frame rather than running off it, so a caller
-	// one tick late draws the end state instead of nothing.
 	line.Tick()
 	if got := line.Value(); got != 0 || !line.Done() {
 		t.Fatalf("past the end the value is %v and done is %v", got, line.Done())

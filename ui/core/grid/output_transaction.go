@@ -1,8 +1,8 @@
 package grid
 
-// Output is a prepared terminal transaction. Copies refer to the same candidate
-// on its canvas goroutine. Take its bytes for writer admission, then Commit on
-// success or Abort on refusal. The canvas stays busy until settlement.
+// Output is an encoded frame. Take its bytes, then call Commit once they are written
+// or Abort if they are not; the canvas is busy until then. Copies share one state,
+// and all of them belong to the canvas's goroutine.
 type Output struct{ state *outputState }
 
 type outputState struct {
@@ -11,9 +11,8 @@ type outputState struct {
 	apply   func()
 }
 
-// TakeBytes transfers the encoded buffer to the caller. It returns nil for an
-// empty frame, after the first transfer or after settlement. The transferred
-// bytes remain valid across subsequent frames.
+// TakeBytes hands over the encoded bytes, which stay valid. It returns nil for an
+// empty frame, on a second call and after settlement.
 func (o Output) TakeBytes() []byte {
 	if o.state == nil {
 		return nil
@@ -23,8 +22,8 @@ func (o Output) TakeBytes() []byte {
 	return payload
 }
 
-// Commit publishes the accepted display. It panics if this candidate has
-// already settled or is the zero Output.
+// Commit makes the frame the one on display. It panics if the output is settled
+// already or is the zero value.
 func (o Output) Commit() {
 	if o.state == nil || o.state.owner == nil {
 		panic("grid: output already settled")
@@ -33,7 +32,7 @@ func (o Output) Commit() {
 	o.state.release()
 }
 
-// Abort releases the candidate without advancing the canvas. It is idempotent.
+// Abort drops the frame and frees the canvas. After settlement it does nothing.
 func (o Output) Abort() {
 	if o.state != nil && o.state.owner != nil {
 		o.state.release()

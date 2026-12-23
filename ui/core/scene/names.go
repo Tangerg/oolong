@@ -7,9 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
 
-// Observations reach automation clients and test failures as values; these names
-// keep a role or state readable there instead of a bare number.
-
 var roleNames = [roleLimit]string{
 	RoleNone:     "none",
 	RoleButton:   "button",
@@ -38,7 +35,7 @@ var roleNames = [roleLimit]string{
 	RoleMenuItem: "menuitem",
 }
 
-// String is the role's ARIA name, which automation clients already speak.
+// String is the ARIA name of the role.
 func (r Role) String() string { return enum.Name(roleNames[:], r, "Role") }
 
 var stateNames = [...]struct {
@@ -57,7 +54,7 @@ var stateNames = [...]struct {
 	{StateChecked, "checked"},
 }
 
-// String joins the set flags with "|"; unknown bits are reported in hex.
+// String joins the flags with "|".
 func (state SemanticState) String() string {
 	var names []string
 	for _, flag := range stateNames {

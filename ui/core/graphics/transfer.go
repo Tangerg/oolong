@@ -21,9 +21,6 @@ const (
 	rawChunk   = chunkLimit / 4 * 3
 )
 
-// pngSize reads only the image configuration. The standard decoder owns PNG
-// validation; this package owns terminal transport, not a second partial parser for
-// the same format.
 func pngSize(data []byte) (image.Point, error) {
 	config, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -32,8 +29,7 @@ func pngSize(data []byte) (image.Point, error) {
 	return image.Pt(config.Width, config.Height), nil
 }
 
-// Transmit separates upload from placement so moving an image does not resend
-// its PNG payload on every frame.
+// Transmit uploads a PNG under id without showing it.
 func Transmit(w io.Writer, id uint32, png []byte) (Image, error) {
 	t, err := newTransfer(transmitFormat, id, png)
 	if err != nil {
@@ -46,8 +42,8 @@ func Transmit(w io.Writer, id uint32, png []byte) (Image, error) {
 	return Image{ID: id, Size: size}, nil
 }
 
-// Upload streams a request for a fresh physical identity. Only the
-// terminal's matching reply identifies the created image.
+// Upload transmits a PNG for which the terminal chooses the ID. The reply that carries
+// number names it.
 func Upload(w io.Writer, number uint32, png []byte) (image.Point, error) {
 	t, err := newTransfer(uploadFormat, number, png)
 	if err != nil {
@@ -56,9 +52,8 @@ func Upload(w io.Writer, number uint32, png []byte) (image.Point, error) {
 	return t.write(w)
 }
 
-// UploadFrame encodes [Upload] into one owned frame for an ordered queue.
-// The byte limit includes all headers and terminators.
-// A frame that cannot fit returns [ErrFrameTooLarge] before encoding.
+// UploadFrame is [Upload] as one block of bytes. It fails with [ErrFrameTooLarge] when
+// that would exceed maxBytes.
 func UploadFrame(number uint32, png []byte, maxBytes int) ([]byte, image.Point, error) {
 	t, err := newTransfer(uploadFormat, number, png)
 	if err != nil {
@@ -92,13 +87,11 @@ func newTransfer(format string, id uint32, data []byte) (transfer, error) {
 	return transfer{prefix: fmt.Sprintf(format, id), data: data, size: size}, nil
 }
 
-// Both continuation flags occupy the same two bytes, including the separator.
+// Both continuation markers have the length of lastChunk.
 func chunkBytes(prefix string, raw int) int {
 	return len(prefix) + len(lastChunk) + base64.StdEncoding.EncodedLen(raw) + len(kittyEnd)
 }
 
-// Each full chunk is aligned to a base64 quantum. The first prefix occurs
-// once, even when the last chunk ends exactly on the boundary.
 func (t *transfer) encodedLen() int64 {
 	more := (len(t.data) - 1) / rawChunk
 	last := len(t.data) - more*rawChunk
@@ -130,17 +123,14 @@ func (t *transfer) write(w io.Writer) (image.Point, error) {
 	return t.size, nil
 }
 
-// Inline is limited to Printed output because iTerm2 supplies no reusable
-// placement identity or erasure. Box dimensions are cells; the protocol fits
-// the image inside them while preserving its aspect ratio. As for Paint, a zero
-// dimension keeps the protocol's automatic sizing.
+// Inline writes an image for printed output. size is in cells: the image keeps its
+// aspect ratio inside it, and a zero dimension lets the terminal choose.
 func Inline(w io.Writer, data []byte, size image.Point) error {
 	if _, err := pngSize(data); err != nil {
 		return err
 	}
-	// The payload is base64 for the same reason a clipboard's is: the alphabet holds
-	// neither the escape byte nor the terminator, so image data cannot end the
-	// sequence early and have the rest of itself read as commands.
+	// Base64 contains neither Escape nor the terminator, so the image cannot end the
+	// sequence.
 	header := fmt.Sprintf(ansi.OSCPrefix(ansi.OSCiTerm2)+"File=inline=1;size=%d;width=%s;height=%s;preserveAspectRatio=1:",
 		len(data), inlineExtent(size.X), inlineExtent(size.Y))
 	if len(data) > (math.MaxInt-len(header)-1)/4*3 {
@@ -152,8 +142,6 @@ func Inline(w io.Writer, data []byte, size image.Point) error {
 	return writeCommand(w, append(seq, ansi.Bell))
 }
 
-// inlineExtent spells one box dimension in cells, or "auto" for iTerm2 to size it
-// from the image.
 func inlineExtent(cells int) string {
 	if cells <= 0 {
 		return "auto"

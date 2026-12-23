@@ -173,7 +173,7 @@ func FuzzDisplayFilteringKeepsAtomOwnership(f *testing.F) {
 		f.Add(value, len(value)/2)
 	}
 	f.Fuzz(func(t *testing.T, value string, split int) {
-		// Tab expansion intentionally changes unpainted gaps into printable spaces.
+		// A tab becomes spaces, which are drawn.
 		if len(value) > 256 || strings.ContainsRune(value, '\t') {
 			return
 		}
@@ -262,8 +262,6 @@ type unprojected struct{}
 func (unprojected) HeightForWidth(int) int { return 2 }
 func (unprojected) Draw(grid.View)         {}
 
-// A composition reports exactly the rows a part draws: its text where it has some,
-// never more rows than it draws, and blank rows for a part with no text at all.
 func TestProjectedRowsAlignTextWithTheDrawnHeight(t *testing.T) {
 	source := overprojecting{{Joined: true, Gap: " ", Content: text.Of("kept", grid.Style{})}, {Content: text.Of("extra", grid.Style{})}}
 	cut := text.ProjectedRows(source, 10, 1)
@@ -285,8 +283,6 @@ func TestProjectedRowsAlignTextWithTheDrawnHeight(t *testing.T) {
 	}
 }
 
-// Shared storage proves equal content. Everything else a row says about that
-// content has to match as well, and equal rows built apart prove nothing.
 func TestSharedRowsStopAtTheFirstRowThatDiffers(t *testing.T) {
 	const rows, changed = 70, 66
 	var first persistent.Builder[text.Row]

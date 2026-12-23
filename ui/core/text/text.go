@@ -1,7 +1,6 @@
-// Package text shares terminal-column layout across measurement and drawing so
-// wrapping, carets, and cells cannot disagree. Display atoms remain indivisible,
-// including wide grapheme clusters and zero-width combining marks. Decoder turns
-// command output into the same styled spans after removing terminal commands.
+// Package text measures, wraps and draws styled text in terminal columns. A cluster is never
+// split, and what is measured is what is drawn. A [Decoder] turns command output into such
+// text.
 package text
 
 import (
@@ -15,30 +14,23 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 )
 
-// TabStop matches conventional terminal tab stops so previously formatted
-// command output retains its column relationships.
+// TabStop is the distance of tab stops in a terminal.
 const TabStop = 8
 
 type Span struct {
 	Text  string
 	Style grid.Style
-	// Links travel with spans through wrapping and clipping; original byte
-	// offsets alone cannot identify the resulting terminal cells.
-	Link string
-	// BreakBefore keeps this span's first grapheme independent of preceding text.
-	// Ordinary appearance changes leave it false so they cannot split a grapheme.
+	Link  string
+	// BreakBefore keeps the first cluster of this span apart from the text before it. A mere
+	// change of style must not set it.
 	BreakBefore bool
 }
 
-// Line is one logical line of styled text — logical in that it has no width yet.
-// Wrapping turns it into however many rows it needs.
+// Line is one line of styled text that has not been wrapped.
 type Line []Span
 
-// Clone returns an independently owned copy of the line.
-//
-// It copies the span storage and detaches text and link strings from their source
-// allocations. The latter matters at long-lived ownership boundaries: a short span
-// sliced from a command's output must not keep the command's complete output alive.
+// Clone copies the line and its strings. A short line cut from a long text then no longer
+// keeps the whole text.
 func (l Line) Clone() Line {
 	if len(l) == 0 {
 		return nil
@@ -52,9 +44,7 @@ func (l Line) Clone() Line {
 	return out
 }
 
-// CloneLines returns an independently owned copy of lines and every line in it.
-// It is the collection counterpart to [Line.Clone]; a caller taking ownership of a
-// rendered document should not have to rebuild that deep-copy boundary itself.
+// CloneLines clones every line.
 func CloneLines(lines []Line) []Line {
 	if len(lines) == 0 {
 		return nil
@@ -73,9 +63,7 @@ func Of(s string, style grid.Style) Line {
 	return Line{{Text: s, Style: style}}
 }
 
-// Highlight styles each display grapheme containing a matched source byte offset.
-// The original bytes remain intact so Line layout owns tab stops and clipping.
-// Dropped and out-of-range byte offsets have no visible effect.
+// Highlight styles every cluster of value that contains one of the byte offsets.
 func Highlight(value string, offsets []int, normal, matched grid.Style) Line {
 	if len(offsets) == 0 || normal == matched {
 		return Of(value, normal)
@@ -112,8 +100,7 @@ func Highlight(value string, offsets []int, normal, matched grid.Style) Line {
 	return line
 }
 
-// String serializes the content for copying. Explicit grapheme boundaries belong
-// to the Line and are not encoded in the returned bytes; geometry uses Line methods.
+// String returns the text without styles and explicit cluster boundaries.
 func (l Line) String() string {
 	if len(l) == 1 {
 		return l[0].Text
@@ -125,38 +112,27 @@ func (l Line) String() string {
 	return b.String()
 }
 
-// Width is how many columns the line would occupy unwrapped, with tabs expanded.
+// Width is the number of columns of the line without wrapping, with tabs expanded.
 func (l Line) Width() int { return l.ColumnOf(math.MaxInt) }
 
-// Draw writes the line onto v at (x, y) and returns how many columns it advanced.
-// Tabs are expanded from the line's own start, not from the view's, so a line
-// drawn at an indent keeps the column relationships it was written with.
-//
-// A span that points somewhere is stamped onto the columns it took, so the text a
-// terminal shows is the text a terminal will open — and a link that a wrap broke in
-// two is stamped on both halves, which is how one hyperlink covers two rows.
-// The line owns its geometry: a standalone zero-width cluster cannot borrow a
-// preceding canvas cell, including an unpainted cell skipped by a tab.
+// Draw writes the line at (x, y) and returns how many columns it took. Tabs count from the
+// start of the line. A link covers the columns of its span. A cluster of width zero that
+// stands alone is not drawn, or it would join the cell before it.
 func (l Line) Draw(v grid.View, x, y int) int {
 	d := lineDrawing{view: v, x: x, y: y}
 	return d.draw(l)
 }
 
-// lineDrawing hands the grid each run of one span's clusters in one call rather
-// than a cluster at a time. A run holds no tab and no zero-width cluster, the two
-// that the line places differently from View.Text, and it starts and ends at
-// cluster boundaries, so the grid segments and measures it exactly as the line
-// does. Text is drawn before any hyperlink over it is stamped.
-//
-// Only a section that is not separable is segmented by the line to find its
-// runs. A separable one is divided into runs by its spans and tabs alone, so its
-// text is segmented once, by the grid.
+// lineDrawing passes each run of clusters to the grid in one call. A run has neither a tab
+// nor a cluster of width zero, which a line places differently from View.Text, and it ends at
+// cluster boundaries, so that the grid measures it as the line does. The text of a separable
+// section is cut into clusters by the grid alone.
 type lineDrawing struct {
 	view grid.View
 	base grid.Style
 	x, y int
 	col  int
-	// The pending run is text[from:to] in source's appearance, from column runCol.
+	// The pending run is text[from:to] in the style of source, from column runCol.
 	source       *Span
 	text         string
 	from, to     int
@@ -192,8 +168,7 @@ func (d *lineDrawing) cluster(text string, at int, cluster string, source *Span)
 	}
 	switch {
 	case tab:
-		// A tab advances through cells it does not paint, which therefore cannot
-		// belong to a hyperlink.
+		// The cells a tab skips are not painted, so no link can cover them.
 		d.link("")
 		d.col = layout.Sum(d.col, TabStop-d.col%TabStop)
 	case width == 0:
@@ -208,7 +183,6 @@ func (d *lineDrawing) cluster(text string, at int, cluster string, source *Span)
 	}
 }
 
-// clusters draws a section by segmenting its display text into runs.
 func (d *lineDrawing) clusters(section Line) {
 	display := projectDisplay(section.String())
 	appearance := spanCursor{spans: section, end: len(section[0].Text)}
@@ -218,9 +192,7 @@ func (d *lineDrawing) clusters(section Line) {
 	d.drawRun()
 }
 
-// spans draws a separable section. Each tab-free piece of a span is exactly the
-// run clusters would build there, and the grid's advance over it is the sum of
-// the widths clusters would add.
+// spans builds the same runs as clusters without looking for cluster boundaries.
 func (d *lineDrawing) spans(section Line) {
 	for i := range section {
 		span := &section[i]
@@ -256,10 +228,8 @@ func (d *lineDrawing) link(target string) {
 	d.target, d.targetColumn = target, d.col
 }
 
-// Tile repeats the line across row y of v, as a rule or divider does. Repetitions
-// are anchored at column zero, so a view clipped on the left still shows each one
-// where it falls. The last repetition is cut to the view's width rather than left to
-// spill a wide cluster across its edge.
+// Tile fills row y of v with repetitions of the line, counted from column zero of v. The last
+// one is cut to the width.
 func (l Line) Tile(v grid.View, y int) {
 	visible := v.Visible()
 	step := l.Width()
@@ -278,33 +248,25 @@ func (l Line) Tile(v grid.View, y int) {
 
 type unit struct {
 	cluster string
-	// source owns appearance and link identity. Carrying one pointer per cluster
-	// instead of copying a Style and string header keeps wrapping proportional to
-	// the text model rather than to the size of its presentation vocabulary.
+	// source has the style and the link. A pointer keeps the unit small.
 	source *Span
 	width  int
-	// at is where this cluster started in the line's text, so that a row can say
-	// which part of the line it came from. A tab's expansion carries the tab's own
-	// offset on every space it became.
+	// at is where the cluster starts in the line. Every space of a tab has the offset of
+	// the tab.
 	at int
-	// size is how many bytes the cluster took, which is not len(cluster) for a tab
-	// that became a space.
+	// size is the number of source bytes, which len(cluster) is not for a tab.
 	size int
-	// linked is false only for a tab expansion. A tab advances through empty cells;
-	// unlike an ordinary space, those cells are not painted and therefore cannot be
-	// part of a terminal hyperlink.
+	// linked is false for a tab, whose cells are not painted.
 	linked bool
-	// space marks a break opportunity. A tab is one, and is also the reason a
-	// unit's width is not derivable from its cluster alone.
+	// space marks a place to break.
 	space bool
-	// adjacent means the cluster directly followed the previous unit's in one
-	// segmented display text, so the two cannot join when drawn together again.
+	// adjacent means that the cluster directly followed the one before it, so the two stay
+	// apart when they are drawn together again.
 	adjacent bool
 }
 
-// VisibleText returns the text occupying cells when the line is drawn from
-// column zero. Tabs contribute spaces. A standalone zero-width cluster has
-// no cell, while marks within a visible cluster stay with their base.
+// VisibleText returns what the cells show, with tabs as spaces. It leaves out a cluster of
+// width zero that stands alone.
 func (l Line) VisibleText() string {
 	var visible strings.Builder
 	for u := range l.eachUnit() {
@@ -315,9 +277,7 @@ func (l Line) VisibleText() string {
 	return visible.String()
 }
 
-// ExpandTabs returns a single display row with tabs expanded from column
-// zero. Expanded spaces keep their style but carry no link. The returned
-// spans are independent of the input, including when it has no tabs.
+// ExpandTabs replaces tabs with spaces, which carry no link. The result is independent of l.
 func (l Line) ExpandTabs() Line {
 	if len(l) == 1 && !strings.Contains(l[0].Text, "\t") {
 		span := l[0]
@@ -355,8 +315,7 @@ func (l Line) eachUnit() iter.Seq[unit] {
 	}
 }
 
-// sectionUnits yields the units of the section at offset in its line, expanding
-// tabs from col, and returns the column after it and whether to continue.
+// sectionUnits returns the column after the section and whether to go on.
 func sectionUnits(section Line, offset, col int, yield func(unit) bool) (int, bool) {
 	adjacent := false
 	for cluster, s := range sectionClusters(section) {
@@ -390,8 +349,7 @@ func (l Line) ByteLen() int {
 	return n
 }
 
-// Wrapping and suffix composition keep a short window of display units.
-// A unit borrows its span, so no source reference can survive reuse.
+// A unit borrows its span, so none may survive in a buffer that is reused.
 type unitBuffer struct{ units []unit }
 
 const maxBufferedUnits = 512
@@ -430,8 +388,8 @@ func line(units []unit) Line {
 	return b.line
 }
 
-// Consecutive units share a row buffer. A non-adjacent pair can join after
-// filtering or tab expansion, even if its style and link did not change.
+// rowBuilder joins units into spans. Two units that are not adjacent could join when drawn,
+// so they get a boundary between them.
 type rowBuilder struct {
 	line  Line
 	body  strings.Builder
@@ -470,12 +428,9 @@ func (u unit) sameRun(other unit) bool {
 	return u.style() == other.style() && u.link() == other.link()
 }
 
-// displayFilter decides, cluster by cluster in line order, which clusters reach a
-// cell. Removing a control can leave a zero-width cluster against one that
-// segmentation kept it apart from: a variation selector after a newline would
-// turn the symbol before the newline into a wider emoji. Such a cluster shows
-// nothing of its own, so it is removed with the control instead of being allowed
-// to change its neighbor. Measurement is unaffected because it has no width.
+// displayFilter decides which clusters reach a cell. A variation selector after a dropped
+// newline would make a wider emoji of the symbol before it. Such a cluster shows nothing
+// of its own and is dropped as well.
 type displayFilter struct {
 	previous string
 	removed  bool
@@ -490,16 +445,11 @@ func (d *displayFilter) hides(cluster string) bool {
 	return false
 }
 
-// Display removes controls and malformed bytes while preserving independent
-// boundaries and tabs. Its spans may share storage with the source; use Clone at
-// ownership boundaries.
-//
-// It removes rather than replaces, which is where it parts company with [Printable]:
-// that one normalizes text somebody will store and hands back a mark where invalid
-// bytes were, and this one answers what was drawn, which is nothing.
+// Display returns the line without what a terminal does not show. It keeps tabs and explicit
+// boundaries, and can share storage with l. [Printable] marks malformed bytes instead,
+// because it cleans text that is stored.
 func (l Line) Display() Line {
-	// A line whose spans each keep every byte needs no segmentation to prove it,
-	// which is every label and every line of ordinary text.
+	// Ordinary text needs no search for clusters.
 	kept := true
 	for _, span := range l {
 		if !displayable(span.Text) {
@@ -544,9 +494,8 @@ func (l Line) Display() Line {
 	return out
 }
 
-// StampLink converts source byte ranges to terminal columns so wide clusters
-// and preceding tabs cannot shift a link onto unrelated text. The returned
-// width lets the caller use those same columns for hit testing.
+// StampLink puts a link on the bytes [start, end) of s, which is drawn at (x, y). It returns
+// the columns the link takes in s.
 func StampLink(v grid.View, x, y int, s string, start, end int, url string) (col, width int) {
 	if start < 0 || end > len(s) || start >= end {
 		return 0, 0

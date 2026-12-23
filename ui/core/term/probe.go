@@ -17,34 +17,28 @@ import (
 )
 
 const (
-	// Bound startup even when a terminal ignores or filters every query.
+	// answerGrace bounds startup when the terminal answers nothing.
 	answerGrace = 200 * time.Millisecond
 
-	// Startup cannot apply event backpressure until Open returns. Yield the
-	// shared decoder to the pump after a bounded prefix, even during a flood.
+	// probeInputBudget limits the input decoded before Open returns, because nobody takes
+	// the events until then.
 	probeInputBudget = 16 << 10
 )
 
-// queryWriter is the terminal as a probe needs it: somewhere to write a question,
-// and a way to stop waiting to be allowed to. The second is not optional. A write
-// that cannot time out never reaches the wait that bounds the rest, and until Open
-// returns there is no owner whose Close could give raw mode back.
+// queryWriter needs a deadline: a blocked write would hang Open while the terminal is
+// in raw mode.
 type queryWriter interface {
 	io.StringWriter
 	SetWriteDeadline(deadline time.Time) error
 }
 
-// Startup probing and the later input pump share one Stream and never read
-// concurrently. This preserves incomplete framing, Escape deadlines, and arrival
-// times while retaining user events received among capability replies.
+// probe reads the startup replies through the session's Stream, which the pump uses
+// afterwards. Unfinished sequences, timing and the user's input survive the change.
 type probe struct {
 	raw    <-chan readResult
 	out    queryWriter
 	stream *input.Stream
-	// deadline is when the whole exchange must be over, asking included. It is set
-	// by whoever started the probe, which is also what holds the transport to the
-	// same instant; measuring the wait from after the write would leave the write
-	// itself unbounded.
+	// deadline covers writing the queries as well as waiting for the replies.
 	deadline  time.Time
 	readBytes int
 
@@ -62,37 +56,30 @@ const (
 )
 
 type answers struct {
-	kitty graphicsProbeResult
-	// ground keeps an unanswered or unreadable color as the terminal default,
-	// which is exactly what blending must not guess past.
+	kitty      graphicsProbeResult
 	ground     grid.Ground
 	attributes known.Value[input.DeviceAttributes]
-	// name is what the terminal called itself, which outranks anything the
-	// environment says.
-	name    known.Value[string]
-	version known.Value[input.DeviceVersion]
-	// keyboard is which of the Kitty protocol's enhancements are on, which is not
-	// the same as which were asked for.
+	name       known.Value[string]
+	version    known.Value[input.DeviceVersion]
+	// keyboard is what is on, which can be less than was asked for.
 	keyboard known.Value[input.KeyboardFeatures]
 	cursor   known.Value[ansi.CursorStyle]
 }
 
-// answered reports the DA1 reply, which ends the exchange because DA1 is asked last.
+// answered reports whether DA1 has arrived, which is always asked last.
 func (a answers) answered() bool {
 	_, ok := a.attributes.Get()
 	return ok
 }
 
-// Missing replies leave capabilities unknown. A transport failure cannot safely
-// become an unprobed session: a query prefix may still frame subsequent output.
+// run fails only on a transport error, after which part of a query could corrupt later
+// output. A missing reply is not an error.
 func (p *probe) run() (got answers, err error) {
-	// One budget for the whole exchange, held over the transport as well as the wait.
 	if deadlineErr := p.out.SetWriteDeadline(p.deadline); deadlineErr != nil {
 		return got, deadlineErr
 	}
 	defer func() { err = errors.Join(err, p.out.SetWriteDeadline(time.Time{})) }()
-	// Query correlation shares the graphics request numbers; a=q avoids retaining
-	// or replacing an image while testing the direct PNG path.
+	// A request number is never reused, so a late reply to another session cannot match.
 	id, err := graphicsRequests.next()
 	if err != nil {
 		return got, err
@@ -112,14 +99,9 @@ func (p *probe) run() (got answers, err error) {
 		return got, io.ErrShortWrite
 	}
 
-	// The wait ends when the attributes arrive, because they were sent last. What is
-	// left of the budget is what asking did not spend.
 	timer := time.NewTimer(time.Until(p.deadline))
 	defer timer.Stop()
-	// An ambiguous escape waits out its own grace here exactly as it would once the
-	// pump is running. The two deadlines are unrelated: one bounds the exchange, the
-	// other settles a keystroke, and a probe that woke only for the first would carry
-	// an escape past every byte that followed it.
+	// An Escape key pressed during startup needs its own timeout.
 	due := deadline.NewTimer()
 	defer due.Stop()
 	for !got.answered() {
@@ -170,7 +152,7 @@ func (p *probe) drainRaw(got *answers) bool {
 }
 
 func (p *probe) take(ev input.Event, got *answers) {
-	// The marker ends the exchange even in the middle of one transport read.
+	// Everything after DA1 is the user's input, even within one read.
 	if got.answered() {
 		p.early = append(p.early, ev)
 		return
@@ -185,8 +167,7 @@ func (p *probe) take(ev input.Event, got *answers) {
 			got.ground.BG = reportedColor(ev.Params)
 			return
 		}
-		// An answer to a question this program did not ask. It is still addressed
-		// to the program rather than to the terminal, so it is passed on.
+		// A reply to a query of the program's own goes to the program.
 		p.early = append(p.early, ev)
 	case input.DCS:
 		if style, ok := ansi.ParseCursorStyleReply(ev.Body); ok {
@@ -233,11 +214,11 @@ func colorQuery(command int) string {
 	return ansi.OSCPrefix(command) + "?" + commandEnd
 }
 
-// sixelAttribute is the DA1 attribute a terminal reports for Sixel graphics.
+// sixelAttribute is the DA1 attribute for Sixel graphics.
 const sixelAttribute = 4
 
-// DA1 is sent last. Once it arrives, a missing Kitty reply rules out direct
-// graphics on this channel, even when TERM names the outer terminal.
+// graphics rules Kitty out once DA1 has arrived without a Kitty reply. TERM may still
+// name a terminal that supports it, but that can be the one outside a multiplexer.
 func (a answers) graphics(hint graphics.Protocol) graphics.Protocol {
 	if a.kitty == graphicsAccepted {
 		return graphics.Kitty
@@ -263,12 +244,9 @@ func reportedColor(spec string) grid.Color {
 	return grid.RGBColor(rgb.R, rgb.G, rgb.B)
 }
 
-// X color channels encode precision in their digit count: f and ffff both
-// mean full brightness. Scale by each channel's maximum instead of padding it.
-//
-// rxvt-unicode answers for a translucent window as rgba:R/G/B/A. The alpha says
-// how much of the desktop shows through, which no cell color can account for,
-// so the color is read and the alpha only has to be well formed.
+// parseXParseColor scales each channel by its number of digits: f and ffff are both
+// full brightness. rxvt-unicode answers with rgba for a translucent window; the alpha
+// is checked and ignored.
 func parseXParseColor(spec string) (grid.RGB, bool) {
 	var channels [4]uint8
 	count := len(channels) - 1
@@ -289,7 +267,7 @@ func parseXParseColor(spec string) (grid.RGB, bool) {
 	return grid.RGB{R: channels[0], G: channels[1], B: channels[2]}, true
 }
 
-// maxChannelDigits is the widest XParseColor channel: sixteen bits of hex.
+// maxChannelDigits is the widest channel that XParseColor allows.
 const (
 	maxChannelDigits = 4
 	hexDigitBits     = 4
@@ -307,8 +285,6 @@ func parseChannel(s string) (uint8, bool) {
 	return scaleChannel(value, full), true
 }
 
-// Round channel scaling to nearest to avoid a systematic downward bias. Clamp
-// before narrowing so the returned byte cannot wrap.
 func scaleChannel(value, full uint64) uint8 {
 	scaled := (value*math.MaxUint8 + full/2) / full
 	if scaled >= math.MaxUint8 {

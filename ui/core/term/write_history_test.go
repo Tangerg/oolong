@@ -85,7 +85,7 @@ func TestWrittenAtRetainsOnlyProvableBoundedHistory(t *testing.T) {
 				}
 			}
 
-			// Distinct virtual instants keep evidence inside a write separate from its completion.
+			// The completion must not have the same time as during.
 			time.Sleep(time.Millisecond)
 			destination.release <- struct{}{}
 			testcheck.NoError(t, writer.Drain(time.Second))

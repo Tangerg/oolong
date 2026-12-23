@@ -11,8 +11,6 @@ func focusable() scene.Element {
 	return scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
 }
 
-// An input below a log starts with the keys without the log giving up being
-// focusable.
 func TestFocusStartsInsideAnAutofocusElement(t *testing.T) {
 	transcript, editor := focusable(), focusable()
 	input := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Autofocus: true}, Items: []scene.Item{item("editor", editor)}})

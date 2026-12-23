@@ -43,8 +43,6 @@ func TestDocumentAcceptsOnlyNewerPreparationsOfItsOwnSource(t *testing.T) {
 	}
 }
 
-// Source that keeps arriving while a preview is prepared must not hold every
-// preview out: the passed one is still newer than what the reader sees.
 func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("one")))
@@ -233,8 +231,6 @@ func BenchmarkSnapshotOfLiveDocument(b *testing.B) {
 	}
 }
 
-// A worker that never produced a body still settles the revision it was given,
-// keeping both the source cause and its own failure; an empty failure is no result.
 func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("partial")))

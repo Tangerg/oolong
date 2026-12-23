@@ -1,8 +1,5 @@
-// Package keymap maps terminal keystrokes to named actions.
-//
-// Matching does not mutate a [Map]. Sequence progress lives in [Matcher], so a map
-// can be shared by independent readers without sharing their partially typed
-// sequences, provided its bindings are not changed concurrently.
+// Package keymap maps sequences of keystrokes to named actions. A [Map] holds the
+// bindings and a [Matcher] the progress of one sequence, so matchers can share a Map.
 package keymap
 
 import (
@@ -16,14 +13,11 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
-// Action identifies an operation independently of the keystrokes bound to it.
-// Empty is reserved for no action.
+// Action names an operation. The empty action means none.
 type Action string
 
 func (a Action) String() string { return string(a) }
 
-// requireAction refuses the empty action, which names no operation and so cannot
-// be the target of a binding.
 func requireAction(action Action) {
 	if action == "" {
 		panic("keymap: empty action")
@@ -32,17 +26,10 @@ func requireAction(action Action) {
 
 const DefaultTimeout = time.Second
 
-// Resolver schedules resolve after wait and returns a function that cancels it.
-//
-// It expires incomplete prefixes and settles ambiguous ones. A one-shot
-// scheduler on the event owner has this shape. Keymap neither
-// imports that owner nor owns a clock. Resolve must run on the same goroutine that
-// calls [Matcher.Handle]. Calling it after cancellation is harmless.
+// Resolver calls resolve after wait, on the goroutine that calls [Matcher.Handle]. The
+// returned function cancels it, and a call that comes after that is harmless.
 type Resolver func(wait time.Duration, resolve func()) (cancel func())
 
-// Binding associates a chord sequence with an action. Values returned by
-// [Map.Bindings] are caller-owned snapshots, so an application may sort, present or
-// serialize them without changing the map.
 type Binding struct {
 	Keys   input.Keys
 	Action Action
@@ -50,7 +37,6 @@ type Binding struct {
 
 func (b Binding) String() string { return b.Keys.String() + " " + b.Action.String() }
 
-// Own the validated sequence before admission calls out to consumers.
 func newBinding(action Action, keys input.Keys) Binding {
 	for _, chord := range keys {
 		if err := chord.Validate(); err != nil {
@@ -60,16 +46,13 @@ func newBinding(action Action, keys input.Keys) Binding {
 	return Binding{Keys: slices.Clone(keys), Action: Action(strings.Clone(action.String()))}
 }
 
-// Map associates chord sequences with actions.
+// Map binds chord sequences to actions. The zero value is empty, and a nil *Map reads
+// as empty. A Map must not be copied after first use.
 //
-// The zero value is an empty map. A nil *Map reads as empty. Binding and
-// policy setters panic on a nil or busy map even for an unchanged request.
-// A Map must not be copied after first use: a copy
-// would share the binding store and lookup tree while rebuilding only one of them.
-// Binding and policy changes require every consumer's Check to succeed before
-// commit; a refusal panics with that error. All consumers Publish the committed
-// state before any Changed notification runs. Mutating or subscribing during
-// checks panics with ErrChecking; during publication it panics with ErrPublishing.
+// A change needs the consent of every subscriber: it panics with the error of a Check
+// that refuses. Then every subscriber publishes before the first Changed runs. Changing
+// or subscribing panics with [ErrChecking] inside a Check and with [ErrPublishing] during
+// publication. Setters panic for a nil Map.
 type Map struct {
 	_ identity.NoCopy
 
@@ -83,11 +66,8 @@ type Map struct {
 	phase           mapPhase
 }
 
-// Bind associates keys with action, replacing an existing binding for the same
-// sequence. An empty sequence and a binding the map already holds change nothing,
-// so they neither notify consumers nor abandon a pending sequence. An empty action,
-// which is reserved for no action, and an invalid chord panic before any consumer
-// checks or mutation.
+// Bind binds keys to action, in place of any other action of the same sequence. No keys
+// and a binding that exists change nothing. An empty action and an invalid chord panic.
 func (m *Map) Bind(action Action, keys ...input.Chord) {
 	m.requireIdle()
 	requireAction(action)
@@ -120,13 +100,9 @@ func (m *Map) Unbind(keys ...input.Chord) bool {
 	return true
 }
 
-// Rebind replaces every sequence bound to action with sequences, in one change, which
-// is what applying a user's configured shortcuts means: the defaults it replaces stop
-// working and the configured order becomes the order help reads. A sequence bound to
-// another action moves to this one, as with [Map.Bind]. No sequences unbinds the
-// action; empty sequences are ignored. An empty action and an invalid chord panic
-// before any consumer checks or mutation. A result equal to the current bindings
-// changes nothing.
+// Rebind replaces every sequence of action in one change, keeping the given order. A
+// sequence of another action moves to this one, empty sequences are ignored and none at
+// all unbinds the action. An empty action and an invalid chord panic.
 func (m *Map) Rebind(action Action, sequences ...input.Keys) {
 	m.requireIdle()
 	requireAction(action)
@@ -148,8 +124,8 @@ func (m *Map) Rebind(action Action, sequences ...input.Keys) {
 	m.installBindings(retention.Trim(bound), 0, subscribers)
 }
 
-// KeysAfter returns the bindings for action that can reach m when earlier
-// maps consume matched keys, including prefixes of longer sequences.
+// KeysAfter returns the sequences of action that still reach m when earlier maps take
+// the keys they match, prefixes of longer sequences included.
 func (m *Map) KeysAfter(action Action, earlier ...*Map) []input.Keys {
 	return slices.DeleteFunc(m.Keys(action), func(keys input.Keys) bool {
 		return slices.ContainsFunc(earlier, func(before *Map) bool {
@@ -172,9 +148,7 @@ func (m *Map) Keys(action Action) []input.Keys {
 	return keys
 }
 
-// Bindings returns a deep copy of every binding, in binding order. It is the
-// complete observation surface for applications that present or persist a key map;
-// use [Map.Keys] when only one action is relevant.
+// Bindings returns a copy of every binding, in binding order.
 func (m *Map) Bindings() []Binding {
 	if m == nil {
 		return nil
@@ -189,10 +163,8 @@ func (m *Map) Bindings() []Binding {
 	return bindings
 }
 
-// Continuations returns copies of the bindings that a typed prefix can still complete,
-// in binding order, so an interface can show what may follow a partial sequence such
-// as [Matcher.Keys]. Each binding keeps its complete sequence; the prefix itself is
-// not a continuation even when it names an action of its own.
+// Continuations returns copies of the bindings that prefix can still complete, in
+// binding order and with their whole sequence. A binding of prefix itself is not one.
 func (m *Map) Continuations(prefix input.Keys) []Binding {
 	if m == nil {
 		return nil
@@ -214,8 +186,8 @@ func (m *Map) suppresses(key input.Key, action Action) bool {
 	return key.Transition == input.Repeat && m.pressOnly[action]
 }
 
-// SetPressOnly makes a repeated stroke consume its binding without running the
-// action. A terminal must report repeat transitions to distinguish a held key.
+// SetPressOnly makes a repeated stroke use up its binding without running the action.
+// It takes a terminal that reports repeats.
 func (m *Map) SetPressOnly(action Action, enabled bool) {
 	m.requireIdle()
 	requireAction(action)
@@ -274,8 +246,7 @@ func (node *trieNode) follow(keys input.Keys) *trieNode {
 	return node
 }
 
-// The trie indexes the ordered bindings. Appending preserves the existing slots;
-// removing or reordering bindings reindexes the complete result before publication.
+// Appending keeps the existing slots. Any other change indexes all bindings again.
 func (m *Map) installBindings(bound []Binding, indexed int, subscribers []SubscriptionConfig) {
 	m.bound = bound
 	if indexed == 0 {
@@ -306,8 +277,7 @@ func (m *Map) Timeout() time.Duration {
 	return DefaultTimeout
 }
 
-// SetTimeout invalidates pending sequences with the old timing policy. Nonpositive
-// durations select DefaultTimeout, including for the zero Map.
+// SetTimeout drops pending sequences. Zero or less means [DefaultTimeout].
 func (m *Map) SetTimeout(timeout time.Duration) {
 	m.requireIdle()
 	if timeout <= 0 {
@@ -328,8 +298,8 @@ func (m *Map) Resolver() Resolver {
 	return m.resolver
 }
 
-// SetResolver replaces prefix scheduling and revokes old pending sequences.
-// Nil waits for a further key to settle an exact prefix.
+// SetResolver drops pending sequences. Without a resolver only another key settles a
+// sequence that is also the prefix of a longer one.
 func (m *Map) SetResolver(resolver Resolver) {
 	m.requireIdle()
 	if m.resolver == nil && resolver == nil {

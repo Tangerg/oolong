@@ -59,9 +59,7 @@ func TestConsoleInputUsesItsOwnNativeConsole(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestConsoleInputNativeHelper$", "-test.v") //nolint:gosec // G204: this test binary and fixed test-selection arguments are fixture-owned.
 	cmd.Env = append(os.Environ(), "OOLONG_TERM_CONSOLE_TEST=1")
-	// A separate console keeps injected records and mode changes away from the
-	// developer's terminal. The timeout turns an accidentally blocking read into
-	// a failing subprocess instead of hanging the test runner.
+	// A console of its own keeps the test away from the developer's terminal.
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE, HideWindow: true}
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("native console test: %v\n%s", err, output)
@@ -128,8 +126,7 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 		w := openInput(t)
 		var mode uint32
 		testcheck.NoError(t, windows.GetConsoleMode(handle, &mode))
-		// A record queued before VT mode was enabled can carry a repeat count.
-		// Preserve it without asking the now-empty kernel queue for another key.
+		// A record from before the VT mode can have a repeat count.
 		testcheck.NoError(t, windows.SetConsoleMode(handle, mode&^windows.ENABLE_VIRTUAL_TERMINAL_INPUT))
 		record := consoleCharacter('r')
 		record.key.repeatCount = 6000

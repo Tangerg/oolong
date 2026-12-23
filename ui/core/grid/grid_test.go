@@ -33,8 +33,6 @@ func flush(t *testing.T, s *grid.Screen, cursor grid.Cursor, draw func(grid.View
 	if out == "" {
 		return ""
 	}
-	// Spelled out rather than read from the package: a test that took the markers
-	// from the code under test could not notice them changing.
 	const beginSync, endSync = "\x1b[?2026h", "\x1b[?2026l"
 	if !strings.HasPrefix(out, beginSync) || !strings.HasSuffix(out, endSync) {
 		t.Fatalf("frame is not wrapped for atomic application: %q", out)
@@ -47,8 +45,6 @@ func TestZeroCellIsABlankSingleColumn(t *testing.T) {
 	if c.Width() != 1 || !c.Blank() {
 		t.Fatalf("zero grid.Cell = %+v, want a blank single-width cell", c)
 	}
-	// A freshly sized surface must already be a grid of blanks, not a grid of
-	// orphaned continuation cells.
 	s := grid.NewSurface(3, 1)
 	if got := gridtest.Row(s, 0); got != "..." {
 		t.Fatalf("new surface row = %q, want blanks", got)
@@ -116,15 +112,12 @@ func TestTextWritesAndClips(t *testing.T) {
 	if got := gridtest.Row(s, 0); got != "hello." {
 		t.Fatalf("row 0 = %q", got)
 	}
-	// Past the right edge: written where it fits, dropped where it does not.
 	if got := v.Text(4, 1, "abcd", grid.Style{}); got != 4 {
 		t.Fatalf("clipped advance = %d, want the complete 4 columns", got)
 	}
 	if got := gridtest.Row(s, 1); got != "....ab" {
 		t.Fatalf("row 1 = %q, want the overflow dropped", got)
 	}
-	// Off the bottom: no panic, and the advance is still reported so a caller
-	// laying out a line gets the same answer wherever it lands.
 	if got := v.Text(0, 9, "xyz", grid.Style{}); got != 3 {
 		t.Fatalf("off-surface advance = %d, want 3", got)
 	}
@@ -207,8 +200,6 @@ func TestMergeStyleUsesTheAtomHeadWithoutBreakingIt(t *testing.T) {
 }
 
 func TestWideClusterIsNeverSplitAtTheRightEdge(t *testing.T) {
-	// Two columns: the letter takes one, and the wide cluster cannot have the one
-	// that is left. Half a glyph would be worse than a gap.
 	s := grid.NewSurface(2, 1)
 	s.View().Text(0, 0, "a中", grid.Style{})
 	if got := gridtest.Row(s, 0); got != "a." {
@@ -217,7 +208,6 @@ func TestWideClusterIsNeverSplitAtTheRightEdge(t *testing.T) {
 	if c := gridtest.CellAt(s, 1, 0); c.Width() != 1 || !c.Blank() {
 		t.Fatalf("cell 1 = %+v, want a blank single cell", c)
 	}
-	// One more column and it does fit, exactly.
 	wider := grid.NewSurface(3, 1)
 	wider.View().Text(0, 0, "a中", grid.Style{})
 	if got := gridtest.Row(wider, 0); got != "a中" {
@@ -290,9 +280,7 @@ func TestSubViewCanOnlyRepairAnIntersectedAtomOutsideItsClip(t *testing.T) {
 	v.Link(0, 0, 10, "https://example.test")
 	untouched := append([]grid.Cell(nil), s.Row(0)[7:]...)
 
-	// The first atom occupies columns 0..2 and crosses the child's left edge.
-	// Replacing its visible continuation at column 2 must clear the complete old
-	// atom, but may not install the child's style or content in columns 0 and 1.
+	// The first atom covers columns 0 to 2, so the new view starts inside it.
 	v.Sub(grid.Area(2, 0, 5, 1)).Text(0, 0, "X", newStyle)
 
 	for x := range 2 {
@@ -344,8 +332,6 @@ func TestAppearanceOperationsAreOwnedByTheAtomHead(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			s := grid.NewSurface(3, 1)
 			s.View().Text(0, 0, "あﾞ", base)
-			// The child owns only the head. Applying appearance there changes the
-			// complete atom, including continuations outside the child's clip.
 			test.apply(s.View().Sub(grid.Area(0, 0, 1, 1)))
 
 			head := gridtest.CellAt(s, 0, 0)
@@ -362,8 +348,6 @@ func TestAppearanceOperationsAreOwnedByTheAtomHead(t *testing.T) {
 			untouched := grid.NewSurface(3, 1)
 			untouched.View().Text(0, 0, "あﾞ", base)
 			before := untouched.Row(0)
-			// A child containing only continuations does not own the glyph's
-			// appearance and therefore cannot apply the operation to it.
 			test.apply(untouched.View().Sub(grid.Area(1, 0, 2, 1)))
 			if got := untouched.Row(0); !slices.Equal(got, before) {
 				t.Fatalf("continuation-only appearance changed %+v to %+v", before, got)
@@ -412,7 +396,7 @@ func TestAdjacentAppearanceRegionsApplyToEachAtomOnce(t *testing.T) {
 
 func TestZeroWidthClusterJoinsTheCellToItsLeft(t *testing.T) {
 	s := grid.NewSurface(3, 1)
-	// A combining acute arriving on its own after the letter it modifies.
+	// é is written as e and a combining accent.
 	s.View().Text(0, 0, "éx", grid.Style{})
 	if got := gridtest.CellAt(s, 0, 0).Content(); got != "é" {
 		t.Fatalf("cell 0 = %q, want the mark folded into the letter", got)
@@ -457,7 +441,6 @@ func TestSubViewNarrowsAndKeepsItsOwnCoordinates(t *testing.T) {
 	if got := gridtest.Row(s, 1); got != "..abc....." {
 		t.Fatalf("row 1 = %q, want the write placed and clipped by the sub-view", got)
 	}
-	// A nested view cannot widen what it was given.
 	wider := inner.Sub(grid.Area(-5, 0, 20, 1))
 	wider.Text(0, 0, "ZZZZZZZZZZ", grid.Style{})
 	if got := gridtest.Row(s, 1); got != "..ZZZ....." {
@@ -467,7 +450,6 @@ func TestSubViewNarrowsAndKeepsItsOwnCoordinates(t *testing.T) {
 
 func TestViewSizeIsNominalAndVisibleIsClipped(t *testing.T) {
 	s := grid.NewSurface(6, 2)
-	// A widget laid out half off the right edge still lays out for its whole box.
 	v := s.View().Sub(grid.Area(4, 0, 6, 1))
 	if w, _ := v.Size(); w != 6 {
 		t.Fatalf("Size width = %d, want the box it was laid out into", w)
@@ -482,7 +464,6 @@ func TestZeroViewDrawsNowhere(t *testing.T) {
 	if !v.Empty() {
 		t.Fatal("the zero grid.View claims it can draw")
 	}
-	// None of these may panic: a widget given no room still runs its draw code.
 	v.Fill(grid.Area(0, 0, 5, 5), grid.Style{})
 	v.Blend(grid.Area(0, 0, 5, 5), grid.RGBColor(1, 2, 3), 1)
 	v.Fade(grid.Area(0, 0, 5, 5), 1)
@@ -528,9 +509,6 @@ func TestColorBlend(t *testing.T) {
 	if got := black.Blend(white, 2); got != white {
 		t.Fatal("opacity above one did not clamp to the overlay")
 	}
-	// A colour that defers to the terminal is not a number, so a blend involving one
-	// cannot be computed. What cannot be resolved is left alone rather than guessed
-	// at — see [grid.Ground] for where the numbers come from.
 	if got := (grid.Color{}).Blend(white, 0.5); !got.Default() {
 		t.Fatal("blending from the terminal default invented a value for it")
 	}
@@ -549,14 +527,11 @@ func TestGroundResolvesWhatWasLeftToTheTerminal(t *testing.T) {
 		t.Error("resolving a style dropped its attributes")
 	}
 
-	// What was stated stays stated: resolving fills gaps and decides nothing else.
 	stated := grid.Style{FG: grid.RGBColor(1, 2, 3), BG: grid.RGBColor(4, 5, 6)}
 	if got := ground.Resolve(stated); got != stated {
 		t.Errorf("a fully stated style resolved to %+v, want it untouched", got)
 	}
 
-	// A terminal that said nothing leaves the style alone, which is what makes an
-	// unanswered probe cost a missing effect rather than a wrong colour.
 	if got := (grid.Ground{}).Resolve(grid.Style{}); got != (grid.Style{}) {
 		t.Errorf("an unknown terminal resolved an unstyled cell to %+v", got)
 	}
@@ -574,16 +549,11 @@ func TestBlendMixesEveryCellItCoversAndKeepsTheContent(t *testing.T) {
 	if got := gridtest.CellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
 		t.Errorf("foreground = %+v, want it half way to the sheet", got)
 	}
-	// Only what it covers. A sheet is a rectangle, and a cell outside it is not part
-	// of the thing receding.
 	if got := gridtest.CellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{R: 255, G: 255, B: 255}) {
 		t.Errorf("the cell beside the sheet became %+v", got)
 	}
 }
 
-// TestBlendResolvesThroughTheSurfacesGround is the whole point of asking the
-// terminal what it draws with. A cell nobody coloured is the commonest cell there
-// is, and until the answer arrives it cannot be mixed with anything.
 func TestBlendResolvesThroughTheSurfacesGround(t *testing.T) {
 	s := grid.NewSurface(2, 1)
 	s.View().Text(0, 0, "ab", grid.Style{})
@@ -602,8 +572,6 @@ func TestBlendResolvesThroughTheSurfacesGround(t *testing.T) {
 	}
 }
 
-// TestFadeDissolvesEachCellIntoWhateverItIsDrawnOn — which is a different colour in
-// every cell, and is why this takes no colour of its own.
 func TestFadeDissolvesEachCellIntoWhateverItIsDrawnOn(t *testing.T) {
 	s := grid.NewSurface(3, 1)
 	v := s.View()
@@ -619,18 +587,13 @@ func TestFadeDissolvesEachCellIntoWhateverItIsDrawnOn(t *testing.T) {
 	if got := gridtest.CellAt(s, 1, 0).Style.FG.RGB(); got != (grid.RGB{R: 160, G: 160, B: 160}) {
 		t.Errorf("over a lighter cell the text is %+v, want it to have gone a shorter way", got)
 	}
-	// The background is what the text dissolves into, so it is not itself moved.
 	if got := gridtest.CellAt(s, 1, 0).Style.BG.RGB(); got != (grid.RGB{R: 0x40, G: 0x40, B: 0x40}) {
 		t.Errorf("the background moved to %+v", got)
 	}
-	// A cell on the terminal's own background over a terminal that never said what
-	// that is has nothing to dissolve into, and keeps what it had.
 	if got := gridtest.CellAt(s, 2, 0).Style.FG; got != white {
 		t.Errorf("over an unknown terminal the text became %+v", got.RGB())
 	}
 
-	// Nothing asked for is nothing done, which is what keeps a header that is not
-	// moving from being rewritten every frame.
 	before := gridtest.CellAt(s, 0, 0)
 	v.Fade(s.Bounds(), 0)
 	if got := gridtest.CellAt(s, 0, 0); got != before {
@@ -638,8 +601,6 @@ func TestFadeDissolvesEachCellIntoWhateverItIsDrawnOn(t *testing.T) {
 	}
 }
 
-// TestBlendClipsToTheViewBecauseADrawingViewIsABox: a widget cannot dim what is
-// outside its box any more than it can draw there.
 func TestBlendClipsToTheViewBecauseADrawingViewIsABox(t *testing.T) {
 	s := grid.NewSurface(4, 1)
 	white := grid.Style{FG: grid.RGBColor(0xFF, 0xFF, 0xFF)}
@@ -656,8 +617,6 @@ func TestBlendClipsToTheViewBecauseADrawingViewIsABox(t *testing.T) {
 	}
 }
 
-// TestSurfaceKeepsItsGroundAcrossAResize because it describes the terminal and not
-// the contents: a resize blanks the cells, and the terminal is still the same one.
 func TestSurfaceKeepsItsGroundAcrossAResize(t *testing.T) {
 	ground := grid.Ground{BG: grid.RGBColor(0x1A, 0x1B, 0x26)}
 	s := grid.NewSurface(2, 1)
@@ -701,8 +660,6 @@ func TestFirstFrameRepaintsAndAnIdenticalFrameIsSilent(t *testing.T) {
 	if !strings.Contains(first, "abcd") {
 		t.Fatalf("first frame = %q, want the content painted", first)
 	}
-	// An unchanged frame writes nothing: not the cells, not the frame markers,
-	// and above all not a cursor command, which would restart the blink.
 	if second := flush(t, s, grid.Cursor{}, draw); second != "" {
 		t.Fatalf("unchanged frame wrote %q, want silence", second)
 	}
@@ -725,7 +682,8 @@ func TestDiffWritesOnlyWhatChanged(t *testing.T) {
 	if strings.Contains(out, "unchanged") {
 		t.Fatalf("frame = %q, want the untouched row left alone", out)
 	}
-	// Hyperlink close, the reset pair, one position, and one glyph.
+	// This is enough to close a link, reset the style twice, move the cursor and write one
+	// character.
 	if len(out) > 27 {
 		t.Fatalf("frame = %q (%d bytes), want a minimal stream", out, len(out))
 	}
@@ -740,11 +698,9 @@ func TestCursorCommands(t *testing.T) {
 		t.Fatalf("first frame = %q, want the cursor shown", first)
 	}
 
-	// Same cursor, same cells: silence, so the blink timer survives.
 	if out := flush(t, s, at(1, 0), func(v grid.View) { v.Text(0, 0, "ab", grid.Style{}) }); out != "" {
 		t.Fatalf("idle frame = %q, want silence", out)
 	}
-	// Moved: repositioned, and not re-shown.
 	out := flush(t, s, at(2, 1), func(v grid.View) { v.Text(0, 0, "ab", grid.Style{}) })
 	if !strings.Contains(out, "\x1b[2;3H") {
 		t.Fatalf("frame = %q, want the cursor moved to row 2 column 3", out)
@@ -752,7 +708,6 @@ func TestCursorCommands(t *testing.T) {
 	if strings.Contains(out, "\x1b[?25h") {
 		t.Fatalf("frame = %q, want no redundant show", out)
 	}
-	// Hidden: one command, and nothing else.
 	out = flush(t, s, grid.Cursor{}, func(v grid.View) { v.Text(0, 0, "ab", grid.Style{}) })
 	if out != "\x1b[?25l" {
 		t.Fatalf("frame = %q, want only the hide", out)
@@ -797,8 +752,6 @@ func TestWritingCellsReanchorsAnUnmovedCursor(t *testing.T) {
 	cursor := grid.Cursor{Visible: true, Pos: image.Pt(0, 0)}
 	flush(t, s, cursor, func(v grid.View) { v.Text(0, 0, "aa", grid.Style{}) })
 
-	// The glyph left the terminal's cursor after it, so the frame has to say
-	// where the cursor belongs even though it did not move.
 	out := flush(t, s, cursor, func(v grid.View) { v.Text(0, 0, "ab", grid.Style{}) })
 	if strings.Count(out, "\x1b[1;1H") != 1 {
 		t.Fatalf("frame = %q, want the cursor re-anchored once", out)
@@ -825,7 +778,6 @@ func TestScrollUsesTheTerminalsOwnShift(t *testing.T) {
 		}
 	})
 
-	// The same content one row higher, with a new row at the bottom: a pure shift.
 	out := flush(t, s, grid.Cursor{}, func(v grid.View) {
 		for y := range h - 1 {
 			v.Text(0, y, rows[y+1], grid.Style{})
@@ -905,9 +857,8 @@ func hyperlinkOpens(out string) []hyperlinkOpen {
 	return opens
 }
 
-// A full-screen frame reaches the terminal in pieces: a link broken onto the next
-// row, then only the part a later frame changed. Without an id, VTE and tmux give
-// each OSC 8 an identity of its own and hover underlines the pieces separately.
+// Without an id, VTE and tmux take every OSC 8 for a link of its own and underline the
+// pieces separately.
 func TestAHyperlinkKeepsOneIdentityWhereverItIsPainted(t *testing.T) {
 	const target, other = "https://example.test/wrapped", "https://example.test/other"
 	s := grid.NewScreen(6, 3)
@@ -941,7 +892,7 @@ func TestAHyperlinkKeepsOneIdentityWhereverItIsPainted(t *testing.T) {
 func TestHyperlinkTargetsReachTheWireAsPrintableASCII(t *testing.T) {
 	for _, tc := range []struct{ target, wire string }{
 		{"https://例子.test/终端?q=a b", "https://%E4%BE%8B%E5%AD%90.test/%E7%BB%88%E7%AB%AF?q=a%20b"},
-		// Already a URI: its escapes are not escaped again.
+		// This one is a URI already, so nothing is escaped again.
 		{"https://example.test/%E7%BB%88?q=a%20b", "https://example.test/%E7%BB%88?q=a%20b"},
 	} {
 		s := grid.NewSurface(4, 1)
@@ -959,9 +910,6 @@ func TestHyperlinkTargetsReachTheWireAsPrintableASCII(t *testing.T) {
 
 func TestHyperlinkTargetWithControlBytesIsDropped(t *testing.T) {
 	s := grid.NewScreen(10, 1)
-	// A target carrying the string terminator could close the sequence early and
-	// have what follows read as terminal commands. Cells can be filled from tool
-	// output, so this is a trust boundary rather than a formatting nicety.
 	out := flush(t, s, grid.Cursor{}, func(v grid.View) {
 		v.Text(0, 0, "x", grid.Style{})
 		v.Link(0, 0, 1, "https://ok\x1b\\\x1b]0;pwned\x07")
@@ -978,24 +926,13 @@ func TestStyleIsStatedOncePerRun(t *testing.T) {
 	s := grid.NewScreen(8, 1)
 	red := grid.Style{FG: grid.RGBColor(255, 0, 0)}
 	out := flush(t, s, grid.Cursor{}, func(v grid.View) { v.Text(0, 0, "abcd", red) })
-	// One SGR for the run, plus the frame's opening and closing resets.
 	if got := strings.Count(out, "\x1b[0;38;2;255;0;0m"); got != 1 {
 		t.Fatalf("frame = %q, want one style statement, got %d", out, got)
 	}
 }
 
-// sgrSequences finds the style statements in a frame. Everything else the renderer
-// emits — cursor positions, mode changes, the cursor shape — is addressed elsewhere.
 var sgrSequences = regexp.MustCompile(`\x1b\[0[0-9;]*m`)
 
-// TestStyleIsComparedAfterColourDepthIsApplied. Four truecolor reds are four colours
-// on a terminal that can show them, one palette entry on terminals that cannot, and
-// no colour at all without one. The comparison that decides whether to restate a
-// style has to be the representation the terminal receives, because restating a style
-// it already holds costs bytes and changes nothing on screen.
-//
-// The truecolor row is the half that keeps this honest: collapsing everything would
-// satisfy the other three rows and lose colours the terminal was able to draw.
 func TestStyleIsComparedAfterColourDepthIsApplied(t *testing.T) {
 	styles := []grid.Style{
 		{FG: grid.RGBColor(128, 0, 0)},
@@ -1003,8 +940,7 @@ func TestStyleIsComparedAfterColourDepthIsApplied(t *testing.T) {
 		{FG: grid.RGBColor(132, 0, 0)},
 		{FG: grid.RGBColor(134, 0, 0)},
 	}
-	// Every frame opens and closes with a reset, so one statement is the fewest a
-	// coloured frame can hold and two is the fewest a colourless one can.
+	// Every frame also resets the style twice.
 	for _, test := range []struct {
 		name  string
 		depth grid.Depth
@@ -1030,10 +966,6 @@ func TestStyleIsComparedAfterColourDepthIsApplied(t *testing.T) {
 	}
 }
 
-// TestAttributesWithNoTerminalCodeDoNotRestateAStyle covers the other half of what a
-// style becomes on the wire. An attribute this renderer has no SGR code for is never
-// emitted, so two styles differing only in one are the same style to the terminal and
-// the second must not provoke a sequence that would say exactly what is already true.
 func TestAttributesWithNoTerminalCodeDoNotRestateAStyle(t *testing.T) {
 	const unmapped grid.Attr = 1 << 7
 
@@ -1066,8 +998,6 @@ func TestEncodeRowContainsItsAppearanceWithoutAbsolutePositioning(t *testing.T) 
 	if !strings.Contains(row, "hi") {
 		t.Fatalf("row = %q, want the text", row)
 	}
-	// Trailing blanks are not printed: they cost bytes for nothing and, on a
-	// full-width row, wrap the cursor before the caller asked it to.
 	if strings.HasSuffix(row, " ") {
 		t.Fatalf("row = %q, want the blank tail dropped", row)
 	}
@@ -1122,7 +1052,6 @@ func TestEncodeRowDropsAppearanceThatCannotOwnATruncatedAtom(t *testing.T) {
 	}
 }
 
-// failWriter fails after letting n bytes through.
 type failWriter struct{ n int }
 
 func (w *failWriter) Write(p []byte) (int, error) {
@@ -1177,8 +1106,6 @@ func TestCopyRowsLiftsRowsBetweenSurfaces(t *testing.T) {
 	if got := gridtest.Row(dst, 1); got != "dddd" {
 		t.Fatalf("row 1 = %q", got)
 	}
-	// Out-of-range rows are skipped rather than fatal, which is what lets a
-	// caller lift the visible slice of an over-tall item into place.
 	dst.CopyRows(src, 3, 1, 4)
 	if got := gridtest.Row(dst, 1); got != "dddd" {
 		t.Fatalf("row 1 = %q, want the copy to have stopped at the edge", got)
@@ -1186,10 +1113,6 @@ func TestCopyRowsLiftsRowsBetweenSurfaces(t *testing.T) {
 }
 
 func TestControlCharactersNeverReachACell(t *testing.T) {
-	// Cells are filled from tool output and model output. A control byte stored in
-	// one would be written to the terminal verbatim on the next repaint: a tab or
-	// carriage return would move the cursor out from under the renderer, and an
-	// escape would begin a sequence the terminal obeys.
 	s := grid.NewSurface(20, 1)
 	s.View().Text(0, 0, "a\x1b]0;title\x07b\tc\rd", grid.Style{})
 
@@ -1204,9 +1127,6 @@ func TestControlCharactersNeverReachACell(t *testing.T) {
 }
 
 func TestControlCharactersAreNotFoldedIntoTheCellBefore(t *testing.T) {
-	// A zero-width cluster joins the cell to its left, and a control character
-	// measures zero. Folding one in would smuggle it into a cell that looks
-	// printable.
 	s := grid.NewSurface(4, 1)
 	s.View().Text(0, 0, "a\x1b", grid.Style{})
 	if got := gridtest.CellAt(s, 0, 0).Content(); got != "a" {
@@ -1216,7 +1136,6 @@ func TestControlCharactersAreNotFoldedIntoTheCellBefore(t *testing.T) {
 
 func TestTheCursorBelongsToWhoeverDrawsIt(t *testing.T) {
 	s := grid.NewScreen(20, 5)
-	// A widget speaks in its own coordinates; nobody in between carries the answer.
 	out := flush(t, s, grid.Cursor{}, func(v grid.View) {
 		v.Sub(grid.Area(4, 2, 10, 1)).PlaceCursor(3, 0, grid.CursorStyle{})
 	})
@@ -1239,8 +1158,6 @@ func TestAFrameNobodyPlacedTheCursorInHasNoCursor(t *testing.T) {
 func TestAWidgetScrolledOffScreenCannotMoveTheCursor(t *testing.T) {
 	s := grid.NewScreen(10, 2)
 	out := flush(t, s, grid.Cursor{}, func(v grid.View) {
-		// The box starts past the right edge, so it has nowhere to draw and no say
-		// over the cursor either.
 		v.Sub(grid.Area(20, 0, 5, 1)).PlaceCursor(0, 0, grid.CursorStyle{})
 	})
 	if strings.Contains(out, "\x1b[?25h") {
@@ -1249,14 +1166,10 @@ func TestAWidgetScrolledOffScreenCannotMoveTheCursor(t *testing.T) {
 }
 
 func TestPlacingTheCursorOnAPlainSurfaceIsHarmless(_ *testing.T) {
-	// A scratch surface is not a frame. Placing a cursor there means nothing, and
-	// meaning nothing is not the same as being an error.
 	grid.NewSurface(4, 1).View().PlaceCursor(1, 0, grid.CursorStyle{})
 }
 
 func TestASurfaceCanBeReadAsText(t *testing.T) {
-	// The way out for a program with no terminal: output being piped, a run under a
-	// build server, a transcript written to a file.
 	rows := grid.Render(12, 3, func(v grid.View) {
 		v.Text(0, 0, "hello 世界", grid.Style{FG: grid.RGBColor(255, 0, 0)})
 		v.Text(2, 2, "indented", grid.Style{})
@@ -1267,8 +1180,6 @@ func TestASurfaceCanBeReadAsText(t *testing.T) {
 			t.Fatalf("row %d is %q, want %q", i, rows[i], want[i])
 		}
 	}
-	// A wide cluster is written once and not twice: it is one thing that takes two
-	// columns, and text has no columns.
 	if got := len([]rune(rows[0])); got != 8 {
 		t.Fatalf("the row came to %d runes, want the text back as it was written", got)
 	}
@@ -1277,8 +1188,6 @@ func TestASurfaceCanBeReadAsText(t *testing.T) {
 	}
 }
 
-// picture is something that writes itself into a region of a frame, recording what
-// it was asked to do so a test can state the lifecycle rather than the bytes.
 type picture struct {
 	name string
 	log  *[]string
@@ -1432,8 +1341,6 @@ func TestChangingOnlyAPaintRegionStillProducesAFrame(t *testing.T) {
 			log = nil
 			out.Reset()
 
-			// The cells, bounds and cursor are unchanged; identity is the only
-			// difference and is still enough to replace what the terminal remembers.
 			canvas.Frame().Paint(grid.Area(1, 1, 4, 2), 2, second)
 			testcheck.NoError(t, flushCanvas(canvas, &out))
 			if got := strings.Join(log, ","); got != "erase first,paint second 4x2" {
@@ -1482,8 +1389,6 @@ func (p picture) Erase(w grid.PaintContext) error {
 }
 
 func TestAFrameKeepsRoomForSomethingItCannotDraw(t *testing.T) {
-	// What a cell cannot hold: a picture, a plot in pixels, anything whose contents
-	// are bytes the terminal understands and the grid does not.
 	var log []string
 	s := grid.NewScreen(10, 4)
 	var out bytes.Buffer
@@ -1504,24 +1409,18 @@ func TestAFrameKeepsRoomForSomethingItCannotDraw(t *testing.T) {
 		t.Fatalf("what it painted never reached the terminal: %q", out.String())
 	}
 
-	// The same thing in the same place is not painted again: an unchanged frame is
-	// silent about its regions as it is about its cells.
 	log = nil
 	draw(box, 1, "a")
 	if len(log) != 0 {
 		t.Fatalf("an unchanged region did %v", log)
 	}
 
-	// Moved is erased and painted again, in that order: a terminal that remembers
-	// what it was shown would otherwise hold both until the old one was taken away.
 	log = nil
 	draw(grid.Area(2, 1, 6, 3), 1, "a")
 	if len(log) != 2 || log[0] != "erase a" || log[1] != "paint a 6x3" {
 		t.Fatalf("a region that moved did %v", log)
 	}
 
-	// A different picture in the same place replaces it, and a frame that asks for
-	// none takes it away.
 	log = nil
 	draw(grid.Area(2, 1, 6, 3), 2, "b")
 	if len(log) != 2 || log[0] != "erase a" || log[1] != "paint b 6x3" {
@@ -1537,8 +1436,6 @@ func TestAFrameKeepsRoomForSomethingItCannotDraw(t *testing.T) {
 }
 
 func TestARegionThatDoesNotFitIsNotPainted(t *testing.T) {
-	// Half a picture squashed into the part that fits is worse than none: this layer
-	// knows how many cells a region has and nothing about what is in it.
 	var log []string
 	s := grid.NewScreen(10, 4)
 	var out bytes.Buffer
@@ -1551,9 +1448,6 @@ func TestARegionThatDoesNotFitIsNotPainted(t *testing.T) {
 }
 
 func TestWhatWasPaintedIsSaidAgainAfterAFullRepaint(t *testing.T) {
-	// A repaint says nothing about a region: what a terminal remembers being shown is
-	// not a cell, and writing over the cells does not undo it. So a resize, or a
-	// terminal handed to something else and taken back, starts the region again.
 	var log []string
 	s := grid.NewScreen(10, 4)
 	var out bytes.Buffer

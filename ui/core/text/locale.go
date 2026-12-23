@@ -2,13 +2,8 @@ package text
 
 import "strings"
 
-// PrefersUnicode reports whether a POSIX locale should select Unicode terminal
-// text. An empty locale keeps the modern Unicode default; C, POSIX, a language
-// without an encoding, and a locale naming another encoding return false.
-//
-// Resolving which locale belongs to a terminal is a transport concern. Interpreting
-// how that locale constrains text belongs here, beside the text that must be
-// representable in it.
+// PrefersUnicode reports whether a POSIX locale allows Unicode text. An empty one does. C,
+// POSIX, a language without an encoding and any encoding but UTF-8 do not.
 func PrefersUnicode(value string) bool {
 	if value == "" {
 		return true

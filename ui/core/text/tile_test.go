@@ -64,8 +64,6 @@ func TestTileKeepsTabOriginsAndIndependentMarks(t *testing.T) {
 	}
 }
 
-// A repetition cut by the right edge keeps what fits whole and drops a wide cluster
-// that would straddle it, keeping the cluster's style and link where it is drawn.
 func TestTileCutsItsLastRepetitionAtTheEdge(t *testing.T) {
 	style := grid.Style{Attr: grid.Bold}
 	const target = "https://example.test/divider"

@@ -9,31 +9,28 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// ErrSequenceTooLong bounds retained escape syntax. The bound applies to whole
-// sequences as well as incomplete ones so acceptance cannot depend on read splits.
+// ErrSequenceTooLong reports a sequence refused for its length, however reads split
+// it.
 var ErrSequenceTooLong = fmt.Errorf("ansi: sequence exceeds %d bytes", maxSequenceBytes)
 
 const maxSequenceBytes = 1 << 16
 
-// Scanner assembles [Piece]s across arbitrary input chunks. Pieces are borrowed
-// only during the visitor call; retained strings must be cloned. Incomplete escapes
-// and UTF-8 stay pending. The zero value is ready. A Scanner belongs to one goroutine
-// and must not be copied after first use. Visitors may read Pending; reentering
-// Feed or Reset panics.
+// Scanner assembles [Piece]s across chunks. Their strings are borrowed for the
+// visitor call. The zero value is ready. A Scanner belongs to one goroutine and must
+// not be copied after first use.
 type Scanner struct {
 	_      identity.NoCopy
 	active bool
 	held   strings.Builder
 	cursor sequenceCursor
-	// The minimal prefix that still recognizes the end of a refused sequence.
+	// discarded is the shortest prefix that still finds the end of a refused sequence.
 	discarded string
 }
 
-// Feed visits complete pieces in order. Visitor errors stop scanning; panics
-// propagate. Both discard the remainder because a rejected chunk cannot resume
-// safely. [ErrSequenceTooLong] instead consumes the entire refused sequence and
-// continues, preventing its body from becoming text. A later visitor failure is
-// joined with any earlier framing error. A nil visitor panics before consuming bytes.
+// Feed visits complete pieces in order. An error or a panic from visit drops the rest
+// of the chunk. A sequence over the limit is skipped whole and reported as
+// [ErrSequenceTooLong] once the pieces after it were visited. It panics for a nil
+// visitor and inside a visitor.
 func (s *Scanner) Feed(chunk string, visit func(Piece) error) error {
 	s.requireIdle()
 	if visit == nil {
@@ -110,8 +107,8 @@ func (s *Scanner) hold(source fragments) error {
 		return nil
 	}
 	first := s.discarded == ""
-	// Resume a refused sequence from its introducer and any ambiguous ESC
-	// or CSI intermediate. Its payload can be dropped immediately.
+	// A refused sequence resumes from its introducer and an ESC or CSI intermediate
+	// that is still undecided.
 
 	keep := [3]byte{Escape, source.at(1)}
 	n := 2
@@ -131,18 +128,13 @@ func (s *Scanner) hold(source fragments) error {
 	return nil
 }
 
-// Pending is the undecided suffix waiting for another chunk. The returned string
-// is valid until the next call to Feed or Reset.
-//
-// A sequence already refused for its length is not part of it: an owner settling the
-// end of a stream is asking what it still owes its consumer, and a refused sequence
-// is owed to nobody.
+// Pending is the undecided suffix waiting for another chunk, valid until the next
+// Feed or Reset. A sequence refused for its length is not part of it.
 func (s *Scanner) Pending() string {
 	return s.held.String()
 }
 
-// Reset drops an undecided suffix and returns the Scanner to its zero state.
-// It panics when called from this Scanner's active visitor.
+// Reset returns the Scanner to its zero state. It panics inside a visitor.
 func (s *Scanner) Reset() {
 	s.requireIdle()
 	s.reset()

@@ -10,7 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Runtime scenarios use an unstyled custom scene leaf, independent of base/kit.
 func fixtureElement(component interface {
 	Draw(view grid.View)
 	Handle(event input.Event) bool
@@ -32,8 +31,7 @@ func publish(runtime *program.InlineRuntime, body grid.Drawable) error {
 	return err
 }
 
-// after and every schedule from the owner goroutine, where FailNow cannot stop
-// the test. A refusal is reported with its cause and leaves nothing to stop.
+// after runs on the UI goroutine, where FailNow must not be called.
 func after(t *testing.T, runtime *program.Runtime, delay time.Duration, fn func()) func() {
 	t.Helper()
 	scope, err := runtime.NewScope(program.ScopeConfig{})

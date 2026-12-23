@@ -13,7 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// Partial fixtures exercise individual owner operations without running a frame loop.
 func (p *program) stopFixture() {
 	p.stopWork()
 	p.detach(new(error))

@@ -9,9 +9,6 @@ import (
 )
 
 func TestThePaletteRoundTripsThroughItsOwnIndices(t *testing.T) {
-	// Every entry of the cube and the ramp is exactly representable, so asking for
-	// the nearest index to a palette colour has to give that colour back. This is
-	// the check that catches an off-by-one in either direction of the arithmetic.
 	for index := 16; index < 256; index++ {
 		rgb := grid.PaletteRGB(uint8(index))
 		if got := rgb.Index256(); got != uint8(index) {
@@ -31,9 +28,9 @@ func TestThePaletteRegionsAreWhatXtermSays(t *testing.T) {
 		{231, grid.RGB{255, 255, 255}}, // last cell of the cube
 		{232, grid.RGB{8, 8, 8}},       // first step of the ramp
 		{255, grid.RGB{238, 238, 238}}, // last step of the ramp
-		{196, grid.RGB{255, 0, 0}},     // pure red in the cube
-		{46, grid.RGB{0, 255, 0}},      // pure green
-		{21, grid.RGB{0, 0, 255}},      // pure blue
+		{196, grid.RGB{255, 0, 0}},
+		{46, grid.RGB{0, 255, 0}},
+		{21, grid.RGB{0, 0, 255}},
 	} {
 		if got := grid.PaletteRGB(tc.index); got != tc.want {
 			t.Errorf("palette %d = %+v, want %+v", tc.index, got, tc.want)
@@ -42,9 +39,6 @@ func TestThePaletteRegionsAreWhatXtermSays(t *testing.T) {
 }
 
 func TestAGreyPrefersTheRampOverTheCube(t *testing.T) {
-	// The cube holds six greys and the ramp holds twenty-four. Searching only the
-	// cube is what turns every near-grey into a muddy brown, so this is the test
-	// that says the ramp is being searched at all.
 	for _, v := range []uint8{18, 28, 58, 88, 118, 148, 178, 208, 238} {
 		got := grid.RGB{v, v, v}.Index256()
 		if got < 232 {
@@ -54,8 +48,6 @@ func TestAGreyPrefersTheRampOverTheCube(t *testing.T) {
 }
 
 func TestNothingMapsIntoTheSixteenTerminalsRepaint(t *testing.T) {
-	// A terminal renders 0–15 however its theme likes, so an index chosen there is
-	// a colour nobody can predict. Every truecolor value has to land at 16 or above.
 	for _, c := range []grid.RGB{
 		{0, 0, 0}, {255, 255, 255}, {128, 0, 0}, {1, 1, 1}, {254, 254, 254},
 	} {
@@ -84,11 +76,6 @@ func TestTheNearestOfSixteenIsTheObviousOne(t *testing.T) {
 	}
 }
 
-// encode is what one styled cell puts on the wire at a depth.
-//
-// Through EncodeRow, which is the encoder callers actually reach: a test that
-// went behind it would be checking an implementation detail that happens to
-// agree with the public answer rather than the answer itself.
 func encode(style grid.Style, depth grid.Depth) string {
 	s := grid.NewSurface(1, 1)
 	s.View().Text(0, 0, "x", style)
@@ -133,7 +120,6 @@ func TestSixteenUsesThePlainAndBrightRanges(t *testing.T) {
 }
 
 func TestNoColorKeepsTheAttributesAndDropsTheColour(t *testing.T) {
-	// grid.Bold and underline still carry meaning in a transcript. A colour does not.
 	got := encode(grid.Style{FG: grid.RGBColor(255, 0, 0), Attr: grid.Bold | grid.Underline}, grid.NoColor)
 	if strings.Contains(got, "38") || strings.Contains(got, "31") {
 		t.Fatalf("sgr = %q, want no colour in it", got)
@@ -169,8 +155,6 @@ func TestRenderersUseTheSameColourDepth(t *testing.T) {
 }
 
 func TestChangingTheDepthRepaintsEverything(t *testing.T) {
-	// Every cell the terminal is holding was encoded at the old depth, so a change
-	// that only affected the next diff would leave the rest of the screen wrong.
 	s := grid.NewScreen(4, 1)
 	s.Frame().Text(0, 0, "ab", grid.Style{FG: grid.RGBColor(200, 30, 30)})
 	var first buffer
@@ -217,7 +201,6 @@ func (w *buffer) Write(p []byte) (int, error) { return w.b.Write(p) }
 func (w *buffer) String() string              { return w.b.String() }
 
 func TestDarkIsWeightedTheWayTheEyeIs(t *testing.T) {
-	// The themes people actually run, from both ends.
 	for _, tc := range []struct {
 		name string
 		c    grid.RGB
@@ -231,9 +214,7 @@ func TestDarkIsWeightedTheWayTheEyeIs(t *testing.T) {
 		{"tokyo night", grid.RGB{R: 0x1a, G: 0x1b, B: 0x26}, true},
 		{"a paper white", grid.RGB{R: 0xf5, G: 0xf5, B: 0xf5}, false},
 
-		// The pair an unweighted average gets backwards, which is the reason for
-		// weighting at all: these have the same mean and nothing like the same
-		// brightness.
+		// Both have the same mean, but blue looks much darker.
 		{"saturated blue", grid.RGB{B: 255}, true},
 		{"saturated green", grid.RGB{G: 255}, false},
 	} {
@@ -244,8 +225,6 @@ func TestDarkIsWeightedTheWayTheEyeIs(t *testing.T) {
 }
 
 func TestDarkSplitsTheRangeDownTheMiddle(t *testing.T) {
-	// A grey either side of the line, so the threshold itself is pinned and not
-	// only the obvious ends.
 	if !(grid.RGB{R: 127, G: 127, B: 127}).Dark() {
 		t.Error("the grey just below the middle was called light")
 	}
@@ -272,8 +251,6 @@ func TestAGroundIsLightOnlyWhenTheTerminalSaysSo(t *testing.T) {
 }
 
 func TestAPaletteEntryCrossesTheWireAsItsIndex(t *testing.T) {
-	// The terminal's theme decides what a palette entry looks like, so the entry is
-	// sent by index at every depth that has it, never as xterm's estimate of it.
 	for _, tc := range []struct {
 		style grid.Style
 		depth grid.Depth

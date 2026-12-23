@@ -43,8 +43,6 @@ func TestChordValidationAdmitsOnlyRepresentableShortcutIdentities(t *testing.T) 
 	}
 }
 
-// ParseChord reads only what Chord.String writes. A sign or leading zero in a
-// function key, or a control character, named a chord nothing reports.
 func TestParseChordRefusesSpellingsStringNeverWrites(t *testing.T) {
 	for _, spelling := range []string{"f+1", "ctrl+f+1", "f01", "f-1", "U+001F", "ctrl+U+0000"} {
 		if chord, ok := input.ParseChord(spelling); ok {
@@ -56,7 +54,6 @@ func TestParseChordRefusesSpellingsStringNeverWrites(t *testing.T) {
 	}
 }
 
-// A Kitty key number in the C0 or C1 range is not a printable identity.
 func TestExtendedKeyRefusesControlIdentities(t *testing.T) {
 	var p input.Parser
 	if events := p.Feed([]byte("\x1b[31u\x1b[133u")); len(events) != 0 {

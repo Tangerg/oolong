@@ -20,8 +20,7 @@ func TestInputPipeReturnsCreditsWhileTheOwnerQueueIsFull(t *testing.T) {
 		pipe := newInputPipe(ctx, nil, Environment{}, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 8})
 		defer func() { cancel(); <-pipe.done }()
 
-		// Delay two valid acknowledgements until the producer is waiting to send
-		// another event. They must still be consumed while the event queue is full.
+		// Return the credits of two events only after the queue is full.
 		for range 2 {
 			source.events <- input.Key{Rune: 'a'}
 			<-pipe.events
@@ -107,7 +106,7 @@ func TestInputEOFDoesNotWaitForAnAbsentCreditReader(t *testing.T) {
 				t.Fatal("last buffered event was not handled")
 			}
 		default:
-			// Release the regression's blocked goroutine before reporting failure.
+			// A bubble cannot end while one of its goroutines is blocked.
 			<-pipe.consumed
 			<-completed
 			t.Fatal("EOF left the owner waiting for a credit reader that had exited")

@@ -9,11 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// Detection is the one thing in this library that reads its environment rather
-// than asking the terminal and letting the request be ignored. A truecolor
-// sequence a terminal cannot read does not degrade, it prints wrong, and there is
-// no request that fails safely — so what it reads is worth stating exactly.
-
 func TestDetectDepth(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -32,9 +27,6 @@ func TestDetectDepth(t *testing.T) {
 		{"a dumb terminal", map[string]string{"TERM": "dumb"}, grid.NoColor},
 		{"a 256-colour TERM", map[string]string{"TERM": "xterm-256color"}, grid.Depth256},
 		{"tmux with 256", map[string]string{"TERM": "tmux-256color"}, grid.Depth256},
-		// The decision worth stating: plenty of terminals handle 24-bit colour and
-		// call themselves plain xterm, so treating what we do not recognise as
-		// sixteen colours would make the common case worse to fix the rare one.
 		{"an unrecognised TERM", map[string]string{"TERM": "xterm"}, grid.TrueColor},
 		{"something invented", map[string]string{"TERM": "myterm"}, grid.TrueColor},
 	} {
@@ -69,8 +61,7 @@ func TestDetectDepthUsesTheGivenEnvironment(t *testing.T) {
 	}
 }
 
-// unset clears a variable for the test and puts it back afterwards, which
-// t.Setenv does not offer on its own.
+// unset removes a variable for the test, which t.Setenv cannot do.
 func unset(t *testing.T, key string) {
 	t.Helper()
 	t.Setenv(key, "")

@@ -7,33 +7,31 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Screen owns double-buffered cells and the terminal publication model. Unchanged
-// frames write nothing so cursor blinking is undisturbed. A Screen must not be copied
-// after first use and belongs to one goroutine. Flush callbacks may read the canvas
-// but cannot mutate it or retained frame views; reentrant mutations panic.
+// Screen draws the whole terminal screen and writes only what changed. It belongs to
+// one goroutine and must not be copied after first use. Changing the canvas, or
+// writing to one of its views, from a callback of Prepare or Flush panics.
 //
-// Screen expects normal terminal autowrap. It suspends wrapping while a
-// split glyph could cross the right margin, then restores it. Terminals
-// with older width tables may display only part of a compound glyph.
+// The terminal must have autowrap on; Screen turns it off only while a glyph could
+// cross the right margin. A terminal with an older width table may show only part of
+// a compound glyph.
 type Screen struct {
 	_ identity.NoCopy
 	frameBuffer
 
 	cursor screenCursor
 
-	// The two buffers let a scroll compete with a plain repaint using their wire bytes.
+	// frame and scratch hold two encodings of one frame, a scroll and a plain diff. The
+	// shorter one is sent.
 	frame   painter
 	scratch painter
 
-	// full forces the next flush to repaint the composition, because the terminal's
-	// contents are no longer known: after a resize, or after something else has
-	// written to the terminal.
+	// full is set while the terminal's contents are unknown.
 	full bool
 }
 
 func NewScreen(w, h int) *Screen { return (NativeTarget{}).Screen(w, h) }
 
-// Screen creates a canvas fixed to the native destination for its lifetime.
+// Screen returns a canvas that accepts native resources of target.
 func (target NativeTarget) Screen(w, h int) *Screen {
 	return &Screen{
 		frameBuffer: newFrameBuffer(w, h, target),
@@ -41,26 +39,23 @@ func (target NativeTarget) Screen(w, h int) *Screen {
 	}
 }
 
-// Resize changes the screen's size. The next flush repaints everything: after a
-// resize the terminal has reflowed its own contents, and nothing about what it is
-// showing can be assumed.
+// Resize makes the next frame repaint everything if the size changed.
 func (s *Screen) Resize(w, h int) {
 	if s.resize(w, h) {
 		s.invalidate()
 	}
 }
 
-// SetDepth says how much colour the terminal can show. It forces a full repaint,
-// because every cell the terminal is holding was encoded at the old depth.
-// An invalid depth is a programmer error and panics before changing the canvas.
+// SetDepth sets the terminal's color depth. A change repaints everything, and an
+// invalid depth panics.
 func (s *Screen) SetDepth(d Depth) {
 	if s.setDepth(d) {
 		s.invalidate()
 	}
 }
 
-// Invalidate forgets what the terminal is showing, so the next flush repaints in
-// full. It is what to call after handing the terminal to another program.
+// Invalidate makes the next frame repaint everything. Call it after another program
+// has used the terminal.
 func (s *Screen) Invalidate() {
 	s.publication.requireIdle()
 	s.invalidate()
@@ -71,7 +66,8 @@ func (s *Screen) invalidate() {
 	s.cursor.forget()
 }
 
-// Prepare encodes a candidate frame without changing the accepted display.
+// Prepare encodes the frame. It does not count as shown until the [Output] is
+// committed.
 func (s *Screen) Prepare() (Output, error) {
 	return s.prepareOutput(s.encode)
 }
@@ -103,27 +99,23 @@ func (s *Screen) encode() ([]byte, func(), error) {
 	}, nil
 }
 
-// Flush synchronously writes one prepared transaction. Any partial write makes
-// this output session unusable; admission-based runtimes use Prepare instead.
+// Flush prepares, writes and commits one frame. A failed write ends the canvas. A
+// host with its own write queue uses [Screen.Prepare].
 func (s *Screen) Flush(w io.Writer) error {
 	return s.publication.commit(w, s.Prepare)
 }
 
-// Opaque painters go after the restored cells, in their registered drawing order.
 func (s *Screen) paintRegions() error {
 	if err := paintRegions(s.target, &s.frame.out, s.back.regions(), s.frame.moveToPoint); err != nil {
 		return err
 	}
 	if len(s.back.regions()) > 0 {
-		// Opaque output cannot update the encoder's cursor cache, so later
-		// cursor restoration must position explicitly.
+		// The encoder cannot see where a painter left the cursor.
 		s.frame.forcePos()
 	}
 	return nil
 }
 
-// A diff looks only at the band of rows that changed, which is empty for a frame
-// that changed nothing.
 func (s *Screen) paintCells(full bool) {
 	top, bottom, dirty := 0, s.back.h, everything
 	if !full {
@@ -148,7 +140,7 @@ func (s *Screen) paintShiftOrDiff(shifts []verticalShift, top, bottom int) {
 		}
 	}
 
-	// Past this length the plain diff cannot win, even before closing its last link.
+	// The plain diff has lost once it is as long as the best scroll.
 	s.scratch.restart(s.depth)
 	dirty := changedAgainst(s.front, s.back)
 	for row := top; row < bottom; row++ {
@@ -163,7 +155,6 @@ func (s *Screen) paintShiftOrDiff(shifts []verticalShift, top, bottom int) {
 	}
 }
 
-// screenCursor adds the absolute position that a Screen re-anchors against.
 type screenCursor struct {
 	belief cursorBelief
 	pos    image.Point
@@ -171,9 +162,8 @@ type screenCursor struct {
 
 func (c *screenCursor) forget() { c.belief.forget() }
 
-// emit re-anchors absolutely after any cell output: the terminal's advance over
-// cells is only estimated by ClusterWidth, so the painter's cursor belief can
-// differ from where the last glyph actually left the terminal cursor.
+// emit positions the cursor absolutely after any output, because a terminal may
+// advance differently from [ClusterWidth].
 func (c *screenCursor) emit(p *painter, next Cursor, cellsChanged bool) {
 	if !next.Visible {
 		p.out = c.belief.appendVisibility(p.out, false)

@@ -7,31 +7,22 @@ import (
 	"sync"
 )
 
-// ByteBatch is one owner-side delivery from a [ByteIngress].
-//
-// Data is the ordered concatenation of bytes accepted since the previous delivery.
-// The consumer owns it and may retain or change it after the callback returns. Final
-// is true exactly once, after every accepted byte; Err is meaningful only then. A nil
-// Err is successful completion.
+// ByteBatch is what a [ByteIngress] received since the last delivery. Data belongs to the
+// consumer. Final is true once, after every accepted byte, and Err then says how the
+// stream ended.
 type ByteBatch struct {
 	Data  []byte
 	Err   error
 	Final bool
 }
 
-// ByteIngress carries a lossless ordered byte stream to an interface owner.
+// ByteIngress carries an ordered stream of bytes to the UI goroutine. Write blocks while
+// too many bytes wait, so that a fast producer cannot fill the task queue, and writes that
+// wait together arrive as one batch.
 //
-// Write may block when limit bytes are waiting for the owner, applying backpressure
-// at the producer rather than growing [Dispatcher]'s general task queue. Adjacent
-// writes are combined and at most one delivery task is pending at a time. The
-// consumer is always called on the interface goroutine.
-//
-// Close or CloseWithError completes the stream after all accepted bytes. When the
-// program stops first, blocked writes return [ErrStopped], pending bytes are released,
-// and the consumer is not called from a background goroutine. A ByteIngress must be
-// closed by its producer; its internal cancellation waiter then exits. A ByteIngress
-// must not be copied after construction: its pending bytes,
-// backpressure and final delivery belong to one stream.
+// Its producer must close it. If the program ends first, blocked writes fail with
+// [ErrStopped] and the consumer is not called again. A ByteIngress must not be copied after
+// construction.
 type ByteIngress struct {
 	slot      *reservation
 	ownerDone <-chan struct{}
@@ -43,17 +34,15 @@ type ByteIngress struct {
 	room, done chan struct{}
 }
 
-// ByteIngressConfig owns the complete construction contract of a [ByteIngress].
-// Dispatcher and Consume are required. Limit is the maximum number of bytes accepted
-// but not yet taken by the interface owner and must be positive.
+// ByteIngressConfig requires a dispatcher, a consumer and a positive Limit, which is the
+// most bytes that may wait.
 type ByteIngressConfig struct {
 	Dispatcher Dispatcher
 	Limit      int
 	Consume    func(ByteBatch)
 }
 
-// NewByteIngress refuses a stopped or zero dispatcher because it has no owner
-// on which to invoke config.Consume.
+// NewByteIngress fails for a zero or stopped dispatcher.
 func NewByteIngress(config ByteIngressConfig) (*ByteIngress, error) {
 	if err := validateByteSink(config.Limit, config.Consume); err != nil {
 		return nil, err
@@ -92,8 +81,7 @@ func newByteIngress(slot *reservation, limit int, consume func(ByteBatch), owner
 	return i
 }
 
-// Write accepts p in order, blocking while limit bytes are pending. It copies p; the
-// caller may reuse p after Write returns. A partial count is accompanied by an error.
+// Write copies p. It blocks while Limit bytes wait. A partial count comes with an error.
 func (i *ByteIngress) Write(p []byte) (int, error) { return i.write(p, nil) }
 
 func (i *ByteIngress) write(p []byte, cancel <-chan struct{}) (n int, err error) {
@@ -127,9 +115,9 @@ func (i *ByteIngress) write(p []byte, cancel <-chan struct{}) (n int, err error)
 	return n, nil
 }
 
-// The consumer owns each drained slice, so a burst starts from zero capacity
-// every time. Double up to the byte limit to bound growth copies. A lone
-// short write allocates only its own bytes.
+// The consumer keeps each drained slice, so every burst starts without capacity.
+// Doubling up to the limit bounds the copies, and a short write on its own allocates only
+// its bytes.
 func (i *ByteIngress) appendBytes(chunk []byte) {
 	if needed := len(i.batch.Data) + len(chunk); needed > cap(i.batch.Data) {
 		old := i.batch.Data
@@ -139,12 +127,11 @@ func (i *ByteIngress) appendBytes(chunk []byte) {
 	i.batch.Data = append(i.batch.Data, chunk...)
 }
 
-// Close completes the stream successfully after all accepted bytes are delivered.
+// Close ends the stream after all accepted bytes.
 func (i *ByteIngress) Close() error { return i.CloseWithError(nil) }
 
-// CloseWithError completes the stream with err after all accepted bytes are
-// delivered. The first close wins. Bare [io.EOF] is normalized to successful
-// completion; wrapped or joined errors are preserved as failures.
+// CloseWithError ends the stream with err after all accepted bytes. The first close wins.
+// A bare [io.EOF] is a successful end.
 func (i *ByteIngress) CloseWithError(err error) error {
 	return i.close(streamResult(err))
 }
@@ -168,11 +155,10 @@ func (i *ByteIngress) close(cause error) error {
 	return nil
 }
 
-// Done closes after the final batch is consumed or the interface owner stops.
+// Done closes after the final batch was consumed or the program ended.
 func (i *ByteIngress) Done() <-chan struct{} { return i.done }
 
-// The pending batch already has a queued or claimed drain. A producer's
-// cancellation interrupts Write but leaves that batch and its final drain live.
+// Canceling a write leaves the pending batch alone, which already has its delivery.
 func (i *ByteIngress) admitDrain(cancel <-chan struct{}) error {
 	if i.batch.Final {
 		return io.ErrClosedPipe
@@ -240,8 +226,7 @@ func (i *ByteIngress) stop() {
 	}
 }
 
-// Taking the reservation under mu assigns settlement to either the final
-// callback or revocation. Final remains observable by subsequent writers.
+// Taking the reservation under mu decides between the final callback and revocation.
 func (i *ByteIngress) detach() *reservation {
 	slot := i.slot
 	i.slot = nil
@@ -257,7 +242,7 @@ func (i *ByteIngress) settle(slot *reservation) {
 	close(i.done)
 }
 
-// Closing admission must wake every blocked writer even without another owner turn.
+// No further turn of the UI goroutine may come to wake them.
 func (i *ByteIngress) wakeWriters() {
 	if i.room != nil {
 		close(i.room)

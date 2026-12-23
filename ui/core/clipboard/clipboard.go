@@ -1,5 +1,4 @@
-// Package clipboard owns OSC 52 queries and their uncorrelated replies. Cancelling
-// a read ends delivery, not the terminal's ability to answer it. Adapters own transport.
+// Package clipboard copies and reads text with OSC 52. The caller owns the transport.
 package clipboard
 
 import (
@@ -19,8 +18,7 @@ const (
 	escape       = string(rune(ansi.Escape))
 )
 
-// Selection uses wire identities so encoding and reply matching cannot drift.
-// Zero selects System at admission; an unknown value is refused.
+// Selection names a clipboard. Zero means [System].
 type Selection byte
 
 const (
@@ -29,23 +27,16 @@ const (
 )
 
 type Config struct {
-	// tmux's native OSC 52 path needs no wrapping. Passthrough is separate
-	// terminal policy and must be enabled by whoever owns the tmux session.
+	// TmuxPassthrough wraps requests for a tmux that allows passthrough. The OSC 52
+	// support of tmux itself needs no wrapping.
 	TmuxPassthrough bool
 }
 
-// MaxPayload is the largest text [Channel.Copy] will carry, in bytes.
-//
-// The bound exists because the far end has one too, and theirs is silent: a
-// terminal handed more than it will take does not copy the first part, it discards
-// the lot. Multiplexers impose another bound. A conservative size that survives
-// both is more useful than a larger request that reports success and vanishes. The
-// exported constant lets an application explain a refusal before it looks like a
-// copy that did nothing.
+// MaxPayload is the largest text [Channel.Copy] carries, in bytes. A terminal or
+// multiplexer that is sent more than it accepts silently drops all of it.
 const MaxPayload = 100_000
 
-// A silent terminal refusal must not leave the caller waiting for the session's
-// lifetime. This deadline never releases the uncorrelated protocol slot.
+// A terminal may refuse a query without answering it.
 const responseTimeout = 10 * time.Second
 
 var (
@@ -56,11 +47,13 @@ var (
 	ErrInterrupted = errors.New("clipboard: terminal ownership interrupted")
 )
 
-// Channel owns one OSC 52 path. Its zero value is ready and a nil receiver refuses
-// operations. Methods are concurrency-safe; a Channel must not be copied after use.
-// An unanswered query continues to own the path after its caller stops waiting.
-// A transport must keep the same Channel for its reply stream: constructing another
-// one cannot make that stream's uncorrelated outstanding replies safe to reuse.
+// Channel is the one OSC 52 path of a transport. The zero value is ready, and a nil
+// Channel refuses every operation. Methods are safe for concurrent use. A Channel
+// must not be copied after first use.
+//
+// A reply does not say which query it answers. A query therefore keeps the path until
+// its reply arrives, even after its caller stopped waiting, and a transport needs the
+// same Channel for as long as it reads replies.
 type Channel struct {
 	passthrough bool
 	mu          sync.Mutex
@@ -70,8 +63,7 @@ type Channel struct {
 type query struct {
 	selection      Selection
 	started, until time.Time
-	// A nil delivery means its one result has already been settled. The query
-	// itself stays pending until a matching wire reply discharges it.
+	// delivery is nil once the caller has its result.
 	delivery chan readResult
 }
 
@@ -82,15 +74,9 @@ type readResult struct {
 
 func New(cfg Config) *Channel { return &Channel{passthrough: cfg.TmuxPassthrough} }
 
-// Copy returns the sequence that asks the terminal to put text on a clipboard.
-//
-// The text is base64-encoded, which is what makes this safe to send at all: the
-// encoding's alphabet contains neither the escape byte nor the terminator, so no
-// text — pasted, downloaded, or produced by something hostile upstream — can end
-// the sequence early and have the rest of itself read as commands.
-//
-// A nil Channel refuses with [errors.ErrUnsupported], like [Channel.Read]; text
-// larger than [MaxPayload] is refused with [ErrTooLarge].
+// Copy returns the sequence that puts text on a clipboard. Text over [MaxPayload] is
+// refused with [ErrTooLarge]. The sequence carries it as base64, so no text can end
+// the sequence early.
 func (c *Channel) Copy(sel Selection, text string) (string, error) {
 	selection, valid := normalized(sel)
 	switch {
@@ -104,21 +90,14 @@ func (c *Channel) Copy(sel Selection, text string) (string, error) {
 	return c.wrap(encode(selection, base64.StdEncoding.EncodeToString([]byte(text)))), nil
 }
 
-// Read waits for one query's result, caller cancellation, or the response deadline.
-// send must admit synchronously without waiting for delivery or reentering Channel.
-// An error from send must guarantee that no bytes or queued write escaped admission;
-// physical delivery errors after admission cannot be reported as send errors.
-// A send error is returned unchanged and creates no query. ErrPending means an
-// earlier query still owns the wire, even if its caller timed out or cancelled.
+// Read sends a query and waits for its reply, for ctx or for the response deadline,
+// whichever settles first. An empty clipboard is a successful result.
 //
-// The first result settled under the channel lock wins. A decoded reply received
-// before admission or at the same clock instant cannot settle this read because
-// those timestamps cannot prove that the reply followed the query.
-// A reply received at/after its deadline settles DeadlineExceeded. Timely bytes
-// decoded after cancellation has settled cannot revive delivery. A cancellation
-// signal racing with reply settlement does not retract a reply that settles first.
-// A settled result remains successful even if the caller reads it later. Empty
-// clipboard contents are a successful empty result.
+// send hands the query over. It must not wait for delivery or call the Channel. If it
+// fails it must not have sent anything, and Read returns its error unchanged.
+// [ErrPending] means an earlier query still has the path.
+//
+// Only a reply that began after the query was sent counts.
 func (c *Channel) Read(ctx context.Context, sel Selection, send func(string) error) (string, error) {
 	selection, valid := normalized(sel)
 	if c == nil || send == nil {
@@ -149,23 +128,19 @@ func (c *Channel) Read(ctx context.Context, sel Selection, send func(string) err
 	return result.text, result.err
 }
 
-// Answer consumes a matching query reply, including invalid or empty payloads and
-// replies whose delivery has been revoked. Only consumption releases the wire slot.
-// A reply matches when it names the queried selection or none: tmux leaves the
-// field empty when the terminal it asked named several, as xterm names "s0" for an
-// unnamed query. Foreign selections and bytes not provably received after admission
-// remain unrelated input; equality cannot establish causal order or release the slot.
-// started is the first reply byte's receive time and completed is the last one's.
-// These are transport observations, not the later time the reply was decoded.
+// Answer takes a decoded reply and reports whether it answers the pending query. If so
+// the path is free again, even when the payload is invalid or nobody waits for it.
+// started and completed are when its first and last byte were received.
+//
+// A reply matches when it names the queried selection or none: tmux leaves the field
+// empty when the terminal it asked named several, as xterm names "s0" for an unnamed
+// query.
 func (c *Channel) Answer(params string, started, completed time.Time) bool {
 	return c.answer(params, started, completed, false)
 }
 
-// Reject consumes a complete reply whose payload the decoder refused to retain.
-// prefix must contain the complete selection and its semicolon. A partial frame
-// is not a reply: only its terminator authorizes this call. Matching and timing
-// follow Answer; a timely live result settles ErrResponse and a revoked result stays
-// revoked. A foreign or incomplete selection cannot release the wire slot.
+// Reject is Answer for a complete reply whose payload was too long to keep. prefix
+// holds its selection and semicolon. The waiting read fails with [ErrResponse].
 func (c *Channel) Reject(prefix string, started, completed time.Time) bool {
 	return c.answer(prefix, started, completed, true)
 }
@@ -198,8 +173,8 @@ func (c *Channel) answer(params string, started, completed time.Time, rejected b
 	return true
 }
 
-// Interrupt revokes delivery when foreground ownership changes. It does not
-// establish that the terminal forgot the query, so its wire slot remains occupied.
+// Interrupt fails the waiting read because the foreground changed hands. The terminal
+// can still answer, so the query keeps the path.
 func (c *Channel) Interrupt() {
 	if c == nil {
 		return
@@ -247,9 +222,7 @@ func (c *Channel) wrap(sequence string) string {
 	if !c.passthrough {
 		return sequence
 	}
-	// tmux DCS passthrough doubles every escape in the inner sequence. This stays
-	// here rather than becoming a generic terminal wrapper: it is a property of this
-	// capability, and unrelated protocols have different transport contracts.
+	// tmux passthrough doubles every escape of the inner sequence.
 	inner := strings.ReplaceAll(sequence, escape, escape+escape)
 	return ansi.DCSIntroducer + "tmux;" + inner + ansi.ST
 }
@@ -280,8 +253,7 @@ func decodePayload(payload string) (string, error) {
 	return value, nil
 }
 
-// encode wraps a payload in the sequence that carries it. ST is used rather than
-// BEL because multiplexers recognise the standard-named terminator more reliably.
+// Multiplexers recognize ST more reliably than BEL.
 func encode(sel Selection, payload string) string {
 	var b strings.Builder
 	b.WriteString(ansi.OSCPrefix(ansi.OSCClipboard))

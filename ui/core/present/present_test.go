@@ -60,7 +60,6 @@ func TestRequestsDuringDrawingBelongToTheNextFrame(t *testing.T) {
 	}
 }
 
-// drew records how a draw was asked for and what it queued.
 type drew struct {
 	calls int
 	full  bool
@@ -88,7 +87,6 @@ func TestNothingIsDrawnUntilSomethingAsks(t *testing.T) {
 	if presented(t, &p, epoch, d.draw) {
 		t.Fatal("drew a frame nobody asked for")
 	}
-	// And still nothing once something is drawn for the first time.
 	if presented(t, &p, epoch, d.draw) {
 		t.Fatal("drew a frame nobody asked for")
 	}
@@ -103,8 +101,6 @@ func TestManyRequestsCollapseIntoOneFrame(t *testing.T) {
 	if !presented(t, &p, epoch, d.draw) || d.calls != 1 {
 		t.Fatalf("drew %d times, want exactly one frame for ten requests", d.calls)
 	}
-	// The frame is in flight, so the next request must wait rather than stack a
-	// second frame behind the first.
 	p.Request()
 	if presented(t, &p, epoch, d.draw) {
 		t.Fatal("drew while a frame was still in flight")
@@ -125,7 +121,6 @@ func TestAFullRepaintRequestSurvivesCoalescing(t *testing.T) {
 	if !d.full {
 		t.Fatal("plain requests downgraded a full repaint")
 	}
-	// And it is consumed: the next frame is an ordinary one.
 	p.Wrote(1)
 	p.Request()
 	presented(t, &p, epoch, d.draw)
@@ -136,8 +131,6 @@ func TestAFullRepaintRequestSurvivesCoalescing(t *testing.T) {
 
 func TestAFrameThatQueuedNothingLeavesNothingInFlight(t *testing.T) {
 	var p present.Presenter
-	// An unchanged frame writes no bytes, so there is nothing to wait for and the
-	// next request must not be held.
 	d := drew{seq: 0}
 	p.Request()
 	presented(t, &p, epoch, d.draw)
@@ -152,8 +145,6 @@ func TestAcknowledgementOfALaterFrameReleasesAnEarlierOne(t *testing.T) {
 	d := drew{seq: 7}
 	p.Request()
 	presented(t, &p, epoch, d.draw)
-	// The writer reports progress in sequence order, so anything at or past the
-	// frame being waited for means it has landed.
 	p.Wrote(9)
 	p.Request()
 	if !presented(t, &p, epoch, d.draw) {
@@ -166,8 +157,6 @@ func TestThrottledRequestsAreSpacedOut(t *testing.T) {
 	d := drew{seq: 1}
 	const interval = 16 * time.Millisecond
 
-	// The first request is never throttled: nothing has been drawn to space it
-	// away from.
 	if !p.RequestBy(epoch, interval) {
 		t.Fatal("the first throttled request was turned away")
 	}
@@ -184,8 +173,6 @@ func TestThrottledRequestsAreSpacedOut(t *testing.T) {
 	if !armed || !due.Equal(epoch.Add(interval)) {
 		t.Fatalf("due at %v (armed %v), want %v", due, armed, epoch.Add(interval))
 	}
-	// Asking again inside the interval must not push the deadline out, or a
-	// continuous stream of requests would never come due.
 	p.RequestBy(epoch.Add(10*time.Millisecond), interval)
 	if again, _ := p.DueAt(); !again.Equal(due) {
 		t.Fatalf("deadline moved to %v, want it to stay at %v", again, due)
@@ -275,8 +262,6 @@ func TestClockReversalStartsANewPacingEpoch(t *testing.T) {
 }
 
 func TestAFrameInFlightHoldsEverythingBehindIt(t *testing.T) {
-	// Which is the whole of the backpressure: a terminal that has not finished with the
-	// last frame is not given another.
 	var p present.Presenter
 	d := drew{seq: 1}
 	p.Request()
@@ -295,9 +280,6 @@ func TestAFrameInFlightHoldsEverythingBehindIt(t *testing.T) {
 }
 
 func TestAThrottledRequestStillOwesAFrame(t *testing.T) {
-	// The interval decides when a frame is drawn, not whether. A request that only
-	// recorded a deadline would lose the last update of a burst: the loop would wake at
-	// the deadline, find nothing owed, and draw nothing.
 	var p present.Presenter
 	d := drew{seq: 1}
 	const interval = 16 * time.Millisecond
@@ -312,14 +294,12 @@ func TestAThrottledRequestStillOwesAFrame(t *testing.T) {
 	if presented(t, &p, epoch.Add(time.Millisecond), d.draw) {
 		t.Fatal("a frame was drawn before it was due")
 	}
-	// At the deadline it is drawn, without anyone having to ask a second time.
 	if !presented(t, &p, epoch.Add(interval), d.draw) {
 		t.Fatalf("the frame owed since the burst was never drawn")
 	}
 }
 
 func TestAskingForAFrameNowCancelsTheWait(t *testing.T) {
-	// A resize cannot be made to wait behind a token stream's pacing.
 	var p present.Presenter
 	d := drew{seq: 1}
 	const interval = 16 * time.Millisecond

@@ -1,5 +1,5 @@
-// Package content dispatches explicit format names to application-configured
-// renderers. It imports no format implementation and has no global registry.
+// Package content renders content by format name, with renderers the application
+// configures.
 package content
 
 import (
@@ -11,43 +11,35 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Format is an explicit content label, normalized by trimming space and folding
-// ASCII letters to lowercase. Labels contain letters, digits, '.', '+' or '-'.
+// Format names a kind of content with letters, digits, '.', '+' and '-'. Surrounding
+// space and ASCII case do not matter.
 type Format string
 
-// Renderer prepares passive content. The caller chooses the execution goroutine.
-// A readable result and an error may coexist. Results must remain semantically
-// stable while displayed; context does not make a renderer cancellable by itself.
+// Renderer prepares content on the goroutine that calls it. It may return a readable
+// result together with an error, and must not change the result afterwards.
 //
-// earlier is the caller's result for an earlier source of the same content, or
-// nil. A renderer may keep the parts of it that the new source still determines,
-// so a growing document costs its new tail instead of its whole length. It reads
-// earlier concurrently with its display and never mutates it, and anything it
-// does not recognize as its own work gives it nothing to keep.
+// earlier is the result for an earlier source of the same content, or nil. A renderer
+// may reuse the parts that source still determines. It must not change earlier, which
+// may be on display at the same time.
 type Renderer func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error)
 
-// Binding associates one format with its sole renderer.
 type Binding struct {
 	Format Format
 	Render Renderer
 }
 
-// Config contains the complete instance-local set of bindings.
 type Config struct{ Bindings []Binding }
 
-// Registry owns an immutable dispatch table. Concurrent calls are safe only when
-// the configured renderers support them; returned content has its own ownership.
+// Registry is an immutable set of renderers, as safe for concurrent use as they are.
 // The zero Registry is empty.
 type Registry struct{ renderers map[string]Renderer }
 
-// ErrUnknownFormat means that this instance has no implementation for a format.
 var ErrUnknownFormat = errors.New("content: unknown format")
 
-// ErrInvalidResult means a renderer returned nil content without an error.
 var ErrInvalidResult = errors.New("content: renderer returned no content")
 
-// New validates and copies the bindings. Duplicate normalized names, invalid
-// names and nil renderers fail construction; configuration order never wins.
+// New copies the bindings. It fails for an invalid or duplicate format and for a nil
+// renderer.
 func New(cfg Config) (*Registry, error) {
 	r := &Registry{renderers: make(map[string]Renderer, len(cfg.Bindings))}
 	for _, binding := range cfg.Bindings {
@@ -66,10 +58,8 @@ func New(cfg Config) (*Registry, error) {
 	return r, nil
 }
 
-// Render selects exactly one renderer for a one-shot result, so the renderer has
-// nothing earlier to keep. Cancellation before dispatch prevents the call; after
-// dispatch the renderer owns cancellation. Errors preserve their identity for
-// errors.Is/As. No alternative renderer is tried after failure.
+// Render calls the renderer bound to format, with no earlier result. It does not call
+// it once ctx is done.
 func (r *Registry) Render(ctx context.Context, format Format, source string) (grid.Drawable, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
@@ -89,8 +79,6 @@ func (r *Registry) Render(ctx context.Context, format Format, source string) (gr
 	return result, nil
 }
 
-// canonical is f as one dispatch key: trimmed, lowercase, and refused when it
-// holds anything a label may not.
 func (f Format) canonical() (string, error) {
 	name := strings.TrimSpace(string(f))
 	if name == "" {
@@ -105,8 +93,7 @@ func (f Format) canonical() (string, error) {
 	return strings.ToLower(name), nil
 }
 
-// Typed nils are possible through either renderer entry point. A missing body
-// can only represent failure, and an existing cause belongs to the renderer.
+// A typed nil is a missing result too.
 func checkedResult(body grid.Drawable, err error) (grid.Drawable, error) {
 	if !grid.IsNilDrawable(body) {
 		return body, err

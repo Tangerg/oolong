@@ -1,11 +1,8 @@
-// Package anim advances in caller-owned ticks so animations can pause and tests
-// can step them without a wall clock.
+// Package anim animates values in ticks its caller counts. It never reads a clock.
 package anim
 
 import "math"
 
-// EaseOutCubic settles gradually near the endpoint so a growing region appears
-// to arrive instead of stopping abruptly.
 func EaseOutCubic(t float64) float64 {
 	if t <= 0 {
 		return 0
@@ -17,16 +14,14 @@ func EaseOutCubic(t float64) float64 {
 	return 1 - u*u*u
 }
 
-// Transition is settled at zero until retargeted. Only Tick advances it, so
-// multiple transitions can share their owner's clock.
+// Transition eases a value to its target. The zero value is settled at zero.
 type Transition struct {
 	from, to float64
-	// A zero span represents a settled transition, including the zero value.
 	at, span uint64
 }
 
-// To retargets the transition, starting from wherever it is now. A span of zero
-// arrives immediately. Non-finite targets panic before changing the transition.
+// To starts a transition from the current value. A zero span arrives at once. A
+// non-finite target panics.
 func (t *Transition) To(target float64, span uint64) {
 	requireFinite(target)
 	t.from = t.Value()
@@ -38,8 +33,7 @@ func (t *Transition) To(target float64, span uint64) {
 	}
 }
 
-// Tick advances the transition by one step. It is safe to keep calling after it
-// has arrived, so a caller does not have to check before stepping.
+// Tick advances one step, and does nothing after arrival.
 func (t *Transition) Tick() {
 	if t.at < t.span {
 		t.at++

@@ -17,7 +17,8 @@ func TestScopeCloseDoesNotBlockReentryFromExternalStop(t *testing.T) {
 	external.stop = func() {
 		closed := make(chan struct{})
 		go func() { scope.Close(); close(closed) }()
-		// A mutex wait cannot advance a synctest clock, so this guard uses real time.
+		// Waiting for a mutex does not advance the clock of synctest, so this uses real
+		// time.
 		select {
 		case <-closed:
 		case <-time.After(5 * time.Second):

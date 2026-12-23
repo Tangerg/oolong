@@ -16,8 +16,8 @@ function color(cell, foreground) {
 function snapshot(terminal) {
   const buffer = terminal.buffer.active;
   const core = terminal._core;
-  // Headless's public API omits OSC 8 targets and live cursor modes. The pinned
-  // emulator owns those facts; an upstream contract change must fail this test.
+  // The public API of @xterm/headless has no hyperlink targets and no cursor modes, so
+  // this reads internals. The assertions report a version that changed them.
   assert.equal(typeof core._oscLinkService.getLinkData, 'function');
   assert.equal(typeof core.coreService.isCursorHidden, 'boolean');
   const rows = Array.from({ length: terminal.rows }, (_, y) => {
@@ -57,8 +57,8 @@ function snapshot(terminal) {
   };
 }
 
-// The pinned terminal uses Unicode 6. A narrow glyph leaves a styled blank.
-// When a sequence expands, only its allocated columns fit before the next atom.
+// xterm.js measures these with Unicode 6. A glyph that it takes for narrow leaves a blank
+// column, and a sequence that it splits is cut to the columns of the original.
 const legacyCells = new Map([
   ['x\u1ab0', ['x']],
   ['▪️', ['▪️', ' ']], ['❤️', ['❤️', ' ']], ['😀', ['😀', ' ']],

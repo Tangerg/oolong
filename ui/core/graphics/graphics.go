@@ -1,7 +1,5 @@
-// Package graphics keeps PNG pixel decoding outside terminal transport. Live
-// images need reusable handles and erasure; printed images do not. ImageOwner
-// binds transmissions to one destination. Sixel encoding is unavailable because
-// it would require pixel decoding.
+// Package graphics encodes PNG images for terminals. It passes the data on without
+// decoding pixels, so it cannot write sixel.
 package graphics
 
 import (
@@ -16,18 +14,16 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/enum"
 )
 
-// Protocol defaults to None so an unnegotiated destination receives no image
-// commands it might print as ordinary text.
+// Protocol is how a terminal takes images. The zero value sends none.
 type Protocol uint8
 
 const (
 	None Protocol = iota
-	// Kitty provides the named placements needed for live redraw and erasure.
+	// Kitty can name a placement, and so move or erase it.
 	Kitty
-	// ITerm2 is limited to printed output because placements cannot be named
-	// and erased independently.
+	// ITerm2 cannot name a placement, so it serves printed output only.
 	ITerm2
-	// Sixel is detected but cannot be encoded without pixel decoding.
+	// Sixel is detected and never written.
 	Sixel
 )
 
@@ -39,18 +35,14 @@ func (p Protocol) String() string { return enum.Name(protocolNames[:], p, "Proto
 type Persistence uint8
 
 const (
-	// Printed output needs no later erasure, so it is the weaker requirement and
-	// the zero value.
+	// Printed output is never erased.
 	Printed Persistence = iota
-	// Live is a region the interface redraws. An image there has to be placeable
-	// again on the next frame and removable on the frame after, which takes a
-	// protocol that lets an image be named.
+	// Live output is redrawn and removed, which takes a protocol that can name a placement.
 	Live
 )
 
-// Supports separates live placement from printed output because image support
-// without reusable handles cannot safely redraw an interactive region. It answers
-// for what this package can write: Sixel is detected, but nothing here encodes it.
+// Supports reports whether this package can write an image that lasts as long as where
+// requires.
 func (p Protocol) Supports(where Persistence) bool {
 	switch where {
 	case Live:
@@ -63,16 +55,12 @@ func (p Protocol) Supports(where Persistence) bool {
 }
 
 type Image struct {
-	// ID must be nonzero: Kitty treats zero as unspecified, which cannot name
-	// a transmission for later placement or deletion.
+	// ID is nonzero: Kitty reads zero as unspecified.
 	ID uint32
-	// Size is the image's size in pixels, for working out how many cells it should
-	// occupy with [Fit].
+	// Size is in pixels. [Fit] converts it to cells.
 	Size image.Point
 }
 
-// Both Kitty identities must be nonzero; zero means unspecified and cannot
-// address the transmission or placement for later removal.
 var (
 	errImageIdentity     = errors.New("graphics: image identity must be nonzero")
 	errPlacementIdentity = errors.New("graphics: placement identity must be nonzero")
@@ -81,18 +69,17 @@ var (
 // Kitty puts lower layers behind non-default cell backgrounds.
 const minimumImageLayer = math.MinInt32 / 2
 
-// ImagePlacement is one independently removable placement of transmitted data.
-// ID is nonzero and unique among simultaneous placements of the same image.
+// ImagePlacement is one visible placement of a transmitted image. Its ID is nonzero and
+// unique among the placements of that image.
 type ImagePlacement struct {
 	Image Image
 	ID    uint32
-	// Source selects source pixels. Its zero value displays the entire image.
+	// Source selects pixels of the image. The zero value is the whole image.
 	Source image.Rectangle
 }
 
-// Placement names one placement without transmitting or drawing it. It panics
-// when id is zero or when the image has no identity of its own.
-// Reusing an ID moves that placement; use different IDs to show one image twice.
+// Placement names a placement without drawing it. Using an ID again moves that
+// placement. It panics when id or the image's own ID is zero.
 func (i Image) Placement(id uint32) ImagePlacement {
 	placement := ImagePlacement{Image: i, ID: id}
 	if err := placement.identified(); err != nil {
@@ -119,10 +106,9 @@ func sourceBounds(size image.Point, source image.Rectangle) image.Rectangle {
 	return bounds.Intersect(source)
 }
 
-// Paint preserves the cursor and keeps native layers below text but above cell
-// backgrounds. The composition owns layer; zero and out-of-range layers are refused
-// before writing bytes. Zero cell dimensions retain the protocol's automatic sizing;
-// all geometry must fit its unsigned integers. A nonzero source must intersect the image.
+// Paint draws into size cells and leaves the cursor where it is. A zero dimension lets
+// the terminal choose it. layer is negative, which puts the image below text and above
+// cell backgrounds. Nothing is written when an argument is out of range.
 func (p ImagePlacement) Paint(w io.Writer, size image.Point, layer int) error {
 	if err := p.identified(); err != nil {
 		return err
@@ -151,7 +137,7 @@ func validKittyPoint(point image.Point) bool {
 	return point.X >= 0 && point.Y >= 0 && uint64(point.X) <= math.MaxUint32 && uint64(point.Y) <= math.MaxUint32
 }
 
-// Erase removes only this placement, retaining the image for later Paint calls.
+// Erase removes this placement and keeps the image.
 func (p ImagePlacement) Erase(w io.Writer) error {
 	if err := p.identified(); err != nil {
 		return err
@@ -159,8 +145,7 @@ func (p ImagePlacement) Erase(w io.Writer) error {
 	return writeCommand(w, fmt.Appendf(nil, eraseFormat, p.Image.ID, p.ID))
 }
 
-// Release destroys transmitted data and all placements. The handle must not be
-// painted again after Release; retransmission requires a fresh image identity.
+// Release deletes the image with all its placements.
 func (i Image) Release(w io.Writer) error {
 	if i.ID == 0 {
 		return errImageIdentity
@@ -168,14 +153,9 @@ func (i Image) Release(w io.Writer) error {
 	return writeCommand(w, fmt.Appendf(nil, releaseFormat, i.ID))
 }
 
-// Fit is the cell box an image of pixels should occupy, keeping its aspect ratio
-// and staying inside limit.
-//
-// cell is the size of one terminal cell in pixels. Nothing sensible can be
-// computed without positive image and cell dimensions, so an unusable argument
-// gives one cell rather than dividing by zero. Point keeps each two-dimensional
-// fact together, so callers cannot silently exchange a width from one coordinate
-// space with a height from another.
+// Fit returns the cells an image occupies at its own size, or the largest box within
+// limit that keeps its aspect ratio if that is smaller. cell is the size of a cell in
+// pixels. The result is one cell when a size is not positive.
 func Fit(pixels, cell, limit image.Point) image.Point {
 	limit.X, limit.Y = max(limit.X, 1), max(limit.Y, 1)
 	if pixels.X <= 0 || pixels.Y <= 0 || cell.X <= 0 || cell.Y <= 0 {
@@ -187,9 +167,9 @@ func Fit(pixels, cell, limit image.Point) image.Point {
 		return natural
 	}
 
-	// The exact width:height ratio in cells is (pxWidth * cellHeight) :
-	// (pxHeight * cellWidth). Rounding before choosing the tighter limit can
-	// distort even small pictures. The comparison can involve three full ints.
+	// The ratio in cells is (pixels.X * cell.Y) : (pixels.Y * cell.X). Rounding it before
+	// choosing the tighter limit distorts small pictures, and comparing it multiplies three
+	// ints.
 	var width, height, fromWidth, fromHeight big.Int
 	width.Mul(big.NewInt(int64(pixels.X)), big.NewInt(int64(cell.Y)))
 	height.Mul(big.NewInt(int64(pixels.Y)), big.NewInt(int64(cell.X)))
@@ -209,7 +189,7 @@ func ceilDiv(n, d int) int {
 	return quotient
 }
 
-// The binding axis guarantees the quotient fits the other axis's integer limit.
+// The quotient fits an int because the other axis is the binding one.
 func nearestCellExtent(numerator, denominator *big.Int) int {
 	var rounded big.Int
 	rounded.Rsh(denominator, 1)
@@ -218,10 +198,8 @@ func nearestCellExtent(numerator, denominator *big.Int) int {
 	return max(int(rounded.Int64()), 1)
 }
 
-// Detect chooses the protocol the driven terminal's environment implies. A
-// multiplexer drops image commands it was not configured to pass through, so a
-// multiplexed session starts with none. A probe's answers refine the result
-// through [Protocol.Negotiated].
+// Detect returns the protocol the environment implies. In a multiplexer that is none,
+// because one drops image commands unless it was configured to pass them.
 func Detect(env termenv.Lookup) Protocol {
 	if env.Multiplexed() {
 		return None
@@ -229,10 +207,9 @@ func Detect(env termenv.Lookup) Protocol {
 	return terminalProtocol(env.Terminal())
 }
 
-// Negotiated resolves probe answers against the protocol measured from the
-// environment before acquisition. A known name wins, because remote or
-// multiplexed sessions can name a different terminal in their environment;
-// sixel is the fallback.
+// Negotiated combines the protocol from the environment with the answers of a probe.
+// A known terminal name wins, because the environment of a remote or multiplexed
+// session can name another terminal. Sixel is the fallback.
 func (p Protocol) Negotiated(name string, sixel bool) Protocol {
 	if known := terminalProtocol(termenv.Recognize(name)); known != None {
 		return known
@@ -243,8 +220,7 @@ func (p Protocol) Negotiated(name string, sixel bool) Protocol {
 	return p
 }
 
-// terminalProtocol prefers Kitty where a terminal speaks both protocols,
-// because its handles support erasure and live redraw.
+// Some terminals speak both protocols. Kitty can also erase and redraw.
 func terminalProtocol(terminal termenv.Terminal) Protocol {
 	switch terminal {
 	case termenv.Kitty, termenv.Ghostty, termenv.WezTerm, termenv.Warp:

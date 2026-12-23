@@ -16,8 +16,8 @@ func observeExit(pid int) (int, os.Signal, error) {
 	if err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil); err != nil {
 		return 0, nil, err
 	}
-	// Linux aligns siginfo's union to a native word after three C ints. x/sys
-	// exposes the common header, but keeps the SIGCHLD payload opaque.
+	// Linux aligns the union in siginfo to a native word after three C ints. x/sys keeps the
+	// SIGCHLD payload opaque.
 	const headerWords = 3
 	const wordBytes = unsafe.Sizeof(uintptr(0))
 	const headerBytes = headerWords * unsafe.Sizeof(info.Signo)

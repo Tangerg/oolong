@@ -129,8 +129,6 @@ func feedRetained(t *testing.T, decoder *Decoder, chunk string) {
 	}
 }
 
-// A block outlives the call that built it, so its own storage, not a copy made
-// while reading it back, must hold no part of the caller's allocation.
 func TestNewBlockReleasesTheCallersAllocation(t *testing.T) {
 	source := strings.Repeat("discarded", 1<<12) + "kept" + "https://example.test"
 	text, link := source[len(source)-len("kepthttps://example.test"):][:len("kept")], source[len(source)-len("https://example.test"):]

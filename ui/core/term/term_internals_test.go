@@ -1,10 +1,5 @@
 package term
 
-// Tests of what this package keeps to itself: which escape sequences a session
-// writes to take a terminal over and the order it puts them back in, and the pump
-// that turns bytes into events. None of it has a public name, and ptytest asserts
-// the same properties end to end against a real terminal.
-
 import (
 	"bytes"
 	"errors"
@@ -54,9 +49,7 @@ func (d blockingDestination) Write(p []byte) (int, error) {
 }
 
 func TestOpenWithoutATerminal(t *testing.T) {
-	// Under a test runner standard input is not a terminal, which is exactly the
-	// case a caller has to handle rather than force: a program whose output is piped
-	// wants text, not frames.
+	// The standard input of a test is no terminal.
 	if _, err := Open(Config{}); !errors.Is(err, ErrNotTerminal) {
 		t.Fatalf("Open error = %v, want ErrNotTerminal", err)
 	}
@@ -71,7 +64,6 @@ func TestOpenRequiresBothTerminalFiles(t *testing.T) {
 	}
 }
 
-// driver runs a pump over channels a test controls.
 type driver struct {
 	raw     chan readResult
 	resized chan input.Resize
@@ -173,8 +165,6 @@ func TestPumpHoldsALoneEscapeThenDeliversIt(t *testing.T) {
 	defer close(d.stop)
 
 	d.feed([]byte("\x1b"))
-	// Held: it could still become a sequence, and guessing early would turn every
-	// arrow key into an Escape followed by a letter.
 	d.silent(t, grace/2)
 	if got := d.next(t).(input.Key).Code; got != input.Esc {
 		t.Fatalf("event = %v, want the Escape key once the wait was over", got)
@@ -185,7 +175,6 @@ func TestPumpDisarmsTheWaitWhenTheSequenceArrives(t *testing.T) {
 	d := newDriver(40 * time.Millisecond)
 	defer close(d.stop)
 
-	// The rest of the sequence arrives in a second read, which is normal.
 	d.feed([]byte("\x1b"))
 	d.feed([]byte("[A"))
 	if got := d.next(t).(input.Key).Code; got != input.Up {
@@ -206,9 +195,6 @@ func TestPumpReportsResizes(t *testing.T) {
 }
 
 func TestEveryModeTurnedOnIsTurnedBackOff(t *testing.T) {
-	// A mode left on outlives the process: mouse reporting still on means the shell
-	// prints escape sequences when the user moves the mouse, and the alternate
-	// screen still on means whatever was on screen before is gone.
 	all := Modes{altScreen: true, mouse: true, focus: true, keyboard: input.KeyboardAll}
 	enter, leave := all.Enter(), all.Leave()
 
@@ -223,8 +209,6 @@ func TestEveryModeTurnedOnIsTurnedBackOff(t *testing.T) {
 }
 
 func TestModesAreUndoneInTheOppositeOrder(t *testing.T) {
-	// The alternate screen is entered first and has to be left last, or the modes
-	// underneath are put back onto a screen that is about to be discarded.
 	all := Modes{altScreen: true, mouse: true, focus: true, keyboard: input.KeyboardAll}
 	enter, leave := all.Enter(), all.Leave()
 
@@ -254,16 +238,12 @@ func TestAModeNotAskedForIsNeverTouched(t *testing.T) {
 			t.Errorf("leaving turned off %q that was never on", unwanted)
 		}
 	}
-	// Bracketed paste is not optional: without it a pasted block arrives as
-	// keystrokes, and pasted code runs.
 	if !strings.Contains(enter, "\x1b[?2004h") || !strings.Contains(leave, "\x1b[?2004l") {
 		t.Error("bracketed paste is not handled unconditionally")
 	}
 }
 
 func TestLeavingAlwaysShowsTheCursor(t *testing.T) {
-	// A frame may have hidden it or changed its shape. Either state leaking into the
-	// shell afterwards makes the terminal look broken.
 	if !strings.Contains(Modes{}.Leave(), ansi.CursorReset.Sequence()) {
 		t.Error("leaving does not apply the configured protocol reset")
 	}
@@ -274,8 +254,6 @@ func TestLeavingAlwaysShowsTheCursor(t *testing.T) {
 
 func TestPumpDeliversTheLastKeystrokeWhenInputEnds(t *testing.T) {
 	d := newDriver(time.Second)
-	// The final read follows the bytes on the same channel. Neither a buffered
-	// keystroke nor the held Escape may be lost.
 	d.feed([]byte("ab\x1b"))
 	d.raw <- readResult{err: errors.New("end of input"), at: time.Now()}
 
@@ -365,9 +343,8 @@ func TestPumpClosesItsChannelWhenAskedToStop(t *testing.T) {
 }
 
 func TestParseXParseColor(t *testing.T) {
-	// The digit count is the precision, not padding. That is the whole of what
-	// this form gets wrong when it is read as hexadecimal and nothing else: "8"
-	// is eight fifteenths of full brightness, and "0008" is very nearly black.
+	// The number of digits is the precision: 8 is 8/15 of the brightness, and 0008 is
+	// almost black.
 	for _, tc := range []struct {
 		spec string
 		want grid.RGB
@@ -381,7 +358,7 @@ func TestParseXParseColor(t *testing.T) {
 		{"rgb:0008/0008/0008", grid.RGB{}},
 		{"rgb:FDFD/F6F6/E3E3", grid.RGB{R: 0xfd, G: 0xf6, B: 0xe3}},
 		{"rgb:0/8/f", grid.RGB{R: 0, G: 136, B: 255}},
-		// rxvt-unicode's answer for a translucent background.
+		// rxvt-unicode answers like this with a translucent background.
 		{"rgba:1a1a/1b1b/2626/c8c8", grid.RGB{R: 0x1a, G: 0x1b, B: 0x26}},
 		{"rgba:f/f/f/0", grid.RGB{R: 255, G: 255, B: 255}},
 	} {
@@ -397,8 +374,6 @@ func TestParseXParseColor(t *testing.T) {
 }
 
 func TestParseXParseColorRefusesWhatItCannotRead(t *testing.T) {
-	// A colour invented for a malformed answer is worse than no colour: it decides
-	// a whole theme, and nobody can tell it apart from one the terminal gave.
 	for _, spec := range []string{
 		"",
 		"rgb:",
@@ -421,8 +396,6 @@ func TestParseXParseColorRefusesWhatItCannotRead(t *testing.T) {
 }
 
 func FuzzParseXParseColorNeverPanicsAndStaysInRange(f *testing.F) {
-	// The colour a terminal answers with decides a whole theme, and it arrives on the
-	// same input a hostile process could be writing to.
 	for _, seed := range []string{
 		"", "rgb:", "rgb:0/0/0", "rgb:ffff/ffff/ffff", "rgb:1a1a/1b1b/2626",
 		"rgb:f/f/f", "rgb:0008/0008/0008", "rgba:1/1/1/1", "#1a1b26",
@@ -435,9 +408,6 @@ func FuzzParseXParseColorNeverPanicsAndStaysInRange(f *testing.F) {
 		if !ok {
 			return
 		}
-		// A refusal is free; an acceptance has to mean something. Every channel is
-		// already the eight bits a cell holds, so the only way this can be wrong is
-		// by having accepted a specification that says nothing.
 		if !strings.HasPrefix(spec, "rgb:") && !strings.HasPrefix(spec, "rgba:") {
 			t.Fatalf("accepted %q as the colour %+v", spec, got)
 		}
@@ -460,9 +430,6 @@ func TestPumpExpiryPreservesSlowUTF8(t *testing.T) {
 
 func TestPumpKeepsWaitingOutAnEscapeTheProbeWasLeftHolding(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		// The probe reads before the pump exists and hands over what it was reading
-		// through, deadline and all. A pump that only started counting from its own
-		// first turn would give that escape a second full grace.
 		stream := input.NewStream(input.StreamConfig{Grace: time.Millisecond})
 		stream.Feed([]byte{27}, time.Now())
 		stop := make(chan struct{})

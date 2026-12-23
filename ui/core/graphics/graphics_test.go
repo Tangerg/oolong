@@ -17,8 +17,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// png builds a complete IHDR — the part DecodeConfig reads — padded to total, with
-// the given dimensions.
+// png returns a header, which is all that DecodeConfig reads, with padding up to total
+// bytes.
 func png(w, h uint32, total int) []byte {
 	buf := make([]byte, max(total, 33))
 	copy(buf, []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a})
@@ -70,8 +70,6 @@ func TestDetection(t *testing.T) {
 			want: graphics.None,
 		},
 
-		// Sixel is the one nothing in the environment names, so it is the one that
-		// has to be asked about.
 		{desc: "a terminal that only claims sixel", env: map[string]string{"TERM": "xterm"}, sixel: true, want: graphics.Sixel},
 		{
 			desc: "the same terminal, never asked",
@@ -97,9 +95,6 @@ func TestDetection(t *testing.T) {
 	}
 }
 
-// TestSupportsSeparatesShowingFromPlacing is the distinction the whole model exists
-// for. A terminal that draws an image but cannot be told to move it is fine for
-// output that is written once and wrong for a region redrawn sixty times a second.
 func TestSupportsSeparatesShowingFromPlacing(t *testing.T) {
 	for _, tc := range []struct {
 		p             graphics.Protocol
@@ -134,8 +129,6 @@ func TestUnknownCapabilitiesStayDisabled(t *testing.T) {
 }
 
 func TestPrintedIsTheZeroPlacement(t *testing.T) {
-	// Code that has not said where an image is going gets the answer that holds in
-	// both places, not the one that holds in neither.
 	var where graphics.Persistence
 	if where != graphics.Printed {
 		t.Fatalf("the zero placement is %v, want Printed", where)
@@ -175,8 +168,6 @@ func TestInlineCarriesThePNGAndItsBox(t *testing.T) {
 			t.Errorf("the sequence does not carry %q: %q", want, out)
 		}
 	}
-	// The payload is encoded for the same reason a clipboard's is: nothing in the
-	// image can end the sequence early and have the rest read as commands.
 	body := strings.SplitN(out, ":", 2)[1]
 	if strings.ContainsAny(strings.TrimSuffix(body, "\x07"), "\x1b\x07") {
 		t.Error("the payload can end its own sequence")
@@ -194,8 +185,6 @@ func TestInlineRefusesWhatIsNotAPNG(t *testing.T) {
 }
 
 func TestInlineZeroBoxKeepsAutomaticSizing(t *testing.T) {
-	// A zero dimension means what it means to Paint: let the protocol size it from
-	// the image, rather than squeeze the image into one cell.
 	var b strings.Builder
 	testcheck.NoError(t, graphics.Inline(&b, png(8, 8, 8), image.Point{}))
 	if !strings.Contains(b.String(), "width=auto") || !strings.Contains(b.String(), "height=auto") {
@@ -233,8 +222,6 @@ func TestFitDoesNotOverflowAtIntegerLimits(t *testing.T) {
 }
 
 func TestTheZeroProtocolShowsNothing(t *testing.T) {
-	// Anything that has not been told what it is talking to must draw no images
-	// rather than print escape sequences at the user.
 	var p graphics.Protocol
 	if p != graphics.None {
 		t.Fatalf("the zero protocol is %v, want graphics.None", p)
@@ -293,8 +280,7 @@ func TestTransmitSendsOneEscapeWhenItFits(t *testing.T) {
 }
 
 func TestTransmitChunksWhatDoesNotFit(t *testing.T) {
-	// The protocol takes 4096 base64 bytes per escape, so anything larger has to
-	// arrive in pieces with every piece but the last saying more is coming.
+	// Kitty takes at most 4096 base64 bytes in one sequence.
 	image := png(1, 1, 8000)
 	var buf bytes.Buffer
 	if _, err := graphics.Transmit(&buf, 1, image); err != nil {
@@ -310,7 +296,6 @@ func TestTransmitChunksWhatDoesNotFit(t *testing.T) {
 	if !strings.HasSuffix(out, "\x1b\\") || !strings.Contains(out, "m=0;") {
 		t.Fatal("no chunk said it was the last")
 	}
-	// The payload has to survive being cut up.
 	var rebuilt strings.Builder
 	for _, part := range strings.Split(out, "\x1b_G")[1:] {
 		body := part[strings.Index(part, ";")+1 : strings.Index(part, "\x1b\\")]
@@ -460,22 +445,16 @@ func TestFit(t *testing.T) {
 }
 
 func TestFitKeepsTheProportionsItWasGiven(t *testing.T) {
-	// A box that squashed the image against one edge would be worse than one that
-	// left space beside it.
 	box := graphics.Fit(image.Pt(1000, 500), image.Pt(10, 20), image.Pt(40, 40))
 	if box.X != 40 {
 		t.Fatalf("cols = %d, want the cap", box.X)
 	}
-	// 1000x500 at 10x20 per cell is 100x25 cells, an aspect of 4:1. Capped to 40
-	// wide that is 10 tall.
+	// The image covers 100x25 cells, so 40 columns need 10 rows.
 	if box.Y != 10 {
 		t.Fatalf("rows = %d, want the height that keeps a 4:1 box", box.Y)
 	}
 }
 
-// TestWhatTheTerminalSaidOutranksTheEnvironment. An environment describes the terminal
-// a session was started from; over ssh, in a container, or under a multiplexer that is
-// not the terminal it is talking to.
 func TestWhatTheTerminalSaidOutranksTheEnvironment(t *testing.T) {
 	for _, tc := range []struct {
 		desc string
@@ -517,10 +496,8 @@ func TestWhatTheTerminalSaidOutranksTheEnvironment(t *testing.T) {
 }
 
 func TestNothingIsWrittenWithoutAnIdentity(t *testing.T) {
-	// Kitty reads i=0 and p=0 as "not given". A transmission under one is
-	// unaddressable, a placement under one cannot be removed, and a deletion aimed at
-	// one is aimed at whatever the terminal takes an unnamed image to be — which is
-	// the sequence that can take somebody else's picture off the screen.
+	// Kitty reads i=0 and p=0 as not given, so a deletion could remove the image of another
+	// program.
 	data := png(8, 8, 64)
 	var buf bytes.Buffer
 	if _, err := graphics.Upload(&buf, 0, data); err == nil {

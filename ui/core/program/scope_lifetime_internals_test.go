@@ -10,8 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// deferredCancellation separates an external lifetime ending from scheduling its
-// AfterFunc notification. Real schedulers provide the same gap without a bound.
+// A real context also runs its AfterFunc callbacks some time after it has ended.
 type deferredCancellation struct {
 	mu       sync.Mutex
 	done     chan struct{}

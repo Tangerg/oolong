@@ -1,30 +1,23 @@
-// Package program owns terminal lifetime, frame scheduling and the interface
-// goroutine. Background work enters through [Dispatcher], so interface state needs
-// no locks. The driver parks until input, work or writer progress arrives; timers
-// are explicit. Inline programs publish finished content to terminal scrollback
-// through [InlineRuntime.Publisher].
+// Package program runs an interface. It owns the terminal, the frames and the goroutine
+// that the interface state belongs to. Other goroutines enter through [Dispatcher], so
+// that state needs no locks.
 package program
 
 import "errors"
 
-// ErrStopped means the program lost its interface owner before pending work could
-// be applied. Unapplied callbacks and ingress data are released on shutdown.
+// ErrStopped means that the program ended before it could do the work.
 var ErrStopped = errors.New("program: stopped")
 
-// ErrFrameTimeout means a frame writer did not account for its pending frames
-// before display ownership had to change. The program refuses the transition: a
-// late frame would otherwise be written into the next owner's output.
+// ErrFrameTimeout means that pending frames were not written in time. The display is not
+// given away then, because a late frame would land in the output of its next owner.
 var ErrFrameTimeout = errors.New("program: frame writer did not drain")
 
-// ErrInvalidFrameSequence means a host accepted a non-empty frame without assigning
-// it a usable position in its progress watermark. Continuing would allow a later
-// frame to overtake output the presenter still owns, so publication stops instead.
+// ErrInvalidFrameSequence means that a host accepted a frame without a usable sequence, so
+// nobody can tell when it was written.
 var ErrInvalidFrameSequence = errors.New("program: invalid frame writer sequence")
 
 var errAdmissionInterrupted = errors.New("program: writer admission did not return")
 
-// ErrDisplayFailed means a frame or the transport carrying it has already failed, so
-// the display can no longer be left in a state anything else could take over. It is
-// what [Session.Hand] refuses with: a child given a display nobody can describe is
-// worse than a handover that did not happen.
+// ErrDisplayFailed means that a frame or the transport has failed, so the state of the
+// display is unknown.
 var ErrDisplayFailed = errors.New("program: display failed")

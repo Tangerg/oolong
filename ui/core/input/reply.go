@@ -8,23 +8,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/graphics"
 )
 
-// maxStringBody bounds what one string's body may accumulate.
-//
-// It is far larger than maxParameterBytes because one of these legitimately carries
-// a clipboard: the answer to a read of the terminal's selection is the whole of
-// it, base64-encoded. It is a bound all the same, because a terminal that opens a
-// string and never ends it must not be able to grow memory without limit.
+// maxStringBody has room for a whole clipboard in base64. It is a limit because a
+// terminal may open a string and never end it.
 const maxStringBody = 1 << 20
 
-// dcsHead decides whether what follows the device-control introducer is an answer.
-//
-// A device control string has no command number, so there is no single thing to read.
-// What it has instead is a small set of shapes a terminal replies in: a ">" for the
-// version report, and a digit followed by "$" or "+" for the answers to a setting or a
-// capability query. Nothing a person types after Alt+Shift+P looks like either.
-//
-// The size is the introducer only, because the marker is part of the body: what a
-// caller matches on is ">|kitty(0.32)", not the tail of it.
+// dcsHead decides whether the bytes after the DCS introducer are a reply: ">" begins a
+// version, and a digit before "$" or "+" the answer to a setting or capability query.
+// Nobody types those after Alt+Shift+P. They belong to the body, so size covers the
+// introducer only.
 func dcsHead(b []byte) (size int) {
 	const marker = introducerLen
 	if len(b) <= marker {
@@ -46,8 +37,8 @@ func dcsHead(b []byte) (size int) {
 	}
 }
 
-// Markers after a device-control string's leading digit: the answers to a setting
-// query (DECRQSS) and to a capability query (XTGETTCAP).
+// What follows the leading digit in an answer to a setting query (DECRQSS) and to a
+// capability query (XTGETTCAP).
 const (
 	statusReplyMarker     = '$'
 	capabilityReplyMarker = '+'
@@ -64,12 +55,10 @@ func graphicsHead(b []byte) int {
 	return -1
 }
 
-// controlString is the body of the string sequence a stringFrame reads. A
-// refused string keeps only its framing, and an OSC its bounded correlation
-// header, so its remaining bytes cannot gain keyboard authority.
+// controlString is the string a stringFrame reads. A refused one keeps its framing and
+// the first parameter of an OSC.
 type controlString struct {
-	family ansi.StringFamily
-	// command is the OSC command number; other families have none.
+	family  ansi.StringFamily
 	command int
 	body    []byte
 	refused bool
@@ -108,10 +97,7 @@ func (p *Parser) readString() (Event, bool) {
 			}
 			p.str.body = append(p.str.body, p.buf[i-1])
 			if len(p.str.body) >= maxStringBody {
-				// Overran what one may hold. The rest is dropped wherever it turns up
-				// rather than read as text, for the same reason a runaway control
-				// sequence is: a flood of keystrokes is a worse answer to a malformed
-				// sequence than silence, and one a hostile terminal could aim.
+				// The rest is dropped as it arrives.
 				p.take(i)
 				p.str.refuse()
 				return nil, true
@@ -132,8 +118,6 @@ func (s *controlString) refuse() {
 	s.body, s.refused = header, true
 }
 
-// Reply bodies become text at this boundary; replace invalid UTF-8 before
-// consumers can treat the result as displayable text.
 func (p *Parser) endString() Event {
 	str := p.str
 	p.abandonString()

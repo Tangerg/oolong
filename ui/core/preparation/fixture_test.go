@@ -20,7 +20,6 @@ import (
 
 const screenWidth = 40
 
-// session is a running program with a queue, inside a synctest bubble.
 type session struct {
 	t       *testing.T
 	queue   *preparation.Queue
@@ -29,8 +28,8 @@ type session struct {
 	host    *uitest.Host
 }
 
-// inSession runs test in a bubble. Resources bounds what the program accepts, and
-// the queue's scope is the first of them; zero selects the default.
+// inSession limits the program to resources, of which the scope of the queue is the first.
+// Zero means the default.
 func inSession(t *testing.T, resources int, test func(*session)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
@@ -51,7 +50,7 @@ func inSession(t *testing.T, resources int, test func(*session)) {
 	})
 }
 
-// do runs fn on the UI owner and then lets everything that can finish do so.
+// do runs fn on the UI goroutine and waits until the bubble is idle.
 func (s *session) do(fn func()) {
 	s.t.Helper()
 	if err := s.runtime.Dispatcher().Invoke(s.t.Context(), func() error { fn(); return nil }); err != nil {
@@ -68,7 +67,6 @@ func (s *session) resize(width int) {
 	synctest.Wait()
 }
 
-// frame asks what a frame asks and expects no error.
 func (s *session) frame(width int, shown preparation.Content) bool {
 	s.t.Helper()
 	ready, err := s.queue.Ready(width, shown)
@@ -102,7 +100,6 @@ func plain(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, er
 	return line(source), nil
 }
 
-// renderer records what it was given and holds the sources it was told to hold.
 type renderer struct {
 	sources []string
 	earlier []grid.Drawable
@@ -129,8 +126,7 @@ func gate(t *testing.T) (<-chan struct{}, func()) {
 	return held, release
 }
 
-// body memoizes the layout of one width, as rendered Markdown does. It cannot be
-// painted at any other.
+// body has a layout for one width at a time, like rendered Markdown.
 type body struct {
 	width  atomic.Int64
 	widths []int
@@ -165,13 +161,11 @@ func (b *body) PreparedLayout(width int) (grid.Drawable, bool) {
 func (*body) HeightForWidth(int) int { panic("measured without a layout") }
 func (*body) Draw(grid.View)         { panic("painted without a layout") }
 
-// rows is a layout, as tall as it is wide.
 type rows int
 
 func (height rows) HeightForWidth(int) int { return int(height) }
 func (rows) Draw(grid.View)                {}
 
-// page is what a frame paints.
 type page struct {
 	bodies   []grid.Drawable
 	revision uint64

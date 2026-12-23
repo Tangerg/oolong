@@ -17,9 +17,8 @@ type readResult struct {
 	restart bool
 }
 
-// A decoded console rune can span two record reads. Its encoded first byte
-// carries the earlier observation; its last byte keeps the completing read's
-// time. Later characters in the same result retain their own arrival.
+// decode feeds the first byte with its own time, because a console character can begin
+// in one read and end in the next.
 func (r readResult) decode(stream *input.Stream) []input.Event {
 	if r.firstAt == nil {
 		return stream.Feed(r.data, r.at)
@@ -35,40 +34,27 @@ func (r readResult) failure(deliveryErr error) error {
 	return errors.Join(r.err, deliveryErr)
 }
 
-// pump receives transport results separately so Escape timing can be tested
-// without a real terminal or a competing input reader.
 type pump struct {
-	// raw preserves data and the terminal result in read-completion order.
 	raw <-chan readResult
-	// end is the final read consumed by the startup probe, if input ended there.
-	end *readResult
-	// resized carries the newest measured terminal geometry. Discovery belongs to
-	// the platform watcher; the pump owns only its place in the ordered event stream.
+	// end is the last read of the probe, if the input ended there.
+	end     *readResult
 	resized <-chan input.Resize
 	stop    <-chan struct{}
 
-	// out receives the decoded events, and is closed when the pump returns so a
-	// consumer ranging over it learns that input is over.
 	out chan input.Event
-	// Protocol replies outlive application delivery during terminal cleanup.
+	// deliveryStopped ends delivery while replies are still read, which releasing images
+	// needs.
 	deliveryStopped <-chan struct{}
-	// stream decodes the bytes. It is handed over rather than created here because a
-	// startup probe had to read the terminal before this goroutine could, and what it
-	// left behind is not only half a sequence: an escape it saw is already waiting on
-	// a deadline this pump has to go on honouring.
+	// stream may hold an unfinished sequence or a pending Escape from the probe.
 	stream *input.Stream
-	// early holds events decoded before the pump started. They are delivered from
-	// here rather than pushed into out directly, because nothing is reading out
-	// until this goroutine runs and a burst large enough to fill it would deadlock
-	// whoever pushed.
+	// early holds events from before the pump started. Sending them to out right away could
+	// fill it before anyone reads.
 	early   []input.Event
 	consume func(input.Event) (bool, error)
 }
 
-// run decodes until the input ends or the pump is asked to stop and reports the
-// cause. Its owner records that result before closing out, so observing the channel
-// close also makes the result safe to read. EOF and an explicit stop are clean
-// endings.
+// run returns nil for EOF and for stop. The caller stores the result before it closes
+// out, so whoever sees out closed can read the result.
 func (p *pump) run() error {
 	if delivered, err := p.send(p.early); !delivered {
 		if p.end != nil {
@@ -123,7 +109,7 @@ func (p *pump) take(result readResult) (done bool, err error) {
 	return true, result.failure(deliveryErr)
 }
 
-// Queued read results precede a timer's observation of the current time.
+// drainRaw handles the reads that are already queued, which came before the timer.
 func (p *pump) drainRaw() (done bool, err error) {
 	for {
 		select {
@@ -137,9 +123,7 @@ func (p *pump) drainRaw() (done bool, err error) {
 	}
 }
 
-// send passes decoded events on, reporting false when the pump was asked to stop
-// part-way through. Stopping mid-batch loses the rest, which is correct: nothing
-// downstream is listening any more.
+// send returns false if the pump was stopped, and drops the remaining events.
 func (p *pump) send(events []input.Event) (bool, error) {
 	for _, ev := range events {
 		if p.consume != nil {
@@ -166,17 +150,13 @@ func (p *pump) send(events []input.Event) (bool, error) {
 	return true, nil
 }
 
-// read is the sole input consumer. The platform atom owns waiting and reading
-// together: console readiness can describe records that produce no characters.
-// Returning to this loop after each bounded read lets handover and shutdown claim
-// input without cancelling a kernel read or leaving a second consumer behind.
+// read returns to this loop after every bounded read, so that a handover or shutdown
+// can take the input without interrupting the kernel.
 func (t *Terminal) read(raw chan<- readResult) {
 	defer close(t.readerDone)
 	defer t.inputReader.close()
 	for {
-		// Bytes already removed from the terminal precede the handover boundary.
-		// Drain that bounded platform buffer before confirming that input parked;
-		// only then may the child own the next kernel read.
+		// Text already taken from the console came before the handover.
 		if !t.inputReader.buffered() {
 			t.handed.park(t.stop)
 		}
@@ -205,8 +185,6 @@ func (t *Terminal) read(raw chan<- readResult) {
 	}
 }
 
-// stopped reports whether Close has begun. Callers that must not start work
-// on a closing session check it before each irreversible step.
 func (t *Terminal) stopped() bool {
 	select {
 	case <-t.stop:

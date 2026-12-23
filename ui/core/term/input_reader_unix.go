@@ -14,24 +14,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// inputReader waits on input readiness and an owned pipe before reading. A wake can
-// therefore return input ownership without consuming a byte meant for the child,
-// unlike an uncancellable blocking read.
+// inputReader polls the terminal together with a pipe, so that a wake-up ends the wait
+// without taking a byte meant for the child.
 type inputReader struct {
 	fd int
-	// Only the reader releases in. Shutdown can revoke out concurrently with
-	// a handover request, so they share the lock until the syscall returns.
+	// Only the reader closes in. mu keeps a wake-up from writing to an out that shutdown
+	// has closed.
 	in  int
 	mu  sync.Mutex
 	out int
 }
 
-// This session's readiness wait always includes an owned wake pipe, so handing
-// input back never depends on the user typing a key.
 func (w *inputReader) interruptible() bool { return true }
 
 func newInputReader(fd int) (*inputReader, error) {
-	// Pipe and close-on-exec are separate on some Unix targets.
+	// On some systems, creating the pipe and setting close-on-exec are two steps.
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 	var pipe [2]int
@@ -39,8 +36,7 @@ func newInputReader(fd int) (*inputReader, error) {
 		return nil, fmt.Errorf("term: a pipe to wake the reader: %w", err)
 	}
 	for _, end := range pipe {
-		// Not inherited by whatever the terminal is handed to, and never able to
-		// block: a wake-up that filled the pipe would hang the caller asking for it.
+		// A child must not inherit the pipe, and a full pipe must not block a wake-up.
 		unix.CloseOnExec(end)
 		if err := unix.SetNonblock(end, true); err != nil {
 			_ = unix.Close(pipe[0])
@@ -51,8 +47,7 @@ func newInputReader(fd int) (*inputReader, error) {
 	return &inputReader{fd: fd, in: pipe[0], out: pipe[1]}, nil
 }
 
-// Raw input has one consumer, so readiness permits a bounded read while the
-// session still owns its modes. Close joins that read before restoring them.
+// read cannot block once wait succeeds, because no other goroutine reads the terminal.
 func (w *inputReader) read(in *os.File) readResult {
 	ready, err := w.wait()
 	if err != nil || !ready {
@@ -80,8 +75,6 @@ func (w *inputReader) wait() (bool, error) {
 	for {
 		if _, err := unix.Poll(fds, -1); err != nil {
 			if errors.Is(err, unix.EINTR) {
-				// A signal arrived — a resize, most often. Nothing was decided, so ask
-				// again rather than reporting an end of input that did not happen.
 				continue
 			}
 			return false, fmt.Errorf("term: watch the terminal: %w", err)
@@ -90,14 +83,13 @@ func (w *inputReader) wait() (bool, error) {
 			return false, w.drain()
 		}
 		if fds[0].Revents != 0 {
-			// Anything at all, including a hangup: what it was is the read's to find
-			// out, and a read is what turns an end of input into the error that says so.
+			// This includes a hangup, which the read reports.
 			return true, nil
 		}
 	}
 }
 
-// A full pipe already carries the request. An interrupted write does not.
+// wake succeeds on a full pipe, which already holds a wake-up.
 func (w *inputReader) wake() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -117,8 +109,7 @@ func (w *inputReader) wake() error {
 	}
 }
 
-// Shutdown is permanent. Closing only the sending end wakes poll even if no
-// byte can be queued. The reader owns both descriptors it may still be polling.
+// stop closes the sending end, which wakes the reader even if the pipe is full.
 func (w *inputReader) stop() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -141,7 +132,7 @@ func closePipeEnd(fd *int) error {
 	return unix.Close(end)
 }
 
-// A completed handover must leave no stale wake for the next read.
+// drain empties the pipe, so that an old wake-up cannot end a later wait.
 func (w *inputReader) drain() error {
 	var buf [16]byte
 	for {
@@ -159,8 +150,6 @@ func (w *inputReader) drain() error {
 	}
 }
 
-// Validate descriptor width before narrowing to poll's int32 field; wrapping
-// would wait on a descriptor the caller never supplied.
 func pollFd(fd int) (unix.PollFd, bool) {
 	if fd < 0 || fd > math.MaxInt32 {
 		return unix.PollFd{}, false

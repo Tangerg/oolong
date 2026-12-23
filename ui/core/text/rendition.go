@@ -2,8 +2,8 @@ package text
 
 import "github.com/Tangerg/oolong/ui/core/grid"
 
-// SGR distinguishes an absent override from an explicit attribute reset. An
-// additive grid.Style cannot represent that distinction without reviving Base.
+// rendition tells an attribute that was never set from one that was reset. A grid.Style
+// cannot, and would bring Base back.
 type rendition struct {
 	foreground, background grid.Color
 	attributes             attributeOverrides

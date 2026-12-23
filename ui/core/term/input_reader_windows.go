@@ -13,16 +13,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Console readiness may describe records without text. Nonblocking record
-// reads avoid uncancellable ReadConsole waits; owning UTF-16 decoding keeps
-// buffered characters available after the OS queue empties.
+// inputReader takes console records without blocking, because a blocked ReadConsole
+// cannot be interrupted. A record may hold no text at all.
 type inputReader struct {
-	// input is the console this session reads, and console says it is one. A session
-	// whose input is a pipe cannot supply cancellable console input and is refused
-	// by read. OpenOn checks this before creating a session.
+	// console is false for a pipe, which read refuses.
 	input   windows.Handle
 	console bool
-	// A single waiter consumes each pending signal, including a wake before wait.
+	// signal resets itself, so a wake-up that comes before the wait is kept for it.
 	signal windows.Handle
 
 	mu sync.Mutex
@@ -33,8 +30,7 @@ type inputReader struct {
 
 var readConsoleInputEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("ReadConsoleInputExW")
 
-// INPUT_RECORD's tagged union starts at byte four and occupies sixteen bytes.
-// Check the native layout at compile time before passing it across the syscall.
+// The compiler checks the layout of INPUT_RECORD, whose union starts at byte four.
 var (
 	_ [20]byte = [unsafe.Sizeof(consoleInputRecord{})]byte{}
 	_ [4]byte  = [unsafe.Offsetof(consoleInputRecord{}.key)]byte{}
@@ -98,8 +94,7 @@ func (w *inputReader) read(_ *os.File) readResult {
 func (w *inputReader) reset() { w.text.reset() }
 
 func (w *inputReader) wait() (bool, error) {
-	// A wait-any selects the lowest ready index. A handover already requested
-	// must take precedence over removing more records from the console.
+	// The first ready handle wins, so a wake-up comes before more records.
 	which, err := windows.WaitForMultipleObjects([]windows.Handle{w.signal, w.input}, false, windows.INFINITE)
 	if err != nil {
 		return false, fmt.Errorf("term: watch the terminal: %w", err)
@@ -128,9 +123,7 @@ func (w *inputReader) wake() error {
 
 func (w *inputReader) stop() error { return w.wake() }
 
-// close releases the event. It belongs to the reader and is called when the reader
-// returns, for the reason it is everywhere else: closing a handle out from under a
-// wait is closing a number the operating system is free to hand out again.
+// close may run only after the reader is done, because Windows reuses closed handles.
 func (w *inputReader) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()

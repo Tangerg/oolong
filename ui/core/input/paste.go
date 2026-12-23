@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// Only the exact framing sequences may change whether subsequent bytes are keys or text.
 const (
 	pasteOpen  = ansi.CSI + "200~"
 	pasteClose = ansi.CSI + "201~"

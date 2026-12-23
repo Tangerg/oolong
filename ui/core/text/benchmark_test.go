@@ -77,8 +77,6 @@ func BenchmarkExpandTabs(b *testing.B) {
 }
 
 func BenchmarkWrap(b *testing.B) {
-	// What a transcript pays every time it is laid out at a new width. Text without
-	// spaces is one word wider than any row, which must cost no more to hold.
 	for _, c := range []struct{ name, text string }{
 		{"spaced", strings.Repeat("the quick brown fox jumps over the lazy dog ", 20)},
 		{"unspaced", strings.Repeat("终端里的文字需要按宽度换行，每个字占两列。", 40)},
@@ -101,8 +99,6 @@ func BenchmarkWrap(b *testing.B) {
 }
 
 func BenchmarkWidth(b *testing.B) {
-	// The one width authority, which everything that measures or draws goes
-	// through.
 	const s = "the quick brown fox 中文 with a combining é and an emoji 🙂"
 
 	b.ReportAllocs()

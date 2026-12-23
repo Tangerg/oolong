@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// Source portability does not imply an owned terminal input adapter. Refuse
-// unsupported input instead of starting a read that shutdown cannot join.
+// inputReader refuses to read: without a way to interrupt a read, shutdown could not
+// wait for the reader.
 type inputReader struct{}
 
 func newInputReader(int) (*inputReader, error) { return &inputReader{}, nil }

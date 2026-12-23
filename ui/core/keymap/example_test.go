@@ -8,8 +8,6 @@ import (
 )
 
 func ExampleMap() {
-	// A consumer names its operations; the map says which keystrokes produce each
-	// name. Neither the event protocol nor the map needs to know what an operation does.
 	keys := &keymap.Map{}
 	keys.Bind("delete-word-back", input.Ctrl.Rune('w'))
 	keys.Bind("delete-word-back", input.Alt.With(input.Backspace))
@@ -36,8 +34,6 @@ func ExampleMap() {
 }
 
 func ExampleMap_Keys() {
-	// Keys reports the sequences bound to an action in insertion order, so callers do
-	// not have to reconstruct binding precedence.
 	keys := &keymap.Map{}
 	keys.Bind("delete-word-back", input.Ctrl.Rune('w'))
 	keys.Bind("delete-word-back", input.Alt.With(input.Backspace))
@@ -52,8 +48,6 @@ func ExampleMap_Keys() {
 }
 
 func ExampleMap_Bindings() {
-	// Bindings is the complete snapshot used by a settings or help interface. Keys is
-	// the narrower query when the caller already knows the action it wants.
 	keys := &keymap.Map{}
 	keys.Bind("submit", input.Chord{Code: input.Enter})
 	keys.Bind("cancel", input.Chord{Code: input.Esc})
@@ -68,8 +62,7 @@ func ExampleMap_Bindings() {
 }
 
 func ExampleMap_sequences() {
-	// A binding can be more than one chord long. The first chord is the map's and
-	// names nothing yet, which the caller has to consume rather than pass on.
+	// The first key of a sequence names no action yet, but Handle still takes it.
 	keys := &keymap.Map{}
 	keys.Bind("go-to-top", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 

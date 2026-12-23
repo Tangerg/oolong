@@ -11,11 +11,10 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Stream owns parser ambiguity, event timing and clipboard reply settlement together
-// so transports cannot decode bytes independently of their deadlines. Drivers supply
-// bytes, wait until DueAt and call Expire; Stream owns no goroutine or I/O. The zero
-// value uses a fresh parser, [DefaultEscapeTimeout] and no clipboard. A Stream belongs
-// to one decoder goroutine and must not be copied after first use.
+// Stream decodes a transport's bytes with their arrival times and settles clipboard
+// reads. It has no goroutine: its driver calls Feed for every read and Expire at DueAt.
+// The zero value has a fresh parser, [DefaultEscapeTimeout] and no clipboard. A Stream
+// belongs to one goroutine and must not be copied after first use.
 type Stream struct {
 	_ identity.NoCopy
 
@@ -23,18 +22,16 @@ type Stream struct {
 	grace     time.Duration
 	clipboard *clipboard.Channel
 
-	// The parser owns whether pending bytes are ambiguous. The stream adds their deadline.
 	deadline time.Time
 }
 
 type StreamConfig struct {
 	Keyboard KeyboardDialect
-	// Grace is how long an ambiguous sequence waits for the bytes that would settle
-	// it. Zero uses [DefaultEscapeTimeout]; negative values are invalid.
+	// Grace is how long an ambiguous sequence waits for more bytes. Zero means
+	// [DefaultEscapeTimeout].
 	Grace time.Duration
-	// Clipboard consumes replies for this session's reads. Solicited results travel
-	// to their requesting caller, never through focus-based input routing. Nil
-	// leaves all OSC commands uninterpreted.
+	// Clipboard takes the replies to its own reads, which then do not arrive as events.
+	// Without it every OSC does.
 	Clipboard *clipboard.Channel
 }
 
@@ -50,7 +47,8 @@ func (c StreamConfig) Validate() error {
 	return nil
 }
 
-// NewStream panics for invalid configuration. External settings can be checked with [StreamConfig.Validate].
+// NewStream panics for an invalid configuration, which [StreamConfig.Validate] can
+// check first.
 func NewStream(cfg StreamConfig) *Stream {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
@@ -65,8 +63,8 @@ func (s *Stream) decoder() *Parser {
 	return s.parser
 }
 
-// Reset discards incomplete framing and its deadline at a break in transport
-// ownership. No key or paste can be inferred from bytes the next reader missed.
+// Reset drops an incomplete sequence and its deadline, for a break in which bytes may
+// have been lost.
 func (s *Stream) Reset() {
 	if s.parser != nil {
 		*s.parser = Parser{keyboard: s.parser.keyboard}
@@ -74,15 +72,9 @@ func (s *Stream) Reset() {
 	s.deadline = time.Time{}
 }
 
-// Feed decodes the next bytes, stamped with when they arrived.
-//
-// Drivers record at when the transport read completes, before queueing the bytes.
-// An arrival at or after a pending deadline first settles that ambiguity.
-// Each decoded unit keeps its first byte's observation across read boundaries;
-// deciding an Escape later does not change when its bytes actually arrived.
-//
-// The returned slice is the caller's. Whether the parse is now waiting on time is
-// answered by [Stream.DueAt], which every feed brings up to date.
+// Feed decodes the bytes of one read, which ended at at. An ambiguity that was due by
+// then is settled first. Each event carries the arrival of its first byte. The returned
+// slice belongs to the caller.
 func (s *Stream) Feed(chunk []byte, at time.Time) []Event {
 	events := s.Expire(at)
 	if len(chunk) == 0 {
@@ -93,8 +85,7 @@ func (s *Stream) Feed(chunk []byte, at time.Time) []Event {
 	return events
 }
 
-// Expire settles what only time could settle: a lone escape becomes the Escape key.
-// A driver calls it when the moment [Stream.DueAt] reported has arrived.
+// Expire settles an ambiguous sequence. Call it at the time [Stream.DueAt] reports.
 func (s *Stream) Expire(at time.Time) []Event {
 	if due, waiting := s.DueAt(); !waiting || at.Before(due) {
 		return nil
@@ -104,19 +95,14 @@ func (s *Stream) Expire(at time.Time) []Event {
 	return events
 }
 
-// Flush ends the stream. A buffered escape becomes the Escape key. Incomplete
-// characters and control strings are dropped because the rest is never coming.
-// An open bracketed paste remains incomplete as described by [Parser.Flush].
+// Flush ends the stream as [Parser.Flush] does.
 func (s *Stream) Flush(at time.Time) []Event {
 	events := s.Expire(at)
 	s.deadline = time.Time{}
 	return append(events, s.settle(s.decoder().drain(inputEnded))...)
 }
 
-// DueAt is when a waiting ambiguous sequence must be settled, if one is waiting.
-//
-// A driver that parks until something happens has to know to wake then, or a lone
-// escape is never delivered at all.
+// DueAt is when an ambiguous sequence must be settled, if one is waiting.
 func (s *Stream) DueAt() (time.Time, bool) {
 	return s.deadline, s.parser != nil && s.parser.Ambiguous()
 }
@@ -129,8 +115,7 @@ func (s *Stream) arm(at time.Time) {
 	s.deadline = time.Time{}
 }
 
-// Reply settlement happens before input delivery so a later focus change cannot
-// turn a solicited result into a new user paste.
+// A clipboard reply goes to the read that asked for it, never to the focused view.
 func (s *Stream) settle(received []receivedEvent) []Event {
 	var events []Event
 	for _, item := range received {

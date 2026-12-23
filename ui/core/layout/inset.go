@@ -9,10 +9,6 @@ func Uniform(n int) Inset {
 	return Inset{Top: n, Right: n, Bottom: n, Left: n}
 }
 
-// Symmetric is one inset above and below, and another to the left and right. The
-// two axes are separate because equal coordinate extents need not occupy equal
-// physical space; naming both pairs also avoids repeating four values at every
-// call site.
 func Symmetric(vertical, horizontal int) Inset {
 	vertical, horizontal = max(vertical, 0), max(horizontal, 0)
 	return Inset{Top: vertical, Right: horizontal, Bottom: vertical, Left: horizontal}
@@ -23,12 +19,8 @@ func (i Inset) Size() image.Point {
 	return image.Pt(Sum(i.Left, i.Right), Sum(i.Top, i.Bottom))
 }
 
-// Apply is what is left of r after the inset is held clear, and nothing at all when
-// the inset is larger than the region.
-//
-// The rectangle is built by hand rather than with [image.Rect], which puts a
-// backwards rectangle the right way round: an inset that overran its region would
-// come back as a real region somewhere else instead of as no region at all.
+// Apply returns what is left of r, or an empty rectangle if the inset is larger than r.
+// [image.Rect] would turn that overrun into a rectangle elsewhere.
 func (i Inset) Apply(r image.Rectangle) image.Rectangle {
 	i = i.normalized()
 	if r.Empty() || uint(i.Left)+uint(i.Right) >= uint(r.Max.X)-uint(r.Min.X) ||

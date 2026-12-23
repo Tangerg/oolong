@@ -22,8 +22,7 @@ func (a Align) Validate() error {
 	return nil
 }
 
-// Offset panics for invalid alignment even without available space, so collapsing
-// geometry cannot hide malformed configuration.
+// Offset panics for an invalid alignment.
 func (a Align) Offset(space, extent int) int {
 	if err := a.Validate(); err != nil {
 		panic(err)

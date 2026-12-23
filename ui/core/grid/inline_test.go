@@ -60,8 +60,6 @@ func lines(rows ...string) func(grid.View) {
 }
 
 func TestAnInlineBlockIsAsTallAsWhatWasDrawn(t *testing.T) {
-	// Nothing declares a height. An interface that draws two rows occupies two rows,
-	// and the eight it was offered stay the terminal's.
 	i := grid.NewInline(10, 10)
 	got := inline(t, i, grid.Cursor{}, lines("ab", "cd"))
 	want := "\x1b]8;;\x1b\\\x1b[0m\r\x1b[K" + strings.Repeat(" ", 20) +
@@ -72,9 +70,6 @@ func TestAnInlineBlockIsAsTallAsWhatWasDrawn(t *testing.T) {
 }
 
 func TestAnInlineFrameNeverAddressesTheTerminalAbsolutely(t *testing.T) {
-	// The whole model in one assertion: the block's position is decided by whatever is
-	// above it, which this type does not own and cannot ask about. A single absolute
-	// move would be right until the first time something else scrolled the terminal.
 	i := grid.NewInline(10, 6)
 	var all strings.Builder
 	all.WriteString(inline(t, i, grid.Cursor{}, lines("one")))
@@ -100,8 +95,6 @@ func TestAnInlineFrameNeverAddressesTheTerminalAbsolutely(t *testing.T) {
 	}
 }
 
-// csiFinals is the final byte of every CSI sequence in s, which is what says what the
-// sequence did.
 func csiFinals(s string) []byte {
 	var out []byte
 	for i := 0; i+1 < len(s); i++ {
@@ -121,8 +114,6 @@ func csiFinals(s string) []byte {
 }
 
 func TestAnIdleInlineFrameIsSilent(t *testing.T) {
-	// Same reason a screen's is: bytes for nothing, and every cursor command restarts
-	// the terminal's blink timer.
 	i := grid.NewInline(10, 4)
 	inline(t, i, grid.Cursor{}, lines("ab"))
 	if got := inline(t, i, grid.Cursor{}, lines("ab")); got != "" {
@@ -145,8 +136,6 @@ func TestOnlyTheRowsThatChangedAreRewritten(t *testing.T) {
 }
 
 func TestEveryFrameStartsFromTheTopOfTheBlock(t *testing.T) {
-	// The anchor is where the last frame left the cursor. Getting the count wrong by
-	// one would draw the interface over the session's output, one row at a time.
 	i := grid.NewInline(10, 6)
 	inline(t, i, grid.Cursor{}, lines("a", "b", "c", "d"))
 	got := inline(t, i, grid.Cursor{}, lines("a", "b", "c", "D"))
@@ -156,8 +145,6 @@ func TestEveryFrameStartsFromTheTopOfTheBlock(t *testing.T) {
 }
 
 func TestABlockThatGotShorterErasesTheRowsItGaveUp(t *testing.T) {
-	// Erased where they are rather than deleted: that leaves the block shorter with
-	// blank rows below it and moves nothing that is above it.
 	i := grid.NewInline(10, 4)
 	inline(t, i, grid.Cursor{}, lines("ab", "cd"))
 
@@ -166,7 +153,6 @@ func TestABlockThatGotShorterErasesTheRowsItGaveUp(t *testing.T) {
 	if got != want {
 		t.Fatalf("frame  = %q\nwant   = %q", got, want)
 	}
-	// And the anchor has to come back with it, or the next frame climbs too far.
 	if got := inline(t, i, grid.Cursor{}, lines("AB")); !strings.HasPrefix(got, "\x1b]8;;\x1b\\\x1b[0m"+"\rAB") {
 		t.Fatalf("the frame after a shrink = %q, want it to start at the block's one row", got)
 	}
@@ -183,9 +169,6 @@ func TestABlockThatEmptiedGivesUpEveryRow(t *testing.T) {
 }
 
 func TestABlockIsTallEnoughToHoldTheCursor(t *testing.T) {
-	// A caret on the row below the last thing drawn — an empty last line of an editor —
-	// is still part of the interface. A block that stopped short of it would put the
-	// cursor on a row it does not own.
 	i := grid.NewInline(10, 6)
 	got := inline(t, i, grid.Cursor{Visible: true, Pos: image.Pt(0, 2)}, lines("ab"))
 	want := "\x1b]8;;\x1b\\\x1b[0m\r\x1b[K" + strings.Repeat(" ", 30) +
@@ -204,8 +187,6 @@ func TestTheCursorIsPlacedRelativeToTheBlock(t *testing.T) {
 }
 
 func TestAnUnmovedCursorIsNotRestated(t *testing.T) {
-	// Every positioning command restarts the blink timer, so a caret that sits still
-	// must be left alone or it never blinks.
 	i := grid.NewInline(10, 6)
 	at := grid.Cursor{Visible: true, Pos: image.Pt(2, 0)}
 	inline(t, i, at, lines("abcd"))
@@ -237,8 +218,6 @@ func TestInlineCursorStyleIsDiffedWithoutRestartingAnIdleCursor(t *testing.T) {
 }
 
 func TestWritingCellsReAnchorsTheCursor(t *testing.T) {
-	// Writing a row leaves the terminal's cursor after the last glyph, so a caret that
-	// has not moved still has to be stated again.
 	i := grid.NewInline(10, 6)
 	at := grid.Cursor{Visible: true, Pos: image.Pt(1, 0)}
 	inline(t, i, at, lines("ab"))
@@ -250,8 +229,6 @@ func TestWritingCellsReAnchorsTheCursor(t *testing.T) {
 }
 
 func TestPrintedRowsGoAboveTheBlock(t *testing.T) {
-	// This is what "inline" is for: the interface says something final, and it becomes
-	// the terminal's from then on.
 	i := grid.NewInline(10, 6)
 	inline(t, i, grid.Cursor{}, lines("prompt"))
 
@@ -265,8 +242,6 @@ func TestPrintedRowsGoAboveTheBlock(t *testing.T) {
 }
 
 func TestPrintedRowsEndAtTheDefaultStyleWithNoLinkOpen(t *testing.T) {
-	// The erase after a short printed row paints with whatever the row left
-	// behind, and the terminal keeps the row long after the frame that wrote it.
 	i := grid.NewInline(10, 6)
 	inline(t, i, grid.Cursor{}, lines("prompt"))
 	frozen := captureInline(t, i, content(1, func(v grid.View) {
@@ -280,8 +255,6 @@ func TestPrintedRowsEndAtTheDefaultStyleWithNoLinkOpen(t *testing.T) {
 }
 
 func TestPrintedRowsAreWrittenOnce(t *testing.T) {
-	// They belong to the terminal now. Writing them again on the next frame would
-	// print the transcript twice over.
 	i := grid.NewInline(10, 6)
 	inline(t, i, grid.Cursor{}, lines("prompt"))
 	frozen := captureInline(t, i, content(1, func(v grid.View) { v.Text(0, 0, "done", grid.Style{}) }))
@@ -293,9 +266,6 @@ func TestPrintedRowsAreWrittenOnce(t *testing.T) {
 }
 
 func TestPrintingRewritesTheBlockItPushedDown(t *testing.T) {
-	// The printed rows land on the rows the block's first rows were on, and the block
-	// moves down past them. Diffing against where it used to be would leave half of the
-	// old interface on screen.
 	i := grid.NewInline(10, 6)
 	inline(t, i, grid.Cursor{}, lines("one", "two"))
 
@@ -307,8 +277,6 @@ func TestPrintingRewritesTheBlockItPushedDown(t *testing.T) {
 }
 
 func TestPrintingTakesTheRowsTheBlockNoLongerReaches(t *testing.T) {
-	// A tall block that printed and then shrank leaves rows on screen below itself, and
-	// they are as stale as any other row it gave up.
 	i := grid.NewInline(10, 8)
 	inline(t, i, grid.Cursor{}, lines("a", "b", "c"))
 
@@ -324,8 +292,6 @@ func TestPrintingTakesTheRowsTheBlockNoLongerReaches(t *testing.T) {
 }
 
 func TestEveryPrintedRowIsPrinted(t *testing.T) {
-	// Including the blank ones: a caller that laid its output out knows how tall it is,
-	// and a blank row between two answers is content, not slack.
 	i := grid.NewInline(10, 4)
 	frozen := captureInline(t, i, content(3, func(v grid.View) {
 		v.Text(0, 0, "first", grid.Style{})
@@ -352,8 +318,6 @@ func TestPrintingNothingIsNotAFrame(t *testing.T) {
 }
 
 func TestPrintedRowsAreClippedToTheBlocksWidth(t *testing.T) {
-	// A printed row wider than the terminal would wrap, and a wrap moves everything
-	// below it — including the block, whose position is counted in rows.
 	i := grid.NewInline(6, 4)
 	frozen := captureInline(t, i, content(1, func(v grid.View) { v.Text(0, 0, "far too long", grid.Style{}) }))
 	got := inline(t, i, grid.Cursor{}, nil, frozen)
@@ -369,8 +333,6 @@ func TestPrintedRowsAreClippedToTheBlocksWidth(t *testing.T) {
 }
 
 func TestAnInlineBlockCannotOutgrowTheRoomItWasGiven(t *testing.T) {
-	// A terminal shorter than the interface is the ordinary case for a small window,
-	// and a block taller than the screen has no top to climb back to.
 	i := grid.NewInline(10, 2)
 	got := inline(t, i, grid.Cursor{}, lines("one", "two", "three", "four"))
 	if strings.Contains(got, "three") || strings.Contains(got, "four") {
@@ -382,8 +344,6 @@ func TestAnInlineBlockCannotOutgrowTheRoomItWasGiven(t *testing.T) {
 }
 
 func TestAResizeRewritesTheWholeBlock(t *testing.T) {
-	// The terminal may have reflowed what is above the block, so nothing about what it
-	// is showing can be assumed.
 	i := grid.NewInline(10, 4)
 	inline(t, i, grid.Cursor{}, lines("ab", "cd"))
 	i.Resize(12, 4)
@@ -394,7 +354,6 @@ func TestAResizeRewritesTheWholeBlock(t *testing.T) {
 }
 
 func TestFinishLeavesTheCursorBelowTheBlock(t *testing.T) {
-	// So the shell's next prompt lands under the interface instead of on top of it.
 	i := grid.NewInline(10, 4)
 	inline(t, i, grid.Cursor{Visible: true, Pos: image.Pt(1, 0)}, lines("ab", "cd"))
 
@@ -409,8 +368,6 @@ func TestFinishLeavesTheCursorBelowTheBlock(t *testing.T) {
 }
 
 func TestFinishingAnEmptyBlockJustHandsTheCursorBack(t *testing.T) {
-	// Nothing was drawn, so there is nothing to step past — and a newline for nothing
-	// is a blank line the user did not ask for.
 	i := grid.NewInline(10, 4)
 	var buf bytes.Buffer
 	if err := i.Finish(&buf); err != nil {
@@ -422,9 +379,6 @@ func TestFinishingAnEmptyBlockJustHandsTheCursorBack(t *testing.T) {
 }
 
 func TestFinishingABlockThatIsAlreadyFinishedWritesNothing(t *testing.T) {
-	// Two things have reason to leave the block — an exit and a handover to a child —
-	// and on a path where both run, the second must not send the terminal a frame that
-	// says nothing it has not already been told.
 	i := grid.NewInline(10, 4)
 	v := i.Frame()
 	v.Text(0, 0, "prompt", grid.Style{})
@@ -482,9 +436,6 @@ func TestFailedInlineFlushCannotReuseAnUncertainAnchor(t *testing.T) {
 }
 
 func TestABlockDrawnAgainCanBeFinishedAgain(t *testing.T) {
-	// Handing the terminal to a child ends with the block finished, and the interface
-	// goes on drawing after the child returns. That block is live again and its exit
-	// still has to move the cursor below it.
 	i := grid.NewInline(10, 4)
 	v := i.Frame()
 	v.Text(0, 0, "prompt", grid.Style{})
@@ -527,7 +478,6 @@ func TestFailedInlinePrintReportsFailureWithoutRetry(t *testing.T) {
 	}
 }
 
-// failing is a writer that never accepts anything.
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, errNope }
@@ -535,8 +485,6 @@ func (failing) Write([]byte) (int, error) { return 0, errNope }
 var errNope = errors.New("no")
 
 func TestInlineStyleAndLinksSurviveARow(t *testing.T) {
-	// Rows are printed as self-contained text, because a printed row has to keep
-	// looking right with no screen behind it to restate anything.
 	i := grid.NewInline(20, 3)
 	got := inline(t, i, grid.Cursor{}, func(v grid.View) {
 		v.Text(0, 0, "plain", grid.Style{})
@@ -565,7 +513,8 @@ func TestInlineSizeIsTheRoomItWasGiven(t *testing.T) {
 }
 
 func TestFullWidthInlineRowsKeepTheirRightmostCell(t *testing.T) {
-	// Erasure at the pending-wrap margin would remove the rightmost cell.
+	// After the last column the cursor still stands on it, so an erase would remove that
+	// cell.
 	i := grid.NewInline(4, 3)
 	got := inline(t, i, grid.Cursor{}, lines("abcd", "efgh"))
 	if strings.Contains(got, "abcd"+"\x1b[K") || strings.Contains(got, "efgh"+"\x1b[K") {
@@ -582,7 +531,6 @@ func TestFullWidthInlineRowsKeepTheirRightmostCell(t *testing.T) {
 }
 
 func TestFullWidthInlineRowsUseCellGeometryWithStylesAndLinks(t *testing.T) {
-	// Styling and hyperlink metadata must not disturb the margin's pending wrap.
 	i := grid.NewInline(4, 2)
 	got := inline(t, i, grid.Cursor{}, func(v grid.View) {
 		v.Text(0, 0, "ab", grid.Style{})

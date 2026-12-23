@@ -10,8 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A pointer a modal layer blocks used to reach only that layer's Handle: its
-// Preview was skipped, and what it covered stayed hovered.
 func TestABlockedPointerReachesTheModalThroughItsRoute(t *testing.T) {
 	var covered []input.MouseAction
 	var previews, handled int
@@ -44,8 +42,6 @@ func TestABlockedPointerReachesTheModalThroughItsRoute(t *testing.T) {
 	}
 }
 
-// Capturing claims a gesture. A handler that asked to capture without also
-// saying it consumed the press used to be ignored.
 func TestCaptureImpliesConsumption(t *testing.T) {
 	var events []input.MouseAction
 	element := scene.NewElement(scene.ElementConfig{Handle: func(e scene.Event) scene.EventResult {

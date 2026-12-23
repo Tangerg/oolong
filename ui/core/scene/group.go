@@ -14,26 +14,24 @@ type Item struct {
 	Key     string
 	Size    layout.Sizing
 	Element Element
-	// Paint supplies this child's appearance while in this relation. Nil uses
-	// the element's own painter. Descendants are traversed in either case.
+	// Paint draws this child instead of the element's own painter. Its descendants are
+	// drawn in either case.
 	Paint func(Frame)
-	// Describe supplies this child's semantics while in this relation from the
-	// element's own, such as the name a label beside it gives. The child is then
-	// observable even when it declares nothing itself. Nil leaves its own semantics.
+	// Describe completes the child's own semantics, for example with the name from a label
+	// beside it. The child is then observable even without semantics of its own.
 	Describe func(Semantic) Semantic
 }
 
-// Space is the room a group has for its items in the frame being painted, in the
-// group's own coordinates.
+// Space is the room a group has for its items in this frame, in its own coordinates.
 type Space struct {
 	image.Point
 	origin image.Point
 	frame  *layoutSnapshot
 }
 
-// Area is where element shows in this frame, so that a popup can stand beside what it
-// belongs to. A frame paints a group before its items and the items in order: an
-// element is found once it has been painted, and not if nothing of it is visible.
+// Area returns where element shows in this frame, for a popup beside it. The element must
+// have been painted before: a group is painted before its items and those in order. It
+// reports false if nothing of element is visible.
 func (s Space) Area(element Element) (image.Rectangle, bool) {
 	placed, ok := s.frame.lookup(element.Target())
 	if !ok || placed.clip.Empty() {
@@ -42,13 +40,13 @@ func (s Space) Area(element Element) (image.Rectangle, bool) {
 	return placed.clip.Sub(s.origin), true
 }
 
-// GroupConfig arranges children in two independent respects. Placement is
-// Layout when set, otherwise full overlapping bounds for an overlay, otherwise a
-// flow along Axis with Gap. Layout is pure and returns exactly one rectangle per
-// item in the group's coordinates. Measurement, unless Element.Measure overrides
-// it, is the largest child for an overlay, the flow's wanted extent for a flow,
-// and for a custom Layout that is not an overlay, the children's extents summed
-// along Axis with Gap between them.
+// GroupConfig arranges items with Layout if it is set, as an overlay that gives everyone the
+// full space, or else as a flow along Axis with Gap. Layout must be pure and return one
+// rectangle for each item, in the group's coordinates.
+//
+// The group measures as its largest item for an overlay and as its flow wants otherwise.
+// With a Layout the items count as summed along Axis with Gap. Element.Measure overrides
+// this.
 type GroupConfig struct {
 	Element ElementConfig
 	Axis    layout.Axis
@@ -59,8 +57,7 @@ type GroupConfig struct {
 	Layout  func(Space, []Item) []image.Rectangle
 }
 
-// validateArrangement refuses a gap that no arrangement would use, rather than
-// letting a measurement silently ignore it.
+// A gap that nothing uses is refused, or a measurement would silently ignore it.
 func (cfg GroupConfig) validateArrangement() error {
 	switch {
 	case cfg.Gap < 0:
@@ -72,7 +69,7 @@ func (cfg GroupConfig) validateArrangement() error {
 	}
 }
 
-// Group owns one ordered child relation. A Group must not be copied after first use.
+// Group is an element with ordered children. A Group must not be copied after first use.
 type Group struct {
 	_       identity.NoCopy
 	element Element
@@ -80,8 +77,6 @@ type Group struct {
 	items   []Item
 }
 
-// arrangement is the part of a GroupConfig a Group keeps; its element and items
-// have owners of their own.
 type arrangement struct {
 	axis    layout.Axis
 	gap     int
@@ -90,8 +85,8 @@ type arrangement struct {
 	layout  func(Space, []Item) []image.Rectangle
 }
 
-// NewGroup creates an ordered composition. It panics for an invalid axis or
-// initial child relation, a negative gap, or a gap on an overlay.
+// NewGroup panics for an invalid axis, a negative gap, a gap on an overlay and an invalid
+// set of items.
 func NewGroup(cfg GroupConfig) *Group {
 	if err := cfg.Axis.Validate(); err != nil {
 		panic(err)
@@ -110,11 +105,10 @@ func NewGroup(cfg GroupConfig) *Group {
 
 func (g *Group) Element() Element { return g.element }
 
-// Items returns a detached copy of the ordered child relation.
+// Items returns a copy.
 func (g *Group) Items() []Item { return slices.Clone(g.items) }
 
-// At reads one current child relation without copying the collection. An
-// out-of-range index returns a zero Item and false.
+// At reports false for an index out of range.
 func (g *Group) At(index int) (Item, bool) {
 	if index < 0 || index >= len(g.items) {
 		return Item{}, false
@@ -169,9 +163,9 @@ func checkChild(parent, child *node) error {
 	return nil
 }
 
-// Set validates the complete relation before changing it. Reordering retained
-// children keeps their attachment; removal immediately revokes its generation.
-// Attaching a child whose previous callbacks have not settled returns [ErrCleanupPending].
+// Set replaces the items, or changes nothing if it fails. An item that stays keeps its
+// attachment, and one that goes loses it at once. A child whose earlier detach was not
+// delivered yet fails with [ErrCleanupPending].
 func (g *Group) Set(items ...Item) error {
 	return g.Replace(nil, GroupItems{Group: g, Items: items})
 }
@@ -206,18 +200,15 @@ type GroupItems struct {
 	Items []Item
 }
 
-// Replace installs either this group's relation or several of its direct child
-// groups' relations together. Rejection changes nothing and never calls settle.
-// Groups and children must be unique. A cross-parent move requires detaching first.
-// An empty update list is a no-op.
+// Replace changes the items of this group, or of several of its direct child groups at once.
+// It changes nothing and does not call settle if it fails. Groups and children must be
+// unique. A child must be detached before it moves to another parent.
 //
-// With the complete tree installed, settle may assign its controller's model.
-// Further scene mutation and frame preparation are refused until notification.
-// Scene observation runs on return, including during panic unwinding. Call notify
-// inside settle to publish the completed model before running reentrant effects
-// such as resolver cancellation. Repeated notifications have no effect. Like all
-// scene mutation, settle and notify run synchronously on the owner goroutine.
-// Calling notify inside a nested read-only projection panics with ErrBusy.
+// settle runs with the new tree in place, to change the model of its controller. The scene
+// must not change and no frame can be prepared until settle calls notify, which publishes
+// the model. Effects that can call back in belong after notify. Without that call the model
+// is published when settle returns, also by a panic. Calling notify inside a read-only
+// projection panics with [ErrBusy].
 func (g *Group) Replace(settle func(notify func()), updates ...GroupItems) error {
 	if err := g.replaceRelations(updates); err != nil || len(updates) == 0 {
 		return err
@@ -310,7 +301,7 @@ func (g *Group) checkChildItems(updates []GroupItems) ([]map[*node]bool, error) 
 	return children, nil
 }
 
-// Move changes a retained child's position without unmounting it.
+// Move keeps the child attached.
 func (g *Group) Move(from, to int) error {
 	if from < 0 || to < 0 || from >= len(g.items) || to >= len(g.items) {
 		return ErrInvalid
@@ -351,7 +342,7 @@ func (g *Group) rectangles(space Space) []image.Rectangle {
 		if len(rects) != len(g.items) {
 			panic("scene: layout returned a different number of child rectangles")
 		}
-		// Nested layouts can reuse the same scratch slice during this traversal.
+		// A nested layout can reuse the same slice.
 		return slices.Clone(rects)
 	}
 	if g.arrange.overlay {

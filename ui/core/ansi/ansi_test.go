@@ -7,8 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// scan reads s to the end and returns what each piece turned out to be, written as
-// its kind and its raw bytes, so a test can state the shape of a stream.
 func scan(s string) (pieces []string, left string) {
 	for s != "" {
 		p, n, ok := ansi.Next(s)
@@ -61,9 +59,6 @@ func TestTextRunsUpToTheNextSequenceAndNoFurther(t *testing.T) {
 }
 
 func TestASequenceSplitInTwoIsNotReadAsText(t *testing.T) {
-	// The whole of the false case: what is here could still become a sequence, so
-	// nothing is decided and nothing is consumed. A reader that answered anyway
-	// would put "[3" on the screen and then colour nothing.
 	for _, half := range []string{"\x1b", "\x1b[", "\x1b[3", "\x1b]0;ti", "\x1b]0;t\x1b"} {
 		if _, n, ok := ansi.Next(half); ok || n != 0 {
 			t.Errorf("Next(%q) decided, taking %d bytes", half, n)
@@ -77,8 +72,6 @@ func TestAStringCommandEndsAtEitherOfItsTwoTerminators(t *testing.T) {
 		"string(\x1b]0;title\x07)", "text(here)", "string(\x1b]8;;http://x\x1b\\)", "text(link)",
 	})
 
-	// The body is what is between them, and the introducer is what says which
-	// command it was.
 	p, _, _ := ansi.Next("\x1b]52;c;YWJj\x07")
 	if p.Body != "52;c;YWJj" || p.Family != ansi.OSC {
 		t.Fatalf("read the command as body %q of family %q", p.Body, string(p.Family))
@@ -101,9 +94,6 @@ func TestAParameterCannotFollowAnIntermediate(t *testing.T) {
 }
 
 func TestWhatCannotBeASequenceIsNotReadAsTextEither(t *testing.T) {
-	// The introducer would otherwise be printed, and printing "[" because a
-	// terminal sent something malformed is how a decoder makes noise nobody can
-	// trace.
 	pieces, _ := scan("a\x1b[1\x07b")
 	equal(t, pieces, []string{"text(a)", "malformed(\x1b[1)", "text(\x07b)"})
 
@@ -112,8 +102,6 @@ func TestWhatCannotBeASequenceIsNotReadAsTextEither(t *testing.T) {
 }
 
 func TestAnEscapeWithIntermediatesIsOnePiece(t *testing.T) {
-	// "ESC ( B" selects a character set. Reading two bytes of it would leave the
-	// "B" to be printed, which is exactly the noise this is here to prevent.
 	pieces, _ := scan("\x1b(Bplain\x1b=")
 	equal(t, pieces, []string{"escape(\x1b(B)", "text(plain)", "escape(\x1b=)"})
 }
@@ -153,9 +141,6 @@ func TestTheParametersAreReadOnceAndTheSameWayForEveryone(t *testing.T) {
 		t.Fatalf("read %d parameters", ps.Len())
 	}
 
-	// An empty field is the protocol's own default, which is zero, and a field that
-	// is not a number is -1 so that a decoder can refuse it rather than act on a
-	// value invented for it.
 	ps = ansi.Parse("1;;x")
 	if ps.At(1) != 0 || ps.At(2) != -1 {
 		t.Fatalf("an empty field is %d and a malformed one %d", ps.At(1), ps.At(2))
@@ -172,7 +157,6 @@ func TestTheParametersAreReadOnceAndTheSameWayForEveryone(t *testing.T) {
 		}
 	}
 
-	// Subparameters belong to the parameter they were written under.
 	if group := ansi.Parse("38:2::1:2:3").Group(0); group.Len() != 6 || group.At(3) != 1 {
 		t.Fatalf("subparameters have length %d and fourth value %d", group.Len(), group.At(3))
 	}
@@ -196,8 +180,6 @@ func TestParameterGroupsPreserveTheirOwnDefaultsAndErrors(t *testing.T) {
 }
 
 func TestTheBytesOfASequenceAreOneDefinition(t *testing.T) {
-	// Everything that reads a sequence asks these, so a disagreement about them is
-	// a disagreement between packages.
 	if !ansi.Body('3') || !ansi.Body(';') || !ansi.Body('?') || !ansi.Body('(') {
 		t.Error("a parameter byte was not one")
 	}

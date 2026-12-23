@@ -9,14 +9,13 @@ const (
 	kittyKeypadBegin      = kittyF1 + int(KeypadBegin-F1)
 )
 
-// A key report names these keys by the control character each one sends.
 var controlCharacterKeys = map[rune]Code{
 	'\b': Backspace, ansi.Delete: Backspace,
 	'\t': Tab, '\r': Enter, esc: Esc,
 }
 
-// Kitty also assigns private-use numbers to the same keys and to keys that send
-// no character. Keep the wire numbers beside the events they emit.
+// Kitty also has private-use numbers for the same keys, and for keys that send no
+// character.
 var kittyKeyNumbers = map[int]Code{
 	57344: Esc,
 	57345: Enter,
@@ -34,14 +33,14 @@ var kittyKeyNumbers = map[int]Code{
 	57357: End,
 }
 
-// SS3 and CSI share final-byte identities, except for cursor-position replies.
+// SS3 and CSI reports share these final bytes.
 var finalByteKeys = map[byte]Code{
 	'A': Up, 'B': Down, 'C': Right, 'D': Left,
 	'H': Home, 'F': End, 'E': KeypadBegin,
 	'P': F1, 'Q': F2, 'R': F3, 'S': F4,
 }
 
-// CSI tilde numbers have gaps in the function row and alternate encodings for Home and End.
+// The function row has gaps, and Home and End have two numbers each.
 var tildeKeyNumbers = map[int]Code{
 	1: Home,
 	2: Insert,

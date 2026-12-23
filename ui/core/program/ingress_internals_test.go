@@ -139,8 +139,7 @@ func TestIngressAdmissionUsesTheDispatcherEvenBeforeItsShutdownWatcherRuns(t *te
 		q := newTaskQueue(0, 0)
 		slot, err := q.reserve()
 		testcheck.NoError(t, err)
-		// Keep the shutdown notification deliberately undelivered. The queue
-		// has already revoked the reservation, independently of its observer.
+		// An ingress built by hand is not told that the queue stops.
 		i := &ByteIngress{slot: slot, limit: 8, done: make(chan struct{}), consume: func(ByteBatch) { t.Fatal("called without an owner") }}
 		if alreadyQueued {
 			if _, writeErr := i.Write([]byte("a")); writeErr != nil {

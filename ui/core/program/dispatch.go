@@ -9,14 +9,12 @@ import (
 )
 
 var (
-	// ErrQueueFull refuses an ordinary action without retaining its callback.
 	ErrQueueFull = errors.New("program: action queue is full")
-	// ErrCapacity refuses a resource before starting its worker or clock.
+	// ErrCapacity refuses a task, a clock or a stream before it starts.
 	ErrCapacity = errors.New("program: asynchronous resource capacity exhausted")
 )
 
-// Dispatcher is the concurrency-safe admission edge of one UI owner. Post never
-// waits; callers handle rejection before describing work as accepted.
+// Dispatcher hands work to the UI goroutine. It never waits and is safe for concurrent use.
 type Dispatcher struct{ tasks *taskQueue }
 
 const (
@@ -38,12 +36,12 @@ type taskQueue struct {
 	refresh, stopped           bool
 	ordinary, resources        int
 	capacity, resourceCapacity int
-	nextTask                   uint64 // assigned on the UI owner
+	nextTask                   uint64 // assigned on the UI goroutine
 	disposals                  sync.WaitGroup
 	disposalErr                error
 }
 
-// A zero capacity selects its finite default.
+// A zero capacity means the default.
 func newTaskQueue(actions, resources int) *taskQueue {
 	return &taskQueue{
 		wake: make(chan struct{}, 1), done: make(chan struct{}),
@@ -76,8 +74,7 @@ func (q *taskQueue) enqueue(fn func() bool) error {
 	return nil
 }
 
-// requestFrame coalesces a frame request that carries no work, so it consumes no
-// action slot.
+// requestFrame takes no action slot.
 func (q *taskQueue) requestFrame() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -88,9 +85,8 @@ func (q *taskQueue) requestFrame() {
 	q.signal()
 }
 
-// A reservation owns one queue position for an accepted asynchronous resource.
-// Completion cannot compete with unrelated actions for the space promised at
-// admission. Closed queued slots keep their charge until removed from the FIFO.
+// reservation is the place in the queue promised to an accepted task, which other actions
+// cannot take. A closed one counts until it leaves the queue.
 type reservation struct {
 	queue          *taskQueue
 	fn             func() bool
@@ -140,8 +136,8 @@ func (r *reservation) close() {
 	}
 }
 
-// take hands over one turn of work and whether a frame was requested without it.
-// The request is granted only within the turn's task bound, after its tasks.
+// take returns one turn of work, and whether a frame is due after it. A turn that is full
+// leaves the frame to the next.
 func (q *taskQueue) take() (tasks []func() bool, refresh bool) {
 	q.mu.Lock()
 	count := min(q.tasks.Len(), maxTasksPerTurn)
@@ -204,8 +200,7 @@ func (q *taskQueue) stop() {
 	close(q.done)
 }
 
-// Post accepts fn in FIFO order, or returns ErrQueueFull/ErrStopped without
-// retaining it. A nil fn is refused; [Runtime.Refresh] requests a frame without work.
+// Post queues fn in order, or fails with [ErrQueueFull] or [ErrStopped]. A nil fn fails.
 func (d Dispatcher) Post(fn func()) error {
 	if d.tasks == nil {
 		return ErrStopped
@@ -213,8 +208,7 @@ func (d Dispatcher) Post(fn func()) error {
 	return d.tasks.post(fn)
 }
 
-// Done closes when the owner has stopped accepting work; it is a broadcast, not
-// a competing consumer of action or frame notifications.
+// Done closes when no more work is accepted.
 func (d Dispatcher) Done() <-chan struct{} {
 	if d.tasks == nil {
 		return closedSignal

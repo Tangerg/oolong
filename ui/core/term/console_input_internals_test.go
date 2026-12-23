@@ -245,8 +245,8 @@ func FuzzConsoleTextPreservesUTF16AcrossBatches(f *testing.F) {
 			}
 			data = data[3:]
 		}
-		// An ordinary character settles any final leading surrogate, so the
-		// standard library's complete UTF-16 decoder is the streaming oracle.
+		// consoleText holds a leading surrogate back until the next record, while
+		// utf16.Decode replaces it at once.
 		records = append(records, consoleCharacter('!'))
 		units = append(units, '!')
 		want := string(utf16.Decode(units))

@@ -1,8 +1,7 @@
 package grid
 
-// viewScope is the drawing authority borrowed from a canvas. Copies and subviews
-// share its lifetime; only the surface can revoke it. A frame borrow also observes
-// publication, which excludes drawing while its output transaction is unsettled.
+// viewScope is the right to draw into a canvas. A view shares it with its subviews
+// until the surface closes it.
 type viewScope struct {
 	parent      *viewScope
 	guard       func() error
@@ -26,9 +25,9 @@ func (s *viewScope) requireWritable() {
 	}
 }
 
-// RestrictWrites returns a view that also checks guard before every write.
-// Returning an error makes the write panic before changing cells, cursor or
-// native regions. The guard must be pure. Subviews retain every parent guard.
+// RestrictWrites returns a view that calls guard before every write and panics with
+// the error it returns. The guard must have no side effects. Subviews keep every
+// guard of their parents.
 func (v View) RestrictWrites(guard func() error) View {
 	if guard != nil {
 		v.scope = &viewScope{parent: v.scope, guard: guard, open: true}

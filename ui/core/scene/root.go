@@ -12,22 +12,19 @@ const (
 	defaultMaxPendingFrames = 8
 )
 
-// RootConfig supplies one scene and the bounded history used to resolve timestamped physical input.
 type RootConfig struct {
 	Element Element
-	// InputHistory bounds admitted geometry retained for host-buffered mouse reports.
-	// Already captured inputs retain their own immutable snapshot separately.
+	// InputHistory is how many layouts are kept for mouse reports that arrive late. Input
+	// that was already captured keeps its own.
 	InputHistory int
-	// MaxPendingFrames bounds admitted frames awaiting writer confirmation,
-	// including frames whose coordinates were invalidated before confirmation.
-	// Zero selects the package default. Prepare returns ErrBusy at capacity,
-	// before painting.
+	// MaxPendingFrames is how many committed frames may wait to be written. Zero means the
+	// default. Beyond it Prepare fails with [ErrBusy] before painting.
 	MaxPendingFrames int
 }
 
-// Root is the sole owner of live attachment, actual focus, capture and geometry.
-// Except CaptureInput and CapturePresentedInput, its operations run on the UI owner sequence.
-// A Root must not be copied after first use.
+// Root owns the attachments, the focus, the pointer capture and the geometry of one scene.
+// Its methods belong to the UI goroutine, except CaptureInput and CapturePresentedInput. A
+// Root must not be copied after first use.
 type Root struct {
 	content               Element
 	nodes                 map[NodeID]*node
@@ -69,9 +66,8 @@ func NewRoot(cfg RootConfig) (*Root, error) {
 		maxPendingFrames: cmp.Or(cfg.MaxPendingFrames, defaultMaxPendingFrames),
 		inputHistory:     cmp.Or(cfg.InputHistory, defaultInputHistory),
 	}
-	// A focus predicate can observe a provisional attachment and then unwind
-	// the constructor. Revoke its lease without publishing lifecycle callbacks
-	// from a root that never became available to its owner.
+	// A focus predicate can see the new attachment and then panic. Nobody else has the
+	// root yet, so revoke it without lifecycle callbacks.
 	mounted := false
 	defer func() {
 		if !mounted {
@@ -99,17 +95,17 @@ func (r *Root) mutable() error {
 	return nil
 }
 
-// projecting reports a pure phase: a frame being painted or a read-only observation.
+// projecting reports that a frame is being painted or the scene observed.
 func (r *Root) projecting() bool { return r.preparing || r.observing != 0 }
 
-// settling reports that the model is not the root's to change: it is being
-// projected, or a prepared frame still awaits its commit or abort.
+// settling reports that the model must not change, because it is being projected or a
+// prepared frame is unsettled.
 func (r *Root) settling() bool { return r.projecting() || r.pending != nil }
 
 func (r *Root) Content() Element { return r.content }
 
-// SetContent replaces the composition after validating its entire attachment relation.
-// It returns [ErrCleanupPending] if a previous generation still has callbacks to deliver.
+// SetContent replaces the whole composition, or changes nothing if it fails. Content whose
+// earlier detach was not delivered yet fails with [ErrCleanupPending].
 func (r *Root) SetContent(element Element) error {
 	if err := r.mutable(); err != nil {
 		return err
@@ -218,13 +214,13 @@ func (r *Root) resolve(target Target) *node {
 	return n
 }
 
-// Owns checks the target namespace without claiming that its attachment remains alive.
+// Owns reports whether target belongs to this root, attached or not.
 func (r *Root) Owns(target Target) bool { return target.root == r }
 
 func (r *Root) Valid(target Target) bool { return r.resolve(target) != nil }
 
-// project applies the same read barrier to eligibility and preconditions as to
-// painting and observation. A query cannot detach the target it is authorizing.
+// project keeps read from changing the scene, so a question about a target cannot detach
+// it.
 func (r *Root) project[T any](read func() T) T {
 	if r.pending != nil {
 		panic(ErrBusy)
@@ -232,7 +228,6 @@ func (r *Root) project[T any](read func() T) T {
 	return readOnly(&r.observing, read)
 }
 
-// Nesting distinguishes the owner's settlement borrow from projections entered inside it.
 func readOnly[T any](depth *int, read func() T) T {
 	*depth++
 	defer func() { *depth-- }()
@@ -241,15 +236,14 @@ func readOnly[T any](depth *int, read func() T) T {
 
 const (
 	eligible eligibility = iota
-	// disabled means the node's own or an ancestor's Enabled refuses it.
+	// disabled means that the node or an ancestor is not enabled.
 	disabled
-	// outsideModal means an active modal layer does not contain the node.
+	// outsideModal means that an active modal layer does not contain the node.
 	outsideModal
 )
 
-// A queued lifecycle callback still owns access to its controller even after
-// detach revokes routing. Hold that generation through callback return, including
-// reentrant mutation, panic and Goexit; other nodes have no such obligation.
+// lifecycleCall keeps a detached controller from being attached again until its callback has
+// returned or panicked.
 type lifecycleCall struct {
 	owner *node
 	run   func()
@@ -267,9 +261,8 @@ func (c lifecycleCall) deliver() {
 	c.run()
 }
 
-// FlushNotifications runs settlement notifications after the operation that
-// produced them has completed. Runtime owners call it between owner turns, never
-// while a frame is prepared or admitted. Notifications may schedule new work.
+// FlushNotifications delivers what happened since the last call. Call it between turns,
+// never while a frame is being prepared or committed. A notification may change the scene.
 func (r *Root) FlushNotifications() {
 	if r.flushing || r.settling() {
 		return
@@ -277,27 +270,26 @@ func (r *Root) FlushNotifications() {
 	r.flushing = true
 	defer func() {
 		r.flushing = false
-		// A closed runtime may never have another owner turn. Even while
-		// unwinding a failed callback, finish every revoked generation's cleanup.
+		// A closed scene may never get another turn, so finish the cleanup even after a panic.
 		if r.closed && r.notifications.Len() != 0 {
 			r.FlushNotifications()
 		}
 	}()
 	for remaining := r.notifications.Len(); r.notifications.Len() > 0 && (remaining > 0 || r.closed); remaining-- {
-		// A callback may leave the next frame prepared. Its model must stay
-		// unchanged until that candidate settles, including during this flush.
+		// A callback may leave a prepared frame behind, and the model must not change until
+		// that is settled.
 		if r.pending != nil {
 			return
 		}
-		// Claim only this callback. A panic or Goexit must not discard its
-		// successors, and a recursive flush must not overtake them.
+		// Take only this callback. A panic must not lose the ones after it, and a nested flush
+		// must not overtake them.
 		call, _ := r.notifications.Pop()
 		call.deliver()
 	}
 }
 
-// Changed registers one completed model transition and wakes observers.
-// It panics when called during a pure phase or while a prepared candidate awaits settlement.
+// Changed reports a completed change of the model. It panics during a projection and while a
+// prepared frame is unsettled.
 func (r *Root) Changed() {
 	if r.closed {
 		return
@@ -305,8 +297,7 @@ func (r *Root) Changed() {
 	if err := r.mutable(); err != nil {
 		panic(err)
 	}
-	// Focus predicates can exit abnormally; the installed model must already
-	// have its new observation revision and wakeup before they run.
+	// Focus predicates can panic. Observers must know of the new model before they run.
 	r.modelRevision++
 	r.signal()
 	r.settleFocus()
@@ -319,8 +310,8 @@ func (r *Root) signal() {
 	}
 }
 
-// Changes subscribes to the next model, layout or write transition. All
-// current observers share one channel. After Close it is always closed.
+// Changes closes on the next change of the model, the layout or what was written. After Close
+// it is always closed.
 func (r *Root) Changes() <-chan struct{} {
 	if r.closed {
 		return closedSignal
@@ -331,8 +322,8 @@ func (r *Root) Changes() <-chan struct{} {
 	return r.changes
 }
 
-// Close revokes every attachment and clears routing state. Every pending cleanup runs even if another callback exits abnormally.
-// It panics during a pure phase or while a prepared candidate awaits settlement; abort that candidate first.
+// Close detaches everything. Every cleanup runs even if one panics. Close itself panics during
+// a projection and while a prepared frame is unsettled.
 func (r *Root) Close() {
 	if !r.closed {
 		if err := r.mutable(); err != nil {

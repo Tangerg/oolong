@@ -1,10 +1,6 @@
-// Package layout owns one-dimensional rectangle allocation. [Slot.Size] chooses
-// fixed, flexible, fractional or measured extent; [Axis] selects rows or columns.
-// [Measurer] receives the cross-axis extent, keeping one sizing rule for both axes.
-// Callers compose rectangles for nesting; layout owns no widget tree or wrapping.
-// Geometry operations panic for invalid enum values even with empty geometry,
-// before measurers run, so resizing cannot hide malformed configuration.
-// Validate methods support error-returning boundaries.
+// Package layout divides a space along one axis. A [Slot] says how much it wants and a
+// [Flow] what it gets; callers nest the results. An invalid enum value panics before any
+// measurer runs, also for an empty space. The Validate methods report it as an error.
 package layout
 
 import (
@@ -14,21 +10,15 @@ import (
 	"slices"
 )
 
-// Sizing says how much of an axis a slot wants.
-//
-// Its representation is private because fixed, fractional, flexible and measured
-// are alternatives, not fields a caller should combine by priority. Construct one
-// with [Fixed], [Part], [Flex] or [Measured]; use [Sizing.AtLeast] when a fractional,
-// flexible or measured slot also has a floor. The zero value asks for no space.
+// Sizing is how much of an axis a slot wants. Create one with [Fixed], [Part], [Flex] or
+// [Measured]. The zero value wants nothing.
 type Sizing struct {
 	kind             sizingKind
 	amount, whole    int
 	minimum, maximum int
 }
 
-// IsZero reports whether s names no sizing policy. It lets a higher-level
-// container apply its own useful default without inspecting this value's private
-// representation or mistaking an explicit Fixed(0) for omission.
+// IsZero tells an unset Sizing from Fixed(0).
 func (s Sizing) IsZero() bool { return s.kind == zeroSizing }
 
 type sizingKind uint8
@@ -41,33 +31,21 @@ const (
 	measuredSizing
 )
 
-// Fixed is a slot of an exact size. A negative size is normalized to zero.
+// Fixed wants exactly n.
 func Fixed(n int) Sizing { return Sizing{kind: fixedSizing, amount: max(n, 0)} }
 
-// Part is a slot taking a fraction of the whole division: Part(1, 2) is half of it,
-// whatever else is there. A whole of zero asks for nothing, which is what makes the
-// zero [Sizing] mean what it always did.
+// Part wants a fraction of the whole axis: Part(1, 2) is half of it, whatever else is
+// there. A whole of zero wants nothing.
 func Part(part, whole int) Sizing {
 	return Sizing{kind: partSizing, amount: max(part, 0), whole: max(whole, 0)}
 }
 
-// Flex is a slot taking a share of what is left.
-//
-// A weight is a ratio and nothing else: doubling every weight in a division changes
-// no result. Each one is therefore capped at an equal part of the largest
-// representable total, which is what lets the weights be added in ordinary
-// arithmetic with no case for the sum running past it. Weights above the cap
-// saturate to it and become indistinguishable — which costs a caller nothing that a
-// smaller pair of weights could not have said.
+// Flex wants a share of what the other slots leave. Only the ratio of the shares
+// matters, and very large ones saturate.
 func Flex(share int) Sizing { return Sizing{kind: flexSizing, amount: max(share, 0)} }
 
-// Measured is a slot as big as its [Measurer] asks to be, within bounds. A zero
-// maximum means no cap. Negative bounds are normalized to zero.
-//
-// A non-zero maximum below the minimum is a programmer error and panics here. The
-// two bounds are a contradiction the caller wrote, and clamping either of them would
-// hand back a slot sized by neither, in a division whose other slots then absorb the
-// difference somewhere the caller never looks.
+// Measured wants what [Slot.Of] asks for, within bounds. A zero maximum means no limit.
+// A maximum below the minimum panics.
 func Measured(minimum, maximum int) Sizing {
 	minimum, maximum = max(minimum, 0), max(maximum, 0)
 	if maximum > 0 && maximum < minimum {
@@ -78,15 +56,8 @@ func Measured(minimum, maximum int) Sizing {
 	}
 }
 
-// AtLeast returns s with a non-negative floor. Floors compose with fractional,
-// flexible and measured sizing. Applying one to a fixed or zero sizing is a
-// programmer error: the former is already exact, and the latter names no sizing
-// policy to constrain.
-//
-// That error panics, as does a floor above a measured slot's non-zero maximum.
-// Both are contradictions in one slot's own description, and a Sizing is passed to
-// [Flow.Rects] far from where it was built — a silently corrected one would surface
-// as a neighbouring slot being the wrong size, which is the wrong place to look.
+// AtLeast gives a fractional, flexible or measured sizing a floor. It panics for a fixed
+// or zero sizing, and for a floor above the maximum of a measured one.
 func (s Sizing) AtLeast(minimum int) Sizing {
 	minimum = max(minimum, 0)
 	switch s.kind {
@@ -105,21 +76,15 @@ func (s Sizing) AtLeast(minimum int) Sizing {
 
 type Slot struct {
 	Size Sizing
-	// Of is asked how much of the divided axis a measured slot wants, and how much
-	// of the cross axis any slot wants when the flow measures its own extent. A
-	// measured slot with nothing to ask gets its floor, which is zero unless one was
-	// set.
+	// Of measures the content of a [Measured] slot, and of any slot when the flow
+	// measures its cross extent. Without it a measured slot gets its floor.
 	Of Measurer
-	// Cross is where the slot's item sits across the other axis. The zero value
-	// fills it.
+	// Cross places the item across the other axis. The zero value fills it.
 	Cross Cross
 }
 
-// Cross supplies the extent the divided axis cannot determine. Size is explicit
-// because an axis-specific Measurer may not support the perpendicular question.
 type Cross struct {
-	// Size is how many units across the other axis the item takes. Zero, and
-	// anything larger than the region, is all of it.
+	// Size is how much of the other axis the item takes. Zero is all of it.
 	Size  int
 	Align Align
 }
@@ -135,7 +100,6 @@ func (c Cross) place(r image.Rectangle, a Axis, across int) image.Rectangle {
 	return image.Rect(r.Min.X+at, r.Min.Y, r.Min.X+at+c.Size, r.Max.Y)
 }
 
-// Axis lets the same sizing rules serve rows and columns.
 type Axis uint8
 
 const (
@@ -152,26 +116,15 @@ func (a Axis) Validate() error {
 	return nil
 }
 
-// Flow is an axis with room between the things it divides.
-//
-// The gap is here rather than in [Slot] because it is one answer for the whole
-// division: a caller specifies the spacing once, instead of padding every slot but
-// the last and getting the last one wrong. A zero gap is the ordinary contiguous
-// arrangement; it uses this same value and the same operations.
+// Flow divides an axis among slots.
 type Flow struct {
 	Axis Axis
-	// Gap is how many units go between one slot and the next.
-	//
-	// It is reserved for every join, including the ones beside a slot that ended up
-	// with no room. A gap that appeared and disappeared with its neighbour's contents
-	// would move every following slot whenever a value happened to be empty.
+	// Gap goes between each slot and the next, also beside a slot without room, so that
+	// a value that becomes empty does not move the others.
 	Gap int
 }
 
-// Rects is where each slot goes when a space is divided, in the space's own
-// coordinates.
-// An invalid Axis or any slot's Cross.Align panics before any measurer runs,
-// including for empty geometry, so a rejected candidate has no measurement effects.
+// Rects returns the rectangle of each slot. It panics for an invalid axis or alignment.
 func (f Flow) Rects(space image.Point, slots []Slot) []image.Rectangle {
 	space.X, space.Y = max(space.X, 0), max(space.Y, 0)
 	total, across := space.Y, space.X
@@ -197,8 +150,7 @@ func (f Flow) Rects(space image.Point, slots []Slot) []image.Rectangle {
 	return rects
 }
 
-// Divide panics for an invalid Axis or any slot's Cross.Align before any measurer
-// runs, including for empty geometry, so a rejected candidate has no measurement effects.
+// Divide returns the size of each slot. It panics for an invalid axis or alignment.
 func (f Flow) Divide(total, across int, slots []Slot) []int {
 	if err := f.validate(slots); err != nil {
 		panic(err)
@@ -207,10 +159,8 @@ func (f Flow) Divide(total, across int, slots []Slot) []int {
 	return divide(f.Axis, Remaining(available, f.gaps(len(slots))), across, slots)
 }
 
-// Wanted is how much of the divided axis the slots ask for altogether, the gaps
-// between them included.
-// An invalid Axis or any slot's Cross.Align panics before any measurer runs,
-// including for empty geometry, so a rejected candidate has no measurement effects.
+// Wanted returns how much of the divided axis the slots ask for, gaps included. It
+// panics for an invalid axis or alignment.
 func (f Flow) Wanted(across int, slots []Slot) int {
 	if err := f.validate(slots); err != nil {
 		panic(err)
@@ -219,13 +169,9 @@ func (f Flow) Wanted(across int, slots []Slot) int {
 	return Sum(wanted, gaps)
 }
 
-// CrossWanted measures the perpendicular extent of a flow with a known
-// main-axis total. Fixed and proportional requests can be divided immediately.
-// A measured request that itself depends on the unknown cross extent gets the
-// largest main extent it can receive, respecting its cap and preceding floors.
-// An application with mutually dependent constraints can supply its own measure.
-// An invalid Axis or any slot's Cross.Align panics before any measurer runs,
-// including for empty geometry, so a rejected candidate has no measurement effects.
+// CrossWanted returns how much of the other axis the slots ask for when the divided one
+// has total. A measured slot whose size depends on that answer is taken at the most it
+// can get. It panics for an invalid axis or alignment.
 func (f Flow) CrossWanted(total int, slots []Slot) int {
 	requests := slices.Clone(slots)
 	for i := range requests {
@@ -282,12 +228,6 @@ func (f Flow) gaps(slots int) int {
 	return f.Gap * (slots - 1)
 }
 
-// wanted is how much of the divided axis a set of slots asks for altogether,
-// measured against across.
-//
-// It is what a group made of slots answers when it is itself measured. A flexible slot has
-// nothing to ask for — a share is a share of a total, and there is no total yet — so
-// it counts as its floor.
 func wanted(axis Axis, across int, slots []Slot) int {
 	across = max(across, 0)
 	total := 0
@@ -297,9 +237,7 @@ func wanted(axis Axis, across int, slots []Slot) int {
 	return total
 }
 
-// wanted is what a slot can ask for before the divided extent exists. A fraction
-// and a flexible share therefore ask only for their floor; both need a named whole
-// before their proportional part has meaning.
+// Before there is a total, a fraction and a share ask only for their floor.
 func (s Slot) wanted(axis Axis, across int) int {
 	switch s.Size.kind {
 	case fixedSizing:
@@ -323,8 +261,7 @@ func (s Slot) wanted(axis Axis, across int) int {
 	}
 }
 
-// divide splits total among slots, measuring against across, and returns each slot's
-// size. The sizes always add up to at most total.
+// The sizes add up to at most total.
 func divide(axis Axis, total, across int, slots []Slot) []int {
 	d := division{
 		axis:    axis,
@@ -340,9 +277,6 @@ func divide(axis Axis, total, across int, slots []Slot) []int {
 	return d.sizes
 }
 
-// division owns one allocation in progress. Keeping its remaining room and weight
-// sum together makes it impossible for the rigid and flexible passes to update only
-// half of the same state.
 type division struct {
 	axis          Axis
 	total, across int
@@ -358,8 +292,7 @@ func (d *division) reserve() {
 		case flexSizing:
 			d.flex += d.share(slot)
 		case partSizing:
-			// A part is of the whole region rather than of what is left, which is the
-			// difference between it and a flexible share.
+			// A part is of the whole axis, not of what is left.
 			want := Scale(d.total, slot.Size.amount, slot.Size.whole)
 			d.allocate(i, max(want, slot.Size.minimum))
 		default:
@@ -368,27 +301,21 @@ func (d *division) reserve() {
 	}
 }
 
-// distribute gives flexible slots shares of the same remainder.
-//
-// A floor is a minimum, not a share. Slots whose weight cannot reach their own
-// minimum are settled at it first and leave the rest to share what remains; sharing
-// first and clamping to whatever happened to be left made an explicit minimum depend
-// on where its slot sat in the ring, so a slot earlier in it could spend room a later
-// one had already asked for by name. Flex(0).AtLeast(n) asks for no proportional room
-// and still gets its n.
+// distribute divides what is left among the flexible slots. A slot whose share is below
+// its floor gets the floor first; clamping afterwards would let the order of the slots
+// decide who gets less.
 func (d *division) distribute() {
 	settled, room, weight := d.pinFloors()
-	// Integer division may leave a remainder. The last weighted slot owns it; a
-	// floor-only slot must not absorb room it never asked to share.
+	// The last slot with a share takes the remainder. One with only a floor asked for no
+	// share.
 	if last := d.allocateFlex(settled, room, weight); last >= 0 && d.left > 0 {
 		d.sizes[last] += d.left
 		d.left = 0
 	}
 }
 
-// pinFloors settles the flexible slots whose share would fall below the floor they
-// stated, taking that floor out of the room the rest divide. Pinning one can push
-// another below its own floor, so it repeats until nothing moves.
+// pinFloors settles the slots whose share is below their floor. Each one leaves less for
+// the others and can push another below its own, so it repeats until nothing changes.
 func (d *division) pinFloors() (settled []bool, room, weight int) {
 	settled = make([]bool, len(d.slots))
 	room, weight = d.left, d.flex

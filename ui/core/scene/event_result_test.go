@@ -10,8 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// A handler that only knows whether it consumed input still owns the gesture it
-// started: the press focuses it and the drag outside comes back to it.
 func TestAConsumedLeftPressFocusesAndCapturesThroughResult(t *testing.T) {
 	var events []input.MouseAction
 	target := scene.NewElement(scene.ElementConfig{

@@ -7,20 +7,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/publication"
 )
 
-// InlineRuntime exposes permanent publication only for an inline session.
+// InlineRuntime can also publish permanent content.
 type InlineRuntime struct{ *Runtime }
 
-// Publisher grants producer-side access to permanent output on the UI owner.
-// The compositor retains exclusive authority over geometry, writer admission and settlement.
 func (r *InlineRuntime) Publisher() Publisher { return Publisher{runtime: r.Runtime} }
 
-// Publisher offers complete content and observes progress without granting writer
-// authority. Retained copies follow the session lifetime; the zero value is stopped.
+// Publisher puts finished content above the live block. The zero value is stopped, as is
+// any Publisher after its session ended.
 type Publisher struct{ runtime *Runtime }
 
-// TryPublish accepts a complete capture and schedules its frame. A stopped session,
-// or a known writer failure, refuses before measurement or drawing. A written receipt
-// is settled from the actual writer watermark, including on a later transport failure.
+// TryPublish captures body and schedules its frame. Once the session has stopped or the
+// writer has failed, it fails without measuring or drawing.
 func (publisher Publisher) TryPublish(body grid.Drawable) (publication.Receipt, error) {
 	p := publisher.runtime.owner()
 	if p == nil {
@@ -42,8 +39,8 @@ func (publisher Publisher) TryPublish(body grid.Drawable) (publication.Receipt, 
 	return receipt, err
 }
 
-// Subscribe observes settled progress and capture width changes on the UI owner. The returned cancellation
-// is idempotent; stopped and non-inline sessions register no callback.
+// Subscribe calls fn on the UI goroutine after progress and after a change of the capture
+// width, until the returned function is called.
 func (publisher Publisher) Subscribe(fn func()) func() {
 	if p := publisher.runtime.owner(); p != nil && p.inline != nil {
 		return p.inline.publisher.Subscribe(fn)

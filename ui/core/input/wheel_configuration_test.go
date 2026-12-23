@@ -68,14 +68,10 @@ func TestWheelCalibrationKeepsFractionalRowsAndCurrentBatchingEvidence(t *testin
 	}
 }
 
-// down is one downward wheel report from a terminal batching as wheel does.
 func down(wheel input.Wheel, at time.Time) input.Mouse {
 	return input.Mouse{Action: input.WheelDown, At: at, Wheel: wheel}
 }
 
-// TestOtherMouseActionsCannotAdvanceGestureEvidence: a scroll view hands its
-// accumulator every mouse report it sees, so only wheel reports may count as
-// evidence of how fast a gesture arrives.
 func TestOtherMouseActionsCannotAdvanceGestureEvidence(t *testing.T) {
 	profile := input.Wheel{Reports: 1, Rows: 3, Trackpad: 15}
 	at := time.Unix(1, 0)

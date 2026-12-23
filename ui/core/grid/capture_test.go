@@ -98,7 +98,6 @@ func TestCaptureBudgetsTheOwnedDestinationOnce(t *testing.T) {
 		}
 	}
 
-	// Content taller than one drawing still pays for a destination once.
 	const height = 1024
 	tall := content(height, func(view grid.View) {
 		visible := view.Visible()
@@ -147,8 +146,6 @@ func TestCaptureRefusesOversizedStringBeforeCopyingIt(t *testing.T) {
 	}
 }
 
-// Content taller than a capture's scratch drawing still keeps every row exactly
-// as one drawing of the whole would, and draws each row once.
 func TestCaptureOfTallContentMatchesDrawingItWhole(t *testing.T) {
 	const width, height = 160, 1200
 	styles := []grid.Style{{}, {FG: grid.RGBColor(0x70, 0xC0, 0xFF)}, {Attr: grid.Bold}}
@@ -198,7 +195,6 @@ func TestCaptureOfTallContentMatchesDrawingItWhole(t *testing.T) {
 			t.Fatalf("row %d = %v, want %v", y, row, want)
 		}
 	}
-	// A narrower projection splits each row only between atoms.
 	const narrow = 7
 	pieces, err := frozen.Rows(narrow)
 	testcheck.NoError(t, err)
@@ -219,8 +215,6 @@ func TestCaptureOfTallContentMatchesDrawingItWhole(t *testing.T) {
 	}
 }
 
-// A capture keeps exactly what its budget admits: the budget it reports as
-// stored is enough, and a byte less refuses it.
 func TestCaptureRefusesWhatItCannotKeepWithinItsBudget(t *testing.T) {
 	body := content(3, func(v grid.View) {
 		for y := range 3 {
@@ -240,8 +234,6 @@ func TestCaptureRefusesWhatItCannotKeepWithinItsBudget(t *testing.T) {
 	}
 }
 
-// A frozen row costs about its text, not a cell per column, so a reply far wider
-// and taller than one screen fits a budget its cells alone would exceed.
 func TestCaptureKeepsAboutItsTextRatherThanACellPerColumn(t *testing.T) {
 	const width, height = 200, 400
 	style := grid.Style{FG: grid.RGBColor(0x70, 0xC0, 0xFF)}
