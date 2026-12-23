@@ -1,5 +1,5 @@
-// Command picker composes editor, filter and list capabilities so application
-// search policy stays outside reusable controls.
+// Command picker composes an editor and a list so application search policy stays
+// outside reusable controls.
 package main
 
 import (
@@ -9,15 +9,12 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/fuzzy"
-	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
-	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
@@ -39,7 +36,7 @@ type picker struct {
 	runtime *program.Runtime
 	theme   kit.Theme
 	query   *kit.Editor
-	list    *base.Filter[string]
+	list    *base.List[string]
 	chosen  *string
 	element scene.Element
 }
@@ -61,17 +58,14 @@ func newPicker(runtime *program.Runtime, items []string, chosen *string) *picker
 
 	p := &picker{runtime: runtime, theme: theme, chosen: chosen}
 	p.query = kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Placeholder: "type to narrow", SingleLine: true, Keys: keys}, Scope: theme.Scope(), Prompt: kit.Glyphs.Prompt})
-	// A click on a match picks it, as the pick key does for the one under the cursor.
-	p.list = base.NewFilter(base.FilterConfig[string]{Row: p.row, Activate: func(int, string) { p.pick() }})
-	// What an item reads as travels with the items: an item is whatever the caller
-	// says it is, so this is the one thing the filter cannot work out for itself.
-	p.list.SetItems(items, func(s string) string { return s })
+	p.list = base.NewList(base.ListConfig[string]{Items: items, Text: func(path string) string { return path }, Act: p.act})
 	p.list.Element().SetFocusable(nil)
+	kit.Dress(p.list, theme.Scope())
 	unsubscribe := p.query.Controller().Session().Subscribe(func(base.ChangeMap) {
 		p.list.SetPattern(p.query.Controller().Text())
 	})
 	footer := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		kit.Label{Text: fmt.Sprintf("%d of %d", p.list.Matched(), p.list.Len()), Style: p.theme.Subtle, Align: layout.End}.Draw(frame.View)
+		kit.Label{Text: fmt.Sprintf("%d of %d", p.list.Shown(), p.list.Len()), Style: p.theme.Subtle, Align: layout.End}.Draw(frame.View)
 	}})
 	p.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
 		Key: "picker", Preview: func(event scene.Event) scene.EventResult { return event.Result(p.Handle(event.Input())) }, Detached: unsubscribe,
@@ -85,17 +79,8 @@ func newPicker(runtime *program.Runtime, items []string, chosen *string) *picker
 
 func (p *picker) Element() scene.Element { return p.element }
 
-func (p *picker) row(v grid.View, _ int, item string, match fuzzy.Match, selected bool) {
-	style := p.theme.Text
-	if selected {
-		style = style.Merge(p.theme.Selection)
-		v.Fill(v.Bounds(), p.theme.Selection)
-	}
-	text.Highlight(item, match.At, style, style.Merge(p.theme.Accent)).Draw(v, 0, 0)
-}
-
 // Preview keeps navigation policy on the composition. The query's own scene
-// element receives editing and paste; the filter's element receives pointer input.
+// element receives editing and paste; the list's element receives pointer input.
 func (p *picker) Handle(event input.Event) bool {
 	key, ok := event.(input.Key)
 	if !ok {
@@ -104,8 +89,7 @@ func (p *picker) Handle(event input.Event) bool {
 	action, _ := p.query.Controller().Bindings().Map().ActionFor(key)
 	switch action {
 	case pickResult:
-		p.pick()
-		return true
+		return p.list.Do(base.Activate)
 	case quitPicker:
 		p.runtime.Quit()
 		return true
@@ -116,11 +100,14 @@ func (p *picker) Handle(event input.Event) bool {
 	}
 }
 
-func (p *picker) pick() {
-	if got, ok := p.list.Current(); ok {
-		*p.chosen = got
+// act picks a match, whether it was clicked or the pick key reached it.
+func (p *picker) act(_ context.Context, path string, action keymap.Action) (scene.ActionState, error) {
+	if action != base.Activate {
+		return scene.Unchanged, scene.ErrUnavailable
 	}
+	*p.chosen = path
 	p.runtime.Quit()
+	return scene.Applied, nil
 }
 
 func files() []string {

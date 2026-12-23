@@ -68,7 +68,7 @@ type taskColumn struct {
 type queue struct {
 	element     scene.Element
 	theme       kit.Theme
-	rows        *base.Table[task]
+	rows        *base.List[task]
 	view        kit.Table
 	definitions []taskColumn
 	// columns are the complete table geometry from the last accepted frame. A press
@@ -78,13 +78,15 @@ type queue struct {
 
 func newQueue(theme kit.Theme) *queue {
 	q := &queue{theme: theme}
-	q.rows = base.NewTable(base.ListConfig[task]{Items: tasks()})
 	q.definitions = q.taskColumns()
-	q.rows.SetSortColumns(q.sortColumn)
 	headers := make([]kit.Column, len(q.definitions))
+	compare := make([]func(task, task) int, len(q.definitions))
 	for i, column := range q.definitions {
-		headers[i] = column.header
+		headers[i], compare[i] = column.header, column.compare
 	}
+	q.rows = base.NewList(base.ListConfig[task]{
+		Items: tasks(), Key: func(t task) string { return t.name }, SortColumns: compare,
+	})
 	q.view = kit.Table{
 		Theme:   theme,
 		Columns: headers,
@@ -112,7 +114,9 @@ func newQueue(theme kit.Theme) *queue {
 	q.rows.Element().SetPaint(func(frame scene.Frame) {
 		width, _ := frame.Size()
 		columns := q.view.Layout(width)
-		q.rows.DrawRows(frame, func(view grid.View, at int, item task, selected bool) { q.row(columns, view, at, item, selected) })
+		q.rows.DrawRows(frame, q.theme.Look(), func(view base.RowView, row base.Row[task]) {
+			columns.Cells(view.View, row.At, view.Band(row.Selected && q.rows.Element().Focused()))
+		})
 	})
 	q.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: header, Size: layout.Fixed(1)}, {Element: q.rows.Element(), Size: layout.Flex(1)}}}).Element()
 	return q
@@ -146,24 +150,7 @@ func (q *queue) taskColumns() []taskColumn {
 	}
 }
 
-func (q *queue) sortColumn(column int) func(task, task) int {
-	if column < 0 || column >= len(q.definitions) {
-		return nil
-	}
-	return q.definitions[column].compare
-}
-
-func (q *queue) row(columns kit.TableLayout, v grid.View, at int, _ task, selected bool) {
-	width, _ := v.Size()
-	style := q.theme.Text
-	if selected && q.rows.Element().Focused() {
-		style = style.Merge(q.theme.Selection)
-		v.Fill(grid.Area(0, 0, width, 1), q.theme.Selection)
-	}
-	columns.Cells(v, at, style)
-}
-
-// The table owns row order, while application rows own cell content; rendering
+// The list owns row order, while application rows own cell content; rendering
 // reads that mapping without retaining a second task model.
 func (q *queue) cell(row, column int) kit.Cell {
 	item, ok := q.rows.At(row)

@@ -35,11 +35,11 @@ func main() {
 		root = os.Args[1]
 	}
 	app := program.ScreenConfig{Terminal: term.Features{Probe: true, Mouse: true}, Build: func(runtime *program.Runtime) (scene.Element, error) {
-		nodes, readErr := read(root, directoryScanDepth)
+		entries, readErr := read(root, 0)
 		if readErr != nil {
 			return scene.Element{}, readErr
 		}
-		return newBrowser(runtime, nodes).Element(), nil
+		return newBrowser(runtime, entries).Element(), nil
 	}}
 	if err := app.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "files:", err)
@@ -47,9 +47,11 @@ func main() {
 	}
 }
 
+// entry is something in a directory, depth directories below the one being browsed.
 type entry struct {
 	name    string
 	path    string
+	depth   int
 	dir     bool
 	scanErr error
 }
@@ -61,7 +63,6 @@ type browser struct {
 	theme   kit.Theme
 
 	tree         *base.Tree[entry]
-	dressed      *kit.Tree[entry]
 	preview      *kit.Paragraph
 	window       *base.Viewport
 	treeBox      *kit.Panel
@@ -71,31 +72,30 @@ type browser struct {
 	previewScope *program.Scope
 }
 
-func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
+func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	b := &browser{
 		runtime: runtime,
 		theme:   theme,
 		preview: &kit.Paragraph{},
 	}
-	// The dressed tree retains its controller's scene identity, so this container
-	// can delegate input without duplicating tree behavior.
 	keys := base.DefaultTreeKeys()
 	for _, binding := range base.DefaultFocusKeys().Bindings() {
 		keys.Bind(binding.Action, binding.Keys...)
 	}
 	keys.Bind(quitBrowser, input.Chord{Rune: 'q'})
-	b.dressed = kit.NewTree(kit.TreeConfig[entry]{
-		Behavior: base.TreeConfig[entry]{Nodes: nodes, Keys: keys},
-		Scope:    theme.Scope(),
-		Text:     func(e entry) string { return e.name },
+	b.tree = base.NewTree(base.TreeConfig[entry]{
+		Items: entries, Keys: keys,
+		Key:   func(e entry) string { return e.path },
+		Text:  func(e entry) string { return e.name },
+		Depth: func(e entry) int { return e.depth },
 	})
-	b.tree = b.dressed.Controller()
+	kit.Dress(b.tree, theme.Scope())
 	preview := scene.Passive(b.preview)
 	preview.Key = "file-preview"
 	previewElement := scene.NewElement(preview)
 	b.window = base.NewViewport(base.ViewportConfig{Content: previewElement})
-	b.treeBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Frame: kit.Frame{Title: "files"}, Content: b.dressed.Element()})
+	b.treeBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Frame: kit.Frame{Title: "files"}, Content: b.tree.Element()})
 	b.viewBox = kit.NewPanel(kit.PanelConfig{Scope: theme.Scope(), Frame: kit.Frame{Title: "preview"}, Content: b.window.Element()})
 	b.body = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: 1, Items: []scene.Item{
 		{Size: layout.Part(2, 5), Element: b.treeBox.Element()},
@@ -208,8 +208,10 @@ func readPreview(ctx context.Context, path string, theme kit.Theme) ([]text.Line
 	return lines, nil
 }
 
-func read(root string, depth int) ([]base.Node[entry], error) {
-	if depth < 0 {
+// read lists a directory in the order a tree shows it: each directory, then what is in
+// it.
+func read(root string, depth int) ([]entry, error) {
+	if depth > directoryScanDepth {
 		return nil, nil
 	}
 	items, err := os.ReadDir(root)
@@ -226,19 +228,17 @@ func read(root string, depth int) ([]base.Node[entry], error) {
 		return strings.Compare(a.Name(), b.Name())
 	})
 
-	var nodes []base.Node[entry]
+	var entries []entry
 	for _, item := range items {
 		if strings.HasPrefix(item.Name(), ".") {
 			continue
 		}
-		path := filepath.Join(root, item.Name())
-		node := base.Node[entry]{
-			Item: entry{name: item.Name(), path: path, dir: item.IsDir()},
+		found := entry{name: item.Name(), path: filepath.Join(root, item.Name()), depth: depth, dir: item.IsDir()}
+		var inside []entry
+		if found.dir {
+			inside, found.scanErr = read(found.path, depth+1)
 		}
-		if item.IsDir() {
-			node.Children, node.Item.scanErr = read(path, depth-1)
-		}
-		nodes = append(nodes, node)
+		entries = append(append(entries, found), inside...)
 	}
-	return nodes, nil
+	return entries, nil
 }

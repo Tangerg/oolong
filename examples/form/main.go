@@ -67,12 +67,10 @@ func ask(into **answers) *sessionForm {
 		},
 	})
 	model := base.NewSelect(base.SelectConfig[string]{
-		Same: base.Equal[string], Label: "Which model?",
-		Options: base.Options("fast", "balanced", "careful"),
+		Label: "Which model?", Options: base.Options("fast", "balanced", "careful"),
 	})
 	tools := base.NewMultiSelect(base.MultiSelectConfig[string]{
-		Same: base.Equal[string], Label: "Which tools may it use?",
-		Options: base.Options("read", "write", "run"), Limit: maximumSelectedTools,
+		Label: "Which tools may it use?", Options: base.Options("read", "write", "run"), Limit: maximumSelectedTools,
 	})
 	stream := base.NewConfirm(base.ConfirmConfig{Label: "Stream the answer?"})
 	form := &sessionForm{theme: kit.NewThemeOwner(kit.Theme{})}

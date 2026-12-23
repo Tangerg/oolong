@@ -4,9 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -16,15 +17,37 @@ import (
 
 // tree is a fixed one, so the test says what it means rather than whatever the
 // working directory happened to hold.
-func tree() []base.Node[entry] {
-	return []base.Node[entry]{
-		{
-			Item: entry{name: "core", path: "core", dir: true},
-			Children: []base.Node[entry]{
-				{Item: entry{name: "grid.go", path: "core/grid.go"}},
-			},
-		},
-		{Item: entry{name: "README.md", path: "README.md"}},
+func tree() []entry {
+	return []entry{
+		{name: "core", path: "core", dir: true},
+		{name: "grid.go", path: "core/grid.go", depth: 1},
+		{name: "README.md", path: "README.md"},
+	}
+}
+
+func TestADirectoryIsReadInTheOrderItsTreeShowsIt(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{"a.txt", "src/b.go", "src/deep/deeper/c.go", ".hidden/d.go", "docs/e.md"} {
+		path := filepath.Join(root, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := read(root, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, strings.Repeat(" ", e.depth)+e.name)
+	}
+	// The scan stops below its depth limit, which leaves a directory with nothing in it.
+	want := []string{"docs", " e.md", "src", " deep", "  deeper", " b.go", "a.txt"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("read %q, want %q", got, want)
 	}
 }
 
@@ -55,11 +78,11 @@ func TestTheKeyboardMovesBetweenPanesAndTheBranchesOpen(t *testing.T) {
 
 func TestDirectoryReadErrorsReachTheRootAndPreview(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
-	nodes, err := read(missing, 1)
-	if len(nodes) != 0 || !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing root returned %d selectable entries and error %v", len(nodes), err)
+	entries, err := read(missing, 1)
+	if len(entries) != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing root returned %d selectable entries and error %v", len(entries), err)
 	}
-	browser := newBrowser(new(program.Runtime), []base.Node[entry]{{Item: entry{path: missing, dir: true, scanErr: err}}})
+	browser := newBrowser(new(program.Runtime), []entry{{path: missing, dir: true, scanErr: err}})
 	browser.show()
 	lines := browser.preview.Lines()
 	if len(lines) != 1 || lines[0].String() != err.Error() {
@@ -88,9 +111,7 @@ func TestBrowserShowsTheReadFailureAndLoadsTheNextSelection(t *testing.T) {
 	}
 	host := uitest.New(t, uitest.Config{Width: 160, Height: 14})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-		root := newBrowser(runtime, []base.Node[entry]{
-			{Item: entry{name: "gone", path: missing}}, {Item: entry{name: "next", path: good}},
-		})
+		root := newBrowser(runtime, []entry{{name: "gone", path: missing}, {name: "next", path: good}})
 		return root.Element(), nil
 	}}
 	session := uitest.Start(t, app.Run)

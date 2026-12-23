@@ -68,10 +68,13 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	d.work = newQueue(theme)
 	d.watch = newActivity(theme, d.work)
 	d.prefs = kit.NewSettings(kit.SettingsConfig[preference]{
-		Behavior: base.SettingsConfig[preference]{Items: []preference{ratePreference, motionPreference}, Change: d.changePreference},
-		Scope:    theme.Scope(),
-		Label:    func(item preference) string { return string(item) },
-		Value:    d.preferenceValue,
+		Behavior: base.ListConfig[preference]{
+			Items: []preference{ratePreference, motionPreference},
+			Text:  func(item preference) string { return string(item) },
+			Act:   d.changePreference,
+		},
+		Scope: theme.Scope(),
+		Value: d.preferenceValue,
 	})
 
 	d.strip = kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Keys: keys, Items: []base.Tab{
@@ -177,16 +180,15 @@ func (d *dashboard) preferenceValue(item preference) string {
 	}
 }
 
-func (d *dashboard) changePreference(_ context.Context, _ int, item preference, action keymap.Action) (scene.ActionResult[bool], error) {
-	result := scene.ActionResult[bool]{}
+func (d *dashboard) changePreference(_ context.Context, item preference, action keymap.Action) (scene.ActionState, error) {
 	switch item {
 	case ratePreference:
 		rate := d.watch.rate.Controller()
 		previous := rate.Value()
-		result.Value = rate.Do(action)
-		if rate.Value() != previous {
-			result.State = scene.Applied
+		if !rate.Do(action) {
+			return scene.Unchanged, scene.ErrUnavailable
 		}
+		return scene.AppliedIf(rate.Value() != previous), nil
 	case motionPreference:
 		previous := d.motion
 		switch action {
@@ -197,12 +199,10 @@ func (d *dashboard) changePreference(_ context.Context, _ int, item preference, 
 		case base.Activate:
 			d.motion = !d.motion
 		default:
-			return scene.ActionResult[bool]{}, nil
+			return scene.Unchanged, scene.ErrUnavailable
 		}
-		result.Value = true
-		if d.motion != previous {
-			result.State = scene.Applied
-		}
+		return scene.AppliedIf(d.motion != previous), nil
+	default:
+		return scene.Unchanged, scene.ErrUnavailable
 	}
-	return result, nil
 }
