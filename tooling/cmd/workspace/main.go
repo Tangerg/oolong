@@ -19,10 +19,7 @@ import (
 	"strings"
 )
 
-const (
-	generated       = "// Versioned replacements are derived by scripts/sync-workspace.sh."
-	replacementNote = "// Required metadata is local even before a module has its first tag."
-)
+const generated = "// Written by scripts/sync-workspace.sh: go list -m all looks up every required version, even of the modules above."
 
 type workspace struct {
 	Use []struct{ DiskPath string }
@@ -88,7 +85,7 @@ func syncWorkspace(ctx context.Context, root string, check bool) error {
 	}
 	var result strings.Builder
 	result.WriteString(prefix)
-	result.WriteString(generated + newline + replacementNote + newline + "replace (" + newline)
+	result.WriteString(generated + newline + "replace (" + newline)
 	for _, line := range lines {
 		result.WriteString("\t" + line + newline)
 	}
@@ -146,10 +143,9 @@ func lineEnding(source string) string {
 }
 
 func afterGeneratedReplace(tail string) (string, error) {
-	note, directives, _ := strings.Cut(tail, "\n")
-	line, remainder, _ := strings.Cut(directives, "\n")
+	line, remainder, _ := strings.Cut(tail, "\n")
 	fields := strings.Fields(line)
-	if strings.TrimSuffix(note, "\r") != replacementNote || len(fields) < 2 || fields[0] != "replace" {
+	if len(fields) < 2 || fields[0] != "replace" {
 		return "", errors.New("workspace: missing marked replacement directive")
 	}
 	if fields[1] != "(" {

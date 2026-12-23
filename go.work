@@ -13,8 +13,7 @@ use (
 	./ui
 )
 
-// Versioned replacements are derived by scripts/sync-workspace.sh.
-// Required metadata is local even before a module has its first tag.
+// Written by scripts/sync-workspace.sh: go list -m all looks up every required version, even of the modules above.
 replace (
 	github.com/Tangerg/oolong/extensions/highlight v0.28.3 => ./extensions/highlight
 	github.com/Tangerg/oolong/extensions/latex v0.31.5 => ./extensions/latex
