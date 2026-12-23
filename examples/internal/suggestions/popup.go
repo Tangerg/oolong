@@ -3,6 +3,7 @@
 package suggestions
 
 import (
+	"context"
 	"image"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -35,6 +36,9 @@ func New(cfg Config) (*base.Completion, scene.Element) {
 	list := base.NewCompletion(base.CompletionConfig{
 		Look: cfg.Theme.Look(), MaxRows: cfg.MaxRows, Keys: cfg.Keys,
 		CurrentToken: cfg.CurrentToken,
+		Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
+			deliver(cfg.Candidates(token.Query))
+		},
 		Accept: func(candidate base.Candidate, token base.Token) {
 			editor.Controller().Replace(token.Line, token.Start, token.End, candidate.Text)
 		},
@@ -50,10 +54,7 @@ func New(cfg Config) (*base.Completion, scene.Element) {
 		Scope: cfg.Theme.Scope(), Content: body.Element(),
 		Frame: kit.Frame{Padding: layout.Symmetric(0, 1), Title: cfg.Title},
 	})
-	unbind := list.Bind(editor.Controller(), func(request base.CompletionRequest, token base.Token) func() {
-		list.Resolve(request, cfg.Candidates(token.Query))
-		return nil
-	})
+	unbind := list.Bind(editor.Controller())
 	popup := scene.NewGroup(scene.GroupConfig{
 		Element: scene.ElementConfig{Enabled: list.Open, Detached: unbind}, Items: []scene.Item{{Element: panel.Element()}},
 		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {

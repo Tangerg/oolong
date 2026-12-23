@@ -1,5 +1,5 @@
-// Command files revokes obsolete preview tasks so late file reads cannot replace
-// the selection currently owned by the tree.
+// Command files previews the selected file while it is still being read elsewhere. Only
+// the latest selection has a preview: moving on ends the read before it.
 package main
 
 import (
@@ -56,20 +56,25 @@ type entry struct {
 	scanErr error
 }
 
-// The tree owns selection. Scoped preview delivery is revoked on a later
-// selection so stale I/O cannot replace current content.
+// content is what reading a file came to.
+type content struct {
+	lines []text.Line
+	err   error
+}
+
+// The tree owns the selection, and the lookup which selected file is being read.
 type browser struct {
 	runtime *program.Runtime
 	theme   kit.Theme
 
-	tree         *base.Tree[entry]
-	preview      *kit.Paragraph
-	window       *base.Viewport
-	treeBox      *kit.Panel
-	viewBox      *kit.Panel
-	body         *scene.Group
-	shortcuts    *base.Shortcuts
-	previewScope *program.Scope
+	tree      *base.Tree[entry]
+	reading   *base.Lookup[string, content]
+	preview   *kit.Paragraph
+	window    *base.Viewport
+	treeBox   *kit.Panel
+	viewBox   *kit.Panel
+	body      *scene.Group
+	shortcuts *base.Shortcuts
 }
 
 func newBrowser(runtime *program.Runtime, entries []entry) *browser {
@@ -86,6 +91,9 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 		Depth: func(e entry) int { return e.depth },
 	})
 	kit.Dress(b.tree, theme.Scope())
+	b.reading = base.NewLookup(base.LookupConfig[string, content]{
+		Source: b.load, Answered: func(_ string, loaded content) { b.showPreview(loaded.lines, loaded.err) },
+	})
 	preview := scene.Passive(b.preview)
 	preview.Key = "file-preview"
 	previewElement := scene.NewElement(preview)
@@ -108,9 +116,7 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 		Key: "files",
 		Detached: func() {
 			unsubscribe()
-			if b.previewScope != nil {
-				b.previewScope.Close()
-			}
+			b.reading.Stop()
 		},
 	}, Items: []scene.Item{
 		{Size: layout.Flex(1), Element: b.body.Element()},
@@ -129,40 +135,33 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 func (b *browser) Element() scene.Element { return b.shortcuts.Element() }
 
 func (b *browser) show() {
-	if b.previewScope != nil {
-		b.previewScope.Close()
-		b.previewScope = nil
-	}
 	b.window.Scroll().ToTop()
 	selected, ok := b.tree.Current()
-	if !ok {
+	switch {
+	case !ok:
+		b.reading.Stop()
 		b.preview.SetText(nil)
-		return
+	case selected.dir:
+		b.reading.Stop()
+		b.showPreview([]text.Line{text.Of(selected.path+" is a directory", b.theme.Muted)}, selected.scanErr)
+	default:
+		b.preview.SetText([]text.Line{text.Of("Loading "+selected.path, b.theme.Muted)})
+		b.reading.Ask(selected.path)
 	}
-	theme := b.theme
-	if selected.dir {
-		b.showPreview([]text.Line{text.Of(selected.path+" is a directory", theme.Muted)}, selected.scanErr)
-		return
+}
+
+// load reads a file beside the interface. The scope follows ctx, so a file that is no
+// longer selected stops being read.
+func (b *browser) load(ctx context.Context, path string, deliver func(content)) {
+	scope, err := b.runtime.NewScope(program.ScopeConfig{Context: ctx}) //nolint:contextcheck // ScopeConfig carries the context.
+	if err == nil {
+		_, err = scope.Start(program.Work[[]text.Line]{
+			Run:   func(ctx context.Context) ([]text.Line, error) { return readPreview(ctx, path, b.theme) },
+			Apply: func(lines []text.Line, err error) { deliver(content{lines, err}) },
+		})
 	}
-	b.preview.SetText([]text.Line{text.Of("Loading "+selected.path, theme.Muted)})
-	scope, err := b.runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
-		b.showPreview(nil, err)
-		return
-	}
-	b.previewScope = scope
-	_, err = scope.Start(program.Work[[]text.Line]{
-		Run: func(ctx context.Context) ([]text.Line, error) {
-			return readPreview(ctx, selected.path, theme)
-		},
-		Apply: func(lines []text.Line, err error) {
-			defer scope.Close()
-			b.showPreview(lines, err)
-		},
-	})
-	if err != nil {
-		scope.Close()
-		b.showPreview(nil, err)
+		deliver(content{err: err})
 	}
 }
 

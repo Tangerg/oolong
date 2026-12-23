@@ -13,7 +13,7 @@ func TestTypingNarrowsAndEnterPicks(t *testing.T) {
 	chosen := ""
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-		return newPicker(runtime, files(), &chosen).Element(), nil
+		return newPicker(runtime, files(), &chosen), nil
 	}}
 	session := uitest.Start(t, app.Run)
 
@@ -39,7 +39,7 @@ func TestTheArrowsMoveTheListWhileTheQueryKeepsTheKeyboard(t *testing.T) {
 	chosen := ""
 	host := uitest.New(t, uitest.Config{Width: 60, Height: 12})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
-		return newPicker(runtime, []string{"first", "second", "third"}, &chosen).Element(), nil
+		return newPicker(runtime, []string{"first", "second", "third"}, &chosen), nil
 	}}
 	session := uitest.Start(t, app.Run)
 	host.Shows(t, "3 of 3")
