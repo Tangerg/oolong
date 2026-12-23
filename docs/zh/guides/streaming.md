@@ -10,19 +10,23 @@ contentType: How-to
 
 ## 跟随完整纵向实现
 
-运行 `go run ./examples/streaming`，阅读带测试的[流式示例](https://github.com/Tangerg/oolong/tree/main/examples/streaming)。调用 `program.InlineConfig.Run`，在 `Build` 中将运行时的发布器传给 Transcript，再挂载其稳定元素。正文仍需按当前宽度排版时，发布器返回 `publication.ErrLayoutNotReady`。捕获使用当前宽度的不可变排版结果。排版完成后，队列对相应的记录调用 `transcript.RetryPublication()`。终端容量恢复时，发布器直接通知订阅者。
+运行 `go run ./examples/streaming`，阅读带测试的[流式示例](https://github.com/Tangerg/oolong/tree/main/examples/streaming)。调用 `program.InlineConfig.Run`，在 `Build` 中将运行时的发布器传给 Transcript，再挂载其稳定元素。正文仍需按当前宽度排版时，发布器返回 `publication.ErrLayoutNotReady`。捕获使用当前宽度的不可变排版结果。排版完成后，准备队列对相应的记录调用 `transcript.RetryPublication()`。终端容量恢复时，发布器直接通知订阅者。
 
-按源字节预算创建 `content.StreamDocument`，只调用一次 `Transcript.AddDocument`。所有者侧接收调用 `Append`，源结束调用 `End(cause)`。显式调度 `document.Snapshot().Prepare(ctx, renderer)`，通过 `Scope.Start` 将类型化结果带回 `document.Accept`。
+按源字节预算创建 `content.StreamDocument`，只调用一次 `Transcript.AddDocument`。所有者侧接收调用 `Append`，源结束调用 `End(cause)`。用运行时和一个作用域创建一个 `preparation.Queue`，每次变化后调用 `queue.Prepare(document, renderer)`。订阅文档即可得知它如何结束。
 
 `scope.StartStream(program.StreamWork{Limit: limit, Produce: produce, Consume: consume})` 启动字节生产任务。生产者向传入的 `io.Writer` 写入，返回数据源或写入错误。生产者和它的缓冲区各占一个资源名额。
 
 `Task.Cancel` 会中断阻塞中的写入，返回已接收的字节数和 `context.Canceled`。后续写入不再接收字节。作用域存续期间，UI 按序收到此前接收的字节，以及携带 `Produce` 返回结果的唯一结束批次。关闭作用域会撤销待交付批次，阻塞中的写入返回 `program.ErrStopped`。
 
-共享的 `examples/internal/docprep` 队列一次只运行一个准备任务，每份文档最多保留一个待处理请求。轮到请求执行时再取快照，渲染器就能沿用刚刚接受的正文。新内容到达期间，先前的预览仍可显示。如果每收到一块内容就取消上次预览，用户可能要到 EOF 才能看到正文。
+队列一次只做一件工作，每份文档最多保留一个待处理请求。轮到请求执行时再取快照，因此一次渲染就能覆盖期间到达的全部内容，并沿用刚刚接受的正文。新内容到达期间，先前的预览仍可显示。如果每收到一块内容就取消上次预览，用户可能要到 EOF 才能看到正文。
 
-显示条件改变时，调用 `document.Refresh()` 并再次提交准备请求。源修订号保持不变。`document.IsCurrent(snapshot)` 会一起检查文档、源版本和显示条件。即使旧结果已经定稿，新结果到达前 `document.NeedsPreparation()` 仍返回 true。把旧显示条件下的结果交给 `Accept` 会得到 `content.ErrStalePreparation`。
+所有结果都记在文档上：渲染器返回的错误、worker 中的 panic，以及运行时拒绝启动的任务。预览被拒绝后，下一次变化会再次提交。最终渲染被拒绝时，文档以失败定稿。
 
-`Task.Cancel` 只发出取消请求。前一个 `Run` 实际返回、所有者收到结果后，队列才会启动下一个准备任务。接收各块内容期间应保留作用域，关闭它会撤销结果交付。
+显示条件改变时，调用 `document.Refresh()`，再调用一次 `queue.Prepare`。源修订号保持不变。新结果到达前继续显示原有正文，已经定稿的也一样。按旧显示条件仍在进行的渲染，其结果会被丢弃。
+
+接收各块内容期间和 EOF 之后都应保留作用域，因为改变窗口大小需要重新排版。关闭作用域会取消 worker 并撤销结果交付。仍在等待的文档不会定稿，需要保留时用 `document.Abort(cause)` 结束它。
+
+自行调度时，在 worker 中执行 `document.Snapshot().Prepare(ctx, renderer)`，再由所有者把结果交给 `document.Accept`。`document.IsCurrent(snapshot)` 判断这项工作是否仍与源版本和显示条件相符，`document.NeedsPreparation()` 判断是否还有工作要做。
 
 ## 绘制前准备目标宽度
 
@@ -30,9 +34,19 @@ contentType: How-to
 
 后续内容可以直接使用已定型的链接定义。新输入中的定义可能改变前文的链接或列表间距，因此会触发全文解析。续写改变列表排版时也会重新解析全文。
 
-解析完成后还需要按宽度排版。在 worker 中调用 `grid.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`grid.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此同一个调度器适用于所有渲染器。
+解析完成后还需要按宽度排版。因此队列会先按当前宽度排好新正文，再交给文档接受。它调用 `grid.PrepareWidth(ctx, body, width)`，预先完成换行和文本行投影。`grid.PreparedLayout(body, width)` 只读取已经准备的不可变投影，不启动工作；即使有界宽度缓存随后被替换，永久捕获仍持有自己取得的投影。没有实现 `WidthPreparer` 的正文在任何宽度下都是它自己的投影，因此队列适用于所有渲染器。
 
-安装一个签名为 `func(width, height int) (bool, error)` 的 `Runtime.SetFramePreparation` 检查，使用 compositor 提供的尺寸检查 Transcript 保留的正文。宽度变化时调度后台准备并返回 `(false, nil)`，由任务交付或 `Refresh` 唤醒所有者再试。就绪时返回 `(true, nil)`；不可恢复的准备失败返回 error，让 `Run` 结束并报告原因。检查不能阻塞，只负责就绪条件：scene 仍拥有候选几何和帧的原子准入，`StreamDocument` 仍拥有源修订与 EOF。旧宽度结果可以保留已解析语法，由队列准备请求的宽度，无需制造新的源修订或重新解析。
+每帧绘制前询问队列：
+
+```go
+err := runtime.SetFramePreparation(func(width, _ int) (bool, error) {
+    return queue.Ready(width, transcript)
+})
+```
+
+传入 Transcript 实际绘制的宽度。旁边还有其他内容时，它比屏幕窄。保留的正文在该宽度下都已排版时，`Ready` 返回 true。否则它让 worker 先于等待中的文档排好缺少的部分，并返回 false，结果交付时会唤醒所有者再试。排版失败，或因作用域已关闭而无法排版时返回 error，`Run` 随之结束。排版期间改变窗口大小会替换正在等待的那一帧，无需新的源修订，也无需重新解析。
+
+`Ready` 接受任何 `preparation.Content`，因此你自己的视图也可以这样排版正文。`SetFramePreparation` 的检查不能阻塞，只负责就绪条件：scene 仍拥有候选几何和帧的原子准入，`StreamDocument` 仍拥有源修订与 EOF。
 
 有序重绘请求等待准备就绪并实际写出后才确认成功。如果后续输入无法进入有界事件队列或剩余字节预算不足，所有者以 `program.ErrRepaintBackpressure` 和零尺寸结算等待中的重绘，再恢复 FIFO 输入交付。这种显式拒绝让有界输入源在准备始终未就绪时也能继续推进。读取器真正观察到输入源 EOF 后，所有者会以 `program.ErrStopped` 结算仍在等待的重绘，再按序处理已经准入的输入前缀，最后返回输入源结果。退出时不等待交付资格已经撤销的 worker。如果准备仍在等待且还有待写的永久捕获，这些捕获按 FIFO 顺序替换旧活动块，临时活动界面随之丢弃，防止旧视图里已经退休的条目再次输出。没有待写捕获时，退出则结束并保留已经准入的活动块。
 
@@ -58,7 +72,7 @@ Transcript 从队首依次处理已完成条目，`KeepCompleted` 保留这段�
 | --- | --- |
 | 有序输入字节 | `ByteIngress` 拥有独立容量和协作式写入背压 |
 | 保留的源 | `StreamConfig.MaxSourceBytes` 默认 4 MiB，超出时原子拒绝 |
-| 预览准备 | 一个实际 worker、每份文档最新的待处理请求、显式有限准入预算 |
+| 准备 | 一个 worker，每份文档一个待处理请求。文档的数量由保留它们的一方限制 |
 | 宽度布局与文本投影 | 一个派生 Markdown 宽度缓存，由帧就绪检查与不可变捕获消费 |
 | 保留的活动引用 | `TranscriptConfig.MaxItems` 默认 64，本地保留且 `KeepCompleted` 为正数时默认不设上限，不静默逐出 |
 | 永久捕获 | 按字节限制单项捕获，原生 painter 需要活动帧 |
@@ -67,7 +81,7 @@ Transcript 从队首依次处理已完成条目，`KeepCompleted` 保留这段�
 
 源上限错误不会静默将 Markdown 降级为纯文本，也不会把语法未完成的前缀声明为最终内容。应用可以报告上限、携带明确的部分失败原因结束，或显式选择其他产品表示。
 
-最终准备无法执行时，`document.Abort(cause)` 在一次通知内结束文档。已有源错误保存在 `SourceError`，准备失败记录在 `PrepareError`。用 `document.Current().Err()` 读取完整结果。
+无法为文档安排准备时，`document.Abort(cause)` 在一次通知内结束它。已有源错误保存在 `SourceError`，准备失败记录在 `PrepareError`。用 `document.Current().Err()` 读取完整结果。
 
 ## 保留阅读意图
 

@@ -162,9 +162,9 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `Transcript.AddDocument` 只连接一次 `StreamDocument`。此后的变更、EOF 准备、部分结果策略、发布准入、退休和订阅清理，由所属对象推进。调用方无需重复 Feed/Changed/Finish/Commit 协议。
 
-显示条件变化时，用 `document.Refresh()` 返回的新快照准备内容，再交给 `Accept`。流式接收期间和 EOF 后均可使用。刷新会撤销先前的准备结果，新内容被接受之前仍然显示原有内容。`DocumentChange.BodyRevision` 标识显示版本，`PreparedRevision` 标识对应的源版本。
+显示条件变化时，调用 `document.Refresh()`，再次安排文档准备。流式接收期间和 EOF 后均可使用。刷新会撤销先前的准备结果，新内容被接受之前仍然显示原有内容。`DocumentChange.BodyRevision` 标识显示版本，`PreparedRevision` 标识对应的源版本。
 
-合并请求时，用 `document.IsCurrent(snapshot)` 同时核对源版本和显示条件。已定稿的文档再次刷新时，`document.NeedsPreparation()` 也会返回 true。
+`preparation.Queue` 在后台渲染文档、排版 Transcript 保留的内容，并合并重复的工作。[流式内容](../guides/streaming.md)说明三者如何连接。`transcript.Bodies()` 给出所有需要排版的正文。
 
 `Transcript.ClearCurrent` 可以清除当前条目，同时保持视口位置和文本选区。
 

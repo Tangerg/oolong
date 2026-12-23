@@ -162,9 +162,9 @@ Look up a retained item with `transcript.Item(id)` or `transcript.ItemAt(index)`
 
 `Transcript.AddDocument` connects a `StreamDocument` once. Changes, EOF preparation, partial-result policy, publication admission, retirement and subscription cleanup then follow the owning objects. A caller does not repeat a Feed/Changed/Finish/Commit protocol.
 
-When presentation inputs change, prepare the snapshot from `document.Refresh()` and pass the result to `Accept`. This works during streaming and after EOF. Refresh revokes earlier preparations. The accepted body stays visible until the replacement arrives. `DocumentChange.BodyRevision` identifies the displayed body, while `PreparedRevision` identifies the source it used.
+When presentation inputs change, call `document.Refresh()` and have the document prepared again. This works during streaming and after EOF. Refresh revokes earlier preparations. The accepted body stays visible until the replacement arrives. `DocumentChange.BodyRevision` identifies the displayed body, while `PreparedRevision` identifies the source it used.
 
-To coalesce work, use `document.IsCurrent(snapshot)` to check the source and presentation together. `document.NeedsPreparation()` also covers a refresh of a settled document.
+A `preparation.Queue` renders documents in the background, lays out what the transcript retains and coalesces the work. [Stream bounded content](../guides/streaming.md) connects the three. `transcript.Bodies()` yields everything that has to be laid out.
 
 `Transcript.ClearCurrent` drops the active item without moving the viewport or clearing a text selection.
 

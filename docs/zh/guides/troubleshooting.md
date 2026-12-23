@@ -10,7 +10,7 @@ contentType: Troubleshooting
 
 ## 内容可见但尚未永久发布
 
-检查 `StreamDocument.Current`：源 EOF、准备修订和结果状态不同。源结束时调用 `End`，并接受该最终快照的准备结果。预览有意保持不可发布。检查 Transcript 保留策略、item 错误和发布回执。部分结果必须有明确策略。
+检查 `StreamDocument.Current`：源 EOF、准备修订和结果状态不同。源结束时调用 `End`，并为最终内容安排准备。预览有意保持不可发布。检查 Transcript 保留策略、item 错误和发布回执。部分结果必须有明确策略。
 
 ## 查询看到比终端更新的状态
 
@@ -22,7 +22,7 @@ Target 标识一个挂载代次。移除或虚拟窗口变化后，使用 locato
 
 ## 发布被拒绝
 
-读取 `transcript.PublicationError()` 了解当前拒收原因。直接返回的 `publication.ErrCapacity` 和 `publication.ErrLayoutNotReady` 表示等待。输入结束后保留布局队列，准备完成后调用 `RetryPublication()`。加宽窗口可能减少行数并解除 `grid.ErrCaptureLimit`，仍超限时可缩小正文或提高单项预算。`errors.ErrUnsupported` 可能表示原生绘制器或超过目标宽度的原子。`ErrClosed` 保留关闭原因。重复提交已经接收且部分写出的结果可能造成重复输出。
+读取 `transcript.PublicationError()` 了解当前拒收原因。直接返回的 `publication.ErrCapacity` 和 `publication.ErrLayoutNotReady` 表示等待。输入结束后保留 `preparation.Queue` 的作用域，并在每帧绘制前询问 `queue.Ready`，排版完成时队列会重试发布。不经队列自行排版后，需要自己调用 `RetryPublication()`。加宽窗口可能减少行数并解除 `grid.ErrCaptureLimit`，仍超限时可缩小正文或提高单项预算。`errors.ErrUnsupported` 可能表示原生绘制器或超过目标宽度的原子。`ErrClosed` 保留关闭原因。重复提交已经接收且部分写出的结果可能造成重复输出。
 
 ## 取消后工作仍忙碌
 

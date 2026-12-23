@@ -19,6 +19,7 @@ The public module lives in `ui/`. The intended composition is `core → base →
 | `ui/core/persistent` | Immutable sequences whose revisions share the values they keep |
 | `ui/core/program` | The UI sequence, scoped resources, transport composition and session lifetime |
 | `ui/core/publication` | Immutable permanent-content admission, bounded pending work and receipts |
+| `ui/core/preparation` | Background rendering of streamed documents and layout of retained content ahead of a frame |
 | `ui/base` | Reusable interaction and content policies over scene primitives |
 | `ui/kit` | Appearance and useful compositions over base behavior |
 | `ui/automation` | Owner-scheduled observation, location, invocation and conditional waiting |

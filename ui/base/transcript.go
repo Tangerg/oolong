@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"image"
+	"iter"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/content"
@@ -321,6 +322,18 @@ func (t *Transcript) Selection() *Selection { return &t.selection }
 func (t *Transcript) Sticky() *Sticky { return &t.sticky }
 
 func (t *Transcript) Len() int { return t.entries.Len() }
+
+// Bodies yields what every retained item shows, oldest first. It is nil for a
+// document that has not been prepared yet.
+func (t *Transcript) Bodies() iter.Seq[grid.Drawable] {
+	return func(yield func(grid.Drawable) bool) {
+		for item := range t.entries.Values() {
+			if !yield(item.Body()) {
+				return
+			}
+		}
+	}
+}
 
 // SetMaxItems changes the retained-reference budget without retiring content.
 // A positive limit must accommodate the current entries and the retention policy.

@@ -61,6 +61,7 @@ var rings = []struct {
 	{"ui/core/program/", "runtime"},
 	{"ui/core/scene/", "scene"},
 	{"ui/core/publication/", "publication"},
+	{"ui/core/preparation/", "preparation"},
 	{"ui/automation/", "automation"},
 	{"ui/core/term/", "infrastructure"},
 	{"ui/core/process/", "process"},
@@ -122,6 +123,8 @@ var dependencies = map[string][]string{
 	"scene":          {"protocol"},
 	"publication":    {"foundation"},
 	"automation":     {"scene"},
+	// Content knows nothing of workers and the runtime nothing of documents.
+	"preparation": {"runtime", "content"},
 
 	// The in-process harness drives the public runtime from above. Product code has
 	// no path back to it, while the harness may use the standard terminal writer as
@@ -149,7 +152,7 @@ var dependencies = map[string][]string{
 	// every public branch, but no production ring depends on either test layer.
 	"harness":        {"model", "process"},
 	"extensions/ssh": {"runtime"},
-	"examples":       {"extensions/mermaid", "content", "testharness", "kit", "automation", "extensions/markdown", "extensions/highlight", "extensions/latex", "harness", "extensions/ssh"},
+	"examples":       {"extensions/mermaid", "preparation", "testharness", "kit", "automation", "extensions/markdown", "extensions/highlight", "extensions/latex", "harness", "extensions/ssh"},
 
 	// Repository tooling reads files and Go metadata from outside the product and
 	// imports no production ring.

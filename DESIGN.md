@@ -58,7 +58,7 @@ The design has one rule that applies at every level: every fact has one owner th
 | Code gutter and text coordinates | `kit.Code` splits the available columns once per operation. The text wrapper owns continuation and gap metadata. | Height, gutter painting and selectable rows |
 | Markdown content and layout | `markdown.Render` and the registered whole-document renderer produce the same immutable `markdown.Snapshot`. It memoizes one width. Its measured layout owns the row projection for that geometry. | Individual blocks, clipped drawing, width preparation and selectable rows |
 | SSH input lifetime | The SSH source derives intake and delivery cancellation from its session and explicit close. The caller owns the channel and any read already in flight. | Decoder, reader, events and terminal teardown |
-| Pending viewport layout demand | The examples' preparation queue derives its pending request from the latest viewport observation. | Retained body caches, frames and permanent output |
+| What a frame still waits for | `preparation.Queue` keeps the latest frame that asked: its content, the revision of that content and the width. | The layout its worker makes next, and the failure it repeats until something else is asked for |
 | Configuration and source files | Constructors validate explicit `Config` values. Adapters own environment lookups. Example commands own local files and subprocesses. | Terminal capability snapshots, adapters and demo output |
 
 An owner boundary is justified by its guarantee, not by how many implementations currently exist. No compatibility layer copies an old model alongside the new owner.
@@ -93,7 +93,7 @@ A transcript frame retains its width and any prepared drawable selected there. A
 
 ## Source and publication lifetimes
 
-The application selects the renderer when preparing a snapshot. StreamDocument stores bounded source and accepts preparation for the matching document identity and revision. A preview can be replaced by later preparation. End-of-source starts a final revision even if no extra bytes arrived.
+The application selects the renderer when it asks for a preparation. StreamDocument stores bounded source and accepts preparation for the matching document identity and revision. A preview can be replaced by later preparation. A preparation that failed or never started is accepted like any other, so the document alone reports how it ended. The scope of a `preparation.Queue` is its lifetime. End-of-source starts a final revision even if no extra bytes arrived.
 
 Markdown preparation uses the entire immutable source snapshot. Later reference definitions and syntax completion can revise earlier preview rows. Final rendering is tested against whole-source rendering across arbitrary chunk partitions. This deliberately removes the old prefix publication protocol and its chunk-dependent language semantics.
 

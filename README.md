@@ -60,7 +60,7 @@ The runtime owns model mutation. Background work uses `Runtime.NewScope` and typ
 
 ## Stream without chunk-dependent semantics
 
-Create a `content.StreamDocument`, add it once to a Transcript, and append source bytes. End the source explicitly; schedule immutable snapshot preparation and return the result to `Accept`. The Markdown renderer prepares complete source snapshots, allowing later definitions and incomplete syntax to revise the preview. Final output is equivalent to whole-source rendering for every transport partition.
+Create a `content.StreamDocument`, add it once to a Transcript, and append source bytes. End the source explicitly, and have a `preparation.Queue` render it in the background after each change. The Markdown renderer prepares complete source snapshots, allowing later definitions and incomplete syntax to revise the preview. Final output is equivalent to whole-source rendering for every transport partition.
 
 A Transcript combines document subscriptions, reading state and retention. A configured `Publisher` receives only an eligible complete prefix. `KeepCompleted` can retain a bounded recent context on the interactive surface; the default is zero. Publication refusal retains the original content and automatically retries when capacity changes.
 

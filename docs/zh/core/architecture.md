@@ -19,6 +19,7 @@ contentType: Conceptual
 | `ui/core/persistent` | 不可变序列，新一版与旧版共用保留的值 |
 | `ui/core/program` | UI 执行序列、作用域资源、传输合成和会话生命周期 |
 | `ui/core/publication` | 不可变永久内容的准入、有界待发责任和回执 |
+| `ui/core/preparation` | 在绘制前于后台渲染流式文档并排版保留的内容 |
 | `ui/base` | 组合 scene 原子能力的交互与内容策略 |
 | `ui/kit` | 基于 base 行为的外观和常用复合组件 |
 | `ui/automation` | 在所有者序列上观察、定位、调用和条件等待 |

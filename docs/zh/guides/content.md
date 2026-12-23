@@ -18,7 +18,7 @@ contentType: How-to
 
 `look.Renderer()` 固定外观并返回中性的 `content.Renderer`。`Look.Glyphs` 取自 `markdown.GlyphsFor(locale)`，locale 使用宿主报告的值，与公式使用的 `latex.GlyphsFor` 一致：明确的非 UTF locale 得到 ASCII 标记。每次准备保留先前结果中已定型的块，只渲染其余部分，详见[流式内容](streaming.md)。结果文档可以绘制和重排，但不暴露会修订已接受结果的语义 setter。
 
-`SourceSnapshot.Prepare` 可作为 `program.Work[content.Prepared]` 执行。`StreamDocument.Accept` 验证来源身份、修订与 EOF 状态，迟到的工作线程不能覆盖新内容。自定义渲染器必须移交只读语义结果；布局缓存不授予修改源的权限。
+`preparation.Queue` 在 worker 中执行 `SourceSnapshot.Prepare`，应用也可以自行将其作为 `program.Work[content.Prepared]` 执行。`StreamDocument.Accept` 验证来源身份、修订与 EOF 状态，迟到的工作线程不能覆盖新内容。自定义渲染器必须移交只读语义结果；布局缓存不授予修改源的权限。
 
 ## 组合可选渲染器
 

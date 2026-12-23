@@ -18,7 +18,7 @@ A renderer consumes context, a complete source string and the caller's earlier r
 
 `look.Renderer()` captures its appearance and returns a neutral `content.Renderer`. Set `Look.Glyphs` from `markdown.GlyphsFor(locale)` with the locale the host reports, as `latex.GlyphsFor` does for formulas: an explicit non-UTF locale receives ASCII marks. A preparation keeps the blocks its earlier result had settled and renders the rest, as [Stream bounded content](streaming.md) describes. The returned document view can be drawn and reflowed, but it does not expose semantic setters that could revise an accepted result.
 
-`SourceSnapshot.Prepare` may run as `program.Work[content.Prepared]`. `StreamDocument.Accept` validates the originating identity, revision and EOF state. A late worker cannot replace newer content. Custom renderers must transfer read-only semantic results; layout caches do not authorize source mutation.
+`preparation.Queue` runs `SourceSnapshot.Prepare` on a worker, and an application can do the same with `program.Work[content.Prepared]`. `StreamDocument.Accept` validates the originating identity, revision and EOF state. A late worker cannot replace newer content. Custom renderers must transfer read-only semantic results; layout caches do not authorize source mutation.
 
 ## Compose optional renderers
 

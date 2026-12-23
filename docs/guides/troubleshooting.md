@@ -10,7 +10,7 @@ Language: English | [简体中文](../zh/guides/troubleshooting.md)
 
 ## Content is visible but not permanent
 
-Check `StreamDocument.Current`: source EOF, preparation revision and result state differ. Call `End` when the source ends, and accept a preparation of that final snapshot. A preview is intentionally not publishable. Check the Transcript retention policy, its item error and the publication receipt. Partial results require explicit policy.
+Check `StreamDocument.Current`: source EOF, preparation revision and result state differ. Call `End` when the source ends, and have that final source prepared. A preview is intentionally not publishable. Check the Transcript retention policy, its item error and the publication receipt. Partial results require explicit policy.
 
 ## A query sees newer state than the terminal
 
@@ -22,7 +22,7 @@ A target names one attachment generation. Re-resolve intent with a locator after
 
 ## Publication is refused
 
-Check `transcript.PublicationError()` for the current blocking error. Direct `publication.ErrCapacity` and `publication.ErrLayoutNotReady` are waits. Keep the layout queue alive after EOF and call `RetryPublication()` when preparation finishes. A wider viewport can reduce the row count enough to clear `grid.ErrCaptureLimit`. Otherwise shrink the content or raise the item budget. `errors.ErrUnsupported` can indicate a native painter or an atom wider than the target. `ErrClosed` preserves the closing cause. Retrying an accepted partial write can duplicate output.
+Check `transcript.PublicationError()` for the current blocking error. Direct `publication.ErrCapacity` and `publication.ErrLayoutNotReady` are waits. Keep the scope of the `preparation.Queue` open after EOF and ask `queue.Ready` before every frame. The queue retries the publication when a layout arrives. Call `RetryPublication()` yourself after a layout you made without it. A wider viewport can reduce the row count enough to clear `grid.ErrCaptureLimit`. Otherwise shrink the content or raise the item budget. `errors.ErrUnsupported` can indicate a native painter or an atom wider than the target. `ErrClosed` preserves the closing cause. Retrying an accepted partial write can duplicate output.
 
 ## Work remains busy after cancellation
 
