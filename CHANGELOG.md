@@ -10,6 +10,16 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/markdown/v0.36.0] — 2026-12-23
+
+A revision of a document shares the rows it did not change with the one before it, including inside a long list. `Snapshot.RowSequence` returns them as a `persistent.Sequence`, and a transcript uses it to place only the rows that follow a change. Laying out a new document allocates about 15% less memory.
+
+Markdown now requires UI v0.42.0, which defines that sequence.
+
+## [extensions/latex/v0.31.5] — 2026-12-23
+
+Reading the rows of a formula no longer copies its text. LaTeX now requires UI v0.42.0, where the caller owns the rows a projector returns.
+
 ## [ui/v0.42.0] — 2026-12-23
 
 A transcript frame no longer copies the text rows and block placements that did not change. With a renderer that shares its rows, such as Markdown v0.36.0, streaming one reply under 1,000 earlier blocks allocates 5.5 MB instead of 20.9 MB. One more chunk at the end of a 512 KiB document allocates 8 KB per frame instead of 707 KB.
