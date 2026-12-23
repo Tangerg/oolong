@@ -32,7 +32,7 @@ func recording(items ...string) (*base.List[string], *[]deed) {
 	var done []deed
 	list := base.NewList(base.ListConfig[string]{
 		Items: items, Text: itself, Keys: base.DefaultSettingsKeys(),
-		Actions: []base.RowAction{{ID: scene.ActionIncrement, Label: "Increase", Action: base.Increase}},
+		Actions: base.DefaultSettingsActions(),
 		Act: func(_ context.Context, item string, action keymap.Action) (scene.ActionState, error) {
 			switch action {
 			case base.Activate, base.Increase, base.Decrease:
@@ -190,7 +190,7 @@ func TestMovementAndActionsCanShareAKeyPrefix(t *testing.T) {
 func outcome(end func(item string, action keymap.Action) (scene.ActionState, error)) *base.List[string] {
 	return base.NewList(base.ListConfig[string]{
 		Items: []string{"volume"}, Text: itself, Keys: base.DefaultSettingsKeys(),
-		Actions: []base.RowAction{{ID: scene.ActionIncrement, Label: "Increase", Action: base.Increase}},
+		Actions: base.DefaultSettingsActions(),
 		Act: func(_ context.Context, item string, action keymap.Action) (scene.ActionState, error) {
 			return end(item, action)
 		},

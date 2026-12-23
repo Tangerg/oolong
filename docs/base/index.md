@@ -80,8 +80,8 @@ List, Tree, Select, MultiSelect and Completion expose `base.ActionReadItems` on 
 | List | `scene.ActionFill` | Pattern `string` | Current pattern; offered only with `Text` |
 | MultiSelect | `scene.ActionSetValue` | Option values `[]T` | Values taken, in option order |
 | Tree | `scene.ActionExpand`, `scene.ActionCollapse` | `CollectionIndex` | Current branch openness |
-| List | `base.ActionSort` | `SortOrder` | Detached current `*SortOrder`; offered only with `SortColumns` |
-| List | `base.ActionClearSort` | `struct{}` | `struct{}`; offered only with `SortColumns` |
+| List | `base.ActionSort` | `SortOrder` | Detached current `*SortOrder`; offered only if a column of `SortColumns` compares |
+| List | `base.ActionClearSort` | `struct{}` | `struct{}`; offered only if a column of `SortColumns` compares |
 | Viewport, Transcript | `base.ActionScroll` | `ScrollRequest` | Current row offset |
 | Form | `base.ActionReadSubmission` | `struct{}` | Current `Submission`, including its opaque ID |
 | Form | `base.ActionCancel` | The `SubmissionID` returned by submit | Current `Submission` |

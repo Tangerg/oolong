@@ -30,13 +30,17 @@ Kit 提供主题、字形选择、被动内容块和常用复合控件。它组�
 
 `kit.Frame` 保存 `Box` 或 `Panel` 围绕内容的线条、标签和内边距。它的 `Border` 从主题字形中选择线条：留空使用圆角，也可以设为 `kit.Glyphs.Square` 或 `kit.NoBorder`。因此面板显示期间，线条会跟随主题更新。`EditorConfig.Prompt` 以同样方式选择文字，`kit.Glyphs.Prompt` 是主题的标记加一个空格。
 
-`kit.Dress(control, scope)` 为 base 控件提供外观，列表、树、选项、字段或其他任何 `base.Themed` 控件都可以，控件已经在屏幕上时也可以。此后控件按主题绘制，并在主题变化时重绘。控件保留自己的元素、按键和行绘制函数，后者从收到的视图中读取外观。表单把外观分享给它的字段，字段再分享给它的控件；自带外观的不受影响。`kit.Settings` 把列表排成两列：值的名称和当前的值。
+`kit.Dress(control, scope)` 为 base 控件提供外观，列表、树、选项、字段或其他任何 `base.Themed` 控件都可以，控件已经在屏幕上时也可以。此后控件按主题绘制，并在主题变化时重绘。控件保留自己的元素、按键和行绘制函数，后者从收到的视图中读取外观。表单把外观分享给它的字段，字段再分享给它的控件；自带外观的不受影响。
+
+`NewDataTable` 按列显示列表的条目。一列的全部内容都写在一个 `kit.DataColumn` 里：标题 `Title`、宽度 `Size`、条目在这一列读作什么 `Text`，以及两个条目如何比较 `Compare`。需要画文字以外的内容（例如进度条）时设置 `Cell`。点击标题按该列排序，再次点击则反转方向。`Controller()` 返回 `base.List`，条目、光标和顺序都归它所有。每帧只计算一次列宽。`layout.Measured` 要读取每一行才能找到最宽的单元格，因此很长的列表宜使用固定或弹性宽度。
+
+设置列表就是各列都没有标题的表格，此时不会绘制标题行。给它一列名称、一列值，再设置 `Keys: base.DefaultSettingsKeys()` 和 `Actions: base.DefaultSettingsActions()`。[dashboard 示例](https://github.com/Tangerg/oolong/tree/main/examples/dashboard) 中两种表格各有一个。`kit.Table` 只绘制各行，没有光标，也不能选择顺序，只要有 `grid.View` 就能使用。
 
 替换绘制槽后仍保留控制器的类型化集合动作和带修订的条目地址。显示错误的那一行不属于指针可以选择的行，语义观察读取同一个错误。详见[类型化控制器动作](../base/index.md#类型化集合与控制器动作)。
 
 Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由同一个边框标签内缩策略推导。截断与对齐始终保留角点及其相邻边框。
 
-所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.Look`）必须留空，设置会触发构造错误。
+所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DataTableConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.Look`）必须留空，设置会触发构造错误。
 
 `NewPicker` 为 `base.Picker` 排好版面：一行搜索框、显示匹配项的列表，以及可选的 `Footer` 行。列表在 `PickerConfig.List` 中配置，用户选中的条目交给它的 `Act`。每次搜索后页脚都会重绘，可以用它显示匹配数，或者说明仍在查找。应用自己的按键（例如离开）用 `base.NewShortcuts` 包在选择器外面。
 

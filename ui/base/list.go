@@ -39,7 +39,7 @@ type ListConfig[T any] struct {
 	// SortColumns compares items by each column the rows can be sorted by. A nil entry
 	// is a column with no order of its own. Comparisons must be pure strict weak
 	// orderings; items one finds equal keep the order they would have without it. Any
-	// column makes the list a table to assistive clients.
+	// column, even one without an order, makes the list a table to assistive clients.
 	SortColumns []func(a, b T) int
 }
 
@@ -60,6 +60,8 @@ func NewList[T any](config ListConfig[T]) *List[T] {
 	}
 	if len(config.SortColumns) != 0 {
 		role = scene.RoleTable
+	}
+	if slices.ContainsFunc(config.SortColumns, func(compare func(a, b T) int) bool { return compare != nil }) {
 		actions = append(actions, l.sortAction(), l.clearSortAction())
 	}
 	l.present(config.RowsConfig, listKeys, func() scene.Semantic {

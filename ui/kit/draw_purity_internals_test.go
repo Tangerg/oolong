@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -109,18 +110,21 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 
 	settingValues := []string{"dark", "on"}
 	settingChanges := 0
-	settings := NewSettings(SettingsConfig[int]{
+	settings := NewDataTable(DataTableConfig[int]{
 		Behavior: base.ListConfig[int]{
-			Items: []int{0, 1}, Text: func(index int) string { return []string{"theme", "wrap"}[index] },
+			Items: []int{0, 1},
 			Act: func(context.Context, int, keymap.Action) (scene.ActionState, error) {
 				settingChanges++
 				return scene.Applied, nil
 			},
 		},
-		Value: func(index int) string { return settingValues[index] },
+		Columns: []DataColumn[int]{
+			{Title: "name", Text: func(index int) string { return []string{"theme", "wrap"}[index] }},
+			{Title: "value", Size: layout.Measured(0, 0), Text: func(index int) string { return settingValues[index] }},
+		},
 	})
 	settings.Controller().Select(1)
-	cases = append(cases, scenes.DrawCase("Settings", settings, func() any {
+	cases = append(cases, scenes.DrawCase("DataTable", settings, func() any {
 		return struct {
 			selected int
 			values   []string

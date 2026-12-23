@@ -18,7 +18,6 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 	panel := kit.NewPanel(kit.PanelConfig{})
 	dialog := kit.NewDialog(kit.DialogConfig{})
 	editor := kit.NewEditor(kit.EditorConfig{})
-	settings := kit.NewSettings(kit.SettingsConfig[int]{Behavior: base.ListConfig[int]{Items: []int{1}}})
 	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 10}})
 	tabs := kit.NewTabs(kit.TabsConfig{})
 
@@ -31,7 +30,6 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 		{"panel frame", panel.Element(), func() { panel.SetFrame(kit.Frame{Title: "changed"}) }, func() any { return panel.Frame() }},
 		{"dialog placement", dialog.Element(), func() { dialog.SetWhere(layout.Placement{Anchor: layout.BottomRight}) }, func() any { return dialog.Where() }},
 		{"editor prompt", editor.Element(), func() { editor.SetPrompt(prompt("ask")) }, func() any { return editor.Prompt() == nil }},
-		{"settings width", settings.Element(), func() { settings.SetValueWidth(4) }, func() any { return settings.ValueWidth() }},
 		{"slider format", slider.Element(), func() { slider.SetFormat(strconv.Itoa) }, func() any { return slider.Format() == nil }},
 		{"tabs rule", tabs.Element(), func() { tabs.SetNoRule(true) }, func() any { return tabs.NoRule() }},
 	} {

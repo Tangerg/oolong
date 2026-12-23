@@ -19,7 +19,7 @@ func BenchmarkDirectTablePaint(b *testing.B) {
 		columns[i].Title = "Column " + strconv.Itoa(i+1)
 	}
 	value := kit.LabelCell(kit.Label{Text: "value"})
-	table := kit.Table{Columns: columns, Header: true, Rows: 4, Cell: func(int, int) kit.Cell { return value }}
+	table := kit.Table{Columns: columns, Rows: 4, Cell: func(int, int) kit.Cell { return value }}
 	view := grid.NewSurface(120, 5).View()
 	b.ReportAllocs()
 	for b.Loop() {
@@ -49,8 +49,8 @@ func TestTableMeasureNormalizesInvalidRowCounts(t *testing.T) {
 	if got := (kit.Table{Rows: -3}).HeightForWidth(10); got != 0 {
 		t.Fatalf("negative rows measured %d, want 0", got)
 	}
-	if got := (kit.Table{Rows: -3, Header: true}).HeightForWidth(10); got != 1 {
-		t.Fatalf("header over negative rows measured %d, want 1", got)
+	if got := (kit.Table{Rows: -3, Columns: []kit.Column{{}, {Title: "name"}}}).HeightForWidth(10); got != 1 {
+		t.Fatalf("titles over negative rows measured %d, want 1", got)
 	}
 }
 
@@ -129,7 +129,6 @@ func TestTableFitsAColumnToItsWidestCell(t *testing.T) {
 	table := kit.Table{
 		Columns: []kit.Column{{Title: "name", Size: layout.Measured(0, 0)}, {Title: "value"}},
 		Rows:    len(data),
-		Header:  true,
 		Cell: func(row, column int) kit.Cell {
 			return kit.LabelCell(kit.Label{Text: data[row][column], Ellipsis: "…"})
 		},
@@ -173,13 +172,16 @@ func TestTableFitMeasuresOnlyTheSortMarkItDraws(t *testing.T) {
 	if got := table.Layout(20).Widths()[0]; got != len("xvery-wide") {
 		t.Fatalf("sorted fitted width = %d, want the title and its visible mark", got)
 	}
+	table.Columns[0].Title = ""
+	if got := table.Layout(20).Widths()[0]; got != 0 {
+		t.Fatalf("a sorted column without a title is %d wide, want no room for a mark it does not draw", got)
+	}
 }
 
 func TestTableDrawsHeaderAndRows(t *testing.T) {
 	table := kit.Table{
 		Columns: []kit.Column{{Title: "id", Size: layout.Fixed(4)}, {Title: "name"}},
 		Rows:    2,
-		Header:  true,
 		Cell: func(row, col int) kit.Cell {
 			data := [][]string{{"a1", "alpha"}, {"b2", "bravo"}}
 			return kit.LabelCell(kit.Label{Text: data[row][col]})
@@ -233,46 +235,5 @@ func TestTableRowStyleBandsTheWholeRow(t *testing.T) {
 		if got := gridtest.CellAt(s, x, 1).Style.BG; got != selected.BG {
 			t.Fatalf("column %d of the banded row = %+v, want the row style across the whole row", x, got)
 		}
-	}
-}
-
-func TestAPressOnAHeadingSortsTheRowsUnderIt(t *testing.T) {
-	// The two halves meeting: the geometry is the table's, the order is the rows',
-	// and a press is turned into a column by the one that knows where the columns
-	// went.
-	rows := base.NewList(base.ListConfig[[2]string]{
-		Items: [][2]string{{"b", "2"}, {"a", "1"}},
-		SortColumns: []func(a, b [2]string) int{
-			func(a, b [2]string) int { return strings.Compare(a[0], b[0]) },
-			func(a, b [2]string) int { return strings.Compare(a[1], b[1]) },
-		},
-	})
-
-	view := kit.Table{
-		Theme:   kit.Dark(kit.ASCII()),
-		Columns: []kit.Column{{Title: "name"}, {Title: "size"}},
-		Rows:    rows.Shown(),
-		Sorted:  rows.Sorted,
-		Header:  true,
-		Cell: func(row, column int) kit.Cell {
-			item, _ := rows.At(row)
-			return kit.LabelCell(kit.Label{Text: item[column]})
-		},
-	}
-
-	columns := view.Layout(20)
-	column, on := columns.ColumnAt(2)
-	if !on || column != 0 {
-		t.Fatalf("a press at column 2 landed on column %d, on a heading %v", column, on)
-	}
-	rows.SortBy(column)
-	first, _ := rows.At(0)
-	if first[0] != "a" {
-		t.Fatalf("after sorting by the pressed column the first row is %q", first[0])
-	}
-	// And the heading says so, which is the only way a reader can tell an order from
-	// a coincidence.
-	if drawn := gridtest.Paint(20, 1, columns.Titles); !strings.Contains(drawn[0], "name^") {
-		t.Fatalf("the heading reads %q, want the mark beside the sorted column", drawn[0])
 	}
 }

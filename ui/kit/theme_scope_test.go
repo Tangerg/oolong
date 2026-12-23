@@ -104,17 +104,19 @@ func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 	field, _ := lineField(long, "", nil)
 	kit.Dress(field, scope)
 	skins := map[string]any{
-		"button":   kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: long}, Scope: scope}),
-		"dialog":   kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: scope}),
-		"editor":   kit.NewEditor(kit.EditorConfig{Scope: scope, Prompt: kit.Glyphs.Prompt}),
-		"field":    field,
-		"form":     kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{base.NewField(base.FieldConfig{Control: yesOrNo(nil)})}}, Scope: scope}),
-		"panel":    kit.NewPanel(kit.PanelConfig{Scope: scope}),
-		"picker":   kit.NewPicker(kit.PickerConfig[string]{Scope: scope}),
-		"settings": kit.NewSettings(kit.SettingsConfig[string]{Behavior: base.ListConfig[string]{Items: []string{long}, Text: strings.TrimSpace}, Scope: scope}),
-		"slider":   kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 10}, Scope: scope}),
-		"tabs":     kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "one"}}}, Scope: scope}),
-		"tree":     tree,
+		"button": kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: long}, Scope: scope}),
+		"dialog": kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: scope}),
+		"editor": kit.NewEditor(kit.EditorConfig{Scope: scope, Prompt: kit.Glyphs.Prompt}),
+		"field":  field,
+		"form":   kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{base.NewField(base.FieldConfig{Control: yesOrNo(nil)})}}, Scope: scope}),
+		"panel":  kit.NewPanel(kit.PanelConfig{Scope: scope}),
+		"picker": kit.NewPicker(kit.PickerConfig[string]{Scope: scope}),
+		"table": kit.NewDataTable(kit.DataTableConfig[string]{
+			Behavior: base.ListConfig[string]{Items: []string{long}}, Columns: []kit.DataColumn[string]{{Text: strings.TrimSpace}}, Scope: scope,
+		}),
+		"slider": kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 10}, Scope: scope}),
+		"tabs":   kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "one"}}}, Scope: scope}),
+		"tree":   tree,
 	}
 	ascii := func(skin any) bool {
 		return !strings.ContainsFunc(strings.Join(scenes.Paint(20, 6, skin), ""), func(r rune) bool { return r > unicode.MaxASCII })
@@ -124,8 +126,17 @@ func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 			t.Errorf("%s: the fixture draws no Unicode glyph", name)
 		}
 	}
+	woken := map[string]<-chan struct{}{}
+	for name, skin := range skins {
+		woken[name] = scenes.Mount(skin).Changes()
+	}
 	owner.Set(kit.Dark(kit.ASCII()))
 	for name, skin := range skins {
+		select {
+		case <-woken[name]:
+		default:
+			t.Errorf("%s did not ask to be drawn again", name)
+		}
 		if !ascii(skin) {
 			t.Errorf("%s kept a glyph of the earlier theme", name)
 		}

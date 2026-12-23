@@ -13,6 +13,7 @@ import (
 )
 
 type Column struct {
+	// Title heads the column. A table in which no column has one has no heading row.
 	Title string
 	Align layout.Align
 	// Size is how the shared layout allocator sizes this column. Use layout.Fixed
@@ -68,7 +69,8 @@ func (c Cell) Draw(view grid.View, base grid.Style) {
 // It is layout, not storage: the caller says how many rows there are and what a cell
 // contains, and the table works out where each one goes. That keeps the row data
 // wherever it already lives instead of copied into a widget, and it means a cell can
-// be as elaborate as its own draw function likes.
+// be as elaborate as its own draw function likes. [DataTable] adds a cursor, scrolling
+// and an order to choose.
 type Table struct {
 	Theme   Theme
 	Columns []Column
@@ -90,13 +92,10 @@ type Table struct {
 	Cell func(row, column int) Cell
 	// Gap is the space between columns. Zero uses one column, which is the least
 	// that still reads as two columns rather than one.
-	Gap    int
-	Header bool
+	Gap int
 	// Sorted says which order the rows are in, when they are in one at all, so the
-	// header can mark it — the only way a reader can tell an order from a
-	// coincidence. It is [base.List.Sorted]'s shape, so wiring the two together is
-	// Sorted: rows.Sorted. It may run during drawing and must only observe
-	// ordering state.
+	// title of that column can mark it — the only way a reader can tell an order from a
+	// coincidence. It may run during drawing and must only observe ordering state.
 	Sorted func() (base.SortOrder, bool)
 	// RowStyle styles a whole row, for banding or for a selection. It is a pure
 	// projection callback and may run during drawing.
@@ -106,8 +105,7 @@ type Table struct {
 // TableLayout is one table's column geometry at one width.
 //
 // Computing it once matters for content-fitted columns: finding the widest cell is
-// linear in the rows, and drawing every row must not repeat that scan. A composed
-// table also keeps this value as its committed hit-test geometry.
+// linear in the rows, and drawing every row must not repeat that scan.
 type TableLayout struct {
 	table Table
 	boxes []image.Rectangle
@@ -124,6 +122,14 @@ func (t Table) Layout(width int) TableLayout {
 		t.Columns[i].Title = strings.Clone(t.Columns[i].Title)
 	}
 	return t.layout(width)
+}
+
+// headingRows is how many rows the titles of columns take.
+func headingRows(columns []Column) int {
+	if slices.ContainsFunc(columns, func(c Column) bool { return c.Title != "" }) {
+		return 1
+	}
+	return 0
 }
 
 func (t Table) layout(width int) TableLayout {
@@ -170,8 +176,7 @@ func (t Table) slots() []layout.Slot {
 }
 
 func (t Table) preferred(column int) int {
-	c := t.Columns[column]
-	widest := text.Width(c.Title + t.mark(column))
+	widest := text.Width(t.heading(column))
 	if t.Cell == nil {
 		return widest
 	}
@@ -186,11 +191,7 @@ func (t Table) flow() layout.Flow {
 }
 
 func (t Table) HeightForWidth(int) int {
-	rows := max(t.Rows, 0)
-	if t.Header {
-		rows = layout.Sum(rows, 1)
-	}
-	return rows
+	return layout.Sum(headingRows(t.Columns), max(t.Rows, 0))
 }
 
 // Draw panics for any invalid column alignment before callbacks run or cells
@@ -205,12 +206,9 @@ func (t Table) Draw(v grid.View) {
 	}
 	width, _ := v.Size()
 	columns := t.layout(width)
-	header := 0
-	if t.Header {
-		header = 1
-		if visible.Min.Y == 0 {
-			columns.Titles(v)
-		}
+	header := headingRows(t.Columns)
+	if header > 0 && visible.Min.Y == 0 {
+		columns.Titles(v)
 	}
 	if t.Cell == nil {
 		return
@@ -230,13 +228,11 @@ func (t Table) Draw(v grid.View) {
 	}
 }
 
-// Titles draws the headings using this layout. A table with a cursor keeps the
-// layout for its visible rows and for committed heading hit tests, so all three use
-// the same boxes.
+// Titles draws the headings using this layout.
 func (l TableLayout) Titles(v grid.View) {
 	l.drawRow(v, func(col int, cell grid.View) {
 		c := l.table.Columns[col]
-		Label{Text: c.Title + l.table.mark(col), Style: l.table.Theme.Heading, Align: c.Align, Ellipsis: l.table.Theme.Glyphs.Ellipsis}.
+		Label{Text: l.table.heading(col), Style: l.table.Theme.Heading, Align: c.Align, Ellipsis: l.table.Theme.Glyphs.Ellipsis}.
 			Draw(cell)
 	})
 }
@@ -264,18 +260,22 @@ func (l TableLayout) ColumnAt(x int) (int, bool) {
 	return 0, false
 }
 
-func (t Table) mark(column int) string {
-	if t.Sorted == nil {
-		return ""
+// heading is a column's title with the mark of the order in force. A column without a
+// title has nowhere to say it.
+func (t Table) heading(column int) string {
+	title := t.Columns[column].Title
+	if title == "" || t.Sorted == nil {
+		return title
 	}
 	order, ok := t.Sorted()
-	if !ok || order.Column != column {
-		return ""
+	switch {
+	case !ok || order.Column != column:
+		return title
+	case order.Descending:
+		return title + t.Theme.Glyphs.Descending
+	default:
+		return title + t.Theme.Glyphs.Ascending
 	}
-	if order.Descending {
-		return t.Theme.Glyphs.Descending
-	}
-	return t.Theme.Glyphs.Ascending
 }
 
 func (l TableLayout) drawRow(v grid.View, draw func(col int, cell grid.View)) {

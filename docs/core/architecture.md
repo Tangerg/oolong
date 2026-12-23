@@ -37,7 +37,7 @@ An accessor that reads application state and also keeps an independently writabl
 
 An input or typed action advances the model. `Root.Prepare` stages geometry in immutable frame projections. The terminal encoder prepares bytes without advancing its diff baseline. Writer admission then commits the complete scene and output candidate. Physical completion advances the written watermark later.
 
-Aborting a candidate preserves the previous complete geometry and terminal baseline, while leaving already accepted model changes intact. Pointer events use the geometry of the frame associated with their arrival, including the local projections saved in `scene.Snapshot`. A resize invalidates incompatible geometry; a detached target never identifies its replacement.
+Aborting a candidate preserves the previous complete geometry and terminal baseline, while leaving already accepted model changes intact. Pointer events use the geometry of the frame associated with their arrival, including the local projections saved in `scene.Snapshot`. `Snapshot.Candidate` lets a later painter of the same frame read what an earlier one staged, so a parent can lay something out once for all its children. A resize invalidates incompatible geometry; a detached target never identifies its replacement.
 
 When a change can invalidate earlier hits, supply `ElementConfig.Content` from the controller. It returns a `scene.ContentVersion` with an ID, a revision or both. Painting and pointer routing read this identity directly. `Root.Observe` reports the current version in `SemanticNode.Content` and calls `ElementConfig.Semantics` for descriptions and values.
 

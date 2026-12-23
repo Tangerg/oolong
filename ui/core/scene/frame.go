@@ -87,6 +87,22 @@ func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	return &Staged[T]{snapshot: s, lease: frame.lease}
 }
 
+// Candidate reads what an earlier painter staged in this frame, such as geometry a
+// parent worked out for the children it is about to have painted. It panics for a nil
+// snapshot, outside the paint callback frame belongs to, or before anything is staged.
+func (s *Snapshot[T]) Candidate(frame Frame) T {
+	if s == nil {
+		panic(ErrInvalid)
+	}
+	if err := frame.lease.check(false); err != nil {
+		panic(err)
+	}
+	if !s.staged {
+		panic("scene: snapshot has no candidate in this frame")
+	}
+	return s.pending
+}
+
 // Staged is a temporary capability for refining one projection during its producing paint callback.
 type Staged[T any] struct {
 	snapshot *Snapshot[T]

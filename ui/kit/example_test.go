@@ -3,6 +3,7 @@ package kit_test
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -10,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -152,6 +154,38 @@ func ExampleNewPicker_commands() {
 	// |                            |
 	// |                            |
 	// |no such command             |
+}
+
+// The list behind the table owns the order, whichever way it is asked for one: by a
+// press on a title, by automation or, as here, by the application.
+func ExampleNewDataTable() {
+	scenes := scenetest.New()
+	defer scenes.Close()
+
+	type file struct {
+		name  string
+		lines int
+	}
+	table := kit.NewDataTable(kit.DataTableConfig[file]{
+		Behavior: base.ListConfig[file]{Items: []file{{"main.go", 199}, {"tasks.go", 146}, {"activity.go", 117}}},
+		Scope:    kit.Dark(kit.ASCII()).Scope(),
+		Columns: []kit.DataColumn[file]{
+			{Title: "name", Text: func(f file) string { return f.name }},
+			{
+				Title: "lines", Align: layout.End, Size: layout.Measured(0, 0),
+				Text:    func(f file) string { return strconv.Itoa(f.lines) },
+				Compare: func(a, b file) int { return a.lines - b.lines },
+			},
+		},
+	})
+	table.Controller().SortBy(1)
+	showWidget(scenes, 20, table.HeightForWidth(20), table)
+
+	// Output:
+	// |name          lines^|
+	// |activity.go      117|
+	// |tasks.go         146|
+	// |main.go          199|
 }
 
 func ExampleEntry() {

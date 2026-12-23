@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/Tangerg/oolong/ui/core/diff"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -42,6 +43,19 @@ func TestInvalidatingTextLayoutsReleasesStaleRowsImmediately(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestATableDoesNotRetainWhatItsTitlesWereCutFrom(t *testing.T) {
+	source := strings.Repeat("discarded ", 128) + "name"
+	title := source[len(source)-len("name"):]
+	table := NewDataTable(DataTableConfig[int]{Columns: []DataColumn[int]{{Title: title}}})
+	for name, kept := range map[string]string{
+		"table": table.columns[0].Title, "layout": (Table{Columns: []Column{{Title: title}}}).Layout(8).table.Columns[0].Title,
+	} {
+		if kept != title || unsafe.StringData(kept) == unsafe.StringData(title) { //nolint:gosec // compare ownership; no pointer is dereferenced.
+			t.Errorf("a %s keeps the text its title %q was cut from", name, kept)
+		}
+	}
 }
 
 func TestParagraphCopyDetachesItsWrap(t *testing.T) {

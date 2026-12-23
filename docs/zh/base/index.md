@@ -80,8 +80,8 @@ List、Tree、Select、MultiSelect 和 Completion 在已有元素上提供 `base
 | List | `scene.ActionFill` | 模式 `string` | 当前模式；仅在配置了 `Text` 时提供 |
 | MultiSelect | `scene.ActionSetValue` | 选项的值 `[]T` | 按选项顺序返回的已选值 |
 | Tree | `scene.ActionExpand`、`scene.ActionCollapse` | `CollectionIndex` | 当前分支展开状态 |
-| List | `base.ActionSort` | `SortOrder` | 脱离所有者存储的当前 `*SortOrder`；仅在配置了 `SortColumns` 时提供 |
-| List | `base.ActionClearSort` | `struct{}` | `struct{}`；仅在配置了 `SortColumns` 时提供 |
+| List | `base.ActionSort` | `SortOrder` | 脱离所有者存储的当前 `*SortOrder`；仅在 `SortColumns` 中有列可以比较时提供 |
+| List | `base.ActionClearSort` | `struct{}` | `struct{}`；仅在 `SortColumns` 中有列可以比较时提供 |
 | Viewport、Transcript | `base.ActionScroll` | `ScrollRequest` | 当前行偏移 |
 | Form | `base.ActionReadSubmission` | `struct{}` | 当前 `Submission`，包含其不透明 ID |
 | Form | `base.ActionCancel` | 提交返回的 `SubmissionID` | 当前 `Submission` |

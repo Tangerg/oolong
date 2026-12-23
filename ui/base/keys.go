@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
 // The actions an [Editor] answers to.
@@ -280,6 +281,15 @@ func DefaultSettingsKeys() *keymap.Map {
 	m.Bind(Decrease, input.Chord{Code: input.Left})
 	m.Bind(Increase, input.Chord{Code: input.Right})
 	return m
+}
+
+// DefaultSettingsActions offer automation the adjustments that [DefaultSettingsKeys]
+// makes, for [RowsConfig].Actions.
+func DefaultSettingsActions() []RowAction {
+	return []RowAction{
+		{ID: scene.ActionIncrement, Label: "Increase value", Action: Increase},
+		{ID: scene.ActionDecrement, Label: "Decrease value", Action: Decrease},
+	}
 }
 
 func DefaultMultiSelectKeys() *keymap.Map {

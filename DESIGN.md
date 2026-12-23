@@ -45,6 +45,8 @@ The design has one rule that applies at every level: every fact has one owner th
 | Form admission, settlement and supersession | `base.Form` owns the attempt. The application reports whether it accepted work and receives cancellation by attempt ID. | Submission snapshots and semantic actions |
 | A collection's items, their rows and the cursor | One rows implementation inside `base.List`, `base.Tree`, `base.Select`, `base.MultiSelect` and `base.Completion` keeps the items in the caller's order, which of them have a row, the cursor and the routing revision. | A pattern, a sort and closed branches prepare the order of the rows. Painted rows, semantic pages and public views are detached. |
 | Pattern and sort order of a list | `base.List` | The order of the rows, matched offsets and heading marks |
+| Title, width, text and comparison of a table's column | Its `kit.DataColumn` | The heading row, the cells and the orders the list offers |
+| Where the columns of a table stand in one frame | The layout that `kit.DataTable` stages before its titles and rows are painted | Titles, cells and the column a press lands on |
 | Open branches of a tree | `base.Tree` keeps them with the items. `RowsConfig.Key` carries them to a replacement. | The order of the rows, branch marks and semantic actions |
 | Chosen options | A `base.Select` answers with a `base.Value`. `base.MultiSelect` owns the places of the options taken. The value of an option carries either to a replacement. | The cursor of a `Select`, painted marks, validation and semantic values |
 | Command identity and ranking | `base.Commands` owns registered text, spellings and recent use. Its stable query ranks matching registrations. | Candidates, lookup results and caller-owned alias slices |

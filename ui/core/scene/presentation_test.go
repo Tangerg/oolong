@@ -162,3 +162,43 @@ func TestProjectionRequiresALiveLeaseAndSnapshot(t *testing.T) {
 		}()
 	}
 }
+
+func TestALaterPainterReadsWhatTheFrameHasStaged(t *testing.T) {
+	var snapshot scene.Snapshot[int]
+	var held scene.Frame
+	refused := func(when string, frame scene.Frame) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Errorf("a candidate was read %s", when)
+			}
+		}()
+		snapshot.Candidate(frame)
+	}
+	value := 1
+	read := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
+		held = frame
+		if got := snapshot.Candidate(frame); got != value {
+			t.Errorf("the child read %d, want the %d its parent staged", got, value)
+		}
+	}})
+	r := root(t, scene.NewGroup(scene.GroupConfig{
+		Items: []scene.Item{item("child", read)},
+		Element: scene.ElementConfig{Paint: func(frame scene.Frame) {
+			refused("before anything was staged", frame)
+			snapshot.Stage(frame, value)
+		}},
+	}).Element())
+	first, err := r.Prepare(grid.NewSurface(1, 1).View())
+	testcheck.NoError(t, err)
+	refused("after its painter returned", held)
+	first.Commit(0)
+	// The frame before this one is no candidate, even though its value is committed.
+	value = 2
+	second, err := r.Prepare(grid.NewSurface(1, 1).View())
+	testcheck.NoError(t, err)
+	second.Abort()
+	if snapshot.Value() != 1 {
+		t.Fatalf("an aborted frame published %d", snapshot.Value())
+	}
+}
