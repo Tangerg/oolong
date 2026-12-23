@@ -207,7 +207,7 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result tr
 		return
 	}
 	t.assertMutable()
-	reveal := s.initial || s.hasStep || t.revealingMatch()
+	reveal := s.initial || s.hasStep || t.holdsMatch()
 	t.installMatches(result)
 	initial, steps := s.initial, s.steps
 	if s.scanned.owner != nil && s.scanned.owner != scan.layout.key.owner {

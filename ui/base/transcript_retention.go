@@ -129,11 +129,7 @@ func (t *Transcript) headRows() int {
 func (t *Transcript) retireHead(rows int) {
 	item := t.entries.At(0)
 	t.startRow += rows
-	restoring := t.scroll.revealPending(t.restore.request)
 	t.scroll.discard(rows)
-	if restoring {
-		t.restore.request = t.scroll.reveal
-	}
 	t.selection.discardBefore(item.id + 1)
 	item.retire()
 	t.entries.Discard(1)

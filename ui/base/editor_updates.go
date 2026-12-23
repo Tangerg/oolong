@@ -13,14 +13,14 @@ type editorViewUpdates struct {
 type editorViewState struct {
 	cursor, anchor text.Position
 	selection      editorSelection
-	scrollVersion  *byte
+	scroll         *scrollIntent
 }
 
 func (e *Editor) viewState() editorViewState {
 	return editorViewState{
 		cursor: e.caret, anchor: e.anchor,
-		selection:     e.selection,
-		scrollVersion: e.scroll.version,
+		selection: e.selection,
+		scroll:    e.scroll.intent,
 	}
 }
 
@@ -105,10 +105,9 @@ func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator
 		e.endTyping()
 	}
 	e.desiredColumn = editorColumn{}
-	// A peer's edit moves this view's caret but not its reader. Only a reveal this
-	// view still owes its own cursor follows the caret to its new place; a reader
-	// who scrolled away stays where they are.
-	if initiator || e.scroll.revealPending(e.cursorReveal) {
+	// A peer's edit moves this view's caret but not its reader. A reveal this view
+	// still owes its cursor finds the caret at its new place.
+	if initiator {
 		e.revealCursor()
 	}
 }

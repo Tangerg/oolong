@@ -142,7 +142,7 @@ func (l *rows[T]) configure(config ListConfig[T], owner func() scene.Element) {
 // adopt makes element the identity these rows mutate, scroll and bind keys under.
 func (l *rows[T]) adopt(element scene.Element) {
 	l.element = element
-	l.scroll.element = element
+	l.scroll.element, l.scroll.place = element, l.placeTarget
 	l.keys.attach(element)
 }
 
@@ -185,7 +185,7 @@ func (l *rows[T]) Select(i int) {
 	if next != l.selected {
 		l.selected = next
 		l.version = new(byte)
-		l.reveal(next)
+		l.scroll.show(cursorTarget{})
 		l.notifyChange()
 	}
 }
@@ -232,7 +232,7 @@ func (l *rows[T]) installItems(items []T, selected int) {
 	if len(l.items) == 0 {
 		l.scroll.toTop()
 	} else if next != l.selected {
-		l.reveal(next)
+		l.scroll.show(cursorTarget{})
 	}
 	l.selected = next
 }
@@ -315,11 +315,9 @@ func (l *rows[T]) navigate(action keymap.Action, choose func(int)) bool {
 		return false
 	}
 	choose(at)
-	if l.Selected() == before {
+	if at := l.Selected(); at == before && at >= 0 {
 		// Explicit navigation requests visibility even at a boundary.
-		if l.reveal(before) {
-			l.element.Invalidate()
-		}
+		l.scroll.publish(l.scroll.show(cursorTarget{}))
 	}
 	return true
 }
@@ -500,11 +498,13 @@ func (l *rows[T]) DrawRows(v scene.Frame, draw func(grid.View, int, T, bool)) {
 	}
 }
 
-func (l *rows[T]) reveal(at int) bool {
-	if len(l.items) == 0 {
-		return false
+func (l *rows[T]) placeTarget(target any, from scrollGeometry) scrollGeometry {
+	if target != (cursorTarget{}) {
+		return placeRows(target, from)
 	}
-	return l.scroll.revealContent(len(l.items), at, at)
+	from.layout(len(l.items), from.window)
+	from.revealRange(l.selected, l.selected)
+	return from
 }
 
 func (l *rows[T]) rowState(index int, selected bool) RowState {

@@ -79,10 +79,9 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	list.Select(1)
 	cases = append(cases, scenes.DrawCase("List", list, func() any {
 		return struct {
-			selected  int
-			geometry  scrollGeometry
-			following bool
-		}{list.Selected(), list.scroll.current, list.scroll.following}
+			selected int
+			reading  scrollIntent
+		}{list.Selected(), *list.scroll.intent}
 	}))
 	settings := NewSettings(SettingsConfig[string]{
 		Change: func(context.Context, int, string, keymap.Action) (scene.ActionResult[bool], error) {
@@ -128,7 +127,7 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		}{formField.Text(), form.Submission()}
 	}))
 	viewport := NewViewport(ViewportConfig{Content: scenes.Element(&purityWidget{text: "tall", height: 8})})
-	cases = append(cases, scenes.DrawCase("Viewport", viewport, func() any { return viewport.scroll.current }))
+	cases = append(cases, scenes.DrawCase("Viewport", viewport, func() any { return viewport.scroll.intent }))
 	tabs := NewTabs(TabsConfig{Items: []Tab{{Key: "a", Title: "one", Content: scenes.Element(&purityWidget{text: "pane"})}, {Key: "b", Title: "two", Content: scenes.Element(&purityWidget{text: "other"})}}})
 	cases = append(cases, scenes.DrawCase("Tabs", tabs, func() any { return tabs.Selected() }))
 	button := NewButton(ButtonConfig{Label: "activate", Activate: func(context.Context) (scene.ActionResult[struct{}], error) {

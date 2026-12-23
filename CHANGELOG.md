@@ -10,6 +10,10 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+`Transcript.RevealBlock` shows the item it was asked for even if the window narrows or an item above it grows before the next frame. It used to scroll to the rows the item had before. It works before the first frame too, and no longer measures the transcript: on 1,000 items a request takes 77 ns instead of 16 µs.
+
+A match shown by `Transcript.RevealMatch` stays in view while other items change. `Transcript.SelectMatch` no longer cancels a scroll that is still waiting for its frame.
+
 ## [extensions/markdown/v0.36.0] — 2026-12-23
 
 A revision of a document shares the rows it did not change with the one before it, including inside a long list. `Snapshot.RowSequence` returns them as a `persistent.Sequence`, and a transcript uses it to place only the rows that follow a change. Laying out a new document allocates about 15% less memory.

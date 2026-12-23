@@ -106,6 +106,8 @@ var renderingCallbacks = map[string]callbackRule{
 	"ui/base:TabsConfig.PaintTab":             {callbackProjection, "construction retains tab chrome projection"},
 	"ui/base:Transcript.stopPublication":      {callbackEvent, "closing the transcript revokes its publication subscription"},
 	"ui/base:TranscriptItem.cancel":           {callbackEvent, "removing an item revokes its document subscription"},
+	"ui/base:Scroll.place":                    {callbackProjection, "the content finds a revealed target in the layout its reader last saw"},
+	"ui/base:scrollCandidate.place":           {callbackProjection, "the content finds a revealed target in the candidate layout"},
 	"ui/base:VirtualConfig.Build":             {callbackSemantic, "explicit Resolve materializes a bounded window before preparation"},
 	"ui/base:subscription.callback":           {callbackSemantic, "owner-stage changes notify dependent controller projections"},
 	"ui/base:History.clone":                   {callbackProjection, "pure snapshot copying also serves read-only history queries"},

@@ -42,9 +42,7 @@ type Editor struct {
 
 	clipboardFeedback requestFeedback
 
-	scroll Scroll
-	// Scroll owns request consumption and cancellation; drawing only resolves its visual row.
-	cursorReveal *scrollRange
+	scroll       Scroll
 	layout       *text.Layout
 	presentation scene.Snapshot[editorPresentation]
 }
@@ -263,6 +261,9 @@ func (e *Editor) Element() scene.Element {
 			}, Actions: []scene.ActionBinding{e.fillAction()},
 		})
 		e.scroll.element = e.element
+		e.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
+			return e.placeTarget(e.layoutFor(e.geometry.read(&e.presentation).width), target, from)
+		}
 		e.keys.attach(e.element)
 	}
 	return e.element

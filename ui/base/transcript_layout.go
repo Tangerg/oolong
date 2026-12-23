@@ -85,6 +85,15 @@ func (l TranscriptLayout) measure(item *TranscriptItem, width int) placed {
 	return placed{revision: revision, block: body, height: height}
 }
 
+// retained is the committed layout without the rows retirement has removed since. Its
+// coordinates are unchanged, and it starts where scroll offsets count from.
+func (t *Transcript) retained() TranscriptLayout {
+	l := t.geometry.Value()
+	retired := min(t.startRow-l.start, l.rows)
+	l.start, l.rows = l.start+retired, l.rows-retired
+	return l
+}
+
 // SameProjection reports whether physical row coordinates refer to the same
 // transcript, content revision and width.
 func (l TranscriptLayout) SameProjection(other TranscriptLayout) bool { return l.key == other.key }

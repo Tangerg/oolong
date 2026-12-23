@@ -148,7 +148,7 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `Transcript.ClearCurrent` 可以清除当前条目，同时保持视口位置和文本选区。
 
-被动内容通过 Transcript 修改，而不是绕过它。`Transcript.Replace` 在同一身份下替换条目内容：展开的详情或到达的结果保持原位，阅读位置也保持不变，只有触及该条目的选区会结束。由所有者而非发布者决定保留哪些内容时，`Transcript.DiscardBefore` 释放已经稳定的内容；`Transcript.RevealBlock` 按条目当前高度把它滚入视野。离开末尾阅读时，上方任何内容变化都不会移动正在阅读的文字。为显示变化而重建 Transcript 会一次性丢掉这些保证。
+被动内容通过 Transcript 修改，而不是绕过它。`Transcript.Replace` 在同一身份下替换条目内容：展开的详情或到达的结果保持原位，阅读位置也保持不变，只有触及该条目的选区会结束。由所有者而非发布者决定保留哪些内容时，`Transcript.DiscardBefore` 释放已经稳定的内容；`Transcript.RevealBlock` 把条目滚入视野，下一帧之前的缩放或其他变化移动了它也不受影响。离开末尾阅读时，上方任何内容变化都不会移动正在阅读的文字。为显示变化而重建 Transcript 会一次性丢掉这些保证。
 
 Transcript 还维护一个当前条目，即复制等命令所作用的条目。在它的按键映射中绑定 `SelectPrev`、`SelectNext`、`SelectFirst` 与 `SelectLast` 即可逐条移动，并把落点滚入视野；没有当前条目时，移动落在读者看得到的位置：`SelectPrev` 落在视野中最后一个条目，`SelectNext` 落在第一个。按下某个条目会让它成为当前条目，`Current` 与 `SetCurrent` 直接读取和移动它。保留策略不会让它指向已退休的条目：当前条目退休时，最旧的保留条目成为当前条目。绘制槽用 `TranscriptLayout.Extent` 给出的行范围标记它，`TranscriptLayout.BlockText` 按选中整条时的复制规则读取它的文本。
 
@@ -180,6 +180,6 @@ Transcript 滚动的是完整视口。固定标题覆盖顶部行，不缩小滚
 
 显示零命中前先检查 `search.Pending(layout)`。扫描期间，`Step` 会记下当前查询的相对移动量，等下一份有效结果到达再合并执行一次。步数为零时会将当前命中项滚入视野。重新调用 `Find`、结果为空或扫描失败，都会清除待执行的移动。
 
-视口变矮或相同文本在新宽度下重新折行时，`RevealMatch` 会让命中项保持可见。手动滚动优先。只想更换选中项并保留阅读位置时，使用 `SelectMatch`。
+视口变矮、相同文本在新宽度下重新折行或其他条目变化时，`RevealMatch` 都会让命中项保持可见。手动滚动优先。只想更换选中项并保留阅读位置时，使用 `SelectMatch`。
 
 先保留实际搜索的布局：`source := transcript.Layout()`。从 `source.Rows(...)` 计算匹配，再调用 `transcript.SetMatches(source, matches)` 并处理返回错误。宽度变化、正文替换或切换 transcript 都可能让物理行列失效。收到 `base.ErrStaleMatches` 时，取当前布局重新计算。自定义绘制器遍历 `MatchesIn(source, from, to)`，取得每个相交行的绝对单元格矩形和原始结果序号。将序号与 `CurrentMatch(source)` 比较即可绘制当前匹配。两处使用本次正在绘制的布局。

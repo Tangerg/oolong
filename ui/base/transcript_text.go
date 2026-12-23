@@ -505,11 +505,10 @@ func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
 	if t.scroll.FollowingEnd() {
 		return ReadingAnchor{FollowingEnd: true}, true
 	}
-	if t.scroll.revealPending(t.restore.request) {
-		anchor := t.restore.anchor
+	if anchor, ok := t.scroll.standing().target.(ReadingAnchor); ok {
 		return anchor, t.Item(anchor.Point.Content) != nil
 	}
-	id, row, inset, ok := t.readingRow()
+	id, row, covered, ok := t.readingRow(t.scroll.resolved())
 	if !ok {
 		return ReadingAnchor{}, false
 	}
@@ -518,19 +517,35 @@ func (t *Transcript) ReadingAnchor() (ReadingAnchor, bool) {
 	if block.mapping == nil || row >= block.mapping.rows.Len() {
 		return ReadingAnchor{}, false
 	}
-	return ReadingAnchor{Point: current.point(id, block, block.mapping.rows.At(row).start()), ViewportOffset: inset}, true
+	return ReadingAnchor{Point: current.point(id, block, block.mapping.rows.At(row).start()), ViewportOffset: covered}, true
 }
 
-// readingRow is the block row at the top of the committed body, and how many
-// rows a sticky header covers above it.
-func (t *Transcript) readingRow() (id BlockID, row, inset int, ok bool) {
-	current := t.geometry.Value()
-	scroll := t.scroll.resolved()
-	// The offset counts from the current row origin, which retirement may have moved
-	// past the committed layout's origin; read it in that layout's coordinates.
-	window := t.viewport(current, layout.Sum(scroll.offset, t.startRow-current.StartRow()), scroll.window)
-	id, row, ok = current.At(window.bodyFrom())
+// readingRow is the block row at the top of the body at a position in the committed
+// layout, and how many rows a sticky header covers above it.
+func (t *Transcript) readingRow(at scrollGeometry) (id BlockID, row, covered int, ok bool) {
+	content := t.retained()
+	window := t.viewport(content, at.offset, at.window)
+	id, row, ok = content.At(window.bodyFrom())
 	return id, row, window.pinned.Rows, ok
+}
+
+// currentText reports whether point names text its item still shows.
+func (t *Transcript) currentText(point TextPoint) bool {
+	item := t.Item(point.Content)
+	return item != nil && uint64(item.observed) == point.Revision
+}
+
+// rowOf is where a point falls without requiring its projection to be unchanged. A
+// block this layout does not hold reads as the start.
+func (l TranscriptLayout) rowOf(point TextPoint) int {
+	block, ok := l.placed(point.Content)
+	if !ok {
+		return l.StartRow()
+	}
+	if block.mapping == nil {
+		return block.top
+	}
+	return block.top + block.mapping.caret(point.Position).Y
 }
 
 // rowFrom finds the row of l that continues a block row of an earlier layout.

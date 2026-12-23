@@ -21,41 +21,42 @@ type transcriptSearch struct {
 	// At the midpoint of each sorted subtree, its greatest exclusive end row.
 	subtreeEnds []int
 	current     int
-	reveal      *matchReveal
 }
 
-// Physical spans expire on reflow. Only the scroll command that revealed
-// this occurrence may keep its logical endpoints visible in a new viewport.
-type matchReveal struct {
-	version    *byte
-	start, end TextPoint
+// A matchTarget is an occurrence the reader asked to see. Physical rows expire with
+// the projection they were found in; the text at both ends finds them in any other.
+type matchTarget struct {
+	source      transcriptLayoutKey
+	first, last int
+	start, end  TextPoint
 }
 
-func (m Match) startPoint(layout TranscriptLayout) TextPoint {
-	first := m.Spans[0]
-	hit, _ := layout.hit(Point{Row: m.Row, Col: first.Col}, first.Width == 0)
-	return hit.Start
+func (l TranscriptLayout) targetOf(m Match) matchTarget {
+	target := matchTarget{source: l.key, first: m.Row, last: m.endRow() - 1}
+	first, last := m.Spans[0], m.Spans[len(m.Spans)-1]
+	start, _ := l.hit(Point{Row: target.first, Col: first.Col}, true)
+	end, _ := l.hit(Point{Row: target.last, Col: last.Col + max(last.Width-1, 0)}, true)
+	target.start, target.end = start.Start, end.Start
+	return target
 }
 
-func (t *Transcript) revealingMatch() bool {
-	return t.search.reveal != nil && t.search.reveal.version == t.scroll.version
-}
-
-func (t *Transcript) matchRows(layout TranscriptLayout) (first, last int, ok bool) {
-	if !t.revealingMatch() {
+func (m matchTarget) rowsIn(layout TranscriptLayout) (first, last int, ok bool) {
+	if layout.key == m.source {
+		return m.first, m.last, true
+	}
+	start, found := layout.Caret(m.start)
+	if !found {
 		return 0, 0, false
 	}
-	if layout.key == t.search.source {
-		m := t.search.matches[t.search.current]
-		first = m.Row - layout.StartRow()
-		return first, first + len(m.Spans) - 1, true
-	}
-	start, valid := layout.Caret(t.search.reveal.start)
-	if !valid {
-		return 0, 0, false
-	}
-	end, _ := layout.Caret(t.search.reveal.end)
-	return start.Row - layout.StartRow(), max(start.Row, end.Row) - layout.StartRow(), true
+	end, _ := layout.Caret(m.end)
+	return start.Row, max(start.Row, end.Row), true
+}
+
+// holdsMatch reports whether the view still owes the reader an occurrence. A revision
+// of its item ends that, because the text it named is gone.
+func (t *Transcript) holdsMatch() bool {
+	match, ok := t.scroll.standing().target.(matchTarget)
+	return ok && t.currentText(match.start) && t.currentText(match.end)
 }
 
 func validateMatches(source TranscriptLayout, matches []Match) error {
@@ -215,8 +216,9 @@ func (t *Transcript) SelectMatch(index int) bool {
 	return t.selectMatch(index, false)
 }
 
-// RevealMatch selects a valid match and keeps its rows in view through resize
-// until another scroll command or selection. Reflow requires equivalent text.
+// RevealMatch selects a valid match and keeps its rows in view until another scroll
+// command, through a resize and changes to other items. A reflow finds them by their
+// text, so content that projects none is only held while its layout lasts.
 func (t *Transcript) RevealMatch(index int) bool {
 	return t.selectMatch(index, true)
 }
@@ -227,17 +229,7 @@ func (t *Transcript) selectMatch(index int, reveal bool) bool {
 	if t.search.source != source.key || index < 0 || index >= len(t.search.matches) {
 		return false
 	}
-	var scrolled bool
-	t.search.reveal = nil
-	if reveal {
-		match := t.search.matches[index]
-		first := match.Row - source.StartRow()
-		scrolled = t.scroll.requestReveal(first, first+(len(match.Spans)-1))
-		last := match.Spans[len(match.Spans)-1]
-		cell := Point{Row: match.Row + len(match.Spans) - 1, Col: last.Col + max(last.Width-1, 0)}
-		end, _ := source.hit(cell, last.Width == 0)
-		t.search.reveal = &matchReveal{version: t.scroll.version, start: match.startPoint(source), end: end.Start}
-	}
+	scrolled := reveal && t.scroll.hold(source.targetOf(t.search.matches[index]))
 	if index != t.search.current || scrolled {
 		t.search.current = index
 		t.element.Invalidate()

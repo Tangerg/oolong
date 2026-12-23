@@ -139,9 +139,6 @@ func TestDiscardBeforeLeavesAFollowingReaderAtTheEnd(t *testing.T) {
 func TestRevealBlockShowsTheCurrentRevisionWhole(t *testing.T) {
 	model := transcriptModel(t, base.TranscriptConfig{})
 	target := transcriptAdd(t, model, transcriptBody("t0"))
-	if model.RevealBlock(target.ID()) {
-		t.Fatal("a reveal was accepted before any frame gave the transcript a width")
-	}
 	transcriptAdd(t, model, transcriptBody("u0\nu1\nu2\nu3\nu4\nu5"))
 	root := transcriptScene(t, model)
 	transcriptCommit(t, root, 12, 3, 1)

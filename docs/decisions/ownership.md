@@ -46,7 +46,9 @@ The compositor observes both drain completion and the writer's error before chan
 
 Table ordering reads its inputs through pure comparators. It publishes the ordered rows and cursor together through the shared collection owner. The workspace command likewise derives the public module set from Go package facts in one scan for each release target.
 
-Transcript uses committed rows for physical cell queries and a logical layout for copy text across wraps. A prepared drawable supplies both its cells and its selectable rows. Repainting the committed frame clips at its original width. The editor keeps one current layout cache and resolves cursor reveal after a change has settled. A composition copies the rows it places.
+Transcript uses committed rows for physical cell queries and a logical layout for copy text across wraps. A prepared drawable supplies both its cells and its selectable rows. Repainting the committed frame clips at its original width. The editor keeps one current layout cache. A composition copies the rows it places.
+
+Scroll keeps the reader's last command: where they were, whether they follow the end and what they asked to see. The request names content rather than rows, because a resize or a revision before the next frame moves rows. The frame that shows it finds the rows in its own layout. A command that follows sooner starts from where the first one leads.
 
 The Markdown width memo publishes geometry before text rows so measuring and clipped drawing can stay cheap. Concurrent work for the cached width reuses its geometry and row memo. Embedded children measure before the memo publication step, so their callbacks can run independently of that step.
 
@@ -84,7 +86,7 @@ The text wrapper records the gap consumed before each continuation. Code and par
 
 An edit publishes a new line table. History shares that version with the session's caret mapping. A changed line owns its surviving bytes, allowing the original allocation to be released when history drops the old version. Element marks shift in place, so recording an edit copies them once. Undo and redo transfer the saved marks and use one inverse change for history and peer views.
 
-A text layout owns the ordered byte intervals and hit affinity of its visual rows. A hit is a grapheme boundary. Logical caret and selection queries search these intervals. At a soft break the earlier and later row share a byte, so caret placement also reads affinity and the reserved insertion cell. The editor owns selection across hard newlines and masked text. It uses the logical line for a reveal until the first frame supplies the wrap width.
+A text layout owns the ordered byte intervals and hit affinity of its visual rows. A hit is a grapheme boundary. Logical caret and selection queries search these intervals. At a soft break the earlier and later row share a byte, so caret placement also reads affinity and the reserved insertion cell. The editor owns selection across hard newlines and masked text.
 
 The edit session admits a caret against its current lines and disjoint whole-grapheme elements. Navigation and deletion share the same step across a grapheme, word, element or hard newline. The last committed change supplies the revision seen by every attached editor.
 

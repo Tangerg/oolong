@@ -65,12 +65,9 @@ func (e *Editor) drawMultiline(
 	projection := e.layoutFor(width)
 	cursor := projection.Caret(e.caret)
 
-	scroll := e.scroll.Stage(frame, projection.Len(), height)
-	if e.scroll.revealPending(e.cursorReveal) {
-		// Wrapping may have changed since navigation. Resolve the logical cursor
-		// using this frame, but only while its request has not been superseded.
-		scroll.Reveal(cursor.Y, cursor.Y)
-	}
+	scroll := e.scroll.stage(frame, projection.Len(), height, func(target any, from scrollGeometry) scrollGeometry {
+		return e.placeTarget(projection, target, from)
+	})
 	first := scroll.Offset()
 	presentation := editorPresentation{content: e.projectionKey(), width: width, gutter: gutter, first: first, visible: frame.Visible()}
 	last := min(layout.Sum(first, height), projection.Len())
@@ -129,21 +126,24 @@ func (e *Editor) placeCursor(v grid.View, x, y int) {
 	v.PlaceCursor(x, y, e.cursorStyle)
 }
 
-// revealCursor is the semantic navigation boundary. A draw may refine the visual
-// row but never creates a new request; manual scrolling can therefore cancel it.
+// revealCursor is the semantic navigation boundary. A draw never creates a request,
+// so manual scrolling can cancel it.
 func (e *Editor) revealCursor() {
-	if e.oneLine() {
-		return
+	if !e.oneLine() {
+		e.scroll.show(cursorTarget{})
 	}
-	e.ensure()
-	// Until a frame supplies a wrap width, each logical line occupies one row.
-	total, row := len(e.Session().lines), e.caret.Line
-	if width := e.geometry.read(&e.presentation).width; width > 0 {
-		projection := e.layoutFor(width)
-		total, row = projection.Len(), projection.Caret(e.caret).Y
+}
+
+// placeTarget finds the cursor in one wrapping of the text, the committed one between
+// frames and the candidate's while drawing.
+func (e *Editor) placeTarget(projection *text.Layout, target any, from scrollGeometry) scrollGeometry {
+	if target != (cursorTarget{}) {
+		return placeRows(target, from)
 	}
-	e.scroll.revealContent(total, row, row)
-	e.cursorReveal = e.scroll.reveal
+	from.layout(projection.Len(), from.window)
+	row := projection.Caret(e.caret).Y
+	from.revealRange(row, row)
+	return from
 }
 
 // Scroll exposes the field's position, for a scrollbar beside a tall field.

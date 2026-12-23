@@ -89,11 +89,7 @@ type Transcript struct {
 	stopPublication func()
 	element         scene.Element
 	scroll          Scroll
-	restore         struct {
-		request *scrollRange
-		anchor  ReadingAnchor
-	}
-	selection Selection
+	selection       Selection
 	// current is the item the reader acts on. Retention can retire it; Current reads
 	// the oldest retained item in its place, so retirement needs no second update.
 	current BlockID
@@ -191,6 +187,9 @@ func (t *Transcript) initializeAs(cfg TranscriptConfig) {
 		},
 	})
 	t.scroll.element = t.element
+	t.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
+		return t.placeTarget(t.retained(), target, from)
+	}
 	t.selection.element = t.element
 	t.sticky.element = t.element
 	t.keys.attach(t.element)
@@ -273,7 +272,6 @@ func (t *Transcript) setCurrent(id BlockID) bool {
 // revealing where it lands, and scrolls for the scroll actions. A step with no
 // current item lands on what the reader can see: SelectPrev on the last item in
 // view and SelectNext on the first, or on the last and first item before any frame.
-// Like RevealBlock, navigation panics if reaching its target exceeds the row space.
 func (t *Transcript) Do(action keymap.Action) bool {
 	t.assertMutable()
 	if t.entries.Len() == 0 {
@@ -301,7 +299,7 @@ func (t *Transcript) Do(action keymap.Action) bool {
 	default:
 		return t.scroll.Do(action)
 	}
-	_, scrolled := t.revealBlock(next)
+	scrolled := t.scroll.show(next)
 	if t.setCurrent(next) || scrolled {
 		t.element.Invalidate()
 	}
@@ -311,10 +309,9 @@ func (t *Transcript) Do(action keymap.Action) bool {
 // Visible returns the first and last retained body blocks under current scroll
 // intent, inclusive, or two zeroes when the body has no visible blocks.
 func (t *Transcript) Visible() (BlockID, BlockID) {
-	l := t.Layout()
-	s := t.scroll.resolved()
-	window := t.viewport(l, layout.Sum(s.offset, t.startRow-l.StartRow()), s.window)
-	first, end := l.Visible(window.bodyFrom(), s.window-window.pinned.Rows)
+	l, at := t.retained(), t.scroll.resolved()
+	window := t.viewport(l, at.offset, at.window)
+	first, end := l.Visible(window.bodyFrom(), at.window-window.pinned.Rows)
 	if first >= end {
 		return 0, 0
 	}
@@ -530,45 +527,17 @@ func (t *Transcript) Close() {
 	t.changed(t.next)
 }
 
-// RevealBlock asks the scroll owner to bring a retained item into view. It measures
-// the current content at the width last drawn, so a revision since that frame, such
-// as a replacement that grew the item, is what gets revealed. It reports false for an
-// identity that is not retained and before the first frame gives it a width.
-// It panics if reaching the item exceeds the transcript's row space.
+// RevealBlock brings a retained item into view, reporting whether id is retained. The
+// next frame finds the item in its own layout, so nothing that happens before it, such
+// as a resize or a revision above the item, can leave the request pointing elsewhere.
+// A request made before the first frame decides what that frame shows.
 func (t *Transcript) RevealBlock(id BlockID) bool {
 	t.assertMutable()
-	ok, changed := t.revealBlock(id)
-	if changed {
-		t.element.Invalidate()
+	if t.Item(id) == nil {
+		return false
 	}
-	return ok
-}
-
-// A stale frame requires measuring current bodies under the same read barrier as paint.
-func (t *Transcript) revealBlock(id BlockID) (available, changed bool) {
-	committed := t.geometry.Value()
-	width := committed.Width()
-	if t.Item(id) == nil || width == 0 {
-		return false, false
-	}
-	var top, height int
-	if committed.key.revision == t.revision {
-		top, height, _ = committed.Extent(id)
-	} else {
-		top = t.startRow
-		t.element.ReadOnly(func() {
-			for item := range t.entries.Values() {
-				height = committed.measure(item, width).height
-				end := transcriptRowEnd(top, height)
-				if item.id == id {
-					break
-				}
-				top = end
-			}
-		})
-	}
-	first := top - t.startRow
-	return true, t.scroll.requestReveal(first, first+max(height-1, 0))
+	t.scroll.publish(t.scroll.show(id))
+	return true
 }
 
 func transcriptRowEnd(top, rows int) int {
@@ -678,9 +647,8 @@ func (v transcriptViewport) bodyFrom() int { return layout.Sum(v.viewportFrom, v
 // pushed headers. Their inverse gives reveal and reflow the latest offset whose
 // visible body has not passed the requested row, without duplicating Sticky's
 // geometry policy. Scroll remains the sole position owner.
-func (t *Transcript) offsetForBodyRow(content TranscriptLayout, relativeRow, height int) int {
-	row := layout.Sum(content.StartRow(), max(relativeRow, 0))
-	low, high := 0, min(max(relativeRow, 0), layout.Remaining(content.Height(), height))
+func (t *Transcript) offsetForBodyRow(content TranscriptLayout, row, height int) int {
+	low, high := 0, min(layout.Remaining(row, content.StartRow()), layout.Remaining(content.Height(), height))
 	for low < high {
 		middle := high - (high-low)/2
 		if t.viewport(content, middle, height).bodyFrom() <= row {
@@ -690,6 +658,45 @@ func (t *Transcript) offsetForBodyRow(content TranscriptLayout, relativeRow, hei
 		}
 	}
 	return low
+}
+
+// offsetKeeping puts a body row back below the rows that covered it. Furniture that
+// changed height with a reflow needs the new boundary of the visible body instead.
+func (t *Transcript) offsetKeeping(content TranscriptLayout, row, covered, height int) int {
+	offset := min(layout.Remaining(row, content.StartRow(), covered), layout.Remaining(content.Height(), height))
+	if t.viewport(content, offset, height).bodyFrom() == row {
+		return offset
+	}
+	return t.offsetForBodyRow(content, row, height)
+}
+
+// placeTarget scrolls the least that shows target in content, below a pinned header.
+// Text that content no longer holds leaves the reader where they were.
+func (t *Transcript) placeTarget(content TranscriptLayout, target any, from scrollGeometry) scrollGeometry {
+	var first, last int
+	switch target := target.(type) {
+	case scrollRows:
+		first, last = layout.Sum(content.StartRow(), target.first), layout.Sum(content.StartRow(), target.last)
+	case BlockID:
+		top, height, ok := content.Extent(max(target, t.FirstBlock()))
+		if !ok {
+			// An item added since this layout follows everything in it.
+			top = content.EndRow()
+		}
+		first, last = top, layout.Sum(top, max(height-1, 0))
+	case matchTarget:
+		var ok bool
+		if first, last, ok = target.rowsIn(content); !ok {
+			return from
+		}
+	case ReadingAnchor:
+		from.offset = t.offsetKeeping(content, content.rowOf(target.Point), max(target.ViewportOffset, 0), from.window)
+		return from
+	default:
+		return from
+	}
+	from.revealRange(t.offsetForBodyRow(content, first, from.window), last-content.StartRow())
+	return from
 }
 
 // RestoreReading positions the mapped target block at the logical point of
@@ -705,62 +712,28 @@ func (t *Transcript) RestoreReading(anchor ReadingAnchor, target BlockID) bool {
 	if t.Item(target) == nil || anchor.Point.Position.Affinity.Validate() != nil {
 		return false
 	}
-	t.scroll.toTop()
-	t.scroll.requestReveal(0, 0)
 	anchor.Point = TextPoint{Content: target, Position: anchor.Point.Position}
-	t.restore.request, t.restore.anchor = t.scroll.reveal, anchor
-	t.element.Invalidate()
+	t.scroll.publish(t.scroll.show(anchor))
 	return true
-}
-
-func (t *Transcript) restoreOffset(state TranscriptLayout, height int) int {
-	block, ok := state.placed(t.restore.anchor.Point.Content)
-	if !ok {
-		return 0
-	}
-	row := block.top
-	if block.mapping != nil {
-		row += block.mapping.caret(t.restore.anchor.Point.Position).Y
-	}
-	relative := row - state.StartRow()
-	offset := layout.Remaining(relative, max(t.restore.anchor.ViewportOffset, 0))
-	if t.viewport(state, offset, height).bodyFrom() == row {
-		return offset
-	}
-	return t.offsetForBodyRow(state, relative, height)
 }
 
 // StageWindow composes layout, reading anchor, sticky header and pointer mapping into one frame candidate.
 // It has the same frame-owner and panic contract as Stage.
 func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	width, height := frame.Size()
+	old, now := t.geometry.Value(), t.scroll.standing()
 	state := t.Stage(frame, width)
-	scroll := t.scroll.Stage(frame, state.Height(), height)
+	scroll := t.scroll.stage(frame, state.Height(), height, func(target any, from scrollGeometry) scrollGeometry {
+		return t.placeTarget(state, target, from)
+	})
 	// Content that changed above the reader, a reflow and a retired prefix all move
 	// rows; the text the reader was looking at must not move with them.
-	if old := t.geometry.Value(); scroll.reveal == nil && old.key != state.key {
-		if id, row, inset, ok := t.readingRow(); ok && !t.scroll.FollowingEnd() {
+	if old.key != state.key && !now.following {
+		if id, row, covered, ok := t.readingRow(now.from); ok {
 			if at, valid := state.rowFrom(old, id, row); valid {
-				relativeRow := at - state.StartRow()
-				scroll.Anchor(relativeRow - inset)
-				// Preserve an attainable screen offset during push-off. Reflowed
-				// furniture otherwise needs the new visible-body boundary.
-				if t.viewport(state, scroll.Offset(), height).bodyFrom() != at {
-					scroll.Anchor(t.offsetForBodyRow(state, relativeRow, height))
-				}
+				scroll.Anchor(t.offsetKeeping(state, at, covered, height))
 			}
 		}
-	}
-	if reveal := scroll.reveal; reveal != nil && reveal == t.restore.request {
-		value := scroll.staged.Value()
-		value.geometry.offset = t.restoreOffset(state, height)
-		value.geometry.clamp()
-		scroll.staged.Set(value)
-	} else if first, last, ok := t.matchRows(state); ok {
-		scroll.Reveal(t.offsetForBodyRow(state, first, height), last)
-	} else if reveal != nil {
-		first, last := min(reveal.first, reveal.last), max(reveal.first, reveal.last)
-		scroll.Reveal(t.offsetForBodyRow(state, first, height), last)
 	}
 	window := t.viewport(state, scroll.Offset(), height)
 	body := grid.Area(0, window.pinned.Rows, width, layout.Remaining(height, window.pinned.Rows))
