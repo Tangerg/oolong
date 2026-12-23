@@ -70,6 +70,8 @@ A display atom’s head owns its style and link. Inspecting a continuation colum
 
 A virtual window seeks by interval row totals. It reports an exact extent once its row index contains a measurement for every item. LaTeX derives clipping and alignment from one row projection shared by paint and selection.
 
+A virtual window takes a row offset and does not scroll by itself. Its elements have to be mounted before a frame is painted, while a `base.Scroll` settles its position during painting. A window that scrolled would also need a position that names an item, because rows move when an estimated height is measured. A `base.List` needs neither: it only draws its rows.
+
 A publication batch keeps its frozen content readable. Once the writer accepts the frame, the publisher needs only the receipt and byte charge until the writer reports completion. This lets a slow writer exert backpressure while releasing captured cells. During scene frame admission, the candidate holds the previous input history. Abort restores that history and commit publishes its bounded successor. Input arriving in the gap cannot acquire a hit map.
 
 Command registration owns compact, immutable strings. Readers can share those strings and receive their own alias slices. A collection reads its items' keys, text and depths under its control's read-only borrow, including source refreshes before mounting.
@@ -101,6 +103,8 @@ A projector's first row starts a new block, even when it came from the middle of
 Selection identity includes the displayed bytes and the positions where a forced break splits a grapheme. A change of style or an ordinary soft wrap keeps the same identity. An independent modifier that would otherwise join its neighbor changes it.
 
 A stream document reports completion through `DocumentState.Settled`. The transcript owns the retained prefix. With a publisher it offers final bodies in order, including partial or failed work only under `PublishPartial`. Without a publisher a positive `KeepCompleted` retires surplus settled items locally. The head item holds the current admission refusal. Once accepted, its receipt owns the write result.
+
+One transcript owns the items it retains and the reader's place among them. Retiring an item moves the scroll position, the selection, the pinned headers and the current item in the same step. A separate log would have to announce that step to every reader, and refuse changes while any of them is being painted. That becomes worthwhile when two views show the same items at once, as two editors share a `base.EditSession`.
 
 A field checks its answer when focus leaves what it holds, and keeps no copy of the focus state. A check counts while it is the field's latest and the control still has the answer it was about. A callback that starts another check or changes the answer therefore ends the check it runs in, and what it found cannot be published.
 
