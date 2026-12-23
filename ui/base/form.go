@@ -78,7 +78,7 @@ func NewForm(config FormConfig) *Form {
 			}
 			return scene.Semantic{Role: scene.RoleForm, Name: f.title, State: state}
 		}, Actions: []scene.ActionBinding{submit.Binding(), f.submissionAction(), f.cancelAction()}},
-		Layout: func(space image.Point, items []scene.Item) []image.Rectangle {
+		Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
 			flow, slots, extra := f.fieldLayout(items)
 			rects := flow.Rects(image.Pt(space.X, layout.Remaining(space.Y, extra)), slots)
 			return append(rects, grid.Area(0, layout.Remaining(space.Y, extra), space.X, extra))

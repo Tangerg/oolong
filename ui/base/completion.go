@@ -29,14 +29,20 @@ type Completion struct {
 	suppressed bool
 }
 
-// completionBinding is an editor whose token the completion follows, and where that
-// token was when it was last asked about.
+// completionBinding is the editor being completed, and where its token was when it was
+// last asked about.
 type completionBinding struct {
 	editor    *Editor
 	last      Token
 	target    EditTarget
 	active    bool
 	accepting bool
+}
+
+// away reports whether the reader is typing somewhere else.
+func (b *completionBinding) away() bool {
+	element := b.editor.element
+	return element.HasBeenAttached() && !element.Focused()
 }
 
 func (b *completionBinding) observe(token Token, active bool) {
@@ -54,11 +60,16 @@ const DefaultCompletionRows = 8
 type CompletionConfig struct {
 	// Look is what the candidates are drawn with. Nil draws them with the zero [Look].
 	Look LookSource
+	// Editor holds the text being completed. While it has the keyboard, Source is asked
+	// whenever a change of its text, cursor or selection changes CurrentToken. Once
+	// something else has the keyboard there is no token to complete. Nil is for an input
+	// of another kind: call [Completion.Refresh] after its cursor moves.
+	Editor *Editor
 	// CurrentToken ties an offer to a live editing position. Cursor movement alone
 	// can invalidate it without an edit-session notification. The query must be pure.
 	CurrentToken func() (Token, bool)
-	// Source looks up the candidates for a token on the terms of [LookupConfig].Source.
-	// [Completion.Bind] and [Completion.Refresh] ask it.
+	// Source looks up the candidates for the current token on the terms of
+	// [LookupConfig].Source.
 	Source func(ctx context.Context, token Token, deliver func([]Candidate))
 	// Row draws one candidate. Nil is [PaintCandidate].
 	Row RowPainter[Candidate]
@@ -73,7 +84,8 @@ type CompletionConfig struct {
 	Keys *keymap.Map
 	// Accept is called when the user takes a candidate, with the token it replaces.
 	// The completion has closed itself by then, so this is free to change the text
-	// the token came from. Without it there is nothing accepting could do, and the
+	// the token came from. Nil puts the candidate's text in place of the token in
+	// Editor. Without an Editor either there is nothing accepting could do, and the
 	// keystroke is left for whatever else might want it rather than swallowed.
 	Accept func(Candidate, Token)
 	// ClickAccept lets a click accept the addressed row with the same validity
@@ -81,10 +93,19 @@ type CompletionConfig struct {
 	ClickAccept bool
 }
 
-// NewCompletion panics for negative MaxRows; zero selects DefaultCompletionRows.
+// NewCompletion panics for a negative MaxRows, whose zero selects
+// [DefaultCompletionRows], or for a Source without a CurrentToken to ask it about.
+// Source is not asked before Editor changes or [Completion.Refresh].
 func NewCompletion(config CompletionConfig) *Completion {
 	requireNonNegative("completion MaxRows", config.MaxRows)
-	c := &Completion{currentToken: config.CurrentToken, width: Candidate.Width, accept: config.Accept}
+	if config.Source != nil && config.CurrentToken == nil {
+		panic("base: a completion Source needs CurrentToken")
+	}
+	c := &Completion{currentToken: config.CurrentToken, width: Candidate.Width}
+	if config.Editor != nil {
+		c.binding = &completionBinding{editor: config.Editor}
+	}
+	c.accept = c.acceptance(config.Accept)
 	if measure := config.Width; measure != nil {
 		c.width = func(candidate Candidate) int { return measure(candidate.snapshot()) }
 	}
@@ -114,6 +135,7 @@ func NewCompletion(config CompletionConfig) *Completion {
 	c.list.attach(scene.NewElement(scene.ElementConfig{
 		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
 		Handle: c.list.handleEvent, Content: c.list.contentVersion,
+		Detached: func() { c.Dismiss() },
 		Semantics: func() scene.Semantic {
 			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
 		}, Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
@@ -121,7 +143,21 @@ func NewCompletion(config CompletionConfig) *Completion {
 		keys: config.Keys, defaults: completionKeys, do: c.keyAction,
 		live: func() bool { return c.Open() || c.Pending() },
 	})
+	if c.binding != nil && c.lookup != nil {
+		config.Editor.updates.changes.add(func(struct{}) { c.follow() })
+	}
 	return c
+}
+
+// acceptance is what accepting does when the caller asked for value.
+func (c *Completion) acceptance(value func(Candidate, Token)) func(Candidate, Token) {
+	if value != nil || c.binding == nil {
+		return value
+	}
+	editor := c.binding.editor
+	return func(candidate Candidate, token Token) {
+		editor.Replace(token.Line, token.Start, token.End, candidate.Text)
+	}
 }
 
 func (c *Completion) acceptAction() scene.ActionBinding {
@@ -215,10 +251,8 @@ func (c *Completion) valid(offered Token) bool {
 	if c.currentToken == nil {
 		return true
 	}
-	return readProjection(c.Element(), func() bool {
-		token, ok := c.currentToken()
-		return ok && token == offered
-	})
+	token, ok := c.CurrentToken()
+	return ok && token == offered
 }
 
 // Token is what is being completed, and whether anything is.
@@ -275,7 +309,7 @@ func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool
 		defer func() { binding.accepting = false }()
 	}
 	accept(candidate.snapshot(), token)
-	if binding != nil && c.binding == binding {
+	if binding != nil {
 		// An edit made inside another editor notification can arrive after
 		// Accept returns. Record the resulting position before it is delivered.
 		binding.observe(c.CurrentToken())
@@ -335,8 +369,10 @@ func (c *Completion) LookSource() LookSource { return c.list.LookSource() }
 // zero [Look]. It panics during scene presentation or observation.
 func (c *Completion) SetLook(source LookSource) { c.list.SetLook(source) }
 
+// CurrentToken is the token there is to complete, whether or not anything is offered
+// for it.
 func (c *Completion) CurrentToken() (Token, bool) {
-	if c.currentToken == nil {
+	if c.currentToken == nil || c.binding != nil && c.binding.away() {
 		return Token{}, false
 	}
 	var token Token
@@ -345,6 +381,8 @@ func (c *Completion) CurrentToken() (Token, bool) {
 	return token, current
 }
 
+// SetCurrentToken replaces the rule for what is completed. With an Editor it asks about
+// the token there is under the new rule. A nil rule finds none.
 func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	requireMutable(c.Element())
 	c.currentToken = value
@@ -360,58 +398,25 @@ func (c *Completion) SetMaxRows(value int) { c.list.SetMaxRows(cmp.Or(value, Def
 
 func (c *Completion) Accept() func(Candidate, Token) { return c.accept }
 
+// SetAccept replaces what accepting does. Nil means what it means in [CompletionConfig].
 func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	element := c.Element()
 	requireMutable(element)
 	c.list.keys.reset(func() {
-		c.accept = value
+		c.accept = c.acceptance(value)
 		element.Invalidate()
 	})
 }
 
-// Bind asks Source whenever a change of the editor's text, cursor, selection or focus
-// changes CurrentToken, and closes the completion when that leaves no token. Accepting
-// a candidate does not ask about the text it put in place of the token.
-//
-// The binding owns the popup until detached. The returned function stops following the
-// editor and closes the completion. A first lookup that is interrupted does the same
-// before the panic propagates.
-// Bind panics for a nil editor, without a Source or CurrentToken, or for a second
-// active binding.
-func (c *Completion) Bind(editor *Editor) (detach func()) {
-	requireMutable(c.Element())
-	if editor == nil || c.lookup == nil || c.currentToken == nil || c.binding != nil {
-		panic("base: invalid completion binding")
+// follow asks about the token of the editor once it is another one or elsewhere.
+func (c *Completion) follow() {
+	if token, ok := c.CurrentToken(); !c.binding.observed(token, ok) {
+		c.ask(token, ok)
 	}
-	binding := &completionBinding{editor: editor}
-	c.binding = binding
-	stop := editor.updates.changes.add(func(struct{}) {
-		if token, ok := c.CurrentToken(); !binding.observed(token, ok) {
-			c.ask(token, ok)
-		}
-	})
-	unbind := func() {
-		if c.binding != binding {
-			return
-		}
-		requireMutable(c.Element())
-		stop()
-		c.binding = nil
-		c.Dismiss()
-	}
-	// Subscribe first so edits during the initial lookup are seen. Even a
-	// nested lookup must be ended if the caller never receives unbind.
-	defer func() {
-		if detach == nil {
-			unbind()
-		}
-	}()
-	c.Refresh()
-	return unbind
 }
 
 // Refresh asks Source about the current token, again if need be, after a change to what
-// it searches or, without a binding, to the position CurrentToken reads. It closes the
+// it searches or, without an Editor, to the position CurrentToken reads. It closes the
 // completion when there is no token, and leaves a token the user closed it for alone.
 // Without a Source there is nothing to ask.
 func (c *Completion) Refresh() {

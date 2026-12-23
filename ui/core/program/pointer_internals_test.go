@@ -40,7 +40,7 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 		}
 		group := scene.NewGroup(scene.GroupConfig{
 			Items: []scene.Item{{Element: button("A")}, {Element: button("B")}},
-			Layout: func(image.Point, []scene.Item) []image.Rectangle {
+			Layout: func(scene.Space, []scene.Item) []image.Rectangle {
 				return []image.Rectangle{image.Rect(0, 0, 1, 1), image.Rect(1, 0, 2, 1)}
 			},
 		})

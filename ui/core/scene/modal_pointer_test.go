@@ -26,7 +26,7 @@ func TestABlockedPointerReachesTheModalThroughItsRoute(t *testing.T) {
 	g := scene.NewGroup(scene.GroupConfig{
 		Overlay: true,
 		Items:   []scene.Item{item("background", background), item("modal", modal.Element())},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
+		Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
 			return []image.Rectangle{image.Rect(0, 0, space.X, space.Y), image.Rect(0, 0, 2, 1)}
 		},
 	})

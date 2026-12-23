@@ -79,9 +79,9 @@ func NewTabs(config TabsConfig) *Tabs {
 		}
 		flow, slots := t.flow()
 		return flow.CrossWanted(across, slots)
-	}}, Items: []scene.Item{{Element: t.strip.Element()}, {Element: t.panel.Element()}}, Layout: func(size image.Point, _ []scene.Item) []image.Rectangle {
+	}}, Items: []scene.Item{{Element: t.strip.Element()}, {Element: t.panel.Element()}}, Layout: func(size scene.Space, _ []scene.Item) []image.Rectangle {
 		flow, slots := t.flow()
-		return flow.Rects(size, slots)
+		return flow.Rects(size.Point, slots)
 	}})
 	t.keys = newBindings(bindingsConfig{element: t.group.Element(), keys: config.Keys, defaults: tabsKeys, do: t.Do})
 	t.Set(config.Items...)

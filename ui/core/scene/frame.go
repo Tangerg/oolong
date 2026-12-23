@@ -364,7 +364,9 @@ func (r *Root) paint(item Item, view grid.View, tx *transaction, origin image.Po
 	}
 	if g := n.group; g != nil {
 		width, height := view.Size()
-		areas := r.project(func() []image.Rectangle { return g.rectangles(image.Pt(width, height)) })
+		areas := r.project(func() []image.Rectangle {
+			return g.rectangles(Space{Point: image.Pt(width, height), origin: origin, frame: into})
+		})
 		for i, item := range g.items {
 			r.paint(item, view.Sub(areas[i]), tx, origin.Add(areas[i].Min), into)
 		}

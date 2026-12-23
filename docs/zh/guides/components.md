@@ -53,7 +53,7 @@ for _, form := range forms {
 
 ## 装配实际部件
 
-`scene.Group` 接收带 key 的 `scene.Item` 子项与布局函数。覆盖层通过 `scene.Group` 的 `GroupConfig.Overlay` 配置实际挂载，`GroupConfig.Modal` 配置模态边界。绘制、焦点、路由、生命周期和语义观察由这些相同部件决定。按键先从根向下经过每个 `Shortcut`，再从根向下到焦点经过每个 `Preview`，最后沿 `Handle` 向上冒泡；模态边界会截断 `Preview` 与 `Handle`，但不截断 `Shortcut`。焦点从标记了 `ElementConfig.Autofocus` 的元素（控件元素可用 `Element.SetAutofocus`）内第一个可聚焦元素开始，所以 transcript 下方的编辑器一开始就拿到按键，而 transcript 仍可聚焦；没有这样的元素时，从树顺序中第一个可聚焦元素开始。
+`scene.Group` 接收带 key 的 `scene.Item` 子项与布局函数。布局函数收到 `scene.Space`：可用的空间，以及先于该组绘制的元素在这一帧中显示的位置。覆盖层通过 `scene.Group` 的 `GroupConfig.Overlay` 配置实际挂载，`GroupConfig.Modal` 配置模态边界。绘制、焦点、路由、生命周期和语义观察由这些相同部件决定。按键先从根向下经过每个 `Shortcut`，再从根向下到焦点经过每个 `Preview`，最后沿 `Handle` 向上冒泡；模态边界会截断 `Preview` 与 `Handle`，但不截断 `Shortcut`。焦点从标记了 `ElementConfig.Autofocus` 的元素（控件元素可用 `Element.SetAutofocus`）内第一个可聚焦元素开始，所以 transcript 下方的编辑器一开始就拿到按键，而 transcript 仍可聚焦；没有这样的元素时，从树顺序中第一个可聚焦元素开始。
 
 创建一次并保留组件实例。重复调用 `Element()` 是安全的；每次绘制都重建控制器，会丢失身份与手势。在 `Prepare` 前的所有者阶段更新 group 成员，然后绘制稳定的结果树。
 

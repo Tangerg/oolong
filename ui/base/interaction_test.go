@@ -9,7 +9,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
+	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
 func TestCommandCandidatesRankVisibleFieldsAndPreserveHighlights(t *testing.T) {
@@ -200,6 +202,7 @@ func TestKillPreservesValuesUntilReset(t *testing.T) {
 
 // afterHash is a completion of what follows a "#" in an editor.
 func afterHash(e *base.Editor, config base.CompletionConfig) *base.Completion {
+	config.Editor = e
 	config.CurrentToken = func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) }
 	return base.NewCompletion(config)
 }
@@ -210,7 +213,6 @@ func TestBoundCompletionTracksPositionAndOwnsAcceptance(t *testing.T) {
 	c := afterHash(e, base.CompletionConfig{
 		Accept: func(base.Candidate, base.Token) { e.SetText("#accepted") }, Source: asked.source,
 	})
-	defer c.Bind(e)()
 	e.SetText("x\nz #ab")
 	e.MoveLeft()
 	if len(asked) != 2 || asked[0].ended() == nil || asked[1].ended() != nil {
@@ -277,7 +279,7 @@ func panicking(t *testing.T, want string, work func()) {
 	work()
 }
 
-func TestALookupThatPanicsLeavesTheSubmitKeyAndTheBindingAlone(t *testing.T) {
+func TestALookupThatPanicsLeavesTheSubmitKeyAndTheEditorAlone(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
 	var queries []string
 	c := afterHash(e, base.CompletionConfig{Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
@@ -288,18 +290,12 @@ func TestALookupThatPanicsLeavesTheSubmitKeyAndTheBindingAlone(t *testing.T) {
 		deliver([]base.Candidate{{Text: token.Query}})
 	}})
 
-	// A binding left behind by the first lookup would refuse the second one.
-	e.SetText("#broken")
-	panicking(t, "lookup failed", func() { c.Bind(e) })
-	e.SetText("#first")
-	defer c.Bind(e)()
-
 	panicking(t, "lookup failed", func() { e.SetText("#broken") })
 	if c.Submit(false) || c.Pending() {
 		t.Fatal("a lookup nobody can answer consumed the submission")
 	}
 	e.SetText("#again")
-	if got, open := c.Current(); !open || got.Text != "again" || len(queries) != 4 {
+	if got, open := c.Current(); !open || got.Text != "again" || len(queries) != 2 {
 		t.Fatalf("after the panic %+v is on offer, asked %q", got, queries)
 	}
 }
@@ -318,7 +314,6 @@ func TestBoundAcceptanceDuringEditorNotificationDoesNotReopen(t *testing.T) {
 			}
 		},
 	})
-	defer c.Bind(e)()
 	e.SetText("#q")
 	if c.Open() || c.Pending() || len(lookups) != 1 || e.Text() != "#result" {
 		t.Fatalf("acceptance reopened its replacement: text=%q lookups=%v", e.Text(), lookups)
@@ -337,25 +332,99 @@ func TestAnOfferMadeDuringALookupOutlivesIt(t *testing.T) {
 		deliver([]base.Candidate{{Text: "late"}})
 		panic("after replacement")
 	}})
-	defer c.Bind(e)()
 	panicking(t, "after replacement", func() { e.SetText("#q") })
 	if row, open := c.Current(); !open || row.Text != "replacement" {
 		t.Fatalf("newer offer was lost: %+v, open = %t", row, open)
 	}
 }
 
-func TestFailedBindEndsALookupStartedByANestedEdit(t *testing.T) {
-	e := base.NewEditor(base.EditorConfig{Initial: "#first"})
+func TestOnlyTheEditorWithTheKeyboardIsCompleted(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{Initial: "#a"})
+	e.SetCursor(text.Position{Byte: 2})
+	other := base.NewEditor(base.EditorConfig{})
 	var asked inquiries[base.Token, []base.Candidate]
-	c := afterHash(e, base.CompletionConfig{Source: func(ctx context.Context, token base.Token, deliver func([]base.Candidate)) {
-		asked.source(ctx, token, deliver)
-		if token.Query == "first" {
-			e.SetText("#nested")
-			panic("interrupted")
+	c := afterHash(e, base.CompletionConfig{Source: asked.source})
+	s := scenetest.For(t).Mount(scene.NewGroup(scene.GroupConfig{Items: []scene.Item{
+		{Element: e.Element()}, {Element: c.Element()}, {Element: other.Element()},
+	}}))
+	focus := func(on *base.Editor) {
+		t.Helper()
+		if err := on.Element().RequestFocus(); err != nil {
+			t.Fatal(err)
 		}
-	}})
-	panicking(t, "interrupted", func() { c.Bind(e) })
-	if nested := asked.last(); nested.query.Query != "nested" || nested.ended() == nil || c.Submit(false) {
-		t.Fatalf("failed binding left %+v waiting: %v, pending = %t", nested.query, nested.ended(), c.Pending())
+		s.FlushNotifications()
 	}
+	if s.FlushNotifications(); !c.Pending() || len(asked) != 1 {
+		t.Fatalf("on arrival the keyboard asked %+v", asked.queries())
+	}
+	if focus(other); c.Pending() || asked.last().ended() == nil {
+		t.Fatal("the lookup outlived the keyboard")
+	}
+	if e.SetText("#ab"); len(asked) != 1 {
+		t.Fatalf("an edit from elsewhere asked %+v", asked.queries())
+	}
+	focus(e)
+	if asked.last().deliver([]base.Candidate{{Text: "abc"}}); len(asked) != 2 || !c.Open() {
+		t.Fatalf("back at the editor it asked %+v, open = %t", asked.queries(), c.Open())
+	}
+	if err := other.Element().RequestFocus(); err != nil || c.Open() {
+		t.Fatalf("candidates are on offer to another editor: %v", err)
+	}
+}
+
+func TestTakingTheCandidatesOffTheScreenEndsTheirLookup(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{})
+	var asked inquiries[base.Token, []base.Candidate]
+	c := afterHash(e, base.CompletionConfig{Source: asked.source})
+	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: e.Element()}, {Element: c.Element()}}})
+	s := scenetest.For(t).Mount(group)
+	e.SetText("#a")
+	if !c.Pending() {
+		t.Fatal("nothing is being looked up")
+	}
+	testcheck.NoError(t, group.Set(scene.Item{Element: e.Element()}))
+	if s.FlushNotifications(); c.Pending() || asked.last().ended() == nil {
+		t.Fatal("candidates nobody can see are still looked up")
+	}
+}
+
+func TestAcceptingPutsTheCandidateInPlaceOfTheWholeToken(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{})
+	c := afterHash(e, base.CompletionConfig{Source: func(_ context.Context, _ base.Token, deliver func([]base.Candidate)) {
+		deliver([]base.Candidate{{Text: "abacus"}})
+	}})
+	accept := func(from string) {
+		t.Helper()
+		e.SetText(from)
+		for range 2 {
+			e.MoveLeft()
+		}
+		if !c.Do(base.Accept) || e.Text() != "x #abacus" || c.Open() {
+			t.Fatalf("acceptance left %q, open = %t", e.Text(), c.Open())
+		}
+	}
+	accept("x #abcd")
+	c.SetAccept(func(base.Candidate, base.Token) {})
+	c.SetAccept(nil)
+	accept("x #abzz")
+}
+
+func TestCandidatesHandedOverForAnEditorEndWithTheirToken(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{})
+	c := afterHash(e, base.CompletionConfig{})
+	e.SetText("#a")
+	token, _ := c.CurrentToken()
+	c.Offer(token, []base.Candidate{{Text: "abc"}})
+	if !c.Open() {
+		t.Fatal("nothing is on offer")
+	}
+	if e.Insert("b"); c.Open() {
+		t.Fatal("the candidates outlived the token they were for")
+	}
+}
+
+func TestASourceNeedsATokenToBeAskedAbout(t *testing.T) {
+	panicking(t, "base: a completion Source needs CurrentToken", func() {
+		base.NewCompletion(base.CompletionConfig{Source: func(context.Context, base.Token, func([]base.Candidate)) {}})
+	})
 }

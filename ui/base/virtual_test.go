@@ -149,7 +149,7 @@ func TestVirtualWindowResolveIsAnOwnerPhase(t *testing.T) {
 			t.Fatalf("resolve inside paint=%v", err)
 		}
 	}})
-	group := scene.NewGroup(scene.GroupConfig{Layout: func(image.Point, []scene.Item) []image.Rectangle {
+	group := scene.NewGroup(scene.GroupConfig{Layout: func(scene.Space, []scene.Item) []image.Rectangle {
 		return []image.Rectangle{image.Rect(0, 0, 20, 2), image.Rect(0, 0, 20, 2)}
 	}})
 	if err = group.Set(scene.Item{Element: window.Element()}, scene.Item{Element: element}); err != nil {

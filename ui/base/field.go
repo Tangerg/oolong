@@ -77,7 +77,7 @@ func NewField(config FieldConfig) *Field {
 	f.source = config.Look
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: config.Control.Element(), Describe: f.describe}},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
+		Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
 			label := f.labelRows()
 			return []image.Rectangle{grid.Area(0, label, space.X, layout.Remaining(space.Y, label, feedbackRows(f.Error())))}
 		},

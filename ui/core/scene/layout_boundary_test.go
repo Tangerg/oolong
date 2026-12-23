@@ -55,8 +55,8 @@ func TestInvalidGroupAxesCannotClaimChildren(t *testing.T) {
 				Items: []scene.Item{{Element: child}},
 			}
 			if tc.custom {
-				config.Layout = func(space image.Point, _ []scene.Item) []image.Rectangle {
-					return []image.Rectangle{{Max: space}}
+				config.Layout = func(space scene.Space, _ []scene.Item) []image.Rectangle {
+					return []image.Rectangle{{Max: space.Point}}
 				}
 			}
 			expectAxisPanic(t, func() { scene.NewGroup(config) })

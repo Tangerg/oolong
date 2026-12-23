@@ -23,6 +23,25 @@ type Item struct {
 	Describe func(Semantic) Semantic
 }
 
+// Space is the room a group has for its items in the frame being painted, in the
+// group's own coordinates.
+type Space struct {
+	image.Point
+	origin image.Point
+	frame  *layoutSnapshot
+}
+
+// Area is where element shows in this frame, so that a popup can stand beside what it
+// belongs to. A frame paints a group before its items and the items in order: an
+// element is found once it has been painted, and not if nothing of it is visible.
+func (s Space) Area(element Element) (image.Rectangle, bool) {
+	placed, ok := s.frame.lookup(element.Target())
+	if !ok || placed.clip.Empty() {
+		return image.Rectangle{}, false
+	}
+	return placed.clip.Sub(s.origin), true
+}
+
 // GroupConfig arranges children in two independent respects. Placement is
 // Layout when set, otherwise full overlapping bounds for an overlay, otherwise a
 // flow along Axis with Gap. Layout is pure and returns exactly one rectangle per
@@ -37,7 +56,7 @@ type GroupConfig struct {
 	Items   []Item
 	Overlay bool
 	Modal   bool
-	Layout  func(image.Point, []Item) []image.Rectangle
+	Layout  func(Space, []Item) []image.Rectangle
 }
 
 // validateArrangement refuses a gap that no arrangement would use, rather than
@@ -68,7 +87,7 @@ type arrangement struct {
 	gap     int
 	overlay bool
 	modal   bool
-	layout  func(image.Point, []Item) []image.Rectangle
+	layout  func(Space, []Item) []image.Rectangle
 }
 
 // NewGroup creates an ordered composition. It panics for an invalid axis or
@@ -326,7 +345,7 @@ func (g *Group) measure(axis layout.Axis, across int) int {
 	return extent
 }
 
-func (g *Group) rectangles(space image.Point) []image.Rectangle {
+func (g *Group) rectangles(space Space) []image.Rectangle {
 	if g.arrange.layout != nil {
 		rects := g.arrange.layout(space, g.Items())
 		if len(rects) != len(g.items) {
@@ -338,12 +357,12 @@ func (g *Group) rectangles(space image.Point) []image.Rectangle {
 	if g.arrange.overlay {
 		rects := make([]image.Rectangle, len(g.items))
 		for i := range rects {
-			rects[i] = image.Rectangle{Max: space}
+			rects[i] = image.Rectangle{Max: space.Point}
 		}
 		return rects
 	}
 	flow, slots := g.flow()
-	return flow.Rects(space, slots)
+	return flow.Rects(space.Point, slots)
 }
 
 func (g *Group) flow() (layout.Flow, []layout.Slot) {

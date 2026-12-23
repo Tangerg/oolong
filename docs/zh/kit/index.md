@@ -40,9 +40,13 @@ Kit 提供主题、字形选择、被动内容块和常用复合控件。它组�
 
 Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由同一个边框标签内缩策略推导。截断与对齐始终保留角点及其相邻边框。
 
-所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DataTableConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.Look`）必须留空，设置会触发构造错误。
+所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`CompletionConfig`、`DataTableConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.Look`）必须留空，设置会触发构造错误。
 
 `NewPicker` 为 `base.Picker` 排好版面：一行搜索框、显示匹配项的列表，以及可选的 `Footer` 行。列表在 `PickerConfig.List` 中配置，用户选中的条目交给它的 `Act`。每次搜索后页脚都会重绘，可以用它显示匹配数，或者说明仍在查找。应用自己的按键（例如离开）用 `base.NewShortcuts` 包在选择器外面。
+
+`NewCompletion` 在 `Content` 之上用弹层显示 `base.Completion` 的候选。无论编辑器在内容中的什么位置，弹层都在它下方打开；上方空间更大时改在上方。弹层只覆盖内容，不会移动内容，可用空间也仅限于 `Content`，所以应传入整个页面。弹层打开时，它的按键先于编辑器处理，`Hints` 指定在候选下方列出哪些按键。
+
+要在某个元素旁边放置自己的弹层，为弹层所在的组设置 `Layout`，读取 `space.Area(element)`，它给出该元素在正在绘制的这一帧中显示的位置。元素绘制之后才能查到，所以在覆盖组中要把弹层排在它所属的内容之后。
 
 `DiffCode` 渲染包含新旧行号和可选注释行的 `DiffRow`。复制与搜索使用同一组渲染行。
 

@@ -32,6 +32,12 @@ A shortcut inside a dialog waits until the dialog is on the screen. A key typed 
 
 `base.NewLookup` passes on only the answer to the latest question. Completions and pickers look things up with it, and so can a preview or a search of your own. The context of a question ends with it, so work that nobody waits for any more can stop.
 
+`kit.NewCompletion` shows the candidates of a completion in a popup beside the editor, wherever that is on the page. The popup follows a theme change. Before, you had to build one from the code of the examples.
+
+Name the `Editor` in `base.CompletionConfig`, and accepting a candidate replaces the token there. The candidates close when the focus leaves the editor. They used to keep taking its keys.
+
+A `Layout` can place a popup of yours beside any element: `space.Area(element)` is where the frame being painted shows it.
+
 A picker shows below its matches why a search failed. It used to stay silent unless your application asked. Home and End move through the text you typed, and a button beside it keeps the Enter pressed on it.
 
 A theme now carries the glyphs of borders, markers and bars along with its colours. A theme change reaches both in every live component, and a component can no longer be drawn with colours from one place and glyphs from another. `kit.Dress` gives any list, tree or field its theme.
@@ -84,12 +90,13 @@ Sorting 10,000 rows takes half the time and a third of the memory. Opening a bra
 - The number of a `base.Slider` belongs to its `Owner`. Call `Owner().Set` in place of `base.(*Slider).Set`, which kept the number within the bounds. Draw the track with `DrawTrack` in place of `base.(*Slider).Stage`. Automation can no longer ask for a number outside the bounds.
 - A control takes its look from a `base.LookSource`, and a `base.Look` is one: this is the type of `base.EditorConfig.Look`, `base.(*Editor).SetLook`, `base.CompletionConfig.Look` and `base.(*Completion).SetLook`. Set the look in place of calling `base.(*Editor).DrawWith`. `base.FormConfig.Look` replaces `base.FormConfig.FieldLook` and also draws the text of the form. A field or control that has a look keeps it.
 - The triggers of `base.Tabs` are buttons, and `base.TabPart` is gone. Automation opens a tab with `scene.ActionActivate` instead of `scene.ActionSelect`.
+- The function in `core/scene.GroupConfig.Layout` receives a `scene.Space` in place of an `image.Point`. Its `X` and `Y` are the room there is, and `space.Point` is the point.
 - `scene.ElementConfig.FocusChanged` hears that focus came to an element or to one inside it, and that it left them all. It used to hear only about the element itself.
 - `Do(base.Activate)` on a `base.Button` returns false while the button is unavailable, and `MaxRows` of a `base.Completion` reports its default of 8 rows instead of zero.
 - `kit.Dress(tree, scope)` replaces `kit.Tree`, `kit.TreeConfig` and `kit.NewTree`.
 - `kit.NewDataTable` replaces `kit.Settings`, `kit.SettingsConfig` and `kit.NewSettings`. Give it two columns without titles, `Keys: base.DefaultSettingsKeys()` and `Actions: base.DefaultSettingsActions()`. `Controller` returns the list as before.
 - `kit.Table.Header` is gone. A `kit.Table` draws a heading row if one of its columns has a title.
-- `base.CompletionConfig.Source` looks up the candidates, so `base.(*Completion).Bind` takes the editor alone. The source gets a context where it used to return a function that cancels, and a function to deliver with. `base.(*Completion).Begin`, `base.(*Completion).Resolve` and `base.CompletionRequest` are gone. Without a `base.Editor`, call `Refresh` after the cursor has moved.
+- Set `Editor` and `Source` in `base.CompletionConfig` in place of calling `base.(*Completion).Bind`, which is gone. Nothing has to be detached: the candidates close and a lookup ends when they leave the screen. The source gets a context where it used to return a function that cancels, and a function to deliver with. `base.(*Completion).Begin`, `base.(*Completion).Resolve` and `base.CompletionRequest` are gone. Without a `base.Editor`, call `Refresh` after the cursor has moved.
 - A `base.RowPainter` draws a candidate like every other row. Set `Row` and `Width` in place of `base.CompletionConfig.Renderer`, `base.CompletionRenderer`, `base.(*Completion).Renderer` and `base.(*Completion).SetRenderer`. `base.PaintCandidate` replaces `base.DefaultCompletionRenderer`. To put a marker before a row, draw it in a painter of your own and give `PaintCandidate` the rest of the row.
 - `kit.NewPicker` returns a `base.Picker`, and `kit.Picker` is gone. The choices are configured in `kit.PickerConfig.List` in place of `kit.PickerConfig.Filter` and `kit.PickerConfig.Text`, and changed through the `List()` of the picker. `kit.PickerConfig.Source` gets a context and delivers a `base.Matches`. `Pending` and the error of the list replace `kit.PickerConfig.Status`. Put `base.NewShortcuts` around the picker in place of `kit.PickerConfig.Cancel`.
 - `kit.Palette` is gone. Fill a picker with the candidates of a `base.Commands` and draw them with `base.PaintCandidate`.

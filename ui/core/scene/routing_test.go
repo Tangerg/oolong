@@ -129,8 +129,8 @@ func TestReorderAndUnrelatedChildrenDoNotReassignFocus(t *testing.T) {
 
 func TestNestedCoordinatesAndClipsComeFromTheSameFrame(t *testing.T) {
 	c := control()
-	inner := scene.NewGroup(scene.GroupConfig{Layout: func(image.Point, []scene.Item) []image.Rectangle { return []image.Rectangle{image.Rect(-1, 1, 5, 4)} }, Items: []scene.Item{item("leaf", c.element)}})
-	outer := scene.NewGroup(scene.GroupConfig{Layout: func(image.Point, []scene.Item) []image.Rectangle { return []image.Rectangle{image.Rect(3, 2, 7, 6)} }, Items: []scene.Item{item("inner", inner.Element())}})
+	inner := scene.NewGroup(scene.GroupConfig{Layout: func(scene.Space, []scene.Item) []image.Rectangle { return []image.Rectangle{image.Rect(-1, 1, 5, 4)} }, Items: []scene.Item{item("leaf", c.element)}})
+	outer := scene.NewGroup(scene.GroupConfig{Layout: func(scene.Space, []scene.Item) []image.Rectangle { return []image.Rectangle{image.Rect(3, 2, 7, 6)} }, Items: []scene.Item{item("inner", inner.Element())}})
 	r := root(t, outer.Element())
 	draw(t, r, 10, 7, 0)
 	if r.Handle(input.Mouse{Action: input.MouseDown, Pos: image.Pt(2, 3)}) {

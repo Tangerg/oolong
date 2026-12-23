@@ -50,7 +50,7 @@ func NewForm(config FormConfig) *Form {
 				}
 				f.help().drawFooter(frame.View)
 			},
-		}, Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
+		}, Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
 			top := f.titleRows()
 			return []image.Rectangle{grid.Area(0, top, space.X, layout.Remaining(space.Y, top, f.help().HeightForWidth(space.X)))}
 		},

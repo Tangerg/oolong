@@ -53,11 +53,11 @@ func TestNestedLayoutCannotOverwriteItsParentsGeometry(t *testing.T) {
 	// be consumed as one value before visiting the child's callback.
 	reused := make([]image.Rectangle, 2)
 	leaf := scene.NewElement(scene.ElementConfig{Paint: func(f scene.Frame) { f.Text(0, 0, "B", grid.Style{}) }})
-	inner := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("spacer", scene.NewElement(scene.ElementConfig{})), item("leaf", scene.NewElement(scene.ElementConfig{}))}, Layout: func(image.Point, []scene.Item) []image.Rectangle {
+	inner := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("spacer", scene.NewElement(scene.ElementConfig{})), item("leaf", scene.NewElement(scene.ElementConfig{}))}, Layout: func(scene.Space, []scene.Item) []image.Rectangle {
 		reused[0], reused[1] = image.Rect(0, 0, 1, 1), image.Rect(0, 0, 1, 1)
 		return reused
 	}})
-	parent := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("inner", inner.Element()), item("right", leaf)}, Layout: func(image.Point, []scene.Item) []image.Rectangle {
+	parent := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("inner", inner.Element()), item("right", leaf)}, Layout: func(scene.Space, []scene.Item) []image.Rectangle {
 		reused[0], reused[1] = image.Rect(0, 0, 1, 1), image.Rect(1, 0, 2, 1)
 		return reused
 	}})

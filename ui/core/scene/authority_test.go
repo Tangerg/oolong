@@ -69,7 +69,7 @@ func TestLayoutCannotChangeStagedGeometry(t *testing.T) {
 	var s scene.Snapshot[int]
 	var staged *scene.Staged[int]
 	observed := false
-	g := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Paint: func(f scene.Frame) { staged = s.Stage(f, 1) }}, Layout: func(image.Point, []scene.Item) []image.Rectangle {
+	g := scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Paint: func(f scene.Frame) { staged = s.Stage(f, 1) }}, Layout: func(scene.Space, []scene.Item) []image.Rectangle {
 		func() {
 			defer func() { err, _ := recover().(error); observed = errors.Is(err, scene.ErrBusy) }()
 			staged.Set(2)

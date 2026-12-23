@@ -101,7 +101,7 @@ func NewVirtualWindow(cfg VirtualConfig) *VirtualWindow {
 	cfg.MaxKeyBytes = cmp.Or(cfg.MaxKeyBytes, defaultVirtualKeyBytes)
 	cfg.MaxMeasurementsPerResolve = cmp.Or(cfg.MaxMeasurementsPerResolve, defaultVirtualMeasurementsPerResolve)
 	v := &VirtualWindow{cfg: cfg}
-	v.group = scene.NewGroup(scene.GroupConfig{Layout: func(size image.Point, children []scene.Item) []image.Rectangle {
+	v.group = scene.NewGroup(scene.GroupConfig{Layout: func(size scene.Space, children []scene.Item) []image.Rectangle {
 		rects := make([]image.Rectangle, len(children))
 		for i := range children {
 			item := v.window.Items[i]

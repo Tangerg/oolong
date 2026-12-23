@@ -48,7 +48,7 @@ func NewEditor(config EditorConfig) *Editor {
 		Element: scene.ElementConfig{Measure: layout.MeasureRows(c.HeightForWidth), Paint: func(frame scene.Frame) {
 			text.Of(c.lead(), c.appearance.theme.Accent).Draw(frame.View, 0, 0)
 		}},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
+		Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
 			inset := text.Width(c.lead())
 			return []image.Rectangle{grid.Area(inset, 0, layout.Remaining(space.X, inset), space.Y)}
 		},

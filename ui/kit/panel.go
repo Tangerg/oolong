@@ -44,11 +44,11 @@ func NewPanel(config PanelConfig) *Panel {
 	p.group = scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{
 		Paint:   func(frame scene.Frame) { p.presented().paint(frame.View) },
 		Measure: p.measure,
-	}, Layout: func(space image.Point, items []scene.Item) []image.Rectangle {
+	}, Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
 		if len(items) == 0 {
 			return nil
 		}
-		return []image.Rectangle{p.box().InnerRect(space)}
+		return []image.Rectangle{p.box().InnerRect(space.Point)}
 	}})
 	p.appearance.bind(p.group.Element())
 	p.SetContent(config.Content)

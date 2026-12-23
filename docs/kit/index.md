@@ -40,9 +40,13 @@ Replacing a paint slot keeps the controller's typed collection actions and revis
 
 Box title and footer placement derive their minimum width, available text width and aligned origin from one border-label inset. Corners and the adjacent border remain visible under truncation and alignment.
 
-Every kit configuration over a base controller carries that controller's configuration in `Behavior`: `ButtonConfig`, `DataTableConfig`, `DialogConfig`, `EditorConfig`, `FormConfig`, `SliderConfig`, `TabsConfig` and `TranscriptConfig`. For example, `kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` defines the value range once, in the controller configuration; the kit adds only appearance and pure formatting. A `Behavior` field naming an appearance slot the skin fills, such as `FormConfig.Behavior.Look`, must stay unset, and the constructor panics if it is supplied.
+Every kit configuration over a base controller carries that controller's configuration in `Behavior`: `ButtonConfig`, `CompletionConfig`, `DataTableConfig`, `DialogConfig`, `EditorConfig`, `FormConfig`, `SliderConfig`, `TabsConfig` and `TranscriptConfig`. For example, `kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` defines the value range once, in the controller configuration; the kit adds only appearance and pure formatting. A `Behavior` field naming an appearance slot the skin fills, such as `FormConfig.Behavior.Look`, must stay unset, and the constructor panics if it is supplied.
 
 `NewPicker` lays out a `base.Picker`: a one-line search field, the list of what it finds and an optional `Footer` row. Configure the list in `PickerConfig.List`, whose `Act` takes the item a reader picks. The footer is drawn again after every search, so it can count the matches or say that they are still being looked up. Put keys of the application's own, such as one that leaves, around the picker with `base.NewShortcuts`.
+
+`NewCompletion` shows the candidates of a `base.Completion` in a popup over your `Content`. The popup opens below the editor it completes, wherever the editor is in the content, or above it where there is more room. It covers what is there and never moves it, so pass the whole page as `Content`: the popup has only that much room. While it is open, its keys are asked before those of the editor, and `Hints` names them below the candidates.
+
+To place a popup of your own beside an element, give its group a `Layout` and read `space.Area(element)`, which is where the frame being painted shows that element. Put the popup after what it belongs to in an overlay group, because an element is found only once it has been painted.
 
 `DiffCode` renders `DiffRow` values with old and new line numbers and optional note rows. Copy and search use the same rendered rows.
 

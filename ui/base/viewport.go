@@ -44,7 +44,7 @@ func NewViewport(config ViewportConfig) *Viewport {
 			p.scroll.Stage(frame, p.Content().Measure(layout.Down, w), h)
 		},
 		Shortcut: p.resume, Handle: p.handleEvent,
-	}, Layout: func(space image.Point, items []scene.Item) []image.Rectangle {
+	}, Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
 		if len(items) == 0 {
 			return nil
 		}

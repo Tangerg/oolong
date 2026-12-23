@@ -92,11 +92,11 @@ func NewDialog(config DialogConfig) *Dialog {
 				return scene.Semantic{Role: scene.RoleDialog, Name: d.title, Description: d.detail, State: state}
 			}, Actions: []scene.ActionBinding{dismiss.Binding()},
 		},
-		Layout: func(space image.Point, items []scene.Item) []image.Rectangle {
+		Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
 			if len(items) == 0 {
 				return nil
 			}
-			return []image.Rectangle{d.placement(space)}
+			return []image.Rectangle{d.placement(space.Point)}
 		},
 	})
 	d.keys = newBindings(bindingsConfig{element: d.group.Element(), keys: config.Keys, defaults: dialogKeys, do: func(action keymap.Action) bool {
