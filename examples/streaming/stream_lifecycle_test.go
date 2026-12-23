@@ -145,7 +145,7 @@ func TestTranscriptRefusalPreservesPromptAndSourceFailure(t *testing.T) {
 			t.Error("transcript refusal advanced the reply or discarded the draft")
 		}
 		cause := errors.New("source disconnected")
-		c.setOutcome(cause)
+		c.settleReply(cause)
 		if !strings.Contains(statusLine(c), cause.Error()) || !strings.Contains(statusLine(c), base.ErrTranscriptCapacity.Error()) {
 			t.Errorf("lost a failure: %q", statusLine(c))
 		}

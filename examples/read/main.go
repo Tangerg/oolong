@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/examples/internal/codelook"
-	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/latexlook"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/extensions/highlight"
@@ -24,6 +23,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/preparation"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
@@ -55,7 +55,7 @@ type reader struct {
 	pieces    [][]byte
 	at        int
 	timer     *program.Timer
-	prepare   *docprep.Queue
+	prepare   *preparation.Queue
 	spinner   kit.Spinner
 }
 
@@ -93,15 +93,20 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		r.view.Controller().Close()
 		return nil, err
 	}
+	// The transcript subscribed first, so it already shows what a notice is about.
+	r.document.Subscribe(func(change content.DocumentChange) {
+		if change.State.Settled() {
+			r.notify(change.Err())
+		}
+	})
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
 		r.view.Controller().Close()
 		return nil, err
 	}
-	r.prepare = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: r.fail})
+	r.prepare = preparation.New(preparation.Config{Runtime: runtime.Runtime, Scope: scope})
 	closeReader := func() {
 		scope.Close()
-		r.prepare.Close()
 		r.view.Controller().Close()
 	}
 	if err = runtime.SetFramePreparation(func(width, _ int) (bool, error) { return r.prepare.Ready(width, r.view.Controller()) }); err != nil {
@@ -138,10 +143,7 @@ func (r *reader) advance() {
 		return
 	}
 	r.at++
-	if err := r.prepare.Prepare(r.document, r.render, nil); err != nil {
-		r.fail(err)
-		return
-	}
+	r.prepare.Prepare(r.document, r.render)
 	r.shortcuts.Element().Invalidate()
 }
 
@@ -149,18 +151,10 @@ func (r *reader) finish(cause error) {
 	// EOF stops input. Retained content can still need a new layout after a resize.
 	r.timer.Stop()
 	if err := r.document.End(cause); err != nil {
-		r.fail(errors.Join(cause, err))
+		r.notify(errors.Join(cause, err))
 		return
 	}
-	if err := r.prepare.Prepare(r.document, r.render, r.notify); err != nil {
-		r.notify(err)
-	}
-}
-
-func (r *reader) fail(err error) {
-	r.timer.Stop()
-	r.prepare.Clear()
-	r.notify(r.document.Abort(err).Err())
+	r.prepare.Prepare(r.document, r.render)
 }
 
 func (r *reader) notify(err error) {

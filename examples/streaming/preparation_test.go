@@ -8,7 +8,6 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/program"
 )
@@ -32,12 +31,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 		entered := make(chan string, 8)
 		var active, peak atomic.Int32
 		if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error {
-			var err error
-			c.document, err = content.NewStreamDocument(content.StreamConfig{})
-			if err != nil {
-				return err
-			}
-			_, err = c.content.AddDocument(c.document)
+			_, err := c.openReply()
 			c.render = func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 				n := active.Add(1)
 				defer active.Add(-1)

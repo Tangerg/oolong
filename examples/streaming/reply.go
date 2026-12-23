@@ -20,18 +20,12 @@ func (c *chat) startReply(prompt string) {
 	}
 	c.composer.Controller().Clear()
 	c.content.Selection().Clear()
-	c.document, err = content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: maxReplySourceBytes})
+	document, err := c.openReply()
 	if err != nil {
-		c.setOutcome(err)
-		return
-	}
-	_, err = c.content.AddDocument(c.document)
-	if err != nil {
-		c.setOutcome(err)
+		c.settleReply(err)
 		return
 	}
 	_ = c.runtime.Session().SetTitle("receiving")
-	document := c.document
 	source := c.source
 	c.producer, err = c.scope.StartStream(program.StreamWork{
 		Limit: ingressLimit,
@@ -45,6 +39,26 @@ func (c *chat) startReply(prompt string) {
 		return
 	}
 	c.Element().Invalidate()
+}
+
+// openReply makes a new document the current reply. The document says how the reply
+// ended, whether its source, its last rendering or the start of either failed. The
+// transcript subscribed first, so by then it shows the settled content.
+func (c *chat) openReply() (*content.StreamDocument, error) {
+	document, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: maxReplySourceBytes})
+	if err != nil {
+		return nil, err
+	}
+	if _, err = c.content.AddDocument(document); err != nil {
+		return nil, err
+	}
+	c.document = document
+	document.Subscribe(func(change content.DocumentChange) {
+		if c.document == document && change.State.Settled() {
+			c.settleReply(change.Err())
+		}
+	})
+	return document, nil
 }
 
 // The ingress owner appends each accepted batch once. Rendering consumes immutable
@@ -66,41 +80,22 @@ func (c *chat) accept(document *content.StreamDocument, batch program.ByteBatch)
 		c.finishReply(batch.Err)
 		return
 	}
-	c.prepare()
-}
-
-func (c *chat) prepare() {
-	document := c.document
-	if err := c.preparation.Prepare(document, c.render, func(err error) {
-		if c.document == document {
-			c.setOutcome(err)
-		}
-	}); err != nil {
-		c.setOutcome(err)
-	}
+	c.preparation.Prepare(document, c.render)
 }
 
 func (c *chat) finishReply(err error) {
-	if c.document == nil {
+	document := c.document
+	if endErr := document.End(err); endErr != nil {
+		document.Abort(endErr)
 		return
 	}
-	if endErr := c.document.End(err); endErr != nil {
-		c.setOutcome(errors.Join(err, endErr))
-		return
-	}
-	c.prepare()
+	c.preparation.Prepare(document, c.render)
 }
 
-func (c *chat) setOutcome(err error) {
-	document := c.document
+func (c *chat) settleReply(err error) {
 	c.document = nil
-	c.preparation.Clear()
 	c.producer.Cancel()
 	c.producer = nil
-	if document != nil && err != nil && !document.Current().State.Settled() {
-		err = document.Abort(err).Err()
-	}
-
 	c.outcome = outcome.Of(err)
 	if c.outcome.Kind == outcome.Failed {
 		if _, appendErr := c.content.Add(&kit.Entry{Theme: c.theme, Label: "source", Body: kit.NewParagraph(err.Error(), c.theme.Text)}); appendErr != nil {

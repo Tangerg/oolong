@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/ui/base"
-	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/program"
@@ -326,13 +325,8 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 		if _, err := first.Write([]byte("late first reply")); err != nil {
 			return err
 		}
-		previous := c.document
 		previousTask = c.producer
-		cause := errors.New("local preparation failed")
-		c.setOutcome(cause)
-		if state := previous.Current(); state.State != content.Failed || state.SourceError != nil || !errors.Is(state.PrepareError, cause) {
-			t.Errorf("retired source still needs an owner: %+v", state)
-		}
+		c.document.Abort(errors.New("local preparation failed"))
 		c.startReply("second")
 		return nil
 	}); err != nil {

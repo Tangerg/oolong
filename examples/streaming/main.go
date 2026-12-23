@@ -9,7 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/Tangerg/oolong/examples/internal/docprep"
 	"github.com/Tangerg/oolong/examples/internal/markdownlook"
 	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/base"
@@ -18,6 +17,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/preparation"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
@@ -77,7 +77,7 @@ type chat struct {
 	pending     string
 	document    *content.StreamDocument
 	render      content.Renderer
-	preparation *docprep.Queue
+	preparation *preparation.Queue
 
 	producer *program.Task
 
@@ -115,7 +115,7 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		theme:   theme,
 		spinner: kit.Spinner{Theme: theme},
 	}
-	c.preparation = docprep.New(docprep.Config{Runtime: runtime.Runtime, Scope: scope, Failed: c.setOutcome})
+	c.preparation = preparation.New(preparation.Config{Runtime: runtime.Runtime, Scope: scope})
 	c.view = kit.NewTranscript(kit.TranscriptConfig{
 		Behavior: base.TranscriptConfig{
 			Publisher:      runtime.Publisher(),
@@ -154,7 +154,6 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		Key: "streaming",
 		Detached: func() {
 			c.scope.Close()
-			c.preparation.Close()
 			c.content.Close()
 		},
 	}, Items: []scene.Item{{Element: body.Element()}, {Element: c.dialog.Element()}}})
