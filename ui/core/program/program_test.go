@@ -1188,12 +1188,13 @@ func TestACancelledContextEndsTheProgramWithoutAnError(t *testing.T) {
 func TestAResizeChangesTheGeometryAndRepaints(t *testing.T) {
 	r := start(t, nil)
 	r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
+	opening := r.host.frames.size()
 	r.host.send(input.Resize{Width: 20, Height: 4})
-	// A full repaint at the new size positions the cursor on a row only the new geometry
-	// has.
-	r.until("a frame at the new size", func() bool {
-		return strings.Contains(r.host.frames.String(), "\x1b[4;")
-	})
+	resized := func() string { return r.host.frames.String()[opening:] }
+	r.until("a frame at the new size", func() bool { return strings.Contains(resized(), "\x1b[4;1H") })
+	if frame := resized(); strings.Contains(frame, "\x1b[5;1H") {
+		t.Fatalf("the repaint kept the old height: %q", frame)
+	}
 	// It is the program's own event: the component is never offered it, because it has
 	// nothing to decide about it.
 	if got := r.root.handled.Load(); got != 0 {
