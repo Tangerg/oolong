@@ -110,7 +110,9 @@ func (m *Matcher) abandon() func() {
 // calls. A revoked sequence cannot continue or dispatch, even if its resolver was
 // already queued. Nil leaves lifetime control with the direct caller.
 // Matched reports whether this key belonged to bindings. Handled reports the
-// callback's answer, except that an unfinished prefix is always handled.
+// callback's answer to a single-key binding. Every key of a longer sequence is
+// handled, including the last when the callback declines: what the user typed was
+// the sequence, so none of its keys can mean something else afterwards.
 //
 // A prefix belongs to the map before it names an action. If an earlier ambiguous
 // exact match is settled while this key is being read, this key is still matched
@@ -119,69 +121,66 @@ func (m *Matcher) abandon() func() {
 // If resolving the older prefix cancels this matcher, replaces its map, or starts
 // another sequence, the interrupted key is consumed without further dispatch.
 func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do func(Action) bool) (matched, handled bool) {
-	if !key.Down() {
-		return false, false
-	}
-	if bindings == nil || do == nil {
-		m.Clear()
-		return false, false
-	}
-	if !m.prepare(bindings, key.At, current) {
+	if m.Continue(bindings, key, current, do) {
 		return true, true
 	}
-
-	var prefix input.Keys
-	if m.pending != nil {
-		prefix = m.pending.keys
-	}
-	node, chord := bindings.matchKey(prefix, key)
-	if node == nil && len(prefix) > 0 {
-		// The key proves the longer binding will not arrive. Settle an exact prefix,
-		// if there was one, then give this key a fresh reading of its own.
-		if m.resolveExact() {
-			return true, true
-		}
-		prefix = nil
-		node, chord = bindings.matchKey(nil, key)
-	}
-	if node == nil {
-		m.Clear()
+	if !key.Down() || bindings == nil || do == nil {
 		return false, false
-	}
-
-	action, _ := bindings.actionAt(node)
-	if bindings.suppresses(key, action) {
-		return true, true
-	}
-	if !m.Reset(nil) {
-		return true, true
 	}
 	if !lifetimeCurrent(current) {
 		return true, true
 	}
-	if len(node.next) == 0 {
-		return true, do(action)
+	node, chord := bindings.matchKey(nil, key)
+	if node == nil {
+		return false, false
 	}
-
-	m.pending = &sequence{
-		bindings: bindings, version: bindings.version,
-		keys: append(prefix, chord), at: key.At, current: current,
-	}
-	m.schedulePrefix(bindings, action, do)
-	return true, true
+	return true, m.take(bindings, node, input.Keys{chord}, key, current, do)
 }
 
-// Settle the previous sequence before matching another key. Its cancellation or
-// exact-prefix callback may replace the matcher, revoking the interrupted dispatch.
-func (m *Matcher) prepare(bindings *Map, at time.Time, current func() bool) bool {
-	if p := m.pending; p != nil && (p.bindings != bindings || p.version != bindings.version || !lifetimeCurrent(p.current)) && !m.Reset(nil) {
+// Continue gives key to the sequence in progress and reports whether that used it. A
+// key that does not continue the sequence ends it, running the action its prefix
+// already named, and is then free for other input. Without a sequence in progress it
+// uses no key.
+//
+// A composition reads its map after the input it surrounds, so that input would take
+// the later keys of a sequence the composition has begun. It calls Continue ahead of
+// that input and Handle behind it. The parameters are those of [Matcher.Handle].
+func (m *Matcher) Continue(bindings *Map, key input.Key, current func() bool, do func(Action) bool) bool {
+	switch p := m.pending; {
+	case p == nil || !key.Down():
 		return false
-	}
-	if !lifetimeCurrent(current) {
+	case do == nil || p.bindings != bindings || p.version != bindings.version || !lifetimeCurrent(p.current):
+		// The sequence was typed at bindings or under a keyboard route that is gone.
+		return !m.Reset(nil)
+	case !lifetimeCurrent(current):
 		m.Clear()
-		return false
+		return true
+	case m.expired(bindings.Timeout(), key.At):
+		return m.resolveExact()
 	}
-	return !m.expired(bindings.Timeout(), at) || !m.resolveExact()
+	prefix := m.pending.keys
+	node, chord := bindings.matchKey(prefix, key)
+	if node == nil {
+		// The key proves the longer binding will not arrive.
+		return m.resolveExact()
+	}
+	m.take(bindings, node, append(prefix, chord), key, current, do)
+	return true
+}
+
+// take accepts the key that led to node: it runs the action of a finished sequence and
+// holds an unfinished one.
+func (m *Matcher) take(bindings *Map, node *trieNode, keys input.Keys, key input.Key, current func() bool, do func(Action) bool) (handled bool) {
+	action, _ := bindings.actionAt(node)
+	if bindings.suppresses(key, action) || !m.Reset(nil) || !lifetimeCurrent(current) {
+		return true
+	}
+	if len(node.next) == 0 {
+		return do(action)
+	}
+	m.pending = &sequence{bindings: bindings, version: bindings.version, keys: keys, at: key.At, current: current}
+	m.schedulePrefix(bindings, action, do)
+	return true
 }
 
 func lifetimeCurrent(current func() bool) bool { return current == nil || current() }

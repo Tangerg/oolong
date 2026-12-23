@@ -75,6 +75,40 @@ func (b *Bindings) Keys(action keymap.Action) []input.Keys { return b.effective(
 // focus on one control calls Handle to pass a key to another, such as from a search
 // field to the matches below it. It panics during scene presentation or observation.
 func (b *Bindings) Handle(key input.Key) bool {
+	if !b.takes(key) {
+		return false
+	}
+	lease := b.element.KeyboardLease()
+	matched, handled := b.matcher.Handle(b.effective(), key, lease.Valid, b.under(lease))
+	if !matched && b.typed != nil {
+		return b.typed(key)
+	}
+	return handled
+}
+
+// Answer is [Bindings.Handle] in the shape of a scene handler. Given to an element that
+// surrounds two controls, it passes this one the keys typed at the other. As the
+// element's Shortcut it is asked before the other control, and as its Handle after.
+func (b *Bindings) Answer(event scene.Event) scene.EventResult {
+	key, ok := event.Input().(input.Key)
+	return event.Result(ok && b.Handle(key))
+}
+
+// resume is the Shortcut of a control that surrounds other controls. Its own keys reach
+// it only after theirs, so without this a key that continues its sequence would go to
+// them first, and an editor would type it.
+func (b *Bindings) resume(event scene.Event) scene.EventResult {
+	key, ok := event.Input().(input.Key)
+	if !ok || len(b.matcher.Keys()) == 0 || !b.takes(key) {
+		return scene.EventResult{}
+	}
+	lease := b.element.KeyboardLease()
+	return event.Result(b.matcher.Continue(b.effective(), key, lease.Valid, b.under(lease)))
+}
+
+// takes reports whether the control answers key at all at present. A sequence typed at
+// an item that something else has moved the control off is over.
+func (b *Bindings) takes(key input.Key) bool {
 	requireMutable(b.element)
 	if !key.Down() || b.live != nil && !b.live() {
 		return false
@@ -83,14 +117,12 @@ func (b *Bindings) Handle(key input.Key) bool {
 		b.reset(nil)
 		b.aimed = b.subject()
 	}
-	lease := b.element.KeyboardLease()
-	matched, handled := b.matcher.Handle(b.effective(), key, lease.Valid, func(action keymap.Action) bool {
-		return b.run(action, lease)
-	})
-	if !matched && b.typed != nil {
-		return b.typed(key)
-	}
-	return handled
+	return true
+}
+
+// under runs actions for as long as the keyboard route that typed them lasts.
+func (b *Bindings) under(lease scene.KeyboardLease) func(keymap.Action) bool {
+	return func(action keymap.Action) bool { return b.run(action, lease) }
 }
 
 // run performs the action of a finished sequence. A delayed one still has to find the
@@ -110,12 +142,6 @@ func (b *Bindings) run(action keymap.Action, lease scene.KeyboardLease) bool {
 	}
 	b.aimed = b.subject()
 	return handled
-}
-
-// answer is the event handler of a control that takes keys and no pointer.
-func (b *Bindings) answer(event scene.Event) scene.EventResult {
-	key, ok := event.Input().(input.Key)
-	return event.Result(ok && b.Handle(key))
 }
 
 func (b *Bindings) effective() *keymap.Map {

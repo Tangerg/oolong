@@ -205,7 +205,7 @@ func (s *Slider) DrawTrack(frame scene.Frame, paint func(frame scene.Frame) (tra
 func (s *Slider) handleEvent(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok {
-		return s.keys.answer(event)
+		return s.keys.Answer(event)
 	}
 	if !s.pointer.gesture(event, mouse) {
 		return scene.EventResult{}

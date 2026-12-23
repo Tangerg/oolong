@@ -81,6 +81,17 @@ func TestHelpShowsWhatFitsAndDropsTheRest(t *testing.T) {
 	}
 }
 
+func TestHelpTakesAKeyFromTheFirstSourceThatBindsTheAction(t *testing.T) {
+	first, second := &keymap.Map{}, &keymap.Map{}
+	first.Bind("send", input.Chord{Code: input.Enter})
+	second.Bind("send", input.Ctrl.Rune('s'))
+	second.Bind("quit", input.Ctrl.Rune('q'))
+	help := kit.Help{Keys: kit.KeySources{first, second}, Show: []keymap.Action{"quit", "send", "unknown"}}
+	if got := gridtest.Paint(24, 1, help.Draw)[0]; got != "ctrl+q quit  enter send." {
+		t.Fatalf("row = %q, want both sources and the first one's key for send", got)
+	}
+}
+
 func TestHelpSkipsAnActionNobodyCanPress(t *testing.T) {
 	// A hint for a key that is not bound is a hint that is wrong. There is no flag for
 	// hiding one either: an action that works and that nobody needs told about is

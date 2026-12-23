@@ -43,7 +43,7 @@ func NewViewport(config ViewportConfig) *Viewport {
 			w, h := frame.Size()
 			p.scroll.Stage(frame, p.Content().Measure(layout.Down, w), h)
 		},
-		Handle: p.handleEvent,
+		Shortcut: p.resume, Handle: p.handleEvent,
 	}, Layout: func(space image.Point, items []scene.Item) []image.Rectangle {
 		if len(items) == 0 {
 			return nil
@@ -58,11 +58,13 @@ func NewViewport(config ViewportConfig) *Viewport {
 	return p
 }
 
+func (p *Viewport) resume(event scene.Event) scene.EventResult { return p.keys.resume(event) }
+
 func (p *Viewport) handleEvent(event scene.Event) scene.EventResult {
 	if mouse, ok := event.Input().(input.Mouse); ok {
 		return event.Result(p.filled() && p.scroll.HandleWheel(mouse))
 	}
-	return p.keys.answer(event)
+	return p.keys.Answer(event)
 }
 
 func (p *Viewport) Element() scene.Element { return p.group.Element() }

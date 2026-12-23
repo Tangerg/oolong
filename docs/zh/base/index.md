@@ -30,13 +30,15 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 每个控制器都用构造函数创建，例如 `NewList(ListConfig[T])`。构造函数会建立场景看到的唯一元素，因此零值控制器无法显示，nil 控制器属于编程错误。构造函数遇到拒绝的配置时 panic；来自程序外部的设置应先用 `TranscriptConfig.Validate` 与 `VirtualConfig.Validate` 校验。`Do(action)` 报告控制器是否消费了该动作，而不是工作是否成功。`Completion.CurrentToken()` 在只读借用中查询配置的 token 来源，返回 token 及其是否可用；`SetCurrentToken` 替换该来源。
 
-每个响应按键的控制器都有一个 `Bindings()`。`SetMap` 替换按键映射，`Map` 返回当前设置的映射，使用默认映射时返回 nil。`Keys(action)` 给出执行某个动作的按键序列（包括默认绑定），帮助行据此显示。场景把按键交给拥有焦点的控件。组合把焦点留在一个控件上时，用 `Bindings().Handle(key)` 把按键转交给另一个控件，返回值表示它是否用了这个按键：决策旁边的 viewport 通过转交给它的翻页键滚动。按键序列属于输入它时的焦点和当时光标下的条目，两者任何一个改变，仍在等待下一个按键的序列就会结束。
+每个响应按键的控制器都有一个 `Bindings()`。`SetMap` 替换按键映射，`Map` 返回当前设置的映射，使用默认映射时返回 nil。`Keys(action)` 给出执行某个动作的按键序列（包括默认绑定），帮助行据此显示。场景把按键交给拥有焦点的控件。组合把焦点留在一个控件上时，在包住两个控件的元素上设置另一个控件的 `Bindings().Answer`，就能把按键交给它：设为该元素的 `Shortcut`，它先于焦点控件收到按键；设为 `Handle`，则在焦点控件之后收到。决策旁边的 viewport 就这样用决策不需要的翻页键滚动。`Bindings().Handle(key)` 只转交一个按键，返回控件是否用了它。按键序列属于输入它时的焦点和当时光标下的条目，两者任何一个改变，仍在等待下一个按键的序列就会结束。
+
+`base.NewShortcuts` 在任意元素外面包上你自己的按键映射和 `Do`，并且可以嵌套。按键先由外到内交给设置了 `First` 的快捷键，再交给内容，最后由内到外交给其余快捷键。序列中间的按键会先交给开始这个序列的元素，再轮到它里面的部件，因此里面的编辑器不会把它当作文字输入。参见 [组合行为与外观](../guides/components.md)。
 
 `Group` 和 `Overlay` 始终是 scene 机制。对话框焦点策略、标签激活和列表选择复用这些机制，不另建挂载或路由树。更换外观保留行为部件的元素身份与动作绑定。
 
 自动补全先调用 `request, start := popup.Begin(token)`，仅当 `start` 为真时发起查询，回到 UI 所有者后调用 `popup.Resolve(request, candidates)`。即使两次查询的文本相同，新请求也会撤销旧请求。`Pending` 表示正在等待结果。关闭动作会抑制同一词元的自动查询，直到词元变化。离开编辑上下文时调用 `Dismiss`。宿主决定如何取消查询和保留哪些按键。同步结果可以直接调用 `Offer`。设置 `ClickAccept` 可让点击直接接受候选项。
 
-每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。`DialogConfig.Preview` 可以在内容之前处理输入。
+每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。对话框自己的按键用 `base.Shortcuts` 包在内容外面。
 
 本地搜索栏如果要立即接收快捷键之后的文字，可以在当前 `base.Layers` 中显示非模态编辑器。先用 `opener := layers.Content().RememberFocus()` 保存焦点，再调用 `layers.Show(field.Element())` 并检查 `field.Element().RequestFocus()` 返回的错误。同一批输入里的按键和粘贴都会交给该编辑器。关闭时移除编辑器并调用 `opener.Restore()`。确认操作仍使用对话框，避免尚未显示的请求收到答复。
 

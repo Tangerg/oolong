@@ -28,9 +28,6 @@ type DialogConfig struct {
 	DismissOutside     bool
 	// Dismissed runs once after the dialog actually closes, including semantic dismissal.
 	Dismissed func()
-	// Preview receives input for this dialog before the body, after the
-	// scene has checked that the input addresses this presentation.
-	Preview func(scene.Event) scene.EventResult
 	// Keys of nil uses [DefaultDialogKeys].
 	Keys *keymap.Map
 }
@@ -76,7 +73,7 @@ func NewDialog(config DialogConfig) *Dialog {
 	d.group = scene.NewGroup(scene.GroupConfig{
 		Overlay: true, Modal: true,
 		Element: scene.ElementConfig{
-			Enabled: d.Open, Handle: d.handleEvent, Preview: config.Preview,
+			Enabled: d.Open, Shortcut: d.resume, Handle: d.handleEvent,
 			Content: func() scene.ContentVersion { return scene.ContentVersion{Revision: d.version} },
 			Paint: func(frame scene.Frame) {
 				if !d.Open() {
@@ -299,10 +296,12 @@ func (d *Dialog) Trigger(label string) *Button {
 	}})
 }
 
+func (d *Dialog) resume(event scene.Event) scene.EventResult { return d.keys.resume(event) }
+
 func (d *Dialog) handleEvent(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok {
-		return d.keys.answer(event)
+		return d.keys.Answer(event)
 	}
 	area, shown := event.Read(&d.presentation)
 	if !shown || !d.dismissOutside || !mouse.Presses(input.ButtonLeft) || mouse.Pos.In(area) {

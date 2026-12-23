@@ -18,6 +18,20 @@ type KeyBindings interface {
 	Keys(action keymap.Action) []input.Keys
 }
 
+// KeySources reads the keys of several controls as one, so that a row can name an
+// editor's own keys beside those of the [base.Shortcuts] around it. The first source
+// that binds an action answers for it: list them in the order a key reaches them.
+type KeySources []KeyBindings
+
+func (s KeySources) Keys(action keymap.Action) []input.Keys {
+	for _, source := range s {
+		if keys := source.Keys(action); len(keys) != 0 {
+			return keys
+		}
+	}
+	return nil
+}
+
 // Help is a row of key hints.
 //
 // The keystrokes come from what handles them, so a hint cannot disagree with what the
@@ -27,7 +41,7 @@ type KeyBindings interface {
 type Help struct {
 	Theme Theme
 	// Keys is read for the chords bound to each shown action. Pass the Bindings of the
-	// control that answers them, or the map a custom handler reads.
+	// control that answers them, or [KeySources] when several do.
 	Keys KeyBindings
 	// Show are the actions to show, in the order they matter. Hiding one is leaving it
 	// out: an action that works and that nobody needs told about is simply not listed.

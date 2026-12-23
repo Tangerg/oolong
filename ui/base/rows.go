@@ -249,7 +249,7 @@ func (l *rows[T]) handleEvent(event scene.Event) scene.EventResult {
 	if mouse, ok := event.Input().(input.Mouse); ok {
 		return event.Result(l.mouse(event, mouse))
 	}
-	return l.keys.answer(event)
+	return l.keys.Answer(event)
 }
 
 // Do runs an action by name and reports whether anything took it: movement first, then

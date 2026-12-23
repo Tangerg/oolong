@@ -8,7 +8,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
@@ -32,7 +31,6 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 		{"panel frame", panel.Element(), func() { panel.SetFrame(kit.Frame{Title: "changed"}) }, func() any { return panel.Frame() }},
 		{"dialog placement", dialog.Element(), func() { dialog.SetWhere(layout.Placement{Anchor: layout.BottomRight}) }, func() any { return dialog.Where() }},
 		{"editor prompt", editor.Element(), func() { editor.SetPrompt(prompt("ask")) }, func() any { return editor.Prompt() == nil }},
-		{"editor hints", editor.Element(), func() { editor.SetHints([]keymap.Action{base.Yank}) }, func() any { return editor.Hints() }},
 		{"settings width", settings.Element(), func() { settings.SetValueWidth(4) }, func() any { return settings.ValueWidth() }},
 		{"slider format", slider.Element(), func() { slider.SetFormat(strconv.Itoa) }, func() any { return slider.Format() == nil }},
 		{"tabs rule", tabs.Element(), func() { tabs.SetNoRule(true) }, func() any { return tabs.NoRule() }},
@@ -76,14 +74,4 @@ func rejectAppearanceChange(t *testing.T, change func()) {
 		}
 	}()
 	change()
-}
-
-func TestEditorOwnsItsHints(t *testing.T) {
-	hints := []keymap.Action{base.Yank}
-	editor := kit.NewEditor(kit.EditorConfig{Hints: hints})
-	hints[0] = base.Cancel
-	editor.Hints()[0] = base.Cancel
-	if got := editor.Hints(); len(got) != 1 || got[0] != base.Yank {
-		t.Fatalf("caller mutated owned hints: %v", got)
-	}
 }

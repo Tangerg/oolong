@@ -14,7 +14,7 @@ contentType: How-to
 
 程序化修改使用控制器的类型化操作。例如，`base.NewButton(ButtonConfig)` 通过其元素暴露唯一激活动作，表单暴露值与提交操作。不要为了让动作可发现，在皮肤里再创建第二个语义动作。
 
-应用给编辑器增加快捷键时，通过 `controller.Bindings().SetMap(keys)` 安装绑定，并在每次应用动作中读取 `controller.Bindings().Map()`，把 `controller.Bindings()` 交给帮助行。父对象不要保留另一份可替换的映射。替换编辑器映射时，发送、取消、退出与对应提示必须一起改变。配置为 nil 的映射不提供应用绑定；组件仍可提供自身的默认编辑动作。使用 `ActionFor` 匹配完整的 `input.Key`，包含修饰键和按下、重复、释放状态，不能只对 `Key.Code` 分支。
+应用自己的快捷键用 `base.NewShortcuts` 包在它们所作用的内容外面。`Do` 收到按键绑定的动作，并返回是否用了这个按键；没有用的按键继续交给下一个部件。默认先询问内容，所以输入框保留它编辑用的按键。必须先于内容生效的按键要设置 `First`，例如用方向键找回之前的输入；对话框打开时也必须生效的按键同样如此，例如退出。应用和每个控件各有自己的按键映射，替换其中一份不影响其他部件，它们都支持由多个按键组成的序列。帮助行读取的就是这些映射：`kit.Help{Keys: kit.KeySources{shortcuts.Bindings(), editor.Bindings()}}` 显示两边当前绑定的按键。[composer 示例](https://github.com/Tangerg/oolong/tree/main/examples/composer) 在输入框外包了一个 `Shortcuts`，在整个页面外又包了一个。
 
 用 `paragraph.SetLinks(kit.LinkConfig{Enabled: true})` 启用终端超链接。即使输出来自另一种操作系统，POSIX 绝对路径、带盘符的绝对路径和 UNC 共享路径也有对应的文件 URI。例如，`C:\work\a b.go:42` 的链接是 `file:///C:/work/a%20b.go`，`LinkAt` 还会返回行号 42。识别到的相对路径和设备名仍可通过命中测试读取。
 
@@ -98,7 +98,7 @@ Oolong 发送 Kitty 图片编号 `I`，并接收终端分配的物理图片 ID `
 
 `kit.Image.Source` 使用原始 PNG 的像素坐标，左上角包含、右下角不包含，例如 `image.Rect(16, 8, 48, 40)`。零值表示整张图。并排显示同一张图时，为每个位置指定独立的 `Placement` ID。主动释放资源前先移除其显示位置。交出终端后，原句柄会失效，收回终端后需要重新传输。[Kitty 图像规范](https://sw.kovidgoyal.net/kitty/graphics-protocol/)
 
-`term.KeyboardCompatible` 请求无歧义按键和备用键码。数字小键盘可单独绑定，例如 `kp-enter` 优先于普通回车绑定。通过 `runtime.Environment().Keyboard()` 可读取终端回复的标志。用 `keymap.Map` 注册快捷键，在按下或重复时调用 `ActionFor` 或 `Matcher.Handle`。当前布局的显式绑定优先。例如切换到西里尔字母布局后，同一物理键仍可通过基础布局命中 `Ctrl+A`。编辑器使用终端提供的 `Key.Text` 输入实际文字。需要松开事件时添加 `input.KeyboardReportEvents`，需要关联文本时添加 `input.KeyboardReportText`。后者会按规范同时开启全键转义编码。[键盘示例](https://github.com/Tangerg/oolong/tree/main/examples/keys) · [Kitty 键盘规范](https://sw.kovidgoyal.net/kitty/keyboard-protocol/)
+`term.KeyboardCompatible` 请求无歧义按键和备用键码。数字小键盘可单独绑定，例如 `kp-enter` 优先于普通回车绑定。通过 `runtime.Environment().Keyboard()` 可读取终端回复的标志。用 `keymap.Map` 注册快捷键。控件和 `base.Shortcuts` 用它匹配每次按下和重复，自行读取按键的代码使用 `keymap.Matcher`。当前布局的显式绑定优先。例如切换到西里尔字母布局后，同一物理键仍可通过基础布局命中 `Ctrl+A`。编辑器使用终端提供的 `Key.Text` 输入实际文字。需要松开事件时添加 `input.KeyboardReportEvents`，需要关联文本时添加 `input.KeyboardReportText`。后者会按规范同时开启全键转义编码。[键盘示例](https://github.com/Tangerg/oolong/tree/main/examples/keys) · [Kitty 键盘规范](https://sw.kovidgoyal.net/kitty/keyboard-protocol/)
 
 默认的 `input.XTermKeyboard` 方言接受 XTerm 精确的修饰 F3 序列，包括 Shift、Alt 和 Ctrl。有效的键盘标志回复确认 `input.KittyKeyboard` 协议家族，即使增强标志为零也一样；此时 `CSI ... R` 按光标报告处理。方言同时拥有共享功能键序列的修饰位解释：XTerm Meta 与 Kitty Super 使用同一位。`CSI u` 始终遵循其明确的 Kitty 语法；XTerm modifyOtherKeys 形式 `CSI 27 ; modifiers ; character ~` 始终遵循 XTerm 语法，因此终端或多路复用器未经请求发送它时，Shift+Enter 等组合键仍能送达。只要请求键盘增强或启动探测，终端接管阶段就发送一次异步键盘查询；SSH 与交接后的重新接管也使用同一机制。`Terminal.Keyboard()` 仍返回启动探测的功能快照，解码器观察到的协议家族不会改写这份快照。自定义解析器可以设置初始的 `input.ParserConfig.Keyboard` 或 `input.StreamConfig.Keyboard`。光标查询所有者必须使用 DEC 私有 CPR（`CSI ?6n`）：无私有标志的第 1 行光标回复，与传统修饰 F3 的字节完全相同。[XTerm 控制序列](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)
 

@@ -73,7 +73,7 @@ func NewTabs(config TabsConfig) *Tabs {
 		tab, _ := t.Current()
 		return scene.Semantic{Role: scene.RoleTabPanel, Name: tab.Title}
 	}}})
-	t.group = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Handle: t.handleEvent, Measure: func(axis layout.Axis, across int) int {
+	t.group = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Shortcut: t.resume, Handle: t.handleEvent, Measure: func(axis layout.Axis, across int) int {
 		if axis == layout.Down {
 			return t.HeightForWidth(across)
 		}
@@ -260,7 +260,9 @@ func (t *Tabs) Do(action keymap.Action) bool {
 	return true
 }
 
-func (t *Tabs) handleEvent(event scene.Event) scene.EventResult { return t.keys.answer(event) }
+func (t *Tabs) resume(event scene.Event) scene.EventResult { return t.keys.resume(event) }
+
+func (t *Tabs) handleEvent(event scene.Event) scene.EventResult { return t.keys.Answer(event) }
 
 func (t *Tabs) HeightForWidth(width int) int {
 	rows := t.stripHeight()

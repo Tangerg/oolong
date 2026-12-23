@@ -15,7 +15,7 @@ func (e *Editor) handleEvent(event scene.Event) scene.EventResult {
 	case input.Mouse:
 		return event.Result(e.handleMouse(event, in))
 	default:
-		return e.keys.answer(event)
+		return e.keys.Answer(event)
 	}
 }
 

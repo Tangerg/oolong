@@ -43,22 +43,40 @@ func ExampleEditor() {
 	scenes := scenetest.New()
 	defer scenes.Close()
 
-	// One table for what the field does and what the program does. The hint row reads
-	// the keystroke back out of it rather than being told it a second time.
-	keys := base.DefaultEditorKeys()
-	keys.Bind("send", input.Chord{Code: input.Enter})
-
-	c := kit.NewEditor(kit.EditorConfig{
-		Prompt: prompt("› "),
-		Hints:  []keymap.Action{"send"},
-	})
+	c := kit.NewEditor(kit.EditorConfig{Prompt: prompt("› ")})
 	c.Controller().SetPlaceholder("Ask something")
-	c.Controller().Bindings().SetMap(keys)
 	showWidget(scenes, 28, c.HeightForWidth(28), c)
 
 	// Output:
 	// |› Ask something             |
-	// |enter send                  |
+}
+
+func ExampleHelp() {
+	scenes := scenetest.New()
+	defer scenes.Close()
+
+	// Sending is the program's action, so its key stands around the field rather than in
+	// the field's own map. The help row reads both and is told neither a second time.
+	field := base.NewEditor(base.EditorConfig{})
+	keys := &keymap.Map{}
+	keys.Bind("send", input.Chord{Code: input.Enter})
+	shortcuts := base.NewShortcuts(base.ShortcutsConfig{Content: field.Element(), Keys: keys, Do: func(keymap.Action) bool {
+		fmt.Println("sent", field.Text())
+		return true
+	}})
+	for _, r := range "hello" {
+		scenes.Mount(shortcuts).Handle(input.Key{Rune: r})
+	}
+	scenes.Mount(shortcuts).Handle(input.Key{Code: input.Enter})
+	help := kit.Help{
+		Keys: kit.KeySources{field.Bindings(), shortcuts.Bindings()},
+		Show: []keymap.Action{"send", base.InsertNewline},
+	}
+	show(31, help.HeightForWidth(31), help.Draw)
+
+	// Output:
+	// sent hello
+	// |enter send  alt+enter newline  |
 }
 
 func ExampleEditor_typing() {

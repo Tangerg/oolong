@@ -66,6 +66,27 @@ func TestAModalTakesKeysOnlyOnceItReachesTheScreen(t *testing.T) {
 	}
 }
 
+func TestAShortcutInsideAModalWaitsForTheModalToReachTheScreen(t *testing.T) {
+	var around, inside int
+	count := func(calls *int, consumed bool) func(scene.Event) scene.EventResult {
+		return func(scene.Event) scene.EventResult {
+			*calls++
+			return scene.EventResult{Consumed: consumed}
+		}
+	}
+	body := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }, Shortcut: count(&inside, true)})
+	layer := scene.NewGroup(scene.GroupConfig{Modal: true, Items: []scene.Item{item("body", body)}})
+	r := root(t, scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Shortcut: count(&around, false)}, Items: []scene.Item{item("layer", layer.Element())}}).Element())
+	if !r.Handle(input.Key{Code: input.Enter}) || around != 1 || inside != 0 {
+		t.Fatalf("unseen layer: around=%d inside=%d", around, inside)
+	}
+	draw(t, r, 4, 1, 0)
+	r.Handle(input.Key{Code: input.Enter})
+	if around != 2 || inside != 1 {
+		t.Fatalf("presented layer: around=%d inside=%d", around, inside)
+	}
+}
+
 func TestResizeKeepsModalWriteReceiptsWithoutRestoringOldCoordinates(t *testing.T) {
 	var answers int
 	layer := scene.NewGroup(scene.GroupConfig{Modal: true, Items: []scene.Item{item("answer", counter(&answers))}})

@@ -68,7 +68,7 @@ func NewForm(config FormConfig) *Form {
 		Items: []scene.Item{f.status},
 		// A form without fields is still answered, by its submit and cancel keys, so
 		// it takes the keyboard itself rather than leave them nowhere to go.
-		Element: scene.ElementConfig{Key: config.Key, Measure: layout.MeasureRows(f.HeightForWidth), Handle: f.handleEvent, Focusable: func() bool { return len(f.fields) == 0 }, Semantics: func() scene.Semantic {
+		Element: scene.ElementConfig{Key: config.Key, Measure: layout.MeasureRows(f.HeightForWidth), Shortcut: f.resume, Handle: f.handleEvent, Focusable: func() bool { return len(f.fields) == 0 }, Semantics: func() scene.Semantic {
 			state := scene.SemanticState(0)
 			if f.attempt.State == SubmissionPending {
 				state |= scene.StateBusy
@@ -228,7 +228,9 @@ func (f *Form) fieldLayout(items []scene.Item) (layout.Flow, []layout.Slot, int)
 	return layout.Flow{Axis: layout.Down, Gap: f.gap}, slots, feedbackRows(f.Error())
 }
 
-func (f *Form) handleEvent(event scene.Event) scene.EventResult { return f.keys.answer(event) }
+func (f *Form) resume(event scene.Event) scene.EventResult { return f.keys.resume(event) }
+
+func (f *Form) handleEvent(event scene.Event) scene.EventResult { return f.keys.Answer(event) }
 
 // Do executes a named submit or cancel request through the same attempt owner.
 func (f *Form) Do(action keymap.Action) bool {

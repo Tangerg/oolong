@@ -354,14 +354,46 @@ func TestAKeyThatBreaksAnAmbiguitySettlesItThenGetsAReading(t *testing.T) {
 }
 
 func TestACompletedActionCanDeclineTheEvent(t *testing.T) {
+	decline := func(keymap.Action) bool { return false }
 	m := &keymap.Map{}
 	m.Bind("maybe", input.Chord{Rune: 'm'})
-	matched, handled := (&keymap.Matcher{}).Handle(m, input.Key{Rune: 'm'}, nil, func(keymap.Action) bool {
-		return false
-	})
-	if !matched || handled {
+	m.Bind("sequence", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
+	var matcher keymap.Matcher
+	if matched, handled := matcher.Handle(m, input.Key{Rune: 'm'}, nil, decline); !matched || handled {
 		t.Fatalf("matched=%v handled=%v, want a known action that declined", matched, handled)
 	}
+	for range 2 {
+		if _, handled := matcher.Handle(m, input.Key{Rune: 'g'}, nil, decline); !handled {
+			t.Fatal("a key typed as part of a sequence was offered to other input")
+		}
+	}
+}
+
+func TestContinueTakesOnlyTheKeysOfASequenceInProgress(t *testing.T) {
+	m := &keymap.Map{}
+	m.Bind("short", input.Chord{Rune: 'g'})
+	m.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'h'})
+	m.Bind("quit", input.Chord{Rune: 'q'})
+	var matcher keymap.Matcher
+	var actions []keymap.Action
+	do := func(action keymap.Action) bool {
+		actions = append(actions, action)
+		return false
+	}
+	press := func(r rune, want bool, ran ...keymap.Action) {
+		t.Helper()
+		actions = nil
+		if used := matcher.Continue(m, input.Key{Rune: r}, nil, do); used != want || !slices.Equal(actions, ran) {
+			t.Fatalf("%c: used=%v actions=%v, want %v %v", r, used, actions, want, ran)
+		}
+	}
+	press('q', false)
+	press('g', false)
+	matcher.Handle(m, input.Key{Rune: 'g'}, nil, do)
+	press('h', true, "long")
+	matcher.Handle(m, input.Key{Rune: 'g'}, nil, do)
+	press('q', false, "short")
+	press('h', false)
 }
 
 func TestBindingTheSameKeysAgainReplacesWhatTheyDid(t *testing.T) {
@@ -657,15 +689,12 @@ func TestReportedAlternateKeysResolveOneBindingPerStroke(t *testing.T) {
 	for _, candidate := range []input.Chord{physical, shifted, local} {
 		action := keymap.Action(candidate.String())
 		bindings.Bind(action, candidate)
-		if got, ok := bindings.ActionFor(key); !ok || got != action {
-			t.Fatalf("lookup with %v: got %q, want %q", candidate, got, action)
-		}
 		if got, ok := match(&matcher, &bindings, key); !ok || got != action {
-			t.Fatalf("dispatch with %v: got %q, want %q", candidate, got, action)
+			t.Fatalf("with %v: got %q, want %q", candidate, got, action)
 		}
 	}
 	key.Transition = input.Release
-	if got, ok := bindings.ActionFor(key); ok || got != "" {
+	if got, ok := match(&matcher, &bindings, key); ok || got != "" {
 		t.Fatalf("release matched %q", got)
 	}
 
@@ -683,11 +712,12 @@ func TestReportedAlternateKeysResolveOneBindingPerStroke(t *testing.T) {
 
 func TestKeypadShortcutsPreferDedicatedBindings(t *testing.T) {
 	var bindings keymap.Map
+	var matcher keymap.Matcher
 	key := input.Key{Code: input.KeypadEnter, Mods: input.Ctrl}
 	for _, code := range []input.Code{input.Enter, input.KeypadEnter} {
 		want := keymap.Action(code.String())
 		bindings.Bind(want, input.Ctrl.With(code))
-		if got, ok := bindings.ActionFor(key); !ok || got != want {
+		if got, ok := match(&matcher, &bindings, key); !ok || got != want {
 			t.Fatalf("most specific binding = %q; want %q", got, want)
 		}
 	}

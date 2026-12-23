@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
-	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
@@ -87,34 +86,6 @@ func TestEditorPlaceholderGivesWayToText(t *testing.T) {
 	}
 }
 
-func TestEditorMeasuresTheFieldAndItsHints(t *testing.T) {
-	c := kit.NewEditor(kit.EditorConfig{Prompt: prompt("› ")})
-	if got := c.HeightForWidth(20); got != 1 {
-		t.Fatalf("an empty editor with no hints = %d rows, want 1", got)
-	}
-	c.Controller().Bindings().SetMap(sendKeys())
-	c.SetHints([]keymap.Action{"send"})
-	if got := c.HeightForWidth(20); got != 2 {
-		t.Fatalf("with a hint row = %d rows, want the field and the hints", got)
-	}
-}
-
-func TestEditorHintsNobodyCanPressTakeNoRow(t *testing.T) {
-	// A hint row with nothing in it is a blank line the user cannot account for.
-	c := kit.NewEditor(kit.EditorConfig{Hints: []keymap.Action{"unbound"}})
-	c.Controller().Bindings().SetMap(sendKeys())
-	if got := c.HeightForWidth(20); got != 1 {
-		t.Fatalf("= %d rows, want no room given to hints nobody is shown", got)
-	}
-}
-
-// sendKeys is a map with one action in it, which is all a hint row needs.
-func sendKeys() *keymap.Map {
-	keys := &keymap.Map{}
-	keys.Bind("send", input.Chord{Code: input.Enter})
-	return keys
-}
-
 func TestEditorGrowsWithItsTextUpToItsCap(t *testing.T) {
 	scenes := scenetest.For(t)
 
@@ -151,40 +122,6 @@ func TestEditorMaxRowsMeansWhatTheBaseEditorsDoes(t *testing.T) {
 	}
 	if got := c.HeightForWidth(20); got != lines+1 {
 		t.Fatalf("unlimited editor height = %d, want %d", got, lines+1)
-	}
-}
-
-func TestEditorDrawsTheHintsUnderTheField(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	c := kit.NewEditor(kit.EditorConfig{
-		Prompt: prompt("› "),
-		Hints:  []keymap.Action{"send"},
-	})
-	c.Controller().Bindings().SetMap(sendKeys())
-	rows := scenes.Paint(20, 2, c)
-	if !strings.Contains(rows[1], "send") {
-		t.Fatalf("second row = %q, want the hints under the field", rows[1])
-	}
-}
-
-func TestEditorUsesOneDefaultMapForEditingAndHints(t *testing.T) {
-	scenes := scenetest.For(t)
-
-	c := kit.NewEditor(kit.EditorConfig{Hints: []keymap.Action{base.Yank}})
-	c.Controller().SetText("restored")
-	c.Controller().MoveLineStart()
-	c.Controller().KillToEnd()
-
-	if !scenes.Mount(c).Handle(input.Key{Code: input.Character, Rune: 'y', Mods: input.Ctrl}) {
-		t.Fatal("the default editor binding was not active through Editor.Handle")
-	}
-	if got := c.Controller().Text(); got != "restored" {
-		t.Fatalf("text = %q, want the default yank binding to restore it", got)
-	}
-	rows := scenes.Paint(24, c.HeightForWidth(24), c)
-	if !strings.Contains(rows[len(rows)-1], "y yank") {
-		t.Fatalf("hint row = %q, want the binding used by the editor", rows[len(rows)-1])
 	}
 }
 

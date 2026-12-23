@@ -29,7 +29,7 @@ type TranscriptGesture struct {
 func (t *Transcript) handleEvent(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok {
-		return t.keys.answer(event)
+		return t.keys.Answer(event)
 	}
 	return event.Result(!t.closed && t.handleMouse(event, mouse))
 }

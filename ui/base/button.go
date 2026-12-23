@@ -78,7 +78,7 @@ func NewButton(config ButtonConfig) *Button {
 func (b *Button) handleEvent(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok {
-		return b.keys.answer(event)
+		return b.keys.Answer(event)
 	}
 	held := b.pointer.gesture(event, mouse)
 	if held && b.pointer.Clicked(input.ButtonLeft) {

@@ -210,20 +210,6 @@ func (m *Map) Action(keys ...input.Chord) (Action, bool) {
 	return m.actionAt(m.follow(keys))
 }
 
-// ActionFor resolves a single press or repeat using the same layout-aware
-// precedence as Matcher.Handle. It never consumes a sequence prefix.
-func (m *Map) ActionFor(key input.Key) (Action, bool) {
-	if !key.Down() {
-		return "", false
-	}
-	node, _ := m.matchKey(nil, key)
-	action, matched := m.actionAt(node)
-	if matched && m.suppresses(key, action) {
-		return "", false
-	}
-	return action, matched
-}
-
 func (m *Map) suppresses(key input.Key, action Action) bool {
 	return key.Transition == input.Repeat && m.pressOnly[action]
 }

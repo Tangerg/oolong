@@ -69,8 +69,9 @@ type ElementConfig struct {
 	// Shortcut sees every key bound for anything inside this element first, root
 	// first, before any Preview. Unlike Preview and Handle, it still runs while a
 	// modal layer inside this element holds the keyboard: an element that contains a
-	// layer is not covered by it. It is for commands that belong to the whole
-	// composition, such as quitting or cancelling work, which must keep working
+	// layer is not covered by it, while one inside the layer waits like the rest of it
+	// for a written frame to show the layer. It is for commands that belong to the
+	// whole composition, such as quitting or cancelling work, which must keep working
 	// behind a dialog.
 	Shortcut  func(Event) EventResult
 	Preview   func(Event) EventResult

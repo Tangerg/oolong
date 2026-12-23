@@ -376,7 +376,8 @@ func typed(event input.Event) bool {
 }
 
 // shortcuts offers a key to the Shortcut of every node from the root content down
-// to the origin, including those above an active modal.
+// to the origin, including those above an active modal. Those the modal holds are part
+// of what the user has to see before typing at it.
 func (q inputRoute) shortcuts(event input.Event) bool {
 	if _, ok := event.(input.Key); !ok {
 		return false
@@ -386,7 +387,11 @@ func (q inputRoute) shortcuts(event input.Event) bool {
 	for n := q.root.resolve(q.origin); n != nil; n = n.parent {
 		path = append(path, n)
 	}
+	modal := q.root.modal()
 	for _, n := range slices.Backward(path) {
+		if n == modal && !q.root.presented(modal) {
+			return true
+		}
 		if q.offer(n, n.config.Shortcut, event).Consumed {
 			return true
 		}
