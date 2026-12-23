@@ -13,7 +13,7 @@ import (
 
 func BenchmarkEditorInsertAndBackspace(b *testing.B) {
 	b.Run("line", func(b *testing.B) {
-		var editor Editor
+		editor := NewEditor(EditorConfig{})
 		editor.SetText(strings.Repeat("a", 160))
 		b.ReportAllocs()
 		for b.Loop() {
@@ -24,11 +24,11 @@ func BenchmarkEditorInsertAndBackspace(b *testing.B) {
 	// Typing in the middle of a long document that is on screen: each keystroke
 	// must cost what it changed, not the document.
 	b.Run("presented-document", func(b *testing.B) {
-		var editor Editor
+		editor := NewEditor(EditorConfig{})
 		editor.SetText(strings.Repeat("a line of text\n", 1024))
 		editor.SetCursor(text.Position{Line: 512, Byte: 2})
 		scenes := scenetest.For(b)
-		scenes.Mount(&editor).Draw(grid.NewSurface(80, 24).View())
+		scenes.Mount(editor).Draw(grid.NewSurface(80, 24).View())
 		b.ReportAllocs()
 		for b.Loop() {
 			editor.InsertRune('x')
@@ -42,7 +42,7 @@ func BenchmarkEditorCursorOnLongLine(b *testing.B) {
 		{"ASCII", "a"}, {"CJK", "界"}, {"emoji", "👩‍💻"},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			var editor Editor
+			editor := NewEditor(EditorConfig{})
 			editor.SetText(strings.Repeat(tc.atom, 10_000))
 			at := 5_000 * len(tc.atom)
 			b.ReportAllocs()
@@ -60,7 +60,7 @@ func BenchmarkEditorCursorOnLongLine(b *testing.B) {
 func BenchmarkEditorReplaceInsideCluster(b *testing.B) {
 	const atom = "👩‍💻"
 	const at = 5000 * len(atom)
-	var editor Editor
+	editor := NewEditor(EditorConfig{})
 	editor.SetText(strings.Repeat(atom, 10000))
 	b.ReportAllocs()
 	for b.Loop() {
@@ -75,13 +75,13 @@ func BenchmarkEditorReplaceInsideCluster(b *testing.B) {
 func BenchmarkEditorMultilineUndoRedo(b *testing.B) {
 	for _, name := range []string{"before-frame", "presented"} {
 		b.Run(name, func(b *testing.B) {
-			var editor Editor
+			editor := NewEditor(EditorConfig{})
 			editor.SetText(strings.Repeat("a line of text\n", 1024))
 			editor.SetCursor(text.Position{Line: 512, Byte: 2})
 			editor.InsertElement(ElementSpec{SpaceAfter: true, Kind: 1, Text: "notes.md"})
 			if name == "presented" {
 				scenes := scenetest.For(b)
-				scenes.Mount(&editor).Draw(grid.NewSurface(80, 24).View())
+				scenes.Mount(editor).Draw(grid.NewSurface(80, 24).View())
 			}
 			b.ReportAllocs()
 			for b.Loop() {

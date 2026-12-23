@@ -11,22 +11,22 @@ import (
 )
 
 func TestListFocusFollowsSceneBeforeLifecycleCallbacks(t *testing.T) {
-	var a, b base.List[int]
+	a, b := base.NewList(base.ListConfig[int]{}), base.NewList(base.ListConfig[int]{})
 	part := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: a.Element()}, {Element: b.Element()}}})
-	if a.Focused() || b.Focused() {
+	if a.Element().Focused() || b.Element().Focused() {
 		t.Error("unmounted list claims keyboard focus")
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: part.Element()})
 	testcheck.NoError(t, err)
-	if !a.Focused() || b.Focused() {
+	if !a.Element().Focused() || b.Element().Focused() {
 		t.Error("newly mounted list claims another list's focus")
 	}
 	testcheck.NoError(t, b.Element().RequestFocus())
-	if a.Focused() || !b.Focused() {
+	if a.Element().Focused() || !b.Element().Focused() {
 		t.Error("list waits for callbacks to observe the current keyboard target")
 	}
 	root.Close()
-	if a.Focused() || b.Focused() {
+	if a.Element().Focused() || b.Element().Focused() {
 		t.Error("closed list retains keyboard focus")
 	}
 }

@@ -49,7 +49,7 @@ func meaningOfEditor(editor *base.Editor) editorMeaning {
 	return editorMeaning{
 		text: editor.Text(), line: line, column: column,
 		selection: editor.Selected(), look: editor.Look(),
-		placeholder: editor.Placeholder(), keys: editor.Keys(), clipboard: editor.Clipboard(),
+		placeholder: editor.Placeholder(), keys: editor.Bindings().Map(), clipboard: editor.Clipboard(),
 		maxRows: editor.MaxRows(), singleLine: editor.SingleLine(), mask: editor.Mask(),
 		gutter: editor.Gutter(), cursor: editor.CursorStyle(),
 	}
@@ -69,7 +69,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		State: func() any { return diffView.Hunks() },
 	})
 
-	panelBody := &base.Editor{}
+	panelBody := base.NewEditor(base.EditorConfig{})
 	panelBody.Insert("body")
 
 	panel := NewPanel(PanelConfig{Scope: Theme{Glyphs: Unicode()}.Scope(), Content: panelBody.Element()})
@@ -78,9 +78,9 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		return meaningOfEditor(panelBody)
 	}))
 
-	firstPane := &base.Editor{}
+	firstPane := base.NewEditor(base.EditorConfig{})
 	firstPane.Insert("first")
-	secondPane := &base.Editor{}
+	secondPane := base.NewEditor(base.EditorConfig{})
 	secondPane.Insert("second")
 	tabs := NewTabs(TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "first", Content: firstPane.Element()},

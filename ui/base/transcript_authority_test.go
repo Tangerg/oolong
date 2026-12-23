@@ -72,12 +72,13 @@ func TestTranscriptPointsCannotResolveInAnotherTranscript(t *testing.T) {
 func TestSelectionOwnsTheTranscriptPointerDrag(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, m, transcriptBody("word"))
-	transcriptCommit(t, transcriptScene(t, m), 10, 1, 1)
-	if !m.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) || !m.Selection().Dragging() {
+	root := transcriptScene(t, m)
+	transcriptCommit(t, root, 10, 1, 1)
+	if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) || !m.Selection().Dragging() {
 		t.Fatal("press did not begin selection")
 	}
 	m.Selection().Done()
-	if m.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft}) || m.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft}) {
+	if root.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft}) || root.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft}) {
 		t.Fatal("transcript consumed an already ended selection drag")
 	}
 }

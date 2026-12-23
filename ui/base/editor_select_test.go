@@ -9,6 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
 // clip stands in for a system clipboard, and can refuse the way a terminal does.
@@ -48,7 +49,7 @@ func shift(code input.Code) input.Key {
 }
 
 func editorWith(value string) *base.Editor {
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetText(value)
 	e.SetCursor(text.Position{})
 	return e
@@ -57,14 +58,14 @@ func editorWith(value string) *base.Editor {
 func TestEditorDefaultBindingsExtendSelection(t *testing.T) {
 	e := editorWith("hello world")
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
 	if got := e.Selected(); got != "hello" {
 		t.Errorf("selected %q, want %q", got, "hello")
 	}
 
 	// And carries on from where it is rather than starting again.
-	e.Handle(shift(input.Right))
+	e.Bindings().Handle(shift(input.Right))
 	if got := e.Selected(); got != "hello " {
 		t.Errorf("extended to %q, want %q", got, "hello ")
 	}
@@ -87,7 +88,7 @@ func TestEditorAnswersTheKeysThatNameItsMovements(t *testing.T) {
 		{key: input.Key{Code: input.Left, Mods: input.Ctrl | input.Shift}, want: 6, selected: " "},
 		{key: shift(input.Home), want: 0, selected: "hello"},
 	} {
-		if !e.Handle(step.key) {
+		if !e.Bindings().Handle(step.key) {
 			t.Fatalf("%+v was not consumed", step.key)
 		}
 		if got := e.Cursor().Byte; got != step.want || e.Selected() != step.selected {
@@ -100,9 +101,9 @@ func TestEditorHonorsExplicitShiftBinding(t *testing.T) {
 	keys := base.DefaultEditorKeys()
 	keys.Bind(base.DeleteForward, input.Shift.With(input.Left))
 	editor := base.NewEditor(base.EditorConfig{Initial: "abcd"})
-	editor.SetKeys(keys)
+	editor.Bindings().SetMap(keys)
 	editor.SetCursor(text.Position{Byte: 2})
-	if !editor.Handle(shift(input.Left)) || editor.Text() != "abd" {
+	if !editor.Bindings().Handle(shift(input.Left)) || editor.Text() != "abd" {
 		t.Fatalf("explicit shifted deletion produced %q, want abd", editor.Text())
 	}
 }
@@ -111,13 +112,13 @@ func TestEditorShiftPrefixReachesMatcher(t *testing.T) {
 	keys := base.DefaultEditorKeys()
 	keys.Bind(base.SelectAll, input.Shift.With(input.Left), input.Ctrl.Rune('a'))
 	editor := base.NewEditor(base.EditorConfig{Initial: "abcd"})
-	editor.SetKeys(keys)
+	editor.Bindings().SetMap(keys)
 	editor.SetCursor(text.Position{Byte: 2})
-	editor.Handle(shift(input.Left))
+	editor.Bindings().Handle(shift(input.Left))
 	if offset := editor.Cursor().Byte; offset != 2 || editor.Selected() != "" {
 		t.Fatal("unfinished shifted sequence changed the selection")
 	}
-	editor.Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl})
+	editor.Bindings().Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl})
 	if got := editor.Selected(); got != "abcd" {
 		t.Fatalf("shifted sequence selected %q, want abcd", got)
 	}
@@ -128,15 +129,15 @@ func TestEditorSelectionExtensionBelongsToTheAction(t *testing.T) {
 	keys.Unbind(input.Shift.With(input.Left))
 	keys.Bind(base.ExtendLeft, input.Ctrl.Rune('b'))
 	editor := base.NewEditor(base.EditorConfig{Initial: "abcd"})
-	editor.SetKeys(keys)
+	editor.Bindings().SetMap(keys)
 	editor.SetCursor(text.Position{Byte: 2})
-	if editor.Handle(shift(input.Left)) {
+	if editor.Bindings().Handle(shift(input.Left)) {
 		t.Fatal("unbound shifted movement was consumed")
 	}
 	if offset := editor.Cursor().Byte; offset != 2 || editor.Selected() != "" {
 		t.Fatal("unbound shifted movement changed the selection")
 	}
-	if !editor.Handle(input.Key{Rune: 'b', Mods: input.Ctrl}) || editor.Selected() != "b" {
+	if !editor.Bindings().Handle(input.Key{Rune: 'b', Mods: input.Ctrl}) || editor.Selected() != "b" {
 		t.Fatal("an extension bound without Shift did not select")
 	}
 	if !editor.Do(base.ExtendLeft) || editor.Selected() != "ab" {
@@ -148,7 +149,7 @@ func TestEditorSelectsBackwards(t *testing.T) {
 	e := editorWith("hello world")
 	e.SetCursor(text.Position{Byte: 5})
 	for range 5 {
-		e.Handle(shift(input.Left))
+		e.Bindings().Handle(shift(input.Left))
 	}
 	if got := e.Selected(); got != "hello" {
 		t.Errorf("selected %q, want %q", got, "hello")
@@ -158,8 +159,8 @@ func TestEditorSelectsBackwards(t *testing.T) {
 func TestEditorSelectsAcrossLines(t *testing.T) {
 	e := editorWith("first\nsecond\nthird")
 	e.SetCursor(text.Position{Byte: 2})
-	e.Handle(shift(input.Down))
-	e.Handle(shift(input.Down))
+	e.Bindings().Handle(shift(input.Down))
+	e.Bindings().Handle(shift(input.Down))
 	if got, want := e.Selected(), "rst\nsecond\nth"; got != want {
 		t.Errorf("selected %q, want %q", got, want)
 	}
@@ -167,12 +168,12 @@ func TestEditorSelectsAcrossLines(t *testing.T) {
 
 func TestMovingWithoutShiftLetsTheSelectionGo(t *testing.T) {
 	e := editorWith("hello world")
-	e.Handle(shift(input.Right))
-	e.Handle(shift(input.Right))
+	e.Bindings().Handle(shift(input.Right))
+	e.Bindings().Handle(shift(input.Right))
 	if e.Selected() == "" {
 		t.Fatal("nothing was selected to begin with")
 	}
-	e.Handle(input.Key{Code: input.Right})
+	e.Bindings().Handle(input.Key{Code: input.Right})
 	if got := e.Selected(); got != "" {
 		t.Errorf("still selected %q after an arrow key", got)
 	}
@@ -204,8 +205,8 @@ func TestSelectingNothingIsNotASelection(t *testing.T) {
 	// A shift-arrow pressed and taken back leaves the anchor on the cursor, and
 	// copying that would put an empty string on the clipboard.
 	e := editorWith("hello")
-	e.Handle(shift(input.Right))
-	e.Handle(shift(input.Left))
+	e.Bindings().Handle(shift(input.Right))
+	e.Bindings().Handle(shift(input.Left))
 	if _, _, ok := e.Selection(); ok {
 		t.Errorf("an anchor on the cursor was reported as a selection of %q", e.Selected())
 	}
@@ -213,7 +214,7 @@ func TestSelectingNothingIsNotASelection(t *testing.T) {
 
 func TestEditorSelectAll(t *testing.T) {
 	e := editorWith("first\nsecond")
-	e.Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Alt})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Alt})
 	if got, want := e.Selected(), "first\nsecond"; got != want {
 		t.Errorf("selected %q, want %q", got, want)
 	}
@@ -224,7 +225,7 @@ func TestEditorSelectAll(t *testing.T) {
 func TestSelectAllDoesNotTakeTheStartOfTheLine(t *testing.T) {
 	e := editorWith("hello")
 	e.SetCursor(text.Position{Byte: 5})
-	e.Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'a', Mods: input.Ctrl})
 	if col := e.Cursor().Byte; col != 0 {
 		t.Errorf("the cursor is at column %d, want the start of the line", col)
 	}
@@ -236,9 +237,9 @@ func TestSelectAllDoesNotTakeTheStartOfTheLine(t *testing.T) {
 func TestTypingReplacesASelection(t *testing.T) {
 	e := editorWith("hello world")
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
-	e.Handle(input.Key{Code: input.Character, Rune: 'b'})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'b'})
 	if got, want := e.Text(), "b world"; got != want {
 		t.Errorf("text = %q, want %q", got, want)
 	}
@@ -250,7 +251,7 @@ func TestTypingReplacesASelection(t *testing.T) {
 func TestNewlineReplacesASelection(t *testing.T) {
 	e := editorWith("hello world")
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
 	e.Newline()
 	if got, want := e.Text(), "\n world"; got != want {
@@ -266,9 +267,9 @@ func TestNewlineReplacesASelection(t *testing.T) {
 func TestTypingOverASelectionIsOneStepToUndo(t *testing.T) {
 	e := editorWith("hello world")
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
-	e.Handle(input.Key{Code: input.Character, Rune: 'b'})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'b'})
 	e.Undo()
 	if got, want := e.Text(), "hello world"; got != want {
 		t.Errorf("one undo gave %q, want %q", got, want)
@@ -281,10 +282,10 @@ func TestTypingOverASelectionIsOneStepToUndo(t *testing.T) {
 func TestUndoRestoresBackwardSelectionForReplacement(t *testing.T) {
 	e := editorWith("检查几！")
 	e.SetCursor(text.Position{Byte: len("检查几")})
-	e.Handle(shift(input.Left))
+	e.Bindings().Handle(shift(input.Left))
 	before := e.Cursor()
-	e.Handle(input.Key{Code: input.Character, Rune: '2'})
-	e.Handle(input.Key{Code: input.Character, Rune: '3'})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: '2'})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: '3'})
 	e.Undo()
 	if e.Selected() != "几" || e.Cursor() != before {
 		t.Fatalf("undo left selection %q at %v, want 几 at %v", e.Selected(), e.Cursor(), before)
@@ -312,9 +313,9 @@ func TestDeletingWithASelectionTakesTheSelection(t *testing.T) {
 			e := editorWith("hello world")
 			e.SetCursor(text.Position{Byte: 6})
 			for range 5 {
-				e.Handle(shift(input.Right))
+				e.Bindings().Handle(shift(input.Right))
 			}
-			e.Handle(tc.key)
+			e.Bindings().Handle(tc.key)
 			if got, want := e.Text(), "hello "; got != want {
 				t.Errorf("text = %q, want %q", got, want)
 			}
@@ -327,9 +328,9 @@ func TestEditorCopiesToTheClipboard(t *testing.T) {
 	e := editorWith("hello world")
 	e.SetClipboard(c)
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
-	e.Handle(input.Key{Code: input.Character, Rune: 'c', Mods: input.Alt})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'c', Mods: input.Alt})
 
 	if c.held != "hello" {
 		t.Errorf("the clipboard holds %q, want %q", c.held, "hello")
@@ -344,9 +345,9 @@ func TestEditorCutsToTheClipboard(t *testing.T) {
 	e := editorWith("hello world")
 	e.SetClipboard(c)
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
-	e.Handle(input.Key{Code: input.Character, Rune: 'x', Mods: input.Alt})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'x', Mods: input.Alt})
 
 	if c.held != "hello" {
 		t.Errorf("the clipboard holds %q", c.held)
@@ -364,7 +365,7 @@ func TestCutKeepsTheTextWhenTheClipboardRefusesIt(t *testing.T) {
 	e := editorWith("hello world")
 	e.SetClipboard(c)
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
 	if err := e.Cut(); !errors.Is(err, errClipboardRefused) {
 		t.Errorf("a refused cut reported %v", err)
@@ -378,7 +379,7 @@ func TestEditorAsksTheClipboardForAPaste(t *testing.T) {
 	c := &clip{}
 	e := editorWith("")
 	e.SetClipboard(c)
-	e.Handle(input.Key{Code: input.Character, Rune: 'v', Mods: input.Alt})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'v', Mods: input.Alt})
 	if c.asked != 1 {
 		t.Fatalf("the clipboard was asked %d times, want 1", c.asked)
 	}
@@ -408,9 +409,9 @@ func TestEditorWithoutAClipboardRefusesEveryDirection(t *testing.T) {
 func TestPastingReplacesASelection(t *testing.T) {
 	e := editorWith("hello world")
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
-	e.Handle(input.Paste{Text: "goodbye"})
+	scenetest.For(t).Mount(e).Handle(input.Paste{Text: "goodbye"})
 	if got, want := e.Text(), "goodbye world"; got != want {
 		t.Errorf("text = %q, want %q", got, want)
 	}
@@ -418,7 +419,7 @@ func TestPastingReplacesASelection(t *testing.T) {
 
 func TestShiftWithSomethingThatIsNotAMovementStillTypes(t *testing.T) {
 	e := editorWith("")
-	e.Handle(input.Key{Code: input.Character, Rune: 'A', Mods: input.Shift})
+	e.Bindings().Handle(input.Key{Code: input.Character, Rune: 'A', Mods: input.Shift})
 	if got := e.Text(); got != "A" {
 		t.Errorf("text = %q, want %q", got, "A")
 	}
@@ -463,12 +464,12 @@ func TestKeyboardCopyReportsARefusalUntilACopySucceeds(t *testing.T) {
 	e.SetClipboard(c)
 	e.SelectAll()
 	copyKey := input.Key{Code: input.Character, Rune: 'c', Mods: input.Alt}
-	e.Handle(copyKey)
+	e.Bindings().Handle(copyKey)
 	if !errors.Is(e.ClipboardError(), errClipboardRefused) {
 		t.Fatalf("refused keyboard copy left feedback %v", e.ClipboardError())
 	}
 	c.refuse = false
-	e.Handle(copyKey)
+	e.Bindings().Handle(copyKey)
 	if e.ClipboardError() != nil || c.held != "hello" {
 		t.Fatalf("successful copy left feedback %v and clipboard %q", e.ClipboardError(), c.held)
 	}

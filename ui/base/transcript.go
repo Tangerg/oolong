@@ -8,7 +8,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/persistent"
@@ -66,7 +65,8 @@ type TranscriptConfig struct {
 	// A hard limit must leave room for one more reference.
 	KeepCompleted int
 	MaxItems      int
-	Keys          *keymap.Map
+	// Keys of nil uses [DefaultScrollKeys].
+	Keys *keymap.Map
 }
 
 // Transcript owns retained references and reading behavior. Content semantics
@@ -74,12 +74,12 @@ type TranscriptConfig struct {
 // publisher accepts an immutable capture. Layout is a scene-owned projection.
 // Commands belong to the UI owner and reject mutation during scene presentation
 // or content capture. Revision and row counters panic rather than wrap identities.
-// A Transcript must not be copied after first use.
+// Construct it with [NewTranscript]. A Transcript must not be copied after first use.
 type Transcript struct {
 	namespace       *byte // Does not retain content when an endpoint outlives the transcript.
 	search          transcriptSearch
 	policy          transcriptPolicy
-	keys            keyBinding
+	keys            *Bindings
 	closed          bool
 	entries         fifo.Queue[*TranscriptItem]
 	next            BlockID
@@ -146,30 +146,15 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	t := new(Transcript)
-	t.initializeAs(cfg)
-	return t
-}
-
-func (t *Transcript) initialize() {
-	if t.element.IsZero() {
-		t.initializeAs(TranscriptConfig{})
-	}
-}
-
-func (t *Transcript) initializeAs(cfg TranscriptConfig) {
-	t.policy = transcriptPolicy{
+	t := &Transcript{namespace: new(byte), next: 1, policy: transcriptPolicy{
 		gesture: cfg.Gesture, retired: cfg.Retired, name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
 		publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.itemLimit(),
-	}
-	t.keys.current = cfg.Keys
-	t.namespace = new(byte)
-	t.next = 1
-	t.scroll.ToBottom()
+	}}
+	open := func() bool { return !t.closed }
 	t.element = scene.NewElement(scene.ElementConfig{
-		Key:       strings.Clone(cfg.Key),
-		Enabled:   func() bool { return !t.closed },
-		Focusable: func() bool { return true },
+		Key:       cfg.Key,
+		Enabled:   open,
+		Focusable: always,
 		Content:   func() scene.ContentVersion { return scene.ContentVersion{Revision: t.ContentRevision()} },
 		Semantics: func() scene.Semantic {
 			availability := scene.ContentLive
@@ -178,7 +163,7 @@ func (t *Transcript) initializeAs(cfg TranscriptConfig) {
 			}
 			return scene.Semantic{Role: scene.RoleDocument, Name: t.policy.name, Availability: availability}
 		},
-		Handle:  t.handle,
+		Handle:  t.handleEvent,
 		Actions: []scene.ActionBinding{t.scroll.action("Scroll document", nil)},
 		Paint: func(frame scene.Frame) {
 			view := t.StageWindow(frame)
@@ -190,16 +175,17 @@ func (t *Transcript) initializeAs(cfg TranscriptConfig) {
 	t.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
 		return t.placeTarget(t.retained(), target, from)
 	}
+	t.scroll.ToBottom()
 	t.selection.element = t.element
 	t.sticky.element = t.element
-	t.keys.attach(t.element)
+	t.keys = newBindings(bindingsConfig{element: t.element, keys: cfg.Keys, defaults: scrollKeys, do: t.Do, live: open})
 	if t.policy.publisher != nil {
 		t.stopPublication = t.policy.publisher.Subscribe(t.RetryPublication)
 	}
+	return t
 }
 
 func (t *Transcript) assertMutable() {
-	t.initialize()
 	if err := t.element.CheckMutation(); err != nil {
 		panic(err)
 	}
@@ -219,15 +205,14 @@ func (t *Transcript) changed(id BlockID) {
 	t.element.Invalidate()
 }
 
-func (t *Transcript) Element() scene.Element { t.initialize(); return t.element }
+func (t *Transcript) Element() scene.Element { return t.element }
+
+// Bindings reads [DefaultScrollKeys] until a map is set. A closed transcript answers no
+// key.
+func (t *Transcript) Bindings() *Bindings { return t.keys }
 
 // Scroll returns the owned reading-intent controller, not a copy of its current projection.
-func (t *Transcript) Scroll() *Scroll { t.initialize(); return &t.scroll }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (t *Transcript) KeysFor(action keymap.Action) []input.Keys {
-	return t.keys.bound(scrollKeys, action)
-}
+func (t *Transcript) Scroll() *Scroll { return &t.scroll }
 
 // Current is the item commands act on, such as the one a copy reads, and whether
 // there is one. Retention retires the oldest items first; when it retires the
@@ -356,9 +341,6 @@ func (t *Transcript) ContentRevision() uint64 { return t.revision }
 func (t *Transcript) FirstBlock() BlockID {
 	if t.entries.Len() > 0 {
 		return t.entries.At(0).id
-	}
-	if t.next == 0 {
-		return 1
 	}
 	return t.next
 }
@@ -501,7 +483,6 @@ func (t *Transcript) Close() {
 	if t.closed {
 		return
 	}
-	t.initialize()
 	if err := t.element.CheckMutation(); err != nil {
 		panic(err)
 	}
@@ -518,7 +499,7 @@ func (t *Transcript) Close() {
 	}
 	t.entries.Clear()
 	t.current = 0
-	t.keys.Clear()
+	t.keys.reset(nil)
 	t.selection.clear()
 	t.sticky.setBlocks(nil)
 	// Close must release its projections even if no later frame is painted.

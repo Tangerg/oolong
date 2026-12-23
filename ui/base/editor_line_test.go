@@ -28,11 +28,11 @@ func TestAFieldGivingUpFocusCancelsItsPartialBinding(t *testing.T) {
 	})
 	keys.Bind(base.MoveLeft, input.Chord{Rune: 'g'})
 	keys.Bind(base.MoveRight, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-	e := &base.Editor{}
-	e.SetKeys(keys)
+	e := base.NewEditor(base.EditorConfig{})
+	e.Bindings().SetMap(keys)
 	e.SetText("ab")
 
-	if !e.Handle(input.Key{Rune: 'g'}) || resolve == nil {
+	if !e.Bindings().Handle(input.Key{Rune: 'g'}) || resolve == nil {
 		t.Fatal("the ambiguous first chord was not held")
 	}
 	scenes.Focus(e, false)
@@ -49,13 +49,13 @@ func TestAFieldThatHoldsOneLineNeverGetsASecond(t *testing.T) {
 	// Every way text arrives goes through the same rule, because a rule kept in four
 	// places out of five is a rule with a way round it. A break becomes a space: it is
 	// what the text meant, and dropping it would join two words.
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetSingleLine(true)
 	e.SetText("one\ntwo")
 	if got := e.Text(); got != "one two" {
 		t.Fatalf("after SetText = %q", got)
 	}
-	e.Handle(input.Paste{Text: "\nthree\nfour"})
+	scenetest.For(t).Mount(e).Handle(input.Paste{Text: "\nthree\nfour"})
 	if got := e.Text(); got != "one two three four" {
 		t.Fatalf("after a paste = %q", got)
 	}
@@ -71,7 +71,7 @@ func TestAFieldThatHoldsOneLineNeverGetsASecond(t *testing.T) {
 func TestAFieldThatHoldsOneLineSlidesSidewaysToKeepTheCursorInView(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetSingleLine(true)
 	e.SetText("abcdefghij")
 
@@ -90,7 +90,7 @@ func TestAFieldThatHoldsOneLineComesBackWhenItsTextGetsShorter(t *testing.T) {
 
 	// Otherwise a deletion leaves the field showing its end with blank columns to the
 	// right of text that would have fitted.
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetSingleLine(true)
 	e.SetText("abcdefghij")
 	scenes.Paint(5, 1, e)
@@ -104,7 +104,7 @@ func TestAFieldThatHoldsOneLineComesBackWhenItsTextGetsShorter(t *testing.T) {
 func TestAMaskedFieldShowsNothingItHolds(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("•")
 	e.SetText("secret")
 	rows := scenes.Paint(8, 1, e)
@@ -120,7 +120,7 @@ func TestAMaskedFieldPutsTheCursorWhereTheMaskIs(t *testing.T) {
 	// The mask is one cluster per cluster and a different count of bytes, so every
 	// position has to be translated. A cursor placed from the text's own offsets would
 	// sit wherever the two happened to agree.
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("••")
 	e.SetText("ab")
 	e.SetCursor(text.Position{Byte: 1})
@@ -137,7 +137,7 @@ func TestAMaskedFieldPutsTheCursorWhereTheMaskIs(t *testing.T) {
 func TestAnEditorPublishesItsCursorStyleWithItsFrame(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetCursorStyle(grid.CursorStyle{Shape: grid.CursorBar, Blink: true})
 
 	screen := grid.NewScreen(8, 1)
@@ -150,12 +150,12 @@ func TestAnEditorPublishesItsCursorStyleWithItsFrame(t *testing.T) {
 func TestAClickInAMaskedFieldLandsOnTheClusterItIsUnder(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("••")
 	e.SetText("abc")
 	scenes.Paint(10, 1, e)
 
-	e.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(4, 0)})
+	scenes.Mount(e).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(4, 0)})
 	if col := e.Cursor().Byte; col != 2 {
 		t.Fatalf("cursor at byte %d, want the third cluster", col)
 	}
@@ -164,7 +164,7 @@ func TestAClickInAMaskedFieldLandsOnTheClusterItIsUnder(t *testing.T) {
 func TestAMaskedFieldHoldsOneLineWhetherOrNotItWasAsked(t *testing.T) {
 	// A secret is one value, and where to break a line nobody can read is not a
 	// question worth an answer.
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("*")
 	e.SetText("a\nb")
 	if got := e.Text(); got != "a b" {
@@ -204,7 +204,7 @@ func TestEnablingOneLineModeSettlesExistingContent(t *testing.T) {
 }
 
 func TestOneLineModeCannotRestoreMultilineHistory(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("first\nsecond")
 	editor.SetText("current")
 	editor.SetSingleLine(true)
@@ -239,7 +239,7 @@ func TestEditorRejectsAMaskWithNoStableCellGeometry(t *testing.T) {
 					t.Fatalf("SetMask(%q) did not panic", mask)
 				}
 			}()
-			var editor base.Editor
+			editor := base.NewEditor(base.EditorConfig{})
 			editor.SetMask(mask)
 		})
 	}
@@ -297,11 +297,17 @@ func TestEveryTextEntryPathBuildsTheSameTerminalSafeDocument(t *testing.T) {
 	}{
 		{"set", func(e *base.Editor) { e.SetText(source) }},
 		{"insert", func(e *base.Editor) { e.Insert(source) }},
-		{"paste", func(e *base.Editor) { e.Handle(input.Paste{Text: source}) }},
+		{"paste", func(e *base.Editor) {
+			root := scenetest.For(t).Mount(e)
+			var parser input.Parser
+			for _, event := range parser.Feed([]byte("\x1b[200~" + source + "\x1b[201~")) {
+				root.Handle(event)
+			}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var editor base.Editor
-			tc.put(&editor)
+			editor := base.NewEditor(base.EditorConfig{})
+			tc.put(editor)
 			if got := editor.Text(); got != want {
 				t.Fatalf("stored %q, want %q", got, want)
 			}
@@ -395,7 +401,7 @@ func TestAMaskThatWouldJoinItsOwnNextCopyIsRefused(t *testing.T) {
 func TestAMaskOfSeveralClustersIsStillAMask(t *testing.T) {
 	// The rule is about joining, not about counting: a mask is whatever is drawn in
 	// place of one grapheme, and it may be more than one cluster of it.
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetMask("••")
 	if e.Mask() != "••" {
 		t.Fatalf("mask = %q", e.Mask())

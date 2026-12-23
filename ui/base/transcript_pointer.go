@@ -26,26 +26,16 @@ type TranscriptGesture struct {
 	Range TextRange
 }
 
-func (t *Transcript) handle(event scene.Event) scene.EventResult {
-	if t.closed {
-		return scene.EventResult{}
-	}
-	presented, valid := event.Read(&t.presentation)
-	return event.Result(t.handleInput(event.Input(), presented, valid))
-}
-
-// Handle changes reading intent through the same owner used by scene actions.
-// It panics if the transcript is closed or its scene forbids model mutation.
-func (t *Transcript) Handle(event input.Event) bool {
-	return t.handleInput(event, t.presentation.Value(), true)
-}
-
-func (t *Transcript) handleInput(event input.Event, presented transcriptPresentation, valid bool) bool {
-	t.assertMutable()
-	mouse, ok := event.(input.Mouse)
+func (t *Transcript) handleEvent(event scene.Event) scene.EventResult {
+	mouse, ok := event.Input().(input.Mouse)
 	if !ok {
-		return t.keys.handle(event, &t.element, scrollKeys, t.Do)
+		return t.keys.answer(event)
 	}
+	return event.Result(!t.closed && t.handleMouse(event, mouse))
+}
+
+func (t *Transcript) handleMouse(event scene.Event, mouse input.Mouse) bool {
+	presented, valid := event.Read(&t.presentation)
 	if t.scroll.HandleWheel(mouse) {
 		t.selection.cancel()
 		return true

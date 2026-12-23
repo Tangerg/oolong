@@ -178,8 +178,8 @@ func TestAWindowDoesNotTransferOwnershipToTheSameContent(t *testing.T) {
 func TestAnEmptyWindowDrawsNothingAndAnswersNothing(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	p := &base.Viewport{}
-	if !p.Content().IsZero() || p.HeightForWidth(6) != 0 || p.Handle(input.Key{Code: input.Down}) {
+	p := base.NewViewport(base.ViewportConfig{})
+	if !p.Content().IsZero() || p.HeightForWidth(6) != 0 || p.Bindings().Handle(input.Key{Code: input.Down}) {
 		t.Fatal("an empty viewport reported content or consumed input before mounting")
 	}
 	scenes.Paint(6, 3, p)

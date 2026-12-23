@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -47,8 +46,7 @@ func (c Candidate) DisplayLabel() string {
 
 // Completion displays and navigates candidates for a token. The caller supplies
 // the candidates, implements acceptance and chooses where the list is drawn.
-// The zero value is closed and ready to use. A Completion must not be copied
-// after first use.
+// Construct it with [NewCompletion]. A Completion must not be copied after first use.
 type Completion struct {
 	element scene.Element
 
@@ -98,9 +96,8 @@ type CompletionConfig struct {
 	// MaxRows caps how tall the list gets, so a thousand files do not become a
 	// thousand rows. Zero uses [DefaultCompletionRows].
 	MaxRows int
-	// Keys say which keystrokes produce which of the actions a completion answers to:
-	// its own two, and the list movement inside it. Nil reads through
-	// [DefaultCompletionKeys].
+	// Keys binds the completion's own two actions and the list movement inside it. Nil
+	// uses [DefaultCompletionKeys].
 	Keys *keymap.Map
 	// Accept is called when the user takes a candidate, with the token it replaces.
 	// The completion has closed itself by then, so this is free to change the text
@@ -119,12 +116,49 @@ func NewCompletion(config CompletionConfig) *Completion {
 		look: config.Look, currentToken: config.CurrentToken, renderer: config.Renderer,
 		maxRows: config.MaxRows, accept: config.Accept,
 	}
+	c.element = scene.NewElement(scene.ElementConfig{
+		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
+		Handle: c.list.handleEvent, Content: c.list.contentVersion,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
+		}, Actions: append([]scene.ActionBinding{c.acceptAction(), c.dismissAction()}, collectionActions(&c.list, Candidate.snapshot)...),
+	})
+	list := ListConfig[Candidate]{}
 	if config.ClickAccept {
-		c.list.activate = func(at int, _ Candidate) { c.acceptIndex(at) }
+		list.Activate = func(at int, _ Candidate) { c.acceptIndex(at) }
 	}
-	c.list.keys.current = config.Keys
+	c.list.configure(c.element, list)
+	c.list.bind(config.Keys, completionKeys, c.keyAction)
+	c.list.keys.live = func() bool { return c.Open() || c.Pending() }
 	return c
 }
+
+func (c *Completion) acceptAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[CollectionIndex, Candidate]{ID: scene.ActionActivate, Label: "Accept completion", Availability: func(address CollectionIndex) scene.Availability {
+		if !c.Open() || c.accept == nil {
+			return scene.Unavailable("completion is not accepting")
+		}
+		return c.list.indexAvailability(address)
+	}, Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[Candidate], error) {
+		result, _ := c.acceptIndex(address.Index)
+		return result, nil
+	}}).Binding()
+}
+
+func (c *Completion) dismissAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss completion", Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
+		return scene.ActionResult[struct{}]{State: scene.AppliedIf(c.suppress())}, nil
+	}}).Binding()
+}
+
+// Element is the completion's one candidate-list identity. It receives pointer
+// input while keyboard focus remains with the composing editor.
+func (c *Completion) Element() scene.Element { return c.element }
+
+// Bindings reads [DefaultCompletionKeys] until a map is set. The composition passes it
+// the keys its editor receives, before the editor sees them. A completion with nothing
+// to offer answers no key; one waiting for its candidates can only be dismissed.
+func (c *Completion) Bindings() *Bindings { return c.list.keys }
 
 // CompletionRequest identifies one query, even when another query uses
 // exactly the same token. Its zero value cannot deliver candidates.
@@ -224,7 +258,7 @@ func (c *Completion) replace(next completionQuery, candidates []Candidate) (curr
 			current = current && revision == c.list.contentRevision
 		}()
 	}
-	return c.list.keys.Reset(func() {
+	return c.list.keys.reset(func() {
 		c.query = next
 		items := ownCandidates(c.list.items, candidates)
 		c.list.installItems(items, 0)
@@ -246,7 +280,7 @@ func (c *Completion) valid(offered Token) bool {
 	if c.currentToken == nil {
 		return true
 	}
-	return readProjection(c.Element(), func() bool {
+	return readProjection(c.element, func() bool {
 		token, ok := c.currentToken()
 		return ok && token == offered
 	})
@@ -289,19 +323,6 @@ func ownCandidates(dst, src []Candidate) []Candidate {
 		cloneCandidateMatches(item)
 	}
 	return items
-}
-
-// Handle routes navigation and acceptance to a visible list. Dismissal is
-// also available while a query is pending.
-func (c *Completion) Handle(ev input.Event) bool {
-	requireMutable(c.element)
-	if !c.Open() {
-		return c.Pending() && c.list.handleKey(ev, completionKeys, c.keyboardAction)
-	}
-	if mouse, ok := ev.(input.Mouse); ok {
-		return c.list.Handle(mouse)
-	}
-	return c.list.handleKey(ev, completionKeys, c.keyboardAction)
 }
 
 // Do runs the completion's actions and the list's.
@@ -364,9 +385,7 @@ func (c *Completion) HeightForWidth(int) int {
 // width when measured across, so a panel or box around it adds its own frame
 // instead of its caller adding the frame to this.
 func (c *Completion) Width() int {
-	var widest int
-	c.Element().ReadOnly(func() { widest = c.widest() })
-	return widest
+	return readProjection(c.element, c.widest)
 }
 
 // widest measures the rows; renderer callbacks need the read-only projection
@@ -493,7 +512,7 @@ func (c *Completion) CurrentToken() (Token, bool) {
 	}
 	var token Token
 	var current bool
-	c.Element().ReadOnly(func() { token, current = c.currentToken() })
+	c.element.ReadOnly(func() { token, current = c.currentToken() })
 	return token, current
 }
 
@@ -525,51 +544,10 @@ func (c *Completion) Accept() func(Candidate, Token) { return c.accept }
 func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	element := c.element
 	requireMutable(element)
-	c.list.keys.Reset(func() {
+	c.list.keys.reset(func() {
 		c.accept = value
 		element.Invalidate()
 	})
-}
-
-func (c *Completion) Keys() *keymap.Map { return c.list.Keys() }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (c *Completion) KeysFor(action keymap.Action) []input.Keys {
-	return c.list.keys.bound(completionKeys, action)
-}
-
-func (c *Completion) SetKeys(keys *keymap.Map) {
-	c.list.SetKeys(keys)
-}
-
-// Element is the completion's one candidate-list identity. It receives pointer
-// input while keyboard focus remains with the composing editor.
-func (c *Completion) Element() scene.Element {
-	if c.element.IsZero() {
-		accept := scene.NewAction(scene.ActionConfig[CollectionIndex, Candidate]{ID: scene.ActionActivate, Label: "Accept completion", Availability: func(address CollectionIndex) scene.Availability {
-			if !c.Open() || c.accept == nil {
-				return scene.Unavailable("completion is not accepting")
-			}
-			return c.list.indexAvailability(address)
-		}, Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[Candidate], error) {
-			result, _ := c.acceptIndex(address.Index)
-			return result, nil
-		}})
-		dismiss := scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss completion", Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
-			state := scene.AppliedIf(c.suppress())
-			return scene.ActionResult[struct{}]{State: state}, nil
-		}})
-		c.element = scene.NewElement(scene.ElementConfig{
-			Enabled: c.Open, Measure: c.measure, Paint: c.Draw, Handle: func(event scene.Event) scene.EventResult {
-				return partEvent(event, c.Handle, &c.list.geometry, &c.list.pointer.geometry)
-			}, Content: c.list.contentVersion,
-			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
-			}, Actions: append([]scene.ActionBinding{accept.Binding(), dismiss.Binding()}, collectionActions(&c.list, Candidate.snapshot)...),
-		})
-		c.list.adopt(c.element)
-	}
-	return c.element
 }
 
 // Bind follows document, cursor, selection and focus changes through CurrentToken.
@@ -641,10 +619,13 @@ func (c *Completion) Submit(complete bool) bool {
 	if complete {
 		return !c.Dismiss()
 	}
-	return c.keyboardAction(Accept)
+	return c.keyAction(Accept)
 }
 
-func (c *Completion) keyboardAction(action keymap.Action) bool {
+// keyAction is Do for a key. It accepts only a candidate the reader could see under
+// the cursor, and keeps an acceptance typed while the query is pending from reaching
+// whatever else would answer it.
+func (c *Completion) keyAction(action keymap.Action) bool {
 	if action != Accept && action != Activate {
 		return c.Do(action)
 	}

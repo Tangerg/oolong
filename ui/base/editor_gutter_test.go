@@ -37,7 +37,7 @@ func (g *recordingGutter) Draw(_ grid.View, rows []text.Row) {
 func TestEditorGutterSharesTheEditorsWrapAndGeometry(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetGutter(numberedGutter{})
 	editor.SetText("alpha beta\nx")
 
@@ -59,7 +59,7 @@ func TestEditorGutterSharesTheEditorsWrapAndGeometry(t *testing.T) {
 	}
 
 	editor.SetCursor(text.Position{})
-	if editor.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if scenes.Mount(editor).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("mouse press in the committed gutter was consumed")
 	}
 
@@ -73,7 +73,7 @@ func TestMaskedEditorDoesNotDiscloseItsValueToAGutter(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	gutter := &recordingGutter{}
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetGutter(gutter)
 	editor.SetMask("•")
 	editor.SetText("secret")

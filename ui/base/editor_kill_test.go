@@ -10,7 +10,7 @@ import (
 
 func TestPaintingAnEditorPreservesRedoAndYank(t *testing.T) {
 	scenes := scenetest.For(t)
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("one two")
 	editor.KillToStart()
 	editor.Undo()
@@ -27,7 +27,7 @@ func TestPaintingAnEditorPreservesRedoAndYank(t *testing.T) {
 }
 
 func TestConsecutiveBackwardKillsAccumulateInReadingOrder(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("one two three")
 	editor.Do(base.DeleteWordBack)
 	editor.Do(base.DeleteWordBack)
@@ -42,7 +42,7 @@ func TestConsecutiveBackwardKillsAccumulateInReadingOrder(t *testing.T) {
 }
 
 func TestConsecutiveForwardKillsAccumulateAcrossALineBreak(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("keep one\ntwo")
 	editor.SetCursor(text.Position{Byte: len("keep ")})
 	editor.Do(base.KillToEnd)
@@ -59,7 +59,7 @@ func TestConsecutiveForwardKillsAccumulateAcrossALineBreak(t *testing.T) {
 }
 
 func TestYankPopCyclesOlderKills(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	for _, text := range []string{"one", "two", "three"} {
 		editor.SetText(text)
 		editor.Do(base.DeleteWordBack)
@@ -85,7 +85,7 @@ func TestYankPopCyclesOlderKills(t *testing.T) {
 }
 
 func TestAnInterveningActionEndsYankPop(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	for _, text := range []string{"old", "new"} {
 		editor.SetText(text)
 		editor.Do(base.DeleteWordBack)

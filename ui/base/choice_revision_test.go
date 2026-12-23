@@ -134,12 +134,12 @@ func TestMultiSelectAliasesReadTheirCanonicalPayload(t *testing.T) {
 }
 
 func TestEmptyChoiceOwnersDoNotInventAnswerChanges(t *testing.T) {
-	var single base.Select[string]
-	var multiple base.MultiSelect[string]
+	single := base.NewSelect(base.SelectConfig[string]{})
+	multiple := base.NewMultiSelect(base.MultiSelectConfig[string]{})
 	for _, field := range []interface {
 		base.Field
 		SetOptions(options []base.Option[string])
-	}{&single, &multiple} {
+	}{single, multiple} {
 		before := field.Revision()
 		field.SetOptions(nil)
 		if field.Revision() != before {

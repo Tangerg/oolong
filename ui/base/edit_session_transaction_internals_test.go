@@ -7,14 +7,14 @@ import (
 )
 
 func TestEditSessionResetRegistersOnlyRealViews(t *testing.T) {
-	var session EditSession
+	session := NewEditSession(EditSessionConfig{})
 	for _, value := range []string{"first\r\nsecond", "replacement", "replacement"} {
 		session.Reset(value)
 		if live := session.views.Live(); len(live) != 0 {
 			t.Fatalf("reset registered %d views without an editor", len(live))
 		}
 	}
-	view := NewEditor(EditorConfig{Session: &session})
+	view := NewEditor(EditorConfig{Session: session})
 	session.Reset("next")
 	if live := session.views.Live(); len(live) != 1 || live[0] != view {
 		t.Fatal("reset changed the set of document views")
@@ -27,7 +27,7 @@ func TestEditSessionResetRegistersOnlyRealViews(t *testing.T) {
 
 func TestRetainedDocumentReleasesItsOriginalEditor(t *testing.T) {
 	for _, create := range []func() *Editor{
-		func() *Editor { return new(Editor) },
+		func() *Editor { return NewEditor(EditorConfig{}) },
 		func() *Editor { return NewEditor(EditorConfig{Initial: "draft"}) },
 	} {
 		session, reference := func() (*EditSession, weak.Pointer[Editor]) {

@@ -15,36 +15,20 @@ import (
 )
 
 // List owns one-row items, selection and scrolling. Moving the cursor keeps it
-// visible; Row supplies appearance. The zero value is ready. A List must not be
+// visible; Row supplies appearance. Construct it with [NewList]. A List must not be
 // copied after first use.
 type List[T any] struct {
 	rows[T]
 }
 
-// A promoted method would fault on the embedded field before checking its owner.
-func (l *List[T]) requiredRows() *rows[T] {
-	if l == nil {
-		panic("base: nil list")
-	}
-	return &l.rows
-}
-
-// Len returns the item count. It panics on a nil List.
-func (l *List[T]) Len() int { return l.requiredRows().Len() }
-
-// At returns the item and whether index is in bounds. It panics on a nil List
-// even when index is negative.
-func (l *List[T]) At(index int) (T, bool) { return l.requiredRows().At(index) }
-
 // rows is what every list-shaped controller shares: owned items, the cursor,
-// scrolling, pointer routing and navigation keys. It has no element of its own;
-// the controller that embeds it supplies the one identity its scene sees, so no
-// collaborator can construct a second identity for the same rows. A controller
-// with its own replacement policy, such as Table's sort, shadows SetItems.
+// scrolling, pointer routing and navigation keys. The controller that embeds it
+// supplies the one element its scene sees, so no collaborator can construct a second
+// identity for the same rows. A controller with its own replacement policy, such as
+// Table's sort, shadows SetItems.
 type rows[T any] struct {
-	changes  subscriptions[struct{}]
-	element  scene.Element
-	geometry eventGeometry
+	changes subscriptions[struct{}]
+	element scene.Element
 
 	// items are private so replacing them cannot bypass selection clamping or leave
 	// committed routing totals describing a collection the list no longer owns.
@@ -52,8 +36,7 @@ type rows[T any] struct {
 	// Indices distinguish equal items for row appearance. Callbacks run during drawing
 	// and must be observationally pure.
 	rowPainter func(v grid.View, at int, item T, selected bool)
-	// Nil uses [DefaultListKeys].
-	keys keyBinding
+	keys       *Bindings
 	// Wrap enables movement across the ends; the default stops at each end.
 	wrap     bool
 	activate func(at int, item T)
@@ -66,7 +49,8 @@ type rows[T any] struct {
 	onAction        func(int, T, keymap.Action)
 	followSelection bool
 
-	// Cursor movement revokes delayed row actions without changing row addresses.
+	// version identifies the item under the cursor. Keys act on that item, so moving
+	// the cursor revokes a sequence still waiting without changing row addresses.
 	version         *byte
 	contentRevision uint64
 	selected        int
@@ -101,8 +85,9 @@ type ListConfig[T any] struct {
 	FollowSelection bool
 	Items           []T
 	Row             func(grid.View, int, T, bool)
-	Keys            *keymap.Map
-	Wrap            bool
+	// Keys of nil uses [DefaultListKeys].
+	Keys *keymap.Map
+	Wrap bool
 	// Activate opens or chooses an item: the [Activate] key on the item under the
 	// cursor, or a click that presses and releases the same row. It runs on the UI
 	// owner and may change the list. Nil leaves the list to selection alone, and
@@ -117,34 +102,50 @@ type ListConfig[T any] struct {
 // NewList panics when both Row and InteractiveRow supply a painter.
 func NewList[T any](config ListConfig[T]) *List[T] {
 	l := &List[T]{}
-	l.configure(config, l.Element)
+	element := scene.NewElement(scene.ElementConfig{
+		Measure: layout.MeasureRows(l.HeightForWidth), Paint: l.Draw,
+		Handle: l.handleEvent, Focusable: always, FocusChanged: l.focusChanged,
+		Content: l.contentVersion,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(l.Selected())}
+		}, Actions: append(collectionActions(&l.rows, unchangedItem[T]), collectionActivateAction(&l.rows)),
+	})
+	l.configure(element, config)
+	l.bind(config.Keys, listKeys, l.keyAction)
 	l.SetItems(config.Items)
 	return l
 }
 
-// configure installs construction settings before the rows have an identity.
-func (l *rows[T]) configure(config ListConfig[T], owner func() scene.Element) {
-	l.rowPainter, l.keys.current, l.wrap = config.Row, config.Keys, config.Wrap
+// configure installs the settings a [ListConfig] shares with every list-shaped
+// controller, under the one element that controller built.
+func (l *rows[T]) configure(element scene.Element, config ListConfig[T]) {
 	if config.InteractiveRow != nil && config.Row != nil {
 		panic("base: list has two row painters")
 	}
+	l.element, l.scroll.element, l.scroll.place = element, element, l.placeTarget
+	l.rowPainter, l.wrap, l.activate = config.Row, config.Wrap, config.Activate
 	l.interactive, l.onAction, l.followSelection = config.InteractiveRow, config.Action, config.FollowSelection
-	l.activate = config.Activate
 	if same := config.Same; same != nil {
 		l.indexOf = func(current T, items []T) int {
-			return readProjection(owner(), func() int {
+			return readProjection(l.element, func() int {
 				return slices.IndexFunc(items, func(item T) bool { return same(current, item) })
 			})
 		}
 	}
 }
 
-// adopt makes element the identity these rows mutate, scroll and bind keys under.
-func (l *rows[T]) adopt(element scene.Element) {
-	l.element = element
-	l.scroll.element, l.scroll.place = element, l.placeTarget
-	l.keys.attach(element)
+// bind connects the keys that run do on the item under the cursor.
+func (l *rows[T]) bind(keys *keymap.Map, defaults func() *keymap.Map, do func(keymap.Action) bool) {
+	l.keys = newBindings(bindingsConfig{
+		element: l.element, keys: keys, defaults: defaults, do: do,
+		subject: func() *byte { return l.version },
+	})
 }
+
+func (l *rows[T]) Element() scene.Element { return l.element }
+
+// Bindings reads the control's default keys until a map is set.
+func (l *rows[T]) Bindings() *Bindings { return l.keys }
 
 // Selected is the index under the cursor, or -1 for an empty list.
 func (l *rows[T]) Selected() int {
@@ -203,7 +204,7 @@ func (l *rows[T]) Move(n int) {
 func (l *rows[T]) SetItems(items []T) {
 	requireMutable(l.element)
 	at := l.followed(items, l.selected)
-	l.keys.Reset(func() {
+	l.keys.reset(func() {
 		l.installItems(own(l.items, items), at)
 		l.notifyChange()
 	})
@@ -260,35 +261,25 @@ func (l *rows[T]) At(index int) (T, bool) {
 // blank rows miss. Before the first draw, or after SetItems until a replacement
 // frame commits, no point hits. Hit changes neither selection nor scrolling.
 func (l *rows[T]) Hit(point image.Point) (int, bool) {
-	presented := l.geometry.read(&l.presentation)
-	if presented.contentRevision != l.contentRevision || !point.In(presented.visible) {
-		return 0, false
-	}
-	at := presented.first + point.Y
-	if at >= presented.total {
-		return 0, false
-	}
-	return at, true
+	return l.presentation.Value().hit(point, l.contentRevision)
 }
 
-// Handle answers keys, the wheel and a press, reporting whether it consumed the event.
-func (l *rows[T]) Handle(ev input.Event) bool {
-	requireMutable(l.element)
-	if mouse, ok := ev.(input.Mouse); ok {
-		return l.mouse(mouse, l.Select)
+func (l *rows[T]) handleEvent(event scene.Event) scene.EventResult {
+	if mouse, ok := event.Input().(input.Mouse); ok {
+		return event.Result(l.mouse(event, mouse, l.Select))
 	}
-	return l.handleKey(ev, listKeys, func(action keymap.Action) bool {
-		if action == Activate && l.activate != nil && l.element.HasBeenAttached() {
-			if _, ok := l.PresentedCurrent(); !ok {
-				return true
-			}
+	return l.keys.answer(event)
+}
+
+// keyAction is Do for a key. Once the list has been on screen, a key activates only
+// an item the reader could see under the cursor.
+func (l *rows[T]) keyAction(action keymap.Action) bool {
+	if action == Activate && l.activate != nil && l.element.HasBeenAttached() {
+		if _, ok := l.PresentedCurrent(); !ok {
+			return true
 		}
-		return l.Do(action)
-	})
-}
-
-func (l *rows[T]) handleKey(ev input.Event, defaults func() *keymap.Map, do func(keymap.Action) bool) bool {
-	return l.keys.handle(ev, &l.element, defaults, do)
+	}
+	return l.Do(action)
 }
 
 // Do handles list actions and reports whether the action was accepted. Activate is
@@ -323,7 +314,7 @@ func (l *rows[T]) navigate(action keymap.Action, choose func(int)) bool {
 }
 
 func (l *rows[T]) target(action keymap.Action, from int) (int, bool) {
-	page := max(l.geometry.read(&l.presentation).window-1, 1)
+	page := max(l.presentation.Value().window-1, 1)
 	var delta int
 	switch action {
 	case SelectPrev:
@@ -347,20 +338,8 @@ func (l *rows[T]) target(action keymap.Action, from int) (int, bool) {
 	return moveIndex(from, delta, len(l.items), l.wrap), true
 }
 
-func (l *rows[T]) actionAt(at int, pos image.Point) keymap.Action {
-	p := l.geometry.read(&l.presentation)
-	if targets, ok := p.targets[at]; ok {
-		for _, target := range slices.Backward(targets) {
-			if image.Pt(pos.X, 0).In(target.Area) {
-				return target.Action
-			}
-		}
-	}
-	return ""
-}
-
-func (l *rows[T]) wheel(ev input.Mouse, choose func(int)) bool {
-	if !ev.Pos.In(l.geometry.read(&l.presentation).visible) {
+func (l *rows[T]) wheel(ev input.Mouse, shown listPresentation, choose func(int)) bool {
+	if !ev.Pos.In(shown.visible) {
 		return false
 	}
 	l.pointer.Left()
@@ -371,65 +350,64 @@ func (l *rows[T]) wheel(ev input.Mouse, choose func(int)) bool {
 	return l.scroll.HandleWheel(ev)
 }
 
-func (l *rows[T]) mouse(ev input.Mouse, choose func(int)) bool {
+// mouse settles ev, the event's report in the coordinates of the staged rows, against
+// the rows the reader pointed at.
+func (l *rows[T]) mouse(event scene.Event, ev input.Mouse, choose func(int)) bool {
 	if l.interactive != nil {
+		// Row targets show the pointer, so every report can change what they paint.
 		defer l.element.Invalidate()
-		if ev.Action == input.MouseLeave || ev.Action == input.MouseMove {
-			return l.pointer.Handle(ev)
-		}
 	}
-	return l.routeMouse(ev, choose)
+	shown, _ := event.Read(&l.presentation)
+	switch ev.Action {
+	case input.WheelUp, input.WheelDown:
+		return l.wheel(ev, shown, choose)
+	case input.MouseDown:
+		return l.press(event, ev, shown, choose)
+	case input.MouseDrag:
+		return l.drag(event, ev, shown, choose)
+	case input.MouseUp:
+		return l.release(event, ev, shown)
+	default:
+		return l.pointer.handle(event, ev) && l.interactive != nil
+	}
 }
 
-func (l *rows[T]) routeMouse(ev input.Mouse, choose func(int)) bool {
-	switch ev.Action {
-	case input.MouseCancel:
-		l.pointer.Left()
-		return false
-	case input.WheelUp, input.WheelDown:
-		return l.wheel(ev, choose)
-	case input.MouseDown:
-		l.pointer.Left()
-		if ev.Button != input.ButtonLeft {
-			return false
-		}
-		at, hit := l.Hit(ev.Pos)
-		if !hit {
-			return false
-		}
-		l.pressedRow = at
-		l.pressedAction = l.actionAt(at, ev.Pos)
-	case input.MouseDrag:
-		if !ev.Drags(input.ButtonLeft) {
-			return false
-		}
-		if at, hit := l.Hit(ev.Pos); !hit || at != l.pressedRow || l.actionAt(at, ev.Pos) != l.pressedAction {
-			l.pressedRow = -1
-		}
-	case input.MouseUp:
-		return l.release(ev)
-	default:
+// press moves the cursor to the row a left press landed on.
+func (l *rows[T]) press(event scene.Event, ev input.Mouse, shown listPresentation, choose func(int)) bool {
+	l.pointer.Left()
+	at, hit := shown.hit(ev.Pos, l.contentRevision)
+	if ev.Button != input.ButtonLeft || !hit || !l.pointer.handle(event, ev) {
 		return false
 	}
-	if !l.pointer.Handle(ev) {
-		return false
-	}
-	at, ok := l.Hit(ev.Pos)
-	if !ok {
-		return false
-	}
+	l.pressedRow, l.pressedAction = at, shown.actionAt(at, ev.Pos)
 	choose(at)
 	return true
 }
 
+// drag moves the cursor with a press still held. Reaching another row or target takes
+// back the activation that press began.
+func (l *rows[T]) drag(event scene.Event, ev input.Mouse, shown listPresentation, choose func(int)) bool {
+	if !l.pointer.handle(event, ev) {
+		return false
+	}
+	at, hit := shown.hit(ev.Pos, l.contentRevision)
+	if !hit || at != l.pressedRow || shown.actionAt(at, ev.Pos) != l.pressedAction {
+		l.pressedRow = -1
+	}
+	if hit {
+		choose(at)
+	}
+	return hit
+}
+
 // release settles a left press, activating the row it began and ended on.
-func (l *rows[T]) release(ev input.Mouse) bool {
-	if !l.pointer.Handle(ev) {
+func (l *rows[T]) release(event scene.Event, ev input.Mouse, shown listPresentation) bool {
+	if !l.pointer.handle(event, ev) {
 		return false
 	}
 	if l.pointer.Clicked(input.ButtonLeft) {
-		at, hit := l.Hit(ev.Pos)
-		if !hit || at != l.pressedRow || l.actionAt(at, ev.Pos) != l.pressedAction {
+		at, hit := shown.hit(ev.Pos, l.contentRevision)
+		if !hit || at != l.pressedRow || shown.actionAt(at, ev.Pos) != l.pressedAction {
 			return true
 		}
 		if l.pressedAction == "" {
@@ -447,11 +425,9 @@ func (l *rows[T]) HeightForWidth(int) int { return len(l.items) }
 func (l *rows[T]) focusChanged(has bool) {
 	if !has {
 		l.pointer.Left()
-		l.keys.Clear()
+		l.keys.reset(nil)
 	}
 }
-
-func (l *rows[T]) Focused() bool { return l.element.Focused() }
 
 func (l *rows[T]) Scroll() *Scroll { return &l.scroll }
 
@@ -510,9 +486,10 @@ func (l *rows[T]) placeTarget(target any, from scrollGeometry) scrollGeometry {
 func (l *rows[T]) rowState(index int, selected bool) RowState {
 	s := RowState{Selected: selected}
 	if pos, inside := l.pointer.Position(); inside {
-		if at, hit := l.Hit(pos); hit && at == index {
+		shown := l.presentation.Value()
+		if at, hit := shown.hit(pos, l.contentRevision); hit && at == index {
 			s.Hovered = true
-			s.HoverAction = l.actionAt(index, pos)
+			s.HoverAction = shown.actionAt(index, pos)
 		}
 	}
 	if l.pointer.Pressing() && l.pressedRow == index {
@@ -527,6 +504,24 @@ type listPresentation struct {
 	contentRevision                uint64
 	visible                        image.Rectangle
 	window, first, total, selected int
+}
+
+// hit is the item at point in this frame, unless the items have been replaced since.
+func (p listPresentation) hit(point image.Point, revision uint64) (int, bool) {
+	at := p.first + point.Y
+	if p.contentRevision != revision || !point.In(p.visible) || at >= p.total {
+		return 0, false
+	}
+	return at, true
+}
+
+func (p listPresentation) actionAt(at int, point image.Point) keymap.Action {
+	for _, target := range slices.Backward(p.targets[at]) {
+		if image.Pt(point.X, 0).In(target.Area) {
+			return target.Action
+		}
+	}
+	return ""
 }
 
 func (l *rows[T]) clampIndex(i int) int {
@@ -564,30 +559,6 @@ func (l *rows[T]) SetWrap(value bool) {
 	setting.Assign(l.element, &l.wrap, value)
 }
 
-func (l *rows[T]) Keys() *keymap.Map { return l.keys.current }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (l *rows[T]) KeysFor(action keymap.Action) []input.Keys { return l.keys.bound(listKeys, action) }
-
-func (l *rows[T]) SetKeys(keys *keymap.Map) {
-	l.keys.set(l.element, keys)
-}
-
 func (l *rows[T]) contentVersion() scene.ContentVersion {
 	return scene.ContentVersion{Revision: l.contentRevision}
-}
-
-func (l *List[T]) Element() scene.Element {
-	if l.element.IsZero() {
-		l.element = scene.NewElement(scene.ElementConfig{
-			Measure: layout.MeasureRows(l.HeightForWidth), Paint: l.Draw,
-			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, l.Handle, &l.geometry, &l.pointer.geometry) }, Focusable: func() bool { return true }, FocusChanged: l.focusChanged,
-			Content: l.contentVersion,
-			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(l.Selected())}
-			}, Actions: append(collectionActions(&l.rows, unchangedItem[T]), collectionActivateAction(&l.rows)),
-		})
-		l.adopt(l.element)
-	}
-	return l.element
 }

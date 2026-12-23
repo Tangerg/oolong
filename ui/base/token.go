@@ -121,7 +121,7 @@ func tokenEnd(line string, start int) int {
 
 // TokenAtCursor reads the token on the current line. Masked text and tokens intersecting atomic elements are never offered.
 func (e *Editor) TokenAtCursor(triggers ...Trigger) (Token, bool) {
-	s := e.Session()
+	s := e.session
 	if _, _, selected := e.Selection(); selected || e.Mask() != "" || e.caret.Line < 0 || e.caret.Line >= len(s.lines) {
 		return Token{}, false
 	}
@@ -141,7 +141,7 @@ func (t Token) PrefixStart() int { return t.Start - len(t.Trigger.Prefix) }
 
 // EndsLine reports whether the replacement reaches the end of its logical line.
 func (t Token) EndsLine(e *Editor) bool {
-	lines := e.Session().lines
+	lines := e.session.lines
 	return t.Line >= 0 && t.Line < len(lines) && t.End == len(lines[t.Line])
 }
 

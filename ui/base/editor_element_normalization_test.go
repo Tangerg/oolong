@@ -25,7 +25,7 @@ func TestAtomicElementNormalizationPreservesIndependentGraphemes(t *testing.T) {
 		{"line endings", "a\r\nb", "a b"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var editor base.Editor
+			editor := base.NewEditor(base.EditorConfig{})
 			element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: test.body})
 			if element.Text() != test.want {
 				t.Fatalf("normalized %q to %q; want %q", test.body, element.Text(), test.want)

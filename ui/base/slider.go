@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"strconv"
+	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
@@ -14,8 +15,7 @@ import (
 
 // Slider owns a bounded integer and its keyboard and pointer interactions. A renderer
 // stages its track with [Slider.Stage] and reads [Slider.Position] to draw the thumb.
-// [NewSlider] configures the range. The zero range is [0, 0] with a step of one.
-// A Slider must not be copied after first use.
+// Construct it with [NewSlider]. A Slider must not be copied after first use.
 type Slider struct {
 	element scene.Element
 
@@ -24,9 +24,7 @@ type Slider struct {
 	value            int
 	label            string
 
-	// Keys maps slider actions. Nil reads through [DefaultSliderKeys].
-	keys keyBinding
-
+	keys    *Bindings
 	pointer Pointer
 }
 
@@ -36,7 +34,7 @@ type Slider struct {
 type SliderConfig struct {
 	// Initial is the value before the first interaction.
 	Initial int
-	// Minimum and Maximum are inclusive and may be equal.
+	// Minimum and Maximum are inclusive and may be equal, as they are when unset.
 	Minimum, Maximum int
 	// Step is the keyboard increment. Zero means one.
 	Step  int
@@ -46,14 +44,43 @@ type SliderConfig struct {
 }
 
 func NewSlider(config SliderConfig) *Slider {
-	s := &Slider{value: config.Initial, keys: keyBinding{current: config.Keys}}
+	s := &Slider{value: config.Initial, step: 1, label: strings.Clone(config.Label)}
+	s.element = scene.NewElement(scene.ElementConfig{
+		Focusable: always, FocusChanged: s.focusChanged,
+		Measure: func(axis layout.Axis, _ int) int {
+			if axis == layout.Down {
+				return 1
+			}
+			return 0
+		},
+		Paint: func(frame scene.Frame) {
+			s.Stage(frame, frame.Bounds())
+			frame.Text(0, 0, strconv.Itoa(s.Value()), Look{}.Text)
+		},
+		Handle: s.handleEvent,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleSlider, Name: s.Label(), Value: strconv.Itoa(s.Value())}
+		}, Actions: []scene.ActionBinding{s.setAction()},
+	})
+	s.keys = newBindings(bindingsConfig{element: s.element, keys: config.Keys, defaults: sliderKeys, do: s.Do})
 	s.SetBounds(config.Minimum, config.Maximum)
 	if config.Step != 0 {
 		s.SetStep(config.Step)
 	}
-	s.SetLabel(config.Label)
 	return s
 }
+
+func (s *Slider) setAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[int, int]{ID: scene.ActionSetValue, Label: "Set value", Run: func(_ context.Context, value int) (scene.ActionResult[int], error) {
+		state := scene.AppliedIf(s.Set(value))
+		return scene.ActionResult[int]{State: state, Value: s.Value()}, nil
+	}}).Binding()
+}
+
+func (s *Slider) Element() scene.Element { return s.element }
+
+// Bindings reads [DefaultSliderKeys] until a map is set.
+func (s *Slider) Bindings() *Bindings { return s.keys }
 
 // Bounds returns the inclusive minimum and maximum.
 func (s *Slider) Bounds() (minimum, maximum int) {
@@ -77,14 +104,8 @@ func (s *Slider) SetBounds(minimum, maximum int) {
 	}
 }
 
-// Step returns how much one increase or decrease changes the value. The zero Slider
-// uses one.
-func (s *Slider) Step() int {
-	if s.step <= 0 {
-		return 1
-	}
-	return s.step
-}
+// Step returns how much one increase or decrease changes the value.
+func (s *Slider) Step() int { return s.step }
 
 // SetStep changes the keyboard increment. A non-positive step is a programmer error
 // and panics: zero would make an arrow key do nothing and a negative one would make
@@ -94,11 +115,7 @@ func (s *Slider) SetStep(step int) {
 	if step <= 0 {
 		panic("base: slider step must be positive")
 	}
-	requireMutable(s.element)
-	if s.Step() != step {
-		s.step = step
-		s.element.Invalidate()
-	}
+	setting.Assign(s.element, &s.step, step)
 }
 
 // Value returns the current value, clamped to the slider's bounds.
@@ -124,19 +141,18 @@ func (s *Slider) Move(steps int) bool {
 	if steps == 0 {
 		return false
 	}
-	value, step := s.Value(), s.Step()
 	if steps > 0 {
-		available := (s.maximum - value) / step
+		available := (s.maximum - s.value) / s.step
 		if steps > available {
 			return s.Set(s.maximum)
 		}
 	} else {
-		available := (value - s.minimum) / step
+		available := (s.value - s.minimum) / s.step
 		if steps < -available {
 			return s.Set(s.minimum)
 		}
 	}
-	return s.Set(value + steps*step)
+	return s.Set(s.value + steps*s.step)
 }
 
 func (s *Slider) Label() string {
@@ -167,13 +183,18 @@ func (s *Slider) Stage(frame scene.Frame, track image.Rectangle) {
 	s.pointer.Stage(frame, track)
 }
 
-// Handle applies bound keys and a left-button drag to the value.
-func (s *Slider) Handle(event input.Event) bool {
-	requireMutable(s.element)
-	if mouse, ok := event.(input.Mouse); ok {
-		return s.mouse(mouse)
+// handleEvent applies bound keys and a left-button drag to the value.
+func (s *Slider) handleEvent(event scene.Event) scene.EventResult {
+	mouse, ok := event.Input().(input.Mouse)
+	if !ok {
+		return s.keys.answer(event)
 	}
-	return s.keys.handle(event, &s.element, sliderKeys, s.Do)
+	if !s.pointer.gesture(event, mouse) {
+		return scene.EventResult{}
+	}
+	shown, _ := event.Read(&s.pointer.presentation)
+	s.setAt(mouse.Pos.X, shown.track)
+	return event.Result(true)
 }
 
 func (s *Slider) Do(action keymap.Action) bool {
@@ -192,20 +213,6 @@ func (s *Slider) Do(action keymap.Action) bool {
 	return true
 }
 
-func (s *Slider) mouse(mouse input.Mouse) bool {
-	handled := s.pointer.Handle(mouse)
-	if !handled || s.pointer.pressedWith() != input.ButtonLeft {
-		return false
-	}
-	switch mouse.Action {
-	case input.MouseDown, input.MouseDrag, input.MouseUp:
-		s.setAt(mouse.Pos.X, s.pointer.track())
-		return true
-	default:
-		return false
-	}
-}
-
 func (s *Slider) setAt(x int, track image.Rectangle) {
 	positions := track.Dx()
 	if positions <= 1 || s.maximum == s.minimum {
@@ -219,45 +226,6 @@ func (s *Slider) setAt(x int, track image.Rectangle) {
 func (s *Slider) focusChanged(has bool) {
 	if !has {
 		s.pointer.Left()
-		s.keys.Clear()
+		s.keys.reset(nil)
 	}
-}
-
-func (s *Slider) Focused() bool { return s.element.Focused() }
-
-func (s *Slider) Keys() *keymap.Map { return s.keys.current }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (s *Slider) KeysFor(action keymap.Action) []input.Keys { return s.keys.bound(sliderKeys, action) }
-
-func (s *Slider) SetKeys(keys *keymap.Map) {
-	s.keys.set(s.element, keys)
-}
-
-func (s *Slider) Element() scene.Element {
-	if s.element.IsZero() {
-		set := scene.NewAction(scene.ActionConfig[int, int]{ID: scene.ActionSetValue, Label: "Set value", Run: func(_ context.Context, value int) (scene.ActionResult[int], error) {
-			state := scene.AppliedIf(s.Set(value))
-			return scene.ActionResult[int]{State: state, Value: s.Value()}, nil
-		}})
-		s.element = scene.NewElement(scene.ElementConfig{
-			Focusable: func() bool { return true }, FocusChanged: s.focusChanged,
-			Measure: func(axis layout.Axis, _ int) int {
-				if axis == layout.Down {
-					return 1
-				}
-				return 0
-			},
-			Paint: func(frame scene.Frame) {
-				s.Stage(frame, frame.Bounds())
-				frame.Text(0, 0, strconv.Itoa(s.Value()), Look{}.Text)
-			},
-			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, s.Handle, &s.pointer.geometry) },
-			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleSlider, Name: s.Label(), Value: strconv.Itoa(s.Value())}
-			}, Actions: []scene.ActionBinding{set.Binding()},
-		})
-		s.keys.attach(s.element)
-	}
-	return s.element
 }

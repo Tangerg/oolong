@@ -11,7 +11,7 @@ import (
 func TestTableComparisonFailureLeavesThePublishedOrderIntact(t *testing.T) {
 	for _, operation := range []string{"first sort", "reverse", "comparison", "rows"} {
 		t.Run(operation, func(t *testing.T) {
-			var table base.Table[int]
+			table := base.NewTable(base.ListConfig[int]{})
 			fail := false
 			table.SetSortColumns(singleSortColumn(func(a, b int) int {
 				if fail {
@@ -64,7 +64,7 @@ func TestTableComparisonFailureLeavesThePublishedOrderIntact(t *testing.T) {
 func TestTableComparisonCannotReplaceItsOwnOrderingInputs(t *testing.T) {
 	for _, operation := range []string{"rows", "comparison", "sort", "clear"} {
 		t.Run(operation, func(t *testing.T) {
-			var table base.Table[int]
+			table := base.NewTable(base.ListConfig[int]{})
 			table.SetItems([]int{3, 1, 2})
 			entered := false
 			table.SetSortColumns(singleSortColumn(func(a, b int) int {
@@ -103,7 +103,7 @@ func TestTableComparisonCannotReplaceItsOwnOrderingInputs(t *testing.T) {
 }
 
 func TestTableComparisonReadsTheLastCompleteOrder(t *testing.T) {
-	var table base.Table[int]
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetItems([]int{3, 1, 2})
 	checking := false
 	table.SetSortColumns(singleSortColumn(func(a, b int) int {

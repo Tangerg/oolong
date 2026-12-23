@@ -31,7 +31,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 	editor := base.NewEditor(base.EditorConfig{})
 	list := base.NewList(base.ListConfig[int]{})
 	filter := base.NewFilter(base.FilterConfig[int]{})
-	var tree base.Tree[int]
+	tree := base.NewTree(base.TreeConfig[int]{})
 	table := base.NewTable(base.ListConfig[int]{})
 	settings := base.NewSettings(base.SettingsConfig[int]{})
 	slider := base.NewSlider(base.SliderConfig{})
@@ -57,51 +57,51 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 	}{
 		{"text label", text.Element(), func() { text.SetLabel("name") }, func() any { return text.Label() }, "name"},
 		{"text placeholder", text.Element(), func() { text.SetPlaceholder("hint") }, func() any { return text.Placeholder() }, "hint"},
-		{"text keys", text.Element(), func() { text.SetKeys(&keys) }, func() any { return text.Keys() }, &keys},
+		{"text keys", text.Element(), func() { text.Bindings().SetMap(&keys) }, func() any { return text.Bindings().Map() }, &keys},
 		{"text clipboard", text.Element(), func() { text.SetClipboard(clipboard) }, func() any { return text.Clipboard() }, clipboard},
 		{"text gutter", text.Element(), func() { text.SetGutter(gutter) }, func() any { return text.Gutter() }, gutter},
 		{"text cursor", text.Element(), func() { text.SetCursorStyle(cursor) }, func() any { return text.CursorStyle() }, cursor},
 		{"confirm label", confirm.Element(), func() { confirm.SetLabel("continue") }, func() any { return confirm.Label() }, "continue"},
 		{"confirm yes", confirm.Element(), func() { confirm.SetYes("accept") }, func() any { return confirm.Yes() }, "accept"},
 		{"confirm no", confirm.Element(), func() { confirm.SetNo("decline") }, func() any { return confirm.No() }, "decline"},
-		{"confirm keys", confirm.Element(), func() { confirm.SetKeys(&keys) }, func() any { return confirm.Keys() }, &keys},
+		{"confirm keys", confirm.Element(), func() { confirm.Bindings().SetMap(&keys) }, func() any { return confirm.Bindings().Map() }, &keys},
 		{"select label", choice.Element(), func() { choice.SetLabel("choice") }, func() any { return choice.Label() }, "choice"},
 		{"select rows", choice.Element(), func() { choice.SetRows(2) }, func() any { return choice.Rows() }, 2},
 		{"select row", choice.Element(), func() { choice.SetRow(func(grid.View, base.Option[int], bool, bool, base.Look) {}) }, func() any { return choice.Row() != nil }, true},
-		{"select keys", choice.Element(), func() { choice.SetKeys(&keys) }, func() any { return choice.Keys() }, &keys},
+		{"select keys", choice.Element(), func() { choice.Bindings().SetMap(&keys) }, func() any { return choice.Bindings().Map() }, &keys},
 		{"multi label", multi.Element(), func() { multi.SetLabel("choices") }, func() any { return multi.Label() }, "choices"},
 		{"multi rows", multi.Element(), func() { multi.SetRows(2) }, func() any { return multi.Rows() }, 2},
 		{"multi row", multi.Element(), func() { multi.SetRow(func(grid.View, base.Option[int], bool, bool, base.Look) {}) }, func() any { return multi.Row() != nil }, true},
-		{"multi keys", multi.Element(), func() { multi.SetKeys(&keys) }, func() any { return multi.Keys() }, &keys},
+		{"multi keys", multi.Element(), func() { multi.Bindings().SetMap(&keys) }, func() any { return multi.Bindings().Map() }, &keys},
 		{"editor placeholder", editor.Element(), func() { editor.SetPlaceholder("hint") }, func() any { return editor.Placeholder() }, "hint"},
 		{"editor look", editor.Element(), func() { editor.SetLook(look) }, func() any { return editor.Look() }, look},
 		{"editor rows", editor.Element(), func() { editor.SetMaxRows(2) }, func() any { return editor.MaxRows() }, 2},
 		{"editor clipboard", editor.Element(), func() { editor.SetClipboard(clipboard) }, func() any { return editor.Clipboard() }, clipboard},
 		{"editor gutter", editor.Element(), func() { editor.SetGutter(gutter) }, func() any { return editor.Gutter() }, gutter},
 		{"editor cursor", editor.Element(), func() { editor.SetCursorStyle(cursor) }, func() any { return editor.CursorStyle() }, cursor},
-		{"editor keys", editor.Element(), func() { editor.SetKeys(&keys) }, func() any { return editor.Keys() }, &keys},
+		{"editor keys", editor.Element(), func() { editor.Bindings().SetMap(&keys) }, func() any { return editor.Bindings().Map() }, &keys},
 		{"list row", list.Element(), func() { list.SetRow(func(grid.View, int, int, bool) {}) }, func() any { return list.Row() != nil }, true},
 		{"list wrap", list.Element(), func() { list.SetWrap(true) }, func() any { return list.Wrap() }, true},
-		{"list keys", list.Element(), func() { list.SetKeys(&keys) }, func() any { return list.Keys() }, &keys},
+		{"list keys", list.Element(), func() { list.Bindings().SetMap(&keys) }, func() any { return list.Bindings().Map() }, &keys},
 		{"filter row", filter.Element(), func() { filter.SetRow(func(grid.View, int, int, fuzzy.Match, bool) {}) }, func() any { return filter.Row() != nil }, true},
-		{"filter keys", filter.Element(), func() { filter.SetKeys(&keys) }, func() any { return filter.Keys() }, &keys},
+		{"filter keys", filter.Element(), func() { filter.Bindings().SetMap(&keys) }, func() any { return filter.Bindings().Map() }, &keys},
 		{"tree row", tree.Element(), func() { tree.SetRow(func(grid.View, int, base.Shown[int], bool) {}) }, func() any { return tree.Row() != nil }, true},
-		{"tree keys", tree.Element(), func() { tree.SetKeys(&keys) }, func() any { return tree.Keys() }, &keys},
+		{"tree keys", tree.Element(), func() { tree.Bindings().SetMap(&keys) }, func() any { return tree.Bindings().Map() }, &keys},
 		{"table row", table.Element(), func() { table.SetRow(func(grid.View, int, int, bool) {}) }, func() any { return table.Row() != nil }, true},
 		{"table wrap", table.Element(), func() { table.SetWrap(true) }, func() any { return table.Wrap() }, true},
-		{"table keys", table.Element(), func() { table.SetKeys(&keys) }, func() any { return table.Keys() }, &keys},
+		{"table keys", table.Element(), func() { table.Bindings().SetMap(&keys) }, func() any { return table.Bindings().Map() }, &keys},
 		{"settings change", settings.Element(), func() {
 			settings.SetChange(func(context.Context, int, int, keymap.Action) (scene.ActionResult[bool], error) {
 				return scene.ActionResult[bool]{}, nil
 			})
 		}, func() any { return settings.Change() != nil }, true},
-		{"settings keys", settings.Element(), func() { settings.SetKeys(&keys) }, func() any { return settings.Keys() }, &keys},
-		{"slider keys", slider.Element(), func() { slider.SetKeys(&keys) }, func() any { return slider.Keys() }, &keys},
+		{"settings keys", settings.Element(), func() { settings.Bindings().SetMap(&keys) }, func() any { return settings.Bindings().Map() }, &keys},
+		{"slider keys", slider.Element(), func() { slider.Bindings().SetMap(&keys) }, func() any { return slider.Bindings().Map() }, &keys},
 		{"tabs wrap", tabs.Element(), func() { tabs.SetNoWrap(true) }, func() any { return tabs.NoWrap() }, true},
-		{"tabs keys", tabs.Element(), func() { tabs.SetKeys(&keys) }, func() any { return tabs.Keys() }, &keys},
+		{"tabs keys", tabs.Element(), func() { tabs.Bindings().SetMap(&keys) }, func() any { return tabs.Bindings().Map() }, &keys},
 		{"form gap", form.Element(), func() { form.SetGap(2) }, func() any { return form.Gap() }, 2},
-		{"form keys", form.Element(), func() { form.SetKeys(&keys) }, func() any { return form.Keys() }, &keys},
-		{"viewport keys", viewport.Element(), func() { viewport.SetKeys(&keys) }, func() any { return viewport.Keys() }, &keys},
+		{"form keys", form.Element(), func() { form.Bindings().SetMap(&keys) }, func() any { return form.Bindings().Map() }, &keys},
+		{"viewport keys", viewport.Element(), func() { viewport.Bindings().SetMap(&keys) }, func() any { return viewport.Bindings().Map() }, &keys},
 		{"sticky minimum", transcript.Element(), func() { sticky.SetMinHeight(2) }, func() any { return sticky.MinHeight() }, 2},
 		{"sticky gap", transcript.Element(), func() { sticky.SetGap(2) }, func() any { return sticky.Gap() }, 2},
 		{"completion look", completion.Element(), func() { completion.SetLook(look) }, func() any { return completion.Look() }, look},
@@ -111,7 +111,7 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 		{"completion renderer", completion.Element(), func() { completion.SetRenderer(base.DefaultCompletionRenderer{}) }, func() any { return completion.Renderer() }, base.DefaultCompletionRenderer{}},
 		{"completion rows", completion.Element(), func() { completion.SetMaxRows(2) }, func() any { return completion.MaxRows() }, 2},
 		{"completion accept", completion.Element(), func() { completion.SetAccept(func(base.Candidate, base.Token) {}) }, func() any { return completion.Accept() != nil }, true},
-		{"completion keys", completion.Element(), func() { completion.SetKeys(&keys) }, func() any { return completion.Keys() }, &keys},
+		{"completion keys", completion.Element(), func() { completion.Bindings().SetMap(&keys) }, func() any { return completion.Bindings().Map() }, &keys},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := scenes.Mount(test.element)
@@ -191,7 +191,7 @@ func TestBorrowedKeyMapChecksEveryConsumerAndNotifiesOnlyCurrentBorrowers(t *tes
 		}
 	}
 	pending.Abort()
-	if keys.Timeout() != keymap.DefaultTimeout || keys.Resolver() != nil || first.Handle(input.Key{Rune: 'n'}) {
+	if keys.Timeout() != keymap.DefaultTimeout || keys.Resolver() != nil || first.Bindings().Handle(input.Key{Rune: 'n'}) {
 		t.Fatal("rejected map mutation partially changed bindings or scheduling")
 	}
 	changedA, changedB := a.Changes(), b.Changes()
@@ -203,17 +203,17 @@ func TestBorrowedKeyMapChecksEveryConsumerAndNotifiesOnlyCurrentBorrowers(t *tes
 			t.Fatal("shared map did not wake each current borrower")
 		}
 	}
-	if !first.Handle(input.Key{Rune: 'n'}) || !second.Handle(input.Key{Rune: 'n'}) || first.Selected() != 1 || second.Selected() != 1 {
+	if !first.Bindings().Handle(input.Key{Rune: 'n'}) || !second.Bindings().Handle(input.Key{Rune: 'n'}) || first.Selected() != 1 || second.Selected() != 1 {
 		t.Fatal("live key rebinding did not reach both consumers")
 	}
-	first.SetKeys(&replacement)
+	first.Bindings().SetMap(&replacement)
 	beforeA, beforeB = a.Progress().ModelRevision, b.Progress().ModelRevision
 	keys.Bind(base.SelectFirst, input.Chord{Rune: 'f'})
-	if a.Progress().ModelRevision != beforeA || b.Progress().ModelRevision <= beforeB || first.Keys() != &replacement || second.Keys() != &keys {
+	if a.Progress().ModelRevision != beforeA || b.Progress().ModelRevision <= beforeB || first.Bindings().Map() != &replacement || second.Bindings().Map() != &keys {
 		t.Fatal("replaced key lease retained ownership of the old map")
 	}
 	replacement.Bind(base.SelectFirst, input.Chord{Rune: 'r'})
-	if !first.Handle(input.Key{Rune: 'r'}) || first.Selected() != 0 {
+	if !first.Bindings().Handle(input.Key{Rune: 'r'}) || first.Selected() != 0 {
 		t.Fatal("replacement map was copied or did not control its borrower")
 	}
 }
@@ -297,7 +297,7 @@ func TestPresentationConfigurationReadsAreDetachedValues(t *testing.T) {
 func TestTextSettingsBeforeMountingFollowTheFieldsIdentity(t *testing.T) {
 	var keys keymap.Map
 	field := base.NewText(base.TextConfig{})
-	field.SetKeys(&keys)
+	field.Bindings().SetMap(&keys)
 	field.SetPlaceholder("name")
 	root, err := scene.NewRoot(scene.RootConfig{Element: field.Element()})
 	testcheck.NoError(t, err)

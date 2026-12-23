@@ -17,7 +17,7 @@ type row struct {
 }
 
 func table() *base.Table[row] {
-	t := new(base.Table[row])
+	t := base.NewTable(base.ListConfig[row]{})
 	t.SetSortColumns(func(column int) func(row, row) int {
 		switch column {
 		case 0:
@@ -128,12 +128,12 @@ func TestReplacingTheRowsKeepsTheOrder(t *testing.T) {
 func TestATableWithNoComparisonCannotBeSorted(t *testing.T) {
 	// Rows that arrive in an order that means something — a log, a queue — are left
 	// exactly as they came.
-	var tbl base.Table[row]
+	tbl := base.NewTable(base.ListConfig[row]{})
 	tbl.SetItems([]row{{"b", 1}, {"a", 2}})
 	if tbl.SortBy(0) {
 		t.Fatal("a table with nothing to compare with sorted itself")
 	}
-	if got := ordered(&tbl); got != "b a" {
+	if got := ordered(tbl); got != "b a" {
 		t.Fatalf("the rows are %q", got)
 	}
 }
@@ -143,7 +143,7 @@ func TestATableIsConfiguredBeforeItIsAsked(t *testing.T) {
 	// them. Copying at the operations thought to need it left cursor movement out,
 	// so a table told to wrap did not wrap until something had drawn it — and what
 	// had drawn it is not something a caller moving a cursor knows about.
-	table := new(base.Table[int])
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetItems([]int{1, 2})
 	table.Select(1)
 	table.SetWrap(true)
@@ -159,7 +159,7 @@ func TestATablesRowsCanOnlyBeReplacedThroughTheTable(t *testing.T) {
 	// embedded list gave every caller a second way in, and a caller who took it left
 	// the header saying the rows were sorted by a column they were no longer in the
 	// order of.
-	table := new(base.Table[string])
+	table := base.NewTable(base.ListConfig[string]{})
 	table.SetSortColumns(singleSortColumn(strings.Compare))
 	table.SetItems([]string{"pear", "apple", "fig"})
 	table.SortBy(0)

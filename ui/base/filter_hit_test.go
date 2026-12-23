@@ -13,12 +13,12 @@ import (
 func TestFilterHitUsesRankedIndicesWithoutChangingSelectionOrScroll(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var filter base.Filter[string]
+	filter := base.NewFilter(base.FilterConfig[string]{})
 	assertRowHit(t, filter.Hit, image.Pt(0, 0), -1)
 	filter.SetItems([]string{"other", "a", "ab", "ac", "zz"}, func(s string) string { return s })
 	filter.SetPattern("a")
 	filter.Select(2)
-	root := scenes.Mount(&filter)
+	root := scenes.Mount(filter)
 	root.Draw(grid.NewSurface(4, 2).View())
 	assertRowHit(t, filter.Hit, image.Pt(0, 0), 1)
 	if filter.Selected() != 2 || filter.Scroll().Offset() != 1 {
@@ -39,10 +39,10 @@ func TestFilterHitUsesRankedIndicesWithoutChangingSelectionOrScroll(t *testing.T
 func TestFilterHitSharesTheInnerListClipping(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var filter base.Filter[string]
+	filter := base.NewFilter(base.FilterConfig[string]{})
 	filter.SetItems([]string{"zero", "one", "two", "three", "four"}, func(s string) string { return s })
 	view := grid.NewSurface(4, 2).View().Sub(image.Rect(-2, -1, 6, 4))
-	scenes.Mount(&filter).Draw(view)
+	scenes.Mount(filter).Draw(view)
 	for _, test := range []struct {
 		point image.Point
 		want  int
@@ -62,7 +62,7 @@ func TestFilterHitRejectsUnpresentedMatches(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	for _, replaceSource := range []bool{false, true} {
-		var filter base.Filter[string]
+		filter := base.NewFilter(base.FilterConfig[string]{})
 		calls := 0
 		text := func(s string) string {
 			calls++
@@ -70,7 +70,7 @@ func TestFilterHitRejectsUnpresentedMatches(t *testing.T) {
 		}
 		filter.SetItems([]string{"alpha", "beta"}, text)
 		filter.SetPattern("a")
-		probe := &hitFrameProbe{child: &filter}
+		probe := &hitFrameProbe{child: filter}
 		root := scenes.Mount(probe)
 		view := grid.NewSurface(4, 3).View()
 		root.Draw(view)
@@ -95,7 +95,7 @@ func TestFilterHitRejectsUnpresentedMatches(t *testing.T) {
 }
 
 func TestFilterObserverFollowsChangesToTheCurrentMatch(t *testing.T) {
-	var filter base.Filter[string]
+	filter := base.NewFilter(base.FilterConfig[string]{})
 	var seen []string
 	stop := filter.Subscribe(func() {
 		item, _ := filter.Current()

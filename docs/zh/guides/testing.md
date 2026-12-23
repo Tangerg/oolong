@@ -19,7 +19,7 @@ contentType: How-to
 
 ## 选择测试边界
 
-直接控制器测试验证值与交互策略。`scene.Root` 候选验证挂载、焦点、语义动作、几何和中止行为。`ui/automation` 验证远程代理使用的相同查询与动作。将 `uitest.New` 作为 `program.ScreenConfig` 或 `program.InlineConfig` 的 Host 在进程内运行会话，使用 `uitest/ptytest` 验证终端屏幕或真实 PTY 一致性。
+直接控制器测试验证值与交互策略。控件可以脱离场景，通过 `Bindings().Handle` 响应按键；指针报告和粘贴要交给根场景，因为控件用已写出的帧校验它们。`scene.Root` 候选验证挂载、焦点、语义动作、几何和中止行为。`ui/automation` 验证远程代理使用的相同查询与动作。将 `uitest.New` 作为 `program.ScreenConfig` 或 `program.InlineConfig` 的 Host 在进程内运行会话，使用 `uitest/ptytest` 验证终端屏幕或真实 PTY 一致性。
 
 测试进程内的终端适配器时，用 `ptytest.Open()` 打开一对伪终端，把从端传给 `term.OpenOn`，从主端读写。可以在任一端调用 `ptytest.SetSize`。适配器归还终端后，调用方关闭两个文件。Linux 和 macOS 均支持这种测试。
 

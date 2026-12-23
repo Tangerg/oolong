@@ -108,7 +108,7 @@ func headlessDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	editor.Anchor()
 	editor.MoveWordLeft()
 	cases = append(cases, scenes.DrawCase("Editor", editor, func() any { return meaningOfEditor(editor) }))
-	filter := &Filter[string]{}
+	filter := NewFilter(FilterConfig[string]{})
 	filter.SetItems([]string{"alpha", "beta", "alphabet"}, func(item string) string { return item })
 	filter.SetPattern("alp")
 	filter.Select(1)

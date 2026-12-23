@@ -13,15 +13,15 @@ func pinnable(t *testing.T, pairs int) (*base.Transcript, *base.Sticky) {
 	t.Helper()
 	// A short prompt and an answer long enough to scroll it off.
 	const prompt, answer = 2, 10
-	var tr base.Transcript
-	stageTranscript(&tr, 40)
+	tr := base.NewTranscript(base.TranscriptConfig{})
+	stageTranscript(tr, 40)
 	s := base.NewSticky(base.StickyConfig{Gap: 1})
 	for i := range pairs {
-		id := transcriptAdd(t, &tr, &block{name: fmt.Sprintf("prompt%d", i), lines: prompt})
+		id := transcriptAdd(t, tr, &block{name: fmt.Sprintf("prompt%d", i), lines: prompt})
 		s.Add(id.ID())
-		transcriptAdd(t, &tr, &block{name: fmt.Sprintf("answer%d", i), lines: answer})
+		transcriptAdd(t, tr, &block{name: fmt.Sprintf("answer%d", i), lines: answer})
 	}
-	return &tr, s
+	return tr, s
 }
 
 // TestNothingIsPinnedWhileItIsStillOnScreen. A header repeating something visible two
@@ -39,12 +39,12 @@ func TestNothingIsPinnedWhileItIsStillOnScreen(t *testing.T) {
 
 func TestPinnedFootprintSaturatesInsteadOfTurningNegative(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
-	var transcript base.Transcript
-	stageTranscript(&transcript, 40)
-	id := transcriptAdd(t, &transcript, &block{lines: maxInt})
+	transcript := base.NewTranscript(base.TranscriptConfig{})
+	stageTranscript(transcript, 40)
+	id := transcriptAdd(t, transcript, &block{lines: maxInt})
 	sticky := base.NewSticky(base.StickyConfig{Gap: maxInt})
 	sticky.Add(id.ID())
-	pinned, ok := sticky.At(transcriptLayout(&transcript), 1, 1)
+	pinned, ok := sticky.At(transcriptLayout(transcript), 1, 1)
 	if !ok || pinned.Rows != maxInt {
 		t.Fatalf("pinned = %+v, %t; want saturated footprint", pinned, ok)
 	}
@@ -114,7 +114,7 @@ func TestTheHeaderGoesWhenItIsFullyPushed(t *testing.T) {
 // TestATallPromptCollapses, because a header pinned in full eats the view it was meant
 // to give context to.
 func TestATallPromptCollapses(t *testing.T) {
-	tr := &base.Transcript{}
+	tr := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(tr, 40)
 	s := base.NewSticky(base.StickyConfig{MinHeight: 2, Gap: 1})
 	s.SetBlocks([]base.BlockID{1})
@@ -138,7 +138,7 @@ func TestATallPromptCollapses(t *testing.T) {
 }
 
 func TestAPromptThatDoesNotCollapseKeepsItsHeight(t *testing.T) {
-	tr := &base.Transcript{}
+	tr := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(tr, 40)
 	s := &base.Sticky{}
 	s.SetBlocks([]base.BlockID{1})
@@ -180,7 +180,7 @@ func TestStickyAnswersNothingWhenThereIsNothingToAnswer(t *testing.T) {
 }
 
 func TestStickyIgnoresBlocksThatAreNotThere(t *testing.T) {
-	tr := &base.Transcript{}
+	tr := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(tr, 40)
 	transcriptAdd(t, tr, &block{name: "only", lines: 2})
 	transcriptAdd(t, tr, &block{name: "answer", lines: 20})
@@ -194,7 +194,7 @@ func TestStickyIgnoresBlocksThatAreNotThere(t *testing.T) {
 }
 
 func TestAPinnedBlockOfNoHeightIsNotPinned(t *testing.T) {
-	tr := &base.Transcript{}
+	tr := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(tr, 40)
 	transcriptAdd(t, tr, &block{name: "first", lines: 2})
 	transcriptAdd(t, tr, &block{name: "nothing", lines: 0})

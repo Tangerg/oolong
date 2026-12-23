@@ -19,7 +19,7 @@ func TestInlineBoundariesUseTheTextThatWillBePublished(t *testing.T) {
 		{"intervening label", "🇧", "🇧", "🇦x🇧", []string{"🇦", "x"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var editor base.Editor
+			editor := base.NewEditor(base.EditorConfig{})
 			var items []base.InlineElement
 			for i, label := range tc.labels {
 				items = append(items, base.InlineElement{Spec: base.ElementSpec{Text: label, Value: i}})
@@ -96,7 +96,7 @@ func TestCaptureClipsOwnedSeparatorsToItsRange(t *testing.T) {
 }
 
 func TestRemovingDisjointElementsMapsEveryViewAndPublishesOnce(t *testing.T) {
-	s := new(base.EditSession)
+	s := base.NewEditSession(base.EditSessionConfig{})
 	writer := base.NewEditor(base.EditorConfig{Session: s})
 	reader := base.NewEditor(base.EditorConfig{Session: s})
 	writer.ResetContent("abCDef", []base.InlineElement{
@@ -145,7 +145,7 @@ func TestRemovingElementsNeedsNoPermissionToKeepExistingOnes(t *testing.T) {
 }
 
 func TestAdjacentAndMultilineRemovalPreservesEveryUnchangedBoundary(t *testing.T) {
-	s := new(base.EditSession)
+	s := base.NewEditSession(base.EditSessionConfig{})
 	e := base.NewEditor(base.EditorConfig{Session: s})
 	peer := base.NewEditor(base.EditorConfig{Session: s})
 	e.ResetContent("start\nA界B\nend", []base.InlineElement{

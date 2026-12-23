@@ -15,9 +15,9 @@ import (
 func TestPresentedEditorLayoutIsTheLayoutOfItsText(t *testing.T) {
 	random := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // reproducibility is the point
 	fragments := []string{"a", "word ", "\n", "界", "é", "\t", "\n\nx", "long-unbroken-token "}
-	var editor Editor
+	editor := NewEditor(EditorConfig{})
 	editor.SetText("first line\nsecond line that wraps\n\nlast")
-	mounted := scenetest.For(t).Mount(&editor)
+	mounted := scenetest.For(t).Mount(editor)
 	surface := grid.NewSurface(12, 6)
 	for step := range 400 {
 		switch random.IntN(9) {

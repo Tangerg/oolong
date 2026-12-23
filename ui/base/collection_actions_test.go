@@ -34,7 +34,7 @@ func semanticRevision(t *testing.T, root *scene.Root, element scene.Element) uin
 }
 
 func TestCollectionActionsUseBoundedSnapshotsAndRevisionQualifiedAddresses(t *testing.T) {
-	var list base.List[string]
+	list := base.NewList(base.ListConfig[string]{})
 	list.SetItems([]string{"first", "second", "third"})
 	root := semanticOwner(t, list.Element())
 	revision := semanticRevision(t, root, list.Element())
@@ -84,7 +84,7 @@ func TestCollectionActionsUseBoundedSnapshotsAndRevisionQualifiedAddresses(t *te
 }
 
 func TestFilterSemanticFillAndSelectionShareTheRankedCollection(t *testing.T) {
-	var filter base.Filter[string]
+	filter := base.NewFilter(base.FilterConfig[string]{})
 	filter.SetItems([]string{"alpha", "beta", "alpine"}, func(value string) string { return value })
 	root := semanticOwner(t, filter.Element())
 	before := semanticRevision(t, root, filter.Element())
@@ -165,7 +165,7 @@ func TestTreeActionsOperateOnCurrentBranches(t *testing.T) {
 }
 
 func TestTableSemanticSortIsExplicitIdempotentAndInvalidatesRowAddresses(t *testing.T) {
-	var table base.Table[int]
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetItems([]int{3, 1, 2})
 	table.SetSortColumns(singleSortColumn(cmp.Compare[int]))
 	root := semanticOwner(t, table.Element())
@@ -194,7 +194,7 @@ func TestTableSemanticSortIsExplicitIdempotentAndInvalidatesRowAddresses(t *test
 }
 
 func TestSettingsSemanticActionsKeepAcceptanceSeparateFromDomainChange(t *testing.T) {
-	var settings base.Settings[string]
+	settings := base.NewSettings(base.SettingsConfig[string]{})
 	settings.SetItems([]string{"volume"})
 	root := semanticOwner(t, settings.Element())
 	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root, settings.Element())}
@@ -257,10 +257,10 @@ func TestAViewportAnswersForwardedKeysFromItsOwnMap(t *testing.T) {
 	viewport.Element().SetFocusable(nil)
 	root := scenes.Mount(viewport.Element())
 	root.Draw(grid.NewSurface(8, 3).View())
-	if viewport.Handle(input.Key{Code: input.Down}) {
+	if viewport.Bindings().Handle(input.Key{Code: input.Down}) {
 		t.Fatal("a key outside the viewport's map was consumed")
 	}
-	if !viewport.Handle(input.Key{Code: input.PageDown}) || viewport.Scroll().Offset() == 0 {
+	if !viewport.Bindings().Handle(input.Key{Code: input.PageDown}) || viewport.Scroll().Offset() == 0 {
 		t.Fatalf("forwarded page key: offset %d", viewport.Scroll().Offset())
 	}
 }

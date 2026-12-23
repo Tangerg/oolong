@@ -44,14 +44,7 @@ type ConfirmControl interface {
 
 // Snapshot reads one complete value version from the answer's owner.
 func (c *Confirm) Snapshot() ConfirmSnapshot {
-	return readProjection(c.Element(), c.owner().Snapshot)
-}
-
-func (c *Confirm) owner() ConfirmControl {
-	if c.control == nil {
-		c.control = new(localConfirm)
-	}
-	return c.control
+	return readProjection(c.element, c.control.Snapshot)
 }
 
 // localConfirm owns the answer of a Confirm that no domain owner controls,
@@ -112,7 +105,7 @@ func (c *Confirm) applyRequest(ctx context.Context, request ConfirmRequest) (sce
 	if err := context.Cause(ctx); err != nil {
 		return scene.ActionResult[ConfirmSnapshot]{}, err
 	}
-	result, err := c.owner().Change(ctx, request)
+	result, err := c.control.Change(ctx, request)
 	if stateErr := result.State.Validate(); stateErr != nil {
 		return scene.ActionResult[ConfirmSnapshot]{}, errors.Join(err, stateErr)
 	}

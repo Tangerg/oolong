@@ -30,10 +30,9 @@ func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, i
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
-	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.caret = e.Session().stepCaret(e.caret, direction, boundary)
+	e.caret = e.session.stepCaret(e.caret, direction, boundary)
 }
 
 // Movement and deletion cross the same grapheme, word, element or hard newline.
@@ -61,7 +60,6 @@ func (e *Editor) MoveLineStart() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
-	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
 	e.caret = text.Position{Line: e.caret.Line}
@@ -71,10 +69,9 @@ func (e *Editor) MoveLineEnd() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
-	e.ensure()
 	e.endTyping()
 	e.desiredColumn = editorColumn{}
-	e.caret = text.Position{Line: e.caret.Line, Byte: len(e.Session().lines[e.caret.Line])}
+	e.caret = text.Position{Line: e.caret.Line, Byte: len(e.session.lines[e.caret.Line])}
 }
 
 // A word is a run of one word class, as [text.Line.WordAt] selects it: Han,
@@ -115,7 +112,7 @@ func nextClusterBoundary(s string, at int) int {
 // A snapped element boundary can belong to a different row from the hit.
 func (e *Editor) visualHit(projection *text.Layout, point image.Point, direction text.Affinity) text.Position {
 	hit := projection.Hit(point)
-	if snapped := e.Session().snapElementBoundary(hit.Line, hit.Byte, direction); snapped != hit.Byte {
+	if snapped := e.session.snapElementBoundary(hit.Line, hit.Byte, direction); snapped != hit.Byte {
 		hit.Byte, hit.Affinity = snapped, text.Forward
 	}
 	return hit
@@ -130,9 +127,8 @@ func (e *Editor) moveRow(delta int) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
-	e.ensure()
 	e.endTyping()
-	width := e.geometry.read(&e.presentation).width
+	width := e.presentation.Value().width
 	// Snapping toward the movement avoids returning to the same wrapped atomic row.
 	affinity := text.Backward
 	if delta > 0 {
@@ -143,14 +139,14 @@ func (e *Editor) moveRow(delta int) {
 		// Logical lines are the best available answer, but the horizontal coordinate
 		// is still a terminal column rather than a byte offset. Copying the byte offset
 		// to a UTF-8 line can put the cursor in the middle of a rune.
-		column := text.ColumnOf(e.Session().lines[e.caret.Line], e.caret.Byte)
+		column := text.ColumnOf(e.session.lines[e.caret.Line], e.caret.Byte)
 		column = e.desiredColumn.resolve(column)
-		target := min(max(e.caret.Line+delta, 0), len(e.Session().lines)-1)
+		target := min(max(e.caret.Line+delta, 0), len(e.session.lines)-1)
 		if target == e.caret.Line {
 			return
 		}
-		at := text.OffsetAt(e.Session().lines[target], column)
-		e.caret = text.Position{Line: target, Byte: e.Session().snapElementBoundary(target, at, affinity)}
+		at := text.OffsetAt(e.session.lines[target], column)
+		e.caret = text.Position{Line: target, Byte: e.session.snapElementBoundary(target, at, affinity)}
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return
 	}

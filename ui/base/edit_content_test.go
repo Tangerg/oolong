@@ -86,7 +86,7 @@ func TestCaptureKeepsOnlyElementBoundariesPresentInItsOwnText(t *testing.T) {
 }
 
 func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
-	editor := new(base.Editor)
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.Insert("中 ")
 	first := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "[one]"})
 	second := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "[two]"})
@@ -119,7 +119,7 @@ func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
 }
 
 func TestRestorePublishesBoundElementsAndCaretWithoutAnotherDocumentsUndo(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	e.Insert("first ")
 	var seen text.Position
 	stop := e.Session().Subscribe(func(base.ChangeMap) {

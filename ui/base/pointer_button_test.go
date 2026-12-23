@@ -24,8 +24,6 @@ func pointerReport(t *testing.T, parser *input.Parser, report string) input.Mous
 }
 
 func TestPointerReleaseMatchesCapturedButtonSGR(t *testing.T) {
-	scenes := scenetest.For(t)
-
 	for _, test := range []struct {
 		name    string
 		presses []string
@@ -39,9 +37,8 @@ func TestPointerReleaseMatchesCapturedButtonSGR(t *testing.T) {
 		{"right supersedes left", []string{"\x1b[<0;2;1M", "\x1b[<2;2;1M"}, "\x1b[<0;2;1m", "\x1b[<2;2;1m", input.ButtonRight},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var pointer base.Pointer
+			pointer := newPointerControl(t, image.Rect(0, 0, 4, 1))
 			var parser input.Parser
-			stagePointer(scenes, &pointer, image.Rect(0, 0, 4, 1))
 			for _, report := range test.presses {
 				if !pointer.Handle(pointerReport(t, &parser, report)) {
 					t.Fatal("press was declined")
@@ -64,8 +61,6 @@ func TestPointerReleaseMatchesCapturedButtonSGR(t *testing.T) {
 }
 
 func TestPointerUnspecifiedReleaseCompletesCapturedButton(t *testing.T) {
-	scenes := scenetest.For(t)
-
 	for _, test := range []struct {
 		press  string
 		button input.Button
@@ -74,9 +69,8 @@ func TestPointerUnspecifiedReleaseCompletesCapturedButton(t *testing.T) {
 		{"\x1b[<1;2;1M", input.ButtonMiddle},
 		{"\x1b[<2;2;1M", input.ButtonRight},
 	} {
-		var pointer base.Pointer
+		pointer := newPointerControl(t, image.Rect(0, 0, 4, 1))
 		var parser input.Parser
-		stagePointer(scenes, &pointer, image.Rect(0, 0, 4, 1))
 		pointer.Handle(pointerReport(t, &parser, test.press))
 		release := pointerReport(t, &parser, "\x1b[<3;2;1m")
 		if release.Button != input.ButtonNone || release.Action != input.MouseUp {
@@ -89,13 +83,10 @@ func TestPointerUnspecifiedReleaseCompletesCapturedButton(t *testing.T) {
 }
 
 func TestPointerMatchingReleaseCannotReviveEndedCapture(t *testing.T) {
-	scenes := scenetest.For(t)
-
 	for _, end := range []string{"outside", "presentation gap", "left interface"} {
 		t.Run(end, func(t *testing.T) {
-			var pointer base.Pointer
+			pointer := newPointerControl(t, image.Rect(0, 0, 4, 1))
 			var parser input.Parser
-			stagePointer(scenes, &pointer, image.Rect(0, 0, 4, 1))
 			pointer.Handle(pointerReport(t, &parser, "\x1b[<0;2;1M"))
 			pointer.Handle(pointerReport(t, &parser, "\x1b[<2;2;1m"))
 			release := "\x1b[<0;2;1m"
@@ -103,8 +94,8 @@ func TestPointerMatchingReleaseCannotReviveEndedCapture(t *testing.T) {
 			case "outside":
 				release = "\x1b[<0;9;1m"
 			case "presentation gap":
-				stagePointer(scenes, &pointer, image.Rectangle{})
-				stagePointer(scenes, &pointer, image.Rect(0, 0, 4, 1))
+				pointer.Show(image.Rectangle{})
+				pointer.Show(image.Rect(0, 0, 4, 1))
 			case "left interface":
 				pointer.Left()
 			}
@@ -123,14 +114,14 @@ func TestSliderIgnoresAnotherButtonsRelease(t *testing.T) {
 	scenes.Mount(&sliderTrack{control: slider, rect: image.Rect(0, 0, 5, 1)}).
 		Draw(grid.NewSurface(5, 1).View())
 	var parser input.Parser
-	slider.Handle(pointerReport(t, &parser, "\x1b[<0;3;1M"))
+	scenes.Mount(slider).Handle(pointerReport(t, &parser, "\x1b[<0;3;1M"))
 	if slider.Value() != 50 {
 		t.Fatalf("middle press set value %d, want 50", slider.Value())
 	}
-	if slider.Handle(pointerReport(t, &parser, "\x1b[<2;5;1m")) || slider.Value() != 50 {
+	if scenes.Mount(slider).Handle(pointerReport(t, &parser, "\x1b[<2;5;1m")) || slider.Value() != 50 {
 		t.Fatal("another button's release changed the slider")
 	}
-	if !slider.Handle(pointerReport(t, &parser, "\x1b[<0;5;1m")) || slider.Value() != 100 {
+	if !scenes.Mount(slider).Handle(pointerReport(t, &parser, "\x1b[<0;5;1m")) || slider.Value() != 100 {
 		t.Fatal("matching release did not finish the slider gesture")
 	}
 }

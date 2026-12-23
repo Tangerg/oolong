@@ -79,7 +79,7 @@ func TestTranscriptSkinUsesItsControllersSingleElementAndWindow(t *testing.T) {
 	skin.Controller().Scroll().ToTop()
 	surface := transcriptPaint(t, root, 20, 2, 1)
 	gridtest.RequireRows(t, surface.Rows(), []string{"界x", "two"})
-	if !skin.Controller().Handle(input.Mouse{Action: input.WheelDown}) {
+	if !root.Handle(input.Mouse{Action: input.WheelDown}) {
 		t.Fatal("wheel not consumed")
 	}
 	surface = transcriptPaint(t, root, 20, 2, 2)

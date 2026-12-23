@@ -86,21 +86,18 @@ func TestPrimaryControlsRejectAnotherButtonsDrag(t *testing.T) {
 
 	for _, name := range []string{"pointer", "slider", "editor"} {
 		t.Run(name, func(t *testing.T) {
-			var pointer base.Pointer
-			stagePointer(scenes, &pointer, image.Rect(0, 0, 8, 1))
-			slider := base.NewSlider(base.SliderConfig{Maximum: 7})
-			scenes.Mount(&sliderTrack{control: slider, rect: image.Rect(0, 0, 8, 1)}).Draw(grid.NewSurface(8, 1).View())
-			editor := &base.Editor{}
-			editor.SetText("abcdefg")
-			scenes.Mount(editor).Draw(grid.NewSurface(8, 1).View())
 			var handle func(input.Event) bool
 			switch name {
 			case "pointer":
-				handle = pointer.Handle
+				handle = newPointerControl(t, image.Rect(0, 0, 8, 1)).Handle
 			case "slider":
-				handle = slider.Handle
+				root := scenes.Mount(base.NewSlider(base.SliderConfig{Maximum: 7}))
+				root.Draw(grid.NewSurface(8, 1).View())
+				handle = root.Handle
 			case "editor":
-				handle = editor.Handle
+				root := scenes.Mount(base.NewEditor(base.EditorConfig{Initial: "abcdefg"}))
+				root.Draw(grid.NewSurface(8, 1).View())
+				handle = root.Handle
 			}
 			if !handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 0)}) {
 				t.Fatal("primary press refused")

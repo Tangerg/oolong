@@ -251,12 +251,12 @@ func TestParagraphDoesNotLinkATruncatedRow(t *testing.T) {
 // recording where each row came from. What the user copies out of a narrow window
 // has to paste as the text that was written, not as a column of fragments.
 func TestParagraphCopiesAsAParagraph(t *testing.T) {
-	var transcript base.Transcript
+	transcript := base.NewTranscript(base.TranscriptConfig{})
 	source := "the quick brown fox jumps over it\nand a second line"
 	if _, err := transcript.Add(kit.NewParagraph(source, grid.Style{})); err != nil {
 		t.Fatal(err)
 	}
-	stageContent(t, &transcript, 12)
+	stageContent(t, transcript, 12)
 	if transcript.Layout().Height() < 4 {
 		t.Fatalf("wrapped rows=%d", transcript.Layout().Height())
 	}
@@ -278,11 +278,11 @@ func TestParagraphCopiesAsAParagraph(t *testing.T) {
 
 func TestParagraphCopiesAWordItHadToBreak(t *testing.T) {
 	const word = "supercalifragilisticexpialidocious"
-	var transcript base.Transcript
+	transcript := base.NewTranscript(base.TranscriptConfig{})
 	if _, err := transcript.Add(kit.NewParagraph(word, grid.Style{})); err != nil {
 		t.Fatal(err)
 	}
-	stageContent(t, &transcript, 10)
+	stageContent(t, transcript, 10)
 	first, ok := transcript.Layout().Hit(base.Point{Row: 0, Col: 0})
 	if !ok {
 		t.Fatal("first rendered cell has no logical text")

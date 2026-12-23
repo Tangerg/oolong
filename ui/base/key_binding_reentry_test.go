@@ -24,8 +24,8 @@ func TestReplacedKeyMapDeliveryDoesNotEraseANewerSequence(t *testing.T) {
 	var second *base.List[int]
 	original.SetResolver(func(time.Duration, func()) func() {
 		return func() {
-			second.SetKeys(&replacement)
-			second.Handle(input.Key{Rune: 'y'})
+			second.Bindings().SetMap(&replacement)
+			second.Bindings().Handle(input.Key{Rune: 'y'})
 		}
 	})
 	first := base.NewList(base.ListConfig[int]{Items: []int{0, 1, 2}, Keys: &original})
@@ -36,7 +36,7 @@ func TestReplacedKeyMapDeliveryDoesNotEraseANewerSequence(t *testing.T) {
 	scenes.Mount(second)
 	scenes.Focus(first, true)
 	scenes.Focus(second, true)
-	if !first.Handle(input.Key{Rune: 'x'}) {
+	if !first.Bindings().Handle(input.Key{Rune: 'x'}) {
 		t.Fatal("first sequence did not start")
 	}
 	original.Bind(base.SelectNext, input.Chord{Rune: 'z'})
@@ -60,7 +60,7 @@ func TestKeyMapDeliveryDoesNotEraseSequenceStartedAtCommittedVersion(t *testing.
 	bindings.SetResolver(func(_ time.Duration, resolve func()) func() {
 		calls++
 		if calls == 1 {
-			return func() { second.Handle(input.Key{Rune: 'x'}) }
+			return func() { second.Bindings().Handle(input.Key{Rune: 'x'}) }
 		}
 		resolveSecond = resolve
 		return func() {}
@@ -73,7 +73,7 @@ func TestKeyMapDeliveryDoesNotEraseSequenceStartedAtCommittedVersion(t *testing.
 	scenes.Mount(second)
 	scenes.Focus(first, true)
 	scenes.Focus(second, true)
-	if !first.Handle(input.Key{Rune: 'x'}) {
+	if !first.Bindings().Handle(input.Key{Rune: 'x'}) {
 		t.Fatal("first sequence did not start")
 	}
 	bindings.Bind(base.SelectNext, input.Chord{Rune: 'z'})
@@ -115,7 +115,7 @@ func TestMapChangePublishesBeforeCancellationCanPrepareAnotherConsumer(t *testin
 	scenes.Mount(first)
 	other = scenes.Mount(second)
 	scenes.Focus(first, true)
-	if !first.Handle(input.Key{Rune: 'x'}) {
+	if !first.Bindings().Handle(input.Key{Rune: 'x'}) {
 		t.Fatal("first sequence did not start")
 	}
 	before := other.Progress().ModelRevision

@@ -135,7 +135,7 @@ func (p *Picker[T]) HandleKey(key input.Key) bool {
 	if !key.Down() {
 		return false
 	}
-	if p.filter.Handle(key) {
+	if p.filter.Bindings().Handle(key) {
 		return true
 	}
 	if key.Is(input.Esc, 0) && p.cancel != nil {

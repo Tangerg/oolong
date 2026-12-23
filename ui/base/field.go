@@ -109,10 +109,8 @@ type ThemedField interface {
 // pointer input. Appearance is deliberately absent; a Form passes it as a projection
 // argument while drawing.
 type field struct {
-	key      string
-	geometry eventGeometry
-	element  scene.Element
-	checked  fieldCheck
+	element scene.Element
+	checked fieldCheck
 	// focused is scene's last focus notification and focusTurn its identity; nil
 	// means none has arrived. They are recorded before answer or resolver callbacks,
 	// which can neither refuse the notification nor revoke its lifetime.
@@ -189,15 +187,12 @@ func (f *field) frame(v scene.Frame, label string, look Look, operation error) s
 	return inner
 }
 
-// The label occupies a row outside the value; translate pointer coordinates before value hit testing.
-func (f *field) within(ev input.Mouse) (input.Mouse, bool) {
-	ev = f.local(ev)
-	return ev, ev.Pos.In(f.geometry.read(&f.presentation).visible)
-}
-
-func (f *field) local(ev input.Mouse) input.Mouse {
-	ev.Pos.Y -= f.geometry.read(&f.presentation).top
-	return ev
+// local translates the event's pointer report into the answer's coordinates: the label
+// occupies a row of its own above the answer.
+func (f *field) local(event scene.Event, mouse input.Mouse) input.Mouse {
+	shown, _ := event.Read(&f.presentation)
+	mouse.Pos.Y -= shown.top
+	return mouse
 }
 
 type fieldPresentation struct {

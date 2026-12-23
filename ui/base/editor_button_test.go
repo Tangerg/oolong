@@ -24,9 +24,9 @@ func TestEditorSelectionWaitsForItsPressedButton(t *testing.T) {
 		{name: "cancel", button: input.ButtonNone, action: input.MouseCancel},
 	} {
 		t.Run(release.name, func(t *testing.T) {
-			var editor base.Editor
+			editor := base.NewEditor(base.EditorConfig{})
 			editor.SetText("abcdef")
-			root := scenes.Mount(&editor)
+			root := scenes.Mount(editor)
 			root.Draw(grid.NewSurface(10, 1).View())
 			root.Handle(input.Mouse{Pos: image.Pt(1, 0), Action: input.MouseDown, Button: input.ButtonLeft})
 			root.Handle(input.Mouse{Pos: image.Pt(3, 0), Action: input.MouseDrag, Button: input.ButtonLeft})
@@ -50,7 +50,8 @@ func TestEditorSelectionWaitsForItsPressedButton(t *testing.T) {
 }
 
 func TestEditorUsesKittyTextAndLayoutShortcutsIndependently(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
+	root := scenetest.For(t).Mount(editor)
 	var parser input.Parser
 	send := func(wire string) bool {
 		t.Helper()
@@ -58,7 +59,7 @@ func TestEditorUsesKittyTextAndLayoutShortcutsIndependently(t *testing.T) {
 		if len(events) != 1 {
 			t.Fatalf("%q: %v", wire, events)
 		}
-		return editor.Handle(events[0])
+		return root.Handle(events[0])
 	}
 	if !send("\x1b[50:64;2u") || !send("\x1b[0;;101:769u") || !send("\x1b[97:65;2;196u") || editor.Text() != "@e\u0301Ä" {
 		t.Fatalf("reported text and shifted fallback: %q", editor.Text())
@@ -72,13 +73,14 @@ func TestEditorUsesKittyTextAndLayoutShortcutsIndependently(t *testing.T) {
 }
 
 func TestKeypadTextAndNavigationReachTheEditor(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
+	root := scenetest.For(t).Mount(editor)
 	var parser input.Parser
 	// A localized decimal, a digit with no associated text, and a physical
 	// keypad arrow exercise three distinct projections of the same wire identity.
 	events := parser.Feed([]byte("\x1b[57400;1;49u\x1b[57409;1;44u\x1b[57401u\x1b[57417u\x1b[57402u"))
 	for _, event := range events {
-		if !editor.Handle(event) {
+		if !root.Handle(event) {
 			t.Fatalf("unhandled keypad event %v", event)
 		}
 	}

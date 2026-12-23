@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -14,8 +13,7 @@ import (
 
 // Settings uses list navigation and dispatches left, right and activation to the
 // current item's change handler. The caller owns and stores the resulting value.
-// The zero value is an empty read-only list. A Settings value must not be copied
-// after first use.
+// Construct it with [NewSettings]. A Settings value must not be copied after first use.
 type Settings[T any] struct {
 	rows[T]
 
@@ -39,27 +37,18 @@ type SettingsConfig[T any] struct {
 
 func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 	s := &Settings[T]{changeValue: config.Change}
-	s.configure(ListConfig[T]{Keys: config.Keys, Wrap: config.Wrap}, s.Element)
+	element := scene.NewElement(scene.ElementConfig{
+		Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw,
+		Handle: s.handleEvent, Focusable: always, FocusChanged: s.focusChanged,
+		Content: s.contentVersion,
+		Semantics: func() scene.Semantic {
+			return withFeedback(scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(s.Selected())}, s.ChangeError())
+		}, Actions: append(collectionActions(&s.rows, unchangedItem[T]), s.valueActions()...),
+	})
+	s.configure(element, ListConfig[T]{Wrap: config.Wrap})
+	s.bind(config.Keys, settingsKeys, s.Do)
 	s.SetItems(config.Items)
 	return s
-}
-
-func (s *Settings[T]) Handle(event input.Event) bool {
-	requireMutable(s.element)
-	if mouse, ok := event.(input.Mouse); ok {
-		return s.mouse(mouse, s.Select)
-	}
-	key, ok := event.(input.Key)
-	if !ok {
-		return false
-	}
-	// A delayed sequence belongs to the selected row and its keyboard route.
-	version := s.version
-	keyboard := keyboardReceipt(&s.element)
-	_, handled := s.keys.match(settingsKeys, key, func() bool {
-		return s.version == version && keyboard()
-	}, s.Do)
-	return handled
 }
 
 func (s *Settings[T]) Do(action keymap.Action) bool {
@@ -166,30 +155,8 @@ func (s *Settings[T]) Change() func(context.Context, int, T, keymap.Action) (sce
 
 func (s *Settings[T]) SetChange(value func(context.Context, int, T, keymap.Action) (scene.ActionResult[bool], error)) {
 	requireMutable(s.element)
-	s.keys.Reset(func() {
+	s.keys.reset(func() {
 		s.changeValue = value
 		s.element.Invalidate()
 	})
-}
-
-// KeysFor returns the sequences that navigate or change the current setting.
-func (s *Settings[T]) KeysFor(action keymap.Action) []input.Keys {
-	return s.keys.bound(settingsKeys, action)
-}
-
-func (s *Settings[T]) Element() scene.Element {
-	if s.element.IsZero() {
-		s.element = scene.NewElement(scene.ElementConfig{
-			Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw,
-			Handle: func(e scene.Event) scene.EventResult {
-				return partEvent(e, s.Handle, &s.geometry, &s.pointer.geometry)
-			}, Focusable: func() bool { return true }, FocusChanged: s.focusChanged,
-			Content: s.contentVersion,
-			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(s.Selected())}, s.ChangeError())
-			}, Actions: append(collectionActions(&s.rows, unchangedItem[T]), s.valueActions()...),
-		})
-		s.adopt(s.element)
-	}
-	return s.element
 }

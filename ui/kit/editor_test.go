@@ -38,7 +38,7 @@ func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
 	plain := base.NewEditor(behavior)
 	if skinned.Text() != plain.Text() || skinned.Mask() != plain.Mask() || skinned.SingleLine() != plain.SingleLine() ||
 		skinned.MaxRows() != plain.MaxRows() || skinned.Placeholder() != plain.Placeholder() ||
-		skinned.Keys() != plain.Keys() || skinned.CursorStyle() != plain.CursorStyle() || skinned.Revision() != plain.Revision() {
+		skinned.Bindings().Map() != plain.Bindings().Map() || skinned.CursorStyle() != plain.CursorStyle() || skinned.Revision() != plain.Revision() {
 		t.Fatal("the skin configured its controller differently from base.NewEditor")
 	}
 	skinned.Undo()

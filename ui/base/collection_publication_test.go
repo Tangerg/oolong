@@ -19,7 +19,7 @@ func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testi
 			var complete func() bool
 			switch kind {
 			case "list":
-				l := new(base.List[int])
+				l := base.NewList(base.ListConfig[int]{})
 				l.SetItems([]int{1, 2})
 				l.Select(1)
 				part, change = l.Element(), func() { l.SetItems([]int{3}) }
@@ -33,7 +33,7 @@ func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testi
 				part, change = m.Element(), func() { m.SetOptions(base.Options("b", "a")) }
 				complete = func() bool { return slices.Equal(m.Taken(), []string{"b"}) && m.Options()[0].Value == "b" }
 			case "table":
-				b := new(base.Table[int])
+				b := base.NewTable(base.ListConfig[int]{})
 				b.SetItems([]int{3, 1, 2})
 				b.SetSortColumns(singleSortColumn(cmp.Compare[int]))
 				part, change = b.Element(), func() { b.SortBy(0) }
@@ -42,13 +42,13 @@ func TestCollectionFocusProjectionReadsOnlyThePublishedRowsAndSelection(t *testi
 					return ok && n == 3 && b.Selected() == 2 && slices.Equal(b.Items(), []int{1, 2, 3})
 				}
 			case "filter":
-				f := new(base.Filter[string])
+				f := base.NewFilter(base.FilterConfig[string]{})
 				f.SetItems([]string{"a", "b"}, func(v string) string { return v })
 				f.Select(1)
 				part, change = f.Element(), func() { f.SetPattern("a") }
 				complete = func() bool { n, ok := f.Current(); return ok && n == "a" && f.Selected() == 0 }
 			case "completion":
-				c := new(base.Completion)
+				c := base.NewCompletion(base.CompletionConfig{})
 				c.Offer(base.Token{Query: "old"}, []base.Candidate{{Text: "old"}})
 				part, change = c.Element(), func() { c.Offer(base.Token{Query: "new"}, []base.Candidate{{Text: "new"}}) }
 				complete = func() bool {
@@ -85,13 +85,13 @@ func TestCollectionSourceCommandsRejectProjectionBeforeChangingInputs(t *testing
 			var change func()
 			var unchanged func() bool
 			if kind == "table" {
-				b := new(base.Table[int])
+				b := base.NewTable(base.ListConfig[int]{})
 				b.SetItems([]int{3, 1, 2})
 				b.SetSortColumns(singleSortColumn(cmp.Compare[int]))
 				b.SortBy(0)
 				part, change, unchanged = b.Element(), func() { b.ClearSort() }, func() bool { _, sorted := b.Sorted(); return sorted }
 			} else {
-				f := new(base.Filter[string])
+				f := base.NewFilter(base.FilterConfig[string]{})
 				f.SetItems([]string{"a", "b"}, func(v string) string { return v })
 				part, change, unchanged = f.Element(), func() { f.SetPattern("a") }, func() bool { return f.Pattern() == "" }
 			}

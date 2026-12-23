@@ -27,7 +27,7 @@ func BenchmarkFilterFilePaths(b *testing.B) {
 		{"dense", "ma", "mai", len(paths)},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			var filter base.Filter[string]
+			filter := base.NewFilter(base.FilterConfig[string]{})
 			filter.SetItems(paths, func(s string) string { return s })
 			query, next := tc.query, tc.next
 			b.ReportAllocs()
@@ -43,7 +43,7 @@ func BenchmarkFilterFilePaths(b *testing.B) {
 }
 
 func filtered() *base.Filter[string] {
-	f := new(base.Filter[string])
+	f := base.NewFilter(base.FilterConfig[string]{})
 	f.SetItems([]string{"core/term/pty.go", "core/grid/inline.go", "README.md"}, func(s string) string { return s })
 	return f
 }
@@ -123,7 +123,7 @@ func TestARowIsToldWhichCharactersAnsweredThePattern(t *testing.T) {
 func TestAFilterThatCannotReadAnItemMatchesNothing(t *testing.T) {
 	// An item is whatever the caller says it is, so a filter with no way to read one
 	// says so rather than guessing.
-	f := &base.Filter[string]{}
+	f := base.NewFilter(base.FilterConfig[string]{})
 	f.SetItems([]string{"a", "b"}, nil)
 	if f.Matched() != 0 {
 		t.Fatalf("%d items matched with no way to read them", f.Matched())
@@ -132,7 +132,7 @@ func TestAFilterThatCannotReadAnItemMatchesNothing(t *testing.T) {
 
 func TestFilterOwnsItsSourceAndReturnsSnapshots(t *testing.T) {
 	items := []string{"alpha", "beta"}
-	f := new(base.Filter[string])
+	f := base.NewFilter(base.FilterConfig[string]{})
 	f.SetItems(items, func(s string) string { return s })
 	items[0] = "changed input"
 	f.SetPattern("alpha")
@@ -148,7 +148,7 @@ func TestFilterOwnsItsSourceAndReturnsSnapshots(t *testing.T) {
 }
 
 func TestReplacingTheSourceChangesItemsAndTheirProjectionTogether(t *testing.T) {
-	f := new(base.Filter[string])
+	f := base.NewFilter(base.FilterConfig[string]{})
 	items := []string{"alpha", "beta"}
 	f.SetItems(items, func(s string) string { return s })
 	f.SetPattern("alpha")

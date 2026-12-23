@@ -22,7 +22,7 @@ import (
 
 func TestEditorUndoHistoryIsBounded(t *testing.T) {
 	// An unbounded history in a long-lived process is a leak with a friendly name.
-	e := &Editor{}
+	e := NewEditor(EditorConfig{})
 	for i := range maxUndo + 50 {
 		e.Insert("x")
 		e.MoveLeft()
@@ -34,7 +34,7 @@ func TestEditorUndoHistoryIsBounded(t *testing.T) {
 }
 
 func TestEditorHistoryClearsPoppedSnapshots(t *testing.T) {
-	var editor Editor
+	editor := NewEditor(EditorConfig{})
 	editor.InsertElement(ElementSpec{SpaceAfter: true, Kind: 1, Text: "file"})
 	history := &editor.Session().history
 	editor.Undo()
@@ -152,14 +152,14 @@ func TestOwnedCollectionsReleaseOversizedBackingStorage(t *testing.T) {
 	if cap(tabs.parts) > 2*len(tabs.parts)+16 {
 		t.Fatalf("tabs retained %d slots", cap(tabs.parts))
 	}
-	var list List[*retainedWidget]
+	list := NewList(ListConfig[*retainedWidget]{})
 	list.SetItems(children)
 	list.SetItems(children[:1])
 	if cap(list.items) > 2*len(list.items)+16 {
 		t.Fatalf("list retains capacity %d for %d item", cap(list.items), len(list.items))
 	}
 
-	var filter Filter[*retainedWidget]
+	filter := NewFilter(FilterConfig[*retainedWidget]{})
 	readWidget := func(*retainedWidget) string { return "item" }
 	filter.SetItems(children, readWidget)
 	filter.SetItems(children[:1], readWidget)
@@ -229,12 +229,12 @@ func TestLongLivedModelsDetachConcreteStrings(t *testing.T) {
 	slider.SetLabel(source)
 	assertDetached("slider label", slider.Label())
 
-	var filter Filter[string]
+	filter := NewFilter(FilterConfig[string]{})
 	filter.SetItems(nil, func(item string) string { return item })
 	filter.SetPattern(source)
 	assertDetached("filter pattern", filter.Pattern())
 
-	var editor Editor
+	editor := NewEditor(EditorConfig{})
 	editor.SetText(source)
 	assertDetached("editor text", editor.Text())
 

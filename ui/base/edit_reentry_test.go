@@ -20,7 +20,7 @@ func (callbackClipboard) Read(context.Context, func(string, error)) error {
 func TestCutCannotDeleteASelectionChangedDuringCopy(t *testing.T) {
 	for _, change := range []string{"content", "selection", "reset"} {
 		t.Run(change, func(t *testing.T) {
-			var e base.Editor
+			e := base.NewEditor(base.EditorConfig{})
 			e.SetText("first second")
 			e.SelectAll()
 			copied := ""

@@ -36,7 +36,7 @@ func TestAppearanceCallbacksCannotRewriteMatchOffsetsAfterTheyReturn(t *testing.
 		}
 	}
 
-	f := &base.Filter[string]{}
+	f := base.NewFilter(base.FilterConfig[string]{})
 	var saved []int
 	f.SetRow(func(_ grid.View, _ int, _ string, match fuzzy.Match, _ bool) { saved = match.At })
 	f.SetItems([]string{"ab"}, func(s string) string { return s })

@@ -88,7 +88,7 @@ func TestEditorKillsDetachTheSurvivingHalfLine(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			editor := &Editor{}
+			editor := NewEditor(EditorConfig{})
 			editor.SetText(tc.text)
 			editor.SetCursor(text.Position{Byte: tc.col})
 			source := editor.Session().lines[0]

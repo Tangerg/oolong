@@ -184,7 +184,7 @@ func TestSharedHistoryResetEndsTheTypingGroup(t *testing.T) {
 func TestYankCannotResumeAcrossASubscribersEdit(t *testing.T) {
 	for _, op := range []string{"yank", "cycle"} {
 		t.Run(op, func(t *testing.T) {
-			var e base.Editor
+			e := base.NewEditor(base.EditorConfig{})
 			for _, v := range []string{"one", "two"} {
 				e.SetText(v)
 				e.KillToStart()
@@ -217,7 +217,7 @@ func TestYankCannotResumeAcrossASubscribersEdit(t *testing.T) {
 func TestMaskedFillReceiptCannotExposeTheValue(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetMask("*")
 	session := editor.Session()
 	cancel := session.Subscribe(func(base.ChangeMap) {

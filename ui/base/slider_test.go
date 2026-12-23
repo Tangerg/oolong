@@ -66,7 +66,7 @@ func TestSliderAnswersActionsAndDefaultKeys(t *testing.T) {
 		{Code: input.Right},
 		{Code: input.Up},
 	} {
-		if !slider.Handle(key) {
+		if !slider.Bindings().Handle(key) {
 			t.Fatalf("slider declined %v", key)
 		}
 	}
@@ -76,10 +76,10 @@ func TestSliderAnswersActionsAndDefaultKeys(t *testing.T) {
 	if !slider.Do(base.ToMaximum) || slider.Value() != 10 {
 		t.Fatalf("ToMaximum left %d", slider.Value())
 	}
-	if !slider.Handle(input.Key{Code: input.Home}) || slider.Value() != 0 {
+	if !slider.Bindings().Handle(input.Key{Code: input.Home}) || slider.Value() != 0 {
 		t.Fatalf("Home left %d", slider.Value())
 	}
-	if slider.Handle(input.Key{Code: input.Enter}) {
+	if slider.Bindings().Handle(input.Key{Code: input.Enter}) {
 		t.Fatal("slider consumed an unrelated key")
 	}
 }
@@ -106,22 +106,22 @@ func TestSliderDragsAgainstCommittedTrackGeometry(t *testing.T) {
 	root := scenes.Mount(&sliderTrack{control: slider, rect: grid.Area(2, 0, 5, 1)})
 	root.Draw(grid.NewSurface(10, 1).View())
 
-	if slider.Handle(input.Mouse{Pos: image.Pt(0, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if root.Handle(input.Mouse{Pos: image.Pt(0, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("slider accepted a press outside its committed track")
 	}
-	if !slider.Handle(input.Mouse{Pos: image.Pt(4, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if !root.Handle(input.Mouse{Pos: image.Pt(4, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("slider declined a press on its track")
 	}
 	if got := slider.Value(); got != 50 {
 		t.Fatalf("middle press chose %d, want 50", got)
 	}
-	if !slider.Handle(input.Mouse{Pos: image.Pt(50, 0), Action: input.MouseDrag, Button: input.ButtonLeft}) || slider.Value() != 100 {
+	if !root.Handle(input.Mouse{Pos: image.Pt(50, 0), Action: input.MouseDrag, Button: input.ButtonLeft}) || slider.Value() != 100 {
 		t.Fatalf("drag past end left %d, want 100", slider.Value())
 	}
-	if !slider.Handle(input.Mouse{Pos: image.Pt(-5, 0), Action: input.MouseUp, Button: input.ButtonLeft}) || slider.Value() != 0 {
+	if !root.Handle(input.Mouse{Pos: image.Pt(-5, 0), Action: input.MouseUp, Button: input.ButtonLeft}) || slider.Value() != 0 {
 		t.Fatalf("release past start left %d, want 0", slider.Value())
 	}
-	if slider.Handle(input.Mouse{Pos: image.Pt(5, 0), Action: input.MouseDrag, Button: input.ButtonLeft}) {
+	if root.Handle(input.Mouse{Pos: image.Pt(5, 0), Action: input.MouseDrag, Button: input.ButtonLeft}) {
 		t.Fatal("slider kept a drag after release")
 	}
 }
@@ -139,8 +139,8 @@ func TestPressingACellPutsTheThumbOnIt(t *testing.T) {
 			root := scenes.Mount(&sliderTrack{control: slider, rect: grid.Area(0, 0, cells, 1)})
 			root.Draw(grid.NewSurface(cells, 1).View())
 			for cell := range cells {
-				slider.Handle(input.Mouse{Pos: image.Pt(cell, 0), Action: input.MouseDown, Button: input.ButtonLeft})
-				slider.Handle(input.Mouse{Pos: image.Pt(cell, 0), Action: input.MouseUp, Button: input.ButtonLeft})
+				root.Handle(input.Mouse{Pos: image.Pt(cell, 0), Action: input.MouseDown, Button: input.ButtonLeft})
+				root.Handle(input.Mouse{Pos: image.Pt(cell, 0), Action: input.MouseUp, Button: input.ButtonLeft})
 				if got := slider.Position(cells); got != cell {
 					t.Fatalf("maximum %d over %d cells: pressing cell %d chose %d, drawn at %d", maximum, cells, cell, slider.Value(), got)
 				}
@@ -196,10 +196,10 @@ func TestClippedSliderUsesTheWholeTrackForValues(t *testing.T) {
 	slider := base.NewSlider(base.SliderConfig{Maximum: 100})
 	root := scenes.Mount(&sliderTrack{control: slider, rect: grid.Area(0, 0, 11, 1)})
 	root.Draw(grid.NewSurface(6, 1).View())
-	if !slider.Handle(input.Mouse{Pos: image.Pt(5, 0), Action: input.MouseDown, Button: input.ButtonLeft}) || slider.Value() != 50 {
+	if !root.Handle(input.Mouse{Pos: image.Pt(5, 0), Action: input.MouseDown, Button: input.ButtonLeft}) || slider.Value() != 50 {
 		t.Fatalf("value=%d", slider.Value())
 	}
-	if slider.Handle(input.Mouse{Pos: image.Pt(8, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if root.Handle(input.Mouse{Pos: image.Pt(8, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("clipped part accepted a press")
 	}
 }
@@ -247,8 +247,8 @@ func TestSliderDragClampsAnExtremeCapturedCoordinate(t *testing.T) {
 
 	slider := base.NewSlider(base.SliderConfig{Maximum: 10})
 	scenes.Mount(&sliderTrack{control: slider, rect: image.Rect(2, 0, 8, 1)}).Draw(grid.NewSurface(8, 1).View())
-	slider.Handle(input.Mouse{Pos: image.Pt(4, 0), Action: input.MouseDown, Button: input.ButtonLeft})
-	slider.Handle(input.Mouse{Pos: image.Pt(math.MinInt, 0), Action: input.MouseDrag, Button: input.ButtonLeft})
+	scenes.Mount(slider).Handle(input.Mouse{Pos: image.Pt(4, 0), Action: input.MouseDown, Button: input.ButtonLeft})
+	scenes.Mount(slider).Handle(input.Mouse{Pos: image.Pt(math.MinInt, 0), Action: input.MouseDrag, Button: input.ButtonLeft})
 	if slider.Value() != 0 {
 		t.Fatalf("drag beyond minimum jumped to %d", slider.Value())
 	}

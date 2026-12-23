@@ -31,7 +31,8 @@ type DialogConfig struct {
 	// Preview receives input for this dialog before the body, after the
 	// scene has checked that the input addresses this presentation.
 	Preview func(scene.Event) scene.EventResult
-	Keys    *keymap.Map
+	// Keys of nil uses [DefaultDialogKeys].
+	Keys *keymap.Map
 }
 
 // Dialog owns its open policy. The private modal group is its only attachment
@@ -48,7 +49,7 @@ type Dialog struct {
 	layers         *Layers
 	focus          scene.FocusBookmark
 	version        uint64
-	keys           keyBinding
+	keys           *Bindings
 
 	group        *scene.Group
 	presentation scene.Snapshot[image.Rectangle]
@@ -63,18 +64,7 @@ func NewDialog(config DialogConfig) *Dialog {
 	if config.Content.IsZero() {
 		panic(errNoDialogContent)
 	}
-	d := &Dialog{layers: config.Layers, closeRequest: config.CloseRequest, title: strings.Clone(config.Title), detail: strings.Clone(config.Description), parked: config.Content, place: config.Place, backdrop: config.Backdrop, dismissOutside: config.DismissOutside, dismissed: config.Dismissed, keys: keyBinding{current: config.Keys}}
-	d.ensure(config.Preview)
-	if config.Initial {
-		d.Show()
-	}
-	return d
-}
-
-func (d *Dialog) ensure(preview func(scene.Event) scene.EventResult) {
-	if d.group != nil {
-		return
-	}
+	d := &Dialog{layers: config.Layers, closeRequest: config.CloseRequest, title: strings.Clone(config.Title), detail: strings.Clone(config.Description), parked: config.Content, place: config.Place, backdrop: config.Backdrop, dismissOutside: config.DismissOutside, dismissed: config.Dismissed}
 	dismiss := scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss", Availability: func(struct{}) scene.Availability {
 		if !d.Open() {
 			return scene.Unavailable("dialog is closed")
@@ -86,7 +76,7 @@ func (d *Dialog) ensure(preview func(scene.Event) scene.EventResult) {
 	d.group = scene.NewGroup(scene.GroupConfig{
 		Overlay: true, Modal: true,
 		Element: scene.ElementConfig{
-			Enabled: d.Open, Handle: d.handleEvent, Preview: preview,
+			Enabled: d.Open, Handle: d.handleEvent, Preview: config.Preview,
 			Content: func() scene.ContentVersion { return scene.ContentVersion{Revision: d.version} },
 			Paint: func(frame scene.Frame) {
 				if !d.Open() {
@@ -112,7 +102,17 @@ func (d *Dialog) ensure(preview func(scene.Event) scene.EventResult) {
 			return []image.Rectangle{d.placement(space)}
 		},
 	})
-	d.keys.attach(d.group.Element())
+	d.keys = newBindings(bindingsConfig{element: d.group.Element(), keys: config.Keys, defaults: dialogKeys, do: func(action keymap.Action) bool {
+		if action != Close {
+			return false
+		}
+		d.requestClose()
+		return true
+	}, live: d.Open})
+	if config.Initial {
+		d.Show()
+	}
+	return d
 }
 
 func (d *Dialog) placement(space image.Point) image.Rectangle {
@@ -122,10 +122,10 @@ func (d *Dialog) placement(space image.Point) image.Rectangle {
 	return image.Rectangle{Max: space}
 }
 
-func (d *Dialog) Element() scene.Element {
-	d.ensure(nil)
-	return d.group.Element()
-}
+func (d *Dialog) Element() scene.Element { return d.group.Element() }
+
+// Bindings reads [DefaultDialogKeys] until a map is set. A closed dialog answers no key.
+func (d *Dialog) Bindings() *Bindings { return d.keys }
 
 // Open reports the current open policy.
 func (d *Dialog) Open() bool {
@@ -161,7 +161,7 @@ func (p DialogPresentation) Valid() bool {
 func (d *Dialog) Show() bool {
 	if d.Open() {
 		requireMutable(d.Element())
-		d.keys.Reset(func() {
+		d.keys.reset(func() {
 			d.version++
 			d.Element().Invalidate()
 		})
@@ -170,7 +170,6 @@ func (d *Dialog) Show() bool {
 		}
 		return false
 	}
-	d.ensure(nil)
 	if d.parked.IsZero() {
 		panic(errNoDialogContent)
 	}
@@ -228,7 +227,7 @@ func (d *Dialog) Dismiss() bool {
 		return false
 	}
 	requireMutable(d.Element())
-	d.keys.Reset(func() {
+	d.keys.reset(func() {
 		d.parked = d.Content()
 		// Focus settlement can unwind after the child relation has been removed.
 		// The domain waiting for this dismissal must still be released in that case.
@@ -301,22 +300,14 @@ func (d *Dialog) Trigger(label string) *Button {
 }
 
 func (d *Dialog) handleEvent(event scene.Event) scene.EventResult {
-	if !d.Open() {
+	mouse, ok := event.Input().(input.Mouse)
+	if !ok {
+		return d.keys.answer(event)
+	}
+	area, shown := event.Read(&d.presentation)
+	if !shown || !d.dismissOutside || !mouse.Presses(input.ButtonLeft) || mouse.Pos.In(area) {
 		return scene.EventResult{}
 	}
-	if mouse, ok := event.Input().(input.Mouse); ok {
-		area, valid := event.Read(&d.presentation)
-		if valid && mouse.Presses(input.ButtonLeft) && !mouse.Pos.In(area) && d.dismissOutside {
-			d.requestClose()
-			return scene.EventResult{Consumed: true}
-		}
-		return scene.EventResult{}
-	}
-	return d.keys.containerKey(event, d.Element(), dialogKeys, func(action keymap.Action) bool {
-		if action != Close {
-			return false
-		}
-		d.requestClose()
-		return true
-	})
+	d.requestClose()
+	return scene.EventResult{Consumed: true}
 }

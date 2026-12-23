@@ -97,7 +97,7 @@ func (s *Slider) track(view grid.View) {
 		}
 		if x == position {
 			glyph, style = theme.Glyphs.SliderThumb, theme.Accent
-			if s.controller.Focused() {
+			if s.Element().Focused() {
 				style = style.Merge(theme.Selection)
 			}
 		}

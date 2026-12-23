@@ -19,7 +19,7 @@ func TestTableSortAvailabilityComesFromTheColumnComparator(t *testing.T) {
 		func(a, b int) int { comparisons++; return cmp.Compare(a, b) },
 		nil,
 	}
-	var table base.Table[int]
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetSortColumns(func(column int) func(int, int) int {
 		if column < 0 || column >= len(columns) {
 			return nil
@@ -27,7 +27,7 @@ func TestTableSortAvailabilityComesFromTheColumnComparator(t *testing.T) {
 		return columns[column]
 	})
 	table.SetItems([]int{2, 1})
-	fixture := scenes.Mount(&table)
+	fixture := scenes.Mount(table)
 	t.Cleanup(fixture.Root.Close)
 	for _, column := range []int{-1, 1, len(columns)} {
 		order := base.SortOrder{Column: column}
@@ -49,7 +49,7 @@ func TestTableSortAvailabilityComesFromTheColumnComparator(t *testing.T) {
 }
 
 func TestReplacingSortColumnsRevokesAnUnavailableActiveOrder(t *testing.T) {
-	var table base.Table[int]
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetSortColumns(func(column int) func(int, int) int {
 		if column == 0 {
 			return cmp.Compare[int]
@@ -73,7 +73,7 @@ func TestReplacingSortColumnsRevokesAnUnavailableActiveOrder(t *testing.T) {
 }
 
 func TestSortColumnLookupCannotMutateTheOrderItAuthorizes(t *testing.T) {
-	var table base.Table[int]
+	table := base.NewTable(base.ListConfig[int]{})
 	table.SetItems([]int{2, 1})
 	table.SetSortColumns(func(int) func(int, int) int {
 		table.ClearSort()

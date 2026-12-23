@@ -30,7 +30,7 @@ func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 			t.Fatalf("missing %q in %q", want, drawn)
 		}
 	}
-	if owner.Keys() != nil {
+	if owner.Bindings().Map() != nil {
 		t.Fatal("drawing hints materialized default behavior configuration")
 	}
 }
@@ -42,7 +42,7 @@ func TestFormAppearanceDoesNotMutateFieldsConfiguration(t *testing.T) {
 	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark(kit.Unicode()).Scope()})
 	revision := field.Revision()
 	_ = scenes.Paint(20, form.HeightForWidth(20), form)
-	if field.Text() != "answer" || field.Placeholder() != "original" || field.Revision() != revision || field.Keys() != nil {
+	if field.Text() != "answer" || field.Placeholder() != "original" || field.Revision() != revision || field.Bindings().Map() != nil {
 		t.Fatal("appearance changed owner configuration")
 	}
 }

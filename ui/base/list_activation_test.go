@@ -47,7 +47,7 @@ func TestAListWithoutActivationLeavesTheKeyToItsContainer(t *testing.T) {
 	scenes := scenetest.For(t)
 	list := base.NewList(base.ListConfig[string]{Items: []string{"one"}})
 	scenes.Mount(list)
-	if list.Handle(input.Key{Code: input.Enter}) {
+	if list.Bindings().Handle(input.Key{Code: input.Enter}) {
 		t.Fatal("a list with no activation consumed the activation key")
 	}
 }

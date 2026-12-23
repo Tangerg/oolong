@@ -26,12 +26,12 @@ func TestKeysForNamesTheDefaultsAControllerHandles(t *testing.T) {
 		action  keymap.Action
 		want    *keymap.Map
 	}{
-		"list":       {base.NewList(base.ListConfig[string]{}).KeysFor, base.SelectNext, base.DefaultListKeys()},
-		"filter":     {base.NewFilter(base.FilterConfig[string]{}).KeysFor, base.SelectNext, base.DefaultListKeys()},
-		"tree":       {base.NewTree(base.TreeConfig[string]{}).KeysFor, base.Expand, base.DefaultTreeKeys()},
-		"tabs":       {base.NewTabs(base.TabsConfig{}).KeysFor, base.NextTab, base.DefaultTabsKeys()},
-		"completion": {base.NewCompletion(base.CompletionConfig{}).KeysFor, base.Accept, base.DefaultCompletionKeys()},
-		"transcript": {transcript.KeysFor, base.ScrollPageDown, base.DefaultScrollKeys()},
+		"list":       {base.NewList(base.ListConfig[string]{}).Bindings().Keys, base.SelectNext, base.DefaultListKeys()},
+		"filter":     {base.NewFilter(base.FilterConfig[string]{}).Bindings().Keys, base.SelectNext, base.DefaultListKeys()},
+		"tree":       {base.NewTree(base.TreeConfig[string]{}).Bindings().Keys, base.Expand, base.DefaultTreeKeys()},
+		"tabs":       {base.NewTabs(base.TabsConfig{}).Bindings().Keys, base.NextTab, base.DefaultTabsKeys()},
+		"completion": {base.NewCompletion(base.CompletionConfig{}).Bindings().Keys, base.Accept, base.DefaultCompletionKeys()},
+		"transcript": {transcript.Bindings().Keys, base.ScrollPageDown, base.DefaultScrollKeys()},
 	} {
 		got, want := test.keysFor(test.action), test.want.Keys(test.action)
 		if len(want) == 0 || !slices.EqualFunc(got, want, slices.Equal) {
@@ -42,7 +42,7 @@ func TestKeysForNamesTheDefaultsAControllerHandles(t *testing.T) {
 	custom := &keymap.Map{}
 	custom.Bind(base.SelectNext, input.Chord{Rune: 'j'})
 	list := base.NewList(base.ListConfig[string]{Keys: custom})
-	if got := list.KeysFor(base.SelectNext); len(got) != 1 || !slices.Equal(got[0], input.Keys{{Rune: 'j'}}) {
+	if got := list.Bindings().Keys(base.SelectNext); len(got) != 1 || !slices.Equal(got[0], input.Keys{{Rune: 'j'}}) {
 		t.Fatalf("a configured map read %v, want only its own binding", got)
 	}
 }

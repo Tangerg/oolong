@@ -248,7 +248,7 @@ func TestListRejectsAnOldHitAfterCollectionReplacement(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		scenes := scenetest.For(t)
 
-		list := &base.List[string]{}
+		list := base.NewList(base.ListConfig[string]{})
 		list.SetItems([]string{"old a", "old b"})
 		root := scenes.Mount(list)
 		root.Draw(grid.NewSurface(10, 2).View())
@@ -339,24 +339,24 @@ func TestControllerInputRejectsPurePhaseBeforeAdvancingMatchers(t *testing.T) {
 
 	type inputOwner interface {
 		Element() scene.Element
-		Handle(event input.Event) bool
+		Bindings() *base.Bindings
 	}
 	owners := map[string]inputOwner{
 		"confirm":    base.NewConfirm(base.ConfirmConfig{}),
 		"text":       base.NewText(base.TextConfig{}),
 		"select":     base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b")}),
 		"multi":      base.NewMultiSelect(base.MultiSelectConfig[string]{Same: base.Equal[string], Options: base.Options("a", "b")}),
-		"list":       &base.List[string]{},
-		"filter":     &base.Filter[string]{},
-		"table":      &base.Table[string]{},
+		"list":       base.NewList(base.ListConfig[string]{}),
+		"filter":     base.NewFilter(base.FilterConfig[string]{}),
+		"table":      base.NewTable(base.ListConfig[string]{}),
 		"tree":       base.NewTree(base.TreeConfig[string]{Nodes: []base.Node[string]{{Item: "root"}}}),
-		"settings":   &base.Settings[string]{},
-		"completion": &base.Completion{},
+		"settings":   base.NewSettings(base.SettingsConfig[string]{}),
+		"completion": base.NewCompletion(base.CompletionConfig{}),
 		"slider":     base.NewSlider(base.SliderConfig{Maximum: 5}),
 	}
 	for name, owner := range owners {
 		t.Run(name, func(t *testing.T) {
-			owner.Element().SetPaint(func(scene.Frame) { owner.Handle(input.Key{Rune: 'g'}) })
+			owner.Element().SetPaint(func(scene.Frame) { owner.Bindings().Handle(input.Key{Rune: 'g'}) })
 			root := scenes.Mount(owner)
 			func() {
 				defer func() {

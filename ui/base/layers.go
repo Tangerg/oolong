@@ -14,8 +14,8 @@ import (
 // state; Layers owns only which ones are present and in what order. The scene
 // still owns attachment, focus and modal routing.
 //
-// The zero value has no content and no overlays. Layers must not be copied after
-// first use; its group is the one relation its overlays are attached through.
+// Construct it with [NewLayers]. Layers must not be copied after first use; its group
+// is the one relation its overlays are attached through.
 type Layers struct {
 	_     identity.NoCopy
 	group *scene.Group
@@ -28,23 +28,16 @@ type LayersConfig struct {
 
 // NewLayers panics if the content already belongs to another scene relation.
 func NewLayers(config LayersConfig) *Layers {
-	l := &Layers{}
+	l := &Layers{group: scene.NewGroup(scene.GroupConfig{Overlay: true})}
 	l.SetContent(config.Content)
 	return l
 }
 
-func (l *Layers) Element() scene.Element { return l.ensure().Element() }
-
-func (l *Layers) ensure() *scene.Group {
-	if l.group == nil {
-		l.group = scene.NewGroup(scene.GroupConfig{Overlay: true})
-	}
-	return l.group
-}
+func (l *Layers) Element() scene.Element { return l.group.Element() }
 
 // Content is the element beneath every overlay, or the zero element.
 func (l *Layers) Content() scene.Element {
-	item, ok := l.ensure().At(0)
+	item, ok := l.group.At(0)
 	if !ok || item.Key != layersContentKey {
 		return scene.Element{}
 	}
@@ -69,7 +62,7 @@ func (l *Layers) SetContent(content scene.Element) {
 // Overlays returns the shown overlays, bottom first.
 func (l *Layers) Overlays() []scene.Element {
 	var overlays []scene.Element
-	for _, item := range l.ensure().Items() {
+	for _, item := range l.group.Items() {
 		if item.Key != layersContentKey {
 			overlays = append(overlays, item.Element)
 		}
@@ -93,12 +86,11 @@ func (l *Layers) Show(overlay scene.Element) {
 	if overlay.IsZero() {
 		panic("base: Layers cannot show the zero element")
 	}
-	group := l.ensure()
-	items := group.Items()
+	items := l.group.Items()
 	if at := slices.IndexFunc(items, func(item scene.Item) bool {
 		return item.Key != layersContentKey && item.Element == overlay
 	}); at >= 0 {
-		if err := group.Move(at, len(items)-1); err != nil {
+		if err := l.group.Move(at, len(items)-1); err != nil {
 			panic(err)
 		}
 		return
@@ -109,7 +101,7 @@ func (l *Layers) Show(overlay scene.Element) {
 // Dismiss removes overlay and reports whether it was shown. It panics for an
 // invalid scene relation or mutation during presentation or observation.
 func (l *Layers) Dismiss(overlay scene.Element) bool {
-	items := l.ensure().Items()
+	items := l.group.Items()
 	kept := slices.DeleteFunc(slices.Clone(items), func(item scene.Item) bool {
 		return item.Key != layersContentKey && item.Element == overlay
 	})
@@ -121,7 +113,7 @@ func (l *Layers) Dismiss(overlay scene.Element) bool {
 }
 
 func (l *Layers) set(items []scene.Item) {
-	if err := l.ensure().Set(items...); err != nil {
+	if err := l.group.Set(items...); err != nil {
 		panic(err)
 	}
 }

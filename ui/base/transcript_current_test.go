@@ -68,7 +68,7 @@ func TestDefaultTranscriptKeysScrollWithoutMovingTheCurrentItem(t *testing.T) {
 	transcript := transcriptModel(t, base.TranscriptConfig{})
 	transcriptAdd(t, transcript, transcriptBody("one"))
 	transcriptCommit(t, transcriptScene(t, transcript), 20, 2, 1)
-	transcript.Handle(input.Key{Code: input.Up})
+	transcript.Bindings().Handle(input.Key{Code: input.Up})
 	if _, ok := transcript.Current(); ok {
 		t.Fatal("a scroll key moved the current item")
 	}

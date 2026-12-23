@@ -15,7 +15,7 @@ func TestEditorRevisionDistinguishesHandlingFromChanging(t *testing.T) {
 	editor := editorWith("draft")
 	before := editor.Revision()
 
-	if !editor.Handle(input.Key{Code: input.Backspace}) {
+	if !editor.Bindings().Handle(input.Key{Code: input.Backspace}) {
 		t.Fatal("backspace at the beginning was not handled")
 	}
 	if got := editor.Revision(); got != before {
@@ -31,7 +31,7 @@ func TestEditorRevisionDistinguishesHandlingFromChanging(t *testing.T) {
 	// Text is authoritative even when the physical key was not Character. This is a
 	// real terminal event shape and the reason consumers must observe the editor
 	// rather than infer a change from Code.
-	if !editor.Handle(input.Key{Code: input.F1, Text: "x"}) {
+	if !editor.Bindings().Handle(input.Key{Code: input.F1, Text: "x"}) {
 		t.Fatal("key-provided text was not handled")
 	}
 	if got := editor.Revision(); got != before+1 {
@@ -58,7 +58,7 @@ func TestEveryEditorContentOperationAdvancesRevisionOnce(t *testing.T) {
 		{"kill to end", func(e *base.Editor) { e.SetText("text"); e.SetCursor(text.Position{}) }, func(e *base.Editor) { e.KillToEnd() }},
 		{"kill to start", func(e *base.Editor) { e.SetText("text") }, func(e *base.Editor) { e.KillToStart() }},
 		{"selection delete", func(e *base.Editor) { e.SetText("text"); e.SelectAll() }, func(e *base.Editor) { e.DeleteSelection() }},
-		{"paste event", nil, func(e *base.Editor) { e.Handle(input.Paste{Text: "text"}) }},
+		{"paste event", nil, func(e *base.Editor) { scenetest.For(t).Mount(e).Handle(input.Paste{Text: "text"}) }},
 		{"cut", func(e *base.Editor) {
 			e.SetClipboard(&clip{})
 			e.SetText("text")
@@ -77,7 +77,7 @@ func TestEveryEditorContentOperationAdvancesRevisionOnce(t *testing.T) {
 		}, func(e *base.Editor) { e.YankPop() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			editor := &base.Editor{}
+			editor := base.NewEditor(base.EditorConfig{})
 			if tc.setup != nil {
 				tc.setup(editor)
 			}
@@ -91,7 +91,7 @@ func TestEveryEditorContentOperationAdvancesRevisionOnce(t *testing.T) {
 }
 
 func TestEditorRevisionIncludesElementsAndHistory(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 
 	before := editor.Revision()
 	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
@@ -148,7 +148,7 @@ func TestEditorRevisionIgnoresNonContentOperationsAndNoOps(t *testing.T) {
 		{"paste request", func(e *base.Editor) { e.SetClipboard(&clip{}); _ = e.Paste(context.Background(), func(error) {}) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			editor := &base.Editor{}
+			editor := base.NewEditor(base.EditorConfig{})
 			editor.SetSingleLine(true)
 			before := editor.Revision()
 			tc.does(editor)
@@ -182,7 +182,7 @@ func TestEditorRevisionIgnoresInteractionAndPresentationState(t *testing.T) {
 }
 
 func TestReplacingVisibleTextStillReportsElementChanges(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 
 	before := editor.Revision()
@@ -239,11 +239,11 @@ func TestHandledNoOpEditorActionsCloseTheTypingRun(t *testing.T) {
 		{"paste without a clipboard", func(e *base.Editor) { e.Do(base.Paste) }},
 		{"newline in a single-line field", func(e *base.Editor) { e.Do(base.InsertNewline) }},
 		{"handled control character", func(e *base.Editor) {
-			e.Handle(input.Key{Code: input.Character, Rune: '\x1b'})
+			e.Bindings().Handle(input.Key{Code: input.Character, Rune: '\x1b'})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			editor := &base.Editor{}
+			editor := base.NewEditor(base.EditorConfig{})
 			editor.SetSingleLine(true)
 			editor.InsertRune('x')
 			tc.do(editor)
@@ -273,10 +273,10 @@ func TestVerticalMovementClosesTheTypingRun(t *testing.T) {
 func TestLosingFocusClosesTheTypingRun(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.InsertRune('x')
-	scenes.Focus(&editor, false)
-	scenes.Focus(&editor, true)
+	scenes.Focus(editor, false)
+	scenes.Focus(editor, true)
 	editor.InsertRune('y')
 
 	editor.Undo()
@@ -286,13 +286,13 @@ func TestLosingFocusClosesTheTypingRun(t *testing.T) {
 }
 
 func TestAHandledSingleLineNewlineClosesTheTypingRun(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetSingleLine(true)
-	editor.Handle(input.Key{Code: input.Character, Rune: 'x'})
+	editor.Bindings().Handle(input.Key{Code: input.Character, Rune: 'x'})
 	if !editor.Do(base.InsertNewline) {
 		t.Fatal("the known newline action was not handled")
 	}
-	editor.Handle(input.Key{Code: input.Character, Rune: 'y'})
+	editor.Bindings().Handle(input.Key{Code: input.Character, Rune: 'y'})
 
 	editor.Undo()
 	if got := editor.Text(); got != "x" {
@@ -315,7 +315,7 @@ func TestSettingTheSamePlainTextDoesNotAdvanceRevisionOrAddHistory(t *testing.T)
 }
 
 func TestEmptyReplacementInsideAnElementIsANoOp(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	before := editor.Revision()
 
@@ -330,7 +330,7 @@ func TestEmptyReplacementInsideAnElementIsANoOp(t *testing.T) {
 }
 
 func TestRevisionIsMonotonicAcrossCoalescedTypingAndHistory(t *testing.T) {
-	editor := &base.Editor{}
+	editor := base.NewEditor(base.EditorConfig{})
 	for _, r := range "abc" {
 		editor.InsertRune(r)
 	}
@@ -353,7 +353,7 @@ func TestRevisionIsMonotonicAcrossCoalescedTypingAndHistory(t *testing.T) {
 }
 
 func TestExplicitInsertionHasItsOwnUndoStepBetweenTypingRuns(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	e.InsertRune('a')
 	e.Insert("inserted")
 	e.InsertRune('z')

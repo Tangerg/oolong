@@ -53,7 +53,7 @@ func ExampleEditor() {
 		Hints:  []keymap.Action{"send"},
 	})
 	c.Controller().SetPlaceholder("Ask something")
-	c.Controller().SetKeys(keys)
+	c.Controller().Bindings().SetMap(keys)
 	showWidget(scenes, 28, c.HeightForWidth(28), c)
 
 	// Output:

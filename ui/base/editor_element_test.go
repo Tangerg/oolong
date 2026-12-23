@@ -47,7 +47,7 @@ func TestReplaceElementCommitsOneRangeAndRestoresTheOriginalViewOnUndo(t *testin
 }
 
 func TestElementLookupRejectsCoordinatesOutsideTheDocument(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	first := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@first"})
 	editor.Newline()
 	last := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@last"})
@@ -96,7 +96,7 @@ func TestAnElementBodyIsAlwaysOneRunOfCells(t *testing.T) {
 }
 
 func TestAnElementCannotOwnInvisibleTerminalInstructions(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "a\x00\x1bb"})
 	if got := element.Text(); got != "ab" {
 		t.Fatalf("element text = %q, want ab", got)
@@ -107,7 +107,7 @@ func TestAnElementCannotOwnInvisibleTerminalInstructions(t *testing.T) {
 }
 
 func TestElementsSurviveAOneLineModeTransition(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("before\n")
 	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	editor.SetSingleLine(true)
@@ -126,18 +126,18 @@ func TestTheCursorStepsOverAnElement(t *testing.T) {
 	e.Insert("and more")
 	e.SetCursor(text.Position{})
 
-	e.Handle(input.Key{Code: input.Right})
+	e.Bindings().Handle(input.Key{Code: input.Right})
 	if col := e.Cursor().Byte; col != len("@main.go") {
 		t.Errorf("moving right landed at column %d, want past the element", col)
 	}
-	e.Handle(input.Key{Code: input.Left})
+	e.Bindings().Handle(input.Key{Code: input.Left})
 	if col := e.Cursor().Byte; col != 0 {
 		t.Errorf("moving back landed at column %d, want the near side", col)
 	}
 }
 
 func TestWordMovementCannotLandInsideAnElement(t *testing.T) {
-	var editor base.Editor
+	editor := base.NewEditor(base.EditorConfig{})
 	editor.SetText("go")
 	element := editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "$name"})
 	editor.MoveWordLeft()
@@ -156,8 +156,8 @@ func TestBackspaceTakesAWholeElement(t *testing.T) {
 	e := editorWith("")
 	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	// Past the separator, then back over it and over the element.
-	e.Handle(input.Key{Code: input.Backspace})
-	e.Handle(input.Key{Code: input.Backspace})
+	e.Bindings().Handle(input.Key{Code: input.Backspace})
+	e.Bindings().Handle(input.Key{Code: input.Backspace})
 
 	if got := e.Text(); got != "" {
 		t.Errorf("text = %q, want the element gone whole", got)
@@ -171,7 +171,7 @@ func TestDeleteForwardTakesAWholeElement(t *testing.T) {
 	e := editorWith("")
 	e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: fileChip, Text: "@main.go"})
 	e.SetCursor(text.Position{})
-	e.Handle(input.Key{Code: input.Delete})
+	e.Bindings().Handle(input.Key{Code: input.Delete})
 
 	if got, want := e.Text(), " "; got != want {
 		t.Errorf("text = %q, want %q", got, want)
@@ -427,7 +427,7 @@ func TestElementsSurviveEveryWayOfMoving(t *testing.T) {
 		{Code: input.Character, Rune: 'e', Mods: input.Ctrl},
 		shift(input.Left), shift(input.Right), shift(input.Up), shift(input.Down),
 	} {
-		e.Handle(key)
+		e.Bindings().Handle(key)
 	}
 	got := e.Elements()
 	if len(got) != 1 || got[0].ID != el.ID {
@@ -469,7 +469,7 @@ func TestJoiningLinesKeepsAnElementBelow(t *testing.T) {
 
 	// Backspace at the start of the second line joins it onto the first.
 	e.SetCursor(text.Position{Line: 1})
-	e.Handle(input.Key{Code: input.Backspace})
+	e.Bindings().Handle(input.Key{Code: input.Backspace})
 
 	got := e.Elements()
 	if len(got) != 1 || got[0].ID != el.ID {
@@ -491,7 +491,7 @@ func TestTheCursorCanSitOnEitherSideOfAnElement(t *testing.T) {
 
 	// Right along "say " lands on the element's near side, not past it.
 	for range 4 {
-		e.Handle(input.Key{Code: input.Right})
+		e.Bindings().Handle(input.Key{Code: input.Right})
 	}
 	if col := e.Cursor().Byte; col != len("say ") {
 		t.Fatalf("the cursor is at column %d, want the near side of the element", col)
@@ -565,7 +565,7 @@ func TestAnElementBeginsWhereACellBegins(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			e := &base.Editor{}
+			e := base.NewEditor(base.EditorConfig{})
 			e.SetText(tc.text)
 			e.SetCursor(text.Position{Byte: len(tc.text)})
 			unsubscribe := e.Session().Subscribe(func(base.ChangeMap) {
@@ -674,7 +674,7 @@ func onClusterBoundary(s string, at int) bool {
 }
 
 func TestAdjacentElementsShareACaretBoundary(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	e.ResetContent("top\n\nbottom", []base.InlineElement{
 		{At: 4, Spec: base.ElementSpec{Text: "@left"}},
 		{At: 4, Spec: base.ElementSpec{Text: "@right"}},

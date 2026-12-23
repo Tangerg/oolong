@@ -10,7 +10,8 @@ import (
 
 // EditSession owns document bytes, element identities, input and masking policy,
 // the revision and one undo sequence. Editors own their caret, selection and scroll.
-// It is used on one UI owner sequence and must not be copied after first use.
+// Construct it with [NewEditSession]. It is used on one UI owner sequence and must
+// not be copied after first use.
 type EditSession struct {
 	changes subscriptions[ChangeMap]
 	_       identity.NoCopy
@@ -46,7 +47,7 @@ type EditSessionConfig struct {
 // invisible or joins a copy of itself.
 func NewEditSession(config EditSessionConfig) *EditSession {
 	requireMaskable(config.Mask)
-	s := &EditSession{acceptElements: config.AcceptElements, singleLine: config.SingleLine, mask: strings.Clone(config.Mask)}
+	s := &EditSession{editBuffer: newEditBuffer(), acceptElements: config.AcceptElements, singleLine: config.SingleLine, mask: strings.Clone(config.Mask)}
 	s.Reset(config.Initial)
 	return s
 }
@@ -108,12 +109,6 @@ func (s *EditSession) Subscribe(callback func(ChangeMap)) func() {
 		panic("base: nil edit session subscriber")
 	}
 	return s.changes.add(callback)
-}
-
-func (s *EditSession) ensure() {
-	if len(s.lines) == 0 {
-		s.lines = []string{""}
-	}
 }
 
 func (s *EditSession) oneLine() bool { return s.singleLine || s.mask != "" }

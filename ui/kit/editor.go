@@ -83,7 +83,7 @@ func (c *Editor) lead() string {
 }
 
 func (c *Editor) help() Help {
-	return Help{Theme: *c.appearance.theme, Keys: KeysFunc(c.editor.KeysFor), Show: c.hints}
+	return Help{Theme: *c.appearance.theme, Keys: c.editor.Bindings(), Show: c.hints}
 }
 
 func (c *Editor) Prompt() func(Glyphs) string { return c.prompt }

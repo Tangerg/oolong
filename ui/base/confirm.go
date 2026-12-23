@@ -18,19 +18,18 @@ import (
 
 // Confirm is a field holding a yes or a no.
 //
-// The zero value answers no and is ready. A Confirm must not be copied after first
-// use: its answer, matcher and committed pointer split are one mutable field.
+// Construct it with [NewConfirm]. A Confirm must not be copied after first use: its
+// answer, matcher and committed pointer split are one mutable field.
 // All input shares one revision-checked request path to the answer's owner.
 type Confirm struct {
 	field
 	label string
 	// Yes and No are the two answers as they are shown. Empty uses "yes" and "no".
 	yes, no string
-	// Keys say which keystrokes answer. Nil reads through [DefaultConfirmKeys].
-	keys keyBinding
+	keys    *Bindings
 
-	// control is the answer's only owner: a domain owner, or a local answer
-	// installed on first use when none was configured.
+	// control is the answer's only owner: a domain owner, or a local answer when none
+	// was configured.
 	control       ConfirmControl
 	check         func(bool) error
 	unsubscribe   func()
@@ -51,7 +50,8 @@ type ConfirmConfig struct {
 	Label   string
 	Yes, No string
 	Check   func(bool) error
-	Keys    *keymap.Map
+	// Keys of nil uses [DefaultConfirmKeys].
+	Keys *keymap.Map
 }
 
 // NewConfirm constructs one owned or domain-controlled answer. Initial must be
@@ -68,8 +68,21 @@ func NewConfirm(config ConfirmConfig) *Confirm {
 	if control == nil {
 		control = &localConfirm{answer: ConfirmSnapshot{Value: config.Initial}}
 	}
-	c := &Confirm{label: strings.Clone(config.Label), yes: strings.Clone(config.Yes), no: strings.Clone(config.No), check: config.Check, keys: keyBinding{current: config.Keys}, control: control}
-	c.key = strings.Clone(config.Key)
+	c := &Confirm{label: strings.Clone(config.Label), yes: strings.Clone(config.Yes), no: strings.Clone(config.No), check: config.Check, control: control}
+	c.element = scene.NewElement(scene.ElementConfig{
+		Key: config.Key, Enabled: func() bool { return !c.closed }, Measure: layout.MeasureRows(c.HeightForWidth), Paint: c.Draw,
+		Handle: c.handleEvent, Focusable: always, FocusChanged: c.focusChanged,
+		Semantics: func() scene.Semantic {
+			state := scene.SemanticState(0)
+			snapshot := c.Snapshot()
+			if snapshot.Value {
+				state |= scene.StateChecked
+			}
+			semantic := scene.Semantic{Role: scene.RoleCheckBox, Name: c.label, Value: strconv.FormatBool(snapshot.Value), State: state}
+			return withFeedback(semantic, c.feedbackError(c.ChangeError()))
+		}, Actions: []scene.ActionBinding{c.setAction()},
+	})
+	c.keys = newBindings(bindingsConfig{element: c.element, keys: config.Keys, defaults: confirmKeys, do: c.Do})
 	if config.Control != nil {
 		ref := weak.Make(c)
 		c.unsubscribe = c.control.Subscribe(func() {
@@ -83,6 +96,19 @@ func NewConfirm(config ConfirmConfig) *Confirm {
 	}
 	return c
 }
+
+func (c *Confirm) setAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[bool, bool]{ID: scene.ActionSetValue, Label: "Set answer", Run: func(ctx context.Context, value bool) (scene.ActionResult[bool], error) {
+		snapshot := c.Snapshot()
+		result, err := c.Request(ctx, ConfirmRequest{ExpectedRevision: snapshot.Revision, Value: value})
+		return scene.ActionResult[bool]{State: result.State, Value: result.Value.Value}, err
+	}}).Binding()
+}
+
+func (c *Confirm) Element() scene.Element { return c.element }
+
+// Bindings reads [DefaultConfirmKeys] until a map is set.
+func (c *Confirm) Bindings() *Bindings { return c.keys }
 
 func (c *Confirm) Answer() bool {
 	return c.Snapshot().Value
@@ -134,18 +160,20 @@ func (c *Confirm) DrawWith(v scene.Frame, look Look) {
 	c.split.Stage(v, split)
 }
 
-// Handle answers the field, by key or by pressing one of the two answers.
-func (c *Confirm) Handle(ev input.Event) bool {
-	requireMutable(c.element)
-	if mouse, ok := ev.(input.Mouse); ok {
-		local, in := c.within(mouse)
-		if !in || !local.Presses(input.ButtonLeft) {
-			return false
-		}
-		c.Say(local.Pos.X < c.geometry.read(&c.split))
-		return true
+// handleEvent answers the field, by key or by pressing one of the two answers.
+func (c *Confirm) handleEvent(event scene.Event) scene.EventResult {
+	mouse, ok := event.Input().(input.Mouse)
+	if !ok {
+		return c.keys.answer(event)
 	}
-	return c.keys.handle(ev, &c.element, confirmKeys, c.Do)
+	at := c.local(event, mouse).Pos
+	shown, _ := event.Read(&c.presentation)
+	if !mouse.Presses(input.ButtonLeft) || !at.In(shown.visible) {
+		return scene.EventResult{}
+	}
+	split, _ := event.Read(&c.split)
+	c.Say(at.X < split)
+	return event.Result(true)
 }
 
 func (c *Confirm) Do(action keymap.Action) bool {
@@ -246,40 +274,4 @@ func (c *Confirm) No() string { return c.no }
 
 func (c *Confirm) SetNo(value string) {
 	setting.AssignText(c.element, &c.no, value)
-}
-
-func (c *Confirm) Keys() *keymap.Map { return c.keys.current }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (c *Confirm) KeysFor(action keymap.Action) []input.Keys {
-	return c.keys.bound(confirmKeys, action)
-}
-
-func (c *Confirm) SetKeys(keys *keymap.Map) {
-	c.keys.set(c.element, keys)
-}
-
-func (c *Confirm) Element() scene.Element {
-	if c.element.IsZero() {
-		set := scene.NewAction(scene.ActionConfig[bool, bool]{ID: scene.ActionSetValue, Label: "Set answer", Run: func(ctx context.Context, value bool) (scene.ActionResult[bool], error) {
-			snapshot := c.Snapshot()
-			result, err := c.Request(ctx, ConfirmRequest{ExpectedRevision: snapshot.Revision, Value: value})
-			return scene.ActionResult[bool]{State: result.State, Value: result.Value.Value}, err
-		}})
-		c.element = scene.NewElement(scene.ElementConfig{
-			Key: c.key, Enabled: func() bool { return !c.closed }, Measure: layout.MeasureRows(c.HeightForWidth), Paint: c.Draw,
-			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, c.Handle, &c.geometry) }, Focusable: func() bool { return true }, FocusChanged: c.focusChanged,
-			Semantics: func() scene.Semantic {
-				state := scene.SemanticState(0)
-				snapshot := c.Snapshot()
-				if snapshot.Value {
-					state |= scene.StateChecked
-				}
-				semantic := scene.Semantic{Role: scene.RoleCheckBox, Name: c.label, Value: strconv.FormatBool(snapshot.Value), State: state}
-				return withFeedback(semantic, c.feedbackError(c.ChangeError()))
-			}, Actions: []scene.ActionBinding{set.Binding()},
-		})
-		c.keys.attach(c.element)
-	}
-	return c.element
 }

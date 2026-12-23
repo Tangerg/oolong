@@ -42,13 +42,27 @@ type TextConfig struct {
 // NewText panics for an unknown cursor shape or an invisible or joining Mask, as
 // [NewEditor] does for the single-line editor it builds.
 func NewText(config TextConfig) *Text {
-	t := &Text{label: strings.Clone(config.Label), check: config.Check, editor: NewEditor(EditorConfig{
+	t := &Text{label: strings.Clone(config.Label), check: config.Check, editor: newEditor(EditorConfig{
 		Initial: config.Initial, Placeholder: config.Placeholder, SingleLine: true, Mask: config.Mask,
-		Keys: config.Keys, Clipboard: config.Clipboard, Gutter: config.Gutter, CursorStyle: config.CursorStyle,
+		Clipboard: config.Clipboard, Gutter: config.Gutter, CursorStyle: config.CursorStyle,
 	})}
-	t.key = strings.Clone(config.Key)
+	t.element = scene.NewElement(scene.ElementConfig{
+		Key: config.Key, Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
+		Handle: t.handleEvent, Focusable: always, FocusChanged: t.focusChanged,
+		Content: t.editor.contentVersion,
+		Semantics: func() scene.Semantic {
+			return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: t.label, Value: t.editor.semanticValue(), Sensitive: t.Mask() != ""}, t.feedbackError(t.ClipboardError()))
+		}, Actions: []scene.ActionBinding{t.editor.fillAction()},
+	})
+	t.editor.present(t.element, config.Keys)
 	return t
 }
+
+func (t *Text) Element() scene.Element { return t.element }
+
+// Bindings reads [DefaultEditorKeys] until a map is set, and types the text of a key
+// it does not bind.
+func (t *Text) Bindings() *Bindings { return t.editor.keys }
 
 func (t *Text) Text() string { return t.editor.Text() }
 
@@ -82,12 +96,11 @@ func (t *Text) DrawWith(v scene.Frame, look Look) {
 	view.draw(t.frame(v, t.label, look, t.ClipboardError()), look, &t.editor.presentation)
 }
 
-// Handle applies local edit input. Mounted applications route events through Element so focus, capture and written-frame geometry remain scene-owned.
-func (t *Text) Handle(event input.Event) bool {
-	if mouse, ok := event.(input.Mouse); ok {
-		event = t.local(mouse)
+func (t *Text) handleEvent(event scene.Event) scene.EventResult {
+	if mouse, ok := event.Input().(input.Mouse); ok {
+		return event.Result(t.editor.handleMouse(event, t.local(event, mouse)))
 	}
-	return t.editor.Handle(event)
+	return t.editor.handleEvent(event)
 }
 
 func (t *Text) Do(action keymap.Action) bool {
@@ -148,13 +161,6 @@ func (t *Text) Placeholder() string { return t.editor.Placeholder() }
 
 func (t *Text) SetPlaceholder(value string) { t.editor.SetPlaceholder(value) }
 
-func (t *Text) Keys() *keymap.Map { return t.editor.Keys() }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (t *Text) KeysFor(action keymap.Action) []input.Keys { return t.editor.KeysFor(action) }
-
-func (t *Text) SetKeys(value *keymap.Map) { t.editor.SetKeys(value) }
-
 func (t *Text) Clipboard() Clipboard { return t.editor.Clipboard() }
 
 func (t *Text) SetClipboard(value Clipboard) { t.editor.SetClipboard(value) }
@@ -166,20 +172,3 @@ func (t *Text) SetGutter(value RowGutter) { t.editor.SetGutter(value) }
 func (t *Text) CursorStyle() grid.CursorStyle { return t.editor.CursorStyle() }
 
 func (t *Text) SetCursorStyle(value grid.CursorStyle) { t.editor.SetCursorStyle(value) }
-
-func (t *Text) Element() scene.Element {
-	if t.element.IsZero() {
-		t.element = scene.NewElement(scene.ElementConfig{
-			Key: t.key, Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
-			Handle: func(e scene.Event) scene.EventResult { return partEvent(e, t.Handle, &t.geometry, &t.editor.geometry) }, Focusable: func() bool { return true }, FocusChanged: t.focusChanged,
-			Content: t.editor.contentVersion,
-			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: t.label, Value: t.editor.semanticValue(), Sensitive: t.Mask() != ""}, t.feedbackError(t.ClipboardError()))
-			}, Actions: []scene.ActionBinding{t.editor.fillAction()},
-		})
-		t.editor.element = t.element
-		t.editor.scroll.element = t.element
-		t.editor.keys.attach(t.element)
-	}
-	return t.element
-}

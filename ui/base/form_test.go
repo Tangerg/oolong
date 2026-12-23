@@ -32,9 +32,9 @@ func multiWith[T comparable](options []base.Option[T]) *base.MultiSelect[T] {
 	return field
 }
 
-func typeInto(f interface{ Handle(event input.Event) bool }, s string) {
+func typeInto(control interface{ Bindings() *base.Bindings }, s string) {
 	for _, r := range s {
-		f.Handle(input.Key{Code: input.Character, Rune: r})
+		control.Bindings().Handle(input.Key{Code: input.Character, Rune: r})
 	}
 }
 
@@ -79,7 +79,7 @@ func TestReplacingFormFieldsTransfersKeyboardOwnership(t *testing.T) {
 	if old.focused || !next.focused {
 		t.Fatalf("focus after Set: old=%v next=%v", old.focused, next.focused)
 	}
-	scenes.Mount(form).Handle(input.FocusIn{})
+	root.Handle(input.FocusIn{})
 	if old.handled != 0 || next.handled != 1 {
 		t.Fatalf("event deliveries after Set: old=%d next=%d", old.handled, next.handled)
 	}
@@ -196,7 +196,7 @@ func TestAChoiceFollowsTheCursor(t *testing.T) {
 	if chosenValue(field) != "fast" {
 		t.Fatalf("drawing chose %q for the caller", chosenValue(field))
 	}
-	field.Handle(input.Key{Code: input.Down})
+	field.Bindings().Handle(input.Key{Code: input.Down})
 	if chosenValue(field) != "good" {
 		t.Fatalf("value = %q, want the option the cursor moved to", chosenValue(field))
 	}
@@ -266,15 +266,15 @@ func TestPickingSeveralIsMovingAndThenTaking(t *testing.T) {
 	field := multiWith(base.Options("a", "b", "c"))
 	field.SetLabel("Files")
 	field.SetTaken(picked)
-	field.Handle(input.Key{Code: input.Down})
+	field.Bindings().Handle(input.Key{Code: input.Down})
 	if len(field.Taken()) != 0 {
 		t.Fatalf("moving took a choice: %v", field.Taken())
 	}
-	field.Handle(input.Key{Code: input.Character, Rune: ' '})
+	field.Bindings().Handle(input.Key{Code: input.Character, Rune: ' '})
 	if len(field.Taken()) != 1 || field.Taken()[0] != "b" {
 		t.Fatalf("after taking = %v, want the row under the cursor", field.Taken())
 	}
-	field.Handle(input.Key{Code: input.Character, Rune: ' '})
+	field.Bindings().Handle(input.Key{Code: input.Character, Rune: ' '})
 	if len(field.Taken()) != 0 {
 		t.Fatalf("taking it again did not give it back: %v", field.Taken())
 	}
@@ -330,17 +330,7 @@ func TestMultipleChoiceLimitRejectsNegativeValues(t *testing.T) {
 			t.Fatalf("negative limit panic = %v", got)
 		}
 	}()
-	new(base.MultiSelect[string]).SetLimit(-1)
-}
-
-func TestNilMultipleChoiceRejectsLimitChanges(t *testing.T) {
-	defer func() {
-		if got := recover(); got != "base: nil multi-select" {
-			t.Fatalf("nil MultiSelect.SetLimit panic = %v", got)
-		}
-	}()
-	var field *base.MultiSelect[string]
-	field.SetLimit(1)
+	base.NewMultiSelect(base.MultiSelectConfig[string]{}).SetLimit(-1)
 }
 
 func TestReplacingMultipleChoicesMovesTheTakenSetByValue(t *testing.T) {
@@ -416,15 +406,15 @@ func TestAChoiceIsMarkedAsTaken(t *testing.T) {
 func TestAConfirmAnswersYesOrNo(t *testing.T) {
 	var sure bool
 	field := base.NewConfirm(base.ConfirmConfig{Label: "Delete it?", Initial: sure})
-	field.Handle(input.Key{Code: input.Left})
+	field.Bindings().Handle(input.Key{Code: input.Left})
 	if !field.Answer() {
 		t.Fatal("left did not say yes")
 	}
-	field.Handle(input.Key{Code: input.Right})
+	field.Bindings().Handle(input.Key{Code: input.Right})
 	if field.Answer() {
 		t.Fatal("right did not say no")
 	}
-	field.Handle(input.Key{Code: input.Character, Rune: ' '})
+	field.Bindings().Handle(input.Key{Code: input.Character, Rune: ' '})
 	if !field.Answer() {
 		t.Fatal("space did not turn it over")
 	}
@@ -605,7 +595,7 @@ func TestAConfirmCanBePressed(t *testing.T) {
 
 func TestAFieldNobodyHasDrawnAnswersNoPress(t *testing.T) {
 	field := base.NewText(base.TextConfig{Label: "Name"})
-	if field.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if scenetest.For(t).Mount(field).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("a field that has never been drawn answered a press")
 	}
 }
@@ -684,7 +674,7 @@ func TestAFormPassesTheKeyboardToTheFieldThatHasIt(t *testing.T) {
 	scenes.Mount(form).Draw(grid.NewSurface(20, 6).View())
 
 	scenes.Focus(form, false)
-	if first.Handle(input.Key{Code: input.Character, Rune: 'x'}); first.Text() != "x" {
+	if first.Bindings().Handle(input.Key{Code: input.Character, Rune: 'x'}); first.Text() != "x" {
 		t.Fatal("the field itself stopped taking text")
 	}
 	scenes.Focus(form, true)
@@ -700,15 +690,15 @@ func TestAReleaseOutsideAFieldStillEndsTheSelectionItStarted(t *testing.T) {
 	field.SetText("abcdef")
 	scenes.Mount(field).Draw(grid.NewSurface(20, 2).View())
 
-	if !field.Handle(input.Mouse{Pos: image.Pt(2, 1), Action: input.MouseDown, Button: input.ButtonLeft}) {
+	if !scenes.Mount(field).Handle(input.Mouse{Pos: image.Pt(2, 1), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Fatal("the press inside the field was not answered")
 	}
 
-	if !field.Handle(input.Mouse{Pos: image.Pt(2, 9), Action: input.MouseUp, Button: input.ButtonLeft}) {
+	if !scenes.Mount(field).Handle(input.Mouse{Pos: image.Pt(2, 9), Action: input.MouseUp, Button: input.ButtonLeft}) {
 		t.Fatal("the release outside the field was not answered")
 	}
 
-	if field.Handle(input.Mouse{Pos: image.Pt(5, 1), Action: input.MouseDrag, Button: input.ButtonLeft}) {
+	if scenes.Mount(field).Handle(input.Mouse{Pos: image.Pt(5, 1), Action: input.MouseDrag, Button: input.ButtonLeft}) {
 		t.Fatal("a drag from elsewhere went on extending the field's selection")
 	}
 }
@@ -741,11 +731,11 @@ func TestFormMeasuresTheSameFieldSlotsItLaysOut(t *testing.T) {
 func TestZeroFormCanPresentItsStatus(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var f base.Form
+	f := base.NewForm(base.FormConfig{})
 	if f.HeightForWidth(10) != 0 {
 		t.Fatal("an unmounted empty form requested space")
 	}
-	scenes.Mount(&f).Draw(grid.NewSurface(10, 1).View())
+	scenes.Mount(f).Draw(grid.NewSurface(10, 1).View())
 	if f.HeightForWidth(10) != 0 {
 		t.Fatal("the empty status should reserve no space")
 	}
@@ -947,7 +937,7 @@ func TestConfirmLabelsAndHitRegionsKeepTheirColumnsWhenTheAnswerChanges(t *testi
 		if strings.Index(rows[0], "yes") != 3 || strings.Index(rows[0], "no") != 11 {
 			t.Fatalf("changed choice moved the labels: %q", rows[0])
 		}
-		field.Handle(input.Mouse{Pos: image.Pt(7, 0), Action: input.MouseDown, Button: input.ButtonLeft})
+		scenes.Mount(field).Handle(input.Mouse{Pos: image.Pt(7, 0), Action: input.MouseDown, Button: input.ButtonLeft})
 		if !field.Answer() {
 			t.Fatalf("first choice lost the last cell of its hit region when %t was selected", answer)
 		}

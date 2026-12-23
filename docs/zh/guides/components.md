@@ -14,7 +14,7 @@ contentType: How-to
 
 程序化修改使用控制器的类型化操作。例如，`base.NewButton(ButtonConfig)` 通过其元素暴露唯一激活动作，表单暴露值与提交操作。不要为了让动作可发现，在皮肤里再创建第二个语义动作。
 
-应用给编辑器增加快捷键时，通过 `controller.SetKeys(bindings)` 安装绑定，并在每次应用动作或帮助投影中读取 `controller.Keys()`。父对象不要保留另一份可替换的映射。替换编辑器映射时，发送、取消、退出与对应提示必须一起改变。配置为 nil 的映射不提供应用绑定；组件仍可提供自身的默认编辑动作。使用 `ActionFor` 匹配完整的 `input.Key`，包含修饰键和按下、重复、释放状态，不能只对 `Key.Code` 分支。
+应用给编辑器增加快捷键时，通过 `controller.Bindings().SetMap(keys)` 安装绑定，并在每次应用动作中读取 `controller.Bindings().Map()`，把 `controller.Bindings()` 交给帮助行。父对象不要保留另一份可替换的映射。替换编辑器映射时，发送、取消、退出与对应提示必须一起改变。配置为 nil 的映射不提供应用绑定；组件仍可提供自身的默认编辑动作。使用 `ActionFor` 匹配完整的 `input.Key`，包含修饰键和按下、重复、释放状态，不能只对 `Key.Code` 分支。
 
 用 `paragraph.SetLinks(kit.LinkConfig{Enabled: true})` 启用终端超链接。即使输出来自另一种操作系统，POSIX 绝对路径、带盘符的绝对路径和 UNC 共享路径也有对应的文件 URI。例如，`C:\work\a b.go:42` 的链接是 `file:///C:/work/a%20b.go`，`LinkAt` 还会返回行号 42。识别到的相对路径和设备名仍可通过命中测试读取。
 

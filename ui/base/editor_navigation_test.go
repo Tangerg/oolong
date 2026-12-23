@@ -27,16 +27,16 @@ func TestEditorPreservesDesiredColumnAcrossWrappedElement(t *testing.T) {
 		{name: "up nonzero", column: 1, from: 2, to: 0, move: (*base.Editor).MoveUp},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var editor base.Editor
+			editor := base.NewEditor(base.EditorConfig{})
 			editor.SetText("a\n\nwxyz")
 			editor.SetCursor(text.Position{Line: 1})
 			editor.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "abcdefg"})
 			editor.SetCursor(text.Position{Line: test.from, Byte: test.column})
-			fixture := scenes.Mount(&editor)
+			fixture := scenes.Mount(editor)
 			t.Cleanup(fixture.Root.Close)
 			fixture.Draw(grid.NewSurface(4, 8).View())
 			for range 4 {
-				test.move(&editor)
+				test.move(editor)
 				line, byteOffset := editor.Cursor().Line, editor.Cursor().Byte
 				if line == test.to {
 					if byteOffset != test.column {
@@ -97,16 +97,16 @@ func TestVerticalSelectionKeepsTheTargetRowAtASoftBreak(t *testing.T) {
 		}
 	}
 	check(2, "")
-	editor.Handle(shift(input.Up))
+	editor.Bindings().Handle(shift(input.Up))
 	check(1, suffix)
 	scenes.Focus(editor, false)
 	scenes.Focus(editor, true)
 	check(1, suffix)
-	editor.Handle(shift(input.Up))
+	editor.Bindings().Handle(shift(input.Up))
 	check(0, "\n"+prefix+suffix)
-	editor.Handle(shift(input.Down))
+	editor.Bindings().Handle(shift(input.Down))
 	check(1, suffix)
-	editor.Handle(shift(input.Down))
+	editor.Bindings().Handle(shift(input.Down))
 	check(2, "")
 }
 
@@ -117,8 +117,8 @@ func TestDragToASoftBreakKeepsTheCaretWithThePointer(t *testing.T) {
 	fixture := scenetest.For(t).Mount(editor)
 	screen := grid.NewScreen(6, 2)
 	fixture.Draw(screen.Frame())
-	editor.Handle(click(2, 1))
-	editor.Handle(drag(5))
+	fixture.Handle(click(2, 1))
+	fixture.Handle(drag(5))
 	fixture.Draw(screen.Frame())
 	if cursor := screen.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(5, 0) || editor.Selected() != emoji {
 		t.Fatalf("drag to the right margin left cursor %+v and selected %q", cursor, editor.Selected())
@@ -143,8 +143,8 @@ func TestSoftBreakPositionSurvivesSnapshotAndUndo(t *testing.T) {
 
 	margin := image.Pt(5, 0)
 	fixture.Draw(screen.Frame())
-	editor.Handle(click(5, 0))
-	editor.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: margin})
+	fixture.Handle(click(5, 0))
+	fixture.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: margin})
 	saved := editor.Snapshot()
 	editor.Clear()
 	editor.Restore(saved)
@@ -170,16 +170,16 @@ func TestVerticalSelectionCanReachAFullRowAfterNarrowing(t *testing.T) {
 	fixture := scenetest.For(t).Mount(editor)
 	wide, narrow := grid.NewScreen(8, 3), grid.NewScreen(6, 3)
 	fixture.Draw(wide.Frame())
-	editor.Handle(shift(input.Up))
+	editor.Bindings().Handle(shift(input.Up))
 	fixture.Draw(narrow.Frame())
-	editor.Handle(shift(input.Up))
+	editor.Bindings().Handle(shift(input.Up))
 	fixture.Draw(narrow.Frame())
 	if cursor := narrow.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(5, 0) || editor.Selected() != "de👩🏽‍🚀fghij" {
 		t.Fatalf("after narrowing, cursor = %+v and selection = %q", cursor, editor.Selected())
 	}
 
 	fixture.Draw(wide.Frame())
-	editor.Handle(shift(input.Down))
+	editor.Bindings().Handle(shift(input.Down))
 	fixture.Draw(wide.Frame())
 	if cursor := wide.Cursor(); !cursor.Visible || cursor.Pos != image.Pt(7, 1) || editor.Selected() != "" {
 		t.Fatalf("after widening, cursor = %+v and selection = %q", cursor, editor.Selected())

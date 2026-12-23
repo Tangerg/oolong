@@ -11,6 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
+	"github.com/Tangerg/oolong/ui/internal/identity"
 	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
@@ -23,7 +24,7 @@ type Tab struct {
 	Content scene.Element
 }
 type tabPart struct {
-	matcher keymap.Matcher
+	keys    *Bindings
 	element scene.Element
 	title   string
 	content scene.Element
@@ -37,9 +38,10 @@ func (p *tabPart) tab() Tab {
 type TabsConfig struct {
 	Items   []Tab
 	Initial int
-	Keys    *keymap.Map
-	NoWrap  bool
-	Gap     int
+	// Keys of nil uses [DefaultTabsKeys].
+	Keys   *keymap.Map
+	NoWrap bool
+	Gap    int
 	// StripRows is the appearance's intrinsic strip height. Nil or nonpositive means one.
 	StripRows func() int
 	PaintTab  func(scene.Frame, Tab, bool)
@@ -49,11 +51,11 @@ type TabsConfig struct {
 // their children receive focus and input from the one scene router.
 // Tabs must not be copied after first use; its collaborators share one live identity.
 type Tabs struct {
+	_                   identity.NoCopy
 	parts               []*tabPart
 	selected            int
-	keys                keyBinding
+	keys                *Bindings
 	noWrap              bool
-	gap                 int
 	stripRows           func() int
 	paintTab            func(scene.Frame, Tab, bool)
 	strip, panel, group *scene.Group
@@ -62,16 +64,8 @@ type Tabs struct {
 // NewTabs constructs one selection owner. It panics for duplicate nonempty keys or an invalid initially selected content relation.
 func NewTabs(config TabsConfig) *Tabs {
 	requireNonNegative("tab Gap", config.Gap)
-	t := &Tabs{selected: config.Initial, keys: keyBinding{current: config.Keys}, noWrap: config.NoWrap, gap: config.Gap, stripRows: config.StripRows, paintTab: config.PaintTab}
-	t.Set(config.Items...)
-	return t
-}
-
-func (t *Tabs) ensure() {
-	if t.group != nil {
-		return
-	}
-	t.strip = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: t.gap, Element: scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleTabList} }}})
+	t := &Tabs{selected: config.Initial, noWrap: config.NoWrap, stripRows: config.StripRows, paintTab: config.PaintTab}
+	t.strip = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: config.Gap, Element: scene.ElementConfig{Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleTabList} }}})
 	t.panel = scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{Semantics: func() scene.Semantic {
 		tab, _ := t.Current()
 		return scene.Semantic{Role: scene.RoleTabPanel, Name: tab.Title}
@@ -86,7 +80,9 @@ func (t *Tabs) ensure() {
 		flow, slots := t.flow()
 		return flow.Rects(size, slots)
 	}})
-	t.keys.attach(t.group.Element())
+	t.keys = newBindings(bindingsConfig{element: t.group.Element(), keys: config.Keys, defaults: tabsKeys, do: t.Do})
+	t.Set(config.Items...)
+	return t
 }
 
 func (t *Tabs) flow() (layout.Flow, []layout.Slot) {
@@ -103,20 +99,19 @@ func (t *Tabs) stripHeight() int {
 	return max(1, readProjection(t.Element(), t.stripRows))
 }
 
-func (t *Tabs) Element() scene.Element {
-	t.ensure()
-	return t.group.Element()
-}
+func (t *Tabs) Element() scene.Element { return t.group.Element() }
+
+// Bindings reads [DefaultTabsKeys] until a map is set.
+func (t *Tabs) Bindings() *Bindings { return t.keys }
 
 // Strip is the owned trigger group; it shares the same selection state as Panel.
-func (t *Tabs) Strip() scene.Element { t.ensure(); return t.strip.Element() }
+func (t *Tabs) Strip() scene.Element { return t.strip.Element() }
 
 // Panel is the group containing only the selected pane's content.
-func (t *Tabs) Panel() scene.Element { t.ensure(); return t.panel.Element() }
+func (t *Tabs) Panel() scene.Element { return t.panel.Element() }
 
 // Set reconciles stable trigger identities and preserves the selected key when possible. It panics for duplicate keys, an invalid selected content relation, or mutation during presentation or observation.
 func (t *Tabs) Set(items ...Tab) {
-	t.ensure()
 	requireMutable(t.Element())
 	parts, selected := t.reconcileParts(items)
 	children := make([]scene.Item, len(parts))
@@ -130,7 +125,7 @@ func (t *Tabs) Set(items ...Tab) {
 	updates := []scene.GroupItems{{Group: t.strip, Items: children}, {Group: t.panel, Items: panel}}
 	focused := t.Panel().FocusedWithin()
 	err := t.group.Replace(func(notify func()) {
-		t.keys.Reset(func() {
+		t.keys.reset(func() {
 			for i, part := range parts {
 				if part.title != items[i].Title {
 					part.title = strings.Clone(items[i].Title)
@@ -187,7 +182,6 @@ func (t *Tabs) selectedPart() *tabPart {
 
 // Select clamps the requested index and mounts that pane. It panics if the new content belongs to another scene relation, or during presentation or observation.
 func (t *Tabs) Select(index int) {
-	t.ensure()
 	requireMutable(t.Element())
 	next := min(max(index, 0), max(len(t.parts)-1, 0))
 	if next == t.selected {
@@ -236,9 +230,7 @@ func (t *Tabs) Do(action keymap.Action) bool {
 	return true
 }
 
-func (t *Tabs) handleEvent(event scene.Event) scene.EventResult {
-	return t.keys.containerKey(event, t.Element(), tabsKeys, t.Do)
-}
+func (t *Tabs) handleEvent(event scene.Event) scene.EventResult { return t.keys.answer(event) }
 
 func (t *Tabs) HeightForWidth(width int) int {
 	rows := t.stripHeight()
@@ -283,10 +275,10 @@ func (t *Tabs) newPart(key string) *tabPart {
 		return scene.ActionResult[int]{State: state, Value: t.Selected()}, nil
 	}})
 	part.element = scene.NewElement(scene.ElementConfig{
-		Key: key, Part: TabPart, Focusable: func() bool { return true },
+		Key: key, Part: TabPart, Focusable: always,
 		FocusChanged: func(has bool) {
 			if !has {
-				part.matcher.Clear()
+				part.keys.reset(nil)
 			}
 		},
 		Measure: func(axis layout.Axis, _ int) int {
@@ -307,18 +299,7 @@ func (t *Tabs) newPart(key string) *tabPart {
 				t.selectPart(part)
 				return scene.EventResult{Consumed: true, Focus: true}
 			}
-			key, ok := event.Input().(input.Key)
-			if !ok {
-				return scene.EventResult{}
-			}
-			_, handled := part.matcher.Handle(activationKeys(), key, part.element.KeyboardLease().Valid, func(action keymap.Action) bool {
-				if action != Activate {
-					return false
-				}
-				t.selectPart(part)
-				return true
-			})
-			return scene.EventResult{Consumed: handled}
+			return part.keys.answer(event)
 		}, Semantics: func() scene.Semantic {
 			state := scene.SemanticState(0)
 			if t.selectedPart() == part {
@@ -327,7 +308,13 @@ func (t *Tabs) newPart(key string) *tabPart {
 			return scene.Semantic{Role: scene.RoleTab, Name: part.title, State: state}
 		}, Actions: []scene.ActionBinding{choose.Binding()},
 	})
-
+	part.keys = newBindings(bindingsConfig{element: part.element, defaults: activationKeys, do: func(action keymap.Action) bool {
+		if action != Activate {
+			return false
+		}
+		t.selectPart(part)
+		return true
+	}})
 	return part
 }
 
@@ -335,13 +322,4 @@ func (t *Tabs) NoWrap() bool { return t.noWrap }
 
 func (t *Tabs) SetNoWrap(value bool) {
 	setting.Assign(t.Element(), &t.noWrap, value)
-}
-
-func (t *Tabs) Keys() *keymap.Map { return t.keys.current }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (t *Tabs) KeysFor(action keymap.Action) []input.Keys { return t.keys.bound(tabsKeys, action) }
-
-func (t *Tabs) SetKeys(keys *keymap.Map) {
-	t.keys.set(t.Element(), keys)
 }

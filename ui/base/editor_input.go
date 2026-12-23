@@ -3,62 +3,25 @@ package base
 import (
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Handle answers keys, pastes and pointer selection, reporting whether it consumed
-// the event. A left-button press starts a drag. A release ends the drag only when it
-// names the left button or leaves the button unspecified, even outside the editor.
-//
-// Enter is deliberately not bound. Whether it sends or breaks the line is the
-// container's decision, and an editor that swallowed it would take that decision
-// away from every container that embeds one.
-func (e *Editor) Handle(ev input.Event) bool {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
-	if paste, ok := ev.(input.Paste); ok {
-		e.Insert(paste.Text)
-		return true
+func (e *Editor) handleEvent(event scene.Event) scene.EventResult {
+	switch in := event.Input().(type) {
+	case input.Paste:
+		e.Insert(in.Text)
+		return event.Result(true)
+	case input.Mouse:
+		return event.Result(e.handleMouse(event, in))
+	default:
+		return e.keys.answer(event)
 	}
-	if mouse, ok := ev.(input.Mouse); ok {
-		// The geometry the editor last drew with, taken from its own committed
-		// presentation. A press is aimed at what is on the screen, so that is the
-		// only geometry it can be about — and an editor that has never been drawn
-		// has none, which is how it declines a press it was never shown for.
-		presented := e.geometry.read(&e.presentation)
-		if mouse.Action == input.WheelUp || mouse.Action == input.WheelDown {
-			return e.handleWheel(mouse, presented)
-		}
-		return e.handleMouse(mouse, presented)
-	}
-	key, ok := ev.(input.Key)
-	if !ok {
-		return false
-	}
-	return e.handleKey(key, e.Do, e.typed)
-}
-
-// handleKey leaves action and insertion ownership with the controller. Deferred
-// keymap resolution must re-enter that same controller's acceptance boundary.
-func (e *Editor) handleKey(key input.Key, do func(keymap.Action) bool, typed func(input.Key) bool) bool {
-	e.beginViewUpdate()
-	defer e.endViewUpdate()
-	if !key.Down() {
-		return false
-	}
-	e.ensure()
-
-	matched, handled := e.keys.match(editorKeys, key, keyboardReceipt(&e.element), do)
-	if !matched {
-		return typed(key)
-	}
-	return handled
 }
 
 func (e *Editor) Do(action keymap.Action) bool {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
 	for _, movement := range editorMovements {
 		switch action {
 		case movement.extend:
@@ -88,16 +51,11 @@ func (e *Editor) typed(key input.Key) bool {
 	return true
 }
 
-// KeysFor returns the sequences bound to action in the map this editor handles
-// keys with, including its defaults when no map is set, so help text can never
-// describe bindings the editor does not use.
-func (e *Editor) KeysFor(action keymap.Action) []input.Keys { return e.keys.bound(editorKeys, action) }
-
 // Losing the keyboard ends transient input. Cursor painting reads scene focus directly.
 func (e *Editor) focusChanged(has bool) {
 	if !has {
 		e.endTyping()
-		e.keys.Clear()
+		e.keys.reset(nil)
 	}
 	e.updates.changes.publish(struct{}{}, func() {})
 }

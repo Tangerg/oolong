@@ -100,7 +100,7 @@ func (e *Editor) gutterWidth() int {
 	if e.gutter == nil {
 		return 0
 	}
-	return readProjection(e.Element(), func() int { return max(e.gutter.Width(max(len(e.Session().lines), 1)), 0) })
+	return readProjection(e.element, func() int { return max(e.gutter.Width(len(e.session.lines)), 0) })
 }
 
 func (e *Editor) textWidth(total int) int {
@@ -167,14 +167,9 @@ func (e *Editor) lineView() editorLineView {
 		editorProjectionKey: e.projectionKey(),
 		value:               e.Text(), placeholder: e.placeholder,
 		cursorByte: e.caret.Byte, anchorByte: e.anchor.Byte, selecting: e.selection != editorSelectionNone,
-		focused: e.element.Focused(), left: e.geometry.read(&e.presentation).left,
+		focused: e.element.Focused(), left: e.presentation.Value().left,
 		gutter: e.gutter, cursorStyle: e.cursorStyle,
 	}
-}
-
-func (e *Editor) shown() string {
-	e.ensure()
-	return e.lineView().shown()
 }
 
 // sourceByteOf maps a byte offset in the shown one-line text to the source byte
@@ -183,7 +178,7 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 	if e.Mask() == "" {
 		return shownByte
 	}
-	line := e.Session().lines[0]
+	line := e.session.lines[0]
 	if shownByte <= 0 {
 		return 0
 	}
@@ -198,7 +193,9 @@ func (e *Editor) sourceByteOf(shownByte int) int {
 	return len(line)
 }
 
-func (e *Editor) caretAtColumn(x int) text.Position {
-	byteOffset := e.sourceByteOf(text.OffsetAt(e.shown(), layout.Translate(x, e.geometry.read(&e.presentation).left)))
-	return text.Position{Byte: e.Session().snapElementBoundary(0, byteOffset, text.Forward)}
+// caretAtColumn is the caret a column of the one-line view addresses once left
+// columns of its text have slid out of view.
+func (e *Editor) caretAtColumn(x, left int) text.Position {
+	byteOffset := e.sourceByteOf(text.OffsetAt(e.lineView().shown(), layout.Translate(x, left)))
+	return text.Position{Byte: e.session.snapElementBoundary(0, byteOffset, text.Forward)}
 }

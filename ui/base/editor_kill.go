@@ -141,10 +141,9 @@ type editorYank struct {
 func (e *Editor) KillToEnd() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
 	start := e.caret
-	end := text.Position{Line: e.caret.Line, Byte: len(e.Session().lines[e.caret.Line])}
-	if start.Compare(end) == 0 && end.Line+1 < len(e.Session().lines) {
+	end := text.Position{Line: e.caret.Line, Byte: len(e.session.lines[e.caret.Line])}
+	if start.Compare(end) == 0 && end.Line+1 < len(e.session.lines) {
 		end = text.Position{Line: end.Line + 1}
 	}
 	e.killRange(start, end, false)
@@ -154,7 +153,6 @@ func (e *Editor) KillToEnd() {
 func (e *Editor) KillToStart() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
 	e.killRange(text.Position{Line: e.caret.Line}, e.caret, true)
 }
 
@@ -164,12 +162,12 @@ func (e *Editor) killRange(start, end text.Position, prepend bool) {
 		e.endTyping()
 		return
 	}
-	s := e.Session()
+	s := e.session
 	killed := EditContent{value: s.textBetween(start, end)}
 	if len(s.marks) != 0 {
 		killed = s.Capture(s.offsetOf(start), s.offsetOf(end))
 	}
-	e.Session().replace(e, editReplacement{start: start, end: end}, func(at text.Position, changed bool) {
+	e.session.replace(e, editReplacement{start: start, end: end}, func(at text.Position, changed bool) {
 		e.rememberKill(killed, prepend, join)
 		e.finishReplacement(at, changed)
 	})
@@ -184,7 +182,6 @@ func (e *Editor) Yank() {
 		e.endTyping()
 		return
 	}
-	e.ensure()
 	start, end := e.replacementRange()
 	e.applyYank(start, end, killed, 0)
 }
@@ -209,7 +206,7 @@ func (e *Editor) YankPop() {
 }
 
 func (e *Editor) applyYank(start, end text.Position, killed EditContent, ring int) {
-	s := e.Session()
+	s := e.session
 	// Each insertion is a new occurrence, even if an earlier yank is still present.
 	marks := slices.Clone(killed.marks)
 	offset := s.offsetOf(start)

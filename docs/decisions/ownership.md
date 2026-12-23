@@ -78,7 +78,7 @@ Diffs detach line text and paragraphs detach span text and links from the caller
 
 A grid view intersects its assigned clip with current surface storage before accessing cells. The boundary moves when a retained surface shrinks. Appearance operations then visit each display atom whose head falls inside the clipped region, including the rest of a wide atom.
 
-A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers. A control's binding selects its effective map and captures keyboard ownership when dispatching an action. A help row reads that map when painting.
+A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers. A control's `Bindings` selects its effective map and captures keyboard ownership when dispatching an action. It also remembers the item a waiting sequence was typed at, so an action cannot reach another one. A help row reads that map when painting.
 
 Collection controls copy borrowed input at admission and transfer privately prepared rows into the row store. A sorted table, a filter and an expanded tree can therefore publish the data they just prepared. A retained table layout owns its column definitions. Direct painting borrows those definitions for the duration of its projection.
 

@@ -11,7 +11,7 @@ import (
 )
 
 func TestCursorBoundsAreSettledAtAssignmentAndPeerEdits(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetCursor(text.Position{Line: 10, Byte: 30})
 	if got := e.Cursor(); got != (text.Position{}) {
 		t.Fatalf("empty document cursor = %v", got)
@@ -43,7 +43,7 @@ func TestEditorFullRowsKeepTheInsertionCaretVisible(t *testing.T) {
 
 	for _, value := range []string{"abcd", "abcdefgh", "界界", "a\u0301bcd"} {
 		t.Run(value, func(t *testing.T) {
-			editor := &base.Editor{}
+			editor := base.NewEditor(base.EditorConfig{})
 			editor.SetText(value)
 			editor.SetCursor(text.Position{Byte: len(value)})
 			fixture := scenes.Mount(editor)

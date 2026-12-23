@@ -16,13 +16,13 @@ func TestListDragRequiresAnAcceptedPrimaryGesture(t *testing.T) {
 
 	for _, ending := range []string{"orphan", "right", "release", "cancel", "new press", "blank press", "replacement", "absence", "blur"} {
 		t.Run(ending, func(t *testing.T) {
-			var list base.List[int]
+			list := base.NewList(base.ListConfig[int]{})
 			list.SetItems([]int{0, 1, 2})
-			root := scenes.Mount(&list)
+			root := scenes.Mount(list)
 			view := grid.NewSurface(4, 4).View()
 			root.Draw(view)
 			mouse := func(action input.MouseAction, button input.Button, y int) bool {
-				return list.Handle(input.Mouse{Action: action, Button: button, Pos: image.Pt(1, y)})
+				return root.Handle(input.Mouse{Action: action, Button: button, Pos: image.Pt(1, y)})
 			}
 			if ending != "orphan" && ending != "right" && ending != "blank press" {
 				if !mouse(input.MouseDown, input.ButtonLeft, 0) {
@@ -47,10 +47,11 @@ func TestListDragRequiresAnAcceptedPrimaryGesture(t *testing.T) {
 				root.Draw(grid.NewSurface(0, 0).View())
 				root.Draw(view)
 			case "blur":
-				scenes.Focus(&list, false)
+				scenes.Focus(list, false)
 			}
 			for _, button := range []input.Button{input.ButtonRight, input.ButtonLeft, input.ButtonNone} {
-				if mouse(input.MouseDrag, button, 2) || list.Selected() != 0 {
+				mouse(input.MouseDrag, button, 2)
+				if list.Selected() != 0 {
 					t.Fatalf("%v drag selected %d without an accepted primary press", button, list.Selected())
 				}
 			}
@@ -65,8 +66,8 @@ func TestSelectDeclinedPressCannotWriteThroughDrag(t *testing.T) {
 	selectField := base.NewSelect(base.SelectConfig[string]{Initial: value, Options: base.Options("a", "b", "c"), Same: base.Equal[string]})
 	selectField.SetOptions(base.Options("a", "b", "c"))
 	scenes.Mount(selectField).Draw(grid.NewSurface(8, 3).View())
-	selectField.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonRight})
-	selectField.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonRight, Pos: image.Pt(0, 2)})
+	scenes.Mount(selectField).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonRight})
+	scenes.Mount(selectField).Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonRight, Pos: image.Pt(0, 2)})
 	if chosenValue(selectField) != "a" {
 		t.Fatalf("declined gesture wrote %q", chosenValue(selectField))
 	}
@@ -75,16 +76,16 @@ func TestSelectDeclinedPressCannotWriteThroughDrag(t *testing.T) {
 func TestListPrimaryDragSurvivesAnUnrelatedRelease(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[int]
+	list := base.NewList(base.ListConfig[int]{})
 	list.SetItems([]int{0, 1, 2})
-	scenes.Mount(&list).Draw(grid.NewSurface(4, 3).View())
-	list.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
-	list.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonRight})
-	if !list.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonNone, Pos: image.Pt(1, 2)}) || list.Selected() != 2 {
+	scenes.Mount(list).Draw(grid.NewSurface(4, 3).View())
+	scenes.Mount(list).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
+	scenes.Mount(list).Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonRight})
+	if !scenes.Mount(list).Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonNone, Pos: image.Pt(1, 2)}) || list.Selected() != 2 {
 		t.Fatal("an unrelated release canceled the accepted primary drag")
 	}
-	list.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonNone})
-	if list.Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft}) || list.Selected() != 2 {
+	scenes.Mount(list).Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonNone})
+	if scenes.Mount(list).Handle(input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft}) || list.Selected() != 2 {
 		t.Fatal("the unspecified release did not end the primary drag")
 	}
 }
@@ -123,11 +124,11 @@ func (p *hitFrameProbe) Draw(frame scene.Frame) {
 func TestListHitUsesBothVisibleAxesAndRejectsBlankRows(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[int]
+	list := base.NewList(base.ListConfig[int]{})
 	assertRowHit(t, list.Hit, image.Pt(0, 0), -1)
 	list.SetItems([]int{0, 1, 2})
 	assertRowHit(t, list.Hit, image.Pt(0, 0), -1)
-	scenes.Mount(&list).Draw(grid.NewSurface(4, 4).View())
+	scenes.Mount(list).Draw(grid.NewSurface(4, 4).View())
 	for _, test := range []struct {
 		point image.Point
 		want  int
@@ -146,17 +147,17 @@ func TestListHitUsesBothVisibleAxesAndRejectsBlankRows(t *testing.T) {
 		t.Fatal("hit queries changed list selection or scrolling")
 	}
 	list.SetItems(nil)
-	scenes.Mount(&list).Draw(grid.NewSurface(4, 4).View())
+	scenes.Mount(list).Draw(grid.NewSurface(4, 4).View())
 	assertRowHit(t, list.Hit, image.Pt(0, 0), -1)
 }
 
 func TestListHitKeepsTheLogicalRowOriginWhenClipped(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[int]
+	list := base.NewList(base.ListConfig[int]{})
 	list.SetItems([]int{0, 1, 2, 3, 4})
 	view := grid.NewSurface(4, 2).View().Sub(image.Rect(-2, -1, 6, 4))
-	scenes.Mount(&list).Draw(view)
+	scenes.Mount(list).Draw(view)
 	for _, test := range []struct {
 		point image.Point
 		want  int
@@ -175,9 +176,9 @@ func TestListHitKeepsTheLogicalRowOriginWhenClipped(t *testing.T) {
 func TestListHitWaitsForTheWholeFrameToCommit(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[int]
+	list := base.NewList(base.ListConfig[int]{})
 	list.SetItems([]int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
-	probe := &hitFrameProbe{child: &list}
+	probe := &hitFrameProbe{child: list}
 	root := scenes.Mount(probe)
 	root.Draw(grid.NewSurface(4, 3).View())
 	list.Scroll().By(4)
@@ -205,9 +206,9 @@ func TestListHitWaitsForTheWholeFrameToCommit(t *testing.T) {
 func TestListHitRejectsAReplacementUntilItsFrameCommits(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[string]
+	list := base.NewList(base.ListConfig[string]{})
 	list.SetItems([]string{"old zero", "old one"})
-	probe := &hitFrameProbe{child: &list}
+	probe := &hitFrameProbe{child: list}
 	root := scenes.Mount(probe)
 	view := grid.NewSurface(4, 3).View()
 	root.Draw(view)
@@ -237,9 +238,9 @@ func TestListHitPreservesTheCommittedFrameWhenDrawingFails(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	for _, invalidFrame := range []bool{false, true} {
-		var list base.List[int]
+		list := base.NewList(base.ListConfig[int]{})
 		list.SetItems([]int{0, 1, 2, 3, 4, 5, 6, 7})
-		probe := &hitFrameProbe{child: &list}
+		probe := &hitFrameProbe{child: list}
 		root := scenes.Mount(probe)
 		root.Draw(grid.NewSurface(4, 3).View())
 		list.Scroll().By(4)
@@ -280,9 +281,9 @@ func TestListHitClearsItsRegionWithAnEmptyCommittedFrame(t *testing.T) {
 		grid.NewSurface(4, 0).View(),
 		grid.NewSurface(4, 3).View().Sub(image.Rect(4, 3, 8, 6)),
 	} {
-		var list base.List[int]
+		list := base.NewList(base.ListConfig[int]{})
 		list.SetItems([]int{0, 1, 2})
-		root := scenes.Mount(&list)
+		root := scenes.Mount(list)
 		view := grid.NewSurface(4, 3).View()
 		root.Draw(view)
 		assertRowHit(t, list.Hit, image.Pt(1, 1), 1)
@@ -307,11 +308,11 @@ func TestListPointerSelectionRejectsInvisiblePoints(t *testing.T) {
 			{name: "below", point: image.Pt(3, 3)},
 		} {
 			t.Run(test.name, func(t *testing.T) {
-				var list base.List[int]
+				list := base.NewList(base.ListConfig[int]{})
 				list.SetItems([]int{0, 1, 2, 3, 4})
 				view := grid.NewSurface(4, 2).View().Sub(image.Rect(-2, -1, 6, 4))
-				scenes.Mount(&list).Draw(view)
-				if list.Handle(input.Mouse{Action: action, Button: input.ButtonLeft, Pos: test.point}) {
+				scenes.Mount(list).Draw(view)
+				if scenes.Mount(list).Handle(input.Mouse{Action: action, Button: input.ButtonLeft, Pos: test.point}) {
 					t.Fatalf("pointer action %v selected an invisible point %v", action, test.point)
 				}
 				if list.Selected() != 0 {
@@ -325,22 +326,23 @@ func TestListPointerSelectionRejectsInvisiblePoints(t *testing.T) {
 func TestListCallsRowRendererOnlyForUnclippedRows(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[int]
+	list := base.NewList(base.ListConfig[int]{})
 	list.SetItems(make([]int, 100))
 	var painted []int
 	list.SetRow(func(_ grid.View, index, _ int, _ bool) { painted = append(painted, index) })
-	scenes.Mount(&list).Draw(grid.NewSurface(4, 2).View().Sub(image.Rect(0, -50, 4, 50)))
+	scenes.Mount(list).Draw(grid.NewSurface(4, 2).View().Sub(image.Rect(0, -50, 4, 50)))
 	if len(painted) != 2 || painted[0] != 50 || painted[1] != 51 {
 		t.Fatalf("painted %v, want just rows 50 and 51", painted)
 	}
 }
 
 func TestKeypadArrowMovesListSelection(t *testing.T) {
-	var list base.List[string]
+	list := base.NewList(base.ListConfig[string]{})
 	list.SetItems([]string{"first", "second"})
+	root := scenetest.For(t).Mount(list)
 	var parser input.Parser
 	events := parser.Feed([]byte("\x1b[57420u"))
-	if len(events) != 1 || !list.Handle(events[0]) || list.Selected() != 1 {
+	if len(events) != 1 || !root.Handle(events[0]) || list.Selected() != 1 {
 		t.Fatalf("keypad down: events=%v selected=%d", events, list.Selected())
 	}
 }

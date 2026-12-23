@@ -19,7 +19,7 @@ Name the failure a caller would observe. A test earns its place by protecting a 
 
 ## Choose the boundary
 
-Use direct controller tests for value and interaction policy. Use `scene.Root` candidates for attachment, focus, semantic actions, geometry and abort behavior. Use `ui/automation` for the same queries and actions a remote agent uses. Use `uitest.New` as the host in `program.ScreenConfig` or `program.InlineConfig` to run sessions in process, and `uitest/ptytest` for terminal-screen or real-PTY conformance.
+Use direct controller tests for value and interaction policy. A control answers keys through `Bindings().Handle` without a scene; pointer reports and pastes go to a root, because the control checks them against a written frame. Use `scene.Root` candidates for attachment, focus, semantic actions, geometry and abort behavior. Use `ui/automation` for the same queries and actions a remote agent uses. Use `uitest.New` as the host in `program.ScreenConfig` or `program.InlineConfig` to run sessions in process, and `uitest/ptytest` for terminal-screen or real-PTY conformance.
 
 For an in-process terminal adapter, open a raw pair with `ptytest.Open()`, pass the replica to `term.OpenOn`, and read or write through the primary. Use `ptytest.SetSize` on either end and close both files after the adapter returns them. Linux and macOS support this fixture.
 

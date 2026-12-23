@@ -13,23 +13,36 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestCompletionCancellationCannotAcceptASupersededOffer(t *testing.T) {
-	var completion Completion
+// waitingKeys has one key, "g", that names prefix and may still become a longer
+// sequence. Cancelled runs when that wait is abandoned.
+func waitingKeys(prefix, longer keymap.Action, cancelled func()) *keymap.Map {
 	var keys keymap.Map
-	keys.Bind(Accept, input.Chord{Rune: 'g'})
-	keys.Bind(SelectNext, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-	keys.SetResolver(func(time.Duration, func()) func() {
-		return func() {
-			completion.Offer(Token{Query: "new query"}, []Candidate{{Text: "new candidate"}})
-		}
-	})
-	completion.SetKeys(&keys)
+	keys.Bind(prefix, input.Chord{Rune: 'g'})
+	keys.Bind(longer, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
+	keys.SetResolver(func(time.Duration, func()) func() { return cancelled })
+	return &keys
+}
+
+// begin leaves bindings waiting for the second key of a sequence.
+func begin(t *testing.T, bindings *Bindings, cancelled func()) {
+	t.Helper()
+	bindings.SetMap(waitingKeys("prefix", "long", cancelled))
+	if !bindings.Handle(input.Key{Rune: 'g'}) {
+		t.Fatal("ambiguous prefix was not handled")
+	}
+}
+
+func TestCompletionCancellationCannotAcceptASupersededOffer(t *testing.T) {
+	completion := NewCompletion(CompletionConfig{})
+	completion.Bindings().SetMap(waitingKeys(Accept, SelectNext, func() {
+		completion.Offer(Token{Query: "new query"}, []Candidate{{Text: "new candidate"}})
+	}))
 	var accepted []string
 	completion.SetAccept(func(candidate Candidate, token Token) {
 		accepted = append(accepted, candidate.Text+":"+token.Query)
 	})
 	completion.Offer(Token{Query: "old query"}, []Candidate{{Text: "old candidate"}})
-	if !completion.Handle(input.Key{Rune: 'g'}) {
+	if !completion.Bindings().Handle(input.Key{Rune: 'g'}) {
 		t.Fatal("ambiguous prefix was not handled")
 	}
 	if !completion.Do(Accept) {
@@ -46,7 +59,7 @@ func TestCompletionCancellationCannotAcceptASupersededOffer(t *testing.T) {
 func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	list := &List[string]{}
+	list := NewList(ListConfig[string]{})
 	list.SetItems([]string{"one"})
 	text := NewText(TextConfig{Initial: "text"})
 	one := NewSelect(SelectConfig[string]{Same: Equal[string], Options: Options("one")})
@@ -54,29 +67,28 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 	confirm := NewConfirm(ConfirmConfig{})
 	for _, test := range []struct {
 		name    string
-		element scene.Element
-		matcher *keymap.Matcher
+		control interface {
+			Element() scene.Element
+			Bindings() *Bindings
+		}
 	}{
-		{"list", list.Element(), &list.keys.Matcher}, {"text", text.Element(), &text.editor.keys.Matcher}, {"select", one.Element(), &one.list.keys.Matcher}, {"multi", many.Element(), &many.list.keys.Matcher}, {"confirm", confirm.Element(), &confirm.keys.Matcher},
+		{"list", list}, {"text", text}, {"select", one}, {"multi", many}, {"confirm", confirm},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			element := test.control.Element()
 			other := scene.NewElement(scene.ElementConfig{Focusable: func() bool { return true }})
-			group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: test.element}, {Element: other}}})
+			group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: element}, {Element: other}}})
 			root := scenes.Mount(group.Element())
-			var keys keymap.Map
-			keys.Bind("prefix", input.Chord{Rune: 'g'})
-			keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-			keys.SetResolver(func(time.Duration, func()) func() {
-				return func() {
-					if err := test.element.RequestFocus(); err != nil {
-						t.Error(err)
-					}
+			testcheck.NoError(t, element.RequestFocus())
+			root.FlushNotifications()
+			begin(t, test.control.Bindings(), func() {
+				if err := element.RequestFocus(); err != nil {
+					t.Error(err)
 				}
 			})
-			test.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
 			testcheck.NoError(t, other.RequestFocus())
 			root.FlushNotifications()
-			if !test.element.Focused() {
+			if !element.Focused() {
 				t.Fatal("old blur replaced cancellation's newer scene focus")
 			}
 		})
@@ -87,14 +99,8 @@ func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
 	many := NewMultiSelect(MultiSelectConfig[string]{Same: Equal[string]})
 	many.SetOptions(Options("a", "b"))
 	many.Toggle()
-	var keys keymap.Map
-	keys.Bind("prefix", input.Chord{Rune: 'g'})
-	keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 	var observed []string
-	keys.SetResolver(func(time.Duration, func()) func() {
-		return func() { observed = many.Taken() }
-	})
-	many.list.keys.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+	begin(t, many.Bindings(), func() { observed = many.Taken() })
 	many.SetOptions(Options("b", "a"))
 	if !slices.Equal(observed, []string{"a"}) || !slices.Equal(many.Taken(), observed) {
 		t.Fatalf("cancellation saw an unfinished selection: observed=%v current=%v", observed, many.Taken())
@@ -102,15 +108,11 @@ func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
 }
 
 func TestCompletionDismissCancellationMayReopen(t *testing.T) {
-	var completion Completion
+	completion := NewCompletion(CompletionConfig{})
 	completion.Offer(Token{Query: "old"}, []Candidate{{Text: "old"}})
-	var keys keymap.Map
-	keys.Bind("prefix", input.Chord{Rune: 'g'})
-	keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-	keys.SetResolver(func(time.Duration, func()) func() {
-		return func() { completion.Offer(Token{Query: "new"}, []Candidate{{Text: "new"}}) }
+	begin(t, completion.Bindings(), func() {
+		completion.Offer(Token{Query: "new"}, []Candidate{{Text: "new"}})
 	})
-	completion.list.keys.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
 	if completion.Dismiss() {
 		t.Fatal("superseded dismissal retained acceptance ownership")
 	}
@@ -122,9 +124,9 @@ func TestCompletionDismissCancellationMayReopen(t *testing.T) {
 }
 
 func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
-	var filter Filter[string]
+	filter := NewFilter(FilterConfig[string]{})
 	filter.SetItems([]string{"aa", "ab", "ba", "bb"}, func(s string) string { return s })
-	var table Table[int]
+	table := NewTable(ListConfig[int]{})
 	table.SetSortColumns(func(column int) func(int, int) int {
 		if column != 0 {
 			return nil
@@ -134,33 +136,29 @@ func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
 	table.SetItems([]int{3, 2, 1})
 	table.Select(0)
 	for _, test := range []struct {
-		name    string
-		matcher *keymap.Matcher
-		change  func()
-		cancel  func()
-		verify  func() bool
+		name     string
+		bindings *Bindings
+		change   func()
+		cancel   func()
+		verify   func() bool
 	}{
 		{
-			name:    "filter",
-			matcher: &filter.list.keys.Matcher,
-			change:  func() { filter.SetPattern("a") },
-			cancel:  func() { filter.SetPattern("b"); filter.Select(1) },
-			verify:  func() bool { return filter.Pattern() == "b" && filter.Selected() == 1 },
+			name:     "filter",
+			bindings: filter.Bindings(),
+			change:   func() { filter.SetPattern("a") },
+			cancel:   func() { filter.SetPattern("b"); filter.Select(1) },
+			verify:   func() bool { return filter.Pattern() == "b" && filter.Selected() == 1 },
 		},
 		{
-			name:    "table",
-			matcher: &table.keys.Matcher,
-			change:  func() { table.SortBy(0) },
-			cancel:  func() { table.Select(1) },
-			verify:  func() bool { return table.Selected() == 1 },
+			name:     "table",
+			bindings: table.Bindings(),
+			change:   func() { table.SortBy(0) },
+			cancel:   func() { table.Select(1) },
+			verify:   func() bool { return table.Selected() == 1 },
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var keys keymap.Map
-			keys.Bind("prefix", input.Chord{Rune: 'g'})
-			keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-			keys.SetResolver(func(time.Duration, func()) func() { return test.cancel })
-			test.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+			begin(t, test.bindings, test.cancel)
 			test.change()
 			if !test.verify() {
 				t.Fatal("older derived-collection operation overwrote cancellation's completed transition")
@@ -170,51 +168,47 @@ func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
 }
 
 func TestSettingsContextCancellationCannotContinueANewerSequence(t *testing.T) {
-	var settings Settings[string]
+	settings := NewSettings(SettingsConfig[string]{})
 	settings.SetItems([]string{"a", "b"})
 	var keys keymap.Map
 	keys.Bind("prefix", input.Chord{Rune: 'g'})
 	keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
 	keys.Bind("other", input.Chord{Rune: 'h'}, input.Chord{Rune: 'h'})
-	settings.SetKeys(&keys)
+	settings.Bindings().SetMap(&keys)
 	keys.SetResolver(func(time.Duration, func()) func() {
-		return func() { settings.Handle(input.Key{Rune: 'h'}) }
+		return func() { settings.Bindings().Handle(input.Key{Rune: 'h'}) }
 	})
-	settings.Handle(input.Key{Rune: 'g'})
+	settings.Bindings().Handle(input.Key{Rune: 'g'})
 	settings.Select(1)
-	settings.Handle(input.Key{Rune: 'x'})
-	if got := settings.keys.Keys().String(); got != "h" {
+	settings.Bindings().Handle(input.Key{Rune: 'x'})
+	if got := settings.Bindings().matcher.Keys().String(); got != "h" {
 		t.Fatalf("interrupted key replaced cancellation's sequence: %q", got)
 	}
 }
 
 func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
-	var list List[string]
-	var tabs Tabs
-	var completion Completion
-	var tree Tree[string]
+	list := NewList(ListConfig[string]{})
+	tabs := NewTabs(TabsConfig{})
+	completion := NewCompletion(CompletionConfig{})
+	tree := NewTree(TreeConfig[string]{})
 	one := NewSelect(SelectConfig[string]{Same: Equal[string]})
 	many := NewMultiSelect(MultiSelectConfig[string]{Same: Equal[string]})
 	for _, test := range []struct {
-		name    string
-		set     func(string)
-		current func() string
-		matcher *keymap.Matcher
+		name     string
+		set      func(string)
+		current  func() string
+		bindings *Bindings
 	}{
-		{"list", func(value string) { list.SetItems([]string{value}) }, func() string { return list.items[0] }, &list.keys.Matcher},
-		{"tabs", func(value string) { tabs.Set(Tab{Title: value}) }, func() string { return tabs.Items()[0].Title }, &tabs.keys.Matcher},
-		{"completion", func(value string) { completion.Offer(Token{}, []Candidate{{Label: value}}) }, func() string { return completion.list.items[0].Label }, &completion.list.keys.Matcher},
-		{"select", func(value string) { one.SetOptions(Options(value)) }, func() string { return one.list.items[0].Label }, &one.list.keys.Matcher},
-		{"multi", func(value string) { many.SetOptions(Options(value)) }, func() string { return many.list.items[0].Label }, &many.list.keys.Matcher},
-		{"tree", func(value string) { tree.SetNodes([]Node[string]{{Item: value}}) }, func() string { return tree.nodes[0].item }, &tree.list.keys.Matcher},
+		{"list", func(value string) { list.SetItems([]string{value}) }, func() string { return list.items[0] }, list.Bindings()},
+		{"tabs", func(value string) { tabs.Set(Tab{Title: value}) }, func() string { return tabs.Items()[0].Title }, tabs.Bindings()},
+		{"completion", func(value string) { completion.Offer(Token{}, []Candidate{{Label: value}}) }, func() string { return completion.list.items[0].Label }, completion.Bindings()},
+		{"select", func(value string) { one.SetOptions(Options(value)) }, func() string { return one.list.items[0].Label }, one.Bindings()},
+		{"multi", func(value string) { many.SetOptions(Options(value)) }, func() string { return many.list.items[0].Label }, many.Bindings()},
+		{"tree", func(value string) { tree.SetNodes([]Node[string]{{Item: value}}) }, func() string { return tree.nodes[0].item }, tree.Bindings()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.set("initial")
-			var keys keymap.Map
-			keys.Bind("prefix", input.Chord{Rune: 'g'})
-			keys.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-			keys.SetResolver(func(time.Duration, func()) func() { return func() { test.set("newest") } })
-			test.matcher.Handle(&keys, input.Key{Rune: 'g'}, nil, func(keymap.Action) bool { return true })
+			begin(t, test.bindings, func() { test.set("newest") })
 			test.set("outer")
 			if test.current() != "newest" {
 				t.Fatalf("cancellation replacement overwritten: %q", test.current())
@@ -226,19 +220,15 @@ func TestCollectionReplacementPublishesBeforeMatcherCancellation(t *testing.T) {
 func TestSemanticActivationReportsOnlyAnAcceptedCompletion(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var completion Completion
-	var keys keymap.Map
-	keys.Bind(Accept, input.Chord{Rune: 'g'})
-	keys.Bind(SelectNext, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-	keys.SetResolver(func(time.Duration, func()) func() {
-		return func() { completion.Offer(Token{}, []Candidate{{Text: "new"}}) }
-	})
-	completion.SetKeys(&keys)
+	completion := NewCompletion(CompletionConfig{})
+	completion.Bindings().SetMap(waitingKeys(Accept, SelectNext, func() {
+		completion.Offer(Token{}, []Candidate{{Text: "new"}})
+	}))
 	called := 0
 	completion.SetAccept(func(Candidate, Token) { called++ })
 	completion.Offer(Token{}, []Candidate{{Text: "old"}})
 	r := scenes.Mount(completion.Element())
-	completion.Handle(input.Key{Rune: 'g'})
+	completion.Bindings().Handle(input.Key{Rune: 'g'})
 	address := CollectionIndex{ContentRevision: completion.list.contentRevision}
 	result, err := r.Invoke(t.Context(), completion.Element().Target(), scene.ActionActivate, address)
 	if err != nil || result.State != scene.Unchanged || called != 0 {

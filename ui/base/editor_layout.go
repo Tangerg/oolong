@@ -11,7 +11,7 @@ func (e *Editor) layoutFor(width int) *text.Layout {
 		width = 0
 	}
 	if e.layout == nil || e.layout.Width() != width {
-		s := e.Session()
+		s := e.session
 		e.layout = text.NewLayout(text.LayoutConfig{
 			Lines: editorLines(s.lines), Width: width, ReserveCaret: true, Revision: s.Revision(),
 		})
@@ -20,8 +20,7 @@ func (e *Editor) layoutFor(width int) *text.Layout {
 }
 
 func editorLines(lines []string) []text.Line {
-	// The zero session has one insertion point before it owns any text.
-	content := make([]text.Line, max(1, len(lines)))
+	content := make([]text.Line, len(lines))
 	for i, line := range lines {
 		content[i] = text.Line{{Text: line}}
 	}

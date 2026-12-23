@@ -10,7 +10,7 @@ import (
 func TestFilterProjectionFailureLeavesThePublishedSourceIntact(t *testing.T) {
 	for _, operation := range []string{"pattern", "source"} {
 		t.Run(operation, func(t *testing.T) {
-			var filter base.Filter[string]
+			filter := base.NewFilter(base.FilterConfig[string]{})
 			fail := false
 			project := func(item string) string {
 				if fail {
@@ -52,7 +52,7 @@ func TestFilterProjectionFailureLeavesThePublishedSourceIntact(t *testing.T) {
 func TestFilterProjectionCannotReplaceItsOwnInputs(t *testing.T) {
 	for _, operation := range []string{"pattern", "source"} {
 		t.Run(operation, func(t *testing.T) {
-			var filter base.Filter[string]
+			filter := base.NewFilter(base.FilterConfig[string]{})
 			entered := false
 			filter.SetItems([]string{"alpha", "beta"}, func(item string) string {
 				if entered {
@@ -92,7 +92,7 @@ func TestFilterProjectionCannotReplaceItsOwnInputs(t *testing.T) {
 func TestFilterProjectionReadsTheLastCompleteSource(t *testing.T) {
 	for _, operation := range []string{"pattern", "source"} {
 		t.Run(operation, func(t *testing.T) {
-			var filter base.Filter[string]
+			filter := base.NewFilter(base.FilterConfig[string]{})
 			checking := false
 			project := func(item string) string {
 				if checking && (!slices.Equal(filter.Items(), []string{"alpha", "beta"}) || filter.Pattern() != "a" || filter.Matched() != 2) {

@@ -32,16 +32,18 @@ type choiceList[T any] struct {
 // them independently, so either may hold without the other.
 type ChoiceRow[T any] func(view grid.View, option Option[T], under, taken bool, look Look)
 
-func (c *choiceList[T]) initialize(label string, same func(T, T) bool, rows int, keys *keymap.Map, row ChoiceRow[T]) {
-	c.label, c.sameIdentity, c.rowLimit = strings.Clone(label), same, rows
-	c.list.keys.current, c.rowPainter = keys, row
+// present connects the field and the list it draws with to the element that shows
+// both, and to the keys that run do.
+func (c *choiceList[T]) present(element scene.Element, keys *keymap.Map, defaults func() *keymap.Map, do func(keymap.Action) bool) {
+	c.element = element
+	c.list.configure(element, ListConfig[Option[T]]{})
+	c.list.bind(keys, defaults, do)
 }
 
-// adopt makes element the identity of the field and of the list it draws with.
-func (c *choiceList[T]) adopt(element scene.Element) {
-	c.element = element
-	c.list.adopt(element)
-}
+func (c *choiceList[T]) Element() scene.Element { return c.element }
+
+// Bindings reads the field's default keys until a map is set.
+func (c *choiceList[T]) Bindings() *Bindings { return c.list.keys }
 
 func (c *choiceList[T]) Label() string { return c.label }
 
@@ -71,12 +73,6 @@ func (c *choiceList[T]) SetRow(value ChoiceRow[T]) {
 	setting.Replace(c.element, &c.rowPainter, value)
 }
 
-func (c *choiceList[T]) Keys() *keymap.Map { return c.list.Keys() }
-
-func (c *choiceList[T]) SetKeys(keys *keymap.Map) {
-	c.list.SetKeys(keys)
-}
-
 // requireReplacement admits options before any identity read, so a refused
 // replacement leaves the field whole.
 func (c *choiceList[T]) requireReplacement(options []Option[T]) {
@@ -90,7 +86,7 @@ func (c *choiceList[T]) requireReplacement(options []Option[T]) {
 // follows them in place, and commits both with the answer revision as one
 // transition, so its notification observes them together.
 func (c *choiceList[T]) replace(options []Option[T], at int, revision uint64, install func()) {
-	c.list.keys.Reset(func() {
+	c.list.keys.reset(func() {
 		c.list.installItems(own(c.list.items, options), at)
 		for i := range c.list.items {
 			c.list.items[i].Label = strings.Clone(c.list.items[i].Label)

@@ -25,7 +25,7 @@ func (e *Editor) viewState() editorViewState {
 }
 
 func (e *Editor) beginViewUpdate() {
-	e.Session().requireMutable()
+	e.session.requireMutable()
 	if e.updates.depth == 0 {
 		e.updates.before = e.viewState()
 	}
@@ -63,7 +63,7 @@ func (e *Editor) prepareEdit() {
 }
 
 func (e *Editor) finishReplacement(at text.Position, changed bool) {
-	e.restoreCaret(e.Session().normalizeCaret(at, text.Forward))
+	e.restoreCaret(e.session.normalizeCaret(at, text.Forward))
 	if !changed {
 		e.revealCursor()
 	}
@@ -76,7 +76,7 @@ func (e *Editor) restoreCaret(at text.Position) {
 }
 
 func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator bool) {
-	doc := e.Session()
+	doc := e.session
 	first := previous.start.line
 	if e.layout != nil {
 		lines := doc.lines[first : first+previous.count]

@@ -29,10 +29,9 @@ func (e *Editor) SelectAll() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
-	e.ensure()
 	e.endTyping()
 	e.anchor, e.selection = text.Position{}, editorSelecting
-	e.caret = e.Session().end()
+	e.caret = e.session.end()
 	e.desiredColumn = editorColumn{}
 }
 
@@ -61,7 +60,7 @@ func (e *Editor) Selected() string {
 	if !ok {
 		return ""
 	}
-	return e.Session().textBetween(start, end)
+	return e.session.textBetween(start, end)
 }
 
 func (e *Editor) DeleteSelection() bool {
@@ -71,7 +70,7 @@ func (e *Editor) DeleteSelection() bool {
 	if !ok {
 		return false
 	}
-	e.Session().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
+	e.session.replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
 	return true
 }
 
@@ -98,7 +97,7 @@ func (e *Editor) copyRange(start, end text.Position) (copied bool, err error) {
 	case e.clipboard == nil:
 		return false, errors.ErrUnsupported
 	}
-	if err := e.clipboard.Copy(e.Session().textBetween(start, end)); err != nil {
+	if err := e.clipboard.Copy(e.session.textBetween(start, end)); err != nil {
 		return false, err
 	}
 	return true, nil

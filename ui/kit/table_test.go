@@ -240,7 +240,7 @@ func TestAPressOnAHeadingSortsTheRowsUnderIt(t *testing.T) {
 	// The two halves meeting: the geometry is the table's, the order is the rows',
 	// and a press is turned into a column by the one that knows where the columns
 	// went.
-	rows := new(base.Table[[2]string])
+	rows := base.NewTable(base.ListConfig[[2]string]{})
 	rows.SetSortColumns(func(column int) func([2]string, [2]string) int {
 		if column < 0 || column >= len([2]string{}) {
 			return nil

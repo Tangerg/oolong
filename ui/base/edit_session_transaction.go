@@ -43,7 +43,6 @@ func (s *EditSession) replace(view *Editor, replacement editReplacement, settleV
 }
 
 func (s *EditSession) replaceContent(view *Editor, content EditContent, history editHistoryPolicy, settleView func(text.Position, bool)) {
-	s.ensure()
 	previous := s.Text()
 	edit := editProposal{history: history, caret: s.end(), insertsElements: len(content.marks) > 0}
 	if content.value != previous || !slices.Equal(s.marks, content.marks) {

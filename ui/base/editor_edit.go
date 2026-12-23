@@ -3,7 +3,7 @@ package base
 import "github.com/Tangerg/oolong/ui/core/text"
 
 // Insert inserts text at the cursor as one undo step, splitting lines at newlines.
-func (e *Editor) Insert(s string) { e.insert(e.Session().canonicalText(s), recordEdit) }
+func (e *Editor) Insert(s string) { e.insert(e.session.canonicalText(s), recordEdit) }
 
 func (e *Editor) insert(value string, history editHistoryPolicy) {
 	e.beginViewUpdate()
@@ -13,9 +13,8 @@ func (e *Editor) insert(value string, history editHistoryPolicy) {
 		e.endTyping()
 		return
 	}
-	e.ensure()
 	start, end := e.replacementRange()
-	e.Session().replace(e, editReplacement{start: start, end: end, text: value, history: history}, e.finishReplacement)
+	e.session.replace(e, editReplacement{start: start, end: end, text: value, history: history}, e.finishReplacement)
 }
 
 // Replace swaps the byte range [start, end) of line for value, and leaves the
@@ -31,13 +30,12 @@ func (e *Editor) Replace(line, start, end int, value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	from, to := e.lineRange(line, start, end)
-	s := e.Session()
+	s := e.session
 	s.replace(e, editReplacement{start: from, end: to, text: s.canonicalText(value)}, e.finishReplacement)
 }
 
 func (e *Editor) lineRange(line, start, end int) (text.Position, text.Position) {
-	e.ensure()
-	session := e.Session()
+	session := e.session
 	line = min(max(line, 0), len(session.lines)-1)
 	source := session.lines[line]
 	from := text.Position{Line: line, Byte: text.NormalizeOffset(source, start, text.Backward)}
@@ -70,8 +68,7 @@ func (e *Editor) Newline() {
 func (e *Editor) DeleteBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
-	start := e.Session().stepCaret(e.caret, text.Backward, text.PrevCluster)
+	start := e.session.stepCaret(e.caret, text.Backward, text.PrevCluster)
 	if start.Compare(e.caret) == 0 {
 		e.endTyping()
 		return
@@ -80,27 +77,25 @@ func (e *Editor) DeleteBack() {
 	if start.Line == e.caret.Line {
 		history = coalesceEdit
 	}
-	e.Session().replace(e, editReplacement{start: start, end: e.caret, history: history}, e.finishReplacement)
+	e.session.replace(e, editReplacement{start: start, end: e.caret, history: history}, e.finishReplacement)
 }
 
 // DeleteForward removes the cluster after the cursor, or joins the line below.
 func (e *Editor) DeleteForward() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
-	end := e.Session().stepCaret(e.caret, text.Forward, nextClusterBoundary)
+	end := e.session.stepCaret(e.caret, text.Forward, nextClusterBoundary)
 	if end.Compare(e.caret) == 0 {
 		e.endTyping()
 		return
 	}
-	e.Session().replace(e, editReplacement{start: e.caret, end: end}, e.finishReplacement)
+	e.session.replace(e, editReplacement{start: e.caret, end: end}, e.finishReplacement)
 }
 
 func (e *Editor) DeleteWordBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
-	start := e.Session().stepCaret(e.caret, text.Backward, wordStart)
+	start := e.session.stepCaret(e.caret, text.Backward, wordStart)
 	e.killRange(start, e.caret, true)
 }
 
@@ -109,14 +104,14 @@ func (e *Editor) DeleteWordBack() {
 func (e *Editor) Undo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.Session().undo(e)
+	e.session.undo(e)
 }
 
 // Redo replays an undone edit with the same view rules as Undo.
 func (e *Editor) Redo() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.Session().redo(e)
+	e.session.redo(e)
 }
 
 // InsertElement inserts an atomic text unit and returns it. Line breaks become spaces
@@ -125,9 +120,8 @@ func (e *Editor) Redo() {
 func (e *Editor) InsertElement(spec ElementSpec) Element {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
 	start, end := e.replacementRange()
-	return e.Session().insertElement(e, start, end, spec)
+	return e.session.insertElement(e, start, end, spec)
 }
 
 // ReplaceElement uses the range rules of [Editor.Replace] and the separator
@@ -137,13 +131,13 @@ func (e *Editor) ReplaceElement(line, start, end int, spec ElementSpec) Element 
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	from, to := e.lineRange(line, start, end)
-	return e.Session().insertElement(e, from, to, spec)
+	return e.session.insertElement(e, from, to, spec)
 }
 
 // Elements is every element in the text, in the order they appear. The slice is a
 // copy: a caller cannot move an element by writing to it.
 func (e *Editor) Elements() []Element {
-	s := e.Session()
+	s := e.session
 	out := make([]Element, 0, len(s.marks))
 	row := s.origin
 	for _, m := range s.marks {
@@ -157,7 +151,7 @@ func (e *Editor) Elements() []Element {
 // exclusive, so the position just after an element is outside it. Out-of-range
 // positions return false.
 func (e *Editor) ElementAt(at text.Position) (Element, bool) {
-	s := e.Session()
+	s := e.session
 	if at.Line < 0 || at.Line >= len(s.lines) || at.Byte < 0 || at.Byte >= len(s.lines[at.Line]) {
 		return Element{}, false
 	}
@@ -170,11 +164,11 @@ func (e *Editor) ElementAt(at text.Position) (Element, bool) {
 func (e *Editor) RemoveElement(id ElementID) bool {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	start, end, found := e.Session().elementRemoval(id)
+	start, end, found := e.session.elementRemoval(id)
 	if !found {
 		return false
 	}
-	e.Session().replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
+	e.session.replace(e, editReplacement{start: start, end: end}, e.finishReplacement)
 	return true
 }
 
@@ -184,5 +178,5 @@ func (e *Editor) ForgetHistory() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	e.endTyping()
-	e.Session().forgetHistory()
+	e.session.forgetHistory()
 }

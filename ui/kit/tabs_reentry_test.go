@@ -62,12 +62,12 @@ func TestTabsRetainTheArrivalFrameDuringCancellationRedraw(t *testing.T) {
 	root := scenes.Mount(tabs)
 	view := grid.NewSurface(20, 4).View()
 	root.Draw(view)
-	scenes.Mount(tabs).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 2)})
+	root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 2)})
 	pane.cancel = func() {
 		tabs.Controller().Set(base.Tab{Title: "long title", Content: scenes.Element(pane)}, base.Tab{Title: "b"})
 		root.Draw(view)
 	}
-	if !scenes.Mount(tabs).Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(3, 0)}) || tabs.Controller().Selected() != 1 {
+	if !root.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(3, 0)}) || tabs.Controller().Selected() != 1 {
 		t.Fatal("input replaced its arrival-frame target with cancellation redraw geometry")
 	}
 }

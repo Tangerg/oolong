@@ -62,12 +62,7 @@ func NewForm(config FormConfig) *Form {
 
 func (f *Form) Controller() *base.Form { return f.controller }
 
-func (f *Form) Element() scene.Element {
-	if f.group == nil {
-		return scene.Element{}
-	}
-	return f.group.Element()
-}
+func (f *Form) Element() scene.Element { return f.group.Element() }
 
 func (f *Form) HeightForWidth(width int) int {
 	return layout.Sum(f.titleRows(), f.help().HeightForWidth(width), f.controller.HeightForWidth(width))
@@ -81,5 +76,5 @@ func (f *Form) titleRows() int {
 }
 
 func (f *Form) help() Help {
-	return Help{Theme: *f.appearance.theme, Keys: KeysFunc(f.controller.KeysFor), Show: f.hints}
+	return Help{Theme: *f.appearance.theme, Keys: f.controller.Bindings(), Show: f.hints}
 }

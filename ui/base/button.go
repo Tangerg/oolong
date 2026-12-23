@@ -14,7 +14,8 @@ import (
 
 // ButtonConfig supplies one semantic label, a pure availability query and the event-side action. Activate returning Started means work was accepted, not completed.
 type ButtonConfig struct {
-	Key, Label   string
+	Key, Label string
+	// Keys of nil uses [DefaultActivationKeys].
 	Keys         *keymap.Map
 	Availability func() scene.Availability
 	Activate     func(context.Context) (scene.ActionResult[struct{}], error)
@@ -29,12 +30,12 @@ type Button struct {
 	action   *scene.Action[struct{}, struct{}]
 	pointer  Pointer
 	feedback requestFeedback
-	keys     keyBinding
+	keys     *Bindings
 }
 
 // NewButton constructs one action owner. Nil Activate creates a disabled button with an explanatory availability reason.
 func NewButton(config ButtonConfig) *Button {
-	b := &Button{label: strings.Clone(config.Label), keys: keyBinding{current: config.Keys}}
+	b := &Button{label: strings.Clone(config.Label)}
 	activate, availability := config.Activate, config.Availability
 	b.action = scene.NewAction(scene.ActionConfig[struct{}, struct{}]{
 		ID: scene.ActionActivate, Label: "Activate",
@@ -52,7 +53,7 @@ func NewButton(config ButtonConfig) *Button {
 		},
 	})
 	b.element = scene.NewElement(scene.ElementConfig{
-		Key: config.Key, Focusable: func() bool { return true }, Enabled: func() bool { return !b.action.Availability(struct{}{}).Disabled() },
+		Key: config.Key, Focusable: always, Enabled: func() bool { return !b.action.Availability(struct{}{}).Disabled() },
 		Measure: func(axis layout.Axis, _ int) int {
 			if axis == layout.Down {
 				return 1
@@ -63,35 +64,33 @@ func NewButton(config ButtonConfig) *Button {
 		FocusChanged: func(has bool) {
 			if !has {
 				b.pointer.Left()
-				b.keys.Clear()
+				b.keys.reset(nil)
 			}
 		},
 		Handle: b.handleEvent, Semantics: func() scene.Semantic {
 			return withFeedback(scene.Semantic{Role: scene.RoleButton, Name: b.label}, b.Error())
 		}, Actions: []scene.ActionBinding{b.action.Binding()},
 	})
-	b.keys.attach(b.element)
+	b.keys = newBindings(bindingsConfig{element: b.element, keys: config.Keys, defaults: activationKeys, do: b.Do})
 	return b
 }
 
 func (b *Button) handleEvent(event scene.Event) scene.EventResult {
-	if mouse, ok := event.Input().(input.Mouse); ok {
-		return partEvent(event, func(input.Event) bool {
-			accepted := b.pointer.Handle(mouse)
-			if !accepted || b.pointer.pressedWith() != input.ButtonLeft {
-				return false
-			}
-			if mouse.Action == input.MouseUp && b.pointer.Clicked(input.ButtonLeft) {
-				b.Do(Activate)
-			}
-			return mouse.Action == input.MouseDown || mouse.Action == input.MouseDrag || mouse.Action == input.MouseUp
-		}, &b.pointer.geometry)
+	mouse, ok := event.Input().(input.Mouse)
+	if !ok {
+		return b.keys.answer(event)
 	}
-	handled := b.keys.handle(event.Input(), &b.element, activationKeys, b.Do)
-	return scene.EventResult{Consumed: handled}
+	held := b.pointer.gesture(event, mouse)
+	if held && b.pointer.Clicked(input.ButtonLeft) {
+		b.Do(Activate)
+	}
+	return event.Result(held)
 }
 
 func (b *Button) Element() scene.Element { return b.element }
+
+// Bindings reads [DefaultActivationKeys] until a map is set.
+func (b *Button) Bindings() *Bindings { return b.keys }
 
 func (b *Button) Label() string { return b.label }
 

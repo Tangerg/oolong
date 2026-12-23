@@ -18,7 +18,7 @@ func TestCompletionActionsExposeBoundedDetachedCandidates(t *testing.T) {
 	for i := range candidates {
 		candidates[i] = base.Candidate{Text: strconv.Itoa(i), LabelMatches: []int{0}}
 	}
-	var completion base.Completion
+	completion := base.NewCompletion(base.CompletionConfig{})
 	completion.Offer(base.Token{}, candidates)
 	root := semanticOwner(t, completion.Element())
 	revision := semanticRevision(t, root, completion.Element())
@@ -124,7 +124,7 @@ func TestCompletionRejectsStaleQueriesAndRespectsDismissal(t *testing.T) {
 	if !ok || !c.Pending() || c.Resolve(old, results) || !c.Pending() {
 		t.Fatal("an older, identical token displaced the active query")
 	}
-	if !c.Handle(input.Key{Code: input.Esc}) || c.Pending() || c.Resolve(latest, results) || c.Open() {
+	if !c.Bindings().Handle(input.Key{Code: input.Esc}) || c.Pending() || c.Resolve(latest, results) || c.Open() {
 		t.Fatal("a dismissed lookup reopened the popup")
 	}
 	if _, start := c.Begin(token); start {

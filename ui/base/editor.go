@@ -13,14 +13,13 @@ import (
 )
 
 // Editor is one view of an EditSession, with its own caret, selection and navigation.
-// The zero value is ready. An Editor must not be copied after first use.
+// Construct it with [NewEditor]. An Editor must not be copied after first use.
 type Editor struct {
-	element  scene.Element
-	geometry eventGeometry
+	element scene.Element
 
 	placeholder string
 	look        Look
-	keys        keyBinding
+	keys        *Bindings
 	clipboard   Clipboard
 	maxRows     int
 	gutter      RowGutter
@@ -75,6 +74,21 @@ type EditorConfig struct {
 // or joining Mask, or a Session combined with Initial, SingleLine or Mask, which
 // would supply competing document owners.
 func NewEditor(config EditorConfig) *Editor {
+	e := newEditor(config)
+	e.present(scene.NewElement(scene.ElementConfig{
+		Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
+		Handle: e.handleEvent, Focusable: always, FocusChanged: e.focusChanged,
+		Content: e.contentVersion,
+		Semantics: func() scene.Semantic {
+			return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != ""}, e.ClipboardError())
+		}, Actions: []scene.ActionBinding{e.fillAction()},
+	}), config.Keys)
+	return e
+}
+
+// newEditor builds the view without the element presenting it, which belongs to the
+// control the view is part of: an [Editor] of its own or a [Text] field.
+func newEditor(config EditorConfig) *Editor {
 	requireNonNegative("editor MaxRows", config.MaxRows)
 	if err := config.CursorStyle.Shape.Validate(); err != nil {
 		panic(err)
@@ -82,42 +96,47 @@ func NewEditor(config EditorConfig) *Editor {
 	if config.Session != nil && (config.Initial != "" || config.SingleLine || config.Mask != "") {
 		panic("base: editor Session cannot be combined with Initial, SingleLine or Mask")
 	}
-	e := &Editor{placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, look: config.Look, keys: keyBinding{current: config.Keys}, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
-	if config.Session != nil {
-		e.attachSession(config.Session)
-	} else {
-		session := NewEditSession(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
-		e.attachSession(session)
-		e.finishReplacement(session.end(), true)
+	e := &Editor{session: config.Session, placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, look: config.Look, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
+	if e.session == nil {
+		e.session = NewEditSession(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
+		e.caret = e.session.end()
 		e.revealCursor()
 	}
+	e.session.views.Add(e)
 	return e
 }
 
-func (e *Editor) attachSession(session *EditSession) {
-	e.session = session
-	session.views.Add(e)
+// present connects the view to the element that shows it.
+func (e *Editor) present(element scene.Element, keys *keymap.Map) {
+	e.element, e.scroll.element = element, element
+	e.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
+		return e.placeTarget(e.layoutFor(e.presentation.Value().width), target, from)
+	}
+	e.keys = newBindings(bindingsConfig{element: element, keys: keys, defaults: editorKeys, do: e.Do, typed: e.typed})
 }
+
+func (e *Editor) Element() scene.Element { return e.element }
+
+// Bindings reads [DefaultEditorKeys] until a map is set. A key it does not bind types
+// its text. Enter is deliberately not bound: whether it sends or breaks the line is
+// the container's decision, and an editor that swallowed it would take that decision
+// away from every container that embeds one.
+func (e *Editor) Bindings() *Bindings { return e.keys }
 
 // Session returns the document shared by this view. Keeping the document alive
 // does not retain its views.
-func (e *Editor) Session() *EditSession {
-	if e.session == nil {
-		e.attachSession(new(EditSession))
-	}
-	return e.session
-}
+func (e *Editor) Session() *EditSession { return e.session }
 
-func (e *Editor) Text() string { return e.Session().Text() }
+func (e *Editor) Text() string { return e.session.Text() }
 
 // Revision advances once per semantic text or element change, including undo and redo.
 // Cursor, selection, scrolling and no-op edits leave it unchanged.
 // Compare tokens only within this editor; they have no persisted or numeric meaning.
-func (e *Editor) Revision() uint64 { return e.Session().Revision() }
+func (e *Editor) Revision() uint64 { return e.session.Revision() }
 
 // SingleLine reports whether this field was explicitly configured to hold one line.
 // A non-empty [Editor.Mask] also makes the effective field one-line.
-func (e *Editor) SingleLine() bool { return e.Session().singleLine }
+func (e *Editor) SingleLine() bool { return e.session.singleLine }
 
 // SetSingleLine changes the explicit one-line setting. Enabling flattens line breaks,
 // retains element identities and translates the cursor as one semantic change.
@@ -126,11 +145,11 @@ func (e *Editor) SingleLine() bool { return e.Session().singleLine }
 func (e *Editor) SetSingleLine(enabled bool) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.Session().setPolicy(e, enabled, e.Mask())
+	e.session.setPolicy(e, enabled, e.Mask())
 }
 
 // Mask reports the shared session's display mask. Empty means text is shown.
-func (e *Editor) Mask() string { return e.Session().mask }
+func (e *Editor) Mask() string { return e.session.mask }
 
 // SetMask changes how every view of this document draws and redacts its text.
 // A non-empty mask also requires single-line storage for every writer, including
@@ -138,26 +157,25 @@ func (e *Editor) Mask() string { return e.Session().mask }
 func (e *Editor) SetMask(mask string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.Session().setPolicy(e, e.SingleLine(), mask)
+	e.session.setPolicy(e, e.SingleLine(), mask)
 }
 
 func (e *Editor) SetText(value string) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	s := e.Session()
+	s := e.session
 	s.replaceContent(e, EditContent{value: s.canonicalText(value)}, recordEdit, e.finishReplacement)
 }
 
 func (e *Editor) Empty() bool {
-	lines := e.Session().lines
-	return len(lines) == 0 || len(lines) == 1 && lines[0] == ""
+	lines := e.session.lines
+	return len(lines) == 1 && lines[0] == ""
 }
 
 func (e *Editor) Clear() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.ensure()
-	e.Session().replace(e, editReplacement{end: e.Session().end()}, e.finishReplacement)
+	e.session.replace(e, editReplacement{end: e.session.end()}, e.finishReplacement)
 }
 
 // Cursor is where the next edit happens.
@@ -173,20 +191,15 @@ func (e *Editor) SetCursor(at text.Position) {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	defer e.revealCursor()
-	e.ensure()
 	e.endTyping()
-	e.caret = e.Session().normalizeCaret(at, text.Backward)
+	e.caret = e.session.normalizeCaret(at, text.Backward)
 	e.desiredColumn = editorColumn{}
 }
 
-func (e *Editor) oneLine() bool { return e.Session().oneLine() }
-
-func (e *Editor) ensure() {
-	e.Session().ensure()
-}
+func (e *Editor) oneLine() bool { return e.session.oneLine() }
 
 func (e *Editor) endTyping() {
-	e.Session().history.endTyping(e)
+	e.session.history.endTyping(e)
 	e.prepareEdit()
 }
 
@@ -239,34 +252,8 @@ func (e *Editor) SetCursorStyle(value grid.CursorStyle) {
 	element.Invalidate()
 }
 
-func (e *Editor) Keys() *keymap.Map { return e.keys.current }
-
-func (e *Editor) SetKeys(keys *keymap.Map) {
-	e.keys.set(e.element, keys)
-}
-
 func (e *Editor) contentVersion() scene.ContentVersion {
 	return scene.ContentVersion{Revision: e.Revision()}
-}
-
-func (e *Editor) Element() scene.Element {
-	if e.element.IsZero() {
-		e.Session()
-		e.element = scene.NewElement(scene.ElementConfig{
-			Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
-			Handle: func(event scene.Event) scene.EventResult { return partEvent(event, e.Handle, &e.geometry) }, Focusable: func() bool { return true }, FocusChanged: e.focusChanged,
-			Content: e.contentVersion,
-			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != ""}, e.ClipboardError())
-			}, Actions: []scene.ActionBinding{e.fillAction()},
-		})
-		e.scroll.element = e.element
-		e.scroll.place = func(target any, from scrollGeometry) scrollGeometry {
-			return e.placeTarget(e.layoutFor(e.geometry.read(&e.presentation).width), target, from)
-		}
-		e.keys.attach(e.element)
-	}
-	return e.element
 }
 
 // A synchronous edit subscriber may replace the answer or change its masking policy.

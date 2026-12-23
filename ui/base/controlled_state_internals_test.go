@@ -43,7 +43,7 @@ func FuzzEditSessionMapsCursorToRuneBoundary(f *testing.F) {
 		if len(after) > limit {
 			after = after[:limit]
 		}
-		var session EditSession
+		session := NewEditSession(EditSessionConfig{})
 		before = session.canonicalText(before)
 		after = session.canonicalText(after)
 

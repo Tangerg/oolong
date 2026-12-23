@@ -22,7 +22,7 @@ func TestCollectionPreparationCannotMutateTheSelectionItProjects(t *testing.T) {
 		return errors.Is(failure, scene.ErrBusy)
 	}
 	t.Run("table", func(t *testing.T) {
-		var table base.Table[int]
+		table := base.NewTable(base.ListConfig[int]{})
 		table.SetItems([]int{3, 2, 1})
 		table.SetSortColumns(singleSortColumn(func(a, b int) int {
 			if !denied(func() { table.Select(1) }) {
@@ -36,7 +36,7 @@ func TestCollectionPreparationCannotMutateTheSelectionItProjects(t *testing.T) {
 		}
 	})
 	t.Run("filter", func(t *testing.T) {
-		var filter base.Filter[string]
+		filter := base.NewFilter(base.FilterConfig[string]{})
 		filter.SetItems([]string{"alfa", "beta"}, func(s string) string {
 			if !denied(func() { filter.Select(1) }) {
 				t.Fatal("ranking moved the source cursor")
@@ -134,7 +134,7 @@ func (r measuringCompletion) Width(candidate base.Candidate) int {
 }
 
 func TestCompletionCannotDismissItselfWhileComputingItsWidth(t *testing.T) {
-	var c base.Completion
+	c := base.NewCompletion(base.CompletionConfig{})
 	c.SetRenderer(measuringCompletion{measure: func() { c.Dismiss() }})
 	c.Offer(base.Token{}, []base.Candidate{{Text: "abc"}})
 	var failure error

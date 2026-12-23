@@ -15,7 +15,7 @@ import (
 )
 
 func TestSettingsRoutesNavigationAndValueActions(t *testing.T) {
-	settings := &base.Settings[string]{}
+	settings := base.NewSettings(base.SettingsConfig[string]{})
 	settings.SetItems([]string{"theme", "wrap"})
 	var index int
 	var item string
@@ -25,22 +25,22 @@ func TestSettingsRoutesNavigationAndValueActions(t *testing.T) {
 		return scene.ActionResult[bool]{State: scene.Applied, Value: true}, nil
 	})
 
-	if !settings.Handle(input.Key{Code: input.Down}) || settings.Selected() != 1 {
+	if !settings.Bindings().Handle(input.Key{Code: input.Down}) || settings.Selected() != 1 {
 		t.Fatalf("down selected %d, want row 1", settings.Selected())
 	}
-	if !settings.Handle(input.Key{Code: input.Right}) {
+	if !settings.Bindings().Handle(input.Key{Code: input.Right}) {
 		t.Fatal("right did not reach the selected setting")
 	}
-	if keys := settings.KeysFor(base.Increase); len(keys) != 1 || keys[0].String() != "right" {
+	if keys := settings.Bindings().Keys(base.Increase); len(keys) != 1 || keys[0].String() != "right" {
 		t.Errorf("help for the working increase key = %v", keys)
 	}
 	if index != 1 || item != "wrap" || action != base.Increase {
 		t.Fatalf("change = (%d, %q, %q), want selected row and increase", index, item, action)
 	}
-	if !settings.Handle(input.Key{Code: input.Enter}) || action != base.Activate {
+	if !settings.Bindings().Handle(input.Key{Code: input.Enter}) || action != base.Activate {
 		t.Fatalf("enter produced %q, want activate", action)
 	}
-	if settings.Handle(input.Key{Code: input.Esc}) {
+	if settings.Bindings().Handle(input.Key{Code: input.Esc}) {
 		t.Fatal("an unbound key was consumed")
 	}
 }
@@ -73,12 +73,12 @@ func TestSettingsNavigationAndEditsCanShareAKeyPrefix(t *testing.T) {
 func TestSettingsPointerSelectionUsesTheListCommittedWindow(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	settings := &base.Settings[int]{}
+	settings := base.NewSettings(base.SettingsConfig[int]{})
 	settings.SetItems([]int{0, 1, 2, 3})
 	// A nil row still publishes the list window: appearance is optional, pointer
 	// geometry is behaviour.
 	scenes.Paint(8, 2, settings)
-	if !settings.Handle(input.Mouse{
+	if !scenes.Mount(settings).Handle(input.Mouse{
 		Pos: image.Pt(0, 1), Action: input.MouseDown, Button: input.ButtonLeft,
 	}) {
 		t.Fatal("press on a visible settings row was declined")
@@ -89,7 +89,7 @@ func TestSettingsPointerSelectionUsesTheListCommittedWindow(t *testing.T) {
 }
 
 func TestSettingsKeepsOneSceneIdentity(t *testing.T) {
-	var settings base.Settings[string]
+	settings := base.NewSettings(base.SettingsConfig[string]{})
 	first := settings.Element()
 	root, err := scene.NewRoot(scene.RootConfig{Element: first})
 	testcheck.NoError(t, err)

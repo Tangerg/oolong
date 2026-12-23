@@ -110,7 +110,7 @@ func FuzzEditorStateTransitions(f *testing.F) {
 			case 30:
 				_ = editor.Cut()
 			case 31:
-				editor.Handle(input.Paste{Text: fragment})
+				scenes.Mount(editor).Handle(input.Paste{Text: fragment})
 			case 32:
 				editor.SelectNone()
 			case 33:

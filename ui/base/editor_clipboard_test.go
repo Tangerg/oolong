@@ -49,7 +49,7 @@ func TestEditorPasteFeedbackSurvivesReentrantProviderAdmission(t *testing.T) {
 	older, newer := errors.New("earlier admission failed"), errors.New("newer read failed")
 	for _, exit := range []string{"return", "panic", "Goexit"} {
 		for _, latest := range []error{nil, newer} {
-			editor := &base.Editor{}
+			editor := base.NewEditor(base.EditorConfig{})
 			nested := false
 			editor.SetClipboard(clipboardReadFunc(func(_ context.Context, receive func(string, error)) error {
 				if nested {
@@ -158,7 +158,7 @@ func (c *directedClipboard) answer(t *testing.T, value string) {
 func TestEditorClipboardReplyKeepsItsOriginalRecipientAfterFocusMoves(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := &directedClipboard{}
-		first, second := base.NewEditor(base.EditorConfig{Clipboard: transport}), &base.Editor{}
+		first, second := base.NewEditor(base.EditorConfig{Clipboard: transport}), base.NewEditor(base.EditorConfig{})
 		group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{
 			{Key: "first", Element: first.Element()}, {Key: "second", Element: second.Element()},
 		}})
@@ -196,7 +196,7 @@ func TestEditorClipboardReplyCannotCrossUnmountAndRemount(t *testing.T) {
 		defer root.Close()
 		var result error
 		testcheck.NoError(t, editor.Paste(t.Context(), func(err error) { result = err }))
-		other := (&base.Editor{}).Element()
+		other := base.NewEditor(base.EditorConfig{}).Element()
 		testcheck.NoError(t, root.SetContent(other))
 		root.FlushNotifications()
 		testcheck.NoError(t, root.SetContent(editor.Element()))

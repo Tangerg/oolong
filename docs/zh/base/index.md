@@ -20,13 +20,15 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `SpokenField.Reply` 依次解析、应用并验证答案。选项与确认标签使用 Unicode 大小写折叠进行完整匹配与无歧义前缀匹配；完整标签优先于较长标签的前缀。解析或接纳阶段的拒绝保留原答案；应用后的检查失败会保留已接受的草稿，便于修正。错误不代表完全没有副作用：领域控制的 Confirm 可以已应用或启动变更，同时返回错误。`ErrReplyUnavailable` 和 `ErrValidationSuperseded` 要求口头适配器停止；普通解析与验证失败允许重新回答。字段不会回滚外部领域效果。
 
-初始设置放入组件的 `Config`。后续通过 `SetLabel`、`SetRows`、`SetLook`、`SetKeys` 等命令修改控制器，并通过对应的 `Label()`、`Rows()`、`Look()`、`Keys()` 读取。命令检查场景的变更阶段，并使对应元素失效，因此标签、几何与代理观察不会绕过模型修订而改变。呈现期间或帧候选尚未结算时，修改会在设置改变前被拒绝。复合控制器将共享设置交给已有所有者：Text 使用内部 Editor 的编辑设置。Table 与 Settings 和 List 共用同一组行，因此直接提供列表 API（`Selected`、`Select`、`Hit`、`Subscribe`、`SetRow`、`SetKeys`、`SetWrap` 等）；Table 只替换 `SetItems`，替换时重新应用排序。
+初始设置放入组件的 `Config`。后续通过 `SetLabel`、`SetRows`、`SetLook` 等命令修改控制器，并通过对应的 `Label()`、`Rows()`、`Look()` 读取。命令检查场景的变更阶段，并使对应元素失效，因此标签、几何与代理观察不会绕过模型修订而改变。呈现期间或帧候选尚未结算时，修改会在设置改变前被拒绝。复合控制器将共享设置交给已有所有者：Text 使用内部 Editor 的编辑设置。Table 与 Settings 和 List 共用同一组行，因此直接提供列表 API（`Selected`、`Select`、`Hit`、`Subscribe`、`SetRow`、`SetWrap` 等）；Table 只替换 `SetItems`，替换时重新应用排序。
 
 使同一界面上叠加的多个浮层（例如相互打开的对话框）放进 `base.Layers`：`Show` 把浮层放到最上层或将其提升，最上层的模态浮层持有键盘焦点，直到它被关闭。
 
 在用户浏览期间会替换条目的集合可设置 `ListConfig.Same` 或 `FilterConfig.Same`，例如 `base.Equal[string]` 或按 ID 比较；`SetItems` 之后光标停留在同一条目而不是同一下标。Filter 换用新模式时光标仍回到顶部，因为此时的行已是另一批行。
 
-用 `NewCompletion(CompletionConfig)`、`NewList(ListConfig[T])`、`NewSettings(SettingsConfig[T])`、`NewTree(TreeConfig[T])`、`NewSticky(StickyConfig)` 提供初始设置，替代带字段的控制器字面量。每个持有按键映射的控制器都提供 `KeysFor(action)`，从它实际处理按键所用的映射（包括默认映射）读取绑定，帮助行据此显示。它的 `Do(action)` 报告是否消费了该动作，而不是工作是否成功；读取输入的控制器通过 `Handle(event)` 接收焦点在别处的组合转发来的输入，使用同一份映射：决策旁边的 viewport 通过转发给它的翻页键滚动。零值控制器仍可使用，nil 控制器指针属于编程错误，调用其方法会 panic。构造函数遇到拒绝的配置时 panic；来自程序外部的设置应先用 `TranscriptConfig.Validate` 与 `VirtualConfig.Validate` 校验。`Completion.CurrentToken()` 在只读借用中查询配置的 token 来源，返回 token 及其是否可用；`SetCurrentToken` 替换该来源。
+每个控制器都用构造函数创建，例如 `NewList(ListConfig[T])`。构造函数会建立场景看到的唯一元素，因此零值控制器无法显示，nil 控制器属于编程错误。构造函数遇到拒绝的配置时 panic；来自程序外部的设置应先用 `TranscriptConfig.Validate` 与 `VirtualConfig.Validate` 校验。`Do(action)` 报告控制器是否消费了该动作，而不是工作是否成功。`Completion.CurrentToken()` 在只读借用中查询配置的 token 来源，返回 token 及其是否可用；`SetCurrentToken` 替换该来源。
+
+每个响应按键的控制器都有一个 `Bindings()`。`SetMap` 替换按键映射，`Map` 返回当前设置的映射，使用默认映射时返回 nil。`Keys(action)` 给出执行某个动作的按键序列（包括默认绑定），帮助行据此显示。场景把按键交给拥有焦点的控件。组合把焦点留在一个控件上时，用 `Bindings().Handle(key)` 把按键转交给另一个控件，返回值表示它是否用了这个按键：决策旁边的 viewport 通过转交给它的翻页键滚动。按键序列属于输入它时的焦点和当时光标下的条目，两者任何一个改变，仍在等待下一个按键的序列就会结束。
 
 `Group` 和 `Overlay` 始终是 scene 机制。对话框焦点策略、标签激活和列表选择复用这些机制，不另建挂载或路由树。更换外观保留行为部件的元素身份与动作绑定。
 

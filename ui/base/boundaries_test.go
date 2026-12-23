@@ -19,9 +19,9 @@ import (
 func TestListNavigationDoesNotOverrideLaterManualScroll(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	var list base.List[int]
+	list := base.NewList(base.ListConfig[int]{})
 	list.SetItems(make([]int, 30))
-	root := scenes.Mount(&list)
+	root := scenes.Mount(list)
 	surface := grid.NewSurface(12, 5)
 	root.Draw(surface.View())
 	list.Scroll().By(3)
@@ -189,7 +189,7 @@ func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 				}
 				g := input.Chord{Rune: 'g'}
 				var field interface {
-					Handle(event input.Event) bool
+					Bindings() *base.Bindings
 					Revision() uint64
 				}
 				var value func() string
@@ -207,12 +207,12 @@ func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 					keys.Bind(base.SelectLast, g, g)
 				}
 				before := field.Revision()
-				if !field.Handle(input.Key{Rune: 'g'}) || field.Revision() != before {
+				if !field.Bindings().Handle(input.Key{Rune: 'g'}) || field.Revision() != before {
 					t.Fatal("ambiguous prefix changed owner early")
 				}
 				if delayed {
 					resolve()
-				} else if field.Handle(input.Key{Code: input.Esc}) {
+				} else if field.Bindings().Handle(input.Key{Code: input.Esc}) {
 					t.Fatal("unbound continuation swallowed")
 				}
 				want := "ab"
@@ -227,35 +227,17 @@ func TestFieldsCommitAmbiguousActionsAtTheirOwnerBoundary(t *testing.T) {
 	}
 }
 
-func TestListQueriesRequireAnOwner(t *testing.T) {
-	var l *base.List[int]
-	for name, read := range map[string]func(){
-		"Len":         func() { l.Len() },
-		"At":          func() { l.At(0) },
-		"At negative": func() { l.At(-1) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			defer func() {
-				if got := recover(); got != "base: nil list" {
-					t.Fatalf("nil list query panic = %v", got)
-				}
-			}()
-			read()
-		})
-	}
-}
-
 func TestNewCompletionOfferStartsAtItsFirstRowAfterManualScroll(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	candidates := []base.Candidate{{Text: "one"}, {Text: "two"}, {Text: "three"}, {Text: "four"}, {Text: "five"}}
-	var c base.Completion
+	c := base.NewCompletion(base.CompletionConfig{})
 	c.Offer(base.Token{}, candidates)
-	root := scenes.Mount(&c)
+	root := scenes.Mount(c)
 	surface := grid.NewSurface(9, 2)
 	root.Draw(surface.View())
-	c.Handle(input.Mouse{Action: input.WheelDown})
+	root.Handle(input.Mouse{Action: input.WheelDown})
 	root.Draw(surface.View())
 	c.Offer(base.Token{Query: "new"}, candidates)
-	gridtest.RequireRows(t, scenes.Paint(9, 2, &c), []string{"one......", "two......"})
+	gridtest.RequireRows(t, scenes.Paint(9, 2, c), []string{"one......", "two......"})
 }

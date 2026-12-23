@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -42,7 +41,7 @@ func (r treeRow[T]) shown() Shown[T] {
 
 // Tree owns open branches, the visible cursor and keyboard navigation for a
 // hierarchy of [Node] values. The caller supplies the row painter and branch marks.
-// The zero Tree is empty and ignores input. A Tree must not be copied after first use.
+// Construct it with [NewTree]. A Tree must not be copied after first use.
 type Tree[T any] struct {
 	element scene.Element
 
@@ -68,10 +67,24 @@ type TreeConfig[T any] struct {
 // NewTree panics for a cyclic node collection, like [Tree.SetNodes].
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	t := &Tree[T]{rowPainter: config.Row}
-	t.list.keys.current = config.Keys
+	t.element = scene.NewElement(scene.ElementConfig{
+		Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
+		Handle: t.list.handleEvent, Focusable: always, FocusChanged: t.list.focusChanged,
+		Content: t.list.contentVersion,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleTree, Value: strconv.Itoa(t.Selected())}
+		}, Actions: append(collectionActions(&t.list, treeRow[T].shown), t.branchAction(true), t.branchAction(false)),
+	})
+	t.list.configure(t.element, ListConfig[treeRow[T]]{})
+	t.list.bind(config.Keys, treeKeys, t.Do)
 	t.SetNodes(config.Nodes)
 	return t
 }
+
+func (t *Tree[T]) Element() scene.Element { return t.element }
+
+// Bindings reads [DefaultTreeKeys] until a map is set.
+func (t *Tree[T]) Bindings() *Bindings { return t.list.keys }
 
 // SetNodes copies the hierarchy. The caller can reuse every input slice and retains
 // ownership of item values. Branches stay open at positions that still denote
@@ -81,7 +94,7 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 func (t *Tree[T]) SetNodes(nodes []Node[T]) {
 	requireMutable(t.element)
 	next := copyTree(nodes, t.nodes)
-	t.list.keys.Reset(func() {
+	t.list.keys.reset(func() {
 		t.nodes = next
 		t.list.installItems(visibleTreeRows(next, 0), t.list.selected)
 		t.list.notifyChange()
@@ -166,7 +179,7 @@ func (t *Tree[T]) set(at int, open bool) bool {
 	if at < 0 || at >= len(rows) || len(rows[at].node.children) == 0 || rows[at].node.open == open {
 		return false
 	}
-	t.list.keys.Reset(func() {
+	t.list.keys.reset(func() {
 		branch := rows[at]
 		branch.node.open = open
 		before := len(rows)
@@ -188,16 +201,6 @@ func (t *Tree[T]) set(at int, open bool) bool {
 		t.list.notifyChange()
 	})
 	return true
-}
-
-// Handle answers keys, the wheel and a press, reporting whether it consumed the
-// event.
-func (t *Tree[T]) Handle(ev input.Event) bool {
-	requireMutable(t.element)
-	if _, ok := ev.(input.Mouse); ok {
-		return t.list.Handle(ev)
-	}
-	return t.list.handleKey(ev, treeKeys, t.Do)
 }
 
 // Do leaves moving through the rows to the list, because that is what it is. What
@@ -249,8 +252,6 @@ func (t *Tree[T]) upToParent(at int) bool {
 	}
 	return false
 }
-
-func (t *Tree[T]) Focused() bool { return t.list.Focused() }
 
 func (t *Tree[T]) HeightForWidth(int) int { return t.list.Len() }
 
@@ -390,33 +391,4 @@ func (t *Tree[T]) Row() func(grid.View, int, Shown[T], bool) { return t.rowPaint
 
 func (t *Tree[T]) SetRow(value func(grid.View, int, Shown[T], bool)) {
 	setting.Replace(t.element, &t.rowPainter, value)
-}
-
-func (t *Tree[T]) Keys() *keymap.Map { return t.list.Keys() }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (t *Tree[T]) KeysFor(action keymap.Action) []input.Keys {
-	return t.list.keys.bound(treeKeys, action)
-}
-
-func (t *Tree[T]) SetKeys(keys *keymap.Map) {
-	t.list.SetKeys(keys)
-}
-
-func (t *Tree[T]) Element() scene.Element {
-	if t.element.IsZero() {
-		t.element = scene.NewElement(scene.ElementConfig{
-			Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
-			Handle: func(event scene.Event) scene.EventResult {
-				return partEvent(event, t.Handle, &t.list.geometry, &t.list.pointer.geometry)
-			},
-			Focusable: func() bool { return true }, FocusChanged: t.list.focusChanged,
-			Content: t.list.contentVersion,
-			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleTree, Value: strconv.Itoa(t.Selected())}
-			}, Actions: append(collectionActions(&t.list, treeRow[T].shown), t.branchAction(true), t.branchAction(false)),
-		})
-		t.list.adopt(t.element)
-	}
-	return t.element
 }

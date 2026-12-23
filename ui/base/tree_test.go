@@ -110,7 +110,7 @@ func TestTreeRefreshPreservesHiddenBranchesWithoutRevivingRemovedOnes(t *testing
 }
 
 func TestTreeRowsRemainDetachedAcrossBranchChanges(t *testing.T) {
-	var empty base.Tree[string]
+	empty := base.NewTree(base.TreeConfig[string]{})
 	if empty.Rows() != nil {
 		t.Fatal("zero tree returned a non-nil row snapshot")
 	}
@@ -183,18 +183,18 @@ func TestTheArrowsMoveThroughATreeTheWayATreeMoves(t *testing.T) {
 	left := input.Key{Code: input.Left}
 
 	// Right opens; right again steps into what was opened.
-	tree.Handle(right)
-	tree.Handle(right)
+	tree.Bindings().Handle(right)
+	tree.Bindings().Handle(right)
 	if got, _ := tree.Current(); got != "grid" {
 		t.Fatalf("two rights left the cursor on %q", got)
 	}
 	// Left on something with nothing to close goes up to what it is under.
-	tree.Handle(left)
+	tree.Bindings().Handle(left)
 	if got, _ := tree.Current(); got != "core" {
 		t.Fatalf("left from a leaf left the cursor on %q", got)
 	}
 	// And left again closes it.
-	tree.Handle(left)
+	tree.Bindings().Handle(left)
 	if got := shape(tree); got != "core/README" {
 		t.Fatalf("left on an open branch shows %q", got)
 	}

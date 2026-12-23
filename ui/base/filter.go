@@ -8,7 +8,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/fuzzy"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -19,7 +18,8 @@ import (
 // supplies the pattern, for example with filter.SetPattern(editor.Controller().Text()).
 // A nil item-text projection matches nothing. Source and pattern changes prepare
 // matches before publication. A projection panic preserves the previous state,
-// and reentering a setter panics. A Filter must not be copied after first use.
+// and reentering a setter panics. Construct it with [NewFilter]. A Filter must not be
+// copied after first use.
 type Filter[T any] struct {
 	element scene.Element
 
@@ -42,7 +42,8 @@ type FilterConfig[T any] struct {
 	// on screen, match says which characters of its text answered the pattern, and
 	// selected says whether it is the one under the cursor. It runs during drawing
 	// and must be an observationally pure projection.
-	Row  func(v grid.View, at int, item T, match fuzzy.Match, selected bool)
+	Row func(v grid.View, at int, item T, match fuzzy.Match, selected bool)
+	// Keys of nil uses [DefaultListKeys].
 	Keys *keymap.Map
 	// Activate chooses a match, as [ListConfig.Activate] does; at is its place
 	// among the matches.
@@ -55,13 +56,29 @@ type FilterConfig[T any] struct {
 
 func NewFilter[T any](config FilterConfig[T]) *Filter[T] {
 	f := &Filter[T]{rowPainter: config.Row, same: config.Same}
-	list := ListConfig[fuzzy.Ranked]{Keys: config.Keys}
+	f.element = scene.NewElement(scene.ElementConfig{
+		Measure: layout.MeasureRows(f.HeightForWidth), Paint: f.Draw,
+		Handle: f.list.handleEvent, Focusable: always, FocusChanged: f.list.focusChanged,
+		Content: f.list.contentVersion,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleList, Name: f.Pattern(), Value: strconv.Itoa(f.Selected())}
+		}, Actions: append(collectionActions(&f.list, f.item), collectionActivateAction(&f.list), f.patternAction()),
+	})
+	list := ListConfig[fuzzy.Ranked]{}
 	if config.Activate != nil {
 		list.Activate = func(at int, got fuzzy.Ranked) { config.Activate(at, f.item(got)) }
 	}
-	f.list.configure(list, f.Element)
+	f.list.configure(f.element, list)
+	f.list.bind(config.Keys, listKeys, f.list.keyAction)
 	return f
 }
+
+func (f *Filter[T]) Element() scene.Element { return f.element }
+
+// Bindings reads [DefaultListKeys] until a map is set. What narrows the list is not a
+// key here: it is [Filter.SetPattern], because the pattern is typed somewhere this
+// does not own.
+func (f *Filter[T]) Bindings() *Bindings { return f.list.keys }
 
 func (f *Filter[T]) Pattern() string { return f.pattern }
 
@@ -78,7 +95,7 @@ func (f *Filter[T]) SetPattern(pattern string) {
 	}
 	pattern = strings.Clone(pattern)
 	hits := f.matches(f.items, f.text, pattern)
-	f.list.keys.Reset(func() {
+	f.list.keys.reset(func() {
 		f.pattern = pattern
 		f.replaceMatches(hits, 0)
 	})
@@ -105,13 +122,13 @@ func (f *Filter[T]) setSource(pattern string, items []T, text func(T) string, sa
 	hits := f.matches(items, text, pattern)
 	at := 0
 	if current, ok := f.Current(); ok && same != nil {
-		at = readProjection(f.Element(), func() int {
+		at = readProjection(f.element, func() int {
 			return max(0, slices.IndexFunc(hits, func(hit fuzzy.Ranked) bool {
 				return same(current, items[hit.Index])
 			}))
 		})
 	}
-	f.list.keys.Reset(func() {
+	f.list.keys.reset(func() {
 		f.pattern = pattern
 		f.items = items
 		f.text = text
@@ -180,21 +197,9 @@ func (f *Filter[T]) Select(at int) {
 
 func (f *Filter[T]) Scroll() *Scroll { return f.list.Scroll() }
 
-// Handle answers the keys, the wheel and a press that move the cursor. What narrows
-// the list is not an event here: it is [Filter.SetPattern], because the pattern is
-// typed somewhere this does not own.
-func (f *Filter[T]) Handle(ev input.Event) bool {
-	requireMutable(f.element)
-	return f.list.Handle(ev)
-}
-
 func (f *Filter[T]) Do(action keymap.Action) bool {
 	return f.list.Do(action)
 }
-
-func (f *Filter[T]) focusChanged(has bool) { f.list.focusChanged(has) }
-
-func (f *Filter[T]) Focused() bool { return f.list.Focused() }
 
 func (f *Filter[T]) HeightForWidth(int) int { return f.list.Len() }
 
@@ -224,35 +229,11 @@ func (f *Filter[T]) matches(items []T, project func(T) string, pattern string) [
 	if project == nil {
 		return nil
 	}
-	return readProjection(f.Element(), func() []fuzzy.Ranked { return fuzzy.FilterFunc(pattern, items, project) })
+	return readProjection(f.element, func() []fuzzy.Ranked { return fuzzy.FilterFunc(pattern, items, project) })
 }
 
 func (f *Filter[T]) Row() func(grid.View, int, T, fuzzy.Match, bool) { return f.rowPainter }
 
 func (f *Filter[T]) SetRow(value func(grid.View, int, T, fuzzy.Match, bool)) {
 	setting.Replace(f.element, &f.rowPainter, value)
-}
-
-func (f *Filter[T]) Keys() *keymap.Map { return f.list.Keys() }
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (f *Filter[T]) KeysFor(action keymap.Action) []input.Keys { return f.list.KeysFor(action) }
-
-func (f *Filter[T]) SetKeys(keys *keymap.Map) { f.list.SetKeys(keys) }
-
-func (f *Filter[T]) Element() scene.Element {
-	if f.element.IsZero() {
-		f.element = scene.NewElement(scene.ElementConfig{
-			Measure: layout.MeasureRows(f.HeightForWidth), Paint: f.Draw,
-			Handle: func(e scene.Event) scene.EventResult {
-				return partEvent(e, f.Handle, &f.list.geometry, &f.list.pointer.geometry)
-			}, Focusable: func() bool { return true }, FocusChanged: f.focusChanged,
-			Content: f.list.contentVersion,
-			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleList, Name: f.Pattern(), Value: strconv.Itoa(f.Selected())}
-			}, Actions: append(collectionActions(&f.list, f.item), collectionActivateAction(&f.list), f.patternAction()),
-		})
-		f.list.adopt(f.element)
-	}
-	return f.element
 }

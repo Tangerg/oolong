@@ -22,7 +22,7 @@ import (
 var internalAssertions = map[string]string{
 	"ui/base:Editor.applyContent":                      "SetContent and Restore document the foreign element panic before changing the document or undo history",
 	"ui/base:rows.configure":                           "NewList and NewTable document the mutually exclusive row painters before building any items",
-	"ui/base:List.requiredRows":                        "List.Len and List.At document the nil receiver panic before any access to the embedded rows, including for an invalid index",
+	"ui/base:newEditor":                                "NewEditor documents every setting it refuses, and NewText the ones its configuration can reach, before any document exists",
 	"ui/core/keymap:newBinding":                        "Map.Bind and Map.Rebind document the invalid-chord panic before consumer checks or changes to the ordered bindings",
 	"ui/core/keymap:requireAction":                     "Map.Bind and Map.Rebind document that an empty action panics before any consumer check or mutation",
 	"ui/core/keymap:Map.checkSubscribers":              "SubscriptionConfig.Check documents consumer refusal before binding or policy mutation; the original refusal is propagated unchanged",

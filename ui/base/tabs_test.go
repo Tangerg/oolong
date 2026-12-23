@@ -209,7 +209,7 @@ func TestRefreshingAContainerPreservesFocusInsideItsRetainedPane(t *testing.T) {
 
 	for _, name := range []string{"tabs", "viewport"} {
 		t.Run(name, func(t *testing.T) {
-			first, second := new(base.Editor), new(base.Editor)
+			first, second := base.NewEditor(base.EditorConfig{}), base.NewEditor(base.EditorConfig{})
 			pane := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: first.Element()}, {Element: second.Element()}}}).Element()
 			var container scene.Element
 			var refresh func()

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -21,10 +20,11 @@ import (
 type FormConfig struct {
 	Key, Title string
 	Fields     []Field
-	Keys       *keymap.Map
-	Gap        int
-	Check      func() error
-	Submit     func(SubmissionID) (scene.ActionState, error)
+	// Keys of nil uses [DefaultFormKeys].
+	Keys   *keymap.Map
+	Gap    int
+	Check  func() error
+	Submit func(SubmissionID) (scene.ActionState, error)
 	// Cancel requests cancellation by attempt ID. The Cancel key only requests it for the
 	// current pending attempt, which its owner still settles with Settle. Otherwise the key
 	// is left to the enclosing handler. A replacement also requests cancellation for its
@@ -40,9 +40,10 @@ type FormConfig struct {
 // keyboard target and pointer route; a form stores no parallel focus ring.
 // Form must not be copied after first use; its collaborators share one live identity.
 type Form struct {
-	key, title     string
+	_              identity.NoCopy
+	title          string
 	fields         []Field
-	keys           keyBinding
+	keys           *Bindings
 	gap            int
 	check          func() error
 	submit         func(SubmissionID) (scene.ActionState, error)
@@ -60,38 +61,14 @@ type Form struct {
 // owned by an incompatible scene relation.
 func NewForm(config FormConfig) *Form {
 	requireNonNegative("form Gap", config.Gap)
-	f := &Form{key: strings.Clone(config.Key), title: strings.Clone(config.Title), keys: keyBinding{current: config.Keys}, gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel, fieldLook: config.FieldLook}
-	f.Set(config.Fields...)
-	return f
-}
-
-func (f *Form) Element() scene.Element {
-	f.ensure()
-	return f.group.Element()
-}
-
-func (f *Form) ensure() {
-	if f.group != nil {
-		return
-	}
+	f := &Form{title: strings.Clone(config.Title), gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel, fieldLook: config.FieldLook}
+	f.status = f.newStatus()
 	submit := scene.NewAction(scene.ActionConfig[struct{}, SubmissionID]{ID: scene.ActionSubmit, Label: "Submit", Run: func(context.Context, struct{}) (scene.ActionResult[SubmissionID], error) { return f.Submit() }})
-	f.status = scene.Item{Element: scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		if problem := f.Error(); problem != nil {
-			w, _ := frame.Size()
-			text.Of(problem.Error(), grid.Style{}).Truncate(w, "").Draw(frame.View, 0, 0)
-		}
-	}, Semantics: func() scene.Semantic {
-		value := ""
-		if problem := f.Error(); problem != nil {
-			value = problem.Error()
-		}
-		return scene.Semantic{Role: scene.RoleStatus, Value: value}
-	}})}
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{f.status},
 		// A form without fields is still answered, by its submit and cancel keys, so
 		// it takes the keyboard itself rather than leave them nowhere to go.
-		Element: scene.ElementConfig{Key: f.key, Measure: layout.MeasureRows(f.HeightForWidth), Handle: f.handleEvent, Focusable: func() bool { return len(f.fields) == 0 }, Semantics: func() scene.Semantic {
+		Element: scene.ElementConfig{Key: config.Key, Measure: layout.MeasureRows(f.HeightForWidth), Handle: f.handleEvent, Focusable: func() bool { return len(f.fields) == 0 }, Semantics: func() scene.Semantic {
 			state := scene.SemanticState(0)
 			if f.attempt.State == SubmissionPending {
 				state |= scene.StateBusy
@@ -107,14 +84,37 @@ func (f *Form) ensure() {
 			return append(rects, grid.Area(0, layout.Remaining(space.Y, extra), space.X, extra))
 		},
 	})
-	f.keys.attach(f.group.Element())
+	f.keys = newBindings(bindingsConfig{element: f.group.Element(), keys: config.Keys, defaults: formKeys, do: f.Do})
+	f.Set(config.Fields...)
+	return f
 }
+
+// newStatus is the row below the fields that reports the form's current problem.
+func (f *Form) newStatus() scene.Item {
+	problem := func() string {
+		if err := f.Error(); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	return scene.Item{Element: scene.NewElement(scene.ElementConfig{
+		Paint: func(frame scene.Frame) {
+			width, _ := frame.Size()
+			text.Of(problem(), grid.Style{}).Truncate(width, "").Draw(frame.View, 0, 0)
+		},
+		Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleStatus, Value: problem()} },
+	})}
+}
+
+func (f *Form) Element() scene.Element { return f.group.Element() }
+
+// Bindings reads [DefaultFormKeys] until a map is set.
+func (f *Form) Bindings() *Bindings { return f.keys }
 
 // Set preflights the entire field relation before replacing it. Input begun for
 // the previous questions cannot submit their replacements. It panics for nil or
 // duplicate fields, an invalid attachment relation, or mutation during presentation or observation.
 func (f *Form) Set(fields ...Field) {
-	f.ensure()
 	requireMutable(f.group.Element())
 	fields = slices.Clone(fields)
 	items := make([]scene.Item, 0, len(fields)+1)
@@ -133,7 +133,7 @@ func (f *Form) Set(fields ...Field) {
 	items = append(items, f.status)
 	err := f.group.Replace(func(notify func()) {
 		f.supersede(func() {
-			f.keys.Reset(func() {
+			f.keys.reset(func() {
 				f.fields = fields
 				f.attempt = Submission{}
 				f.submitted = nil
@@ -202,9 +202,6 @@ func (f *Form) Focused() Field {
 }
 
 func (f *Form) HeightForWidth(width int) int {
-	if f.group == nil {
-		return 0
-	}
 	flow, slots, extra := f.fieldLayout(f.group.Items())
 	return layout.Sum(flow.Wanted(width, slots), extra)
 }
@@ -223,9 +220,7 @@ func (f *Form) fieldLayout(items []scene.Item) (layout.Flow, []layout.Slot, int)
 	return layout.Flow{Axis: layout.Down, Gap: f.gap}, slots, extra
 }
 
-func (f *Form) handleEvent(event scene.Event) scene.EventResult {
-	return f.keys.containerKey(event, f.Element(), formKeys, f.Do)
-}
+func (f *Form) handleEvent(event scene.Event) scene.EventResult { return f.keys.answer(event) }
 
 // Do executes a named submit or cancel request through the same attempt owner.
 func (f *Form) Do(action keymap.Action) bool {
@@ -249,11 +244,6 @@ func (f *Form) Do(action keymap.Action) bool {
 	return true
 }
 
-// KeysFor returns the sequences bound to action in the map this form handles keys
-// with, including its defaults when no map is set, so help text can never describe
-// bindings the form does not use.
-func (f *Form) KeysFor(action keymap.Action) []input.Keys { return f.keys.bound(formKeys, action) }
-
 func (f *Form) Title() string { return f.title }
 
 // SetTitle changes the semantic name and invalidates the same form identity.
@@ -268,10 +258,4 @@ func (f *Form) Gap() int { return f.gap }
 func (f *Form) SetGap(value int) {
 	requireNonNegative("form Gap", value)
 	setting.Assign(f.Element(), &f.gap, value)
-}
-
-func (f *Form) Keys() *keymap.Map { return f.keys.current }
-
-func (f *Form) SetKeys(keys *keymap.Map) {
-	f.keys.set(f.Element(), keys)
 }

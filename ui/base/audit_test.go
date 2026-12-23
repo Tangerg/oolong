@@ -10,7 +10,7 @@ import (
 )
 
 func TestYankPopOwnsInsertedBytesRatherThanSnappedCursor(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	for _, value := range []string{"X", "🇦"} {
 		e.SetText(value)
 		e.KillToStart()
@@ -29,7 +29,7 @@ func TestYankPopOwnsInsertedBytesRatherThanSnappedCursor(t *testing.T) {
 }
 
 func TestMaskedSpansUseDisplayedGeometry(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	e.SetText("中文")
 	e.SetMask("*")
 	spans := e.Spans(text.Position{}, text.Position{Byte: len("中文")}, 12)
@@ -50,7 +50,7 @@ func TestTreeAcceptsAcyclicSharedPrefix(t *testing.T) {
 }
 
 func TestElementPayloadReachabilityIncludesUndoAndRedo(t *testing.T) {
-	var e base.Editor
+	e := base.NewEditor(base.EditorConfig{})
 	element := e.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: "label", Value: "original"})
 	e.RemoveElement(element.ID)
 	e.Undo()
@@ -72,9 +72,9 @@ func TestTabReflowRechecksCarriedText(t *testing.T) {
 		source string
 		width  int
 	}{{"abcd\tZ", 5}, {"a \tZ", 8}} {
-		var e base.Editor
+		e := base.NewEditor(base.EditorConfig{})
 		e.SetText(test.source)
-		rows := scenes.Paint(test.width, e.HeightForWidth(test.width), &e)
+		rows := scenes.Paint(test.width, e.HeightForWidth(test.width), e)
 		if !strings.Contains(strings.Join(rows, ""), "Z") {
 			t.Fatalf("%q: %q", test.source, rows)
 		}

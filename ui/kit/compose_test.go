@@ -92,7 +92,7 @@ func TestEditorMeasuresTheFieldAndItsHints(t *testing.T) {
 	if got := c.HeightForWidth(20); got != 1 {
 		t.Fatalf("an empty editor with no hints = %d rows, want 1", got)
 	}
-	c.Controller().SetKeys(sendKeys())
+	c.Controller().Bindings().SetMap(sendKeys())
 	c.SetHints([]keymap.Action{"send"})
 	if got := c.HeightForWidth(20); got != 2 {
 		t.Fatalf("with a hint row = %d rows, want the field and the hints", got)
@@ -102,7 +102,7 @@ func TestEditorMeasuresTheFieldAndItsHints(t *testing.T) {
 func TestEditorHintsNobodyCanPressTakeNoRow(t *testing.T) {
 	// A hint row with nothing in it is a blank line the user cannot account for.
 	c := kit.NewEditor(kit.EditorConfig{Hints: []keymap.Action{"unbound"}})
-	c.Controller().SetKeys(sendKeys())
+	c.Controller().Bindings().SetMap(sendKeys())
 	if got := c.HeightForWidth(20); got != 1 {
 		t.Fatalf("= %d rows, want no room given to hints nobody is shown", got)
 	}
@@ -161,7 +161,7 @@ func TestEditorDrawsTheHintsUnderTheField(t *testing.T) {
 		Prompt: prompt("› "),
 		Hints:  []keymap.Action{"send"},
 	})
-	c.Controller().SetKeys(sendKeys())
+	c.Controller().Bindings().SetMap(sendKeys())
 	rows := scenes.Paint(20, 2, c)
 	if !strings.Contains(rows[1], "send") {
 		t.Fatalf("second row = %q, want the hints under the field", rows[1])

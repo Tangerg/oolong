@@ -13,8 +13,7 @@ import (
 // MultiSelect keeps a set of choices independently of its cursor. Options with
 // the same identity are aliases. Selecting any alias changes all of them, and
 // the first supplies the value and order in [MultiSelect.Taken].
-// The zero value is empty. For non-empty options, supply Same to [NewMultiSelect].
-// A MultiSelect must not be copied after first use.
+// Construct it with [NewMultiSelect]. A MultiSelect must not be copied after first use.
 type MultiSelect[T any] struct {
 	choiceList[T]
 	// Each selected value is represented by its first equivalent option index.
@@ -36,8 +35,9 @@ type MultiSelectConfig[T any] struct {
 	// Limit is how many choices may be taken at once; zero allows every option.
 	// It applies before Initial, which must respect it.
 	Limit int
-	Keys  *keymap.Map
-	Row   ChoiceRow[T]
+	// Keys of nil uses [DefaultMultiSelectKeys].
+	Keys *keymap.Map
+	Row  ChoiceRow[T]
 }
 
 // NewMultiSelect panics for negative Rows or Limit, an Initial set larger than
@@ -46,9 +46,19 @@ type MultiSelectConfig[T any] struct {
 func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
 	requireNonNegative("choice Rows", config.Rows)
 	requireNonNegative("multi-select Limit", config.Limit)
-	m := &MultiSelect[T]{check: config.Check, limit: config.Limit}
-	m.initialize(config.Label, config.Same, config.Rows, config.Keys, config.Row)
-	m.key = strings.Clone(config.Key)
+	m := &MultiSelect[T]{
+		check: config.Check, limit: config.Limit,
+		label: strings.Clone(config.Label), sameIdentity: config.Same, rowLimit: config.Rows, rowPainter: config.Row,
+	}
+	element := scene.NewElement(scene.ElementConfig{
+		Key: config.Key, Measure: layout.MeasureRows(m.HeightForWidth), Paint: m.Draw,
+		Handle: m.handleEvent, Focusable: always, FocusChanged: m.focusChanged,
+		Content: m.list.contentVersion,
+		Semantics: func() scene.Semantic {
+			return withFeedback(scene.Semantic{Role: scene.RoleList, Name: m.label, Value: m.takenLabels()}, m.Error())
+		}, Actions: append(collectionActions(&m.list, m.choiceState), m.setTakenAction()),
+	})
+	m.present(element, config.Keys, multiSelectKeys, m.Do)
 	m.SetOptions(config.Options)
 	taken, _ := m.indices(m.list.items, config.Initial)
 	if !m.admits(len(taken)) {
@@ -61,8 +71,7 @@ func NewMultiSelect[T any](config MultiSelectConfig[T]) *MultiSelect[T] {
 // SetOptions replaces what is on offer. MultiSelect owns the slice and preserves
 // each taken identity that remains available, wherever it moved. The replacement
 // supplies the complete values, so a non-empty prior answer advances Revision even
-// when every identity is retained. A zero-value MultiSelect panics on non-empty
-// options; construct one with Same instead.
+// when every identity is retained. Non-empty options panic without Same.
 // Required reads and identity comparisons finish before options or selection change.
 // An abnormal exit during preparation preserves the previous field.
 func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
@@ -77,12 +86,9 @@ func (m *MultiSelect[T]) SetOptions(options []Option[T]) {
 }
 
 // SetLimit changes how many choices may be taken at once. Zero allows every option.
-// Lowering the limit keeps the earliest choices in option order. SetLimit panics
-// if the receiver is nil or the limit is negative.
+// Lowering the limit keeps the earliest choices in option order. SetLimit panics for
+// a negative limit.
 func (m *MultiSelect[T]) SetLimit(limit int) {
-	if m == nil {
-		panic("base: nil multi-select")
-	}
 	requireMutable(m.element)
 	requireNonNegative("multi-select Limit", limit)
 	if m.limit == limit {
@@ -123,7 +129,7 @@ func (m *MultiSelect[T]) Taken() []T {
 func (m *MultiSelect[T]) indices(options []Option[T], values []T) ([]int, bool) {
 	var indices []int
 	complete := true
-	m.Element().ReadOnly(func() {
+	m.element.ReadOnly(func() {
 		for _, value := range values {
 			if at := optionIndex(options, value, m.sameIdentity); at >= 0 {
 				indices = append(indices, at)
@@ -148,7 +154,7 @@ func (m *MultiSelect[T]) toggle() bool {
 	if !ok {
 		return false
 	}
-	at := readProjection(m.Element(), func() int { return optionIndex(m.list.items, option.Value, m.sameIdentity) })
+	at := readProjection(m.element, func() int { return optionIndex(m.list.items, option.Value, m.sameIdentity) })
 	if at < 0 {
 		return false
 	}
@@ -181,12 +187,11 @@ func (m *MultiSelect[T]) isTaken(value T) bool {
 	})
 }
 
-func (m *MultiSelect[T]) Handle(ev input.Event) bool {
-	requireMutable(m.element)
-	if mouse, ok := ev.(input.Mouse); ok {
-		return m.list.Handle(m.local(mouse))
+func (m *MultiSelect[T]) handleEvent(event scene.Event) scene.EventResult {
+	if mouse, ok := event.Input().(input.Mouse); ok {
+		return event.Result(m.list.mouse(event, m.local(event, mouse), m.list.Select))
 	}
-	return m.list.handleKey(ev, multiSelectKeys, m.Do)
+	return m.list.keys.answer(event)
 }
 
 func (m *MultiSelect[T]) Do(action keymap.Action) bool {
@@ -240,25 +245,4 @@ func (m *MultiSelect[T]) store(taken []int) {
 func (m *MultiSelect[T]) answerChanged() {
 	m.revision++
 	m.element.Invalidate()
-}
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (m *MultiSelect[T]) KeysFor(action keymap.Action) []input.Keys {
-	return m.list.keys.bound(multiSelectKeys, action)
-}
-
-func (m *MultiSelect[T]) Element() scene.Element {
-	if m.element.IsZero() {
-		m.adopt(scene.NewElement(scene.ElementConfig{
-			Key: m.key, Measure: layout.MeasureRows(m.HeightForWidth), Paint: m.Draw,
-			Handle: func(e scene.Event) scene.EventResult {
-				return partEvent(e, m.Handle, &m.geometry, &m.list.geometry, &m.list.pointer.geometry)
-			}, Focusable: func() bool { return true }, FocusChanged: m.focusChanged,
-			Content: m.list.contentVersion,
-			Semantics: func() scene.Semantic {
-				return withFeedback(scene.Semantic{Role: scene.RoleList, Name: m.label, Value: m.takenLabels()}, m.Error())
-			}, Actions: append(collectionActions(&m.list, m.choiceState), m.setTakenAction()),
-		}))
-	}
-	return m.element
 }

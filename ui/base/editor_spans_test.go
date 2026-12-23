@@ -37,7 +37,7 @@ func TestASelectionCanBeSeen(t *testing.T) {
 	eLook.Selection = mark
 	e.SetLook(eLook)
 	for range 5 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
 
 	s := grid.NewSurface(20, 2)
@@ -174,7 +174,7 @@ func TestTheSelectionAndTheCursorAgree(t *testing.T) {
 	e.SetLook(eLook)
 	e.SetCursor(text.Position{})
 	for range 25 {
-		e.Handle(shift(input.Right))
+		e.Bindings().Handle(shift(input.Right))
 	}
 
 	// A screen rather than a bare surface, because the cursor is only observable
@@ -219,7 +219,7 @@ func drag(x int) input.Mouse {
 // about horizontal geometry and never about scrolling.
 func mouseAt(scenes *scenetest.Scope, e *base.Editor, ev input.Mouse, width int) bool {
 	scenes.Mount(e).Draw(grid.NewSurface(max(width, 0), 32).View())
-	return e.Handle(ev)
+	return scenes.Mount(e).Handle(ev)
 }
 
 // TestAFieldCanBeClickedInto. Until this, a text field could be typed into and not
@@ -387,7 +387,7 @@ func TestClickingAgreesWithWhereTheTextWasDrawn(t *testing.T) {
 func TestClickingAnEmptyField(t *testing.T) {
 	// An empty field still has a row, because a blank line in an editor is a blank
 	// line on screen. A click anywhere in it lands on the only position there is.
-	e := &base.Editor{}
+	e := base.NewEditor(base.EditorConfig{})
 	at, ok := e.At(4, 5, 20)
 	if !ok {
 		t.Fatal("a click in an empty field found nothing")
@@ -461,7 +461,7 @@ func TestClickingPastAWrappedRowStaysOnThatRow(t *testing.T) {
 	// so the boundary is one past what the row draws.
 	e.SetCursor(text.Position{})
 	for range len("the quick ") {
-		e.Handle(input.Key{Code: input.Right})
+		e.Bindings().Handle(input.Key{Code: input.Right})
 	}
 	scenes.Mount(e).Draw(screen.Frame())
 	if got := screen.Cursor(); got.Pos.Y != 1 {
@@ -486,8 +486,8 @@ func TestAffinityStopsApplyingWhenTheCursorMoves(t *testing.T) {
 
 	// Away and back to the same offset, arrived at by moving. The click said nothing
 	// about this cursor, and a movement is where that is forgotten.
-	e.Handle(input.Key{Code: input.Right})
-	e.Handle(input.Key{Code: input.Left})
+	e.Bindings().Handle(input.Key{Code: input.Right})
+	e.Bindings().Handle(input.Key{Code: input.Left})
 	scenes.Mount(e).Draw(screen.Frame())
 	if got := screen.Cursor(); got.Pos.Y != 1 {
 		t.Errorf("the caret is on row %d after moving away and back, want the next row", got.Pos.Y)
@@ -527,7 +527,7 @@ func TestEditorPressRequiresTheDisplayedDocumentAndPolicy(t *testing.T) {
 				e.SetText("another answer")
 			}
 			before, col := e.Cursor().Line, e.Cursor().Byte
-			if root.Handle(click(1, 0)) || e.Handle(click(1, 0)) {
+			if root.Handle(click(1, 0)) {
 				t.Fatal("press applied to a different document projection")
 			}
 			if line, after := e.Cursor().Line, e.Cursor().Byte; line != before || after != col {

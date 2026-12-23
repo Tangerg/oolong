@@ -139,10 +139,10 @@ func TestPanelPreservesFocusAndTranslatesPointerCoordinates(t *testing.T) {
 	if !child.focused {
 		t.Fatal("panel did not pass keyboard ownership to its child")
 	}
-	if scenes.Mount(panel).Handle(input.Mouse{Pos: image.Pt(0, 0), Action: input.MouseDown}) {
+	if root.Handle(input.Mouse{Pos: image.Pt(0, 0), Action: input.MouseDown}) {
 		t.Fatal("panel passed a press on its border to its child")
 	}
-	if !scenes.Mount(panel).Handle(input.Mouse{Pos: image.Pt(3, 2), Action: input.MouseDown}) {
+	if !root.Handle(input.Mouse{Pos: image.Pt(3, 2), Action: input.MouseDown}) {
 		t.Fatal("panel declined a press inside its content")
 	}
 	got, ok := child.event.(input.Mouse)

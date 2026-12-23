@@ -31,9 +31,8 @@ func Options[T ~string](values ...T) []Option[T] {
 }
 
 // Select keeps one choice under the cursor. Moving the cursor selects immediately.
-// The zero value is empty. For non-empty options, supply Same to [NewSelect].
-// Initial selects an available option at construction. [Select.Choose] changes it later.
-// A Select must not be copied after first use.
+// Construct it with [NewSelect], whose Initial selects an available option;
+// [Select.Choose] changes it later. A Select must not be copied after first use.
 type Select[T any] struct {
 	choiceList[T]
 	check func(T) error
@@ -51,26 +50,52 @@ type SelectConfig[T any] struct {
 	Same  func(T, T) bool
 	Check func(T) error
 	Rows  int
-	Keys  *keymap.Map
-	Row   ChoiceRow[T]
+	// Keys of nil uses [DefaultListKeys].
+	Keys *keymap.Map
+	Row  ChoiceRow[T]
 }
 
 // NewSelect panics for negative Rows or non-empty Options without Same.
 // An unavailable Initial leaves the first available option selected.
 func NewSelect[T any](config SelectConfig[T]) *Select[T] {
 	requireNonNegative("choice Rows", config.Rows)
-	s := &Select[T]{check: config.Check}
-	s.initialize(config.Label, config.Same, config.Rows, config.Keys, config.Row)
-	s.key = strings.Clone(config.Key)
+	s := &Select[T]{
+		check: config.Check,
+		label: strings.Clone(config.Label), sameIdentity: config.Same, rowLimit: config.Rows, rowPainter: config.Row,
+	}
+	element := scene.NewElement(scene.ElementConfig{
+		Key: config.Key, Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw,
+		Handle: s.handleEvent, Focusable: always, FocusChanged: s.focusChanged,
+		Content: s.list.contentVersion,
+		Semantics: func() scene.Semantic {
+			choice, _ := s.Chosen()
+			return withFeedback(scene.Semantic{Role: scene.RoleList, Name: s.label, Value: choice.Label}, s.Error())
+		}, Actions: []scene.ActionBinding{s.selectAction(), collectionReadAction(&s.list, unchangedItem[Option[T]])},
+	})
+	s.present(element, config.Keys, listKeys, s.Do)
 	s.SetOptions(config.Options)
 	s.Choose(config.Initial)
 	return s
 }
 
+func (s *Select[T]) selectAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[T, T]{ID: scene.ActionSelect, Label: "Select", Availability: func(value T) scene.Availability {
+		if _, ok := s.indexOf(s.list.items, value); !ok {
+			return scene.Unavailable(unavailableValue)
+		}
+		return scene.Availability{}
+	}, Run: func(_ context.Context, value T) (scene.ActionResult[T], error) {
+		before := s.selected()
+		s.Choose(value)
+		state := scene.AppliedIf(before != s.selected())
+		selected, _ := s.Chosen()
+		return scene.ActionResult[T]{State: state, Value: selected.Value}, nil
+	}}).Binding()
+}
+
 // SetOptions replaces what is on offer. Select owns the slice. If the selected
 // choice still exists under Same, the cursor follows it to its new position.
-// Otherwise the cursor is clamped. A zero-value Select panics on non-empty
-// options; construct one with Same instead.
+// Otherwise the cursor is clamped. Non-empty options panic without Same.
 // Replacing an available answer advances Revision even when its identity is retained:
 // identity does not establish that the complete payload is unchanged.
 // Required reads and identity comparisons finish before options or selection change.
@@ -110,16 +135,15 @@ func optionIndex[T any](options []Option[T], value T, sameIdentity func(T, T) bo
 }
 
 func (s *Select[T]) indexOf(options []Option[T], value T) (int, bool) {
-	at := readProjection(s.Element(), func() int { return optionIndex(options, value, s.sameIdentity) })
+	at := readProjection(s.element, func() int { return optionIndex(options, value, s.sameIdentity) })
 	return at, at >= 0
 }
 
-func (s *Select[T]) Handle(ev input.Event) bool {
-	requireMutable(s.element)
-	if mouse, ok := ev.(input.Mouse); ok {
-		return s.list.mouse(s.local(mouse), s.selectAt)
+func (s *Select[T]) handleEvent(event scene.Event) scene.EventResult {
+	if mouse, ok := event.Input().(input.Mouse); ok {
+		return event.Result(s.list.mouse(event, s.local(event, mouse), s.selectAt))
 	}
-	return s.list.handleKey(ev, listKeys, s.Do)
+	return s.list.keys.answer(event)
 }
 
 func (s *Select[T]) Do(action keymap.Action) bool {
@@ -164,38 +188,4 @@ func (s *Select[T]) selectAt(at int) {
 		s.revision++
 	}
 	s.list.Select(at)
-}
-
-// KeysFor is what the effective key map binds to action, defaults included.
-func (s *Select[T]) KeysFor(action keymap.Action) []input.Keys {
-	return s.list.keys.bound(listKeys, action)
-}
-
-func (s *Select[T]) Element() scene.Element {
-	if s.element.IsZero() {
-		selectValue := scene.NewAction(scene.ActionConfig[T, T]{ID: scene.ActionSelect, Label: "Select", Availability: func(value T) scene.Availability {
-			if _, ok := s.indexOf(s.list.items, value); !ok {
-				return scene.Unavailable(unavailableValue)
-			}
-			return scene.Availability{}
-		}, Run: func(_ context.Context, value T) (scene.ActionResult[T], error) {
-			before := s.selected()
-			s.Choose(value)
-			state := scene.AppliedIf(before != s.selected())
-			selected, _ := s.Chosen()
-			return scene.ActionResult[T]{State: state, Value: selected.Value}, nil
-		}})
-		s.adopt(scene.NewElement(scene.ElementConfig{
-			Key: s.key, Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw,
-			Handle: func(e scene.Event) scene.EventResult {
-				return partEvent(e, s.Handle, &s.geometry, &s.list.geometry, &s.list.pointer.geometry)
-			}, Focusable: func() bool { return true }, FocusChanged: s.focusChanged,
-			Content: s.list.contentVersion,
-			Semantics: func() scene.Semantic {
-				choice, _ := s.Chosen()
-				return withFeedback(scene.Semantic{Role: scene.RoleList, Name: s.label, Value: choice.Label}, s.Error())
-			}, Actions: []scene.ActionBinding{selectValue.Binding(), collectionReadAction(&s.list, unchangedItem[Option[T]])},
-		}))
-	}
-	return s.element
 }

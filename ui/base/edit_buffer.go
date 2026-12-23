@@ -8,11 +8,15 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
+// editBuffer always holds at least one line, so a caret has somewhere to stand in an
+// empty document.
 type editBuffer struct {
 	lines  []string
 	marks  []elementMark
 	origin lineOrigin
 }
+
+func newEditBuffer() editBuffer { return editBuffer{lines: []string{""}} }
 
 // The first replaced line starts at the same document byte before and
 // after an edit. Nearby edits and mark lookups can start their scan there.
@@ -96,9 +100,6 @@ func (s *editBuffer) linePatch(start, end text.Position, value string) (editPatc
 }
 
 func (s *editBuffer) end() text.Position {
-	if len(s.lines) == 0 {
-		return text.Position{}
-	}
 	last := len(s.lines) - 1
 	return text.Position{Line: last, Byte: len(s.lines[last])}
 }
@@ -116,9 +117,6 @@ func (s *editBuffer) offsetOf(c text.Position) int {
 }
 
 func (s *editBuffer) caretAt(at int) text.Position {
-	if len(s.lines) == 0 {
-		return text.Position{}
-	}
 	row := s.origin.seek(s.lines, at)
 	return text.Position{Line: row.line, Byte: min(max(at-row.offset, 0), len(s.lines[row.line]))}
 }
@@ -137,9 +135,6 @@ func (p lineOrigin) seek(lines []string, at int) lineOrigin {
 }
 
 func offsetInLines(lines []string, c text.Position) int {
-	if len(lines) == 0 {
-		return 0
-	}
 	line := min(max(c.Line, 0), len(lines)-1)
 	at := 0
 	for i := range line {

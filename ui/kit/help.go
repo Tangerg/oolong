@@ -12,28 +12,22 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// KeyBindings is the read side of a key map that a hint needs. *keymap.Map
-// satisfies it, and KeysFunc adapts a controller's effective-key query.
+// KeyBindings is what a hint needs to know about keys. A control's
+// [base.Bindings] and a plain *keymap.Map both satisfy it.
 type KeyBindings interface {
 	Keys(action keymap.Action) []input.Keys
 }
 
-// KeysFunc adapts a function such as base.(*Editor).KeysFor to KeyBindings.
-type KeysFunc func(action keymap.Action) []input.Keys
-
-func (f KeysFunc) Keys(action keymap.Action) []input.Keys { return f(action) }
-
 // Help is a row of key hints.
 //
-// The keystrokes are read out of the same map the handlers read, so a hint cannot
-// disagree with what the key does: there is one place a key is bound, and this asks it.
+// The keystrokes come from what handles them, so a hint cannot disagree with what the
+// key does: there is one place a key is bound, and this asks it.
 // An action with nothing bound to it is not shown, because a hint nobody can press is
 // worse than no hint.
 type Help struct {
 	Theme Theme
-	// Keys is read for the chords bound to each shown action. Pass the map the
-	// handlers use, or the controller's effective-key query, so a hint can never
-	// describe a binding that does not work.
+	// Keys is read for the chords bound to each shown action. Pass the Bindings of the
+	// control that answers them, or the map a custom handler reads.
 	Keys KeyBindings
 	// Show are the actions to show, in the order they matter. Hiding one is leaving it
 	// out: an action that works and that nobody needs told about is simply not listed.

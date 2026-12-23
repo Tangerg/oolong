@@ -11,7 +11,7 @@ import (
 
 // Table owns rows and their sort order. Its SetItems reapplies the active sort, so
 // replacement cannot bypass sorting; appearance owns column geometry. Navigation,
-// hit testing and subscription are a [List]'s. The zero value is ready.
+// hit testing and subscription are a [List]'s. Construct it with [NewTable].
 // A Table must not be copied after first use. Comparisons must be pure; reentrant
 // ordering mutations panic and failed comparisons preserve the previous state.
 type Table[T any] struct {
@@ -30,7 +30,16 @@ type SortOrder struct {
 // NewTable panics when both Row and InteractiveRow supply a painter.
 func NewTable[T any](config ListConfig[T]) *Table[T] {
 	t := &Table[T]{}
-	t.configure(config, t.Element)
+	element := scene.NewElement(scene.ElementConfig{
+		Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
+		Handle: t.handleEvent, Focusable: always, FocusChanged: t.focusChanged,
+		Content: t.contentVersion,
+		Semantics: func() scene.Semantic {
+			return scene.Semantic{Role: scene.RoleTable, Value: strconv.Itoa(t.Selected())}
+		}, Actions: append(collectionActions(&t.rows, unchangedItem[T]), collectionActivateAction(&t.rows), t.sortAction(), t.clearSortAction()),
+	})
+	t.configure(element, config)
+	t.bind(config.Keys, listKeys, t.keyAction)
 	t.SetItems(config.Items)
 	return t
 }
@@ -58,7 +67,7 @@ func (t *Table[T]) SetSortColumns(columns func(column int) func(a, b T) int) {
 		return
 	}
 	items, selected := t.sortRows(t.items, t.Selected(), compare, *t.order)
-	t.keys.Reset(func() {
+	t.keys.reset(func() {
 		t.sortColumns = columns
 		t.replaceRows(items, selected)
 	})
@@ -87,7 +96,7 @@ func (t *Table[T]) SetSort(order SortOrder) bool {
 		return false
 	}
 	items, selected := t.sortRows(t.items, t.Selected(), compare, order)
-	t.keys.Reset(func() {
+	t.keys.reset(func() {
 		t.order = &order
 		t.replaceRows(items, selected)
 	})
@@ -102,7 +111,7 @@ func (t *Table[T]) columnComparator(columns func(int) func(T, T) int, column int
 	if columns == nil || column < 0 {
 		return nil
 	}
-	return readProjection(t.Element(), func() func(T, T) int { return columns(column) })
+	return readProjection(t.element, func() func(T, T) int { return columns(column) })
 }
 
 // Sorted returns the active order and whether the rows are sorted at all.
@@ -139,7 +148,7 @@ func (t *Table[T]) SetItems(items []T) {
 		panic("base: sort columns changed without SetSortColumns")
 	}
 	items, selected = t.sortRows(items, selected, compare, *t.order)
-	t.keys.Reset(func() {
+	t.keys.reset(func() {
 		t.replaceRows(items, selected)
 	})
 }
@@ -160,7 +169,7 @@ func (t *Table[T]) sortRows(items []T, selected int, compare func(T, T) int, ord
 	for i := range permutation {
 		permutation[i] = i
 	}
-	t.Element().ReadOnly(func() {
+	t.element.ReadOnly(func() {
 		slices.SortStableFunc(permutation, func(a, b int) int {
 			x, y := items[a], items[b]
 			if order.Descending {
@@ -208,22 +217,4 @@ func (t *Table[T]) clearSortAction() scene.ActionBinding {
 			return scene.ActionResult[struct{}]{State: scene.AppliedIf(t.ClearSort())}, nil
 		},
 	}).Binding()
-}
-
-func (t *Table[T]) Element() scene.Element {
-	if t.element.IsZero() {
-		t.element = scene.NewElement(scene.ElementConfig{
-			Measure: layout.MeasureRows(t.HeightForWidth), Paint: t.Draw,
-			Handle: func(event scene.Event) scene.EventResult {
-				return partEvent(event, t.Handle, &t.geometry, &t.pointer.geometry)
-			},
-			Focusable: func() bool { return true }, FocusChanged: t.focusChanged,
-			Content: t.contentVersion,
-			Semantics: func() scene.Semantic {
-				return scene.Semantic{Role: scene.RoleTable, Value: strconv.Itoa(t.Selected())}
-			}, Actions: append(collectionActions(&t.rows, unchangedItem[T]), collectionActivateAction(&t.rows), t.sortAction(), t.clearSortAction()),
-		})
-		t.adopt(t.element)
-	}
-	return t.element
 }

@@ -6,11 +6,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Content returns the installed child. An uninitialized slot is empty.
+// Content returns the installed child, or the zero element for an empty slot.
 func Content(group *scene.Group) scene.Element {
-	if group == nil {
-		return scene.Element{}
-	}
 	item, _ := group.At(0)
 	return item.Element
 }

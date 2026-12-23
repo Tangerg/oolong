@@ -39,7 +39,7 @@ func TestKeyboardActivationRequiresTheWrittenRow(t *testing.T) {
 	enter := input.Key{Code: input.Enter}
 	blocked := func() {
 		t.Helper()
-		if _, ok := list.PresentedCurrent(); ok || !list.Handle(enter) || chosen != "" {
+		if _, ok := list.PresentedCurrent(); ok || !list.Bindings().Handle(enter) || chosen != "" {
 			t.Fatalf("unseen item available or key leaked: %q", chosen)
 		}
 	}
@@ -54,7 +54,7 @@ func TestKeyboardActivationRequiresTheWrittenRow(t *testing.T) {
 	root.Draw(grid.NewSurface(12, 0).View())
 	blocked()
 	root.Draw(view)
-	if !list.Handle(enter) || chosen != "B" {
+	if !list.Bindings().Handle(enter) || chosen != "B" {
 		t.Fatalf("chosen %q", chosen)
 	}
 
@@ -63,11 +63,11 @@ func TestKeyboardActivationRequiresTheWrittenRow(t *testing.T) {
 	f := scenetest.For(t).Mount(filter.Element())
 	f.Draw(view)
 	filter.SetPattern("gr")
-	if _, ok := filter.PresentedCurrent(); ok || !filter.Handle(enter) || chosen != "B" {
+	if _, ok := filter.PresentedCurrent(); ok || !filter.Bindings().Handle(enter) || chosen != "B" {
 		t.Fatal("unpainted match accepted")
 	}
 	f.Draw(view)
-	if v, ok := filter.PresentedCurrent(); !ok || v != "green" || !filter.Handle(enter) || chosen != v {
+	if v, ok := filter.PresentedCurrent(); !ok || v != "green" || !filter.Bindings().Handle(enter) || chosen != v {
 		t.Fatalf("filtered selection = %q, chosen = %q", v, chosen)
 	}
 }
@@ -186,7 +186,7 @@ func TestKillPreservesValuesUntilReset(t *testing.T) {
 	field := base.NewText(base.TextConfig{Mask: "*"})
 	field.SetText("old")
 	field.Reset("")
-	field.Handle(input.Key{Rune: '_', Mods: input.Ctrl})
+	field.Bindings().Handle(input.Key{Rune: '_', Mods: input.Ctrl})
 	if field.Text() != "" {
 		t.Fatal("old field recovered")
 	}
@@ -228,7 +228,7 @@ func TestCompletionNeedsPresentedSelection(t *testing.T) {
 	}
 	f.Draw(grid.NewSurface(12, 2).View())
 	c.Offer(base.Token{}, []base.Candidate{{Text: "second"}})
-	if !c.Handle(input.Key{Code: input.Tab}) || accepted != "" {
+	if !c.Bindings().Handle(input.Key{Code: input.Tab}) || accepted != "" {
 		t.Fatal("unwritten selection accepted")
 	}
 	f.Draw(grid.NewSurface(12, 2).View())

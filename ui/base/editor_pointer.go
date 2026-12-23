@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -38,24 +39,27 @@ func (e *Editor) At(x, y, width int) (text.Position, bool) {
 	if x < gutter {
 		return text.Position{}, false
 	}
-	return e.hit(x-gutter, y, layout.Remaining(width, gutter))
+	return e.hit(image.Pt(x-gutter, y), layout.Remaining(width, gutter), e.presentation.Value())
 }
 
-func (e *Editor) hit(x, y, width int) (text.Position, bool) {
-	if width <= 0 || x < 0 || y < 0 {
+// hit is the caret at a point of the text laid out at width, scrolled as shown was.
+func (e *Editor) hit(point image.Point, width int, shown editorPresentation) (text.Position, bool) {
+	if width <= 0 || point.X < 0 || point.Y < 0 {
 		return text.Position{}, false
 	}
-	e.ensure()
 	if e.oneLine() {
-		return e.caretAtColumn(x), true
+		return e.caretAtColumn(point.X, shown.left), true
 	}
-	projection := e.layoutFor(width)
-	first := e.geometry.read(&e.presentation).firstRow(width)
-	row := layout.Sum(first, y)
-	return e.visualHit(projection, image.Pt(x, row), text.Forward), true
+	point.Y = layout.Sum(shown.firstRow(width), point.Y)
+	return e.visualHit(e.layoutFor(width), point, text.Forward), true
 }
 
-func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool {
+// handleMouse settles ev, the event's report in the coordinates of the staged text.
+func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
+	shown, _ := event.Read(&e.presentation)
+	if ev.Action == input.WheelUp || ev.Action == input.WheelDown {
+		return e.handleWheel(ev, shown)
+	}
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	switch ev.Action {
@@ -63,50 +67,48 @@ func (e *Editor) handleMouse(ev input.Mouse, presented editorPresentation) bool 
 		e.endDrag()
 		return false
 	case input.MouseUp:
-		if !ev.Releases(input.ButtonLeft) {
-			return false
-		}
-		return e.endDrag()
+		return ev.Releases(input.ButtonLeft) && e.endDrag()
 	case input.MouseDown:
 		e.endDrag()
-		if ev.Button != input.ButtonLeft || !ev.Pos.In(presented.visible) {
+		if ev.Button != input.ButtonLeft || !ev.Pos.In(shown.visible) || !e.pointAt(ev.Pos, shown) {
 			return false
 		}
+		e.endTyping()
+		e.anchor, e.selection = e.caret, editorDragging
+		return true
 	case input.MouseDrag:
-		if e.selection != editorDragging || !ev.Drags(input.ButtonLeft) {
-			return false
-		}
+		return e.selection == editorDragging && ev.Drags(input.ButtonLeft) && e.pointAt(ev.Pos, shown)
 	default:
 		return false
 	}
-	if presented.content != e.projectionKey() {
+}
+
+// pointAt moves the caret under point. A point is aimed at what was on the screen, so
+// an editor no frame has shown, or whose document changed since, stays where it is.
+func (e *Editor) pointAt(point image.Point, shown editorPresentation) bool {
+	if shown.content != e.projectionKey() {
 		return false
 	}
-	point, ok := presented.textPoint(ev.Pos)
+	point, ok := shown.textPoint(point)
 	if !ok {
 		return false
 	}
-	position, ok := e.hit(point.X, point.Y, presented.width)
+	position, ok := e.hit(point, shown.width, shown)
 	if !ok {
 		return false
 	}
-	e.caret = position
-	if ev.Action == input.MouseDown {
-		e.endTyping()
-		e.anchor, e.selection = e.caret, editorDragging
-	}
-	e.desiredColumn = editorColumn{}
+	e.caret, e.desiredColumn = position, editorColumn{}
 	e.revealCursor()
 	return true
 }
 
 // handleWheel scrolls a field whose text overflows its rows, as any scrolled view
 // does. A field showing all of its text leaves the wheel to what encloses it.
-func (e *Editor) handleWheel(ev input.Mouse, presented editorPresentation) bool {
-	if e.oneLine() || !ev.Pos.In(presented.visible) {
+func (e *Editor) handleWheel(ev input.Mouse, shown editorPresentation) bool {
+	if e.oneLine() || !ev.Pos.In(shown.visible) {
 		return false
 	}
-	if shown := e.scroll.resolved(); shown.max() == 0 {
+	if geometry := e.scroll.resolved(); geometry.max() == 0 {
 		return false
 	}
 	return e.scroll.HandleWheel(ev)
