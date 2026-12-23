@@ -170,6 +170,13 @@ func TestLongLivedModelsDetachConcreteStrings(t *testing.T) {
 	assertDetached("transcript key", transcript.Element().Key())
 	assertDetached("transcript name", transcript.policy.name)
 
+	completion := NewCompletion(CompletionConfig{})
+	completion.Offer(Token{}, []Candidate{{Text: source, Label: source, Detail: source}})
+	offered, _ := completion.Current()
+	assertDetached("candidate text", offered.Text)
+	assertDetached("candidate label", offered.Label)
+	assertDetached("candidate detail", offered.Detail)
+
 	slider := NewSlider(SliderConfig{Maximum: 1})
 	slider.SetLabel(source)
 	assertDetached("slider label", slider.Label())

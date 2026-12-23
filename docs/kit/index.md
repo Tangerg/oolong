@@ -38,15 +38,13 @@ Box title and footer placement derive their minimum width, available text width 
 
 Every kit configuration over a base controller carries that controller's configuration in `Behavior`: `ButtonConfig`, `DialogConfig`, `EditorConfig`, `FormConfig`, `SettingsConfig`, `SliderConfig`, `TabsConfig` and `TranscriptConfig`. For example, `kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` defines the value range once, in the controller configuration; the kit adds only appearance and pure formatting. A `Behavior` field naming an appearance slot the skin fills, such as `FormConfig.Behavior.Look`, must stay unset, and the constructor panics if it is supplied.
 
-`NewPicker` combines a single-line editor with a list that shows what the query matches. Configure the list in `PickerConfig.List`, whose `Act` takes the item a reader picks. Navigation and activation address the matches while the query keeps focus. `Reset` starts a fresh search with no previous undo history.
-
-`PickerConfig.Source` receives each new query, including a reset. Deliver once on the UI owner with a local filter pattern or an empty pattern for ordered results. Pending lookups clear the list. Observe `Status` to display progress or failure. Call `Picker.Stop` on dismissal to revoke late results and cancel pending work.
+`NewPicker` lays out a `base.Picker`: a one-line search field, the list of what it finds and an optional `Footer` row. Configure the list in `PickerConfig.List`, whose `Act` takes the item a reader picks. The footer is drawn again after every search, so it can count the matches or say that they are still being looked up. Put keys of the application's own, such as one that leaves, around the picker with `base.NewShortcuts`.
 
 `DiffCode` renders `DiffRow` values with old and new line numbers and optional note rows. Copy and search use the same rendered rows.
 
 ## Command palette
 
-Give `kit.Palette` the same candidates as a completion list. For example, `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` includes the title in search. Draw with `kit.Palette{Candidates: rows, Selected: index, Theme: theme}.Draw(view)`. The palette keeps the supplied order. A title match stays highlighted if you decorate the name with `rows[i] = rows[i].WithPrefix("/")`.
+A command palette is a picker over the registry of commands. Set `Text: base.Candidate.DisplayLabel` and `Row: base.PaintCandidate` on its list, and let `PickerConfig.Source` deliver `base.Matches[base.Candidate]{Items: rows}`, where `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` includes the title in the search. The rows keep the order of the registry and pick out what matched in the name and in the title, as those of a completion do. Say in the `Footer` that nothing was found. A match stays highlighted if you decorate the name with `rows[i] = rows[i].WithPrefix("/")`.
 
 ## Theme ownership
 

@@ -36,7 +36,11 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `Group` 和 `Overlay` 始终是 scene 机制。对话框焦点策略、标签激活和列表选择复用这些机制，不另建挂载或路由树。更换外观保留行为部件的元素身份与动作绑定。
 
-自动补全先调用 `request, start := popup.Begin(token)`，仅当 `start` 为真时发起查询，回到 UI 所有者后调用 `popup.Resolve(request, candidates)`。即使两次查询的文本相同，新请求也会撤销旧请求。`Pending` 表示正在等待结果。关闭动作会抑制同一词元的自动查询，直到词元变化。离开编辑上下文时调用 `Dismiss`。宿主决定如何取消查询和保留哪些按键。同步结果可以直接调用 `Offer`。设置 `ClickAccept` 可让点击直接接受候选项。
+`base.NewLookup` 提出一个可能要等一会儿才有答案的问题，只转交最新那个问题的答案。`Ask` 会结束上一个问题。`Source` 收到一个随问题结束的上下文，以及一个 `deliver` 函数，在界面线程上当场调用或稍后调用都可以。迟到的答案和第二次交付都不产生作用，前后两个问题完全相同也是如此。需要在后台查找时，用跟随该上下文的作用域启动任务，即 `runtime.NewScope(program.ScopeConfig{Context: ctx})`，再从任务的 `Apply` 里调用 `deliver`。[files 示例](https://github.com/Tangerg/oolong/tree/main/examples/files) 就这样读取选中的文件。
+
+`Completion` 为光标处的词元查找候选。`CompletionConfig.CurrentToken` 读取这个词元，`Source` 按上述约定查找候选。`Bind(editor)` 在光标、选区、焦点或文本改变了词元时重新查找。使用自己的输入控件时，在光标移动后调用 `Refresh`。候选到达之前 `Pending` 为真。用户关闭弹层后，在词元改变或光标离开它之前，不会再次查找。`Offer` 直接打开已有的候选。`Row` 和 `Width` 替换默认的行绘制函数 `base.PaintCandidate` 以及它要求的宽度。设置 `ClickAccept` 后，点击候选即可接受。
+
+`base.NewPicker` 把查询框和显示匹配项的列表合在一起。查询框保持键盘焦点，列表先于查询框处理绑定给它的按键：默认是上下方向键、翻页键和 Enter，所以 Home 和 End 仍归文本使用。没有 `Source` 时，查询直接筛选列表已有的条目。有 `Source` 时，每次查询得到一份 `base.Matches`：条目、需要列表排序时使用的模式，以及显示在各行下方的错误。查找期间列表为空。`Reset` 开始一次新的搜索，撤销不会回到上一次。选择器离开屏幕时，正在进行的查找随之结束。
 
 每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。对话框自己的按键用 `base.Shortcuts` 包在内容外面。
 
@@ -124,15 +128,15 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 `Editor.RemoveElements` 将同类元素的删除合并为一次撤销操作，各个视图都按实际删除的区间映射光标。用 `change.Position(offset)` 跟踪区间之间未改动的文本。`change.Bounds()` 返回包含所有改动的字节范围，起点共用，前后两个终点都不包含在内。插入和恢复元素时才会调用准入回调。粘贴的内容经过滤变为空时会保留选区。
 
-`Completion.Bind` 在光标、选区、焦点或文档改变时重新读取词元。查询函数可同步调用 `Resolve`，也可返回取消异步工作的函数。用 `Submit` 处理宿主的提交键。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
+提交词元所在文本的按键交给 `Completion.Submit` 处理。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
 
-保留 `Completion.Bind` 返回的函数，在移除弹层时调用。解绑会停止订阅并撤销当前候选。首次查询中断时，组件在继续传播 panic 前完成同样的清理。后续查询中断只释放仍属于它的请求，保留更新的结果。接受候选后，替换产生的内容不会立即触发另一轮补全。
+保留 `Completion.Bind` 返回的函数，在移除弹层时调用。解绑后不再跟随编辑器，弹层也随之关闭。首次查找中断时，组件在继续传播 panic 前完成同样的清理。接受候选后，不会为替换后的文本再查找一次。
 
 在 composer 示例中输入 `see @arch`，再加一个 `z`，向左移动一格，等候选出现后按 Tab。查询内容是 `arch`，替换范围包含末尾的 `z`。[共用弹层](https://github.com/Tangerg/oolong/tree/main/examples/internal/suggestions) 订阅编辑器更新，随覆盖层移除而解绑。
 
 用 `PresentedCurrent` 让快捷键只作用于上一帧已写出的列表或树的行。要执行动作时，用 `commands.Find(query)`。每个 `CommandMatch[T]` 在本次搜索中一并取得命令和注册值。之后重新注册命令不会改写这份结果。和 `Lookup` 一样，值里的指针仍指向原对象。
 
-给补全弹层或命令面板传入 `commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })`。回调为 nil 时只查名称和别名。`Candidate.LabelMatches` 的字节偏移从 `candidate.DisplayLabel()` 开头算起，`Label` 为空时显示 `Text`。`DetailMatches` 从 `Detail` 开头算起。`WithPrefix` 只移动标签的匹配位置，保留原来的插入文本。
+为补全弹层或命令面板交付 `commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })`。回调为 nil 时只查名称和别名。`Candidate.LabelMatches` 的字节偏移从 `candidate.DisplayLabel()` 开头算起，`Label` 为空时显示 `Text`。`DetailMatches` 从 `Detail` 开头算起。`WithPrefix` 只移动标签的匹配位置，保留原来的插入文本。
 
 名称和别名指向同一条命令。替换命令时，注册顺序和使用记录保持不变，新注册中省略的别名会被释放。精确命中别名可以让命令排在首位。隐藏别名的匹配位置不会用来高亮可见文字。
 

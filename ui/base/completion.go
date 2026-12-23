@@ -3,71 +3,36 @@ package base
 import (
 	"cmp"
 	"context"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/text"
-	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-type Candidate struct {
-	Text string
-	// Label is the row as shown. Empty shows Text, which is the common case: what is
-	// offered and what it inserts are usually the same thing.
-	Label  string
-	Detail string
-	// LabelMatches and DetailMatches are byte offsets in DisplayLabel
-	// and Detail respectively, independent of spacing and alignment.
-	LabelMatches, DetailMatches []int
-}
-
-// WithPrefix decorates the displayed label without changing the inserted text.
-// Highlight offsets follow the original fields, including multibyte labels.
-func (c Candidate) WithPrefix(prefix string) Candidate {
-	c.Label = prefix + c.DisplayLabel()
-	cloneCandidateMatches(&c)
-	for i := range c.LabelMatches {
-		c.LabelMatches[i] += len(prefix)
-	}
-	return c
-}
-
-// DisplayLabel is the text the renderer highlights and displays.
-func (c Candidate) DisplayLabel() string {
-	if c.Label != "" {
-		return c.Label
-	}
-	return c.Text
-}
-
-// Completion displays and navigates candidates for a token. The caller supplies
-// the candidates, implements acceptance and chooses where the list is drawn.
-// Construct it with [NewCompletion]. A Completion must not be copied after first use.
+// Completion offers candidates for a token and lets a reader choose among them. The
+// caller implements acceptance and decides where the list is drawn. Candidates are
+// looked up with Source or handed over with [Completion.Offer]. Construct it with
+// [NewCompletion]. A Completion must not be copied after first use.
 type Completion struct {
 	currentToken func() (Token, bool)
-	renderer     CompletionRenderer
+	width        func(Candidate) int
 	accept       func(c Candidate, t Token)
 
 	list    rows[Candidate]
-	query   completionQuery
+	lookup  *Lookup[Token, []Candidate]
 	binding *completionBinding
-}
-
-type completionQuery struct {
+	// token is what the candidates are for or, once suppressed, what the user closed
+	// them for.
 	token      Token
-	pending    CompletionRequest
-	cancel     func()
 	suppressed bool
 }
 
+// completionBinding is an editor whose token the completion follows, and where that
+// token was when it was last asked about.
 type completionBinding struct {
 	editor    *Editor
-	lookup    func(CompletionRequest, Token) func()
 	last      Token
 	target    EditTarget
 	active    bool
@@ -76,6 +41,10 @@ type completionBinding struct {
 
 func (b *completionBinding) observe(token Token, active bool) {
 	b.last, b.active, b.target = token.clone(), active, b.editor.Target()
+}
+
+func (b *completionBinding) observed(token Token, active bool) bool {
+	return active == b.active && token == b.last && b.target.Current(b.editor)
 }
 
 // DefaultCompletionRows is how many candidates are shown at once when nothing says
@@ -88,9 +57,14 @@ type CompletionConfig struct {
 	// CurrentToken ties an offer to a live editing position. Cursor movement alone
 	// can invalidate it without an edit-session notification. The query must be pure.
 	CurrentToken func() (Token, bool)
-	// Renderer owns the one-row layout and its intrinsic width. Nil uses
-	// DefaultCompletionRenderer. Callbacks must be observationally pure.
-	Renderer CompletionRenderer
+	// Source looks up the candidates for a token on the terms of [LookupConfig].Source.
+	// [Completion.Bind] and [Completion.Refresh] ask it.
+	Source func(ctx context.Context, token Token, deliver func([]Candidate))
+	// Row draws one candidate. Nil is [PaintCandidate].
+	Row RowPainter[Candidate]
+	// Width is how many columns Row needs for a candidate, which decides how wide the
+	// list asks to be. Nil is [Candidate.Width]. It must be observationally pure.
+	Width func(Candidate) int
 	// MaxRows caps how tall the list gets, so a thousand files do not become a
 	// thousand rows. Zero uses [DefaultCompletionRows].
 	MaxRows int
@@ -110,8 +84,15 @@ type CompletionConfig struct {
 // NewCompletion panics for negative MaxRows; zero selects DefaultCompletionRows.
 func NewCompletion(config CompletionConfig) *Completion {
 	requireNonNegative("completion MaxRows", config.MaxRows)
-	c := &Completion{currentToken: config.CurrentToken, renderer: config.Renderer, accept: config.Accept}
+	c := &Completion{currentToken: config.CurrentToken, width: Candidate.Width, accept: config.Accept}
+	if measure := config.Width; measure != nil {
+		c.width = func(candidate Candidate) int { return measure(candidate.snapshot()) }
+	}
+	if config.Source != nil {
+		c.lookup = NewLookup(LookupConfig[Token, []Candidate]{Source: config.Source, Answered: c.Offer})
+	}
 	policy := rowsPolicy[Candidate]{
+		paint: PaintCandidate,
 		describe: func(_ int, row Row[Candidate]) Row[Candidate] {
 			row.Item = row.Item.snapshot()
 			return row
@@ -128,7 +109,7 @@ func NewCompletion(config CompletionConfig) *Completion {
 		policy.click = Accept
 	}
 	c.list.configure(RowsConfig[Candidate]{
-		Text: Candidate.DisplayLabel, Look: config.Look, MaxRows: cmp.Or(config.MaxRows, DefaultCompletionRows),
+		Text: Candidate.DisplayLabel, Row: config.Row, Look: config.Look, MaxRows: cmp.Or(config.MaxRows, DefaultCompletionRows),
 	}, policy)
 	c.list.attach(scene.NewElement(scene.ElementConfig{
 		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
@@ -170,63 +151,10 @@ func (c *Completion) Element() scene.Element { return c.list.element }
 // to offer answers no key; one waiting for its candidates can only be dismissed.
 func (c *Completion) Bindings() *Bindings { return c.list.keys }
 
-// CompletionRequest identifies one query, even when another query uses
-// exactly the same token. Its zero value cannot deliver candidates.
-type CompletionRequest struct{ id *byte }
-
-// Begin replaces any pending or open offer. Automatic queries stay dismissed
-// for the same token after a user dismissal. Dismiss resets that decision
-// when the host changes context. The host owns the lookup and its cancellation.
-func (c *Completion) Begin(t Token) (CompletionRequest, bool) {
-	return c.begin(t.clone(), nil)
-}
-
-func (c *Completion) begin(t Token, lookup func(CompletionRequest, Token) func()) (_ CompletionRequest, started bool) {
-	requireMutable(c.Element())
-	if c.query.suppressed && c.query.token == t {
-		return CompletionRequest{}, false
-	}
-	request := CompletionRequest{id: new(byte)}
-	// The previous cancellation and the new lookup can both call user code.
-	// If either aborts, no one receives this request to settle it.
-	defer func() {
-		if !started && c.query.pending == request {
-			c.Dismiss()
-		}
-	}()
-	if !c.replace(completionQuery{token: t, pending: request}, nil) {
-		return CompletionRequest{}, false
-	}
-	if lookup != nil {
-		cancel := lookup(request, t)
-		if c.query.pending == request {
-			c.query.cancel = cancel
-		} else if cancel != nil {
-			cancel()
-		}
-	}
-	return request, true
-}
-
-// Pending reports whether the live token is waiting for a result.
+// Pending reports whether candidates for the live token are still being looked up.
 func (c *Completion) Pending() bool {
-	return c.query.pending.id != nil && c.valid(c.query.token)
-}
-
-// Resolve delivers one result on the UI owner. A superseded request, even
-// for an identical token, cannot close or replace a newer offer.
-func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) bool {
-	requireMutable(c.Element())
-	if request.id == nil || c.query.pending != request {
-		return false
-	}
-	if !c.valid(c.query.token) {
-		c.Dismiss()
-		return false
-	}
-	c.query.cancel = nil
-	c.offer(c.query.token, candidates)
-	return true
+	token, waiting := c.lookup.Pending()
+	return waiting && c.valid(token)
 }
 
 // Offer opens the completion on a token, or closes it when there is nothing to offer.
@@ -235,53 +163,52 @@ func (c *Completion) Resolve(request CompletionRequest, candidates []Candidate) 
 // rather than an empty box. The selection returns to the first candidate: the query
 // changed, so which candidate was under the cursor is about a question nobody asked.
 // The completion copies the token and candidates, including match offsets; the caller
-// may reuse or change its inputs after this returns.
+// may reuse or change its inputs after this returns. An offer ends a lookup in
+// progress.
 func (c *Completion) Offer(t Token, candidates []Candidate) {
 	requireMutable(c.Element())
-	c.offer(t.clone(), candidates)
-}
-
-func (c *Completion) offer(token Token, candidates []Candidate) {
 	if len(candidates) == 0 {
 		c.Dismiss()
 		return
 	}
-	c.replace(completionQuery{token: token}, candidates)
+	c.lookup.Stop()
+	c.replace(t.clone(), false, candidates)
 }
 
-// Dismiss closes the completion and reports whether this dismissal retained its
-// ownership through resolver cancellation. A newer Offer or Dismiss revokes it.
+// Dismiss closes the completion, ends a lookup in progress and forgets which token the
+// user closed it for. It reports whether the completion is still closed: closing also
+// cancels a key sequence that was waiting, which can lead to a newer offer.
 func (c *Completion) Dismiss() bool {
 	requireMutable(c.Element())
-	return c.replace(completionQuery{}, nil)
+	c.lookup.Stop()
+	return c.replace(Token{}, false, nil)
 }
 
+// suppress closes the completion for the user, who is not offered candidates for the
+// same token again until it has changed or the cursor has left it.
 func (c *Completion) suppress() bool {
-	return c.replace(completionQuery{token: c.query.token, suppressed: true}, nil)
+	token := c.token
+	if asked, waiting := c.lookup.Pending(); waiting {
+		token = asked
+	}
+	c.lookup.Stop()
+	return c.replace(token, true, nil)
 }
 
-func (c *Completion) replace(next completionQuery, candidates []Candidate) (current bool) {
-	var published uint64
-	if cancel := c.query.cancel; cancel != nil {
-		defer func() {
-			cancel()
-			current = current && published == c.list.contentRevision
-		}()
-	}
-	current = c.list.publish(func() ([]int, int) {
-		c.query = next
+// replace reports whether what it published still stands.
+func (c *Completion) replace(token Token, suppressed bool, candidates []Candidate) bool {
+	return c.list.publish(func() ([]int, int) {
+		c.token, c.suppressed = token, suppressed
 		c.list.items = ownCandidates(c.list.items, candidates)
 		c.list.scroll.toTop()
 		return nil, 0
 	})
-	published = c.list.contentRevision
-	return current
 }
 
 // Open reports whether anything is being offered, which is what tells the interface
 // around it to make room and to offer it keys first.
 func (c *Completion) Open() bool {
-	return c.list.Len() != 0 && c.valid(c.query.token)
+	return c.list.Len() != 0 && c.valid(c.token)
 }
 
 func (c *Completion) valid(offered Token) bool {
@@ -297,7 +224,7 @@ func (c *Completion) valid(offered Token) bool {
 // Token is what is being completed, and whether anything is.
 func (c *Completion) Token() (Token, bool) {
 	if c.Open() {
-		return c.query.token, true
+		return c.token, true
 	}
 	return Token{}, false
 }
@@ -309,28 +236,6 @@ func (c *Completion) Current() (Candidate, bool) {
 	}
 	candidate, ok := c.list.Current()
 	return candidate.snapshot(), ok
-}
-
-func cloneCandidateMatches(c *Candidate) {
-	c.LabelMatches = slices.Clone(c.LabelMatches)
-	c.DetailMatches = slices.Clone(c.DetailMatches)
-}
-
-func (c Candidate) snapshot() Candidate {
-	cloneCandidateMatches(&c)
-	return c
-}
-
-func ownCandidates(dst, src []Candidate) []Candidate {
-	items := own(dst, src)
-	for i := range items {
-		item := &items[i]
-		item.Text = strings.Clone(item.Text)
-		item.Label = strings.Clone(item.Label)
-		item.Detail = strings.Clone(item.Detail)
-		cloneCandidateMatches(item)
-	}
-	return items
 }
 
 // Do runs the completion's actions and the list's.
@@ -354,7 +259,7 @@ func (c *Completion) Do(action keymap.Action) bool {
 // candidate. The semantic caller needs that outcome separately.
 func (c *Completion) acceptIndex(index int) (scene.ActionResult[Candidate], bool) {
 	candidate, ok := c.list.At(index)
-	accept, token := c.accept, c.query.token
+	accept, token := c.accept, c.token
 	if !ok || accept == nil {
 		return scene.ActionResult[Candidate]{}, false
 	}
@@ -392,16 +297,15 @@ func (c *Completion) Width() int {
 	return readProjection(c.Element(), c.widest)
 }
 
-// widest measures the rows; renderer callbacks need the read-only projection
-// that measurement already holds.
+// widest measures the rows; a caller's Width needs the read-only projection that
+// measurement already holds.
 func (c *Completion) widest() int {
 	if !c.Open() {
 		return 0
 	}
 	widest := 0
-	renderer := c.resolvedRenderer()
 	for _, candidate := range c.list.items {
-		widest = max(widest, renderer.Width(c.forRenderer(candidate)))
+		widest = max(widest, c.width(candidate))
 	}
 	return widest
 }
@@ -413,88 +317,12 @@ func (c *Completion) measure(axis layout.Axis, width int) int {
 	return c.HeightForWidth(width)
 }
 
-// CompletionRenderer draws and measures one candidate row. The row is one cell tall;
-// Width reports its intrinsic columns. The caller retains candidate ownership.
-type CompletionRenderer interface {
-	DrawRow(view grid.View, candidate Candidate, selected bool, look Look)
-	Width(candidate Candidate) int
-}
-
-// DefaultCompletionRenderer shares the same field layout with filtered choices.
-// Marker reserves a leading selection column. Indicator always precedes the label.
-type DefaultCompletionRenderer struct {
-	Marker    string
-	Indicator text.Line
-}
-
-func (r DefaultCompletionRenderer) prefix() int {
-	if r.Marker == "" {
-		return r.Indicator.Width()
-	}
-	return layout.Sum(text.Width(r.Marker), 1, r.Indicator.Width())
-}
-
-// Width includes the label, the detail and their gap.
-func (r DefaultCompletionRenderer) Width(candidate Candidate) int {
-	width := layout.Sum(r.prefix(), text.Width(candidate.DisplayLabel()))
-	if candidate.Detail != "" {
-		width = layout.Sum(width, detailGap, text.Width(candidate.Detail))
-	}
-	return width
-}
-
-func (c *Completion) forRenderer(candidate Candidate) Candidate {
-	if c.renderer != nil {
-		return candidate.snapshot()
-	}
-	return candidate
-}
-
-func (c *Completion) resolvedRenderer() CompletionRenderer {
-	if c.renderer != nil {
-		return c.renderer
-	}
-	return DefaultCompletionRenderer{}
-}
-
-const detailGap = 2
-
 func (c *Completion) Draw(frame scene.Frame) {
 	if !c.Open() {
 		return
 	}
 	width, height := frame.Size()
-	renderer := c.resolvedRenderer()
-	c.list.DrawRows(frame.Sub(grid.Area(0, 0, width, min(height, c.MaxRows()))), func(view RowView, row Row[Candidate]) {
-		renderer.DrawRow(view.View, row.Item, row.Selected, view.Look)
-	})
-}
-
-func (r DefaultCompletionRenderer) DrawRow(v grid.View, candidate Candidate, selected bool, look Look) {
-	width, _ := v.Size()
-	style := look.Text
-	if selected {
-		style = style.Merge(look.Selection)
-		v.Fill(v.Bounds(), style)
-		if r.Marker != "" {
-			v.Text(0, 0, r.Marker, style.Merge(look.Accent))
-		}
-	}
-	at := r.prefix()
-	r.Indicator.Draw(v, at-r.Indicator.Width(), 0)
-	if at >= width {
-		return
-	}
-	shown := candidate.DisplayLabel()
-	accent := style.Merge(look.Accent)
-	label := text.Highlight(shown, candidate.LabelMatches, style, accent).Truncate(width-at, look.Ellipsis)
-	at += label.Draw(v, at, 0)
-	room := layout.Remaining(width, at, detailGap)
-	if room == 0 || candidate.Detail == "" {
-		return
-	}
-	detail := text.Highlight(candidate.Detail, candidate.DetailMatches, style.Merge(look.Subtle), accent).Truncate(room, look.Ellipsis)
-	detail.Draw(v, width-detail.Width(), 0)
+	c.list.Draw(frame.Sub(grid.Area(0, 0, width, min(height, c.MaxRows()))))
 }
 
 // Look is what the candidates are drawn with at present.
@@ -525,12 +353,6 @@ func (c *Completion) SetCurrentToken(value func() (Token, bool)) {
 	}
 }
 
-func (c *Completion) Renderer() CompletionRenderer { return c.renderer }
-
-func (c *Completion) SetRenderer(value CompletionRenderer) {
-	setting.Replace(c.Element(), &c.renderer, value)
-}
-
 func (c *Completion) MaxRows() int { return c.list.MaxRows() }
 
 // SetMaxRows panics for a negative limit. Zero selects DefaultCompletionRows.
@@ -547,21 +369,27 @@ func (c *Completion) SetAccept(value func(Candidate, Token)) {
 	})
 }
 
-// Bind follows document, cursor, selection and focus changes through CurrentToken.
-// The lookup runs on the owner and may Resolve immediately or return a function
-// cancelling its outstanding work. Acceptance does not reopen its own replacement.
-// The binding owns the popup until detached. The returned function stops
-// observing the editor and revokes the current request or offer. An interrupted
-// initial lookup performs the same cleanup before the panic propagates.
-// Bind panics for a nil editor, lookup or CurrentToken, or a second active binding.
-func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) func()) (detach func()) {
+// Bind asks Source whenever a change of the editor's text, cursor, selection or focus
+// changes CurrentToken, and closes the completion when that leaves no token. Accepting
+// a candidate does not ask about the text it put in place of the token.
+//
+// The binding owns the popup until detached. The returned function stops following the
+// editor and closes the completion. A first lookup that is interrupted does the same
+// before the panic propagates.
+// Bind panics for a nil editor, without a Source or CurrentToken, or for a second
+// active binding.
+func (c *Completion) Bind(editor *Editor) (detach func()) {
 	requireMutable(c.Element())
-	if editor == nil || lookup == nil || c.currentToken == nil || c.binding != nil {
+	if editor == nil || c.lookup == nil || c.currentToken == nil || c.binding != nil {
 		panic("base: invalid completion binding")
 	}
-	binding := &completionBinding{editor: editor, lookup: lookup}
+	binding := &completionBinding{editor: editor}
 	c.binding = binding
-	stop := editor.updates.changes.add(func(struct{}) { c.refresh(false) })
+	stop := editor.updates.changes.add(func(struct{}) {
+		if token, ok := c.CurrentToken(); !binding.observed(token, ok) {
+			c.ask(token, ok)
+		}
+	})
 	unbind := func() {
 		if c.binding != binding {
 			return
@@ -572,7 +400,7 @@ func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) 
 		c.Dismiss()
 	}
 	// Subscribe first so edits during the initial lookup are seen. Even a
-	// nested request must be revoked if the caller never receives unbind.
+	// nested lookup must be ended if the caller never receives unbind.
 	defer func() {
 		if detach == nil {
 			unbind()
@@ -582,28 +410,32 @@ func (c *Completion) Bind(editor *Editor, lookup func(CompletionRequest, Token) 
 	return unbind
 }
 
-func (c *Completion) refresh(force bool) {
-	b := c.binding
-	if b == nil || b.accepting {
-		return
-	}
-	token, ok := c.CurrentToken()
-	if !force && ok == b.active && token == b.last && b.target.Current(b.editor) {
-		return
-	}
-	b.observe(token, ok)
-	if !ok {
-		c.Dismiss()
-		return
-	}
-	c.begin(b.last, b.lookup)
-}
-
-// Refresh repeats a bound lookup after a change to the candidate source.
-// An explicitly dismissed token stays dismissed.
+// Refresh asks Source about the current token, again if need be, after a change to what
+// it searches or, without a binding, to the position CurrentToken reads. It closes the
+// completion when there is no token, and leaves a token the user closed it for alone.
+// Without a Source there is nothing to ask.
 func (c *Completion) Refresh() {
 	requireMutable(c.Element())
-	c.refresh(true)
+	if c.lookup != nil {
+		c.ask(c.CurrentToken())
+	}
+}
+
+func (c *Completion) ask(token Token, ok bool) {
+	if b := c.binding; b != nil {
+		if b.accepting {
+			return
+		}
+		b.observe(token, ok)
+	}
+	switch {
+	case !ok:
+		c.Dismiss()
+	case c.suppressed && c.token == token:
+		// Offering it again would undo the user's own dismissal.
+	case c.lookup.Ask(token.clone()):
+		c.replace(Token{}, false, nil)
+	}
 }
 
 // Submit resolves the host's submission key. A true result consumes it, including

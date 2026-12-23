@@ -52,9 +52,11 @@ func (f *requestFeedback) run(element scene.Element, request func() (scene.Actio
 	return true
 }
 
-func (f *requestFeedback) clear() {
+// settle replaces whatever is known with the outcome of something that is not a
+// request, such as a search. Nil clears it.
+func (f *requestFeedback) settle(err error) {
 	f.begin()
-	f.err = nil
+	f.err = err
 }
 
 // An invalid flag alone cannot tell a user or assistive client how to recover.

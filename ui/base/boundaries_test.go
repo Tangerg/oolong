@@ -91,21 +91,19 @@ func TestMeasuredGroupsKeepAxisUnitsDistinct(t *testing.T) {
 	}
 }
 
-type alternateCompletion struct{}
-
-func (alternateCompletion) Width(base.Candidate) int { return 9 }
-func (alternateCompletion) DrawRow(v grid.View, c base.Candidate, selected bool, look base.Look) {
-	mark := "-"
-	if selected {
-		mark = "+"
-	}
-	v.Text(0, 0, mark+c.Text, look.Text)
-}
-
 func TestCompletionCanReplaceItsAppearance(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	completion := base.NewCompletion(base.CompletionConfig{Renderer: alternateCompletion{}})
+	completion := base.NewCompletion(base.CompletionConfig{
+		Width: func(base.Candidate) int { return 9 },
+		Row: func(view base.RowView, row base.Row[base.Candidate]) {
+			mark := "-"
+			if row.Selected {
+				mark = "+"
+			}
+			view.Text(0, 0, mark+row.Item.Text, view.Look.Text)
+		},
+	})
 	completion.Offer(base.Token{}, []base.Candidate{{Text: "one", LabelMatches: []int{0}}, {Text: "two"}})
 	if completion.Width() != 9 || completion.Element().Measure(layout.Across, 0) != 9 {
 		t.Fatal("custom row width ignored")

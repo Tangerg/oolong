@@ -264,7 +264,8 @@ func (l *rows[T]) handles(row int, action keymap.Action) bool {
 }
 
 // Error is what went wrong with the latest request a key or a click made through a
-// row. It is shown below the rows until the next one.
+// row, or with the latest search of a [Picker]. It is shown below the rows until the
+// next one.
 func (l *rows[T]) Error() error { return l.feedback.err }
 
 func (l *rows[T]) navigate(action keymap.Action) bool {

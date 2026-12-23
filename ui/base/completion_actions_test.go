@@ -112,33 +112,74 @@ func TestCompletionActivationAcceptsTheAddressedCandidate(t *testing.T) {
 	}
 }
 
-func TestCompletionRejectsStaleQueriesAndRespectsDismissal(t *testing.T) {
-	token := base.Token{Query: "a"}
-	c := base.NewCompletion(base.CompletionConfig{CurrentToken: func() (base.Token, bool) { return token, true }})
-	old, _ := c.Begin(token)
-	token.Query = "b"
-	c.Begin(token)
-	token.Query = "a"
-	latest, ok := c.Begin(token)
-	results := []base.Candidate{{Text: "answer"}}
-	if !ok || !c.Pending() || c.Resolve(old, results) || !c.Pending() {
-		t.Fatal("an older, identical token displaced the active query")
+// aroundCursor is a completion that is not bound to an editor. The test moves token and
+// says whether there is one.
+func aroundCursor(token *base.Token, present *bool) (*base.Completion, *inquiries[base.Token, []base.Candidate]) {
+	asked := new(inquiries[base.Token, []base.Candidate])
+	return base.NewCompletion(base.CompletionConfig{
+		CurrentToken: func() (base.Token, bool) { return *token, *present }, Source: asked.source,
+	}), asked
+}
+
+func TestADismissedTokenIsNotLookedUpAgainUntilItHasChanged(t *testing.T) {
+	token, present := base.Token{Query: "a"}, true
+	c, asked := aroundCursor(&token, &present)
+	c.Refresh()
+	if !c.Pending() || c.Open() {
+		t.Fatal("the lookup is not pending")
 	}
-	if !c.Bindings().Handle(input.Key{Code: input.Esc}) || c.Pending() || c.Resolve(latest, results) || c.Open() {
+	dismiss := func() {
+		t.Helper()
+		if !c.Bindings().Handle(input.Key{Code: input.Esc}) || c.Pending() {
+			t.Fatal("escape did not end the lookup")
+		}
+	}
+	dismiss()
+	if asked.last().deliver([]base.Candidate{{Text: "late"}}); c.Open() {
 		t.Fatal("a dismissed lookup reopened the popup")
 	}
-	if _, start := c.Begin(token); start {
-		t.Fatal("dismissed token queried again without an edit")
+	if c.Refresh(); c.Pending() || len(*asked) != 1 {
+		t.Fatalf("asked %+v about a dismissed token without an edit", asked.queries())
 	}
-	token.Query = "ab"
-	next, start := c.Begin(token)
-	if !start || !c.Resolve(next, results) || c.Pending() || !c.Open() || c.Resolve(next, nil) {
-		t.Fatal("new token did not accept exactly one result")
+
+	for _, query := range []string{"ab", "a"} {
+		token.Query = query
+		c.Refresh()
 	}
-	stale, _ := c.Begin(token)
+	if len(*asked) != 3 {
+		t.Fatalf("an edit back to the dismissed token asked %+v", asked.queries())
+	}
+	dismiss()
+	for _, there := range []bool{false, true} {
+		present = there
+		c.Refresh()
+	}
+	if len(*asked) != 4 {
+		t.Fatalf("returning to the dismissed token asked %+v", asked.queries())
+	}
+}
+
+func TestCandidatesAreOnOfferOnlyForTheTokenAtTheCursor(t *testing.T) {
+	token, present := base.Token{Query: "a"}, true
+	c, asked := aroundCursor(&token, &present)
+	found := []base.Candidate{{Text: "answer"}}
+	c.Refresh()
+	if asked.last().deliver(found); c.Pending() || !c.Open() {
+		t.Fatal("the token did not get its candidates")
+	}
+	// What the source searches has changed, so the earlier candidates mean nothing.
+	if c.Refresh(); !c.Pending() || c.Open() {
+		t.Fatal("the earlier candidates are still on offer")
+	}
+	// The cursor moves without telling the completion.
 	token.Query = "other"
-	if c.Resolve(stale, results) || c.Open() {
-		t.Fatal("moving away from the query accepted the late result")
+	if asked.last().deliver(found); c.Open() {
+		t.Fatal("candidates for another token are on offer")
+	}
+	c.Refresh()
+	present = false
+	if c.Refresh(); asked.last().ended() == nil || c.Pending() {
+		t.Fatal("a token the cursor left is still looked up")
 	}
 }
 

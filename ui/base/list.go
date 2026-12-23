@@ -18,6 +18,9 @@ type List[T any] struct {
 	collection[T]
 	arrangement
 	sortColumns []func(a, b T) int
+	// awaiting is set by a [Picker], whose query then decides the pattern. It reports
+	// whether what matches the query is still being looked up.
+	awaiting func() bool
 }
 
 // arrangement decides which items have a row and in what order.
@@ -60,7 +63,11 @@ func NewList[T any](config ListConfig[T]) *List[T] {
 		actions = append(actions, l.sortAction(), l.clearSortAction())
 	}
 	l.present(config.RowsConfig, listKeys, func() scene.Semantic {
-		return scene.Semantic{Role: role, Name: l.Pattern()}
+		semantic := scene.Semantic{Role: role, Name: l.Pattern()}
+		if l.awaiting != nil && l.awaiting() {
+			semantic.State = scene.StateBusy
+		}
+		return semantic
 	}, actions...)
 	l.SetItems(config.Items)
 	return l
@@ -234,6 +241,12 @@ func matching(pattern string) *fuzzy.Matcher {
 func (l *List[T]) patternAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[string, string]{
 		ID: scene.ActionFill, Label: "Set filter pattern",
+		Availability: func(string) scene.Availability {
+			if l.awaiting != nil {
+				return scene.Unavailable("the pattern follows a query")
+			}
+			return scene.Availability{}
+		},
 		Run: func(_ context.Context, pattern string) (scene.ActionResult[string], error) {
 			before := l.contentRevision
 			l.SetPattern(pattern)

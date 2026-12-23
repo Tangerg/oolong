@@ -110,22 +110,14 @@ func TestStandaloneQueriesUseTheSamePurePhaseAsSceneQueries(t *testing.T) {
 	}
 }
 
-type measuringCompletion struct {
-	base.DefaultCompletionRenderer
-	measure func()
-}
-
-func (r measuringCompletion) Width(candidate base.Candidate) int {
-	r.measure()
-	return r.DefaultCompletionRenderer.Width(candidate)
-}
-
 func TestCompletionCannotDismissItselfWhileComputingItsWidth(t *testing.T) {
-	c := base.NewCompletion(base.CompletionConfig{})
-	c.SetRenderer(measuringCompletion{measure: func() { c.Dismiss() }})
+	var c *base.Completion
+	c = base.NewCompletion(base.CompletionConfig{Width: func(candidate base.Candidate) int {
+		c.Dismiss()
+		return candidate.Width()
+	}})
 	c.Offer(base.Token{}, []base.Candidate{{Text: "abc"}})
-	var failure error
-	func() { defer func() { failure, _ = recover().(error) }(); c.Width() }()
+	failure, _ := configurationFailure(func() { c.Width() }).(error)
 	if !errors.Is(failure, scene.ErrBusy) || !c.Open() {
 		t.Fatalf("measurement changed its own offer: failure=%v open=%v", failure, c.Open())
 	}

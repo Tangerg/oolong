@@ -1,13 +1,16 @@
 package base_test
 
 import (
+	"maps"
 	"reflect"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
+	"github.com/Tangerg/oolong/ui/core/fuzzy"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
+	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
@@ -67,13 +70,52 @@ func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
 	}
 }
 
-func TestCompletionRightAlignsItsTruncatedDetailProjection(t *testing.T) {
-	surface := grid.NewSurface(6, 1)
-	base.DefaultCompletionRenderer{}.DrawRow(surface.View(), base.Candidate{Text: "C", Detail: "界界"}, false, base.Look{})
+// paintCandidate draws one row of candidates by itself.
+func paintCandidate(width int, look base.Look, row base.Row[base.Candidate]) *grid.Surface {
+	surface := grid.NewSurface(width, 1)
+	base.PaintCandidate(base.RowView{View: surface.View(), Look: look}, row)
+	return surface
+}
+
+func TestACandidateRightAlignsItsTruncatedDetail(t *testing.T) {
+	surface := paintCandidate(6, base.Look{}, base.Row[base.Candidate]{Item: base.Candidate{Text: "C", Detail: "界界"}})
 	if got, want := surface.Rows()[0], "C   界"; got != want {
 		t.Fatalf("completion = %q, want %q", got, want)
 	}
 	if got, ok := surface.CellAt(5, 0); !ok || got.Width() != 0 {
 		t.Fatalf("rightmost column = %+v, want the detail's continuation", got)
+	}
+}
+
+func TestACandidatePicksOutWhatMatchedInEachPartOfItsRow(t *testing.T) {
+	accent := grid.Style{Attr: grid.Bold}
+	for _, tc := range []struct {
+		name     string
+		row      base.Row[base.Candidate]
+		width    int
+		accented map[int]string
+	}{
+		// A prefix moves the offsets of a label and leaves those of its detail.
+		{"decorated", base.Row[base.Candidate]{Item: base.Candidate{
+			Text: "insert", Label: "字", Detail: "blue", LabelMatches: []int{0}, DetailMatches: []int{1},
+		}.WithPrefix("›")}, 9, map[int]string{1: "字", 6: "l"}},
+		{"after a tab", base.Row[base.Candidate]{Item: base.Candidate{Text: "f\t界", LabelMatches: []int{2}}}, 12, map[int]string{8: "界"}},
+		// A list narrowed by a pattern knows better than the candidate why it is shown.
+		{"pattern", base.Row[base.Candidate]{
+			Item: base.Candidate{Text: "abc", LabelMatches: []int{0}}, Text: "abc", Match: fuzzy.Match{At: []int{2}},
+		}, 3, map[int]string{2: "c"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			surface := paintCandidate(tc.width, base.Look{Accent: accent}, tc.row)
+			picked := map[int]string{}
+			for x := range tc.width {
+				if cell := gridtest.CellAt(surface, x, 0); cell.Style == accent && cell.Content() != "" {
+					picked[x] = cell.Content()
+				}
+			}
+			if !maps.Equal(picked, tc.accented) {
+				t.Fatalf("picked out %v in %q, want %v", picked, surface.Rows()[0], tc.accented)
+			}
+		})
 	}
 }

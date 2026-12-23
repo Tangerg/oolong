@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -112,30 +111,6 @@ func BenchmarkCodeClippedDraw(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		code.Draw(view)
-	}
-}
-
-func BenchmarkPaletteClippedDraw(b *testing.B) {
-	const (
-		rows    = 10_000
-		visible = 40
-	)
-	found := make([]base.Candidate, rows)
-	for i := range found {
-		found[i] = base.Candidate{
-			Text: "inspect-session", Detail: "Inspect a running session",
-			LabelMatches: []int{0, 2, 5},
-		}
-	}
-	palette := kit.Palette{Candidates: found, Selected: rows / 2}
-	surface := grid.NewSurface(80, visible)
-	view := surface.View().Sub(grid.Area(0, -rows/2, 80, rows))
-
-	b.ReportAllocs()
-	b.ReportMetric(visible, "visible-rows/op")
-	b.ResetTimer()
-	for b.Loop() {
-		palette.Draw(view)
 	}
 }
 

@@ -90,7 +90,7 @@ func (f *Form) SubmitWith(collect func(*Field) error) (scene.ActionResult[Submis
 	id := SubmissionID{identity: new(byte)}
 	f.supersede(func() {
 		f.problem = nil
-		f.cancelFeedback.clear()
+		f.cancelFeedback.settle(nil)
 		f.attempt = Submission{ID: id, State: SubmissionIdle}
 		f.submitted = nil
 		// Validation may exit without returning after the previous attempt was revoked.
@@ -168,7 +168,7 @@ func (f *Form) complete(outcome SubmissionOutcome) {
 	}
 	f.attempt.State, f.attempt.Err = state, outcome.Err
 	f.problem = nil
-	f.cancelFeedback.clear()
+	f.cancelFeedback.settle(nil)
 	f.element.Invalidate()
 }
 

@@ -198,28 +198,38 @@ func TestKillPreservesValuesUntilReset(t *testing.T) {
 	}
 }
 
+// afterHash is a completion of what follows a "#" in an editor.
+func afterHash(e *base.Editor, config base.CompletionConfig) *base.Completion {
+	config.CurrentToken = func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) }
+	return base.NewCompletion(config)
+}
+
 func TestBoundCompletionTracksPositionAndOwnsAcceptance(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
-	token := func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) }
-	c := base.NewCompletion(base.CompletionConfig{CurrentToken: token, Accept: func(base.Candidate, base.Token) { e.SetText("#accepted") }})
-	var requests []base.CompletionRequest
-	var cancelled int
-	defer c.Bind(e, func(r base.CompletionRequest, _ base.Token) func() {
-		requests = append(requests, r)
-		return func() { cancelled++ }
-	})()
+	var asked inquiries[base.Token, []base.Candidate]
+	c := afterHash(e, base.CompletionConfig{
+		Accept: func(base.Candidate, base.Token) { e.SetText("#accepted") }, Source: asked.source,
+	})
+	defer c.Bind(e)()
 	e.SetText("x\nz #ab")
 	e.MoveLeft()
-	q, ok := token()
-	if !ok || q.Query != "a" || q.PrefixStart() != 2 || !q.EndsLine(e) || len(requests) != 2 || cancelled != 1 || !c.Submit(false) {
-		t.Fatalf("query=%v requests=%d cancelled=%d", q, len(requests), cancelled)
+	if len(asked) != 2 || asked[0].ended() == nil || asked[1].ended() != nil {
+		t.Fatalf("asked %+v", asked.queries())
 	}
-	rows := []base.Candidate{{Text: "abc"}}
-	if c.Resolve(requests[0], rows) || !c.Resolve(requests[1], rows) || !c.Submit(false) {
-		t.Fatal("incorrect reply routing")
+	if q := asked[1].query; q.Query != "a" || q.PrefixStart() != 2 || !q.EndsLine(e) {
+		t.Fatalf("query = %+v", q)
 	}
-	if e.Text() != "#accepted" || c.Pending() || len(requests) != 2 {
-		t.Fatal("acceptance triggered another lookup")
+	// Accepting too early must not reach whatever else answers the key.
+	if !c.Submit(false) || !c.Bindings().Handle(key(input.Tab)) || !c.Pending() {
+		t.Fatal("a pending lookup let an acceptance through")
+	}
+	asked[1].deliver([]base.Candidate{{Text: "abc"}})
+	if !c.Submit(false) || e.Text() != "#accepted" || c.Pending() || len(asked) != 2 {
+		t.Fatalf("acceptance left %q and asked %+v", e.Text(), asked.queries())
+	}
+	c.SetCurrentToken(func() (base.Token, bool) { return base.Token{Query: "elsewhere"}, true })
+	if !c.Pending() || asked.last().query.Query != "elsewhere" {
+		t.Fatalf("another rule for the token asked %+v", asked.queries())
 	}
 }
 
@@ -256,97 +266,59 @@ func TestBorrowedHistoryRestoresDistinctDraft(t *testing.T) {
 	}
 }
 
-func TestInitialLookupPanicDetachesItsBinding(t *testing.T) {
-	e := base.NewEditor(base.EditorConfig{})
-	e.SetText("#first")
-	c := base.NewCompletion(base.CompletionConfig{CurrentToken: func() (base.Token, bool) {
-		return e.TokenAtCursor(base.Trigger{Prefix: "#"})
-	}})
-	var abandoned base.CompletionRequest
-	func() {
-		defer func() {
-			if got := recover(); got != "lookup failed" {
-				t.Fatalf("lookup panic = %v", got)
-			}
-		}()
-		c.Bind(e, func(request base.CompletionRequest, _ base.Token) func() {
-			abandoned = request
-			panic("lookup failed")
-		})
+// panicking runs work that has to panic with want.
+func panicking(t *testing.T, want string, work func()) {
+	t.Helper()
+	defer func() {
+		if got := recover(); got != want {
+			t.Fatalf("panic = %v, want %q", got, want)
+		}
 	}()
-	if c.Pending() || c.Resolve(abandoned, []base.Candidate{{Text: "stale"}}) {
-		t.Fatal("failed Bind left a deliverable request without a detach handle")
-	}
-	var queries []string
-	defer c.Bind(e, func(request base.CompletionRequest, token base.Token) func() {
-		queries = append(queries, token.Query)
-		c.Resolve(request, []base.Candidate{{Text: token.Query}})
-		return nil
-	})()
-	e.SetText("#second")
-	if len(queries) != 2 || queries[0] != "first" || queries[1] != "second" {
-		t.Fatalf("rebound lookups = %v", queries)
-	}
+	work()
 }
 
-func TestInterruptedLookupCannotConsumeTheSubmitKey(t *testing.T) {
-	for _, mode := range []string{"lookup", "cancel"} {
-		t.Run(mode, func(t *testing.T) {
-			e := base.NewEditor(base.EditorConfig{})
-			e.SetText("#initial")
-			c := base.NewCompletion(base.CompletionConfig{CurrentToken: func() (base.Token, bool) {
-				return e.TokenAtCursor(base.Trigger{Prefix: "#"})
-			}})
-			var prior base.CompletionRequest
-			defer c.Bind(e, func(request base.CompletionRequest, token base.Token) func() {
-				switch token.Query {
-				case "initial":
-					prior = request
-					return func() {
-						if mode == "cancel" {
-							panic(mode)
-						}
-					}
-				case "broken":
-					panic(mode)
-				}
-				c.Resolve(request, []base.Candidate{{Text: token.Query}})
-				return nil
-			})()
-			func() {
-				defer func() {
-					if got := recover(); got != mode {
-						t.Fatalf("panic = %v", got)
-					}
-				}()
-				e.SetText("#broken")
-			}()
-			if c.Submit(false) || c.Pending() || c.Resolve(prior, []base.Candidate{{Text: "stale"}}) {
-				t.Fatal("aborted lookup left an unreachable request consuming submission")
-			}
-			e.SetText("#again")
-			if got, open := c.Current(); !open || got.Text != "again" {
-				t.Fatalf("next lookup = %+v, open = %t", got, open)
-			}
-		})
+func TestALookupThatPanicsLeavesTheSubmitKeyAndTheBindingAlone(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{})
+	var queries []string
+	c := afterHash(e, base.CompletionConfig{Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
+		queries = append(queries, token.Query)
+		if token.Query == "broken" {
+			panic("lookup failed")
+		}
+		deliver([]base.Candidate{{Text: token.Query}})
+	}})
+
+	// A binding left behind by the first lookup would refuse the second one.
+	e.SetText("#broken")
+	panicking(t, "lookup failed", func() { c.Bind(e) })
+	e.SetText("#first")
+	defer c.Bind(e)()
+
+	panicking(t, "lookup failed", func() { e.SetText("#broken") })
+	if c.Submit(false) || c.Pending() {
+		t.Fatal("a lookup nobody can answer consumed the submission")
+	}
+	e.SetText("#again")
+	if got, open := c.Current(); !open || got.Text != "again" || len(queries) != 4 {
+		t.Fatalf("after the panic %+v is on offer, asked %q", got, queries)
 	}
 }
 
 func TestBoundAcceptanceDuringEditorNotificationDoesNotReopen(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
-	c := base.NewCompletion(base.CompletionConfig{
-		CurrentToken: func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) },
-		Accept:       func(candidate base.Candidate, _ base.Token) { e.SetText("#" + candidate.Text) },
-	})
+	var c *base.Completion
 	var lookups []string
-	defer c.Bind(e, func(r base.CompletionRequest, token base.Token) func() {
-		lookups = append(lookups, token.Query)
-		c.Resolve(r, []base.Candidate{{Text: "result"}})
-		if token.Query == "q" && !c.Submit(false) {
-			t.Fatal("ready candidate was not accepted")
-		}
-		return nil
-	})()
+	c = afterHash(e, base.CompletionConfig{
+		Accept: func(candidate base.Candidate, _ base.Token) { e.SetText("#" + candidate.Text) },
+		Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
+			lookups = append(lookups, token.Query)
+			deliver([]base.Candidate{{Text: "result"}})
+			if token.Query == "q" && !c.Submit(false) {
+				t.Fatal("ready candidate was not accepted")
+			}
+		},
+	})
+	defer c.Bind(e)()
 	e.SetText("#q")
 	if c.Open() || c.Pending() || len(lookups) != 1 || e.Text() != "#result" {
 		t.Fatalf("acceptance reopened its replacement: text=%q lookups=%v", e.Text(), lookups)
@@ -357,49 +329,33 @@ func TestBoundAcceptanceDuringEditorNotificationDoesNotReopen(t *testing.T) {
 	}
 }
 
-func TestAbortingLookupPreservesASupersedingOffer(t *testing.T) {
+func TestAnOfferMadeDuringALookupOutlivesIt(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
-	c := base.NewCompletion(base.CompletionConfig{
-		CurrentToken: func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) },
-	})
-	defer c.Bind(e, func(_ base.CompletionRequest, token base.Token) func() {
+	var c *base.Completion
+	c = afterHash(e, base.CompletionConfig{Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
 		c.Offer(token, []base.Candidate{{Text: "replacement"}})
+		deliver([]base.Candidate{{Text: "late"}})
 		panic("after replacement")
-	})()
-	func() {
-		defer func() {
-			if got := recover(); got != "after replacement" {
-				t.Fatalf("panic = %v", got)
-			}
-		}()
-		e.SetText("#q")
-	}()
+	}})
+	defer c.Bind(e)()
+	panicking(t, "after replacement", func() { e.SetText("#q") })
 	if row, open := c.Current(); !open || row.Text != "replacement" {
 		t.Fatalf("newer offer was lost: %+v, open = %t", row, open)
 	}
 }
 
-func TestFailedBindRevokesARequestStartedByANestedEdit(t *testing.T) {
+func TestFailedBindEndsALookupStartedByANestedEdit(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{Initial: "#first"})
-	c := base.NewCompletion(base.CompletionConfig{CurrentToken: func() (base.Token, bool) { return e.TokenAtCursor(base.Trigger{Prefix: "#"}) }})
-	var abandoned base.CompletionRequest
-	var cancelled int
-	func() {
-		defer func() {
-			if p := recover(); p != "interrupted" {
-				t.Fatalf("panic = %v", p)
-			}
-		}()
-		c.Bind(e, func(req base.CompletionRequest, token base.Token) func() {
-			if token.Query == "first" {
-				e.SetText("#nested")
-				panic("interrupted")
-			}
-			abandoned = req
-			return func() { cancelled++ }
-		})
-	}()
-	if cancelled != 1 || c.Submit(false) || c.Resolve(abandoned, []base.Candidate{{Text: "late"}}) {
-		t.Fatalf("failed binding cancelled %d times, pending=%t", cancelled, c.Pending())
+	var asked inquiries[base.Token, []base.Candidate]
+	c := afterHash(e, base.CompletionConfig{Source: func(ctx context.Context, token base.Token, deliver func([]base.Candidate)) {
+		asked.source(ctx, token, deliver)
+		if token.Query == "first" {
+			e.SetText("#nested")
+			panic("interrupted")
+		}
+	}})
+	panicking(t, "interrupted", func() { c.Bind(e) })
+	if nested := asked.last(); nested.query.Query != "nested" || nested.ended() == nil || c.Submit(false) {
+		t.Fatalf("failed binding left %+v waiting: %v, pending = %t", nested.query, nested.ended(), c.Pending())
 	}
 }

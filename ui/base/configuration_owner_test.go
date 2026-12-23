@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -84,7 +85,6 @@ func TestMountedConfigurationChangesShareTheOwnersMutationBoundary(t *testing.T)
 		{"completion token", completion.Element(), func() {
 			completion.SetCurrentToken(func() (base.Token, bool) { return base.Token{Query: "query"}, true })
 		}, func() any { token, _ := completion.CurrentToken(); return token.Query }, "query"},
-		{"completion renderer", completion.Element(), func() { completion.SetRenderer(base.DefaultCompletionRenderer{}) }, func() any { return completion.Renderer() }, base.DefaultCompletionRenderer{}},
 		{"completion rows", completion.Element(), func() { completion.SetMaxRows(2) }, func() any { return completion.MaxRows() }, 2},
 		{"completion accept", completion.Element(), func() { completion.SetAccept(func(base.Candidate, base.Token) {}) }, func() any { return completion.Accept() != nil }, true},
 		{"completion keys", completion.Element(), func() { completion.Bindings().SetMap(&keys) }, func() any { return completion.Bindings().Map() }, &keys},
@@ -246,9 +246,14 @@ func TestInvalidConfigurationIsRefusedBeforePublication(t *testing.T) {
 		"slider bounds":   func() { base.NewSlider(base.SliderConfig{Minimum: 2, Maximum: 1}) },
 		"form gap":        func() { base.NewForm(base.FormConfig{Gap: -1}) },
 		"completion rows": func() { base.NewCompletion(base.CompletionConfig{MaxRows: -1}) },
-		"tabs gap":        func() { base.NewTabs(base.TabsConfig{Gap: -1}) },
-		"sticky gap":      func() { base.NewSticky(base.StickyConfig{Gap: -1}) },
-		"sticky minimum":  func() { base.NewSticky(base.StickyConfig{MinHeight: -1}) },
+		"lookup source":   func() { base.NewLookup(base.LookupConfig[int, int]{Answered: func(int, int) {}}) },
+		"lookup answered": func() {
+			base.NewLookup(base.LookupConfig[int, int]{Source: func(context.Context, int, func(int)) {}})
+		},
+		"picker parts":   func() { base.NewPicker(base.PickerConfig[int]{List: base.NewList(base.ListConfig[int]{})}) },
+		"tabs gap":       func() { base.NewTabs(base.TabsConfig{Gap: -1}) },
+		"sticky gap":     func() { base.NewSticky(base.StickyConfig{Gap: -1}) },
+		"sticky minimum": func() { base.NewSticky(base.StickyConfig{MinHeight: -1}) },
 	} {
 		t.Run("construction/"+name, func(t *testing.T) {
 			if configurationFailure(construct) == nil {

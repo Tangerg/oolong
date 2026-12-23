@@ -122,10 +122,11 @@ type rowTarget struct {
 	action keymap.Action
 }
 
-// label draws what a row reads as from column x, picking out what matched.
-func (v RowView) label(x int, value string, matched []int, style grid.Style) {
+// label draws what a row reads as from column x, picking out what matched, and returns
+// the columns it took.
+func (v RowView) label(x int, value string, matched []int, style grid.Style) int {
 	width, _ := v.Size()
-	text.Highlight(value, matched, style, style.Merge(v.Look.Accent)).
+	return text.Highlight(value, matched, style, style.Merge(v.Look.Accent)).
 		Truncate(layout.Remaining(width, x), v.Look.Ellipsis).Draw(v.View, x, 0)
 }
 

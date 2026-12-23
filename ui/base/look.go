@@ -9,8 +9,8 @@ import (
 )
 
 // Look supplies semantic styles and marks to this package's default painters. Its
-// zero value uses terminal colors and no marks. Custom row painters and completion
-// renderers receive the same roles while owning their own row layout.
+// zero value uses terminal colors and no marks. Custom row painters receive the same
+// roles while owning their own row layout.
 type Look struct {
 	Text, Label, Subtle grid.Style
 	Selection, Accent   grid.Style

@@ -166,6 +166,15 @@ func DefaultListKeys() *keymap.Map {
 	return m
 }
 
+// DefaultPickerKeys are the list's keys that a line of text has no use for: Home and End
+// stay with the query.
+func DefaultPickerKeys() *keymap.Map {
+	m := DefaultListKeys()
+	m.Rebind(SelectFirst)
+	m.Rebind(SelectLast)
+	return m
+}
+
 func DefaultScrollKeys() *keymap.Map {
 	return verticalKeys(verticalActions{
 		up: ScrollUp, down: ScrollDown,
@@ -310,6 +319,7 @@ var (
 	activationKeys  = sync.OnceValue(DefaultActivationKeys)
 	editorKeys      = sync.OnceValue(DefaultEditorKeys)
 	listKeys        = sync.OnceValue(DefaultListKeys)
+	pickerKeys      = sync.OnceValue(DefaultPickerKeys)
 	scrollKeys      = sync.OnceValue(DefaultScrollKeys)
 	completionKeys  = sync.OnceValue(DefaultCompletionKeys)
 	dialogKeys      = sync.OnceValue(DefaultDialogKeys)

@@ -1,6 +1,7 @@
 package kit_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/gridtest"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -94,6 +96,62 @@ func ExampleEditor_typing() {
 	// Output:
 	// hello
 	// |› hello     |
+}
+
+// A command palette is a picker over the registry: Commands ranks and marks the rows,
+// PaintCandidate shows them, and the footer has the words for finding nothing.
+func ExampleNewPicker_commands() {
+	scenes := scenetest.New()
+	defer scenes.Close()
+
+	var commands base.Commands[func()]
+	commands.Add(base.Command{Name: "open", Title: "open a file"}, func() { fmt.Println("opening") })
+	commands.Add(base.Command{Name: "close", Title: "close this pane and its files"}, func() { fmt.Println("closing") })
+
+	var palette *base.Picker[base.Candidate]
+	palette = kit.NewPicker(kit.PickerConfig[base.Candidate]{
+		Scope: kit.Dark(kit.ASCII()).Scope(), Placeholder: "command",
+		List: base.ListConfig[base.Candidate]{
+			Text: base.Candidate.DisplayLabel, Row: base.PaintCandidate,
+			Act: func(_ context.Context, row base.Candidate, _ keymap.Action) (scene.ActionState, error) {
+				if _, run, ok := commands.Lookup(row.Text); ok {
+					run()
+				}
+				return scene.Applied, nil
+			},
+		},
+		Source: func(_ context.Context, query string, deliver func(base.Matches[base.Candidate])) {
+			deliver(base.Matches[base.Candidate]{Items: commands.Candidates(query, func(c base.Command) string { return c.Title })})
+		},
+		Footer: scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
+			if palette.List().Shown() == 0 {
+				kit.Label{Text: "no such command"}.Draw(frame.View)
+			}
+		}}),
+	})
+	palette.Reset()
+	root := scenes.Mount(palette)
+	show(28, 4, root.Draw)
+	root.Handle(input.Key{Rune: 'c'})
+	show(28, 4, root.Draw)
+	root.Handle(input.Key{Code: input.Enter})
+	root.Handle(input.Key{Rune: 'x'})
+	show(28, 4, root.Draw)
+
+	// Output:
+	// |> command                   |
+	// |open             open a file|
+	// |close  close this pane an...|
+	// |                            |
+	// |> c                         |
+	// |close  close this pane an...|
+	// |                            |
+	// |                            |
+	// closing
+	// |> cx                        |
+	// |                            |
+	// |                            |
+	// |no such command             |
 }
 
 func ExampleEntry() {

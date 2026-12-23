@@ -135,7 +135,7 @@ func (f *Form) Set(fields ...*Field) {
 				f.attempt = Submission{}
 				f.submitted = nil
 				f.problem = nil
-				f.cancelFeedback.clear()
+				f.cancelFeedback.settle(nil)
 				notify()
 			})
 		})

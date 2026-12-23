@@ -38,15 +38,13 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig` 和 `TranscriptConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.Look`）必须留空，设置会触发构造错误。
 
-`NewPicker` 组合单行编辑器和显示匹配项的列表。列表在 `PickerConfig.List` 中配置，用户选中的条目交给它的 `Act`。导航和激活针对匹配项，查询框保持焦点。`Reset` 启动新搜索并清除旧撤销历史。
-
-`PickerConfig.Source` 接收每次查询，包括重置。在界面线程交付一次结果，同时传入本地筛选模式，已排序时传空模式。等待期间清空列表。用 `Status` 显示进度或错误。关闭时调用 `Picker.Stop` 撤销迟到的结果并取消等待中的工作。
+`NewPicker` 为 `base.Picker` 排好版面：一行搜索框、显示匹配项的列表，以及可选的 `Footer` 行。列表在 `PickerConfig.List` 中配置，用户选中的条目交给它的 `Act`。每次搜索后页脚都会重绘，可以用它显示匹配数，或者说明仍在查找。应用自己的按键（例如离开）用 `base.NewShortcuts` 包在选择器外面。
 
 `DiffCode` 渲染包含新旧行号和可选注释行的 `DiffRow`。复制与搜索使用同一组渲染行。
 
 ## 命令面板
 
-`kit.Palette` 和补全列表接收同一组候选。用 `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` 把标题也纳入搜索，再调用 `kit.Palette{Candidates: rows, Selected: index, Theme: theme}.Draw(view)`。面板保持传入的顺序。用 `rows[i] = rows[i].WithPrefix("/")` 装饰名称后，标题里的高亮位置保持不变。
+命令面板就是在命令登记表上搜索的选择器。给它的列表设置 `Text: base.Candidate.DisplayLabel` 和 `Row: base.PaintCandidate`，让 `PickerConfig.Source` 交付 `base.Matches[base.Candidate]{Items: rows}`，其中 `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` 把标题也纳入搜索。各行保持登记表给出的顺序，并像补全列表那样标出名称和标题里匹配的部分。没有找到时，在 `Footer` 里说明。用 `rows[i] = rows[i].WithPrefix("/")` 装饰名称后，高亮位置保持不变。
 
 ## 主题所有权
 
