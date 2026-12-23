@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+Going back to a width at which a layout failed tries again. `preparation.Queue` used to repeat the old error, and kept the content that had failed in memory.
+
 `Snapshot.Candidate` refuses a value that another root has staged. That root could still abort its frame, and the value would then have been in force only where it had been read.
 
 A control that has left the screen is no longer kept in memory by the last frames that showed it.

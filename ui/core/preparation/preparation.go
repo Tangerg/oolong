@@ -37,9 +37,9 @@ type Queue struct {
 	// work only adds to what waits.
 	busy      bool
 	documents []rendering
-	wanted    frame
-	failed    failure
-	layout    *program.Task
+	// wanted is the latest frame until nothing in it is left to lay out.
+	wanted *request
+	layout *program.Task
 }
 
 // New panics without a runtime or a scope.
@@ -125,10 +125,11 @@ func (f frame) prepared() bool {
 	return true
 }
 
-// failure is a frame that cannot be laid out. Asking again would only repeat it,
-// until the content or the width is a different one.
-type failure struct {
+// request is a frame that has to be laid out. A worker reports to the request it was
+// started for, so what it finds out about a frame nobody wants any more ends with that.
+type request struct {
 	frame
+	// err is why the frame cannot be laid out. Asking again would only repeat it.
 	err error
 }
 
@@ -141,23 +142,24 @@ type failure struct {
 // for what is missing. It keeps answering true for what is prepared.
 func (q *Queue) Ready(width int, shown Content) (bool, error) {
 	asked := frameOf(shown, width)
-	// The latest frame is the only one that will be painted.
-	q.wanted = frame{}
 	if asked.prepared() {
+		q.wanted = nil
 		return !q.layingOut(), nil
 	}
-	switch cause := context.Cause(q.scope.Context()); {
-	case errors.Is(cause, program.ErrScopeClosed):
-		return false, cause
-	case cause == nil && q.failed.frame != asked:
-		q.wanted = asked
+	if cause := context.Cause(q.scope.Context()); cause != nil {
+		q.wanted = nil
+		if errors.Is(cause, program.ErrScopeClosed) {
+			return false, cause
+		}
+		return false, nil
+	}
+	current := q.wanted
+	if current == nil || current.frame != asked {
+		current = &request{frame: asked}
+		q.wanted = current
 		q.advance()
 	}
-	// The start can have been refused just now.
-	if q.failed.frame == asked {
-		return false, q.failed.err
-	}
-	return false, nil
+	return false, current.err
 }
 
 // layingOut holds a frame back even when its own width is prepared, because the
@@ -180,8 +182,8 @@ func (q *Queue) layingOut() bool {
 func (q *Queue) advance() {
 	for !q.busy {
 		switch {
-		case q.wanted != frame{}:
-			q.layOut()
+		case q.wanted != nil && q.wanted.err == nil:
+			q.layOut(q.wanted)
 		case len(q.documents) > 0:
 			next := q.documents[0]
 			q.documents = slices.Delete(q.documents, 0, 1)
@@ -216,12 +218,11 @@ func (q *Queue) render(next rendering) {
 	})
 }
 
-func (q *Queue) layOut() {
-	next := q.wanted
-	q.wanted = frame{}
+func (q *Queue) layOut(next *request) {
 	// The content can have changed since the frame asked.
 	bodies := slices.Collect(next.unprepared())
 	if len(bodies) == 0 {
+		q.wanted = nil
 		return
 	}
 	q.layout = q.start(func(ctx context.Context) (struct{}, error) {
@@ -233,7 +234,7 @@ func (q *Queue) layOut() {
 		return struct{}{}, nil
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			q.failed = failure{frame: next, err: err}
+			next.err = err
 			return
 		}
 		next.content.RetryPublication()

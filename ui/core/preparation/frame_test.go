@@ -3,9 +3,11 @@ package preparation_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"testing"
 	"testing/synctest"
+	"weak"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -186,6 +188,61 @@ func TestAFailedLayoutIsNotTriedAgainUntilSomethingElseIsAskedFor(t *testing.T) 
 				t.Error("the failure of the old body outlived it")
 			}
 		})
+	})
+}
+
+func TestAFailureEndsWithTheFrameItWasAbout(t *testing.T) {
+	inSession(t, 0, func(s *session) {
+		held, release := gate(t)
+		failing := &body{hold: held, err: errBroken}
+		shown, newer := showing(failing), showing(&body{})
+		s.do(func() { s.frame(40, shown) })
+		s.do(func() { s.frame(40, newer) })
+		release()
+		s.do(func() {})
+		s.do(func() {
+			if !s.frame(40, newer) {
+				t.Error("a frame inherited the failure of the one it replaced")
+			}
+			if s.frame(40, shown) {
+				t.Error("painted without a layout")
+			}
+		})
+		s.do(func() {
+			if _, err := s.queue.Ready(40, shown); !errors.Is(err, errBroken) {
+				t.Errorf("err = %v", err)
+			}
+		})
+
+		// The body can be laid out by now, and every width is asked for once.
+		failing.err = nil
+		for _, width := range []int{80, 40} {
+			s.do(func() { s.frame(width, shown) })
+			s.do(func() {
+				if !s.frame(width, shown) {
+					t.Errorf("no layout at %d", width)
+				}
+			})
+		}
+		if !slices.Equal(failing.widths, []int{40, 40, 80, 40}) {
+			t.Errorf("laid out at %v", failing.widths)
+		}
+	})
+}
+
+func TestAFrameThatFailedIsNotKept(t *testing.T) {
+	inSession(t, 0, func(s *session) {
+		failed := func() weak.Pointer[page] {
+			shown := showing(&body{err: errBroken})
+			s.do(func() { s.frame(screenWidth, shown) })
+			return weak.Make(shown)
+		}()
+		s.do(func() { s.frame(screenWidth, showing(line("passive"))) })
+		runtime.GC()
+		if failed.Value() != nil {
+			t.Error("the queue still holds content that is no longer shown")
+		}
+		runtime.KeepAlive(s.queue)
 	})
 }
 
