@@ -10,6 +10,8 @@ A control that has left the screen is no longer kept in memory by the last frame
 
 `Attached` in `scene.ElementConfig` reports that an element has come into a scene, as `Detached` reports that it has left.
 
+Reversing the sort of a list no longer sorts it again. For 10,000 rows this takes about 40 µs. It used to take 1.3 ms if the items came in random order.
+
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
@@ -70,7 +72,7 @@ A control in a form shows its own trouble, such as a failed paste, on a row of i
 
 A click on a tab opens it when the button is released, so a press can still be taken back by moving away.
 
-Sorting 10,000 rows takes half the time and a third of the memory. Opening a branch of a small tree takes a quarter of the time. A settings page allocates 60% less per frame, and a tree 40% less.
+Reversing the sort of a list allocates 80% less. For 10,000 rows it takes half the time if the items come in the order of the column, and more than three times as long if they do not. Opening a branch of a small tree takes a quarter of the time. A settings page allocates 60% less per frame, and a tree 40% less.
 
 ### Breaking changes
 

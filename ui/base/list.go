@@ -185,7 +185,12 @@ func (l *List[T]) sorts(column int) bool {
 // reorder keeps the cursor on its item, which keeps its place among the items.
 func (l *List[T]) reorder(sort *SortOrder) {
 	next := arrangement{matcher: l.matcher, sort: sort}
-	order := readProjection(l.element, func() []int { return l.arrange(next, l.items) })
+	order := readProjection(l.element, func() []int {
+		if sort != nil && l.sort != nil && sort.Column == l.sort.Column {
+			return l.turned()
+		}
+		return l.arrange(next, l.items)
+	})
 	cursor := l.follow(order, func(at int) int { return at })
 	l.publish(func() ([]int, int) {
 		l.arrangement = next
@@ -216,6 +221,22 @@ func (l *List[T]) arrange(by arrangement, items []T) []int {
 		}
 		return compare(items[a], items[b])
 	})
+	return order
+}
+
+// turned is the order the rows are sorted in, the other way round. Items that compare
+// equal are next to each other and keep their order.
+func (l *List[T]) turned() []int {
+	compare := l.sortColumns[l.sort.Column]
+	order := make([]int, 0, len(l.order))
+	for end := len(l.order); end > 0; {
+		start := end - 1
+		for start > 0 && compare(l.items[l.order[start-1]], l.items[l.order[start]]) == 0 {
+			start--
+		}
+		order = append(order, l.order[start:end]...)
+		end = start
+	}
 	return order
 }
 

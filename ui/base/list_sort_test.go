@@ -140,6 +140,55 @@ func TestASortOrdersWhatThePatternLeaves(t *testing.T) {
 	}
 }
 
+// scrambled are the numbers below 10,000 in an order that no sort gives them.
+func scrambled() []int {
+	items := make([]int, 10_000)
+	for i := range items {
+		items[i] = i * 7919 % len(items)
+	}
+	return items
+}
+
+func BenchmarkTurnASort(b *testing.B) {
+	list := numbers(cmp.Compare, scrambled()...)
+	list.SortBy(0)
+	b.ReportAllocs()
+	for b.Loop() {
+		list.SortBy(0)
+	}
+}
+
+func TestASortTurnedRoundIsTheOneAskedForAfresh(t *testing.T) {
+	items := []record{{"a1", 2}, {"b", 1}, {"a2", 1}, {"a3", 2}, {"a4", 1}, {"a5", 3}, {"a6", 2}}
+	for _, pattern := range []string{"", "a"} {
+		list, afresh := table(items...), table(items...)
+		list.SetPattern(pattern)
+		afresh.SetPattern(pattern)
+		list.SortBy(1)
+		list.Select(2)
+		under, _ := list.Current()
+		for _, descending := range []bool{true, false} {
+			list.SortBy(1)
+			afresh.ClearSort()
+			afresh.SetSort(base.SortOrder{Column: 1, Descending: descending})
+			if got, _ := list.Current(); rowNames(list) != rowNames(afresh) || got != under {
+				t.Fatalf("pattern %q, descending = %t: %q with the cursor on %+v, want %q with it on %+v",
+					pattern, descending, rowNames(list), got, rowNames(afresh), under)
+			}
+		}
+	}
+}
+
+func TestTurningASortRoundDoesNotSortAgain(t *testing.T) {
+	compared := 0
+	list := numbers(func(a, b int) int { compared++; return cmp.Compare(a, b) }, scrambled()...)
+	list.SortBy(0)
+	compared = 0
+	if list.SortBy(0); compared >= list.Shown() {
+		t.Fatalf("%d comparisons for %d rows that were in order already", compared, list.Shown())
+	}
+}
+
 func TestAListWithNothingToCompareCannotBeSorted(t *testing.T) {
 	// Items that arrive in an order that means something — a log, a queue — are left
 	// exactly as they came.
