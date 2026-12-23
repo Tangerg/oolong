@@ -1,18 +1,17 @@
-// Package retention gives long-lived collections one capacity policy so a past
-// burst does not become permanent storage.
+// Package retention decides when a collection gives up storage left from a past peak.
 package retention
 
 import "slices"
 
-// ShouldCompact reports whether a nonempty collection has more spare slots than
-// live slots plus the slack allowed for ordinary growth. live must fit in capacity.
+// ShouldCompact reports whether capacity is much larger than live needs, with some slack
+// for growth. It expects 0 < live <= capacity.
 func ShouldCompact(capacity, live int) bool {
 	const slack = 16
 	spare := capacity - live
 	return spare-slack > live
 }
 
-// Trim releases an emptied collection and detaches a small remainder from its peak.
+// Trim releases an empty slice's storage and copies a small remainder out of a large one.
 func Trim[T any](items []T) []T {
 	if len(items) == 0 {
 		return nil

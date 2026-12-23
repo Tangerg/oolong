@@ -13,22 +13,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/ansi"
 )
 
-// Transcript is everything a session has written, accumulated as it arrives.
-//
-// It is safe to read while the program is still running, which is the whole point:
-// a test types something, waits for the frame that answers it, and types again. A
-// Transcript must not be copied after first use; its buffer and wake-up generation
-// are one concurrent snapshot source.
+// Transcript is all output of a session so far. It is safe for concurrent use. A Transcript
+// must not be copied after first use.
 type Transcript struct {
 	mu  sync.Mutex
 	buf strings.Builder
-	// from is the byte count observed when the current geometry was requested. It
-	// may be inside a write laid out for the former size.
+	// from is the length of the output when size was set. It can be inside a write that was
+	// made for the old size.
 	size Size
 	from int
 	grew chan struct{}
 	done chan struct{}
-	err  error // Written by the PTY reader before done closes.
+	err  error // Set before done closes.
 
 	frames frameWindow
 }
@@ -40,7 +36,8 @@ func newTranscript(size Size) *Transcript {
 func (t *Transcript) resize(size Size, setSize func() error) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	// The reader must not append a new frame between the ioctl and recording its cutoff.
+	// The lock keeps the reader from adding output between the change and the new value of
+	// from.
 	if err := setSize(); err != nil {
 		return err
 	}
@@ -52,8 +49,8 @@ func (t *Transcript) resize(size Size, setSize func() error) error {
 	return nil
 }
 
-// Readers advance the frame boundary in snapshot order. The PTY can keep appending
-// while a screen reader scans an immutable prefix of the raw transcript.
+// current scans outside mu, so that the reader can add output meanwhile. frames.mu keeps
+// the scans in order.
 func (t *Transcript) current() (Size, string, <-chan struct{}, error) {
 	t.frames.mu.Lock()
 	defer t.frames.mu.Unlock()
@@ -72,16 +69,12 @@ func (t *Transcript) finish(err error) {
 func (t *Transcript) append(p []byte) {
 	t.mu.Lock()
 	t.buf.Write(p)
-	// Closing and replacing rather than sending: every waiter is woken, and one
-	// that has not started waiting yet does not miss the wake-up, because it will
-	// check the buffer before it waits again.
 	grew := t.grew
 	t.grew = make(chan struct{})
 	t.mu.Unlock()
 	close(grew)
 }
 
-// Bytes is a snapshot of everything written so far.
 func (t *Transcript) Bytes() []byte { return []byte(t.String()) }
 
 func (t *Transcript) String() string {
@@ -90,23 +83,16 @@ func (t *Transcript) String() string {
 	return t.buf.String()
 }
 
-// Screen interprets complete renderer output at the terminal's current size.
-// A synchronized update that straddles [Session.Resize] belongs to the old
-// geometry. A synchronized update still arriving has not changed the screen.
-//
-// It takes one byte snapshot before decoding, so output arriving concurrently belongs
-// wholly to this snapshot or the next one. See [Screen] for the intentionally narrow
-// boundary of the interpretation.
+// Screen decodes the output for the present size. A synchronized update counts when it is
+// complete, and one that [Session.Resize] has cut belongs to the old size.
 func (t *Transcript) Screen() (*Screen, error) {
 	screen, _, err := t.screen()
 	return screen, err
 }
 
-// WaitForScreen waits until the [Transcript.Screen] text, its rows joined by newlines,
-// shows every token, and returns that screen. A frame still arriving may not decode
-// yet, so a decoding failure is waited past rather than returned. A missing token
-// reports what the screen last showed together with the reader failure, [io.EOF]
-// when output ended cleanly, or [context.Cause] when the caller stopped waiting.
+// WaitForScreen waits for a [Transcript.Screen] that shows all tokens, with its rows joined
+// by newlines. An error from Screen does not end the wait. It returns the error of the
+// reader, [io.EOF] if the output has ended, or the cause of ctx.
 func (t *Transcript) WaitForScreen(ctx context.Context, tokens ...string) (*Screen, error) {
 	var cause error
 	for {
@@ -140,8 +126,8 @@ func (t *Transcript) screen() (*Screen, <-chan struct{}, error) {
 	return screen, grew, err
 }
 
-// scanned includes any incomplete ANSI or UTF-8 suffix. Only [start:end] is
-// eligible for the current geometry. Raw transcript readers never need this index.
+// frameWindow finds the part of the output for the present size, from start to end. scanned
+// also counts an incomplete sequence after it.
 type frameWindow struct {
 	mu         sync.Mutex
 	scan       ansi.Scanner
@@ -182,8 +168,7 @@ func (w *frameWindow) advance(source string, cutoff int) {
 		if w.start < cutoff && consumed >= cutoff {
 			w.start = consumed
 			if piece.Kind == ansi.Plain {
-				// At most one rune spans the resize. An old malformed prefix
-				// consumes only its own byte, so the next rune is retained.
+				// Skip the rest of a character that the resize has split.
 				w.start = max(begin, cutoff-utf8.UTFMax+1)
 				for w.start < cutoff {
 					_, n := utf8.DecodeRuneInString(source[w.start:consumed])
@@ -196,7 +181,6 @@ func (w *frameWindow) advance(source string, cutoff int) {
 	w.scanned = len(source)
 }
 
-// ended is why output stopped: the reader's failure, or EOF for a clean end.
 func (t *Transcript) ended() error {
 	if t.err != nil {
 		return t.err
@@ -204,9 +188,8 @@ func (t *Transcript) ended() error {
 	return io.EOF
 }
 
-// WaitFor waits for every token, in any order. A missing token reports the
-// reader failure, [io.EOF] when output ended cleanly, or [context.Cause] when
-// the caller stopped waiting. It checks the last bytes received before reporting absence.
+// WaitFor waits until the raw output contains all tokens, in any order. It returns the
+// error of the reader, [io.EOF] if the output has ended, or the cause of ctx.
 func (t *Transcript) WaitFor(ctx context.Context, tokens ...string) error {
 	var cause error
 	for {
@@ -231,8 +214,6 @@ func (t *Transcript) WaitFor(ctx context.Context, tokens ...string) error {
 	}
 }
 
-// missing names the tokens that never appeared, why waiting stopped, and the text
-// they were looked for in; seen says whether that text is raw output or a screen.
 type missing struct {
 	tokens []string
 	seen   string

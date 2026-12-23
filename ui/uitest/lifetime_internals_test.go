@@ -132,8 +132,6 @@ func TestRepaintCapturesTheAcknowledgedFrame(t *testing.T) {
 	host := New(t, Config{Width: 8, Height: 3})
 	go func() {
 		reply := <-host.input.Repaints()
-		// A later resize can already be queued, and an unrelated frame can have
-		// arrived. Neither belongs to the geometry or last write acknowledged here.
 		host.Resize(9, 4)
 		_, _ = host.out.Write([]byte("prior"))
 		_, _ = host.out.Write([]byte("requested"))

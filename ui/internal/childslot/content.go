@@ -1,4 +1,4 @@
-// Package childslot manages the optional content of single-child scene groups.
+// Package childslot manages the optional child of a scene group.
 package childslot
 
 import (
@@ -12,8 +12,8 @@ func Content(group *scene.Group) scene.Element {
 	return item.Element
 }
 
-// Set replaces the optional child and transfers focus if the old child held it.
-// It panics on an invalid relation or mutation during presentation or observation.
+// Set replaces the child and moves focus to the new one if the old one had it. Like any
+// change of the scene, it panics during presentation or observation.
 func Set(group *scene.Group, next scene.Element) {
 	if err := group.Element().CheckMutation(); err != nil {
 		panic(err)

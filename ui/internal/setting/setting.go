@@ -1,25 +1,23 @@
-// Package setting owns the transition every retained controller and skin value
-// follows, so headless behaviour and its appearance cannot disagree about when a
-// changed value invalidates.
+// Package setting assigns a value to a control or its look and invalidates it only if the
+// value changed.
 package setting
 
 import "strings"
 
-// Owner is the element whose presentation a setting changes. Taking the
-// capability rather than the element keeps this package beneath the scene.
+// Owner is the element that a setting belongs to.
 type Owner interface {
 	CheckMutation() error
 	Invalidate()
 }
 
-// Assign panics when owner refuses mutation, ignores an unchanged value, and
-// otherwise stores value and invalidates owner once.
+// Assign stores value and invalidates owner, unless value is what field already holds. It
+// panics when owner refuses mutation.
 func Assign[T comparable](owner Owner, field *T, value T) {
 	assign(owner, field, value, nil)
 }
 
-// AssignText owns the bytes of a changed setting. Reapplying the same text
-// leaves the existing allocation and the owner's presentation intact.
+// AssignText is [Assign] for text. It keeps its own copy, because the caller's may be part of
+// a larger string.
 func AssignText(owner Owner, field *string, value string) {
 	assign(owner, field, value, strings.Clone)
 }
@@ -38,8 +36,8 @@ func assign[T comparable](owner Owner, field *T, value T, clone func(T) T) {
 	owner.Invalidate()
 }
 
-// Replace is Assign for a value that cannot be compared, such as a callback or
-// an interface: every replacement invalidates owner.
+// Replace is [Assign] for a value that cannot be compared, such as a callback. It always
+// invalidates owner.
 func Replace[T any](owner Owner, field *T, value T) {
 	if err := owner.CheckMutation(); err != nil {
 		panic(err)

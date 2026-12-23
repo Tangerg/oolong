@@ -6,7 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Runtime scenarios use an unstyled custom scene leaf, independent of base/kit.
 type fixtureView interface {
 	Draw(view grid.View)
 	Handle(event input.Event) bool

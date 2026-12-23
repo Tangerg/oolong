@@ -35,8 +35,6 @@ func (c styledComponent) Draw(view grid.View) {
 
 func (styledComponent) Handle(input.Event) bool { return false }
 
-// editable answers the keys Type cannot spell as well as the ones it can, so a test
-// can drive both halves of a keyboard through one component.
 type editable struct {
 	runtime *program.Runtime
 	text    string
@@ -168,9 +166,6 @@ func TestResizeUsesTheProgramSurfaceBound(t *testing.T) {
 	}
 }
 
-// TestPressDeliversKeysTypeCannotSpell. Type is for text, and there is no character
-// that means Backspace or Down; a test that could only send runes could exercise a
-// widget's typing and none of its navigation.
 func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
 	app := program.ScreenConfig{
@@ -184,17 +179,12 @@ func TestPressDeliversKeysTypeCannotSpell(t *testing.T) {
 	if !host.Press(input.Backspace) {
 		t.Fatal("open host refused a key press")
 	}
-	// Hides rather than Shows("read"): every prefix of the old text is still in the
-	// old text, so only the disappearance of the last character says the key landed.
+	// Shows("read") would also match the old text.
 	host.Hides(t, "ready")
 	host.Type("q")
 	session.Wait()
 }
 
-// TestFramesKeepEveryWriteWhileFrameKeepsTheLast separates the two output questions.
-// Frame answers "what does the screen hold now", which is one diff; Frames answers
-// "what did the program send, in order", which is the only way to assert that
-// something appeared and then went away rather than never having been drawn.
 func TestFramesKeepEveryWriteWhileFrameKeepsTheLast(t *testing.T) {
 	host := uitest.New(t, uitest.Config{Width: 20, Height: 3})
 	app := program.ScreenConfig{
@@ -231,8 +221,6 @@ func TestPrequeuedRepaintReportsTheCanvasThatReallyDrewIt(t *testing.T) {
 			result <- snapshot
 		}()
 		synctest.Wait()
-		// The repaint was requested at 8×2, but before the program opened the
-		// terminal it grew. Its first and subsequent frames use the opening size.
 		host.Resize(20, 3)
 		run := make(chan error, 1)
 		go func() {

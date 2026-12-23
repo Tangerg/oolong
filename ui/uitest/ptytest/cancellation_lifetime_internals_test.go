@@ -53,7 +53,8 @@ type interruptedCancellationContext struct {
 	stop            func()
 }
 
-// The parent's private cancellation key would bypass this context's observation hook.
+// Value hides the embedded context from context.WithCancel, which would otherwise not call
+// AfterFunc.
 func (*interruptedCancellationContext) Value(any) any { return nil }
 
 func (c *interruptedCancellationContext) AfterFunc(callback func()) func() bool {

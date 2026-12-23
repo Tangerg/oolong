@@ -27,8 +27,6 @@ func BenchmarkScreenAfterResize(b *testing.B) {
 	}
 }
 
-// A resize starts the output for the new size; what came before was laid out for
-// another size and is no longer part of the screen.
 func TestScreenReadsTheOutputForTheCurrentSize(t *testing.T) {
 	tr := newTranscript(Size{Cols: 10, Rows: 1})
 	tr.append([]byte("old frame"))
@@ -119,8 +117,6 @@ func TestResizeKeepsTheFirstNewRuneAcrossReads(t *testing.T) {
 	}
 }
 
-// A token split by styling or arriving in pieces is still one token on the screen,
-// and a frame cut mid-sequence is waited past rather than reported.
 func TestWaitForScreenSeesTextTheRawOutputSplits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tr := newTranscript(Size{Cols: 20, Rows: 2})

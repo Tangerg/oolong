@@ -1,4 +1,5 @@
-// Package drawtest checks that repeated measurement and painting preserve semantic state and terminal output.
+// Package drawtest checks that measuring and drawing a component twice changes neither its
+// state nor its output.
 package drawtest
 
 import (
@@ -9,20 +10,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Case exercises one receiver. Presentation snapshots and layout caches stay out
-// of State: they describe the frame just built, while State says what the
-// component means.
 type Case struct {
 	Name          string
 	Width, Height int
 	Draw          func(grid.View)
-	// Measure is optional for components that only draw.
+	// Measure may be nil for a component that only draws.
 	Measure func(int) int
-	// State returns an owned snapshot of semantic state. Omit it for output-only checks.
+	// State returns a copy of the state that measuring and drawing must not change, without
+	// caches of the layout. If it is nil, only the output is compared.
 	State func() any
 }
 
-// Run measures and draws each component twice from the same state.
+// Run measures and draws every component twice.
 func Run(t *testing.T, cases []Case) {
 	t.Helper()
 	for _, tc := range cases {
@@ -62,13 +61,12 @@ func (tc Case) check(t *testing.T) {
 	}
 }
 
-// Frame records both the flushed bytes and the requested cursor. Frames are comparable.
 type Frame struct {
 	Output string
 	Cursor grid.Cursor
 }
 
-// Capture paints a fresh screen at the given size and flushes it to memory.
+// Capture draws on a new screen and returns what it writes to the terminal.
 func Capture(tb testing.TB, width, height int, draw func(grid.View)) Frame {
 	tb.Helper()
 	screen := grid.NewScreen(width, height)

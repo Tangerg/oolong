@@ -6,9 +6,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
-// recorder catches an assertion's failure so a test can check that it fails when
-// it should. An assertion nobody has seen fail is an assertion nobody knows is
-// wired up.
 type recorder struct{ failures []string }
 
 func (r *recorder) Helper() {}
@@ -34,8 +31,6 @@ func TestRequireContains(t *testing.T) {
 }
 
 func TestRequireNotContains(t *testing.T) {
-	// How the interesting half of a renderer's promises are stated: what an idle
-	// frame must not write.
 	var ok recorder
 	ptytest.RequireNotContains(&ok, []byte("\x1b[0m"), "\x1b[?2026h")
 	if ok.failed() {
@@ -70,7 +65,6 @@ func TestRequireOrdered(t *testing.T) {
 }
 
 func TestRequireOrderedDoesNotMatchOneTokenTwice(t *testing.T) {
-	// "a" then "a" needs two of them, not one found twice.
 	var r recorder
 	ptytest.RequireOrdered(&r, []byte("a"), "a", "a")
 	if !r.failed() {
@@ -78,15 +72,12 @@ func TestRequireOrderedDoesNotMatchOneTokenTwice(t *testing.T) {
 	}
 }
 
-// The modes a session actually turns on, in the order term.modes uses.
 var (
 	altScreen = ptytest.Mode{Name: "alternate screen", On: "\x1b[?1049h", Off: "\x1b[?1049l"}
 	mouse     = ptytest.Mode{Name: "mouse", On: "\x1b[?1003h", Off: "\x1b[?1003l"}
 )
 
 func TestRequireSymmetricModes(t *testing.T) {
-	// On in order, off in reverse: a session that left the alternate screen before
-	// it released the mouse released the mouse of a screen that was already gone.
 	good := altScreen.On + mouse.On + "frame" + mouse.Off + altScreen.Off
 
 	var ok recorder
@@ -97,8 +88,6 @@ func TestRequireSymmetricModes(t *testing.T) {
 }
 
 func TestRequireSymmetricModesCatchesAModeLeftOn(t *testing.T) {
-	// The failure that matters: a terminal left in a mode nobody turned off is a
-	// terminal the user has to close.
 	leaked := altScreen.On + mouse.On + "frame" + mouse.Off
 
 	var r recorder

@@ -10,11 +10,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/fifo"
 )
 
-// eventSource is an ordered input FIFO with one coalesced wake-up.
-//
-// A fixed-capacity event channel would make Send block behind work only a program
-// that may not have started yet can consume. The queue has no arbitrary burst limit;
-// tests choose how many events they retain by how many they send.
+// eventSource has a queue without a limit, because a test can send events before the
+// program that reads them has started.
 type eventSource struct {
 	mu      sync.Mutex
 	queue   fifo.Queue[hostEvent]
@@ -42,7 +39,6 @@ func newEventSource() *eventSource {
 
 func (s *eventSource) Events() <-chan input.Event { return s.events }
 
-// The test driver ends input by closing its host.
 func (*eventSource) Err() error { return nil }
 
 func (s *eventSource) Repaints() <-chan func(int, int, error) { return s.repaints }

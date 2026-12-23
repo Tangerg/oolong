@@ -7,9 +7,6 @@ import (
 	"os/exec"
 )
 
-// The assertions in this package are byte-stream arithmetic and work anywhere. It
-// is the PTY operations that require platform support.
-
 const supported = false
 
 func Open() (primary, replica *os.File, err error) { return nil, nil, ErrUnsupported }

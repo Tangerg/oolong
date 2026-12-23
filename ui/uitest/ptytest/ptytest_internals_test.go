@@ -1,7 +1,5 @@
 package ptytest
 
-// Tests of what this package keeps to itself.
-
 import (
 	"context"
 	"errors"
@@ -82,8 +80,6 @@ func TestWaitForPreservesTheContextsCause(t *testing.T) {
 }
 
 func TestSizesThatATerminalCannotReportAreRefused(t *testing.T) {
-	// Zero is refused at the door: a terminal collapsed to no size is a state a
-	// test never means to ask for and always struggles to diagnose.
 	for _, bad := range []Size{{0, 24}, {80, 0}, {-1, 24}, {1 << 20, 24}} {
 		if _, _, err := bad.dims(); err == nil {
 			t.Errorf("%+v was accepted", bad)

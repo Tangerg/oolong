@@ -15,12 +15,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// ErrUnsupportedOutput means output asked the screen assertion helper to model
-// something outside its deliberate renderer-sized subset.
-//
-// Oolong's cell renderer, inline renderer, and ordinary SGR and OSC text are in the
-// subset. Device-control strings and arbitrary terminal programs are not: accepting
-// those would turn this test helper into the terminal emulator it is meant to avoid.
+// ErrUnsupportedOutput means that the output contains something that [Screen] does not
+// model.
 var ErrUnsupportedOutput = errors.New("ptytest: unsupported screen output")
 
 const (
@@ -33,23 +29,10 @@ type screenCell struct {
 	trail bool
 }
 
-// Screen is the visible cell text produced by renderer output.
-//
-// It is intentionally narrower than a terminal. Apply understands the cursor moves,
-// erasure, bounded scrolling, SGR, OSC, synchronized-output and mode sequences emitted
-// around Oolong frames. Styles, cursor visibility, terminal queries, input protocols,
-// alternate-buffer ownership and non-cell painters are outside the model. The result
-// answers one testing question: what text occupies each cell after these renderer
-// writes?
-//
-// A Screen has a fixed positive size and is not safe for concurrent use. It must not
-// be copied after first use. Obtain a snapshot from [Transcript.Screen] when output
-// may still be arriving.
-//
-// Screen deliberately shares the renderer's text-width estimator. Its independent
-// evidence is the terminal-side state machine that applies those widths: pending
-// wrap, overwrite, erasure and scrolling. Width fixtures, not this model, are the
-// estimator's oracle.
+// Screen is the text in the cells of a terminal after some output. It models only what
+// Oolong's renderers write. Styles, modes and queries are accepted and have no effect. It
+// measures text like the renderers do, so it cannot find a wrong width. Its methods must
+// not be called concurrently. A Screen must not be copied after first use.
 type Screen struct {
 	size        Size
 	cells       []screenCell
@@ -62,8 +45,8 @@ type Screen struct {
 	grapheme    string
 }
 
-// NewScreen returns a blank screen-state assertion model. Like the program it
-// models, it refuses allocations exceeding [grid.ValidateTerminalSize].
+// NewScreen returns a blank screen. It fails for a size that [grid.ValidateTerminalSize]
+// rejects.
 func NewScreen(size Size) (*Screen, error) {
 	if err := grid.ValidateTerminalSize(size.Cols, size.Rows); err != nil {
 		return nil, err
@@ -75,8 +58,8 @@ func NewScreen(size Size) (*Screen, error) {
 	}, nil
 }
 
-// DecodeScreen renders a complete output stream at size. Incomplete final
-// sequences and unsupported painters return an error.
+// DecodeScreen returns the screen after the whole output. It fails if the output ends
+// within a sequence.
 func DecodeScreen(size Size, output string) (*Screen, error) {
 	screen, err := NewScreen(size)
 	if err != nil {
@@ -95,13 +78,8 @@ func (s *Screen) Size() Size {
 	return s.size
 }
 
-// Apply consumes the next renderer-output chunk.
-//
-// Chunks may split UTF-8, a grapheme or an escape sequence. A single grapheme
-// may occupy at most 64 KiB regardless of chunking; ordinary text runs can be
-// longer. The ANSI scanner bounds unfinished escapes. Apply either consumes the whole
-// chunk or returns at the first unsupported complete piece; earlier complete pieces
-// remain applied and callers should stop after an error.
+// Apply adds output, which can be split anywhere. What comes before an unsupported sequence
+// has been applied when it fails. A grapheme cluster can have at most 64 KiB.
 func (s *Screen) Apply(chunk []byte) error {
 	return s.apply(string(chunk))
 }
@@ -114,8 +92,7 @@ func (s *Screen) apply(chunk string) error {
 	return err
 }
 
-// Flush rejects an unfinished UTF-8 character or escape sequence. A complete stream
-// has nothing buffered and returns nil.
+// Flush fails if the output so far ends within a character or a sequence.
 func (s *Screen) Flush() error {
 	s.settleGrapheme()
 	held := s.scan.Pending()
@@ -126,8 +103,8 @@ func (s *Screen) Flush() error {
 	return fmt.Errorf("%w: incomplete output %q", ErrUnsupportedOutput, held)
 }
 
-// At returns the grapheme whose head occupies a zero-based cell. Blank cells,
-// continuation columns, and coordinates outside the screen return empty.
+// At returns the grapheme cluster that starts in a cell. It returns nothing for a blank
+// cell, for the second cell of a wide cluster and outside the screen.
 func (s *Screen) At(column, row int) string {
 	if column < 0 || row < 0 || column >= s.size.Cols || row >= s.size.Rows {
 		return ""
@@ -138,9 +115,7 @@ func (s *Screen) At(column, row int) string {
 	return s.cells[s.index(column, row)].text
 }
 
-// Rows returns the visible text as fixed-width rows. Continuation columns contribute
-// no extra bytes: the grapheme at their head already occupies the complete display
-// atom. The returned slice owns its strings.
+// Rows returns the text of each row, padded with spaces to the full width.
 func (s *Screen) Rows() []string {
 	if s.grapheme != "" {
 		return s.projected().Rows()
@@ -181,8 +156,8 @@ func (s *Screen) applySequence(piece ansi.Piece) error {
 			return nil
 		}
 	case ansi.Other:
-		// The ASCII designation preserves the text model. DEC line drawing and
-		// other character sets would change the meaning of subsequent bytes.
+		// Another character set, such as DEC line drawing, would change what later bytes
+		// mean.
 		if piece.Raw == ansi.DesignateASCII {
 			return nil
 		}
@@ -204,8 +179,7 @@ func (s *Screen) nonPaintingString(piece ansi.Piece) bool {
 	return false
 }
 
-// A graphics capability query leaves the cell grid untouched. Opaque painters
-// and commands with conflicting actions remain outside this assertion model.
+// kittyQuery accepts only a query, which draws nothing.
 func kittyQuery(body string) bool {
 	body, ok := strings.CutPrefix(body, "G")
 	controls, _, payload := strings.Cut(body, ";")
@@ -247,8 +221,6 @@ func (s *Screen) control(piece ansi.Piece) error {
 		return fmt.Errorf("%w: malformed parameters in %q", ErrUnsupportedOutput, piece.Raw)
 	}
 	if piece.Intermediates != "" {
-		// DECSCUSR changes only cursor appearance. Other intermediate-bearing CSI
-		// sequences are outside the renderer subset until a renderer emits one.
 		if _, ok := piece.CursorStyle(); ok {
 			return nil
 		}
@@ -263,20 +235,16 @@ func (s *Screen) control(piece ansi.Piece) error {
 	return s.executeControl(piece.Final, params, piece.Raw)
 }
 
-// ignoresControl reports session traffic that paints no cells. The model accepts
-// the question or mode change but never fabricates a terminal answer.
 func ignoresControl(piece ansi.Piece, params ansi.Params) bool {
 	switch piece.Raw {
 	case ansi.QueryPrimaryAttributes, ansi.QuerySecondaryAttributes, ansi.QueryTerminalVersion,
 		ansi.QueryKeyboard, ansi.PopKeyboard, ansi.PushTitle, ansi.PopTitle:
-		// Other window commands can resize the terminal and invalidate this
-		// model's fixed geometry.
 		return true
 	}
 	return params.Len() == 1 && piece.Raw == ansi.PushKeyboard(params.At(0))
 }
 
-// DECSET and DECRST can address several modes in one CSI.
+// privateModes returns the modes of a DECSET or DECRST, which can name several.
 func privateModes(piece ansi.Piece) ansi.Params {
 	function := ansi.Function(piece.Final)
 	if piece.Kind != ansi.Control || piece.Intermediates != "" || (function != ansi.SM && function != ansi.RM) {
@@ -328,8 +296,6 @@ func (s *Screen) executeControl(final byte, params ansi.Params, raw string) erro
 	return nil
 }
 
-// paramsFit reports whether a control's parameters are the single values this model
-// reads: two for a cursor position or margins, one for everything else.
 func paramsFit(function ansi.Function, params ansi.Params) bool {
 	limit := 1
 	if function == ansi.CUP || function == ansi.HVP || function == ansi.DECSTBM {
@@ -404,11 +370,9 @@ func (s *Screen) controlRune(control rune) error {
 	case '\b':
 		s.at.X = max(s.at.X-1, 0)
 	case '\t':
-		// With no further tab stop the cursor stops at the last column of this row.
-		// Clamping to the width instead would leave it one past the end, where the
-		// next character wraps onto a line the terminal never moved to.
+		// Without another tab stop the cursor goes to the last column.
 		s.at.X = min((s.at.X/defaultTabWidth+1)*defaultTabWidth, s.size.Cols-1)
-		// A tab at the right margin leaves the next printable atom's wrap pending.
+		// In the last column a tab leaves the pending wrap as it is.
 		return nil
 	case '\n', '\v', '\f':
 		s.lineFeed()
@@ -430,8 +394,7 @@ func (s *Screen) writeText(raw string) error {
 	last := ""
 	for _, cluster := range text.Clusters(source) {
 		s.putText(last)
-		// An arbitrary number of combining marks can extend even one cell.
-		// Check before retaining it as either a displayed or undecided cluster.
+		// A cluster can have any number of combining marks.
 		if len(cluster) > maxGraphemeBytes {
 			return fmt.Errorf("%w: grapheme exceeds %d bytes", ErrUnsupportedOutput, maxGraphemeBytes)
 		}
@@ -498,7 +461,6 @@ func (s *Screen) lineFeed() {
 	s.at.Y = min(s.at.Y+1, s.size.Rows-1)
 }
 
-// Erase controls take one of these extents; an omitted parameter means the first.
 const (
 	eraseToEnd = iota
 	eraseToStart

@@ -130,7 +130,6 @@ func TestScreenReadsShellMetadataBetweenCells(t *testing.T) {
 		for _, end := range []string{"\a", "\x1b\\"} {
 			shown, err := ptytest.NewScreen(ptytest.Size{Cols: 3, Rows: 1})
 			testcheck.NoError(t, err)
-			// A shell's write and a PTY read can split the selector or terminator.
 			wire := "a\x1b]" + body + end + "b"
 			for i := range len(wire) {
 				if err := shown.Apply([]byte(wire[i : i+1])); err != nil {
@@ -269,12 +268,11 @@ func TestScreenModelsAtomsWiderThanTwoColumns(t *testing.T) {
 	testcheck.NoError(t, shown.Apply([]byte("あﾞz")))
 	assertScreenRows(t, shown, "あﾞz")
 
-	// Addressing either continuation clears the complete atom before writing.
 	testcheck.NoError(t, shown.Apply([]byte("\x1b[1;3Hx")))
 	assertScreenRows(t, shown, "  xz")
 }
 
-// DECSTBM homes the cursor, including when it restores the full-height region.
+// DECSTBM moves the cursor home, also when it resets the margins.
 func TestMarginsHomeTheCursorAndClearPendingWrap(t *testing.T) {
 	for _, sequence := range []string{"\x1b[2;3r", "\x1b[r"} {
 		shown, err := ptytest.NewScreen(ptytest.Size{Cols: 4, Rows: 3})
@@ -326,7 +324,7 @@ func TestScreenRejectsInvalidSizesAndIncompleteOutput(t *testing.T) {
 	if _, err := ptytest.NewScreen(ptytest.Size{}); err == nil {
 		t.Fatal("NewScreen accepted a zero size")
 	}
-	// An in-memory canvas can exceed an ioctl's 16-bit width within the cell budget.
+	// An ioctl cannot report this width, but a decoded screen can have it.
 	virtual, err := ptytest.DecodeScreen(ptytest.Size{Cols: 1 << 16, Rows: 1}, "X")
 	if err != nil || virtual.At(0, 0) != "X" {
 		t.Fatalf("valid virtual geometry: %v", err)
@@ -366,8 +364,6 @@ func assertTrimmedScreenRows(t *testing.T, screen *ptytest.Screen, want []string
 }
 
 func TestTabStopsAtTheLastColumnOfItsRow(t *testing.T) {
-	// With no further tab stop the cursor belongs at the last column, not one past
-	// it: one past is where the next character wraps onto a row nothing moved to.
 	screen, err := ptytest.NewScreen(ptytest.Size{Cols: 8, Rows: 2})
 	testcheck.NoError(t, err)
 	if err := screen.Apply([]byte("\x1b[1;7H\tX")); err != nil {
@@ -396,8 +392,7 @@ func TestScreenBoundsItsCellStoreBeforeAllocation(t *testing.T) {
 func TestScreenBoundsEachGraphemeIndependentlyOfReadBoundaries(t *testing.T) {
 	const limit = 64 << 10
 	prefix := "ab" + strings.Repeat("\u0301", limit/2-1)
-	// The cluster starting at b fits before the final combining mark and then
-	// exceeds the bound. The complete a stays visible either way.
+	// U+0301 has two bytes, so the cluster of b is one byte below the limit.
 	for _, chunks := range [][]string{{prefix + "\u0301"}, {prefix, "\u0301"}} {
 		shown, err := ptytest.NewScreen(ptytest.Size{Cols: 4, Rows: 1})
 		testcheck.NoError(t, err)

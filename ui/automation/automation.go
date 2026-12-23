@@ -1,5 +1,5 @@
-// Package automation observes and invokes the same scene used by human input.
-// It owns query intent and scheduling, never a second UI model.
+// Package automation drives an interface through the scene that also receives the user's
+// input.
 package automation
 
 import (
@@ -10,38 +10,32 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Owner serializes callbacks with UI input. Dispatch waits for completion and
-// leaves semantic invalidation to the scene or application that changed it. Once
-// Done closes, Dispatch refuses with the owner's own stop error; every driver
-// operation reports a stopped owner through that one error.
+// Owner runs functions on the UI goroutine. Dispatch waits for fn. After Done has closed,
+// it returns the error that the owner stopped with.
 type Owner interface {
 	Dispatch(ctx context.Context, fn func() error) error
 	Done() <-chan struct{}
 }
 
-// Scene is the semantic capability needed by a driver. Frame settlement and
-// transport completion remain with the compositor that owns them.
 type Scene interface {
 	Observe(query scene.Query) (scene.Observation, error)
 	Invoke(ctx context.Context, target scene.Target, action scene.ActionID, params any) (scene.Invocation, error)
 	Changes() <-chan struct{}
 }
 
-// Session provides the scene and dispatcher of one UI owner. The type
-// parameters let both the program runtime and standalone owners expose their
-// concrete capabilities without an adapter.
+// Session gives access to one interface. program.Runtime is one. The type parameters let an
+// implementation return its own types.
 type Session[S Scene, D Owner] interface {
 	Scene() S
 	Dispatcher() D
 }
 
-// Driver serializes local automation through the same owner used by physical input.
+// Driver observes and changes a scene from any goroutine except the UI goroutine.
 type Driver struct {
 	root  Scene
 	owner Owner
 }
 
-// ErrInvalid refuses a driver without both a scene and its owner.
 var ErrInvalid = errors.New("automation: root and owner are required")
 
 var (
@@ -49,9 +43,8 @@ var (
 	errOwnerContract = errors.New("automation: owner accepted work after Done closed")
 )
 
-// NewDriver binds automation to one session. A program.Runtime can be passed
-// directly during Build; queries run on its own dispatcher after attachment.
-// Missing capabilities return ErrInvalid before any driver can escape construction.
+// NewDriver accepts a program.Runtime as soon as its Build runs. It returns [ErrInvalid]
+// for a session without a scene or an owner.
 func NewDriver[S Scene, D Owner](session Session[S, D]) (*Driver, error) {
 	if identity.IsNil(session) {
 		return nil, ErrInvalid
@@ -63,7 +56,6 @@ func NewDriver[S Scene, D Owner](session Session[S, D]) (*Driver, error) {
 	return driver, nil
 }
 
-// inTurn evaluates fn in one owner turn and returns what it produced.
 func inTurn[T any](ctx context.Context, d *Driver, fn func() (T, error)) (T, error) {
 	var result T
 	err := d.owner.Dispatch(ctx, func() error {
@@ -86,13 +78,14 @@ func (d *Driver) Find(ctx context.Context, query scene.Query, match scene.Match)
 	return observation.FindUnique(match)
 }
 
-// Invoke executes an action against one exact attachment on the owner sequence.
+// Invoke runs an action of a target that [Driver.Observe] or [Driver.Find] has returned. It
+// fails if the target has been removed since.
 func (d *Driver) Invoke(ctx context.Context, target scene.Target, action scene.ActionID, params any) (scene.Invocation, error) {
 	return inTurn(ctx, d, func() (scene.Invocation, error) { return d.root.Invoke(ctx, target, action, params) })
 }
 
-// Locator is intent, not a retained target. Each invocation resolves exactly one
-// matching current attachment and executes in that same owner turn.
+// Locator looks for its target again before each action, so the target cannot be out of
+// date.
 type Locator struct {
 	driver *Driver
 	query  scene.Query
@@ -103,7 +96,7 @@ func (d *Driver) Locate(query scene.Query, match scene.Match) Locator {
 	return Locator{driver: d, query: query, match: match}
 }
 
-// Invoke resolves one unique target and executes its action in the same owner turn.
+// Invoke fails unless exactly one element matches.
 func (l Locator) Invoke(ctx context.Context, action scene.ActionID, params any) (scene.Invocation, error) {
 	return inTurn(ctx, l.driver, func() (scene.Invocation, error) {
 		observation, err := l.driver.root.Observe(l.query)
@@ -118,9 +111,8 @@ func (l Locator) Invoke(ctx context.Context, action scene.ActionID, params any) 
 	})
 }
 
-// Wait observes and subscribes in one owner turn, so a transition cannot occur
-// between the predicate's snapshot and registration. It waits only for the stated
-// condition, not for every task an application might create in the future.
+// Wait returns the first observation that ready accepts. It misses no change in between.
+// ready runs on the calling goroutine.
 func (d *Driver) Wait(ctx context.Context, query scene.Query, ready func(scene.Observation) bool) (scene.Observation, error) {
 	if ready == nil {
 		return scene.Observation{}, errNoPredicate
@@ -150,8 +142,8 @@ func (d *Driver) Wait(ctx context.Context, query scene.Query, ready func(scene.O
 	}
 }
 
-// stopped obtains the owner's own refusal, so Wait reports a stop exactly as
-// Observe and Invoke do, whichever turn happens to observe it first.
+// stopped returns the owner's own error, so that Wait reports a stop like the other
+// methods.
 func (d *Driver) stopped(ctx context.Context) error {
 	if err := d.owner.Dispatch(ctx, func() error { return nil }); err != nil {
 		return err

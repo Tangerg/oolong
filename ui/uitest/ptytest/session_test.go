@@ -12,9 +12,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
-// These drive the harness itself against small commands, so that the parts a
-// terminal program exercises incidentally are stated somewhere on purpose.
-
 func needPTY(t *testing.T) {
 	t.Helper()
 	if !ptytest.Supported() {
@@ -45,9 +42,7 @@ func TestASessionCapturesWhatTheCommandWrote(t *testing.T) {
 
 func TestASessionSendsWhatIsTyped(t *testing.T) {
 	needPTY(t)
-	// The line discipline echoes typing back by itself, so a child that repeats its
-	// input proves nothing: the same text would appear with no child reading at all.
-	// tr changes the case, and only the far end can have done that.
+	// The line discipline echoes typed text itself. Only the child can change its case.
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "tr", "a-z", "A-Z")
 	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
@@ -87,7 +82,7 @@ func TestASessionReportsTheSizeItWasGiven(t *testing.T) {
 	testcheck.NoError(t, err)
 	defer func() { _ = s.Close() }()
 
-	// stty prints "rows cols".
+	// stty prints the rows first.
 	waitFor(t, s.Transcript(), "11 37")
 }
 
@@ -116,7 +111,6 @@ func TestStartingAtASizeATerminalCannotReportFails(t *testing.T) {
 }
 
 func TestClosingTwiceIsSafe(t *testing.T) {
-	// So a test can defer it and still close explicitly.
 	needPTY(t)
 	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
 	testcheck.NoError(t, err)
@@ -126,7 +120,7 @@ func TestClosingTwiceIsSafe(t *testing.T) {
 
 func TestClosingKillsSomethingStillRunning(t *testing.T) {
 	needPTY(t)
-	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat") // waits for input for ever
+	s, err := ptytest.Start(t.Context(), ptytest.Config{}, "cat")
 	testcheck.NoError(t, err)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = s.Close() }()

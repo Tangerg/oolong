@@ -10,10 +10,9 @@ import (
 	"testing"
 )
 
-// RunPackage also checks that every receiver with a Draw method (including
-// Draw variants) or HeightForWidth in the current package has an executable
-// case. Use the declared type name, optionally prefixed by a pointer star.
-// All non-test Go files in the working directory participate across build tags.
+// RunPackage is [Run] and also fails if a type of the package under test has a Draw method
+// or HeightForWidth and no case. A case is named after its type, with an optional star. The
+// files of all platforms count.
 func RunPackage(t *testing.T, cases []Case) {
 	t.Helper()
 	receivers := drawingReceivers(t)
@@ -74,7 +73,6 @@ func drawingReceivers(t *testing.T) map[string]methods {
 	return receivers
 }
 
-// Both receiver forms and different type parameter names belong to the same type.
 func receiverName(expr ast.Expr) string {
 	switch e := ast.Unparen(expr).(type) {
 	case *ast.StarExpr:

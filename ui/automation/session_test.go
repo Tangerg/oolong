@@ -65,8 +65,6 @@ func TestDriverFollowsItsRuntimeThroughShutdown(t *testing.T) {
 	if err = <-stopped; err != nil {
 		t.Fatalf("session cancellation: %v", err)
 	}
-	// Whether the stop reaches Wait while it waits or at its next observation, the
-	// driver reports the owner's one stop error.
 	if err = <-waiting; !errors.Is(err, program.ErrStopped) {
 		t.Fatalf("wait across shutdown: %v", err)
 	}

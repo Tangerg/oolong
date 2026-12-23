@@ -9,7 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// Run observes one program started by a test. A Run must not be copied.
+// Run is a program started by a test. A Run must not be copied.
 type Run struct {
 	_      identity.NoCopy
 	tb     testing.TB
@@ -18,8 +18,8 @@ type Run struct {
 	joined bool
 }
 
-// Start runs a program under the test's context and joins it during cleanup.
-// Pass cfg.Run. After sending quit, call Wait before inspecting the program's results.
+// Start runs a program, such as cfg.Run, with the context of the test. At the end of the
+// test it waits for the program and fails the test if it returned an error.
 func Start(tb testing.TB, run func(context.Context) error) *Run {
 	tb.Helper()
 	ctx := tb.Context()
@@ -32,18 +32,17 @@ func Start(tb testing.TB, run func(context.Context) error) *Run {
 	return r
 }
 
-// Done closes when the program returns, including when construction fails.
 func (r *Run) Done() <-chan struct{} { return r.done }
 
-// Await receives a value or closure from signal on the owning test goroutine.
-// It reports the program's exit if the signal never arrived, and bounds a stalled wait.
+// Await receives from signal. It fails the test if the program returns first or if it takes
+// too long. Call it on the test goroutine.
 func Await[T any](r *Run, what string, signal <-chan T) T {
 	r.tb.Helper()
 	select {
 	case value := <-signal:
 		return value
 	case <-r.done:
-		// The program can publish a final value just before exiting.
+		// The program can have sent the value just before it returned.
 		select {
 		case value := <-signal:
 			return value
@@ -58,7 +57,8 @@ func Await[T any](r *Run, what string, signal <-chan T) T {
 	return zero
 }
 
-// Wait requires a successful exit on the owning test goroutine. Repeated waits observe the same exit.
+// Wait waits for the program and fails the test if it returned an error. Call it on the
+// test goroutine, before reading the results of the program.
 func (r *Run) Wait() {
 	r.tb.Helper()
 	if r.joined {

@@ -1,5 +1,4 @@
-// Package scenetest confines adapter identity and scene lifetimes so tests and
-// fuzz samples cannot retain earlier scenes.
+// Package scenetest runs scenes in tests and ends them with the test.
 package scenetest
 
 import (
@@ -16,8 +15,8 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/drawtest"
 )
 
-// Scope bounds adapter identity and scene lifetime to one test or fuzz sample.
-// It must not be copied or used concurrently. Close it before the next sample.
+// Scope limits scenes and adapters to one test or fuzz sample. It must not be copied or used
+// concurrently.
 type Scope struct {
 	_        identity.NoCopy
 	elements map[any]scene.Element
@@ -31,7 +30,6 @@ func New() *Scope {
 	}
 }
 
-// For keeps the scope alive until the owning test or fuzz invocation ends.
 func For(tb testing.TB) *Scope {
 	tb.Helper()
 	s := New()
@@ -152,9 +150,8 @@ func (s *Scope) Focus(value any, has bool) {
 	}
 }
 
-// Scene exercises actual prepare, admission and write boundaries. Use a
-// scene.Root without this fixture to separate admission from write completion.
-// Scene must not be copied; its admission sequence belongs to one root.
+// Scene runs a root through the real steps of preparing, admitting and writing a frame. To
+// separate admission from writing, use a [scene.Root] directly. Scene must not be copied.
 type Scene struct {
 	*scene.Root
 	_        identity.NoCopy
@@ -187,7 +184,7 @@ func (r *Scene) Close() {
 	root.Close()
 }
 
-// DrawCase exercises a mounted widget through complete scene frames.
+// DrawCase runs a mounted widget through complete frames.
 func (s *Scope) DrawCase(name string, widget any, state func() any) drawtest.Case {
 	root := s.Mount(widget)
 	var measure func(int) int

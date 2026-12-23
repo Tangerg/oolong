@@ -7,13 +7,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// TestThePrimaryCanBeUnblocked states the property Close depends on.
-//
-// A read on a pty ends when the far end goes away, and the far end is whatever
-// holds the replica open — which is not always the child. If the descriptor is not
-// in the runtime's poller, nothing can end that read, and closing the file waits
-// for it instead of stopping it. A deadline is the cheapest observation of the same
-// capability: only a pollable descriptor accepts one.
+// Only a file in the runtime's poller accepts a deadline, and only for such a file does
+// Close end a waiting read.
 func TestThePrimaryCanBeUnblocked(t *testing.T) {
 	if !Supported() {
 		t.Skip("no pty on this platform")
@@ -30,9 +25,7 @@ func TestThePrimaryCanBeUnblocked(t *testing.T) {
 	testcheck.NoError(t, primary.SetReadDeadline(time.Time{}))
 }
 
-// TestSizingKeepsThePrimaryUnblockable guards the way SetSize reaches the
-// descriptor. Taking it with Fd would hand the file back to blocking mode, which
-// costs nothing visible until a Close somewhere has to wait for ever.
+// SetSize must not use Fd, which puts the file back into blocking mode.
 func TestSizingKeepsThePrimaryUnblockable(t *testing.T) {
 	if !Supported() {
 		t.Skip("no pty on this platform")

@@ -1,5 +1,4 @@
-// Package fifo provides an ownership-safe in-memory first-in, first-out queue for
-// the UI's internal owners.
+// Package fifo provides an in-memory queue that does not hold on to removed values.
 package fifo
 
 import (
@@ -9,31 +8,28 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/retention"
 )
 
-// Queue owns an ordered collection of values waiting to be taken.
-//
-// Removing values clears their slots immediately. After a burst recedes, Queue also
-// keeps its backing storage proportional to the live suffix instead of retaining the
-// largest historical backlog. The zero value is ready.
+// Queue is a first-in, first-out queue. Its storage shrinks again after a burst. The zero
+// value is ready to use.
 type Queue[T any] struct {
 	items []T
 	head  int
 	reuse int
 }
 
-// Buffered retains cleared storage for repeated bursts up to size. Clear
-// still releases all storage, and larger bursts shrink as usual.
+// Buffered returns a queue that keeps storage for size values between bursts. Clear
+// releases it all the same.
 func Buffered[T any](size int) Queue[T] {
 	return Queue[T]{reuse: size}
 }
 
 func (q *Queue[T]) Len() int { return len(q.items) - q.head }
 
-// Capacity includes removed slots still backed by the live allocation.
+// Capacity includes the slots of removed values that are still allocated.
 func (q *Queue[T]) Capacity() int { return cap(q.items) }
 
 func (q *Queue[T]) At(index int) T { return q.items[q.head:][index] }
 
-// Values visits the live sequence in order. The queue must not change during iteration.
+// Values yields the queue in order. It must not change during the iteration.
 func (q *Queue[T]) Values() iter.Seq[T] {
 	return func(yield func(T) bool) { slices.Values(q.items[q.head:])(yield) }
 }

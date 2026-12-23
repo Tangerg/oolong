@@ -1,4 +1,4 @@
-// Package gridtest inspects cell content with visible placeholders for unwritten columns.
+// Package gridtest prints cells so that unwritten ones are visible.
 package gridtest
 
 import (
@@ -21,7 +21,8 @@ func CellAt(r reader, x, y int) grid.Cell {
 	return cell
 }
 
-// Row distinguishes an unwritten cell from a painted space and skips wide-cell continuations.
+// Row tells an unwritten cell from a painted space, and skips the continuations of a wide
+// one.
 func Row(s *grid.Surface, y int) string {
 	width, _ := s.Size()
 	var b strings.Builder

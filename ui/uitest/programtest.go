@@ -1,13 +1,5 @@
-// Package uitest drives a program without opening a terminal.
-//
-// Host implements [program.Host]. Its input source implements [program.PointerSource]
-// and [program.RepaintSource] so pointer intent and repaint requests stay ordered
-// with events. A test that needs an optional terminal capability can embed *Host in
-// its own type and implement that capability, keeping absence and partial support
-// testable.
-//
-// Shows and Hides interpret the cell text of a completed full repaint. Frame and
-// Frames expose the encoded output for protocol assertions.
+// Package uitest runs a program in a test without a terminal. To test an optional
+// capability of a terminal, embed *[Host] in a type of your own that implements it.
 package uitest
 
 import (
@@ -27,12 +19,8 @@ import (
 
 const assertionTimeout = 5 * time.Second
 
-// Host is an in-memory program host for tests.
-//
-// Every method is safe to call from the test goroutine while a program session owns the
-// program goroutine. New arranges cleanup; Close is also available when a test wants
-// to settle the frame writer earlier. A Host must not be copied after first use: its event stream, frame writer and captured
-// output are one test session.
+// Host is a [program.Host] in memory. It is safe for concurrent use. A Host must not be
+// copied after first use.
 type Host struct {
 	input  *eventSource
 	writer *term.Writer
@@ -48,17 +36,13 @@ type Host struct {
 	closeErr  error
 }
 
-// Config is the complete initial state of a test [Host]. Width and Height must be
-// positive terminal-cell dimensions.
+// Config is the size of the terminal in cells. Both numbers must be positive.
 type Config struct {
 	Width  int
 	Height int
 }
 
-// New returns a host of the configured positive cell size.
-//
-// t owns the host. Its cleanup closes the asynchronous frame writer after the test
-// context has been cancelled, so a failed test cannot leave a goroutine behind.
+// New closes the host at the end of the test.
 func New(tb testing.TB, config Config) *Host {
 	tb.Helper()
 	if err := grid.ValidateTerminalSize(config.Width, config.Height); err != nil {
@@ -92,11 +76,9 @@ func (h *Host) Size() (width, height int, err error) {
 	return h.w, h.h, nil
 }
 
-// Send queues a physical terminal report and returns false for invalid input or a closed host.
-// It does not wait for the program to receive earlier events.
-// Resize events use [Host.Resize] so geometry validation, reported size and input
-// admission remain one transition. Pointer intent based on completed output uses
-// [Host.Pointer]; a physical timestamp cannot order events within one clock tick.
+// Send queues an event as if the terminal had reported it and does not wait for the
+// program. It returns false for an invalid event and after [Host.Close]. For a click on
+// what is on the screen now, use [Host.Pointer].
 func (h *Host) Send(event input.Event) bool {
 	if _, err := input.Validate(event); err != nil {
 		return false
@@ -107,10 +89,9 @@ func (h *Host) Send(event input.Event) bool {
 	return h.input.post(input.Stamp(event, time.Now()))
 }
 
-// Pointer captures synthetic intent against the complete output observed at this
-// call, before buffering it. It refuses an unbound session or uncertain geometry.
-// Leave At zero: explicit physical arrival tests belong to Send. A later frame
-// cannot retarget this capture, even when the process clock has not advanced.
+// Pointer queues a mouse event for the frame that is on the screen now, even if the program
+// draws another one before it reads the event. mouse.At must be zero. It returns false if
+// no program reads the input or if a write is still under way.
 func (h *Host) Pointer(mouse input.Mouse) bool {
 	if !mouse.At.IsZero() {
 		return false
@@ -135,8 +116,8 @@ func (h *Host) Press(code input.Code) bool {
 	return h.Send(input.Key{Code: code})
 }
 
-// Resize changes the reported size and sends the corresponding event.
-// Dimensions outside [grid.ValidateTerminalSize] are rejected.
+// Resize changes the reported size and sends the event. It returns false for a size that
+// [grid.ValidateTerminalSize] rejects and after [Host.Close].
 func (h *Host) Resize(width, height int) bool {
 	if grid.ValidateTerminalSize(width, height) != nil {
 		return false
@@ -150,16 +131,15 @@ func (h *Host) Resize(width, height int) bool {
 	return true
 }
 
-// FrameSnapshot records the output through one acknowledged full repaint and the
-// size of the painted canvas. Frame is the final write within Frames.
+// FrameSnapshot is the output up to a full repaint, which is Frame. Frames is all of it,
+// and Width and Height are the size of the repaint.
 type FrameSnapshot struct {
 	Width, Height int
 	Frame, Frames string
 }
 
-// Repaint requests a full frame after preceding input and waits for its delivery.
-// Bound ctx to the program lifetime: a program that stops before taking the request
-// cannot acknowledge it. Closing the host also releases the wait.
+// Repaint waits for a full frame that is drawn after all events sent so far. Use a ctx that
+// ends with the program, because a program that has stopped does not answer.
 func (h *Host) Repaint(ctx context.Context) (FrameSnapshot, error) {
 	observed, err := h.repaint(ctx)
 	return observed.FrameSnapshot, err
@@ -204,21 +184,15 @@ func (h *Host) Frames() string {
 	return frames
 }
 
-// Frame returns the most recent frame write.
-//
-// Ordinary frames are diffs. Use the snapshot returned by Repaint for an assertion
-// that needs a full frame, or use Shows and Hides.
+// Frame returns the last write, which usually holds only what has changed. Use
+// [Host.Repaint] for a full frame.
 func (h *Host) Frame() string {
 	frame, _, _ := h.out.snapshot()
 	return strings.Clone(frame)
 }
 
-// Until waits for output activity until cond becomes true, failing the test with
-// the last frame after a bounded wait.
-//
-// cond must inspect concurrency-safe state: Host output methods are safe, as is
-// application-owned state protected by its own synchronization. The wait is driven
-// by frame writes rather than a polling sleep.
+// Until checks cond after every write and fails the test if it does not become true in
+// time. The program runs meanwhile, so cond may only read what is safe for concurrent use.
 func (h *Host) Until(tb testing.TB, what string, cond func() bool) {
 	tb.Helper()
 	if cond == nil {
@@ -239,13 +213,14 @@ func (h *Host) Until(tb testing.TB, what string, cond func() bool) {
 	}
 }
 
-// Shows waits for text in the completed repaint. A newline separates fixed-width rows.
+// Shows waits until text is on the screen. The rows are padded with spaces to the full
+// width and joined by newlines.
 func (h *Host) Shows(tb testing.TB, text string) {
 	tb.Helper()
 	h.assertText(tb, text, true)
 }
 
-// Hides waits for a completed full repaint whose cell text omits text.
+// Hides waits until text is not on the screen.
 func (h *Host) Hides(tb testing.TB, text string) {
 	tb.Helper()
 	h.assertText(tb, text, false)
@@ -278,8 +253,8 @@ type visibleFrame struct {
 	changed <-chan struct{}
 }
 
-// Each caller's first request orders its preceding input. Subsequent waiters
-// can share the decoded rows until a new write invalidates this repaint.
+// observeFrame repaints for the first call of an assertion, so that all events sent before
+// it count. Later calls reuse the result until there is new output.
 func (h *Host) observeFrame(ctx context.Context, first bool) (visibleFrame, error) {
 	h.visibilityMu.Lock()
 	defer h.visibilityMu.Unlock()
@@ -298,8 +273,7 @@ func (h *Host) observeFrame(ctx context.Context, first bool) (visibleFrame, erro
 	return h.visibility, nil
 }
 
-// Close ends input and stops the frame writer. Concurrent and repeated calls wait
-// for the same settlement and return its teardown and delivery errors.
+// Close ends the input and closes the writer. All calls return the same error.
 func (h *Host) Close() error {
 	h.closeOnce.Do(func() {
 		if h.input != nil {

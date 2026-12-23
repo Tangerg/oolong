@@ -1,4 +1,4 @@
-// Package testcheck provides fatal setup checks for UI tests.
+// Package testcheck ends a UI test when its setup fails.
 package testcheck
 
 import "testing"

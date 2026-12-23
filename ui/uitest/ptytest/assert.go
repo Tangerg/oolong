@@ -5,15 +5,11 @@ import (
 	"strings"
 )
 
-// TestingT lets assertion tests capture failures without failing the enclosing test.
 type TestingT interface {
 	Helper()
 	Errorf(format string, args ...any)
 }
 
-// quoteAll renders tokens the way a failure should read them: quoted, so an
-// escape sequence is visible rather than obeyed by the terminal reading the test
-// output.
 func quoteAll(tokens []string) []string {
 	out := make([]string, len(tokens))
 	for i, token := range tokens {
@@ -64,9 +60,8 @@ type Mode struct {
 	On, Off string
 }
 
-// RequireSymmetricModes checks reverse teardown because terminal modes interact:
-// leaving the alternate screen before releasing its mouse mode changes which
-// screen receives the release. Each mode must be acquired and released once.
+// RequireSymmetricModes checks that each mode is turned on and off once, and off in reverse
+// order, because one mode can depend on another.
 func RequireSymmetricModes(t TestingT, transcript []byte, modes ...Mode) {
 	t.Helper()
 	text := string(transcript)

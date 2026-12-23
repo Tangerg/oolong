@@ -14,16 +14,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest/ptytest"
 )
 
-// A renderer writes what turns the frame a terminal is showing into the next one,
-// and the whole of its work is deciding what not to write. Nothing inside the
-// renderer can check that decision: it compares its own idea of the old frame with
-// its own idea of the new one, so a mistake in what it says leaves both of its ideas
-// agreeing. The terminal is the only thing that can disagree, and [ptytest.Screen] is
-// the terminal here.
-
-// atoms are what a cell can hold, chosen so that the ones a renderer has to reason
-// about are all in reach: two-column glyphs, clusters of several code points, and
-// ordinary letters, which are what make a run long enough to be worth skipping.
 var atoms = []string{"a", "b", "z", " ", "0", "界", "안", "é", "🇯🇵", "👩‍👩‍👦", "\t"}
 
 var styles = []grid.Style{
@@ -33,12 +23,6 @@ var styles = []grid.Style{
 	{BG: grid.RGBColor(0, 0x40, 0x80), Attr: grid.Underline},
 }
 
-// picture is what a frame is drawn from, kept by the test so that one frame can be a
-// change to the last rather than something unrelated.
-//
-// Rows that move as a block are the case the renderer has a second answer for — it
-// asks the terminal to scroll instead of rewriting them — and rows that arrive
-// unrelated to each other never produce one.
 type picture struct {
 	rows   []string
 	cursor grid.Cursor
@@ -64,11 +48,10 @@ func (p picture) next(random *rand.Rand, cols, rows int) picture {
 	out := picture{rows: slices.Clone(p.rows), cursor: p.cursor}
 	switch random.IntN(6) {
 	case 0, 1:
-		// A log that grew: everything moves up, and the bottom is new.
+		// Only rows that move as a block make the renderer scroll.
 		by := 1 + random.IntN(3)
 		out.rows = append(out.rows[min(by, len(out.rows)):], freshRows(random, by, cols)...)
 	case 2:
-		// A reader who scrolled back.
 		by := 1 + random.IntN(3)
 		out.rows = append(freshRows(random, by, cols), out.rows[:max(len(out.rows)-by, 0)]...)
 	case 3:
@@ -100,10 +83,6 @@ func freshRows(random *rand.Rand, n, cols int) []string {
 	return out
 }
 
-// shownAfter applies every frame the renderer produced for these pictures, and
-// reports what the terminal ends up showing and whether any of those frames asked
-// the terminal to scroll — which is the answer the renderer has instead of a diff,
-// and the one a test that never provoked it would be passing without.
 func shownAfter(t *testing.T, cols, rows int, pictures []picture) ([]string, bool) {
 	t.Helper()
 	renderer := grid.NewScreen(cols, rows)
@@ -166,9 +145,6 @@ func TestARendererSaysTheSameThingHoweverManyFramesItTook(t *testing.T) {
 	}
 }
 
-// TestAFullRepaintSaysWhatTheDiffAlreadySaid is the other half of it. Repainting is
-// what a renderer falls back on when it no longer knows what the terminal has, so it
-// has to arrive at the frame the diff arrived at.
 func TestAFullRepaintSaysWhatTheDiffAlreadySaid(t *testing.T) {
 	const cols, rows = 14, 6
 	for run := range 80 {
@@ -200,13 +176,6 @@ func TestAFullRepaintSaysWhatTheDiffAlreadySaid(t *testing.T) {
 	}
 }
 
-// TestAnInlineBlockRedrawnFromNothingLooksTheSame.
-//
-// An inline block is written relative to where the last frame left the cursor, and
-// what is above it is the terminal's own output, which the renderer cannot address at
-// all. Repainting is what it does when it no longer knows where anything is, so a
-// repaint has to arrive at the block the relative writes arrived at — including after
-// output has been printed above it and pushed it down.
 func TestAnInlineBlockRedrawnFromNothingLooksTheSame(t *testing.T) {
 	const cols, rows = 14, 8
 	for run := range 60 {
@@ -244,8 +213,6 @@ func TestAnInlineBlockRedrawnFromNothingLooksTheSame(t *testing.T) {
 	}
 }
 
-// printed is output that goes above the block and stays in the terminal's own
-// scrollback.
 type printed struct{ rows []string }
 
 func (p printed) HeightForWidth(int) int { return len(p.rows) }
