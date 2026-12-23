@@ -19,7 +19,7 @@ func TestFormComposesOneControllerWithThemeAndHelp(t *testing.T) {
 
 	field := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
 	choice := base.NewSelect(base.SelectConfig[string]{Same: base.Equal[string], Label: "Model", Options: base.Options("fast", "good")})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field, choice}, Title: "New session"}, Scope: kit.Dark().Scope(), Glyphs: kit.Unicode(), Hints: []keymap.Action{base.Submit, base.Cancel}})
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field, choice}, Title: "New session"}, Scope: kit.Dark(kit.Unicode()).Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
 	owner := form.Controller()
 	if owner == nil || form.Controller() != owner {
 		t.Fatal("appearance manufactured another controller")
@@ -39,7 +39,7 @@ func TestFormAppearanceDoesNotMutateFieldsConfiguration(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	field := base.NewText(base.TextConfig{Initial: "answer", Placeholder: "original"})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark().Scope(), Glyphs: kit.Unicode()})
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark(kit.Unicode()).Scope()})
 	revision := field.Revision()
 	_ = scenes.Paint(20, form.HeightForWidth(20), form)
 	if field.Text() != "answer" || field.Placeholder() != "original" || field.Revision() != revision || field.Keys() != nil {
@@ -50,7 +50,7 @@ func TestFormAppearanceDoesNotMutateFieldsConfiguration(t *testing.T) {
 func TestFormShowsValidationUsingThemeDangerStyle(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Glyphs{})
 	field := base.NewText(base.TextConfig{Label: "Name", Check: func(string) error { return errors.New("required") }})
 	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: theme.Scope()})
 	_, _ = form.Controller().Submit()
@@ -111,7 +111,7 @@ func TestFormPreservesACustomFieldsElementPainter(t *testing.T) {
 	scenes := scenetest.For(t)
 	field := elementField{base.NewText(base.TextConfig{Initial: "default"})}
 	field.Element().SetPaint(func(frame scene.Frame) { frame.Text(0, 0, "custom cells", grid.Style{}) })
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark().Scope()})
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{field}}, Scope: kit.Dark(kit.Glyphs{}).Scope()})
 	if rows := scenes.Paint(20, form.HeightForWidth(20), form); !strings.Contains(strings.Join(rows, "\n"), "custom cells") {
 		t.Fatalf("styled form lost the field's element painter: %q", rows)
 	}

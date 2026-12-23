@@ -49,7 +49,7 @@ func ExampleEditor() {
 	keys.Bind("send", input.Chord{Code: input.Enter})
 
 	c := kit.NewEditor(kit.EditorConfig{
-		Prompt: "› ",
+		Prompt: prompt("› "),
 		Hints:  []keymap.Action{"send"},
 	})
 	c.Controller().SetPlaceholder("Ask something")
@@ -66,7 +66,7 @@ func ExampleEditor_typing() {
 	defer scenes.Close()
 
 	c := kit.NewEditor(kit.EditorConfig{})
-	c.SetPrompt("› ")
+	c.SetPrompt(prompt("› "))
 	for _, r := range "hello" {
 		scenes.Mount(c).Handle(input.Key{Code: input.Character, Rune: r})
 	}
@@ -89,7 +89,7 @@ func ExampleEntry() {
 }
 
 func ExampleBox() {
-	inner := kit.Box{Glyphs: kit.Unicode(), Title: "Plan"}
+	inner := kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Title: "Plan"}
 	show(14, 3, func(v grid.View) {
 		kit.Label{Text: "step one"}.Draw(inner.Draw(v))
 	})
@@ -106,7 +106,7 @@ func ExampleForm() {
 
 	name := base.NewText(base.TextConfig{Label: "Name", Placeholder: "who?"})
 	model := base.NewSelect(base.SelectConfig[string]{Label: "Model", Same: base.Equal[string], Options: base.Options("fast", "good")})
-	view := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Fields: []base.Field{name, model}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII(), Hints: []keymap.Action{base.Submit}})
+	view := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Fields: []base.Field{name, model}}, Scope: kit.Dark(kit.ASCII()).Scope(), Hints: []keymap.Action{base.Submit}})
 	showWidget(scenes, 22, view.HeightForWidth(22), view)
 	// Output:
 	// |New session           |
@@ -123,7 +123,7 @@ func ExampleProgress() {
 	// ends in is drawn as a fraction of itself, so it moves by eighths of a column
 	// rather than in jumps of a whole one.
 	p := kit.Progress{
-		Glyphs:  kit.Unicode(),
+		Theme:   kit.Theme{Glyphs: kit.Unicode()},
 		Label:   "fetching",
 		Done:    3,
 		Total:   8,
@@ -137,7 +137,7 @@ func ExampleProgress() {
 
 func ExampleNewTabs_selection() {
 	selected := 1
-	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Initial: selected, Items: []base.Tab{{Title: "one"}, {Title: "two"}}}, Glyphs: kit.ASCII()})
+	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Initial: selected, Items: []base.Tab{{Title: "one"}, {Title: "two"}}}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	fmt.Println(tabs.Controller().Selected())
 	tabs.Controller().Select(0)
 	fmt.Println(tabs.Controller().Selected())
@@ -152,7 +152,7 @@ func ExampleNewTabs_selection() {
 
 func ExampleNewSlider_value() {
 	value := 2
-	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Initial: value, Minimum: 1, Maximum: 8, Label: "workers"}, Glyphs: kit.ASCII()})
+	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Initial: value, Minimum: 1, Maximum: 8, Label: "workers"}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	slider.Controller().Move(2)
 	fmt.Println(slider.Controller().Value())
 	slider.Controller().Set(8)
@@ -167,7 +167,7 @@ func ExampleNewDialog_open() {
 	scenes := scenetest.New()
 	defer scenes.Close()
 
-	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Title: "Confirm", Content: scenes.Element(kit.Label{Text: "Continue?"})}, Glyphs: kit.ASCII()})
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Title: "Confirm", Content: scenes.Element(kit.Label{Text: "Continue?"})}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	dialog.Controller().Show()
 	fmt.Println(dialog.Controller().Open())
 
@@ -183,8 +183,7 @@ func ExampleDiff() {
 	before := strings.Split("keep\nold\nkeep", "\n")
 	after := strings.Split("keep\nnew\nkeep", "\n")
 	view := kit.NewDiff(kit.DiffConfig{
-		Theme: kit.Dark(), Glyphs: kit.ASCII(),
-		Hunks: diff.Between(before, after).Hunks(1), Numbers: true,
+		Theme: kit.Dark(kit.ASCII()), Hunks: diff.Between(before, after).Hunks(1), Numbers: true,
 	})
 	show(16, view.HeightForWidth(16), view.Draw)
 

@@ -3,7 +3,6 @@ package kit
 import (
 	"image"
 	"slices"
-	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -21,9 +20,11 @@ import (
 type EditorConfig struct {
 	Behavior base.EditorConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
-	Prompt   string
-	Hints    []keymap.Action
+	// Prompt picks what stands before the text from the theme's glyphs, such as
+	// [Glyphs.Prompt]. Nil leaves nothing. It runs during measurement and drawing and
+	// must be observationally pure.
+	Prompt func(Glyphs) string
+	Hints  []keymap.Action
 }
 
 // Editor dresses one [base.Editor] with a prompt and help. Scene supplies the inset
@@ -31,9 +32,8 @@ type EditorConfig struct {
 // Editor must not be copied after first use; its collaborators share one live identity.
 type Editor struct {
 	_          identity.NoCopy
-	appearance appearance
-	glyphs     Glyphs
-	prompt     string
+	appearance *appearance
+	prompt     func(Glyphs) string
 	hints      []keymap.Action
 	editor     *base.Editor
 	group      *scene.Group
@@ -46,21 +46,19 @@ func NewEditor(config EditorConfig) *Editor {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == (base.Look{}))
 	c := &Editor{
-		appearance: look, glyphs: config.Glyphs.clone(), prompt: strings.Clone(config.Prompt), hints: slices.Clone(config.Hints),
+		appearance: look, prompt: config.Prompt, hints: slices.Clone(config.Hints),
 		editor: base.NewEditor(config.Behavior),
 	}
-	c.editor.Element().SetPaint(func(frame scene.Frame) { c.editor.DrawWith(frame, c.appearance.palette().Look(c.glyphs)) })
+	c.editor.Element().SetPaint(func(frame scene.Frame) { c.editor.DrawWith(frame, c.appearance.theme.Look()) })
 	c.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: c.editor.Element(), Size: layout.Flex(1)}},
 		Element: scene.ElementConfig{Measure: layout.MeasureRows(c.HeightForWidth), Paint: func(frame scene.Frame) {
-			if c.prompt != "" {
-				text.Of(c.prompt, c.appearance.palette().Accent).Draw(frame.View, 0, 0)
-			}
+			text.Of(c.lead(), c.appearance.theme.Accent).Draw(frame.View, 0, 0)
 			c.help().drawFooter(frame.View)
 		}},
 		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
-			marker := c.markerWidth()
-			return []image.Rectangle{grid.Area(marker, 0, layout.Remaining(space.X, marker), layout.Remaining(space.Y, c.help().HeightForWidth(space.X)))}
+			inset := text.Width(c.lead())
+			return []image.Rectangle{grid.Area(inset, 0, layout.Remaining(space.X, inset), layout.Remaining(space.Y, c.help().HeightForWidth(space.X)))}
 		},
 	})
 	c.appearance.bind(c.group.Element())
@@ -72,24 +70,28 @@ func (c *Editor) Controller() *base.Editor { return c.editor }
 func (c *Editor) Element() scene.Element { return c.group.Element() }
 
 func (c *Editor) HeightForWidth(width int) int {
-	rows := c.editor.HeightForWidth(layout.Remaining(width, c.markerWidth()))
+	rows := c.editor.HeightForWidth(layout.Remaining(width, text.Width(c.lead())))
 	return layout.Sum(rows, c.help().HeightForWidth(width))
 }
-func (c *Editor) markerWidth() int { return text.Width(c.prompt) }
-func (c *Editor) help() Help {
-	return Help{Theme: c.appearance.palette(), Keys: KeysFunc(c.editor.KeysFor), Show: c.hints}
+
+// lead is what the prompt reads as in the current theme.
+func (c *Editor) lead() string {
+	if c.prompt == nil {
+		return ""
+	}
+	return c.prompt(c.appearance.theme.Glyphs)
 }
 
-func (c *Editor) Glyphs() Glyphs { return c.glyphs.clone() }
+func (c *Editor) help() Help {
+	return Help{Theme: *c.appearance.theme, Keys: KeysFunc(c.editor.KeysFor), Show: c.hints}
+}
 
-func (c *Editor) SetGlyphs(value Glyphs) { setting.Replace(c.Element(), &c.glyphs, value.clone()) }
-
-func (c *Editor) Prompt() string { return c.prompt }
+func (c *Editor) Prompt() func(Glyphs) string { return c.prompt }
 
 // SetPrompt panics with scene.ErrBusy outside owner mutation: retained
 // presentation must stay stable during observation and frame preparation.
-func (c *Editor) SetPrompt(value string) {
-	setting.AssignText(c.Element(), &c.prompt, value)
+func (c *Editor) SetPrompt(value func(Glyphs) string) {
+	setting.Replace(c.Element(), &c.prompt, value)
 }
 
 func (c *Editor) Hints() []keymap.Action { return slices.Clone(c.hints) }

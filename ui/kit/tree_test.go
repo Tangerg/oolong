@@ -20,8 +20,7 @@ func TestATreeIsDrawnAsFarInAsItIsDeep(t *testing.T) {
 	}})
 	tree.Open(0)
 	view := kit.NewTree(kit.TreeConfig[string]{
-		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII(),
-		Text: func(s string) string { return s },
+		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark(kit.ASCII()).Scope(), Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)
 	// A leaf starts in the same column as a branch — the mark is a blank as wide as
@@ -46,7 +45,7 @@ func TestATreeAlignsTextAcrossTurnMarksOfDifferentWidths(t *testing.T) {
 	glyphs := kit.ASCII()
 	glyphs.Expanded, glyphs.Collapsed = "[-]", "+"
 	view := kit.NewTree(kit.TreeConfig[string]{
-		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark().Scope(), Glyphs: glyphs, Indent: 4,
+		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark(glyphs).Scope(), Indent: 4,
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)
@@ -68,7 +67,7 @@ func TestATreeIndentsByTheWidthItWasGiven(t *testing.T) {
 	}})
 	tree.Open(0)
 	view := kit.NewTree(kit.TreeConfig[string]{
-		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark().Scope(), Indent: 1,
+		Behavior: base.TreeConfig[string]{Nodes: tree.Nodes()}, Scope: kit.Dark(kit.Glyphs{}).Scope(), Indent: 1,
 		Text: func(s string) string { return s },
 	})
 	view.Controller().Open(0)

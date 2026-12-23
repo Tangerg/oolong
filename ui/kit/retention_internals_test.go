@@ -12,7 +12,7 @@ import (
 
 func TestInvalidatingTextLayoutsReleasesStaleRowsImmediately(t *testing.T) {
 	t.Run("diff", func(t *testing.T) {
-		view := NewDiff(DiffConfig{Theme: Dark(), Glyphs: Unicode(), Hunks: []diff.Hunk{{Lines: diff.Script{{
+		view := NewDiff(DiffConfig{Theme: Dark(Unicode()), Hunks: []diff.Hunk{{Lines: diff.Script{{
 			Kind: diff.Added,
 			Text: strings.Repeat("old content ", 128),
 		}}}}})

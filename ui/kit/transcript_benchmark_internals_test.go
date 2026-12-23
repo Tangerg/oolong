@@ -41,7 +41,7 @@ func BenchmarkTranscriptSelectedFrame(b *testing.B) {
 		view = screen.Frame()
 		root.Draw(view)
 	}
-	if cell, ok := view.CellAt(0, 0); !ok || cell.Style != reader.appearance.palette().Selection {
+	if cell, ok := view.CellAt(0, 0); !ok || cell.Style != reader.appearance.theme.Selection {
 		b.Fatal("first visible row lost its selection")
 	}
 }
@@ -75,7 +75,7 @@ func BenchmarkTranscriptMatchedFrame(b *testing.B) {
 				view = screen.Frame()
 				root.Draw(view)
 			}
-			if cell, ok := view.CellAt(0, 23); !ok || cell.Style != reader.appearance.palette().Selection {
+			if cell, ok := view.CellAt(0, 23); !ok || cell.Style != reader.appearance.theme.Selection {
 				b.Fatal("last visible row lost its match")
 			}
 		})

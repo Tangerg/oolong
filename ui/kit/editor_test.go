@@ -14,6 +14,9 @@ import (
 )
 
 // A skinned editor is one more view of a document another editor may also show.
+// prompt is a fixed text before an editor, whatever glyphs its theme has.
+func prompt(text string) func(kit.Glyphs) string { return func(kit.Glyphs) string { return text } }
+
 func TestEditorSkinViewsASharedSession(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "shared"})
 	skinned := kit.NewEditor(kit.EditorConfig{Behavior: base.EditorConfig{Session: session}}).Controller()
@@ -31,7 +34,7 @@ func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
 		Initial: "secret", Mask: "*", MaxRows: 2, Placeholder: "type",
 		Keys: base.DefaultEditorKeys(), CursorStyle: grid.CursorStyle{Shape: grid.CursorBar},
 	}
-	skinned := kit.NewEditor(kit.EditorConfig{Behavior: behavior, Scope: kit.Dark().Scope()}).Controller()
+	skinned := kit.NewEditor(kit.EditorConfig{Behavior: behavior, Scope: kit.Dark(kit.Glyphs{}).Scope()}).Controller()
 	plain := base.NewEditor(behavior)
 	if skinned.Text() != plain.Text() || skinned.Mask() != plain.Mask() || skinned.SingleLine() != plain.SingleLine() ||
 		skinned.MaxRows() != plain.MaxRows() || skinned.Placeholder() != plain.Placeholder() ||
@@ -50,8 +53,8 @@ func TestEditorBehaviorIsTheBaseEditorConfiguration(t *testing.T) {
 func TestTheEditorShowsASelection(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	th := kit.Dark()
-	c := kit.NewEditor(kit.EditorConfig{Scope: th.Scope(), Prompt: "> "})
+	th := kit.Dark(kit.Glyphs{})
+	c := kit.NewEditor(kit.EditorConfig{Scope: th.Scope(), Prompt: prompt("> ")})
 	c.Controller().SetText("hello world")
 	c.Controller().SetCursor(text.Position{})
 	for range 5 {
@@ -80,7 +83,7 @@ func TestTheEditorShowsASelection(t *testing.T) {
 func TestTheEditorCanBeClickedInto(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark().Scope(), Prompt: "> "})
+	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark(kit.Glyphs{}).Scope(), Prompt: prompt("> ")})
 	c.Controller().SetText("hello world")
 	c.Controller().SetCursor(text.Position{})
 
@@ -100,7 +103,7 @@ func TestTheEditorIgnoresAClickBeforeItHasBeenDrawn(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	// A click is about a frame, and there has not been one.
-	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark().Scope()})
+	c := kit.NewEditor(kit.EditorConfig{Scope: kit.Dark(kit.Glyphs{}).Scope()})
 	c.Controller().SetText("hello")
 	if scenes.Mount(c).Handle(input.Mouse{Pos: image.Pt(2, 0), Action: input.MouseDown, Button: input.ButtonLeft}) {
 		t.Error("it answered a click about a frame that was never drawn")

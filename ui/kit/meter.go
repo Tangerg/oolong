@@ -51,10 +51,8 @@ func layoutMeter(width, labelWidth, valueWidth int) meterLayout {
 // from moving in whole-column jumps; a glyph set without them deliberately degrades
 // to whole cells.
 type bar struct {
+	theme    *Theme
 	fraction float64
-	glyphs   Glyphs
-	full     grid.Style
-	empty    grid.Style
 }
 
 func (b bar) Draw(v grid.View) {
@@ -74,10 +72,10 @@ func (b bar) Draw(v grid.View) {
 	if filled < float64(w) {
 		whole = int(filled)
 	}
-	steps := b.glyphs.BarSteps
-	step := 0
-	if len(steps) > 0 {
-		step = min(int((filled-float64(whole))*float64(len(steps)+1)), len(steps))
+	glyphs := &b.theme.Glyphs
+	var partial CellGlyph
+	if step := int((filled - float64(whole)) * float64(len(glyphs.BarSteps)+1)); step > 0 {
+		partial = glyphs.BarSteps[min(step, len(glyphs.BarSteps))-1]
 	}
 	visible := v.Visible()
 	if visible.Min.Y != 0 || visible.Empty() {
@@ -86,11 +84,11 @@ func (b bar) Draw(v grid.View) {
 	for x := visible.Min.X; x < visible.Max.X; x++ {
 		switch {
 		case x < whole:
-			v.Text(x, 0, b.glyphs.BarFull.value, b.full)
-		case x == whole && step > 0:
-			v.Text(x, 0, steps[step-1].value, b.full)
+			v.Text(x, 0, glyphs.BarFull.value, b.theme.Accent)
+		case x == whole && partial != (CellGlyph{}):
+			v.Text(x, 0, partial.value, b.theme.Accent)
 		default:
-			v.Text(x, 0, b.glyphs.BarEmpty.value, b.empty)
+			v.Text(x, 0, glyphs.BarEmpty.value, b.theme.Subtle)
 		}
 	}
 }

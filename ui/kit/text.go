@@ -72,7 +72,7 @@ type Paragraph struct {
 	Indent int
 	// Zero leaves the paragraph uncapped.
 	MaxRows int
-	// Empty truncates silently. The caller supplies its resolved Glyphs.Ellipsis
+	// Empty truncates silently. The caller supplies its theme's Glyphs.Ellipsis
 	// so a paragraph cannot choose a competing terminal character policy.
 	Ellipsis   string
 	linkConfig LinkConfig

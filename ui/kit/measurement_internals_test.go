@@ -27,7 +27,7 @@ func TestCompositeMeasurementsSaturateAtMaxInt(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
 	child := &maximumWidget{}
 	cases := map[string]int{
-		"panel": NewPanel(PanelConfig{Box: Box{Glyphs: Glyphs{}}, Content: scenes.Element(child)}).HeightForWidth(80),
+		"panel": NewPanel(PanelConfig{Scope: Theme{Glyphs: Glyphs{}}.Scope(), Content: scenes.Element(child)}).HeightForWidth(80),
 		"tabs":  NewTabs(TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "one", Content: scenes.Element(&maximumWidget{})}}}}).HeightForWidth(80),
 		"entry": Entry{Trailing: maxInt}.HeightForWidth(80),
 	}
@@ -100,7 +100,7 @@ func TestHugeClippedMeterUsesOnlyVisibleCells(t *testing.T) {
 		}
 		return nil
 	}).Sub(grid.Area(0, 0, math.MaxInt, 1))
-	bar{fraction: 1, glyphs: ASCII()}.Draw(v)
+	bar{theme: &Theme{Glyphs: ASCII()}, fraction: 1}.Draw(v)
 	for x := range 2 {
 		cell, _ := surface.View().CellAt(x, 0)
 		if cell.Content() != "#" {

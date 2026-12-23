@@ -20,8 +20,7 @@ import (
 // A Slider must not be copied after first use: its controller retains this appearance.
 type Slider struct {
 	_          identity.NoCopy
-	appearance appearance
-	glyphs     Glyphs
+	appearance *appearance
 	format     func(int) string
 
 	controller *base.Slider
@@ -30,7 +29,6 @@ type Slider struct {
 type SliderConfig struct {
 	Behavior base.SliderConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 	// Format turns the value into its right-hand label. Nil uses strconv.Itoa; an
 	// empty result reserves no room for a label. A label that cannot fit in full is
 	// omitted, because clipped digits can read as another value. Format runs during
@@ -45,7 +43,6 @@ func NewSlider(config SliderConfig) *Slider {
 	slider := &Slider{
 		controller: base.NewSlider(config.Behavior),
 		appearance: look,
-		glyphs:     config.Glyphs.clone(),
 		format:     config.Format,
 	}
 	slider.controller.Element().SetPaint(slider.Draw)
@@ -70,12 +67,13 @@ func (s *Slider) Draw(frame scene.Frame) {
 	value := s.formatValue(s.controller.Value())
 	boxes := layoutMeter(width, text.Width(s.controller.Label()), text.Width(value))
 	s.controller.Stage(frame, boxes.track)
+	theme := s.appearance.theme
 	if label := s.controller.Label(); label != "" {
-		Label{Text: label, Style: s.appearance.palette().Muted, Ellipsis: s.glyphs.Ellipsis}.
+		Label{Text: label, Style: theme.Muted, Ellipsis: theme.Glyphs.Ellipsis}.
 			Draw(frame.Sub(boxes.label).View)
 	}
 	if value != "" {
-		Label{Text: value, Style: s.appearance.palette().Muted, Align: layout.End, Ellipsis: s.glyphs.Ellipsis}.
+		Label{Text: value, Style: theme.Muted, Align: layout.End, Ellipsis: theme.Glyphs.Ellipsis}.
 			Draw(frame.Sub(boxes.value).View)
 	}
 	s.track(frame.Sub(boxes.track).View)
@@ -91,16 +89,16 @@ func (s *Slider) track(view grid.View) {
 	if visible.Min.Y != 0 || visible.Empty() {
 		return
 	}
-	palette := s.appearance.palette()
+	theme := s.appearance.theme
 	for x := visible.Min.X; x < visible.Max.X; x++ {
-		glyph, style := s.glyphs.SliderTrack, palette.Subtle
+		glyph, style := theme.Glyphs.SliderTrack, theme.Subtle
 		if x < position {
-			style = palette.Accent
+			style = theme.Accent
 		}
 		if x == position {
-			glyph, style = s.glyphs.SliderThumb, palette.Accent
+			glyph, style = theme.Glyphs.SliderThumb, theme.Accent
 			if s.controller.Focused() {
-				style = style.Merge(palette.Selection)
+				style = style.Merge(theme.Selection)
 			}
 		}
 		view.Text(x, 0, glyph.value, style)
@@ -117,12 +115,6 @@ func (s *Slider) formatValue(value int) string {
 func (s *Slider) Element() scene.Element {
 	return s.controller.Element()
 }
-
-func (s *Slider) Glyphs() Glyphs { return s.glyphs.clone() }
-
-// SetGlyphs panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
-func (s *Slider) SetGlyphs(value Glyphs) { setting.Replace(s.Element(), &s.glyphs, value.clone()) }
 
 func (s *Slider) Format() func(int) string { return s.format }
 

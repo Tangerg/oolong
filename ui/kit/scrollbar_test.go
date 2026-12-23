@@ -12,13 +12,13 @@ import (
 func TestScrollbarThumbTracksThePosition(t *testing.T) {
 	glyphs := kit.Glyphs{ScrollTrack: newCellGlyph(t, "-"), ScrollThumb: newCellGlyph(t, "#")}
 	top := gridtest.Paint(1, 4, func(v grid.View) {
-		kit.Scrollbar{Total: 40, Window: 4, Offset: 0, Glyphs: glyphs}.Draw(v)
+		kit.Scrollbar{Total: 40, Window: 4, Offset: 0, Theme: kit.Theme{Glyphs: glyphs}}.Draw(v)
 	})
 	if top[0] != "#" || top[3] != "-" {
 		t.Fatalf("at the top the bar is %v, want the thumb at the top", top)
 	}
 	bottom := gridtest.Paint(1, 4, func(v grid.View) {
-		kit.Scrollbar{Total: 40, Window: 4, Offset: 36, Glyphs: glyphs}.Draw(v)
+		kit.Scrollbar{Total: 40, Window: 4, Offset: 36, Theme: kit.Theme{Glyphs: glyphs}}.Draw(v)
 	})
 	if bottom[3] != "#" || bottom[0] != "-" {
 		t.Fatalf("at the end the bar is %v, want the thumb at the bottom", bottom)
@@ -28,7 +28,7 @@ func TestScrollbarThumbTracksThePosition(t *testing.T) {
 func TestScrollbarThumbNeverRoundsAway(t *testing.T) {
 	// A thumb rounded down to nothing tells the user nothing.
 	rows := gridtest.Paint(1, 4, func(v grid.View) {
-		kit.Scrollbar{Total: 10000, Window: 4, Offset: 5000, Glyphs: kit.ASCII()}.Draw(v)
+		kit.Scrollbar{Total: 10000, Window: 4, Offset: 5000, Theme: kit.Theme{Glyphs: kit.ASCII()}}.Draw(v)
 	})
 	if !strings.Contains(strings.Join(rows, ""), "#") {
 		t.Fatalf("bar = %v, want a thumb somewhere in it", rows)
@@ -39,7 +39,7 @@ func TestScrollbarUsesOverflowSafeClampedGeometry(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
 	rows := gridtest.Paint(1, 4, func(v grid.View) {
 		kit.Scrollbar{
-			Total: maxInt, Window: maxInt - 1, Offset: -maxInt, Glyphs: kit.ASCII(),
+			Total: maxInt, Window: maxInt - 1, Offset: -maxInt, Theme: kit.Theme{Glyphs: kit.ASCII()},
 		}.Draw(v)
 	})
 	if rows[0] != "#" {

@@ -58,7 +58,7 @@ func meaningOfEditor(editor *base.Editor) editorMeaning {
 func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	var cases []drawtest.Case
 
-	diffView := NewDiff(DiffConfig{Theme: Dark(), Glyphs: Unicode(), Hunks: []diff.Hunk{{
+	diffView := NewDiff(DiffConfig{Theme: Dark(Unicode()), Hunks: []diff.Hunk{{
 		Lines: diff.Script{{Kind: diff.Added, Text: "one two three"}},
 	}}})
 
@@ -72,10 +72,8 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	panelBody := &base.Editor{}
 	panelBody.Insert("body")
 
-	panel := NewPanel(PanelConfig{Box: Box{Glyphs: Unicode()}, Content: panelBody.Element()})
-	panelBox := panel.Box()
-	panelBox.Title = "panel"
-	panel.SetBox(panelBox)
+	panel := NewPanel(PanelConfig{Scope: Theme{Glyphs: Unicode()}.Scope(), Content: panelBody.Element()})
+	panel.SetFrame(Frame{Title: "panel"})
 	cases = append(cases, scenes.DrawCase("Panel", panel, func() any {
 		return meaningOfEditor(panelBody)
 	}))
@@ -87,7 +85,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	tabs := NewTabs(TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "first", Content: firstPane.Element()},
 		{Title: "second", Content: secondPane.Element()},
-	}}, Glyphs: Unicode()})
+	}}, Scope: Theme{Glyphs: Unicode()}.Scope()})
 	tabs.Controller().Select(1)
 	scenes.Focus(tabs, true)
 	cases = append(cases, scenes.DrawCase("Tabs", tabs, func() any {
@@ -109,7 +107,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 	button := NewButton(ButtonConfig{Behavior: base.ButtonConfig{Label: "save"}})
 	cases = append(cases, scenes.DrawCase("Button", button, func() any { return button.Controller().Label() }))
 
-	slider := NewSlider(SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Glyphs: Unicode()})
+	slider := NewSlider(SliderConfig{Behavior: base.SliderConfig{Maximum: 10, Label: "speed"}, Scope: Theme{Glyphs: Unicode()}.Scope()})
 	slider.Controller().Set(4)
 	scenes.Focus(slider, true)
 	cases = append(cases, scenes.DrawCase("Slider", slider, func() any {
@@ -146,7 +144,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		}{content.Len(), content.Scroll().Offset()}
 	}))
 
-	spinner := &Spinner{Glyphs: Glyphs{Spinner: []string{"a", "b"}}, Label: "working", frame: 1}
+	spinner := &Spinner{Theme: Theme{Glyphs: Glyphs{Spinner: "ab"}}, Label: "working", frame: 1}
 	cases = append(cases, drawtest.Case{
 		Name: "Spinner", Width: 24, Height: 1,
 		Draw: func(view grid.View) { spinner.Draw(view) }, Measure: spinner.HeightForWidth,
@@ -154,12 +152,12 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 			return struct {
 				frame  int
 				label  string
-				frames []string
-			}{spinner.frame, spinner.Label, slices.Clone(spinner.Glyphs.Spinner)}
+				frames string
+			}{spinner.frame, spinner.Label, spinner.Theme.Glyphs.Spinner}
 		},
 	})
 
-	editor := NewEditor(EditorConfig{Behavior: base.EditorConfig{MaxRows: 3}, Prompt: "> "})
+	editor := NewEditor(EditorConfig{Behavior: base.EditorConfig{MaxRows: 3}, Prompt: func(Glyphs) string { return "> " }})
 	editor.Controller().SetPlaceholder("say something")
 	editor.Controller().SetText("hello")
 	editor.Controller().MoveLeft()
@@ -205,7 +203,7 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 		}{formField.Text(), formField.Revision(), form.Controller().Submission()}
 	}))
 
-	status := &Status{Glyphs: ASCII(), Label: "working", Elapsed: "2s"}
+	status := &Status{Theme: Theme{Glyphs: ASCII()}, Label: "working", Elapsed: "2s"}
 	status.Tick()
 	cases = append(cases, drawtest.Case{
 		Name: "Status", Width: 24, Height: 1,
@@ -214,8 +212,8 @@ func kitDrawPurityCases(scenes *scenetest.Scope) []drawtest.Case {
 			return struct {
 				doing, elapsed string
 				frame          int
-				frames         []string
-			}{status.Label, status.Elapsed, status.frame, slices.Clone(status.Glyphs.Spinner)}
+				frames         string
+			}{status.Label, status.Elapsed, status.frame, status.Theme.Glyphs.Spinner}
 		},
 	})
 

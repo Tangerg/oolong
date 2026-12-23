@@ -21,8 +21,7 @@ const treeIndent = 2
 type Tree[T any] struct {
 	_          identity.NoCopy
 	text       func(item T) string
-	appearance appearance
-	glyphs     Glyphs
+	appearance *appearance
 	indent     int
 
 	controller *base.Tree[T]
@@ -33,7 +32,6 @@ type Tree[T any] struct {
 type TreeConfig[T any] struct {
 	Behavior base.TreeConfig[T]
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 	// Text projects an item into its row label. Nil produces an empty label. It runs
 	// during drawing and must be observationally pure.
 	Text func(item T) string
@@ -46,7 +44,7 @@ type TreeConfig[T any] struct {
 func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("tree Behavior.Row", config.Behavior.Row == nil)
-	tree := &Tree[T]{appearance: look, glyphs: config.Glyphs.clone(), text: config.Text, controller: base.NewTree(config.Behavior)}
+	tree := &Tree[T]{appearance: look, text: config.Text, controller: base.NewTree(config.Behavior)}
 	tree.SetIndent(config.Indent)
 	tree.controller.Element().SetPaint(tree.Draw)
 	tree.appearance.bind(tree.Element())
@@ -87,26 +85,27 @@ func (t *Tree[T]) row(v grid.View, _ int, row base.Shown[T], selected bool) {
 		return
 	}
 	if mark := t.mark(row); mark != "" {
-		x = layout.Sum(x, text.Of(mark, t.appearance.palette().Subtle.Merge(style)).Draw(v, x, 0), 1)
+		x = layout.Sum(x, text.Of(mark, t.appearance.theme.Subtle.Merge(style)).Draw(v, x, 0), 1)
 	}
 	if t.text == nil || x >= width {
 		return
 	}
-	text.Of(t.text(row.Item), style).Truncate(width-x, t.glyphs.Ellipsis).Draw(v, x, 0)
+	text.Of(t.text(row.Item), style).Truncate(width-x, t.appearance.theme.Glyphs.Ellipsis).Draw(v, x, 0)
 }
 
 // mark is what goes before a row: which way a branch is turned, padded to the
 // wider of the two turns so open branches, closed branches and leaves all start
 // their text in the same column.
 func (t *Tree[T]) mark(row base.Shown[T]) string {
+	glyphs := &t.appearance.theme.Glyphs
 	mark := ""
 	switch {
 	case row.Branch && row.Open:
-		mark = t.glyphs.Expanded
+		mark = glyphs.Expanded
 	case row.Branch:
-		mark = t.glyphs.Collapsed
+		mark = glyphs.Collapsed
 	}
-	column := max(text.Width(t.glyphs.Expanded), text.Width(t.glyphs.Collapsed))
+	column := max(text.Width(glyphs.Expanded), text.Width(glyphs.Collapsed))
 	if column == 0 {
 		return ""
 	}
@@ -124,12 +123,6 @@ func (t *Tree[T]) Text() func(item T) string { return t.text }
 func (t *Tree[T]) SetText(value func(item T) string) {
 	setting.Replace(t.Element(), &t.text, value)
 }
-
-func (t *Tree[T]) Glyphs() Glyphs { return t.glyphs.clone() }
-
-// SetGlyphs panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
-func (t *Tree[T]) SetGlyphs(value Glyphs) { setting.Replace(t.Element(), &t.glyphs, value.clone()) }
 
 func (t *Tree[T]) Indent() int { return t.indent }
 

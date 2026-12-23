@@ -55,7 +55,7 @@ func TestButtonKeepsItsBracketsOutsideTheLabelProjection(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			scenes := scenetest.For(t)
-			button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: test.label}, Ellipsis: test.ellipsis})
+			button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: test.label}, Scope: kit.Theme{Glyphs: kit.Glyphs{Ellipsis: test.ellipsis}}.Scope()})
 			surface := grid.NewSurface(test.width, 1)
 			scenes.Mount(button).Draw(surface.View())
 			if got := surface.Rows()[0]; got != test.shown {
@@ -73,7 +73,7 @@ func TestEditorPromptSharesTheBaseEditorInset(t *testing.T) {
 		{prompt: "❤\n\ufe0fX", shown: "❤XZ"},
 		{prompt: "a\x00\u0301X", shown: "aXZ"},
 	} {
-		editor.SetPrompt(test.prompt)
+		editor.SetPrompt(prompt(test.prompt))
 		surface := grid.NewSurface(15, 1)
 		scenes.Mount(editor).Draw(surface.View().Sub(grid.Area(3, 0, 12, 1)))
 		if got, want := surface.Rows()[0], "   "+test.shown; got != want {
@@ -187,8 +187,9 @@ func TestEntryLabelDrawingAndSelectionShareOneProjection(t *testing.T) {
 
 func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 	scenes := scenetest.For(t)
+	theme := kit.NewThemeOwner(kit.Theme{Glyphs: kit.Glyphs{Expanded: "\t+", Collapsed: "❤\n\ufe0fX"}})
 	tree := kit.NewTree(kit.TreeConfig[string]{
-		Glyphs: kit.Glyphs{Expanded: "\t+", Collapsed: "❤\n\ufe0fX"},
+		Scope: theme.Scope(),
 		Behavior: base.TreeConfig[string]{Nodes: []base.Node[string]{
 			{Item: "root", Children: []base.Node[string]{{Item: "child"}}},
 			{Item: "tail"},
@@ -209,7 +210,7 @@ func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 	if got, want := surface.Rows(), []string{"        + root", "            child", "          tail"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("open rows = %q, want %q", got, want)
 	}
-	tree.SetGlyphs(kit.Glyphs{Expanded: "\n", Collapsed: "\u0301"})
+	theme.Set(kit.Theme{Glyphs: kit.Glyphs{Expanded: "\n", Collapsed: "\u0301"}})
 	surface.Reset()
 	root.Draw(surface.View())
 	if got, want := surface.Rows(), []string{"root", "  child", "tail"}; !reflect.DeepEqual(got, want) {
@@ -220,7 +221,7 @@ func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 func TestPaletteMarkerUsesTheReservedTextColumns(t *testing.T) {
 	palette := kit.Palette{
 		Candidates: []base.Candidate{{Text: "one"}, {Text: "two"}},
-		Glyphs:     kit.Glyphs{Marker: "a\tb"},
+		Theme:      kit.Theme{Glyphs: kit.Glyphs{Marker: "a\tb"}},
 	}
 	surface := grid.NewSurface(16, 2)
 	palette.Draw(surface.View().Sub(grid.Area(3, 0, 13, 2)))
@@ -229,9 +230,9 @@ func TestPaletteMarkerUsesTheReservedTextColumns(t *testing.T) {
 	}
 }
 
-func TestSpinnerFramesUseIndependentTextProjection(t *testing.T) {
-	spinner := kit.Spinner{Glyphs: kit.Glyphs{Spinner: []string{"a\tb", "❤\n\ufe0fX"}}, Label: "Z"}
-	for _, want := range []string{"a       b Z", "❤X Z"} {
+func TestASpinnerFrameIsOneCharacterHoweverItIsEncoded(t *testing.T) {
+	spinner := kit.Spinner{Theme: kit.Theme{Glyphs: kit.Glyphs{Spinner: "e\u0301👍🏽x"}}, Label: "Z"}
+	for _, want := range []string{"e\u0301 Z", "👍🏽 Z", "x Z", "e\u0301 Z"} {
 		surface := grid.NewSurface(16, 1)
 		spinner.Draw(surface.View().Sub(grid.Area(3, 0, 13, 1)))
 		if got := surface.Rows()[0]; got != "   "+want {
@@ -255,7 +256,7 @@ func TestLabelProjectionCannotBorrowTheCellBeforeItsAlignment(t *testing.T) {
 
 func TestBoxLabelProjectionCannotBorrowItsBorder(t *testing.T) {
 	surface := grid.NewSurface(8, 3)
-	kit.Box{Glyphs: kit.ASCII(), Title: "\u0301X", Footer: "\u0301Y"}.Draw(surface.View())
+	kit.Box{Theme: kit.Theme{Glyphs: kit.ASCII()}, Title: "\u0301X", Footer: "\u0301Y"}.Draw(surface.View())
 	for _, row := range []int{0, 2} {
 		if got := gridtest.CellAt(surface, 1, row).Content(); got != "-" {
 			t.Fatalf("row %d: label changed its adjacent border to %q", row, got)

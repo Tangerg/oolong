@@ -163,7 +163,7 @@ func TestTableFitMeasuresOnlyTheSortMarkItDraws(t *testing.T) {
 	table := kit.Table{
 		Columns: []kit.Column{{Title: "x", Size: layout.Measured(0, 0)}, {Size: layout.Flex(1)}},
 		Sorted:  func() (base.SortOrder, bool) { return base.SortOrder{}, false },
-		Glyphs:  kit.Glyphs{Ascending: "very-wide", Descending: "also-wide"},
+		Theme:   kit.Theme{Glyphs: kit.Glyphs{Ascending: "very-wide", Descending: "also-wide"}},
 	}
 	if got := table.Layout(12).Widths(); !reflect.DeepEqual(got, []int{1, 10}) {
 		t.Fatalf("widths = %v, want only the visible title measured", got)
@@ -250,8 +250,7 @@ func TestAPressOnAHeadingSortsTheRowsUnderIt(t *testing.T) {
 	rows.SetItems([][2]string{{"b", "2"}, {"a", "1"}})
 
 	view := kit.Table{
-		Theme:   kit.Dark(),
-		Glyphs:  kit.ASCII(),
+		Theme:   kit.Dark(kit.ASCII()),
 		Columns: []kit.Column{{Title: "name"}, {Title: "size"}},
 		Rows:    rows.Len(),
 		Sorted:  rows.Sorted,

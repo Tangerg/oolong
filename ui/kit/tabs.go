@@ -2,7 +2,6 @@ package kit
 
 import (
 	"cmp"
-	"strings"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -17,16 +16,16 @@ import (
 type TabsConfig struct {
 	Behavior base.TabsConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
-	NoRule   bool
+	// NoRule leaves out the theme's rule under the strip and the row it takes.
+	NoRule bool
 }
 
 // Tabs dresses one base.Tabs controller with a measured strip and optional rule. Its controller alone owns selected-pane state.
 // Tabs must not be copied after first use: its controller retains this appearance.
 type Tabs struct {
 	_          identity.NoCopy
-	appearance appearance
-	rule       string
+	appearance *appearance
+	noRule     bool
 	controller *base.Tabs
 }
 
@@ -38,41 +37,43 @@ func NewTabs(config TabsConfig) *Tabs {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("tabs Behavior.PaintTab", config.Behavior.PaintTab == nil)
 	requireSkinOwned("tabs Behavior.StripRows", config.Behavior.StripRows == nil)
-	t := &Tabs{appearance: look}
-	if !config.NoRule {
-		t.rule = strings.Clone(config.Glyphs.Rule)
-	}
+	t := &Tabs{appearance: look, noRule: config.NoRule}
 	behavior := config.Behavior
 	behavior.Gap = cmp.Or(behavior.Gap, defaultTabGap)
 	behavior.StripRows = func() int {
-		if t.rule != "" {
+		if t.rule() != "" {
 			return 2
 		}
 		return 1
 	}
 	behavior.PaintTab = func(frame scene.Frame, tab base.Tab, selected bool) {
-		style := t.appearance.palette().Muted
+		style := t.appearance.theme.Muted
 		if selected {
-			style = t.appearance.palette().Accent
+			style = t.appearance.theme.Accent
 		}
 		text.Of(tab.Title, style).Draw(frame.View, 0, 0)
 	}
 	t.controller = base.NewTabs(behavior)
 	t.controller.Strip().SetPaint(func(frame scene.Frame) {
-		text.Of(t.rule, t.appearance.palette().Border).Tile(frame.View, 1)
+		text.Of(t.rule(), t.appearance.theme.Border).Tile(frame.View, 1)
 	})
 	t.appearance.bind(t.Element())
 	return t
 }
 
-// Rule returns the horizontal strip decoration. An empty glyph reserves no row.
-func (t *Tabs) Rule() string { return t.rule }
-
-// SetRule changes both the visible decoration and the space it occupies.
-// It panics during scene presentation or observation.
-func (t *Tabs) SetRule(glyph string) {
-	setting.AssignText(t.Element(), &t.rule, glyph)
+// rule is the strip's decoration in the current theme. An empty one takes no row.
+func (t *Tabs) rule() string {
+	if t.noRule {
+		return ""
+	}
+	return t.appearance.theme.Glyphs.Rule
 }
+
+func (t *Tabs) NoRule() bool { return t.noRule }
+
+// SetNoRule changes both the visible decoration and the space it occupies.
+// It panics during scene presentation or observation.
+func (t *Tabs) SetNoRule(value bool) { setting.Assign(t.Element(), &t.noRule, value) }
 
 func (t *Tabs) Controller() *base.Tabs { return t.controller }
 

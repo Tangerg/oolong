@@ -21,12 +21,12 @@ func TestAFittingDialogFollowsItsContentUpToItsPlacement(t *testing.T) {
 	newDialog := func(fit bool) *Dialog {
 		return NewDialog(DialogConfig{
 			Behavior: base.DialogConfig{Content: scene.NewElement(scene.Passive(fitRows{rows: &rows}))},
-			Glyphs:   ASCII(), Where: where, Fit: fit,
+			Scope:    Theme{Glyphs: ASCII()}.Scope(), Where: where, Fit: fit,
 		})
 	}
 	space := image.Pt(40, 20)
 	fitted, fixed := newDialog(true), newDialog(false)
-	overhead := fitted.Panel().Box().Overhead().Y
+	overhead := fitted.Panel().box().Overhead().Y
 	if got := fitted.place(space); got.Dx() != 20 || got.Dy() != rows+overhead {
 		t.Fatalf("fitting dialog placed %v, want 20x%d", got, rows+overhead)
 	}

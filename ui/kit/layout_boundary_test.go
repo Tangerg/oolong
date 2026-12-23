@@ -29,7 +29,7 @@ func expectLayoutConfigPanic(t *testing.T, want error, run func()) {
 
 func TestInvalidLayoutConfigurationCannotPartiallyPaint(t *testing.T) {
 	invalidAlign := layout.Align(math.MaxUint8)
-	theme := kit.Dark()
+	theme := kit.Dark(kit.ASCII())
 	theme.Surface = grid.Style{BG: grid.RGBColor(10, 20, 30)}
 	theme.Scrim = kit.Scrim{Color: grid.RGBColor(20, 30, 40), Opacity: 0.5}
 	for _, tc := range []struct {
@@ -40,10 +40,10 @@ func TestInvalidLayoutConfigurationCannotPartiallyPaint(t *testing.T) {
 		{"label", layout.ErrInvalidAlign, (kit.Label{Text: "label", Align: invalidAlign}).Draw},
 		{"image", layout.ErrInvalidAlign, (kit.Image{Alt: "image", Align: invalidAlign}).Draw},
 		{"box title", layout.ErrInvalidAlign, func(view grid.View) {
-			kit.Box{Theme: theme, Glyphs: kit.ASCII(), TitleAlign: invalidAlign}.Draw(view)
+			kit.Box{Theme: theme, TitleAlign: invalidAlign}.Draw(view)
 		}},
 		{"box footer", layout.ErrInvalidAlign, func(view grid.View) {
-			kit.Box{Theme: theme, Glyphs: kit.ASCII(), Title: "valid title", FooterAlign: invalidAlign}.Draw(view)
+			kit.Box{Theme: theme, Title: "valid title", FooterAlign: invalidAlign}.Draw(view)
 		}},
 		{"table", layout.ErrInvalidAlign, (kit.Table{Columns: []kit.Column{{Title: "valid"}, {Align: invalidAlign}}}).Draw},
 		{"overlay", layout.ErrInvalidAnchor, func(view grid.View) {
@@ -111,7 +111,7 @@ func TestInvalidContainerLayoutCannotClaimChildren(t *testing.T) {
 		make func(scene.Element)
 	}{
 		{"panel", layout.ErrInvalidAlign, func(child scene.Element) {
-			kit.NewPanel(kit.PanelConfig{Content: child, Box: kit.Box{FooterAlign: layout.Align(math.MaxUint8)}})
+			kit.NewPanel(kit.PanelConfig{Content: child, Frame: kit.Frame{FooterAlign: layout.Align(math.MaxUint8)}})
 		}},
 		{"dialog", layout.ErrInvalidAnchor, func(child scene.Element) {
 			kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Content: child}, Where: layout.Placement{Anchor: layout.Anchor(math.MaxUint8)}})
@@ -135,11 +135,11 @@ func TestPanelRejectsChangedAlignmentBeforeMeasuringItsChild(t *testing.T) {
 		return 1
 	}})
 	panel := kit.NewPanel(kit.PanelConfig{Content: child})
-	box := panel.Box()
-	box.FooterAlign = layout.Align(math.MaxUint8)
-	expectLayoutConfigPanic(t, layout.ErrInvalidAlign, func() { panel.SetBox(box) })
-	if panel.Box().FooterAlign != layout.Start {
-		t.Fatal("invalid box was installed")
+	frame := panel.Frame()
+	frame.FooterAlign = layout.Align(math.MaxUint8)
+	expectLayoutConfigPanic(t, layout.ErrInvalidAlign, func() { panel.SetFrame(frame) })
+	if panel.Frame().FooterAlign != layout.Start {
+		t.Fatal("invalid frame was installed")
 	}
 	if calls != 0 {
 		t.Fatalf("invalid panel reached its child measurer %d times", calls)

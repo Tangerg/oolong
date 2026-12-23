@@ -44,22 +44,22 @@ func TestCellGlyphComposesAcrossCellBasedComponents(t *testing.T) {
 	glyphs := kit.ASCII()
 	accent := newCellGlyph(t, "e\u0301")
 	glyphs.BarFull = accent
-	glyphs.BarSteps = []kit.CellGlyph{newCellGlyph(t, "+")}
-	progress := kit.Progress{Glyphs: glyphs, Done: 1, Total: 2}
+	glyphs.BarSteps[3] = newCellGlyph(t, "+") // Four eighths of a cell.
+	progress := kit.Progress{Theme: kit.Theme{Glyphs: glyphs}, Done: 1, Total: 2}
 	gridtest.RequireRows(t, gridtest.Paint(3, 1, progress.Draw), []string{"e\u0301+-"})
-	chart := kit.BarChart{Glyphs: glyphs, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}
+	chart := kit.BarChart{Theme: kit.Theme{Glyphs: glyphs}, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}
 	gridtest.RequireRows(t, gridtest.Paint(3, 1, chart.Draw), []string{"e\u0301+-"})
-	glyphs.Sparkline = []kit.CellGlyph{newCellGlyph(t, "+"), accent}
-	sparkline := kit.Sparkline{Glyphs: glyphs, Values: []float64{0, 1}}
+	glyphs.Sparkline[0], glyphs.Sparkline[7] = newCellGlyph(t, "+"), accent
+	sparkline := kit.Sparkline{Theme: kit.Theme{Glyphs: glyphs}, Values: []float64{0, 1}}
 	gridtest.RequireRows(t, gridtest.Paint(2, 1, sparkline.Draw), []string{"+e\u0301"})
 	glyphs.SliderTrack, glyphs.SliderThumb = accent, newCellGlyph(t, "#")
 	slider := kit.NewSlider(kit.SliderConfig{
-		Behavior: base.SliderConfig{Initial: 1, Maximum: 2}, Glyphs: glyphs,
+		Behavior: base.SliderConfig{Initial: 1, Maximum: 2}, Scope: kit.Theme{Glyphs: glyphs}.Scope(),
 		Format: func(int) string { return "" },
 	})
 	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"e\u0301e\u0301#e\u0301e\u0301"})
 	glyphs.ScrollTrack, glyphs.ScrollThumb = accent, newCellGlyph(t, "#")
-	scrollbar := kit.Scrollbar{Glyphs: glyphs, Total: 6, Window: 2}
+	scrollbar := kit.Scrollbar{Theme: kit.Theme{Glyphs: glyphs}, Total: 6, Window: 2}
 	gridtest.RequireRows(t, gridtest.Paint(1, 3, scrollbar.Draw), []string{"#", "e\u0301", "e\u0301"})
 }
 
@@ -67,29 +67,30 @@ func TestOmittedCellGlyphDoesNotDisableOtherMarks(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	glyphs := kit.Glyphs{BarFull: newCellGlyph(t, "#")}
-	progress := kit.Progress{Glyphs: glyphs, Done: 1, Total: 2}
+	progress := kit.Progress{Theme: kit.Theme{Glyphs: glyphs}, Done: 1, Total: 2}
 	gridtest.RequireRows(t, gridtest.Paint(4, 1, progress.Draw), []string{"##.."})
-	progress.Glyphs = kit.Glyphs{BarEmpty: newCellGlyph(t, "-")}
+	progress.Theme.Glyphs = kit.Glyphs{BarEmpty: newCellGlyph(t, "-")}
 	gridtest.RequireRows(t, gridtest.Paint(4, 1, progress.Draw), []string{"..--"})
-	chart := kit.BarChart{Glyphs: glyphs, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}
+	chart := kit.BarChart{Theme: kit.Theme{Glyphs: glyphs}, Maximum: 2, Bars: []kit.Bar{{Value: 1}}}
 	gridtest.RequireRows(t, gridtest.Paint(4, 1, chart.Draw), []string{"##.."})
 
+	theme := kit.NewThemeOwner(kit.Theme{Glyphs: kit.Glyphs{SliderTrack: newCellGlyph(t, "-")}})
 	slider := kit.NewSlider(kit.SliderConfig{
 		Behavior: base.SliderConfig{Initial: 1, Maximum: 2},
-		Glyphs:   kit.Glyphs{SliderTrack: newCellGlyph(t, "-")},
+		Scope:    theme.Scope(),
 		Format:   func(int) string { return "" },
 	})
 	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"--.--"})
-	slider.SetGlyphs(kit.Glyphs{SliderThumb: newCellGlyph(t, "#")})
+	theme.Set(kit.Theme{Glyphs: kit.Glyphs{SliderThumb: newCellGlyph(t, "#")}})
 	gridtest.RequireRows(t, scenes.Paint(5, 1, slider), []string{"..#.."})
-	scrollbar := kit.Scrollbar{Glyphs: kit.Glyphs{ScrollTrack: newCellGlyph(t, "-")}, Total: 6, Window: 2}
+	scrollbar := kit.Scrollbar{Theme: kit.Theme{Glyphs: kit.Glyphs{ScrollTrack: newCellGlyph(t, "-")}}, Total: 6, Window: 2}
 	gridtest.RequireRows(t, gridtest.Paint(1, 3, scrollbar.Draw), []string{".", "-", "-"})
 }
 
 func TestDiffContinuationKeepsItsCellWithAnOmittedGlyph(t *testing.T) {
 	for _, value := range []string{"", "e\u0301"} {
 		glyph := newCellGlyph(t, value)
-		content := kit.NewDiff(kit.DiffConfig{Glyphs: kit.Glyphs{Vertical: glyph}, Hunks: []diff.Hunk{{
+		content := kit.NewDiff(kit.DiffConfig{Theme: kit.Theme{Glyphs: kit.Glyphs{Vertical: glyph}}, Hunks: []diff.Hunk{{
 			Lines: diff.Script{{Kind: diff.Added, Text: "abcdef"}},
 		}}})
 		mark := value

@@ -17,7 +17,7 @@ func TestDialogComposesPanelAndOneBehaviorOwner(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	body := base.NewEditor(base.EditorConfig{Initial: "body"})
-	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "Title", Content: body.Element()}, Glyphs: kit.ASCII(), Where: layout.Placement{Width: 16, Height: 5}})
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "Title", Content: body.Element()}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope(), Where: layout.Placement{Width: 16, Height: 5}})
 	owner := dialog.Controller()
 	if owner != dialog.Controller() || owner.Content() != dialog.Panel().Element() {
 		t.Fatal("dialog appearance is not attached through its controller")
@@ -59,7 +59,7 @@ func TestDialogCanReplaceItsPanelBodyWithoutAnotherRouter(t *testing.T) {
 func TestDialogWithNoBodyAndNoSpaceIsStillDrawable(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Glyphs: kit.ASCII()})
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope()})
 	scenes.Paint(1, 1, dialog)
 	scenes.Mount(dialog).Draw(grid.NewSurface(0, 0).View())
 }
@@ -67,7 +67,7 @@ func TestDialogWithNoBodyAndNoSpaceIsStillDrawable(t *testing.T) {
 func TestDialogPlacementUsesConfiguredRectangle(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Glyphs: kit.ASCII(), Where: layout.Placement{Width: 4, Height: 3, Anchor: layout.Middle}})
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope(), Where: layout.Placement{Width: 4, Height: 3, Anchor: layout.Middle}})
 	rows := scenes.Paint(10, 7, dialog)
 	if !strings.Contains(rows[2], "+--+") {
 		t.Fatalf("centered rectangle: %v", rows)
@@ -85,7 +85,7 @@ func TestDialogPassesKeyboardOwnershipToItsContent(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	body := &spy{}
-	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "sure?", Content: scenes.Element(body)}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
+	dialog := kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true, Title: "sure?", Content: scenes.Element(body)}, Scope: kit.Dark(kit.ASCII()).Scope()})
 	root := scenes.Mount(dialog)
 	if !body.focused {
 		t.Fatal("dialog content did not gain focus")

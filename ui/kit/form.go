@@ -10,16 +10,14 @@ import (
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/identity"
-	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
-// FormConfig adds a title, help and theme to a base form. Scope and Glyphs supply
-// the live look for fields implementing [base.ThemedField]. Behavior.FieldLook
-// must be nil. Other fields keep their own element painter.
+// FormConfig adds a title, help and theme to a base form. Scope supplies the live
+// look for fields implementing [base.ThemedField]. Behavior.FieldLook must be nil.
+// Other fields keep their own element painter.
 type FormConfig struct {
 	Behavior base.FormConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 	Hints    []keymap.Action
 }
 
@@ -27,8 +25,7 @@ type FormConfig struct {
 // A Form must not be copied after first use: its controller and group retain this appearance.
 type Form struct {
 	_          identity.NoCopy
-	appearance appearance
-	glyphs     Glyphs
+	appearance *appearance
 	hints      []keymap.Action
 	controller *base.Form
 	group      *scene.Group
@@ -39,9 +36,9 @@ type Form struct {
 func NewForm(config FormConfig) *Form {
 	look := newAppearance(config.Scope)
 	requireSkinOwned("form Behavior.FieldLook", config.Behavior.FieldLook == nil)
-	f := &Form{appearance: look, glyphs: config.Glyphs.clone(), hints: slices.Clone(config.Hints)}
+	f := &Form{appearance: look, hints: slices.Clone(config.Hints)}
 	behavior := config.Behavior
-	behavior.FieldLook = func() base.Look { return f.appearance.palette().Look(f.glyphs) }
+	behavior.FieldLook = func() base.Look { return f.appearance.theme.Look() }
 	f.controller = base.NewForm(behavior)
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: f.controller.Element(), Size: layout.Flex(1)}},
@@ -49,7 +46,8 @@ func NewForm(config FormConfig) *Form {
 			Measure: layout.MeasureRows(f.HeightForWidth),
 			Paint: func(frame scene.Frame) {
 				if f.controller.Title() != "" {
-					Label{Text: f.controller.Title(), Style: f.appearance.palette().Heading, Ellipsis: f.glyphs.Ellipsis}.Draw(frame.View)
+					theme := f.appearance.theme
+					Label{Text: f.controller.Title(), Style: theme.Heading, Ellipsis: theme.Glyphs.Ellipsis}.Draw(frame.View)
 				}
 				f.help().drawFooter(frame.View)
 			},
@@ -83,11 +81,5 @@ func (f *Form) titleRows() int {
 }
 
 func (f *Form) help() Help {
-	return Help{Theme: f.appearance.palette(), Keys: KeysFunc(f.controller.KeysFor), Show: f.hints}
+	return Help{Theme: *f.appearance.theme, Keys: KeysFunc(f.controller.KeysFor), Show: f.hints}
 }
-
-func (f *Form) Glyphs() Glyphs { return f.glyphs.clone() }
-
-// SetGlyphs panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
-func (f *Form) SetGlyphs(value Glyphs) { setting.Replace(f.Element(), &f.glyphs, value.clone()) }

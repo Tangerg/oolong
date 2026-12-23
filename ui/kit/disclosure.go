@@ -14,12 +14,11 @@ import (
 // The marker decorates rather than says anything, so it projects no text: copying a
 // disclosure reads its summary and, while open, its details.
 type Disclosure struct {
-	Theme  Theme
-	Glyphs Glyphs
+	Theme Theme
 	// Summary is always shown, usually one [Split] row naming the thing and its state.
 	Summary grid.Drawable
 	// Details are shown under the summary while Open. Nil means there is nothing to
-	// open, which the marker shows with Glyphs.Bullet and Open cannot change.
+	// open, which the marker shows with the theme's bullet and Open cannot change.
 	Details grid.Drawable
 	Open    bool
 }
@@ -56,18 +55,19 @@ func (d Disclosure) block() Stack {
 func (d Disclosure) marker() (string, grid.Style) {
 	switch {
 	case d.expanded():
-		return d.Glyphs.Expanded, d.Theme.Accent
+		return d.Theme.Glyphs.Expanded, d.Theme.Accent
 	case d.opens():
-		return d.Glyphs.Collapsed, d.Theme.Muted
+		return d.Theme.Glyphs.Collapsed, d.Theme.Muted
 	default:
-		return d.Glyphs.Bullet, d.Theme.Muted
+		return d.Theme.Glyphs.Bullet, d.Theme.Muted
 	}
 }
 
 // inset reserves the widest marker and a space after it, so opening or emptying
 // the details never moves the summary sideways.
 func (d Disclosure) inset() int {
-	widest := max(text.Width(d.Glyphs.Expanded), text.Width(d.Glyphs.Collapsed), text.Width(d.Glyphs.Bullet))
+	glyphs := &d.Theme.Glyphs
+	widest := max(text.Width(glyphs.Expanded), text.Width(glyphs.Collapsed), text.Width(glyphs.Bullet))
 	if widest == 0 {
 		return 0
 	}

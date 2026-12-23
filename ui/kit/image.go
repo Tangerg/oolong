@@ -34,9 +34,8 @@ type Image struct {
 	// Alt is what to say where the picture cannot be shown.
 	Alt string
 	// Align is where a picture narrower than its space sits.
-	Align  layout.Align
-	Theme  Theme
-	Glyphs Glyphs
+	Align layout.Align
+	Theme Theme
 }
 
 // defaultMaxRows bounds an image's share of a typical terminal.
@@ -59,7 +58,7 @@ func (i Image) Draw(v grid.View) {
 	}
 	placement, cells := i.fit(width, min(height, i.rowLimit()))
 	if cells.Y == 0 {
-		Label{Text: i.Alt, Style: i.Theme.Muted, Align: i.Align, Ellipsis: i.Glyphs.Ellipsis}.Draw(v)
+		Label{Text: i.Alt, Style: i.Theme.Muted, Align: i.Align, Ellipsis: i.Theme.Glyphs.Ellipsis}.Draw(v)
 		return
 	}
 	at := i.Align.Offset(width, cells.X)

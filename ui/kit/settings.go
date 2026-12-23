@@ -18,8 +18,7 @@ import (
 // Settings must not be copied after first use: its controller retains this appearance.
 type Settings[T any] struct {
 	_          identity.NoCopy
-	appearance appearance
-	glyphs     Glyphs
+	appearance *appearance
 	label      func(T) string
 	value      func(T) string
 	valueWidth int
@@ -32,7 +31,6 @@ type Settings[T any] struct {
 type SettingsConfig[T any] struct {
 	Behavior base.SettingsConfig[T]
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 	// Label and Value project the two visible columns. Nil produces an empty column.
 	// They run during measurement and drawing and must be observationally pure.
 	Label func(T) string
@@ -47,7 +45,7 @@ func NewSettings[T any](config SettingsConfig[T]) *Settings[T] {
 	look := newAppearance(config.Scope)
 	controller := base.NewSettings(config.Behavior)
 	settings := &Settings[T]{
-		appearance: look, glyphs: config.Glyphs.clone(), controller: controller, label: config.Label,
+		appearance: look, controller: controller, label: config.Label,
 		value: config.Value,
 	}
 	settings.SetValueWidth(config.ValueWidth)
@@ -68,15 +66,16 @@ func (s *Settings[T]) Draw(frame scene.Frame) {
 	width, _ := frame.Size()
 	table := s.table()
 	columns := table.Layout(width)
-	s.controller.DrawRows(frame, s.appearance.palette().Look(s.glyphs), func(view grid.View, row int, _ T, selected bool) {
+	s.controller.DrawRows(frame, s.appearance.theme.Look(), func(view grid.View, row int, _ T, selected bool) {
 		style := s.appearance.paintRow(view, selected)
 		columns.Cells(view, row, style)
 	})
 }
 
 func (s *Settings[T]) table() Table {
+	theme := s.appearance.theme
 	return Table{
-		Theme: s.appearance.palette(),
+		Theme: *theme,
 		Columns: []Column{
 			{Size: layout.Flex(1).AtLeast(1)},
 			{Align: layout.End, Size: layout.Measured(0, s.valueWidth)},
@@ -88,11 +87,11 @@ func (s *Settings[T]) table() Table {
 				return Cell{}
 			}
 			if column == 0 {
-				return LabelCell(Label{Text: project(s.label, item), Ellipsis: s.glyphs.Ellipsis})
+				return LabelCell(Label{Text: project(s.label, item), Ellipsis: theme.Glyphs.Ellipsis})
 			}
 			return LabelCell(Label{
-				Text: project(s.value, item), Style: s.appearance.palette().Accent,
-				Align: layout.End, Ellipsis: s.glyphs.Ellipsis,
+				Text: project(s.value, item), Style: theme.Accent,
+				Align: layout.End, Ellipsis: theme.Glyphs.Ellipsis,
 			})
 		},
 	}
@@ -108,12 +107,6 @@ func project[T any](f func(T) string, item T) string {
 func (s *Settings[T]) Element() scene.Element {
 	return s.controller.Element()
 }
-
-func (s *Settings[T]) Glyphs() Glyphs { return s.glyphs.clone() }
-
-// SetGlyphs panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
-func (s *Settings[T]) SetGlyphs(value Glyphs) { setting.Replace(s.Element(), &s.glyphs, value.clone()) }
 
 func (s *Settings[T]) Label() func(T) string { return s.label }
 

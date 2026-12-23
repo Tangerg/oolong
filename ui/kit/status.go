@@ -17,7 +17,7 @@ type Status struct {
 }
 
 func (s *Status) Draw(v grid.View) {
-	Split{Start: s.line(), End: text.Of(s.Elapsed, s.Theme.Subtle), Ellipsis: s.Glyphs.Ellipsis}.Draw(v)
+	Split{Start: s.line(), End: text.Of(s.Elapsed, s.Theme.Subtle), Ellipsis: s.Theme.Glyphs.Ellipsis}.Draw(v)
 }
 
 // Width is the number of columns required to show all fields together.

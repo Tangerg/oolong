@@ -80,7 +80,7 @@ type Table struct {
 	//
 	//	Cell: func(row, col int) kit.Cell {
 	//		return kit.LabelCell(kit.Label{Text: data[row][col],
-	//			Align: columns[col].Align, Ellipsis: glyphs.Ellipsis})
+	//			Align: columns[col].Align, Ellipsis: theme.Glyphs.Ellipsis})
 	//	}
 	//
 	// A custom cell uses a Cell literal. Its painter receives the row's base style —
@@ -98,7 +98,6 @@ type Table struct {
 	// Sorted: rows.Sorted. It may run during drawing and must only observe
 	// ordering state.
 	Sorted func() (base.SortOrder, bool)
-	Glyphs Glyphs
 	// RowStyle styles a whole row, for banding or for a selection. It is a pure
 	// projection callback and may run during drawing.
 	RowStyle func(row int) grid.Style
@@ -237,7 +236,7 @@ func (t Table) Draw(v grid.View) {
 func (l TableLayout) Titles(v grid.View) {
 	l.drawRow(v, func(col int, cell grid.View) {
 		c := l.table.Columns[col]
-		Label{Text: c.Title + l.table.mark(col), Style: l.table.Theme.Heading, Align: c.Align, Ellipsis: l.table.Glyphs.Ellipsis}.
+		Label{Text: c.Title + l.table.mark(col), Style: l.table.Theme.Heading, Align: c.Align, Ellipsis: l.table.Theme.Glyphs.Ellipsis}.
 			Draw(cell)
 	})
 }
@@ -274,9 +273,9 @@ func (t Table) mark(column int) string {
 		return ""
 	}
 	if order.Descending {
-		return t.Glyphs.Descending
+		return t.Theme.Glyphs.Descending
 	}
-	return t.Glyphs.Ascending
+	return t.Theme.Glyphs.Ascending
 }
 
 func (l TableLayout) drawRow(v grid.View, draw func(col int, cell grid.View)) {

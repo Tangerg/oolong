@@ -17,8 +17,7 @@ const percentWidth = 4
 // to a [Spinner]. It keeps no counts of its own: Done and Total are the caller's,
 // read on every frame.
 type Progress struct {
-	Theme  Theme
-	Glyphs Glyphs
+	Theme Theme
 
 	// Done of Total is drawn as a fraction clamped to [0, 1]. A Total of zero or
 	// less draws an empty bar: nothing to do is not the same as done.
@@ -53,7 +52,7 @@ func (p Progress) Draw(v grid.View) {
 	}
 	boxes := layoutMeter(w, text.Width(p.Label), valueWidth)
 	if p.Label != "" {
-		Label{Text: p.Label, Style: p.Theme.Muted, Ellipsis: p.Glyphs.Ellipsis}.
+		Label{Text: p.Label, Style: p.Theme.Muted, Ellipsis: p.Theme.Glyphs.Ellipsis}.
 			Draw(v.Sub(boxes.label))
 	}
 	if p.Percent {
@@ -62,11 +61,6 @@ func (p Progress) Draw(v grid.View) {
 			Draw(v.Sub(boxes.value))
 	}
 	if !boxes.track.Empty() {
-		bar{
-			fraction: p.Fraction(),
-			glyphs:   p.Glyphs,
-			full:     p.Theme.Accent,
-			empty:    p.Theme.Subtle,
-		}.Draw(v.Sub(boxes.track))
+		bar{theme: &p.Theme, fraction: p.Fraction()}.Draw(v.Sub(boxes.track))
 	}
 }

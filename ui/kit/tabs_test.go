@@ -18,7 +18,7 @@ func TestTheStripSaysWhichPaneIsShowingAndAPressChangesIt(t *testing.T) {
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "logs", Content: scenes.Element(kit.Label{Text: "one"})},
 		{Title: "files", Content: scenes.Element(kit.Label{Text: "two"})},
-	}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
+	}}, Scope: kit.Dark(kit.ASCII()).Scope()})
 	gridtest.RequireRows(t, scenes.Paint(14, 4, tabs), []string{
 		"logs..files...",
 		"--------------",
@@ -45,8 +45,8 @@ func TestNewTabsProvidesTheFinishedStripAndItsController(t *testing.T) {
 	tabs := kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
 		{Title: "logs", Content: scenes.Element(kit.Label{Text: "one"})},
 		{Title: "files", Content: scenes.Element(kit.Label{Text: "two"})},
-	}}, Scope: kit.Dark().Scope(), Glyphs: kit.ASCII()})
-	if tabs.Controller() == nil || tabs.Rule() == "" {
+	}}, Scope: kit.Dark(kit.ASCII()).Scope()})
+	if tabs.Controller() == nil || tabs.NoRule() {
 		t.Fatal("the short constructor omitted its controller or finished default rule")
 	}
 	tabs.Controller().Select(1)

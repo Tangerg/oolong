@@ -22,8 +22,7 @@ func BenchmarkDiffFrame(b *testing.B) {
 				}
 			}
 			d := kit.NewDiff(kit.DiffConfig{
-				Theme: kit.Dark(), Glyphs: kit.Unicode(),
-				Hunks: []diff.Hunk{{Lines: script}}, Numbers: true,
+				Theme: kit.Dark(kit.Unicode()), Hunks: []diff.Hunk{{Lines: script}}, Numbers: true,
 			})
 			view := grid.NewSurface(100, 60).View()
 			_ = d.HeightForWidth(100) // HeightForWidth one cold frame before reporting steady-state work.

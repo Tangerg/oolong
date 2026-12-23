@@ -11,7 +11,6 @@ import (
 // single-row footer. Without Source, the query locally ranks the supplied items.
 type PickerConfig[T any] struct {
 	Scope       *ThemeScope
-	Glyphs      Glyphs
 	Placeholder string
 	Filter      base.FilterConfig[T]
 	Text        func(T) string
@@ -42,7 +41,7 @@ type Picker[T any] struct {
 func NewPicker[T any](cfg PickerConfig[T]) *Picker[T] {
 	editor := NewEditor(EditorConfig{
 		Behavior: base.EditorConfig{SingleLine: true, Placeholder: cfg.Placeholder},
-		Scope:    cfg.Scope, Glyphs: cfg.Glyphs, Prompt: cfg.Glyphs.Marker + " ",
+		Scope:    cfg.Scope, Prompt: Glyphs.Prompt,
 	})
 	p := &Picker[T]{query: editor.Controller(), filter: base.NewFilter(cfg.Filter), text: cfg.Text, cancel: cfg.Cancel}
 	p.source, p.status = cfg.Source, cfg.Status

@@ -7,12 +7,10 @@ import (
 )
 
 // InputConfig carries the base text field configuration in Behavior and adds its
-// appearance. Behavior.Check is an event-side check; rendering never runs it.  Scope
-// selects its palette.
+// appearance. Behavior.Check is an event-side check; rendering never runs it.
 type InputConfig struct {
 	Behavior base.TextConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 }
 
 // Input is a finished single-line input around one base.Text. The controller owns
@@ -21,14 +19,13 @@ type InputConfig struct {
 type Input struct {
 	_          identity.NoCopy
 	controller *base.Text
-	appearance appearance
-	glyphs     Glyphs
+	appearance *appearance
 }
 
 // NewInput constructs one controller and its standalone appearance.
 func NewInput(config InputConfig) *Input {
 	look := newAppearance(config.Scope)
-	input := &Input{controller: base.NewText(config.Behavior), appearance: look, glyphs: config.Glyphs.clone()}
+	input := &Input{controller: base.NewText(config.Behavior), appearance: look}
 	input.controller.Element().SetPaint(input.Draw)
 	input.appearance.bind(input.Element())
 	return input
@@ -45,5 +42,5 @@ func (i *Input) Element() scene.Element { return i.controller.Element() }
 func (i *Input) HeightForWidth(width int) int { return i.controller.HeightForWidth(width) }
 
 func (i *Input) Draw(frame scene.Frame) {
-	i.controller.DrawWith(frame, i.appearance.palette().Look(i.glyphs))
+	i.controller.DrawWith(frame, i.appearance.theme.Look())
 }

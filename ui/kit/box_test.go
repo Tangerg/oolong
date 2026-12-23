@@ -30,7 +30,7 @@ func TestBoxBorderStaysOutsideItsContent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			surface := grid.NewSurface(5, 3)
-			box := kit.Box{Border: tc.border}
+			box := kit.Box{Border: func(kit.Glyphs) kit.Border { return tc.border }}
 			inner := box.Draw(surface.View())
 			if width, height := inner.Size(); width != 3 || height != 1 {
 				t.Fatalf("content = %dx%d, want 3x1", width, height)
@@ -53,7 +53,7 @@ func TestBoxBorderStaysOutsideItsContent(t *testing.T) {
 func TestRulePatternDoesNotChangeBorderGeometry(t *testing.T) {
 	glyphs := kit.ASCII()
 	glyphs.Rule = "界-"
-	box := kit.Box{Glyphs: glyphs}
+	box := kit.Box{Theme: kit.Theme{Glyphs: glyphs}}
 	gridtest.RequireRows(t, gridtest.Paint(5, 3, func(view grid.View) {
 		inner := box.Draw(view)
 		inner.Text(0, 0, "abc", grid.Style{})
@@ -61,7 +61,7 @@ func TestRulePatternDoesNotChangeBorderGeometry(t *testing.T) {
 }
 
 func TestBoxFramesAndReportsWhatIsLeft(t *testing.T) {
-	box := kit.Box{Glyphs: kit.Unicode(), Padding: layout.Uniform(1)}
+	box := kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Padding: layout.Uniform(1)}
 	rows := gridtest.Paint(8, 5, func(v grid.View) {
 		inner := box.Draw(v)
 		w, h := inner.Size()
@@ -80,7 +80,7 @@ func TestBoxFramesAndReportsWhatIsLeft(t *testing.T) {
 }
 
 func TestBoxDrawsAClippedMiddleWithoutInventingEdges(t *testing.T) {
-	box := kit.Box{Glyphs: kit.Unicode()}
+	box := kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}}
 	rows := gridtest.Paint(8, 3, func(view grid.View) {
 		box.Draw(view.Sub(grid.Area(0, -50, 8, 100)))
 	})
@@ -101,9 +101,9 @@ func TestBoxDrawsAClippedMiddleWithoutInventingEdges(t *testing.T) {
 // guard on one path and not the other stops being invisible.
 func TestBoxGeometryAgreesWithItself(t *testing.T) {
 	boxes := map[string]kit.Box{
-		"plain":  {Glyphs: kit.Unicode()},
-		"titled": {Glyphs: kit.Unicode(), Title: "title", Footer: "footer"},
-		"padded": {Glyphs: kit.Unicode(), Padding: layout.Uniform(3)},
+		"plain":  {Theme: kit.Theme{Glyphs: kit.Unicode()}},
+		"titled": {Theme: kit.Theme{Glyphs: kit.Unicode()}, Title: "title", Footer: "footer"},
+		"padded": {Theme: kit.Theme{Glyphs: kit.Unicode()}, Padding: layout.Uniform(3)},
 		"bare":   {Padding: layout.Symmetric(2, 5)},
 	}
 	for name, box := range boxes {
@@ -129,9 +129,9 @@ func TestBoxOverheadMatchesWhatItDraws(t *testing.T) {
 	// clipped, and the bug would look like it belonged to the content.
 	for _, box := range []kit.Box{
 		{},
-		{Glyphs: kit.Unicode()},
+		{Theme: kit.Theme{Glyphs: kit.Unicode()}},
 		{Padding: layout.Uniform(2)},
-		{Glyphs: kit.Unicode(), Border: kit.Unicode().Square(), Padding: layout.Symmetric(1, 2)},
+		{Theme: kit.Theme{Glyphs: kit.Unicode()}, Border: kit.Glyphs.Square, Padding: layout.Symmetric(1, 2)},
 	} {
 		over := box.Overhead()
 		s := grid.NewSurface(20, 10)
@@ -145,7 +145,7 @@ func TestBoxOverheadMatchesWhatItDraws(t *testing.T) {
 
 func TestBoxTitleSitsInTheBorder(t *testing.T) {
 	rows := gridtest.Paint(12, 2, func(v grid.View) {
-		kit.Box{Glyphs: kit.Unicode(), Title: "Plan"}.Draw(v)
+		kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Title: "Plan"}.Draw(v)
 	})
 	if !strings.Contains(rows[0], "Plan") {
 		t.Fatalf("top border = %q, want the title in it", rows[0])
@@ -160,20 +160,20 @@ func TestBoxSurvivesBeingSqueezed(_ *testing.T) {
 	// A collapsing layout must look small, not corrupted. None of these may panic.
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {2, 1}, {1, 3}, {3, 2}} {
 		gridtest.Paint(size[0], size[1], func(v grid.View) {
-			kit.Box{Glyphs: kit.Unicode(), Title: "title", Footer: "footer", Padding: layout.Uniform(1)}.Draw(v)
+			kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Title: "title", Footer: "footer", Padding: layout.Uniform(1)}.Draw(v)
 		})
 	}
 }
 
 func TestBoxUsesNormalizedInsetsForTheContentOrigin(t *testing.T) {
-	box := kit.Box{Glyphs: kit.Unicode(), Padding: layout.Inset{Left: -2, Top: -3, Right: 2}}
+	box := kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Padding: layout.Inset{Left: -2, Top: -3, Right: 2}}
 	if got, want := box.InnerRect(image.Pt(10, 5)), image.Rect(1, 1, 7, 4); got != want {
 		t.Fatalf("inner area = %v, want %v", got, want)
 	}
 }
 
 func TestASCIITruncationUsesConfiguredGlyphs(t *testing.T) {
-	box := kit.Box{Glyphs: kit.ASCII(), Title: "a long ascii title"}
+	box := kit.Box{Theme: kit.Theme{Glyphs: kit.ASCII()}, Title: "a long ascii title"}
 	for _, row := range grid.Render(10, 3, func(v grid.View) { box.Draw(v) }) {
 		if utf8.RuneCountInString(row) != len(row) {
 			t.Fatalf("non-ASCII truncation: %q", row)

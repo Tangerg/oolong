@@ -16,12 +16,10 @@ import (
 // drawing and measurement use the same wrapped content. Copies detach their
 // layout on the next layout or mutation.
 type Diff struct {
-	hunks        []diff.Hunk
-	theme        Theme
-	ellipsis     string
-	continuation CellGlyph
-	numbers      bool
-	wrapped      memo[int, []diffRow]
+	hunks   []diff.Hunk
+	theme   Theme
+	numbers bool
+	wrapped memo[int, []diffRow]
 }
 
 var _ grid.Drawable = (*Diff)(nil)
@@ -30,7 +28,6 @@ var _ grid.Drawable = (*Diff)(nil)
 // an empty, unnumbered diff with the package's zero appearance.
 type DiffConfig struct {
 	Theme   Theme
-	Glyphs  Glyphs
 	Hunks   []diff.Hunk
 	Numbers bool
 }
@@ -43,7 +40,6 @@ func NewDiff(config DiffConfig) *Diff {
 		theme:   config.Theme,
 		numbers: config.Numbers,
 	}
-	d.SetGlyphs(config.Glyphs)
 	d.SetHunks(config.Hunks)
 	return d
 }
@@ -85,12 +81,6 @@ func (d *Diff) SetTheme(theme Theme) {
 	d.invalidate()
 }
 
-func (d *Diff) SetGlyphs(glyphs Glyphs) {
-	d.ellipsis = glyphs.Ellipsis
-	d.continuation = glyphs.Vertical
-	d.invalidate()
-}
-
 // SetNumbers controls whether each line's number in both texts appears down the
 // left. Without numbers only the marks remain, which is what a narrow pane has room
 // for.
@@ -116,7 +106,7 @@ func (d *Diff) Draw(v grid.View) {
 	for y := visible.Min.Y; y < min(visible.Max.Y, len(rows)); y++ {
 		row := rows[y]
 		if row.gap {
-			text.Of(d.ellipsis, d.theme.Subtle).Tile(v, y)
+			text.Of(d.theme.Glyphs.Ellipsis, d.theme.Subtle).Tile(v, y)
 			continue
 		}
 		d.line(v, y, width, row)
@@ -232,7 +222,7 @@ func (d *Diff) gutter(width int) diffGutter {
 	gutter := diffGutter{}
 	if width > 1 {
 		gutter.showMark = true
-		gutter.continuation = right(d.continuation.value, 1)
+		gutter.continuation = right(d.theme.Glyphs.Vertical.value, 1)
 	}
 	if numbers := d.margin(); d.numbers && width >= numbers.width()+1+diffContentFloor {
 		gutter.margin = numbers

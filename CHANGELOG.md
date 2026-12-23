@@ -14,6 +14,22 @@ The reader, agent and streaming examples report refused output and keep preparin
 
 A match shown by `Transcript.RevealMatch` stays in view while other items change. `Transcript.SelectMatch` no longer cancels a scroll that is still waiting for its frame.
 
+A theme now carries the glyphs of borders, markers and bars along with its colours. A theme change reaches both in every live component, and a component can no longer be drawn with colours from one place and glyphs from another. A settings page allocates a third of what it did per frame, and a tree about 30%.
+
+### Breaking changes
+
+#### ui
+
+- `kit.Theme` has a `Glyphs` role, and `kit.ThemeRoles` has a third type parameter for it. `kit.Dark` and `kit.Light` take the glyphs. `kit.Suited` takes the locale after the ground and picks the glyphs with `kit.GlyphsFor`. `kit.Theme.Look` takes no argument, and `kit.ThemeSnapshot.Palette` is now `Theme`.
+- Pass a theme or a scope alone. The `Glyphs` field is gone from every value and configuration: `kit.BarChart.Glyphs`, `kit.Box.Glyphs`, `kit.Disclosure.Glyphs`, `kit.Image.Glyphs`, `kit.Palette.Glyphs`, `kit.Progress.Glyphs`, `kit.Scrollbar.Glyphs`, `kit.Sparkline.Glyphs`, `kit.Spinner.Glyphs`, `kit.Status.Glyphs`, `kit.Table.Glyphs`, `kit.DialogConfig.Glyphs`, `kit.DiffConfig.Glyphs`, `kit.EditorConfig.Glyphs`, `kit.FormConfig.Glyphs`, `kit.InputConfig.Glyphs`, `kit.PickerConfig.Glyphs`, `kit.SettingsConfig.Glyphs`, `kit.SliderConfig.Glyphs`, `kit.TabsConfig.Glyphs`, `kit.TranscriptConfig.Glyphs` and `kit.TreeConfig.Glyphs`. `kit.ButtonConfig.Ellipsis` is gone too.
+- Change glyphs through `kit.ThemeOwner.Set` or a scope override. These methods are gone: `kit.(*Diff).SetGlyphs`, `kit.(*Editor).Glyphs`, `kit.(*Editor).SetGlyphs`, `kit.(*Form).Glyphs`, `kit.(*Form).SetGlyphs`, `kit.(*Settings[T]).Glyphs`, `kit.(*Settings[T]).SetGlyphs`, `kit.(*Slider).Glyphs`, `kit.(*Slider).SetGlyphs`, `kit.(*Transcript).Glyphs`, `kit.(*Transcript).SetGlyphs`, `kit.(*Tree[T]).Glyphs` and `kit.(*Tree[T]).SetGlyphs`.
+- The border, padding, title and footer of a box are a `kit.Frame`, which `kit.Box` embeds: `kit.Box.Padding`, `kit.Box.Title`, `kit.Box.TitleAlign`, `kit.Box.Footer` and `kit.Box.FooterAlign` read as before. A panel takes the frame alone: `kit.PanelConfig.Box` is `Frame`, and `kit.(*Panel).Box` and `kit.(*Panel).SetBox` are `Frame` and `SetFrame`.
+- `kit.Box.Border` and `kit.DialogConfig.Border` choose the lines from the theme's glyphs. Write `kit.Glyphs.Square` for `glyphs.Square()`, and `kit.NoBorder` for a box without lines. Nil means round corners.
+- `kit.EditorConfig.Prompt`, `kit.(*Editor).Prompt` and `kit.(*Editor).SetPrompt` choose the prompt from the theme's glyphs. `kit.Glyphs.Prompt` is the marker and a space.
+- `kit.(*Tabs).Rule` and `kit.(*Tabs).SetRule` are replaced by `NoRule` and `SetNoRule`. The pattern of the rule comes from the theme.
+- `kit.Glyphs` is an immutable, comparable value. `kit.Glyphs.BarSteps` and `kit.Glyphs.Sparkline` are arrays of seven and eight marks, and `kit.Glyphs.Spinner` is a string with one frame for each character.
+- `base.Scroll`, `base.ScrollLayout` and `base.Viewport` can no longer be compared with `==`. Compare pointers to them.
+
 ## [extensions/markdown/v0.36.0] — 2026-12-23
 
 A revision of a document shares the rows it did not change with the one before it, including inside a long list. `Snapshot.RowSequence` returns them as a `persistent.Sequence`, and a transcript uses it to place only the rows that follow a change. Laying out a new document allocates about 15% less memory.

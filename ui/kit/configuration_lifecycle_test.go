@@ -3,6 +3,7 @@ package kit_test
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -18,11 +19,10 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 	panel := kit.NewPanel(kit.PanelConfig{})
 	dialog := kit.NewDialog(kit.DialogConfig{})
 	editor := kit.NewEditor(kit.EditorConfig{})
-	form := kit.NewForm(kit.FormConfig{})
 	settings := kit.NewSettings(kit.SettingsConfig[int]{Behavior: base.SettingsConfig[int]{Items: []int{1}}})
 	slider := kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 10}})
+	tabs := kit.NewTabs(kit.TabsConfig{})
 	tree := kit.NewTree(kit.TreeConfig[int]{})
-	transcript := kit.NewTranscript(kit.TranscriptConfig{})
 
 	for _, tc := range []struct {
 		name    string
@@ -30,15 +30,14 @@ func TestAppearanceChangesRespectTheSceneTransaction(t *testing.T) {
 		change  func()
 		state   func() any
 	}{
-		{"panel box", panel.Element(), func() { panel.SetBox(kit.Box{Title: "changed"}) }, func() any { return panel.Box() }},
+		{"panel frame", panel.Element(), func() { panel.SetFrame(kit.Frame{Title: "changed"}) }, func() any { return panel.Frame() }},
 		{"dialog placement", dialog.Element(), func() { dialog.SetWhere(layout.Placement{Anchor: layout.BottomRight}) }, func() any { return dialog.Where() }},
-		{"editor prompt", editor.Element(), func() { editor.SetPrompt("ask") }, func() any { return editor.Prompt() }},
+		{"editor prompt", editor.Element(), func() { editor.SetPrompt(prompt("ask")) }, func() any { return editor.Prompt() == nil }},
 		{"editor hints", editor.Element(), func() { editor.SetHints([]keymap.Action{base.Yank}) }, func() any { return editor.Hints() }},
-		{"form glyphs", form.Element(), func() { form.SetGlyphs(kit.ASCII()) }, func() any { return form.Glyphs() }},
 		{"settings width", settings.Element(), func() { settings.SetValueWidth(4) }, func() any { return settings.ValueWidth() }},
-		{"slider glyphs", slider.Element(), func() { slider.SetGlyphs(kit.ASCII()) }, func() any { return slider.Glyphs() }},
+		{"slider format", slider.Element(), func() { slider.SetFormat(strconv.Itoa) }, func() any { return slider.Format() == nil }},
+		{"tabs rule", tabs.Element(), func() { tabs.SetNoRule(true) }, func() any { return tabs.NoRule() }},
 		{"tree indent", tree.Element(), func() { tree.SetIndent(4) }, func() any { return tree.Indent() }},
-		{"transcript glyphs", transcript.Element(), func() { transcript.SetGlyphs(kit.ASCII()) }, func() any { return transcript.Glyphs() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, err := scene.NewRoot(scene.RootConfig{Element: tc.element})
@@ -81,21 +80,7 @@ func rejectAppearanceChange(t *testing.T, change func()) {
 	change()
 }
 
-func TestAppearanceSnapshotsDoNotExposeOwnedSlices(t *testing.T) {
-	glyphs := kit.Unicode()
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: glyphs}})
-	form := kit.NewForm(kit.FormConfig{Glyphs: glyphs})
-	before := form.Glyphs()
-	glyphs.Spinner[0] = "caller changed"
-	glyphs.BarSteps[0] = kit.CellGlyph{}
-	returned := form.Glyphs()
-	returned.Spinner[0] = "getter changed"
-	returned.Sparkline[0] = kit.CellGlyph{}
-	box := panel.Box()
-	box.Glyphs.Spinner[0] = "box getter changed"
-	if !reflect.DeepEqual(form.Glyphs(), before) || !reflect.DeepEqual(panel.Box().Glyphs, before) {
-		t.Fatal("caller mutated an owned glyph snapshot")
-	}
+func TestEditorOwnsItsHints(t *testing.T) {
 	hints := []keymap.Action{base.Yank}
 	editor := kit.NewEditor(kit.EditorConfig{Hints: hints})
 	hints[0] = base.Cancel

@@ -17,14 +17,14 @@ import (
 type DialogConfig struct {
 	Behavior base.DialogConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 	Where    layout.Placement
 	// Fit sizes the panel's height to its content at the placed width, up to
 	// Where.Height, or the space when that is zero. The dialog then grows and
 	// shrinks with what it shows, such as a validation message, instead of
 	// reserving rows for content that may never appear.
-	Fit    bool
-	Border Border
+	Fit bool
+	// Border picks the panel's lines as [Frame.Border] does.
+	Border func(Glyphs) Border
 }
 
 // Dialog composes the ordinary Panel and base modal controller. There is no
@@ -32,7 +32,7 @@ type DialogConfig struct {
 // A Dialog must not be copied after first use: its controller retains this appearance.
 type Dialog struct {
 	_          identity.NoCopy
-	appearance appearance
+	appearance *appearance
 	where      layout.Placement
 	fit        bool
 	controller *base.Dialog
@@ -51,12 +51,16 @@ func NewDialog(config DialogConfig) *Dialog {
 	d := &Dialog{appearance: look, where: config.Where, fit: config.Fit}
 	// The panel resolves the dialog's own scope, and its title is the controller's
 	// semantic title, so neither has a second copy here.
-	box := Box{Glyphs: config.Glyphs, Border: config.Border, Padding: layout.Symmetric(0, 1)}
-	d.panel = newPanel(look, box, config.Behavior.Content, func() string { return d.controller.Title() }, nil)
+	d.panel = NewPanel(PanelConfig{
+		Scope:   config.Scope,
+		Frame:   Frame{Border: config.Border, Padding: layout.Symmetric(0, 1)},
+		Content: config.Behavior.Content,
+		Title:   func() string { return d.controller.Title() },
+	})
 	behavior := config.Behavior
 	behavior.Content = d.panel.Element()
 	behavior.Place = d.place
-	behavior.Backdrop = func(frame scene.Frame) { d.appearance.palette().Scrim.Over(frame.View) }
+	behavior.Backdrop = func(frame scene.Frame) { d.appearance.theme.Scrim.Over(frame.View) }
 	d.controller = base.NewDialog(behavior)
 	d.appearance.bind(d.Element())
 	return d
@@ -79,7 +83,7 @@ func (d *Dialog) place(space image.Point) image.Rectangle {
 
 func (d *Dialog) Controller() *base.Dialog { return d.controller }
 
-// Panel returns the ordinary body container for content replacement and box geometry.
+// Panel returns the ordinary body container for content replacement and frame geometry.
 func (d *Dialog) Panel() *Panel { return d.panel }
 
 func (d *Dialog) Element() scene.Element {

@@ -9,14 +9,12 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/identity"
-	"github.com/Tangerg/oolong/ui/internal/setting"
 )
 
 // TranscriptConfig configures one base reading controller and the appearance of its existing scene element.
 type TranscriptConfig struct {
 	Behavior base.TranscriptConfig
 	Scope    *ThemeScope
-	Glyphs   Glyphs
 }
 
 // Transcript contributes appearance to one base controller. Reading, selection,
@@ -26,8 +24,7 @@ type TranscriptConfig struct {
 type Transcript struct {
 	_          identity.NoCopy
 	controller *base.Transcript
-	appearance appearance
-	glyphs     Glyphs
+	appearance *appearance
 }
 
 // NewTranscript fills the base controller's paint slot before attachment. It
@@ -37,7 +34,6 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	t := &Transcript{
 		controller: base.NewTranscript(cfg.Behavior),
 		appearance: newAppearance(cfg.Scope),
-		glyphs:     cfg.Glyphs.clone(),
 	}
 	element := t.controller.Element()
 	t.appearance.bind(element)
@@ -72,14 +68,14 @@ func (t *Transcript) Draw(frame scene.Frame) base.TranscriptView {
 }
 
 func (t *Transcript) drawHeader(window base.TranscriptView, view grid.View) {
-	palette := t.appearance.palette()
+	theme := t.appearance.theme
 	window.Content.Draw(view.Sub(window.Header), window.HeaderFrom)
 	visible := window.Header.Intersect(view.Visible())
-	restyle(view, visible, palette.Surface)
+	restyle(view, visible, theme.Surface)
 	view.Fade(visible, 1-window.Pinned.Fade)
 	headerRows := window.Pinned.Visible()
 	if window.Pinned.Rows > headerRows {
-		text.Of(t.glyphs.Rule, palette.Divider).Tile(view, headerRows)
+		text.Of(theme.Glyphs.Rule, theme.Divider).Tile(view, headerRows)
 	}
 }
 
@@ -88,19 +84,19 @@ func (t *Transcript) mark(view grid.View, from int, content base.TranscriptLayou
 	if visible.Empty() {
 		return
 	}
-	palette := t.appearance.palette()
+	theme := t.appearance.theme
 	first, end := layout.Sum(from, visible.Min.Y), layout.Sum(from, visible.Max.Y)
 	origin := image.Pt(0, from)
 	if rects, err := t.controller.Selection().RectsIn(content, first, end); err == nil {
 		for _, rect := range rects {
-			restyle(view, rect.Sub(origin).Intersect(visible), palette.Selection)
+			restyle(view, rect.Sub(origin).Intersect(visible), theme.Selection)
 		}
 	}
 	current := t.controller.CurrentMatch(content)
 	for index, rect := range t.controller.MatchesIn(content, first, end) {
-		style := palette.Selection
+		style := theme.Selection
 		if index == current {
-			style = palette.Accent
+			style = theme.Accent
 		}
 		restyle(view, rect.Sub(origin).Intersect(visible), style)
 	}
@@ -117,9 +113,3 @@ func restyle(view grid.View, area image.Rectangle, style grid.Style) {
 		}
 	}
 }
-
-func (t *Transcript) Glyphs() Glyphs { return t.glyphs.clone() }
-
-// SetGlyphs panics with scene.ErrBusy outside owner mutation: retained
-// presentation must stay stable during observation and frame preparation.
-func (t *Transcript) SetGlyphs(value Glyphs) { setting.Replace(t.Element(), &t.glyphs, value.clone()) }

@@ -11,11 +11,19 @@ import (
 
 // Box draws a frame and returns the padded interior for the caller to paint.
 // Use [Panel] for a focusable child that participates in scene routing.
-// Border overrides Glyphs. A box with neither has no frame, title or footer.
 type Box struct {
-	Theme   Theme
-	Glyphs  Glyphs
-	Border  Border
+	Theme Theme
+	Frame
+}
+
+// Frame is the edge a [Box] or a [Panel] puts around its content: the lines, the
+// labels on them and the space inside them.
+type Frame struct {
+	// Border picks the lines from the theme's glyphs, so they follow the theme. Nil is
+	// [Glyphs.Rounded]; [Glyphs.Square] and [NoBorder] are the others kit supplies.
+	// Without lines there is no title or footer either. It runs during measurement and
+	// drawing and must be observationally pure.
+	Border  func(Glyphs) Border
 	Padding layout.Inset
 	// Title sits in the top border, inset so the corner reads as a corner.
 	Title       string
@@ -25,10 +33,10 @@ type Box struct {
 }
 
 func (b Box) border() Border {
-	if b.Border != (Border{}) {
-		return b.Border
+	if b.Border == nil {
+		return b.Theme.Glyphs.Rounded()
 	}
-	return b.Glyphs.Rounded()
+	return b.Border(b.Theme.Glyphs)
 }
 
 // Overhead is how many columns and rows the frame and padding take, which is what a
@@ -101,11 +109,11 @@ func (b Box) paint(v grid.View) {
 	}
 }
 
-func (b Box) validate() error {
-	if err := b.TitleAlign.Validate(); err != nil {
+func (f Frame) validate() error {
+	if err := f.TitleAlign.Validate(); err != nil {
 		return fmt.Errorf("kit: box title: %w", err)
 	}
-	if err := b.FooterAlign.Validate(); err != nil {
+	if err := f.FooterAlign.Validate(); err != nil {
 		return fmt.Errorf("kit: box footer: %w", err)
 	}
 	return nil
@@ -157,12 +165,7 @@ func (b Box) label(v grid.View, y, w int, label string, style grid.Style, align 
 	if label == "" || room <= 0 {
 		return
 	}
-	shown := text.Of(label, style).Truncate(room, b.Glyphs.Ellipsis)
+	shown := text.Of(label, style).Truncate(room, b.Theme.Glyphs.Ellipsis)
 	x := borderLabelInset + align.Offset(room, shown.Width())
 	shown.Draw(v, x, y)
-}
-
-func (b Box) clone() Box {
-	b.Glyphs = b.Glyphs.clone()
-	return b
 }

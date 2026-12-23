@@ -97,11 +97,8 @@ func TestPanelIsTheLiveCounterpartToBox(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	child := &panelChild{}
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
-	box := panel.Box()
-	box.Padding = layout.Uniform(1)
-	box.Title = "pane"
-	panel.SetBox(box)
+	panel := kit.NewPanel(kit.PanelConfig{Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope(), Content: scenes.Element(child)})
+	panel.SetFrame(kit.Frame{Padding: layout.Uniform(1), Title: "pane"})
 
 	rows := scenes.Paint(12, 5, panel)
 	if !strings.Contains(rows[0], "pane") || !strings.Contains(rows[2], "inside") {
@@ -122,8 +119,9 @@ func TestPanelMeasuresAcrossAroundACompletion(t *testing.T) {
 	completion.Offer(base.Token{}, []base.Candidate{{Text: "short"}, {Text: "longest"}})
 	hint := scene.NewElement(scene.ElementConfig{})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: completion.Element(), Size: layout.Measured(0, 0)}, {Element: hint, Size: layout.Fixed(1)}}})
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode(), Padding: layout.Symmetric(0, 1)}, Content: body.Element()})
-	if got, want := panel.Element().Measure(layout.Across, 10), completion.Width()+panel.Box().Overhead().X; got != want {
+	box := kit.Box{Theme: kit.Theme{Glyphs: kit.Unicode()}, Padding: layout.Symmetric(0, 1)}
+	panel := kit.NewPanel(kit.PanelConfig{Scope: box.Theme.Scope(), Frame: box.Frame, Content: body.Element()})
+	if got, want := panel.Element().Measure(layout.Across, 10), completion.Width()+box.Overhead().X; got != want {
 		t.Fatalf("panel across = %d, want the widest candidate plus the frame, %d", got, want)
 	}
 }
@@ -132,10 +130,8 @@ func TestPanelPreservesFocusAndTranslatesPointerCoordinates(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	child := &panelChild{}
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
-	box := panel.Box()
-	box.Padding = layout.Uniform(1)
-	panel.SetBox(box)
+	panel := kit.NewPanel(kit.PanelConfig{Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope(), Content: scenes.Element(child)})
+	panel.SetFrame(kit.Frame{Padding: layout.Uniform(1)})
 	root := scenes.Mount(panel)
 	root.Draw(grid.NewSurface(12, 6).View())
 
@@ -160,7 +156,7 @@ func TestPanelTransfersFocusWhenItsContentChanges(t *testing.T) {
 
 	first := &panelChild{}
 	second := &panelChild{}
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(first)})
+	panel := kit.NewPanel(kit.PanelConfig{Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope(), Content: scenes.Element(first)})
 	root := scenes.Mount(panel)
 	if panel.Content() != scenes.Element(first) || !first.focused {
 		t.Fatal("a new panel did not give its content the keyboard")
@@ -194,7 +190,7 @@ func TestPanelKeepsAGestureThatLeavesItsInterior(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	child := &panelChild{}
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
+	panel := kit.NewPanel(kit.PanelConfig{Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope(), Content: scenes.Element(child)})
 	scenes.Mount(panel).Draw(grid.NewSurface(10, 6).View())
 
 	press := input.Mouse{Pos: image.Pt(3, 3), Action: input.MouseDown}
@@ -226,7 +222,7 @@ func TestPanelDoesNotTakeAGestureItsChildRefused(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	child := &panelChild{deaf: true}
-	panel := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Content: scenes.Element(child)})
+	panel := kit.NewPanel(kit.PanelConfig{Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope(), Content: scenes.Element(child)})
 	scenes.Mount(panel).Draw(grid.NewSurface(10, 6).View())
 
 	if scenes.Mount(panel).Handle(input.Mouse{Pos: image.Pt(3, 3), Action: input.MouseDown}) {
@@ -259,7 +255,7 @@ func TestPanelKeepsFocusedDescendantWhenReinstallingContent(t *testing.T) {
 
 func TestPanelProjectsCurrentEdgeLabels(t *testing.T) {
 	label := "old"
-	p := kit.NewPanel(kit.PanelConfig{Box: kit.Box{Glyphs: kit.Unicode()}, Title: func() string { return label }, Footer: func() string { return label }})
+	p := kit.NewPanel(kit.PanelConfig{Scope: kit.Theme{Glyphs: kit.Unicode()}.Scope(), Title: func() string { return label }, Footer: func() string { return label }})
 	root := scenetest.For(t).Mount(p.Element())
 	v := grid.NewSurface(20, 4).View()
 	root.Draw(v)

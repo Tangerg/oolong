@@ -14,9 +14,8 @@ import (
 // time passes, which is what lets a test step it deterministically and what keeps an
 // idle UI from waking up to animate something nobody is waiting for.
 type Spinner struct {
-	Theme  Theme
-	Glyphs Glyphs
-	Label  string
+	Theme Theme
+	Label string
 
 	frame int
 }
@@ -33,20 +32,39 @@ func (s *Spinner) Draw(v grid.View) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	s.line().Truncate(w, s.Glyphs.Ellipsis).Draw(v, 0, 0)
+	s.line().Truncate(w, s.Theme.Glyphs.Ellipsis).Draw(v, 0, 0)
 }
 
 // line is the spinner's row: the current frame's glyph, then the label.
 func (s *Spinner) line() text.Line {
 	var line text.Line
-	if frames := s.Glyphs.Spinner; len(frames) > 0 {
-		glyph := frames[((s.frame%len(frames))+len(frames))%len(frames)]
+	if glyph := s.glyph(); glyph != "" {
 		line = append(line, text.Of(glyph, s.Theme.Accent)...)
 		if s.Label != "" {
 			line = append(line, text.Of(strings.Repeat(" ", spinnerLabelGap), s.Theme.Accent)...)
 		}
 	}
 	return append(line, text.Of(s.Label, s.Theme.Muted)...)
+}
+
+// glyph is the character the frame number falls on, however far around the cycle the
+// ticks have gone.
+func (s *Spinner) glyph() string {
+	cycle, frames := s.Theme.Glyphs.Spinner, 0
+	for range text.Clusters(cycle) {
+		frames++
+	}
+	if frames == 0 {
+		return ""
+	}
+	left := ((s.frame % frames) + frames) % frames
+	for _, glyph := range text.Clusters(cycle) {
+		if left == 0 {
+			return glyph
+		}
+		left--
+	}
+	return ""
 }
 
 // Scrollbar shows where a window sits in something taller than itself.
@@ -59,7 +77,6 @@ type Scrollbar struct {
 	// Offset how many are above the window.
 	Total, Window, Offset int
 	Theme                 Theme
-	Glyphs                Glyphs
 }
 
 // Needed reports whether there is anything to indicate. A bar drawn when everything
@@ -74,9 +91,9 @@ func (s Scrollbar) Draw(v grid.View) {
 	}
 	top, size := s.thumb(h)
 	for y := visible.Min.Y; y < visible.Max.Y; y++ {
-		glyph, style := s.Glyphs.ScrollTrack.value, s.Theme.Subtle
+		glyph, style := s.Theme.Glyphs.ScrollTrack.value, s.Theme.Subtle
 		if y >= top && y < layout.Sum(top, size) {
-			glyph, style = s.Glyphs.ScrollThumb.value, s.Theme.Muted
+			glyph, style = s.Theme.Glyphs.ScrollThumb.value, s.Theme.Muted
 		}
 		if glyph != "" {
 			v.Text(0, y, glyph, style)

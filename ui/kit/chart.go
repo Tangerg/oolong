@@ -18,7 +18,6 @@ import (
 // their columns blank rather than inventing a height.
 type Sparkline struct {
 	Theme  Theme
-	Glyphs Glyphs
 	Values []float64
 	// Minimum and Maximum fix the vertical domain when both are finite and
 	// Maximum is greater than Minimum. Any other pair derives the domain from the
@@ -32,18 +31,19 @@ func (s Sparkline) HeightForWidth(int) int { return 1 }
 
 func (s Sparkline) Draw(v grid.View) {
 	w, h := v.Size()
-	if w <= 0 || h <= 0 || len(s.Values) == 0 || len(s.Glyphs.Sparkline) == 0 {
+	if w <= 0 || h <= 0 || len(s.Values) == 0 {
 		return
 	}
 	values := s.Values[max(len(s.Values)-w, 0):]
 	scale := (chartScale{minimum: s.Minimum, maximum: s.Maximum}).resolve(values)
+	heights := &s.Theme.Glyphs.Sparkline
 	for x, value := range values {
 		fraction, ok := scale.Fraction(value)
 		if !ok {
 			continue
 		}
-		level := int(math.Round(fraction * float64(len(s.Glyphs.Sparkline)-1)))
-		v.Text(x, 0, s.Glyphs.Sparkline[level].value, s.Theme.Accent)
+		level := int(math.Round(fraction * float64(len(heights)-1)))
+		v.Text(x, 0, heights[level].value, s.Theme.Accent)
 	}
 }
 
@@ -65,7 +65,6 @@ type Bar struct {
 // corrupting the scale.
 type BarChart struct {
 	Theme   Theme
-	Glyphs  Glyphs
 	Bars    []Bar
 	Maximum float64
 }
@@ -90,19 +89,14 @@ func (b BarChart) Draw(v grid.View) {
 		fraction, _ := scale.Fraction(item.Value)
 		offset := image.Pt(0, row)
 		if item.Label != "" {
-			Label{Text: item.Label, Style: b.Theme.Muted, Ellipsis: b.Glyphs.Ellipsis}.
+			Label{Text: item.Label, Style: b.Theme.Muted, Ellipsis: b.Theme.Glyphs.Ellipsis}.
 				Draw(v.Sub(boxes.label.Add(offset)))
 		}
 		if item.Text != "" {
 			Label{Text: item.Text, Style: b.Theme.Muted, Align: layout.End}.
 				Draw(v.Sub(boxes.value.Add(offset)))
 		}
-		bar{
-			fraction: fraction,
-			glyphs:   b.Glyphs,
-			full:     b.Theme.Accent,
-			empty:    b.Theme.Subtle,
-		}.Draw(v.Sub(boxes.track.Add(offset)))
+		bar{theme: &b.Theme, fraction: fraction}.Draw(v.Sub(boxes.track.Add(offset)))
 	}
 }
 

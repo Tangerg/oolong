@@ -12,7 +12,7 @@ import (
 func TestSpinnerAdvancesOnlyWhenTold(t *testing.T) {
 	// It holds a frame number, not a clock: an idle UI must not wake up to animate
 	// something nobody is waiting for.
-	s := &kit.Spinner{Glyphs: kit.Glyphs{Spinner: []string{"a", "b"}}, Label: "working"}
+	s := &kit.Spinner{Theme: kit.Theme{Glyphs: kit.Glyphs{Spinner: "ab"}}, Label: "working"}
 	first := gridtest.Paint(10, 1, func(v grid.View) { s.Draw(v) })
 	again := gridtest.Paint(10, 1, func(v grid.View) { s.Draw(v) })
 	gridtest.RequireRows(t, first, again)
@@ -27,16 +27,8 @@ func TestSpinnerAdvancesOnlyWhenTold(t *testing.T) {
 	}
 }
 
-func TestBuiltInSpinnerFramesAreIndependent(t *testing.T) {
-	first := kit.Unicode()
-	first.Spinner[0] = "changed"
-	if got := kit.Unicode().Spinner[0]; got == "changed" {
-		t.Fatal("mutating one glyph set changed the built-in spinner")
-	}
-}
-
 func TestSpinnerDropsALabelThatDoesNotFit(t *testing.T) {
-	s := &kit.Spinner{Glyphs: kit.Glyphs{Spinner: []string{"a"}}, Label: "far too long to fit"}
+	s := &kit.Spinner{Theme: kit.Theme{Glyphs: kit.Glyphs{Spinner: "a"}}, Label: "far too long to fit"}
 	rows := gridtest.Paint(3, 1, func(v grid.View) { s.Draw(v) })
 	if !strings.HasPrefix(rows[0], "a") {
 		t.Fatalf("row = %q, want the glyph", rows[0])

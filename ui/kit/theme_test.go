@@ -15,7 +15,7 @@ func TestBuiltInThemePalettes(t *testing.T) {
 	}{
 		{
 			name: "dark",
-			got:  kit.Dark(),
+			got:  kit.Dark(kit.Glyphs{}),
 			want: theme(
 				rgb(0xE1, 0xE1, 0xE1),
 				rgb(0x6C, 0x6C, 0x6C),
@@ -35,7 +35,7 @@ func TestBuiltInThemePalettes(t *testing.T) {
 		},
 		{
 			name: "light",
-			got:  kit.Light(),
+			got:  kit.Light(kit.Glyphs{}),
 			want: theme(
 				rgb(0x26, 0x26, 0x26),
 				rgb(0x76, 0x76, 0x76),
@@ -69,8 +69,8 @@ func TestSuitedThemeUsesTerminalNeutrals(t *testing.T) {
 		FG: rgb(0xE8, 0xDC, 0xC8),
 		BG: rgb(0x18, 0x20, 0x28),
 	}
-	got := kit.Suited(ground)
-	dark := kit.Dark()
+	got := kit.Suited(ground, "C")
+	dark := kit.Dark(kit.Glyphs{})
 
 	if !got.Text.FG.Default() || !got.Strong.FG.Default() || !got.Heading.FG.Default() {
 		t.Error("body roles override the terminal foreground")
@@ -105,11 +105,14 @@ func TestSuitedThemeUsesTerminalNeutrals(t *testing.T) {
 	if got.Scrim != (kit.Scrim{Color: ground.BG, Opacity: 0.55}) {
 		t.Errorf("scrim = %#v", got.Scrim)
 	}
+	if got.Glyphs != kit.ASCII() {
+		t.Error("fitting the colours changed the glyphs")
+	}
 }
 
 func TestSuitedThemeChangesWithTerminalPalette(t *testing.T) {
-	a := kit.Suited(grid.Ground{FG: rgb(0xF0, 0xF0, 0xF0), BG: rgb(0x10, 0x10, 0x10)})
-	b := kit.Suited(grid.Ground{FG: rgb(0xD0, 0xC0, 0xB0), BG: rgb(0x20, 0x18, 0x10)})
+	a := kit.Suited(grid.Ground{FG: rgb(0xF0, 0xF0, 0xF0), BG: rgb(0x10, 0x10, 0x10)}, "C")
+	b := kit.Suited(grid.Ground{FG: rgb(0xD0, 0xC0, 0xB0), BG: rgb(0x20, 0x18, 0x10)}, "C")
 
 	if a.Muted == b.Muted || a.Surface == b.Surface || a.Selection == b.Selection {
 		t.Error("different terminal palettes produced the same neutral roles")

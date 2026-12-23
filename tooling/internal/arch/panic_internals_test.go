@@ -62,7 +62,6 @@ var internalAssertions = map[string]string{
 	"ui/kit:Box.paint":                             "Box.Draw and Panel.Element document invalid title or footer alignment refusal before cells change",
 	"ui/base:choiceList.requireReplacement":        "Select.SetOptions and MultiSelect.SetOptions document refusal of non-empty options without Same before any identity read",
 	"ui/base:subscriptions.add":                    "public Subscribe operations reject nil callbacks before entering the subscription owner",
-	"ui/kit:newPanel":                              "NewPanel documents invalid alignment and Box.Theme refusal; Dialog supplies its own scope and a title source with an empty Box.Title",
 	"ui/base:requireNonNegative":                   "each constructor and setter that takes a count documents negative refusal; this guard words the one rule they share",
 	"ui/core/content:StreamDocument.assertMutable": "StreamDocument documents construction and prohibits reentrant source mutation from its synchronous change notification",
 	"ui/core/publication:Publisher.assertIdle":     "Publisher documents that capture callbacks cannot reenter publication mutation",

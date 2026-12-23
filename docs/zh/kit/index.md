@@ -18,21 +18,23 @@ Kit 提供主题、字形选择、被动内容块和常用复合控件。它组�
 
 构造后始终通过指针持有 live 皮肤。已安装的控制器回调保留该外观所有者；复制结构体会让副本的可编辑字段与真正被测量、绘制的对象分离。这些类型声明不可复制契约，由 `go vet` 检查。需要独立组件时，使用 Config 重新构造；被动内容和不可变主题快照仍保留普通值语义。
 
-通过所有者命令修改保留的外观，例如 `panel.SetBox(next)`、`dialog.SetWhere(next)`、`editor.SetPrompt(next)`、`editor.SetHints(next)`。Getter 返回观察值；修改返回的 `Box` 或 hints 切片不会改变组件。Setter 与行为变更使用相同场景阶段约束，并发布呈现失效。`Box`、`Label`、`Image` 等被动值仍使用普通值构造；由保留它的所有者通过 setter 接受更新。
+通过所有者命令修改保留的外观，例如 `panel.SetFrame(next)`、`dialog.SetWhere(next)`、`editor.SetPrompt(next)`、`editor.SetHints(next)`。Getter 返回观察值；修改返回的 `Frame` 或 hints 切片不会改变组件。Setter 与行为变更使用相同场景阶段约束，并发布呈现失效。`Box`、`Label`、`Image` 等被动值仍使用普通值构造；由保留它的所有者通过 setter 接受更新。
 
 自定义皮肤可以在挂载前填入 base 元素的绘制与测量槽。挂载期间修改这些槽会被拒绝。Theme 和 glyph 输入只改变外观，不能决定字段焦点、已提交值或动作可用性。
 
-宿主字形能力只解析一次。需要截断标记时，将 `glyphs.Ellipsis` 传给 `ButtonConfig.Ellipsis`、`Paragraph.Ellipsis` 和 `Label.Ellipsis`。空标记表示静默截断。测量与绘制使用同一个标记；更改 Paragraph 的标记也会改变其布局缓存身份。
+主题自带字形，接收主题的组件同时得到两者。`kit.Suited(ground, locale)` 一次读取终端报告的两个事实：它的颜色，以及它的 locale 能否显示制表符。`Paragraph` 和 `Label` 接收样式而不是主题；需要截断标记时，将 `theme.Glyphs.Ellipsis` 传给它们的 `Ellipsis` 字段。空标记表示静默截断。测量与绘制使用同一个标记；更改 Paragraph 的标记也会改变其布局缓存身份。
 
 固定单元格的部件使用 `kit.CellGlyph`：包括 `Border` 的所有边和角点、`Glyphs` 中对应的字段、仪表标记、滑块与滚动条部件，以及 sparkline 的高度级别。通过 `kit.NewCellGlyph(text)` 构造自定义标记，并处理 `kit.ErrInvalidCellGlyph`：非空标记必须是一个可打印字素，恰好占一个终端列；零值表示不绘制标记。宽度约束由该值负责，组件组合它时无需在绘制阶段重复校验。因此 Box 的测量与绘制对每条边占用的单元格保持一致，绘制内容不会擦除宽边框字形的一部分。
 
-`Glyphs.Rule` 是标签页和 Transcript 固定标题所用横向规则线的字符串图案，按实际宽度测量，可以包含多列或多个字素；`Tabs.SetRule` 保留相同契约。`Glyphs.Horizontal` 只提供单列横向边框标记。更新自定义字形集合时，通过 `NewCellGlyph` 构造边框标记，将规则线图案移到 `Rule`，向接收文字的消费者传递已验证标记时调用 `CellGlyph.String()`。其他按实际宽度测量的文字（包括占多列的 ASCII 省略号）仍使用字符串。
+`Glyphs.Rule` 是标签页和 Transcript 固定标题所用横向规则线的字符串图案，按实际宽度测量，可以包含多列或多个字素。`Tabs.SetNoRule(true)` 移除标签下方的那一行；换用其他图案属于主题或 scope 覆盖。`Glyphs.Horizontal` 只提供单列横向边框标记。`Glyphs.Spinner` 是一个字符串，每个字符是一帧。自定义字形集合时，通过 `NewCellGlyph` 构造边框标记，向接收文字的消费者传递已验证标记时调用 `CellGlyph.String()`。其他按实际宽度测量的文字（包括占多列的 ASCII 省略号）仍使用字符串。
+
+`kit.Frame` 保存 `Box` 或 `Panel` 围绕内容的线条、标签和内边距。它的 `Border` 从主题字形中选择线条：留空使用圆角，也可以设为 `kit.Glyphs.Square` 或 `kit.NoBorder`。因此面板显示期间，线条会跟随主题更新。`EditorConfig.Prompt` 以同样方式选择文字，`kit.Glyphs.Prompt` 是主题的标记加一个空格。
 
 Kit 替换绘制槽后仍保留控制器的类型化集合动作和带修订的条目地址。`SettingsConfig.Change` 接收 context 并返回 `(scene.ActionResult[bool], error)`，皮肤分别保留已接纳的效果与失败。默认反馈行不属于可选择的列表几何，并与语义观察读取控制器持有的同一个错误。详见[类型化控制器动作](../base/index.md#类型化集合与控制器动作)。
 
 Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由同一个边框标签内缩策略推导。截断与对齐始终保留角点及其相邻边框。
 
-所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`InputConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig`、`TranscriptConfig` 和 `TreeConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Glyphs: glyphs}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.FieldLook`）必须留空，设置会触发构造错误。主题表单将配色传给实现 `base.ThemedField` 的字段。其他字段保留自己的元素绘制函数。
+所有基于 base 控制器的 kit 配置都通过 `Behavior` 组合对应的 base 配置：`ButtonConfig`、`DialogConfig`、`EditorConfig`、`FormConfig`、`InputConfig`、`SettingsConfig`、`SliderConfig`、`TabsConfig`、`TranscriptConfig` 和 `TreeConfig`。例如，`kit.SliderConfig{Behavior: base.SliderConfig{Minimum: 0, Maximum: 100}, Scope: scope}` 只在控制器配置中定义数值范围，kit 只补充外观与纯格式化能力。`Behavior` 中属于皮肤自身外观槽位的字段（例如 `FormConfig.Behavior.FieldLook`）必须留空，设置会触发构造错误。主题表单将配色传给实现 `base.ThemedField` 的字段。其他字段保留自己的元素绘制函数。
 
 `NewPicker` 组合单行编辑器和过滤器。导航和激活针对匹配列表，查询框保持焦点。使用外部数据源时提供 `QueryChanged`。`Reset` 启动新搜索并清除旧撤销历史。
 
@@ -42,13 +44,13 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 ## 命令面板
 
-`kit.Palette` 和补全列表接收同一组候选。用 `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` 把标题也纳入搜索，再调用 `kit.Palette{Candidates: rows, Selected: index, Theme: theme, Glyphs: glyphs}.Draw(view)`。面板保持传入的顺序。用 `rows[i] = rows[i].WithPrefix("/")` 装饰名称后，标题里的高亮位置保持不变。
+`kit.Palette` 和补全列表接收同一组候选。用 `rows := commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })` 把标题也纳入搜索，再调用 `kit.Palette{Candidates: rows, Selected: index, Theme: theme}.Draw(view)`。面板保持传入的顺序。用 `rows[i] = rows[i].WithPrefix("/")` 装饰名称后，标题里的高亮位置保持不变。
 
 ## 主题所有权
 
-每个动态皮肤只从一个 `Scope` 字段获取调色板。通过 `kit.NewThemeOwner(initial)` 创建应用的动态调色板，将 `owner.Scope()` 传入组件 Config，并在 UI owner turn 调用 `owner.Set(next)`。所有者使已挂载消费者失效重绘，不重建元素或控制器。`scope.With(kit.ThemeOverride{...})` 创建不可变分支，可用于子树或单个组件。解析顺序为应用 → 祖先 scope → 当前 scope。固定调色板使用 `theme.Scope()`，即一个他人无法修改的私有所有者的 scope；`Scope` 为 nil 时保持终端默认颜色。
+每个动态皮肤只从一个 `Scope` 字段获取主题。主题包含每个角色的样式和部件的字形，两者始终一起变化。通过 `kit.NewThemeOwner(initial)` 创建应用的动态主题，将 `owner.Scope()` 传入组件 Config，并在 UI owner turn 调用 `owner.Set(next)`。所有者使已挂载消费者失效重绘，不重建元素或控制器。`scope.With(kit.ThemeOverride{...})` 创建不可变分支，可用于子树或单个组件，既能替换某个样式，也能替换字形。解析顺序为应用 → 祖先 scope → 当前 scope。固定主题使用 `theme.Scope()`，即一个他人无法修改的私有所有者的 scope；`Scope` 为 nil 时保持终端默认颜色，并使用所有终端都能显示的 `kit.ASCII()` 字形。
 
-覆盖字段使用指针，显式零样式可恢复终端默认值；构造时复制指针指向的值。展示期间或存在未提交帧时，调色板修改会被拒绝，与控制器修改共用纯度边界。
+覆盖字段使用指针，显式零样式可恢复终端默认值；构造时复制指针指向的值。展示期间或存在未提交帧时，主题修改会被拒绝，与控制器修改共用纯度边界。
 
 适配终端的中性色角色使用具名对比策略。选区、新增内容和删除内容即使当前比例相同，也各自拥有独立语义策略；上下文和分割线分别派生自弱化文字与边框角色。
 
@@ -56,7 +58,7 @@ Box 标题和页脚的最小宽度、可用文字宽度与对齐起点，都由�
 
 `kit.NewTranscript(TranscriptConfig{Behavior: base.TranscriptConfig{Publisher: publisher}})` 返回皮肤；`base.TranscriptConfig.Validate` 拒绝的配置会令其 panic，来自程序外部的设置应先校验。通过 `skin.Controller().AddDocument(document)` 添加源文档，再挂载 `skin.Element()`。控制器拥有阅读、选择、固定标题与保留策略；kit 根据同一份候选布局绘制选区、匹配标记与固定标题。需要装饰 Transcript 的绘制槽调用 `skin.Draw(frame)`，在其返回的窗口上继续绘制。
 
-设置 `DialogConfig.Fit` 的对话框按放置宽度测量内容来决定面板高度，上限为 `Where.Height` 或可用空间，并随内容增减而伸缩，表单无需为可能出现的验证消息预留行。内容持有键盘焦点的面板用调色板的 `Accent` 绘制边框，接收按键的区域因此一目了然。被动内容通过 `scene.NewElement(scene.Passive(content))` 放入场景；需要被自动化定位时，在配置上补充 `Key`。
+设置 `DialogConfig.Fit` 的对话框按放置宽度测量内容来决定面板高度，上限为 `Where.Height` 或可用空间，并随内容增减而伸缩，表单无需为可能出现的验证消息预留行。内容持有键盘焦点的面板用主题的 `Accent` 绘制边框，接收按键的区域因此一目了然。被动内容通过 `scene.NewElement(scene.Passive(content))` 放入场景；需要被自动化定位时，在配置上补充 `Key`。
 
 需要让计数、耗时或状态保持完整的状态行与标题行使用 `kit.Split`：`Start` 按省略号截断，`End` 完整地贴在右边缘；一行放不下两者时，`End` 整体隐藏而不会被截断。
 

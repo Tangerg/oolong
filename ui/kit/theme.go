@@ -5,9 +5,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// ThemeRoles names the palette roles shared by [Theme] and [ThemeOverride].
-// Style represents a text or surface style. Overlay represents the scrim.
-type ThemeRoles[Style, Overlay any] struct {
+// ThemeRoles names the roles shared by [Theme] and [ThemeOverride]. Style represents
+// a text or surface style, Overlay the scrim and Marks the glyphs.
+type ThemeRoles[Style, Overlay, Marks any] struct {
 	Text    Style
 	Muted   Style
 	Subtle  Style
@@ -38,15 +38,22 @@ type ThemeRoles[Style, Overlay any] struct {
 	// colour over everything, which erases the interface underneath instead of
 	// dimming it.
 	Scrim Overlay
+
+	// Glyphs draws the furniture: borders, markers, bars and the signs that text was
+	// cut.
+	Glyphs Marks
 }
 
-// Theme is the palette an interface is drawn with. Each style carries colour
-// and attributes together, so a heading can specify bold as part of its role.
-type Theme ThemeRoles[grid.Style, Scrim]
+// Theme is everything an interface is drawn with: a style for each role and the
+// characters of its furniture. Each style carries colour and attributes together, so
+// a heading can specify bold as part of its role.
+//
+// The zero value uses terminal default colours and draws no furniture.
+type Theme ThemeRoles[grid.Style, Scrim, Glyphs]
 
 // ThemeOverride selects the roles a scope replaces. A pointer to a zero style
 // selects terminal defaults. [ThemeScope.With] copies each supplied value.
-type ThemeOverride ThemeRoles[*grid.Style, *Scrim]
+type ThemeOverride ThemeRoles[*grid.Style, *Scrim, *Glyphs]
 
 // Scrim is a translucent sheet of colour, painted over a region to make it recede.
 //
@@ -64,29 +71,29 @@ type Scrim struct {
 // widgets cannot invent conflicting interpretations of the terminal's palette.
 func (s Scrim) Over(v grid.View) { v.Blend(v.Bounds(), s.Color, s.Opacity) }
 
-// Look is what a base widget that draws itself is dressed with — see
-// [base.Look] — built from this palette and a glyph set.
+// Look is what a base widget that draws itself is dressed with — see [base.Look].
 //
 // It is here rather than in each widget that needs one because it is one mapping:
 // the answer is a heading, a label is strong, a hint is subtle, the row under the
 // keyboard is the selection. A second copy of it somewhere else would be a second
 // place for a form and the editor inside it to disagree about what a placeholder
 // looks like.
-func (t Theme) Look(g Glyphs) base.Look {
+func (t Theme) Look() base.Look {
 	return base.Look{
-		Ellipsis:  g.Ellipsis,
+		Ellipsis:  t.Glyphs.Ellipsis,
 		Text:      t.Text,
 		Label:     t.Strong,
 		Subtle:    t.Subtle,
 		Selection: t.Selection,
 		Accent:    t.Accent,
 		Danger:    t.Danger,
-		Taken:     g.Taken,
-		Free:      g.Free,
+		Taken:     t.Glyphs.Taken,
+		Free:      t.Glyphs.Free,
 	}
 }
 
-// Suited returns a theme fitted to the surrounding terminal colours.
+// Suited returns a theme fitted to the surrounding terminal: its colours, and the
+// glyphs its locale can show; see [GlyphsFor].
 //
 // The terminal's own foreground remains the body colour. Neutral structure is
 // mixed from the terminal's foreground and background, so panes remain part of the
@@ -95,15 +102,15 @@ func (t Theme) Look(g Glyphs) base.Look {
 //
 // Both colours are needed to fit a theme. If either is unknown, Suited returns the
 // corresponding built-in theme unchanged; guessing a missing colour can erase text.
-func Suited(g grid.Ground) Theme {
-	base := Dark()
-	if g.Light() {
-		base = Light()
+func Suited(ground grid.Ground, locale string) Theme {
+	base := Dark(GlyphsFor(locale))
+	if ground.Light() {
+		base = Light(GlyphsFor(locale))
 	}
-	if g.FG.Default() || g.BG.Default() {
+	if ground.FG.Default() || ground.BG.Default() {
 		return base
 	}
-	return base.suited(g)
+	return base.suited(ground)
 }
 
 const (
@@ -149,7 +156,7 @@ type themePalette struct {
 	scrim                       Scrim
 }
 
-func (p themePalette) theme() Theme {
+func (p themePalette) theme(glyphs Glyphs) Theme {
 	return Theme{
 		Text:      grid.Style{FG: p.text},
 		Muted:     grid.Style{FG: p.muted},
@@ -170,6 +177,7 @@ func (p themePalette) theme() Theme {
 		Removed:   grid.Style{FG: p.red, BG: p.goneBG},
 		Context:   grid.Style{FG: p.muted},
 		Scrim:     p.scrim,
+		Glyphs:    glyphs,
 	}
 }
 
@@ -178,7 +186,7 @@ func (p themePalette) theme() Theme {
 // without tinting every piece of surrounding chrome.
 //
 //nolint:dupl // Dark and Light are parallel palette data; extracting field assignment would hide the complete palette each function audits.
-func Dark() Theme {
+func Dark(glyphs Glyphs) Theme {
 	return themePalette{
 		text:     grid.RGBColor(0xE1, 0xE1, 0xE1),
 		muted:    grid.RGBColor(0x6C, 0x6C, 0x6C),
@@ -195,7 +203,7 @@ func Dark() Theme {
 		addedBG:  grid.RGBColor(0x06, 0x38, 0x06),
 		goneBG:   grid.RGBColor(0x42, 0x0E, 0x14),
 		scrim:    Scrim{Color: grid.RGBColor(0, 0, 0), Opacity: 0.5},
-	}.theme()
+	}.theme(glyphs)
 }
 
 // Light turns the same hierarchy over for a light background. Its accents are
@@ -203,7 +211,7 @@ func Dark() Theme {
 // aligned with the dark theme.
 //
 //nolint:dupl // Dark and Light are parallel palette data; extracting field assignment would hide the complete palette each function audits.
-func Light() Theme {
+func Light(glyphs Glyphs) Theme {
 	return themePalette{
 		text:     grid.RGBColor(0x26, 0x26, 0x26),
 		muted:    grid.RGBColor(0x76, 0x76, 0x76),
@@ -220,5 +228,5 @@ func Light() Theme {
 		addedBG:  grid.RGBColor(0xDA, 0xF2, 0xDC),
 		goneBG:   grid.RGBColor(0xF5, 0xDA, 0xDE),
 		scrim:    Scrim{Color: grid.RGBColor(0, 0, 0), Opacity: 0.5},
-	}.theme()
+	}.theme(glyphs)
 }

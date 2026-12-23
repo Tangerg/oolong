@@ -1,8 +1,6 @@
 package kit
 
 import (
-	"strings"
-
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
@@ -10,13 +8,10 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/identity"
 )
 
-// ButtonConfig supplies one action and its finished appearance. Scope is the
-// palette source, as for every live skin.
+// ButtonConfig supplies one action and its finished appearance.
 type ButtonConfig struct {
 	Behavior base.ButtonConfig
 	Scope    *ThemeScope
-	// Empty truncates silently; terminal character policy comes from the caller's Glyphs.
-	Ellipsis string
 }
 
 // Button dresses one base.Button. Its controller owns its action, pointer gesture,
@@ -24,8 +19,7 @@ type ButtonConfig struct {
 type Button struct {
 	_          identity.NoCopy
 	controller *base.Button
-	appearance appearance
-	ellipsis   string
+	appearance *appearance
 }
 
 type buttonBrackets struct{ prefix, suffix string }
@@ -44,7 +38,7 @@ func (b *Button) brackets() buttonBrackets {
 // NewButton constructs one action-bearing button.
 func NewButton(config ButtonConfig) *Button {
 	look := newAppearance(config.Scope)
-	b := &Button{controller: base.NewButton(config.Behavior), appearance: look, ellipsis: strings.Clone(config.Ellipsis)}
+	b := &Button{controller: base.NewButton(config.Behavior), appearance: look}
 	element := b.controller.Element()
 	element.SetPaint(b.Draw)
 	element.SetMeasure(func(axis layout.Axis, _ int) int {
@@ -65,16 +59,16 @@ func (*Button) HeightForWidth(int) int { return 1 }
 
 func (b *Button) Draw(frame scene.Frame) {
 	b.controller.Stage(frame)
-	palette := b.appearance.palette()
-	style := palette.Text
+	theme := b.appearance.theme
+	style := theme.Text
 	brackets := b.brackets()
 	if b.controller.Availability().Disabled() {
-		style = palette.Muted
+		style = theme.Muted
 	} else if b.Element().Focused() {
-		style = style.Merge(palette.Selection).Merge(palette.Accent)
+		style = style.Merge(theme.Selection).Merge(theme.Accent)
 	}
 	width, _ := frame.Size()
-	label := text.Of(b.controller.Label(), style).Truncate(layout.Remaining(width, brackets.width()), b.ellipsis)
+	label := text.Of(b.controller.Label(), style).Truncate(layout.Remaining(width, brackets.width()), theme.Glyphs.Ellipsis)
 	frame.Fill(frame.Bounds(), style)
 	x := text.Of(brackets.prefix, style).Draw(frame.View, 0, 0)
 	x = layout.Sum(x, label.Draw(frame.View, x, 0))

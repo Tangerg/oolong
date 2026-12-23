@@ -26,7 +26,7 @@ func TestPanelMeasuresWidthAtItsContentHeight(t *testing.T) {
 			Paint: func(frame scene.Frame) { painted = frame.Bounds().Size() },
 		})
 		panel := kit.NewPanel(kit.PanelConfig{
-			Box: kit.Box{Glyphs: kit.ASCII(), Padding: layout.Symmetric(2, 3)}, Content: content,
+			Scope: kit.Theme{Glyphs: kit.ASCII()}.Scope(), Frame: kit.Frame{Padding: layout.Symmetric(2, 3)}, Content: content,
 		})
 		width := panel.Element().Measure(layout.Across, height)
 		contentHeight := max(height-6, 0)

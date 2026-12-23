@@ -61,7 +61,7 @@ func TestEditorLeavesEnterToItsInterface(t *testing.T) {
 func TestEditorDrawsItsPromptAndPlaceholder(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	c := kit.NewEditor(kit.EditorConfig{Prompt: "› "})
+	c := kit.NewEditor(kit.EditorConfig{Prompt: prompt("› ")})
 	c.Controller().SetPlaceholder("ask")
 	rows := scenes.Paint(12, 1, c)
 	if !strings.HasPrefix(rows[0], "› ") {
@@ -75,7 +75,7 @@ func TestEditorDrawsItsPromptAndPlaceholder(t *testing.T) {
 func TestEditorPlaceholderGivesWayToText(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	c := kit.NewEditor(kit.EditorConfig{Prompt: "› "})
+	c := kit.NewEditor(kit.EditorConfig{Prompt: prompt("› ")})
 	c.Controller().SetPlaceholder("ask")
 	typeInto(scenes, c, "hi")
 	rows := scenes.Paint(12, 1, c)
@@ -88,7 +88,7 @@ func TestEditorPlaceholderGivesWayToText(t *testing.T) {
 }
 
 func TestEditorMeasuresTheFieldAndItsHints(t *testing.T) {
-	c := kit.NewEditor(kit.EditorConfig{Prompt: "› "})
+	c := kit.NewEditor(kit.EditorConfig{Prompt: prompt("› ")})
 	if got := c.HeightForWidth(20); got != 1 {
 		t.Fatalf("an empty editor with no hints = %d rows, want 1", got)
 	}
@@ -158,7 +158,7 @@ func TestEditorDrawsTheHintsUnderTheField(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	c := kit.NewEditor(kit.EditorConfig{
-		Prompt: "› ",
+		Prompt: prompt("› "),
 		Hints:  []keymap.Action{"send"},
 	})
 	c.Controller().SetKeys(sendKeys())
@@ -191,7 +191,7 @@ func TestEditorUsesOneDefaultMapForEditingAndHints(t *testing.T) {
 func TestStatusAdvancesOnlyWhenTold(t *testing.T) {
 	// It holds no clock, which is what lets a test step it and what keeps an idle
 	// interface from waking up to animate.
-	s := kit.Status{Glyphs: kit.Glyphs{Spinner: []string{"a", "b"}}, Label: "thinking"}
+	s := kit.Status{Theme: kit.Theme{Glyphs: kit.Glyphs{Spinner: "ab"}}, Label: "thinking"}
 	first := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	again := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	if first[0] != again[0] {
@@ -205,7 +205,7 @@ func TestStatusAdvancesOnlyWhenTold(t *testing.T) {
 }
 
 func TestStatusPinsTheElapsedTimeToTheRight(t *testing.T) {
-	s := kit.Status{Glyphs: kit.ASCII(), Label: "thinking", Elapsed: "4s"}
+	s := kit.Status{Theme: kit.Theme{Glyphs: kit.ASCII()}, Label: "thinking", Elapsed: "4s"}
 	rows := gridtest.Paint(20, 1, func(v grid.View) { s.Draw(v) })
 	if !strings.HasSuffix(rows[0], "4s") {
 		t.Fatalf("row = %q, want the elapsed time at the right edge", rows[0])
@@ -217,7 +217,7 @@ func TestStatusPinsTheElapsedTimeToTheRight(t *testing.T) {
 
 func TestStatusDropsTheElapsedTimeWithNoRoomForIt(t *testing.T) {
 	// A number crushed against a truncated label is worse than no number.
-	s := kit.Status{Glyphs: kit.ASCII(), Label: "thinking", Elapsed: "4s"}
+	s := kit.Status{Theme: kit.Theme{Glyphs: kit.ASCII()}, Label: "thinking", Elapsed: "4s"}
 	rows := gridtest.Paint(3, 1, func(v grid.View) { s.Draw(v) })
 	if strings.Contains(rows[0], "4s") {
 		t.Fatalf("row = %q, want the elapsed time dropped when it does not fit", rows[0])
@@ -362,7 +362,7 @@ func TestAnIndentRuleMarksEveryBodyRowWithoutProjectingText(t *testing.T) {
 // A framed block copies as its text: the frame takes rows and columns and says
 // nothing, and the body's rows sit where the body is drawn.
 func TestAFramedBodyMeasuresDrawsAndCopiesInsideItsFrame(t *testing.T) {
-	framed := kit.Framed{Box: kit.Box{Glyphs: kit.ASCII(), Padding: layout.Symmetric(0, 1)}, Body: kit.NewParagraph("one two three", grid.Style{})}
+	framed := kit.Framed{Box: kit.Box{Theme: kit.Theme{Glyphs: kit.ASCII()}, Padding: layout.Symmetric(0, 1)}, Body: kit.NewParagraph("one two three", grid.Style{})}
 	if got := framed.HeightForWidth(11); got != 4 {
 		t.Fatalf("height = %d, want two wrapped rows inside a frame of two", got)
 	}
@@ -378,7 +378,7 @@ func TestAFramedBodyMeasuresDrawsAndCopiesInsideItsFrame(t *testing.T) {
 
 func TestADisclosureShowsItsDetailsOnlyWhileOpen(t *testing.T) {
 	summary := kit.Split{Start: text.Of("read file", grid.Style{}), End: text.Of("done", grid.Style{})}
-	disclosure := kit.Disclosure{Glyphs: kit.ASCII(), Summary: summary, Details: kit.Label{Text: "contents"}}
+	disclosure := kit.Disclosure{Theme: kit.Theme{Glyphs: kit.ASCII()}, Summary: summary, Details: kit.Label{Text: "contents"}}
 	if got := disclosure.HeightForWidth(20); got != 1 {
 		t.Fatalf("closed height = %d, want the summary alone", got)
 	}
@@ -395,7 +395,7 @@ func TestADisclosureShowsItsDetailsOnlyWhileOpen(t *testing.T) {
 		t.Fatalf("disclosure rows = %+v, want the summary and details without the marker", copied)
 	}
 
-	leaf := kit.Disclosure{Glyphs: kit.ASCII(), Summary: summary, Open: true}
+	leaf := kit.Disclosure{Theme: kit.Theme{Glyphs: kit.ASCII()}, Summary: summary, Open: true}
 	if rows := gridtest.Paint(20, 1, leaf.Draw); leaf.HeightForWidth(20) != 1 || !strings.HasPrefix(rows[0], "*.read") {
 		t.Fatalf("a disclosure with nothing to open drew %q", rows[0])
 	}

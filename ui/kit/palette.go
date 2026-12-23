@@ -14,20 +14,10 @@ type Palette struct {
 	Candidates []base.Candidate
 	Selected   int
 
-	Theme  Theme
-	Glyphs Glyphs
+	Theme Theme
 	// Empty is the row shown when nothing matched; the zero value says
 	// "no matching command", since a blank list reads as a failure.
 	Empty string
-}
-
-// marker is what sits in the first column of the selected row, with the same width
-// held clear on every other row so the names stay in line.
-func (p Palette) marker() string {
-	if p.Glyphs.Marker == "" {
-		return ""
-	}
-	return p.Glyphs.Marker + " "
 }
 
 func (p Palette) empty() string {
@@ -45,11 +35,13 @@ func (p Palette) Draw(v grid.View) {
 		return
 	}
 	if len(p.Candidates) == 0 {
-		Label{Text: p.empty(), Style: p.Theme.Muted, Ellipsis: p.Glyphs.Ellipsis}.Draw(v)
+		Label{Text: p.empty(), Style: p.Theme.Muted, Ellipsis: p.Theme.Glyphs.Ellipsis}.Draw(v)
 		return
 	}
 
-	mark := p.marker()
+	// The selected row carries the mark. Every other row holds its width clear, so
+	// the names stay in line.
+	mark := p.Theme.Glyphs.Prompt()
 	marker := text.Width(mark)
 	w, _ := v.Size()
 	for y := visible.Min.Y; y < min(visible.Max.Y, len(p.Candidates)); y++ {
@@ -76,5 +68,5 @@ func (p Palette) row(v grid.View, y, x, w int, candidate base.Candidate, style g
 		return
 	}
 	detail := text.Highlight(candidate.Detail, candidate.DetailMatches, style.Merge(p.Theme.Muted), accent)
-	detail.Truncate(room, p.Glyphs.Ellipsis).Draw(v, layout.Sum(x, paletteDetailGap), y)
+	detail.Truncate(room, p.Theme.Glyphs.Ellipsis).Draw(v, layout.Sum(x, paletteDetailGap), y)
 }

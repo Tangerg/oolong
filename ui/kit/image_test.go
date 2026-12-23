@@ -17,7 +17,7 @@ func TestAPictureTakesTheRoomItNeedsOrSaysWhatItWas(t *testing.T) {
 	// was written for exactly that.
 	var none kit.Image
 	none.Alt = "a diagram"
-	none.Theme = kit.Dark()
+	none.Theme = kit.Dark(kit.Glyphs{})
 	gridtest.RequireRows(t, gridtest.Paint(12, 1, none.Draw), []string{"a diagram..."})
 	if none.HeightForWidth(12) != 1 {
 		t.Fatalf("a picture that cannot be shown asked for %d rows", none.HeightForWidth(12))

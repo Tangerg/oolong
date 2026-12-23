@@ -32,7 +32,7 @@ func TestPartialDiffPreservesNumbersAndNotesInText(t *testing.T) {
 }
 
 func TestADiffMarksEachLineWithWhatHappenedToIt(t *testing.T) {
-	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Glyphs{}, Hunks: changed("a\nb\nc", "a\nB\nc")})
+	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Glyphs{}), Hunks: changed("a\nb\nc", "a\nB\nc")})
 	rows := gridtest.Paint(10, d.HeightForWidth(10), func(v grid.View) { d.Draw(v) })
 	want := []string{" a........", "-b........", "+B........", " c........"}
 	for i, row := range want {
@@ -45,8 +45,8 @@ func TestADiffMarksEachLineWithWhatHappenedToIt(t *testing.T) {
 func TestADiffColoursTheWholeRowAndNotJustTheText(t *testing.T) {
 	// A background that stopped where the text did would leave a diff looking like
 	// ragged bunting, and the eye reads the block of colour before it reads the mark.
-	theme := kit.Dark()
-	d := kit.NewDiff(kit.DiffConfig{Theme: theme, Glyphs: kit.Glyphs{}, Hunks: changed("a", "b")})
+	theme := kit.Dark(kit.Glyphs{})
+	d := kit.NewDiff(kit.DiffConfig{Theme: theme, Hunks: changed("a", "b")})
 	s := grid.NewSurface(10, d.HeightForWidth(10))
 	d.Draw(s.View())
 
@@ -64,7 +64,7 @@ func TestADiffPutsBothLineNumbersDownTheLeft(t *testing.T) {
 	// A reader looking for what to open needs the number in the text that still
 	// exists; one reading the change needs both. A line that is only in one text has a
 	// blank where the other number would be.
-	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Glyphs{}, Hunks: changed("a\nb\nc", "a\nB\nc")})
+	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Glyphs{}), Hunks: changed("a\nb\nc", "a\nB\nc")})
 	d.SetNumbers(true)
 	rows := gridtest.Paint(12, d.HeightForWidth(12), func(v grid.View) { d.Draw(v) })
 	want := []string{"1 1  a.....", "2   -b.....", "  2 +B.....", "3 3  c....."}
@@ -76,7 +76,7 @@ func TestADiffPutsBothLineNumbersDownTheLeft(t *testing.T) {
 }
 
 func TestADiffWrapsLongLinesWithoutDiscardingTheirTail(t *testing.T) {
-	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Unicode(), Hunks: []diff.Hunk{{
+	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Unicode()), Hunks: []diff.Hunk{{
 		Lines: diff.Script{{Kind: diff.Added, Text: "alpha beta gamma"}},
 	}}})
 
@@ -91,7 +91,7 @@ func TestADiffWrapsLongLinesWithoutDiscardingTheirTail(t *testing.T) {
 }
 
 func TestADiffLineNumbersYieldBeforeTheyCrushTheContent(t *testing.T) {
-	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Unicode(), Hunks: []diff.Hunk{{Lines: diff.Script{{
+	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Unicode()), Hunks: []diff.Hunk{{Lines: diff.Script{{
 		Kind: diff.Added, Text: "value", Old: 123, New: 456,
 	}}}}})
 
@@ -116,7 +116,7 @@ func TestADiffSaysWhereItLeftLinesOut(t *testing.T) {
 		t.Fatalf("%d hunks, want the unchanged middle left out", got)
 	}
 
-	two := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Unicode(), Hunks: changed("a\nx\nb\nc\nd\ne\nf\ny\ng", "a\nX\nb\nc\nd\ne\nf\nY\ng")})
+	two := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Unicode()), Hunks: changed("a\nx\nb\nc\nd\ne\nf\ny\ng", "a\nX\nb\nc\nd\ne\nf\nY\ng")})
 
 	rows := gridtest.Paint(12, two.HeightForWidth(12), func(v grid.View) { two.Draw(v) })
 	if got := len(two.Hunks()); got != 2 {
@@ -133,7 +133,7 @@ func TestADiffIgnoresAZeroWidthGapGlyph(t *testing.T) {
 	drawn := make(chan struct{})
 	go func() {
 		defer close(drawn)
-		diffView := kit.NewDiff(kit.DiffConfig{Theme: kit.Theme{}, Glyphs: kit.Glyphs{Ellipsis: "\u0301"}, Hunks: hunks})
+		diffView := kit.NewDiff(kit.DiffConfig{Theme: kit.Theme{Glyphs: kit.Glyphs{Ellipsis: "\u0301"}}, Hunks: hunks})
 		gridtest.Paint(8, diffView.HeightForWidth(8), diffView.Draw)
 	}()
 	select {
@@ -149,7 +149,7 @@ func TestADiffTallerThanItsPaneScrolls(t *testing.T) {
 	// Which is the whole point of the window being a separate thing: a diff knows how
 	// tall it is and nothing else, and something that shows a window onto anything at
 	// all does the rest.
-	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Glyphs{}, Hunks: changed("a\nb\nc\nd", "A\nB\nC\nD")})
+	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Glyphs{}), Hunks: changed("a\nb\nc\nd", "A\nB\nC\nD")})
 	window := base.NewViewport(base.ViewportConfig{Content: scenes.Element(d)})
 	scenes.Paint(10, 3, window)
 	window.Scroll().ToBottom()
@@ -161,7 +161,7 @@ func TestADiffTallerThanItsPaneScrolls(t *testing.T) {
 
 func TestADiffOwnsItsHunksAndInvalidatesLayoutThroughSetHunks(t *testing.T) {
 	source := []diff.Hunk{{Lines: diff.Script{{Kind: diff.Added, Text: "before"}}}}
-	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(), Glyphs: kit.Unicode(), Hunks: source})
+	d := kit.NewDiff(kit.DiffConfig{Theme: kit.Dark(kit.Unicode()), Hunks: source})
 	if got := d.HeightForWidth(12); got != 1 {
 		t.Fatalf("HeightForWidth(12) = %d, want one row", got)
 	}

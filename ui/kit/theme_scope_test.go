@@ -2,7 +2,9 @@ package kit_test
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -18,7 +20,7 @@ import (
 func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	initial := kit.Dark()
+	initial := kit.Dark(kit.Glyphs{})
 	owner := kit.NewThemeOwner(initial)
 	branchText := grid.Style{FG: grid.RGBColor(1, 2, 3)}
 	branch := owner.Scope().With(kit.ThemeOverride{Text: &branchText})
@@ -38,7 +40,7 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	branchText = grid.Style{FG: grid.RGBColor(9, 8, 7)}
 	instanceText = branchText
 	snapshot := branch.Snapshot()
-	if snapshot.Palette.Text.FG != grid.RGBColor(1, 2, 3) || snapshot.Revision != 1 {
+	if snapshot.Theme.Text.FG != grid.RGBColor(1, 2, 3) || snapshot.Revision != 1 {
 		t.Fatal("scope retained caller-owned token pointers")
 	}
 	surface := grid.NewSurface(12, 4)
@@ -49,14 +51,14 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 	// Focus style changes accents, so read the explicit override through a separate
 	// owner-free snapshot with the same instance construction in the next frame.
 	wake := root.Changes()
-	updated := kit.Light()
+	updated := kit.Light(kit.Glyphs{})
 	owner.Set(updated)
 	select {
 	case <-wake:
 	default:
 		t.Fatal("theme change did not wake the scene")
 	}
-	if owner.Revision() != 2 || branch.Snapshot().Revision != 2 || branch.Snapshot().Palette.Muted != updated.Muted {
+	if owner.Revision() != 2 || branch.Snapshot().Revision != 2 || branch.Snapshot().Theme.Muted != updated.Muted {
 		t.Fatal("scope copied a stale application palette")
 	}
 	if owner.Set(updated) || owner.Revision() != 2 {
@@ -73,7 +75,7 @@ func TestThemeCascadeSharesOneLiveOwnerAndOwnsOverrides(t *testing.T) {
 }
 
 func TestScopeInheritsAndOwnsScrimIndependentlyOfStyles(t *testing.T) {
-	owner := kit.NewThemeOwner(kit.Dark())
+	owner := kit.NewThemeOwner(kit.Dark(kit.Glyphs{}))
 	scrim := kit.Scrim{Color: grid.RGBColor(3, 2, 1), Opacity: 0.25}
 	parent := owner.Scope().With(kit.ThemeOverride{Scrim: &scrim})
 	transparent := kit.Scrim{}
@@ -82,22 +84,78 @@ func TestScopeInheritsAndOwnsScrimIndependentlyOfStyles(t *testing.T) {
 	sibling := parent.With(kit.ThemeOverride{Strong: &style})
 	want := scrim
 	scrim, transparent = kit.Scrim{}, want
-	owner.Set(kit.Light())
-	if p := child.Snapshot().Palette; p.Scrim != (kit.Scrim{}) || p.Strong != style || p.Text != kit.Light().Text {
+	owner.Set(kit.Light(kit.Glyphs{}))
+	if p := child.Snapshot().Theme; p.Scrim != (kit.Scrim{}) || p.Strong != style || p.Text != kit.Light(kit.Glyphs{}).Text {
 		t.Fatal("the local scrim, style and inherited text did not resolve independently")
 	}
-	if parent.Snapshot().Palette.Scrim != want || sibling.Snapshot().Palette.Scrim != want {
+	if parent.Snapshot().Theme.Scrim != want || sibling.Snapshot().Theme.Scrim != want {
 		t.Fatal("editing a token or deriving a sibling changed an inherited scrim")
 	}
+}
+
+// Every skin used to keep its own glyph set, so changing the application's left the
+// ones nobody told drawing the old characters.
+func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
+	scenes := scenetest.For(t)
+	owner := kit.NewThemeOwner(kit.Dark(kit.Unicode()))
+	scope, long := owner.Scope(), strings.Repeat("long ", 10)
+	skins := map[string]any{
+		"button": kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: long}, Scope: scope}),
+		"dialog": kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Initial: true}, Scope: scope}),
+		"editor": kit.NewEditor(kit.EditorConfig{Scope: scope, Prompt: kit.Glyphs.Prompt}),
+		"form": kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{
+			base.NewConfirm(base.ConfirmConfig{Label: "sure?"}),
+		}}, Scope: scope}),
+		"input":    kit.NewInput(kit.InputConfig{Behavior: base.TextConfig{Label: long}, Scope: scope}),
+		"panel":    kit.NewPanel(kit.PanelConfig{Scope: scope}),
+		"picker":   kit.NewPicker(kit.PickerConfig[string]{Scope: scope}),
+		"settings": kit.NewSettings(kit.SettingsConfig[string]{Behavior: base.SettingsConfig[string]{Items: []string{long}}, Scope: scope, Label: strings.TrimSpace}),
+		"slider":   kit.NewSlider(kit.SliderConfig{Behavior: base.SliderConfig{Maximum: 10}, Scope: scope}),
+		"tabs":     kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "one"}}}, Scope: scope}),
+		"tree": kit.NewTree(kit.TreeConfig[string]{Behavior: base.TreeConfig[string]{
+			Nodes: []base.Node[string]{{Children: []base.Node[string]{{}}}},
+		}, Scope: scope}),
+	}
+	ascii := func(skin any) bool {
+		return !strings.ContainsFunc(strings.Join(scenes.Paint(20, 6, skin), ""), func(r rune) bool { return r > unicode.MaxASCII })
+	}
+	for name, skin := range skins {
+		if ascii(skin) {
+			t.Errorf("%s: the fixture draws no Unicode glyph", name)
+		}
+	}
+	owner.Set(kit.Dark(kit.ASCII()))
+	for name, skin := range skins {
+		if !ascii(skin) {
+			t.Errorf("%s kept a glyph of the earlier theme", name)
+		}
+	}
+}
+
+func TestABranchKeepsItsOwnGlyphsWhileItsColoursFollow(t *testing.T) {
+	owner := kit.NewThemeOwner(kit.Dark(kit.Unicode()))
+	ascii := kit.ASCII()
+	branch := owner.Scope().With(kit.ThemeOverride{Glyphs: &ascii})
+	ascii = kit.Glyphs{}
+	owner.Set(kit.Light(kit.Unicode()))
+	if got := branch.Snapshot().Theme; got != kit.Light(kit.ASCII()) {
+		t.Fatal("a branch lost its glyphs or kept the earlier colours")
+	}
+}
+
+func TestASkinWithoutAScopeDrawsWhatEveryTerminalCan(t *testing.T) {
+	scenes := scenetest.For(t)
+	rows := scenes.Paint(8, 3, kit.NewPanel(kit.PanelConfig{Frame: kit.Frame{Title: "a"}}))
+	gridtest.RequireRows(t, rows, []string{"+-a----+", "|......|", "+------+"})
 }
 
 func TestThemeUpdateDuringPaintIsRejectedBeforeVersionOrPaletteChanges(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	initial := kit.Dark()
+	initial := kit.Dark(kit.Glyphs{})
 	owner := kit.NewThemeOwner(initial)
 	button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "save"}, Scope: owner.Scope()})
-	button.Element().SetPaint(func(scene.Frame) { owner.Set(kit.Light()) })
+	button.Element().SetPaint(func(scene.Frame) { owner.Set(kit.Light(kit.Glyphs{})) })
 	root := scenes.Mount(button)
 	func() {
 		defer func() {
@@ -107,7 +165,7 @@ func TestThemeUpdateDuringPaintIsRejectedBeforeVersionOrPaletteChanges(t *testin
 		}()
 		root.Draw(grid.NewSurface(10, 1).View())
 	}()
-	if owner.Revision() != 1 || owner.Scope().Snapshot().Palette != initial {
+	if owner.Revision() != 1 || owner.Scope().Snapshot().Theme != initial {
 		t.Fatal("rejected update partially changed theme")
 	}
 }
@@ -140,7 +198,7 @@ func TestKitButtonUsesOneControllerForKeysPointerAndAX(t *testing.T) {
 func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	owner := kit.NewThemeOwner(kit.Dark())
+	owner := kit.NewThemeOwner(kit.Dark(kit.Glyphs{}))
 	first := kit.NewInput(kit.InputConfig{Scope: owner.Scope()})
 	second := kit.NewInput(kit.InputConfig{Scope: owner.Scope()})
 	armed := false
@@ -162,7 +220,7 @@ func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing
 				t.Fatal("unexpected predicate outcome")
 			}
 		}()
-		owner.Set(kit.Light())
+		owner.Set(kit.Light(kit.Glyphs{}))
 	}()
 	select {
 	case <-wake:
@@ -174,23 +232,23 @@ func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing
 func TestThemeHandleReassignmentCannotRebindMountedConsumers(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	owner := kit.NewThemeOwner(kit.Dark())
+	owner := kit.NewThemeOwner(kit.Dark(kit.Glyphs{}))
 	branch := owner.Scope()
 	descendant := branch.With(kit.ThemeOverride{})
 	button := kit.NewButton(kit.ButtonConfig{Behavior: base.ButtonConfig{Label: "one"}, Scope: branch})
 	root := scenes.Mount(button)
-	other := kit.NewThemeOwner(kit.Light())
+	other := kit.NewThemeOwner(kit.Light(kit.Glyphs{}))
 	*branch = *other.Scope()
-	if descendant.Snapshot().Palette != kit.Dark() || owner.Scope().Snapshot().Palette != kit.Dark() {
+	if descendant.Snapshot().Theme != kit.Dark(kit.Glyphs{}) || owner.Scope().Snapshot().Theme != kit.Dark(kit.Glyphs{}) {
 		t.Error("a caller-owned handle rewired an existing scope")
 	}
 	surface := grid.NewSurface(12, 1)
 	root.Draw(surface.View())
-	if gridtest.CellAt(surface, 0, 0).Style.FG != kit.Dark().Muted.FG {
+	if gridtest.CellAt(surface, 0, 0).Style.FG != kit.Dark(kit.Glyphs{}).Muted.FG {
 		t.Fatal("button silently changed palette")
 	}
 	wake := root.Changes()
-	next := kit.Dark()
+	next := kit.Dark(kit.Glyphs{})
 	next.Muted = grid.Style{FG: grid.RGBColor(2, 3, 4)}
 	owner.Set(next)
 	select {
@@ -207,7 +265,7 @@ func TestThemeHandleReassignmentCannotRebindMountedConsumers(t *testing.T) {
 func TestZeroThemeOwnerCanPublishThroughItsScope(t *testing.T) {
 	var owner kit.ThemeOwner
 	scope := owner.Scope()
-	if !owner.Set(kit.Dark()) || scope.Snapshot().Palette != kit.Dark() || scope.Snapshot().Revision != owner.Revision() {
+	if !owner.Set(kit.Dark(kit.Glyphs{})) || scope.Snapshot().Theme != kit.Dark(kit.Glyphs{}) || scope.Snapshot().Revision != owner.Revision() {
 		t.Fatal("theme scope lost the zero owner's publication")
 	}
 }

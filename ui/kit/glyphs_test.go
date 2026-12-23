@@ -51,26 +51,12 @@ func TestGlyphsWithNothingToAsk(t *testing.T) {
 // TestEveryGlyphHasAFallback. The set exists so that adding a glyph and forgetting its
 // fallback is caught here rather than by somebody running in the C locale.
 func TestEveryGlyphHasAFallback(t *testing.T) {
-	ascii := kit.ASCII()
-	value := reflect.ValueOf(ascii)
-	typeOf := value.Type()
-	for i := range value.NumField() {
-		name, field := typeOf.Field(i).Name, value.Field(i)
-		switch field.Kind() {
-		case reflect.String, reflect.Struct:
-			assertASCII(t, name, glyphText(t, field))
-		case reflect.Slice:
-			if name == "BarSteps" {
-				continue
-			}
-			if field.Len() == 0 {
-				t.Errorf("%s has no fallback", name)
-			}
-			for at := range field.Len() {
-				assertASCII(t, name, glyphText(t, field.Index(at)))
-			}
-		default:
-			t.Fatalf("Glyphs.%s has unhandled kind %s", name, field.Kind())
+	for name, marks := range glyphMarks(t, kit.ASCII()) {
+		if name == "BarSteps" { // An ASCII bar moves by whole cells.
+			continue
+		}
+		for _, mark := range marks {
+			assertASCII(t, name, mark)
 		}
 	}
 }
@@ -87,55 +73,58 @@ func assertASCII(t *testing.T, name, value string) {
 	}
 }
 
-func glyphText(t *testing.T, value reflect.Value) string {
+// glyphMarks is every mark of a set by the name of its field: a spinner's frames one
+// by one, and a rule or an ellipsis whole.
+func glyphMarks(t *testing.T, glyphs kit.Glyphs) map[string][]string {
 	t.Helper()
-	switch glyph := value.Interface().(type) {
-	case string:
-		return glyph
-	case kit.CellGlyph:
-		return glyph.String()
-	default:
-		t.Fatalf("unhandled glyph type %T", glyph)
-		return ""
+	marks := make(map[string][]string)
+	value := reflect.ValueOf(glyphs)
+	for i := range value.NumField() {
+		name := value.Type().Field(i).Name
+		switch field := value.Field(i).Interface().(type) {
+		case string:
+			if name != "Spinner" {
+				marks[name] = []string{field}
+				continue
+			}
+			for _, frame := range text.Clusters(field) {
+				marks[name] = append(marks[name], frame)
+			}
+		case kit.CellGlyph:
+			marks[name] = []string{field.String()}
+		case [7]kit.CellGlyph:
+			for _, step := range field {
+				marks[name] = append(marks[name], step.String())
+			}
+		case [8]kit.CellGlyph:
+			for _, height := range field {
+				marks[name] = append(marks[name], height.String())
+			}
+		default:
+			t.Fatalf("Glyphs.%s has unhandled type %T", name, field)
+		}
 	}
+	return marks
 }
 
 // TestBuiltInFurnitureHasStableCellGeometry locks the other half of the Glyphs
 // contract: components position these marks as furniture, so every built-in mark
 // except the deliberately wider ASCII ellipsis must occupy exactly one cell.
 func TestBuiltInFurnitureHasStableCellGeometry(t *testing.T) {
-	for name, glyphs := range map[string]kit.Glyphs{
+	for set, glyphs := range map[string]kit.Glyphs{
 		"unicode": kit.Unicode(),
 		"ASCII":   kit.ASCII(),
 	} {
-		t.Run(name, func(t *testing.T) {
-			value := reflect.ValueOf(glyphs)
-			typeOf := value.Type()
-			for i := range value.NumField() {
-				fieldName, field := typeOf.Field(i).Name, value.Field(i)
-				switch field.Kind() {
-				case reflect.String, reflect.Struct:
-					width := text.Width(glyphText(t, field))
-					if fieldName == "Ellipsis" {
-						if width <= 0 {
-							t.Errorf("%s occupies %d cells, want at least one", fieldName, width)
-						}
-						continue
-					}
-					if width != 1 {
-						t.Errorf("%s occupies %d cells, want one", fieldName, width)
-					}
-				case reflect.Slice:
-					for at := range field.Len() {
-						if width := text.Width(glyphText(t, field.Index(at))); width != 1 {
-							t.Errorf("%s[%d] occupies %d cells, want one", fieldName, at, width)
-						}
-					}
-				default:
-					t.Fatalf("Glyphs.%s has unhandled kind %s", fieldName, field.Kind())
+		for name, marks := range glyphMarks(t, glyphs) {
+			if set == "ASCII" && (name == "Ellipsis" || name == "BarSteps") {
+				continue
+			}
+			for _, mark := range marks {
+				if width := text.Width(mark); width != 1 {
+					t.Errorf("%s %s: %q occupies %d cells, want one", set, name, mark, width)
 				}
 			}
-		})
+		}
 	}
 }
 
@@ -161,7 +150,7 @@ func TestBordersAreBuiltFromTheGlyphs(t *testing.T) {
 
 func TestBoxDrawsWithTheGlyphsItWasGiven(t *testing.T) {
 	s := grid.NewSurface(8, 3)
-	kit.Box{Glyphs: kit.ASCII(), Border: kit.ASCII().Square()}.Draw(s.View())
+	kit.Box{Theme: kit.Theme{Glyphs: kit.ASCII()}, Border: kit.Glyphs.Square}.Draw(s.View())
 
 	row := rowOf(s.View(), 0, 8)
 	if !strings.HasPrefix(row, "+") || !strings.Contains(row, "-") {
@@ -188,21 +177,21 @@ func rowOf(v grid.View, y, width int) string {
 }
 
 func TestThemeFollowsWhatTheTerminalSaid(t *testing.T) {
-	dark := kit.Suited(grid.Ground{BG: grid.RGBColor(0x1a, 0x1b, 0x26)})
-	light := kit.Suited(grid.Ground{BG: grid.RGBColor(0xfd, 0xf6, 0xe3)})
+	dark := kit.Suited(grid.Ground{BG: grid.RGBColor(0x1a, 0x1b, 0x26)}, "C")
+	light := kit.Suited(grid.Ground{BG: grid.RGBColor(0xfd, 0xf6, 0xe3)}, "C")
 	if dark == light {
 		t.Fatal("a light and a dark terminal got the same theme")
 	}
-	if dark != kit.Dark() {
+	if dark != kit.Dark(kit.ASCII()) {
 		t.Error("a dark terminal did not get the dark theme")
 	}
-	if light != kit.Light() {
+	if light != kit.Light(kit.ASCII()) {
 		t.Error("a light terminal did not get the light theme")
 	}
 
 	// A terminal that said nothing gets dark: it is the commoner choice, and light is
 	// the one that becomes unreadable when it is guessed wrong.
-	if got := kit.Suited(grid.Ground{FG: grid.RGBColor(255, 255, 255)}); got != kit.Dark() {
+	if got := kit.Suited(grid.Ground{FG: grid.RGBColor(255, 255, 255)}, "C"); got != kit.Dark(kit.ASCII()) {
 		t.Error("a terminal that said nothing did not get the dark theme")
 	}
 }

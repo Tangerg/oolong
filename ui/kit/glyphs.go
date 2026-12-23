@@ -1,12 +1,8 @@
 package kit
 
-import (
-	"slices"
+import "github.com/Tangerg/oolong/ui/core/text"
 
-	"github.com/Tangerg/oolong/ui/core/text"
-)
-
-// Glyphs are the characters a look draws its furniture with.
+// Glyphs are the characters a [Theme] draws its furniture with.
 //
 // A terminal in a locale that is not UTF-8 shows a box-drawing character as mojibake,
 // and there is no way to ask it, so the answer is the locale — a fact about the
@@ -14,7 +10,7 @@ import (
 // possible: scattered through the widgets, each would need its own fallback.
 //
 // The zero value draws nothing, which is not useful: [Unicode] and [ASCII] are the two
-// sets, and [GlyphsFor] picks between them.
+// sets, and [GlyphsFor] picks between them. A set is an immutable, comparable value.
 type Glyphs struct {
 	Horizontal, Vertical                       CellGlyph
 	TopLeft, TopRight, BottomLeft, BottomRight CellGlyph
@@ -34,16 +30,17 @@ type Glyphs struct {
 	// other reports a viewport.
 	SliderTrack, SliderThumb CellGlyph
 	BarFull, BarEmpty        CellGlyph
-	// Narrowest-to-widest steps give every bar the same fractional fill scale.
-	// An empty palette uses whole-cell increments.
-	BarSteps []CellGlyph
-	// Sparkline is the ordered set of sample heights, from lowest to highest.
-	Sparkline []CellGlyph
+	// BarSteps are the partly filled cells of a bar, an eighth wider each. The zero
+	// value moves a bar by whole cells.
+	BarSteps [7]CellGlyph
+	// Sparkline are the heights of a sample, an eighth of a cell taller each.
+	Sparkline [8]CellGlyph
 	// Branches and leaves reserve the wider of Expanded and Collapsed so opening
 	// a branch cannot move its label.
 	Expanded, Collapsed   string
 	Ascending, Descending string
-	Spinner               []string
+	// Spinner holds one frame per character, in the order they follow each other.
+	Spinner string
 }
 
 func Unicode() Glyphs {
@@ -61,12 +58,12 @@ func Unicode() Glyphs {
 		ScrollTrack: mustCellGlyph("│"), ScrollThumb: mustCellGlyph("█"),
 		SliderTrack: mustCellGlyph("─"), SliderThumb: mustCellGlyph("●"),
 		BarFull: mustCellGlyph("█"), BarEmpty: mustCellGlyph("░"),
-		BarSteps:  mustCellGlyphs("▏", "▎", "▍", "▌", "▋", "▊", "▉"),
-		Sparkline: mustCellGlyphs("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"),
+		BarSteps:  [7]CellGlyph(mustCellGlyphs("▏", "▎", "▍", "▌", "▋", "▊", "▉")),
+		Sparkline: [8]CellGlyph(mustCellGlyphs("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")),
 		Expanded:  "▾",
 		Collapsed: "▸",
 		Ascending: "↑", Descending: "↓",
-		Spinner: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
+		Spinner: "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏",
 	}
 }
 
@@ -92,10 +89,10 @@ func ASCII() Glyphs {
 		ScrollTrack: mustCellGlyph("|"), ScrollThumb: mustCellGlyph("#"),
 		SliderTrack: mustCellGlyph("-"), SliderThumb: mustCellGlyph("O"),
 		BarFull: mustCellGlyph("#"), BarEmpty: mustCellGlyph("-"),
-		Sparkline: mustCellGlyphs(".", ":", "-", "=", "+", "*", "#", "@"),
+		Sparkline: [8]CellGlyph(mustCellGlyphs(".", ":", "-", "=", "+", "*", "#", "@")),
 		Expanded:  "-", Collapsed: "+",
 		Ascending: "^", Descending: "v",
-		Spinner: []string{".", "o", "O", "o"},
+		Spinner: ".oOo",
 	}
 }
 
@@ -106,6 +103,15 @@ func GlyphsFor(locale string) Glyphs {
 		return Unicode()
 	}
 	return ASCII()
+}
+
+// Prompt is Marker and the space that parts it from text, for an input line or the
+// current row of a list. A set without a marker has no prompt.
+func (g Glyphs) Prompt() string {
+	if g.Marker == "" {
+		return ""
+	}
+	return g.Marker + " "
 }
 
 // Border reserves one cell per edge, so every mark must satisfy [CellGlyph]'s
@@ -139,14 +145,9 @@ func (b Border) drawn() bool { return b != Border{} }
 
 // There is no package-level rounded or square border, on purpose. One would be built
 // from the glyphs this machine happens to be able to draw, and would be the wrong
-// answer everywhere else — see [GlyphsFor]. A border comes from the set a widget was
-// given, which is why a widget that draws one takes a set.
+// answer everywhere else — see [GlyphsFor]. A [Frame] says which lines it wants and
+// its theme supplies them.
 
-// Mounted appearances own their configuration; caller slices must not bypass
-// scene mutation checks through either construction inputs or returned snapshots.
-func (g Glyphs) clone() Glyphs {
-	g.BarSteps = slices.Clone(g.BarSteps)
-	g.Sparkline = slices.Clone(g.Sparkline)
-	g.Spinner = slices.Clone(g.Spinner)
-	return g
-}
+// NoBorder is a [Frame.Border] without lines or labels. The box keeps its surface
+// and its padding.
+func NoBorder(Glyphs) Border { return Border{} }

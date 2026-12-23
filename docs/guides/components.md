@@ -22,7 +22,7 @@ Enable detected terminal hyperlinks with `paragraph.SetLinks(kit.LinkConfig{Enab
 
 A form calls `Submit(id)` with an opaque `base.SubmissionID`. Return `scene.Applied` for synchronous success or `scene.Started` after accepting asynchronous work. Deliver completion on the owner turn with `form.Settle(id, outcome)` after the callback returns. A different form, a superseded attempt, or an attempt still inside its callback cannot consume that receipt.
 
-An editor element snapshot carries its captured text: call `element.Text()` even after editing. Use the opaque `base.ElementID` to key associated payloads, and pass it only to an editor sharing the issuing `EditSession`. Use `tabs.SetRule(glyph)` to change both the visible rule and the space it occupies; the empty string removes it.
+An editor element snapshot carries its captured text: call `element.Text()` even after editing. Use the opaque `base.ElementID` to key associated payloads, and pass it only to an editor sharing the issuing `EditSession`. Call `tabs.SetNoRule(true)` to remove the rule under the labels together with the row it occupies.
 
 ## Answer forms without a screen
 

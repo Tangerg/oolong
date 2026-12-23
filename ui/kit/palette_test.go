@@ -22,7 +22,7 @@ func paletteCandidates(t *testing.T, query string) []base.Candidate {
 // often several letters apart, and a list of names that all look equally like the
 // query tells a user nothing about why any of them is in it.
 func TestThePaletteShowsWhyEachCommandIsThere(t *testing.T) {
-	th := kit.Dark()
+	th := kit.Dark(kit.Glyphs{})
 	found := paletteCandidates(t, "ns")
 	if len(found) == 0 || found[0].Text != "new-session" {
 		t.Fatalf("the query found %+v", found)
@@ -50,13 +50,12 @@ func TestThePaletteShowsWhyEachCommandIsThere(t *testing.T) {
 }
 
 func TestThePaletteMarksTheSelection(t *testing.T) {
-	th := kit.Dark()
+	th := kit.Dark(kit.ASCII())
 	s := grid.NewSurface(40, 2)
 	kit.Palette{
 		Candidates: paletteCandidates(t, ""),
 		Selected:   1,
 		Theme:      th,
-		Glyphs:     kit.ASCII(),
 	}.Draw(s.View())
 
 	if got := rowOf(s.View(), 1, 40); !strings.HasPrefix(got, kit.ASCII().Marker+" ") {

@@ -12,7 +12,7 @@ import (
 
 func TestSparklineDrawsTheNewestVisibleSamples(t *testing.T) {
 	chart := kit.Sparkline{
-		Glyphs: kit.Unicode(),
+		Theme:  kit.Theme{Glyphs: kit.Unicode()},
 		Values: []float64{-10, -5, 0, 1, 2, 3},
 	}
 	if got := chart.HeightForWidth(4); got != 1 {
@@ -23,11 +23,11 @@ func TestSparklineDrawsTheNewestVisibleSamples(t *testing.T) {
 
 func TestSparklineCanFixItsDomain(t *testing.T) {
 	barelyStarted := kit.Sparkline{
-		Glyphs: kit.Unicode(), Minimum: 0, Maximum: 1,
+		Theme: kit.Theme{Glyphs: kit.Unicode()}, Minimum: 0, Maximum: 1,
 		Values: []float64{0, 0.005, 0.01, 0.015, 0.02},
 	}
 	nearlyDone := kit.Sparkline{
-		Glyphs: kit.Unicode(), Minimum: 0, Maximum: 1,
+		Theme: kit.Theme{Glyphs: kit.Unicode()}, Minimum: 0, Maximum: 1,
 		Values: []float64{0.96, 0.965, 0.97, 0.975, 0.98},
 	}
 	gridtest.RequireRows(t, gridtest.Paint(5, 1, barelyStarted.Draw), []string{"▁▁▁▁▁"})
@@ -36,7 +36,7 @@ func TestSparklineCanFixItsDomain(t *testing.T) {
 
 func TestSparklineDerivesItsDomainWhenBoundsAreInvalid(t *testing.T) {
 	chart := kit.Sparkline{
-		Glyphs: kit.Unicode(), Minimum: math.NaN(), Maximum: 10,
+		Theme: kit.Theme{Glyphs: kit.Unicode()}, Minimum: math.NaN(), Maximum: 10,
 		Values: []float64{4, 6},
 	}
 	gridtest.RequireRows(t, gridtest.Paint(2, 1, chart.Draw), []string{"▁█"})
@@ -50,18 +50,18 @@ func TestSparklineKeepsItsRowBeforeTheFirstSample(t *testing.T) {
 
 func TestSparklineKeepsInvalidSamplesOutOfItsScale(t *testing.T) {
 	chart := kit.Sparkline{
-		Glyphs: kit.Unicode(),
+		Theme:  kit.Theme{Glyphs: kit.Unicode()},
 		Values: []float64{math.NaN(), 0, math.Inf(1), 1},
 	}
 	gridtest.RequireRows(t, gridtest.Paint(4, 1, chart.Draw), []string{".▁.█"})
 
-	constant := kit.Sparkline{Glyphs: kit.ASCII(), Values: []float64{5, 5}}
+	constant := kit.Sparkline{Theme: kit.Theme{Glyphs: kit.ASCII()}, Values: []float64{5, 5}}
 	gridtest.RequireRows(t, gridtest.Paint(2, 1, constant.Draw), []string{"@@"})
 }
 
 func TestBarChartSharesStableColumnsAcrossRows(t *testing.T) {
 	chart := kit.BarChart{
-		Glyphs: kit.ASCII(),
+		Theme: kit.Theme{Glyphs: kit.ASCII()},
 		Bars: []kit.Bar{
 			{Label: "one", Value: 5, Text: "5"},
 			{Label: "ten", Value: 10, Text: "10"},
@@ -78,7 +78,7 @@ func TestBarChartSharesStableColumnsAcrossRows(t *testing.T) {
 
 func TestBarChartMaximumAndInvalidValuesHaveDefinedGeometry(t *testing.T) {
 	chart := kit.BarChart{
-		Glyphs:  kit.ASCII(),
+		Theme:   kit.Theme{Glyphs: kit.ASCII()},
 		Maximum: 20,
 		Bars: []kit.Bar{
 			{Label: "half", Value: 10},
@@ -93,7 +93,7 @@ func TestBarChartMaximumAndInvalidValuesHaveDefinedGeometry(t *testing.T) {
 
 func TestBarChartNeverClipsAValueIntoAnotherNumber(t *testing.T) {
 	chart := kit.BarChart{
-		Glyphs: kit.ASCII(), Maximum: 100,
+		Theme: kit.Theme{Glyphs: kit.ASCII()}, Maximum: 100,
 		Bars: []kit.Bar{{Label: "q", Value: 5, Text: "7000%"}},
 	}
 	gridtest.RequireRows(t, gridtest.Paint(3, 1, chart.Draw), []string{"q.-"})
@@ -115,7 +115,7 @@ func TestSparklineExtremaKeepTheirLevels(t *testing.T) {
 		{[]float64{-math.MaxFloat64, 0, math.MaxFloat64}, ".+@"},
 		{[]float64{math.SmallestNonzeroFloat64, 2 * math.SmallestNonzeroFloat64}, ".@"},
 	} {
-		spark := kit.Sparkline{Glyphs: kit.ASCII(), Values: test.values}
+		spark := kit.Sparkline{Theme: kit.Theme{Glyphs: kit.ASCII()}, Values: test.values}
 		if got := grid.Render(3, 1, spark.Draw)[0]; got != test.want {
 			t.Errorf("Sparkline%v = %q, want %q", test.values, got, test.want)
 		}
@@ -123,7 +123,7 @@ func TestSparklineExtremaKeepTheirLevels(t *testing.T) {
 }
 
 func TestBarChartFractionalMaximumFillsItsTrack(t *testing.T) {
-	chart := kit.BarChart{Glyphs: kit.ASCII(), Bars: []kit.Bar{{Value: 0.1}}}
+	chart := kit.BarChart{Theme: kit.Theme{Glyphs: kit.ASCII()}, Bars: []kit.Bar{{Value: 0.1}}}
 	got := grid.Render(10, 1, chart.Draw)[0]
 	if len(strings.TrimSpace(got)) < 5 {
 		t.Fatalf("fractional maximum did not fill track: %q", got)

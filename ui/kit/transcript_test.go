@@ -89,7 +89,7 @@ func TestTranscriptSkinUsesItsControllersSingleElementAndWindow(t *testing.T) {
 }
 
 func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) {
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Glyphs{})
 	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()}, []string{"cat and cat"})
 	transcriptPaint(t, root, 20, 1, 1)
 	model := skin.Controller()
@@ -120,7 +120,7 @@ func TestTranscriptSelectionAndMatchesDecorateTheSharedProjection(t *testing.T) 
 }
 
 func TestTranscriptPinnedHeaderSharesContentAndSelectionCoordinates(t *testing.T) {
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Glyphs{})
 	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()}, []string{"question"}, []string{"one", "two", "three", "four", "five"})
 	model := skin.Controller()
 	model.Sticky().Add(model.FirstBlock())
@@ -146,7 +146,7 @@ func TestTranscriptPinnedHeaderSharesContentAndSelectionCoordinates(t *testing.T
 }
 
 func TestTranscriptPinnedHeaderRepeatsItsRulePattern(t *testing.T) {
-	skin, root := transcriptSkin(t, kit.TranscriptConfig{Glyphs: kit.Glyphs{Rule: "界-"}},
+	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: kit.Theme{Glyphs: kit.Glyphs{Rule: "界-"}}.Scope()},
 		[]string{"header"}, []string{"one", "two", "three", "four", "five"})
 	model := skin.Controller()
 	model.Sticky().Add(model.FirstBlock())
@@ -196,7 +196,7 @@ func TestTranscriptRetainsUnsupportedContentAndAcceptedPrefixOnly(t *testing.T) 
 }
 
 func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t *testing.T) {
-	owner := kit.NewThemeOwner(kit.Dark())
+	owner := kit.NewThemeOwner(kit.Dark(kit.Glyphs{}))
 	override := grid.Style{BG: grid.RGBColor(10, 20, 30)}
 	skin, root := transcriptSkin(t, kit.TranscriptConfig{Scope: owner.Scope().With(kit.ThemeOverride{Selection: &override})}, []string{"context"})
 	element := skin.Element()
@@ -207,7 +207,7 @@ func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t
 		t.Fatal("text has no logical selection")
 	}
 	model.Selection().Set(model.Layout(), span)
-	owner.Set(kit.Light())
+	owner.Set(kit.Light(kit.Glyphs{}))
 	surface := transcriptPaint(t, root, 12, 1, 2)
 	if skin.Element() != element || skin.Controller() != model || !model.Selection().Active() {
 		t.Fatal("theme or resize replaced a behavior owner")
@@ -221,7 +221,7 @@ func TestTranscriptThemeScopeKeepsBehaviorIdentityAcrossPaletteAndWidthChanges(t
 }
 
 func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Glyphs{})
 	skin, r := transcriptSkin(t, kit.TranscriptConfig{Scope: theme.Scope()})
 	m := skin.Controller()
 	d, err := content.NewStreamDocument(content.StreamConfig{})
@@ -262,7 +262,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 // A decorating paint slot reuses the window the skin staged: the selection the skin
 // marks and the marker the caller adds land on the same rows.
 func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
-	theme := kit.Dark()
+	theme := kit.Dark(kit.Glyphs{})
 	skin := kit.NewTranscript(kit.TranscriptConfig{Scope: theme.Scope()})
 	model := skin.Controller()
 	for _, rows := range [][]string{{"one"}, {"two", "three"}} {
