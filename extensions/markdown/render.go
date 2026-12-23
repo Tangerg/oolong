@@ -591,7 +591,7 @@ func (r *renderer) table(n *east.Table, in frame) {
 	// Its delimiter fixes the column count, even for missing or extra cells.
 	t := &table{
 		rows: make([][]text.Line, 0, n.ChildCount()), aligns: columnAlignments(n.Alignments),
-		separator: text.Of(r.column(), r.look.Rail).Field(),
+		separator: text.Of(r.columnSeparator(), r.look.Rail).Field(),
 		divider:   text.Of(r.look.Glyphs.Divider, r.look.Rule).Field(),
 		rail:      r.look.Rail, rule: r.look.Rule,
 	}
@@ -607,10 +607,7 @@ func (r *renderer) table(n *east.Table, in frame) {
 	r.push(Block{body: t}, in)
 }
 
-// column is what goes between two cells: the look's bar where it has one, and room
-// where it does not — because two columns run together is worse than a table with no
-// lines in it.
-func (r *renderer) column() string {
+func (r *renderer) columnSeparator() string {
 	if r.look.Glyphs.Bar == "" {
 		return unruledColumnGap
 	}
