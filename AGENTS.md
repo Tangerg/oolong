@@ -81,12 +81,21 @@ of clear behavior and lower overall complexity.
 
 ### Data and performance (Rob Pike)
 
-1. Do not guess bottlenecks or add speculative speed hacks.
-2. Measure representative workloads before tuning; optimize significant bottlenecks and compare results
-   against the baseline.
-3. Choose algorithms for actual input sizes; consider constant costs as well as asymptotic complexity.
-4. Use simple algorithms and data structures unless requirements or measurements justify the added complexity.
-5. Design data representations and invariants first; simplify algorithms through better structure.
+Design data representations and invariants first; the right structure usually leaves a simple algorithm.
+Before making a step faster, ask in this order:
+
+1. Does something upstream already know the result? Pass it down. Comparing, hashing or searching to
+   rediscover what an earlier step decided is a sign that its result was thrown away.
+2. Is a fact stored twice? Delete one copy together with the code that keeps the two in step.
+3. Would another representation turn the step into a lookup, or remove it?
+4. Only then tune. Do not guess bottlenecks or add speculative speed hacks: measure representative workloads,
+   optimize significant bottlenecks and compare results against the baseline.
+
+Choose algorithms for actual input sizes; consider constant costs as well as asymptotic complexity. Use simple
+algorithms and data structures unless requirements or measurements justify the added complexity.
+
+A cache, shared storage or incremental path must have a clear answer to three questions: what invalidates it,
+what its worst case costs, and what memory it keeps alive.
 
 Respect known scale and resource limits during design.
 
