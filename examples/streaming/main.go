@@ -162,7 +162,7 @@ func (c *chat) Handle(event input.Event) bool {
 	if !ok {
 		return false
 	}
-	action, _ := c.composer.Controller().Keys().ActionFor(key)
+	action, _ := c.composer.Controller().Bindings().Map().ActionFor(key)
 	switch action {
 	case send:
 		c.requestApproval()
@@ -180,7 +180,7 @@ func (c *chat) quitKey(event input.Event) bool {
 	if !ok {
 		return false
 	}
-	if action, _ := c.composer.Controller().Keys().ActionFor(key); action != quit {
+	if action, _ := c.composer.Controller().Bindings().Map().ActionFor(key); action != quit {
 		return false
 	}
 	c.runtime.Quit()

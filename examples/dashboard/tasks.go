@@ -156,7 +156,7 @@ func (q *queue) sortColumn(column int) func(task, task) int {
 func (q *queue) row(columns kit.TableLayout, v grid.View, at int, _ task, selected bool) {
 	width, _ := v.Size()
 	style := q.theme.Text
-	if selected && q.rows.Focused() {
+	if selected && q.rows.Element().Focused() {
 		style = style.Merge(q.theme.Selection)
 		v.Fill(grid.Area(0, 0, width, 1), q.theme.Selection)
 	}

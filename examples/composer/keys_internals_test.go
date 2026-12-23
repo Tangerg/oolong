@@ -26,7 +26,7 @@ func TestModifiedEnterCannotSubmitThePrompt(t *testing.T) {
 		if p.Handle(key) {
 			t.Fatalf("prompt consumed an editor key: %+v", key)
 		}
-		editor.Handle(key)
+		editor.Bindings().Handle(key)
 		if editor.Text() != "draft" || p.history.Len() != 0 {
 			t.Fatalf("key %+v submitted or changed the draft: %q", key, editor.Text())
 		}
@@ -44,7 +44,7 @@ func TestPromptActionsUseTheCurrentEditorKeyMap(t *testing.T) {
 	keys.Bind(previousPrompt, input.Ctrl.Rune('p'))
 	keys.Bind(nextPrompt, input.Ctrl.Rune('n'))
 	keys.Bind(quitPrompt, input.Ctrl.Rune('q'))
-	editor.SetKeys(keys)
+	editor.Bindings().SetMap(keys)
 	for _, obsolete := range []input.Key{
 		{Code: input.Enter},
 		{Code: input.Up},
@@ -78,7 +78,7 @@ func TestCompletionPrecedesPromptNavigationBindings(t *testing.T) {
 	p.composer.Controller().SetText("earlier")
 	p.submit()
 	editor := p.composer.Controller()
-	editor.Keys().Bind(previousPrompt, input.Chord{Code: input.Tab})
+	editor.Bindings().Map().Bind(previousPrompt, input.Chord{Code: input.Tab})
 	editor.SetText("@rea")
 	if !p.completion.Open() {
 		t.Fatal("reference completion did not open")
@@ -105,7 +105,7 @@ func TestReboundPromptHintsAndActionsAgreeInTheScene(t *testing.T) {
 			keys.Bind(previousPrompt, input.Ctrl.Rune('p'))
 			keys.Bind(nextPrompt, input.Ctrl.Rune('n'))
 			keys.Bind(quitPrompt, input.Ctrl.Rune('q'))
-			p.composer.Controller().SetKeys(keys)
+			p.composer.Controller().Bindings().SetMap(keys)
 			return p.Element(), nil
 		}}
 		err := app.Run(ctx)

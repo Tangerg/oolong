@@ -25,7 +25,7 @@ func TestCurrentPromptKeysOwnHintsAndStreamingActions(t *testing.T) {
 	keys.Bind(send, input.Ctrl.Rune('s'))
 	keys.Bind(cancelSource, input.Ctrl.Rune('k'))
 	keys.Bind(quit, input.Ctrl.Rune('q'))
-	if err := owner.Invoke(t.Context(), func() error { c.composer.Controller().SetKeys(keys); return nil }); err != nil {
+	if err := owner.Invoke(t.Context(), func() error { c.composer.Controller().Bindings().SetMap(keys); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	awaitText(t, h, "ctrl+s send", "ctrl+k cancel source")
@@ -64,7 +64,7 @@ func TestCurrentPromptKeysOwnHintsAndStreamingActions(t *testing.T) {
 	}
 	awaitState(t, c, func(s state) bool { return !s.active && s.status == "cancelled" })
 	if err := owner.Invoke(t.Context(), func() error {
-		c.composer.Controller().SetKeys(nil)
+		c.composer.Controller().Bindings().SetMap(nil)
 		for _, key := range []input.Key{
 			{Code: input.Enter},
 			{Code: input.Character, Rune: 's', Mods: input.Ctrl},
@@ -75,7 +75,7 @@ func TestCurrentPromptKeysOwnHintsAndStreamingActions(t *testing.T) {
 				return fmt.Errorf("nil keys retained an application binding: %+v", key)
 			}
 		}
-		c.composer.Controller().SetKeys(keys)
+		c.composer.Controller().Bindings().SetMap(keys)
 		if !c.quitKey(input.Key{Code: input.Character, Rune: 'q', Mods: input.Ctrl}) {
 			return errors.New("rebound quit was ignored")
 		}

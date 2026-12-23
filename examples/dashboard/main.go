@@ -101,7 +101,7 @@ func (d *dashboard) Element() scene.Element { return d.element }
 
 func (d *dashboard) Handle(ev input.Event) bool {
 	if key, ok := ev.(input.Key); ok && key.Down() {
-		if action, ok := d.tabs.Keys().ActionFor(key); ok && action == quitDashboard {
+		if action, ok := d.tabs.Bindings().Map().ActionFor(key); ok && action == quitDashboard {
 			d.runtime.Quit()
 			return true
 		}
@@ -144,7 +144,7 @@ func (d *dashboard) drawHelp(frame scene.Frame) {
 		prefix = fmt.Sprintf("%c-%c pane  ", first, last)
 	}
 	x := frame.Text(0, 0, prefix, d.theme.Subtle)
-	kit.Help{Theme: d.theme, Keys: kit.KeysFunc(d.tabs.KeysFor), Show: []keymap.Action{base.PrevTab, base.NextTab, quitDashboard}}.
+	kit.Help{Theme: d.theme, Keys: d.tabs.Bindings(), Show: []keymap.Action{base.PrevTab, base.NextTab, quitDashboard}}.
 		Draw(frame.View.Sub(grid.Area(x, 0, width-x, height)))
 }
 

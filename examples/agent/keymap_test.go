@@ -34,7 +34,7 @@ func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 	keys.Bind(cancelSource, input.Ctrl.Rune('k'))
 	keys.Bind(quitAgent, input.Ctrl.Rune('q'))
 	owner := a.runtime.Dispatcher()
-	if err := owner.Invoke(ctx, func() error { a.composer.Controller().SetKeys(keys); return nil }); err != nil {
+	if err := owner.Invoke(ctx, func() error { a.composer.Controller().Bindings().SetMap(keys); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	for _, hint := range []string{"ctrl+s send", "ctrl+k cancel source", "ctrl+q quit"} {
@@ -73,7 +73,7 @@ func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 	host.Send(input.Key{Code: input.Character, Rune: 'k', Mods: input.Ctrl})
 	host.Shows(t, "cancelled")
 	if err := owner.Invoke(ctx, func() error {
-		a.composer.Controller().SetKeys(nil)
+		a.composer.Controller().Bindings().SetMap(nil)
 		for _, key := range []input.Key{
 			{Code: input.Enter},
 			{Code: input.Character, Rune: 's', Mods: input.Ctrl},
@@ -84,7 +84,7 @@ func TestCurrentPromptKeysOwnHintsAndSessionActions(t *testing.T) {
 				return fmt.Errorf("nil keys retained an application binding: %+v", key)
 			}
 		}
-		a.composer.Controller().SetKeys(keys)
+		a.composer.Controller().Bindings().SetMap(keys)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

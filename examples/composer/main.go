@@ -127,19 +127,27 @@ func (p *prompt) Draw(frame scene.Frame) {
 }
 
 func (p *prompt) Handle(event input.Event) bool {
-	var action keymap.Action
-	if key, ok := event.(input.Key); ok {
-		action, _ = p.composer.Controller().Keys().ActionFor(key)
+	switch event := event.(type) {
+	case input.Key:
+		return p.handleKey(event)
+	case input.Paste:
+		if pasteText(event.Text).lineCount() < largePasteLines {
+			return false
+		}
+		p.insertPaste(event.Text)
+		return true
+	default:
+		return false
 	}
+}
+
+func (p *prompt) handleKey(key input.Key) bool {
+	action, _ := p.composer.Controller().Bindings().Map().ActionFor(key)
 	if action == quitPrompt {
 		p.runtime.Quit()
 		return true
 	}
-	if _, isMouse := event.(input.Mouse); !isMouse && p.completion.Handle(event) {
-		return true
-	}
-	if paste, ok := event.(input.Paste); ok && pasteText(paste.Text).lineCount() >= largePasteLines {
-		p.insertPaste(paste.Text)
+	if p.completion.Bindings().Handle(key) {
 		return true
 	}
 	switch action {

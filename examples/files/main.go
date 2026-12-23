@@ -106,14 +106,14 @@ func newBrowser(runtime *program.Runtime, nodes []base.Node[entry]) *browser {
 		if b.tree.Element().FocusedWithin() {
 			actions = []keymap.Action{base.FocusNext, base.Expand, base.Collapse, quitBrowser}
 		}
-		kit.Help{Theme: b.theme, Keys: kit.KeysFunc(b.tree.KeysFor), Show: actions}.Draw(frame.View)
+		kit.Help{Theme: b.theme, Keys: b.tree.Bindings(), Show: actions}.Draw(frame.View)
 	}})
 	unsubscribe := b.tree.Subscribe(b.show)
 	b.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
 		Key: "files",
 		Preview: func(event scene.Event) scene.EventResult {
 			if key, ok := event.Input().(input.Key); ok {
-				switch action, _ := b.tree.Keys().ActionFor(key); action {
+				switch action, _ := b.tree.Bindings().Map().ActionFor(key); action {
 				case base.FocusNext:
 					return scene.EventResult{Consumed: event.FocusNext()}
 				case base.FocusPrev:
@@ -178,7 +178,7 @@ func (b *browser) show() {
 
 func (b *browser) Handle(ev input.Event) bool {
 	if key, ok := ev.(input.Key); ok {
-		if action, bound := b.tree.Keys().ActionFor(key); bound && action == quitBrowser {
+		if action, bound := b.tree.Bindings().Map().ActionFor(key); bound && action == quitBrowser {
 			b.runtime.Quit()
 			return true
 		}

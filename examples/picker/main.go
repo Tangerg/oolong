@@ -101,7 +101,7 @@ func (p *picker) Handle(event input.Event) bool {
 	if !ok {
 		return false
 	}
-	action, _ := p.query.Controller().Keys().ActionFor(key)
+	action, _ := p.query.Controller().Bindings().Map().ActionFor(key)
 	switch action {
 	case pickResult:
 		p.pick()

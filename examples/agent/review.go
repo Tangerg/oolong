@@ -71,10 +71,8 @@ func newReviewPane(theme kit.Theme, form *kit.Form) *reviewPane {
 	p.element = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{{Element: title}, {Element: p.window.Element()}, {Element: p.form.Element()}},
 		Element: scene.ElementConfig{Preview: func(event scene.Event) scene.EventResult {
-			if _, key := event.Input().(input.Key); !key {
-				return scene.EventResult{}
-			}
-			return scene.EventResult{Consumed: p.window.Handle(event.Input())}
+			key, ok := event.Input().(input.Key)
+			return scene.EventResult{Consumed: ok && p.window.Bindings().Handle(key)}
 		}},
 		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
 			// The change keeps a row even on a short terminal: approval must never

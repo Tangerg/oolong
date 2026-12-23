@@ -36,7 +36,7 @@ func New(cfg Config) (*base.Completion, scene.Element) {
 		},
 	})
 	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		kit.Help{Theme: cfg.Theme, Keys: kit.KeysFunc(list.KeysFor), Show: []keymap.Action{base.Accept}}.Draw(frame.View)
+		kit.Help{Theme: cfg.Theme, Keys: list.Bindings(), Show: []keymap.Action{base.Accept}}.Draw(frame.View)
 	}})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Element: list.Element(), Size: layout.Measured(0, 0)},

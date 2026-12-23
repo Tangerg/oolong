@@ -177,7 +177,7 @@ func TestNumberedPaneShortcutsAndHelpFollowTheTabOwner(t *testing.T) {
 	keys := new(keymap.Map)
 	keys.Bind(base.NextTab, input.Alt.Rune('n'))
 	keys.Bind(quitDashboard, input.Chord{Rune: 'x'})
-	d.tabs.SetKeys(keys)
+	d.tabs.Bindings().SetMap(keys)
 	if help := visible(); !strings.Contains(help, "alt+n next tab") || !strings.Contains(help, "x quit") {
 		t.Fatalf("help retained a replaced key map: %q", help)
 	}

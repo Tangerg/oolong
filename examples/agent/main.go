@@ -169,8 +169,8 @@ func (a *agent) Handle(event input.Event) bool {
 	if !ok || !key.Down() {
 		return false
 	}
-	action, _ := a.composer.Controller().Keys().ActionFor(key)
-	if a.completion.Handle(event) {
+	action, _ := a.composer.Controller().Bindings().Map().ActionFor(key)
+	if a.completion.Bindings().Handle(key) {
 		return true
 	}
 	if action == sendPrompt {
@@ -185,7 +185,7 @@ func (a *agent) sessionKey(event input.Event) bool {
 	if !ok {
 		return false
 	}
-	action, _ := a.composer.Controller().Keys().ActionFor(key)
+	action, _ := a.composer.Controller().Bindings().Map().ActionFor(key)
 	return a.sessionAction(action)
 }
 
