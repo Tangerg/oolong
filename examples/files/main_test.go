@@ -15,8 +15,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-// tree is a fixed one, so the test says what it means rather than whatever the
-// working directory happened to hold.
 func tree() []entry {
 	return []entry{
 		{name: "core", path: "core", dir: true},
@@ -44,7 +42,7 @@ func TestADirectoryIsReadInTheOrderItsTreeShowsIt(t *testing.T) {
 	for _, e := range entries {
 		got = append(got, strings.Repeat(" ", e.depth)+e.name)
 	}
-	// The scan stops below its depth limit, which leaves a directory with nothing in it.
+	// The scan stops at its depth limit, so "deeper" is empty.
 	want := []string{"docs", " e.md", "src", " deep", "  deeper", " b.go", "a.txt"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("read %q, want %q", got, want)
@@ -65,9 +63,6 @@ func TestTheKeyboardMovesBetweenPanesAndTheBranchesOpen(t *testing.T) {
 	host.Press(input.Right)
 	host.Shows(t, "grid.go")
 
-	// The keyboard moves to the other pane, where the arrows scroll rather than
-	// select: the container decides which pane an event is for, and neither pane
-	// knows about the other.
 	host.Press(input.Tab)
 	host.Press(input.Down)
 	host.Shows(t, "tab focus next")

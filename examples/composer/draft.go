@@ -13,7 +13,8 @@ type draft struct {
 	content base.EditContent
 }
 
-// Equal labels can hide different paste values, even at the same offset.
+// Drafts with the same text can still hold different pastes, because a label shows only the
+// number of lines.
 func (d draft) pastes() map[int]pasteText {
 	values := make(map[int]pasteText)
 	for at, id := range d.content.ElementIDs() {

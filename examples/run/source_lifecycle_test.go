@@ -88,8 +88,8 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 			if err := task.Snapshot().Err; ending == "exit" && err != nil || ending == "cancel" && !errors.Is(err, context.Canceled) {
 				t.Fatalf("command %s: %v", ending, err)
 			}
-			// The fixture keeps this connection for its lifetime. Forced process exit
-			// may reset TCP instead of sending FIN, especially on Windows.
+			// A killed process may reset its connection instead of closing it, above all on
+			// Windows.
 			if err := connection.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 				t.Fatal(err)
 			}

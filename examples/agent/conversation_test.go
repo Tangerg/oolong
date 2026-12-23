@@ -48,8 +48,6 @@ func newTestConversation(t *testing.T, height int, publish bool) *conversationTe
 	return uitest.Await(session, "conversation construction", started)
 }
 
-// apply runs fn and draws what it led to. It belongs in a synctest bubble, which knows
-// when a preview has landed.
 func (c *conversationTest) apply(t *testing.T, fn func(*conversation) error) {
 	t.Helper()
 	if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error { return fn(c.conversation) }); err != nil {

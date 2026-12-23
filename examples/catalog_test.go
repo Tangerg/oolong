@@ -11,7 +11,6 @@ import (
 func TestCatalogCoversEveryCommand(t *testing.T) {
 	catalogs := make(map[string]string)
 	for _, path := range []string{"../docs/guides/examples.md", "../docs/zh/guides/examples.md"} {
-		// Paths are fixed repository documentation owned by this test.
 		//nolint:gosec // G304: the test deliberately audits repository-owned files.
 		body, err := os.ReadFile(path)
 		if err != nil {
@@ -20,7 +19,6 @@ func TestCatalogCoversEveryCommand(t *testing.T) {
 		catalogs[path] = string(body)
 	}
 
-	// Go decides what is a command; a file name is only this repository's convention.
 	listed, err := exec.CommandContext(t.Context(), "go", "list", "-f", `{{if eq .Name "main"}}{{.Dir}}|{{.Doc}}{{end}}`, "./...").Output()
 	if err != nil {
 		t.Fatal(err)

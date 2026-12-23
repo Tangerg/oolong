@@ -10,8 +10,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// The form owns its answer and submission. Dialog owns open state, and scene
-// owns modal eligibility and focus restoration.
 func (c *chat) buildApproval() {
 	c.confirm = base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("send", "cancel"), Initial: true})
 	question := base.NewField(base.FieldConfig{Label: "Send this prompt?", Control: c.confirm})
@@ -42,9 +40,8 @@ func (c *chat) settleApproval() {
 	}
 }
 
-// takePending releases the prompt awaiting approval. Every path that closes the
-// approval takes it first, so the dismissal callback cannot clear a prompt that is
-// being sent.
+// takePending must run before the dialog closes, because its Dismissed callback drops the
+// prompt.
 func (c *chat) takePending() string {
 	prompt := c.pending
 	c.pending = ""

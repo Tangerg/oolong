@@ -187,7 +187,6 @@ func TestARecalledEntryTakesTheAttachmentsItWasSentWith(t *testing.T) {
 		t.Fatal("the attachment was bound to the plain words that read like one")
 	}
 
-	// The same words again, with nothing attached, are not last time's attachment.
 	p.composer.Controller().Clear()
 	p.composer.Controller().Insert("[paste 4 lines] [paste 4 lines]")
 	p.submit()

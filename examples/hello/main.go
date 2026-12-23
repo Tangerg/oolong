@@ -1,5 +1,4 @@
-// Command hello uses one scene owner for input and painting so even the smallest
-// program has an explicit terminal lifecycle.
+// Command hello is the smallest program. It counts key presses.
 package main
 
 import (
@@ -46,7 +45,7 @@ func newHello(runtime *program.Runtime) *hello {
 	keys := &keymap.Map{}
 	keys.Bind(quitHello, input.Chord{Rune: 'q'})
 	keys.Bind(quitHello, input.Ctrl.Rune('c'))
-	// The counter takes every key it is given, so quitting has to be asked first.
+	// The counter takes every key, so this one must come first.
 	h.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: h.counter, Keys: keys, First: true, Do: func(keymap.Action) bool {
 		runtime.Quit()
 		return true

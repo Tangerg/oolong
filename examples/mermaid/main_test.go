@@ -59,8 +59,8 @@ func (h *imageHost) ReleaseImage(resource graphics.Resource) error {
 	})
 }
 
-// The transport accepts the first upload but withholds its receipt until the
-// source is replaced. A revoked worker still owns the resulting image.
+// delayedHost accepts the first upload, but returns its receipt only after the source was
+// replaced.
 type delayedHost struct {
 	*imageHost
 	accepted, resume, discarded chan struct{}
@@ -138,8 +138,6 @@ func TestParseErrorKeepsTheSourceVisible(t *testing.T) {
 	session.Wait()
 }
 
-// Two paths can have the same visible prefix, so a frame write cannot
-// acknowledge clipboard delivery.
 type exportHost struct {
 	*imageHost
 	copied chan string

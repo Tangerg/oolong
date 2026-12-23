@@ -1,5 +1,4 @@
-// Command dashboard keeps task data with the application while scene children own
-// input and layout, so multiple presentations share one task model.
+// Command dashboard shows one list of tasks as a table and as charts.
 package main
 
 import (
@@ -58,7 +57,7 @@ const (
 	quitDashboard    keymap.Action = "quit"
 )
 
-// openPane is the action that opens each pane a digit can name, in pane order.
+// openPane has the action for each pane that a digit opens, in order.
 var openPane = [...]keymap.Action{
 	"pane-1", "pane-2", "pane-3", "pane-4", "pane-5", "pane-6", "pane-7", "pane-8", "pane-9",
 }

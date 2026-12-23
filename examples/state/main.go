@@ -1,5 +1,5 @@
-// Command state commits field drafts once on submission so normalization cannot
-// race editable text; the live notification controls share one value.
+// Command state shows answers that are stored when a form is submitted, and a value that a
+// field and a button change at once.
 package main
 
 import (
@@ -40,8 +40,8 @@ func main() {
 type answers struct{ exact, normalized, guarded string }
 
 type stateForm struct {
-	// notifications belongs to the application. The field and the button below the
-	// form both read it and ask for another, so neither has a copy to keep in step.
+	// notifications has the value. The field and the button only read it and ask for
+	// another one.
 	notifications *base.Value[bool]
 	buttons       *scene.Group
 	theme         *kit.ThemeOwner

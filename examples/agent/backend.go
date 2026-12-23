@@ -46,16 +46,14 @@ type toolResult struct {
 	Change        changeProposal
 }
 
-// agentBackend is the application's model boundary. It knows prompts, plans and tool
-// review, but nothing about terminal frames, components or the owner goroutine.
-// Bare context.Canceled reports cancellation; every other error retains its diagnostics.
+// agentBackend runs one request. It returns a bare context.Canceled if it was canceled. Any
+// other error is shown to the user.
 type agentBackend interface {
 	Run(ctx context.Context, request runRequest, output agentOutput) error
 }
 
-// agentOutput is the complete conversation one backend run may have with its owner.
-// Ordered text uses io.Writer; the few discrete domain transitions have named methods
-// because they are not bytes and must never be silently coalesced with them.
+// agentOutput receives what a run produces. Text is written, and everything else has a
+// method of its own.
 type agentOutput interface {
 	io.Writer
 	Step(ctx context.Context, update stepUpdate) error

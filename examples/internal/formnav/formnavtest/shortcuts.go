@@ -1,4 +1,4 @@
-// Package formnavtest checks exit navigation through a running example.
+// Package formnavtest tests the keys of package formnav in a running example.
 package formnavtest
 
 import (

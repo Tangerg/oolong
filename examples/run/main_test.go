@@ -16,7 +16,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-// observedHost adds exactly the session capabilities this example exercises.
 type observedHost struct {
 	*uitest.Host
 	title    string
@@ -60,12 +59,9 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 	ready := make(chan struct{})
 	app := program.InlineConfig{
 		Host: host,
-		// The depth is named rather than detected: a host that reports no colour
-		// makes the assertion below unfalsifiable, which is how the colour claim
-		// came to be written as "or the word red".
+		// The host reports no colors, so set the depth.
 		Color: grid.TrueColor, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-			// Not newRunner: that one starts a process, and what is being tested is
-			// what happens to what it says.
+			// newRunner would start a process.
 			r = &runner{
 				out:     new(text.Decoder),
 				runtime: runtime,
@@ -80,7 +76,7 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 	uitest.Await(session, "runner construction", ready)
 	host.Shows(t, "ctrl+e: editor")
 
-	// A chunk boundary can fall anywhere, including inside an escape sequence.
+	// The first chunk ends inside an escape sequence.
 	pump := r.pump(nil)
 	if err := pump.deliver(t.Context(), func() ([]text.Line, error) { return pump.feed("plain \x1b[3") }); err != nil {
 		t.Fatal(err)
@@ -89,15 +85,12 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// What a newline finished is printed into the terminal's own output; what is left
-	// is still being drawn.
 	host.Until(t, "the terminal to receive the finished lines", func() bool {
 		return strings.Contains(host.Frames(), "second line")
 	})
 	host.Shows(t, "half a li")
 
-	// And the colour survived the chunk boundary: red is 31, and the frame still
-	// says 31, so the terminal's own theme decides what red looks like.
+	// SGR 31 is red.
 	host.Until(t, "the output to keep its colour", func() bool {
 		return strings.Contains(host.Frames(), ";31m")
 	})

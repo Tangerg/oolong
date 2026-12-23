@@ -100,7 +100,7 @@ func TestCommandOutputDeliveryFixture(_ *testing.T) {
 	if !slices.Contains(os.Args, outputDeliveryFixture) {
 		return
 	}
-	// One finite pipe write keeps both completed lines and the refusal in a read.
+	// One write, so that one read gets all of it.
 	fmt.Print("one\ntwo\n12345")
 	timer := time.NewTimer(30 * time.Second)
 	<-timer.C
@@ -232,8 +232,7 @@ func TestCommandOutputBudgetFixture(_ *testing.T) {
 		fmt.Print(strings.Repeat("x", fixtureLineBytes-len("open-prefix")-1) + "\xe2\x82")
 		os.Exit(0)
 	}
-	// Finite output followed by a bounded wait distinguishes cancellation from
-	// merely noticing a naturally completed command; no unbounded stream is used.
+	// The command must still be running when it is canceled.
 	timer := time.NewTimer(30 * time.Second)
 	<-timer.C
 	os.Exit(0)

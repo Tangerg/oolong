@@ -1,4 +1,4 @@
-// Command image shows one PNG and crops it without retransmitting it.
+// Command image shows a PNG and crops it without sending it again.
 package main
 
 import (
@@ -70,8 +70,8 @@ func (v *viewer) build(runtime *program.Runtime) (scene.Element, error) {
 	element := controls(picture, runtime.Quit)
 	var set *program.ImageSet
 	ready := func(pics []program.PreparedImage, err error) {
-		// A revoked batch belongs to its worker. Only a delivered
-		// batch needs closing after the last displayed frame.
+		// Only a delivered batch has to be closed, after the last frame. The program
+		// releases any other.
 		v.displayed = set
 		if err == nil {
 			err = pics[0].Err

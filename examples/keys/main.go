@@ -1,5 +1,5 @@
-// Command keys delays a prefix binding until it can no longer become a longer
-// shortcut, preserving both single-key and sequence actions.
+// Command keys has a key that is also the start of a longer shortcut. It waits until the
+// longer one can no longer follow.
 package main
 
 import (

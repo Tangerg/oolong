@@ -167,7 +167,7 @@ func TestCommandProcessFixture(t *testing.T) {
 		os.Exit(0)
 	}
 	if os.Args[index+1] == commandFixtureOutputFailure {
-		// A later write could receive SIGPIPE after the parent refuses this output.
+		// This is the only write, because another one could end in SIGPIPE.
 		if _, err := fmt.Fprintln(os.Stdout, "output before failure"); err != nil {
 			t.Fatal(err)
 		}

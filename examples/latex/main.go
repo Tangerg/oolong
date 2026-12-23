@@ -1,5 +1,4 @@
-// Command latex uses one immutable formula so drawing, measurement and selection
-// share the same two-dimensional layout.
+// Command latex shows a formula.
 package main
 
 import (

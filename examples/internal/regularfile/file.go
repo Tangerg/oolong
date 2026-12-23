@@ -1,5 +1,5 @@
-// Package regularfile prevents local previews from following a selected link or
-// waiting for a pipe writer before the regular-file boundary can reject it.
+// Package regularfile reads files for a preview. It follows no symbolic links and does not
+// block on a pipe.
 package regularfile
 
 import (
@@ -13,12 +13,12 @@ import (
 
 var errNotRegular = errors.New("selected path requires a regular file")
 
-// ReadFile requires the complete file to fit within maxBytes.
+// ReadFile fails for a file of more than maxBytes.
 func ReadFile(ctx context.Context, path string, maxBytes int64) ([]byte, error) {
 	return read(ctx, path, maxBytes, true)
 }
 
-// ReadPrefix returns at most maxBytes from the selected file.
+// ReadPrefix reads at most maxBytes.
 func ReadPrefix(ctx context.Context, path string, maxBytes int64) ([]byte, error) {
 	return read(ctx, path, maxBytes, false)
 }
@@ -34,7 +34,7 @@ func read(ctx context.Context, path string, maxBytes int64, whole bool) (data []
 	if err != nil {
 		return nil, err
 	}
-	// A successful close preserves a bare cancellation for task classification.
+	// Join only a failed close, so that a bare context.Canceled is still recognized.
 	defer func() {
 		if closeErr := file.Close(); closeErr != nil {
 			err = errors.Join(err, closeErr)
@@ -47,7 +47,8 @@ func read(ctx context.Context, path string, maxBytes int64, whole bool) (data []
 	if !info.Mode().IsRegular() {
 		return nil, errNotRegular
 	}
-	// Platforms without no-follow opens must match the handle to the selected entry.
+	// Not every platform can open a file without following a link, so check that it is the
+	// selected one.
 	if selected != nil && !os.SameFile(selected, info) {
 		return nil, errors.New("selected file changed while opening")
 	}
@@ -57,7 +58,7 @@ func read(ctx context.Context, path string, maxBytes int64, whole bool) (data []
 		if info.Size() > maxBytes {
 			return nil, tooLarge()
 		}
-		// Reading one extra byte detects growth after Stat.
+		// One byte more shows that the file has grown since Stat.
 		limit = min(maxBytes, math.MaxInt64-1) + 1
 	}
 	data, err = io.ReadAll(contextReader{ctx, io.LimitReader(file, limit)})
@@ -70,8 +71,8 @@ func read(ctx context.Context, path string, maxBytes int64, whole bool) (data []
 	return data, nil
 }
 
-// Cancellation is checked around regular-file reads. It cannot interrupt a
-// filesystem that blocks inside its own kernel read or open operation.
+// contextReader checks ctx between reads. It cannot interrupt a read that blocks in the
+// kernel.
 type contextReader struct {
 	context context.Context //nolint:containedctx // The adapter lives within one file read; io.Reader cannot accept that call's context.
 	reader  io.Reader
@@ -86,7 +87,7 @@ func (r contextReader) Read(data []byte) (int, error) {
 	if cause == nil || errors.Is(err, cause) {
 		return n, err
 	}
-	// A wrapped EOF may carry an independent failure that cancellation cannot erase.
+	// Only a bare io.EOF is the end. A wrapped one can hold another failure.
 	if err == nil || err == io.EOF {
 		return n, cause
 	}

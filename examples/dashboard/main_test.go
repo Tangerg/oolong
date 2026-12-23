@@ -57,12 +57,6 @@ func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 	host.Shows(t, "settings")
 	host.Shows(t, "build")
 
-	// A press on a heading sorts by it. The geometry is the table's, so the column
-	// under the pointer is the column that gets the order.
-	//
-	// What is asserted is what reached the screen, and not the table's own state:
-	// one goroutine owns the interface, and a test that reached into it from outside
-	// would be breaking the rule the whole library is built on.
 	host.Pointer(input.Mouse{
 		Pos:    image.Pt(2, 2), // the strip is two rows, then the header
 		Action: input.MouseDown,
@@ -77,17 +71,12 @@ func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 		t.Fatalf("rows are not in the selected order: %q", snapshot.Frame)
 	}
 
-	// A numeric shortcut writes the caller-owned selection and asks the controller
-	// to settle focus. The same strip then projects that one source of truth.
 	host.Type("2")
 	host.Shows(t, "all of it")
 	host.Shows(t, "1 tasks/tick")
 	host.Send(input.Key{Code: input.Right})
 	host.Shows(t, "2 tasks/tick")
 
-	// The settings list changes the same bounded value, rather than holding a second
-	// preference that only looks like it. Moving back proves both panes observe one
-	// source of truth.
 	host.Type("3")
 	host.Shows(t, "motion")
 	host.Shows(t, "2 tasks/tick")
@@ -101,19 +90,14 @@ func TestThePanesAndTheOrderAreBothTheReadersToChoose(t *testing.T) {
 }
 
 func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
-	// A pointer region is staged in the coordinates of the frame the press will
-	// arrive in. Asking the child frame for its own bounds gives a rectangle that
-	// begins at zero, so the slider claimed whichever row happened to be first: a
-	// press on the slider did nothing and a press on the row above it moved the rate.
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 14})
 	app := program.ScreenConfig{Host: host, Build: buildDashboard}
 	session := uitest.Start(t, app.Run)
 	host.Type("2")
 	host.Shows(t, "1 tasks/tick")
 
-	// The activity pane begins below the two-row strip: the overall progress, then
-	// the rate slider. Its track spans columns 5 through 56, and the column two
-	// thirds along it is nearest the rate of 3.
+	// The pane starts below the two rows of the strip. The track of the slider spans
+	// columns 5 to 56, and column 39 is the rate 3.
 	const progressRow, sliderRow, column = 2, 3, 39
 	press := func(y int) {
 		host.Pointer(input.Mouse{

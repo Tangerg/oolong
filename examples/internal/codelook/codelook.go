@@ -1,6 +1,4 @@
-// Package codelook keeps code colors with the examples because the scheme is the
-// application's choice; only its brightness follows the terminal's ground, since
-// a dark scheme's light text is unreadable on a light terminal.
+// Package codelook chooses a color scheme that suits the background of the terminal.
 package codelook
 
 import (

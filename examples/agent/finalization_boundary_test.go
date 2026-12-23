@@ -45,7 +45,6 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 				<-gate
 				return preparedAnswer{}, nil
 			}
-			// Keep the renderer cold until the real source EOF admits its final revision.
 			if _, err := c.beginMarkdown(); err != nil {
 				return err
 			}

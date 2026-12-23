@@ -19,7 +19,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-// Inline output includes committed scrollback as well as the active frame.
 func awaitText(t *testing.T, host *uitest.Host, want ...string) {
 	t.Helper()
 	host.Until(t, fmt.Sprintf("terminal output containing %q", want), func() bool {
@@ -42,8 +41,6 @@ type state struct {
 	prompt               string
 }
 
-// statusLine is the status row as the user sees it, so a settled outcome that
-// still drew a spinner would not compare equal.
 func statusLine(c *chat) string {
 	surface := grid.NewSurface(120, 1)
 	c.drawStatus(surface.View())
@@ -196,8 +193,6 @@ func TestFinalDocumentTransfersOnlyAfterEOFAndWritingSettles(t *testing.T) {
 	if got.open {
 		t.Fatal("the open tail survived source completion")
 	}
-	// The oldest section is absent from the live window but present in encoded terminal
-	// output, proving transfer rather than deletion.
 	awaitText(t, h, "section 0", "section 8", "complete")
 }
 
@@ -240,8 +235,6 @@ func TestCancellationSettlesSeparatelyFromFailure(t *testing.T) {
 	}
 }
 
-// The status line derives each phase from the reply and its producer, so a
-// spinner is drawn exactly while work is still happening.
 func TestTheStatusLineFollowsTheReplyLifecycle(t *testing.T) {
 	release := make(chan struct{})
 	stop := sync.OnceFunc(func() { close(release) })

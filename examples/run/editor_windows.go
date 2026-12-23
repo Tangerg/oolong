@@ -15,9 +15,8 @@ const editorFileEnvironment = "OOLONG_EDITOR_FILE"
 func editorCommand(ctx context.Context, editor, filename string) (*exec.Cmd, error) {
 	const interpreter = "cmd.exe"
 	cmd := exec.CommandContext(ctx, interpreter)
-	// cmd.exe does not use Go's default argument unquoting. /S removes only the
-	// outer quotes; /D and /V:OFF prevent startup hooks and delayed expansion from
-	// rewriting the filename carried in this child's environment.
+	// cmd.exe does not unquote like Go. /S removes only the outer quotes. /D and /V:OFF
+	// keep startup commands and delayed expansion from changing the file name.
 	cmd.Args = nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CmdLine: interpreter + ` /D /V:OFF /S /C "` + editor + ` "%` + editorFileEnvironment + `%""`,

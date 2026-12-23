@@ -1,5 +1,4 @@
-// Command composer keeps paste payloads with application-owned elements so undo and
-// history can preserve their exact bytes.
+// Command composer is a prompt that shows a long paste as one element and keeps its text.
 package main
 
 import (
@@ -49,7 +48,7 @@ type prompt struct {
 	status     string
 	references []reference
 
-	// drafting stands around the editor and leaving around everything.
+	// drafting wraps the editor and leaving everything.
 	drafting, leaving *base.Shortcuts
 }
 
@@ -92,7 +91,7 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		Scope:  theme.Scope(),
 		Prompt: kit.Glyphs.Prompt,
 	})
-	// History takes the arrows the editor would move its cursor with.
+	// History gets the arrow keys before the editor.
 	p.drafting = base.NewShortcuts(base.ShortcutsConfig{Content: p.composer.Element(), Keys: draftingKeys(), First: true, Do: p.draft})
 	p.output.SetText([]text.Line{
 		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),

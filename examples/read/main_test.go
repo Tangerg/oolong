@@ -15,8 +15,6 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-// observedHost adds only the two session capabilities this example exercises.
-// Embedding the minimal public test host keeps capability absence testable.
 type observedHost struct {
 	*uitest.Host
 	title    string

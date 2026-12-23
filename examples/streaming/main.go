@@ -1,5 +1,4 @@
-// Command streaming owns source work in a scope so cancellation can settle the
-// producer, bounded ingress and accepted output as one lifecycle.
+// Command streaming is a chat that shows an answer while it arrives.
 package main
 
 import (
@@ -38,10 +37,8 @@ func main() {
 	}
 }
 
-// replySource is the application's one background boundary. Implementations may read
-// a model, network or process, but must honor ctx and write bytes in source order.
-// They know nothing about frames, components, publication or terminal ownership.
-// Bare context.Canceled reports cancellation; every other error retains its diagnostics.
+// replySource writes the answer to a prompt until ctx ends. It returns a bare
+// context.Canceled if it was canceled. Any other error is shown to the user.
 type replySource func(ctx context.Context, prompt string, dst io.Writer) error
 
 const (
@@ -53,13 +50,10 @@ const (
 	maxReplySourceBytes = 1 << 20
 	mockChunkBytes      = 13
 	mockChunkInterval   = 24 * time.Millisecond
-	// composerMaxRows keeps a long prompt from pushing the reply off the screen.
+	// composerMaxRows keeps a long prompt from covering the answer.
 	composerMaxRows = 6
 )
 
-// chat owns the product state and composes the lower-level state machines. Each
-// mutable value has one owner: only the program goroutine calls its methods; the
-// source writes through the bounded writer supplied by its scope.
 type chat struct {
 	scope   *program.Scope
 	runtime *program.InlineRuntime
@@ -81,7 +75,7 @@ type chat struct {
 
 	producer *program.Task
 
-	// sending stands around the prompt and leaving around everything.
+	// sending wraps the prompt and leaving everything.
 	sending, leaving *base.Shortcuts
 }
 
@@ -157,12 +151,12 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 			c.content.Close()
 		},
 	}, Items: []scene.Item{{Element: body.Element()}, {Element: c.dialog.Element()}}})
-	// Quitting comes first, so it still works behind the approval dialog.
+	// Quitting also works while the approval is open.
 	c.leaving = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: leavingKeys(), First: true, Do: func(keymap.Action) bool {
 		runtime.Quit()
 		return true
 	}})
-	// Optional window metadata has no bearing on source acceptance.
+	// A terminal without titles is no failure.
 	_ = runtime.Session().SetTitle("streaming")
 	return c, nil
 }
@@ -192,9 +186,6 @@ func (c *chat) status() outcome.Outcome {
 	return c.outcome.WithPublication(c.content.PublicationError())
 }
 
-// The status line projects facts owned elsewhere: a reply in progress shows the
-// spinner and its phase, and otherwise the last settled outcome shows without a
-// spinner, which would claim work that is no longer happening.
 func (c *chat) drawStatus(view grid.View) {
 	if c.document == nil {
 		c.status().Label(c.theme).Draw(view)

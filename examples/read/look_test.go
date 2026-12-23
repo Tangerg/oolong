@@ -9,8 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// The highlighter reaches Markdown through the real registration: a fenced Go
-// block comes back with keyword and identifier styled apart.
 func TestFencedCodeIsHighlightedThroughMarkdown(t *testing.T) {
 	code, err := codelook.New(grid.Ground{})
 	if err != nil {

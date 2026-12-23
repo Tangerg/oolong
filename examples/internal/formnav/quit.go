@@ -1,4 +1,4 @@
-// Package formnav handles navigation that a form leaves to its example.
+// Package formnav has the keys that leave an example with a form.
 package formnav
 
 import (
@@ -8,8 +8,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/scene"
 )
 
-// Quit answers Escape and Ctrl+C around content. The form inside is asked first, so it
-// can cancel a pending submission.
+// Quit handles Escape and Ctrl+C after the form, so that the form can first cancel a
+// submission.
 func Quit(content scene.Element, quit func()) scene.Element {
 	const exit keymap.Action = "quit"
 	keys := &keymap.Map{}

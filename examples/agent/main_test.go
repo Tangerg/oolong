@@ -54,9 +54,6 @@ func TestMockAgentStreamsReviewsAndVerifiesOneRun(t *testing.T) {
 	host.Shows(t, "Allow this tool call?")
 
 	host.Press(input.Enter)
-	// The tool label may already belong to terminal history by the time the run
-	// completes. Assert the resulting diff instead of requiring committed output
-	// to remain in the application's current frame.
 	host.Shows(t, "transition remains owned here")
 	host.Shows(t, "All checks pass")
 	host.Shows(t, "complete")
@@ -87,7 +84,7 @@ func TestSlashCompletionRunsTheRegisteredCommand(t *testing.T) {
 	host.Type("/he")
 	host.Shows(t, "show the commands")
 
-	// The first Enter accepts the completion; the second executes the completed line.
+	// The first Enter accepts the completion.
 	host.Press(input.Enter)
 	host.Press(input.Enter)
 	host.Shows(t, "/clear")
@@ -148,9 +145,6 @@ func TestCancellationCannotHideABackendFailure(t *testing.T) {
 }
 
 func TestTheChangeUnderReviewCanBeReadOnAShortTerminal(t *testing.T) {
-	// The title takes a row and the change has to have one. Counting only the form
-	// against the pane's height left the change no rows at all, and somebody was
-	// asked to allow a change that was not on the screen.
 	host, wait := runAgent(t, mockBackend{}, 37, 8)
 	host.Type("move validation into its owner")
 	host.Press(input.Enter)
@@ -161,9 +155,6 @@ func TestTheChangeUnderReviewCanBeReadOnAShortTerminal(t *testing.T) {
 }
 
 func TestTheWheelScrollsTheChangeItLandedOn(t *testing.T) {
-	// A pointer region is staged in the coordinates the report will arrive in.
-	// Handing the report straight to the window aimed it at whatever was at the top
-	// of the pane, so a wheel anywhere over the change did nothing.
 	host, wait := runAgent(t, mockBackend{}, 37, 14)
 	host.Type("move validation into its owner")
 	host.Press(input.Enter)
@@ -172,8 +163,7 @@ func TestTheWheelScrollsTheChangeItLandedOn(t *testing.T) {
 
 	for range 6 {
 		host.Pointer(input.Mouse{
-			// The last row of the change: the row a report has furthest to travel
-			// to, and the one an untranslated report falls outside.
+			// the last row of the change
 			Pos:    image.Pt(10, 8),
 			Action: input.WheelDown,
 		})

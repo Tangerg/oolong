@@ -7,8 +7,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// A scheme's text is drawn on the terminal's own background, so its brightness
-// has to match that background or the code is unreadable.
 func TestCodeIsColoredForTheGroundItSitsOn(t *testing.T) {
 	for _, test := range []struct {
 		name   string

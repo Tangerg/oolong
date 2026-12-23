@@ -1,5 +1,5 @@
-// Command read prepares whole-source snapshots because a late reference definition
-// can change an earlier Markdown link.
+// Command read shows a Markdown answer while it arrives. Every preview renders the whole
+// text, because a late definition can change an earlier link.
 package main
 
 import (
@@ -59,7 +59,6 @@ type reader struct {
 	spinner   kit.Spinner
 }
 
-// Tests control the mock delivery pace without introducing real-time waits.
 const (
 	piece               = 7
 	pace                = 60 * time.Millisecond
@@ -93,7 +92,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		r.view.Controller().Close()
 		return nil, err
 	}
-	// The transcript subscribed first, so it already shows what a notice is about.
+	// The transcript has subscribed first, so it already shows the change.
 	r.document.Subscribe(func(change content.DocumentChange) {
 		if change.State.Settled() {
 			r.notify(change.Err())
@@ -148,7 +147,6 @@ func (r *reader) advance() {
 }
 
 func (r *reader) finish(cause error) {
-	// EOF stops input. Retained content can still need a new layout after a resize.
 	r.timer.Stop()
 	if err := r.document.End(cause); err != nil {
 		r.notify(errors.Join(cause, err))
@@ -220,8 +218,6 @@ func answer() string {
 	}, "\n")
 }
 
-// documentLook is application composition: the three peer modules still share no
-// import edge and expose only their core text boundary to one another.
 func documentLook(theme kit.Theme, code highlight.Renderer, locale string) markdown.Look {
 	look := markdownlook.New(theme, locale)
 	formulaLook := latexlook.New(theme, locale)

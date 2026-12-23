@@ -10,8 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// mockChunkBytes is deliberately not a Markdown boundary, so the transcript must
-// revise partial syntax exactly as it would for a network transport.
+// mockChunkBytes splits the Markdown at arbitrary places, as a network would.
 const mockChunkBytes = 19
 
 type mockBackend struct{ delay time.Duration }
@@ -49,9 +48,7 @@ func (m mockBackend) Run(ctx context.Context, request runRequest, output agentOu
 	return run.err
 }
 
-// script carries the first failure through a scripted answer, so the answer reads as
-// the sequence it is rather than as an error check between every line of it. Once one
-// step has failed the rest do nothing, which is what returning early did.
+// script skips all steps after the first error.
 type script struct {
 	backend mockBackend
 	output  agentOutput
@@ -126,8 +123,7 @@ func (m mockBackend) write(ctx context.Context, dst io.Writer, body string) erro
 	return nil
 }
 
-// pause waits for delay, or only observes cancellation when there is none, so a
-// zero-delay script still stops at the next chunk once its run is cancelled.
+// pause also returns the cause of ctx if there is no delay.
 func pause(ctx context.Context, delay time.Duration) error {
 	if delay <= 0 {
 		return context.Cause(ctx)

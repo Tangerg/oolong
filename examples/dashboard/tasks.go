@@ -12,8 +12,7 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// taskState orders the queue's state column: work not started, then running,
-// then finished.
+// taskState is in the order in which the state column sorts.
 type taskState uint8
 
 const (

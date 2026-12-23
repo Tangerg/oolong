@@ -1,5 +1,5 @@
-// Command run publishes completed lines to terminal scrollback so only the open
-// line remains revisable by the application.
+// Command run runs a command and prints its finished lines into the scrollback. Only the
+// line that is still open stays in the interface.
 package main
 
 import (
@@ -31,8 +31,7 @@ const (
 	commandUnavailable  = 127
 	commandDenied       = 126
 	spinnerTickInterval = 120 * time.Millisecond
-	// An unfinished line has no publication receipt to bound its retained strings
-	// or style metadata; command admission supplies both budgets.
+	// An unfinished line stays in memory, so it needs these limits.
 	maxCommandLineBytes               = 64 << 10
 	maxCommandLineSpans               = 1024
 	leaveRunner         keymap.Action = "leave"
@@ -66,8 +65,8 @@ func run(command []string) (int, error) {
 	}}
 	err := app.Run(context.Background())
 	if view == nil && errors.Is(err, term.ErrNotTerminal) {
-		// Open refused a redirected descriptor before taking terminal ownership.
-		// Inherit the original streams and let the invoked program own the pipeline.
+		// Input or output is redirected, so the command runs with the original streams and
+		// without an interface.
 		code, launchErr := process.Relaunch(command, nil)
 		if launchErr != nil {
 			return commandStatus(launchErr), launchErr
@@ -108,11 +107,11 @@ type runner struct {
 	theme     kit.Theme
 	command   []string
 
-	// Escape sequences may span command chunks, so one decoder must retain colour
-	// and partial-sequence state for the whole output stream.
+	// out decodes the whole output, because styles and escape sequences can continue in the
+	// next read.
 	out     *text.Decoder
 	spinner kit.Spinner
-	// outcome is nil while the command runs and set once when it settles.
+	// outcome is nil while the command runs.
 	outcome   *runOutcome
 	actionErr error
 }
@@ -137,8 +136,7 @@ func newRunner(runtime *program.InlineRuntime, command []string, decoding text.D
 	r.compose()
 	r.spinner = kit.Spinner{Theme: theme}
 
-	// Terminal metadata is optional; the visible status remains authoritative
-	// when a host cannot show window titles or notifications.
+	// A terminal without titles is no failure.
 	_ = runtime.Session().SetTitle(strings.Join(command, " "))
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
@@ -156,7 +154,6 @@ func newRunner(runtime *program.InlineRuntime, command []string, decoding text.D
 	return r, nil
 }
 
-// compose builds the screen around a runner whose fields say what it shows.
 func (r *runner) compose() {
 	keys := new(keymap.Map)
 	keys.Bind(leaveRunner, input.Ctrl.Rune('c'))
@@ -211,8 +208,7 @@ func (r *runner) pump(progress <-chan struct{}) *outputPump {
 	}
 }
 
-// offer publishes lines into scrollback until publication runs out of room and
-// returns the lines it could not take yet.
+// offer returns the lines for which there was no room.
 func (r *runner) offer(lines []text.Line) ([]text.Line, error) {
 	for len(lines) != 0 {
 		paragraph := &kit.Paragraph{}
@@ -244,13 +240,10 @@ func (r *runner) draw(v grid.View) {
 	if r.actionErr != nil {
 		kit.Label{Text: r.actionErr.Error(), Style: r.theme.Danger}.Draw(rows[2])
 	}
-	// The open line is drawn rather than printed: it is not finished, and what is
-	// printed is finished for good.
+	// The open line is drawn and not printed, because printed text cannot change any more.
 	r.out.Open().Draw(rows[0], 0, 0)
 
 	if r.outcome != nil {
-		// The editor and suspension stay available after the command settles, so
-		// their hints stay too: what is shown is what the keys do.
 		label := r.outcome.String() + "   " + r.hints(leaveRunner, openEditor, suspendRunner)
 		kit.Label{Text: label, Style: r.theme.Muted}.Draw(rows[1])
 		return

@@ -15,8 +15,8 @@ import (
 
 const elapsedFormat = "%4.1fs"
 
-// runPhase orders one backend run. Only a streaming run accepts backend output; a
-// finishing run has closed its source and waits for final preparation to settle.
+// runPhase tells whether a run still accepts output. A finishing run waits until the answer
+// is rendered.
 type runPhase uint8
 
 const (
@@ -24,8 +24,8 @@ const (
 	runFinishing
 )
 
-// agentRun owns every fact that exists only while one backend run is current. Its
-// identity also tells late callbacks from an earlier run apart from this one.
+// agentRun is the state of one run. Its address tells the late callbacks of an earlier run
+// apart.
 type agentRun struct {
 	phase   runPhase
 	task    *program.Task
@@ -77,8 +77,8 @@ func (a *agent) startRun(prompt string) {
 	}
 }
 
-// accept ignores batches from any run but the streaming one: closing an ingress
-// does not withdraw a delivery already queued on the owner.
+// accept ignores the batches of a finished run, which can still arrive after it was
+// canceled.
 func (a *agent) accept(run *agentRun, batch program.ByteBatch) {
 	if !a.streaming(run) {
 		return
@@ -126,8 +126,8 @@ func (a *agent) stopSource() {
 	a.withdrawReview(context.Canceled)
 }
 
-// Host progress mirrors the run. If a temporary result cannot be cleared
-// on a timer, clear it now without changing the result it describes.
+// updateProgress shows the run in the progress indicator of the terminal, and its result
+// for a short time.
 func (a *agent) updateProgress() {
 	a.progressReset.Stop()
 	a.progressReset = nil
@@ -141,7 +141,7 @@ func (a *agent) updateProgress() {
 		_ = session.SetProgress(term.Progress{})
 	}
 	if err := session.SetProgress(a.status().Progress()); err != nil {
-		// The host may still be showing the last accepted running value.
+		// The terminal may still show the running state.
 		clearProgress()
 		return
 	}

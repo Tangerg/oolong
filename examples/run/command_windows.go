@@ -47,8 +47,7 @@ func runProcess(ctx context.Context, argv []string, destination io.Writer) (err 
 	copied := make(chan error, 1)
 	go func() {
 		_, err := io.Copy(destination, output)
-		// Once copying stops, a producer blocked on a full pipe must see the
-		// reader leave before its process can exit.
+		// A process blocked on a full pipe can exit only after the reader has gone.
 		_ = output.Close()
 		copied <- err
 	}()
@@ -63,7 +62,6 @@ func waitCommand(ctx context.Context, child *os.Process, job *process.Job, outpu
 		case <-ctx.Done():
 		case <-finished:
 		}
-		// Closing the job terminates surviving descendants and waits for them.
 		stopped <- job.Close()
 	}()
 	state, waitErr := child.Wait()

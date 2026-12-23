@@ -1,5 +1,5 @@
-// Command files previews the selected file while it is still being read elsewhere. Only
-// the latest selection has a preview: moving on ends the read before it.
+// Command files browses a directory and previews the selected file. Selecting another file
+// ends the read of the one before.
 package main
 
 import (
@@ -47,7 +47,7 @@ func main() {
 	}
 }
 
-// entry is something in a directory, depth directories below the one being browsed.
+// entry is a file or a directory. depth counts from the directory being browsed.
 type entry struct {
 	name    string
 	path    string
@@ -56,13 +56,11 @@ type entry struct {
 	scanErr error
 }
 
-// content is what reading a file came to.
 type content struct {
 	lines []text.Line
 	err   error
 }
 
-// The tree owns the selection, and the lookup which selected file is being read.
 type browser struct {
 	runtime *program.Runtime
 	theme   kit.Theme
@@ -150,8 +148,7 @@ func (b *browser) show() {
 	}
 }
 
-// load reads a file beside the interface. The scope follows ctx, so a file that is no
-// longer selected stops being read.
+// load reads a file until ctx ends, which it does when another file is selected.
 func (b *browser) load(ctx context.Context, path string, deliver func(content)) {
 	scope, err := b.runtime.NewScope(program.ScopeConfig{Context: ctx}) //nolint:contextcheck // ScopeConfig carries the context.
 	if err == nil {
@@ -187,8 +184,7 @@ func readPreview(ctx context.Context, path string, theme kit.Theme) ([]text.Line
 	return lines, nil
 }
 
-// read lists a directory in the order a tree shows it: each directory, then what is in
-// it.
+// read lists a directory down to directoryScanDepth, each directory before its content.
 func read(root string, depth int) ([]entry, error) {
 	if depth > directoryScanDepth {
 		return nil, nil

@@ -1,4 +1,4 @@
-// Package drawn builds the whole screen of an example that only shows something.
+// Package drawn builds the screen of an example that only shows something.
 package drawn
 
 import (
@@ -19,8 +19,8 @@ type DocumentConfig struct {
 	Quit       func()
 }
 
-// Document is a heading, a body and a footer naming the key that leaves. An error takes
-// the footer's place.
+// Document is a heading, a body and a footer with the key that leaves, or an error in place
+// of the footer.
 func Document(cfg DocumentConfig) scene.Element {
 	const quit keymap.Action = "quit"
 	keys := &keymap.Map{}

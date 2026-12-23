@@ -10,15 +10,13 @@ import (
 
 const commandPrefix = "/"
 
-// commandAction is what a registered command means to this application. A
-// nonempty argument is both the usage placeholder and the requirement that one
-// argument follows the command name.
+// commandAction is what a command does. argument is the placeholder in its usage. If it is
+// not empty, the command needs an argument.
 type commandAction struct {
 	argument string
 	run      func(argument string)
 }
 
-// commandsTitle names the command surface, in its panel and in its help.
 const commandsTitle = "commands"
 
 func (a *agent) registerCommands() {

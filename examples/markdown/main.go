@@ -1,5 +1,4 @@
-// Command markdown prepares an immutable document so drawing and measurement
-// consume one complete source snapshot.
+// Command markdown shows a document.
 package main
 
 import (

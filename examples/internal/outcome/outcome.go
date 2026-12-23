@@ -1,6 +1,5 @@
-// Package outcome is how the example applications report the end of a piece of
-// background work: one typed result that their status lines and native progress
-// project, instead of a label each caller spells.
+// Package outcome shows how a piece of background work has ended, in the status line and in
+// the progress indicator of the terminal.
 package outcome
 
 import (
@@ -15,21 +14,21 @@ import (
 type Kind uint8
 
 const (
-	// Notice is not a result: the status line says what it was last told, or ready.
+	// Notice is a message and no result.
 	Notice Kind = iota
 	Completed
 	Cancelled
 	Failed
 )
 
-// Outcome is the last settled result. Its zero value is a ready status line.
+// Outcome is the last result. The zero value means ready.
 type Outcome struct {
 	Kind   Kind
 	Detail string
 }
 
-// Of classifies how work ended. Only bare cancellation is a cancelled outcome: a
-// wrapped or joined cancellation carries other diagnostics and stays a failure.
+// Of reports a bare context.Canceled as canceled. A wrapped or joined one has more to tell
+// and is a failure.
 func Of(err error) Outcome {
 	switch {
 	case err == context.Canceled: //nolint:errorlint // Wrapped cancellation still carries failure diagnostics.
@@ -41,8 +40,8 @@ func Of(err error) Outcome {
 	}
 }
 
-// WithPublication projects a current output refusal alongside the source
-// result. Keep the source result so a later successful retry clears the warning.
+// WithPublication adds a refusal of output to the result. The receiver stays as it is, so
+// that a later success removes the warning.
 func (o Outcome) WithPublication(refusal error) Outcome {
 	if refusal == nil {
 		return o
@@ -50,7 +49,7 @@ func (o Outcome) WithPublication(refusal error) Outcome {
 	message := "output: " + refusal.Error()
 	switch o.Kind {
 	case Completed, Notice:
-		// The refusal replaces a success or an informational label.
+		// The refusal replaces a success or a message.
 	case Failed:
 		message = o.Detail + "\n" + message
 	case Cancelled:
@@ -59,8 +58,6 @@ func (o Outcome) WithPublication(refusal error) Outcome {
 	return Outcome{Kind: Failed, Detail: message}
 }
 
-// Label is the outcome as a status line shows it. It has no spinner: a spinner
-// beside a settled result would claim work that is no longer happening.
 func (o Outcome) Label(theme kit.Theme) kit.Label {
 	label := kit.Label{Style: theme.Muted, Ellipsis: theme.Glyphs.Ellipsis}
 	switch o.Kind {
@@ -76,7 +73,6 @@ func (o Outcome) Label(theme kit.Theme) kit.Label {
 	return label
 }
 
-// Progress is the outcome as a terminal's native progress indicator shows it.
 func (o Outcome) Progress() term.Progress {
 	const completedPercent = 100
 	switch o.Kind {

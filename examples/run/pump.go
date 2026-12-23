@@ -9,9 +9,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// outputPump is the worker half of a run. It holds no interface state: the
-// decoder and the publisher belong to the UI owner, so feed, flush and offer
-// are called only inside owner.Invoke.
+// outputPump reads the output on a worker. feed, flush and offer run on the UI goroutine.
 type outputPump struct {
 	command  []string
 	owner    program.Dispatcher
@@ -21,8 +19,8 @@ type outputPump struct {
 	offer    func(lines []text.Line) (rest []text.Line, err error)
 }
 
-// Process cancellation must not revoke publication of the already accepted
-// prefix. Delivery keeps the caller's lifetime while the process is stopped.
+// Stopping the process must not drop output that was already decoded, so deliver uses ctx
+// and not processContext.
 func (p *outputPump) run(ctx context.Context) error {
 	processContext, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -46,9 +44,8 @@ func (p *outputPump) run(ctx context.Context) error {
 	return errors.Join(result, p.deliver(ctx, p.flush))
 }
 
-// deliver decodes on the UI owner and offers the lines it produced. The worker
-// retains at most one command read while publication is full; an accepted
-// prefix is never replayed, and a retry waits for a capacity notification.
+// deliver waits while the scrollback has no room. Lines that were taken are never offered
+// again.
 func (p *outputPump) deliver(ctx context.Context, decode func() ([]text.Line, error)) error {
 	var lines []text.Line
 	var decodeErr error

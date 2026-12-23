@@ -44,7 +44,6 @@ func TestSessionKeysAnswerFromAnywhereAsTheHintsNameThem(t *testing.T) {
 	host.Type("draft")
 	host.Send(input.Key{Code: input.Character, Rune: 's', Mods: input.Ctrl})
 	host.Shows(t, "Review tool call")
-	// The review holds the keyboard, and the session's keys reach around it.
 	host.Send(input.Key{Code: input.Character, Rune: 'r', Mods: input.Ctrl})
 	host.Shows(t, "cancelled")
 

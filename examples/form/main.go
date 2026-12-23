@@ -1,5 +1,4 @@
-// Command form shares field owners and validation across screen and textual flows
-// so each accepted submission has one meaning.
+// Command form asks its questions on the screen, or line by line if there is no terminal.
 package main
 
 import (
@@ -20,7 +19,6 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-// answers is an immutable submission snapshot read from the field owners.
 type answers struct {
 	name   string
 	model  string
@@ -55,8 +53,8 @@ type sessionForm struct {
 	done  func()
 }
 
-// ask stores the submitted answers through into. A form left without submitting
-// leaves it nil, which is what reports that nothing was asked for.
+// ask stores the answers through into when the form is submitted. Otherwise *into stays
+// nil.
 func ask(into **answers) *sessionForm {
 	name := base.NewEditor(base.EditorConfig{SingleLine: true, Placeholder: "a name"})
 	model := base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "balanced", "careful")})
@@ -86,7 +84,6 @@ func ask(into **answers) *sessionForm {
 	return form
 }
 
-// The textual and visual flows submit the same field owners and validation tuple.
 func askInWords(form *sessionForm, in io.Reader, out io.Writer) error {
 	prompter, err := kit.NewPrompter(kit.PrompterConfig{Input: in, Output: out})
 	if err != nil {

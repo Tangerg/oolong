@@ -46,14 +46,11 @@ var toolbarActions = [...]struct {
 	{"Text/Image", toggleText},
 }
 
-// toolbarButton is where one action was drawn in its frame.
 type toolbarButton struct {
 	action keymap.Action
 	area   image.Rectangle
 }
 
-// drawToolbar paints one button per action on the first row of view, each
-// hinting its current first binding, and returns where the buttons landed.
 func drawToolbar(view grid.View, keys kit.KeyBindings, style grid.Style, pictures bool) []toolbarButton {
 	buttons := make([]toolbarButton, 0, len(toolbarActions))
 	x := 0

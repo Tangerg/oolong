@@ -40,8 +40,7 @@ type workflowStep struct {
 	state stepState
 }
 
-// workflow is the run plan the backend advances. Its steps are fixed; a run only
-// changes their states, so a stale update can never add or reorder a step.
+// workflow is the plan of a run. The steps are fixed and only their states change.
 type workflow struct {
 	theme kit.Theme
 	steps []workflowStep
@@ -75,8 +74,6 @@ func (w *workflow) HeightForWidth(width int) int { return w.block().HeightForWid
 
 func (w *workflow) Draw(view grid.View) { w.block().Draw(view) }
 
-// block lays the plan out from atoms: each step's state is pinned against the
-// right edge and dropped before it can run into the step it describes.
 func (w *workflow) block() kit.Framed {
 	steps := make(kit.Stack, 0, len(w.steps))
 	for _, step := range w.steps {

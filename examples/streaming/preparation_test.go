@@ -41,7 +41,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 					}
 				}
 				entered <- source
-				// Goldmark's entered parse cannot be interrupted by cancelling ctx.
+				// Canceling ctx does not interrupt a parse of Goldmark either.
 				<-release
 				return preparedText(source), nil
 			}

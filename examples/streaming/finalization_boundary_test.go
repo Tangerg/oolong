@@ -37,7 +37,6 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 			}
 			c.startReply("finish the source")
 			document = c.document
-			// Keep the renderer cold until the real source EOF admits its final revision.
 			return document.Append([]byte("final answer"))
 		}); err != nil {
 			t.Fatal(err)

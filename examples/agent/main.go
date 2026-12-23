@@ -1,5 +1,5 @@
-// Command agent uses a mock backend so review, streaming and cancellation contracts can be
-// exercised without model access or workspace changes.
+// Command agent shows a conversation with a coding agent: a streamed answer, a plan and the
+// review of a change. The agent is a mock and touches no files.
 package main
 
 import (
@@ -70,11 +70,10 @@ type agent struct {
 	commands     base.Commands[commandAction]
 	planningMode planningMode
 
-	// sending stands around the prompt and session around everything.
+	// sending wraps the prompt and session everything.
 	sending, session *base.Shortcuts
 
-	// run is the current backend run; outcome reports the last settled one while
-	// no run is current. Exactly one of them owns the status line at a time.
+	// run is the current run, and outcome the result of the last one while there is none.
 	run           *agentRun
 	outcome       outcome.Outcome
 	progressReset *program.Timer
@@ -171,10 +170,9 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 			a.conversation.Close()
 		},
 	}, Items: []scene.Item{{Element: workspace.Element()}, {Element: a.reviewDialog.Element()}}})
-	// The session's keys still answer behind an open review, which every other key of
-	// the conversation must leave alone.
+	// These keys also work while a review is open.
 	a.session = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: sessionKeys(), First: true, Do: a.sessionAction})
-	// The scene and source lifecycle do not require terminal metadata support.
+	// A terminal without titles is no failure.
 	_ = runtime.Session().SetTitle("agent mock")
 	return a, nil
 }
@@ -213,7 +211,6 @@ func (a *agent) submit() {
 	a.startRun(line)
 }
 
-// inform reports a message on the status line through its current owner.
 func (a *agent) inform(message string) {
 	if a.run != nil {
 		a.run.status.Label = message
@@ -233,8 +230,6 @@ func (a *agent) drawHelp(view grid.View) {
 	}.Draw(view)
 }
 
-// An idle spinner would imply unfinished work, so settled outcomes use a plain
-// label derived from their typed result.
 func (a *agent) drawStatus(view grid.View) {
 	if a.run != nil {
 		a.run.status.Draw(view)

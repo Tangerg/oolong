@@ -10,8 +10,8 @@ import (
 const defaultEditor = "vi"
 
 func editorCommand(ctx context.Context, editor, filename string) (*exec.Cmd, error) {
-	// EDITOR owns shell syntax; the generated filename must remain an argument even
-	// when its temporary directory contains spaces or shell metacharacters.
-	//nolint:gosec // G204: EDITOR is the user's command; filename is not command source.
+	// EDITOR can use shell syntax. The file name is an argument, so the shell does not
+	// parse it.
+	//nolint:gosec // The user chooses the command.
 	return exec.CommandContext(ctx, "sh", "-c", editor+` "$@"`, "oolong-editor", filename), nil
 }

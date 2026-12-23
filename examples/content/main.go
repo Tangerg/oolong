@@ -1,5 +1,4 @@
-// Command content binds peer renderers at the application boundary so parser
-// dependencies and format policies remain independent.
+// Command content shows Markdown, code and a formula through one registry of renderers.
 package main
 
 import (
@@ -48,8 +47,6 @@ const (
 	markdownFormat content.Format = markdown.Format
 )
 
-// The key actions name what a key does; the formats name what the registry
-// renders. They are separate vocabularies even where one action shows one format.
 const (
 	showMarkdown keymap.Action = "show-markdown"
 	showCode     keymap.Action = "show-code"

@@ -39,8 +39,6 @@ func TestTheFormCollectsWhatItAsksFor(t *testing.T) {
 }
 
 func TestTheSameFormCanBeAnsweredInWords(t *testing.T) {
-	// What happens when the output is a pipe. The questions are the fields' own, so
-	// there is no second description of the form anywhere.
 	var got *answers
 	var out strings.Builder
 	said := strings.NewReader("nightly\ncareful\n1,3\nn\n")

@@ -7,8 +7,8 @@ import (
 	"io"
 )
 
-// Both child streams share one copier, joined before runProcess returns.
-// Preserve a write failure even when the process also exits unsuccessfully.
+// commandOutput keeps the first write error, which the error of the process would hide. It
+// needs no lock, because one goroutine copies both streams.
 type commandOutput struct {
 	destination io.Writer
 	err         error

@@ -41,9 +41,8 @@ func (c *chat) startReply(prompt string) {
 	c.Element().Invalidate()
 }
 
-// openReply makes a new document the current reply. The document says how the reply
-// ended, whether its source, its last rendering or the start of either failed. The
-// transcript subscribed first, so by then it shows the settled content.
+// openReply subscribes after the transcript, which therefore shows the settled content
+// before settleReply runs.
 func (c *chat) openReply() (*content.StreamDocument, error) {
 	document, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: maxReplySourceBytes})
 	if err != nil {
@@ -61,11 +60,8 @@ func (c *chat) openReply() (*content.StreamDocument, error) {
 	return document, nil
 }
 
-// The ingress owner appends each accepted batch once. Rendering consumes immutable
-// source snapshots; the preparation queue coalesces pending revisions without
-// pretending that cancellation has stopped an executing parser.
 func (c *chat) accept(document *content.StreamDocument, batch program.ByteBatch) {
-	// Closing an ingress does not withdraw a batch already queued on the UI owner.
+	// A batch can still arrive after its stream has ended.
 	if c.document != document || document.Current().State == content.Finalizing {
 		return
 	}

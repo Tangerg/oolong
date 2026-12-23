@@ -13,8 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 )
 
-// Only explicit user actions create files. An accepted export survives replacing
-// the source and quitting, so its copied path still names the same diagram.
+// A finished export stays on disk, because its path may be in the clipboard.
 func (s *diagramScreen) export(ext string, open bool) {
 	d := &s.current
 	use := func(path string) {
@@ -110,7 +109,7 @@ func (s *diagramScreen) openExported(path string) {
 				s.current.notice = "Opened image: " + filepath.Base(path)
 			}
 		},
-		// Join the platform launcher before the session returns to the shell.
+		// With Discard the program waits for the launcher before it returns to the shell.
 		Discard: func(struct{}, error) error { return nil },
 	})
 	if err != nil {

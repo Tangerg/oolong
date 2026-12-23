@@ -29,7 +29,8 @@ type diagram struct {
 	failure   error
 }
 
-// Pictures scale at placement time. Text layout depends on the available columns.
+// previewSize has the cell size for a picture or the columns for text. The other field is
+// zero.
 type previewSize struct {
 	columns int
 	cell    image.Point
@@ -61,8 +62,7 @@ func (s *diagramScreen) size(columns int) previewSize {
 	return previewSize{columns: columns}
 }
 
-// Frame preparation observes resizes on the owner. While a drawing is running,
-// the next frame supplies the latest width, so intermediate widths queue no work.
+// prepareFrame skips a new size while a drawing runs. The next frame asks again.
 func (s *diagramScreen) prepareFrame(width, _ int) (bool, error) {
 	d := &s.current
 	if width > 0 && d.work != nil && d.work.Context().Err() == nil && !d.preparing {
@@ -170,8 +170,8 @@ func (s *diagramScreen) draw(ctx context.Context, source string, p preview, colu
 	return p, nil
 }
 
-// Preview and export share a slot because a revoked Sketch call still owns
-// its working memory until it returns. Waiting workers leave on cancellation.
+// withRenderSlot lets one drawing run at a time, because Sketch cannot be interrupted and
+// keeps its memory until it returns.
 func (s *diagramScreen) withRenderSlot[T any](ctx context.Context, run func() (T, error)) (value T, err error) {
 	select {
 	case s.renderSlot <- struct{}{}:

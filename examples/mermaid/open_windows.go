@@ -13,7 +13,8 @@ func openImage(ctx context.Context, path string) error {
 	if err := context.Cause(ctx); err != nil {
 		return err
 	}
-	// Shell extensions can require a COM single-threaded apartment.
+	// Shell extensions can need a single-threaded COM apartment, which belongs to the
+	// thread.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err != nil && !errors.Is(err, syscall.Errno(windows.S_FALSE)) {

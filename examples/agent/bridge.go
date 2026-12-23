@@ -7,9 +7,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 )
 
-// agentBridge is the run-owned adapter from background domain work into the two
-// ownership channels. Bytes use bounded ingress. Sparse transitions use Dispatcher
-// and wait for the owner, preserving their order relative to earlier byte drains.
+// agentBridge passes the output of a run to the UI goroutine. Text goes through the bounded
+// stream of the run. The other calls wait until the UI goroutine has handled them, so they
+// stay in order with earlier text.
 type agentBridge struct {
 	io.Writer
 	dispatch program.Dispatcher
@@ -42,8 +42,8 @@ func (b *agentBridge) Review(ctx context.Context, proposal changeProposal) (bool
 	return request.approved, request.err
 }
 
-// post refuses a transition once its run has stopped streaming, so a late backend
-// call can neither change a finishing run nor reach the run that replaced it.
+// post fails once the run has stopped streaming, so that a late call cannot change a
+// finished run or the one after it.
 func (b *agentBridge) post(ctx context.Context, fn func() error) error {
 	return b.dispatch.Invoke(ctx, func() error {
 		if !b.owner.streaming(b.run) {

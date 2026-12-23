@@ -1,5 +1,4 @@
-// Package visualtest composes the real program loop with one terminal screen
-// model so every example asserts the same observable rendering contract.
+// Package visualtest runs an example and compares its screen with a file.
 package visualtest
 
 import (
@@ -20,15 +19,14 @@ var update = flag.Bool("update", false, "update visual golden files")
 
 const captureTimeout = 5 * time.Second
 
-// Host adds only terminal ground because inventing unrelated capabilities would make
-// visual tests exercise a different host contract.
+// Host is a [uitest.Host] that also reports the colors of the terminal.
 type Host struct {
 	*uitest.Host
 	ground grid.Ground
 }
 
-// Config requires positive terminal-cell dimensions to keep captures meaningful. An unspecified
-// ground preserves the application's unknown-background path.
+// Config has the size in cells, which must be positive. Without Ground the colors of the
+// terminal are unknown.
 type Config struct {
 	Width, Height int
 	Ground        grid.Ground
@@ -44,15 +42,14 @@ func New(tb testing.TB, config Config) *Host {
 
 func (h *Host) Ground() grid.Ground { return h.ground }
 
-// Capture retains rows and encoded bytes from the same completed repaint so visual and
-// protocol assertions describe one screen.
+// Capture is the screen as rows of text and the bytes that drew it.
 type Capture struct {
 	Rows     []string
 	Encoding string
 }
 
-// Capture interprets a full repaint with all preceding frames so retained
-// terminal state cannot be mistaken for newly drawn output.
+// Capture repaints and decodes all output so far, so that leftovers of earlier frames show
+// up too.
 func (h *Host) Capture(tb testing.TB) Capture {
 	tb.Helper()
 	ctx, cancel := context.WithTimeout(tb.Context(), captureTimeout)
@@ -68,8 +65,8 @@ func (h *Host) Capture(tb testing.TB) Capture {
 	return Capture{Rows: screen.Rows(), Encoding: snapshot.Frame}
 }
 
-// Match ignores trailing spaces and blank rows because they carry no visible information; internal spaces
-// and blank rows remain significant. -update replaces only the chosen test fixture.
+// Match ignores trailing spaces and trailing blank rows. With -update it writes the file
+// instead.
 func Match(tb testing.TB, path string, rows []string) {
 	tb.Helper()
 	if path == "" {
@@ -77,9 +74,6 @@ func Match(tb testing.TB, path string, rows []string) {
 	}
 	got := format(rows)
 	if *update {
-		// The path is a source-controlled test fixture chosen by the test author, not
-		// input from the program being tested; it deliberately uses ordinary source
-		// file permissions.
 		if err := os.WriteFile(path, got, 0o644); err != nil { //nolint:gosec // Test-owned source fixture needs source permissions.
 			tb.Fatalf("visualtest: update %s: %v", path, err)
 		}

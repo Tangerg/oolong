@@ -8,8 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// attach takes a paste too long to read inside the prompt as one element of it, and
-// leaves a shorter one to the editor.
+// attach inserts a long paste as one element and leaves a short one to the editor.
 func (p *prompt) attach(body string) bool {
 	if pasteText(body).lineCount() < largePasteLines {
 		return false

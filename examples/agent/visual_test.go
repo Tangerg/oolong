@@ -42,7 +42,7 @@ func TestReviewScreenAtRepresentativeWidths(t *testing.T) {
 				host.Type("move validation into its owner")
 				host.Press(input.Enter)
 				host.Shows(t, "Allow this tool call?")
-				// The modal can appear while the transcript underneath it is still being prepared.
+				// The transcript behind the dialog can still be in preparation.
 				synctest.Wait()
 
 				capture := host.Capture(t)

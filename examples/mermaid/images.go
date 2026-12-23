@@ -10,8 +10,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/program"
 )
 
-// Only the UI owner changes current. Workers can also return a refused
-// deletion, which must remain retryable after the screen has been replaced.
+// imageLedger has the images that still need to be deleted. Only the UI goroutine uses
+// current. A worker can add to pending when the terminal has refused a deletion.
 type imageLedger struct {
 	host    program.ImageHost
 	current graphics.Resource
@@ -38,8 +38,7 @@ func (l *imageLedger) releaseAll() error {
 }
 
 func (l *imageLedger) release(resource graphics.Resource) error {
-	// Disposal of an older upload may block on a worker. It must not
-	// hold up placement or release of the current diagram on the UI.
+	// ReleaseImage can block, so call it without the lock.
 	var err error
 	if resource.Live() {
 		err = l.host.ReleaseImage(resource)

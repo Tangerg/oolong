@@ -19,9 +19,8 @@ var errReviewPending = errors.New("another tool review is pending")
 
 var reviewPlacement = layout.Placement{Width: 76, Height: 16, Margin: 1}
 
-// reviewRequest is one backend question waiting for a human decision. The UI owner
-// settles it exactly once, after the agent has released it; the waiting backend
-// reads the decision only after done closes.
+// reviewRequest is a question of the backend to the user. It is settled once, and the
+// backend reads the answer after done closes.
 type reviewRequest struct {
 	ctx      context.Context //nolint:containedctx // A review is only actionable during its issuing request.
 	proposal changeProposal
@@ -39,20 +38,18 @@ func (r *reviewRequest) settle(approved bool, err error) {
 	close(r.done)
 }
 
-// reviewPane shows the proposal under review above the decision form.
 type reviewPane struct {
 	theme    kit.Theme
 	proposal changeProposal
 	diff     *kit.Diff
-	// A review must remain readable when the diff exceeds terminal height; a
-	// viewport prevents approval from depending on content the user cannot reach.
+	// window scrolls, because the change can be higher than the terminal.
 	window  *base.Viewport
 	form    *kit.Form
 	element scene.Element
 }
 
-// The pane keeps keyboard focus on the form, so the window is not focusable and
-// receives only the page keys, which the form does not use.
+// reviewWindowKeys has only keys that the form does not use, because the form keeps the
+// focus.
 func reviewWindowKeys() *keymap.Map {
 	keys := &keymap.Map{}
 	keys.Bind(base.ScrollPageUp, input.Chord{Code: input.PageUp})
@@ -72,8 +69,8 @@ func newReviewPane(theme kit.Theme, form *kit.Form) *reviewPane {
 		Items:   []scene.Item{{Element: title}, {Element: p.window.Element()}, {Element: p.form.Element()}},
 		Element: scene.ElementConfig{Handle: p.window.Bindings().Answer},
 		Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
-			// The change keeps a row even on a short terminal: approval must never
-			// be asked for a change that is not on the screen.
+			// Keep one row of the change, so that nobody approves what is not on the
+			// screen.
 			const titleRows, minChangeRows = 1, 1
 			formRows := min(p.form.HeightForWidth(space.X), max(space.Y-titleRows-minChangeRows, 0))
 			return (layout.Flow{Axis: layout.Down}).Rects(space.Point, []layout.Slot{{Size: layout.Fixed(titleRows)}, {Size: layout.Flex(1)}, {Size: layout.Fixed(formRows)}})
@@ -113,8 +110,8 @@ func (a *agent) openReview(request *reviewRequest) error {
 		return err
 	}
 	a.reviewConfirm.Owner().Set(true)
-	// Reserve withdrawal delivery before presentation so a full ordinary dispatch
-	// queue cannot leave an expired proposal visible or its backend waiting.
+	// Start this before the review opens. It reserves room for Apply, so that an expired
+	// review is closed even if the queue is full.
 	if _, err := a.scope.Start(program.Work[struct{}]{
 		Run: func(ctx context.Context) (struct{}, error) {
 			select {
@@ -175,8 +172,8 @@ func (a *agent) withdrawReview(cause error) {
 	request.settle(false, cause)
 }
 
-// Dismissal notifies its owner synchronously. Release the request before that
-// callback can turn a completed or cancelled operation into a second decision.
+// releaseReview clears review first, because Dismiss calls Dismissed, which would answer it
+// again.
 func (a *agent) releaseReview() {
 	a.review = nil
 	a.reviewDialog.Controller().Dismiss()

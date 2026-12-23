@@ -1,5 +1,4 @@
-// Package latexlook keeps formula appearance with the examples because palettes
-// belong to the application and glyph repertoire comes from the host environment.
+// Package latexlook has the look of formulas in the examples.
 package latexlook
 
 import (

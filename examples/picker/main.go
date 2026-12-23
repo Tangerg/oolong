@@ -1,6 +1,4 @@
-// Command picker narrows a list of paths by what is typed and prints the one chosen.
-// The picker owns the search; the application says what an item reads as, what picking
-// one does, and which key leaves.
+// Command picker finds a path by typing and prints it.
 package main
 
 import (
@@ -41,8 +39,7 @@ func leavingKeys() *keymap.Map {
 	return keys
 }
 
-// newPicker narrows items by what is typed. Picking one stores it in chosen and ends
-// the program, and escape ends it without one.
+// newPicker stores the picked item in chosen. Escape leaves it as it is.
 func newPicker(runtime *program.Runtime, items []string, chosen *string) scene.Element {
 	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	var picker *base.Picker[string]

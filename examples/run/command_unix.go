@@ -13,8 +13,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/process"
 )
 
-// The command is killed at once on cancellation; the delay only bounds how long
-// descendants that inherited its output may keep the pipes open.
+// commandOutputDrainTimeout limits how long a descendant can keep the pipes open after the
+// command was killed.
 const commandOutputDrainTimeout = time.Second
 
 func runProcess(ctx context.Context, argv []string, output io.Writer) error {

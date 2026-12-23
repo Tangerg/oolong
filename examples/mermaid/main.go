@@ -1,4 +1,4 @@
-// Command mermaid previews a diagram as terminal graphics or Unicode text.
+// Command mermaid shows a diagram as a picture or as text.
 package main
 
 import (
@@ -41,7 +41,8 @@ func run(ctx context.Context) (err error) {
 	return runScreen(ctx, terminal, flowchart)
 }
 
-// The host outlives Run so its image owner can release the final resource.
+// runScreen releases the last image after Run has returned, so host must still be open
+// then.
 func runScreen(ctx context.Context, host program.Host, source string) (err error) {
 	var screen *diagramScreen
 	defer func() {
@@ -85,7 +86,6 @@ func newDiagramScreen(runtime *program.Runtime, images program.ImageHost) *diagr
 	if runtime.Environment().Ground().Light() {
 		s.config.Theme = "flexoki"
 	}
-	// The toolbar's buttons and the keys ask for the same actions.
 	s.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
 		Content: scene.NewElement(scene.ElementConfig{Key: "mermaid", Paint: s.paint, Handle: s.press}),
 		Keys:    diagramKeys(), Do: s.act,
@@ -122,8 +122,7 @@ func (s *diagramScreen) footer() grid.Drawable {
 	}
 }
 
-// press resolves a click against the toolbar of the frame it arrived in, which is the
-// toolbar the user aimed at even if the bindings changed since.
+// press goes by the toolbar that was on the screen at the click.
 func (s *diagramScreen) press(event scene.Event) scene.EventResult {
 	mouse, ok := event.Input().(input.Mouse)
 	if !ok || !mouse.Presses(input.ButtonLeft) {
@@ -169,8 +168,7 @@ func (s *diagramScreen) copy(value, subject string) string {
 	return subject + " copy queued"
 }
 
-// close runs after Run has returned, when the program has already revoked every
-// pending delivery, so no result can still reach the screen.
+// close runs after Run has returned, so no result can arrive any more.
 func (s *diagramScreen) close() error {
 	if s.current.work != nil {
 		s.current.work.Close()

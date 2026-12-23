@@ -22,10 +22,7 @@ func TestTypingNarrowsAndEnterPicks(t *testing.T) {
 
 	host.Type("termwri")
 	host.Shows(t, "1 of 25")
-	// "ter.go" and not "writer.go": the characters that answered the query are drawn
-	// in another style, so the row reaches the terminal in pieces. That is the
-	// feature, and a test that asserted on the whole word would be asserting that it
-	// is not there.
+	// The matched characters have another style, so "writer.go" arrives in pieces.
 	host.Shows(t, "ter.go")
 
 	host.Press(input.Enter)
@@ -48,7 +45,7 @@ func TestTheArrowsMoveTheListWhileTheQueryKeepsTheKeyboard(t *testing.T) {
 	host.Type("ir")
 	host.Shows(t, "2 of 3")
 	host.Press(input.Down)
-	// Enter takes only a row the reader has seen under the cursor.
+	// Enter acts only on a row that was drawn under the cursor.
 	if _, err := host.Repaint(t.Context()); err != nil {
 		t.Fatal(err)
 	}

@@ -82,7 +82,6 @@ func (a *activity) drawTasks(frame scene.Frame) {
 
 func (a *activity) Element() scene.Element { return a.element }
 
-// The dashboard owns sampling policy; Sparkline only projects its bounded history.
 func (a *activity) record() {
 	completedUnits, totalUnits := a.of.completionTotals()
 	value := 0.0
@@ -97,8 +96,6 @@ func (a *activity) record() {
 	a.samples = append(a.samples, value)
 }
 
-// Category labels and completion comparison are application grammar, so chart
-// blocks receive a projection of the task model.
 func (a *activity) bars() []kit.Bar {
 	items := a.of.rows().Items()
 	bars := make([]kit.Bar, len(items))

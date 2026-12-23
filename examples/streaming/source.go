@@ -11,9 +11,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// defaultReplySource stands in for a remote producer. Its timer exists only while an
-// answer is active, and every wait can be cancelled. Tests replace it with deterministic
-// sources without replacing any application state or publication logic.
+// defaultReplySource is a mock that writes a fixed answer in small pieces.
 func defaultReplySource(ctx context.Context, prompt string, dst io.Writer) error {
 	answer := reply(prompt)
 	for chunk := range slices.Chunk([]byte(answer), mockChunkBytes) {
