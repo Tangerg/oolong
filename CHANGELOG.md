@@ -6,6 +6,8 @@ A frame of a streaming reply no longer copies the rows and block placements it d
 
 The new `core/persistent` package holds the immutable sequence behind this. A revision keeps a prefix of an earlier sequence and appends to it, and both share the storage of what they have in common. Markdown snapshots offer their rows this way with `RowSequence`.
 
+Drawing a character outside ASCII no longer copies its text into the cell. Scrolling a page of Chinese text allocates as little as scrolling English.
+
 A reader keeps the same row of a block when an earlier block grows. Previously the view moved if the block had no text, such as an image, or was itself still arriving.
 
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.

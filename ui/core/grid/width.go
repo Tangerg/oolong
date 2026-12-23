@@ -42,29 +42,61 @@ func ClusterWidth(cluster string) int {
 	return clusterWidth(cluster)
 }
 
-// planeWidths holds the width table for the Basic Multilingual Plane a page of
-// 256 runes at a time, each built the first time one of its runes is measured.
-// Searching the table costs more than drawing the cell, and text in one script
-// keeps to a few pages. Concurrent first uses may each build a page; the pages
-// are equal, so whichever is stored last serves.
-var planeWidths [256]atomic.Pointer[[256]uint8]
+const runesPerPage = 256
 
-func runeWidth(r rune) int {
-	if r > 0xFFFF {
-		return max(columns.RuneWidth(r), 0)
+// runePage holds what a cell needs to know about consecutive runes: the columns
+// each takes and its text, encoded at a fixed stride.
+type runePage struct {
+	width [runesPerPage]uint8
+	text  string
+}
+
+// runePages covers every rune, and each page is built when one of its runes is
+// first drawn or measured. Text in one script keeps to a few pages. Concurrent
+// first uses may each build a page; the pages are equal, so either can serve.
+var runePages [unicode.MaxRune/runesPerPage + 1]atomic.Pointer[runePage]
+
+func pageOf(r rune) *runePage {
+	if page := runePages[r/runesPerPage].Load(); page != nil {
+		return page
 	}
-	page := planeWidths[r>>8].Load()
-	if page == nil {
-		page = new([256]uint8)
-		first := r &^ 0xFF
-		for i := range page {
-			if width := columns.RuneWidth(first + rune(i)); width > 0 && width <= 2 {
-				page[i] = uint8(width)
-			}
+	page := &runePage{}
+	var encoded [runesPerPage * utf8.UTFMax]byte
+	first := r - r%runesPerPage
+	for i := range rune(runesPerPage) {
+		if width := columns.RuneWidth(first + i); width > 0 && width <= 2 {
+			page.width[i] = uint8(width)
 		}
-		planeWidths[r>>8].Store(page)
+		utf8.EncodeRune(encoded[i*utf8.UTFMax:], first+i)
 	}
-	return int(page[r&0xFF])
+	page.text = string(encoded[:])
+	runePages[r/runesPerPage].Store(page)
+	return page
+}
+
+func runeWidth(r rune) int { return int(pageOf(r).width[r%runesPerPage]) }
+
+// Most cells are ASCII, where finding the page is a measurable part of drawing.
+var asciiText = func() string {
+	var text [utf8.RuneSelf]byte
+	for i := range text {
+		text[i] = byte(i)
+	}
+	return string(text[:])
+}()
+
+// runeText returns the text of a cluster that is one rune in storage that no
+// caller owns, so a cell can keep it without a copy.
+func runeText(cluster string) (string, bool) {
+	if len(cluster) == 1 && cluster[0] < utf8.RuneSelf {
+		return asciiText[cluster[0]:][:1], true
+	}
+	r, size := utf8.DecodeRuneInString(cluster)
+	if size != len(cluster) || r == utf8.RuneError && size <= 1 {
+		return "", false
+	}
+	at := r % runesPerPage * utf8.UTFMax
+	return pageOf(r).text[at:][:size], true
 }
 
 func clusterWidth(cluster string) int {

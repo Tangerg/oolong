@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -188,7 +189,7 @@ func (b *frozenBuilder) ownLink(target string) string {
 	if b.links == nil {
 		b.links = make(map[string]capturedLink)
 	}
-	owned := ownedCluster(target)
+	owned := strings.Clone(target)
 	b.links[owned] = capturedLink{owned: owned}
 	return owned
 }

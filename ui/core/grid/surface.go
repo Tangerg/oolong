@@ -4,7 +4,6 @@ import (
 	"image"
 	"math"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/internal/identity"
@@ -27,8 +26,8 @@ type Surface struct {
 	// Painter regions belong to one frame and expire when its cells reset.
 	paints []painted
 	// shown is the surface on display while a live frame draws into this one.
-	// Strings in its cells are already owned, so a cell redrawn unchanged can take
-	// its copy instead of making another.
+	// Links and joined clusters in its cells are already owned, so a cell redrawn
+	// unchanged can take its copy instead of making another.
 	shown *Surface
 }
 
@@ -167,17 +166,6 @@ func (s *Surface) restyle(area image.Rectangle, mutate func(*Style)) {
 		}
 	}
 }
-
-// asciiClusters gives the most common cells package-owned storage without one
-// allocation per draw. Anything else goes through ownedCluster, because a cluster may
-// be a short slice of a much larger caller-owned string.
-var asciiClusters = func() [utf8.RuneSelf]string {
-	var clusters [utf8.RuneSelf]string
-	for b := range utf8.RuneSelf {
-		clusters[b] = string(rune(b))
-	}
-	return clusters
-}()
 
 // Fix ambiguous-width behavior instead of inheriting the server locale, which
 // may differ from the terminal being drawn and would change identical layouts.

@@ -111,21 +111,26 @@ func TestReusableFrameStorageReleasesDiscardedPayloads(t *testing.T) {
 }
 
 func TestCellsOwnTextAndLinksAtTheDrawingBoundary(t *testing.T) {
-	source := strings.Repeat("discarded ", 1<<12) + "kept destination"
-	textAt := strings.Index(source, "kept")
-	linkAt := strings.Index(source, "destination")
-	surface := NewSurface(4, 1)
-	view := surface.View()
-	view.Text(0, 0, source[textAt:textAt+len("kept")], Style{})
-	view.Link(0, 0, 4, source[linkAt:])
+	for _, content := range []string{"k", "\u7ec8", "\U0001F600", "e\u0301", "\U0001F469\u200D\U0001F4BB"} {
+		source := strings.Repeat("discarded ", 1<<12) + content + " destination"
+		textAt := strings.LastIndex(source, content+" ")
+		linkAt := strings.Index(source, "destination")
+		surface := NewSurface(4, 1)
+		view := surface.View()
+		view.Text(0, 0, source[textAt:textAt+len(content)], Style{})
+		view.Link(0, 0, 4, source[linkAt:])
 
-	sourceStart := uintptr(unsafe.Pointer(unsafe.StringData(source))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
-	sourceEnd := sourceStart + uintptr(len(source))
-	cell, _ := surface.CellAt(0, 0)
-	for name, value := range map[string]string{"content": cell.Content(), "link": cell.Link} {
-		at := uintptr(unsafe.Pointer(unsafe.StringData(value))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
-		if at >= sourceStart && at < sourceEnd {
-			t.Errorf("cell %s still shares the caller's source allocation", name)
+		sourceStart := uintptr(unsafe.Pointer(unsafe.StringData(source))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
+		sourceEnd := sourceStart + uintptr(len(source))
+		cell, _ := surface.CellAt(0, 0)
+		if cell.Content() != content || cell.Link != "destination" {
+			t.Fatalf("cell = %q linked to %q, want %q", cell.Content(), cell.Link, content)
+		}
+		for name, value := range map[string]string{"content": cell.Content(), "link": cell.Link} {
+			at := uintptr(unsafe.Pointer(unsafe.StringData(value))) //nolint:gosec // Test compares allocation identity and never dereferences the address.
+			if at >= sourceStart && at < sourceEnd {
+				t.Errorf("cell %s of %q still shares the caller's source allocation", name, content)
+			}
 		}
 	}
 }
@@ -136,7 +141,7 @@ func TestRedrawnCellsKeepTheDisplayedCopies(t *testing.T) {
 	screen := NewScreen(4, 1)
 	draw := func() Cell {
 		view := screen.Frame()
-		view.Text(0, 0, strings.Clone("\u7ec8\u7aef"), Style{})
+		view.Text(0, 0, strings.Clone("\U0001F469\u200D\U0001F4BBe\u0301"), Style{})
 		view.Link(0, 0, 4, strings.Clone("https://example.test"))
 		testcheck.NoError(t, screen.Flush(io.Discard))
 		cell, _ := screen.front.CellAt(0, 0)

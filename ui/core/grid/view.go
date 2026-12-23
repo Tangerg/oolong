@@ -3,7 +3,6 @@ package grid
 import (
 	"image"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Tangerg/oolong/ui/core/internal/grapheme"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -238,21 +237,25 @@ func (v View) Text(x, y int, s string, style Style) int {
 	return advanced
 }
 
-// ownCluster returns the copy of cluster that the cell at (x, y) keeps. Redrawing
-// the cluster a live frame already shows there reuses that cell's copy, so an
-// unchanged screen copies none of its text. A capture's scratch keeps the cluster
-// itself, because its frozen rows copy the text they keep.
+// ownCluster returns the text that the cell at (x, y) keeps. A cluster can be a
+// short slice of a much larger string, so a cell never keeps the caller's. Most
+// are one rune, whose text the package holds. Redrawing a longer one that a live
+// frame already shows there reuses that cell's copy, so an unchanged screen
+// copies none of its text. A capture's scratch keeps the cluster itself, because
+// its frozen rows copy the text they keep.
 func (s *Surface) ownCluster(x, y int, cluster string) string {
 	if s.capture != nil {
 		return cluster
 	}
-	// A one-byte cluster is a shared constant already, so only longer ones look.
-	if len(cluster) > 1 && s.shown != nil {
+	if owned, ok := runeText(cluster); ok {
+		return owned
+	}
+	if s.shown != nil {
 		if shown, ok := s.shown.CellAt(x, y); ok && shown.content == cluster {
 			return shown.content
 		}
 	}
-	return ownedCluster(cluster)
+	return strings.Clone(cluster)
 }
 
 // ownLink is ownCluster for the hyperlink target stamped from (x, y).
@@ -265,14 +268,7 @@ func (s *Surface) ownLink(x, y int, target string) string {
 			return shown.Link
 		}
 	}
-	return ownedCluster(target)
-}
-
-func ownedCluster(cluster string) string {
-	if len(cluster) == 1 && cluster[0] < utf8.RuneSelf {
-		return asciiClusters[cluster[0]]
-	}
-	return strings.Clone(cluster)
+	return strings.Clone(target)
 }
 
 func (v View) combine(cx, y int, cluster string) int {
