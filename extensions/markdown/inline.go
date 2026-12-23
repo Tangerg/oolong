@@ -12,8 +12,8 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Soft breaks become spaces because output width differs from source width.
-// Hard breaks remain structural because the author explicitly requested them.
+// inline returns one line for each hard line break and one more. A soft line break becomes
+// a space, because the text is wrapped again.
 func (r *renderer) inline(n ast.Node, style grid.Style) []text.Line {
 	var out inlineWriter
 	first := n.FirstChild()
@@ -21,8 +21,8 @@ func (r *renderer) inline(n ast.Node, style grid.Style) []text.Line {
 		return out.finish()
 	}
 
-	// Siblings are already linked by the AST. Keep only the next one at
-	// each depth, plus the target to emit after a link's label.
+	// The stack holds the next sibling at each depth, and the target to write after the
+	// label of a link.
 	stack := []inlineAction{{node: first, style: style}}
 	for len(stack) > 0 {
 		last := len(stack) - 1
@@ -65,16 +65,12 @@ func (r *renderer) writeLeaf(out *inlineWriter, action inlineAction) bool {
 	case *ast.CodeSpan:
 		out.add(r.codeSpan(node), action.style.Merge(r.look.Code), link)
 	case *ast.AutoLink:
-		// What the document showed and where it goes are two things, and they differ
-		// whenever the protocol was inferred rather than written: "www.example.com"
-		// is what the reader wrote and "http://www.example.com" is what opens.
+		// The label is what the author wrote, such as www.example.com. The URL has the
+		// scheme added.
 		label := string(node.Label(r.source))
 		target := string(node.URL(r.source))
 		if node.AutoLinkType == ast.AutoLinkEmail {
-			// An address is not a destination: goldmark returns the bare address for
-			// an email autolink, and a terminal has nothing to hand a mail client
-			// without a scheme. The address is the whole of what an email autolink
-			// says, so the destination is built from it.
+			// Goldmark returns the address of an email autolink without a scheme.
 			target = schemeMailto + ":" + label
 		}
 		if action.link == nil {
@@ -82,9 +78,6 @@ func (r *renderer) writeLeaf(out *inlineWriter, action inlineAction) bool {
 		}
 		out.add(label, action.style.Merge(r.look.Link), link)
 	case *ast.Image:
-		// A picture is not something a row of cells can hold — see the graphics
-		// package for what a terminal will take — so what is left is what it was
-		// called and where it is.
 		alt := r.plain(node)
 		var destination hyperlink
 		if action.link == nil {
@@ -127,10 +120,8 @@ func (r *renderer) pushInline(stack []inlineAction, action inlineAction) []inlin
 	return stack
 }
 
-// inlineWriter is the mutable construction form of styled lines. Markdown parsers
-// are free to split one visual run into any number of adjacent AST nodes; owning a
-// Builder here keeps that parser detail from turning the rendering cost quadratic
-// or leaking extra spans into the public result.
+// inlineWriter joins text with the same style and link, because the parser can split it
+// into many nodes.
 type inlineWriter struct {
 	lines []text.Line
 	line  text.Line
@@ -171,7 +162,7 @@ func (w *inlineWriter) flush() {
 	w.open = false
 }
 
-// A nil node emits the address after a link's children.
+// inlineAction without a node writes the target after the label of a link.
 type inlineAction struct {
 	node  ast.Node
 	style grid.Style
@@ -181,9 +172,8 @@ type inlineAction struct {
 	shown       string
 }
 
-// Hyperlinked words already carry their destination. Repeat the address only
-// when its appearance is explicitly configured and it adds information, or when
-// the label shows a different address and would otherwise be the only one seen.
+// target writes the address behind a link if the look asks for it or if the label shows
+// another one.
 func (r *renderer) target(out *inlineWriter, destination hyperlink, shown string, style grid.Style) {
 	if destination.target == "" || destination.target == shown {
 		return
@@ -207,8 +197,6 @@ func (r *renderer) box(checked bool) string {
 
 func (r *renderer) plain(n ast.Node) string {
 	var b strings.Builder
-	// Labels do not need a style stack. Parent and sibling links already
-	// describe the walk, including the boundary of a nested image.
 	for current := n.FirstChild(); current != nil; {
 		switch node := current.(type) {
 		case *ast.Text:
@@ -296,8 +284,7 @@ func markdownEntity(entity string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	// CommonMark maps numeric references directly to Unicode; HTML's legacy C1
-	// remapping would turn control characters into different, visible text.
+	// html.UnescapeString would remap the C1 codes, which CommonMark does not.
 	if codepoint == 0 || codepoint > utf8.MaxRune {
 		return string(utf8.RuneError), true
 	}
@@ -311,8 +298,7 @@ func (r *renderer) codeSpan(node *ast.CodeSpan) string {
 		if !ok {
 			continue
 		}
-		// normalizeSource has already turned every line ending into LF, and a
-		// code span reads each one as a space.
+		// In a code span a line ending counts as a space.
 		out.WriteString(strings.ReplaceAll(string(textNode.Segment.Value(r.source)), "\n", " "))
 	}
 	return out.String()

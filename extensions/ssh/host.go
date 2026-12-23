@@ -14,9 +14,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/term"
 )
 
-// Host resolves optional capabilities from the accepted client environment because
-// an SSH PTY proves only cell I/O.
-// A Host must not be copied after opening.
+// Host is a [program.Host] for an SSH session. It learns from the client's environment what
+// the terminal can do. A Host must not be copied after first use.
 type Host struct {
 	source *eventSource
 	writer *term.Writer
@@ -41,8 +40,7 @@ var (
 	_ program.ClipboardReader = (*Host)(nil)
 )
 
-// start enters the terminal modes before reading input, so a host whose modes
-// were never entered never sends their Leave.
+// start sets the modes before it reads any input. If it fails, there is nothing to reset.
 func (h *Host) start(ctx context.Context, channel io.ReadWriter) error {
 	h.writer = term.NewWriter(term.WriterConfig{Destination: channel})
 	if _, err := h.writer.QueueControl([]byte(h.modes.Enter())); err != nil {
@@ -54,19 +52,17 @@ func (h *Host) start(ctx context.Context, channel io.ReadWriter) error {
 
 func (h *Host) Input() input.Source { return h.source }
 
-// Writer shares one FIFO with terminal modes so teardown cannot overtake accepted
-// application output.
+// Writer returns the queue that also carries the modes, so that [Host.Close] cannot
+// overtake a frame.
 func (h *Host) Writer() term.FrameSink { return h.writer.Frames() }
 
-// Locale stays frozen for the host's lifetime to preserve the accepted session facts.
 func (h *Host) Locale() string { return h.locale }
 
 func (h *Host) Color() grid.Depth { return h.color }
 
 func (h *Host) Wheel() input.Wheel { return h.wheel }
 
-// Copy targets the user's client terminal because the server
-// process does not own the user's local clipboard.
+// Copy writes to the clipboard of the user's terminal and not to that of the server.
 func (h *Host) Copy(text string) error {
 	sequence, err := h.clip.Copy(clipboard.System, text)
 	if err != nil {
@@ -76,8 +72,8 @@ func (h *Host) Copy(text string) error {
 	return err
 }
 
-// ReadClipboard addresses the remote user's terminal. A cancelled read retains
-// its unanswered wire slot; a later query cannot adopt that reply.
+// ReadClipboard asks the user's terminal. A later read does not take the answer to a
+// canceled one.
 func (h *Host) ReadClipboard(ctx context.Context) (string, error) {
 	return h.clip.Read(ctx, clipboard.System, func(sequence string) error {
 		_, err := h.writer.Queue([]byte(sequence))
@@ -85,16 +81,14 @@ func (h *Host) ReadClipboard(ctx context.Context) (string, error) {
 	})
 }
 
-// Size uses window-feed synchronization to permit reads during resize delivery.
 func (h *Host) Size() (width, height int, _ error) {
 	size := h.windows.size()
 	return size.Width, size.Height, nil
 }
 
-// Close stops input before queuing inverse modes behind the final frame.
-// The caller retains the SSH channel so it can send its chosen exit status.
-// An in-flight channel read may last until that caller closes the channel;
-// teardown must not wait for another client byte.
+// Close stops the input and resets the modes after the last frame. It leaves the channel
+// open, so that the handler can send an exit status. A pending read of the channel ends
+// only with the channel.
 func (h *Host) Close() error {
 	h.closeOnce.Do(func() {
 		h.source.close()

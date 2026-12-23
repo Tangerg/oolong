@@ -9,7 +9,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// renderer resolves a scheme the test knows is on offer.
 func renderer(t *testing.T, scheme highlight.Scheme) highlight.Renderer {
 	t.Helper()
 	r, err := highlight.New(scheme)
@@ -27,8 +26,6 @@ func TestCodeComesBackAsStyledLines(t *testing.T) {
 	if got := lines[0].String(); got != "func main() {" {
 		t.Fatalf("the first line reads %q", got)
 	}
-	// A line break is the boundary between lines and not a character in one:
-	// everything above this lays a line out in columns.
 	for i, line := range lines {
 		if strings.Contains(line.String(), "\n") {
 			t.Fatalf("line %d carries a line break", i)
@@ -52,8 +49,6 @@ func TestCodeComesBackAsStyledLines(t *testing.T) {
 }
 
 func TestCodeNobodyCouldNameIsStillCode(t *testing.T) {
-	// An unknown language is guessed at, and a guess that fails is plain text. The
-	// whole cost of going wrong here is code that is not coloured.
 	for _, language := range []string{"", "not-a-language", "COBOL"} {
 		lines := renderer(t, "").Lines(language, "one\ntwo")
 		if len(lines) != 2 || lines[0].String() != "one" || lines[1].String() != "two" {
@@ -74,8 +69,6 @@ func TestZeroRendererUsesTheFallbackScheme(t *testing.T) {
 }
 
 func TestASchemeSaysWhatItExpectsToSitOn(t *testing.T) {
-	// A whole picture: light text from a dark scheme on a light terminal is
-	// unreadable, and the pane belongs to the caller.
 	dark, ok := renderer(t, "github-dark").Background()
 	if !ok {
 		t.Fatal("a scheme with a background did not say so")
@@ -116,8 +109,6 @@ func TestStalledLexerReturnsTheCompleteSource(t *testing.T) {
 	}
 }
 
-// TestAMisspeltSchemeIsRefused: falling back would color every block with a
-// scheme nobody chose and leave the configuration looking accepted.
 func TestAMisspeltSchemeIsRefused(t *testing.T) {
 	for _, scheme := range []highlight.Scheme{"github_dark", "GitHub-Dark", "no such scheme"} {
 		if _, err := highlight.New(scheme); err == nil {

@@ -10,9 +10,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Block defers layout to the final width because tables may need records and dividers
-// may need to stretch. Blocks and their retained extension content remain immutable
-// so copies can be measured, drawn and selected independently.
+// Block is an immutable block of a document. It can be kept and drawn without its
+// [Snapshot].
 type Block struct {
 	body   blockBody
 	prefix blockPrefix
@@ -20,8 +19,7 @@ type Block struct {
 	blankBefore bool
 }
 
-// HeightForWidth excludes inter-block spacing because only the composer knows
-// whether another block precedes this one.
+// HeightForWidth does not count the blank row of [Block.BlankBefore].
 func (b Block) HeightForWidth(width int) int {
 	placed, _, _ := b.prepareLayout(context.Background(), width, nil)
 	return placed.height
@@ -36,8 +34,8 @@ func (b Block) Draw(v grid.View) {
 	placed.draw(v)
 }
 
-// Rows preserves marker, quotation-rail and divider geometry separately because
-// those cells affect selection offsets without becoming searchable content.
+// Rows leaves markers, quotation bars and dividers out of the text. The offset of a row
+// counts them.
 func (b Block) Rows(width int) []text.Row {
 	ctx := context.Background()
 	placed, _, _ := b.prepareLayout(ctx, width, nil)
@@ -46,12 +44,12 @@ func (b Block) Rows(width int) []text.Row {
 	return ownedRows(rows.Sequence())
 }
 
-// BlankBefore leaves spacing to the composer because only it knows whether a
-// preceding block exists; a block cannot declare itself the first visible block.
+// BlankBefore reports whether a blank row belongs above the block unless it is the first
+// one.
 func (b Block) BlankBefore() bool { return b.blankBefore }
 
-// blockLayout is a block placed at one width: its body in the column right of
-// the block's inset, and the quotation rails in that inset on every row.
+// blockLayout is a block at one width. The body starts at column left, and the quotation
+// bars are in the columns before it.
 type blockLayout struct {
 	body        placedBody
 	left, width int
@@ -64,8 +62,7 @@ func (b Block) prepareLayout(ctx context.Context, width int, prior *blockLayout)
 	if width <= 0 || b.body == nil {
 		return blockLayout{}, 0, nil
 	}
-	// Even a deeply nested block needs a content column. Clip its furniture to
-	// the same inset used for drawing, wrapping and semantic row offsets.
+	// Deep nesting can use up the width, so keep one column for the content.
 	left := min(b.prefix.indent, width-1)
 	room := width - left
 	var earlier placedBody
@@ -79,8 +76,8 @@ func (b Block) prepareLayout(ctx context.Context, width int, prior *blockLayout)
 	return blockLayout{body: body, left: left, width: room, height: body.height(), prefix: b.prefix, quotation: b.quotation()}, kept, nil
 }
 
-// quotation is the innermost quotation enclosing the block. A list item draws
-// its own rails beside its marker, so its block carries no prefix of its own.
+// quotation returns the bars of the innermost quotation around the block. A list item draws
+// them itself, beside its marker.
 func (b Block) quotation() *prefixMark {
 	if item, ok := b.body.(*listItem); ok {
 		return item.prefix.rails
@@ -88,21 +85,21 @@ func (b Block) quotation() *prefixMark {
 	return b.prefix.rails
 }
 
-// Only the first unsettled block may have a prior placement. Layout
-// reports how many of its leading rows are unchanged at the same width.
+// blockBody can be laid out at a width. prior is the earlier layout of the same block at
+// that width, if there is one, and kept is the number of leading rows that are still the
+// same.
 type blockBody interface {
 	layout(ctx context.Context, width int, prior placedBody) (body placedBody, kept int, err error)
 }
 
-// A placed body projects its rows from one on, with offsets from the column
-// left of it. The rows are shared, so nobody writes to their spans.
+// placedBody is a body at one width. project appends its rows from index from on, shifted
+// by left. Their spans are shared and must not be changed.
 type placedBody interface {
 	height() int
 	draw(v grid.View)
 	project(ctx context.Context, from, left int, rows *persistent.Builder[text.Row]) error
 }
 
-// textBody is wrapped paragraphs and headings.
 type textBody []text.Line
 
 func (b textBody) layout(_ context.Context, width int, _ placedBody) (placedBody, int, error) {
@@ -135,8 +132,6 @@ func (r wrappedRows) project(_ context.Context, from, left int, rows *persistent
 	return nil
 }
 
-// embeddedBody is an extension's drawable. It keeps its own geometry so text
-// projection cannot flatten its drawing contract.
 type embeddedBody struct{ child grid.Drawable }
 
 func (b embeddedBody) layout(_ context.Context, width int, _ placedBody) (placedBody, int, error) {
@@ -160,12 +155,12 @@ func (p placedEmbedded) project(_ context.Context, from, left int, rows *persist
 	return nil
 }
 
-// codeBody is the source lines of code or mathematics that no extension draws,
-// shown as written: wrapped, or clipped where wrapping would misplace a formula.
+// codeBody is the source of code or mathematics that no extension draws. Mathematics is
+// clipped, because wrapping would tear a formula apart.
 type codeBody struct {
 	lines persistent.Sequence[text.Line]
 	wrap  bool
-	kept  int // complete lines retained from a previous fence
+	kept  int // lines kept from the previous render
 }
 
 func (b codeBody) layout(_ context.Context, width int, earlier placedBody) (placedBody, int, error) {
@@ -187,10 +182,9 @@ func (b codeBody) layout(_ context.Context, width int, earlier placedBody) (plac
 	return placedCode{rows: rows.Sequence()}, kept, nil
 }
 
-// placedCode is a code body at one width.
 type placedCode struct{ rows persistent.Sequence[codeRow] }
 
-// codeRow is a row of code and the zero-based source line it shows.
+// codeRow is a wrapped row and the zero-based number of its source line.
 type codeRow struct {
 	text.Wrapped
 	line int
@@ -212,7 +206,7 @@ func (p placedCode) project(_ context.Context, from, left int, rows *persistent.
 	return nil
 }
 
-// ruleBody is a thematic break: one row of a repeated glyph.
+// ruleBody is a thematic break.
 type ruleBody struct{ glyph text.Span }
 
 func (b ruleBody) layout(context.Context, int, placedBody) (placedBody, int, error) { return b, 0, nil }
@@ -226,7 +220,8 @@ func (ruleBody) project(_ context.Context, _, left int, rows *persistent.Builder
 	return nil
 }
 
-// Nested blocks share the immutable quotation rails; list items own their markers.
+// blockPrefix is the space before a block and the quotation bars in it. Nested blocks share
+// the bars.
 type blockPrefix struct {
 	indent int
 	rails  *prefixMark

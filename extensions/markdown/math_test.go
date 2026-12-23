@@ -46,8 +46,6 @@ func TestMathFenceUsesTheSameRenderer(t *testing.T) {
 	equal(t, rows(t, 20, doc), []string{"formula", "", "formula"})
 }
 
-// The source is clipped like a drawn formula: reflowing it would scatter the
-// columns of an aligned formula across rows.
 func TestMathWithoutARendererShowsItsSource(t *testing.T) {
 	equal(t, render(t, 20, "$$\nx^2 + y^2\n$$"), []string{"x^2 + y^2"})
 	equal(t, render(t, 3, "```math\nx^2+y^2\n```"), []string{"x^2"})
@@ -82,8 +80,6 @@ func TestDisplayMathDelimitersOccupyTheirOwnLines(t *testing.T) {
 	appearance.RenderMath = func(context.Context, string, grid.Drawable) (grid.Drawable, error) {
 		return text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of("formula", grid.Style{})}}), nil
 	}
-	// Inline dollars and four-space indentation remain ordinary Markdown. Treating
-	// either as a display extension would make prose or indented code disappear.
 	equal(t, rows(t, 30, mustRender(t, "before $$ x $$ after", appearance)), []string{"before $$ x $$ after"})
 	equal(t, rows(t, 30, mustRender(t, "    $$\n    x\n    $$", appearance)), []string{"$$", "x", "$$"})
 }

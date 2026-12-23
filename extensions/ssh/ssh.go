@@ -13,22 +13,19 @@ import (
 )
 
 var (
-	// ErrNoPTY means the accepted SSH session did not request a terminal. Oolong
-	// draws cells and therefore cannot run as a plain exec byte stream.
+	// ErrNoPTY is returned for a session that did not ask for a terminal.
 	ErrNoPTY      = errors.New("ssh: session has no PTY")
 	ErrWindowSize = errors.New("ssh: invalid PTY window size")
-	// ErrAllocatedPTY means the server gave this session a terminal of its own and
-	// is already reading the channel into it. A host needs the channel to itself.
+	// ErrAllocatedPTY is returned if the server has created a PTY of its own for the
+	// session, which then already reads the channel.
 	ErrAllocatedPTY = errors.New("ssh: session's PTY is allocated by the server")
-	// ErrLineFeed means a frame contained a line feed of its own, which this session
-	// cannot carry. The frame is refused whole and the session is left as it was, so
-	// what [Host] owns is still given back on the way out. See [Terminal.Open].
+	// ErrLineFeed is returned for a frame with a line feed that does not follow a carriage
+	// return. The server would change it, so nothing of the frame is written. The session
+	// can go on.
 	ErrLineFeed = errors.New("ssh: the session cannot carry a line feed")
 )
 
-// environment owns a session's last value for each variable. SSH environment
-// requests are ordered, and the last request has the same meaning as the last
-// assignment in a process environment.
+// environment keeps the last value of each variable, as a process does.
 type environment map[string]string
 
 func newEnvironment(entries []string) environment {
@@ -64,17 +61,13 @@ type exactChannel struct {
 
 func (c exactChannel) Write(p []byte) (int, error) {
 	if at := bareLineFeed(p); at >= 0 {
-		// Zero bytes written, because nothing was: a frame is applied whole and a
-		// partial one is not a smaller frame. The channel is untouched and still
-		// carries everything else, which is the difference [term.ErrFrameRefused]
-		// exists to say — a session that refused a frame has not gone away, and the
-		// terminal it was given still has to be handed back.
 		return 0, fmt.Errorf("%w: byte %d: %w", ErrLineFeed, at, term.ErrFrameRefused)
 	}
 	return c.to.Write(p)
 }
 
-// PTY emulation rewrites a bare LF, so exact frame delivery must reject it.
+// bareLineFeed returns the position of a line feed that PTY emulation would turn into CR
+// LF, or -1.
 func bareLineFeed(p []byte) int {
 	for at := 0; ; {
 		found := bytes.IndexByte(p[at:], '\n')

@@ -1,7 +1,6 @@
-// Package latex renders mathematics as immutable terminal [Formula] rows for drawing,
-// selection and search. Untrusted unsupported input stays readable with an error.
-// TeX document features, inclusion, macro definitions and command execution are outside
-// its contract. Public values expose terminal text rather than parser objects.
+// Package latex draws TeX mathematics in rows of text. It knows no documents, macro
+// definitions or input files. A formula with an unsupported part is shown as its source,
+// together with an error.
 package latex
 
 import (
@@ -14,19 +13,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Delimiter keeps separate ends and a repeatable middle to group tall formulas.
+// Delimiter is a bracket. Single is for one row, and Middle is repeated in a higher one.
 type Delimiter struct {
 	Single, Top, Middle, Bottom string
 }
 
-// Glyphs stays separate from Look because terminal repertoire and application colour
-// vary independently. Zero fields use Unicode; Plain also spells named symbols
-// in ASCII.
+// Glyphs are the characters that a formula is drawn with. An empty field uses the one of
+// [Unicode], or that of [ASCII] if Plain is set. Plain also spells symbols in ASCII.
 type Glyphs struct {
 	Horizontal string
 	Radical    string
-	// Vertical raises the radical sign beside a radicand taller than one row, so
-	// the rule over the radicand still meets its sign.
+	// Vertical continues the radical sign beside content of more than one row.
 	Vertical string
 	Ellipsis string
 	Left     Delimiter
@@ -49,8 +46,6 @@ func Unicode() Glyphs {
 	}
 }
 
-// ASCII output spells named symbols because replacing only the structural glyphs
-// would still leave a formula dependent on Unicode support.
 func ASCII() Glyphs {
 	return Glyphs{
 		Horizontal: "-",
@@ -67,8 +62,8 @@ func ASCII() Glyphs {
 	}
 }
 
-// GlyphsFor uses the transport-resolved locale because the transport owns the terminal environment.
-// An unspecified locale keeps Unicode; an explicit non-UTF encoding selects ASCII.
+// GlyphsFor returns [Unicode] or [ASCII], as [text.PrefersUnicode] decides. An empty locale
+// means Unicode.
 func GlyphsFor(locale string) Glyphs {
 	if text.PrefersUnicode(locale) {
 		return Unicode()
@@ -98,8 +93,8 @@ func (d Delimiter) normalized(base Delimiter) Delimiter {
 	return d
 }
 
-// Look remains readable without a palette: its zero value uses terminal-default
-// styles, Unicode structure and start alignment.
+// Look is the appearance of a formula. The zero value uses the terminal's default style and
+// the glyphs of [Unicode].
 type Look struct {
 	Text, Rule, Error grid.Style
 	Glyphs            Glyphs
@@ -111,9 +106,8 @@ func (l Look) normalized() Look {
 	return l
 }
 
-// Formula retains unsupported source with Err because an unfinished streamed
-// expression may become valid when its next chunk arrives. Prepared rows are
-// immutable so drawing and selection share the same mathematical layout.
+// Formula is a rendered formula, which never changes. If it has an error, its rows show the
+// source.
 type Formula struct {
 	source   string
 	align    layout.Align
@@ -123,11 +117,8 @@ type Formula struct {
 	err      error
 }
 
-// Render accepts an expression body rather than a TeX document. Bounded parser
-// depth keeps untrusted nesting off the goroutine stack. Unsupported constructs
-// remain visible through Formula.Err without writing process output.
-// Invalid alignment panics before parsing so malformed appearance cannot be
-// retained as an apparently valid formula, including an empty one.
+// Render draws the body of a formula, without delimiters such as $. It always returns a
+// Formula, whose Err reports what is not supported. It panics for an invalid alignment.
 func Render(source string, look Look) *Formula {
 	if err := look.Align.Validate(); err != nil {
 		panic(err)
@@ -138,7 +129,6 @@ func Render(source string, look Look) *Formula {
 		return f
 	}
 
-	// Keep exact source for callers while parsing and fallback share physical line boundaries.
 	source = text.NormalizeLineEndings(f.source)
 	laidOut, err := render(source, look)
 	if err == nil {
@@ -162,7 +152,7 @@ func (f *Formula) Err() error {
 	return f.err
 }
 
-// Lines detaches span storage so callers can compose rows without mutating the formula.
+// Lines returns a copy.
 func (f *Formula) Lines() []text.Line {
 	return text.CloneLines(f.lines)
 }
@@ -171,13 +161,11 @@ func (f *Formula) Width() int {
 	return f.width
 }
 
-// HeightForWidth preserves prepared rows because changing mathematical line breaks
-// changes the expression; narrow views therefore clip instead of wrapping.
+// HeightForWidth ignores the width, because a formula is cut off and never wrapped.
 func (f *Formula) HeightForWidth(int) int {
 	return len(f.lines)
 }
 
-// Draw consumes prepared rows so it cannot advance parsing or semantic state.
 func (f *Formula) Draw(v grid.View) {
 	visible := v.Visible()
 	if visible.Empty() {
@@ -190,8 +178,7 @@ func (f *Formula) Draw(v grid.View) {
 	}
 }
 
-// Rows preserves the drawn two-dimensional form for selection. Formula.Source
-// remains available separately when callers need the original TeX.
+// Rows returns what is drawn. The TeX is in [Formula.Source].
 func (f *Formula) Rows(width int) []text.Row {
 	width = max(width, 1)
 	rows := make([]text.Row, len(f.lines))
@@ -203,9 +190,8 @@ func (f *Formula) Rows(width int) []text.Row {
 	return rows
 }
 
-// projectRow aligns the formula as one block: its rows carry their columns in
-// leading space, so an offset taken from each row's own width would shear a
-// fraction or radical apart.
+// projectRow aligns all rows as one block. Aligned by its own width, each row would move by
+// itself.
 func (f *Formula) projectRow(line text.Line, width int) text.Row {
 	if f.width > width {
 		line = line.Truncate(width, f.ellipsis)

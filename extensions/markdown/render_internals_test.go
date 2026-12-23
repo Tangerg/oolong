@@ -90,6 +90,4 @@ func TestInlineRenderingDoesNotAllocatePerAdjacentNode(t *testing.T) {
 	}
 }
 
-// sourceText is a text node over source[start:stop], the only kind of text node
-// the configured parser produces.
 func sourceText(start, stop int) *ast.Text { return ast.NewTextSegment(gtext.NewSegment(start, stop)) }

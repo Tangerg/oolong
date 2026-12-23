@@ -19,19 +19,16 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Render normalizes invalid UTF-8 and NUL before parsing so every syntax uses the
-// same characters and offsets. The snapshot can be measured, drawn or prepared
-// at a width. An empty source produces an empty snapshot. A parse failure
-// and cancellation return nil. Cancellation between blocks stops further peer
-// calls. Extension errors accompany a completed snapshot with readable content.
+// Render returns a document together with the joined [ExtensionError] values of its
+// extensions. If parsing fails or ctx ends, the document is nil. ctx is checked between
+// blocks. Raw HTML is left out, and invalid UTF-8 and NUL become U+FFFD.
 func Render(ctx context.Context, source string, look Look) (*Snapshot, error) {
 	frozen := cloneLook(look)
 	return render(ctx, source, &frozen, nil)
 }
 
-// render only reads look, so a bound renderer shares the copy it froze at
-// construction across every snapshot. That copy's address also tells render
-// whether earlier came from the same look and so has blocks it may keep.
+// render recognizes a look by its address. It keeps blocks only from an earlier snapshot
+// with the same one.
 func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (*Snapshot, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
@@ -51,8 +48,8 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 	}
 	definitions := r.input.References()
 	if r.window.start > 0 && (len(definitions) > 0 || r.prior != nil && !r.prior.fits(r, root.FirstChild())) {
-		// A definition can resolve earlier links. Even a duplicate can
-		// split an item paragraph and change the list's spacing.
+		// A new definition can turn earlier text into a link. Even a duplicate can split a
+		// paragraph and so change the spacing of its list.
 		return render(ctx, source, look, nil)
 	}
 	r.render(ctx, root)
@@ -79,7 +76,7 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 func joinDiagnostics(diagnostics persistent.Sequence[ExtensionError], more ...error) error {
 	all := make([]error, 0, diagnostics.Len()+len(more))
 	for _, diagnostic := range diagnostics.From(0) {
-		// A caller may edit the exported fields of a returned error.
+		// The caller gets a copy, because the fields can be changed.
 		all = append(all, &diagnostic)
 	}
 	return errors.Join(append(all, more...)...)
@@ -88,9 +85,9 @@ func joinDiagnostics(diagnostics persistent.Sequence[ExtensionError], more ...er
 // settledPrefix is the part of a render that a render of a longer source keeps.
 type settledPrefix struct {
 	look *Look
-	// source is the original prefix through the opening line, or the last
-	// complete line inside an open fence. Replay just the normalized opening
-	// line before parsing newly arrived input.
+	// source is the original text up to the end of the last opening line, or of the last
+	// complete line in an open fence. opening is that opening line, normalized. It is
+	// parsed again before the new text.
 	source      string
 	opening     string
 	blocks      int
@@ -99,8 +96,8 @@ type settledPrefix struct {
 	partial     continuation
 }
 
-// At most one top-level block straddles the cut. Its settled part can
-// survive only if the first block of the replay keeps the same shape.
+// continuation is a top-level block that was still open. Its finished part is kept only if
+// the first block of the next parse fits it.
 type continuation interface {
 	fits(r *renderer, first ast.Node) bool
 }
@@ -122,26 +119,23 @@ func (openQuote) fits(_ *renderer, first ast.Node) bool {
 	return ok
 }
 
-// openList is the settled items of a list, one block each.
+// openList has the finished items of a list, which are one block each.
 type openList struct {
 	shape listShape
 	items int
-	// loose records whether the settled items, or the blank lines before the
-	// first unsettled one, already make the whole list loose.
+	// loose is set if a blank line so far makes the whole list loose.
 	loose bool
 }
 
-// listShape is what a list's items are drawn for besides their own content: the
-// number the first one shows, whether the list is tight, and the columns every
-// marker takes. An item added later can change it.
+// listShape is what the drawing of every item depends on: the first number, the width of
+// the markers and whether the list is tight. A later item can change it.
 type listShape struct {
 	start, columns int
 	tight          bool
 }
 
-// resume borrows only the immutable prefix of a compatible snapshot.
-// Parser offsets are local to this revision's input, including an opening
-// line that is replayed to reconstruct the block still being edited.
+// resume takes over what earlier has finished if source continues it. The parser then gets
+// the opening line of the open block and the new text. It returns the earlier layout.
 func (r *renderer) resume(source string, earlier *Snapshot) *documentLayout {
 	r.window.raw = source
 	if earlier == nil || earlier.settled == nil || earlier.settled.look != r.look || !strings.HasPrefix(source, earlier.settled.source) {
@@ -164,8 +158,8 @@ func (r *renderer) continued(n ast.Node) continuation {
 	return nil
 }
 
-// A cut lives for one render. Only settle converts parser offsets to raw
-// source and the selected node to a count of immutable output blocks.
+// cut is the place up to which this render is finished. end is an offset in the parsed
+// text, which settle converts to one in the original.
 type cut struct {
 	node        ast.Node
 	replay      []byte
@@ -173,9 +167,9 @@ type cut struct {
 	partial     continuation
 }
 
-// Markdown decides block structure one line at a time. The last complete
-// opening settles everything before it. Nodes split out of one paragraph
-// share its original opening and must all be replayed together.
+// lastEnded returns the last child with a complete opening line, because that line finishes
+// everything before it. Nodes split from one paragraph share its opening line and are kept
+// or parsed again together.
 func (r *renderer) lastEnded(parent ast.Node) cut {
 	var last cut
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
@@ -197,8 +191,8 @@ func (r *renderer) lastEnded(parent ast.Node) cut {
 	return last
 }
 
-// Advance into a container only when there are children to retain. The
-// first child of a continued container may itself be the replayed one.
+// keepChildren moves the cut from a container to its last opened child if there is
+// something to keep before that child.
 func (r *renderer) keepChildren(n ast.Node) bool {
 	if n != r.next.node || n.Parent().Kind() != ast.KindDocument {
 		return false
@@ -214,8 +208,8 @@ func (r *renderer) keepChildren(n ast.Node) bool {
 	return true
 }
 
-// spaced reports whether a blank line separates two blocks of an item. That
-// makes its whole list loose, as a blank line between two items does.
+// spaced reports whether a blank line separates two blocks of an item. That makes its whole
+// list loose.
 func spaced(item ast.Node) bool {
 	for child := item.FirstChild(); child != nil; child = child.NextSibling() {
 		if child != item.FirstChild() && child.HasBlankPreviousLines() {
@@ -225,8 +219,8 @@ func spaced(item ast.Node) bool {
 	return false
 }
 
-// Complete lines inside a plain fence never change. A closing delimiter
-// can still become ordinary content until its own newline arrives.
+// keepFence moves the cut to the last complete line of a fence. A closing line counts only
+// with its line ending, because until then it can become content.
 func (r *renderer) keepFence(n *ast.FencedCodeBlock, body codeBody) {
 	lines := n.Lines()
 	count := lines.Len()
@@ -267,14 +261,13 @@ type frame struct {
 	body   grid.Style
 	tight  bool
 	blocks *persistent.Builder[Block]
-	// Nested blocks inherit list tightness so a tight item cannot become loose
-	// merely because it contains another list.
+	// dense is set in a tight list. The blocks of its items then have no blank rows between
+	// them.
 	dense bool
 }
 
-// place reserves the next columns for a mark, at least as many as it needs,
-// and sets the mark against their right edge so that ordered markers of
-// different lengths end in one column and their items start in another.
+// place reserves columns for a mark and aligns it to the right, so that numbers of
+// different length end in the same column.
 func (f *frame) place(span text.Span, columns int) *prefixMark {
 	width := text.Width(span.Text)
 	columns = max(columns, width)
@@ -303,13 +296,12 @@ func (r *renderer) push(b Block, in frame) {
 type renderAction struct {
 	node  ast.Node
 	frame frame
-	// children replaces a node: they are complete, so frame gets their list item.
+	// children is set instead of node when the children of an item are done and the item
+	// can be added.
 	children *persistent.Builder[Block]
 }
 
-// Markdown nesting is untrusted input, so an explicit action stack bounds
-// goroutine stack usage independently of document depth. Top-level blocks are
-// rendered in source order so only one candidate cut needs to survive.
+// render uses a stack instead of recursion, because the nesting of a document is untrusted.
 func (r *renderer) render(ctx context.Context, root ast.Node) {
 	in := frame{body: r.look.Text, blocks: r.blocks}
 	var stack []renderAction
@@ -331,7 +323,7 @@ func (r *renderer) render(ctx context.Context, root ast.Node) {
 				r.next.blocks = r.blocks.Len()
 			}
 			if action.node.Kind() == ast.KindLinkReferenceDefinition {
-				// A definition in the unsettled block can still gain a title.
+				// The next line can still add a title to a definition.
 				r.next = cut{}
 			}
 			r.block(ctx, action.node, action.frame, &stack)
@@ -339,8 +331,6 @@ func (r *renderer) render(ctx context.Context, root ast.Node) {
 	}
 }
 
-// Reverse scheduling preserves source order on the action stack. Tightness
-// belongs to each child's position among its siblings.
 func (r *renderer) scheduleChildren(stack *[]renderAction, n ast.Node, in frame) {
 	for child := n.LastChild(); child != nil; child = child.PreviousSibling() {
 		at := in
@@ -350,8 +340,6 @@ func (r *renderer) scheduleChildren(stack *[]renderAction, n ast.Node, in frame)
 	}
 }
 
-// Raw HTML is omitted because interpreting tags would add a second markup engine
-// and printing them verbatim would expose syntax as document content.
 func (r *renderer) block(ctx context.Context, n ast.Node, in frame, stack *[]renderAction) {
 	switch node := n.(type) {
 	case *ast.Heading:
@@ -393,8 +381,7 @@ func (r *renderer) quotation(n *ast.Blockquote, in frame, stack *[]renderAction)
 		r.next.partial = openQuote{rails: inner.rails}
 	}
 	inner.body = r.look.Quote
-	// A tight list joins only its items' own children; a quotation inside an
-	// item spaces its blocks as any quotation does.
+	// A quotation spaces its blocks even in a tight list.
 	inner.dense = false
 	r.scheduleChildren(stack, n, inner)
 }
@@ -416,8 +403,7 @@ func (r *renderer) list(n *ast.List, in frame, stack *[]renderAction) {
 		marker := r.bullet(n, ordinal(shape.start, index))
 		inner := in
 		inner.marker = inner.place(marker, shape.columns)
-		// The first item inherits spacing from the enclosing frame; later items use the
-		// list's own tightness. Otherwise a tight list would join the preceding paragraph.
+		// The space before the first item depends on what surrounds the list.
 		inner.tight = (index == 0 && in.tight) || (index > 0 && shape.tight)
 		inner.dense = shape.tight
 		*stack = append(*stack, renderAction{node: item, frame: inner})
@@ -426,12 +412,11 @@ func (r *renderer) list(n *ast.List, in frame, stack *[]renderAction) {
 }
 
 func (r *renderer) shape(n *ast.List, prior openList) listShape {
-	// Zero is a valid ordered-list start; only unordered lists omit numbering.
 	start := max(n.Start, 0)
 	if prior.items > 0 {
 		start = prior.shape.start
 	}
-	// Ordinals only grow, so the last item's marker is the widest.
+	// The last number is the widest.
 	last := ordinal(start, prior.items+n.ChildCount()-1)
 	return listShape{start: start, tight: n.IsTight && !prior.loose, columns: text.Width(r.bullet(n, last).Text)}
 }
@@ -463,8 +448,7 @@ func ordinal(start, index int) int {
 	return layout.Translate(start, index)
 }
 
-// unmarkedIndent is a bullet's width when the look draws none; unruledColumnGap
-// separates table columns when it draws no bar.
+// The spaces that stand for a bullet and for a bar between columns if the look has none.
 const (
 	unmarkedIndent   = "  "
 	unruledColumnGap = "  "
@@ -475,8 +459,6 @@ func (r *renderer) bullet(n *ast.List, number int) text.Span {
 		return text.Span{Text: strconv.Itoa(number) + ". ", Style: r.look.Marker}
 	}
 	if r.look.Glyphs.Bullet == "" {
-		// No bullet to draw, and the indent still has to happen or a list reads as a
-		// paragraph with odd line breaks.
 		return text.Span{Text: unmarkedIndent, Style: r.look.Marker}
 	}
 	return text.Span{Text: r.look.Glyphs.Bullet + " ", Style: r.look.Marker}
@@ -491,7 +473,6 @@ func (r *renderer) fenceLanguage(node *ast.FencedCodeBlock) string {
 	return ""
 }
 
-// mathFenceLanguage marks a fenced code block as display mathematics.
 const mathFenceLanguage = "math"
 
 func (r *renderer) code(ctx context.Context, n ast.Node, language string, in frame) {
@@ -518,9 +499,8 @@ func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
 	r.embed(DisplayMath, "", lines, in, child, err)
 }
 
-// written shows a block's source lines as written. A top-level fence shown this
-// way grows: while the source leaves it open, a later render keeps its lines
-// that have ended and continues them.
+// written shows the source itself. A top-level fence that is still open keeps its lines for
+// the next render.
 func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
 	prior, _ := r.continued(n).(openFence)
 	body := codeBody{lines: r.styled(prior.lines.Keep(prior.kept), lines), wrap: wrap, kept: prior.kept}
@@ -530,8 +510,7 @@ func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
 	r.push(Block{body: body}, in)
 }
 
-// styled appends source lines to the ones already shown. A block without any
-// still shows one empty line.
+// styled adds lines to shown. An empty block gets one empty line.
 func (r *renderer) styled(shown *persistent.Builder[text.Line], lines []string) persistent.Sequence[text.Line] {
 	if len(lines) == 0 && shown.Len() == 0 {
 		lines = []string{""}
@@ -552,8 +531,8 @@ func (r *renderer) embed(kind Extension, info string, lines []string, in frame, 
 		}
 	}
 	if err != nil {
-		// A failure inside a list item belongs to that item, which is the next
-		// top-level block until it closes.
+		// Within a list item this is the index of the item, because the item is added after
+		// its children.
 		r.diagnostics.Append(ExtensionError{Block: r.blocks.Len(), Extension: kind, Info: info, Err: err})
 	}
 	if child == nil {
@@ -573,8 +552,8 @@ func (r *renderer) sourceLines(n ast.Node) []string {
 	return source
 }
 
-// Character references cannot introduce Markdown structure. Their whitespace must
-// survive the single-line projection so terminal control filtering cannot join words.
+// inlineWhitespace replaces line breaks that come from character references. Otherwise the
+// filter for control characters would remove them and join two words.
 var inlineWhitespace = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ", "\f", " ")
 
 const (
@@ -583,12 +562,8 @@ const (
 	maxHexEntityDigits     = 6
 )
 
-// table retains cells until layout. A table is the one markdown block whose shape
-// depends on its contents and on the final region at the same time; flattening it
-// during parsing loses the information needed to make a narrow table readable.
 func (r *renderer) table(n *east.Table, in frame) {
-	// GFM always supplies a header followed by rectangular records.
-	// Its delimiter fixes the column count, even for missing or extra cells.
+	// Goldmark gives each row as many cells as the header has columns.
 	t := &table{
 		rows: make([][]text.Line, 0, n.ChildCount()), aligns: columnAlignments(n.Alignments),
 		separator: text.Of(r.columnSeparator(), r.look.Rail).Field(),

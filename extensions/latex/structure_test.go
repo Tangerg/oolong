@@ -10,11 +10,6 @@ import (
 	"github.com/Tangerg/oolong/extensions/latex"
 )
 
-// The two-dimensional constructions, each checked as what a reader sees rather than
-// as the boxes it was built from. Placement is the whole content of these macros: a
-// binomial that lost its brackets, an annotation beside its relation instead of over
-// it, or a root index where a power goes are all still "rendered", and all wrong.
-
 func rendered(t *testing.T, source string) []string {
 	t.Helper()
 	formula := latex.Render(source, latex.Look{})
@@ -36,8 +31,6 @@ func TestABinomialIsBracketedAndStacked(t *testing.T) {
 }
 
 func TestABinomialIsNotTheFractionOfItsTerms(t *testing.T) {
-	// What the two rows above already pin is the binomial; this is the one thing that
-	// has to stay different about it, stated where a change would break it.
 	binomial := rendered(t, `\binom{n}{k}`)
 	fraction := rendered(t, `\frac{n}{k}`)
 	if slices.Equal(binomial, fraction) {
@@ -69,8 +62,6 @@ func TestAnOverlineLeavesItsNeighboursOnTheBaseline(t *testing.T) {
 }
 
 func TestAStackedRelationSitsOverItsRelationRatherThanBesideIt(t *testing.T) {
-	// A superscript is beside its base and reads as a second symbol; an annotation
-	// belongs over the relation it qualifies so the two read as one.
 	want := []string{
 		"  def",
 		"a  =  b",
@@ -84,7 +75,6 @@ func TestAStackedRelationSitsOverItsRelationRatherThanBesideIt(t *testing.T) {
 }
 
 func TestARootIndexIsNotWhereAPowerWouldBe(t *testing.T) {
-	// Placed after the sign it would read as a cube rather than a cube root.
 	cubeRoot := rendered(t, `\sqrt[3]{x}`)
 	if len(cubeRoot) != 2 {
 		t.Fatalf("got %q, want an index row over the radical", cubeRoot)
@@ -101,8 +91,6 @@ func TestARootIndexIsNotWhereAPowerWouldBe(t *testing.T) {
 	}
 }
 
-// A radicand taller than a row lifts its rule; the sign rises with it instead of
-// leaving that rule floating rows above the radical it closes.
 func TestATallRadicandKeepsItsRuleOnTheSign(t *testing.T) {
 	for _, test := range []struct {
 		source string
@@ -133,9 +121,6 @@ func TestAStructuralMacroReportsTheArgumentsItNeeds(t *testing.T) {
 }
 
 func TestEveryReportedFailureNamesThisPackage(t *testing.T) {
-	// An explanation reaching an application says where it came from. The errors the
-	// renderer raises internally are phrased for a reader of a formula, so the name
-	// has to be added on the way out rather than written into each of them.
 	for _, source := range []string{
 		`\binom{n}`, `\stackrel{def}`, `\sqrt`, `x^`, `{a`, `a}`,
 		`\unknownmacro{x}`, "\xff", `\frac{1}`,
@@ -152,8 +137,6 @@ func TestEveryReportedFailureNamesThisPackage(t *testing.T) {
 }
 
 func TestMissingArgumentsDoNotInventSourceCharacters(t *testing.T) {
-	// Diagnostics must describe the expression body, including incomplete control
-	// sequences; parser-internal delimiters are not part of the caller's source.
 	for _, source := range []string{`\frac{1}`, `\binom{1}`, `\sqrt`, `\stackrel{d}`, `\overline`} {
 		err := latex.Render(source, latex.Look{}).Err()
 		if err == nil {
@@ -167,8 +150,6 @@ func TestMissingArgumentsDoNotInventSourceCharacters(t *testing.T) {
 }
 
 func TestADelimiterInTheSourceIsRefused(t *testing.T) {
-	// The public API accepts expression bodies, so document math delimiters would
-	// change the caller's contract rather than introduce another nested expression.
 	for _, source := range []string{`$x$`, `a $ b`, `x + $`} {
 		err := latex.Render(source, latex.Look{}).Err()
 		if err == nil || !strings.Contains(err.Error(), "math delimiters") {
@@ -178,8 +159,6 @@ func TestADelimiterInTheSourceIsRefused(t *testing.T) {
 }
 
 func TestAGroupAfterAStructuralMacroIsItsNeighbourAndNotItsArgument(t *testing.T) {
-	// TeX reads exactly as many groups as the macro takes; the next one stands beside
-	// the result. Refusing it as a third argument would reject valid source.
 	got := rendered(t, `\binom{n}{k}c`)
 	if len(got) != 3 || !strings.HasSuffix(got[1], "c") {
 		t.Fatalf("got %q, want the neighbour beside the binomial", got)
@@ -187,8 +166,6 @@ func TestAGroupAfterAStructuralMacroIsItsNeighbourAndNotItsArgument(t *testing.T
 }
 
 func TestFontMacrosKeepTheirArgumentAndDropTheirFont(t *testing.T) {
-	// A terminal has one typeface. What survives is emphasis, which the cell carries,
-	// and the argument itself; the font name is not a thing a cell can be.
 	for _, source := range []string{
 		`\mathbf{ab}`, `\textbf{ab}`, `\mathit{ab}`, `\mathtt{ab}`,
 		`\mathcal{ab}`, `\mathbb{ab}`, `\mathfrak{ab}`, `\operatorname{ab}`,
@@ -201,8 +178,6 @@ func TestFontMacrosKeepTheirArgumentAndDropTheirFont(t *testing.T) {
 }
 
 func TestEmphasisMacrosStyleTheCellsTheyCover(t *testing.T) {
-	// The argument reads the same either way, so the only observable difference is
-	// the attribute the cell carries.
 	for _, tc := range []struct {
 		source string
 		want   grid.Attr
@@ -255,8 +230,6 @@ func TestSpacingMacrosOccupyTheRoomTheyName(t *testing.T) {
 }
 
 func TestATextArgumentKeepsTheSpacesItWasWritten(t *testing.T) {
-	// Text spacing belongs to the argument's parse context; applying its appearance
-	// after discarding spaces cannot recover word boundaries.
 	for _, tc := range []struct {
 		source string
 		want   string
@@ -275,18 +248,12 @@ func TestATextArgumentKeepsTheSpacesItWasWritten(t *testing.T) {
 }
 
 func TestMathModeStillIgnoresTheSpacesBetweenItsTokens(t *testing.T) {
-	// TeX is right to drop them there, and a math font macro is not a text one.
 	if got := rendered(t, `\mathbf{ab}`); !slices.Equal(got, []string{"ab"}) {
 		t.Fatalf("Render = %q, want %q", got, "ab")
 	}
 }
 
 func TestAControlSequenceThisPackageDoesNotImplementIsRefused(t *testing.T) {
-	// Stripping the backslash turns it into the letters it happens to be made of and
-	// reports success for input that was never rendered.
-	// In every repertoire. Plain says how a symbol this package has is spelled; it
-	// does not say that every control sequence is one, and deciding support inside
-	// the ASCII spelling made it say exactly that — \bf came out as the letters "bf".
 	for _, source := range []string{`{\bf x}`, `{\rm x}`, `{\it x}`} {
 		for name, look := range map[string]latex.Look{
 			"the default repertoire": {},

@@ -10,15 +10,15 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
-// The SSH request loop can block on its very first resize before a shell exists.
-// Drain until channel teardown, even after an invalid update or a host's Close.
+// windowFeed reads window changes from the PTY request to the end of the channel, because
+// the request loop of the server blocks when nobody does.
 type windowFeed struct {
 	mu      sync.RWMutex
 	current input.Resize
 	err     error
 
-	// Closure publishes the first invalid size after any accepted update. The
-	// normal end of window notifications does not terminate byte input.
+	// events holds the latest size. It closes only after an invalid one, because the input
+	// goes on after the last window change.
 	events chan input.Resize
 	end    chan struct{}
 	done   chan struct{}
@@ -41,7 +41,7 @@ func (f *windowFeed) watch(windows <-chan charmssh.Window) {
 			}
 			f.apply(window)
 		case <-f.end:
-			// The request loop has ended. Settle any resize it enqueued before cleanup.
+			// The request loop may have queued more before it ended.
 			for range len(windows) {
 				f.apply(<-windows)
 			}
@@ -93,8 +93,8 @@ func (f *windowFeed) apply(window charmssh.Window) {
 	if initial {
 		return
 	}
-	// The sender alone replaces a pending update, so this final send has room
-	// even if the decoder takes the old value between the receive and send.
+	// Replace a size that has not been read. The send cannot block, because nobody else
+	// sends.
 	select {
 	case <-f.events:
 	default:

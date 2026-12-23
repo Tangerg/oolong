@@ -8,8 +8,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/persistent"
 )
 
-// Embedded returns the extension drawables in source order, including inside
-// lists. The slice is detached. The drawables are shared and must stay immutable.
+// Embedded returns what extensions have drawn, in source order and including lists. The
+// drawables are shared and must not be changed.
 func (d *Snapshot) Embedded() []grid.Drawable {
 	var children []grid.Drawable
 	d.visitEmbedded(func(child grid.Drawable) { children = append(children, child) })
@@ -30,10 +30,9 @@ func (d *Snapshot) visitEmbedded(visit func(grid.Drawable)) {
 	}
 }
 
-// WithEmbedded builds a presentation of the same document with one non-nil
-// replacement per Embedded occurrence. It never parses or invokes a renderer.
-// Keep the source snapshot as input to incremental rendering. The returned
-// presentation has independent geometry and carries no source continuation.
+// WithEmbedded returns a copy of the document with other drawables, one non-nil drawable
+// for each of [Snapshot.Embedded]. Pass the original and not the copy to an
+// [IncrementalRenderer], which can keep nothing of the copy.
 func (d *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
 	at := 0
 	next, err := d.replaceEmbedded(func() (grid.Drawable, error) {
@@ -56,8 +55,7 @@ func (d *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
 	return next, nil
 }
 
-// The parser bounds list depth. Rebuild each enclosing item so no prepared
-// layout or incremental prefix can point back to a replaced child.
+// The recursion is bounded, because the parser limits the nesting.
 func (d *Snapshot) replaceEmbedded(next func() (grid.Drawable, error)) (*Snapshot, error) {
 	if d == nil {
 		return &Snapshot{}, nil

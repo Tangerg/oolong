@@ -1,5 +1,4 @@
-// Package mermaid prepares diagrams for terminal display and export with Sketch.
-// Operations run synchronously on the caller. A Diagram can be shared by workers.
+// Package mermaid draws Mermaid diagrams with Sketch, as text or as an image.
 package mermaid
 
 import (
@@ -18,12 +17,12 @@ import (
 // Sketch requires Rare to run before the first text drawing in any goroutine.
 func init() { text.Rare() }
 
-// Config selects a named Sketch theme. The zero value uses Pele's default palette.
+// Config has the name of a Sketch theme. An empty one means the default.
 type Config struct{ Theme string }
 
-// Diagram owns one parsed model. Some Sketch diagram types populate layout
-// caches on first use, so even two readers must not enter the model together.
-// A Diagram must not be copied.
+// Diagram is a parsed diagram. It is safe for concurrent use. Its lock is needed even for
+// reading, because Sketch fills caches in the model when it draws. A Diagram must not be
+// copied.
 type Diagram struct {
 	mu    sync.Mutex
 	model *sketch.Diagram
@@ -33,8 +32,8 @@ type Diagram struct {
 
 const maxSourceBytes = 64 << 10
 
-// Parse reads a complete UTF-8 source. Sketch reports syntax and limit errors
-// as *sketch.Error. The terminal budget admits 64 KiB and 500 flowchart edges.
+// Parse accepts UTF-8 of up to 64 KiB and flowcharts with up to 500 edges. It returns a
+// *sketch.Error for a syntax error or an exceeded limit.
 func Parse(source string, cfg Config) (*Diagram, error) {
 	if len(source) > maxSourceBytes {
 		return nil, &sketch.Error{Code: sketch.CodeLimit, Message: fmt.Sprintf("mermaid: source exceeds %d bytes", maxSourceBytes)}
@@ -49,8 +48,7 @@ func Parse(source string, cfg Config) (*Diagram, error) {
 			return nil, fmt.Errorf("mermaid: unknown Sketch theme %q", cfg.Theme)
 		}
 	}
-	// Sketch counts UTF-16 units. For valid UTF-8 that count never exceeds
-	// the byte length, so this keeps the byte budget authoritative.
+	// Sketch counts UTF-16 units, which are never more than the bytes.
 	model, err := sketch.Parse(source, sketch.ParseOptions{Limit: maxSourceBytes, MaxEdges: 500})
 	if err != nil {
 		return nil, err
@@ -58,15 +56,15 @@ func Parse(source string, cfg Config) (*Diagram, error) {
 	return &Diagram{model: model, theme: theme}, nil
 }
 
-// Text draws Unicode lines fitted to columns. Zero gives the natural width.
+// Text draws the diagram with Unicode lines within columns. Zero means its natural width.
 func (d *Diagram) Text(columns int) ([]string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return text.Draw(d.model, text.Options{Cols: columns})
 }
 
-// SVG returns the self-contained vector drawing used for PNG. Source links and
-// external images are disabled for exports that open in a system viewer.
+// SVG returns the drawing without links and external images, because other programs open
+// it.
 func (d *Diagram) SVG() (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -81,9 +79,8 @@ func (d *Diagram) SVG() (string, error) {
 	return d.svg, nil
 }
 
-// WritePNG encodes the transparent drawing directly to w, up to 16 million
-// pixels. Raster text uses Sketch's embedded fonts. SVG and Text retain labels
-// whose glyphs those fonts lack.
+// WritePNG writes an image of up to 16 million pixels with a transparent background. It
+// uses the fonts of Sketch, which lack some characters that the other formats show.
 func (d *Diagram) WritePNG(w io.Writer) error {
 	svg, err := d.SVG()
 	if err != nil {
@@ -96,8 +93,7 @@ func (d *Diagram) WritePNG(w io.Writer) error {
 	return png.Encode(pngOutput{dst: w}, img)
 }
 
-// image/png checks write errors but ignores short counts. A missing part of
-// a chunk makes the entire export unusable.
+// pngOutput reports a short write, which image/png ignores.
 type pngOutput struct{ dst io.Writer }
 
 func (w pngOutput) Write(data []byte) (int, error) {

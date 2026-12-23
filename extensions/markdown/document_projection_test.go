@@ -139,8 +139,6 @@ func TestNarrowPrefixLeavesRoomForTheBody(t *testing.T) {
 	}
 }
 
-// Code is copied a source line at a time, so each row of a wrapped code line
-// says which line of the block it shows and how it rejoins the row above.
 func TestCodeRowsNameTheirLineInTheBlock(t *testing.T) {
 	doc := mustRender(t, "```\nab cd\nef\n```", markdown.Look{})
 	want := []text.Row{

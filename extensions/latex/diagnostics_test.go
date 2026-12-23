@@ -27,8 +27,6 @@ func TestRenderingKeepsDiagnosticsInTheResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A child observes both process streams without replacing global writers shared
-	// by concurrent tests or formula requests.
 	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestRenderingKeepsDiagnosticsInTheResult$") //nolint:gosec // The executable is this test binary, with a fixed helper test.
 	cmd.Env = append(os.Environ(), diagnosticProbeEnv+"=1")
 	var stdout, stderr bytes.Buffer

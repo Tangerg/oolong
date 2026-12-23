@@ -46,9 +46,7 @@ func controlLetter(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
 }
 
-// Structures are ordinary atoms, as in TeX, except \stackrel, which forms a
-// relation. Explicit spaces are glue: one column for each of TeX's thin,
-// medium and thick spaces, which a terminal cannot tell apart.
+// command draws a thin, a medium and a thick space alike, as one column.
 func (p *formulaParser) command(name string, context formulaContext) (item, error) {
 	switch name {
 	case `\frac`, `\dfrac`, `\tfrac`:

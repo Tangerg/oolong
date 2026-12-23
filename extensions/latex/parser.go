@@ -29,11 +29,8 @@ const (
 	formulaControlCharacter
 )
 
-// Syntax boundaries precede Unicode segmentation: a Prepend character must not
-// absorb a brace or command into its display cluster and hide that syntax.
-
-// errMathDelimiter refuses a nested display or inline delimiter: the formula's own
-// delimiters belong to the document that embeds it.
+// errMathDelimiter is returned for $, \( and the like, which belong to the document around
+// the formula.
 var errMathDelimiter = errors.New("source must not contain math delimiters")
 
 func classifyFormulaRune(value rune) formulaToken {
@@ -65,9 +62,7 @@ func classifyFormulaRune(value rune) formulaToken {
 	}
 }
 
-// Parsing produces the terminal box directly, so command arity, text whitespace
-// and script attachment each have one owner. No Go literal scanner or global
-// diagnostic writer participates in the expression grammar.
+// formulaParser lays out the formula while it reads it.
 type formulaParser struct {
 	source string
 	at     int
@@ -86,7 +81,7 @@ const (
 type formulaContext struct {
 	cell grid.Style
 	mode formulaMode
-	// script drops the spaces TeX reserves for unscripted lists.
+	// script is set within scripts, where TeX leaves out some spaces.
 	script bool
 }
 
@@ -102,8 +97,8 @@ func render(source string, look Look) (box, error) {
 	return result.box, nil
 }
 
-// sequence reads a math list into one ordinary atom. Every atom keeps its own
-// class until the list is set, so spacing is decided once for the whole list.
+// sequence reads atoms up to closing and returns them as one ordinary atom. The spaces
+// between them depend on their classes, so they are set at the end.
 func (p *formulaParser) sequence(closing byte, context formulaContext) (item, error) {
 	if p.depth >= maxFormulaDepth {
 		return item{}, fmt.Errorf("formula nesting exceeds %d groups", maxFormulaDepth)
@@ -168,8 +163,8 @@ func (p *formulaParser) atom(context formulaContext) (item, error) {
 	}
 }
 
-// literal reads one grapheme, since each is its own atom with its own class. A
-// grapheme stops at formula syntax so a Prepend character cannot hide a brace.
+// literal reads one grapheme cluster and stops at formula syntax, which could otherwise be
+// part of the cluster.
 func (p *formulaParser) literal(size int, context formulaContext) item {
 	start := p.at - size
 	end := start + text.NextCluster(p.source[start:], 0)
@@ -213,8 +208,7 @@ func (p *formulaParser) skipTrivia(mode formulaMode) {
 }
 
 func (p *formulaParser) scripts(base item, context formulaContext) (item, error) {
-	// An empty script still occupies its slot, so its presence cannot
-	// be inferred from the number of marks in its box.
+	// script can be written and still be empty.
 	type script struct {
 		written bool
 		body    box

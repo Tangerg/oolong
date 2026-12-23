@@ -9,9 +9,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// mathBlock is display mathematics delimited by $$ lines. It remains private:
-// Markdown owns the source syntax, while the DisplayMath extension decides whether
-// and how that source becomes terminal rows.
+// mathBlock is a formula between two lines of $$.
 type mathBlock struct{ ast.BaseBlock }
 
 var kindMathBlock = ast.NewNodeKind("MathBlock")

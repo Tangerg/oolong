@@ -8,8 +8,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// A stream resumes only at complete lines. The raw prefix is the proof
-// that it can resume. Only the remaining input needs normalization.
+// sourceWindow maps the parsed text to the original when a render resumes after a prefix.
 type sourceWindow struct {
 	raw      string
 	start    int // first raw byte after the prefix
@@ -30,8 +29,8 @@ func (w *sourceWindow) after(prefix *settledPrefix) []byte {
 	return append(input, tail...)
 }
 
-// through returns the original prefix up to a parser line boundary.
-// Normalization preserves line count even when it changes byte lengths.
+// through returns the original of parsed, which ends with a line. It counts lines, because
+// normalizing can change the number of bytes.
 func (w *sourceWindow) through(parsed []byte) string {
 	consumed := parsed[w.replayed:]
 	rest := w.raw[w.start:]
@@ -49,8 +48,6 @@ func (w *sourceWindow) through(parsed []byte) string {
 	return w.raw[:len(w.raw)-len(rest)]
 }
 
-// CommonMark normalization precedes parsing so code, references and
-// extension bodies share the same characters and offsets.
 func normalizeSource(source string) string {
 	const replacement = string(utf8.RuneError)
 	if !utf8.ValidString(source) {

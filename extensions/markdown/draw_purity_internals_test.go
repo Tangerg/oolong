@@ -14,7 +14,6 @@ func TestLayoutAndDrawAreObservationallyPure(t *testing.T) {
 	drawtest.RunPackage(t, markdownDrawPurityCases())
 }
 
-// blockMeaning is one block reduced to values that cannot alias the document.
 type blockMeaning struct {
 	text     string
 	table    string
@@ -28,11 +27,8 @@ type blockMeaning struct {
 
 type docMeaning struct{ blocks []blockMeaning }
 
-// meaningOfDoc projects a document's semantic state into values of its own.
-//
-// A shallow copy would share child storage, so a Draw that changed a
-// block in place would compare equal to itself and prove nothing. Rendering the
-// meaning into fresh strings removes that possibility.
+// meaningOfDoc copies everything, because a shallow copy would change together with the
+// document.
 func meaningOfDoc(doc *Snapshot) docMeaning {
 	meaning := docMeaning{}
 	for _, block := range doc.Blocks() {
@@ -90,11 +86,6 @@ func markdownDrawPurityCases() []drawtest.Case {
 		Name: "Block", Width: 14, Height: 2, Draw: block.Draw, Measure: block.HeightForWidth,
 	}}
 
-	// One document carrying every shape Draw computes from a width rather than reads
-	// from a block: wrapping, a marker, a rail, an indent, and a rule stretched to
-	// the room it is drawn in. The view is shorter than the wrapped rows, so drawing
-	// also stops part way through — the path that would tempt an implementation to
-	// trim the memo it just built.
 	item := &listItem{
 		body: &Snapshot{blocks: sequenceOf(Block{
 			body:   textBody{plain("an item long enough to wrap twice over")},

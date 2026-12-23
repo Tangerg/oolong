@@ -20,17 +20,14 @@ const (
 	bareWebPrefix = "www."
 )
 
-// hyperlink decides what a document link may do on screen. A document is
-// untrusted text, and a terminal opens whatever a hyperlink says when it is
-// clicked, so the destination and the words carrying it are judged together.
+// hyperlink is a link of an untrusted document. The label is clickable only if the target
+// opens in a browser or a mail program and the label shows no other address.
 type hyperlink struct {
 	target string
-	// openable admits only what a terminal hands to a browser or a mail client.
-	// Any other scheme can name a local file or launch whichever application
-	// registered for it.
+	// openable is true for http, https and mailto. Any other scheme can name a local file
+	// or start a program that is registered for it.
 	openable bool
-	// disguised means the label shows an address other than the destination,
-	// which is how a link misleads a reader who cannot see where it goes.
+	// disguised means that the label shows another address than the target.
 	disguised bool
 }
 
@@ -42,8 +39,7 @@ func newHyperlink(destination, label string) hyperlink {
 		h.openable = openable(target)
 		address = identifyAddress(target)
 	}
-	// Drawing may remove both controls and adjacent zero-width clusters. Trust
-	// must use that same projection, not a second character-filtering policy.
+	// Compare what is drawn, which lacks control characters and some zero-width ones.
 	shown := text.Line{{Text: label}}.VisibleText()
 	h.disguised = disguises(shown, address)
 	return h
@@ -60,15 +56,15 @@ func openable(target *url.URL) bool {
 	}
 }
 
-// A prose link scanner may omit addresses it cannot confidently delimit. That
-// omission cannot authorize a label: ambiguous address-like words must expose
-// the destination, and IDNs must retain their whole host during comparison.
+// labelURLPrefix matches more than a search for links would, because everything in a label
+// that looks like an address must agree with the target.
 var labelURLPrefix = regexp.MustCompile(`(?i)(?:` + schemeHTTP + `|` + schemeHTTPS + `|` + schemeMailto + `):|` + regexp.QuoteMeta(bareWebPrefix))
 
 var labelAddressStart = regexp.MustCompile(labelURLPrefix.String() + `|[^\s<>]*@`)
 
 func disguises(label string, target addressIdentity) bool {
-	// Quoted mailbox local-parts and recipient lists can contain whitespace.
+	// Try the whole label first. A quoted local part and a list of recipients can contain
+	// spaces.
 	if named := identifyMailboxes(label); named.kind == mailAddress && !labelURLPrefix.MatchString(label) {
 		return !named.matches(target)
 	}
@@ -96,8 +92,8 @@ func identifyBareWebAddress(label string) (addressIdentity, bool) {
 	authority, _, _ := strings.Cut(label, "/")
 	authority, _, _ = strings.Cut(authority, "?")
 	authority, _, _ = strings.Cut(authority, "#")
-	// A dotted word can be a filename as well as a host. That ambiguity must
-	// reveal the destination; a TLD allowlist would silently miss other hosts.
+	// A word with a dot can be a file or a host. Take it for a host, so that the target is
+	// shown.
 	addressLike := strings.ContainsAny(strings.Trim(authority, ".\u3002\uff0e\uff61"), ".\u3002\uff0e\uff61") || strings.Count(authority, ":") >= 2
 	target, err := url.Parse(schemeHTTPS + "://" + label)
 	if err != nil {
@@ -118,8 +114,8 @@ const (
 	mailAddress
 )
 
-// Only the canonical host or recipient set participates in label trust. Paths
-// may differ on one web host; mailbox local-parts remain case-sensitive.
+// addressIdentity is a web host or a set of recipients. Label and target must have the same
+// one, but their paths can differ. The local part of a mailbox is case-sensitive.
 type addressIdentity struct {
 	kind addressKind
 	name string
@@ -180,7 +176,7 @@ func identifyMailto(target *url.URL) addressIdentity {
 		}
 		switch strings.ToLower(name) {
 		case "to", "cc", "bcc":
-			// Mailto uses percent encoding, not form encoding: '+' belongs to a mailbox.
+			// In mailto a '+' belongs to the mailbox and is not a space.
 			value, err = url.PathUnescape(value)
 			if err != nil {
 				return addressIdentity{}
@@ -222,8 +218,8 @@ func identifyMailboxes(value string) addressIdentity {
 	return addressIdentity{kind: mailAddress, name: strings.Join(slices.Compact(names), ",")}
 }
 
-// net/mail also accepts names, comments and groups. Those can discard a second
-// visible address, so only addr-spec lists may establish a label's identity.
+// mailboxAddrSpecs rejects names, comments and groups. net/mail accepts them, but they
+// could hide a second address.
 func mailboxAddrSpecs(value string) bool {
 	var closing rune
 	escaped := false
@@ -258,8 +254,6 @@ func mailboxAddrSpecs(value string) bool {
 	return closing == 0
 }
 
-// labelLink is the destination the label's words may carry. It is empty when
-// the destination cannot be opened safely or the label names another address.
 func (h hyperlink) labelLink() string {
 	if h.openable && !h.disguised {
 		return h.target

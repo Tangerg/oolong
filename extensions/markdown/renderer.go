@@ -9,25 +9,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/grid"
 )
 
-// Format is the label a content.Registry binds to a Markdown renderer.
+// Format is the name of Markdown in a [content.Registry].
 const Format content.Format = "markdown"
 
-// IncrementalRenderer prepares snapshots with one frozen look. The earlier
-// snapshot may be nil. An extension error can accompany a readable result.
+// IncrementalRenderer renders source like [Render]. The earlier snapshot may be nil.
 type IncrementalRenderer func(context.Context, string, *Snapshot) (*Snapshot, error)
 
-// Incremental captures this look for repeated preparation. Each result owns its
-// immutable blocks and width cache. Blocks are rendered on the caller's goroutine
-// and can be laid out later with Snapshot.PrepareWidth.
-//
-// Given a Snapshot it returned for a source the new one extends, it keeps the
-// blocks that source had settled and renders only the rest, carrying the earlier
-// layout forward at the width it was prepared at. A streamed document therefore
-// costs about its last block per revision instead of its whole length, a fence
-// still open about its newest lines, and a top-level list or quotation about its
-// last item or block. A paragraph split into a table or definitions stays
-// together. Later blocks can use settled definitions. A definition in the
-// new input or a change to a continued list's shape requires a full parse.
+// Incremental returns a renderer for a document that grows. If source continues that of the
+// earlier snapshot, the finished blocks keep their layout and only the rest is rendered.
+// The cost then depends on the last block, and for an open fence on its new lines, but not
+// on the length of the document. A new link definition, or a change in the numbers or the
+// spacing of an open list, renders everything again. Later changes of look have no effect.
 func (look Look) Incremental() IncrementalRenderer {
 	frozen := cloneLook(look)
 	return func(ctx context.Context, source string, earlier *Snapshot) (*Snapshot, error) {
@@ -35,7 +27,7 @@ func (look Look) Incremental() IncrementalRenderer {
 	}
 }
 
-// Renderer prepares Markdown for a content registry or stream document.
+// Renderer is [Look.Incremental] for a [content.Registry].
 func (look Look) Renderer() content.Renderer {
 	prepare := look.Incremental()
 	return func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error) {

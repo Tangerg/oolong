@@ -1,6 +1,5 @@
-// Package markdown keeps document syntax independent of code and mathematics
-// renderers. Immutable source snapshots give provisional and final documents the
-// same semantics without importing peer parser dependencies.
+// Package markdown renders Markdown for the terminal. Functions in the [Look] draw code and
+// mathematics, so that this module does not depend on other parsers.
 package markdown
 
 import (
@@ -17,22 +16,17 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Snapshot owns the immutable blocks produced by one render and caches layout
-// at one width. It retains the original source through the last complete
-// line needed to reuse settled blocks. Its zero value and a nil pointer
-// both project an empty document.
-// Concurrent projections keep their own layout even when another width replaces
-// the memo. Embedded drawables must support concurrent reads when used this way.
+// Snapshot is a rendered document. It keeps its layout for the last width. Nil and the zero
+// value are an empty document. It is safe for concurrent use if the embedded drawables are.
 // A Snapshot must not be copied after first use.
 type Snapshot struct {
 	blocks persistent.Sequence[Block]
-	// settled is what a render of a longer source may keep, or nil for nothing.
+	// settled is what a render of a longer source can keep. It may be nil.
 	settled *settledPrefix
 	layout  atomic.Pointer[documentLayout]
 }
 
-// Blocks returns the top-level blocks in source order. Editing the returned
-// slice cannot change this snapshot. A list item retains its marker and children.
+// Blocks returns the top-level blocks. A list item is one block together with its children.
 func (d *Snapshot) Blocks() []Block {
 	if d == nil {
 		return nil
@@ -45,26 +39,23 @@ func (d *Snapshot) Blocks() []Block {
 }
 
 type placedBlock struct {
-	// block indexes the snapshot's blocks; a block with no rows has no place.
+	// block is the index in the snapshot. A block without rows has no place.
 	block  int
 	top    int
 	layout blockLayout
-	// gap is the quotation that encloses both this block and the one before it,
-	// drawn on the blank row between them so one quotation reads as one. Like a
-	// block's own rails, it leaves the last column to content.
+	// gap is the quotation that contains this block and the one before it. Its bars
+	// continue through the blank row between them.
 	gap *prefixMark
 }
 
 type documentLayout struct {
 	places persistent.Sequence[placedBlock]
-	// Measuring an embedded drawable must not allocate its complete text extent.
-	// Explicit preparation warms this separate memo before a UI owner needs rows.
+	// rows is filled only when the text is needed, because measuring does not need it.
 	rows          atomic.Pointer[persistent.Sequence[text.Row]]
 	width, height int
 }
 
-// Only the caller of an exported Rows needs writable spans. The renderer owns
-// the text and link strings.
+// ownedRows copies the spans, so that the caller can change them.
 func ownedRows(shared persistent.Sequence[text.Row]) []text.Row {
 	rows := make([]text.Row, shared.Len())
 	count := 0
@@ -85,19 +76,17 @@ func ownedRows(shared persistent.Sequence[text.Row]) []text.Row {
 	return rows
 }
 
-// HeightForWidth prepares missing geometry without materializing text rows.
-// It panics if the combined row height does not fit an int.
+// HeightForWidth panics if the number of rows overflows an int.
 func (d *Snapshot) HeightForWidth(width int) int { return d.arrange(width).height }
 
-// Draw uses the view's logical width; clipping does not change the layout width.
-// It panics if the combined row height does not fit an int.
+// Draw uses the full width of the view even where it is clipped. It panics if the number of
+// rows overflows an int.
 func (d *Snapshot) Draw(v grid.View) {
 	width, _ := v.Size()
 	d.arrange(width).Draw(v)
 }
 
-// A prepared layout pins its complete Markdown subtree when the document caches
-// another width. A smaller view clips those placements instead of reflowing.
+// HeightForWidth ignores the width, because the layout has a fixed one.
 func (d *documentLayout) HeightForWidth(int) int { return d.height }
 
 func (d *documentLayout) Draw(v grid.View) {
@@ -120,21 +109,18 @@ func (d *documentLayout) Draw(v grid.View) {
 	}
 }
 
-// Rows returns an owned slice. Memoized text remains immutable after caller edits.
-// The rows share a span allocation. Use [text.Row.Clone] to retain a single
-// row without keeping the rest of the result alive.
-// It panics if the combined row height does not fit an int.
+// Rows returns a copy. Its rows share an allocation, so use [text.Row.Clone] to keep a
+// single one. It panics if the number of rows overflows an int.
 func (d *Snapshot) Rows(width int) []text.Row {
 	return d.arrange(width).Rows(width)
 }
 
-// RowSequence shares the prepared rows without copying them.
-// It panics if the combined row height does not fit an int.
+// RowSequence shares the rows, which must not be changed. It panics if the number of rows
+// overflows an int.
 func (d *Snapshot) RowSequence(width int) persistent.Sequence[text.Row] {
 	return d.arrange(width).RowSequence(width)
 }
 
-// Rows keeps the same width as the prepared cells, even when the destination clips them.
 func (d *documentLayout) Rows(width int) []text.Row { return ownedRows(d.RowSequence(width)) }
 
 func (d *documentLayout) RowSequence(int) persistent.Sequence[text.Row] {
@@ -152,12 +138,10 @@ var (
 	_ text.SequenceProjector = (*Snapshot)(nil)
 )
 
-// PrepareWidth completes both wrapping and text projection before a UI owner
-// accepts this result. Cancellation is checked between blocks and projections;
-// an embedded callback must return before its cancellation can be observed.
-// A nonpositive width prepares empty content. Concurrent preparation of another
-// width may replace this memo, so readiness must still be read with PreparedLayout.
-// It panics if the combined row height does not fit an int.
+// PrepareWidth computes the layout and the text for a width in advance. It checks ctx
+// between blocks. A width of zero or less gives no rows. A layout for another width can
+// replace the result, so read it with [Snapshot.PreparedLayout]. It panics if the number of
+// rows overflows an int.
 func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 	layout, err := d.prepareLayout(ctx, width)
 	if err != nil {
@@ -167,10 +151,9 @@ func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 	return err
 }
 
-// PreparedLayout never starts work. False means that geometry or text rows for
-// this width are not ready. A ready layout implements [text.SequenceProjector]
-// and retains its immutable layout tree even after another width replaces the
-// snapshot's memo. Embedded content follows Block's passive-content contract.
+// PreparedLayout returns the layout for a width if [Snapshot.PrepareWidth] has finished it,
+// and does no work itself. The layout stays valid when the snapshot is laid out for another
+// width. It implements [text.SequenceProjector].
 func (d *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
 	if d == nil {
 		return &documentLayout{}, true
@@ -198,7 +181,8 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 		return nil, err
 	}
 	result := placement.layout()
-	// A competing measurement may already have published this width and its rows.
+	// Another goroutine may have stored a layout for this width, which can already have its
+	// rows.
 	for !d.layout.CompareAndSwap(previous, result) {
 		previous = d.layout.Load()
 		if previous != nil && previous.width == width {
@@ -208,7 +192,6 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	return result, nil
 }
 
-// arrangement places blocks one below another at one width.
 type arrangement struct {
 	places        *persistent.Builder[placedBlock]
 	width, height int
@@ -219,7 +202,8 @@ func (a *arrangement) layout() *documentLayout {
 	return &documentLayout{places: a.places.Sequence(), width: a.width, height: a.height}
 }
 
-// extend places blocks from index from on below the blocks already placed.
+// extend places the blocks from index from on. It returns how many leading rows of the
+// document are still the same.
 func (a *arrangement) extend(ctx context.Context, blocks persistent.Sequence[Block], from int, prior *blockLayout) (int, error) {
 	retained := a.height
 	for index, block := range blocks.From(from) {
@@ -239,8 +223,8 @@ func (a *arrangement) extend(ctx context.Context, blocks persistent.Sequence[Blo
 	return retained, context.Cause(ctx)
 }
 
-// Carry the immutable block prefix, lending just the next placement
-// to the body that can prove which of its rows still have the same layout.
+// carry takes over the first kept blocks from an earlier layout. The next block gets its
+// own earlier layout, to find out which of its rows are still the same.
 func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int) error {
 	if earlier == nil {
 		return nil
@@ -289,8 +273,8 @@ func (a *arrangement) place(index int, block blockLayout, blankBefore bool) {
 	a.height, a.quotation = end, block.quotation
 }
 
-// sharedRails finds the innermost quotation enclosing both neighbours. Each
-// quotation owns its rail mark, so two adjacent quotations never pass for one.
+// sharedRails returns the innermost quotation that contains both blocks. It compares
+// addresses, so two neighboring quotations are never the same.
 func sharedRails(previous, next *prefixMark) *prefixMark {
 	for ; previous != nil; previous = previous.next {
 		for mark := next; mark != nil; mark = mark.next {
@@ -312,9 +296,8 @@ func (d *documentLayout) prepareRows(ctx context.Context) (persistent.Sequence[t
 	return d.publishRows(ctx, 0, new(persistent.Builder[text.Row]))
 }
 
-// publishRows appends the rows of the places from index from on. The builder
-// already holds every row above them and can hold the first of that place's own.
-// Each place projects exactly its height, and a blank row fills every other line.
+// publishRows appends the rows of the places from index from on. rows already holds all
+// rows above them and possibly the first ones of that place.
 func (d *documentLayout) publishRows(ctx context.Context, from int, rows *persistent.Builder[text.Row]) (persistent.Sequence[text.Row], error) {
 	for _, placed := range d.places.From(from) {
 		if err := context.Cause(ctx); err != nil {
@@ -332,18 +315,16 @@ func (d *documentLayout) publishRows(ctx context.Context, from int, rows *persis
 	}
 	result := rows.Sequence()
 	if !d.rows.CompareAndSwap(nil, &result) {
-		// Concurrent readers must agree on one storage.
+		// Another goroutine was first. All readers must share its rows.
 		return *d.rows.Load(), nil
 	}
 	return result, nil
 }
 
-// Look uses terminal-default appearance at its zero value so this parser module need not
-// depend on the component package that owns application palettes.
+// Look is the appearance of a document. The zero value uses the terminal's default style.
 type Look struct {
 	Text grid.Style
-	// One sequence owns heading appearance; deeper levels reuse its final style.
-	// A single entry already expresses one style for every heading.
+	// Headings has a style for each level. Deeper levels use the last one.
 	Headings []grid.Style
 
 	Strong   grid.Style
@@ -351,33 +332,28 @@ type Look struct {
 	Struck   grid.Style
 	Code     grid.Style
 	Block    grid.Style
-	// Styled words retain their address so wrapping cannot change the hyperlink.
-	// A document is untrusted, so only http, https and mailto destinations become
-	// hyperlinks; any other keeps this style without one.
+	// Link is the style of links. Only http, https and mailto become hyperlinks, because a
+	// document is untrusted.
 	Link grid.Style
-	// An explicit address helps outputs without hyperlinks. A zero style omits that
-	// redundant text when the words already carry a usable link. Address-like labels
-	// must match the canonical web host or mail recipients. Differing or ambiguous
-	// address labels carry no link; their destination remains visible.
+	// Target is the style of the address behind a link. The zero style leaves it out,
+	// except where the label shows another address.
 	Target grid.Style
 	Quote  grid.Style
 	Rail   grid.Style
 	Marker grid.Style
 	Rule   grid.Style
 
-	// Terminal repertoire varies independently of colour, so the application passes
-	// glyphs separately from its palette.
 	Glyphs Glyphs
 
-	// RenderCode receives the fence language (empty for indented code) and source.
-	// RenderMath receives the source of a display formula or math fence. Both
-	// run during preparation and can return readable content with a diagnostic.
-	// A nil callback or ErrUnhandled keeps the source visible.
+	// RenderCode draws a code block. language is that of the fence and empty for indented
+	// code. RenderMath draws a formula between $$ lines or in a math fence. Both run during
+	// the render and can return a drawable together with an error. Nil and [ErrUnhandled]
+	// show the source.
 	RenderCode func(ctx context.Context, language, source string) (grid.Drawable, error)
 	RenderMath content.Renderer
 }
 
-// Extension identifies the syntax that produced an ExtensionError.
+// Extension is the syntax that an [ExtensionError] comes from.
 type Extension uint8
 
 const (
@@ -397,13 +373,12 @@ func (e Extension) String() string {
 	}
 }
 
-// ErrUnhandled distinguishes a deliberate decline from backend failure so source
-// fallback does not conceal diagnostics.
+// ErrUnhandled is returned by a function of the [Look] that does not draw this source. It
+// is not reported.
 var ErrUnhandled = errors.New("markdown: extension not handled")
 
-// ExtensionError keeps a zero-based Block index in one Render result so a backend
-// failure stays associated with the readable content returned alongside it. A nested
-// failure identifies the containing list-item Block, which owns those children.
+// ExtensionError is a failure to draw one block. Block is its index in [Snapshot.Blocks],
+// and in a list that of the whole item.
 type ExtensionError struct {
 	Block     int
 	Extension Extension
@@ -417,9 +392,8 @@ func (e *ExtensionError) Error() string {
 
 func (e *ExtensionError) Unwrap() error { return e.Err }
 
-// Glyphs keeps structural spacing at its zero value without assuming the terminal can
-// draw decorative characters. [GlyphsFor] makes that capability decision from the
-// terminal's locale, as the other format extensions do.
+// Glyphs are the characters that a document is drawn with. The zero value draws none and
+// keeps their space. Use [GlyphsFor] for a locale.
 type Glyphs struct {
 	Bullet             string
 	Bar                string
@@ -431,15 +405,12 @@ func Unicode() Glyphs {
 	return Glyphs{Bullet: "•", Bar: "│", Divider: "─", Checked: "●", Unchecked: "○"}
 }
 
-// ASCII spells task boxes the way Markdown source does, which every reader of the
-// format already knows.
 func ASCII() Glyphs {
 	return Glyphs{Bullet: "*", Bar: "|", Divider: "-", Checked: "[x]", Unchecked: "[ ]"}
 }
 
-// GlyphsFor uses the transport-resolved locale because the transport owns the terminal
-// environment. An unspecified locale keeps Unicode; an explicit non-UTF encoding
-// selects ASCII.
+// GlyphsFor returns [Unicode] or [ASCII], as [text.PrefersUnicode] decides. An empty locale
+// means Unicode.
 func GlyphsFor(locale string) Glyphs {
 	if text.PrefersUnicode(locale) {
 		return Unicode()

@@ -249,7 +249,7 @@ func TestPreparedTableSharesOnlyMatchingRows(t *testing.T) {
 		shared       int
 	}{
 		{"append", source + "| dog | 8 |", rows.Len()},
-		// Changing the first link leaves exactly the header and its rule.
+		// Only the header and its rule stay the same.
 		{"link", strings.Replace(source, "/a", "/b", 1), 2},
 		{"alignment", strings.Replace(source, "---:", ":---", 1), 0},
 		{"wider", source + "| alligator | 12 |", 0},

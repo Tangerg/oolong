@@ -1,7 +1,3 @@
-// The contract of [ssh.Adapter] is checked from outside the package, because that is
-// where its callers stand. A test that shares the package can reach an unexported
-// helper to arrange a case the published signature cannot express, and then the
-// passing test says nothing about whether the operation is usable at all.
 package ssh_test
 
 import (
@@ -181,9 +177,6 @@ func TestOpenRequiresASession(t *testing.T) {
 }
 
 func TestRunRefusesATerminalTheServerAllocated(t *testing.T) {
-	// The library starts copying the channel into that terminal, and draining its
-	// window changes, before the handler runs. Both are Run's, and neither can be
-	// shared: the keystroke that went to the other reader is gone.
 	session := &fakeSession{
 		ctx:       newFakeContext(t.Context()),
 		window:    charmssh.Window{Width: 80, Height: 24},
@@ -238,12 +231,10 @@ func (quittingComponent) Handle(input.Event) bool { return false }
 
 type fakeSession struct {
 	charmssh.Session
-	ctx     charmssh.Context
-	window  charmssh.Window
-	windows <-chan charmssh.Window
-	ptyOK   bool
-	// allocated is the server having given the session a terminal of its own, which
-	// is the mode Run refuses. The zero value is the library's default handling.
+	ctx       charmssh.Context
+	window    charmssh.Window
+	windows   <-chan charmssh.Window
+	ptyOK     bool
 	allocated bool
 	environ   []string
 	input     strings.Reader

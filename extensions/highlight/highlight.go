@@ -1,5 +1,4 @@
-// Package highlight isolates lexer dependencies so terminal-only consumers need not
-// import them. Public values use core text and named schemes to keep Chroma private.
+// Package highlight colors source code with Chroma. No Chroma type is part of its API.
 package highlight
 
 import (
@@ -15,12 +14,10 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Scheme names a color scheme from [Schemes]. The empty name selects the
-// dependency's fallback scheme.
+// Scheme is a name from [Schemes]. An empty one means the default scheme of Chroma.
 type Scheme string
 
-// Schemes lists the available scheme names in sorted order, so an application
-// selection list stays deterministic.
+// Schemes returns the available names in alphabetical order.
 func Schemes() []Scheme {
 	names := styles.Names()
 	available := make([]Scheme, len(names))
@@ -30,13 +27,10 @@ func Schemes() []Scheme {
 	return available
 }
 
-// Renderer resolves an immutable scheme once to keep each fenced block independent of
-// later configuration. The zero value uses the fallback scheme.
+// Renderer colors code with one scheme. The zero value uses the default one.
 type Renderer struct{ scheme *chroma.Style }
 
-// New resolves a scheme [Schemes] offers. Any other name is an error rather than
-// the fallback, because a misspelt configuration would otherwise color every
-// block with a scheme nobody chose.
+// New fails for a name that is not in [Schemes].
 func New(scheme Scheme) (Renderer, error) {
 	if scheme == "" {
 		return Renderer{}, nil
@@ -48,19 +42,19 @@ func New(scheme Scheme) (Renderer, error) {
 	return Renderer{scheme: style}, nil
 }
 
-// Lines keeps source readable when classification fails by falling back to plain text.
+// Lines guesses the language if it is empty or unknown. It returns uncolored text if the
+// lexer fails or if source is not valid UTF-8.
 func (r Renderer) Lines(language, source string) []text.Line {
 	source = text.NormalizeLineEndings(source)
-	// Chroma tokenizes runes. A malformed byte cannot be classified without
-	// changing the source, which must stay readable even on fallback.
+	// Chroma works on runes and would replace the invalid bytes.
 	if !utf8.ValidString(source) {
 		return plain(source, grid.Style{})
 	}
 	return highlight(lexerFor(language, source), source, r.resolved())
 }
 
-// Background belongs to the pane; applying it to every token would make
-// source text impose page appearance on its container.
+// Background returns the background of the whole page, if the scheme has one.
+// [Renderer.Lines] does not use it.
 func (r Renderer) Background() (grid.Color, bool) {
 	entry := r.resolved().Get(chroma.Background)
 	if !entry.Background.IsSet() {
@@ -76,8 +70,8 @@ func (r Renderer) resolved() *chroma.Style {
 	return styles.Fallback
 }
 
-// Only these built-in lexers are known to emit Text for every byte.
-// Applications can register replacements under the same names.
+// These two return all source as text, so they need not run. Compare them by address,
+// because an application can register another lexer under the same name.
 var (
 	plaintext = lexers.Get("plaintext")
 	fallback  = lexers.Fallback
@@ -95,15 +89,15 @@ func highlight(lexer chroma.Lexer, source string, scheme *chroma.Style) []text.L
 	return plain(source, grid.Style{})
 }
 
-// Chroma permits lexer failures to panic while iterating, after Tokenise returned
-// successfully. Discard partial tokens so fallback renders the complete source.
+// tokenize returns an iterator that ends early when the lexer panics, which Chroma's lexers
+// can do while they iterate.
 func tokenize(lexer chroma.Lexer, source string) (next chroma.Iterator) {
 	defer func() {
 		if recover() != nil {
 			next = nil
 		}
 	}()
-	// The source already has canonical LF boundaries.
+	// The options leave out EnsureLF, because the source has only LF.
 	read, err := lexer.Tokenise(&chroma.TokeniseOptions{State: "root"}, source)
 	if err != nil {
 		return nil
@@ -121,7 +115,6 @@ func tokenize(lexer chroma.Lexer, source string) (next chroma.Iterator) {
 func sourceLines(next chroma.Iterator, source string, scheme *chroma.Style) []text.Line {
 	lines := make([]text.Line, 0, 1+strings.Count(source, "\n"))
 	var line text.Line
-	// Reuse the scratch line. Each returned row owns exactly its spans.
 	finish := func() {
 		lines = append(lines, append(text.Line(nil), line...))
 		line = line[:0]
@@ -146,8 +139,9 @@ func sourceLines(next chroma.Iterator, source string, scheme *chroma.Style) []te
 	return lines
 }
 
-// The lexer only classifies source bytes. Bound consecutive empty captures
-// before merging adjacent runs so a stalled lexer cannot spin in a coalescer.
+// sourceRuns joins neighboring tokens of the same kind. It returns false if the tokens do
+// not make up the source or if too many of them in a row are empty, because then the lexer
+// may never end.
 func sourceRuns(next chroma.Iterator, source string, emit func(chroma.TokenType, string)) bool {
 	const maxEmptyTokens = 100
 	var kind chroma.TokenType
@@ -167,7 +161,7 @@ func sourceRuns(next chroma.Iterator, source string, emit func(chroma.TokenType,
 		empty = 0
 		remaining := source[at:]
 		if len(token.Value) > len(remaining) {
-			// A line-oriented lexer can supply its own final newline.
+			// A lexer can add a line ending at the end.
 			token.Value, _ = strings.CutSuffix(token.Value, "\n")
 		}
 		if !strings.HasPrefix(remaining, token.Value) {
@@ -198,8 +192,7 @@ func lexerFor(language, source string) chroma.Lexer {
 	return lexers.Fallback
 }
 
-// Token backgrounds describe the highlighter's page. The application owns the
-// pane, so only foreground and text attributes cross this boundary.
+// styleOf leaves out the background, which is that of the whole page.
 func styleOf(entry chroma.StyleEntry) grid.Style {
 	var style grid.Style
 	if entry.Colour.IsSet() {

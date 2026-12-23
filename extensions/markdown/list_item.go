@@ -8,9 +8,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// The marker belongs to the item, not its first parsed child: an extension may
-// produce no rows at one width and visible content at another. Keeping the children
-// together also gives a retained Block the same semantics outside its original snapshot.
+// listItem has its own marker, because its first child can be an extension that takes no
+// rows.
 type listItem struct {
 	body   *Snapshot
 	prefix blockPrefix
@@ -28,8 +27,8 @@ func (item *listItem) layout(ctx context.Context, width int, _ placedBody) (plac
 	}, 0, nil
 }
 
-// A retained parent must draw and project the same child geometry after another
-// preparation replaces the source item's width memo.
+// listItemLayout keeps the layout of its children, because the snapshot of the item can
+// replace its own with one for another width.
 type listItemLayout struct {
 	body          *documentLayout
 	marker, rails *prefixMark
@@ -50,7 +49,7 @@ func (item *listItemLayout) draw(view grid.View) {
 	item.marker.draw(inset, 0)
 }
 
-// An item's own prefix moves its children, so its block starts at column zero.
+// project ignores left, because the children already have the indent of the item.
 func (item *listItemLayout) project(ctx context.Context, from, _ int, rows *persistent.Builder[text.Row]) error {
 	children, err := item.body.prepareRows(ctx)
 	if err != nil {

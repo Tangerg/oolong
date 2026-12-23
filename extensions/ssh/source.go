@@ -26,8 +26,6 @@ type readResult struct {
 
 var errReadInterrupted = errors.New("ssh: input read interrupted; reader ended")
 
-// Window intake needs its own latest-value mailbox so a client resize cannot
-// block the SSH request loop behind slow frame output.
 type eventSource struct {
 	in io.Reader
 
@@ -67,24 +65,21 @@ func newEventSource(
 
 func (s *eventSource) Events() <-chan input.Event { return s.events }
 
-// Events closure synchronizes the terminal result with readers of Err.
+// Err is set before Events closes.
 func (s *eventSource) Err() error { return s.err }
 
-// The caller owns the channel, whose read has no deadline. Waiting for the
-// reader could therefore block forever; its in-flight read ends with the channel.
-// Terminal.Open requires exclusive input ownership for that remaining lifetime.
+// close does not wait for the reader. A read of the channel has no deadline and ends only
+// with the channel.
 func (s *eventSource) close() {
 	s.cancel()
 	<-s.done
 }
 
-// The caller-owned channel permits one in-flight read after decoding stops.
-// Check termination before offering a chunk and before the next read: a select
-// with both a ready send and stop signal could keep consuming caller bytes.
+// readInput does not start another read after close, because later bytes belong to the
+// caller.
 func (s *eventSource) readInput() {
 	final := readResult{err: errReadInterrupted}
-	// A panic value can run caller code while being formatted. Settle the
-	// read in its own defer so even an interrupted diagnostic closes input.
+	// This is a defer of its own, because formatting the value of a panic can panic again.
 	defer func() {
 		if final.err == nil {
 			return
@@ -139,8 +134,7 @@ func (s *eventSource) readChunks() readResult {
 	return readResult{}
 }
 
-// Check ownership before offering a completed read; a select alone could keep
-// accepting bytes when both a buffered send and the stop signal are ready.
+// offer checks for the end first, because select picks at random if both are ready.
 func (s *eventSource) offer(result readResult) bool {
 	if s.ending() {
 		return false
@@ -162,8 +156,6 @@ func (s *eventSource) ending() bool {
 	}
 }
 
-// input.Stream owns escape deadlines and clipboard interpretation so this
-// transport only decides channel delivery and session termination.
 func (s *eventSource) run() {
 	defer close(s.done)
 	defer close(s.events)

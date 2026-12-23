@@ -8,8 +8,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// A shared baseline lets independently rendered atoms compose without flattening
-// fractions or scripts. above and below are row distances from that baseline.
+// box is a part of a formula. above and below are the numbers of rows over and under its
+// baseline.
 type box struct {
 	width, above, below int
 	marks               []mark
@@ -22,7 +22,7 @@ type mark struct {
 
 func (b *box) empty() bool { return len(b.marks) == 0 }
 
-// Structural glyphs belong to the caller and can contain tabs or controls.
+// glyph expands tabs, because the caller chooses the glyphs.
 func glyph(value string, style grid.Style) box {
 	return atom(text.Of(value, style).ExpandTabs())
 }
@@ -44,8 +44,7 @@ func horizontal(parts ...box) box {
 	return out
 }
 
-// A placement owns its bounds. Explicit glue advances the baseline even
-// without ink. A filtered glyph cannot introduce a row above or below it.
+// add places part at an offset. An empty part only adds its width.
 func (b *box) add(part box, dx, dy int) {
 	b.width = max(b.width, dx+part.width)
 	if part.empty() {
@@ -66,7 +65,7 @@ func stack(numerator, denominator box, rule bool, glyphs Glyphs, style grid.Styl
 	if rule {
 		width += 2
 	}
-	// Even an empty numerator or denominator has its own place.
+	// An empty numerator or denominator still takes a row.
 	out := box{width: width, above: 1, below: 1}
 	out.add(numerator, (width-numerator.width)/2, -1-numerator.below)
 	out.add(denominator, (width-denominator.width)/2, 1+denominator.above)
@@ -78,8 +77,8 @@ func stack(numerator, denominator box, rule bool, glyphs Glyphs, style grid.Styl
 	return out
 }
 
-// A scripted operator keeps its class. Its right edge now belongs to
-// the scripts, even when the base was a spelled name.
+// withScripts keeps the class of the base. With scripts behind it, a name no longer ends in
+// a letter.
 func (base item) withScripts(upper, lower box) item {
 	if upper.empty() && lower.empty() {
 		return base
@@ -91,8 +90,6 @@ func (base item) withScripts(upper, lower box) item {
 	return base
 }
 
-// A stacked relation needs its annotation above the relation; a superscript
-// would instead change the meaning of the neighboring operand.
 func annotated(base, annotation box) box {
 	if annotation.empty() {
 		return base
@@ -104,8 +101,7 @@ func annotated(base, annotation box) box {
 	return out
 }
 
-// A terminal cannot tuck an index into a radical. Placing it before the sign
-// keeps a root index distinct from a power of the radicand.
+// indexed puts the index before the sign, because it does not fit into it.
 func indexed(root item, index box) item {
 	if index.empty() {
 		return root
@@ -157,9 +153,8 @@ func delimiter(above, below int, glyphs Delimiter, style grid.Style) box {
 	return out
 }
 
-// A radical sign rises to the top of its content. The overline sits
-// one row higher. The displayed sign also determines whether the radical
-// starts with a word that needs separating from the previous operand.
+// radical draws a sign as high as content and a line above it. A sign in letters, such as
+// sqrt, must be kept apart from a letter before it.
 func radical(content box, glyphs Glyphs, textStyle, ruleStyle grid.Style) item {
 	shown := text.Of(glyphs.Radical, textStyle).ExpandTabs()
 	leading, _ := edges(shown.String(), true)
@@ -180,16 +175,15 @@ func radical(content box, glyphs Glyphs, textStyle, ruleStyle grid.Style) item {
 	return item{box: horizontal(sign, overlined(content, glyphs, ruleStyle)), leading: leading}
 }
 
-// Horizontal composition appends left to right. Stacking, scripts and
-// annotations place their children on disjoint rows or after the base,
-// so each row is already in column order.
+// lines needs the marks of each row in column order. This is always so, because parts are
+// added from left to right or on rows of their own.
 func (b *box) lines() ([]text.Line, int, error) {
 	if len(b.marks) == 0 {
 		return nil, 0, nil
 	}
 	type row struct{ capacity, end int }
 	rows := make([]row, b.above+b.below+1)
-	// Each mark away from column zero may need one extra span of padding.
+	// One more span for the space before the mark.
 	for _, m := range b.marks {
 		r := &rows[m.y+b.above]
 		r.capacity += len(m.value)

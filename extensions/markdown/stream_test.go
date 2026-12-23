@@ -151,10 +151,6 @@ func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 	}
 }
 
-// A streamed reply must not have an extension render code again on every
-// revision: a block can no longer change once the next one has opened, an item
-// of a list once the next item has, whether a blank line inside an item or one
-// between items makes the list loose, and a block in a quotation likewise.
 func TestCodeIsNotRenderedAgainOnceTheNextBlockOrItemOpens(t *testing.T) {
 	var rendered []string
 	look := markdown.Look{RenderCode: func(_ context.Context, _, source string) (grid.Drawable, error) {
@@ -225,8 +221,6 @@ func TestStreamBudgetRefusesWithoutChangingLanguageOrSource(t *testing.T) {
 	}
 }
 
-// The label is an external contract: registries and documents written outside this
-// module name Markdown by this exact spelling.
 func TestFormatIsTheMarkdownLabel(t *testing.T) {
 	if markdown.Format != "markdown" {
 		t.Fatalf("Format = %q", markdown.Format)

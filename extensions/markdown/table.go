@@ -11,9 +11,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// tableColumnFloor is the smallest column that still reads as a column. A table
-// that cannot afford this much room per non-empty column becomes records instead
-// of preserving a grid whose cells are mostly vertical fragments.
+// tableColumnFloor is the least width of a column that has more to show. A table without
+// that much room shows its rows as records.
 const tableColumnFloor = 4
 
 type table struct {
@@ -41,8 +40,8 @@ func columnAlignments(in []east.Alignment) []layout.Align {
 	return out
 }
 
-// ends maps completed logical rows (including the header rule) to
-// exclusive display ends. The layout points only to its own table.
+// placedTable is a table at one width. ends has the number of display rows up to the end of
+// each table row, including the line below the header.
 type placedTable struct {
 	wrappedRows
 	source       *table
@@ -55,8 +54,7 @@ func (t *table) layout(_ context.Context, room int, earlier placedBody) (placedB
 		return wrappedRows(t.appendRecords(nil, room)), 0, nil
 	}
 	placed := &placedTable{source: t, widths: widths, ends: make([]int, len(t.rows))}
-	// The parser can reinterpret any line of a growing GFM paragraph.
-	// Compare the resulting styled fields, including links and boundaries.
+	// New text can change how earlier lines are read, so compare the cells.
 	from, kept := 0, 0
 	if old, ok := earlier.(*placedTable); ok && slices.Equal(widths, old.widths) && slices.Equal(t.aligns, old.source.aligns) {
 		for from < min(len(t.rows), len(old.source.rows)) && slices.EqualFunc(t.rows[from], old.source.rows[from], slices.Equal[text.Line]) {
@@ -76,10 +74,8 @@ func (t *table) layout(_ context.Context, room int, earlier placedBody) (placedB
 	return placed, kept, nil
 }
 
-// columnWidths allocates the room left after separators. Compact columns reach
-// their natural width first; columns still growing share the remainder. It reports
-// false when even the readable floors do not fit, which is the point at which a
-// record layout communicates the table better than a grid.
+// columnWidths gives narrow columns their natural width first and divides the rest among
+// the others. It returns false if not even the least widths fit.
 func (t *table) columnWidths(room int) ([]int, bool) {
 	measures := t.measureColumns()
 	if len(measures) == 0 {
@@ -107,8 +103,8 @@ func (t *table) measureColumns() []columnMeasure {
 		for column, cell := range row {
 			measure := &measures[column]
 			measure.natural = max(measure.natural, cell.Width())
-			// Wrapping preserves an oversized grapheme; a narrower grid column
-			// would let that atom displace or hide the fields beside it.
+			// A grapheme cluster cannot be split, so a column must be as wide as its widest
+			// one.
 			for cluster := range cell.Clusters() {
 				measure.indivisible = max(measure.indivisible, grid.ClusterWidth(cluster.Text))
 			}
@@ -125,9 +121,8 @@ func (t *table) separatorWidth(columns int) int {
 	return width
 }
 
-// growColumns water-fills every column still below its natural width. A column that
-// reaches its target leaves the next round, so compact columns do not consume the
-// same share as content that can still use it.
+// growColumns divides remaining equally among the columns below their natural width. What
+// one of them does not need goes to the others.
 func (t *table) growColumns(widths []int, measures []columnMeasure, remaining int) {
 	pending := make([]int, 0, len(widths))
 	for i := range widths {
@@ -142,8 +137,6 @@ func (t *table) growColumns(widths []int, measures []columnMeasure, remaining in
 		}
 		rest, left := settleColumns(widths, measures, pending, share, remaining)
 		if len(rest) < len(pending) {
-			// Finishing a column first is what lets the width it did not need reach
-			// the ones that are still short.
 			pending, remaining = rest, left
 			continue
 		}
@@ -176,8 +169,7 @@ func scatter(widths, pending []int, n int) {
 	}
 }
 
-// appendRow adds every physical row one logical row wraps into, so a cell that took
-// two rows leaves the cells beside it padded rather than shifted.
+// appendRow adds the display rows of one table row, which is as high as its highest cell.
 func (t *table) appendRow(dst []text.Wrapped, cells []text.Line, widths []int) []text.Wrapped {
 	wrapped := make([][]text.Wrapped, len(widths))
 	height := 1
@@ -217,8 +209,8 @@ func (t *table) ruleLine(widths []int) text.Line {
 	return out
 }
 
-// In narrow layouts the heading cells label each record. A table
-// consisting of only its header still shows the heading values once.
+// appendRecords shows each row as lines of heading and value. A table of only a header
+// shows the headings as values.
 func (t *table) appendRecords(dst []text.Wrapped, room int) []text.Wrapped {
 	var keys []text.Line
 	records := t.rows

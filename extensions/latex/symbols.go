@@ -23,8 +23,7 @@ const (
 )
 
 func (p *formulaParser) namedMacro(name string, context formulaContext) (item, error) {
-	// TeX functions display their names. Asking the symbol backend for
-	// a function glyph panics even for ordinary input such as \sin.
+	// go-latex panics for the glyph of a function such as \sin. TeX shows its name.
 	if function := name[1:]; symbols.FunctionNames.Has(function) {
 		kind := op
 		if context.mode == textMode {
@@ -58,8 +57,7 @@ func (mode formulaMode) textSymbol(name string) bool {
 		return true
 	}
 	if mode == operatorMode {
-		// Operator names keep mathematical structure while these punctuation marks
-		// have their text meaning, as in amsopn's newmcodes.
+		// In the name of an operator these are text characters, as in amsopn.
 		switch name {
 		case "*", "-", "/", ":", "'", ".":
 			return true
@@ -68,10 +66,8 @@ func (mode formulaMode) textSymbol(name string) bool {
 	return false
 }
 
-// symbolResolver memoises only symbols the dependency successfully resolves.
-// Unknown macro names come from untrusted formula source and are deliberately not
-// retained: caching failures would turn distinct invalid inputs into process-lifetime
-// global state.
+// symbolResolver keeps only symbols that exist. Unknown names come from the source and
+// could fill the memory.
 type symbolResolver struct {
 	mu    sync.RWMutex
 	cache map[string]string
@@ -98,20 +94,20 @@ func (r *symbolResolver) resolve(name string) (string, error) {
 	if r.cache == nil {
 		r.cache = make(map[string]string)
 	}
-	// A cached macro must not keep the formula's source allocation alive.
+	// Clone the name, because it points into the source.
 	r.cache[strings.Clone(name)] = value
 	return value, nil
 }
 
 func resolveSymbol(name string) (value string, err error) {
 	if name == `\|` {
-		// go-latex reads \| as a single bar; TeX's \| is the double bar \Vert.
+		// go-latex reads \| as a single bar, but in TeX it is the double bar \Vert.
 		name = `\Vert`
 	}
 	canvas := drawtex.New()
 	backend := ttf.New(canvas)
-	// go-latex v0.3.0 reports unknown symbols by panicking with an
-	// error. Do not turn a runtime fault into an unsupported macro.
+	// go-latex v0.3.0 panics with an error for an unknown symbol. A runtime error is a
+	// failure of another kind.
 	defer func() {
 		switch failure := recover().(type) {
 		case nil:
@@ -133,8 +129,8 @@ func resolveSymbol(name string) (value string, err error) {
 	return "", fmt.Errorf("no terminal glyph for %s", name)
 }
 
-// asciiGlyphs spells the glyphs that have an ASCII form. It is keyed by glyph
-// rather than macro, so aliases agree: \to spells as \rightarrow does.
+// asciiGlyphs has the glyphs with an ASCII form. Its keys are glyphs and not macros, so
+// that \to and \rightarrow give the same.
 var asciiGlyphs = spellingsByGlyph(map[string]string{
 	"*":        "⋅∗⋆∙",
 	"x":        "×",
@@ -168,8 +164,7 @@ func spellingsByGlyph(glyphsBySpelling map[string]string) map[string]string {
 	return spellings
 }
 
-// asciiSymbol keeps a glyph that is already ASCII and spells by name only a
-// glyph without an ASCII form.
+// asciiSymbol spells a glyph by the name of its macro only if it has no other ASCII form.
 func asciiSymbol(name, glyph string) string {
 	if isASCII(glyph) {
 		return glyph

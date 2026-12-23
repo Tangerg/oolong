@@ -144,8 +144,6 @@ func benchmarkMixedSource(size int) string {
 	return source.String()
 }
 
-// Streaming a whole document in transport-sized chunks, preparing each revision
-// at the reader's width as a UI owner would, measures what a reply costs end to end.
 func BenchmarkMarkdownStreamedDocument(b *testing.B) {
 	const width, chunk = 100, 64
 	for _, size := range []int{16 << 10, 64 << 10} {
@@ -179,8 +177,6 @@ func benchmarkStream(b *testing.B, source string, width, chunk int) {
 	})
 }
 
-// An open fence grows by lines that never change, so streaming a long one
-// should cost about each revision's new lines, as any other block's text does.
 func BenchmarkMarkdownStreamedFence(b *testing.B) {
 	const width, chunk = 100, 64
 	for _, size := range []int{16 << 10, 64 << 10} {
@@ -194,9 +190,6 @@ func BenchmarkMarkdownStreamedFence(b *testing.B) {
 	}
 }
 
-// A reply that is one long list or quotation grows by items or blocks that never
-// change once the next one opens, so streaming it should cost about each
-// revision's new ones, as a document of separate blocks does.
 func BenchmarkMarkdownStreamedContainer(b *testing.B) {
 	const width, chunk = 100, 64
 	steps := func(i int) string {

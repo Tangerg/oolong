@@ -267,7 +267,6 @@ func TestResizeIntakeKeepsTheLatestWindow(t *testing.T) {
 	}
 }
 
-// A stopped source leaves ownership of the in-flight read with the channel.
 func TestAStoppedSourceStopsTakingTheSessionsBytes(t *testing.T) {
 	for _, end := range []string{"close", "cancel"} {
 		t.Run(end, func(t *testing.T) {

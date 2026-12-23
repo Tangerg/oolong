@@ -11,9 +11,8 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// class is a TeX math atom class. Space between neighbouring atoms belongs to
-// the pair of classes, never to a glyph: a minus sign that opens a list stays
-// against its operand, and a function name stays apart from its argument.
+// class is the class of an atom in TeX. The space between two atoms depends on both of
+// their classes.
 type class uint8
 
 const (
@@ -24,16 +23,14 @@ const (
 	opening
 	closing
 	punct
-	// glue is space the source wrote explicitly. It is not an atom, so the
-	// atoms on either side still space each other by their own classes.
+	// glue is a space from the source. It is not an atom, so its neighbors also get the
+	// space of their classes.
 	glue
 )
 
-// TeXbook chapter 18 spaces each pair of atoms by this table, less the Inner
-// class, which this renderer never forms. A terminal column is the smallest
-// space it can draw, so thin, medium and thick spaces all take one; the
-// table's parenthesised entries are the unscripted ones, which vanish in
-// scripts. Pairs that binary reclassification rules out are tight.
+// The spaces between two atoms, from chapter 18 of the TeXbook without the class Inner.
+// Thin, medium and thick ones all take one column. An unscripted one is left out within
+// scripts.
 const (
 	tight = iota
 	spaced
@@ -50,14 +47,13 @@ var spacing = [glue][glue]uint8{
 	punct:   {unscripted, unscripted, tight, unscripted, unscripted, unscripted, unscripted},
 }
 
-// classOf follows go-latex's symbol sets, which carry matplotlib's spacing
-// rules; the cases before them are where TeX's plain format classes a symbol
-// differently, or where an alias resolves to a classed symbol's glyph.
+// classOf uses the symbol sets of go-latex, which come from matplotlib. The first cases
+// correct them where plain TeX differs.
 func classOf(name string) class {
 	switch name {
 	case ".", `\dots`:
-		// A decimal point is ordinary. Inner dots would take a thin space on
-		// both sides, wider than the terms they stand for once it is a column.
+		// A period can be a decimal point. For dots TeX's class Inner would put a space on
+		// both sides.
 		return ord
 	case "!":
 		return closing
@@ -86,9 +82,8 @@ func classOf(name string) class {
 	}
 }
 
-// edge is the glyph an atom presents to a neighbour on the baseline. A symbol
-// spelled as a word must not run into an adjacent letter, or ASCII output reads
-// \alpha\beta as one name.
+// edge is how the text of an atom begins or ends. A symbol spelled as a word must not touch
+// a letter, or \alpha\beta would read as one name in ASCII.
 type edge uint8
 
 const (
@@ -97,9 +92,8 @@ const (
 	word
 )
 
-// edges reports what a symbol's text presents to its neighbours. Only an ASCII
-// spelling of a glyph can be a word: a function name is the author's own text,
-// and a literal is a single grapheme.
+// edges returns how shown begins and ends. Only the ASCII spelling of a symbol counts as a
+// word.
 func edges(shown string, spelled bool) (leading, trailing edge) {
 	if spelled && utf8.RuneCountInString(shown) > 1 && !strings.ContainsFunc(shown, notLetter) {
 		return word, word
@@ -118,19 +112,17 @@ func alphanumeric(value rune) edge {
 	return blank
 }
 
-// item is a parsed atom with what its neighbours need to space it.
+// item is an atom and what its spacing depends on.
 type item struct {
 	box
 	class             class
 	leading, trailing edge
-	// Explicit spacing before this item, in columns. Glue contributes
-	// spacing to the next item without placing a symbol of its own.
+	// skip is the space from the source before the item, in columns. It can be negative.
 	skip int
 }
 
 func symbolItem(shown string, class class, spelled bool, style grid.Style) item {
 	leading, trailing := edges(shown, spelled)
-	// The parser has already separated whitespace and validated the formula.
 	return item{box: atom(text.Of(shown, style)), class: class, leading: leading, trailing: trailing}
 }
 
@@ -138,8 +130,7 @@ func glueItem(columns int) item {
 	return item{class: glue, skip: columns}
 }
 
-// list is one math list as the parser reads it: its atoms, the explicit glue
-// written before each of them, and the glue after the last.
+// list is a sequence of atoms. after is the space from the source behind the last one.
 type list struct {
 	atoms []item
 	after int
@@ -155,9 +146,9 @@ func (l *list) add(next item) {
 	l.after = 0
 }
 
-// set places the atoms on one baseline as a single ordinary atom.
+// set places the atoms on one baseline and returns them as one ordinary atom.
 func (l *list) set(script bool) item {
-	// Braces around a single atom reset its class but keep its layout.
+	// Braces around a single atom only reset its class.
 	if len(l.atoms) == 1 && l.atoms[0].skip <= 0 && l.after <= 0 {
 		a := l.atoms[0]
 		return item{box: a.box, leading: a.leading, trailing: a.trailing}
@@ -188,9 +179,8 @@ func (l *list) set(script bool) item {
 	return out
 }
 
-// reclassify applies TeX's rule that a binary operator needs an operand on
-// each side: one that opens the list, follows another operator, or meets a
-// relation, closing or punctuation is ordinary, as a unary minus is.
+// reclassify applies TeX's rule that a binary operator without an operand on each side is
+// ordinary, such as a minus sign at the start.
 func (l *list) reclassify() {
 	atoms := l.atoms
 	for i := range atoms {
@@ -217,9 +207,8 @@ func (l *list) reclassify() {
 	}
 }
 
-// gapBetween adds the space the classes of two neighbours call for to the glue
-// written between them. A word keeps a column from an adjacent letter even
-// against negative glue, since nothing else would tell the two apart.
+// gapBetween keeps one column between a word and a letter, even if the source takes space
+// away.
 func gapBetween(left, right item, script bool) int {
 	gap := right.skip
 	switch spacing[left.class][right.class] {

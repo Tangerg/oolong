@@ -12,20 +12,18 @@ import (
 	"github.com/Tangerg/oolong/ui/core/term"
 )
 
-// The PTY slot belongs to the server, so competing installers cannot coordinate
-// with a lock on either adapter. Registration ends before the server starts.
+// installMu is global, because two adapters can compete for the handler of one server.
 var installMu sync.Mutex
 
-// Adapter binds the PTY request and the application handler for each SSH channel.
-// Install one adapter per server before Serve. A connection may multiplex sessions.
-// An Adapter must not be copied after installation.
+// Adapter connects the PTY of each session with the handler of the application. Use one for
+// each server and install it before Serve. An Adapter must not be copied after first use.
 type Adapter struct {
 	mu       sync.Mutex
 	sessions map[charmssh.Session]*terminalBinding
 }
 
-// Install claims the vacant PTY handler for emulation. PTY admission belongs to
-// server.PtyCallback, which runs before the SSH request loop commits a channel to a PTY.
+// Install takes the PTY handler of the server and fails if there already is one. Use
+// server.PtyCallback to refuse a PTY.
 func (a *Adapter) Install(server *charmssh.Server) error {
 	if server == nil {
 		return errors.New("ssh: server is required")
@@ -68,9 +66,8 @@ func (a *Adapter) Install(server *charmssh.Server) error {
 	return nil
 }
 
-// Bind takes the original session supplied by the server handler. Keep the returned
-// handle before decorating that session; channel identity does not depend on wrappers
-// used for authentication, logging or routing.
+// Bind takes the session as the server has passed it to its handler, before anything wraps
+// it.
 func (a *Adapter) Bind(session charmssh.Session) (*Terminal, error) {
 	if session == nil || !reflect.ValueOf(session).Comparable() {
 		return nil, errors.New("ssh: original handler session required")
@@ -90,8 +87,7 @@ func (a *Adapter) Bind(session charmssh.Session) (*Terminal, error) {
 	return &Terminal{binding: terminal}, nil
 }
 
-// Terminal is the emulated PTY accepted for one channel. Its window listener
-// starts during the PTY request. Terminal modes and input belong to a later Open.
+// Terminal is the PTY of one session. Nothing is read or written before [Terminal.Open].
 type Terminal struct{ binding *terminalBinding }
 
 type terminalBinding struct {
@@ -127,12 +123,13 @@ func (t *terminalBinding) release() {
 	}
 }
 
-// Open acquires input and modes once, after the application accepted the session.
-// Close the host after Run. The surrounding SSH handler owns exit status and the channel.
+// Open sets the modes of the terminal and starts to read the session. It can succeed only
+// once. Close the host after Run. The channel and the exit status stay with the handler of
+// the session.
 func (t *Terminal) Open(cfg term.Config) (*Host, error) { return t.binding.open(cfg) }
 
-// open refuses an invalid configuration before claiming the terminal, so the
-// refusal leaves the session's one open available.
+// open checks cfg first. A mistake in it must not use up the only chance to open the
+// terminal.
 func (t *terminalBinding) open(cfg term.Config) (*Host, error) {
 	env := newEnvironment(t.session.Environ())
 	env.set("TERM", t.name)

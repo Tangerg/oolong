@@ -13,8 +13,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// Comparing complete cells includes links and styles, not just visible text.
-// Full-source parsing is the oracle for every possible transport partition.
 func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 	for _, source := range []string{
 		"plain text", "$$\n\\frac{a}{b}\n$$\n", "```math\nx^2\n```\n", "$$\nnot closed",
@@ -78,9 +76,6 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 	})
 }
 
-// A render that keeps an earlier snapshot's settled blocks must equal rendering
-// the same source from scratch: cells, text rows and diagnostics, both at the
-// width the earlier layout was carried from and at another.
 func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 	for _, source := range []string{
 		"para\n#\n\nnext\n", "para\n#foo\nmore\n", "a\n---\nb\n", "intro\n| a | b |\n| - | - |\n| 1 | 2 |\n\nafter\n",
@@ -95,20 +90,17 @@ func FuzzKeptBlocksRenderLikeAWholeRender(f *testing.F) {
 		"\x00a\xff\xfe\r\n\r\n```go\r\nx🍵\r\ny\r\n```\r\nafter\r\n",
 		"one\r\r> \x00猫\r>\r> \xff\n\n- a\r\n- b\r\n", "[a]: /a\r\n\r\n[a]\r\n\r\n[b]\r\n\r\n[b]: /b\n",
 		"# h\n\n> - q\n>   - r\n>\n> s\n\n---\n\nend", "a\n\n\n\nb\n\n\n", "- a\n  b\n\n  c\n- d\n",
-		// Enough blocks and rows to fill several shared arrays.
+		// long enough to fill several chunks of the shared sequences
 		strings.Repeat("- item\n\npara with some words\n\n", 30),
-		// Fences that grow while open and settle once their closing line ends.
 		"```\nfirst\n    ```\n\n*second*\n```\n\nafter\n", "intro\n  ~~~~ go\n   x\n\t\ty\n ~~~\n~~~~~  \nz\n",
 		"```\n```\n```math\nx^2\n```\n", "> ```\n> a\n\n- ```\n  b\n", "```\n" + strings.Repeat("ab\n", 66) + "a long code line that wraps at narrow widths\n```\nend",
 		"    ```\n``` x`y\n````\n```\n````\n\n````\nopen to the end",
-		// Lists whose items settle while later ones change the list's shape.
 		"- a\n- b\n- c\n\n- d\n", "- a\n- b\n\n---\nafter\n", "- a\n\n  b\n- c\n- d\n", "8. a\n9. b\n10. c\n11. d\n",
 		"3) a\n3) b\n3) c\n", "-\n-\n\n- a\n  b\n", "-\n\n  foo\n- b\n", "- a\nlazy\n- b\nlazy\n", " - a\n  - b\n - c\n",
 		"1. a\n   ```\n   x\n\n   ```\n2. b\n\n   - c\n   - d\n3. e\n", "- ```\n  x\n\n- b\n", "- a\n- b\n* * *\n- c\n",
 		"- a\n- b\n---\n", "para\n1. a\n2. b\n", "-\ta\n-\tb\n\t- c\n", "- a\n  - b\n\n  - c\n- d\n",
 		"- ```bad\n  x\n  ```\n- ```bad\n  y\n  ```\n- z\n", strings.Repeat("- item\n", 70) + "- last",
 		"1. 1. a\n2. 1. b\n3. 1. c\n", "- a\n\n  b\n- c\n  ```\n  x\n  ```\n- d\n",
-		// Quotations whose blocks settle while later ones arrive.
 		"> intro\n>\n> 8. first\n> 9. next\n> 10. last\n\nend\n",
 		"> a\n>\n> ```go\n> code\n> ```\n> after\n\nend\n",
 		"> a\n>\n> [a]: /target\n>\n> [a]\n\n[a]\n",
@@ -161,8 +153,7 @@ func keepsLikeAWholeRender(t *testing.T, source string, look *Look, chunk int) {
 		if got == nil {
 			break
 		}
-		// The carried layout is at the width the earlier snapshot was
-		// prepared at, so that width is read first, before another replaces it.
+		// prepared comes first, because reading another width replaces the carried layout.
 		width := 24 + 16*(at/chunk/2%2)
 		for _, w := range []int{prepared, width, 61} {
 			if !sameCells(cells(t, got, w), cells(t, want, w)) || !reflect.DeepEqual(got.Rows(w), want.Rows(w)) {
@@ -193,8 +184,6 @@ func cells(t *testing.T, body grid.Drawable, width int) [][]grid.Cell {
 	return rows
 }
 
-// Render returns a parse error or an ordered list of extension diagnostics.
-// Compare the whole list, including repeated failures and their block numbers.
 func sameDiagnostics(got, want error) bool {
 	if got == nil || want == nil || errors.Is(want, ErrBlockNestingLimit) {
 		return errors.Is(got, want)

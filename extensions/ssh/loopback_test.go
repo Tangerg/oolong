@@ -22,15 +22,6 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 )
 
-// These run against a real SSH server and a real client, because the thing being
-// checked is what the dependency does and not what this package believes it does.
-//
-// Three facts have to hold at once for an interface to work over a session, and a
-// mode that gives two of them is no use: Run must be the only reader of the channel,
-// the only consumer of its window changes, and its frames must reach the client as
-// the bytes it wrote. Nothing short of an accepted connection demonstrates any of
-// them — a stand-in session answers whatever it was told to.
-
 func serveClient(t *testing.T, adapter *ssh.Adapter, run func(*ssh.Adapter, charmssh.Session), options ...charmssh.Option) *gossh.Client {
 	t.Helper()
 	var listen net.ListenConfig
@@ -51,10 +42,7 @@ func serveClient(t *testing.T, adapter *ssh.Adapter, run func(*ssh.Adapter, char
 	t.Cleanup(func() { _ = server.Close() })
 
 	client, err := gossh.Dial("tcp", listener.Addr().String(), &gossh.ClientConfig{
-		User: "oolong",
-		// The server generates a key of its own on the first connection and the
-		// test has no way to know it in advance. What is being connected to is a
-		// listener this test just opened on the loopback interface.
+		User:            "oolong",
 		HostKeyCallback: gossh.InsecureIgnoreHostKey(), //nolint:gosec // loopback test server
 		Timeout:         10 * time.Second,
 	})
@@ -137,9 +125,6 @@ func TestAKeystrokeReachesTheProgramOverARealSession(t *testing.T) {
 	}
 }
 
-// resizeReader quits once it is drawn into a surface of the size the client asked
-// for. A window change is the program's own event and is never offered to a
-// component, so what it did is read off the geometry everything is drawn against.
 type resizeReader struct {
 	runtime *program.Runtime
 	sizes   chan [2]int
@@ -169,9 +154,8 @@ func TestAWindowChangeReachesTheProgramOverARealSession(t *testing.T) {
 			},
 		})
 	})
-	// The input pipe is held open for the length of the test: a client session with
-	// no stdin of its own closes its write side as soon as it starts, and a closed
-	// channel takes no further requests.
+	// A session without a standard input closes its side of the channel, which then takes
+	// no more requests.
 	if _, err := client.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
@@ -182,9 +166,8 @@ func TestAWindowChangeReachesTheProgramOverARealSession(t *testing.T) {
 	if err := client.Shell(); err != nil {
 		t.Fatal(err)
 	}
-	// The first frame is what says the program is running and has already asked the
-	// session about its terminal. Asking before that answers nothing — and the
-	// library writes the new window into the same value the handler reads there.
+	// The first output shows that the program has read the opening size, which the library
+	// updates in place.
 	if _, err := out.Read(make([]byte, 1)); err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +211,6 @@ func (c *canvas) Draw(view grid.View) {
 
 func (*canvas) Handle(input.Event) bool { return false }
 
-// lineFeedPainter keeps the one rule a painter has — it leaves the cursor where it
-// found it — and writes a line feed of its own to get to the row below.
 type lineFeedPainter struct{}
 
 func (lineFeedPainter) Paint(w grid.PaintContext) error {
@@ -239,8 +220,6 @@ func (lineFeedPainter) Paint(w grid.PaintContext) error {
 
 func (lineFeedPainter) Erase(grid.PaintContext) error { return nil }
 
-// movingPainter does the same thing the session can carry: it goes down a row by
-// asking the terminal to, rather than by writing the byte that means it.
 type movingPainter struct{}
 
 func (movingPainter) Paint(w grid.PaintContext) error {
@@ -289,15 +268,6 @@ func TestAFrameReachesTheClientAsTheBytesItWasWritten(t *testing.T) {
 }
 
 func TestAFrameTheSessionCannotCarryIsRefusedRatherThanRewritten(t *testing.T) {
-	// A painter writes bytes this library did not compose, and is free to write a
-	// line feed of its own. The emulation would add a carriage return to it and move
-	// what the painter drew next to the first column — so the session says it cannot
-	// carry that byte instead of carrying something else.
-	//
-	// Refusing a frame is not the session breaking. Run turned the client's terminal
-	// on for the duration of the call and nothing else will turn it off, so the
-	// modes it entered have to be left on the way out of a refusal exactly as they
-	// are on the way out of a normal exit.
 	features := term.Features{Mouse: true, Focus: true, Keyboard: term.KeyboardCompatible}
 	modes, err := term.Config{AltScreen: true, Features: features}.Modes(nil)
 	if err != nil {
@@ -381,7 +351,8 @@ func awaitSSH[T any](t *testing.T, result <-chan T) T {
 	}
 }
 
-// An acknowledgement on this channel follows every earlier window-change on it.
+// The server answers requests in order, so every earlier one has arrived when the reply
+// does.
 func synchronizeRequests(t *testing.T, session *gossh.Session) {
 	t.Helper()
 	done := make(chan error, 1)
@@ -467,7 +438,6 @@ func TestSessionClaimsAreIndependentOnOneConnection(t *testing.T) {
 		}
 		done <- errors.Join(sizeErr, writeErr, claimErr, host.Close())
 	})
-	// A channel with a granted PTY may end without ever starting a shell.
 	dropped := requestSession(t, client, 15, 70)
 	if err := dropped.Close(); err != nil {
 		t.Fatal(err)

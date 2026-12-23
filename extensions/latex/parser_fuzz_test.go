@@ -7,7 +7,6 @@ import (
 	"github.com/Tangerg/oolong/extensions/latex"
 )
 
-// A repertoire changes symbol spelling, never the supported grammar.
 func FuzzGlyphsChooseSpellingAndNotSupport(f *testing.F) {
 	for _, source := range []string{
 		`x`, `\frac{a}{b}`, `\sqrt{x_1^2}`, `\sum_{i=0}^{n} i`, `\unknown{value}`,

@@ -5,9 +5,6 @@ import (
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// The accessors below read one body kind out of a block for assertions; a block
-// of another kind reads as empty.
-
 func (b Block) lines() []text.Line {
 	lines, _ := b.body.(textBody)
 	return lines

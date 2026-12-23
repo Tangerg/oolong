@@ -16,17 +16,17 @@ import (
 
 const (
 	maxBlockNesting = 256
-	// Math must claim its opening delimiter before Goldmark's paragraph parser.
+	// mathBlockPriority comes before Goldmark's paragraph parser, which would take the
+	// opening line.
 	mathBlockPriority = 650
 )
 
-// ErrBlockNestingLimit reports excessive block nesting in the source being parsed.
 var ErrBlockNestingLimit = fmt.Errorf("markdown: more than %d simultaneously open blocks", maxBlockNesting)
 
 type blockNestingExceeded struct{}
 
-// Goldmark can split one paragraph into definitions, text and a table.
-// Only openings observed before those transformations are parse boundaries.
+// blockContext records where blocks open. Goldmark splits a paragraph into definitions,
+// text and a table only later, and a parse cannot resume between those.
 type blockContext struct {
 	gparser.Context
 	reader gtext.Reader
@@ -34,8 +34,8 @@ type blockContext struct {
 	prior  referenceSet
 }
 
-// Goldmark has already selected the first definition of each label. Its
-// references point into the AST, so only their values may outlive the parse.
+// referenceSet has copies of the link definitions. Goldmark's own point into the syntax
+// tree and would keep it in memory.
 type referenceSet map[string]gparser.Reference
 
 func detachReferences(refs []gparser.Reference) referenceSet {
@@ -47,7 +47,8 @@ func detachReferences(refs []gparser.Reference) referenceSet {
 	return resolved
 }
 
-// Resolve settled labels without registering all of them on every append.
+// Reference also finds the definitions of earlier renders, without registering all of them
+// again.
 func (c *blockContext) Reference(label string) (gparser.Reference, bool) {
 	if ref, ok := c.prior[label]; ok {
 		return ref, true
@@ -61,9 +62,8 @@ func (c *blockContext) SetOpenedBlocks(blocks []gparser.Block) {
 	}
 	if n := len(blocks); n > len(c.OpenedBlocks()) {
 		node := blocks[n-1].Node
-		// A tab after a quotation marker contributes virtual padding.
-		// Goldmark can count it as bytes past this line. Anchor the
-		// opening on the actual line while the reader still knows it.
+		// After a quotation marker Goldmark can count the padding of a tab as bytes. The
+		// position is then past the line.
 		if _, line := c.reader.Position(); node.Pos() >= line.Stop {
 			node.SetPos(line.Stop - 1)
 		}
@@ -87,8 +87,8 @@ func (c *blockContext) opening(node ast.Node) int {
 }
 
 func (c *blockContext) parse(source []byte) (root ast.Node, err error) {
-	// Goldmark exposes each opened block but no error return; only this private
-	// unwind crosses its callback stack, before parsing another nesting level.
+	// Goldmark's callbacks cannot return an error, so exceeding the nesting limit unwinds
+	// with a panic.
 	defer func() {
 		switch failure := recover().(type) {
 		case nil:
@@ -102,8 +102,7 @@ func (c *blockContext) parse(source []byte) (root ast.Node, err error) {
 	return parser().Parse(c.reader, gparser.WithContext(c)), nil
 }
 
-// Each parse has its own context, so one lazily initialized parser can safely
-// serve full-source snapshots without rebuilding extension priorities per chunk.
+// parser is shared, because all state of a parse is in its context.
 var parser = sync.OnceValue(func() gparser.Parser {
 	return goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
