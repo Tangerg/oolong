@@ -10,10 +10,14 @@ import (
 // query keeps the keyboard, and the list answers the keys bound to it before the query
 // does. The caller decides where both are drawn. Construct it with [NewPicker].
 type Picker[T any] struct {
-	query  *Editor
-	list   *List[T]
-	lookup *Lookup[string, Matches[T]]
-	group  *scene.Group
+	query    *Editor
+	list     *List[T]
+	lookup   *Lookup[string, Matches[T]]
+	group    *scene.Group
+	follower *follower
+	// searched is the revision of the query Source was last asked about. Nil once that
+	// search was given up because the picker had left the screen.
+	searched *uint64
 }
 
 // Matches is what a [Picker] found for a query.
@@ -29,20 +33,22 @@ type Matches[T any] struct {
 type PickerConfig[T any] struct {
 	Query *Editor
 	// List shows the matches and is not focusable from here on. Until it is given a key
-	// map it reads [DefaultPickerKeys]. The query decides its pattern.
+	// map it reads [DefaultPickerKeys]. The query decides its pattern, so setting one
+	// panics.
 	List *List[T]
 	// Content is Query and List as the caller lays them out, and whatever stands beside
 	// them.
 	Content scene.Element
 	// Source finds the matches for a query on the terms of [LookupConfig].Source. The
 	// list is empty while one is awaited. Without a Source the query narrows the items
-	// the list has.
+	// the list has, beginning with the text it has already.
 	Source func(ctx context.Context, query string, deliver func(Matches[T]))
 }
 
 // NewPicker panics without a Query or List, for a List that is already on screen, or
 // for Content that is empty or belongs to another scene relation. Source is not asked
-// before the first edit, [Picker.Reset] or [Picker.Refresh].
+// before the first edit, [Picker.Reset] or [Picker.Refresh]. Edits made while the picker
+// is off the screen wait for its return.
 func NewPicker[T any](config PickerConfig[T]) *Picker[T] {
 	if config.Query == nil || config.List == nil {
 		panic("base: a picker needs Query and List")
@@ -55,11 +61,13 @@ func NewPicker[T any](config PickerConfig[T]) *Picker[T] {
 	}
 	p.group = scene.NewGroup(scene.GroupConfig{
 		Overlay: true, Items: []scene.Item{{Element: config.Content}},
-		Element: scene.ElementConfig{Shortcut: p.answer, Detached: p.Stop},
+		Element: scene.ElementConfig{Shortcut: p.answer, Attached: p.follow, Detached: p.suspend},
 	})
 	p.list.element.SetFocusable(nil)
 	p.list.keys.defaults, p.list.awaiting = pickerKeys, p.Pending
-	p.query.Session().Subscribe(func(ChangeMap) { p.search() })
+	p.follower = p.query.followers.add(p.list.element, nil, p.follow)
+	p.searched = new(p.query.Revision())
+	p.follow()
 	return p
 }
 
@@ -79,11 +87,14 @@ func (p *Picker[T]) Pending() bool {
 // Reset starts a new search from an empty query, whose undo history does not lead back
 // to the previous one.
 func (p *Picker[T]) Reset() {
-	unchanged := p.query.Empty()
+	requireMutable(p.list.element)
+	p.searched = nil
 	p.query.Session().Reset("")
-	if p.lookup == nil {
+	switch {
+	case p.lookup == nil:
 		p.list.navigate(SelectFirst)
-	} else if unchanged {
+	case p.searched == nil:
+		// Off the screen the picker does not follow its query, but this was asked for.
 		p.search()
 	}
 }
@@ -92,11 +103,12 @@ func (p *Picker[T]) Reset() {
 // Without a Source there is nothing to ask: the list narrows new items by itself.
 func (p *Picker[T]) Refresh() {
 	requireMutable(p.list.element)
-	p.search()
+	if p.lookup != nil {
+		p.search()
+	}
 }
 
-// Stop gives up on the matches being looked up. Taking the picker off the screen does
-// the same.
+// Stop gives up on the matches being looked up.
 func (p *Picker[T]) Stop() {
 	requireMutable(p.list.element)
 	if p.Pending() {
@@ -105,19 +117,43 @@ func (p *Picker[T]) Stop() {
 	}
 }
 
-func (p *Picker[T]) search() {
-	query := p.query.Text()
-	if p.lookup == nil {
-		p.list.SetPattern(query)
-	} else if p.lookup.Ask(query) {
-		p.show(Matches[T]{})
+// suspend gives up a search whose matches nobody can see, for the picker to make again
+// when it is back on the screen.
+func (p *Picker[T]) suspend() {
+	if p.Pending() {
+		p.searched = nil
+		p.Stop()
 	}
+}
+
+// follow brings the list in line with the query, whatever has changed about it.
+func (p *Picker[T]) follow() {
+	switch {
+	case p.lookup == nil:
+		p.list.narrow(p.query.Text())
+	case removed(p.Element()) || p.searched != nil && *p.searched == p.query.Revision():
+	default:
+		p.search()
+	}
+}
+
+func (p *Picker[T]) search() {
+	p.searched = new(p.query.Revision())
+	// A Source that delivers before it returns replaces the earlier matches itself. No
+	// other may leave them beside a query they are not for, even by panicking.
+	earlier := p.list.contentRevision
+	defer func() {
+		if p.list.contentRevision == earlier {
+			p.show(Matches[T]{})
+		}
+	}()
+	p.lookup.Ask(p.query.Text())
 }
 
 func (p *Picker[T]) show(found Matches[T]) {
 	requireMutable(p.list.element)
 	p.list.feedback.settle(found.Err)
-	p.list.Reset(found.Pattern, found.Items)
+	p.list.restart(found.Pattern, found.Items)
 }
 
 // answer passes the list the keys typed at the query. Those typed at a control beside

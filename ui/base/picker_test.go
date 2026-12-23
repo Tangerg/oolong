@@ -3,8 +3,10 @@ package base_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"testing"
+	"weak"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -16,9 +18,13 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-// picker lays a query out above its matches, and beside below them.
 func picker(config base.ListConfig[string], source func(context.Context, string, func(base.Matches[string])), beside ...scene.Element) *base.Picker[string] {
-	query, list := base.NewEditor(base.EditorConfig{SingleLine: true}), base.NewList(config)
+	return pickerOver(base.EditorConfig{SingleLine: true}, config, source, beside...)
+}
+
+// pickerOver lays a query out above its matches, and beside below them.
+func pickerOver(over base.EditorConfig, config base.ListConfig[string], source func(context.Context, string, func(base.Matches[string])), beside ...scene.Element) *base.Picker[string] {
+	query, list := base.NewEditor(over), base.NewList(config)
 	items := []scene.Item{{Element: query.Element(), Size: layout.Fixed(1)}, {Element: list.Element(), Size: layout.Fixed(3)}}
 	for _, element := range beside {
 		items = append(items, scene.Item{Element: element, Size: layout.Fixed(1)})
@@ -64,6 +70,34 @@ func TestTheQueryKeepsTheKeyboardWhileItsListIsWorked(t *testing.T) {
 	send(key(input.Enter))
 	if len(picked) != 1 || len(pressed) != 1 {
 		t.Fatalf("enter on the button picked %q and pressed %q", picked, pressed)
+	}
+}
+
+func TestAPickerBeginsWithTheTextOfItsQuery(t *testing.T) {
+	colours := base.ListConfig[string]{Items: []string{"red", "blue"}, Text: itself}
+	var picked []string
+	local := colours
+	local.Act = func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
+		picked = append(picked, item)
+		return scene.Applied, nil
+	}
+	prefilled := base.EditorConfig{Initial: "blue", SingleLine: true}
+	p := pickerOver(prefilled, local, nil)
+	if !slices.Equal(shownItems(p.List()), []string{"blue"}) {
+		t.Fatalf("searching for blue shows %q", shownItems(p.List()))
+	}
+	root := scenetest.For(t).Mount(p.Element())
+	root.Draw(grid.NewSurface(20, 4).View())
+	if root.Handle(key(input.Enter)); !slices.Equal(picked, []string{"blue"}) {
+		t.Fatalf("enter picked %q", picked)
+	}
+
+	// The matches can have been found before the picker was made.
+	var asked inquiries[string, base.Matches[string]]
+	p = pickerOver(prefilled, colours, asked.source)
+	scenetest.For(t).Mount(p.Element())
+	if len(asked) != 0 || p.List().Shown() != 2 {
+		t.Fatalf("before the first edit it asked %q and shows %q", asked.queries(), shownItems(p.List()))
 	}
 }
 
@@ -143,7 +177,27 @@ func TestAMatchFoundAtOnceIsPublishedOnce(t *testing.T) {
 	}
 }
 
-func TestAPickerOffTheScreenGivesUpItsLookup(t *testing.T) {
+func TestASearchThatPanicsLeavesNoMatchesOfAnotherQuery(t *testing.T) {
+	p := picker(base.ListConfig[string]{Text: itself}, func(_ context.Context, query string, deliver func(base.Matches[string])) {
+		if query != "ab" {
+			deliver(base.Matches[string]{Items: []string{query}})
+		}
+		if query != "a" {
+			panic("search failed")
+		}
+	})
+	p.Query().Insert("a")
+	panicking(t, "search failed", func() { p.Query().Insert("b") })
+	if p.Pending() || p.List().Len() != 0 {
+		t.Fatalf("pending = %t, and %q is shown for another query", p.Pending(), shownItems(p.List()))
+	}
+	panicking(t, "search failed", func() { p.Query().Insert("c") })
+	if !slices.Equal(shownItems(p.List()), []string{"abc"}) {
+		t.Fatalf("what was found before the panic is %q", shownItems(p.List()))
+	}
+}
+
+func TestAStoppedPickerSaysSo(t *testing.T) {
 	var asked inquiries[string, base.Matches[string]]
 	p := picker(base.ListConfig[string]{Text: itself}, asked.source)
 	root := semanticOwner(t, p.Element())
@@ -153,12 +207,77 @@ func TestAPickerOffTheScreenGivesUpItsLookup(t *testing.T) {
 	if asked.last().ended() == nil || p.Pending() || root.Progress().ModelRevision == shown {
 		t.Fatal("a stopped picker still waits, or still says so")
 	}
-	p.Reset()
-	testcheck.NoError(t, root.SetContent(scene.NewElement(scene.ElementConfig{})))
-	root.FlushNotifications()
-	if asked.last().ended() == nil || p.Pending() {
-		t.Fatal("a picker taken off the screen still waits")
+}
+
+func TestAPickerOffTheScreenSearchesOnItsReturn(t *testing.T) {
+	var asked inquiries[string, base.Matches[string]]
+	p := picker(base.ListConfig[string]{Text: itself}, asked.source)
+	root := semanticOwner(t, p.Element())
+	leave := func(during func()) {
+		t.Helper()
+		testcheck.NoError(t, root.SetContent(scene.Element{}))
+		root.FlushNotifications()
+		if p.Pending() || asked.last().ended() == nil {
+			t.Fatal("a picker taken off the screen still waits")
+		}
+		before := len(asked)
+		if during(); len(asked) != before {
+			t.Fatalf("off the screen it asked %q", asked.queries()[before:])
+		}
+		testcheck.NoError(t, root.SetContent(p.Element()))
+		root.FlushNotifications()
 	}
+	p.Query().Insert("a")
+	leave(func() {
+		p.Query().Insert("b")
+		p.Query().Insert("c")
+	})
+	if !slices.Equal(asked.queries(), []string{"a", "abc"}) || !p.Pending() {
+		t.Fatalf("after two edits it came back asking %q", asked.queries())
+	}
+	// The query is the same, but nobody has heard the answer yet.
+	leave(func() {})
+	asked.last().deliver(base.Matches[string]{Items: []string{"abc"}})
+	leave(func() {})
+	if !slices.Equal(asked.queries(), []string{"a", "abc", "abc"}) || !slices.Equal(shownItems(p.List()), []string{"abc"}) {
+		t.Fatalf("it asked %q and shows %q", asked.queries(), shownItems(p.List()))
+	}
+}
+
+// A dialog can have its matches before it opens.
+func TestAPickerOffTheScreenSearchesWhenItIsToldTo(t *testing.T) {
+	var asked inquiries[string, base.Matches[string]]
+	p := picker(base.ListConfig[string]{Text: itself}, asked.source)
+	root := semanticOwner(t, p.Element())
+	testcheck.NoError(t, root.SetContent(scene.Element{}))
+	root.FlushNotifications()
+	p.Reset()
+	p.Refresh()
+	asked.last().deliver(base.Matches[string]{Items: []string{"ready"}})
+	testcheck.NoError(t, root.SetContent(p.Element()))
+	root.FlushNotifications()
+	if len(asked) != 2 || !slices.Equal(shownItems(p.List()), []string{"ready"}) {
+		t.Fatalf("it asked %q and opens with %q", asked.queries(), shownItems(p.List()))
+	}
+}
+
+func TestADocumentKeepsNoPickerThatIsGone(t *testing.T) {
+	session := base.NewEditSession(base.EditSessionConfig{SingleLine: true})
+	asked := 0
+	gone := func() weak.Pointer[base.Picker[string]] {
+		p := pickerOver(base.EditorConfig{Session: session}, base.ListConfig[string]{Text: itself}, func(context.Context, string, func(base.Matches[string])) { asked++ })
+		root, err := scene.NewRoot(scene.RootConfig{Element: p.Element()})
+		testcheck.NoError(t, err)
+		p.Refresh()
+		root.Close()
+		session.Reset("still reachable")
+		return weak.Make(p)
+	}()
+	runtime.GC()
+	if session.Reset("collected"); gone.Value() != nil || asked != 1 {
+		t.Fatalf("it is still there = %t, and searched %d times", gone.Value() != nil, asked)
+	}
+	runtime.KeepAlive(session)
 }
 
 func TestOnlyTheQueryNarrowsAPickersList(t *testing.T) {
@@ -169,5 +288,11 @@ func TestOnlyTheQueryNarrowsAPickersList(t *testing.T) {
 	}
 	if _, err := root.Invoke(t.Context(), p.Query().Element().Target(), scene.ActionFill, "b"); err != nil || !slices.Equal(shownItems(p.List()), []string{"blue"}) {
 		t.Fatalf("the query did not narrow the list: %v, %q", err, shownItems(p.List()))
+	}
+	const refused = "base: the pattern of a picker's list follows its query"
+	panicking(t, refused, func() { p.List().SetPattern("r") })
+	panicking(t, refused, func() { p.List().Reset("r", []string{"green"}) })
+	if p.List().SetItems([]string{"red", "blue", "brown"}); p.List().Pattern() != "b" || p.List().Shown() != 2 {
+		t.Fatalf("new items are narrowed by %q to %q", p.List().Pattern(), shownItems(p.List()))
 	}
 }

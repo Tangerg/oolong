@@ -2,12 +2,17 @@ package base_test
 
 import (
 	"context"
+	"errors"
+	"image"
+	"runtime"
 	"testing"
+	"weak"
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
@@ -372,19 +377,121 @@ func TestOnlyTheEditorWithTheKeyboardIsCompleted(t *testing.T) {
 	}
 }
 
-func TestTakingTheCandidatesOffTheScreenEndsTheirLookup(t *testing.T) {
+func TestACompletionOffTheScreenAsksOnlyOnItsReturn(t *testing.T) {
 	e := base.NewEditor(base.EditorConfig{})
 	var asked inquiries[base.Token, []base.Candidate]
 	c := afterHash(e, base.CompletionConfig{Source: asked.source})
-	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: e.Element()}, {Element: c.Element()}}})
-	s := scenetest.For(t).Mount(group)
-	e.SetText("#a")
-	if !c.Pending() {
-		t.Fatal("nothing is being looked up")
+	editor, candidates := scene.Item{Element: e.Element()}, scene.Item{Element: c.Element()}
+	page := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{editor, candidates}})
+	s := scenetest.For(t).Mount(page)
+	show := func(items ...scene.Item) {
+		t.Helper()
+		testcheck.NoError(t, page.Set(items...))
+		s.FlushNotifications()
 	}
-	testcheck.NoError(t, group.Set(scene.Item{Element: e.Element()}))
-	if s.FlushNotifications(); c.Pending() || asked.last().ended() == nil {
+	e.SetText("#a")
+	if show(editor); c.Pending() || asked.last().ended() == nil {
 		t.Fatal("candidates nobody can see are still looked up")
+	}
+	e.SetText("#ab")
+	if asked.last().deliver([]base.Candidate{{Text: "late"}}); len(asked) != 1 || c.Open() || c.Pending() {
+		t.Fatalf("off the screen it asked %+v, open = %t", asked.queries(), c.Open())
+	}
+	if show(editor, candidates); len(asked) != 2 || asked.last().query.Query != "ab" || !c.Pending() {
+		t.Fatalf("back on the screen it asked %+v", asked.queries())
+	}
+	if e.Insert("c"); len(asked) != 3 {
+		t.Fatalf("one edit after its return it has asked %+v", asked.queries())
+	}
+}
+
+func TestAnEditorKeepsNoCompletionThatIsGone(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{})
+	page := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{{Element: e.Element()}}})
+	s := scenetest.For(t).Mount(page)
+	asked := 0
+	gone := func() weak.Pointer[base.Completion] {
+		c := afterHash(e, base.CompletionConfig{Source: func(context.Context, base.Token, func([]base.Candidate)) { asked++ }})
+		testcheck.NoError(t, page.Set(scene.Item{Element: e.Element()}, scene.Item{Element: c.Element()}))
+		e.SetText("#a")
+		s.Draw(grid.NewSurface(10, 2).View())
+		testcheck.NoError(t, page.Set(scene.Item{Element: e.Element()}))
+		s.FlushNotifications()
+		return weak.Make(c)
+	}()
+	runtime.GC()
+	if e.SetText("#ab"); gone.Value() != nil || asked != 1 {
+		t.Fatalf("it is still there = %t, and was asked for candidates %d times", gone.Value() != nil, asked)
+	}
+	runtime.KeepAlive(s)
+}
+
+// Someone else can edit the document, or its other view, without moving this token.
+func TestAnEditThatLeavesTheTokenAloneAsksNothing(t *testing.T) {
+	session := base.NewEditSession(base.EditSessionConfig{Initial: "#a\n"})
+	e, peer := base.NewEditor(base.EditorConfig{Session: session}), base.NewEditor(base.EditorConfig{Session: session})
+	var asked inquiries[base.Token, []base.Candidate]
+	c := afterHash(e, base.CompletionConfig{Source: asked.source})
+	e.SetCursor(text.Position{Byte: 2})
+	peer.SetCursor(text.Position{Line: 1})
+	if peer.Insert("note"); len(asked) != 1 || !c.Pending() {
+		t.Fatalf("asked %+v", asked.queries())
+	}
+}
+
+func TestAnOfferStandsOnlyWhereItWasMade(t *testing.T) {
+	e := base.NewEditor(base.EditorConfig{Initial: "@a", SingleLine: true})
+	other := base.NewEditor(base.EditorConfig{SingleLine: true})
+	c := base.NewCompletion(base.CompletionConfig{Editor: e, ClickAccept: true})
+	// Its page can be on the way to the screen.
+	c.Offer(base.Token{End: 2}, []base.Candidate{{Text: "alice"}})
+	root := scenetest.For(t).Mount(scene.NewGroup(scene.GroupConfig{
+		Axis: layout.Down, Element: scene.ElementConfig{Shortcut: c.Bindings().Answer},
+		Items: []scene.Item{
+			{Element: e.Element(), Size: layout.Fixed(1)}, {Element: c.Element(), Size: layout.Fixed(1)}, {Element: other.Element(), Size: layout.Fixed(1)},
+		},
+	}))
+	root.Draw(grid.NewSurface(12, 3).View())
+	if !c.Open() {
+		t.Fatal("nothing is on offer to the editor with the keyboard")
+	}
+	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, c.Element())}
+
+	// The candidates are still on the terminal when the keyboard has gone elsewhere.
+	testcheck.NoError(t, other.Element().RequestFocus())
+	root.Handle(key(input.Tab))
+	root.Handle(click(1, 1))
+	root.Handle(input.Mouse{Action: input.MouseUp, Pos: image.Pt(1, 1)})
+	_, err := root.Invoke(t.Context(), c.Element().Target(), scene.ActionActivate, address)
+	if c.Open() || !errors.Is(err, scene.ErrUnavailable) || e.Text() != "@a" {
+		t.Fatalf("away from its editor the offer is open = %t, activation says %v and the text is %q", c.Open(), err, e.Text())
+	}
+
+	testcheck.NoError(t, e.Element().RequestFocus())
+	if !c.Do(base.Accept) || e.Text() != "alice" {
+		t.Fatalf("back at its editor accepting left %q", e.Text())
+	}
+}
+
+func TestAnOfferWithoutARuleForItsTokenEndsWithTheNextChange(t *testing.T) {
+	for _, change := range []struct {
+		name string
+		make func(*base.Editor)
+	}{
+		{"typing", func(e *base.Editor) { e.Insert("b") }},
+		{"another cursor", (*base.Editor).MoveLeft},
+		{"a selection", (*base.Editor).SelectAll},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			e := base.NewEditor(base.EditorConfig{Initial: "@a"})
+			c := base.NewCompletion(base.CompletionConfig{Editor: e})
+			c.Offer(base.Token{End: 2}, []base.Candidate{{Text: "alice"}})
+			change.make(e)
+			before := e.Text()
+			if c.Open() || c.Do(base.Accept) || e.Text() != before {
+				t.Fatalf("the offer outlived what it was for: open = %t, text %q", c.Open(), e.Text())
+			}
+		})
 	}
 }
 
@@ -401,6 +508,9 @@ func TestAcceptingPutsTheCandidateInPlaceOfTheWholeToken(t *testing.T) {
 		}
 		if !c.Do(base.Accept) || e.Text() != "x #abacus" || c.Open() {
 			t.Fatalf("acceptance left %q, open = %t", e.Text(), c.Open())
+		}
+		if c.Refresh(); c.Open() {
+			t.Fatal("what was just accepted is offered again")
 		}
 	}
 	accept("x #abcd")

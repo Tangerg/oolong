@@ -11,12 +11,17 @@ import (
 // ErrPasteStale reports a read whose original edit location no longer exists.
 var ErrPasteStale = errors.New("base: clipboard read target changed")
 
-// EditTarget binds an edit to one lifetime and directed replacement range.
-// The zero target is invalid. Losing focus alone does not invalidate a target.
+// EditTarget binds an edit to one attachment of an editor and a directed replacement
+// range. The zero target is invalid. Losing focus alone does not invalidate a target.
 type EditTarget struct {
-	view           *Editor
+	view  *Editor
+	mount scene.Target
+	at    editPosition
+}
+
+// editPosition is a directed replacement range in one state of a document.
+type editPosition struct {
 	lifetime       *byte
-	mount          scene.Target
 	revision       uint64
 	anchor, cursor text.Position
 }
@@ -43,8 +48,7 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	if e.clipboard == nil {
 		return errors.ErrUnsupported
 	}
-	element := e.element
-	if !element.Alive() && element.HasBeenAttached() {
+	if removed(e.element) {
 		return scene.ErrDetached
 	}
 	target := e.Target()
@@ -62,18 +66,20 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	})
 }
 
-// Target captures the current recipient. Changing sides of a wrap leaves the
-// replacement bytes and the direction of the selection unchanged.
+// Target captures the current recipient.
 func (e *Editor) Target() EditTarget {
-	target := EditTarget{
-		view: e, mount: e.element.Target(), lifetime: e.editLifetime,
-		revision: e.Revision(), cursor: e.caret, anchor: e.caret,
-	}
+	return EditTarget{view: e, mount: e.element.Target(), at: e.position()}
+}
+
+// position is where the next edit happens. Changing sides of a wrap leaves the
+// replacement bytes and the direction of the selection unchanged.
+func (e *Editor) position() editPosition {
+	at := editPosition{lifetime: e.editLifetime, revision: e.Revision(), cursor: e.caret, anchor: e.caret}
 	if e.selection != editorSelectionNone {
-		target.anchor = e.anchor
+		at.anchor = e.anchor
 	}
-	target.anchor.Affinity, target.cursor.Affinity = text.Forward, text.Forward
-	return target
+	at.anchor.Affinity, at.cursor.Affinity = text.Forward, text.Forward
+	return at
 }
 
 // Current checks the document, position and attachment on the UI owner.

@@ -18,7 +18,7 @@ type List[T any] struct {
 	collection[T]
 	arrangement
 	sortColumns []func(a, b T) int
-	// awaiting is set by a [Picker], whose query then decides the pattern. It reports
+	// awaiting is set by a [Picker], whose query then owns the pattern. It reports
 	// whether what matches the query is still being looked up.
 	awaiting func() bool
 }
@@ -100,8 +100,14 @@ func (l *List[T]) SetItems(items []T) {
 }
 
 // Reset starts over with other items and another pattern, on the first row. Observers
-// never see the new pattern applied to the old items. It panics as SetItems does.
+// never see the new pattern applied to the old items. It panics as SetItems and
+// SetPattern do.
 func (l *List[T]) Reset(pattern string, items []T) {
+	l.requireOwnPattern()
+	l.restart(pattern, items)
+}
+
+func (l *List[T]) restart(pattern string, items []T) {
 	requireMutable(l.element)
 	next := arrangement{matcher: matching(pattern), sort: l.sort}
 	var order []int
@@ -122,8 +128,20 @@ func (l *List[T]) Pattern() string { return l.matcher.Pattern() }
 // SetPattern shows the items whose text the pattern matches, best first, with the
 // cursor on the first of them. The cursor does not stay where it was: after a
 // keystroke the rows under it are other rows, and staying on the third one is how a
-// reader picks something they did not mean.
+// reader picks something they did not mean. It panics in a [Picker], where the pattern
+// follows the query.
 func (l *List[T]) SetPattern(pattern string) {
+	l.requireOwnPattern()
+	l.narrow(pattern)
+}
+
+func (l *List[T]) requireOwnPattern() {
+	if l.awaiting != nil {
+		panic("base: the pattern of a picker's list follows its query")
+	}
+}
+
+func (l *List[T]) narrow(pattern string) {
 	requireMutable(l.element)
 	if pattern == l.Pattern() {
 		return

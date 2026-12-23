@@ -22,8 +22,8 @@ import (
 // Construct it with [NewSlider]. A Slider must not be copied after first use.
 type Slider struct {
 	dress
-	owner *Value[int]
-	view  *valueView
+	owner    *Value[int]
+	follower *follower
 	// own says that the slider made its owner, so new bounds also move the number.
 	own bool
 
@@ -68,7 +68,7 @@ func NewSlider(config SliderConfig) *Slider {
 		}, Actions: []scene.ActionBinding{s.owner.action(s.admits)},
 	})
 	s.keys = newBindings(bindingsConfig{element: s.element, keys: config.Keys, defaults: sliderKeys, do: s.Do})
-	s.view = s.owner.show(s.element, func() {}, s.element.Invalidate)
+	s.follower = s.owner.followers.add(s.element, nil, s.element.Invalidate)
 	s.SetBounds(config.Minimum, config.Maximum)
 	if config.Step != 0 {
 		s.SetStep(config.Step)
@@ -108,7 +108,7 @@ func (s *Slider) Bounds() (minimum, maximum int) {
 func (s *Slider) SetBounds(minimum, maximum int) {
 	requireMutable(s.element)
 	if s.own {
-		s.owner.requireMutable()
+		s.owner.followers.requireMutable()
 	}
 	if maximum < minimum || maximum-minimum < 0 {
 		panic("base: slider bounds have an invalid span")

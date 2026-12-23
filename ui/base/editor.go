@@ -26,7 +26,9 @@ type Editor struct {
 
 	session *EditSession
 	updates editorViewUpdates
-	caret   text.Position
+	// followers hear of the text, the cursor, the selection and the keyboard focus.
+	followers followers
+	caret     text.Position
 	// Short rows and atomic elements must not replace the intended visual column.
 	desiredColumn editorColumn
 

@@ -59,6 +59,7 @@ var internalAssertions = map[string]string{
 	"ui/base:requireStickyOrder":                   "Sticky.SetBlocks and Add document strict nonzero identity ordering and validate the entire batch before mutation",
 	"ui/kit:Box.paint":                             "Box.Draw and Panel.Element document invalid title or footer alignment refusal before cells change",
 	"ui/base:collection.successors":                "NewList, NewTree and their setters that take items document refusing two that share a key, before the collection changes",
+	"ui/base:List.requireOwnPattern":               "List.SetPattern and Reset document refusing a pattern in a Picker, before the list changes",
 	"ui/base:optionPlaces":                         "NewSelect, NewMultiSelect and their SetItems document refusing two options that share a value, before the control changes",
 	"ui/base:choices.configure":                    "NewSelect and NewMultiSelect document refusing an unknown Axis",
 	"ui/base:ownedValue":                           "NewSelect and NewSlider document refusing an Owner next to an Initial",

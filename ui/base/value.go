@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/internal/identity"
-	"github.com/Tangerg/oolong/ui/internal/weakset"
 )
 
 // ErrValuePending reports a reply in words whose change has started but not finished.
@@ -31,7 +29,7 @@ type Value[T comparable] struct {
 	// answers counts what Set was told, also when that was the value already in force. A
 	// started request waits for the next answer and can be withdrawn until it comes.
 	answers, awaited uint64
-	views            weakset.Set[valueView]
+	followers        followers
 	changes          subscriptions[struct{}]
 }
 
@@ -45,17 +43,6 @@ type ValueConfig[T comparable] struct {
 	// took effect. A gesture can ask many times, and the latest request counts.
 	// Nil accepts every request.
 	Change func(ctx context.Context, value T) (scene.ActionState, error)
-}
-
-// valueView is a control's side of the value it shows. The control keeps the view and
-// the value refers to it weakly, so a control ends with its last reference.
-type valueView struct {
-	element scene.Element
-	// follow brings what the control derives from the value in line with it. It runs
-	// before anyone hears of the change and must not notify.
-	follow func()
-	// wake tells the control's observers of a change every view has followed.
-	wake func()
 }
 
 func NewValue[T comparable](config ValueConfig[T]) *Value[T] {
@@ -74,7 +61,7 @@ func (v *Value[T]) Revision() uint64 { return v.revision }
 // wait of a request that was started, even when it confirms the value in force. It
 // panics while a control that shows the value is being presented or observed.
 func (v *Value[T]) Set(value T) bool {
-	v.requireMutable()
+	v.followers.requireMutable()
 	v.answers++
 	if value == v.value {
 		return false
@@ -87,7 +74,7 @@ func (v *Value[T]) Set(value T) bool {
 // Request asks for value on someone's behalf and returns what became of it. Asking for
 // the value in force does nothing unless an earlier request is still waiting.
 func (v *Value[T]) Request(ctx context.Context, value T) (scene.ActionState, error) {
-	v.requireMutable()
+	v.followers.requireMutable()
 	if err := context.Cause(ctx); err != nil {
 		return scene.Unchanged, err
 	}
@@ -123,41 +110,18 @@ func (v *Value[T]) Subscribe(callback func()) func() {
 	return v.changes.add(func(struct{}) { callback() })
 }
 
-func (v *Value[T]) requireMutable() {
-	for view := range v.views.All() {
-		requireMutable(view.element)
-	}
-}
-
-// show registers a control, which keeps the returned view for as long as it lives.
-func (v *Value[T]) show(element scene.Element, follow, wake func()) *valueView {
-	view := &valueView{element: element, follow: follow, wake: wake}
-	v.views.Add(view)
-	return view
-}
-
-// assign puts value in force for every view and tells no one. A control whose own
+// assign puts value in force for every control and tells no one. A control whose own
 // change replaces the value as well uses it to publish the two as one, with announce.
 func (v *Value[T]) assign(value T) {
 	v.value = value
 	v.revision++
-	for view := range v.views.All() {
-		view.follow()
-	}
+	v.followers.follow()
 }
 
-// announce tells observers of an assigned value. A control that has told its own is
-// passed over.
-func (v *Value[T]) announce(told *valueView) {
-	views := v.views.Live()
-	v.changes.publish(struct{}{}, func() {
-		// Register every wake before the first can interrupt delivery.
-		for _, view := range slices.Backward(views) {
-			if view != told {
-				defer view.wake()
-			}
-		}
-	})
+// announce tells observers of an assigned value, except those of a control that has
+// told them itself.
+func (v *Value[T]) announce(told *follower) {
+	v.changes.publish(struct{}{}, func() { v.followers.wake(told) })
 }
 
 // action lets automation ask for a value the control offers.

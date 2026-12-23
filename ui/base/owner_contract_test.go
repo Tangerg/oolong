@@ -1,6 +1,7 @@
 package base_test
 
 import (
+	"context"
 	"errors"
 	"image"
 	"slices"
@@ -75,25 +76,25 @@ func TestSharedEditSessionHasOneTextRevisionAndUndoHistory(t *testing.T) {
 	}
 }
 
-func TestSharedSessionRejectsMutationDuringAnyViewProjection(t *testing.T) {
-	session := base.NewEditSession(base.EditSessionConfig{Initial: "safe"})
-	first := base.NewEditor(base.EditorConfig{Session: session})
-	second := base.NewEditor(base.EditorConfig{Session: session})
-	element := first.Element()
-	element.SetPaint(func(scene.Frame) { second.SetText("polluted") })
-	root, err := scene.NewRoot(scene.RootConfig{Element: element})
-	testcheck.NoError(t, err)
-	before := session.Revision()
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("semantic edit was accepted in Paint")
+func TestSharedSessionRejectsMutationWhileAnyFollowerIsPresented(t *testing.T) {
+	for _, name := range []string{"another view", "the candidates for another view"} {
+		t.Run(name, func(t *testing.T) {
+			session := base.NewEditSession(base.EditSessionConfig{Initial: "safe"})
+			first := base.NewEditor(base.EditorConfig{Session: session})
+			second := base.NewEditor(base.EditorConfig{Session: session})
+			completion := afterHash(first, base.CompletionConfig{Source: func(context.Context, base.Token, func([]base.Candidate)) {}})
+			element := first.Element()
+			if name != "another view" {
+				element = completion.Element()
 			}
-		}()
-		_, _ = root.Prepare(grid.NewSurface(10, 1).View())
-	}()
-	if session.Text() != "safe" || session.Revision() != before {
-		t.Fatal("rejected phase changed document before failing")
+			element.SetPaint(func(scene.Frame) { second.SetText("polluted") })
+			root := semanticOwner(t, element)
+			before := session.Revision()
+			failure, _ := configurationFailure(func() { _, _ = root.Prepare(grid.NewSurface(10, 1).View()) }).(error)
+			if !errors.Is(failure, scene.ErrBusy) || session.Text() != "safe" || session.Revision() != before {
+				t.Fatalf("an edit in Paint: %v, and the text is %q", failure, session.Text())
+			}
+		})
 	}
 }
 

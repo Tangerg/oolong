@@ -18,8 +18,8 @@ import (
 // Construct it with [NewSelect]. A Select must not be copied after first use.
 type Select[T comparable] struct {
 	choices[T]
-	owner *Value[T]
-	view  *valueView
+	owner    *Value[T]
+	follower *follower
 	// own says that the Select made its owner, so it may take another option by itself.
 	own bool
 }
@@ -55,7 +55,7 @@ func NewSelect[T comparable](config SelectConfig[T]) *Select[T] {
 		chosen, _ := s.Chosen()
 		return scene.Semantic{Role: scene.RoleList, Value: chosen.Label}
 	}, s.owner.action(s.offers))
-	s.view = s.owner.show(s.element, s.follow, s.notifyChange)
+	s.follower = s.owner.followers.add(s.element, s.follow, s.notifyChange)
 	s.SetItems(config.Items)
 	return s
 }
@@ -84,8 +84,8 @@ func (s *Select[T]) SetItems(options []Option[T]) {
 		at = min(s.cursor, max(len(options)-1, 0))
 	}
 	if replaced {
-		s.owner.requireMutable()
-		defer s.owner.announce(s.view)
+		s.owner.followers.requireMutable()
+		defer s.owner.announce(s.follower)
 	}
 	s.publish(func() ([]int, int) {
 		s.adopt(options)

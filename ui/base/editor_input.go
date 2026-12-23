@@ -57,7 +57,7 @@ func (e *Editor) focusChanged(has bool) {
 		e.endTyping()
 		e.keys.reset(nil)
 	}
-	e.updates.changes.publish(struct{}{}, func() {})
+	e.followers.wake(nil)
 }
 
 var editorActions = map[keymap.Action]func(*Editor){

@@ -97,7 +97,7 @@ func (s *EditSession) requireMutable() {
 		panic("base: edit during element admission")
 	}
 	for view := range s.views.All() {
-		requireMutable(view.element)
+		view.requireMutable()
 	}
 }
 

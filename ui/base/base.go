@@ -37,6 +37,10 @@ func readProjection[T any](element scene.Element, read func() T) T {
 	return result
 }
 
+// removed reports that element was in a scene and is in none now. One that has never
+// been in a scene works without it.
+func removed(element scene.Element) bool { return element.HasBeenAttached() && !element.Alive() }
+
 func requireMutable(elements ...scene.Element) {
 	for _, element := range elements {
 		if err := element.CheckMutation(); err != nil {

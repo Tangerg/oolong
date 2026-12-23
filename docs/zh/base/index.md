@@ -38,9 +38,9 @@ Base 提供更换外观后仍可复用的行为：编辑、选择、列表、表
 
 `base.NewLookup` 提出一个可能要等一会儿才有答案的问题，只转交最新那个问题的答案。`Ask` 会结束上一个问题。`Source` 收到一个随问题结束的上下文，以及一个 `deliver` 函数，在界面线程上当场调用或稍后调用都可以。迟到的答案和第二次交付都不产生作用，前后两个问题完全相同也是如此。需要在后台查找时，用跟随该上下文的作用域启动任务，即 `runtime.NewScope(program.ScopeConfig{Context: ctx})`，再从任务的 `Apply` 里调用 `deliver`。[files 示例](https://github.com/Tangerg/oolong/tree/main/examples/files) 就这样读取选中的文件。
 
-`Completion` 为光标处的词元查找候选。`CompletionConfig.CurrentToken` 读取这个词元，`Source` 按上述约定查找候选。在 `Editor` 中指定保存文本的编辑器，文本、光标或选区的变化改变了词元时就会重新查找。只有持有键盘的编辑器才有补全：焦点离开后候选随即关闭。使用自己的输入控件时，在光标移动后调用 `Refresh`。候选到达之前 `Pending` 为真。用户关闭弹层后，在词元改变或光标离开它之前，不会再次查找。`Offer` 直接打开已有的候选。`Row` 和 `Width` 替换默认的行绘制函数 `base.PaintCandidate` 以及它要求的宽度。设置 `ClickAccept` 后，点击候选即可接受。
+`Completion` 为光标处的词元查找候选。`CompletionConfig.CurrentToken` 读取这个词元，`Source` 按上述约定查找候选。在 `Editor` 中指定保存文本的编辑器，文本、光标或选区的变化改变了词元时就会重新查找。只有持有键盘的编辑器才有补全：焦点离开后候选随即关闭。使用自己的输入控件时，在光标移动后调用 `Refresh`。候选到达之前 `Pending` 为真。用户关闭弹层或接受候选后，在词元改变或光标离开它之前，不会再次查找。`Offer` 直接打开已有的候选。只要 `CurrentToken` 找到的仍是同一个词元，这些候选就继续有效；没有 `CurrentToken` 时，它们在 `Editor` 的文本、光标或选区改变后失效。`Row` 和 `Width` 替换默认的行绘制函数 `base.PaintCandidate` 以及它要求的宽度。设置 `ClickAccept` 后，点击候选即可接受。
 
-`base.NewPicker` 把查询框和显示匹配项的列表合在一起。查询框保持键盘焦点，列表先于查询框处理绑定给它的按键：默认是上下方向键、翻页键和 Enter，所以 Home 和 End 仍归文本使用。没有 `Source` 时，查询直接筛选列表已有的条目。有 `Source` 时，每次查询得到一份 `base.Matches`：条目、需要列表排序时使用的模式，以及显示在各行下方的错误。查找期间列表为空。`Reset` 开始一次新的搜索，撤销不会回到上一次。选择器离开屏幕时，正在进行的查找随之结束。
+`base.NewPicker` 把查询框和显示匹配项的列表合在一起。查询框保持键盘焦点，列表先于查询框处理绑定给它的按键：默认是上下方向键、翻页键和 Enter，所以 Home 和 End 仍归文本使用。没有 `Source` 时，查询直接筛选列表已有的条目，从查询框里已有的文本开始。有 `Source` 时，每次查询得到一份 `base.Matches`：条目、需要列表排序时使用的模式，以及显示在各行下方的错误。查找期间列表为空。第一次编辑，或者调用 `Reset` 或 `Refresh`，才会开始第一次搜索，在此之前列表可以显示别的内容。`Reset` 开始一次新的搜索，撤销不会回到上一次。列表的模式跟随查询，对它调用 `List.SetPattern` 会 panic。选择器离开屏幕时，正在进行的查找随之结束。它回到屏幕时，如果查询已经改变，或者那次查找还没有结果，就会重新搜索。
 
 每次调用 `Dialog.Show` 都开始一次新展示。重复调用会保留已挂载的内容并返回 false。发起延迟工作前保存 `dialog.Presentation()`，回调时检查其 `Valid()`。场景会等新展示的帧确认写出后再路由普通按键和粘贴。对话框自己的按键用 `base.Shortcuts` 包在内容外面。
 
@@ -130,7 +130,7 @@ Form 即使同时收到错误，也保留回调报告的 `Applied` 或 `Started`
 
 提交词元所在文本的按键交给 `Completion.Submit` 处理。挂载后，键盘只能接受已经呈现的选中行。`Map.SetPressOnly` 可以阻止终端明确报告的按键重复。`Commands.Find` 优先返回精确名称或别名。
 
-接受候选时，它的文本会替换 `Editor` 中的词元，除非 `CompletionConfig.Accept` 另有安排；替换后的文本不会再查找一次。候选移出屏幕时随即关闭，进行中的查找也会结束。补全始终属于它的编辑器；用 `SetCurrentToken(nil)` 可以将它关掉。
+接受候选时，它的文本会替换 `Editor` 中的词元，除非 `CompletionConfig.Accept` 另有安排；替换后的文本不会再查找一次。候选移出屏幕时随即关闭，进行中的查找也会结束。不在屏幕上的补全不查找，回到屏幕时再为当时的词元查找。补全始终属于它的编辑器；用 `SetCurrentToken(nil)` 可以将它关掉。
 
 在 composer 示例中输入 `see @arch`，再加一个 `z`，向左移动一格，等候选出现后按 Tab。查询内容是 `arch`，替换范围包含末尾的 `z`。弹层由 [`kit.NewCompletion`](../kit/index.md) 绘制。
 

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+Candidates handed to a completion with `Offer` close when the focus leaves the editor. Without a `CurrentToken` they used to stay, take the keys typed in another editor and change the text of the first one. They also close now when you type on or move the cursor.
+
+A picker shows the matches of the text its query starts with. It used to show every item until the first edit, so Enter could pick one that did not match.
+
+A completion or a picker that has left the screen no longer looks anything up by itself. A change of the document it shared with other editors used to start a search, and the document kept it in memory. When it comes back it looks up what it has missed.
+
+A picker whose search panics no longer shows the matches of the query before.
+
 Going back to a width at which a layout failed tries again. `preparation.Queue` used to repeat the old error, and kept the content that had failed in memory.
 
 `Snapshot.Candidate` refuses a value that another root has staged. That root could still abort its frame, and the value would then have been in force only where it had been read.
@@ -19,6 +27,14 @@ The agent and composer examples follow cursor movement inside a word and replace
 In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks. Growing tables can reuse unchanged display rows.
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
+
+### Breaking changes
+
+#### ui
+
+- `base.List.SetPattern` and `base.List.Reset` panic for the list of a `base.Picker`, whose pattern follows the query. Change the query, or call `SetItems`.
+- Without a `CurrentToken`, what `base.Completion.Offer` opens closes when the text, the cursor or the selection of the `Editor` changes. Offer again after the change, or set `CurrentToken` to keep an offer for as long as its token stays the same.
+- `base.Completion.Refresh` leaves a token alone that came from accepting a candidate, as it does one the user has dismissed.
 
 ## [ui/v0.43.0] — 2026-12-23
 

@@ -82,6 +82,14 @@ A grid view intersects its assigned clip with current surface storage before acc
 
 A key map owns the order of its bindings. Adding one binding inserts its sequence into the prefix index. Bulk changes rebuild that index from the installed order. The map advances the matcher revision before publishing the committed state to consumers. A control's `Bindings` selects its effective map and captures keyboard ownership when dispatching an action. It also remembers the item a waiting sequence was typed at, so an action cannot reach another one. An application's own actions have a `Bindings` in the `base.Shortcuts` around their content, so no control's map carries them. A help row reads the same maps when painting.
 
+A value and an editor know the controls that show them through one kind of registration. The control holds it and the model refers to it weakly, so a control ends with its last reference however long a shared document lives. What controls derive from a value is in line with it before anyone hears of the change.
+
+A completion keeps its candidates together with what they are for: the token, and where the editor was. Whether that is still so is asked in one place, and the popup, the keys, the pointer, automation and a late answer all depend on it. Leaving the editor therefore needs no clean-up that an entry point could miss.
+
+A picker remembers which revision of the query it last searched for. An edit, an arrival on the screen and a search that was given up differ only in that number, so none of them needs a rule of its own.
+
+A value staged for a frame carries the transaction it was staged in, and the frames that publish it know its snapshot by an identity rather than by the control it is part of. Another root cannot read what may still be aborted, and a frame on the terminal keeps no control alive.
+
 Collection controls copy borrowed items at admission and hand the order of the rows they prepared to the shared collection owner. The items themselves are copied once, however they are narrowed, sorted or folded. A retained table layout owns its column definitions. Direct painting borrows those definitions for the duration of its projection.
 
 The text wrapper records the gap consumed before each continuation. Code and paragraph projections carry that record even when the preceding row is outside the view. The code gutter consumes up to the available width, which fixes the source origin for both painting and selection.
