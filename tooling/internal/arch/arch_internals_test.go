@@ -1,6 +1,4 @@
-// Package arch derives import facts and checks the semantic dependency graph.
-// Modules govern distribution and optional third-party dependencies; UI layers
-// remain real package boundaries inside the single ui distribution module.
+// Package arch checks the import graph and the conventions of the repository.
 package arch
 
 import (
@@ -24,12 +22,8 @@ import (
 
 const modulePath = "github.com/Tangerg/oolong"
 
-// dependencyRules grants third-party imports to modules in scripts/modules.sh's
-// inventory. Modules without a grant may import no third-party packages; a grant
-// cannot establish module membership.
-//
-// Optional content and transport modules isolate their dependencies so core and
-// components do not acquire them.
+// dependencyRules lists the third-party packages that a module may import. A module without
+// an entry may import none.
 var dependencyRules = map[string][]string{
 	"ui": {
 		"github.com/clipperhouse/uax29/v2/graphemes",
@@ -45,12 +39,7 @@ var dependencyRules = map[string][]string{
 	"examples":             {"golang.org/x/sys"},
 }
 
-// The repository root is deliberately not a module. A module is a unit of
-// distribution and the root distributes nothing, so one there would be an empty
-// thing to tag and an empty page for anyone who went looking. Every Go file
-// therefore belongs to a module in the derived inventory, and moduleOf says so.
-
-// The rings, longest prefix first so the first match wins.
+// The first match wins, so a longer prefix comes first.
 var rings = []struct {
 	prefix string
 	name   string
@@ -93,69 +82,44 @@ var rings = []struct {
 	{"tooling/", "tooling"},
 }
 
-// dependencies is the repository's semantic DAG. Each entry names immediate
-// dependencies only; mayImport computes the transitive closure. An empty entry is
-// an explicit promise that the ring imports no repository code.
+// dependencies lists the rings that a ring imports directly. An empty entry means that it
+// imports no code of this repository.
 var dependencies = map[string][]string{
-	// Algorithms, escape encodings, geometry and cell values know nothing above
-	// them.
 	"identity":   nil,
 	"foundation": {"identity"},
-	// Sharing child-process lifetime gives optional renderers no access to UI models.
-	"process": nil,
+	"process":    nil,
 
-	// Decoded input is built from foundational byte protocols. Key maps add caller
-	// policy, but terminal adapters and runtime orchestration never acquire it.
 	"protocol":    {"foundation"},
 	"interaction": {"protocol"},
 
-	// Styled text and frame coordination are independent derivations over the
-	// foundation, not vocabulary for one another.
 	"model":        {"foundation"},
 	"content":      {"foundation"},
 	"coordination": {"foundation"},
 
-	// The OS terminal adapts decoded protocols. Runtime composes that adapter with
-	// frame coordination, without learning application interaction policy or styled
-	// content.
 	"infrastructure": {"protocol"},
 	"runtime":        {"infrastructure", "coordination", "scene", "publication"},
 	"scene":          {"protocol"},
 	"publication":    {"foundation"},
 	"automation":     {"scene"},
-	// Content knows nothing of workers and the runtime nothing of documents.
-	"preparation": {"runtime", "content"},
+	"preparation":    {"runtime", "content"},
 
-	// The in-process harness drives the public runtime from above. Product code has
-	// no path back to it, while the harness may use the standard terminal writer as
-	// the transport implementation hidden behind program's consumer interface.
-	// Both test harnesses interpret cell output with the same screen model.
 	"testharness": {"runtime", "harness"},
 	"scenetest":   {"scene", "drawtest"},
 	"drawtest":    {"foundation"},
 
-	// Headless components combine interaction policy with derived text. Kit adds one
-	// appearance and nothing about the host that eventually runs it.
 	"componentbase": nil,
 	"base":          {"componentbase", "interaction", "model", "scene", "publication", "content"},
 	"kit":           {"componentbase", "base"},
 
-	// Optional content modules terminate at the common text model and remain peers:
-	// no parser, highlighter or typesetter owns another.
 	"extensions/markdown":  {"model", "content"},
 	"extensions/mermaid":   nil,
 	"extensions/highlight": {"model"},
 	"extensions/latex":     {"model"},
 
-	// A harness is outside the product graph and may inspect terminal-neutral text
-	// and ANSI syntax from above. Demonstrations are the composition root and may use
-	// every public branch, but no production ring depends on either test layer.
 	"harness":        {"model", "process"},
 	"extensions/ssh": {"runtime"},
 	"examples":       {"extensions/mermaid", "preparation", "testharness", "kit", "automation", "extensions/markdown", "extensions/highlight", "extensions/latex", "harness", "extensions/ssh"},
 
-	// Repository tooling reads files and Go metadata from outside the product and
-	// imports no production ring.
 	"tooling": nil,
 }
 
@@ -214,13 +178,6 @@ func TestEveryImportPointsDown(t *testing.T) {
 	}
 }
 
-// TestEachModuleDependsOnWhatItSaidItWould is the promise that makes this usable.
-//
-// A terminal interface library that pulls in a framework, a logger and a colour
-// package is one people wrap rather than adopt. Splitting into modules made the
-// promise sharper rather than looser: the list belongs to a module now, so
-// `components` can promise nothing at all and the markdown module can carry
-// goldmark without either of them noticing.
 func TestEachModuleDependsOnWhatItSaidItWould(t *testing.T) {
 	root := repoRoot(t)
 	inventory := moduleScript(t, root)
@@ -246,28 +203,18 @@ func TestEachModuleDependsOnWhatItSaidItWould(t *testing.T) {
 	})
 }
 
-// TestOnlyCoreOwnsCoreDependencies keeps implementation dependencies below the
-// public component and extension modules.
-//
-// The day it is worth changing what draws — a different width table, a different
-// terminal package — the work is one ring's rather than the whole repository's.
-// That stays true only while nothing above that ring has quietly reached for it.
 func TestOnlyCoreOwnsCoreDependencies(t *testing.T) {
 	root := repoRoot(t)
 	fset := token.NewFileSet()
 
 	walk(t, root, func(dir, path string) {
-		// The harness is exempt, and the exemption is narrow: this rule is about
-		// what draws a terminal, and ptytest drives one from the outside. It
-		// allocates a pty and spawns a process into it, which is the operating
-		// system's business and not the renderer's.
+		// The harness drives a terminal from the outside and does not draw one.
 		ring := ringOf(dir)
 		if strings.HasPrefix(dir, "ui/core/") || ring == "harness" || ring == "" {
 			return
 		}
 		for _, imported := range imports(t, fset, path) {
-			// These adapters own external Windows processes, not terminal text,
-			// input or transport. Other packages and core dependencies stay barred.
+			// These two start Windows processes themselves.
 			if imported == "golang.org/x/sys/windows" {
 				switch dir {
 				case "examples/mermaid", "examples/run":
@@ -284,8 +231,6 @@ func TestOnlyCoreOwnsCoreDependencies(t *testing.T) {
 	})
 }
 
-// TestModuleInventoryOwnsEveryManifestAndDependencyRule rejects unregistered
-// manifests and stale dependency grants without maintaining another module list.
 func TestModuleInventoryOwnsEveryManifestAndDependencyRule(t *testing.T) {
 	root := repoRoot(t)
 	inventory := moduleScript(t, root)
@@ -323,8 +268,6 @@ func TestModuleInventoryOwnsEveryManifestAndDependencyRule(t *testing.T) {
 	}
 }
 
-// TestModuleScriptCoversEveryDeclaredModule verifies the executable inventory
-// against Go's workspace and package facts.
 func TestModuleScriptCoversEveryDeclaredModule(t *testing.T) {
 	root := repoRoot(t)
 	all := moduleScript(t, root)
@@ -360,7 +303,6 @@ func workspaceModules(t *testing.T, root string) []string {
 func TestModuleScriptFailsClosedWhenPackageFactsAreUnavailable(t *testing.T) {
 	root := repoRoot(t)
 	name := filepath.Join(root, "scripts", "modules.sh")
-	// The executable and argument are fixed repository policy, not input.
 	//nolint:gosec // Running the module inventory is the contract under test.
 	command := exec.CommandContext(t.Context(), "sh", name, "--public")
 	command.Dir = root
@@ -415,7 +357,6 @@ func TestModuleInventoryIncludesGroupedAndIndependentUseDirectives(t *testing.T)
 	if got := moduleScript(t, fixture, "--public"); !slices.Equal(got, []string{"one"}) {
 		t.Fatalf("public module inventory = %q, want the Windows-only library", got)
 	}
-	// The child may read stdin or fail. Neither may consume the next member name.
 	invoke := func(input, script string) (string, error) {
 		t.Helper()
 		//nolint:gosec // The fixture executes only literal scripts supplied by this test.
@@ -577,8 +518,8 @@ func TestRepositoryScriptsAcquireCommandOutputBeforeInterpretingIt(t *testing.T)
 	}
 }
 
-// An assignment-only command returns the status of its last command substitution.
-// Commands used as arguments, earlier substitutions and process substitutions cannot pass that status on.
+// A shell returns the status of a command substitution only when it is the last one of a
+// plain assignment.
 func uncheckedShellOutputs(file *syntax.File) []syntax.Node {
 	checked := make(map[*syntax.CmdSubst]bool)
 	var unchecked []syntax.Node
@@ -686,7 +627,6 @@ func moduleScript(t *testing.T, root string, args ...string) []string {
 	t.Helper()
 	name := filepath.Join(root, "scripts", "modules.sh")
 	arguments := append([]string{name}, args...)
-	// The executable and every argument are fixed repository policy, not input.
 	//nolint:gosec // Running the module inventory is the contract under test.
 	command := exec.CommandContext(t.Context(), "sh", arguments...)
 	command.Dir = root
@@ -706,10 +646,6 @@ func moduleScript(t *testing.T, root string, args ...string) []string {
 	return modules
 }
 
-// TestEveryModuleSharesTheWorkspaceLanguageFloor makes the coordinated release
-// train one language contract as well as one source tree. A workspace uses its own
-// directive while compiling, so without this check an individual module could claim
-// an older floor that its repository tests never actually exercise.
 func TestEveryModuleSharesTheWorkspaceLanguageFloor(t *testing.T) {
 	root := repoRoot(t)
 	want := goDirective(t, filepath.Join(root, "go.work"))
@@ -737,7 +673,6 @@ func goDirective(t *testing.T, path string) string {
 	return ""
 }
 
-// TestEveryDirectoryBelongsToARing catches a package added outside the layering.
 func TestEveryDirectoryBelongsToARing(t *testing.T) {
 	root := repoRoot(t)
 	walk(t, root, func(dir, _ string) {
@@ -786,20 +721,6 @@ func TestWhiteBoxTestsNameTheirBoundary(t *testing.T) {
 	}
 }
 
-// TestConfigurationUsesExplicitValues rejects the conventional API shapes that would
-// reintroduce functional options: an Options struct, a function type named Option, or
-// a named or inline function value that mutates, validates or returns configuration.
-// A functional option is not just another spelling: it hides the complete configuration
-// from documentation, comparison and composition, and gives one operation a second
-// configuration language.
-//
-// Private spellings are covered too. An unexported option type behind exported With
-// functions is still the same second language, and internal construction code follows
-// the same repository rule. This deliberately does not guess whether every struct
-// named Settings, Params or something else is configuration. Those names also describe
-// real domain values; their responsibility belongs to API review, not a naming
-// heuristic. Domain values such as base.Option remain structs and therefore do not
-// match this rule.
 func TestConfigurationUsesExplicitValues(t *testing.T) {
 	root := repoRoot(t)
 	walk(t, root, func(_, path string) {
@@ -962,23 +883,9 @@ var constructionExceptions = map[string]constructionException{
 	},
 }
 
-// TestConcreteTypesHaveOneConstructor keeps ownership or configuration variants out
-// of exported function names. One concrete value normally gets one conventional New
-// or resource-acquiring Open entry point; optional state belongs in its Config.
-// Different abstraction layers may each construct their own type, but
-// NewControlledThing beside NewThing makes callers choose between two languages for
-// the same value and lets those paths drift.
-//
-// The verbs are deliberately explicit. New constructs values and Open acquires
-// stateful resources in Go's standard vocabulary. Parse, Decode and Render describe
-// transformations whose result types do not by themselves identify one construction
-// contract, so an AST rule must not guess about them. Multiple New/Open entries need
-// an exact declaration below naming the ownership or lifecycle boundary that earns
-// them; an exception is therefore reviewed and kept live rather than silently skipped.
 func TestConcreteTypesHaveOneConstructor(t *testing.T) {
 	root := repoRoot(t)
-	// A build-tagged implementation is still the same public name. Go rejects
-	// two implementations of that name in any one build.
+	// Build tags can give one name several implementations, which count as one.
 	constructors := make(map[string]map[string]string)
 	walk(t, root, func(dir, path string) {
 		fset := token.NewFileSet()
@@ -1101,11 +1008,6 @@ func TestConstructorRuleRecognizesConcreteResults(t *testing.T) {
 	}
 }
 
-// TestConstructorsNameRelatedSettings prevents a constructor from growing a list of
-// positional settings. One or two parameters commonly name the content or owner at
-// the boundary; once a constructor needs three, the complete setting vocabulary must
-// be visible in an explicit Config value. This is deliberately about construction,
-// not arbitrary functions whose arguments describe an operation.
 func TestConstructorsNameRelatedSettings(t *testing.T) {
 	root := repoRoot(t)
 	walk(t, root, func(_, path string) {
@@ -1236,29 +1138,20 @@ func TestDependencyGraphIsCompleteAndAcyclic(t *testing.T) {
 	}
 }
 
-// TestTheRulesWouldActuallyRefuseSomething is the counter-example. A guard never
-// shown to fail is a guard nobody knows is wired up: were the ring table empty, or
-// its names out of step with what ringOf produces, every check above would pass by
-// finding nothing.
 func TestTheRulesWouldActuallyRefuseSomething(t *testing.T) {
 	for _, tc := range []struct {
 		from, to string
 		refused  bool
 	}{
-		// The edges that make the ladder a ladder.
 		{"ui/core/grid", "ui/base", true},
 		{"ui/core/layout", "ui/kit", true},
 		{"ui/base", "ui/kit", true},
 		{"ui/internal/identity", "ui/core/grid", true},
 
-		// The rule the host exists under: the runtime must not know the widgets. The
-		// module graph would not catch it — core could require components and Go
-		// would allow it — so this is the one that has to be checked here.
 		{"ui/core/program", "ui/base", true},
 		{"ui/core/program", "ui/kit", true},
 		{"ui/core/program", "ui/uitest", true},
 
-		// And the substrate must not reach for the runtime that drives it.
 		{"ui/core/grid", "ui/core/program", true},
 		{"ui/core/text", "ui/core/program", true},
 		{"ui/core/grid", "ui/core/present", true},
@@ -1267,14 +1160,10 @@ func TestTheRulesWouldActuallyRefuseSomething(t *testing.T) {
 		{"ui/core/term", "ui/core/keymap", true},
 		{"ui/core/program", "ui/core/keymap", true},
 
-		// Nor may a widget: one that needed a runtime to exist could not be tested
-		// without starting one, and this is the edge the table used to allow.
 		{"ui/base", "ui/core/program", true},
 		{"ui/kit", "ui/core/program", true},
 		{"ui/base", "ui/core/present", true},
 
-		// Nothing that promises a short dependency list may reach for the module that
-		// carries a parser, and that module may not reach back up the ladder.
 		{"ui/kit", "extensions/markdown", true},
 		{"ui/core/text", "extensions/markdown", true},
 		{"extensions/markdown", "ui/base", true},
@@ -1293,13 +1182,11 @@ func TestTheRulesWouldActuallyRefuseSomething(t *testing.T) {
 		{"ui/core/process", "ui/core/grid", true},
 		{"ui/core/process", "ui/core/term", true},
 
-		// Product code stays independent of the harness and demonstrations.
 		{"ui/core/program", "ui/uitest/ptytest", true},
 		{"ui/kit", "ui/uitest/ptytest", true},
 		{"ui/kit", "ui/uitest", true},
 		{"ui/kit", "examples/streaming", true},
 
-		// The edges the rings are made of.
 		{"ui/base", "ui/core/grid", false},
 		{"ui/base", "ui/internal/identity", false},
 		{"ui/kit", "ui/base", false},
@@ -1340,13 +1227,6 @@ func ringOf(dir string) string {
 	return ""
 }
 
-// moduleOf names the module a repository-relative directory belongs to, and what
-// that module may import. The longest matching prefix wins, so a module nested
-// inside another is attributed to the inner one.
-//
-// A directory belonging to no module is reported as such rather than defaulted:
-// with no module at the root there is no module for it to fall back to, and code
-// nothing governs is exactly what these tests exist to notice.
 func moduleOf(dir string, inventory []string) (string, []string, bool) {
 	dir = filepath.ToSlash(dir)
 	best := ""
@@ -1404,9 +1284,7 @@ func skipped(name string, isRoot bool) bool {
 	return !isRoot && (name == "node_modules" || name == "vendor" || strings.HasPrefix(name, "."))
 }
 
-// walk visits every production Go file in the repository, reporting its directory
-// relative to the root. Test files are skipped: a test may reach across rings for a
-// fixture, and constraining that would buy nothing.
+// walk skips test files, which may import from any ring.
 func walk(t *testing.T, root string, visit func(dir, path string)) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -1470,8 +1348,6 @@ func packageClause(path string) (string, error) {
 	return file.Name.Name, nil
 }
 
-// repoRoot is the directory holding go.work, which is the one thing that marks the
-// top of a multi-module repository rather than the top of a module.
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()

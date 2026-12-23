@@ -7,8 +7,7 @@ die() {
 	exit 1
 }
 
-# A module version owns every command built from that module. CI installation and
-# release admission consume these same pins instead of maintaining parallel lists.
+# Each line below names a module, its version and the commands built from it.
 pins() {
 	local module version commands suffix package
 	while read -r module version commands; do
@@ -49,8 +48,7 @@ check_binary() {
 	local name="$1" module="$2" version="$3" package="$4" binary metadata
 	binary=$(type -p "$name") || die "$name is missing; run scripts/tools.sh install $name"
 	[[ -n "$binary" ]] || die "$name must resolve to an executable file"
-	# MSYS can omit .exe from a command path; native Go opens the literal filename.
-	# File identity prevents substituting a different executable beside a script.
+	# MSYS can leave .exe out of a command path, but Go opens the literal file name.
 	if [[ "$binary" -ef "$binary.exe" ]]; then
 		binary+=".exe"
 	fi

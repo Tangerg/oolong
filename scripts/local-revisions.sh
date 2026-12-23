@@ -1,12 +1,9 @@
 #!/bin/sh
 
-# Run a command with the workspace off, as if every commit in this checkout had
-# already been pushed. Fetches of this repository resolve from the local object
-# store, so a consumer can require an unpushed lower-module commit by the
-# pseudo-version and checksum it will have once pushed, and the coordinated
-# change can be verified before one push publishes all of it. Only this
-# repository bypasses the module proxy and checksum database, and a separate
-# module cache keeps unpublished versions out of the default one.
+# Runs a command as if the commits of this checkout had been pushed: Go fetches this
+# repository from the local object store, so a module can require an unpushed commit of
+# another one by the pseudo-version it is going to have. A separate module cache keeps
+# these versions out of the default one.
 
 set -eu
 

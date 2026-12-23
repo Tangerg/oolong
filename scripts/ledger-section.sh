@@ -1,7 +1,7 @@
 #!/bin/sh
 
-# Each module's most recent release heading owns its prepared migration entries
-# until that exact tag exists. A peer's release never selects this ledger.
+# Prints the CHANGELOG section with the unreleased changes of a module: the section of
+# its latest version until that version is tagged, and Unreleased after that.
 set -eu
 [ "$#" -eq 1 ] || {
 	echo "usage: scripts/ledger-section.sh MODULE" >&2

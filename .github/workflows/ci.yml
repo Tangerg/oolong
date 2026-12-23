@@ -5,9 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # A library nobody has touched for a month can still be broken by a new Go
-  # release or a dependency's. Finding that out on a schedule is cheaper than
-  # finding it out from the first person who tries to use it.
+  # A new Go or dependency release can break an unchanged repository.
   schedule:
     - cron: "0 6 * * 1"
 
@@ -16,27 +14,16 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # The weekly dependency check can wait for an active run on the same ref.
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
-# Every job runs over every module. `go test ./...` covers the module it is
-# standing in and no other, so a workspace has to be walked rather than trusted.
-# scripts/modules.sh derives membership from go.work and owns the public subset;
-# release and compatibility checks consume those outputs rather than copying them.
-
+# `./...` covers one module, so scripts/modules.sh runs a command in each of them.
 jobs:
   test:
-    # All three, because the library claims to be portable and a claim nothing
-    # checks is a claim that stops being true quietly. Windows observes resize by
-    # polling rather than SIGWINCH and has no pty here; both source paths still need
-    # to build and their deterministic contracts still need to run.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        # The language floor and the current patch release. The first catches an
-        # accidental dependency on a later point release; the second catches changes
-        # in the toolchain itself.
+        # The declared minimum and the latest patch release.
         go: ["1.27.0", "1.27.x"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -46,8 +33,7 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: true
-          # The repository root is a workspace, not a module. This glob follows
-          # every module with dependencies without another hand-maintained list.
+          # The repository root is not a module.
           cache-dependency-path: "**/go.sum"
 
       - uses: actions/setup-node@v7.2.0
@@ -62,9 +48,6 @@ jobs:
         shell: bash
         run: scripts/modules.sh --each go vet ./...
 
-      # The race detector is the point of running the tests at all: the whole
-      # concurrency model is "one goroutine owns the state", and the only way
-      # that stays true is if something checks.
       - name: Test
         shell: bash
         run: scripts/modules.sh --each go test -race -count=1 ./...
@@ -89,17 +72,12 @@ jobs:
           check-latest: true
           cache-dependency-path: "**/go.sum"
 
-      # Local replacements cannot prove that a declared dependency supplies the
-      # imported API. Resolve published versions before checking local integration.
       - name: Test declared published dependencies
         shell: bash
         run: scripts/modules.sh --each env GOWORK=off go test -mod=readonly -count=1 ./...
 
-      # A workspace can make an undeclared local dependency look healthy. Work in a
-      # disposable checkout with the workspace off and local versions of declared
-      # Oolong dependencies. A replacement does not add a requirement, so an
-      # undeclared dependency still fails; a coordinated unreleased change can be
-      # checked before its lower module has a tag.
+      # A workspace hides a missing requirement. A replacement does not, and it lets
+      # a module use the unreleased changes of another one.
       - name: Test each module with GOWORK off
         shell: bash
         run: |
@@ -126,10 +104,6 @@ jobs:
           GOWORK: "off"
         run: |
           set -euo pipefail
-          # Every module makes the same language promise. Test each without go.work
-          # so one cannot borrow that promise from the repository root. A replacement
-          # does not add a requirement: undeclared imports still fail while coordinated
-          # unreleased dependencies resolve to this checkout.
           scripts/modules.sh --each sh -ec '
             "$GITHUB_WORKSPACE/scripts/replace-local-modules.sh" "$GITHUB_WORKSPACE"
             go test -count=1 ./...
@@ -144,8 +118,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # API-removal evidence is compared with the preceding immutable module
-          # tags, not with an arbitrary parent commit.
+          # apiledger compares the API with the previous module tags.
           fetch-depth: 0
       - uses: actions/setup-go@v7.1.0
         with:
@@ -153,13 +126,9 @@ jobs:
           check-latest: true
           cache-dependency-path: "**/go.sum"
 
-      # Pinned rather than floating: a linter that changes under a repository is
-      # one whose findings arrive as unrelated failures on somebody else's change.
       - run: scripts/tools.sh install golangci-lint
 
-      # Once per platform, because a linter only sees the files that build for the
-      # one it is standing on. A shadowed variable in a Linux-only test file was
-      # invisible on a macOS run, which is how it reached main.
+      # A linter only sees the files that build for the selected platform.
       - name: golangci-lint
         run: |
           set -euo pipefail
@@ -167,16 +136,10 @@ jobs:
             GOOS="$os" scripts/modules.sh --each golangci-lint run ./...
           done
 
-      # Reachability finds dead private implementation and public contracts without
-      # executable caller-side coverage. An unused export is not dead library API:
-      # whether it belongs is an API-design decision, never a repository call count.
       - run: scripts/tools.sh install deadcode
       - name: callable code reachability
         run: scripts/check-reachability.sh
 
-      # Reachability cannot decide whether a library API deserves removal or a new
-      # shape. apidiff supplies the published-symbol ledger; the changelog must name
-      # each incompatible change before review or release can proceed.
       - run: scripts/tools.sh install apidiff
       - name: breaking APIs have migration entries
         run: |
@@ -187,12 +150,7 @@ jobs:
       - name: govulncheck
         run: scripts/modules.sh --each govulncheck ./...
 
-  # The committed seed corpus runs as part of `go test`, which only replays inputs
-  # somebody already found; tooling/internal/arch also proves every corpus directory
-  # still names a live fuzz target. The bug that made this job exist — a parser whose
-  # answer depended on where the read split — passed every other check here and was
-  # reached by a fuzzer in fifteen seconds, so the generator runs on every push and
-  # not only when someone remembers.
+  # `go test` only replays the committed inputs.
   fuzz:
     runs-on: ubuntu-latest
     steps:
@@ -237,9 +195,6 @@ jobs:
           check-latest: true
           cache-dependency-path: "**/go.sum"
 
-      # gofumpt rather than gofmt: it is gofmt plus the decisions gofmt left open,
-      # and a repository that argues about them in review is one that has not made
-      # them.
       - run: scripts/tools.sh install gofumpt
       - name: gofumpt
         run: |
@@ -251,18 +206,12 @@ jobs:
             exit 1
           fi
 
-      # These scripts define the module set and the only release path. Their format
-      # is executable repository policy, so it gets the same pinned, mechanical
-      # check as Go source instead of relying on review.
       - run: scripts/tools.sh install shfmt
       - name: shfmt
         run: shfmt -d scripts
 
-      # Each module's go.mod is part of its dependency promise. Use a disposable
-      # checkout with local replacements because a coordinated, unreleased change
-      # may consume a package that does not exist in the previous published tag.
-      # The replacements are added before the comparison, so tidy still reports any
-      # drift in requirements, sums or Go versions without polluting published mods.
+      # An unreleased change may use a package that the last published version of
+      # another module does not have, so tidy runs with local replacements.
       - name: go mod tidy is a no-op everywhere
         shell: bash
         run: |
@@ -271,7 +220,7 @@ jobs:
           cp -R . "$tidy_root"
           "$tidy_root/scripts/modules.sh" --each sh -ec '
             "$1/scripts/replace-local-modules.sh" "$1"
-            # Local replacements need no published checksums.
+            # tidy removes the checksums of replaced modules.
             if [ -f go.sum ]; then
               sed -i.bak "\#^github.com/Tangerg/oolong/#d" go.sum
               rm go.sum.bak
@@ -279,12 +228,10 @@ jobs:
             GOWORK=off go mod tidy -diff
           ' sh "$tidy_root"
 
-      # Use the same local replacements as tidy so an older published module
-      # cannot reintroduce a dependency removed from the current source tree.
-      # Compare the whole checkout: sync writes into member manifests and sums.
       - name: workspace replacements are derived
         run: scripts/sync-workspace.sh --check
 
+      # go work sync writes to the go.mod and go.sum of every module.
       - name: go work sync is a no-op
         run: |
           set -euo pipefail
@@ -308,9 +255,7 @@ jobs:
             goarch: arm64
           - goos: freebsd
             goarch: amd64
-          # These are source-portability contracts, not claims that Oolong owns
-          # a browser or WASI terminal adapter. Vet includes target-specific test
-          # sources; build proves every library package remains consumable there.
+          # Oolong has no terminal for these two, but its packages have to build.
           - goos: wasip1
             goarch: wasm
           - goos: js
@@ -324,10 +269,7 @@ jobs:
           check-latest: true
           cache-dependency-path: "**/go.sum"
 
-      # Vet rather than build, because vet type-checks the tests too. A test file
-      # that named a syscall package with no build tag on it compiled here and
-      # failed on Windows, and a build-only check could not see it: the tests are
-      # where the platform-specific code in this repository actually lives.
+      # Vet also type-checks the tests.
       - name: Vet
         env:
           GOOS: ${{ matrix.goos }}

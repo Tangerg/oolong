@@ -148,7 +148,7 @@ test "$module" != "$FIXTURE_REJECT"
 	}
 	trace := run(t, root, "", "", "ui", "extra")
 	for check, want := range map[string]int{
-		"test -race -count=1 ./...": 3, // Once per workspace module, including examples.
+		"test -race -count=1 ./...": 3, // once for each workspace module, including examples
 		"mod tidy -diff":            2,
 		"test -count=1 ./...":       2,
 		"run ./cmd/apiledger -root .. -- ui/v0.1.0 extra/v0.2.0":  1,
@@ -212,8 +212,7 @@ func TestValid(t *testing.T) {
 		writeReleaseFixture(t, filepath.Join(fixture.bin, name), "#!/bin/sh\nexit 0\n")
 	}
 	writeToolBuildInfo(t, fixture.bin)
-	// Build, vet, tests and Git remain real. Unrelated gates cannot reach a service,
-	// and the one injected edit occurs only after the release captures its commit.
+	// Builds, vet and tests still run the real go command.
 	writeReleaseFixture(t, filepath.Join(fixture.bin, "go"), `#!/bin/sh
 set -eu
 if [ "${1-} ${2-}" = 'version -m' ]; then cat "$3.buildinfo"; exit; fi

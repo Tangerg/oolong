@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// These packages are where application-owned state, callbacks and composition meet
-// a frame. Lower grid and text primitives may mutate the frame they are handed.
+// Drawing in these packages may call the application. The packages below them write to the
+// frame themselves.
 var renderingPackages = []string{
 	"ui/core/content",
 	"ui/base",
@@ -20,9 +20,8 @@ var renderingPackages = []string{
 	"extensions/markdown",
 }
 
-// The gate follows local bodies and known external effect declarations. Dynamic
-// application interfaces retain their own contracts; this is not a whole-program
-// proof of observational purity.
+// This check follows the code of the package and the known effects of others. It cannot see
+// what an interface of the application does.
 func TestRenderingCannotReachIntrinsicEffects(t *testing.T) {
 	root := repoRoot(t)
 	for _, directory := range renderingPackages {
@@ -164,8 +163,6 @@ func effectOwnedCall(function *types.Func) string {
 	return ""
 }
 
-// Each rule names a declaring capability, not a spelling that unrelated pure
-// methods may share. Local model mutations are covered by behavioral purity tests.
 func publicationMethod(path, receiver, method string) bool {
 	switch path {
 	case modulePath + "/ui/core/publication":
@@ -192,8 +189,7 @@ func publicationMethod(path, receiver, method string) bool {
 				return true
 			}
 		case "Scope":
-			// Context is the scope's only observation. Its other public
-			// operations acquire or revoke work during a mutable owner turn.
+			// Context only reads. All other methods start or end work.
 			return token.IsExported(method) && method != "Context"
 		case "Task":
 			return method == "Cancel"

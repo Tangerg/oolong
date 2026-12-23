@@ -14,8 +14,6 @@ import (
 	"testing"
 )
 
-// sourceScript lets bash parse a repository script and define its functions
-// without running it, so fragments call the same functions a release runs.
 func sourceScript(t *testing.T, file string) string {
 	t.Helper()
 	return fmt.Sprintf("source %q\n", filepath.Join(repoRoot(t), "scripts", file))
@@ -384,7 +382,7 @@ func TestStandaloneReplacementsUseParsedModuleIdentities(t *testing.T) {
 	if len(manifest.Replace) != 1 || manifest.Replace[0].Old.Path != "example.invalid/ui" {
 		t.Fatalf("replacement identities (including self): %+v", manifest.Replace)
 	}
-	// Git Bash and Go may spell the same Windows fixture directory differently.
+	// Git Bash and Go may spell the same Windows directory differently.
 	old, err := os.Stat(filepath.Join(root, "ui"))
 	if err != nil {
 		t.Fatal(err)

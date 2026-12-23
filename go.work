@@ -1,7 +1,5 @@
 go 1.27.0
 
-// Modules are distribution units, except tooling, which checks the repository and
-// is never tagged. Packages inside ui own the UI layers.
 use (
 	./examples
 	./extensions/highlight

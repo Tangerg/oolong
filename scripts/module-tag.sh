@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-# The module manifest and physical directory jointly determine Go's immutable
-# tag namespace. Release and API comparison consume this one derivation.
+# Converts between a module directory with a version and the Git tag that publishes it.
 set -euo pipefail
 
 die() {
@@ -50,8 +49,7 @@ directory_tag() {
 	tags=$(git -C "$root" tag --list "$pattern" --sort=-v:refname)
 	while IFS= read -r tag; do
 		[[ -n "$tag" ]] || continue
-		# Git globs also match prereleases and nested tags. Only the forward
-		# mapping can identify a version published by this module.
+		# The pattern also matches prereleases and the tags of nested modules.
 		if candidate=$(module_tag "$directory" "$path" "${tag##*/}" 2>/dev/null) && [[ "$candidate" == "$tag" ]]; then
 			printf '%s\n' "$tag"
 			return
@@ -60,8 +58,8 @@ directory_tag() {
 	return 0
 }
 
-# A major-version directory and its parent may share a tag prefix. The public
-# module whose forward mapping produces the exact tag owns its release.
+# A module and its major-version directory share a tag prefix: ui/v1.2.3 and ui/v2.0.0
+# belong to different modules.
 resolve_tag() {
 	local tag="$1" directories="$2" directory pattern candidate selected=
 	while IFS= read -r directory; do
@@ -93,7 +91,7 @@ main() {
 	esac
 }
 
-# Sourcing only defines the tag derivation, so tests drive the function bash parses.
+# Tests source this file.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	main "$@"
 fi

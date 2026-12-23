@@ -7,9 +7,8 @@ import (
 	"strings"
 )
 
-// Values are unions across assignments, so branches, loops and alias cycles cannot
-// hide a possible call. Only reachable calls supply parameters: an event's use of a
-// shared helper must not become an effect of that helper's projection use.
+// renderReachability follows every value that a variable can have, so that no branch or
+// alias hides a call.
 type renderReachability struct {
 	model      renderPackageModel
 	parameters map[*types.Var]renderTargets
@@ -64,9 +63,8 @@ func (r *renderReachability) callTargets(call *ast.CallExpr) (renderTargets, ren
 	if !opaque {
 		return direct, callbacks
 	}
-	// An imported body is unavailable, so its function-typed parameters may invoke
-	// a local closure. Passing a function as ordinary data (for example to Sprintf)
-	// does not make that function executable.
+	// The body of an imported function is unknown, so it may call every argument that it
+	// takes as a function. A function passed as plain data does not count.
 	signature, ok := r.model.types.TypeOf(call.Fun).Underlying().(*types.Signature)
 	if !ok {
 		return direct, callbacks

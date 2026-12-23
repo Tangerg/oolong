@@ -1,5 +1,5 @@
-// Package apiledger verifies that every incompatible published Go API change is
-// named in the release's migration ledger.
+// Package apiledger checks that the changelog names every incompatible change of a
+// published API.
 package apiledger
 
 import (
@@ -24,9 +24,9 @@ const (
 	goWorkOff = "off"
 )
 
-// Config identifies the repository and release ledger to check. Empty fields use
-// the current directory, each module's own pending changelog section, apidiff
-// from PATH, and discard informational progress. ReleaseTags limits the check to those exact sections and their owners.
+// Config tells what to check. An empty Root is the current directory, and an empty APIDiff
+// is apidiff from PATH. ReleaseTags selects changelog sections and their modules. If it is
+// empty, every public module is checked against its pending section. Log may be nil.
 type Config struct {
 	Root        string
 	ReleaseTags []string
@@ -34,10 +34,8 @@ type Config struct {
 	Log         io.Writer
 }
 
-// Check compares each selected public module with its latest immutable tag
-// and requires each incompatible symbol to be named in that module's changelog
-// ledger. A public module with no immutable tag is reported to Config.Log because it
-// has no compatibility baseline to compare.
+// Check compares each module with its latest tag and fails if the changelog does not name
+// an incompatible symbol. A module without a tag is only reported to Log.
 func Check(ctx context.Context, cfg Config) error {
 	return newChecker(cfg, osRunner{}).check(ctx)
 }
@@ -142,7 +140,7 @@ func (c *checker) selectedModules(ctx context.Context) ([]string, error) {
 	if len(modules) == 0 {
 		return nil, fmt.Errorf("%s returned no modules", source)
 	}
-	// Each resolved directory belongs to the tag at the same position.
+	// check pairs each directory with the tag at the same position.
 	if len(c.releaseTags) > 0 && len(modules) != len(c.releaseTags) {
 		return nil, fmt.Errorf("%s resolved %d of %d tags", source, len(modules), len(c.releaseTags))
 	}
@@ -274,11 +272,8 @@ func (m moduleRelease) migrationProblems(changes, section string, symbols []stri
 	return problems
 }
 
-// namesSymbol reports whether a ledger names one API exactly as apidiff reports
-// it or qualifies that name with the module's ledger name. Root-package modules
-// otherwise force migration prose such as `GlyphsFor`, which loses the package
-// context readers use in Go source. Requiring backticks and the exact module
-// qualifier keeps the second spelling just as precise as the first.
+// namesSymbol also accepts the name with its package, because apidiff leaves it out for the
+// root package of a module.
 func (m moduleRelease) namesSymbol(ledger, symbol string) bool {
 	for _, name := range [...]string{symbol, path.Base(m.name) + "." + symbol} {
 		if strings.Contains(ledger, "`"+name+"`") {
@@ -397,12 +392,10 @@ const commandPipeDrainTimeout = time.Second
 type osRunner struct{}
 
 func (osRunner) run(ctx context.Context, command command) (string, error) {
-	// command is assembled only from this repository's fixed audit protocol and
-	// explicit CLI configuration; no application or network input reaches it.
-	//nolint:gosec // Running the selected Go, git and apidiff tools is this command's purpose.
+	//nolint:gosec // The command comes from this package and the command line.
 	cmd := exec.CommandContext(ctx, command.name, command.args...)
-	// Output pipes belong to this invocation, even if a tool's descendant retains
-	// them after exit or cancellation. Incomplete collection remains an explicit error.
+	// A descendant of the tool can keep the pipes open after the tool has exited. Output
+	// then fails instead of hanging.
 	cmd.WaitDelay = commandPipeDrainTimeout
 	cmd.Dir = command.dir
 	cmd.Env = os.Environ()

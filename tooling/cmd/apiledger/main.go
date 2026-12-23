@@ -1,4 +1,5 @@
-// Command apiledger verifies the release migration ledger against published Go APIs.
+// Command apiledger checks that the changelog names every incompatible change of a
+// published API.
 package main
 
 import (

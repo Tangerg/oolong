@@ -54,9 +54,6 @@ func TestGettingStartedProgramCompiles(t *testing.T) {
 	}
 }
 
-// TestLearningPathStaysRunnableAndOrdered ties every teaching step to a tested
-// vertical slice. A guide may explain less than its example contains, but it must
-// never become an isolated recipe with no executable proof behind it.
 func TestLearningPathStaysRunnableAndOrdered(t *testing.T) {
 	root := repoRoot(t)
 	index, err := readRepositoryFile(filepath.Join(root, "docs", "README.md"))
@@ -130,8 +127,7 @@ func TestTranslatedDocumentationStaysPaired(t *testing.T) {
 			return err
 		}
 		if entry.IsDir() {
-			// Reports describe their recorded revisions. Current guidance, including
-			// every nested layer and task directory, has a matching translation.
+			// Reports describe one revision and are not translated.
 			if entry.Name() == "zh" || entry.Name() == "report" || skipped(entry.Name(), path == docs) {
 				return filepath.SkipDir
 			}
@@ -251,10 +247,6 @@ var (
 	repositoryLink     = regexp.MustCompile(`^/Tangerg/oolong/(?:blob|tree)/main/(.+)$`)
 )
 
-// TestEveryRepositoryDocumentationLinkResolves makes the documentation graph an
-// executable promise. Relative links and same-repository GitHub URLs both resolve
-// against this checkout; otherwise a renamed source file becomes a quiet dead end
-// that neither go test nor markdownlint observes.
 func TestEveryRepositoryDocumentationLinkResolves(t *testing.T) {
 	root := repoRoot(t)
 	checked := 0
@@ -345,9 +337,6 @@ func validateMarkdownLink(root, source, destination string) (bool, error) {
 	return true, nil
 }
 
-// documentationLinkTarget maps links whose truth lives in this checkout back to
-// the checkout. Ordinary web links remain the web's responsibility, but spelling
-// a repository file as a GitHub URL must not make it invisible to this gate.
 func documentationLinkTarget(root, source string, parsed *url.URL) (string, bool, error) {
 	if parsed.IsAbs() || parsed.Host != "" {
 		if parsed.Scheme != "https" || !strings.EqualFold(parsed.Host, "github.com") {
@@ -369,11 +358,7 @@ func documentationLinkTarget(root, source string, parsed *url.URL) (string, bool
 		return linked, true, nil
 	}
 
-	// A leading slash is the documentation site's root rather than the filesystem's,
-	// and the site serves both its pages and docs/public from there. Resolving such a
-	// link against the linking file's directory would refuse every correct link to a
-	// static asset, so both roots are tried; the public one is reported when neither
-	// exists, because that is where an author who wrote one meant to put the file.
+	// The documentation site serves its pages and docs/public from its root.
 	if strings.HasPrefix(parsed.Path, "/") {
 		path, err := url.PathUnescape(parsed.EscapedPath())
 		if err != nil {
@@ -434,8 +419,6 @@ func TestRepositoryMarkdownLinksRemainCheckoutContracts(t *testing.T) {
 		{name: "missing repository file", destination: "https://github.com/Tangerg/oolong/blob/main/ui/core/grid/missing.go", wantChecked: true, wantErr: true},
 		{name: "escaped checkout", destination: "https://github.com/Tangerg/oolong/blob/main/%2e%2e/outside.go", wantChecked: true, wantErr: true},
 		{name: "external website", destination: "https://example.com/not-checked-here"},
-		// A site-absolute link is resolved from the documentation root, where the
-		// site serves docs/public, rather than from the linking file's directory.
 		{name: "published asset", destination: "/diagrams/map.html", wantChecked: true},
 		{name: "published page", destination: "/guide", wantChecked: true, wantErr: true},
 		{name: "missing published asset", destination: "/diagrams/gone.html", wantChecked: true, wantErr: true},
@@ -579,14 +562,11 @@ func relative(root, path string) string {
 }
 
 func readRepositoryFile(path string) ([]byte, error) {
-	// Paths come from fixed documentation names or a walk rooted at repoRoot.
 	//nolint:gosec // G304: the test deliberately validates repository-owned files.
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	// Git may materialize text files with CRLF on Windows. Markdown gives CRLF
-	// and LF the same meaning, so every repository check consumes one canonical
-	// representation instead of leaking the checkout platform into parsing.
+	// Git can check out text files with CRLF on Windows.
 	return bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n")), nil
 }

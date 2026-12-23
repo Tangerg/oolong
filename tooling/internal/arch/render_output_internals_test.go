@@ -87,7 +87,7 @@ func TestGridExternalWriterCapabilitiesHaveEffectDeclarations(t *testing.T) {
 			}
 			parameters := method.Type().(*types.Signature).Params()
 			for parameter := range parameters.Variables() {
-				// PaintContext also implements io.Writer but can only change its borrowed frame.
+				// PaintContext is an io.Writer too, but it can only change its own frame.
 				if types.Identical(parameter.Type(), writer) {
 					checked = true
 					if effectOwnedCall(method) == "" {

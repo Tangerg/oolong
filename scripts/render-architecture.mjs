@@ -1,7 +1,5 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 
-// Diagram facts live in JSON. This script owns only their presentation and verifies
-// the generated page so edits cannot leave a second, stale architecture behind.
 const root = new URL("../", import.meta.url);
 const source = JSON.parse(await readFile(new URL("docs/diagrams/oolong.architecture.json", root), "utf8"));
 const destination = new URL("docs/public/diagrams/oolong-architecture.html", root);

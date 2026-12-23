@@ -1,6 +1,6 @@
-// Command workspace derives the module inventory and local version replacements.
-// It uses only the standard library so it can repair the workspace before Go
-// resolves unpublished in-repository module versions.
+// Command workspace lists the modules of the repository and keeps the replace block of
+// go.work up to date. It uses only the standard library, because it must run before Go can
+// resolve modules that are not published yet.
 package main
 
 import (
@@ -100,8 +100,8 @@ func syncWorkspace(ctx context.Context, root string, check bool) error {
 	return os.WriteFile(path, []byte(result.String()), 0o644) //nolint:gosec // A Go workspace manifest is public source, not a secret.
 }
 
-// Only the marked replace directive is generated. Other directives, including
-// newly added members after it, retain their original text and ownership.
+// surroundingDirectives returns the text before and after the generated block, which stays
+// as it is.
 func surroundingDirectives(source string) (prefix, suffix, newline string, err error) {
 	prefix, newline = source, lineEnding(source)
 	offset := 0

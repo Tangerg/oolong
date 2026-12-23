@@ -1,9 +1,7 @@
 #!/bin/sh
 
-# Print the repository's module directories, one per line. go.work is the single
-# source for membership. --public selects modules that contain an externally
-# importable production package; command-only, test-only and internal-only modules
-# are tested but not tagged. --each runs an argument vector inside every member.
+# Prints the module directories of go.work, one per line. --public leaves out the
+# modules without a package that others can import. --each runs a command in every module.
 
 set -eu
 
@@ -19,7 +17,7 @@ case "${1-}" in
 		exit 2
 	}
 	members=$(sh "$root/scripts/modules.sh")
-	# Keep the caller's standard input for the command. Member names are literal paths.
+	# The command keeps the standard input of the caller.
 	while IFS= read -r member <&3; do
 		(cd -- "$root/$member" && "$@") 3<&- || {
 			status=$?

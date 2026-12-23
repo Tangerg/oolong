@@ -1,16 +1,6 @@
 version: "2"
 
-# Lint configuration for every module in the repository.
-#
-# The enabled set is deliberately much broader than golangci-lint's default six.
-# This file exists so the standard is enforced on every push rather than
-# re-established by hand: a finding is either fixed, or suppressed at the exact
-# line with a comment saying why. No linter that found real code is disabled
-# wholesale.
-
 run:
-  # Tests are where most of this repository's claims are actually stated, so they
-  # are held to the same standard as the code they describe.
   tests: true
 
 linters:
@@ -86,82 +76,53 @@ linters:
 
   settings:
     govet:
-      # Includes shadow, so the zero-shadowing property is enforced rather than
-      # periodically restored.
       enable-all: true
       disable:
-        # Field order in this repository is chosen to read as documentation — what
-        # a type is, then how it is configured, then what it remembers. Reordering
-        # for padding would trade that for a few bytes per value, and the values
-        # here are counted in cells rather than in millions.
+        # Fields are ordered for the reader, not for padding.
         - fieldalignment
 
     exhaustive:
-      # A default case handles the remaining values by construction in the places
-      # this matters: the switches over colour depth and mouse action exist to
-      # take a small supported set and treat everything else one way.
       default-signifies-exhaustive: true
 
     goconst:
-      # Tests repeat values in readable case tables on purpose and are excluded
-      # below. Ignoring them while counting too stops a test-only repetition from
-      # reporting the sole real occurrence.
+      # Tests repeat values in their case tables.
       ignore-tests: true
-      # Equal strings in separate protocols are not the same concept. Only
-      # repetitions that can drift apart should share a constant.
+      # A string that happens to equal a constant may belong to another protocol.
       match-constant: false
 
     gocognit:
-      # A function above this line is doing more than one readable job. Tests use
-      # deliberate case tables and fault scripts, so the production-only rule is
-      # selected below.
       min-complexity: 20
 
     gocyclo:
-      # Lower than gocognit's, because branching alone is cheaper to read than
-      # branching inside branching: a flat dispatch over fifteen names is one idea,
-      # and three nested loops are not.
       min-complexity: 15
 
     recvcheck:
-      # Reading a value and writing one are not the same receiver, and the text
-      # encoding needs both: MarshalText reads, and encoding.TextUnmarshaler cannot
-      # be satisfied without a pointer. It is what time.Time and net.IP do, and the
-      # alternative is a value type nobody can decode into.
+      # Decoding needs a pointer receiver, even on a type that is used as a value.
       exclusions:
         - "*.UnmarshalText"
         - "*.UnmarshalBinary"
 
     nolintlint:
-      # A suppression is a claim that the linter is wrong. It has to name the rule
-      # it disables and say why, or it is indistinguishable from silencing a real
-      # finding.
       require-explanation: true
       require-specific: true
       allow-unused: false
 
   exclusions:
-    # Generated files must pass the same checks as their handwritten consumers.
+    # "disable" turns the exclusion off, so generated files are checked too.
     generated: disable
     warn-unused: true
     rules:
-      # AGENTS.md requires comments for non-obvious contracts, not for every
-      # exported spelling. Keep revive's naming and existing-comment checks;
-      # requiring presence here would force signature narration back into code.
+      # AGENTS.md asks for a comment only where it explains something.
       - linters:
           - revive
         text: 'exported (function|method|type|var|const) .* should have comment( \(or a comment on this block\))? or be unexported'
 
-      # A failed assertion in a test is a test failure with a stack trace pointing
-      # at the assertion. The comma-ok form would add a branch that can only ever
-      # report the same thing less directly.
+      # A failed assertion already fails the test and shows its line.
       - path: _test\.go
         linters:
           - forcetypeassert
 
-      # Production functions have one readable responsibility. Table-driven tests,
-      # fault scripts and architecture registries deliberately combine many cases;
-      # splitting those would hide the complete contract they audit.
+      # Case tables make long functions that are still easy to read.
       - path: _test\.go
         linters:
           - gocognit
@@ -169,7 +130,7 @@ linters:
           - maintidx
 
 issues:
-  # Truncating output turns "clean" into "clean as far as we looked".
+  # Zero means no limit.
   max-issues-per-linter: 0
   max-same-issues: 0
 

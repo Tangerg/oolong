@@ -13,8 +13,7 @@ else
 	exit 2
 fi
 
-# The host's null device covers libraries, commands and same-named test binaries
-# without writing executable files into the source tree.
+# Go discards the binaries when -o names the null device of the host.
 build_host=$(go env GOHOSTOS)
 case "$build_host" in
 windows) build_output=NUL ;;

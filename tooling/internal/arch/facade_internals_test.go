@@ -10,22 +10,12 @@ import (
 	"testing"
 )
 
-// Live skins expose Element for attachment. Passive content retains drawing and
-// measurement; controller state and actions are reached through Controller.
 var kitCapabilityMethods = map[string]bool{
 	"Element":        true,
 	"Draw":           true,
 	"HeightForWidth": true,
 }
 
-// TestKitDoesNotMirrorControllerState keeps appearance and behavior as two layers,
-// not two overlapping facades. A kit value exposes its complete base Controller
-//
-//	for semantic state. The kit value itself implements only the component
-//
-// capabilities needed for composition; forwarding a selected state operation would
-// give callers two entry points and would inevitably leave the unforwarded operations
-// discoverable only through the owner below.
 func TestKitDoesNotMirrorControllerState(t *testing.T) {
 	root := repoRoot(t)
 	directory := filepath.Join(root, "ui", "kit")
@@ -66,9 +56,7 @@ func TestKitDoesNotMirrorControllerState(t *testing.T) {
 	}
 }
 
-// delegatedKitOwner reports a method whose only call is through its controller or
-// editor field. Nil guards and zero fallbacks do not change the ownership fact; an
-// operation that performs any other call is composition rather than a pure facade.
+// delegatedKitOwner reports a method whose only call goes to its controller or editor.
 func delegatedKitOwner(function *ast.FuncDecl) (owner, operation string, delegated bool) {
 	if function.Body == nil || function.Recv == nil || len(function.Recv.List) != 1 ||
 		len(function.Recv.List[0].Names) != 1 {

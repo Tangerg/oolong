@@ -1,8 +1,5 @@
 version: 2
 
-# The dependency list is a promise this library makes, and a test fails when it
-# grows. That makes an automated bump safe to look at: it can only ever move a
-# version, never add a name, because the arch test would refuse the addition.
 updates:
   - package-ecosystem: npm
     directory: /
@@ -15,8 +12,6 @@ updates:
     commit-message:
       prefix: docs
 
-  # The independent terminal oracle that checks the grid compositor's bytes keeps
-  # its own lockfile.
   - package-ecosystem: npm
     directory: /ui/core/grid/conformance
     schedule:
@@ -26,7 +21,6 @@ updates:
       prefix: test
 
   - package-ecosystem: gomod
-    # Discover module manifests, including future members, without a second catalog.
     directories:
       - "/**"
     schedule:

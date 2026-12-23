@@ -13,10 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-// TestEveryCommittedFuzzCorpusHasATarget keeps regression inputs attached to the
-// property that replays them. Go silently ignores testdata/fuzz/<Name> when a fuzz
-// target is renamed or removed, which otherwise turns a committed crasher into a
-// directory that looks guarded but never runs.
+// Go ignores the corpus of a fuzz target that no longer exists.
 func TestEveryCommittedFuzzCorpusHasATarget(t *testing.T) {
 	root := repoRoot(t)
 	targets := make(map[string]map[string]bool)
@@ -123,8 +120,7 @@ func isFuzzTarget(function *ast.FuncDecl) bool {
 	return ok && name.Name == "F"
 }
 
-// isFuzzName matches the go command's target-name rule: Fuzz itself is valid, and
-// the first rune after Fuzz may be anything except a lower-case letter.
+// isFuzzName follows the go command, which refuses only a lower-case letter after Fuzz.
 func isFuzzName(name string) bool {
 	rest, ok := strings.CutPrefix(name, "Fuzz")
 	if !ok || rest == "" {

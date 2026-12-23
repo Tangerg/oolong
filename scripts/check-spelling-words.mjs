@@ -1,8 +1,6 @@
 import { glob, readFile } from "node:fs/promises";
 
-// cspell accepts every word in its project dictionary but never reports one that
-// no checked file uses any longer, so removed pages would leave their words
-// behind. Every project word must still occur in a file cspell checks.
+// cspell does not report the words of its dictionary that no file uses any longer.
 const config = JSON.parse(await readFile(new URL("../cspell.json", import.meta.url), "utf8"));
 const root = new URL("..", import.meta.url);
 let corpus = "";

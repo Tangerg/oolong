@@ -10,15 +10,8 @@ import (
 	"testing"
 )
 
-// internalAssertions are the panics no caller argument can reach, with the guard that
-// makes each one unreachable. They are invariant assertions rather than preconditions,
-// so they are not part of any exported contract and belong here instead of in a doc
-// comment that would tell callers about a state they cannot produce.
-//
-// The table is keyed by the function the panic is in, which is where a reviewer looks.
-// Every entry must match a real site and every unexported site must have an entry, so
-// a panic that moves into caller-reachable code fails this test until it is either
-// documented on the exported API or explained here.
+// internalAssertions lists every unexported function that panics, with the exported
+// documentation or the guard that covers it.
 var internalAssertions = map[string]string{
 	"ui/base:Editor.applyContent":                      "SetContent and Restore document the foreign element panic before changing the document or undo history",
 	"ui/core/keymap:newBinding":                        "Map.Bind and Map.Rebind document the invalid-chord panic before consumer checks or changes to the ordered bindings",
@@ -38,8 +31,6 @@ var internalAssertions = map[string]string{
 	"ui/kit:requireSkinOwned":                          "each skin constructor documents refusing a Behavior field that names its own appearance slot",
 	"ui/kit:mustCellGlyph":                             "only ASCII and Unicode built-in glyph literals reach this assertion; caller-provided glyphs use NewCellGlyph's error result",
 
-	// Dimensions are validated in one place for both of a renderer's buffers. The
-	// exported callers, NewSurface and Surface.Resize, document the panic themselves.
 	"ui/core/grid:surfaceSize":               "NewSurface and Surface.Resize document the overflow panic",
 	"ui/core/grid:normalizedOpacity":         "RGB.Blend, Color.Blend, View.Blend and View.Fade document NaN refusal before changing colors or cells",
 	"ui/core/grid:frameBuffer.setDepth":      "Screen.SetDepth and Inline.SetDepth document invalid Depth refusal; Depth.Validate runs before either canvas changes its encoding baseline",
@@ -48,8 +39,6 @@ var internalAssertions = map[string]string{
 	"ui/core/grid:CursorStyle.normalized":    "View.PlaceCursor documents invalid CursorShape refusal and normalizes before changing the frame cursor",
 	"ui/core/grid:CursorStyle.selector":      "CursorStyle.Sequence documents invalid Shape refusal; selector is its only encoding",
 
-	// Collection checks run inside the exported operations that accept the collection,
-	// and those operations document the rule.
 	"ui/base:Transcript.assertMutable":             "Transcript documents its closed lifetime and uses the scene-owned read-only phase during content capture",
 	"ui/base:transcriptRowEnd":                     "Transcript.Stage, RevealBlock and Do document refusal when measured rows exceed the transcript coordinate space",
 	"ui/kit:Paragraph.requireIdle":                 "Paragraph, SetText and SetLinks document that link detection cannot reenter either setter",
@@ -68,8 +57,6 @@ var internalAssertions = map[string]string{
 	"ui/core/content:StreamDocument.assertMutable": "StreamDocument documents construction and prohibits reentrant source mutation from its synchronous change notification",
 	"ui/core/publication:Publisher.assertIdle":     "Publisher documents that capture callbacks cannot reenter publication mutation",
 
-	// Frame discipline. The transaction is reachable only through a Frame the running
-	// Root handed out, and both of those types document what violating it costs.
 	"ui/core/scene:Staged.valid":               "Staged documents the issuing paint callback and its nested read-only boundary",
 	"ui/core/scene:Root.project":               "Element.ReadOnly and Measure document refusal before callbacks while a frame candidate awaits settlement",
 	"ui/core/scene:Prepared.requireSettlement": "Prepared.Commit and Prepared.Abort document the live candidate identity and pure-phase preconditions",
@@ -85,17 +72,6 @@ var internalAssertions = map[string]string{
 	"ui/base:requireMaskable": "Editor.SetMask, NewEditSession and NewEditor document that an invisible or joining mask panics before any document change",
 }
 
-// TestEveryPanickingPreconditionIsDocumented makes the panic principle executable.
-//
-// A panic in this repository says the caller wrote their program wrong. The caller can
-// only act on that if the rule is visible before they run it, so a precondition on an
-// exported function has to be in that function's doc comment — where `go doc` shows it
-// — and not only in the message the crash prints. Panics a caller cannot reach are
-// declared in internalAssertions with the guard that makes them unreachable.
-//
-// The test fails in both directions: an undocumented exported precondition, and a
-// table entry whose site has gone. The second half is what stops the table from
-// becoming a list of exemptions nobody rechecks.
 func TestEveryPanickingPreconditionIsDocumented(t *testing.T) {
 	root := repoRoot(t)
 	fset := token.NewFileSet()
@@ -150,9 +126,6 @@ func TestEveryPanickingPreconditionIsDocumented(t *testing.T) {
 	}
 }
 
-// publicPackageDir reports whether a directory holds a package this repository
-// publishes. Internal packages, the workspace tooling and the examples are governed by
-// other rules and are not part of anyone's contract.
 func publicPackageDir(dir string) bool {
 	if dir == "." || strings.HasPrefix(dir, "examples") {
 		return false
@@ -160,9 +133,6 @@ func publicPackageDir(dir string) bool {
 	return !slices.Contains(strings.Split(dir, "/"), "internal")
 }
 
-// panics reports whether the function body calls panic directly. A helper that panics
-// is judged where it is written, not at every call site, which is the same place a
-// reviewer reads the guard.
 func panics(function *ast.FuncDecl) bool {
 	found := false
 	ast.Inspect(function, func(node ast.Node) bool {
@@ -180,8 +150,6 @@ func panics(function *ast.FuncDecl) bool {
 	return found
 }
 
-// exportedAPI reports whether a caller outside the package can name this function. An
-// exported method on an unexported type is not reachable and is judged as internal.
 func exportedAPI(function *ast.FuncDecl) bool {
 	if !function.Name.IsExported() {
 		return false
@@ -192,9 +160,7 @@ func exportedAPI(function *ast.FuncDecl) bool {
 	return ast.IsExported(receiverName(function))
 }
 
-// promotedDocumentation accepts an exported method of an unexported type whose own
-// doc states the panic: embedding promotes it into an exported type's method set
-// and go doc lists it there, so that doc is the contract a caller reads.
+// Embedding can promote such a method into an exported type, where go doc shows it.
 func promotedDocumentation(function *ast.FuncDecl) bool {
 	return function.Name.IsExported() && strings.Contains(strings.ToLower(documentation(function)), "panic")
 }

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# A single checkout owns the workspace checks for every selected release.
 set -euo pipefail
 
 MODULE_PATH=github.com/Tangerg/oolong
@@ -9,8 +8,6 @@ script_dir=$(dirname "${BASH_SOURCE[0]}")
 root=$(cd "$script_dir/.." && pwd -P)
 
 step() { printf '\n== %s\n' "$*"; }
-# quietly keeps a passing gate's output out of the release log and shows a
-# failing gate's own diagnostics, which name the file, line or assertion.
 quietly() {
 	local output
 	if ! output=$("$@" 2>&1); then
@@ -43,8 +40,7 @@ compatibility() {
 		die "$module: $version is not a usable release against $base."
 }
 
-# An immutable tag is the only write this command owns. Failure never causes a
-# tag deletion, movement, force push, dependency edit or unrelated branch push.
+# A pushed tag is never moved or deleted: the module proxy keeps the first commit it saw.
 publish() {
 	local module="$1" tag="$2" remote
 	git tag -a "$tag" -m "$module ${tag##*/}. See CHANGELOG.md." "$head"
@@ -123,8 +119,6 @@ check_workspace() {
 	done
 	note "go fix"
 
-	# The floor is only honoured if the sources that only build elsewhere still compile.
-	# This is where a platform-specific file quietly raises a module's declared minimum.
 	for goos in windows darwin linux; do
 		for directory in "${modules[@]}"; do
 			GOOS="$goos" CGO_ENABLED=0 quietly scripts/build-module.sh --tests "$directory" ||
@@ -133,9 +127,6 @@ check_workspace() {
 	done
 	note "windows, darwin and linux source sets"
 
-	# WebAssembly is a library source-portability contract, not a claim that Oolong
-	# owns a browser or WASI terminal adapter. Vet includes target-specific tests and
-	# build proves every package can be consumed by an adapter supplied downstream.
 	while read -r goos goarch; do
 		for directory in "${modules[@]}"; do
 			(cd "$directory" && GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 go vet ./... &&
@@ -189,8 +180,7 @@ main() {
 	upstream=$(git rev-parse origin/main)
 	[[ "$head" == "$upstream" ]] || die "main and origin/main differ"
 
-	# Every gate reads the commit that will own the tag, even while another editor
-	# or agent changes the caller's worktree. Build outputs live only in this checkout.
+	# The checks need a checkout of their own: the caller's can change while they run.
 	candidate=$(mktemp -d "${TMPDIR:-/tmp}/oolong-release.XXXXXX")
 	trap cleanup_release EXIT
 	git worktree add --quiet --detach "$candidate" "$head"
@@ -223,14 +213,13 @@ main() {
 		return
 	fi
 
-	# Check the whole batch before writing any tags. Push individually so even
-	# a batch of four or more tags triggers each published consumer check.
+	# GitHub creates no events for tags when more than three are pushed at once.
 	for i in "${!selected[@]}"; do
 		publish "${selected[i]}" "${tags[i]}"
 	done
 }
 
-# Sourcing only defines the release steps, so tests drive the same functions bash parses.
+# Tests source this file.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	main "$@"
 fi

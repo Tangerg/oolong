@@ -1,7 +1,6 @@
-# Byte fixtures are repository contracts. Git must not rewrite their line endings
-# according to the checkout platform before a visual test or fuzzer reads them.
+# Tests compare these files byte by byte.
 *.golden text eol=lf
 **/testdata/fuzz/** text eol=lf
 
-# Shell scripts must execute identically on Windows Git Bash and Unix.
+# A shell does not accept CRLF line endings.
 *.sh text eol=lf

@@ -26,9 +26,8 @@ type copyContract struct {
 	documented bool
 }
 
-// Vet decides whether an assignment copies a lock, including locks acquired
-// through another package, a type alias or a generic instantiation. The only
-// repository-specific rule is that this fact and the public documentation agree.
+// go vet decides which types must not be copied, and the documentation has to agree with
+// it.
 func TestNonCopyableOwnersStateAndEnforceTheirContract(t *testing.T) {
 	root := repoRoot(t)
 	for _, problem := range copyContractProblems(t, root, filepath.Join(root, "go.work"), runtimeHostSystems[:]) {
@@ -58,7 +57,7 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 			t.Fatal(err)
 		}
 		start := len(contracts)
-		// Generated names must not shadow constraints or type parameters in this file.
+		// The generated names must not collide with those of the file.
 		prefix := "_oolongCopy"
 		for bytes.Contains(source, []byte(prefix)) {
 			prefix += "_"
@@ -136,9 +135,9 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 	return problems
 }
 
-// Reuse the declaration's parameter constraints and imports. The last parameter
-// permits even type-set interfaces to appear in a probe. Line directives identify
-// each assignment without parsing vet's prose or changing a tracked source file.
+// writeCopyProbe adds a function that copies a value of the type. The type is a constraint
+// there, so that interfaces with a type set work too. The line directive identifies the
+// copy in the output of vet.
 func writeCopyProbe(out *strings.Builder, spec *ast.TypeSpec, source []byte, set *token.FileSet, probeFile, prefix string, id int) {
 	out.WriteString("\nfunc _[")
 	var names []string

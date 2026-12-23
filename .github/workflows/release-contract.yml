@@ -21,8 +21,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Each tag promises its selected module and already-published dependencies.
-# Other modules have independent release lifetimes; full workspace CI belongs to main.
 jobs:
   module:
     name: published module contract
@@ -35,9 +33,8 @@ jobs:
           check-latest: true
           cache-dependency-path: "**/go.sum"
 
-      # scripts/release.sh compares APIs before immutable tags are published.
-      # This check validates usability even after the version enters the proxy;
-      # gorelease's next-version suggestion is not a post-publication contract.
+      # gorelease judges a version before it is published. After a tag was pushed, the
+      # published module is built instead.
       - name: Install gorelease
         if: github.event_name == 'workflow_dispatch'
         run: scripts/tools.sh install gorelease

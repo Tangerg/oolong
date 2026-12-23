@@ -130,16 +130,14 @@ func TestIndependentModuleLedgersForWorkspaceAndOneRelease(t *testing.T) {
 	if err := newChecker(Config{Root: root, ReleaseTags: []string{coreRelease}}, runner).check(t.Context()); err != nil {
 		t.Fatalf("another module changed the selected release contract: %v", err)
 	}
-	// Request the modules in reverse lexical order. Each break must be
-	// checked against its own section even when a peer has the same version.
 	writeChangelog(t, root, "## [latex/v0.11.0]\n#### latex\n- `latex.GlyphsFor` changed.\n"+coreSection)
 	if err := newChecker(Config{Root: root, ReleaseTags: []string{"latex/v0.11.0", coreRelease}}, runner).check(t.Context()); err != nil {
 		t.Fatalf("batch mixed release sections: %v", err)
 	}
 }
 
-// Resolve exports with Go itself: changing cwd alone does not select an old
-// module when the environment still points at today's workspace.
+// While GOWORK names the workspace, another working directory does not select the old
+// module.
 func TestBaselineAndCurrentExportsResolveDifferentModuleTrees(t *testing.T) {
 	root := t.TempDir()
 	const modulePath = "example.invalid/sample"

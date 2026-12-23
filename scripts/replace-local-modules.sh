@@ -1,8 +1,7 @@
 #!/bin/sh
 
-# Point every declared public Oolong dependency at one local checkout. Module
-# membership and paths come from go.work through modules.sh; callers only choose
-# the checkout, so adding a module cannot leave a second replacement list stale.
+# Adds a replacement for every other public module to the go.mod of the current
+# directory, so that it uses the modules of CHECKOUT.
 
 set -eu
 

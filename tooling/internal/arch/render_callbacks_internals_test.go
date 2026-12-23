@@ -25,11 +25,8 @@ type callbackRule struct {
 	reason string
 }
 
-// renderingCallbacks classifies every function value retained by a projection
-// package. Projection callbacks are the only ones Draw or HeightForWidth may invoke. A
-// semantic callback belongs to an explicit model update, and an event callback belongs
-// to input handling. Exact source-derived keys make both a new unclassified callback
-// and a stale rule fail.
+// renderingCallbacks lists every function that these packages store and when it may be
+// called. Draw and HeightForWidth may call only projection callbacks.
 var renderingCallbacks = map[string]callbackRule{
 	"ui/base:Dialog.closeRequest":       {callbackEvent, "dismissal is requested from input or an explicit dismiss action"},
 	"ui/base:DialogConfig.CloseRequest": {callbackEvent, "dismissal is requested from input or an explicit dismiss action"},
