@@ -7,7 +7,6 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
-	"github.com/Tangerg/oolong/ui/core/input"
 	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/kit"
@@ -59,133 +58,53 @@ func (t task) state() taskState {
 
 func formatRate(tasksPerTick int) string { return fmt.Sprintf("%d tasks/tick", tasksPerTick) }
 
-type taskColumn struct {
-	header  kit.Column
-	compare func(task, task) int
-	cell    func(task) kit.Cell
-}
-
-type queue struct {
-	element     scene.Element
-	theme       kit.Theme
-	rows        *base.List[task]
-	view        kit.Table
-	definitions []taskColumn
-	// columns are the complete table geometry from the last accepted frame. A press
-	// arrives between frames and can only be about the boxes it saw.
-	columns scene.Snapshot[kit.TableLayout]
-}
+type queue struct{ table *kit.DataTable[task] }
 
 func newQueue(theme kit.Theme) *queue {
-	q := &queue{theme: theme}
-	q.definitions = q.taskColumns()
-	headers := make([]kit.Column, len(q.definitions))
-	compare := make([]func(task, task) int, len(q.definitions))
-	for i, column := range q.definitions {
-		headers[i], compare[i] = column.header, column.compare
-	}
-	q.rows = base.NewList(base.ListConfig[task]{
-		Items: tasks(), Key: func(t task) string { return t.name }, Look: theme.Look(), SortColumns: compare,
-	})
-	q.view = kit.Table{
-		Theme:   theme,
-		Columns: headers,
-		Header:  true,
-		Sorted:  q.rows.Sorted,
-		Cell:    q.cell,
-	}
-	header := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
-		width, _ := frame.Size()
-		columns := q.view.Layout(width)
-		q.columns.Stage(frame, columns)
-		columns.Titles(frame.View)
-	}, Handle: func(event scene.Event) scene.EventResult {
-		mouse, ok := event.Input().(input.Mouse)
-		if !ok || mouse.Action != input.MouseDown || mouse.Button != input.ButtonLeft {
-			return scene.EventResult{}
-		}
-		columns, known := event.Read(&q.columns)
-		if !known {
-			return scene.EventResult{}
-		}
-		column, on := columns.ColumnAt(mouse.Pos.X)
-		return scene.EventResult{Consumed: on && q.rows.SortBy(column)}
-	}})
-	q.rows.Element().SetPaint(func(frame scene.Frame) {
-		width, _ := frame.Size()
-		columns := q.view.Layout(width)
-		q.rows.DrawRows(frame, func(view base.RowView, row base.Row[task]) {
-			columns.Cells(view.View, row.At, view.Band(row.Selected && q.rows.Element().Focused()))
-		})
-	})
-	q.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{{Element: header, Size: layout.Fixed(1)}, {Element: q.rows.Element(), Size: layout.Flex(1)}}}).Element()
-	return q
-}
-
-func (q *queue) Element() scene.Element { return q.element }
-
-const progressCellWidth = 12
-
-func (q *queue) taskColumns() []taskColumn {
-	return []taskColumn{
-		{
-			header:  kit.Column{Title: "task", Size: layout.Flex(2).AtLeast(8)},
-			compare: func(a, b task) int { return cmp.Compare(a.name, b.name) },
-			cell: func(item task) kit.Cell {
-				return kit.LabelCell(kit.Label{Text: item.name, Ellipsis: q.theme.Glyphs.Ellipsis})
+	return &queue{table: kit.NewDataTable(kit.DataTableConfig[task]{
+		Behavior: base.ListConfig[task]{Items: tasks(), Key: func(t task) string { return t.name }},
+		Scope:    theme.Scope(),
+		Columns: []kit.DataColumn[task]{
+			{
+				Title: "task", Size: layout.Flex(2).AtLeast(8),
+				Text:    func(t task) string { return t.name },
+				Compare: func(a, b task) int { return cmp.Compare(a.name, b.name) },
+			},
+			{
+				Title: "state", Size: layout.Fixed(9), Cell: stateCell,
+				Compare: func(a, b task) int { return cmp.Compare(a.state(), b.state()) },
+			},
+			{
+				Title: "progress", Size: layout.Flex(3).AtLeast(12), Cell: progressCell,
+				Compare: func(a, b task) int { return cmp.Compare(a.done*b.total, b.done*a.total) },
 			},
 		},
-		{
-			header:  kit.Column{Title: "state", Size: layout.Fixed(9)},
-			compare: func(a, b task) int { return cmp.Compare(a.state(), b.state()) },
-			cell: func(item task) kit.Cell {
-				return kit.LabelCell(kit.Label{Text: item.state().String(), Style: q.stateStyle(item), Ellipsis: q.theme.Glyphs.Ellipsis})
-			},
-		},
-		{
-			header:  kit.Column{Title: "progress", Size: layout.Flex(3).AtLeast(progressCellWidth)},
-			compare: func(a, b task) int { return cmp.Compare(a.done*b.total, b.done*a.total) },
-			cell:    q.progressCell,
-		},
-	}
+	})}
 }
 
-// The list owns row order, while application rows own cell content; rendering
-// reads that mapping without retaining a second task model.
-func (q *queue) cell(row, column int) kit.Cell {
-	item, ok := q.rows.At(row)
-	if !ok || column < 0 || column >= len(q.definitions) {
-		return kit.Cell{}
+func (q *queue) Element() scene.Element { return q.table.Element() }
+
+func (q *queue) rows() *base.List[task] { return q.table.Controller() }
+
+func stateCell(of task, theme kit.Theme) kit.Cell {
+	style := theme.Muted
+	if of.state() == taskDone {
+		style = theme.Success
 	}
-	return q.definitions[column].cell(item)
+	return kit.LabelCell(kit.Label{Text: of.state().String(), Style: style, Ellipsis: theme.Glyphs.Ellipsis})
 }
 
-func (q *queue) progressCell(item task) kit.Cell {
-	return kit.Cell{
-		Preferred: progressCellWidth,
-		Paint: func(v grid.View, _ grid.Style) {
-			kit.Progress{
-				Theme: q.theme,
-				Done:  item.done, Total: item.total, Percent: true,
-			}.Draw(v)
-		},
-	}
-}
-
-func (q *queue) stateStyle(of task) grid.Style {
-	switch of.state() {
-	case taskDone:
-		return q.theme.Success
-	default:
-		return q.theme.Muted
-	}
+func progressCell(of task, theme kit.Theme) kit.Cell {
+	return kit.Cell{Paint: func(view grid.View, _ grid.Style) {
+		kit.Progress{Theme: theme, Done: of.done, Total: of.total, Percent: true}.Draw(view)
+	}}
 }
 
 func (q *queue) advance(by int) bool {
 	if by <= 0 {
 		return false
 	}
-	items := q.rows.Items()
+	items := q.rows().Items()
 	changed := false
 	for i := range items {
 		item := &items[i]
@@ -196,13 +115,13 @@ func (q *queue) advance(by int) bool {
 		changed = true
 	}
 	if changed {
-		q.rows.SetItems(items)
+		q.rows().SetItems(items)
 	}
 	return changed
 }
 
 func (q *queue) completionTotals() (completedUnits, totalUnits int) {
-	for _, item := range q.rows.Items() {
+	for _, item := range q.rows().Items() {
 		completedUnits += item.done
 		totalUnits += item.total
 	}

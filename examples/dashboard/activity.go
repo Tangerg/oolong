@@ -100,7 +100,7 @@ func (a *activity) record() {
 // Category labels and completion comparison are application grammar, so chart
 // blocks receive a projection of the task model.
 func (a *activity) bars() []kit.Bar {
-	items := a.of.rows.Items()
+	items := a.of.rows().Items()
 	bars := make([]kit.Bar, len(items))
 	for i, item := range items {
 		percent := 0.0

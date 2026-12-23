@@ -46,7 +46,7 @@ type dashboard struct {
 	strip     *kit.Tabs
 	work      *queue
 	watch     *activity
-	prefs     *kit.Settings[preference]
+	prefs     *kit.DataTable[preference]
 	motion    bool
 }
 
@@ -78,14 +78,16 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	d := &dashboard{runtime: runtime, theme: theme, motion: true}
 	d.work = newQueue(theme)
 	d.watch = newActivity(theme, d.work)
-	d.prefs = kit.NewSettings(kit.SettingsConfig[preference]{
+	d.prefs = kit.NewDataTable(kit.DataTableConfig[preference]{
 		Behavior: base.ListConfig[preference]{
 			Items: []preference{ratePreference, motionPreference},
-			Text:  func(item preference) string { return string(item) },
-			Act:   d.changePreference,
+			Act:   d.changePreference, Keys: base.DefaultSettingsKeys(), Actions: base.DefaultSettingsActions(),
 		},
 		Scope: theme.Scope(),
-		Value: d.preferenceValue,
+		Columns: []kit.DataColumn[preference]{
+			{Text: func(item preference) string { return string(item) }},
+			{Size: layout.Measured(0, 0), Cell: d.preferenceCell},
+		},
 	})
 
 	d.strip = kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
@@ -160,6 +162,12 @@ func (d *dashboard) advance() {
 	if d.motion {
 		d.watch.tick()
 	}
+}
+
+func (d *dashboard) preferenceCell(item preference, theme kit.Theme) kit.Cell {
+	return kit.LabelCell(kit.Label{
+		Text: d.preferenceValue(item), Style: theme.Accent, Align: layout.End, Ellipsis: theme.Glyphs.Ellipsis,
+	})
 }
 
 func (d *dashboard) preferenceValue(item preference) string {

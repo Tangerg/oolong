@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,7 +30,7 @@ func TestCompletedDashboardStopsPainting(t *testing.T) {
 					return scene.Element{}, err
 				}
 				d.motion = motion
-				d.work.rows.SetItems([]task{{name: "last task", total: 1}})
+				d.work.rows().SetItems([]task{{name: "last task", total: 1}})
 				d.Element().SetPaint(func(scene.Frame) { paints.Add(1) })
 				return d.Element(), nil
 			}}
@@ -133,19 +134,19 @@ func TestTheSliderAnswersThePressThatLandedOnIt(t *testing.T) {
 
 func TestTaskStatusIsDerivedFromCompletedWork(t *testing.T) {
 	work := newQueue(kit.Theme{})
-	state := func(row int) string {
-		surface := grid.NewSurface(10, 1)
-		work.cell(row, 1).Draw(surface.View(), grid.Style{})
-		return strings.TrimSpace(surface.Rows()[0])
+	states := func() []taskState {
+		var states []taskState
+		for _, item := range work.rows().Items() {
+			states = append(states, item.state())
+		}
+		return states
 	}
-	if state(0) != taskRunning.String() || state(2) != taskWaiting.String() {
-		t.Fatalf("initial build=%q vet=%q", state(0), state(2))
+	if got := states(); !slices.Equal(got, []taskState{taskRunning, taskRunning, taskWaiting, taskWaiting}) {
+		t.Fatalf("at first = %v", got)
 	}
 	work.advance(100)
-	for row := range work.rows.Len() {
-		if got := state(row); got != taskDone.String() {
-			t.Errorf("finished row %d: %q", row, got)
-		}
+	if got := states(); !slices.Equal(got, []taskState{taskDone, taskDone, taskDone, taskDone}) {
+		t.Fatalf("finished = %v", got)
 	}
 }
 
