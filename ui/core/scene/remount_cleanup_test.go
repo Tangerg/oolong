@@ -94,14 +94,14 @@ func TestInterruptedCleanupBlocksRemountUntilItsLastCallbackReturns(t *testing.T
 
 func TestFailedConstructorDoesNotStrandTheUnpublishedCleanup(t *testing.T) {
 	first := true
-	detaches := 0
+	attaches, detaches := 0, 0
 	element := scene.NewElement(scene.ElementConfig{Focusable: func() bool {
 		if first {
 			first = false
 			panic("incomplete mount")
 		}
 		return true
-	}, Detached: func() { detaches++ }})
+	}, Attached: func() { attaches++ }, Detached: func() { detaches++ }})
 	func() {
 		defer func() {
 			if recover() != "incomplete mount" {
@@ -111,11 +111,11 @@ func TestFailedConstructorDoesNotStrandTheUnpublishedCleanup(t *testing.T) {
 		_, _ = scene.NewRoot(scene.RootConfig{Element: element})
 	}()
 	next := root(t, element)
-	if detaches != 0 {
-		t.Fatal("an unpublished mount delivered cleanup")
+	if attaches != 0 || detaches != 0 {
+		t.Fatal("an unpublished mount was reported")
 	}
 	next.Close()
-	if detaches != 1 {
-		t.Fatal("published mount lost its cleanup")
+	if attaches != 1 || detaches != 1 {
+		t.Fatalf("a published mount was reported %d times and its cleanup %d times", attaches, detaches)
 	}
 }

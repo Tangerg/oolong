@@ -1,6 +1,7 @@
 package scene_test
 
 import (
+	"errors"
 	"runtime"
 	"slices"
 	"testing"
@@ -50,6 +51,47 @@ func TestInterruptedInitialFocusRevokesProvisionalMount(t *testing.T) {
 		}
 		r.Close()
 	}
+}
+
+func TestAnElementHearsOfEveryArrivalAndThenOfItsDeparture(t *testing.T) {
+	var heard []string
+	var child scene.Element
+	hearing := func(name string) scene.ElementConfig {
+		return scene.ElementConfig{
+			Attached: func() {
+				heard = append(heard, name+" in")
+				if err := child.CheckMutation(); err != nil {
+					t.Errorf("%s heard of a change that was not complete: %v", name, err)
+				}
+			},
+			Detached: func() { heard = append(heard, name+" out") },
+		}
+	}
+	child = scene.NewElement(hearing("child"))
+	page := scene.NewGroup(scene.GroupConfig{Element: hearing("page"), Items: []scene.Item{{Element: child}}}).Element()
+	r := root(t, page)
+	expect := func(want ...string) {
+		t.Helper()
+		if !slices.Equal(heard, want) {
+			t.Fatalf("heard %q, want %q", heard, want)
+		}
+		heard = nil
+	}
+	expect()
+	r.FlushNotifications()
+	expect("page in", "child in")
+	testcheck.NoError(t, r.SetContent(scene.Element{}))
+	r.FlushNotifications()
+	expect("child out", "page out")
+
+	// It has left again before anyone was told that it was there.
+	testcheck.NoError(t, r.SetContent(page))
+	testcheck.NoError(t, r.SetContent(scene.Element{}))
+	if err := r.SetContent(page); !errors.Is(err, scene.ErrCleanupPending) {
+		t.Fatalf("mounted with callbacks still to deliver: %v", err)
+	}
+	r.FlushNotifications()
+	expect("page in", "child in", "child out", "page out")
 }
 
 func TestSettlementKeepsUndeliveredCallbacksInOrder(t *testing.T) {

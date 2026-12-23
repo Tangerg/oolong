@@ -202,3 +202,26 @@ func TestALaterPainterReadsWhatTheFrameHasStaged(t *testing.T) {
 		t.Fatalf("an aborted frame published %d", snapshot.Value())
 	}
 }
+
+// Two roots can prepare a frame at the same time, and either can still be aborted.
+func TestAFrameCannotReadWhatAnotherRootHasStaged(t *testing.T) {
+	var staged, copied scene.Snapshot[int]
+	one := root(t, scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { staged.Stage(frame, 1) }}))
+	other := root(t, scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) {
+		defer func() {
+			if got := recover(); got != "scene: snapshot has no candidate in this frame" {
+				t.Errorf("panic = %v", got)
+			}
+		}()
+		copied.Stage(frame, staged.Candidate(frame))
+	}}))
+	first, err := one.Prepare(grid.NewSurface(1, 1).View())
+	testcheck.NoError(t, err)
+	second, err := other.Prepare(grid.NewSurface(1, 1).View())
+	testcheck.NoError(t, err)
+	second.Commit(1)
+	first.Abort()
+	if staged.Value() != 0 || copied.Value() != 0 {
+		t.Fatalf("a value that was aborted as %d is in force elsewhere as %d", staged.Value(), copied.Value())
+	}
+}

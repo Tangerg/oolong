@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+`Snapshot.Candidate` refuses a value that another root has staged. That root could still abort its frame, and the value would then have been in force only where it had been read.
+
+A control that has left the screen is no longer kept in memory by the last frames that showed it.
+
+`Attached` in `scene.ElementConfig` reports that an element has come into a scene, as `Detached` reports that it has left.
+
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.

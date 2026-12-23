@@ -167,6 +167,9 @@ func (r *Root) attach(n *node) {
 	n.root = r
 	n.done = make(chan struct{})
 	r.nodes[n.id] = n
+	if n.config.Attached != nil {
+		r.notify(n, n.config.Attached)
+	}
 	if n.group != nil {
 		for _, item := range n.group.items {
 			r.attach(item.Element.node)

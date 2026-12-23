@@ -110,12 +110,7 @@ func (e Event) Read[T any](snapshot *Snapshot[T]) (T, bool) {
 	if layout == nil || snapshot == nil {
 		return zero, false
 	}
-	value, ok := layout.projections[snapshot]
-	if value == nil {
-		return zero, ok
-	}
-	projection, ok := value.(T)
-	return projection, ok
+	return snapshot.in(layout)
 }
 
 // CurrentLayout reports whether this input belongs to the latest admitted geometry.

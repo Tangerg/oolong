@@ -96,7 +96,12 @@ type ElementConfig struct {
 	// it left them all. Focus moving from one element inside to another is neither, and
 	// a focus that is back before the report is delivered is not reported.
 	FocusChanged func(within bool)
-	Detached     func()
+	// Attached and Detached hear that this element has come into a scene and that it has
+	// left one, after the change that did it is complete. A control ends the work nobody
+	// can see any more in Detached and catches up in Attached. Every Attached is followed
+	// by its Detached, also when the element had left again before either was delivered.
+	Attached func()
+	Detached func()
 }
 
 type node struct {

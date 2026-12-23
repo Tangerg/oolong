@@ -50,7 +50,9 @@ After `Prepared.Commit` or `Prepared.Abort`, the candidate handle no longer reta
 
 ## Moving a live element
 
-An attachment's `Done` closes at detach. Its old blur, capture cancellation or detach callback may still be queued or executing. If mounting the same element returns `scene.ErrCleanupPending`, let the old callback return and flush the old root on its owner before retrying. Unrelated elements can mount immediately. An interrupted flush keeps the remaining notifications in order; reentering a flush does not overtake them. Closing a root wakes current and subsequent change subscribers.
+`ElementConfig.Attached` and `ElementConfig.Detached` tell a control that it has come into a scene and that it has left one, once the change that did it is complete. Every `Attached` is followed by its `Detached`. End work whose result nobody can see any more in `Detached`, and catch up in `Attached`. A model that outlives its controls should refer to them weakly, as an `EditSession`, a `base.Value` and a `keymap.Map` do.
+
+An attachment's `Done` closes at detach. The report of its arrival, its old blur, capture cancellation or detach callback may still be queued or executing. If mounting the same element returns `scene.ErrCleanupPending`, let the old callback return and flush the old root on its owner before retrying. Unrelated elements can mount immediately. An interrupted flush keeps the remaining notifications in order; reentering a flush does not overtake them. Closing a root wakes current and subsequent change subscribers.
 
 A notification may prepare the next frame. If that callback leaves its candidate unsettled, delivery pauses before the next notification; commit or abort the candidate, then flush again. The pending candidate remains the sole authority for this phase boundary.
 

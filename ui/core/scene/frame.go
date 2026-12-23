@@ -35,9 +35,20 @@ func (f Frame) Subs(areas []image.Rectangle) []Frame {
 type Snapshot[T any] struct {
 	_        identity.NoCopy
 	current  T
-	pending  T
-	staged   bool
 	revision uint64
+	// staged is what the frame being prepared will publish, and nil between frames.
+	staged *stagedValue[T]
+	// identity is what frames know this snapshot by. A frame outlives the controls it
+	// showed, so it must not refer to the one this snapshot is part of.
+	identity *byte
+}
+
+// stagedValue belongs to the transaction of the frame that staged it. Another root can
+// be preparing a frame at the same time and may not read it. Its painter alone can
+// refine it, so from then on the frames that published it share it.
+type stagedValue[T any] struct {
+	tx    *transaction
+	value T
 }
 
 // Value returns the last admitted immutable projection; it does not prepare or publish anything.
@@ -46,7 +57,8 @@ func (s *Snapshot[T]) Value() T { return s.current }
 // Revision returns the layout revision that last published this projection.
 func (s *Snapshot[T]) Revision() uint64 { return s.revision }
 
-func (s *Snapshot[T]) prepared() any { return s.pending }
+// publish enters the staged value in the record of its frame.
+func (s *Snapshot[T]) publish(frame *layoutSnapshot) { frame.projections[s.identity] = s.staged }
 
 // Presented reads a projection from the last written frame for this attachment
 // and content. A resize, detach or content replacement revokes that evidence.
@@ -60,18 +72,24 @@ func (s *Snapshot[T]) Presented(element Element) (T, bool) {
 	if frame == nil || !n.root.currentGeometry(n, frame) {
 		return zero, false
 	}
-	value, ok := frame.projections[s]
-	if value == nil {
-		return zero, ok
+	return s.in(frame)
+}
+
+// in reads what a frame published for this snapshot, and whether it published anything.
+func (s *Snapshot[T]) in(frame *layoutSnapshot) (T, bool) {
+	published, ok := frame.projections[s.identity].(*stagedValue[T])
+	if !ok {
+		var zero T
+		return zero, false
 	}
-	projection, ok := value.(T)
-	return projection, ok
+	return published.value, true
 }
 
 // Stage reserves the sole producer of this snapshot in a candidate frame.
 // The returned handle can refine that producer's value until its paint callback returns.
 // It panics for a nil snapshot, outside an active Prepare, during read-only
-// projection, or when a second producer stages the same snapshot.
+// projection, or when a second producer stages the same snapshot, in this frame or
+// in one another root has not settled.
 func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	if s == nil {
 		panic(ErrInvalid)
@@ -79,17 +97,21 @@ func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	if err := frame.checkProjection(); err != nil {
 		panic(err)
 	}
-	if s.staged {
+	if s.staged != nil {
 		panic("scene: snapshot has multiple candidate producers")
 	}
-	s.staged, s.pending = true, value
+	if s.identity == nil {
+		s.identity = new(byte)
+	}
+	s.staged = &stagedValue[T]{tx: frame.lease.tx, value: value}
 	frame.lease.tx.states = append(frame.lease.tx.states, s)
-	return &Staged[T]{snapshot: s, lease: frame.lease}
+	return &Staged[T]{staged: s.staged, lease: frame.lease}
 }
 
 // Candidate reads what an earlier painter staged in this frame, such as geometry a
 // parent worked out for the children it is about to have painted. It panics for a nil
-// snapshot, outside the paint callback frame belongs to, or before anything is staged.
+// snapshot, outside the paint callback frame belongs to, or when this frame has staged
+// nothing, whatever another root is preparing.
 func (s *Snapshot[T]) Candidate(frame Frame) T {
 	if s == nil {
 		panic(ErrInvalid)
@@ -97,16 +119,16 @@ func (s *Snapshot[T]) Candidate(frame Frame) T {
 	if err := frame.lease.check(false); err != nil {
 		panic(err)
 	}
-	if !s.staged {
+	if s.staged == nil || s.staged.tx != frame.lease.tx {
 		panic("scene: snapshot has no candidate in this frame")
 	}
-	return s.pending
+	return s.staged.value
 }
 
 // Staged is a temporary capability for refining one projection during its producing paint callback.
 type Staged[T any] struct {
-	snapshot *Snapshot[T]
-	lease    *paintLease
+	staged *stagedValue[T]
+	lease  *paintLease
 }
 
 func (s *Staged[T]) valid(write bool) {
@@ -116,27 +138,22 @@ func (s *Staged[T]) valid(write bool) {
 }
 
 // Value reads the candidate. It panics after its painter returns.
-func (s *Staged[T]) Value() T { s.valid(false); return s.snapshot.pending }
+func (s *Staged[T]) Value() T { s.valid(false); return s.staged.value }
 
 // Set refines the candidate. It panics outside the issuing paint callback or
 // while that callback has entered a read-only projection.
-func (s *Staged[T]) Set(value T) { s.valid(true); s.snapshot.pending = value }
+func (s *Staged[T]) Set(value T) { s.valid(true); s.staged.value = value }
 
 func (s *Snapshot[T]) commit(revision uint64) {
-	s.current = s.pending
-	s.revision = revision
-	s.clearStage()
+	s.current, s.revision, s.staged = s.staged.value, revision, nil
 }
 
-func (s *Snapshot[T]) clearStage() {
-	var zero T
-	s.pending, s.staged = zero, false
-}
+func (s *Snapshot[T]) abort() { s.staged = nil }
 
 type stagedState interface {
+	publish(frame *layoutSnapshot)
 	commit(revision uint64)
-	clearStage()
-	prepared() any
+	abort()
 }
 type transaction struct {
 	root    *Root
@@ -175,7 +192,7 @@ func (t *transaction) commit(revision uint64) {
 
 func (t *transaction) abort() {
 	for _, state := range t.states {
-		state.clearStage()
+		state.abort()
 	}
 	clear(t.states)
 	t.states = nil
@@ -204,12 +221,13 @@ func (r *Root) contentVersion(n *node) ContentVersion {
 }
 
 type layoutSnapshot struct {
-	model       uint64
-	revision    uint64
-	sequence    uint64
-	geometry    []geometry
-	byNode      map[NodeID]int
-	projections map[stagedState]any
+	model    uint64
+	revision uint64
+	sequence uint64
+	geometry []geometry
+	byNode   map[NodeID]int
+	// projections has the staged value of every snapshot in the frame by its identity.
+	projections map[*byte]any
 	admittedAt  time.Time
 	writeReady  time.Time
 	hasOutput   bool
@@ -328,9 +346,9 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 	if r.content.node != nil {
 		r.paint(Item{Element: r.content}, view, tx, image.Point{}, candidate)
 	}
-	candidate.projections = make(map[stagedState]any, len(tx.states))
+	candidate.projections = make(map[*byte]any, len(tx.states))
 	for _, state := range tx.states {
-		candidate.projections[state] = state.prepared()
+		state.publish(candidate)
 	}
 	r.pending = prepared
 	// A fast writer can complete before Commit returns. A physical report
