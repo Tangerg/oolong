@@ -37,8 +37,7 @@ func TestOSRunnerBoundsInheritedOutputAfterExitAndCancellation(t *testing.T) {
 			deadline := time.After(5 * time.Second)
 			var pid int
 			for pid == 0 {
-				// #nosec G304 -- the controlled helper publishes its PID in this test's temporary directory.
-				data, err := os.ReadFile(pidFile)
+				data, err := os.ReadFile(pidFile) //nolint:gosec // G304: the helper writes this file in the test's own directory.
 				if err == nil {
 					pid, err = strconv.Atoi(strings.TrimSpace(string(data)))
 					if err != nil {
