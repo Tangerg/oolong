@@ -10,6 +10,8 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [ui/v0.43.0] — 2026-12-23
+
 `preparation.Queue` keeps rendering and wrapping off the UI goroutine. Call `Prepare` after each change of a streamed document, and ask `Ready` before each frame. It renders what arrived in between once, lays a transcript out again after a resize, and publishes what was only waiting for its layout. The document reports a rendering that failed or could not start. The examples used to carry this queue themselves, where your application could not import it.
 
 `transcript.Bodies()` lists what a transcript retains.
