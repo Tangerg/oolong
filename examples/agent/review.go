@@ -71,12 +71,12 @@ func newReviewPane(theme kit.Theme, form *kit.Form) *reviewPane {
 	p.element = scene.NewGroup(scene.GroupConfig{
 		Items:   []scene.Item{{Element: title}, {Element: p.window.Element()}, {Element: p.form.Element()}},
 		Element: scene.ElementConfig{Handle: p.window.Bindings().Answer},
-		Layout: func(space image.Point, _ []scene.Item) []image.Rectangle {
+		Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
 			// The change keeps a row even on a short terminal: approval must never
 			// be asked for a change that is not on the screen.
 			const titleRows, minChangeRows = 1, 1
 			formRows := min(p.form.HeightForWidth(space.X), max(space.Y-titleRows-minChangeRows, 0))
-			return (layout.Flow{Axis: layout.Down}).Rects(space, []layout.Slot{{Size: layout.Fixed(titleRows)}, {Size: layout.Flex(1)}, {Size: layout.Fixed(formRows)}})
+			return (layout.Flow{Axis: layout.Down}).Rects(space.Point, []layout.Slot{{Size: layout.Fixed(titleRows)}, {Size: layout.Flex(1)}, {Size: layout.Fixed(formRows)}})
 		},
 	}).Element()
 	return p

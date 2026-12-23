@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Tangerg/oolong/examples/internal/outcome"
-	"github.com/Tangerg/oolong/examples/internal/suggestions"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -69,7 +68,6 @@ type agent struct {
 	workflow     workflow
 	composer     *kit.Editor
 	commands     base.Commands[commandAction]
-	completion   *base.Completion
 	planningMode planningMode
 
 	// sending stands around the prompt and session around everything.
@@ -150,17 +148,19 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 	}})
 	commands := base.DefaultCompletionKeys()
 	commands.Bind(base.Accept, input.Chord{Code: input.Enter})
-	var assisted scene.Element
-	a.completion, assisted = suggestions.New(suggestions.Config{
-		Editor: a.composer, Content: body.Element(), Theme: theme, Title: commandsTitle, MinColumns: 32,
-		Keys: commands, CurrentToken: a.commandToken,
-		Candidates: func(query string) []base.Candidate {
-			return a.commands.Candidates(query, func(cmd base.Command) string { return cmd.Title })
+	completion := kit.NewCompletion(kit.CompletionConfig{
+		Behavior: base.CompletionConfig{
+			Editor: a.composer.Controller(), Keys: commands, CurrentToken: a.commandToken,
+			Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
+				deliver(a.commands.Candidates(token.Query, func(cmd base.Command) string { return cmd.Title }))
+			},
 		},
+		Scope: theme.Scope(), Content: body.Element(), Title: commandsTitle, MinColumns: 32,
+		Hints: []keymap.Action{base.Accept},
 	})
 	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { a.drawHelp(frame.View) }})
 	workspace := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
-		{Size: layout.Flex(1), Element: assisted},
+		{Size: layout.Flex(1), Element: completion.Element()},
 		{Size: layout.Fixed(1), Element: help},
 	}})
 	page := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{

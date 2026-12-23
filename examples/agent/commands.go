@@ -106,7 +106,7 @@ func parseCommand(line string) (name, argument string, ok bool) {
 
 func (a *agent) commandToken() (base.Token, bool) {
 	editor := a.composer.Controller()
-	if editor.Cursor().Line != 0 || a.reviewDialog.Controller().Open() {
+	if editor.Cursor().Line != 0 {
 		return base.Token{}, false
 	}
 	return editor.TokenAtCursor(base.Trigger{Prefix: commandPrefix, AtStart: true})

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Tangerg/oolong/examples/internal/suggestions"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -44,7 +43,7 @@ type prompt struct {
 	theme   kit.Theme
 
 	composer   *kit.Editor
-	completion *base.Completion
+	completion *kit.Completion
 	history    *base.History[draft]
 	output     kit.Paragraph
 	status     string
@@ -103,13 +102,18 @@ func newPrompt(runtime *program.Runtime) *prompt {
 		{Element: scene.NewElement(scene.Passive(&p.output)), Size: layout.Flex(1)},
 		{Element: p.drafting.Element(), Size: layout.Measured(1, 0)},
 	}})
-	var assisted scene.Element
-	p.completion, assisted = suggestions.New(suggestions.Config{
-		Editor: p.composer, Content: body.Element(), Theme: theme, Title: "references", MinColumns: 38, MaxRows: 5,
-		Candidates: p.referenceCandidates,
-		CurrentToken: func() (base.Token, bool) {
-			return p.composer.Controller().TokenAtCursor(base.Trigger{Prefix: "@"})
+	p.completion = kit.NewCompletion(kit.CompletionConfig{
+		Behavior: base.CompletionConfig{
+			Editor: p.composer.Controller(), MaxRows: 5,
+			CurrentToken: func() (base.Token, bool) {
+				return p.composer.Controller().TokenAtCursor(base.Trigger{Prefix: "@"})
+			},
+			Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
+				deliver(p.referenceCandidates(token.Query))
+			},
 		},
+		Scope: theme.Scope(), Content: body.Element(), Title: "references", MinColumns: 38,
+		Hints: []keymap.Action{base.Accept},
 	})
 	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
 		Key: "composer",
@@ -118,7 +122,7 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			return event.Result(ok && p.attach(paste.Text))
 		},
 	}, Items: []scene.Item{
-		{Element: assisted, Size: layout.Flex(1)},
+		{Element: p.completion.Element(), Size: layout.Flex(1)},
 		{Element: scene.NewElement(scene.ElementConfig{Paint: p.drawHelp}), Size: layout.Fixed(1)},
 	}})
 	p.leaving = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: leavingKeys(), First: true, Do: func(keymap.Action) bool {

@@ -26,7 +26,7 @@ func TestCompletionHelpFollowsAReplacedKeyMap(t *testing.T) {
 	if err := p.runtime.Dispatcher().Invoke(t.Context(), func() error {
 		keys := new(keymap.Map)
 		keys.Bind(base.Accept, input.Ctrl.Rune('l'))
-		p.completion.Bindings().SetMap(keys)
+		p.completion.Controller().Bindings().SetMap(keys)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
