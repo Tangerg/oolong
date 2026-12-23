@@ -6,6 +6,7 @@ package latex
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -196,7 +197,7 @@ func (f *Formula) Rows(width int) []text.Row {
 	rows := make([]text.Row, len(f.lines))
 	for i, line := range f.lines {
 		row := f.projectRow(line, width)
-		row.Content = row.Content.Clone()
+		row.Content = slices.Clone(row.Content)
 		rows[i] = row
 	}
 	return rows

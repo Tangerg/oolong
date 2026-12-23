@@ -67,7 +67,7 @@ func meaningOfDoc(doc *Snapshot) docMeaning {
 			value.marker = markText(item.marker)
 			value.rail = markText(item.prefix.rails)
 			value.indent = item.prefix.indent
-			value.children = meaningOfDoc(&item.body).blocks
+			value.children = meaningOfDoc(item.body).blocks
 		}
 		meaning.blocks = append(meaning.blocks, value)
 	}
@@ -96,7 +96,7 @@ func markdownDrawPurityCases() []drawtest.Case {
 	// also stops part way through — the path that would tempt an implementation to
 	// trim the memo it just built.
 	item := &listItem{
-		body: Snapshot{blocks: sequenceOf(Block{
+		body: &Snapshot{blocks: sequenceOf(Block{
 			body:   textBody{plain("an item long enough to wrap twice over")},
 			prefix: blockPrefix{indent: 2},
 		})},

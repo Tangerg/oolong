@@ -15,6 +15,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -38,9 +39,12 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 	if source == "" {
 		return &Snapshot{}, nil
 	}
-	r := &renderer{look: look, input: blockContext{Context: gparser.NewContext()}}
+	r := &renderer{
+		look: look, input: blockContext{Context: gparser.NewContext()},
+		blocks: new(persistent.Builder[Block]), diagnostics: new(persistent.Builder[ExtensionError]),
+	}
 	layout := r.resume(source, earlier)
-	kept := r.blocks.len()
+	kept := r.blocks.Len()
 	root, err := r.input.parse(r.source)
 	if err != nil {
 		return nil, err
@@ -52,13 +56,14 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 		return render(ctx, source, look, nil)
 	}
 	r.render(ctx, root)
+	diagnostics := r.diagnostics.Sequence()
 	if cause := context.Cause(ctx); cause != nil {
-		if len(r.diagnostics) == 0 {
+		if diagnostics.Len() == 0 {
 			return nil, cause
 		}
-		return nil, joinDiagnostics(r.diagnostics, cause)
+		return nil, joinDiagnostics(diagnostics, cause)
 	}
-	snapshot := &Snapshot{blocks: r.blocks, settled: r.settle()}
+	snapshot := &Snapshot{blocks: r.blocks.Sequence(), settled: r.settle(diagnostics)}
 	if s := snapshot.settled; s != nil {
 		s.references = r.input.prior
 		if len(definitions) > 0 {
@@ -66,14 +71,14 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 		}
 	}
 	if err := snapshot.carry(ctx, layout, kept); err != nil {
-		return nil, joinDiagnostics(r.diagnostics, err)
+		return nil, joinDiagnostics(diagnostics, err)
 	}
-	return snapshot, joinDiagnostics(r.diagnostics)
+	return snapshot, joinDiagnostics(diagnostics)
 }
 
-func joinDiagnostics(diagnostics []ExtensionError, more ...error) error {
-	all := make([]error, 0, len(diagnostics)+len(more))
-	for _, diagnostic := range diagnostics {
+func joinDiagnostics(diagnostics persistent.Sequence[ExtensionError], more ...error) error {
+	all := make([]error, 0, diagnostics.Len()+len(more))
+	for _, diagnostic := range diagnostics.From(0) {
 		// A caller may edit the exported fields of a returned error.
 		all = append(all, &diagnostic)
 	}
@@ -89,7 +94,7 @@ type settledPrefix struct {
 	source      string
 	opening     string
 	blocks      int
-	diagnostics []ExtensionError
+	diagnostics persistent.Sequence[ExtensionError]
 	references  referenceSet
 	partial     continuation
 }
@@ -101,7 +106,7 @@ type continuation interface {
 }
 
 type openFence struct {
-	lines sequence[text.Line]
+	lines persistent.Sequence[text.Line]
 	kept  int
 }
 
@@ -144,8 +149,8 @@ func (r *renderer) resume(source string, earlier *Snapshot) *documentLayout {
 		return nil
 	}
 	s := earlier.settled
-	r.blocks = earlier.blocks.prefix(s.blocks)
-	r.diagnostics = s.diagnostics
+	r.blocks = earlier.blocks.Keep(s.blocks)
+	r.diagnostics = s.diagnostics.Keep(s.diagnostics.Len())
 	r.input.prior = s.references
 	r.prior = s.partial
 	r.source = r.window.after(s)
@@ -240,18 +245,18 @@ func (r *renderer) keepFence(n *ast.FencedCodeBlock, body codeBody) {
 	r.next.partial = openFence{lines: body.lines, kept: body.kept + count}
 }
 
-func (r *renderer) settle() *settledPrefix {
+func (r *renderer) settle(diagnostics persistent.Sequence[ExtensionError]) *settledPrefix {
 	c := r.next
 	if c.node == nil {
 		return nil
 	}
-	n := len(r.diagnostics)
-	for n > 0 && r.diagnostics[n-1].Block >= c.blocks {
+	n := diagnostics.Len()
+	for n > 0 && diagnostics.At(n-1).Block >= c.blocks {
 		n--
 	}
 	return &settledPrefix{
 		look: r.look, source: r.window.through(r.source[:c.end]), opening: string(c.replay),
-		blocks: c.blocks, diagnostics: frozenPrefix(r.diagnostics, n), partial: c.partial,
+		blocks: c.blocks, diagnostics: diagnostics.Keep(n).Sequence(), partial: c.partial,
 	}
 }
 
@@ -261,9 +266,7 @@ type frame struct {
 	marker *prefixMark
 	body   grid.Style
 	tight  bool
-	blocks *sequence[Block]
-	// Nested extension failures identify their containing public result block.
-	topBlock *int
+	blocks *persistent.Builder[Block]
 	// Nested blocks inherit list tightness so a tight item cannot become loose
 	// merely because it contains another list.
 	dense bool
@@ -287,33 +290,28 @@ type renderer struct {
 	source      []byte
 	prior       continuation
 	next        cut
-	blocks      sequence[Block]
-	diagnostics []ExtensionError
+	blocks      *persistent.Builder[Block]
+	diagnostics *persistent.Builder[ExtensionError]
 }
 
 func (r *renderer) push(b Block, in frame) {
 	b.prefix = blockPrefix{indent: in.indent, rails: in.rails}
 	b.blankBefore = !in.tight
-	in.blocks.push(b)
-}
-
-func (r *renderer) blockIndex(in frame) int {
-	if in.topBlock != nil {
-		return *in.topBlock
-	}
-	return r.blocks.len()
+	in.blocks.Append(b)
 }
 
 type renderAction struct {
 	node  ast.Node
 	frame frame
+	// children replaces a node: they are complete, so frame gets their list item.
+	children *persistent.Builder[Block]
 }
 
 // Markdown nesting is untrusted input, so an explicit action stack bounds
 // goroutine stack usage independently of document depth. Top-level blocks are
 // rendered in source order so only one candidate cut needs to survive.
 func (r *renderer) render(ctx context.Context, root ast.Node) {
-	in := frame{body: r.look.Text, blocks: &r.blocks}
+	in := frame{body: r.look.Text, blocks: r.blocks}
 	var stack []renderAction
 	top := r.lastEnded(root)
 	for child := root.FirstChild(); child != nil && ctx.Err() == nil; child = child.NextSibling() {
@@ -325,8 +323,12 @@ func (r *renderer) render(ctx context.Context, root ast.Node) {
 			last := len(stack) - 1
 			action := stack[last]
 			stack = stack[:last]
+			if action.children != nil {
+				closeItem(action.children, action.frame)
+				continue
+			}
 			if action.node == r.next.node {
-				r.next.blocks = r.blocks.len()
+				r.next.blocks = r.blocks.Len()
 			}
 			if action.node.Kind() == ast.KindLinkReferenceDefinition {
 				// A definition in the unsettled block can still gain a title.
@@ -440,14 +442,18 @@ func (l openList) fits(r *renderer, first ast.Node) bool {
 }
 
 func (r *renderer) listItem(n *ast.ListItem, in frame, stack *[]renderAction) {
-	item := &listItem{
+	children := new(persistent.Builder[Block])
+	*stack = append(*stack, renderAction{children: children, frame: in})
+	in.blocks = children
+	r.scheduleChildren(stack, n, in)
+}
+
+func closeItem(children *persistent.Builder[Block], in frame) {
+	in.blocks.Append(Block{blankBefore: !in.tight, body: &listItem{
+		body:   &Snapshot{blocks: children.Sequence()},
 		prefix: blockPrefix{indent: in.indent, rails: in.rails},
 		marker: in.marker,
-	}
-	index := r.blockIndex(in)
-	in.blocks.push(Block{body: item, blankBefore: !in.tight})
-	in.blocks, in.topBlock, in.marker = &item.body.blocks, &index, nil
-	r.scheduleChildren(stack, n, in)
+	}})
 }
 
 func ordinal(start, index int) int {
@@ -516,28 +522,24 @@ func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
 // way grows: while the source leaves it open, a later render keeps its lines
 // that have ended and continues them.
 func (r *renderer) written(n ast.Node, lines []string, wrap bool, in frame) {
-	body := codeBody{wrap: wrap}
-	if prior, ok := r.continued(n).(openFence); ok {
-		body.lines = prior.lines.prefix(prior.kept)
-		body.kept = prior.kept
-	}
-	body = r.lines(body, lines)
+	prior, _ := r.continued(n).(openFence)
+	body := codeBody{lines: r.styled(prior.lines.Keep(prior.kept), lines), wrap: wrap, kept: prior.kept}
 	if fence, ok := n.(*ast.FencedCodeBlock); ok && n == r.next.node && n.Parent().Kind() == ast.KindDocument {
 		r.keepFence(fence, body)
 	}
 	r.push(Block{body: body}, in)
 }
 
-// lines appends lines to a code body. A block without any still shows one empty
-// line.
-func (r *renderer) lines(body codeBody, lines []string) codeBody {
-	if len(lines) == 0 && body.lines.len() == 0 {
+// styled appends source lines to the ones already shown. A block without any
+// still shows one empty line.
+func (r *renderer) styled(shown *persistent.Builder[text.Line], lines []string) persistent.Sequence[text.Line] {
+	if len(lines) == 0 && shown.Len() == 0 {
 		lines = []string{""}
 	}
 	for _, line := range lines {
-		body.lines.push(text.Of(line, r.look.Block))
+		shown.Append(text.Of(line, r.look.Block))
 	}
-	return body
+	return shown.Sequence()
 }
 
 func (r *renderer) embed(kind Extension, info string, lines []string, in frame, child grid.Drawable, err error) {
@@ -550,10 +552,12 @@ func (r *renderer) embed(kind Extension, info string, lines []string, in frame, 
 		}
 	}
 	if err != nil {
-		r.diagnostics = append(r.diagnostics, ExtensionError{Block: r.blockIndex(in), Extension: kind, Info: info, Err: err})
+		// A failure inside a list item belongs to that item, which is the next
+		// top-level block until it closes.
+		r.diagnostics.Append(ExtensionError{Block: r.blocks.Len(), Extension: kind, Info: info, Err: err})
 	}
 	if child == nil {
-		r.push(Block{body: r.lines(codeBody{wrap: kind != DisplayMath}, lines)}, in)
+		r.push(Block{body: codeBody{lines: r.styled(new(persistent.Builder[text.Line]), lines), wrap: kind != DisplayMath}}, in)
 		return
 	}
 	r.push(Block{body: embeddedBody{child: child}}, in)

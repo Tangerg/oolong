@@ -30,7 +30,7 @@ var internalAssertions = map[string]string{
 	"extensions/latex:resolveSymbol":                   "go-latex reports missing glyphs as errors during RenderGlyph. Only runtime faults and unexpected non-error panics are rethrown",
 	"extensions/markdown:blockContext.SetOpenedBlocks": "Goldmark has no error return here; parse catches this private budget termination and public renderers return ErrBlockNestingLimit",
 	"extensions/markdown:blockContext.parse":           "only unexpected panic values are rethrown; the private block nesting termination becomes an explicit parse error",
-	"extensions/markdown:documentLayout.place":         "Doc and Snapshot projection methods and Snapshot.PrepareWidth document refusal when combined block heights cannot fit an int",
+	"extensions/markdown:arrangement.place":            "Doc and Snapshot projection methods and Snapshot.PrepareWidth document refusal when combined block heights cannot fit an int",
 	"ui/kit:Split.gap":                                 "Split.Draw and Split.Rows document that a negative Gap panics before any cell or row is produced",
 	"ui/base:Layers.set":                               "Layers.Show, Layers.Dismiss, Layers.SetContent and NewLayers document that an invalid scene relation or a mutation during presentation panics",
 	"ui/kit:newAppearance":                             "ThemeScope documents that a supplied scope without a palette owner panics at construction",

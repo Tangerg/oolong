@@ -1,6 +1,9 @@
 package markdown
 
-import "github.com/Tangerg/oolong/ui/core/text"
+import (
+	"github.com/Tangerg/oolong/ui/core/persistent"
+	"github.com/Tangerg/oolong/ui/core/text"
+)
 
 // The accessors below read one body kind out of a block for assertions; a block
 // of another kind reads as empty.
@@ -28,10 +31,8 @@ func (b Block) rule() *text.Span {
 	return &rule.glyph
 }
 
-func sequenceOf[T any](values ...T) sequence[T] {
-	var s sequence[T]
-	for _, value := range values {
-		s.push(value)
-	}
-	return s
+func sequenceOf[T any](values ...T) persistent.Sequence[T] {
+	var b persistent.Builder[T]
+	b.Append(values...)
+	return b.Sequence()
 }

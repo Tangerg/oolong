@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -11,7 +12,7 @@ import (
 // produce no rows at one width and visible content at another. Keeping the children
 // together also gives a retained Block the same semantics outside its original snapshot.
 type listItem struct {
-	body   Snapshot
+	body   *Snapshot
 	prefix blockPrefix
 	marker *prefixMark
 }
@@ -49,16 +50,18 @@ func (item *listItemLayout) draw(view grid.View) {
 	item.marker.draw(inset, 0)
 }
 
-func (item *listItemLayout) project(ctx context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
-	rows, err := item.body.prepareRows(ctx)
+// An item's own prefix moves its children, so its block starts at column zero.
+func (item *listItemLayout) project(ctx context.Context, from, _ int, rows *persistent.Builder[text.Row]) error {
+	children, err := item.body.prepareRows(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if rows.values.len() == 0 {
-		return []text.Row{{Offset: item.inset}}[from:], nil
+	if children.Len() == 0 {
+		rows.Append(text.Row{Offset: item.inset})
+		return nil
 	}
-	if ownership == ownedRows {
-		return rows.clone(from), nil
+	for _, row := range children.From(from) {
+		rows.Append(row)
 	}
-	return rows.values.slice()[from:], nil
+	return nil
 }

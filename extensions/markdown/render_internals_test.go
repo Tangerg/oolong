@@ -7,6 +7,7 @@ import (
 	gtext "github.com/yuin/goldmark/text"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 )
 
 func TestRendererDepthUsesAnExplicitStackAndPersistentRails(t *testing.T) {
@@ -22,12 +23,12 @@ func TestRendererDepthUsesAnExplicitStackAndPersistentRails(t *testing.T) {
 	parent.AppendChild(parent, paragraph)
 	paragraph.AppendChild(paragraph, sourceText(0, len("deep")))
 
-	rendered := renderer{source: []byte("deep"), look: &Look{Glyphs: Glyphs{Bar: "|"}}}
+	rendered := renderer{source: []byte("deep"), look: &Look{Glyphs: Glyphs{Bar: "|"}}, blocks: new(persistent.Builder[Block])}
 	rendered.render(t.Context(), root)
-	if rendered.blocks.len() != 1 {
-		t.Fatalf("blocks = %d, want 1", rendered.blocks.len())
+	if rendered.blocks.Len() != 1 {
+		t.Fatalf("blocks = %d, want 1", rendered.blocks.Len())
 	}
-	block := rendered.blocks.at(0)
+	block := rendered.blocks.Sequence().At(0)
 	if block.prefix.indent != depth*2 {
 		t.Fatalf("indent = %d, want %d", block.prefix.indent, depth*2)
 	}

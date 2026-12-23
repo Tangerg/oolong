@@ -16,7 +16,7 @@ import (
 func TestWrappingReleasesRowsRemovedFromTheDocument(t *testing.T) {
 	doc := &Snapshot{}
 	doc.layout.Store(&documentLayout{width: 8, places: sequenceOf(placedBlock{layout: blockLayout{body: wrappedRows{{Line: text.Of("old", grid.Style{})}}, height: 1}})})
-	if doc.arrange(10).places.len() != 0 {
+	if doc.arrange(10).places.Len() != 0 {
 		t.Fatal("removed block still retained")
 	}
 }
@@ -30,7 +30,7 @@ func TestRenderOwnsLookGlyphsAndHighlighterResults(t *testing.T) {
 		return text.NewBlock(text.BlockConfig{Lines: provided}), nil
 	}
 
-	rule := mustRender(t, "---", look).blocks.at(0).rule()
+	rule := mustRender(t, "---", look).blocks.At(0).rule()
 	code := mustRender(t, "```go\nx\n```", look)
 	provided[0][0].Text = "changed"
 	if got := rule.Text; got != "kept" {

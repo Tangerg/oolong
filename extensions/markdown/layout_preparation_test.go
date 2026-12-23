@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tangerg/oolong/extensions/markdown"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -156,7 +157,7 @@ func captureText(rows [][]grid.Cell) []string {
 	return out
 }
 
-func prepareRevision(t *testing.T, render markdown.IncrementalRenderer, source string, earlier *markdown.Snapshot, width int) (*markdown.Snapshot, text.IncrementalProjector) {
+func prepareRevision(t *testing.T, render markdown.IncrementalRenderer, source string, earlier *markdown.Snapshot, width int) (*markdown.Snapshot, text.SequenceProjector) {
 	t.Helper()
 	next, err := render(t.Context(), source, earlier)
 	if err != nil {
@@ -169,9 +170,9 @@ func prepareRevision(t *testing.T, render markdown.IncrementalRenderer, source s
 	if !ready {
 		t.Fatal("missing prepared rows")
 	}
-	projection, ok := layout.(text.IncrementalProjector)
+	projection, ok := layout.(text.SequenceProjector)
 	if !ok {
-		t.Fatal("prepared Markdown layout cannot project changed rows")
+		t.Fatal("prepared Markdown layout does not share its rows")
 	}
 	return next, projection
 }
@@ -184,30 +185,54 @@ func TestPreparedRowsAcrossSkippedRevisions(t *testing.T) {
 	old := earlier.Rows(width)
 	middle, _ := prepareRevision(t, render, source+" more", first, width)
 	last, current := prepareRevision(t, render, source+" more\n\nnew **tail**\n\nnext", middle, width)
-	shared, tail := current.RowsSince(width, earlier)
 	want := last.Rows(width)
-	if shared == 0 || len(tail) == 0 || !reflect.DeepEqual(slices.Concat(old[:shared], tail), want) {
-		t.Fatalf("rebuilt %d shared + %d new rows, want %d", shared, len(tail), len(want))
+	revised, before := current.RowSequence(width), earlier.RowSequence(width)
+	if shared := text.SharedRows(revised, before); shared == 0 || shared >= before.Len() {
+		t.Fatalf("revisions share %d of %d rows", shared, before.Len())
 	}
-	for i := range tail {
-		if len(tail[i].Content) > 0 {
-			if !reflect.DeepEqual(tail[i], want[shared+i]) {
-				t.Fatalf("editing an earlier row altered row %d", shared+i)
+	if !reflect.DeepEqual(rowsOf(revised), want) || !reflect.DeepEqual(rowsOf(before), old) {
+		t.Fatal("a revision changed rows it shares")
+	}
+	edited := current.Rows(width)
+	for i := range edited {
+		if len(edited[i].Content) > 0 {
+			edited[i].Content[0].Text = "changed"
+			edited[i].Content = append(edited[i].Content, text.Span{Text: "extra"})
+			if i+1 < len(edited) && !reflect.DeepEqual(edited[i+1], want[i+1]) {
+				t.Fatalf("editing a row altered row %d", i+1)
 			}
-			tail[i].Content[0].Text = "changed"
-			tail[i].Content = append(tail[i].Content, text.Span{Text: "extra"})
 		}
 	}
-	if !reflect.DeepEqual(current.Rows(width), want) || !reflect.DeepEqual(earlier.Rows(width), old) {
+	if !reflect.DeepEqual(rowsOf(revised), want) {
 		t.Fatal("caller edits changed prepared rows")
 	}
 	_, unrelated := prepareRevision(t, render, strings.Repeat("other\n\n", paragraphs), nil, width)
-	_, narrower := prepareRevision(t, render, source, first, width-1)
-	for _, other := range []text.Projector{unrelated, narrower, nil} {
-		if n, all := current.RowsSince(width, other); n != 0 || !reflect.DeepEqual(all, want) {
-			t.Errorf("unexpected prefix of %d rows against an unrelated layout", n)
+	narrow, _ := prepareRevision(t, render, source, first, width-1)
+	for _, other := range []text.SequenceProjector{unrelated, narrow} {
+		if n := text.SharedRows(revised, other.RowSequence(width-1)); n != 0 {
+			t.Errorf("%d rows shared with an unrelated layout", n)
 		}
 	}
+}
+
+func TestSnapshotRowsAreItsPreparedRows(t *testing.T) {
+	const width = 12
+	doc, prepared := prepareRevision(t, markdown.Look{}.Incremental(), "alpha beta gamma\n\ndelta", nil, width)
+	rows := doc.RowSequence(width)
+	if rows.Len() == 0 || text.SharedRows(rows, prepared.RowSequence(width)) != rows.Len() {
+		t.Fatal("a snapshot copied its prepared rows")
+	}
+	if !reflect.DeepEqual(rowsOf(rows), doc.Rows(width)) {
+		t.Fatal("the shared rows differ from the owned ones")
+	}
+}
+
+func rowsOf(rows persistent.Sequence[text.Row]) []text.Row {
+	out := make([]text.Row, rows.Len())
+	for i, row := range rows.From(0) {
+		out[i] = row
+	}
+	return out
 }
 
 func TestPreparedTableSharesOnlyMatchingRows(t *testing.T) {
@@ -218,26 +243,27 @@ func TestPreparedTableSharesOnlyMatchingRows(t *testing.T) {
 	render := markdown.Look{}.Incremental()
 	source := header + columns + strings.Repeat(record, 80)
 	before, projection := prepareRevision(t, render, source, nil, width)
-	rows := projection.Rows(width)
+	rows := projection.RowSequence(width)
 	for _, tc := range []struct {
 		name, source string
 		shared       int
 	}{
-		{"append", source + "| dog | 8 |", len(rows)},
+		{"append", source + "| dog | 8 |", rows.Len()},
 		// Changing the first link leaves exactly the header and its rule.
 		{"link", strings.Replace(source, "/a", "/b", 1), 2},
 		{"alignment", strings.Replace(source, "---:", ":---", 1), 0},
 		{"wider", source + "| alligator | 12 |", 0},
-		{"shorter", header + columns + strings.Repeat(record, 70), len(rows) - 10},
+		{"shorter", header + columns + strings.Repeat(record, 70), rows.Len() - 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, current := prepareRevision(t, render, tc.source, before, width)
-			n, tail := current.RowsSince(width, projection)
+			revised := current.RowSequence(width)
+			n := text.SharedRows(revised, rows)
 			whole, err := markdown.Render(t.Context(), tc.source, markdown.Look{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n != tc.shared || !reflect.DeepEqual(slices.Concat(rows[:n], tail), whole.Rows(width)) {
+			if n != tc.shared || !reflect.DeepEqual(rowsOf(revised), whole.Rows(width)) {
 				t.Fatalf("retained %d rows, want %d and whole-render geometry", n, tc.shared)
 			}
 		})

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -40,8 +41,9 @@ func (b Block) Draw(v grid.View) {
 func (b Block) Rows(width int) []text.Row {
 	ctx := context.Background()
 	placed, _, _ := b.prepareLayout(ctx, width, nil)
-	rows, _ := placed.project(ctx, 0, ownedRows)
-	return rows
+	var rows persistent.Builder[text.Row]
+	_ = placed.project(ctx, 0, &rows) // Only cancellation can fail.
+	return ownedRows(rows.Sequence())
 }
 
 // BlankBefore leaves spacing to the composer because only it knows whether a
@@ -92,26 +94,12 @@ type blockBody interface {
 	layout(ctx context.Context, width int, prior placedBody) (body placedBody, kept int, err error)
 }
 
-// A placed body always returns fresh row descriptors so the enclosing block
-// can translate offsets. Only a public caller needs writable spans.
+// A placed body projects its rows from one on, with offsets from the column
+// left of it. The rows are shared, so nobody writes to their spans.
 type placedBody interface {
 	height() int
 	draw(v grid.View)
-	project(ctx context.Context, from int, ownership rowOwnership) ([]text.Row, error)
-}
-
-type rowOwnership bool
-
-const (
-	borrowedRows rowOwnership = false
-	ownedRows    rowOwnership = true
-)
-
-func (o rowOwnership) line(line text.Line) text.Line {
-	if o == ownedRows {
-		return line.Clone()
-	}
-	return line
+	project(ctx context.Context, from, left int, rows *persistent.Builder[text.Row]) error
 }
 
 // textBody is wrapped paragraphs and headings.
@@ -140,12 +128,11 @@ func (r wrappedRows) draw(v grid.View) {
 	}
 }
 
-func (r wrappedRows) project(_ context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
-	rows := make([]text.Row, len(r)-from)
-	for i, row := range r[from:] {
-		rows[i] = text.Row{Content: ownership.line(row.Line), Joined: row.Joined, Gap: row.Gap}
+func (r wrappedRows) project(_ context.Context, from, left int, rows *persistent.Builder[text.Row]) error {
+	for _, row := range r[from:] {
+		rows.Append(text.Row{Content: row.Line, Offset: left, Joined: row.Joined, Gap: row.Gap})
 	}
-	return rows, nil
+	return nil
 }
 
 // embeddedBody is an extension's drawable. It keeps its own geometry so text
@@ -165,41 +152,43 @@ func (p placedEmbedded) height() int { return p.rows }
 
 func (p placedEmbedded) draw(v grid.View) { p.child.Draw(v) }
 
-func (p placedEmbedded) project(_ context.Context, from int, _ rowOwnership) ([]text.Row, error) {
-	return text.ProjectedRows(p.child, p.width, p.rows)[from:], nil
+func (p placedEmbedded) project(_ context.Context, from, left int, rows *persistent.Builder[text.Row]) error {
+	for _, row := range text.ProjectedRows(p.child, p.width, p.rows)[from:] {
+		row.Offset = layout.Translate(row.Offset, left)
+		rows.Append(row)
+	}
+	return nil
 }
 
 // codeBody is the source lines of code or mathematics that no extension draws,
 // shown as written: wrapped, or clipped where wrapping would misplace a formula.
 type codeBody struct {
-	lines sequence[text.Line]
+	lines persistent.Sequence[text.Line]
 	wrap  bool
 	kept  int // complete lines retained from a previous fence
 }
 
 func (b codeBody) layout(_ context.Context, width int, earlier placedBody) (placedBody, int, error) {
-	placed := &placedCode{}
+	rows := new(persistent.Builder[codeRow])
 	from, kept := 0, 0
-	if old, ok := earlier.(*placedCode); ok && b.kept > 0 {
-		kept = sort.Search(old.rows.len(), func(i int) bool { return old.rows.at(i).line >= b.kept })
-		placed.rows, from = old.rows.prefix(kept), b.kept
+	if old, ok := earlier.(placedCode); ok && b.kept > 0 {
+		kept = sort.Search(old.rows.Len(), func(i int) bool { return old.rows.At(i).line >= b.kept })
+		rows, from = old.rows.Keep(kept), b.kept
 	}
-	for index, line := range b.lines.from(from) {
+	for index, line := range b.lines.From(from) {
 		if !b.wrap {
-			placed.rows.push(codeRow{Line: line.Truncate(width, ""), line: index})
+			rows.Append(codeRow{Line: line.Truncate(width, ""), line: index})
 			continue
 		}
 		for _, row := range line.Wrap(width) {
-			placed.rows.push(codeRow{Wrapped: row, line: index})
+			rows.Append(codeRow{Wrapped: row, line: index})
 		}
 	}
-	return placed, kept, nil
+	return placedCode{rows: rows.Sequence()}, kept, nil
 }
 
 // placedCode is a code body at one width.
-type placedCode struct {
-	rows sequence[codeRow]
-}
+type placedCode struct{ rows persistent.Sequence[codeRow] }
 
 // codeRow is a row of code and the zero-based source line it shows.
 type codeRow struct {
@@ -207,21 +196,20 @@ type codeRow struct {
 	line int
 }
 
-func (p *placedCode) height() int { return p.rows.len() }
+func (p placedCode) height() int { return p.rows.Len() }
 
-func (p *placedCode) draw(v grid.View) {
+func (p placedCode) draw(v grid.View) {
 	visible := v.Visible()
-	for y := max(0, visible.Min.Y); y < min(p.rows.len(), visible.Max.Y); y++ {
-		p.rows.at(y).Draw(v, 0, y)
+	for y := max(0, visible.Min.Y); y < min(p.rows.Len(), visible.Max.Y); y++ {
+		p.rows.At(y).Draw(v, 0, y)
 	}
 }
 
-func (p *placedCode) project(_ context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
-	rows := make([]text.Row, 0, p.rows.len()-from)
-	for _, row := range p.rows.from(from) {
-		rows = append(rows, text.Row{Content: ownership.line(row.Line), SourceLine: row.line + 1, Joined: row.Joined, Gap: row.Gap})
+func (p placedCode) project(_ context.Context, from, left int, rows *persistent.Builder[text.Row]) error {
+	for _, row := range p.rows.From(from) {
+		rows.Append(text.Row{Content: row.Line, Offset: left, SourceLine: row.line + 1, Joined: row.Joined, Gap: row.Gap})
 	}
-	return rows, nil
+	return nil
 }
 
 // ruleBody is a thematic break: one row of a repeated glyph.
@@ -233,8 +221,9 @@ func (ruleBody) height() int { return 1 }
 
 func (b ruleBody) draw(v grid.View) { text.Line{b.glyph}.Tile(v, 0) }
 
-func (ruleBody) project(_ context.Context, from int, _ rowOwnership) ([]text.Row, error) {
-	return []text.Row{{}}[from:], nil
+func (ruleBody) project(_ context.Context, _, left int, rows *persistent.Builder[text.Row]) error {
+	rows.Append(text.Row{Offset: left})
+	return nil
 }
 
 // Nested blocks share the immutable quotation rails; list items own their markers.
@@ -267,18 +256,11 @@ func (p blockLayout) draw(v grid.View) {
 	}
 }
 
-func (p blockLayout) project(ctx context.Context, from int, ownership rowOwnership) ([]text.Row, error) {
+func (p blockLayout) project(ctx context.Context, from int, rows *persistent.Builder[text.Row]) error {
 	if p.body == nil {
-		return nil, nil
+		return nil
 	}
-	rows, err := p.body.project(ctx, from, ownership)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		rows[i].Offset = layout.Translate(rows[i].Offset, p.left)
-	}
-	return rows, nil
+	return p.body.project(ctx, from, p.left, rows)
 }
 
 var _ grid.Drawable = Block{}

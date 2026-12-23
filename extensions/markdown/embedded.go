@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 )
 
 // Embedded returns the extension drawables in source order, including inside
@@ -19,7 +20,7 @@ func (d *Snapshot) visitEmbedded(visit func(grid.Drawable)) {
 	if d == nil {
 		return
 	}
-	for _, b := range d.blocks.from(0) {
+	for _, b := range d.blocks.From(0) {
 		switch body := b.body.(type) {
 		case embeddedBody:
 			visit(body.child)
@@ -34,9 +35,8 @@ func (d *Snapshot) visitEmbedded(visit func(grid.Drawable)) {
 // Keep the source snapshot as input to incremental rendering. The returned
 // presentation has independent geometry and carries no source continuation.
 func (d *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
-	next := &Snapshot{}
 	at := 0
-	err := d.replaceEmbedded(next, func() (grid.Drawable, error) {
+	next, err := d.replaceEmbedded(func() (grid.Drawable, error) {
 		if at >= len(children) {
 			return nil, errors.New("markdown: missing embedded drawable")
 		}
@@ -58,28 +58,27 @@ func (d *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
 
 // The parser bounds list depth. Rebuild each enclosing item so no prepared
 // layout or incremental prefix can point back to a replaced child.
-func (d *Snapshot) replaceEmbedded(dst *Snapshot, next func() (grid.Drawable, error)) error {
+func (d *Snapshot) replaceEmbedded(next func() (grid.Drawable, error)) (*Snapshot, error) {
 	if d == nil {
-		return nil
+		return &Snapshot{}, nil
 	}
-	dst.blocks = sequenceFor[Block](d.blocks.len())
-	for _, block := range d.blocks.from(0) {
-		b := *block
+	var blocks persistent.Builder[Block]
+	for _, b := range d.blocks.From(0) {
 		switch body := b.body.(type) {
 		case embeddedBody:
 			child, err := next()
 			if err != nil {
-				return err
+				return nil, err
 			}
 			b.body = embeddedBody{child: child}
 		case *listItem:
-			item := &listItem{prefix: body.prefix, marker: body.marker}
-			if err := body.body.replaceEmbedded(&item.body, next); err != nil {
-				return err
+			children, err := body.body.replaceEmbedded(next)
+			if err != nil {
+				return nil, err
 			}
-			b.body = item
+			b.body = &listItem{body: children, prefix: body.prefix, marker: body.marker}
 		}
-		dst.blocks.push(b)
+		blocks.Append(b)
 	}
-	return nil
+	return &Snapshot{blocks: blocks.Sequence()}, nil
 }

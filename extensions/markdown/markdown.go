@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/core/content"
 	"github.com/Tangerg/oolong/ui/core/grid"
 	"github.com/Tangerg/oolong/ui/core/layout"
+	"github.com/Tangerg/oolong/ui/core/persistent"
 	"github.com/Tangerg/oolong/ui/core/text"
 )
 
@@ -24,7 +25,7 @@ import (
 // the memo. Embedded drawables must support concurrent reads when used this way.
 // A Snapshot must not be copied after first use.
 type Snapshot struct {
-	blocks sequence[Block]
+	blocks persistent.Sequence[Block]
 	// settled is what a render of a longer source may keep, or nil for nothing.
 	settled *settledPrefix
 	layout  atomic.Pointer[documentLayout]
@@ -36,7 +37,11 @@ func (d *Snapshot) Blocks() []Block {
 	if d == nil {
 		return nil
 	}
-	return d.blocks.slice()
+	blocks := make([]Block, d.blocks.Len())
+	for i, block := range d.blocks.From(0) {
+		blocks[i] = block
+	}
+	return blocks
 }
 
 type placedBlock struct {
@@ -51,23 +56,21 @@ type placedBlock struct {
 }
 
 type documentLayout struct {
-	places sequence[placedBlock]
+	places persistent.Sequence[placedBlock]
 	// Measuring an embedded drawable must not allocate its complete text extent.
 	// Explicit preparation warms this separate memo before a UI owner needs rows.
-	rows          atomic.Pointer[rowProjection]
+	rows          atomic.Pointer[persistent.Sequence[text.Row]]
 	width, height int
 }
 
-type rowProjection struct{ values sequence[text.Row] }
-
-// Only exported rows need writable spans. The renderer owns the text and
-// link strings, and ProjectedRows detaches an embedded drawable's input.
-func (p *rowProjection) clone(from int) []text.Row {
-	rows := make([]text.Row, 0, p.values.len()-from)
+// Only the caller of an exported Rows needs writable spans. The renderer owns
+// the text and link strings.
+func ownedRows(shared persistent.Sequence[text.Row]) []text.Row {
+	rows := make([]text.Row, shared.Len())
 	count := 0
-	for _, row := range p.values.from(from) {
+	for i, row := range shared.From(0) {
 		count += len(row.Content)
-		rows = append(rows, *row)
+		rows[i] = row
 	}
 	spans := make(text.Line, count)
 	for i, row := range rows {
@@ -102,11 +105,11 @@ func (d *documentLayout) Draw(v grid.View) {
 	if visible.Empty() {
 		return
 	}
-	first := sort.Search(d.places.len(), func(index int) bool {
-		placed := d.places.at(index)
+	first := sort.Search(d.places.Len(), func(index int) bool {
+		placed := d.places.At(index)
 		return placed.top+placed.layout.height > visible.Min.Y
 	})
-	for _, placed := range d.places.from(first) {
+	for _, placed := range d.places.From(first) {
 		if placed.gap != nil && placed.top-1 < visible.Max.Y {
 			placed.gap.draw(v.Sub(grid.Area(0, placed.top-1, d.width-1, 1)), 0)
 		}
@@ -125,51 +128,18 @@ func (d *Snapshot) Rows(width int) []text.Row {
 	return d.arrange(width).Rows(width)
 }
 
+// RowSequence shares the prepared rows without copying them.
+// It panics if the combined row height does not fit an int.
+func (d *Snapshot) RowSequence(width int) persistent.Sequence[text.Row] {
+	return d.arrange(width).RowSequence(width)
+}
+
 // Rows keeps the same width as the prepared cells, even when the destination clips them.
-func (d *documentLayout) Rows(width int) []text.Row {
-	_, rows := d.RowsSince(width, nil)
-	return rows
-}
+func (d *documentLayout) Rows(width int) []text.Row { return ownedRows(d.RowSequence(width)) }
 
-func (d *documentLayout) RowsSince(_ int, earlier text.Projector) (int, []text.Row) {
+func (d *documentLayout) RowSequence(int) persistent.Sequence[text.Row] {
 	rows, _ := d.prepareRows(context.Background())
-	shared := rows.sharedPrefix(earlier)
-	return shared, rows.clone(shared)
-}
-
-// Full chunks can only be shared by carrying unchanged rows forward.
-// Check their identity even when the caller skipped intermediate snapshots.
-func (p *rowProjection) sharedPrefix(earlier text.Projector) int {
-	previous, ok := earlier.(*documentLayout)
-	if !ok || previous == nil {
-		return 0
-	}
-	old := previous.rows.Load()
-	if old == nil {
-		return 0
-	}
-	a, b := p.values.full, old.values.full
-	shared := 0
-	for i := range min(len(a), len(b)) {
-		if a[i] != b[i] {
-			break
-		}
-		shared += sequenceChunk
-	}
-	// The boundary chunk copies row descriptors while keeping their
-	// immutable spans. Check only that chunk, including skipped revisions.
-	end := min(p.values.len(), old.values.len(), shared+sequenceChunk)
-	for shared < end && sharedRow(p.values.at(shared), old.values.at(shared)) {
-		shared++
-	}
-	return shared
-}
-
-func sharedRow(a, b *text.Row) bool {
-	if a.Offset != b.Offset || a.SourceLine != b.SourceLine || a.Joined != b.Joined || a.Gap != b.Gap {
-		return false
-	}
-	return len(a.Content) == len(b.Content) && (len(a.Content) == 0 || &a.Content[0] == &b.Content[0])
+	return rows
 }
 
 func (d *Snapshot) arrange(width int) *documentLayout {
@@ -177,7 +147,10 @@ func (d *Snapshot) arrange(width int) *documentLayout {
 	return result
 }
 
-var _ grid.WidthPreparer = (*Snapshot)(nil)
+var (
+	_ grid.WidthPreparer     = (*Snapshot)(nil)
+	_ text.SequenceProjector = (*Snapshot)(nil)
+)
 
 // PrepareWidth completes both wrapping and text projection before a UI owner
 // accepts this result. Cancellation is checked between blocks and projections;
@@ -195,7 +168,7 @@ func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 }
 
 // PreparedLayout never starts work. False means that geometry or text rows for
-// this width are not ready. A ready layout implements [text.IncrementalProjector]
+// this width are not ready. A ready layout implements [text.SequenceProjector]
 // and retains its immutable layout tree even after another width replaces the
 // snapshot's memo. Embedded content follows Block's passive-content contract.
 func (d *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
@@ -220,10 +193,11 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	if previous != nil && previous.width == width {
 		return previous, nil
 	}
-	result := &documentLayout{width: width, places: sequenceFor[placedBlock](d.blocks.len())}
-	if _, err := result.extend(ctx, &d.blocks, 0, nil); err != nil {
+	placement := arrangement{width: width, places: new(persistent.Builder[placedBlock])}
+	if _, err := placement.extend(ctx, d.blocks, 0, nil); err != nil {
 		return nil, err
 	}
+	result := placement.layout()
 	// A competing measurement may already have published this width and its rows.
 	for !d.layout.CompareAndSwap(previous, result) {
 		previous = d.layout.Load()
@@ -234,21 +208,32 @@ func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayou
 	return result, nil
 }
 
+// arrangement places blocks one below another at one width.
+type arrangement struct {
+	places        *persistent.Builder[placedBlock]
+	width, height int
+	quotation     *prefixMark // encloses the last placed block
+}
+
+func (a *arrangement) layout() *documentLayout {
+	return &documentLayout{places: a.places.Sequence(), width: a.width, height: a.height}
+}
+
 // extend places blocks from index from on below the blocks already placed.
-func (d *documentLayout) extend(ctx context.Context, blocks *sequence[Block], from int, prior *blockLayout) (int, error) {
-	retained := d.height
-	for index, block := range blocks.from(from) {
+func (a *arrangement) extend(ctx context.Context, blocks persistent.Sequence[Block], from int, prior *blockLayout) (int, error) {
+	retained := a.height
+	for index, block := range blocks.From(from) {
 		if err := context.Cause(ctx); err != nil {
 			return 0, err
 		}
-		placed, kept, err := block.prepareLayout(ctx, d.width, prior)
+		placed, kept, err := block.prepareLayout(ctx, a.width, prior)
 		if err != nil {
 			return 0, err
 		}
 		prior = nil
-		d.place(index, placed, block.blankBefore)
+		a.place(index, placed, block.blankBefore)
 		if kept > 0 {
-			retained = d.height - placed.height + kept
+			retained = a.height - placed.height + kept
 		}
 	}
 	return retained, context.Cause(ctx)
@@ -260,47 +245,48 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 	if earlier == nil {
 		return nil
 	}
-	shared := sort.Search(earlier.places.len(), func(index int) bool { return earlier.places.at(index).block >= kept })
-	result := &documentLayout{width: earlier.width, places: earlier.places.prefix(shared)}
+	shared := sort.Search(earlier.places.Len(), func(index int) bool { return earlier.places.At(index).block >= kept })
+	placement := arrangement{width: earlier.width, places: earlier.places.Keep(shared)}
 	if shared > 0 {
-		last := result.places.at(shared - 1)
-		result.height = last.top + last.layout.height
+		last := earlier.places.At(shared - 1)
+		placement.height, placement.quotation = last.top+last.layout.height, last.layout.quotation
 	}
 	var prior *blockLayout
-	if shared < earlier.places.len() && earlier.places.at(shared).block == kept {
-		prior = &earlier.places.at(shared).layout
+	if shared < earlier.places.Len() {
+		if next := earlier.places.At(shared); next.block == kept {
+			prior = &next.layout
+		}
 	}
-	keptRows, err := result.extend(ctx, &d.blocks, kept, prior)
+	keptRows, err := placement.extend(ctx, d.blocks, kept, prior)
 	if err != nil {
 		return err
 	}
+	result := placement.layout()
 	if rows := earlier.rows.Load(); rows != nil {
-		projection := &rowProjection{values: rows.values.prefix(keptRows)}
-		if err := result.project(ctx, shared, &projection.values); err != nil {
+		if _, err := result.publishRows(ctx, shared, rows.Keep(keptRows)); err != nil {
 			return err
 		}
-		result.rows.Store(projection)
 	}
 	d.layout.Store(result)
 	return nil
 }
 
-func (d *documentLayout) place(index int, block blockLayout, blankBefore bool) {
+func (a *arrangement) place(index int, block blockLayout, blankBefore bool) {
 	if block.height == 0 {
 		return
 	}
-	top := d.height
+	top := a.height
 	var gap *prefixMark
 	if blankBefore && top > 0 {
 		top = layout.Sum(top, 1)
-		gap = sharedRails(d.places.at(d.places.len()-1).layout.quotation, block.quotation)
+		gap = sharedRails(a.quotation, block.quotation)
 	}
 	end := layout.Sum(top, block.height)
 	if end-top != block.height {
 		panic("markdown: document row space exhausted")
 	}
-	d.places.push(placedBlock{block: index, top: top, layout: block, gap: gap})
-	d.height = end
+	a.places.Append(placedBlock{block: index, top: top, layout: block, gap: gap})
+	a.height, a.quotation = end, block.quotation
 }
 
 // sharedRails finds the innermost quotation enclosing both neighbours. Each
@@ -316,45 +302,40 @@ func sharedRails(previous, next *prefixMark) *prefixMark {
 	return nil
 }
 
-func (d *documentLayout) prepareRows(ctx context.Context) (*rowProjection, error) {
+func (d *documentLayout) prepareRows(ctx context.Context) (persistent.Sequence[text.Row], error) {
 	if err := context.Cause(ctx); err != nil {
-		return nil, err
+		return persistent.Sequence[text.Row]{}, err
 	}
-	if previous := d.rows.Load(); previous != nil {
-		return previous, nil
+	if ready := d.rows.Load(); ready != nil {
+		return *ready, nil
 	}
-	result := &rowProjection{values: sequenceFor[text.Row](d.height)}
-	if err := d.project(ctx, 0, &result.values); err != nil {
-		return nil, err
-	}
-	if d.rows.CompareAndSwap(nil, result) {
-		return result, nil
-	}
-	return d.rows.Load(), nil
+	return d.publishRows(ctx, 0, new(persistent.Builder[text.Row]))
 }
 
-// project appends the rows of the places from index from on to rows, which
-// already holds every row above them and can hold the first of that place's
-// own, and a blank row wherever no block is. Each place projects exactly its
-// height in rows.
-func (d *documentLayout) project(ctx context.Context, from int, rows *sequence[text.Row]) error {
-	for _, placed := range d.places.from(from) {
+// publishRows appends the rows of the places from index from on. The builder
+// already holds every row above them and can hold the first of that place's own.
+// Each place projects exactly its height, and a blank row fills every other line.
+func (d *documentLayout) publishRows(ctx context.Context, from int, rows *persistent.Builder[text.Row]) (persistent.Sequence[text.Row], error) {
+	for _, placed := range d.places.From(from) {
 		if err := context.Cause(ctx); err != nil {
-			return err
+			return persistent.Sequence[text.Row]{}, err
 		}
-		for rows.len() < placed.top {
-			rows.push(text.Row{})
+		for rows.Len() < placed.top {
+			rows.Append(text.Row{})
 		}
-		projected, err := placed.layout.project(ctx, rows.len()-placed.top, borrowedRows)
-		if err != nil {
-			return err
+		if err := placed.layout.project(ctx, rows.Len()-placed.top, rows); err != nil {
+			return persistent.Sequence[text.Row]{}, err
 		}
-		rows.push(projected...)
 	}
-	for rows.len() < d.height {
-		rows.push(text.Row{})
+	if err := context.Cause(ctx); err != nil {
+		return persistent.Sequence[text.Row]{}, err
 	}
-	return context.Cause(ctx)
+	result := rows.Sequence()
+	if !d.rows.CompareAndSwap(nil, &result) {
+		// Concurrent readers must agree on one storage.
+		return *d.rows.Load(), nil
+	}
+	return result, nil
 }
 
 // Look uses terminal-default appearance at its zero value so this parser module need not
