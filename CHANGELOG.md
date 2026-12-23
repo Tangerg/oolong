@@ -2,14 +2,6 @@
 
 ## [Unreleased]
 
-A frame of a streaming reply no longer copies the rows and block placements it did not change. With 1,000 earlier blocks, streaming one reply allocates 5.5 MB instead of 20.9 MB. One more chunk at the end of a 512 KiB Markdown document allocates 8 KB per frame instead of 707 KB.
-
-The new `core/persistent` package holds the immutable sequence behind this. A revision keeps a prefix of an earlier sequence and appends to it, and both share the storage of what they have in common. Markdown snapshots offer their rows this way with `RowSequence`.
-
-Drawing a character outside ASCII no longer copies its text into the cell. Scrolling a page of Chinese text allocates as little as scrolling English.
-
-A reader keeps the same row of a block when an earlier block grows. Previously the view moved if the block had no text, such as an image, or was itself still arriving.
-
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
@@ -17,6 +9,18 @@ The agent and composer examples follow cursor movement inside a word and replace
 In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks. Growing tables can reuse unchanged display rows.
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
+
+## [ui/v0.42.0] — 2026-12-23
+
+A transcript frame no longer copies the text rows and block placements that did not change. With a renderer that shares its rows, such as Markdown v0.36.0, streaming one reply under 1,000 earlier blocks allocates 5.5 MB instead of 20.9 MB. One more chunk at the end of a 512 KiB document allocates 8 KB per frame instead of 707 KB.
+
+The new `core/persistent` package holds the immutable sequence behind this. A revision keeps a prefix of an earlier sequence and appends to it, and both share the storage of what they have in common.
+
+Drawing a character outside ASCII no longer copies its text into the cell. Scrolling a page of Chinese text allocates about as little as scrolling English.
+
+A reader keeps the same row of a block when an earlier block grows. Previously the view moved if the block had no text, such as an image, or was itself still arriving.
+
+Finding the pinned header no longer walks every heading of the session.
 
 ### Breaking changes
 
