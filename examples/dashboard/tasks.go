@@ -85,7 +85,7 @@ func newQueue(theme kit.Theme) *queue {
 		headers[i], compare[i] = column.header, column.compare
 	}
 	q.rows = base.NewList(base.ListConfig[task]{
-		Items: tasks(), Key: func(t task) string { return t.name }, SortColumns: compare,
+		Items: tasks(), Key: func(t task) string { return t.name }, Look: theme.Look(), SortColumns: compare,
 	})
 	q.view = kit.Table{
 		Theme:   theme,
@@ -114,7 +114,7 @@ func newQueue(theme kit.Theme) *queue {
 	q.rows.Element().SetPaint(func(frame scene.Frame) {
 		width, _ := frame.Size()
 		columns := q.view.Layout(width)
-		q.rows.DrawRows(frame, q.theme.Look(), func(view base.RowView, row base.Row[task]) {
+		q.rows.DrawRows(frame, func(view base.RowView, row base.Row[task]) {
 			columns.Cells(view.View, row.At, view.Band(row.Selected && q.rows.Element().Focused()))
 		})
 	})

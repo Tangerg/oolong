@@ -72,7 +72,7 @@ type chat struct {
 	spinner     kit.Spinner
 	outcome     outcome.Outcome
 	element     scene.Element
-	confirm     *base.Confirm
+	confirm     *base.Select[bool]
 	form        *base.Form
 	dialog      *kit.Dialog
 	pending     string

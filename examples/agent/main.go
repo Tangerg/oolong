@@ -80,7 +80,7 @@ type agent struct {
 	progressReset *program.Timer
 
 	review        *reviewRequest
-	reviewConfirm *base.Confirm
+	reviewConfirm *base.Select[bool]
 	reviewPane    *reviewPane
 	reviewDialog  *kit.Dialog
 }

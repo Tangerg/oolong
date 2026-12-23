@@ -13,6 +13,7 @@ import (
 	"github.com/Tangerg/oolong/examples/internal/formnav"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/keymap"
+	"github.com/Tangerg/oolong/ui/core/layout"
 	"github.com/Tangerg/oolong/ui/core/program"
 	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/term"
@@ -57,26 +58,26 @@ type sessionForm struct {
 // ask stores the submitted answers through into. A form left without submitting
 // leaves it nil, which is what reports that nothing was asked for.
 func ask(into **answers) *sessionForm {
-	name := base.NewText(base.TextConfig{
-		Label: "What is this session called?", Placeholder: "a name",
-		Check: func(value string) error {
-			if strings.TrimSpace(value) == "" {
+	name := base.NewEditor(base.EditorConfig{SingleLine: true, Placeholder: "a name"})
+	model := base.NewSelect(base.SelectConfig[string]{Items: base.Options("fast", "balanced", "careful")})
+	tools := base.NewMultiSelect(base.MultiSelectConfig[string]{
+		Items: base.Options("read", "write", "run"), Limit: maximumSelectedTools,
+	})
+	stream := base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("yes", "no")})
+	fields := []*base.Field{
+		base.NewField(base.FieldConfig{Label: "What is this session called?", Control: name, Check: func() error {
+			if strings.TrimSpace(name.Text()) == "" {
 				return errors.New("a name is needed")
 			}
 			return nil
-		},
-	})
-	model := base.NewSelect(base.SelectConfig[string]{
-		Label: "Which model?", Options: base.Options("fast", "balanced", "careful"),
-	})
-	tools := base.NewMultiSelect(base.MultiSelectConfig[string]{
-		Label: "Which tools may it use?", Options: base.Options("read", "write", "run"), Limit: maximumSelectedTools,
-	})
-	stream := base.NewConfirm(base.ConfirmConfig{Label: "Stream the answer?"})
+		}}),
+		base.NewField(base.FieldConfig{Label: "Which model?", Control: model}),
+		base.NewField(base.FieldConfig{Label: "Which tools may it use?", Control: tools}),
+		base.NewField(base.FieldConfig{Label: "Stream the answer?", Control: stream}),
+	}
 	form := &sessionForm{theme: kit.NewThemeOwner(kit.Theme{})}
-	form.view = kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Gap: 1, Keys: base.DefaultFormKeys(), Fields: []base.Field{name, model, tools, stream}, Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		chosen, _ := model.Chosen()
-		*into = &answers{name: name.Text(), model: chosen.Value, tools: tools.Taken(), stream: stream.Answer()}
+	form.view = kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Gap: 1, Keys: base.DefaultFormKeys(), Fields: fields, Submit: func(base.SubmissionID) (scene.ActionState, error) {
+		*into = &answers{name: name.Text(), model: model.Value(), tools: tools.Taken(), stream: stream.Value()}
 		if form.done != nil {
 			form.done()
 		}

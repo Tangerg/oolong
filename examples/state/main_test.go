@@ -1,14 +1,12 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"strings"
 	"testing"
 
 	"github.com/Tangerg/oolong/examples/internal/formnav/formnavtest"
-	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/kit"
 
 	"github.com/Tangerg/oolong/ui/core/input"
@@ -50,14 +48,14 @@ func TestOwnedDraftsValidateBeforePublishingANormalizedSubmission(t *testing.T) 
 	}
 }
 
-func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
+func TestTheFieldAndTheButtonShareOneValue(t *testing.T) {
 	form, _ := fields(new(answers))
 	host := uitest.New(t, uitest.Config{Width: 70, Height: 18})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
 		return dress(runtime, form), nil
 	}}
 	session := uitest.Start(t, app.Run)
-	host.Shows(t, "domain-owned notifications")
+	host.Shows(t, "application-owned notifications")
 	for range 4 {
 		host.Press(input.Tab)
 	}
@@ -72,29 +70,12 @@ func TestControlledFieldAndExternalButtonShareOneDomainVersion(t *testing.T) {
 	}
 	host.Press(input.Esc)
 	session.Wait()
-	if snapshot := form.notifications.Snapshot(); snapshot.Value || snapshot.Revision != 3 || form.confirm.Answer() {
-		t.Fatalf("domain and field disagree after external reset: %+v", snapshot)
-	}
-	if len(form.notifications.subscribers) != 0 {
-		t.Fatal("detached controller retained its domain subscription")
+	if form.notifications.Get() || form.notifications.Revision() != 2 {
+		t.Fatalf("notifications on = %t after %d changes, want one to turn them on and one to silence them",
+			form.notifications.Get(), form.notifications.Revision())
 	}
 	if got := form.theme.Scope().Snapshot(); got.Theme != kit.Light(kit.Unicode()) || got.Revision != 3 {
 		t.Fatalf("theme action did not publish one application palette: %+v", got)
-	}
-}
-
-func TestDomainRejectsAStaleVersionWithoutOverwritingTheLiveValue(t *testing.T) {
-	domain := newNotificationSettings()
-	before := domain.Snapshot()
-	applied, err := domain.Change(t.Context(), base.ConfirmRequest{ExpectedRevision: before.Revision, Value: true})
-	if err != nil || applied.State != scene.Applied || applied.Value.Revision != before.Revision+1 {
-		t.Fatalf("change = %+v, %v", applied, err)
-	}
-	if _, err := domain.Change(t.Context(), base.ConfirmRequest{ExpectedRevision: before.Revision, Value: false}); !errors.Is(err, base.ErrConfirmStale) {
-		t.Fatalf("stale request = %v", err)
-	}
-	if domain.Snapshot() != applied.Value {
-		t.Fatal("stale request advanced the domain")
 	}
 }
 

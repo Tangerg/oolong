@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 
-	"github.com/Tangerg/oolong/examples/internal/outcome"
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/keymap"
 	"github.com/Tangerg/oolong/ui/core/layout"
@@ -14,8 +13,9 @@ import (
 // The form owns its answer and submission. Dialog owns open state, and scene
 // owns modal eligibility and focus restoration.
 func (c *chat) buildApproval() {
-	c.confirm = base.NewConfirm(base.ConfirmConfig{Label: "Send this prompt?", Initial: true, Yes: "send", No: "cancel"})
-	dressed := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{c.confirm}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
+	c.confirm = base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("send", "cancel"), Initial: true})
+	question := base.NewField(base.FieldConfig{Label: "Send this prompt?", Control: c.confirm})
+	dressed := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{question}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
 		c.settleApproval()
 		return scene.Applied, nil
 	}}, Scope: c.theme.Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
@@ -29,11 +29,7 @@ func (c *chat) requestApproval() {
 		return
 	}
 	c.pending = prompt
-	if _, err := c.confirm.Request(c.scope.Context(), base.ConfirmRequest{ExpectedRevision: c.confirm.Snapshot().Revision, Value: true}); err != nil {
-		c.outcome = outcome.Of(err)
-		c.takePending()
-		return
-	}
+	c.confirm.Owner().Set(true)
 	c.dialog.Controller().SetDescription("Send “" + clip(prompt) + "” to the source?")
 	c.dialog.Controller().Show()
 }
@@ -41,7 +37,7 @@ func (c *chat) requestApproval() {
 func (c *chat) settleApproval() {
 	prompt := c.takePending()
 	c.dialog.Controller().Dismiss()
-	if c.confirm.Answer() && prompt != "" {
+	if c.confirm.Value() && prompt != "" {
 		c.startReply(prompt)
 	}
 }

@@ -1,5 +1,5 @@
 // Command state commits field drafts once on submission so normalization cannot
-// race editable text; live notification controls share one versioned domain owner.
+// race editable text; the live notification controls share one value.
 package main
 
 import (
@@ -24,7 +24,7 @@ const maxGuardedRunes = 8
 
 func main() {
 	var values answers
-	var local *base.Text
+	var local *base.Editor
 	app := program.ScreenConfig{Build: func(runtime *program.Runtime) (scene.Element, error) {
 		form, draft := fields(&values)
 		local = draft
@@ -40,28 +40,39 @@ func main() {
 type answers struct{ exact, normalized, guarded string }
 
 type stateForm struct {
-	notifications *notificationSettings
-	confirm       *base.Confirm
+	// notifications belongs to the application. The field and the button below the
+	// form both read it and ask for another, so neither has a copy to keep in step.
+	notifications *base.Value[bool]
 	buttons       *scene.Group
 	theme         *kit.ThemeOwner
 	view          *kit.Form
 	done          func()
 }
 
-func fields(values *answers) (*stateForm, *base.Text) {
-	local := base.NewText(base.TextConfig{Label: "Local — the field owns this draft", Placeholder: "component state"})
-	exact := base.NewText(base.TextConfig{Label: "Exact — copied only on submission", Placeholder: "owned document"})
-	normalized := base.NewText(base.TextConfig{Label: "Normalized — submission stores uppercase", Placeholder: "domain normalization"})
+func draft(placeholder string) *base.Editor {
+	return base.NewEditor(base.EditorConfig{SingleLine: true, Placeholder: placeholder})
+}
+
+func fields(values *answers) (*stateForm, *base.Editor) {
+	local, exact := draft("component state"), draft("owned document")
+	normalized, guarded := draft("domain normalization"), draft("validation preserves the draft")
 	guardedLengthHint := fmt.Sprintf("at most %d characters", maxGuardedRunes)
-	guarded := base.NewText(base.TextConfig{Label: "Guarded — submit " + guardedLengthHint, Placeholder: "validation preserves the draft", Check: func(value string) error {
-		if utf8.RuneCountInString(value) > maxGuardedRunes {
-			return errors.New(guardedLengthHint)
-		}
-		return nil
-	}})
-	form := &stateForm{theme: kit.NewThemeOwner(kit.Theme{}), notifications: newNotificationSettings()}
-	form.confirm = base.NewConfirm(base.ConfirmConfig{Label: "Live — domain-owned notifications", Yes: "on", No: "off", Control: form.notifications})
-	form.view = kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "Who owns this text?", Gap: 1, Fields: []base.Field{local, exact, normalized, guarded, form.confirm}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
+	form := &stateForm{theme: kit.NewThemeOwner(kit.Theme{}), notifications: base.NewValue(base.ValueConfig[bool]{})}
+	questions := []*base.Field{
+		base.NewField(base.FieldConfig{Label: "Local — the field owns this draft", Control: local}),
+		base.NewField(base.FieldConfig{Label: "Exact — copied only on submission", Control: exact}),
+		base.NewField(base.FieldConfig{Label: "Normalized — submission stores uppercase", Control: normalized}),
+		base.NewField(base.FieldConfig{Label: "Guarded — submit " + guardedLengthHint, Control: guarded, Check: func() error {
+			if utf8.RuneCountInString(guarded.Text()) > maxGuardedRunes {
+				return errors.New(guardedLengthHint)
+			}
+			return nil
+		}}),
+		base.NewField(base.FieldConfig{Label: "Live — application-owned notifications", Control: base.NewSelect(base.SelectConfig[bool]{
+			Axis: layout.Across, Items: base.YesNo("on", "off"), Owner: form.notifications,
+		})}),
+	}
+	form.view = kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "Who owns this text?", Gap: 1, Fields: questions, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
 		*values = answers{exact: exact.Text(), normalized: strings.ToUpper(normalized.Text()), guarded: guarded.Text()}
 		if form.done != nil {
 			form.done()
@@ -72,16 +83,16 @@ func fields(values *answers) (*stateForm, *base.Text) {
 	buttonScope := form.theme.Scope().With(kit.ThemeOverride{Accent: &accent})
 	reset := kit.NewButton(kit.ButtonConfig{
 		Behavior: base.ButtonConfig{
-			Key: "reset-domain", Label: "Reset domain",
+			Key: "silence", Label: "Silence",
 			Availability: func() scene.Availability {
-				if !form.notifications.Snapshot().Value {
+				if !form.notifications.Get() {
 					return scene.Unavailable("notifications are already off")
 				}
 				return scene.Availability{}
 			},
 			Activate: func(ctx context.Context) (scene.ActionResult[struct{}], error) {
-				result, err := form.notifications.Change(ctx, base.ConfirmRequest{ExpectedRevision: form.notifications.Snapshot().Revision, Value: false})
-				return scene.ActionResult[struct{}]{State: result.State}, err
+				state, err := form.notifications.Request(ctx, false)
+				return scene.ActionResult[struct{}]{State: state}, err
 			},
 		}, Scope: buttonScope,
 	})
@@ -111,7 +122,7 @@ func dress(runtime *program.Runtime, form *stateForm) scene.Element {
 	form.theme.Set(kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale()))
 	return scene.NewGroup(scene.GroupConfig{
 		Axis:    layout.Down,
-		Element: scene.ElementConfig{Detached: form.confirm.Close, Handle: formnav.Quit(runtime.Quit)},
+		Element: scene.ElementConfig{Handle: formnav.Quit(runtime.Quit)},
 		Items: []scene.Item{
 			{Element: form.view.Element(), Size: layout.Flex(1)},
 			{Element: form.buttons.Element(), Size: layout.Fixed(1)},

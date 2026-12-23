@@ -180,15 +180,10 @@ func (d *dashboard) preferenceValue(item preference) string {
 	}
 }
 
-func (d *dashboard) changePreference(_ context.Context, item preference, action keymap.Action) (scene.ActionState, error) {
+func (d *dashboard) changePreference(ctx context.Context, item preference, action keymap.Action) (scene.ActionState, error) {
 	switch item {
 	case ratePreference:
-		rate := d.watch.rate.Controller()
-		previous := rate.Value()
-		if !rate.Do(action) {
-			return scene.Unchanged, scene.ErrUnavailable
-		}
-		return scene.AppliedIf(rate.Value() != previous), nil
+		return d.watch.rate.Controller().Request(ctx, action)
 	case motionPreference:
 		previous := d.motion
 		switch action {

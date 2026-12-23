@@ -92,9 +92,10 @@ func (p *reviewPane) show(proposal changeProposal) {
 }
 
 func (a *agent) buildReview() {
-	a.reviewConfirm = base.NewConfirm(base.ConfirmConfig{Label: "Allow this tool call?", Initial: true, Yes: "apply", No: "deny"})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []base.Field{a.reviewConfirm}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		if err := a.answerReview(a.reviewConfirm.Answer()); err != nil {
+	a.reviewConfirm = base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("apply", "deny"), Initial: true})
+	question := base.NewField(base.FieldConfig{Label: "Allow this tool call?", Control: a.reviewConfirm})
+	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{question}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
+		if err := a.answerReview(a.reviewConfirm.Value()); err != nil {
 			return scene.Unchanged, err
 		}
 		return scene.Applied, nil
@@ -114,9 +115,7 @@ func (a *agent) openReview(request *reviewRequest) error {
 	if err := a.conversation.FinishMarkdown(); err != nil {
 		return err
 	}
-	if _, err := a.reviewConfirm.Request(a.scope.Context(), base.ConfirmRequest{ExpectedRevision: a.reviewConfirm.Snapshot().Revision, Value: true}); err != nil {
-		return err
-	}
+	a.reviewConfirm.Owner().Set(true)
 	// Reserve withdrawal delivery before presentation so a full ordinary dispatch
 	// queue cannot leave an expired proposal visible or its backend waiting.
 	if _, err := a.scope.Start(program.Work[struct{}]{

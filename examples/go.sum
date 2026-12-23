@@ -10,8 +10,8 @@ github.com/Tangerg/oolong/extensions/markdown v0.36.0 h1:n8sXcrWm0jIdvdJ2aPdWUat
 github.com/Tangerg/oolong/extensions/markdown v0.36.0/go.mod h1:htLW0AbQciAku3W8xWqJOb8TVd3n0OCn1/1+EdycSSU=
 github.com/Tangerg/oolong/extensions/mermaid v0.30.2 h1:MhJIPLRhytbOkFj3aETIXAq5IbP0NryqRq0vjLtT0+8=
 github.com/Tangerg/oolong/extensions/mermaid v0.30.2/go.mod h1:FDjmhCciCpt4Gc38UhyyoqDr71vH6G41ouZk34nfSps=
-github.com/Tangerg/oolong/ui v0.42.1-0.20261223075344-9207929c9d43 h1:FHImoDyy6K3kzaZOyvY7vov8+qWKJsq9su38xY1Gbb8=
-github.com/Tangerg/oolong/ui v0.42.1-0.20261223075344-9207929c9d43/go.mod h1:jkIxaTlNMmOGKIEExjUPkxbIfyCLeSGYHDy7iB8LA+k=
+github.com/Tangerg/oolong/ui v0.42.1-0.20261223093221-295aa2aedf84 h1:dKPt2sw03HRUjYhxL5GDmyNCP+Odhf1AZt1hrYZnIO4=
+github.com/Tangerg/oolong/ui v0.42.1-0.20261223093221-295aa2aedf84/go.mod h1:jkIxaTlNMmOGKIEExjUPkxbIfyCLeSGYHDy7iB8LA+k=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
 github.com/alecthomas/assert/v2 v2.11.0/go.mod h1:Bze95FyfUr7x34QZrjL+XP+0qgp/zg8yS+TtBj1WA3k=
 github.com/alecthomas/chroma/v2 v2.27.0 h1:FodwmyOBgJULFYmDqibcp9pvfDLWdtPRh9v/r5BXYZs=
