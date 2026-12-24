@@ -86,7 +86,7 @@ A value and an editor know the controls that show them through one kind of regis
 
 A completion keeps its candidates together with what they are for: the token, and where the editor was. Whether that is still so is asked in one place, and the popup, the keys, the pointer, automation and a late answer all depend on it. Leaving the editor therefore needs no clean-up that an entry point could miss.
 
-A picker remembers which revision of the query it last searched for. An edit, an arrival on the screen and a search that was given up differ only in that number, so none of them needs a rule of its own.
+A picker remembers which revision of the query it last searched for. An edit, an arrival on the screen and a search that was given up differ only in that number, so none of them needs a rule of its own. It empties its list before it asks, as one change with an answer given at once. A search that waits, panics or is overtaken by another one then leaves nothing to clean up, and nobody has to compare the list to learn whether it was answered.
 
 A value staged for a frame carries the transaction it was staged in, and the frames that publish it know its snapshot by an identity rather than by the control it is part of. Another root cannot read what may still be aborted, and a frame on the terminal keeps no control alive.
 

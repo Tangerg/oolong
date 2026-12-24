@@ -3,8 +3,10 @@ package base_test
 import (
 	"context"
 	"errors"
+	"image"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"weak"
 
@@ -139,6 +141,8 @@ func TestAPickerShowsWhatItsLatestQueryFound(t *testing.T) {
 		return observed.Nodes[0].Semantic
 	}
 
+	var told []bool
+	p.List().Subscribe(func() { told = append(told, p.Pending()) })
 	p.Query().Insert("a")
 	if !p.Pending() || p.List().Len() != 0 || !state().State.Has(scene.StateBusy) {
 		t.Fatalf("pending = %t with %q, state %v", p.Pending(), shownItems(p.List()), state().State)
@@ -147,6 +151,9 @@ func TestAPickerShowsWhatItsLatestQueryFound(t *testing.T) {
 	asked.last().deliver(base.Matches[string]{Items: []string{"alpha"}, Err: failure})
 	if p.Pending() || !slices.Equal(shownItems(p.List()), []string{"alpha"}) || state().State.Has(scene.StateBusy) {
 		t.Fatalf("pending = %t with %q, state %v", p.Pending(), shownItems(p.List()), state().State)
+	}
+	if !slices.Equal(told, []bool{true, false}) {
+		t.Fatalf("subscribers were told that matches are awaited = %t, want it first and not at the end", told)
 	}
 	if !errors.Is(p.List().Error(), failure) || !state().State.Has(scene.StateInvalid) {
 		t.Fatalf("the failure is not shown: %v, %+v", p.List().Error(), state())
@@ -162,20 +169,86 @@ func TestAPickerShowsWhatItsLatestQueryFound(t *testing.T) {
 	}
 }
 
+func TestNoMatchOfTheQueryBeforeIsPickedWhileTheNextIsLookedUp(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		during func(*base.List[string])
+		want   string
+	}{
+		{"the order stays", func(*base.List[string]) {}, "b3"},
+		{"the source sorts", func(l *base.List[string]) { l.SetSort(base.SortOrder{}) }, "b1"},
+		{"the source ends the sort", func(l *base.List[string]) { l.ClearSort() }, "b2"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var asked inquiries[string, base.Matches[string]]
+			var picked []string
+			var p *base.Picker[string]
+			p = picker(base.ListConfig[string]{
+				Text: itself, SortColumns: []func(a, b string) int{strings.Compare},
+				Act: func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
+					picked = append(picked, item)
+					return scene.Applied, nil
+				},
+			}, func(ctx context.Context, query string, deliver func(base.Matches[string])) {
+				if query == "ab" {
+					if test.during(p.List()); p.List().Len() != 0 {
+						t.Errorf("the source still finds %q", shownItems(p.List()))
+					}
+				}
+				asked.source(ctx, query, deliver)
+			})
+			p.List().SetSort(base.SortOrder{Descending: true})
+			root, surface := scenetest.For(t).Mount(p.Element()), grid.NewSurface(20, 4)
+			p.Query().Insert("a")
+			asked.last().deliver(base.Matches[string]{Items: []string{"a1", "a2"}})
+			root.Draw(surface.View())
+			shown := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, p.List().Element())}
+
+			p.Query().Insert("b")
+			waiting := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, p.List().Element())}
+			for _, address := range []base.CollectionIndex{shown, waiting} {
+				root.Handle(key(input.Enter))
+				root.Handle(click(1, 1))
+				root.Handle(input.Mouse{Action: input.MouseUp, Pos: image.Pt(1, 1)})
+				_, err := root.Invoke(t.Context(), p.List().Element().Target(), scene.ActionActivate, address)
+				if !p.Pending() || p.List().Len() != 0 || len(picked) != 0 || !errors.Is(err, scene.ErrUnavailable) {
+					t.Fatalf("waiting = %t with %q, picked %q, activation says %v", p.Pending(), shownItems(p.List()), picked, err)
+				}
+				root.Draw(surface.View())
+			}
+
+			asked.last().deliver(base.Matches[string]{Items: []string{"b2", "b3", "b1"}})
+			root.Draw(surface.View())
+			if root.Handle(key(input.Enter)); !slices.Equal(picked, []string{test.want}) {
+				t.Fatalf("picked %q of %q, want %q", picked, shownItems(p.List()), test.want)
+			}
+		})
+	}
+}
+
 func TestAMatchFoundAtOnceIsPublishedOnce(t *testing.T) {
-	p := picker(base.ListConfig[string]{Text: itself}, func(_ context.Context, query string, deliver func(base.Matches[string])) {
-		deliver(base.Matches[string]{Items: []string{query}})
+	var p *base.Picker[string]
+	p = picker(base.ListConfig[string]{
+		Text: itself, SortColumns: []func(a, b string) int{strings.Compare},
+	}, func(_ context.Context, _ string, deliver func(base.Matches[string])) {
+		p.List().SortBy(0)
+		deliver(base.Matches[string]{Items: []string{"one", "two"}})
+		p.List().SortBy(0)
 	})
 	var seen [][]string
 	p.List().Subscribe(func() { seen = append(seen, shownItems(p.List())) })
 	p.Query().Insert("a")
-	if len(seen) != 1 || !slices.Equal(seen[0], []string{"a"}) {
-		t.Fatalf("subscribers saw %q, want the matches alone", seen)
+	if len(seen) != 1 || !slices.Equal(seen[0], []string{"two", "one"}) {
+		t.Fatalf("subscribers saw %q, want the sorted matches alone", seen)
 	}
 }
 
 func TestASearchThatPanicsLeavesNoMatchesOfAnotherQuery(t *testing.T) {
-	p := picker(base.ListConfig[string]{Text: itself}, func(_ context.Context, query string, deliver func(base.Matches[string])) {
+	var p *base.Picker[string]
+	p = picker(base.ListConfig[string]{
+		Text: itself, SortColumns: []func(a, b string) int{strings.Compare},
+	}, func(_ context.Context, query string, deliver func(base.Matches[string])) {
+		p.List().SortBy(0)
 		if query != "ab" {
 			deliver(base.Matches[string]{Items: []string{query}})
 		}
@@ -183,14 +256,38 @@ func TestASearchThatPanicsLeavesNoMatchesOfAnotherQuery(t *testing.T) {
 			panic("search failed")
 		}
 	})
+	var seen []string
+	p.List().Subscribe(func() { seen = shownItems(p.List()) })
 	p.Query().Insert("a")
 	panicking(t, "search failed", func() { p.Query().Insert("b") })
-	if p.Pending() || p.List().Len() != 0 {
-		t.Fatalf("pending = %t, and %q is shown for another query", p.Pending(), shownItems(p.List()))
+	if p.Pending() || p.List().Len() != 0 || len(seen) != 0 {
+		t.Fatalf("pending = %t, %q is shown for another query, and subscribers saw %q", p.Pending(), shownItems(p.List()), seen)
 	}
 	panicking(t, "search failed", func() { p.Query().Insert("c") })
-	if !slices.Equal(shownItems(p.List()), []string{"abc"}) {
-		t.Fatalf("what was found before the panic is %q", shownItems(p.List()))
+	if !slices.Equal(shownItems(p.List()), []string{"abc"}) || !slices.Equal(seen, []string{"abc"}) {
+		t.Fatalf("what was found before the panic is %q, and subscribers saw %q", shownItems(p.List()), seen)
+	}
+}
+
+func TestASourceThatChangesTheQueryKeepsTheNewerMatches(t *testing.T) {
+	var asked inquiries[string, base.Matches[string]]
+	var p *base.Picker[string]
+	p = picker(base.ListConfig[string]{Text: itself}, func(ctx context.Context, query string, deliver func(base.Matches[string])) {
+		asked.source(ctx, query, deliver)
+		if query == "a" {
+			p.Query().Insert("b")
+			asked.last().deliver(base.Matches[string]{Items: []string{"newer"}})
+		}
+	})
+	var seen [][]string
+	p.List().Subscribe(func() { seen = append(seen, shownItems(p.List())) })
+	p.Query().Insert("a")
+	asked[0].deliver(base.Matches[string]{Items: []string{"older"}})
+	if p.Pending() || !slices.Equal(asked.queries(), []string{"a", "ab"}) || !slices.Equal(shownItems(p.List()), []string{"newer"}) {
+		t.Fatalf("pending = %t after asking %q, and %q is shown", p.Pending(), asked.queries(), shownItems(p.List()))
+	}
+	if len(seen) != 1 || !slices.Equal(seen[0], []string{"newer"}) {
+		t.Fatalf("subscribers saw %q, want the newer matches alone", seen)
 	}
 }
 

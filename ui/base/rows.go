@@ -20,7 +20,10 @@ type rows[T any] struct {
 	rowsPolicy[T]
 	dress
 	changes subscriptions[struct{}]
-	keys    *Bindings
+	// holding delays the notification until inOneChange ends, and owed is set if there is one
+	// to give then.
+	holding, owed bool
+	keys          *Bindings
 
 	text                  func(T) string
 	painter               RowPainter[T]
@@ -536,7 +539,28 @@ func (l *rows[T]) Subscribe(callback func()) func() {
 }
 
 func (l *rows[T]) notifyChange() {
+	if l.holding {
+		l.owed = true
+		return
+	}
 	l.changes.publish(struct{}{}, l.element.Invalidate)
+}
+
+// inOneChange notifies once, after all that change does to the rows, even if it panics.
+func (l *rows[T]) inOneChange(change func()) {
+	if l.holding {
+		change()
+		return
+	}
+	l.holding = true
+	defer func() {
+		owed := l.owed
+		l.holding, l.owed = false, false
+		if owed {
+			l.notifyChange()
+		}
+	}()
+	change()
 }
 
 // Row returns the configured painter, or nil for the default.

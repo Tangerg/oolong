@@ -133,15 +133,10 @@ func (p *Picker[T]) follow() {
 
 func (p *Picker[T]) search() {
 	p.searched = new(p.query.Revision())
-	// Matches delivered by now have replaced the earlier ones. If there are none, even
-	// because Source panicked, clear the list, whose items belong to another query.
-	earlier := p.list.contentRevision
-	defer func() {
-		if p.list.contentRevision == earlier {
-			p.show(Matches[T]{})
-		}
-	}()
-	p.lookup.Ask(p.query.Text())
+	p.list.inOneChange(func() {
+		p.show(Matches[T]{})
+		p.lookup.Ask(p.query.Text())
+	})
 }
 
 func (p *Picker[T]) show(found Matches[T]) {

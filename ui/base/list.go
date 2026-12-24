@@ -133,10 +133,11 @@ func (l *List[T]) requireOwnPattern() {
 	}
 }
 
-func (l *List[T]) narrow(pattern string) {
+// narrow reports whether the pattern has changed.
+func (l *List[T]) narrow(pattern string) bool {
 	requireMutable(l.element)
 	if pattern == l.Pattern() {
-		return
+		return false
 	}
 	next := arrangement{matcher: matching(pattern), sort: l.sort}
 	order := readProjection(l.element, func() []int { return l.arrange(next, l.items) })
@@ -145,6 +146,7 @@ func (l *List[T]) narrow(pattern string) {
 		l.scroll.toTop()
 		return order, 0
 	})
+	return true
 }
 
 // SortBy sorts by column, or reverses the order if that is the sort column already. It
@@ -276,9 +278,7 @@ func (l *List[T]) patternAction() scene.ActionBinding {
 			return scene.Availability{}
 		},
 		Run: func(_ context.Context, pattern string) (scene.ActionResult[string], error) {
-			before := l.contentRevision
-			l.SetPattern(pattern)
-			state := scene.AppliedIf(l.contentRevision != before)
+			state := scene.AppliedIf(l.narrow(pattern))
 			return scene.ActionResult[string]{State: state, Value: l.Pattern()}, nil
 		},
 	}).Binding()
