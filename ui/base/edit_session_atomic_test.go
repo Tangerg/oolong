@@ -248,6 +248,29 @@ func TestMaskedFillReceiptCannotExposeTheValue(t *testing.T) {
 	}
 }
 
+func TestAnEditInAnotherViewNeitherEndsNorStartsASelection(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		put  func(*base.Editor)
+		want string
+	}{
+		{"a cursor alone", func(e *base.Editor) { e.SetCursor(text.Position{Byte: 2}) }, ""},
+		{"everything", (*base.Editor).SelectAll, "a-bc"},
+		{"what undo selects again", func(e *base.Editor) { e.SelectAll(); e.Insert("x"); e.Undo() }, "a-bc"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := base.NewEditSession(base.EditSessionConfig{Initial: "abc"})
+			writer := base.NewEditor(base.EditorConfig{Session: s})
+			reader := base.NewEditor(base.EditorConfig{Session: s})
+			test.put(reader)
+			writer.SetCursor(text.Position{Byte: 1})
+			if writer.Insert("-"); reader.Selected() != test.want {
+				t.Fatalf("%q of %q is selected, want %q", reader.Selected(), s.Text(), test.want)
+			}
+		})
+	}
+}
+
 func TestPeerUndoRedoPreservesItsOwnSelection(t *testing.T) {
 	s := base.NewEditSession(base.EditSessionConfig{Initial: "abc"})
 	writer := base.NewEditor(base.EditorConfig{Session: s})

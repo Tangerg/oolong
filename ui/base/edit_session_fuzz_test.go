@@ -22,6 +22,12 @@ func FuzzSharedEditorStateTransitions(f *testing.F) {
 		fragments := [...]string{"a", "\u0301", "👩‍💻", "中", "\n", "\t", "\u200d", "🇦"}
 		for _, operation := range operations {
 			before, revision := session.Text(), session.Revision()
+			var locations [len(views)]editLocation
+			var targets [len(views)]base.EditTarget
+			for i, current := range views {
+				locations[i], targets[i] = locate(current), current.Target()
+			}
+			reset := false
 			view := views[operation>>7]
 			fragment := fragments[int(operation>>4)%len(fragments)]
 			switch operation % 16 {
@@ -56,6 +62,7 @@ func FuzzSharedEditorStateTransitions(f *testing.F) {
 				view.InsertElement(base.ElementSpec{SpaceAfter: true, Kind: 1, Text: fragment})
 			case 12:
 				session.Reset(fragment)
+				reset = true
 			case 13:
 				view.Replace(int(operation)%3, 0, int(operation)%7, fragment)
 			case 14:
@@ -74,7 +81,10 @@ func FuzzSharedEditorStateTransitions(f *testing.F) {
 					t.Fatalf("change %+v lost unchanged text from %q to %q", change, before, after)
 				}
 			}
-			for _, current := range views {
+			for i, current := range views {
+				if after := locate(current); targets[i].Current(current) != (after == locations[i] && !reset) {
+					t.Fatalf("current = %t for a target of %+v at %+v, reset = %t", targets[i].Current(current), locations[i], after, reset)
+				}
 				assertEditorStorage(t, current)
 			}
 		}

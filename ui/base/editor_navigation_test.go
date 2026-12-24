@@ -54,6 +54,30 @@ func TestEditorPreservesDesiredColumnAcrossWrappedElement(t *testing.T) {
 	}
 }
 
+func TestVerticalMovementAimsForWhereTheCursorWasPutLast(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		put  func(*base.Editor)
+		want int
+	}{
+		{"nowhere else", func(*base.Editor) {}, 5},
+		{"a step away", (*base.Editor).MoveLeft, 1},
+		{"at the start of the line", func(e *base.Editor) { e.SetCursor(text.Position{Line: 1}) }, 0},
+		{"at the end of a selection of everything", (*base.Editor).SelectAll, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			editor := base.NewEditor(base.EditorConfig{Initial: "abcdef\nxy"})
+			editor.SetCursor(text.Position{Byte: 5})
+			editor.MoveDown()
+			test.put(editor)
+			editor.MoveUp()
+			if got := editor.Cursor(); got != (text.Position{Byte: test.want}) {
+				t.Fatalf("moving up reached %+v, want byte %d of the first line", got, test.want)
+			}
+		})
+	}
+}
+
 func TestSharedEditorViewsKeepIndependentDesiredColumns(t *testing.T) {
 	scenes := scenetest.For(t)
 

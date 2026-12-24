@@ -20,6 +20,25 @@ func (c editorColumn) resolve(current int) int {
 	return current
 }
 
+// moveTo takes the anchor along if there is no selection.
+func (e *Editor) moveTo(caret text.Position) {
+	e.desiredColumn = editorColumn{}
+	if e.selection == editorSelectionNone {
+		e.place(caret, caret)
+	} else {
+		e.place(e.anchor, caret)
+	}
+}
+
+// place does not count another affinity, because both sides of a wrap are the same place in
+// the text.
+func (e *Editor) place(anchor, caret text.Position) {
+	if anchor.Compare(e.anchor) != 0 || caret.Compare(e.caret) != 0 {
+		e.location++
+	}
+	e.anchor, e.caret = anchor, caret
+}
+
 func (e *Editor) MoveLeft()  { e.moveHorizontal(text.Backward, text.PrevCluster) }
 func (e *Editor) MoveRight() { e.moveHorizontal(text.Forward, nextClusterBoundary) }
 
@@ -31,8 +50,7 @@ func (e *Editor) moveHorizontal(direction text.Affinity, boundary func(string, i
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.endTyping()
-	e.desiredColumn = editorColumn{}
-	e.caret = e.session.stepCaret(e.caret, direction, boundary)
+	e.moveTo(e.session.stepCaret(e.caret, direction, boundary))
 }
 
 func (s *EditSession) stepCaret(at text.Position, direction text.Affinity, boundary func(string, int) int) text.Position {
@@ -60,8 +78,7 @@ func (e *Editor) MoveLineStart() {
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.endTyping()
-	e.desiredColumn = editorColumn{}
-	e.caret = text.Position{Line: e.caret.Line}
+	e.moveTo(text.Position{Line: e.caret.Line})
 }
 
 func (e *Editor) MoveLineEnd() {
@@ -69,8 +86,7 @@ func (e *Editor) MoveLineEnd() {
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.endTyping()
-	e.desiredColumn = editorColumn{}
-	e.caret = text.Position{Line: e.caret.Line, Byte: len(e.session.lines[e.caret.Line])}
+	e.moveTo(text.Position{Line: e.caret.Line, Byte: len(e.session.lines[e.caret.Line])})
 }
 
 // wordStart goes by [text.Class], so that Han, Kana and Hangul end where Latin text
@@ -143,7 +159,7 @@ func (e *Editor) moveRow(delta int) {
 			return
 		}
 		at := text.OffsetAt(e.session.lines[target], column)
-		e.caret = text.Position{Line: target, Byte: e.session.snapElementBoundary(target, at, affinity)}
+		e.moveTo(text.Position{Line: target, Byte: e.session.snapElementBoundary(target, at, affinity)})
 		e.desiredColumn = editorColumn{cells: column, valid: true}
 		return
 	}
@@ -154,7 +170,7 @@ func (e *Editor) moveRow(delta int) {
 	if target < 0 || target >= projection.Len() {
 		return
 	}
-	e.caret = e.visualHit(projection, image.Pt(column, target), affinity)
+	e.moveTo(e.visualHit(projection, image.Pt(column, target), affinity))
 	e.desiredColumn = editorColumn{cells: column, valid: true}
 }
 

@@ -232,7 +232,9 @@ func TestEditorClipboardReplyRequiresItsOriginalEditLocation(t *testing.T) {
 	}{
 		{"document", func(e *base.Editor) { e.SetText("replacement") }},
 		{"cursor", func(e *base.Editor) { e.SetCursor(text.Position{Byte: 1}) }},
+		{"cursor that comes back", func(e *base.Editor) { e.MoveLeft(); e.MoveRight() }},
 		{"selection", func(e *base.Editor) { e.SelectAll() }},
+		{"selection that is dropped", func(e *base.Editor) { e.SelectAll(); e.SelectNone() }},
 		{"shared session", func(e *base.Editor) { e.Session().Reset("shared change") }},
 	} {
 		t.Run(test.name, func(t *testing.T) {

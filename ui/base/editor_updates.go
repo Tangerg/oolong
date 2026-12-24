@@ -9,18 +9,16 @@ type editorViewUpdates struct {
 	before editorViewState
 }
 
+// editorViewState has the cursor for its affinity, which is no part of the location but
+// decides the row at a wrap.
 type editorViewState struct {
-	cursor, anchor text.Position
-	selection      editorSelection
-	scroll         *scrollIntent
+	caret    text.Position
+	location uint64
+	scroll   *scrollIntent
 }
 
 func (e *Editor) viewState() editorViewState {
-	return editorViewState{
-		cursor: e.caret, anchor: e.anchor,
-		selection: e.selection,
-		scroll:    e.scroll.intent,
-	}
+	return editorViewState{caret: e.caret, location: e.location, scroll: e.scroll.intent}
 }
 
 func (e *Editor) beginViewUpdate() {
@@ -66,16 +64,11 @@ func (e *Editor) prepareEdit() {
 }
 
 func (e *Editor) finishReplacement(at text.Position, changed bool) {
-	e.restoreCaret(e.session.normalizeCaret(at, text.Forward))
+	at = e.session.normalizeCaret(at, text.Forward)
+	e.selectRange(at, at)
 	if !changed {
 		e.revealCursor()
 	}
-}
-
-func (e *Editor) restoreCaret(at text.Position) {
-	e.caret = at
-	e.desiredColumn = editorColumn{}
-	e.selection = editorSelectionNone
 }
 
 func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator bool) {
@@ -101,12 +94,15 @@ func (e *Editor) documentChanged(previous editPatch, change ChangeMap, initiator
 			next.Affinity = at.Affinity
 			return doc.normalizeCaret(next, snap)
 		}
-		e.caret = remap(e.caret, text.Forward)
+		caret := remap(e.caret, text.Forward)
+		anchor := caret
 		if e.selection != editorSelectionNone {
-			e.anchor = remap(e.anchor, text.Backward)
+			anchor = remap(e.anchor, text.Backward)
 		}
+		e.place(anchor, caret)
 		e.endTyping()
 	}
+	e.location++
 	e.desiredColumn = editorColumn{}
 	// An edit in another view does not scroll this one.
 	if initiator {

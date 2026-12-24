@@ -84,7 +84,9 @@ A key map owns the order of its bindings. Adding one binding inserts its sequenc
 
 A value and an editor know the controls that show them through one kind of registration. The control holds it and the model refers to it weakly, so a control ends with its last reference however long a shared document lives. What controls derive from a value is in line with it before anyone hears of the change.
 
-A completion keeps its candidates together with what they are for: the token, and where the editor was. Whether that is still so is asked in one place, and the popup, the keys, the pointer, automation and a late answer all depend on it. Leaving the editor therefore needs no clean-up that an entry point could miss.
+An editor counts every change of its text, cursor or selection as a new location, so no location ever returns. A paste that waits for its text and an offer without a rule for its token compare that one number. Comparing the positions instead would take a cursor that left and came back for one that never moved.
+
+A completion keeps its candidates together with what they are for: the token, and the location of the editor. Whether that is still so is asked in one place, and the popup, the keys, the pointer, automation and a late answer all depend on it. Leaving the editor therefore needs no clean-up that an entry point could miss.
 
 A picker remembers which revision of the query it last searched for. An edit, an arrival on the screen and a search that was given up differ only in that number, so none of them needs a rule of its own. It empties its list before it asks, as one change with an answer given at once. A search that waits, panics or is overtaken by another one then leaves nothing to clean up, and nobody has to compare the list to learn whether it was answered.
 

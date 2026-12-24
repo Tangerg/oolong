@@ -16,14 +16,12 @@ type editSnapshot struct {
 	change        ChangeMap
 	patch         editPatch
 	caret, anchor text.Position
-	selected      bool
 }
 
 func snapshotEdit(view *Editor, patch editPatch, change ChangeMap) editSnapshot {
-	_, _, selected := view.Selection()
 	return editSnapshot{
 		view: weak.Make(view), patch: patch, change: change,
-		caret: view.caret, anchor: view.anchor, selected: selected,
+		caret: view.caret, anchor: view.anchor,
 	}
 }
 
@@ -86,10 +84,7 @@ func (s *EditSession) travel(view *Editor, from, to *[]editSnapshot) {
 	s.editBuffer = next
 	var restored *Editor
 	if snapshot.view.Value() == view {
-		view.restoreCaret(snapshot.caret)
-		if snapshot.selected {
-			view.anchor, view.selection = snapshot.anchor, editorSelecting
-		}
+		view.selectRange(snapshot.anchor, snapshot.caret)
 		restored = view
 	}
 	if changed {
@@ -103,7 +98,7 @@ func (s *EditSession) prepareHistory(view *Editor, policy editHistoryPolicy, pre
 		for peer := range s.views.All() {
 			peer.kills = editorKillRing{}
 			peer.breakContinuation()
-			peer.editLifetime = new(byte)
+			peer.location++
 		}
 		return
 	}

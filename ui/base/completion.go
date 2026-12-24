@@ -34,9 +34,9 @@ type Completion struct {
 // nothing was found, so that it is looked up only once.
 type completionSubject struct {
 	token Token
-	// position is where the editor was. Without CurrentToken, only its change shows that the
+	// location is where the editor was. Without CurrentToken, only another one shows that the
 	// user has moved on.
-	position editPosition
+	location uint64
 	// finished means that the user dismissed the candidates or took one.
 	finished bool
 }
@@ -51,9 +51,10 @@ type CompletionConfig struct {
 	// focus, Source is asked whenever CurrentToken changes. Without an Editor, call
 	// [Completion.Refresh] after the cursor of the input has moved.
 	Editor *Editor
-	// CurrentToken returns the token at the cursor, and an offer lasts as long as that stays
-	// the same. Without it, an offer lasts until the text, cursor or selection of Editor
-	// changes, or without an Editor until it is dismissed. It must be pure.
+	// CurrentToken returns the token at the cursor, and an offer is open while that is the
+	// token it was made for. Without it, an offer ends with the next change of the text,
+	// cursor or selection of Editor, even if that is undone, or without an Editor when it is
+	// dismissed. It must be pure.
 	CurrentToken func() (Token, bool)
 	// Source looks up candidates in the way described at [LookupConfig].
 	Source func(ctx context.Context, token Token, deliver func([]Candidate))
@@ -205,7 +206,7 @@ func (c *Completion) forget() {
 func (c *Completion) about(token Token) *completionSubject {
 	subject := &completionSubject{token: token.clone()}
 	if c.editor != nil {
-		subject.position = c.editor.position()
+		subject.location = c.editor.location
 	}
 	return subject
 }
@@ -235,7 +236,7 @@ func (c *Completion) stands() bool {
 		token, ok := c.CurrentToken()
 		return ok && token == c.subject.token
 	case c.editor != nil:
-		return c.attended() && c.subject.position == c.editor.position()
+		return c.attended() && c.subject.location == c.editor.location
 	default:
 		return true
 	}

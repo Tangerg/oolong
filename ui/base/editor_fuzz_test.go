@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tangerg/oolong/ui/base"
 	"github.com/Tangerg/oolong/ui/core/input"
+	"github.com/Tangerg/oolong/ui/core/scene"
 	"github.com/Tangerg/oolong/ui/core/text"
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
@@ -35,7 +36,7 @@ func FuzzEditorStateTransitions(f *testing.F) {
 		editor := base.NewEditor(base.EditorConfig{Clipboard: clipboard})
 		editor.SetText(string(data))
 		for i, b := range data {
-			before := editor.Revision()
+			before, target := locate(editor), editor.Target()
 			fragment := string(data[i:min(i+3, len(data))])
 			switch b % 36 {
 			case 0:
@@ -117,8 +118,11 @@ func FuzzEditorStateTransitions(f *testing.F) {
 			case 35:
 				editor.DeleteForward()
 			}
-			if editor.Revision() < before {
-				t.Fatalf("revision moved backwards from %d to %d", before, editor.Revision())
+			if editor.Revision() < before.revision {
+				t.Fatalf("revision moved backwards from %d to %d", before.revision, editor.Revision())
+			}
+			if after := locate(editor); target.Current(editor) != (after == before && editor.Element().Alive() == editor.Element().HasBeenAttached()) {
+				t.Fatalf("current = %t for a target of %+v at %+v", target.Current(editor), before, after)
 			}
 			assertEditorStorage(t, editor)
 		}
@@ -129,6 +133,21 @@ func FuzzEditorStateTransitions(f *testing.F) {
 		}
 		scenes.Paint(width, max(editor.HeightForWidth(width), 1), editor)
 	})
+}
+
+// editLocation is what the user sees of a [base.EditTarget]. Both sides of a wrap are one
+// place.
+type editLocation struct {
+	mount              scene.Target
+	revision           uint64
+	cursor, start, end text.Position
+}
+
+func locate(editor *base.Editor) editLocation {
+	at := editLocation{mount: editor.Element().Target(), revision: editor.Revision(), cursor: editor.Cursor()}
+	at.start, at.end, _ = editor.Selection()
+	at.cursor.Affinity, at.start.Affinity, at.end.Affinity = text.Forward, text.Forward, text.Forward
+	return at
 }
 
 func assertEditorStorage(t *testing.T, editor *base.Editor) {

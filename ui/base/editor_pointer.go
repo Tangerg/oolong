@@ -72,7 +72,8 @@ func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
 			return false
 		}
 		e.endTyping()
-		e.anchor, e.selection = e.caret, editorDragging
+		e.selection = editorDragging
+		e.place(e.caret, e.caret)
 		return true
 	case input.MouseDrag:
 		return e.selection == editorDragging && ev.Drags(input.ButtonLeft) && e.pointAt(ev.Pos, shown)
@@ -94,7 +95,7 @@ func (e *Editor) pointAt(point image.Point, shown editorPresentation) bool {
 	if !ok {
 		return false
 	}
-	e.caret, e.desiredColumn = position, editorColumn{}
+	e.moveTo(position)
 	e.revealCursor()
 	return true
 }

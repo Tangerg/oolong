@@ -5,32 +5,25 @@ import (
 	"errors"
 
 	"github.com/Tangerg/oolong/ui/core/scene"
-	"github.com/Tangerg/oolong/ui/core/text"
 )
 
-// ErrPasteStale reports a paste whose place in the text has changed meanwhile.
+// ErrPasteStale reports a paste whose [EditTarget] did not last until the text arrived.
 var ErrPasteStale = errors.New("base: clipboard read target changed")
 
 // EditTarget is the cursor or selection of an editor at one moment. It is no longer
-// current after an edit, a movement or a removal from the scene. Losing the focus does
-// not matter. The zero value is never current.
+// current after an edit, a movement or a removal from the scene, even if that is undone.
+// Losing the focus does not matter. The zero value is never current.
 type EditTarget struct {
-	view  *Editor
-	mount scene.Target
-	at    editPosition
+	view     *Editor
+	mount    scene.Target
+	location uint64
 }
 
-type editPosition struct {
-	lifetime       *byte
-	revision       uint64
-	anchor, cursor text.Position
-}
-
-// Paste asks the clipboard for text and inserts it where the cursor or selection is now.
-// If that place changes before the text arrives, or the editor leaves the scene, the
-// result is [ErrPasteStale]. complete must not be nil. It gets the result on the UI
-// goroutine, unless ctx is canceled or the clipboard's owner ends first. A returned error
-// means that nothing was asked.
+// Paste asks the clipboard for text and inserts it at the cursor or selection of this
+// moment. If that [EditTarget] is no longer current when the text arrives, the result is
+// [ErrPasteStale]. complete must not be nil. It gets the result on the UI goroutine, unless
+// ctx is canceled or the clipboard's owner ends first. A returned error means that nothing
+// was asked.
 func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -63,20 +56,10 @@ func (e *Editor) Paste(ctx context.Context, complete func(error)) error {
 }
 
 func (e *Editor) Target() EditTarget {
-	return EditTarget{view: e, mount: e.element.Target(), at: e.position()}
+	return EditTarget{view: e, mount: e.element.Target(), location: e.location}
 }
 
-// position ignores affinity, because both sides of a wrap are the same place in the text.
-func (e *Editor) position() editPosition {
-	at := editPosition{lifetime: e.editLifetime, revision: e.Revision(), cursor: e.caret, anchor: e.caret}
-	if e.selection != editorSelectionNone {
-		at.anchor = e.anchor
-	}
-	at.anchor.Affinity, at.cursor.Affinity = text.Forward, text.Forward
-	return at
-}
-
-// Current reports whether e would still edit the same place.
+// Current reports whether e has stayed at the target.
 func (p EditTarget) Current(e *Editor) bool {
 	if p.view == nil || p.view != e || p != e.Target() {
 		return false

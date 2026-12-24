@@ -105,6 +105,29 @@ func TestUnchangedViewOperationsDoNotPublish(t *testing.T) {
 	}
 }
 
+func TestAnEditorPublishesWhatChangesWithoutMovingItsCursor(t *testing.T) {
+	editor := base.NewEditor(base.EditorConfig{Initial: "中abc界end"})
+	left, _ := editor.At(5, 0, 6)
+	right, _ := editor.At(0, 1, 6)
+	editor.SetCursor(left)
+	root := semanticOwner(t, editor.Element())
+	for _, step := range []struct {
+		name   string
+		before func()
+		change func()
+	}{
+		{"the other side of a wrap", func() {}, func() { editor.SetCursor(right) }},
+		{"a selection up to the cursor", editor.MoveLineEnd, editor.SelectAll},
+		{"no selection", func() {}, editor.SelectNone},
+	} {
+		step.before()
+		before := root.Progress().ModelRevision
+		if step.change(); root.Progress().ModelRevision == before {
+			t.Errorf("%s did not request another frame", step.name)
+		}
+	}
+}
+
 func TestEditorPublishesCompletedCommandsAndSharedEdits(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "abc"})
 	first := base.NewEditor(base.EditorConfig{Session: session})

@@ -435,35 +435,65 @@ func TestAnEditThatLeavesTheTokenAloneAsksNothing(t *testing.T) {
 	}
 }
 
-func TestAnOfferStandsOnlyWhereItWasMade(t *testing.T) {
-	e := base.NewEditor(base.EditorConfig{Initial: "@a", SingleLine: true})
-	other := base.NewEditor(base.EditorConfig{SingleLine: true})
-	c := base.NewCompletion(base.CompletionConfig{Editor: e, ClickAccept: true})
-	c.Offer(base.Token{End: 2}, []base.Candidate{{Text: "alice"}})
-	root := scenetest.For(t).Mount(scene.NewGroup(scene.GroupConfig{
-		Axis: layout.Down, Element: scene.ElementConfig{Shortcut: c.Bindings().Answer},
+// offerScreen shows an editor above a completion that has no rule for the token, and
+// another editor below both.
+type offerScreen struct {
+	t             *testing.T
+	editor, other *base.Editor
+	completion    *base.Completion
+	root          *scenetest.Scene
+	shown         base.CollectionIndex
+}
+
+func newOfferScreen(t *testing.T) *offerScreen {
+	t.Helper()
+	s := &offerScreen{
+		t:      t,
+		editor: base.NewEditor(base.EditorConfig{Initial: "@a", SingleLine: true}),
+		other:  base.NewEditor(base.EditorConfig{SingleLine: true}),
+	}
+	s.completion = base.NewCompletion(base.CompletionConfig{Editor: s.editor, ClickAccept: true})
+	s.root = scenetest.For(t).Mount(scene.NewGroup(scene.GroupConfig{
+		Axis: layout.Down, Element: scene.ElementConfig{Shortcut: s.completion.Bindings().Answer},
 		Items: []scene.Item{
-			{Element: e.Element(), Size: layout.Fixed(1)}, {Element: c.Element(), Size: layout.Fixed(1)}, {Element: other.Element(), Size: layout.Fixed(1)},
+			{Element: s.editor.Element(), Size: layout.Fixed(1)}, {Element: s.completion.Element(), Size: layout.Fixed(1)}, {Element: s.other.Element(), Size: layout.Fixed(1)},
 		},
 	}))
-	root.Draw(grid.NewSurface(12, 3).View())
-	if !c.Open() {
-		t.Fatal("nothing is on offer to the editor with the keyboard")
-	}
-	address := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, c.Element())}
+	return s
+}
 
-	testcheck.NoError(t, other.Element().RequestFocus())
-	root.Handle(key(input.Tab))
-	root.Handle(click(1, 1))
-	root.Handle(input.Mouse{Action: input.MouseUp, Pos: image.Pt(1, 1)})
-	_, err := root.Invoke(t.Context(), c.Element().Target(), scene.ActionActivate, address)
-	if c.Open() || !errors.Is(err, scene.ErrUnavailable) || e.Text() != "@a" {
-		t.Fatalf("away from its editor the offer is open = %t, activation says %v and the text is %q", c.Open(), err, e.Text())
+// offer offers alice for the whole text.
+func (s *offerScreen) offer() {
+	s.t.Helper()
+	s.completion.Offer(base.Token{End: len(s.editor.Text())}, []base.Candidate{{Text: "alice"}})
+	s.root.Draw(grid.NewSurface(12, 3).View())
+	if !s.completion.Open() {
+		s.t.Fatal("nothing is on offer to the editor with the keyboard")
 	}
+	s.shown = base.CollectionIndex{ContentRevision: semanticRevision(s.t, s.root.Root, s.completion.Element())}
+}
 
-	testcheck.NoError(t, e.Element().RequestFocus())
-	if !c.Do(base.Accept) || e.Text() != "alice" {
-		t.Fatalf("back at its editor accepting left %q", e.Text())
+// refuse tries to take what was offered in every way there is.
+func (s *offerScreen) refuse() {
+	s.t.Helper()
+	before := s.editor.Text()
+	s.root.Handle(key(input.Tab))
+	s.root.Handle(click(1, 1))
+	s.root.Handle(input.Mouse{Action: input.MouseUp, Pos: image.Pt(1, 1)})
+	_, err := s.root.Invoke(s.t.Context(), s.completion.Element().Target(), scene.ActionActivate, s.shown)
+	if s.completion.Open() || s.completion.Do(base.Accept) || !errors.Is(err, scene.ErrUnavailable) || s.editor.Text() != before {
+		s.t.Fatalf("the offer is open = %t, activation says %v and the text is %q", s.completion.Open(), err, s.editor.Text())
+	}
+}
+
+func TestAnOfferStandsOnlyWhereItWasMade(t *testing.T) {
+	s := newOfferScreen(t)
+	s.offer()
+	testcheck.NoError(t, s.other.Element().RequestFocus())
+	s.refuse()
+	testcheck.NoError(t, s.editor.Element().RequestFocus())
+	if !s.completion.Do(base.Accept) || s.editor.Text() != "alice" {
+		t.Fatalf("back at its editor accepting left %q", s.editor.Text())
 	}
 }
 
@@ -473,17 +503,20 @@ func TestAnOfferWithoutARuleForItsTokenEndsWithTheNextChange(t *testing.T) {
 		make func(*base.Editor)
 	}{
 		{"typing", func(e *base.Editor) { e.Insert("b") }},
+		{"typing that is undone", func(e *base.Editor) { e.Insert("b"); e.Undo() }},
 		{"another cursor", (*base.Editor).MoveLeft},
+		{"a cursor that comes back", func(e *base.Editor) { e.MoveLeft(); e.MoveRight() }},
 		{"a selection", (*base.Editor).SelectAll},
+		{"a selection that is dropped", func(e *base.Editor) { e.SelectAll(); e.SelectNone() }},
 	} {
 		t.Run(change.name, func(t *testing.T) {
-			e := base.NewEditor(base.EditorConfig{Initial: "@a"})
-			c := base.NewCompletion(base.CompletionConfig{Editor: e})
-			c.Offer(base.Token{End: 2}, []base.Candidate{{Text: "alice"}})
-			change.make(e)
-			before := e.Text()
-			if c.Open() || c.Do(base.Accept) || e.Text() != before {
-				t.Fatalf("the offer outlived what it was for: open = %t, text %q", c.Open(), e.Text())
+			s := newOfferScreen(t)
+			s.offer()
+			change.make(s.editor)
+			s.refuse()
+			s.offer()
+			if s.root.Handle(key(input.Tab)); s.editor.Text() != "alice" {
+				t.Fatalf("a new offer left %q", s.editor.Text())
 			}
 		})
 	}

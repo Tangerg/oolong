@@ -13,7 +13,7 @@ func (e *Editor) Anchor() {
 	defer e.endViewUpdate()
 	e.breakContinuation()
 	if e.selection == editorSelectionNone {
-		e.anchor, e.selection = e.caret, editorSelecting
+		e.selection = editorSelecting
 	}
 }
 
@@ -22,6 +22,7 @@ func (e *Editor) SelectNone() {
 	defer e.endViewUpdate()
 	e.breakContinuation()
 	e.selection = editorSelectionNone
+	e.place(e.caret, e.caret)
 }
 
 func (e *Editor) SelectAll() {
@@ -29,16 +30,20 @@ func (e *Editor) SelectAll() {
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.endTyping()
-	e.anchor, e.selection = text.Position{}, editorSelecting
-	e.caret = e.session.end()
-	e.desiredColumn = editorColumn{}
+	e.selectRange(text.Position{}, e.session.end())
+}
+
+// selectRange selects nothing if both ends are the same place.
+func (e *Editor) selectRange(anchor, caret text.Position) {
+	e.selection, e.desiredColumn = editorSelectionNone, editorColumn{}
+	if anchor.Compare(caret) != 0 {
+		e.selection = editorSelecting
+	}
+	e.place(anchor, caret)
 }
 
 // Selection returns the selected range in document order. ok is false if it is empty.
 func (e *Editor) Selection() (start, end text.Position, ok bool) {
-	if e.selection == editorSelectionNone {
-		return text.Position{}, text.Position{}, false
-	}
 	switch e.caret.Compare(e.anchor) {
 	case -1:
 		return e.caret, e.anchor, true
@@ -157,6 +162,7 @@ type RowSpan struct {
 	Col, Width int
 }
 
+// editorSelection says whether a movement extends the selection, which can still be empty.
 type editorSelection uint8
 
 const (

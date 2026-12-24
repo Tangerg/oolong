@@ -28,15 +28,17 @@ type Editor struct {
 	updates editorViewUpdates
 	// followers hear of changes to the text, the cursor, the selection and the focus.
 	followers followers
-	caret     text.Position
+
+	// caret is the end of the selection that moves, and anchor is the other one. Without a
+	// selection both are the same.
+	caret, anchor text.Position
+	selection     editorSelection
+	// location is another number after every change of the text, the cursor or the selection,
+	// even one that leads back to an earlier place.
+	location uint64
 	// desiredColumn is where vertical movement aims, even after a shorter row.
 	desiredColumn editorColumn
 
-	// anchor is the fixed end of the selection. The cursor is the other one.
-	anchor    text.Position
-	selection editorSelection
-
-	editLifetime *byte
 	kills        editorKillRing
 	continuation editorContinuation
 
@@ -84,7 +86,7 @@ func NewEditor(config EditorConfig) *Editor {
 	e := &Editor{session: config.Session, placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
 	if e.session == nil {
 		e.session = NewEditSession(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
-		e.caret = e.session.end()
+		e.moveTo(e.session.end())
 		e.revealCursor()
 	}
 	e.session.views.Add(e)
@@ -170,8 +172,7 @@ func (e *Editor) SetCursor(at text.Position) {
 	defer e.endViewUpdate()
 	defer e.revealCursor()
 	e.endTyping()
-	e.caret = e.session.normalizeCaret(at, text.Backward)
-	e.desiredColumn = editorColumn{}
+	e.moveTo(e.session.normalizeCaret(at, text.Backward))
 }
 
 func (e *Editor) oneLine() bool { return e.session.oneLine() }
