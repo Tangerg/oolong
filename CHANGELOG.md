@@ -10,6 +10,20 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [ui/v0.46.0] — 2026-12-24
+
+The list of a picker with a `Source` shows only what was found for its present query. Your application could write other items into it with `SetItems`, for example after its data had changed. Enter, a click or an assistive client could then pick an item that the query had not found.
+
+A picker drops its matches as soon as its query changes, even while it is off the screen. It used to keep them until it came back, and to accept an answer for the old text.
+
+### Breaking changes
+
+#### ui
+
+- `base.List.SetItems` panics for the list of a `base.Picker` with a `Source`, before anything changes. Let `Source` deliver the new items and call `base.Picker.Refresh`. The list is then empty until they arrive, and the cursor starts at the first row. Items to show before the first search belong in the `base.ListConfig`. Without a `Source`, and for a list outside a picker, `SetItems` works as before.
+- An edit made while a `base.Picker` with a `Source` is off the screen empties its list. Read the matches you still need before you change the query.
+- `base.NewPicker` panics for a list that is in another picker already. Create one for each picker.
+
 ## [ui/v0.45.0] — 2026-12-24
 
 A picker never offers the matches of the query before while it looks up the next one. If its `Source` changed the sort order of the list, the old rows used to stay, and Enter could pick one of them.
