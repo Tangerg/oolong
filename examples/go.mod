@@ -3,11 +3,11 @@ module github.com/Tangerg/oolong/examples
 go 1.27.0
 
 require (
-	github.com/Tangerg/oolong/extensions/highlight v0.28.4
-	github.com/Tangerg/oolong/extensions/latex v0.31.6
-	github.com/Tangerg/oolong/extensions/markdown v0.36.1
-	github.com/Tangerg/oolong/extensions/mermaid v0.30.3
-	github.com/Tangerg/oolong/ui v0.46.0
+	github.com/Tangerg/oolong/extensions/highlight v0.28.5
+	github.com/Tangerg/oolong/extensions/latex v0.31.7
+	github.com/Tangerg/oolong/extensions/markdown v0.36.2
+	github.com/Tangerg/oolong/extensions/mermaid v0.30.4
+	github.com/Tangerg/oolong/ui v0.47.0
 	golang.org/x/sys v0.51.0
 )
 
