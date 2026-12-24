@@ -10,6 +10,19 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [ui/v0.45.0] — 2026-12-24
+
+A picker never offers the matches of the query before while it looks up the next one. If its `Source` changed the sort order of the list, the old rows used to stay, and Enter could pick one of them.
+
+Candidates offered without a `CurrentToken` stay closed once the text, the cursor or the selection of the editor has changed. They used to open again when the cursor came back to where it was, and Tab then accepted one.
+
+### Breaking changes
+
+#### ui
+
+- A `base.EditTarget` stays ended after a movement, even if the cursor and the selection are back where they were. A `base.Editor.Paste` whose text arrives after such a movement inserts nothing and reports `base.ErrPasteStale`. It used to insert the text.
+- The list of a `base.Picker` is already empty when its `Source` runs. A `Source` that reads the rows found for the query before has to keep them itself.
+
 ## [extensions/markdown/v0.36.1] — 2026-12-24
 
 Markdown now requires UI v0.44.0. If your application is still on UI v0.42.0, read the breaking changes of v0.43.0 and v0.44.0 before you upgrade.
