@@ -10,6 +10,34 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/markdown/v0.36.2] — 2026-12-25
+
+Markdown now requires UI v0.47.0. If your application is still on UI v0.44.0, read the breaking changes of v0.45.0, v0.46.0 and v0.47.0 before you upgrade.
+
+The API and behavior of Markdown have not changed.
+
+## [extensions/highlight/v0.28.5] — 2026-12-25
+
+Highlight now requires UI v0.47.0. If your application is still on UI v0.44.0, read the breaking changes of v0.45.0, v0.46.0 and v0.47.0 before you upgrade.
+
+The API and behavior of Highlight have not changed. Its library for regular expressions is updated.
+
+## [extensions/latex/v0.31.7] — 2026-12-25
+
+LaTeX now requires UI v0.47.0. If your application is still on UI v0.44.0, read the breaking changes of v0.45.0, v0.46.0 and v0.47.0 before you upgrade.
+
+The API and behavior of LaTeX have not changed.
+
+## [extensions/mermaid/v0.30.4] — 2026-12-25
+
+Mermaid now uses the current revision of Sketch. Its API and the diagrams it draws have not changed.
+
+## [extensions/ssh/v0.30.6] — 2026-12-25
+
+SSH now requires UI v0.47.0. If your application is still on UI v0.44.0, read the breaking changes of v0.45.0, v0.46.0 and v0.47.0 before you upgrade.
+
+The API and behavior of SSH have not changed.
+
 ## [ui/v0.47.0] — 2026-12-25
 
 A click, a drag or a turn of the wheel is no longer lost because your application was preparing or writing a frame when it arrived. It goes to what the terminal showed at that moment. With a part of the screen changing all the time, one click in twenty used to be lost, and two drags in five broke off.
