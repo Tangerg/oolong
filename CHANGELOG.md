@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
+
+The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
+
+In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks. Growing tables can reuse unchanged display rows.
+
+The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
+
+## [ui/v0.44.0] — 2026-12-24
+
 Candidates handed to a completion with `Offer` close when the focus leaves the editor. Without a `CurrentToken` they used to stay, take the keys typed in another editor and change the text of the first one. They also close now when you type on or move the cursor.
 
 A picker shows the matches of the text its query starts with. It used to show every item until the first edit, so Enter could pick one that did not match.
@@ -21,14 +31,6 @@ A control that has left the screen is no longer kept in memory by the last frame
 `Attached` in `scene.ElementConfig` reports that an element has come into a scene, as `Detached` reports that it has left.
 
 Reversing the sort of a list no longer sorts it again. For 10,000 rows this takes about 40 µs. It used to take 1.3 ms if the items came in random order.
-
-The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
-
-The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
-
-In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks. Growing tables can reuse unchanged display rows.
-
-The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
 ### Breaking changes
 
