@@ -3,6 +3,7 @@ package base_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"runtime"
 	"slices"
@@ -128,6 +129,27 @@ func TestResetStartsASearchThatUndoCannotLeave(t *testing.T) {
 	}
 }
 
+func TestAResetThatIsRefusedKeepsTheMatches(t *testing.T) {
+	session := base.NewEditSession(base.EditSessionConfig{SingleLine: true})
+	peer := base.NewEditor(base.EditorConfig{Session: session})
+	var asked inquiries[string, base.Matches[string]]
+	p := pickerOver(base.EditorConfig{Session: session}, base.ListConfig[string]{Text: itself}, asked.source)
+	p.Query().Insert("a")
+	asked.last().deliver(base.Matches[string]{Items: []string{"a1"}})
+	peer.Element().ReadOnly(func() {
+		if failure, _ := configurationFailure(p.Reset).(error); !errors.Is(failure, scene.ErrBusy) {
+			t.Errorf("a reset while another editor of the query is read says %v", failure)
+		}
+	})
+	if len(asked) != 1 || p.Query().Text() != "a" || !slices.Equal(shownItems(p.List()), []string{"a1"}) {
+		t.Fatalf("%q shows %q after asking %q", p.Query().Text(), shownItems(p.List()), asked.queries())
+	}
+	p.Query().Insert("b")
+	if !slices.Equal(asked.queries(), []string{"a", "ab"}) {
+		t.Fatalf("asked %q", asked.queries())
+	}
+}
+
 func TestAPickerShowsWhatItsLatestQueryFound(t *testing.T) {
 	var asked inquiries[string, base.Matches[string]]
 	p := picker(base.ListConfig[string]{Items: []string{"from before"}, Text: itself}, asked.source)
@@ -234,16 +256,28 @@ func TestAMatchFoundAtOnceIsPublishedOnce(t *testing.T) {
 	p = picker(base.ListConfig[string]{
 		Text: itself, SortColumns: []func(a, b string) int{strings.Compare},
 	}, func(_ context.Context, _ string, deliver func(base.Matches[string])) {
-		p.List().SortBy(0)
+		p.List().SetSort(base.SortOrder{})
 		deliver(base.Matches[string]{Items: []string{"one", "two"}})
 		p.List().SortBy(0)
 	})
+	root := semanticOwner(t, p.Element())
 	var seen [][]string
 	p.List().Subscribe(func() { seen = append(seen, shownItems(p.List())) })
-	p.Query().Insert("a")
-	if len(seen) != 1 || !slices.Equal(seen[0], []string{"two", "one"}) {
-		t.Fatalf("subscribers saw %q, want the sorted matches alone", seen)
+	once := func(what string, change func()) {
+		t.Helper()
+		seen = nil
+		if change(); len(seen) != 1 || !slices.Equal(seen[0], []string{"two", "one"}) {
+			t.Fatalf("after %s subscribers saw %q, want the sorted matches alone", what, seen)
+		}
 	}
+	once("an edit", func() { p.Query().Insert("a") })
+	once("a refresh", p.Refresh)
+	once("a reset", p.Reset)
+	p.Query().Insert("b")
+	testcheck.NoError(t, root.SetContent(scene.Element{}))
+	root.FlushNotifications()
+	once("a refresh off the screen", p.Refresh)
+	once("a reset off the screen", p.Reset)
 }
 
 func TestOnlyItsSourceFillsAPickersList(t *testing.T) {
@@ -374,6 +408,188 @@ func TestAPickerOffTheScreenSearchesOnItsReturn(t *testing.T) {
 	if !slices.Equal(asked.queries(), []string{"a", "abc", "abc"}) || !slices.Equal(shownItems(p.List()), []string{"abc"}) {
 		t.Fatalf("it asked %q and shows %q", asked.queries(), shownItems(p.List()))
 	}
+}
+
+func TestNoMatchOfTheQueryBeforeIsLeftOffTheScreen(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*base.Picker[string])
+	}{
+		{"an edit", func(p *base.Picker[string]) { p.Query().Insert("b") }},
+		{"an undo", func(p *base.Picker[string]) { p.Query().Undo() }},
+		{"a change of the shared document", func(p *base.Picker[string]) { p.Query().Session().Reset("b") }},
+		{"a reset", (*base.Picker[string]).Reset},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var asked inquiries[string, base.Matches[string]]
+			var picked []string
+			p := picker(base.ListConfig[string]{Text: itself, Act: func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
+				picked = append(picked, item)
+				return scene.Applied, nil
+			}}, asked.source)
+			root := semanticOwner(t, p.Element())
+			none := func(when string) {
+				t.Helper()
+				_, err := p.List().Request(t.Context(), 0, base.Activate)
+				if p.List().Len() != 0 || len(picked) != 0 || !errors.Is(err, scene.ErrUnavailable) {
+					t.Fatalf("%s %q is shown for %q, %q was picked, and the request says %v", when, shownItems(p.List()), p.Query().Text(), picked, err)
+				}
+			}
+			p.Query().Insert("a")
+			asked.last().deliver(base.Matches[string]{Items: []string{"a1"}})
+			testcheck.NoError(t, root.SetContent(scene.Element{}))
+			root.FlushNotifications()
+
+			told := 0
+			p.List().Subscribe(func() { told++ })
+			p.Query().Session().Subscribe(func(base.ChangeMap) { none("while the change is told") })
+			test.change(p)
+			none("after the change")
+			p.Query().MoveLineStart()
+			if told != 1 {
+				t.Fatalf("subscribers of the list were told %d times", told)
+			}
+			testcheck.NoError(t, root.SetContent(p.Element()))
+			none("back on the screen")
+			root.FlushNotifications()
+			if asked.last().query != p.Query().Text() || !p.Pending() {
+				t.Fatalf("it asked %q for %q, pending = %t", asked.queries(), p.Query().Text(), p.Pending())
+			}
+		})
+	}
+}
+
+func TestAnEditOffTheScreenEndsTheSearchForTheOldText(t *testing.T) {
+	var asked inquiries[string, base.Matches[string]]
+	p := picker(base.ListConfig[string]{Text: itself}, asked.source)
+	root := semanticOwner(t, p.Element())
+	testcheck.NoError(t, root.SetContent(scene.Element{}))
+	root.FlushNotifications()
+	p.Refresh()
+	p.Query().Insert("a")
+	asked.last().deliver(base.Matches[string]{Items: []string{"for nothing"}})
+	if asked.last().ended() == nil || p.Pending() || p.List().Len() != 0 {
+		t.Fatalf("pending = %t, and %q is shown for %q", p.Pending(), shownItems(p.List()), p.Query().Text())
+	}
+}
+
+// TestEveryShownMatchBelongsToThePresentQuery plays all sequences of four steps. A match
+// names the question it was found for, so one that is left over gives itself away.
+func TestEveryShownMatchBelongsToThePresentQuery(t *testing.T) {
+	steps := []struct {
+		name string
+		take func(*searching)
+	}{
+		{"type", func(s *searching) { s.Query().Insert("a") }},
+		{"undo", func(s *searching) { s.Query().Undo() }},
+		{"reset", func(s *searching) { s.Reset() }},
+		{"refresh", func(s *searching) { s.Refresh() }},
+		{"stop", func(s *searching) { s.Stop() }},
+		{"leave", func(s *searching) { testcheck.NoError(s.t, s.root.SetContent(scene.Element{})) }},
+		{"return", func(s *searching) {
+			s.root.FlushNotifications()
+			testcheck.NoError(s.t, s.root.SetContent(s.Element()))
+		}},
+		{"flush", func(s *searching) { s.root.FlushNotifications() }},
+		{"answer", func(s *searching) { s.answer(len(s.asked) - 1) }},
+		{"answer late", func(s *searching) { s.answer(len(s.asked) - 2) }},
+		{"fill", func(s *searching) { fill(s.t, s.List()) }},
+	}
+	for _, atOnce := range []bool{false, true} {
+		for sequence := range len(steps) * len(steps) * len(steps) * len(steps) {
+			s := newSearching(t, atOnce)
+			for range 4 {
+				step := steps[sequence%len(steps)]
+				sequence /= len(steps)
+				s.taken = append(s.taken, step.name)
+				step.take(s)
+				s.check()
+			}
+			s.finish()
+		}
+	}
+}
+
+type searching struct {
+	*base.Picker[string]
+	t     *testing.T
+	root  *scene.Root
+	asked []question
+	begun uint64
+	taken []string
+}
+
+type question struct {
+	text     string
+	revision uint64
+	ended    func() error
+	deliver  func(base.Matches[string])
+}
+
+const beforeAnyQuestion = "to begin with"
+
+func newSearching(t *testing.T, atOnce bool) *searching {
+	t.Helper()
+	s := &searching{t: t}
+	s.Picker = picker(base.ListConfig[string]{Items: []string{beforeAnyQuestion}, Text: itself}, func(ctx context.Context, text string, deliver func(base.Matches[string])) {
+		s.asked = append(s.asked, question{text, s.Query().Revision(), ctx.Err, deliver})
+		if s.List().Len() != 0 {
+			t.Fatalf("after %q the source still finds %q", s.taken, shownItems(s.List()))
+		}
+		if atOnce {
+			s.answer(len(s.asked) - 1)
+		}
+	})
+	s.begun = s.Query().Revision()
+	s.List().Subscribe(s.check)
+	s.Query().Session().Subscribe(func(base.ChangeMap) { s.check() })
+	root, err := scene.NewRoot(scene.RootConfig{Element: s.Element()})
+	testcheck.NoError(t, err)
+	s.root = root
+	return s
+}
+
+func (s *searching) answer(at int) {
+	s.t.Helper()
+	if at < 0 {
+		return
+	}
+	before, over := shownItems(s.List()), s.asked[at].ended() != nil
+	s.asked[at].deliver(base.Matches[string]{Items: []string{s.match(at)}})
+	if over && !slices.Equal(shownItems(s.List()), before) {
+		s.t.Fatalf("after %q an answer to a question that is over shows %q", s.taken, shownItems(s.List()))
+	}
+}
+
+func (s *searching) match(at int) string { return fmt.Sprintf("%d for %q", at, s.asked[at].text) }
+
+func (s *searching) check() {
+	s.t.Helper()
+	var want string
+	switch {
+	case s.Pending():
+	case len(s.asked) != 0 && s.asked[len(s.asked)-1].text == s.Query().Text():
+		want = s.match(len(s.asked) - 1)
+	case len(s.asked) == 0 && s.Query().Revision() == s.begun:
+		want = beforeAnyQuestion
+	}
+	if shown := shownItems(s.List()); len(shown) != 0 && !slices.Equal(shown, []string{want}) {
+		s.t.Fatalf("after %q the list shows %q for %q, pending = %t", s.taken, shown, s.Query().Text(), s.Pending())
+	}
+}
+
+// finish checks that no search is owed.
+func (s *searching) finish() {
+	s.t.Helper()
+	s.root.FlushNotifications()
+	last := s.begun
+	if len(s.asked) != 0 {
+		last = s.asked[len(s.asked)-1].revision
+	}
+	if s.Element().Alive() && last != s.Query().Revision() {
+		s.t.Fatalf("after %q nothing was looked up for %q", s.taken, s.Query().Text())
+	}
+	s.root.Close()
 }
 
 func TestAPickerOffTheScreenSearchesWhenItIsToldTo(t *testing.T) {

@@ -15,8 +15,8 @@ type Picker[T any] struct {
 	lookup   *Lookup[string, Matches[T]]
 	group    *scene.Group
 	follower *follower
-	// searched is the revision of the query that Source was last asked about. It is nil if
-	// that search was given up because the picker left the screen.
+	// searched is the revision of the query whose matches the list shows or awaits. It is nil
+	// if they were given up, and the picker then searches as soon as it is on the screen.
 	searched *uint64
 }
 
@@ -46,7 +46,7 @@ type PickerConfig[T any] struct {
 // NewPicker panics without Query or List, for a List that is on the screen or in another
 // picker, and for Content that is empty or mounted elsewhere. Source is first asked after an
 // edit, by [Picker.Reset] or by [Picker.Refresh]. An edit made while the picker is off the
-// screen takes effect when it returns.
+// screen only empties the list, and Source is asked when the picker returns.
 func NewPicker[T any](config PickerConfig[T]) *Picker[T] {
 	if config.Query == nil || config.List == nil {
 		panic("base: a picker needs Query and List")
@@ -90,16 +90,20 @@ func (p *Picker[T]) Pending() bool {
 
 // Reset starts a new search with an empty query. Undo does not bring the old one back.
 func (p *Picker[T]) Reset() {
-	requireMutable(p.list.element)
-	p.searched = nil
-	p.query.Session().Reset("")
-	switch {
-	case p.lookup == nil:
+	p.query.session.requireMutable()
+	if p.lookup == nil {
+		p.query.session.Reset("")
 		p.list.navigate(SelectFirst)
-	case p.searched == nil:
-		// Off the screen, follow has not searched for the new query.
-		p.search()
+		return
 	}
+	p.list.inOneChange(func() {
+		p.forget()
+		p.query.session.Reset("")
+		if p.searched == nil {
+			// Off the screen, follow has not searched for the new query.
+			p.search()
+		}
+	})
 }
 
 // Refresh asks Source again about the same query, for example after its data has changed.
@@ -128,22 +132,33 @@ func (p *Picker[T]) suspend() {
 	}
 }
 
+// follow brings the list in line with the query. The matches of another text go at once, but
+// the next ones are not looked up before the picker is on the screen.
 func (p *Picker[T]) follow() {
 	switch {
 	case p.lookup == nil:
 		p.list.narrow(p.query.Text())
-	case removed(p.Element()) || p.searched != nil && *p.searched == p.query.Revision():
-	default:
+	case p.searched != nil && *p.searched == p.query.Revision():
+	case !removed(p.Element()):
 		p.search()
+	case p.searched != nil:
+		p.forget()
 	}
 }
 
 func (p *Picker[T]) search() {
-	p.searched = new(p.query.Revision())
 	p.list.inOneChange(func() {
-		p.show(Matches[T]{})
+		p.forget()
+		p.searched = new(p.query.Revision())
 		p.lookup.Ask(p.query.Text())
 	})
+}
+
+// forget gives up the matches, whether they are shown or still awaited.
+func (p *Picker[T]) forget() {
+	p.searched = nil
+	p.lookup.Stop()
+	p.show(Matches[T]{})
 }
 
 func (p *Picker[T]) show(found Matches[T]) {
