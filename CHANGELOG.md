@@ -10,6 +10,34 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/markdown/v0.36.1] — 2026-12-24
+
+Markdown now requires UI v0.44.0. If your application is still on UI v0.42.0, read the breaking changes of v0.43.0 and v0.44.0 before you upgrade.
+
+The API and behavior of Markdown have not changed. Its Go documentation is shorter and says only what names and signatures do not.
+
+## [extensions/highlight/v0.28.4] — 2026-12-24
+
+Highlight now requires UI v0.44.0. If your application is still on UI v0.41, read the breaking changes of v0.42.0, v0.43.0 and v0.44.0 before you upgrade.
+
+The API and behavior of Highlight have not changed. Its Go documentation is shorter and says only what names and signatures do not.
+
+## [extensions/latex/v0.31.6] — 2026-12-24
+
+LaTeX now requires UI v0.44.0. If your application is still on UI v0.42.0, read the breaking changes of v0.43.0 and v0.44.0 before you upgrade.
+
+The API and behavior of LaTeX have not changed. Its Go documentation is shorter and says only what names and signatures do not.
+
+## [extensions/mermaid/v0.30.3] — 2026-12-24
+
+The Go documentation of Mermaid is shorter and says only what names and signatures do not. Its API and behavior have not changed.
+
+## [extensions/ssh/v0.30.5] — 2026-12-24
+
+SSH now requires UI v0.44.0. If your application is still on UI v0.41, read the breaking changes of v0.42.0, v0.43.0 and v0.44.0 before you upgrade.
+
+The API and behavior of SSH have not changed. Its Go documentation is shorter and says only what names and signatures do not.
+
 ## [ui/v0.44.0] — 2026-12-24
 
 Candidates handed to a completion with `Offer` close when the focus leaves the editor. Without a `CurrentToken` they used to stay, take the keys typed in another editor and change the text of the first one. They also close now when you type on or move the cursor.
