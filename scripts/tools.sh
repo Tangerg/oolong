@@ -19,7 +19,7 @@ pins() {
 	done <<'EOF'
 github.com/golangci/golangci-lint/v2 v2.16.0 cmd/golangci-lint
 golang.org/x/tools v0.54.0 cmd/deadcode
-golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9 cmd/apidiff cmd/gorelease
+golang.org/x/exp v0.0.0-20261221221335-b60be12c2001 cmd/apidiff cmd/gorelease
 golang.org/x/vuln v1.11.0 cmd/govulncheck
 mvdan.cc/gofumpt v0.12.0 .
 mvdan.cc/sh/v3 v3.15.0 cmd/shfmt

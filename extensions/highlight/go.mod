@@ -9,6 +9,6 @@ require (
 
 require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
-	github.com/dlclark/regexp2/v2 v2.15.0 // indirect
-	github.com/mattn/go-runewidth v0.0.33 // indirect
+	github.com/dlclark/regexp2/v2 v2.16.1 // indirect
+	github.com/mattn/go-runewidth v0.0.34 // indirect
 )
