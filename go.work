@@ -13,9 +13,9 @@ use (
 
 // Written by scripts/sync-workspace.sh: go list -m all looks up every required version, even of the modules above.
 replace (
-	github.com/Tangerg/oolong/extensions/highlight v0.28.3 => ./extensions/highlight
-	github.com/Tangerg/oolong/extensions/latex v0.31.5 => ./extensions/latex
-	github.com/Tangerg/oolong/extensions/markdown v0.36.0 => ./extensions/markdown
-	github.com/Tangerg/oolong/extensions/mermaid v0.30.2 => ./extensions/mermaid
+	github.com/Tangerg/oolong/extensions/highlight v0.28.4 => ./extensions/highlight
+	github.com/Tangerg/oolong/extensions/latex v0.31.6 => ./extensions/latex
+	github.com/Tangerg/oolong/extensions/markdown v0.36.1 => ./extensions/markdown
+	github.com/Tangerg/oolong/extensions/mermaid v0.30.3 => ./extensions/mermaid
 	github.com/Tangerg/oolong/ui v0.44.0 => ./ui
 )
