@@ -250,7 +250,12 @@ func TestInvalidConfigurationIsRefusedBeforePublication(t *testing.T) {
 		"lookup answered": func() {
 			base.NewLookup(base.LookupConfig[int, int]{Source: func(context.Context, int, func(int)) {}})
 		},
-		"picker parts":   func() { base.NewPicker(base.PickerConfig[int]{List: base.NewList(base.ListConfig[int]{})}) },
+		"picker parts": func() { base.NewPicker(base.PickerConfig[int]{List: base.NewList(base.ListConfig[int]{})}) },
+		"picker list": func() {
+			taken := picker(base.ListConfig[string]{}, nil).List()
+			query := base.NewEditor(base.EditorConfig{})
+			base.NewPicker(base.PickerConfig[string]{Query: query, List: taken, Content: query.Element()})
+		},
 		"tabs gap":       func() { base.NewTabs(base.TabsConfig{Gap: -1}) },
 		"sticky gap":     func() { base.NewSticky(base.StickyConfig{Gap: -1}) },
 		"sticky minimum": func() { base.NewSticky(base.StickyConfig{MinHeight: -1}) },

@@ -191,7 +191,8 @@ func TestNoMatchOfTheQueryBeforeIsPickedWhileTheNextIsLookedUp(t *testing.T) {
 				},
 			}, func(ctx context.Context, query string, deliver func(base.Matches[string])) {
 				if query == "ab" {
-					if test.during(p.List()); p.List().Len() != 0 {
+					test.during(p.List())
+					if fill(t, p.List()); p.List().Len() != 0 {
 						t.Errorf("the source still finds %q", shownItems(p.List()))
 					}
 				}
@@ -205,6 +206,7 @@ func TestNoMatchOfTheQueryBeforeIsPickedWhileTheNextIsLookedUp(t *testing.T) {
 			shown := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, p.List().Element())}
 
 			p.Query().Insert("b")
+			fill(t, p.List())
 			waiting := base.CollectionIndex{ContentRevision: semanticRevision(t, root.Root, p.List().Element())}
 			for _, address := range []base.CollectionIndex{shown, waiting} {
 				root.Handle(key(input.Enter))
@@ -218,6 +220,7 @@ func TestNoMatchOfTheQueryBeforeIsPickedWhileTheNextIsLookedUp(t *testing.T) {
 			}
 
 			asked.last().deliver(base.Matches[string]{Items: []string{"b2", "b3", "b1"}})
+			fill(t, p.List())
 			root.Draw(surface.View())
 			if root.Handle(key(input.Enter)); !slices.Equal(picked, []string{test.want}) {
 				t.Fatalf("picked %q of %q, want %q", picked, shownItems(p.List()), test.want)
@@ -241,6 +244,42 @@ func TestAMatchFoundAtOnceIsPublishedOnce(t *testing.T) {
 	if len(seen) != 1 || !slices.Equal(seen[0], []string{"two", "one"}) {
 		t.Fatalf("subscribers saw %q, want the sorted matches alone", seen)
 	}
+}
+
+func TestOnlyItsSourceFillsAPickersList(t *testing.T) {
+	var asked inquiries[string, base.Matches[string]]
+	p := picker(base.ListConfig[string]{Items: []string{"to begin with"}, Text: itself}, asked.source)
+	told := 0
+	p.List().Subscribe(func() { told++ })
+	still := func(want ...string) {
+		t.Helper()
+		before := told
+		fill(t, p.List())
+		for _, earlier := range asked[:max(len(asked)-1, 0)] {
+			earlier.deliver(base.Matches[string]{Items: []string{"late"}})
+		}
+		if told != before || !slices.Equal(shownItems(p.List()), want) {
+			t.Fatalf("shown are %q, want %q, and subscribers were told %d times", shownItems(p.List()), want, told-before)
+		}
+	}
+	still("to begin with")
+	p.Query().Insert("a")
+	still()
+	asked.last().deliver(base.Matches[string]{Items: []string{"a1"}})
+	still("a1")
+	p.Refresh()
+	still()
+	asked.last().deliver(base.Matches[string]{Items: []string{"a1", "a2"}})
+	still("a1", "a2")
+	p.Refresh()
+	p.Stop()
+	asked.last().deliver(base.Matches[string]{Items: []string{"unwanted"}})
+	still()
+}
+
+func fill(t *testing.T, list *base.List[string]) {
+	t.Helper()
+	panicking(t, "base: the items of a picker's list come from its Source", func() { list.SetItems([]string{"filled in"}) })
 }
 
 func TestASearchThatPanicsLeavesNoMatchesOfAnotherQuery(t *testing.T) {
@@ -373,7 +412,9 @@ func TestADocumentKeepsNoPickerThatIsGone(t *testing.T) {
 }
 
 func TestOnlyTheQueryNarrowsAPickersList(t *testing.T) {
-	p := picker(base.ListConfig[string]{Items: []string{"red", "blue"}, Text: itself}, nil)
+	p := picker(base.ListConfig[string]{
+		Items: []string{"red", "blue"}, Text: itself, Key: itself, SortColumns: []func(a, b string) int{strings.Compare},
+	}, nil)
 	root := semanticOwner(t, p.Element())
 	if _, err := root.Invoke(t.Context(), p.List().Element().Target(), scene.ActionFill, "b"); !errors.Is(err, scene.ErrUnavailable) || p.List().Shown() != 2 {
 		t.Fatalf("the list was narrowed behind its query: %v, %q", err, shownItems(p.List()))
@@ -384,7 +425,8 @@ func TestOnlyTheQueryNarrowsAPickersList(t *testing.T) {
 	const refused = "base: the pattern of a picker's list follows its query"
 	panicking(t, refused, func() { p.List().SetPattern("r") })
 	panicking(t, refused, func() { p.List().Reset("r", []string{"green"}) })
-	if p.List().SetItems([]string{"red", "blue", "brown"}); p.List().Pattern() != "b" || p.List().Shown() != 2 {
-		t.Fatalf("new items are narrowed by %q to %q", p.List().Pattern(), shownItems(p.List()))
+	p.List().SetSort(base.SortOrder{Descending: true})
+	if p.List().SetItems([]string{"blue", "red", "brown"}); p.List().Pattern() != "b" || !slices.Equal(shownItems(p.List()), []string{"brown", "blue"}) || p.List().Selected() != 1 {
+		t.Fatalf("new items are narrowed by %q to %q, with the cursor on %d", p.List().Pattern(), shownItems(p.List()), p.List().Selected())
 	}
 }

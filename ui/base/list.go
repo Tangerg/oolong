@@ -17,8 +17,10 @@ type List[T any] struct {
 	collection[T]
 	arrangement
 	sortColumns []func(a, b T) int
-	// awaiting is set by a [Picker], which then controls the pattern. It reports whether
-	// the picker still waits for items.
+	// queried is set in a [Picker], where only the query changes the pattern.
+	queried bool
+	// awaiting is set if a Source finds the items, and nobody else may replace them then. It
+	// reports whether they are still being looked up.
 	awaiting func() bool
 }
 
@@ -78,9 +80,13 @@ func (l *List[T]) describeMatch(_ int, row Row[T]) Row[T] {
 }
 
 // SetItems replaces the items and keeps the pattern and the sort order. The cursor stays on
-// its item, or on its row if the item is gone. Two items with the same key panic. After any
-// panic the list is unchanged.
+// its item, or on its row if the item is gone. It panics for two items with the same key, and
+// in a [Picker] with a Source, where [Picker.Refresh] brings new items. After any panic the
+// list is unchanged.
 func (l *List[T]) SetItems(items []T) {
+	if l.awaiting != nil {
+		panic("base: the items of a picker's list come from its Source")
+	}
 	requireMutable(l.element)
 	var order []int
 	var cursor int
@@ -128,7 +134,7 @@ func (l *List[T]) SetPattern(pattern string) {
 }
 
 func (l *List[T]) requireOwnPattern() {
-	if l.awaiting != nil {
+	if l.queried {
 		panic("base: the pattern of a picker's list follows its query")
 	}
 }
@@ -272,7 +278,7 @@ func (l *List[T]) patternAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[string, string]{
 		ID: scene.ActionFill, Label: "Set filter pattern",
 		Availability: func(string) scene.Availability {
-			if l.awaiting != nil {
+			if l.queried {
 				return scene.Unavailable("the pattern follows a query")
 			}
 			return scene.Availability{}

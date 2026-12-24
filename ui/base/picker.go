@@ -31,24 +31,28 @@ type Matches[T any] struct {
 
 type PickerConfig[T any] struct {
 	Query *Editor
-	// List must not be on the screen yet. It can no longer take the focus, uses
-	// [DefaultPickerKeys] until it has a key map, and gets its pattern from the query.
+	// List must not be on the screen or in another picker yet. It can no longer take the
+	// focus, uses [DefaultPickerKeys] until it has a key map, and gets its pattern from the
+	// query.
 	List *List[T]
 	// Content contains Query and List, laid out by the caller.
 	Content scene.Element
 	// Source finds the matches for a query, as in [LookupConfig]. The list is empty until
-	// they arrive. Without a Source the query filters the items of the list, starting with
-	// its present text.
+	// they arrive, and [List.SetItems] panics, because only Source fills it. Without a Source
+	// the query filters the items of the list, starting with its present text.
 	Source func(ctx context.Context, query string, deliver func(Matches[T]))
 }
 
-// NewPicker panics without Query or List, for a List that is on the screen, and for Content
-// that is empty or mounted elsewhere. Source is first asked after an edit, by
-// [Picker.Reset] or by [Picker.Refresh]. An edit made while the picker is off the screen
-// takes effect when it returns.
+// NewPicker panics without Query or List, for a List that is on the screen or in another
+// picker, and for Content that is empty or mounted elsewhere. Source is first asked after an
+// edit, by [Picker.Reset] or by [Picker.Refresh]. An edit made while the picker is off the
+// screen takes effect when it returns.
 func NewPicker[T any](config PickerConfig[T]) *Picker[T] {
 	if config.Query == nil || config.List == nil {
 		panic("base: a picker needs Query and List")
+	}
+	if config.List.queried {
+		panic("base: the list belongs to another picker")
 	}
 	p := &Picker[T]{query: config.Query, list: config.List}
 	if config.Source != nil {
@@ -61,7 +65,10 @@ func NewPicker[T any](config PickerConfig[T]) *Picker[T] {
 		Element: scene.ElementConfig{Shortcut: p.answer, Attached: p.follow, Detached: p.suspend},
 	})
 	p.list.element.SetFocusable(nil)
-	p.list.keys.defaults, p.list.awaiting = pickerKeys, p.Pending
+	p.list.keys.defaults, p.list.queried = pickerKeys, true
+	if p.lookup != nil {
+		p.list.awaiting = p.Pending
+	}
 	p.follower = p.query.followers.add(p.list.element, nil, p.follow)
 	p.searched = new(p.query.Revision())
 	p.follow()
