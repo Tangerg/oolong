@@ -18,4 +18,5 @@ replace (
 	github.com/Tangerg/oolong/extensions/markdown v0.36.1 => ./extensions/markdown
 	github.com/Tangerg/oolong/extensions/mermaid v0.30.3 => ./extensions/mermaid
 	github.com/Tangerg/oolong/ui v0.44.0 => ./ui
+	github.com/Tangerg/oolong/ui v0.45.0 => ./ui
 )
