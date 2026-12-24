@@ -191,10 +191,10 @@ type FrameSink interface {
 	// again. The channel has one consumer and closes when the writer ends.
 	Changes() <-chan struct{}
 	Written() uint64
-	// WrittenAt returns the last frame that had been written completely at a time of this
-	// process's clock. It returns false if that cannot be known: during a write, after a
-	// failure, or too far back.
-	WrittenAt(at time.Time) (uint64, bool)
+	// WrittenAt tells how far the output had come at a time of this process's clock: every
+	// frame up to written was complete, and nothing after begun had been started. They
+	// differ during a write. known is false after a failure and too far back.
+	WrittenAt(at time.Time) (written, begun uint64, known bool)
 	Err() error
 	// Drain waits until the frames queued before the call are written or have failed.
 	Drain(timeout time.Duration) error
@@ -342,16 +342,18 @@ func (w *Writer) Queued() uint64 {
 // A frame written after a failed one does not count.
 func (w *Writer) Written() uint64 { return w.completion.latest() }
 
-// WrittenAt returns the last frame that had been written completely at at, a time of this
-// process's clock. It returns false if that cannot be known: during a write or exactly at
-// its start or end, after a failed write, before the writer existed, in the future, or
-// further back than CompletionHistory. The terminal may show a frame later than that.
-func (w *Writer) WrittenAt(at time.Time) (uint64, bool) {
+// WrittenAt tells how far the output had come at a time of this process's clock: every frame
+// up to written was complete, and nothing after begun had been started. They differ during a
+// write and at the instant of its start or end. known is false after a lost frame, before
+// the writer existed, in the future, and further back than CompletionHistory. The terminal
+// may show a frame later than that.
+func (w *Writer) WrittenAt(at time.Time) (written, begun uint64, known bool) {
 	return w.completion.at(at, time.Now())
 }
 
-// WrittenNow is [Writer.WrittenAt] for this moment. It suits input that did not come from
-// the terminal. Input that waited in a buffer needs the time of its arrival.
+// WrittenNow returns the last frame if no write is under way and none was lost. It suits
+// input that did not come from the terminal. Input that waited in a buffer needs
+// [Writer.WrittenAt] with the time of its arrival.
 func (w *Writer) WrittenNow() (uint64, bool) { return w.completion.now() }
 
 // Err returns the first delivery failure, joined with a later loss of the destination. A
@@ -475,6 +477,7 @@ func (w *Writer) run() {
 }
 
 func (w *Writer) recordFailure(err error) {
+	w.completion.fail(time.Now())
 	next := &deliveryError{cause: err}
 	if w.failure != nil {
 		next = &deliveryError{previous: w.failure, cause: next}
@@ -495,7 +498,7 @@ func (w *Writer) end(cause error) {
 			w.recordFailure(cause)
 		} else if w.failure == nil {
 			// A write that ended late must not vouch for the frames dropped after it.
-			w.completion.begin(w.processed+1, time.Now())
+			w.completion.fail(time.Now())
 			w.failure = ErrClosed
 		}
 		w.settled(w.queued)

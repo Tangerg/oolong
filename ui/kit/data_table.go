@@ -139,7 +139,13 @@ func (t *DataTable[T]) pressTitle(event scene.Event) scene.EventResult {
 	if !ok || !mouse.Presses(input.ButtonLeft) {
 		return scene.EventResult{}
 	}
-	columns, _ := event.Read(&t.geometry)
-	column, on := columns.ColumnAt(mouse.Pos.X)
-	return scene.EventResult{Consumed: on && t.controller.SortBy(column)}
+	type title struct {
+		column int
+		ok     bool
+	}
+	pressed, _ := event.Read(&t.geometry, func(columns TableLayout) title {
+		column, ok := columns.ColumnAt(mouse.Pos.X)
+		return title{column: column, ok: ok}
+	})
+	return scene.EventResult{Consumed: pressed.ok && t.controller.SortBy(pressed.column)}
 }

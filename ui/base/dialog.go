@@ -296,8 +296,8 @@ func (d *Dialog) handleEvent(event scene.Event) scene.EventResult {
 	if !ok {
 		return d.keys.Answer(event)
 	}
-	area, shown := event.Read(&d.presentation)
-	if !shown || !d.dismissOutside || !mouse.Presses(input.ButtonLeft) || mouse.Pos.In(area) {
+	inside, shown := event.Read(&d.presentation, mouse.Pos.In)
+	if !shown || inside || !d.dismissOutside || !mouse.Presses(input.ButtonLeft) {
 		return scene.EventResult{}
 	}
 	d.requestClose()

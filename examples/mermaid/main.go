@@ -128,9 +128,10 @@ func (s *diagramScreen) press(event scene.Event) scene.EventResult {
 	if !ok || !mouse.Presses(input.ButtonLeft) {
 		return scene.EventResult{}
 	}
-	buttons, _ := event.Read(&s.toolbar)
-	action, ok := buttonAt(buttons, mouse.Pos)
-	return scene.EventResult{Consumed: ok && s.act(action)}
+	action, _ := event.Read(&s.toolbar, func(buttons []toolbarButton) keymap.Action {
+		return buttonAt(buttons, mouse.Pos)
+	})
+	return scene.EventResult{Consumed: s.act(action)}
 }
 
 func (s *diagramScreen) act(action keymap.Action) bool {

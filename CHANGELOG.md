@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+A click, a drag or a turn of the wheel is no longer lost because your application was preparing or writing a frame when it arrived. It goes to what the terminal showed at that moment. With a part of the screen changing all the time, one click in twenty used to be lost, and two drags in five broke off.
+
+While a frame is written, the terminal may show it or the one before. A click then reaches a control if both frames have it at the same place with the same content.
+
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
@@ -9,6 +13,15 @@ The agent and composer examples follow cursor movement inside a word and replace
 In the standalone examples, a streamed Markdown table keeps the number in a header such as `2. item` when the separator arrives in chunks. Growing tables can reuse unchanged display rows.
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
+
+### Breaking changes
+
+#### ui
+
+- `core/scene.Event.Read` takes a question about the staged value and returns the answer: `event.Read(&layout, func(l Layout) int { return l.RowAt(y) })`. It used to return the value itself. A pointer that arrives during a write has an answer only if the old and the new frame give the same one, so ask for what decides and not for the whole value.
+- `core/term.FrameSink.WrittenAt` and `core/term.(*Writer).WrittenAt` return `written`, `begun` and `known`: every frame up to `written` was complete at that time, and nothing after `begun` had been started. During a write they differ, where the method used to report false. The function you pass to `core/scene.(*Root).CaptureInput` returns the same.
+- `core/scene.(*Root).CapturePresentedInput` accepts a pointer while a frame is being prepared.
+- A drag goes on if nobody can tell where its control was when a report arrived. That report used to cancel it. A release like that still does.
 
 ## [ui/v0.46.0] — 2026-12-24
 

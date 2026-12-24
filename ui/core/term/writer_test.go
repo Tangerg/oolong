@@ -438,9 +438,7 @@ func TestCloseReportsAbandonedFrames(t *testing.T) {
 			t.Fatalf("abandoned frame authorized input at %d", seq)
 		}
 		time.Sleep(time.Millisecond)
-		if seq, known := w.WrittenAt(time.Now()); known {
-			t.Fatalf("abandoned frame authorized later physical input at %d", seq)
-		}
+		checkWrittenAt(t, w, time.Now(), extent{})
 		if w.Written() != 1 || !errors.Is(w.Err(), term.ErrClosed) || len(dst.writes) != 1 {
 			t.Fatalf("written=%d, failure=%v, calls=%d", w.Written(), w.Err(), len(dst.writes))
 		}

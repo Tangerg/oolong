@@ -54,9 +54,9 @@ func (e *Editor) hit(point image.Point, width int, shown editorPresentation) (te
 
 // handleMouse gets ev in the coordinates of the text as it was drawn.
 func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
-	shown, _ := event.Read(&e.presentation)
+	over, _ := event.Read(&e.presentation, func(shown editorPresentation) bool { return ev.Pos.In(shown.visible) })
 	if ev.Action == input.WheelUp || ev.Action == input.WheelDown {
-		return e.handleWheel(ev, shown)
+		return over && e.handleWheel(ev)
 	}
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -68,7 +68,7 @@ func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
 		return ev.Releases(input.ButtonLeft) && e.endDrag()
 	case input.MouseDown:
 		e.endDrag()
-		if ev.Button != input.ButtonLeft || !ev.Pos.In(shown.visible) || !e.pointAt(ev.Pos, shown) {
+		if ev.Button != input.ButtonLeft || !over || !e.pointAt(event, ev.Pos) {
 			return false
 		}
 		e.endTyping()
@@ -76,33 +76,37 @@ func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
 		e.place(e.caret, e.caret)
 		return true
 	case input.MouseDrag:
-		return e.selection == editorDragging && ev.Drags(input.ButtonLeft) && e.pointAt(ev.Pos, shown)
+		return e.selection == editorDragging && ev.Drags(input.ButtonLeft) && e.pointAt(event, ev.Pos)
 	default:
 		return false
 	}
 }
 
 // pointAt ignores a point if the text has changed since it was on the screen.
-func (e *Editor) pointAt(point image.Point, shown editorPresentation) bool {
-	if shown.content != e.projectionKey() {
+func (e *Editor) pointAt(event scene.Event, point image.Point) bool {
+	type place struct {
+		at text.Position
+		ok bool
+	}
+	hit, _ := event.Read(&e.presentation, func(shown editorPresentation) place {
+		at, ok := shown.textPoint(point)
+		if !ok || shown.content != e.projectionKey() {
+			return place{}
+		}
+		position, ok := e.hit(at, shown.width, shown)
+		return place{at: position, ok: ok}
+	})
+	if !hit.ok {
 		return false
 	}
-	point, ok := shown.textPoint(point)
-	if !ok {
-		return false
-	}
-	position, ok := e.hit(point, shown.width, shown)
-	if !ok {
-		return false
-	}
-	e.moveTo(position)
+	e.moveTo(hit.at)
 	e.revealCursor()
 	return true
 }
 
 // handleWheel leaves the wheel to the surrounding control if all text is visible.
-func (e *Editor) handleWheel(ev input.Mouse, shown editorPresentation) bool {
-	if e.oneLine() || !ev.Pos.In(shown.visible) {
+func (e *Editor) handleWheel(ev input.Mouse) bool {
+	if e.oneLine() {
 		return false
 	}
 	if geometry := e.scroll.resolved(); geometry.max() == 0 {

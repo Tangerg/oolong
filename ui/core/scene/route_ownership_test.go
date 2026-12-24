@@ -79,7 +79,7 @@ func TestPointerChecksEachReceiverAndTheArrivalOfCapturedRelease(t *testing.T) {
 	}
 	draw(t, r, 4, 1, 0)
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
-	r.HandleInput(r.CaptureInput(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, At: time.Unix(1, 0)}, func(time.Time) (uint64, bool) { return 0, true }))
+	r.HandleInput(r.CaptureInput(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, At: time.Unix(1, 0)}, func(time.Time) (uint64, uint64, bool) { return 0, 0, true }))
 	if staleReleases != 0 || cancels != 1 {
 		t.Errorf("out-of-history release: releases=%d cancels=%d", staleReleases, cancels)
 	}
@@ -135,10 +135,10 @@ func TestInputReadsOnlyItsScenesProjectionIncludingNil(t *testing.T) {
 			return scene.EventResult{}
 		}
 		calls++
-		if x, ok := e.Read(&nilValue); !ok || x != nil {
+		if x, ok := e.Read(&nilValue, same); !ok || x != nil {
 			t.Error("staged nil reported absent")
 		}
-		if x, ok := e.Read(&elsewhere); ok {
+		if x, ok := e.Read(&elsewhere, same); ok {
 			t.Errorf("read foreign projection %d", x)
 		}
 		return scene.EventResult{Consumed: true}

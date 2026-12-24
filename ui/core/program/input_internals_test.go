@@ -178,7 +178,7 @@ func TestInputCompletionFailureUnwindsOnTheProgramOwner(t *testing.T) {
 			source := &pipeSource{events: make(chan input.Event, 1)}
 			source.events <- input.Mouse{Action: input.MouseDown}
 			close(source.events)
-			pipe := newInputPipe(t.Context(), root, Environment{}, source, source.events, func(time.Time) (uint64, bool) {
+			pipe := newInputPipe(t.Context(), root, Environment{}, source, source.events, func(time.Time) (uint64, uint64, bool) {
 				if exit == "Goexit" {
 					runtime.Goexit()
 				}

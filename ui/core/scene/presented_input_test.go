@@ -17,7 +17,7 @@ func TestPresentedInputUsesObservedPrefixWithoutClockOrdering(t *testing.T) {
 		draw(t, root, 1, 1, 1)
 		mouse := input.Mouse{Action: input.MouseDown, At: instant}
 		captured := root.CapturePresentedInput(mouse, 1)
-		root.HandleInput(mouseAt(root, instant, 1))
+		root.HandleInput(mouseDuring(root, instant, 0, 1))
 		if *hit != 0 {
 			t.Fatal("synthetic capture weakened physical arrival ordering")
 		}
@@ -57,13 +57,10 @@ func TestPresentedInputRejectsMissingGeometry(t *testing.T) {
 	draw(t, root, 1, 1, 1)
 	candidate, err := root.Prepare(grid.NewSurface(1, 1).View())
 	testcheck.NoError(t, err)
-	if root.CapturePresentedInput(mouse, 1).Input() != nil {
-		t.Fatal("pending frame admission accepted pointer intent")
+	if root.CapturePresentedInput(mouse, 1).Input() == nil {
+		t.Fatal("a frame in preparation hid the one that was shown")
 	}
 	candidate.Abort()
-	if root.CapturePresentedInput(mouse, 1).Input() == nil {
-		t.Fatal("aborted admission retained its input barrier")
-	}
 	draw(t, root, 1, 1, 2)
 	if root.CapturePresentedInput(mouse, 1).Input() != nil {
 		t.Fatal("evicted writer evidence acquired a newer projection")

@@ -189,8 +189,12 @@ func (s *Slider) handleEvent(event scene.Event) scene.EventResult {
 	if !s.pointer.gesture(event, mouse) {
 		return scene.EventResult{}
 	}
-	shown, _ := event.Read(&s.pointer.presentation)
-	s.ask(s.valueAt(mouse.Pos.X, shown.track))
+	value, known := event.Read(&s.pointer.presentation, func(shown pointerFrame) int {
+		return s.valueAt(mouse.Pos.X, shown.track)
+	})
+	if known {
+		s.ask(value)
+	}
 	return event.Result(true)
 }
 

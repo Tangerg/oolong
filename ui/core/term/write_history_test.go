@@ -10,7 +10,21 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestWrittenAtRejectsEqualCompletionTimestampsInEitherOrder(t *testing.T) {
+// extent is an answer of WrittenAt.
+type extent struct {
+	written, begun uint64
+	known          bool
+}
+
+func checkWrittenAt(t *testing.T, writer *term.Writer, at time.Time, want extent) {
+	t.Helper()
+	written, begun, known := writer.WrittenAt(at)
+	if got := (extent{written, begun, known}); got != want {
+		t.Fatalf("the output had come to %+v, want %+v", got, want)
+	}
+}
+
+func TestWrittenAtCannotOrderInputAndAWriteAtOneInstant(t *testing.T) {
 	for _, beforeWrite := range []bool{false, true} {
 		name := "input after write"
 		if beforeWrite {
@@ -24,9 +38,7 @@ func TestWrittenAtRejectsEqualCompletionTimestampsInEitherOrder(t *testing.T) {
 						t.Error(err)
 					}
 				}()
-				if sequence, known := writer.WrittenAt(time.Now()); known || sequence != 0 {
-					t.Fatalf("creation timestamp established writer lifetime: (%d, %t)", sequence, known)
-				}
+				checkWrittenAt(t, writer, time.Now(), extent{})
 				time.Sleep(time.Nanosecond)
 				if _, err := writer.Queue([]byte("first")); err != nil {
 					t.Fatal(err)
@@ -41,13 +53,9 @@ func TestWrittenAtRejectsEqualCompletionTimestampsInEitherOrder(t *testing.T) {
 				if !beforeWrite {
 					arrival = time.Now()
 				}
-				if sequence, known := writer.WrittenAt(arrival); known || sequence != 0 {
-					t.Fatalf("equal completion timestamp certified sequence (%d, %t)", sequence, known)
-				}
+				checkWrittenAt(t, writer, arrival, extent{1, 2, true})
 				time.Sleep(time.Nanosecond)
-				if sequence, known := writer.WrittenAt(time.Now()); !known || sequence != 2 {
-					t.Fatalf("distinct later timestamp = (%d, %t), want (2, true)", sequence, known)
-				}
+				checkWrittenAt(t, writer, time.Now(), extent{2, 2, true})
 			})
 		})
 	}
@@ -63,26 +71,17 @@ func TestWrittenAtRetainsOnlyProvableBoundedHistory(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		type completion struct {
-			at       time.Time
-			sequence uint64
-		}
-		var completed []completion
+		var completed []time.Time
 		for index, payload := range []string{"first", "second", "third"} {
 			time.Sleep(time.Millisecond)
 			sequence, err := writer.Queue([]byte(payload))
 			testcheck.NoError(t, err)
 			synctest.Wait()
 			time.Sleep(time.Millisecond)
-			during := time.Now()
-			if got, known := writer.WrittenAt(during); known {
-				t.Fatalf("blocked frame %d certified sequence %d", sequence, got)
-			}
+			during, writing := time.Now(), extent{sequence - 1, sequence, true}
+			checkWrittenAt(t, writer, during, writing)
 			if index == 1 {
-				first := completed[0]
-				if got, known := writer.WrittenAt(first.at); !known || got != first.sequence {
-					t.Fatalf("later write changed earlier evidence: (%d, %t), want (%d, true)", got, known, first.sequence)
-				}
+				checkWrittenAt(t, writer, completed[0], extent{1, 1, true})
 			}
 
 			// The completion must not have the same time as during.
@@ -90,28 +89,15 @@ func TestWrittenAtRetainsOnlyProvableBoundedHistory(t *testing.T) {
 			destination.release <- struct{}{}
 			testcheck.NoError(t, writer.Drain(time.Second))
 			time.Sleep(time.Millisecond)
-			after := time.Now()
-			if got, known := writer.WrittenAt(after); !known || got != sequence {
-				t.Fatalf("completed frame evidence = (%d, %t), want (%d, true)", got, known, sequence)
-			}
-			if got, known := writer.WrittenAt(during); known {
-				t.Fatalf("completion retroactively certified in-flight time as sequence %d", got)
-			}
-			completed = append(completed, completion{at: after, sequence: sequence})
+			completed = append(completed, time.Now())
+			checkWrittenAt(t, writer, completed[index], extent{sequence, sequence, true})
+			checkWrittenAt(t, writer, during, writing)
 			if index == 1 {
-				first := completed[0]
-				if got, known := writer.WrittenAt(first.at); !known || got != first.sequence {
-					t.Fatalf("new completion retargeted old time: (%d, %t), want (%d, true)", got, known, first.sequence)
-				}
+				checkWrittenAt(t, writer, completed[0], extent{1, 1, true})
 			}
 		}
-		if got, known := writer.WrittenAt(completed[0].at); known {
-			t.Fatalf("expired history was replaced by sequence %d", got)
-		}
-		second := completed[1]
-		if got, known := writer.WrittenAt(second.at); !known || got != second.sequence {
-			t.Fatalf("retained history = (%d, %t), want (%d, true)", got, known, second.sequence)
-		}
+		checkWrittenAt(t, writer, completed[0], extent{})
+		checkWrittenAt(t, writer, completed[1], extent{2, 2, true})
 	})
 }
 
@@ -138,8 +124,6 @@ func TestWrittenNowObservesCompletionWithoutClockAdvance(t *testing.T) {
 		if !time.Now().Equal(instant) {
 			t.Fatal("test advanced the clock before observing completion")
 		}
-		if _, settled := writer.WrittenAt(instant); settled {
-			t.Fatal("current observation changed physical arrival evidence")
-		}
+		checkWrittenAt(t, writer, instant, extent{})
 	})
 }

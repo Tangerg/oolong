@@ -148,8 +148,8 @@ func TestPhysicalInputUsesCompletionEvidenceBeforeOwnerNotification(t *testing.T
 							t.Fatal(err)
 						}
 						<-output.started
-						if _, known := writer.WrittenAt(time.Now()); known {
-							t.Fatal("in-progress write certified an input layout")
+						if written, begun, _ := writer.WrittenAt(time.Now()); written == begun {
+							t.Fatalf("a write in progress left no doubt about frame %d", written)
 						}
 						output.release <- struct{}{}
 						testcheck.NoError(t, writer.Drain(time.Second))

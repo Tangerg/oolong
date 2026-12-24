@@ -36,8 +36,11 @@ func draw(t *testing.T, r *scene.Root, width, height int, sequence uint64) {
 
 func capture(r *scene.Root, event input.Event) scene.CapturedInput {
 	sequence := r.Progress().WrittenSequence
-	return r.CaptureInput(event, func(time.Time) (uint64, bool) { return sequence, true })
+	return r.CaptureInput(event, func(time.Time) (uint64, uint64, bool) { return sequence, sequence, true })
 }
+
+// same asks for a whole projection.
+func same[T any](staged T) T { return staged }
 
 func item(key string, element scene.Element) scene.Item {
 	return scene.Item{Key: key, Size: layout.Fixed(1), Element: element}

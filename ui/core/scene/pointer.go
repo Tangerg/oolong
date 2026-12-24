@@ -2,7 +2,6 @@ package scene
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/Tangerg/oolong/ui/core/input"
 )
@@ -37,7 +36,7 @@ func (c capture) cancel(n *node) {
 	}
 }
 
-func (r *Root) mouse(mouse input.Mouse, snapshot *layoutSnapshot) bool {
+func (r *Root) mouse(mouse input.Mouse, shown shownFrames) bool {
 	turn := r.inputTurn
 	if mouse.Action == input.MouseCancel || mouse.Action == input.MouseDown {
 		previous := r.capture
@@ -56,19 +55,16 @@ func (r *Root) mouse(mouse input.Mouse, snapshot *layoutSnapshot) bool {
 		r.leave(mouse)
 		return false
 	}
-	if consumed, routed := r.capturedMouse(mouse, snapshot); routed {
+	if consumed, routed := r.capturedMouse(mouse, shown); routed {
 		return consumed
 	}
 	if mouse.Action == input.MouseDrag || mouse.Action == input.MouseUp {
 		return false
 	}
-	if snapshot == nil {
-		return false
-	}
-	return r.hitMouse(mouse, snapshot)
+	return r.hitMouse(mouse, shown)
 }
 
-func (r *Root) capturedMouse(mouse input.Mouse, snapshot *layoutSnapshot) (consumed, routed bool) {
+func (r *Root) capturedMouse(mouse input.Mouse, shown shownFrames) (consumed, routed bool) {
 	held := r.capture
 	if held.target.IsZero() || !mouse.Drags(held.button) && mouse.Action != input.MouseUp {
 		return false, false
@@ -81,9 +77,13 @@ func (r *Root) capturedMouse(mouse input.Mouse, snapshot *layoutSnapshot) (consu
 	if mouse.Action == input.MouseUp && !mouse.Releases(held.button) {
 		return false, true
 	}
-	placement, ok := snapshot.lookup(held.target)
-	q := r.route(n, mouse, snapshot)
-	if !ok || placement.content != held.content || q.check(held.target) != nil {
+	placed, ok := shown.lookup(held.target)
+	if !ok && len(shown) != 1 && mouse.Action == input.MouseDrag {
+		// Nobody knows where this report belongs, which says nothing about the gesture.
+		return true, true
+	}
+	q := r.route(n, mouse, shown)
+	if !ok || placed.content != held.content || q.check(held.target) != nil {
 		r.revokeCapture(mouse, held, n)
 		return true, true
 	}
@@ -103,7 +103,7 @@ func (r *Root) capturedMouse(mouse input.Mouse, snapshot *layoutSnapshot) (consu
 	if q.preview(n, mouse) {
 		return true, true
 	}
-	return q.dispatch(n, handle, mouse, placement.area).Consumed, true
+	return q.dispatch(n, handle, mouse, placed.origin).Consumed, true
 }
 
 // Routing can panic before the release reaches its handler, which then needs a cancellation.
@@ -136,75 +136,68 @@ func (r *Root) revokeCapture(mouse input.Mouse, held capture, n *node) {
 	}
 }
 
-func (r *Root) hitMouse(mouse input.Mouse, snapshot *layoutSnapshot) bool {
-	turn := r.inputTurn
-	for _, placement := range slices.Backward(snapshot.geometry) {
-		if !placement.hit || !mouse.Pos.In(placement.clip) {
-			continue
-		}
-		n := r.resolve(placement.target)
-		if n == nil {
-			return false
-		}
-		if !r.allowed(n) {
-			return r.modalPointer(mouse, snapshot)
-		}
-		q := r.route(n, mouse, snapshot)
-		if q.check(placement.target) != nil {
-			return false
-		}
-		r.hoverTo(n.target(), mouse, snapshot)
-		if r.inputTurn != turn || r.resolve(placement.target) == nil || r.hover != placement.target {
-			return true
-		}
-		return q.bubble(mouse)
+func (r *Root) hitMouse(mouse input.Mouse, shown shownFrames) bool {
+	target, known := shown.hit(mouse.Pos)
+	if !known {
+		return false
 	}
-	r.leave(mouse)
-	return false
+	if target.IsZero() {
+		r.leave(mouse)
+		return false
+	}
+	n := r.resolve(target)
+	if n == nil {
+		return false
+	}
+	if !r.allowed(n) {
+		return r.modalPointer(mouse, shown)
+	}
+	q := r.route(n, mouse, shown)
+	if q.check(target) != nil {
+		return false
+	}
+	turn := r.inputTurn
+	r.hoverTo(target, mouse, shown)
+	if r.inputTurn != turn || r.resolve(target) == nil || r.hover != target {
+		return true
+	}
+	return q.bubble(mouse)
 }
 
 // modalPointer gives a pointer that a modal layer blocks to that layer, so that what it
 // covers is no longer hovered.
-func (r *Root) modalPointer(mouse input.Mouse, snapshot *layoutSnapshot) bool {
+func (r *Root) modalPointer(mouse input.Mouse, shown shownFrames) bool {
 	modal := r.modal()
 	if modal == nil {
 		return false
 	}
-	if _, ok := snapshot.lookup(modal.target()); !ok {
+	if _, ok := shown.lookup(modal.target()); !ok {
 		return false
 	}
 	turn := r.inputTurn
-	q := r.route(modal, mouse, snapshot)
-	r.hoverTo(modal.target(), mouse, snapshot)
+	q := r.route(modal, mouse, shown)
+	r.hoverTo(modal.target(), mouse, shown)
 	if r.inputTurn != turn || r.hover != modal.target() {
 		return true
 	}
 	return q.bubble(mouse)
 }
 
-func (r *Root) currentGeometry(n *node, snapshot *layoutSnapshot) bool {
-	if !r.current(snapshot) {
-		return false
-	}
-	p, ok := snapshot.lookup(n.target())
-	return ok && r.contentVersion(n) == p.content
-}
-
-func (r *Root) hoverTo(target Target, mouse input.Mouse, snapshot *layoutSnapshot) {
+func (r *Root) hoverTo(target Target, mouse input.Mouse, shown shownFrames) {
 	if r.hover == target {
 		return
 	}
 	previous := r.hover
 	r.hover = target
 	if n := r.resolve(previous); n != nil && n.config.Handle != nil {
-		placement, _ := snapshot.lookup(previous)
+		placed, _ := shown.lookup(previous)
 		mouse.Action = input.MouseLeave
-		mouse.Pos = mouse.Pos.Sub(placement.area.Min)
-		n.config.Handle(Event{input: mouse, target: previous, route: inputRoute{layout: snapshot, pointer: true}})
+		mouse.Pos = mouse.Pos.Sub(placed.origin)
+		n.config.Handle(Event{input: mouse, target: previous, route: inputRoute{shown: shown, pointer: true}})
 	}
 }
 
-func (r *Root) leave(mouse input.Mouse) { r.hoverTo(Target{}, mouse, r.writtenGeometry()) }
+func (r *Root) leave(mouse input.Mouse) { r.hoverTo(Target{}, mouse, just(r.writtenGeometry())) }
 
 // Revoke the hit before application code runs. A newer hit on the same attachment replaces
 // the leave that is waiting.

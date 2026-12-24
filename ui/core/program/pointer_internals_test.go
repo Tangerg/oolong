@@ -65,9 +65,9 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 				return pointers, func() { released++ }, nil
 			},
 		}
-		pipe := newInputPipe(ctx, root, Environment{}, source, source.Events(), func(time.Time) (uint64, bool) {
+		pipe := newInputPipe(ctx, root, Environment{}, source, source.Events(), func(time.Time) (uint64, uint64, bool) {
 			t.Error("synthetic input was recaptured as physical input")
-			return 0, false
+			return 0, 0, false
 		}, Config{InputEvents: 1, InputBytes: 1})
 		defer func() { cancel(); <-pipe.done }()
 		capture := <-bound

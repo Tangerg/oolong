@@ -61,7 +61,7 @@ for _, form := range forms {
 
 ## 替换皮肤
 
-保留 base 控制器，在未挂载元素上设置绘制或测量槽；对已挂载元素设置会 panic。使用 core 的 text、grid、layout 原子能力绘制传入的 `scene.Frame`。从控制器读取值与状态。绘制使用候选几何，事件通过 `scene.Event.Read` 读取到达帧投影。
+保留 base 控制器，在未挂载元素上设置绘制或测量槽；对已挂载元素设置会 panic。使用 core 的 text、grid、layout 原子能力绘制传入的 `scene.Frame`。从控制器读取值与状态。绘制使用候选几何。处理事件时，通过 `scene.Event.Read` 向事件所属帧的投影提问，例如指针下是哪一行。
 
 标签和装饰文本使用 `line := text.Of(value, style)`，配合它的 `Width` 与 `Draw` 方法。控制字符过滤、字素边界和 tab stops 由同一文字投影解释。Tab 从该文字行自身的起点计算，移动或裁剪视图不会改变其列位置。`grid.View.Text` 是更底层的单元格写入能力，不展开 tab。
 

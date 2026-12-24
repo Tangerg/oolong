@@ -71,11 +71,11 @@ func drawToolbar(view grid.View, keys kit.KeyBindings, style grid.Style, picture
 	return buttons
 }
 
-func buttonAt(buttons []toolbarButton, at image.Point) (keymap.Action, bool) {
+func buttonAt(buttons []toolbarButton, at image.Point) keymap.Action {
 	for _, button := range buttons {
 		if at.In(button.area) {
-			return button.action, true
+			return button.action
 		}
 	}
-	return "", false
+	return ""
 }

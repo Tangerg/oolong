@@ -25,7 +25,7 @@ func TestInputReadsItsWrittenProjectionRatherThanNewAdmission(t *testing.T) {
 				if !ok || mouse.Action != input.MouseDown {
 					return scene.EventResult{}
 				}
-				row, ok := event.Read(&projection)
+				row, ok := event.Read(&projection, same)
 				if !ok {
 					t.Fatal("input lost its presentation projection")
 				}
@@ -58,7 +58,7 @@ func TestBufferedMouseTimestampAndGeometryInvalidation(t *testing.T) {
 		e := scene.NewElement(scene.ElementConfig{
 			Paint: func(frame scene.Frame) { projection.Stage(frame, value) },
 			Handle: func(event scene.Event) scene.EventResult {
-				if v, ok := event.Read(&projection); ok {
+				if v, ok := event.Read(&projection, same); ok {
 					hit = v
 				}
 				return scene.EventResult{Consumed: true}
@@ -74,7 +74,7 @@ func TestBufferedMouseTimestampAndGeometryInvalidation(t *testing.T) {
 		value = 2
 		draw(t, r, 5, 1, 2)
 		r.Wrote(2)
-		old := r.CaptureInput(input.Mouse{Action: input.MouseDown, At: at}, func(time.Time) (uint64, bool) { return 1, true })
+		old := r.CaptureInput(input.Mouse{Action: input.MouseDown, At: at}, func(time.Time) (uint64, uint64, bool) { return 1, 1, true })
 		r.HandleInput(old)
 		if hit != 1 {
 			t.Fatalf("buffer delay rewrote arrival geometry: %d", hit)
@@ -89,7 +89,7 @@ func TestBufferedMouseTimestampAndGeometryInvalidation(t *testing.T) {
 		}
 		draw(t, r, 6, 2, 3)
 		r.Wrote(3)
-		r.HandleInput(r.CaptureInput(input.Mouse{Action: input.MouseDown, At: at}, func(time.Time) (uint64, bool) { return 1, true }))
+		r.HandleInput(r.CaptureInput(input.Mouse{Action: input.MouseDown, At: at}, func(time.Time) (uint64, uint64, bool) { return 1, 1, true }))
 		if hit != 0 {
 			t.Fatal("expired timestamp was reinterpreted against newer geometry")
 		}

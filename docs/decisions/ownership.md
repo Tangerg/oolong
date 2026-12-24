@@ -72,7 +72,7 @@ A virtual window seeks by interval row totals. It reports an exact extent once i
 
 A virtual window takes a row offset and does not scroll by itself. Its elements have to be mounted before a frame is painted, while a `base.Scroll` settles its position during painting. A window that scrolled would also need a position that names an item, because rows move when an estimated height is measured. A `base.List` needs neither: it only draws its rows.
 
-A publication batch keeps its frozen content readable. Once the writer accepts the frame, the publisher needs only the receipt and byte charge until the writer reports completion. This lets a slow writer exert backpressure while releasing captured cells. During scene frame admission, the candidate holds the previous input history. Abort restores that history and commit publishes its bounded successor. Input arriving in the gap cannot acquire a hit map.
+A publication batch keeps its frozen content readable. Once the writer accepts the frame, the publisher needs only the receipt and byte charge until the writer reports completion. This lets a slow writer exert backpressure while releasing captured cells. During scene frame admission, input still sees the previous frames, with the candidate beside them. Commit adds the candidate to that bounded history and abort drops it. Input that arrives in the gap keeps both until then, because the writer may have shown the candidate before its commit.
 
 Command registration owns compact, immutable strings. Readers can share those strings and receive their own alias slices. A collection reads its items' keys, text and depths under its control's read-only borrow, including source refreshes before mounting.
 

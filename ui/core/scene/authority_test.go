@@ -106,7 +106,7 @@ func TestIntermediateWatermarkPublishesExactlyItsAdmittedLayout(t *testing.T) {
 	var row scene.Snapshot[uint64]
 	var value, hit uint64
 	leaf := scene.NewElement(scene.ElementConfig{Paint: func(f scene.Frame) { row.Stage(f, value) }, Handle: func(e scene.Event) scene.EventResult {
-		hit, _ = e.Read(&row)
+		hit, _ = e.Read(&row, same)
 		return scene.EventResult{Consumed: true}
 	}})
 	r := root(t, leaf)

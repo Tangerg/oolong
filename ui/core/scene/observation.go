@@ -391,7 +391,7 @@ func (b *observationBuilder) semanticNode(n *node, parent Target, semantic Seman
 		Target: budget.target(n.target()), Parent: budget.target(parent), Key: budget.text(n.config.Key),
 		Content: content, Semantic: semantic, TruncatedText: truncated,
 	}
-	if r.current(r.layout) {
+	if r.current(just(r.layout)) {
 		if placement, ok := r.layout.lookup(n.target()); ok {
 			entry.Bounds, entry.HasBounds = placement.clip, true
 		}

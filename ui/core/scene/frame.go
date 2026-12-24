@@ -3,6 +3,7 @@ package scene
 import (
 	"cmp"
 	"image"
+	"slices"
 	"time"
 
 	"github.com/Tangerg/oolong/ui/core/grid"
@@ -67,7 +68,7 @@ func (s *Snapshot[T]) Presented(element Element) (T, bool) {
 	}
 	n := element.node
 	frame := n.root.writtenGeometry()
-	if frame == nil || !n.root.currentGeometry(n, frame) {
+	if !n.root.currentGeometry(n, just(frame)) {
 		return zero, false
 	}
 	return s.in(frame)
@@ -217,14 +218,15 @@ func (r *Root) contentVersion(n *node) ContentVersion {
 type layoutSnapshot struct {
 	model    uint64
 	revision uint64
+	// sequence is the last output that the frame depends on, and zero before the commit.
 	sequence uint64
+	// since is the time of the commit for a frame without output of its own. The writer
+	// tells when any other frame was shown.
+	since    time.Time
 	geometry []geometry
 	byNode   map[NodeID]int
 	// projections holds the staged values by the identity of their snapshots.
 	projections map[*byte]any
-	admittedAt  time.Time
-	writeReady  time.Time
-	hasOutput   bool
 	epoch       *byte
 }
 
@@ -238,19 +240,27 @@ func (s *layoutSnapshot) lookup(target Target) (geometry, bool) {
 	return geometry{}, false
 }
 
+func (s *layoutSnapshot) hit(at image.Point) Target {
+	for _, placed := range slices.Backward(s.geometry) {
+		if placed.hit && at.In(placed.clip) {
+			return placed.target
+		}
+	}
+	return Target{}
+}
+
 // Prepared is a complete frame waiting for the writer. A Prepared must not be copied after
 // first use.
 type Prepared struct {
-	_        identity.NoCopy
-	root     *Root
-	tx       *transaction
-	layout   *layoutSnapshot
-	previous *inputGeometry
-	readyAt  time.Time
+	_      identity.NoCopy
+	root   *Root
+	tx     *transaction
+	layout *layoutSnapshot
 }
 
-// Commit publishes the frame under the sequence the writer gave it. Zero keeps the previous
-// sequence. [Root.Wrote] may already have reported it as written.
+// Commit publishes the frame under the sequence the writer gave it. Zero is for a frame
+// without output, which keeps the previous sequence and is in force at once. [Root.Wrote]
+// may already have reported the sequence as written.
 //
 // Commit panics if the frame was settled, if it belongs to another root, if the sequence
 // goes backwards, and during a projection.
@@ -260,7 +270,6 @@ func (p *Prepared) Commit(sequence uint64) {
 	}
 	p.requireSettlement()
 	r := p.root
-	p.layout.hasOutput = sequence != 0
 	committed := r.committedSequence()
 	sequence = cmp.Or(sequence, committed)
 	if sequence < committed {
@@ -270,11 +279,12 @@ func (p *Prepared) Commit(sequence uint64) {
 	p.tx.commit(p.layout.revision)
 	r.layout = p.layout
 	r.frames.admit(p.layout)
-	p.layout.admittedAt = time.Now()
-	if sequence > committed {
-		p.layout.writeReady = p.readyAt
+	if sequence == committed {
+		p.layout.since = time.Now()
 	}
-	p.settle(p.previous.withFrame(p.layout, r.inputHistory))
+	kept := r.history().layouts
+	kept = kept[max(0, len(kept)-r.inputHistory+1):]
+	p.settle(append(slices.Clip(kept), p.layout))
 	r.signal()
 }
 
@@ -286,14 +296,14 @@ func (p *Prepared) Abort() {
 	}
 	p.requireSettlement()
 	p.tx.abort()
-	p.settle(p.previous)
+	p.settle(p.root.history().layouts)
 }
 
 // A settled handle must keep neither old projections nor the scene.
-func (p *Prepared) settle(history *inputGeometry) {
-	p.root.published.Store(history)
+func (p *Prepared) settle(layouts []*layoutSnapshot) {
+	p.root.published.Store(&inputGeometry{layouts: layouts})
 	p.root.pending = nil
-	p.root, p.tx, p.layout, p.previous = nil, nil, nil, nil
+	p.root, p.tx, p.layout = nil, nil, nil
 }
 
 // A projection borrows the frame, so it cannot settle it.
@@ -342,10 +352,7 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 		state.publish(candidate)
 	}
 	r.pending = prepared
-	// A fast writer can finish before Commit returns, so a report may already belong to
-	// this frame.
-	prepared.readyAt = time.Now()
-	prepared.previous = r.published.Swap(&inputGeometry{pending: candidate})
+	r.published.Store(&inputGeometry{layouts: r.history().layouts, pending: candidate})
 	succeeded = true
 	return prepared, nil
 }
@@ -426,35 +433,10 @@ func (r *Root) InvalidateGeometry() {
 	}
 }
 
-type inputGeometry struct {
-	layouts []*layoutSnapshot
-	// pending may be copied by a reader on another goroutine, which must not look inside
-	// before the frame is settled.
-	pending *layoutSnapshot
-}
-
-func (g *inputGeometry) withFrame(snapshot *layoutSnapshot, limit int) *inputGeometry {
-	var previous []*layoutSnapshot
-	if g != nil {
-		start := max(0, len(g.layouts)-limit+1)
-		previous = g.layouts[start:]
-	}
-	layouts := make([]*layoutSnapshot, len(previous)+1)
-	copy(layouts, previous)
-	layouts[len(previous)] = snapshot
-	return &inputGeometry{layouts: layouts}
-}
-
-// current is the rule for everything that reads coordinates: snapshot is committed and was
-// not invalidated.
-func (r *Root) current(snapshot *layoutSnapshot) bool {
-	return snapshot != nil && snapshot.epoch == r.geometryEpoch
-}
-
 // A resize invalidates the coordinates even if the frame is written later. It still counts
 // as evidence of which modal layer was shown.
 func (r *Root) writtenGeometry() *layoutSnapshot {
-	if frame := r.frames.written; r.current(frame) {
+	if frame := r.frames.written; r.current(just(frame)) {
 		return frame
 	}
 	return nil

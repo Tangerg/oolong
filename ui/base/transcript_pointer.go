@@ -35,7 +35,6 @@ func (t *Transcript) handleEvent(event scene.Event) scene.EventResult {
 }
 
 func (t *Transcript) handleMouse(event scene.Event, mouse input.Mouse) bool {
-	presented, valid := event.Read(&t.presentation)
 	if t.scroll.HandleWheel(mouse) {
 		t.selection.cancel()
 		return true
@@ -45,30 +44,48 @@ func (t *Transcript) handleMouse(event scene.Event, mouse input.Mouse) bool {
 		t.selection.cancel()
 		return false
 	case input.MouseUp:
-		return mouse.Releases(input.ButtonLeft) && t.release(mouse, presented, valid)
+		return mouse.Releases(input.ButtonLeft) && t.release(event, mouse)
 	case input.MouseDown:
-		if !valid {
-			return false
-		}
-		return t.press(mouse, presented)
+		return t.press(event, mouse)
 	case input.MouseDrag:
-		if !valid {
-			return false
-		}
-		return t.drag(mouse, presented)
+		return t.drag(event, mouse)
 	default:
 		return false
 	}
 }
 
-func (t *Transcript) press(mouse input.Mouse, p transcriptPresentation) bool {
-	at, ok := p.pointAt(mouse.Pos, false)
-	if mouse.Button != input.ButtonLeft || p.layout.key.revision != t.revision || !ok {
+// presented returns the layout that the pointer was aimed at, unless the transcript has
+// changed since. Layouts with one key are the same.
+func (t *Transcript) presented(event scene.Event) (layout TranscriptLayout, current bool) {
+	key, ok := event.Read(&t.presentation, func(shown transcriptPresentation) transcriptLayoutKey {
+		layout = shown.layout
+		return layout.key
+	})
+	return layout, ok && key.revision == t.revision
+}
+
+// pointAt returns the cell under the pointer in the layout that it was aimed at.
+func (t *Transcript) pointAt(event scene.Event, mouse input.Mouse, nearest bool) (Point, bool) {
+	type cell struct {
+		at Point
+		ok bool
+	}
+	hit, _ := event.Read(&t.presentation, func(shown transcriptPresentation) cell {
+		at, ok := shown.pointAt(mouse.Pos, nearest)
+		return cell{at: at, ok: ok}
+	})
+	return hit.at, hit.ok
+}
+
+func (t *Transcript) press(event scene.Event, mouse input.Mouse) bool {
+	shown, current := t.presented(event)
+	at, ok := t.pointAt(event, mouse, false)
+	if mouse.Button != input.ButtonLeft || !current || !ok {
 		t.selection.Done()
 		return false
 	}
-	handled, changed := t.selection.press(mouse, p.layout, at)
-	pressed, row, found := p.layout.At(at.Row)
+	handled, changed := t.selection.press(mouse, shown, at)
+	pressed, row, found := shown.At(at.Row)
 	t.selection.gesture = TranscriptGesture{}
 	if found && handled {
 		kind := TranscriptClick
@@ -86,7 +103,7 @@ func (t *Transcript) press(mouse input.Mouse, p transcriptPresentation) bool {
 	return handled
 }
 
-func (t *Transcript) release(mouse input.Mouse, p transcriptPresentation, valid bool) bool {
+func (t *Transcript) release(event scene.Event, mouse input.Mouse) bool {
 	s := &t.selection
 	g := s.gesture
 	s.gesture = TranscriptGesture{}
@@ -94,20 +111,21 @@ func (t *Transcript) release(mouse input.Mouse, p transcriptPresentation, valid 
 	if g.Block == 0 {
 		return released
 	}
-	if !valid || p.layout.key.revision != t.revision {
+	shown, current := t.presented(event)
+	if !current {
 		return true
 	}
 	if s.Active() {
 		if g.Kind == TranscriptClick {
 			g.Kind = TranscriptDrag
 		}
-		if _, err := s.selected(p.layout); err != nil {
+		if _, err := s.selected(shown); err != nil {
 			return true
 		}
 		g.Range.Start, g.Range.End = s.Range()
 	} else {
-		at, hit := p.pointAt(mouse.Pos, false)
-		id, row, found := p.layout.At(at.Row)
+		at, hit := t.pointAt(event, mouse, false)
+		id, row, found := shown.At(at.Row)
 		if !hit || !found || id != g.Block || row != g.Row || g.Kind != TranscriptClick {
 			return true
 		}
@@ -118,26 +136,24 @@ func (t *Transcript) release(mouse input.Mouse, p transcriptPresentation, valid 
 	return true
 }
 
-func (t *Transcript) drag(mouse input.Mouse, p transcriptPresentation) bool {
+func (t *Transcript) drag(event scene.Event, mouse input.Mouse) bool {
 	if !t.selection.Dragging() || !mouse.Drags(input.ButtonLeft) {
 		return false
 	}
-	if p.layout.key.revision != t.revision {
-		return false
-	}
-	at, ok := p.pointAt(mouse.Pos, true)
-	if !ok {
+	shown, current := t.presented(event)
+	at, ok := t.pointAt(event, mouse, true)
+	if !current || !ok {
 		return false
 	}
 	t.selection.gesture.Kind = TranscriptDrag
-	selected, ok := p.layout.hit(at, true)
+	selected, ok := shown.hit(at, true)
 	if !ok {
 		return false
 	}
 	if selected.Start.Before(t.selection.Anchor()) {
-		return t.selection.Extend(p.layout, selected.Start)
+		return t.selection.Extend(shown, selected.Start)
 	}
-	return t.selection.Extend(p.layout, selected.End)
+	return t.selection.Extend(shown, selected.End)
 }
 
 type transcriptPresentation struct {

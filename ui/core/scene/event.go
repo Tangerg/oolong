@@ -28,16 +28,16 @@ type Event struct {
 type inputRoute struct {
 	root            *Root
 	origin          Target
-	layout          *layoutSnapshot
+	shown           shownFrames
 	turn, focusTurn *byte
 	pointer         bool
 	// crossesModal lets shortcuts reach the elements that contain the active modal layer.
 	crossesModal bool
 }
 
-func (r *Root) route(n *node, event input.Event, snapshot *layoutSnapshot) inputRoute {
+func (r *Root) route(n *node, event input.Event, shown shownFrames) inputRoute {
 	_, pointer := event.(input.Mouse)
-	return inputRoute{root: r, origin: n.target(), layout: snapshot, turn: r.inputTurn, focusTurn: r.focusTurn, pointer: pointer}
+	return inputRoute{root: r, origin: n.target(), shown: shown, turn: r.inputTurn, focusTurn: r.focusTurn, pointer: pointer}
 }
 
 func (q inputRoute) check(target Target) error {
@@ -68,7 +68,7 @@ func (q inputRoute) checkTarget(target Target) error {
 	if !q.eligible(n) {
 		return ErrUnavailable
 	}
-	if q.pointer && !q.root.currentGeometry(n, q.layout) {
+	if q.pointer && !q.root.currentGeometry(n, q.shown) {
 		return ErrStale
 	}
 	return nil
@@ -86,40 +86,46 @@ func (e Event) Input() input.Event { return e.input }
 
 func (e Event) Target() Target { return e.target }
 
-// Read returns what the frame this input belongs to staged for snapshot. For a pointer that
-// is the frame the pointer was aimed at, and otherwise the latest one. It reports false if
-// the frame staged nothing.
+// Read asks about what the frame this input belongs to staged for snapshot. For a pointer
+// that is the frame the pointer was aimed at, and otherwise the latest one. It reports false
+// if the frame staged nothing.
+//
+// A pointer that arrives during a write may be aimed at the new frame or at the one before.
+// Read then reports false unless ask has the same answer for both, so ask only for what
+// decides, such as the row under the pointer.
 //
 // After [Root.InvalidateGeometry] it also reports false for other input, until the next
 // frame. Keys still follow focus then, so an action that needs no geometry must not take
 // false for a refusal.
-func (e Event) Read[T any](snapshot *Snapshot[T]) (T, bool) {
-	var zero T
-	layout := e.route.layout
-	if !e.route.pointer {
-		r := e.route.root
-		if r == nil || !r.current(r.layout) {
-			return zero, false
+func (e Event) Read[T any, R comparable](snapshot *Snapshot[T], ask func(T) R) (R, bool) {
+	var none R
+	if snapshot == nil {
+		return none, false
+	}
+	frames := e.route.shown
+	if r := e.route.root; !e.route.pointer {
+		if r == nil || !r.current(just(r.layout)) {
+			return none, false
 		}
-		layout = r.layout
+		frames = just(r.layout)
 	}
-	if layout == nil || snapshot == nil {
-		return zero, false
-	}
-	return snapshot.in(layout)
+	return frames.agreed(func(frame *layoutSnapshot) (R, bool) {
+		staged, ok := snapshot.in(frame)
+		if !ok {
+			return none, false
+		}
+		return ask(staged), true
+	})
 }
 
 // CurrentLayout reports whether the input belongs to the latest frame and that frame is
-// still valid.
+// still valid. It is false for a pointer that may be aimed at the frame before.
 func (e Event) CurrentLayout() bool {
 	r := e.route.root
-	if r == nil || r.closed {
+	if r == nil || !r.current(just(r.layout)) {
 		return false
 	}
-	if !e.route.pointer {
-		return r.current(r.layout)
-	}
-	return r.layout == e.route.layout && r.current(e.route.layout)
+	return !e.route.pointer || len(e.route.shown) == 1 && e.route.shown[0] == r.layout
 }
 
 func (e Event) checkDelivery() error {
@@ -167,19 +173,18 @@ func (e Event) Capture() error {
 	if !ok || mouse.Action != input.MouseDown {
 		return ErrInvalid
 	}
-	placement, _ := e.route.layout.lookup(e.target)
-	e.route.root.capture = capture{target: e.target, button: mouse.Button, content: placement.content, press: e.route.turn}
+	placed, _ := e.route.shown.lookup(e.target)
+	e.route.root.capture = capture{target: e.target, button: mouse.Button, content: placed.content, press: e.route.turn}
 	return nil
 }
 
 // CapturedInput is input tied to the layout it was aimed at. A later layout cannot change
 // its target.
 type CapturedInput struct {
-	bytes           int
-	input           input.Event
-	root            *Root
-	layout          *layoutSnapshot
-	pendingSequence uint64
+	bytes int
+	input input.Event
+	root  *Root
+	aim   aim
 }
 
 func (c CapturedInput) Input() input.Event { return c.input }
@@ -187,13 +192,17 @@ func (c CapturedInput) Input() input.Event { return c.input }
 // ByteSize is what the input costs in a queue.
 func (c CapturedInput) ByteSize() int { return c.bytes }
 
-// CaptureInput ties input from the terminal to the last layout that was written when it
-// arrived: at Mouse.At, or now if that is zero. writtenAt must be pure and safe for
-// concurrent use, and must report false when it does not know. Without that answer the
-// pointer hits nothing. Invalid input returns a zero capture.
+// CaptureInput ties input from the terminal to the layout that was shown when it arrived: at
+// Mouse.At, or now if that is zero. writtenAt tells how far the output had come at a time:
+// every frame up to written was complete, and nothing after begun had been started. It must
+// be pure and safe for concurrent use. Invalid input returns a zero capture.
+//
+// During a write either of two layouts may have been shown. The pointer reaches a control
+// then only if both have it in the same place with the same content. It hits nothing if
+// writtenAt reports false or the layout is no longer kept.
 //
 // CaptureInput and CapturePresentedInput may run on any goroutine.
-func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64, bool)) CapturedInput {
+func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (written, begun uint64, known bool)) CapturedInput {
 	size, err := input.Validate(event)
 	if err != nil {
 		return CapturedInput{}
@@ -201,25 +210,13 @@ func (r *Root) CaptureInput(event input.Event, writtenAt func(time.Time) (uint64
 	event = input.Stamp(event, time.Now())
 	captured := CapturedInput{bytes: size, input: event, root: r}
 	mouse, pointer := event.(input.Mouse)
-	if !pointer {
+	if !pointer || writtenAt == nil {
 		return captured
 	}
-	if writtenAt == nil {
-		return captured
+	// Ask the writer first. Whatever it has begun by then is in the history or pending.
+	if written, begun, known := writtenAt(mouse.At); known {
+		captured.aim = r.history().shownAt(mouse.At, written, begun)
 	}
-	sequence, known := writtenAt(mouse.At)
-	if !known {
-		return captured
-	}
-	history := r.published.Load()
-	if history != nil && history.pending != nil {
-		if sequence != 0 {
-			captured.layout = history.pending
-			captured.pendingSequence = sequence
-		}
-		return captured
-	}
-	captured.layout = history.layoutAt(sequence, &mouse.At)
 	return captured
 }
 
@@ -232,35 +229,11 @@ func (r *Root) CapturePresentedInput(mouse input.Mouse, sequence uint64) Capture
 	if err != nil {
 		return CapturedInput{}
 	}
-	layout := r.published.Load().layoutAt(sequence, nil)
-	if layout == nil {
+	aimed, known := r.history().shownAs(sequence)
+	if !known {
 		return CapturedInput{}
 	}
-	return CapturedInput{bytes: size, input: input.Stamp(mouse, time.Now()), root: r, layout: layout}
-}
-
-// Only a sequence of its own proves when this layout was written.
-func (s *layoutSnapshot) matchesWrite(sequence uint64, at time.Time) bool {
-	return s.sequence == sequence && !s.writeReady.IsZero() &&
-		at.After(s.writeReady) && !at.Equal(s.admittedAt)
-}
-
-func (g *inputGeometry) layoutAt(sequence uint64, arrived *time.Time) *layoutSnapshot {
-	if g == nil {
-		return nil
-	}
-	for _, snapshot := range slices.Backward(g.layouts) {
-		if snapshot.sequence > sequence {
-			continue
-		}
-		if arrived == nil || arrived.After(snapshot.admittedAt) || snapshot.matchesWrite(sequence, *arrived) {
-			return snapshot
-		}
-		if arrived.Equal(snapshot.admittedAt) || snapshot.hasOutput {
-			return nil
-		}
-	}
-	return nil
+	return CapturedInput{bytes: size, input: input.Stamp(mouse, time.Now()), root: r, aim: aimed}
 }
 
 // Handle sends synthetic input to the last written layout. Input from the terminal needs
@@ -270,7 +243,7 @@ func (r *Root) Handle(event input.Event) bool {
 	if err != nil {
 		return false
 	}
-	return r.HandleInput(CapturedInput{bytes: size, input: event, root: r, layout: r.frames.written})
+	return r.HandleInput(CapturedInput{bytes: size, input: event, root: r, aim: aim{frames: just(r.writtenGeometry())}})
 }
 
 // HandleInput sends captured input to targets that are still attached and eligible.
@@ -293,10 +266,11 @@ func (r *Root) HandleInput(event CapturedInput) bool {
 	}
 	var consumed bool
 	if mouse, ok := event.input.(input.Mouse); ok {
-		if !r.current(event.layout) || (event.pendingSequence != 0 && !event.layout.matchesWrite(event.pendingSequence, mouse.At)) {
-			event.layout = nil
+		shown := event.aim.settled()
+		if !r.current(shown) {
+			shown = nil
 		}
-		consumed = r.mouse(mouse, event.layout)
+		consumed = r.mouse(mouse, shown)
 	} else {
 		consumed = r.keyboard(event.input)
 	}
@@ -401,7 +375,7 @@ func (q inputRoute) preview(start *node, event input.Event) bool {
 	}
 	var path []*node
 	modal := q.root.modal()
-	if q.pointer && modal != nil && !q.root.currentGeometry(modal, q.layout) {
+	if q.pointer && modal != nil && !q.root.currentGeometry(modal, q.shown) {
 		return true
 	}
 	for n := start; n != nil; n = n.parent {
@@ -439,18 +413,17 @@ func (q inputRoute) offer(n *node, handle func(Event) EventResult, event input.E
 	if handle == nil {
 		return EventResult{}
 	}
-	var area image.Rectangle
+	var placed placement
 	if q.pointer {
-		p, ok := q.layout.lookup(n.target())
-		if !ok {
+		var ok bool
+		if placed, ok = q.shown.lookup(n.target()); !ok {
 			return EventResult{Consumed: true}
 		}
-		area = p.area
 	}
-	return q.dispatch(n, handle, event, area)
+	return q.dispatch(n, handle, event, placed.origin)
 }
 
-func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event input.Event, area image.Rectangle) EventResult {
+func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event input.Event, origin image.Point) EventResult {
 	target := n.target()
 	if q.check(target) != nil {
 		return EventResult{Consumed: true}
@@ -459,7 +432,7 @@ func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event inpu
 		return EventResult{}
 	}
 	if mouse, ok := event.(input.Mouse); ok {
-		mouse.Pos = mouse.Pos.Sub(area.Min)
+		mouse.Pos = mouse.Pos.Sub(origin)
 		event = mouse
 	}
 	r := q.root

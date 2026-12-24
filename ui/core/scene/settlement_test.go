@@ -67,7 +67,7 @@ func TestWriterConfirmationBeforeCommitSettlesTheAdmittedFrame(t *testing.T) {
 				Element: scene.NewElement(scene.ElementConfig{
 					Paint: func(frame scene.Frame) { projection.Stage(frame, 42) },
 					Handle: func(event scene.Event) scene.EventResult {
-						hit, _ = event.Read(&projection)
+						hit, _ = event.Read(&projection, same)
 						return scene.EventResult{Consumed: true}
 					},
 				}),

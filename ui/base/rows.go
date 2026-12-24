@@ -231,8 +231,8 @@ func (l *rows[T]) publish(change func() (order []int, cursor int)) bool {
 // Hit returns the row under a point of the control, as the last complete frame showed it.
 // It returns false beside the rows, before the first frame and after a change of the rows.
 func (l *rows[T]) Hit(point image.Point) (int, bool) {
-	spot, hit := l.presentation.Value().spot(point, l.contentRevision)
-	return spot.row, hit
+	spot := l.presentation.Value().spot(point, l.contentRevision)
+	return spot.row, spot.hit
 }
 
 func (l *rows[T]) handleEvent(event scene.Event) scene.EventResult {
@@ -286,23 +286,32 @@ func (l *rows[T]) mouse(event scene.Event, report input.Mouse) bool {
 	if l.presentation.Value().tracked {
 		defer l.element.Invalidate()
 	}
-	shown, _ := event.Read(&l.presentation)
 	switch report.Action {
 	case input.WheelUp, input.WheelDown:
-		return l.wheel(report, shown)
+		return l.wheel(event, report)
 	case input.MouseDown:
-		return l.press(event, report, shown)
+		return l.press(event, report)
 	case input.MouseDrag:
-		return l.drag(event, report, shown)
+		return l.drag(event, report)
 	case input.MouseUp:
-		return l.release(event, report, shown)
+		return l.release(event, report)
 	default:
-		return l.pointer.handle(event, report) && shown.tracked
+		tracked, _ := event.Read(&l.presentation, func(shown rowsFrame) bool { return shown.tracked })
+		return l.pointer.handle(event, report) && tracked
 	}
 }
 
-func (l *rows[T]) wheel(report input.Mouse, shown rowsFrame) bool {
-	if !report.Pos.In(shown.visible) {
+// under returns the spot that the pointer was aimed at.
+func (l *rows[T]) under(event scene.Event, report input.Mouse) rowSpot {
+	spot, _ := event.Read(&l.presentation, func(shown rowsFrame) rowSpot {
+		return shown.spot(report.Pos, l.contentRevision)
+	})
+	return spot
+}
+
+func (l *rows[T]) wheel(event scene.Event, report input.Mouse) bool {
+	over, _ := event.Read(&l.presentation, func(shown rowsFrame) bool { return report.Pos.In(shown.visible) })
+	if !over {
 		return false
 	}
 	l.pointer.Left()
@@ -313,10 +322,10 @@ func (l *rows[T]) wheel(report input.Mouse, shown rowsFrame) bool {
 	return l.scroll.HandleWheel(report)
 }
 
-func (l *rows[T]) press(event scene.Event, report input.Mouse, shown rowsFrame) bool {
+func (l *rows[T]) press(event scene.Event, report input.Mouse) bool {
 	l.pointer.Left()
-	spot, hit := shown.spot(report.Pos, l.contentRevision)
-	if report.Button != input.ButtonLeft || !hit || !l.pointer.handle(event, report) {
+	spot := l.under(event, report)
+	if report.Button != input.ButtonLeft || !spot.hit || !l.pointer.handle(event, report) {
 		return false
 	}
 	l.pressed = spot
@@ -324,27 +333,27 @@ func (l *rows[T]) press(event scene.Event, report input.Mouse, shown rowsFrame) 
 	return true
 }
 
-func (l *rows[T]) drag(event scene.Event, report input.Mouse, shown rowsFrame) bool {
+func (l *rows[T]) drag(event scene.Event, report input.Mouse) bool {
 	if !l.pointer.handle(event, report) {
 		return false
 	}
-	spot, hit := shown.spot(report.Pos, l.contentRevision)
-	if !hit || spot != l.pressed {
-		l.pressed.row = -1
+	spot := l.under(event, report)
+	if spot != l.pressed {
+		l.pressed = rowSpot{}
 	}
-	if hit {
+	if spot.hit {
 		l.Select(spot.row)
 	}
-	return hit
+	return spot.hit
 }
 
-func (l *rows[T]) release(event scene.Event, report input.Mouse, shown rowsFrame) bool {
+func (l *rows[T]) release(event scene.Event, report input.Mouse) bool {
 	if !l.pointer.handle(event, report) {
 		return false
 	}
 	if l.pointer.Clicked(input.ButtonLeft) {
-		spot, hit := shown.spot(report.Pos, l.contentRevision)
-		if action := cmp.Or(spot.action, l.click); hit && spot == l.pressed && action != "" {
+		spot := l.under(event, report)
+		if action := cmp.Or(spot.action, l.click); spot.hit && spot == l.pressed && action != "" {
 			l.handles(spot.row, action)
 		}
 	}
@@ -416,7 +425,7 @@ func (l *rows[T]) point(pointer *rowPointer, row int, area image.Rectangle) {
 	at, _ := l.pointer.Position()
 	pointer.origin, pointer.at = area.Min, at.Sub(area.Min)
 	pointer.over, pointer.claimed = l.pointer.Over() && at.In(area), false
-	pointer.pressed = l.pointer.Pressing() && l.pressed.row == row
+	pointer.pressed = l.pointer.Pressing() && l.pressed.hit && l.pressed.row == row
 	pointer.action = l.pressed.action
 }
 
@@ -491,8 +500,10 @@ func (r rowLayout) rowAt(point image.Point) int {
 	return point.Y
 }
 
-// rowSpot is a row and, if the point is on a target, the action of the target.
+// rowSpot is the row at a point and, if the point is on a target, the action of the
+// target. Without a hit it is zero.
 type rowSpot struct {
+	hit    bool
 	row    int
 	action keymap.Action
 }
@@ -514,19 +525,20 @@ func (f rowsFrame) area(row int) image.Rectangle {
 
 func (f rowsFrame) shows(row int) bool { return row >= 0 && f.area(row).Overlaps(f.visible) }
 
-// spot returns false if the rows have changed since the frame.
-func (f rowsFrame) spot(point image.Point, revision uint64) (rowSpot, bool) {
+// spot hits nothing if the rows have changed since the frame.
+func (f rowsFrame) spot(point image.Point, revision uint64) rowSpot {
 	if f.contentRevision != revision || !point.In(f.visible) {
-		return rowSpot{}, false
+		return rowSpot{}
 	}
-	spot := rowSpot{row: f.rowAt(point.Add(image.Pt(0, f.first)))}
-	if spot.row < 0 {
-		return rowSpot{}, false
+	row := f.rowAt(point.Add(image.Pt(0, f.first)))
+	if row < 0 {
+		return rowSpot{}
 	}
+	spot := rowSpot{hit: true, row: row}
 	if i := slices.IndexFunc(f.targets, func(target rowTarget) bool { return point.In(target.area) }); i >= 0 {
 		spot.action = f.targets[i].action
 	}
-	return spot, true
+	return spot
 }
 
 // Subscribe calls callback on the UI goroutine after every change of the rows or the

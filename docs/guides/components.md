@@ -61,7 +61,7 @@ Give each reorderable tab a unique `base.Tab.Key`. Calling `Tabs.Set` then prese
 
 ## Replace a skin
 
-Keep the base controller and set its unmounted element's paint or measure slot; setting a slot on a mounted element panics. Draw the supplied `scene.Frame` using core text, grid and layout primitives. Read the controller for value and state. Use the provided candidate geometry for paint; events use the arrival-frame projection through `scene.Event.Read`.
+Keep the base controller and set its unmounted element's paint or measure slot; setting a slot on a mounted element panics. Draw the supplied `scene.Frame` using core text, grid and layout primitives. Read the controller for value and state. Use the provided candidate geometry for paint. In an event, ask the projection of the frame it belongs to with `scene.Event.Read`, for example for the row under the pointer.
 
 For labels and decorative text, create `line := text.Of(value, style)` and use its `Width` and `Draw` methods together. The text projection owns control filtering, grapheme boundaries and tab stops. Tabs start at that line's own origin, so moving or clipping the view does not change its columns. `grid.View.Text` is the lower-level cell writer and does not expand tabs.
 

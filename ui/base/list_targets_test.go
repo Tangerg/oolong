@@ -93,6 +93,9 @@ func TestARowSeesThePointerOnItsPartsAndOnItself(t *testing.T) {
 		if seen["two"] != test.want {
 			t.Fatalf("%s: the row saw %+v, want %+v", test.name, seen["two"], test.want)
 		}
+		if seen["one"].pressed || seen["three"].pressed {
+			t.Fatalf("%s: a row that was never pressed looks pressed", test.name)
+		}
 	}
 	if seen["one"] != (sight{hovered: true, pinHovered: true}) || seen["three"] != (sight{}) {
 		t.Fatalf("the other rows saw %+v and %+v", seen["one"], seen["three"])

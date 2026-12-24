@@ -1,6 +1,7 @@
 package term
 
 import (
+	"cmp"
 	"sync"
 	"time"
 )
@@ -8,8 +9,11 @@ import (
 // writeHistory tells which frames the terminal had received at a given time. During a
 // write, nobody knows how much of the frame has arrived.
 type writeHistory struct {
-	mu               sync.RWMutex
-	opened           time.Time
+	mu     sync.RWMutex
+	opened time.Time
+	// failed is when a frame was lost. What is written after it does not count, because the
+	// terminal may show anything by then.
+	failed           time.Time
 	limit            int
 	started, written uint64
 	records          []writeRecord
@@ -43,11 +47,20 @@ func (h *writeHistory) complete(sequence uint64, at time.Time) {
 }
 
 func (h *writeHistory) completeLocked(sequence uint64, at time.Time) {
-	if sequence != h.written+1 {
+	if !h.failed.IsZero() {
 		return
 	}
 	h.record(sequence).completed = at
 	h.written = sequence
+}
+
+// fail keeps the first failure.
+func (h *writeHistory) fail(at time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failed.IsZero() {
+		h.failed = at
+	}
 }
 
 func (h *writeHistory) latest() uint64 {
@@ -59,17 +72,19 @@ func (h *writeHistory) latest() uint64 {
 func (h *writeHistory) now() (uint64, bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	if h.started != h.written {
+	if h.started != h.written || !h.failed.IsZero() {
 		return 0, false
 	}
 	return h.written, true
 }
 
-func (h *writeHistory) at(at, now time.Time) (uint64, bool) {
+// at answers for [Writer.WrittenAt]. A write that began or ended at that very instant may
+// or may not have.
+func (h *writeHistory) at(at, now time.Time) (written, begun uint64, known bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	if at.IsZero() || !at.After(h.opened) || at.After(now) {
-		return 0, false
+	if !at.After(h.opened) || at.After(now) || !h.failed.IsZero() && !at.Before(h.failed) {
+		return 0, 0, false
 	}
 	evicted := h.started - uint64(len(h.records))
 	for seq := h.started; seq > evicted; seq-- {
@@ -77,10 +92,17 @@ func (h *writeHistory) at(at, now time.Time) (uint64, bool) {
 		if at.Before(record.started) {
 			continue
 		}
-		if record.completed.IsZero() || !at.After(record.completed) {
-			return 0, false
+		begun = cmp.Or(begun, seq)
+		if !record.completed.IsZero() && at.After(record.completed) {
+			return seq, begun, true
 		}
-		return seq, true
+		if at.After(record.started) {
+			// The frame before was complete when this one began.
+			return seq - 1, begun, true
+		}
 	}
-	return 0, evicted == 0
+	if evicted != 0 {
+		return 0, 0, false
+	}
+	return 0, begun, true
 }
