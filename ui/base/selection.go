@@ -41,23 +41,18 @@ var ErrStaleSelection = errors.New("base: selected content revision is unavailab
 // so a resize does not change it. A method that takes a position panics for an unknown
 // affinity, and nothing has changed then.
 type Selection struct {
-	element         scene.Element
-	clicks          Clicks
-	clickProjection selectionClickProjection
-	anchor, extent  TextPoint
-	digest          uint64
-	phase           selectionPhase
-	// pressed is the cell where a drag began. If the pointer never leaves it, the release
-	// selects nothing.
-	pressed TextRange
-	gesture TranscriptGesture
-}
-
-// selectionClickProjection ends a run of clicks when a reflow or a scroll has put other
-// text under the pointer.
-type selectionClickProjection struct {
-	layout transcriptLayoutKey
-	origin image.Point
+	element        scene.Element
+	clicks         Clicks
+	anchor, extent TextPoint
+	digest         uint64
+	phase          selectionPhase
+	// start is where a drag began. A drag that is still there on its release selects
+	// nothing.
+	start TextRange
+	// pressed is what the last press hit, and gesture what the press has become so far, or
+	// zero once it is over.
+	pressed transcriptHit
+	gesture GestureKind
 }
 
 type selectionPhase uint8
@@ -75,8 +70,8 @@ func (s *Selection) Begin(p TextPoint) {
 	if err := p.Position.Affinity.Validate(); err != nil {
 		panic(err)
 	}
-	s.pressed = TextRange{}
-	if s.setRange(TextRange{Start: p, End: p}, 0, true) {
+	s.start = TextRange{Start: p, End: p}
+	if s.setRange(s.start, 0, true) {
 		s.element.Invalidate()
 	}
 }
@@ -106,8 +101,8 @@ func (s *Selection) release() bool {
 	if s.phase != selectionDragging {
 		return false
 	}
-	if s.anchor == s.pressed.Start && s.extent == s.pressed.End {
-		s.anchor, s.extent, s.phase = TextPoint{}, TextPoint{}, selectionNone
+	if s.anchor == s.start.Start && s.extent == s.start.End {
+		s.drop()
 	} else {
 		s.phase = selectionHeld
 	}
@@ -118,7 +113,7 @@ func (s *Selection) release() bool {
 // Done ends a drag and keeps the selection.
 func (s *Selection) Done() {
 	requireMutable(s.element)
-	s.gesture = TranscriptGesture{}
+	s.gesture = 0
 	if s.endDrag() {
 		s.element.Invalidate()
 	}
@@ -132,27 +127,32 @@ func (s *Selection) endDrag() bool {
 	return true
 }
 
-func (s *Selection) press(mouse input.Mouse, source TranscriptLayout, at Point) (handled, changed bool) {
-	projection := selectionClickProjection{layout: source.key, origin: mouse.Pos.Sub(image.Pt(at.Col, at.Row))}
-	if s.clickProjection != projection {
-		s.clicks.Reset()
-		s.clickProjection = projection
-	}
-	switch s.clicks.Press(mouse) {
-	case wordClicks:
-		if word, ok := source.wordAt(at); ok {
-			return true, s.setRange(word, 0, false)
-		}
-	case lineClicks:
-		if line, ok := source.lineAt(at); ok {
-			return true, s.setRange(line, 0, false)
-		}
-	}
-	cell, ok := source.hit(at, true)
+// press accepts a click on text that has changed since it was shown, but selects nothing
+// there.
+func (s *Selection) press(mouse input.Mouse, spot transcriptSpot, unchanged bool) (handled, changed bool) {
+	s.pressed, s.gesture = spot.hit, 0
+	clicks := s.clicks.Press(mouse)
+	cell, ok := spot.layout.hit(spot.at, true)
 	if !ok {
 		return false, s.endDrag()
 	}
-	s.pressed = cell
+	s.gesture = TranscriptClick
+	if !unchanged {
+		return true, s.drop()
+	}
+	switch clicks {
+	case wordClicks:
+		if word, ok := spot.layout.wordAt(spot.at); ok {
+			s.gesture = TranscriptWord
+			return true, s.setRange(word, 0, false)
+		}
+	case lineClicks:
+		if line, ok := spot.layout.lineAt(spot.at); ok {
+			s.gesture = TranscriptLine
+			return true, s.setRange(line, 0, false)
+		}
+	}
+	s.start = cell
 	return true, s.setRange(cell, 0, true)
 }
 
@@ -170,11 +170,15 @@ func (s *Selection) Clear() {
 
 func (s *Selection) clear() bool {
 	requireMutable(s.element)
-	changed := s.phase != selectionNone || s.anchor != (TextPoint{}) || s.extent != (TextPoint{})
-	s.anchor, s.extent = TextPoint{}, TextPoint{}
-	s.phase = selectionNone
-	s.gesture = TranscriptGesture{}
+	s.gesture = 0
 	s.clicks.Reset()
+	return s.drop()
+}
+
+// drop gives up the range. A press goes on, because it can still become a click.
+func (s *Selection) drop() bool {
+	changed := s.phase != selectionNone
+	s.anchor, s.extent, s.phase = TextPoint{}, TextPoint{}, selectionNone
 	return changed
 }
 
@@ -234,32 +238,26 @@ func (s *Selection) setRange(selected TextRange, digest uint64, dragging bool) b
 	return changed
 }
 
-// contentChanged clears a selection in a block with another revision, because nothing tells
+// contentChanged ends a selection in a block with another revision, because nothing tells
 // where its text went.
-func (s *Selection) contentChanged(id BlockID, revision uint64) bool {
-	requireMutable(s.element)
-
-	if s.phase == selectionNone {
-		return false
+func (s *Selection) contentChanged(id BlockID, revision uint64) {
+	if first, last := s.Range(); first.Content != last.Content || first.Revision != revision {
+		s.lose(id)
 	}
-	first, last := s.Range()
-	if id >= first.Content && id <= last.Content && (id != first.Content || first.Revision != revision || id != last.Content || last.Revision != revision) {
-		return s.clear()
-	}
-	return false
 }
 
-func (s *Selection) discardBefore(id BlockID) bool {
+// lose gives up a range that contains the block id. A drag that began in another block goes
+// back to its start, and the next movement selects again.
+func (s *Selection) lose(id BlockID) {
 	requireMutable(s.element)
-
-	if s.phase == selectionNone {
-		return false
+	first, last := s.Range()
+	switch {
+	case id < first.Content || id > last.Content:
+	case s.phase == selectionDragging && id != s.anchor.Content:
+		s.setRange(s.start, 0, true)
+	default:
+		s.drop()
 	}
-	first, _ := s.Range()
-	if first.Content < id {
-		return s.clear()
-	}
-	return false
 }
 
 func (l TranscriptLayout) resolveRange(r TextRange) (start, end *transcriptTextMap, digest uint64, ok bool) {

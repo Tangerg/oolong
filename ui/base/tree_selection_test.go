@@ -51,34 +51,31 @@ func TestTreeCollapseSelectsTheBranchAroundAHiddenItem(t *testing.T) {
 	}
 }
 
-func TestTreeBranchChangesCancelDeferredNavigation(t *testing.T) {
-	scenes := scenetest.For(t)
-
+func TestDeferredTreeNavigationStartsWhereItWasTyped(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		open bool
-	}{{"open", true}, {"close", false}} {
+		name   string
+		cursor int
+		change func(*base.Tree[string])
+		want   string
+	}{
+		{"another branch opens", 0, func(tree *base.Tree[string]) { tree.Open(2) }, " grid"},
+		{"its branch closes", 1, func(tree *base.Tree[string]) { tree.Close(0) }, "core"},
+	} {
 		t.Run(test.name, func(t *testing.T) {
 			keys, resolve := deferredKeys(base.SelectNext, base.SelectLast)
 			tree := base.NewTree(outline(files()...))
 			tree.Bindings().SetMap(keys)
-			if !test.open {
-				tree.Open(0)
-			}
-			root := scenes.Mount(tree.Element())
-			t.Cleanup(root.Root.Close)
+			tree.Open(0)
+			tree.Select(test.cursor)
+			root := scenetest.For(t).Mount(tree.Element())
 			focusElement(t, tree.Element())
 			if !root.Handle(input.Key{Rune: 'x'}) || *resolve == nil {
 				t.Fatal("tree navigation was not deferred")
 			}
-			if test.open {
-				tree.Open(0)
-			} else {
-				tree.Close(0)
-			}
+			test.change(tree)
 			(*resolve)()
-			if got, _ := tree.Current(); got != "core" {
-				t.Fatalf("obsolete navigation selected %q", got)
+			if got, _ := tree.Current(); got != test.want {
+				t.Fatalf("the key left the cursor on %q, want %q", got, test.want)
 			}
 		})
 	}

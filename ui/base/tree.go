@@ -49,7 +49,7 @@ func NewTree[T any](config TreeConfig[T]) *Tree[T] {
 	if t.indent == 0 {
 		t.indent = treeIndent
 	}
-	t.configure(config.RowsConfig, rowsPolicy[T]{describe: t.describeNode, paint: t.paintNode, handle: t.turn})
+	t.configure(config.RowsConfig, rowsPolicy[T, string]{describe: t.describeNode, paint: t.paintNode, handle: t.turn})
 	t.present(config.RowsConfig, treeKeys, func() scene.Semantic {
 		return scene.Semantic{Role: scene.RoleTree}
 	}, t.branchAction(true), t.branchAction(false))
@@ -80,7 +80,8 @@ func (t *Tree[T]) SetItems(items []T) {
 		}
 	})
 	t.publish(func() ([]int, int) {
-		t.items, t.nodes = own(t.items, items), nodes
+		t.adopt(own(t.items, items))
+		t.nodes = nodes
 		order := visible(nil, nodes, 0, len(nodes))
 		if cursor < 0 {
 			return order, t.cursor

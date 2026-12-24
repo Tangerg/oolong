@@ -111,13 +111,15 @@ func (s Semantic) validate() error {
 
 // Semantic describes an element for observation.
 type Semantic struct {
-	Role         Role
-	Name         string
-	Description  string
-	Value        string
-	State        SemanticState
-	Sensitive    bool
-	Relations    []Relation
+	Role        Role
+	Name        string
+	Description string
+	Value       string
+	State       SemanticState
+	Sensitive   bool
+	Relations   []Relation
+	// Content is the version of what is described, for actions that name what they are about.
+	Content      ContentVersion
 	Availability ContentAvailability
 }
 
@@ -146,10 +148,9 @@ const (
 )
 
 type SemanticNode struct {
-	Target  Target
-	Parent  Target
-	Key     string
-	Content ContentVersion
+	Target Target
+	Parent Target
+	Key    string
 	Semantic
 	Bounds        image.Rectangle
 	HasBounds     bool

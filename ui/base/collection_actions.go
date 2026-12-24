@@ -62,7 +62,7 @@ func (c *collection[T]) actions(config RowsConfig[T]) []scene.ActionBinding {
 	return actions
 }
 
-func (l *rows[T]) readAction() scene.ActionBinding {
+func (l *rows[T, K]) readAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionQuery, CollectionPage[T]]{
 		ID: ActionReadItems, Label: "Read items",
 		Availability: func(query CollectionQuery) scene.Availability {
@@ -88,7 +88,7 @@ func (l *rows[T]) readAction() scene.ActionBinding {
 	}).Binding()
 }
 
-func (l *rows[T]) selectAction() scene.ActionBinding {
+func (l *rows[T, K]) selectAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionIndex, CollectionSelection[T]]{
 		ID: scene.ActionSelect, Label: "Select item", Availability: l.rowAvailability,
 		Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[CollectionSelection[T]], error) {
@@ -120,7 +120,7 @@ func (c *collection[T]) rowAction(offered RowAction) scene.ActionBinding {
 	}).Binding()
 }
 
-func (l *rows[T]) rowAvailability(address CollectionIndex) scene.Availability {
+func (l *rows[T, K]) rowAvailability(address CollectionIndex) scene.Availability {
 	if address.ContentRevision != l.contentRevision {
 		return scene.Unavailable(staleCollectionRevision)
 	}

@@ -201,8 +201,8 @@ type geometry struct {
 	content ContentVersion
 }
 
-// ContentVersion identifies the content a pointer hit belongs to. A change of either field
-// revokes hits on earlier content.
+// ContentVersion identifies what an element shows. Another ID or another revision is other
+// content.
 type ContentVersion struct {
 	ID       string
 	Revision uint64

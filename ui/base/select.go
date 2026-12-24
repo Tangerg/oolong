@@ -33,7 +33,7 @@ type SelectConfig[T comparable] struct {
 func NewSelect[T comparable](config SelectConfig[T]) *Select[T] {
 	s := &Select[T]{}
 	s.owner, s.own = ownedValue(config.Owner, config.Initial)
-	s.configure(config.OptionsConfig, rowsPolicy[Option[T]]{
+	s.configure(config.OptionsConfig, rowsPolicy[Option[T], T]{
 		describe: func(_ int, row Row[Option[T]]) Row[Option[T]] {
 			row.Taken = row.Item.Value == s.Value()
 			return row

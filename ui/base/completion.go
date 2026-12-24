@@ -19,7 +19,7 @@ type Completion struct {
 	width        func(Candidate) int
 	accept       func(c Candidate, t Token)
 
-	list   rows[Candidate]
+	list   rows[Candidate, struct{}]
 	lookup *Lookup[Token, []Candidate]
 	editor *Editor
 	// follower is nil without an Editor or a Source.
@@ -93,7 +93,7 @@ func NewCompletion(config CompletionConfig) *Completion {
 			Source: config.Source, Answered: func(_ Token, found []Candidate) { c.replace(c.subject, found) },
 		})
 	}
-	policy := rowsPolicy[Candidate]{
+	policy := rowsPolicy[Candidate, struct{}]{
 		paint: PaintCandidate,
 		describe: func(_ int, row Row[Candidate]) Row[Candidate] {
 			row.Item = row.Item.snapshot()
@@ -115,10 +115,10 @@ func NewCompletion(config CompletionConfig) *Completion {
 	}, policy)
 	c.list.attach(scene.NewElement(scene.ElementConfig{
 		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
-		Handle: c.list.handleEvent, Content: c.list.contentVersion,
+		Handle:   c.list.handleEvent,
 		Attached: c.follow, Detached: c.forget,
 		Semantics: func() scene.Semantic {
-			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected())}
+			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected()), Content: c.list.contentVersion()}
 		}, Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
 	}), bindingsConfig{
 		keys: config.Keys, defaults: completionKeys, do: c.keyAction,
@@ -217,7 +217,7 @@ func (c *Completion) replace(subject *completionSubject, candidates []Candidate)
 	c.lookup.Stop()
 	return c.list.publish(func() ([]int, int) {
 		c.subject = subject
-		c.list.items = ownCandidates(c.list.items, candidates)
+		c.list.adopt(ownCandidates(c.list.items, candidates))
 		c.list.scroll.toTop()
 		return nil, 0
 	})

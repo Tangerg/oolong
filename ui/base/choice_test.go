@@ -37,6 +37,18 @@ func TestAChoiceFollowsTheCursor(t *testing.T) {
 	}
 }
 
+func TestAnOptionBesideTheVisiblePartIsNotPresented(t *testing.T) {
+	field := base.NewMultiSelect(base.MultiSelectConfig[string]{Items: base.Options("first", "second"), Axis: layout.Across})
+	root := scenetest.For(t).Mount(field)
+	for row, want := range []bool{true, false} {
+		field.Select(row)
+		root.Draw(grid.NewSurface(4, 1).View().Sub(image.Rect(0, 0, 20, 1)))
+		if _, presented := field.PresentedCurrent(); presented != want {
+			t.Errorf("option %d counts as presented: %t, want %t", row, presented, want)
+		}
+	}
+}
+
 func TestAChoiceIsKnownByItsValue(t *testing.T) {
 	options := []base.Option[int]{{Label: "file", Value: 1}, {Label: "folder", Value: 2}}
 	field := base.NewSelect(base.SelectConfig[int]{Items: options, Initial: 2})

@@ -145,13 +145,15 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 		Key:       cfg.Key,
 		Enabled:   open,
 		Focusable: always,
-		Content:   func() scene.ContentVersion { return scene.ContentVersion{Revision: t.ContentRevision()} },
 		Semantics: func() scene.Semantic {
 			availability := scene.ContentLive
 			if t.closed {
 				availability = scene.ContentRetired
 			}
-			return scene.Semantic{Role: scene.RoleDocument, Name: t.policy.name, Availability: availability}
+			return scene.Semantic{
+				Role: scene.RoleDocument, Name: t.policy.name, Availability: availability,
+				Content: scene.ContentVersion{Revision: t.ContentRevision()},
+			}
 		},
 		Handle:  t.handleEvent,
 		Actions: []scene.ActionBinding{t.scroll.action("Scroll document", nil)},

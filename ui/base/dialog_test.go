@@ -47,6 +47,21 @@ func TestDialogOwnsOpenPolicyAndSceneRestoresFocus(t *testing.T) {
 	}
 }
 
+func TestOnlyAPressBesideADialogDismissesIt(t *testing.T) {
+	dialog := base.NewDialog(base.DialogConfig{
+		Initial: true, Content: scene.NewElement(scene.ElementConfig{}), DismissOutside: true,
+		Place: func(image.Point) image.Rectangle { return image.Rect(2, 1, 10, 4) },
+	})
+	root := scenetest.For(t).Mount(dialog)
+	root.Draw(grid.NewSurface(12, 5).View())
+	if root.Handle(regionPress(3, 2)); !dialog.Open() {
+		t.Fatal("a press that the content did not take dismissed the dialog")
+	}
+	if root.Handle(regionPress(0, 0)); dialog.Open() {
+		t.Fatal("a press beside the dialog left it open")
+	}
+}
+
 func TestADialogTakesNoKeyTypedBeforeItAppears(t *testing.T) {
 	scenes := scenetest.For(t)
 

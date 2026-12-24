@@ -325,3 +325,85 @@ func TestAGestureOutlivesTheFramesItCrosses(t *testing.T) {
 		}
 	})
 }
+
+// Whatever moves between a press and its release moves under a pointer that rests.
+func TestAPointerThatRestsStaysOnWhatItPressed(t *testing.T) {
+	type answer struct {
+		written, begun uint64
+		known          bool
+	}
+	settled := answer{written: 2, begun: 2, known: true}
+	for _, test := range []struct {
+		name   string
+		path   []image.Point
+		writer answer
+		want   []image.Point
+	}{
+		{"on the next frame", []image.Point{{X: 1, Y: 1}}, settled, []image.Point{{X: 1}}},
+		{"while that is written", []image.Point{{X: 1, Y: 1}}, answer{written: 1, begun: 2, known: true}, []image.Point{{X: 1}}},
+		{"while nobody knows the frame", []image.Point{{X: 1, Y: 1}}, answer{}, []image.Point{{X: 1}}},
+		{"and is reported again", []image.Point{{X: 1, Y: 1}, {X: 1, Y: 1}}, settled, []image.Point{{X: 1}, {X: 1}}},
+		{"until it moves", []image.Point{{X: 2, Y: 2}, {X: 2, Y: 2}}, settled, []image.Point{{X: 2}, {X: 2}}},
+		{"but not once it is back", []image.Point{{X: 2, Y: 2}, {X: 1, Y: 1}}, settled, []image.Point{{X: 2}, {X: 1, Y: -1}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				row, pressed := 1, control()
+				r := root(t, scene.NewGroup(scene.GroupConfig{
+					Items:  []scene.Item{item("pressed", pressed.element)},
+					Layout: func(scene.Space, []scene.Item) []image.Rectangle { return []image.Rectangle{grid.Area(0, row, 4, 1)} },
+				}).Element())
+				frame := func(sequence uint64) {
+					draw(t, r, 4, 4, sequence)
+					r.Wrote(sequence)
+					time.Sleep(time.Nanosecond)
+				}
+				frame(1)
+				if !r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft, Pos: image.Pt(1, 1)}) {
+					t.Fatal("the control refused the press")
+				}
+				row = 2
+				frame(2)
+				for i, at := range test.path {
+					report := input.Mouse{Action: input.MouseDrag, Button: input.ButtonLeft, Pos: at, At: time.Now()}
+					if i == len(test.path)-1 {
+						report.Action = input.MouseUp
+					}
+					r.HandleInput(r.CaptureInput(report, func(time.Time) (uint64, uint64, bool) {
+						return test.writer.written, test.writer.begun, test.writer.known
+					}))
+				}
+				var got []image.Point
+				for _, event := range pressed.events[1:] {
+					got = append(got, event.(input.Mouse).Pos)
+				}
+				if !slices.Equal(got, test.want) {
+					t.Fatalf("the pressed control heard of %v, want %v", got, test.want)
+				}
+			})
+		})
+	}
+}
+
+func TestAReportFromBeforeAResizeEndsNoLaterHover(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hovered := control()
+		r := root(t, scene.NewGroup(scene.GroupConfig{Items: []scene.Item{
+			item("hovered", hovered.element), item("space", scene.NewElement(scene.ElementConfig{})),
+		}}).Element())
+		frame := func(sequence uint64) {
+			draw(t, r, 4, 2, sequence)
+			r.Wrote(sequence)
+			time.Sleep(time.Nanosecond)
+		}
+		frame(1)
+		beside := capture(r, input.Mouse{Action: input.MouseMove, Pos: image.Pt(0, 1)})
+		r.InvalidateGeometry()
+		frame(2)
+		r.Handle(input.Mouse{Action: input.MouseMove})
+		r.HandleInput(beside)
+		if got := mouseActions(hovered.events); !slices.Equal(got, []input.MouseAction{input.MouseMove}) {
+			t.Fatalf("the control heard %v", got)
+		}
+	})
+}

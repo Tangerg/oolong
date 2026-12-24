@@ -3,7 +3,6 @@ package base
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -100,9 +99,10 @@ func TestOptionReplacementCancelsAfterRestoringSelection(t *testing.T) {
 	many := NewMultiSelect(MultiSelectConfig[string]{})
 	many.SetItems(Options("a", "b"))
 	many.Toggle()
+	many.Select(1)
 	var observed []string
 	begin(t, many.Bindings(), func() { observed = many.Taken() })
-	many.SetItems(Options("b", "a"))
+	many.SetItems(Options("c", "a"))
 	if !slices.Equal(observed, []string{"a"}) || !slices.Equal(many.Taken(), observed) {
 		t.Fatalf("cancellation saw an unfinished selection: observed=%v current=%v", observed, many.Taken())
 	}
@@ -127,8 +127,8 @@ func TestCompletionDismissCancellationMayReopen(t *testing.T) {
 func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
 	list := NewList(ListConfig[string]{
 		Items: []string{"aa", "ab", "ba", "bb"}, Text: func(s string) string { return s },
-		SortColumns: []func(string, string) int{strings.Compare},
 	})
+	list.Select(1)
 	for _, test := range []struct {
 		name   string
 		change func()
@@ -142,8 +142,8 @@ func TestDerivedCollectionsCancelAfterTheirCompleteTransition(t *testing.T) {
 			verify: func() bool { return list.Pattern() == "b" && list.Selected() == 1 },
 		},
 		{
-			name:   "sort",
-			change: func() { list.SortBy(0) },
+			name:   "items",
+			change: func() { list.SetItems([]string{"bc", "bd"}) },
 			cancel: func() { list.Select(0) },
 			verify: func() bool { return list.Selected() == 0 },
 		},

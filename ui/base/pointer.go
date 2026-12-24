@@ -63,23 +63,25 @@ func (p *Pointer) handle(event scene.Event, mouse input.Mouse) bool {
 		p.Left()
 		return false
 	}
-	over, _ := event.Read(&p.presentation, func(shown pointerFrame) bool { return mouse.Pos.In(shown.area) })
-	identity, _ := event.Read(&p.presentation, func(shown pointerFrame) *byte { return shown.identity })
-	pressing := p.held != nil && p.held == identity
+	under, _ := event.Read(&p.presentation, func(shown pointerFrame) *byte {
+		if !mouse.Pos.In(shown.area) {
+			return nil
+		}
+		return shown.identity
+	})
+	over := under != nil
 	p.at, p.inside, p.clicked = mouse.Pos, true, false
 	switch mouse.Action {
 	case input.MouseDown:
-		p.held, p.button = nil, input.ButtonNone
-		if over {
-			p.held, p.button = identity, mouse.Button
-		}
+		p.held, p.button = under, mouse.Button
 		return over
 	case input.MouseDrag:
-		return pressing && mouse.Drags(p.button)
+		return p.Pressing() && mouse.Drags(p.button)
 	case input.MouseUp:
 		if !mouse.Releases(p.button) {
 			return false
 		}
+		pressing := p.Pressing()
 		p.held, p.clicked = nil, pressing && over
 		return pressing
 	default:

@@ -285,7 +285,7 @@ func TestPaintAndPointerRoutingDoNotReadSemanticValues(t *testing.T) {
 		Content: func() scene.ContentVersion { return version },
 		Semantics: func() scene.Semantic {
 			reads++
-			return scene.Semantic{Role: scene.RoleTextBox, Value: "document"}
+			return scene.Semantic{Role: scene.RoleTextBox, Value: "document", Content: version}
 		},
 		Handle: func(scene.Event) scene.EventResult { return scene.EventResult{Consumed: true} },
 	})

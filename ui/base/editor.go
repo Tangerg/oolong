@@ -94,9 +94,11 @@ func NewEditor(config EditorConfig) *Editor {
 	e.element = scene.NewElement(scene.ElementConfig{
 		Key: config.Key, Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
 		Handle: e.handleEvent, Focusable: always, FocusChanged: e.focusChanged,
-		Content: e.contentVersion,
 		Semantics: func() scene.Semantic {
-			return withFeedback(scene.Semantic{Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != ""}, e.ClipboardError())
+			return withFeedback(scene.Semantic{
+				Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != "",
+				Content: scene.ContentVersion{Revision: e.Revision()},
+			}, e.ClipboardError())
 		}, Actions: []scene.ActionBinding{e.fillAction()},
 	})
 	e.scroll.element = e.element
@@ -222,10 +224,6 @@ func (e *Editor) SetCursorStyle(value grid.CursorStyle) {
 	}
 	e.cursorStyle = value
 	element.Invalidate()
-}
-
-func (e *Editor) contentVersion() scene.ContentVersion {
-	return scene.ContentVersion{Revision: e.Revision()}
 }
 
 // fillAction returns the new answer only if the editor had no mask before or after, because

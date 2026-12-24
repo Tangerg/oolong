@@ -29,6 +29,7 @@ type inputRoute struct {
 	root            *Root
 	origin          Target
 	shown           shownFrames
+	at              image.Point
 	turn, focusTurn *byte
 	pointer         bool
 	// crossesModal lets shortcuts reach the elements that contain the active modal layer.
@@ -36,8 +37,8 @@ type inputRoute struct {
 }
 
 func (r *Root) route(n *node, event input.Event, shown shownFrames) inputRoute {
-	_, pointer := event.(input.Mouse)
-	return inputRoute{root: r, origin: n.target(), shown: shown, turn: r.inputTurn, focusTurn: r.focusTurn, pointer: pointer}
+	mouse, pointer := event.(input.Mouse)
+	return inputRoute{root: r, origin: n.target(), shown: shown, at: mouse.Pos, turn: r.inputTurn, focusTurn: r.focusTurn, pointer: pointer}
 }
 
 func (q inputRoute) check(target Target) error {
@@ -92,7 +93,8 @@ func (e Event) Target() Target { return e.target }
 //
 // A pointer that arrives during a write may be aimed at the new frame or at the one before.
 // Read then reports false unless ask has the same answer for both, so ask only for what
-// decides, such as the row under the pointer.
+// decides, such as the row under the pointer. A captured pointer that has not moved since
+// the press is still aimed at the frame of the press.
 //
 // After [Root.InvalidateGeometry] it also reports false for other input, until the next
 // frame. Keys still follow focus then, so an action that needs no geometry must not take
@@ -174,7 +176,10 @@ func (e Event) Capture() error {
 		return ErrInvalid
 	}
 	placed, _ := e.route.shown.lookup(e.target)
-	e.route.root.capture = capture{target: e.target, button: mouse.Button, content: placed.content, press: e.route.turn}
+	e.route.root.capture = capture{
+		target: e.target, button: mouse.Button, content: placed.content, press: e.route.turn,
+		at: e.route.at, shown: e.route.shown,
+	}
 	return nil
 }
 

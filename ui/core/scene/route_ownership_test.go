@@ -79,7 +79,7 @@ func TestPointerChecksEachReceiverAndTheArrivalOfCapturedRelease(t *testing.T) {
 	}
 	draw(t, r, 4, 1, 0)
 	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
-	r.HandleInput(r.CaptureInput(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, At: time.Unix(1, 0)}, func(time.Time) (uint64, uint64, bool) { return 0, 0, true }))
+	r.HandleInput(r.CaptureInput(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: image.Pt(1, 0), At: time.Unix(1, 0)}, func(time.Time) (uint64, uint64, bool) { return 0, 0, true }))
 	if staleReleases != 0 || cancels != 1 {
 		t.Errorf("out-of-history release: releases=%d cancels=%d", staleReleases, cancels)
 	}
@@ -100,27 +100,29 @@ func TestKeyboardFallbackUsesTheActiveModalWithoutInventingFocus(t *testing.T) {
 }
 
 func TestGestureCannotTransferToAReplacementBodyAfterRepaint(t *testing.T) {
-	id := "first"
-	ups, cancels := 0, 0
-	c := scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id} }, Handle: func(e scene.Event) scene.EventResult {
-		m := e.Input().(input.Mouse)
-		if m.Action == input.MouseCancel {
-			cancels++
+	for _, release := range []image.Point{{}, {X: 1}} {
+		id := "first"
+		ups, cancels := 0, 0
+		c := scene.NewElement(scene.ElementConfig{Content: func() scene.ContentVersion { return scene.ContentVersion{ID: id} }, Handle: func(e scene.Event) scene.EventResult {
+			m := e.Input().(input.Mouse)
+			if m.Action == input.MouseCancel {
+				cancels++
+			}
+			if m.Action == input.MouseUp {
+				ups++
+			}
+			return scene.EventResult{Consumed: true, Capture: m.Action == input.MouseDown}
+		}})
+		r := root(t, c)
+		draw(t, r, 2, 1, 0)
+		r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
+		id = "second"
+		c.Invalidate()
+		draw(t, r, 2, 1, 0)
+		r.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft, Pos: release})
+		if ups != 0 || cancels != 1 {
+			t.Errorf("replacement inherited press released at %v: up=%d cancel=%d", release, ups, cancels)
 		}
-		if m.Action == input.MouseUp {
-			ups++
-		}
-		return scene.EventResult{Consumed: true, Capture: m.Action == input.MouseDown}
-	}})
-	r := root(t, c)
-	draw(t, r, 2, 1, 0)
-	r.Handle(input.Mouse{Action: input.MouseDown, Button: input.ButtonLeft})
-	id = "second"
-	c.Invalidate()
-	draw(t, r, 2, 1, 0)
-	r.Handle(input.Mouse{Action: input.MouseUp, Button: input.ButtonLeft})
-	if ups != 0 || cancels != 1 {
-		t.Fatalf("replacement inherited press: up=%d cancel=%d", ups, cancels)
 	}
 }
 

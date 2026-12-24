@@ -411,6 +411,61 @@ func TestRevealedMatchSurvivesViewportShrinkUntilManualScroll(t *testing.T) {
 	}
 }
 
+func TestASearchReturnsToItsMatchUntilThatTextChanges(t *testing.T) {
+	filler := strings.Repeat("filler\n", 6) + "filler"
+	for _, test := range []struct {
+		name   string
+		change func(m *base.Transcript, match, after base.BlockID)
+		width  int
+		shown  bool
+	}{
+		{"another width", func(*base.Transcript, base.BlockID, base.BlockID) {}, 4, true},
+		{"other text", func(m *base.Transcript, match, _ base.BlockID) {
+			testcheck.NoError(t, m.Replace(match, transcriptBody("a\nb\nneedle")))
+		}, 20, false},
+		{"no text", func(m *base.Transcript, _, after base.BlockID) { m.DiscardBefore(after) }, 20, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			m := transcriptModel(t, base.TranscriptConfig{})
+			transcriptAdd(t, m, transcriptBody(filler))
+			match := transcriptAdd(t, m, text.NewBlock(text.BlockConfig{Lines: []text.Line{{{Text: "needles"}}}})).ID()
+			after := transcriptAdd(t, m, transcriptBody(filler+"\nneedle")).ID()
+			m.Scroll().ToTop()
+			root := transcriptScene(t, m)
+			sequence := uint64(0)
+			shows := func(width int) bool {
+				sequence++
+				view := transcriptCommit(t, root, width, 2, sequence).View()
+				return strings.Contains(rowText(view, 0)+rowText(view, 1), "need")
+			}
+			shows(20)
+			var search base.TranscriptSearch
+			search.Find(m, "need")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			err := search.Watch(ctx, base.SearchWatch{
+				Dispatch: dispatchSearch, Changes: root.Changes, Content: func() *base.Transcript { return m },
+				Updated: func(update base.SearchUpdate) {
+					if !update.Initial {
+						cancel()
+						return
+					}
+					if !shows(20) {
+						t.Fatal("the search did not show its match")
+					}
+					test.change(m, match, after)
+					if shows(test.width) {
+						t.Fatal("the match is in view without the scan")
+					}
+				},
+			})
+			if shown := shows(test.width); !errors.Is(err, context.Canceled) || shown != test.shown {
+				t.Fatalf("the next scan shows the match: %t, want %t; %v", shown, test.shown, err)
+			}
+		})
+	}
+}
+
 func TestSearchRestoresLogicalOccurrenceAfterPrepend(t *testing.T) {
 	m := transcriptModel(t, base.TranscriptConfig{})
 	item := transcriptAdd(t, m, transcriptBody("x\nx"))

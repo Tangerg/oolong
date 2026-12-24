@@ -20,6 +20,8 @@ type Option[T comparable] struct {
 
 func (o Option[T]) label() string { return o.Label }
 
+func (o Option[T]) key() (T, bool) { return o.Value, true }
+
 // Options returns options whose labels are their values.
 func Options[T ~string](values ...T) []Option[T] {
 	out := make([]Option[T], len(values))
@@ -55,13 +57,13 @@ type OptionsConfig[T comparable] struct {
 	Row RowPainter[Option[T]]
 }
 
-type choices[T comparable] struct{ rows[Option[T]] }
+type choices[T comparable] struct{ rows[Option[T], T] }
 
-func (c *choices[T]) configure(config OptionsConfig[T], policy rowsPolicy[Option[T]]) {
+func (c *choices[T]) configure(config OptionsConfig[T], policy rowsPolicy[Option[T], T]) {
 	if err := config.Axis.Validate(); err != nil {
 		panic(err)
 	}
-	policy.paint = paintChoice[T]
+	policy.paint, policy.key = paintChoice[T], Option[T].key
 	if config.Axis == layout.Across {
 		policy.columns = func(label string) int {
 			_, mark := c.Look().choiceMark(false)
@@ -95,7 +97,7 @@ func (c *choices[T]) offers(value T) bool {
 }
 
 func (c *choices[T]) adopt(options []Option[T]) {
-	c.items = own(c.items, options)
+	c.rows.adopt(own(c.items, options))
 	for i := range c.items {
 		c.items[i].Label = strings.Clone(c.items[i].Label)
 	}

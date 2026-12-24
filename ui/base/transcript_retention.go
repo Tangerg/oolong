@@ -127,7 +127,7 @@ func (t *Transcript) retireHead(rows int) {
 	item := t.entries.At(0)
 	t.startRow += rows
 	t.scroll.discard(rows)
-	t.selection.discardBefore(item.id + 1)
+	t.selection.lose(item.id)
 	item.retire()
 	t.entries.Discard(1)
 	t.sticky.discardBefore(t.FirstBlock())

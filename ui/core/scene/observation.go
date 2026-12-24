@@ -376,8 +376,7 @@ func (b *observationBuilder) semanticNode(n *node, parent Target, semantic Seman
 	} else {
 		semantic.Value = clip(semantic.Value, ValueTruncated)
 	}
-	content := r.contentVersion(n)
-	content.ID = budget.text(content.ID)
+	semantic.Content.ID = budget.text(semantic.Content.ID)
 	semantic.Relations = b.relations(semantic.Relations, budget)
 	access := r.eligibilityIn(n, b.modal)
 	allowed := access == eligible
@@ -389,7 +388,7 @@ func (b *observationBuilder) semanticNode(n *node, parent Target, semantic Seman
 	}
 	entry := SemanticNode{
 		Target: budget.target(n.target()), Parent: budget.target(parent), Key: budget.text(n.config.Key),
-		Content: content, Semantic: semantic, TruncatedText: truncated,
+		Semantic: semantic, TruncatedText: truncated,
 	}
 	if r.current(just(r.layout)) {
 		if placement, ok := r.layout.lookup(n.target()); ok {

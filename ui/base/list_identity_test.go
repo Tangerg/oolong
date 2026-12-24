@@ -37,12 +37,12 @@ func TestReplacingItemsKeepsTheCursorOnTheSameItem(t *testing.T) {
 		{"by place without keys", nil, "b", "new a b c", "a"},
 		{"on its row when the item is gone", itself, "b", "a c d", "c"},
 		{"on the last row when there is no such row", itself, "c", "d e", "e"},
-		{"by place where an item has no key", func(item string) string {
-			if item == "b" || item == "x" {
-				return ""
+		{"by place where items have no key", func(item string) string {
+			if item == "a" || item == "c" {
+				return item
 			}
-			return item
-		}, "b", "c x a", "x"},
+			return ""
+		}, "b", "c x y a", "x"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			items := []string{"a", "b", "c"}
@@ -53,6 +53,25 @@ func TestReplacingItemsKeepsTheCursorOnTheSameItem(t *testing.T) {
 				t.Fatalf("cursor on %q, want %q", got, test.selection)
 			}
 		})
+	}
+}
+
+func TestRevisionChangesWithTheRowsAndTheCursor(t *testing.T) {
+	list := base.NewList(base.ListConfig[string]{Items: []string{"a", "b"}, Key: itself, Text: itself})
+	for _, step := range []struct {
+		name    string
+		do      func()
+		changes bool
+	}{
+		{"new items around the same cursor", func() { list.SetItems([]string{"a", "b", "c"}) }, true},
+		{"a pattern that all items match", func() { list.SetPattern(""); list.SetPattern("a") }, true},
+		{"the cursor on another row", func() { list.SetPattern(""); list.Select(1) }, true},
+		{"the cursor on the same row", func() { list.Select(1) }, false},
+	} {
+		before := list.Revision()
+		if step.do(); (list.Revision() != before) != step.changes {
+			t.Errorf("%s: the revision changed: %t, want %t", step.name, !step.changes, step.changes)
+		}
 	}
 }
 

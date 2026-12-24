@@ -137,11 +137,25 @@ func TestPointerFollowsItsControlAndEndsAtAPresentationGap(t *testing.T) {
 		t.Fatal("moving the control lost its click")
 	}
 	pointer.Handle(regionPress(3, 0))
-	pointer.Show(image.Rectangle{})
-	pointer.Show(image.Rect(2, 0, 6, 1))
+	pointer.Show(image.Rect(2, 1, 6, 2))
 	pointer.Handle(regionRelease(3, 0))
+	if !pointer.Clicked(input.ButtonLeft) {
+		t.Fatal("a control that left a resting pointer lost its click")
+	}
+	pointer.Handle(regionPress(3, 1))
+	pointer.Show(image.Rectangle{})
+	pointer.Show(image.Rect(2, 1, 6, 2))
+	pointer.Handle(regionRelease(3, 1))
 	if pointer.Clicked(input.ButtonLeft) {
 		t.Fatal("returning control revived an ended press")
+	}
+	late := pointer.root.CapturePresentedInput(regionPress(3, 1), pointer.root.Progress().WrittenSequence)
+	pointer.Show(image.Rectangle{})
+	pointer.Show(image.Rect(2, 1, 6, 2))
+	pointer.root.HandleInput(late)
+	pointer.Handle(regionRelease(3, 1))
+	if pointer.Clicked(input.ButtonLeft) {
+		t.Fatal("returning control took a press from before it was gone")
 	}
 }
 

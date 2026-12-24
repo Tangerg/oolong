@@ -79,7 +79,9 @@ type ElementConfig struct {
 	Autofocus bool
 	Enabled   func() bool
 	// Content tells apart what the element shows over time, so that a pointer aimed at the
-	// old content does not hit the new. Without it the attachment alone counts.
+	// old content does not hit the new. Without it the attachment alone counts. Any change
+	// ends every hit and drag, so an element with several parts leaves it out and asks for
+	// the part under the pointer with [Event.Read].
 	Content func() ContentVersion
 	// Semantics describes the element for observation, which then has a node even if the
 	// description is empty. Leave it out for an element that is only structure.

@@ -57,7 +57,7 @@ func (m matchTarget) rowsIn(layout TranscriptLayout) (first, last int, ok bool) 
 // that.
 func (t *Transcript) holdsMatch() bool {
 	match, ok := t.scroll.standing().target.(matchTarget)
-	return ok && t.currentText(match.start) && t.currentText(match.end)
+	return ok && t.shows(match.start.Content, match.start.Revision) && t.shows(match.end.Content, match.end.Revision)
 }
 
 func validateMatches(source TranscriptLayout, matches []Match) error {

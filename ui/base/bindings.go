@@ -165,6 +165,5 @@ func (b *Bindings) follow(keys *keymap.Map) {
 	b.subscription = subscription
 }
 
-// reset applies change and then ends a sequence in progress. It returns false if
-// something has replaced that change meanwhile.
-func (b *Bindings) reset(change func()) bool { return b.matcher.Reset(change) }
+// reset applies change and then ends a sequence in progress.
+func (b *Bindings) reset(change func()) { b.matcher.Reset(change) }

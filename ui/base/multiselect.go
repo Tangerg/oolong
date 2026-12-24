@@ -34,7 +34,7 @@ type MultiSelectConfig[T comparable] struct {
 func NewMultiSelect[T comparable](config MultiSelectConfig[T]) *MultiSelect[T] {
 	requireNonNegative("multi-select Limit", config.Limit)
 	m := &MultiSelect[T]{limit: config.Limit}
-	m.configure(config.OptionsConfig, rowsPolicy[Option[T]]{
+	m.configure(config.OptionsConfig, rowsPolicy[Option[T], T]{
 		describe: func(at int, row Row[Option[T]]) Row[Option[T]] {
 			_, row.Taken = slices.BinarySearch(m.taken, at)
 			return row

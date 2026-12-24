@@ -72,7 +72,7 @@ func NewDialog(config DialogConfig) *Dialog {
 		Overlay: true, Modal: true,
 		Element: scene.ElementConfig{
 			Enabled: d.Open, Shortcut: d.resume, Handle: d.handleEvent,
-			Content: func() scene.ContentVersion { return scene.ContentVersion{Revision: d.version} },
+			Content: d.contentVersion,
 			Paint: func(frame scene.Frame) {
 				if !d.Open() {
 					return
@@ -87,7 +87,7 @@ func NewDialog(config DialogConfig) *Dialog {
 				if d.Open() {
 					state = scene.StateOpen
 				}
-				return scene.Semantic{Role: scene.RoleDialog, Name: d.title, Description: d.detail, State: state}
+				return scene.Semantic{Role: scene.RoleDialog, Name: d.title, Description: d.detail, State: state, Content: d.contentVersion()}
 			}, Actions: []scene.ActionBinding{dismiss.Binding()},
 		},
 		Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
@@ -108,6 +108,10 @@ func NewDialog(config DialogConfig) *Dialog {
 		d.Show()
 	}
 	return d
+}
+
+func (d *Dialog) contentVersion() scene.ContentVersion {
+	return scene.ContentVersion{Revision: d.version}
 }
 
 func (d *Dialog) placement(space image.Point) image.Rectangle {

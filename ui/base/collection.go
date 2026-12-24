@@ -14,9 +14,10 @@ import (
 type RowsConfig[T any] struct {
 	// Items are copied, but not the data they point to.
 	Items []T
-	// Key identifies an item, so that the cursor and open branches follow it when the items
-	// are replaced. An item with an empty key is known by its position, and two with the
-	// same key panic. Key must be pure.
+	// Key identifies an item, so that the cursor, open branches and a click follow it when
+	// the items are replaced. An item with an empty key is known by its position, and a
+	// replacement ends a click on it. Two items with the same key panic. Key also runs while
+	// a frame is prepared and must be pure.
 	Key func(item T) string
 	// Text is what the default row shows, what a pattern matches and what automation reads.
 	// Nil means empty text. It runs while a frame is prepared and must be pure.
@@ -54,15 +55,17 @@ type RowAction struct {
 }
 
 type collection[T any] struct {
-	rows[T]
-	key func(T) string
+	rows[T, string]
 	act func(context.Context, T, keymap.Action) (scene.ActionState, error)
 	// own handles the actions that the control uses itself. Act gets the rest.
 	own func(row int, action keymap.Action) bool
 }
 
-func (c *collection[T]) configure(config RowsConfig[T], policy rowsPolicy[T]) {
-	c.key, c.act, c.own = config.Key, config.Act, policy.handle
+func (c *collection[T]) configure(config RowsConfig[T], policy rowsPolicy[T, string]) {
+	c.act, c.own = config.Act, policy.handle
+	if key := config.Key; key != nil {
+		policy.key = func(item T) (string, bool) { name := key(item); return name, name != "" }
+	}
 	policy.handle = func(row int, action keymap.Action) bool {
 		return c.owns(row, action) || c.act != nil && c.perform(row, action)
 	}
@@ -83,7 +86,7 @@ func (c *collection[T]) present(config RowsConfig[T], defaults func() *keymap.Ma
 
 // Revision changes when the cursor moves to another item and when the items or their
 // rows are replaced.
-func (c *collection[T]) Revision() uint64 { return c.revision }
+func (c *collection[T]) Revision() uint64 { return c.revision + c.contentRevision }
 
 func (c *collection[T]) owns(row int, action keymap.Action) bool {
 	return c.own != nil && c.own(row, action)
@@ -154,21 +157,26 @@ func (c *collection[T]) successors(items []T) func(at int) int {
 	}
 	places := make(map[string]int, len(items))
 	for at, item := range items {
-		key := c.key(item)
-		if _, taken := places[key]; taken && key != "" {
+		key, ok := c.key(item)
+		if !ok {
+			continue
+		}
+		if _, taken := places[key]; taken {
 			panic(fmt.Sprintf("base: two items have the key %q", key))
 		}
 		places[key] = at
 	}
 	return func(at int) int {
-		if key := c.key(c.items[at]); key != "" {
-			if next, ok := places[key]; ok {
+		if key, ok := c.key(c.items[at]); ok {
+			if next, found := places[key]; found {
 				return next
 			}
 			return -1
 		}
-		if at < len(items) && c.key(items[at]) == "" {
-			return at
+		if at < len(items) {
+			if _, ok := c.key(items[at]); !ok {
+				return at
+			}
 		}
 		return -1
 	}

@@ -517,10 +517,10 @@ func (t *Transcript) readingRow(at scrollGeometry) (id BlockID, row, covered int
 	return id, row, window.pinned.Rows, ok
 }
 
-// currentText reports whether the item still shows the text that point refers to.
-func (t *Transcript) currentText(point TextPoint) bool {
-	item := t.Item(point.Content)
-	return item != nil && uint64(item.observed) == point.Revision
+// shows reports whether the block is still there with this revision of its text.
+func (t *Transcript) shows(id BlockID, revision uint64) bool {
+	item := t.Item(id)
+	return item != nil && uint64(item.observed) == revision
 }
 
 // rowOf accepts a point of another revision. A block that is not part of l counts as the

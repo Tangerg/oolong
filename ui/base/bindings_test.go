@@ -21,11 +21,12 @@ type rowControl interface {
 	Bindings() *base.Bindings
 	Selected() int
 	Select(at int)
+	SetItems(items []string)
 }
 
 func rowControls(keys *keymap.Map, act func(item string)) map[string]rowControl {
 	config := base.RowsConfig[string]{
-		Items: []string{"a", "b", "c", "d", "e", "f"}, Keys: keys,
+		Items: []string{"a", "b", "c", "d", "e", "f"}, Key: itself, Keys: keys,
 		Act: func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
 			act(item)
 			return scene.Applied, nil
@@ -72,6 +73,12 @@ func TestADelayedActionOnlyReachesTheItemItWasTypedAt(t *testing.T) {
 		{name: "select and return", move: func(_ *scenetest.Scene, control rowControl) {
 			control.Select(1)
 			control.Select(0)
+		}},
+		{name: "refresh", move: func(_ *scenetest.Scene, control rowControl) {
+			control.SetItems([]string{"new", "a", "b"})
+		}, want: []string{"a"}},
+		{name: "refresh without it", move: func(_ *scenetest.Scene, control rowControl) {
+			control.SetItems([]string{"b", "c"})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

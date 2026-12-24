@@ -31,6 +31,11 @@ func (p editorPresentation) textPoint(point image.Point) (image.Point, bool) {
 	return point, true
 }
 
+func (p editorPresentation) onText(point image.Point) bool {
+	_, ok := p.textPoint(point)
+	return ok && point.In(p.visible)
+}
+
 // At returns the text position under a point of the editor, as scrolled at the moment.
 // width includes the gutter, in which there is no position.
 func (e *Editor) At(x, y, width int) (text.Position, bool) {
@@ -54,9 +59,8 @@ func (e *Editor) hit(point image.Point, width int, shown editorPresentation) (te
 
 // handleMouse gets ev in the coordinates of the text as it was drawn.
 func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
-	over, _ := event.Read(&e.presentation, func(shown editorPresentation) bool { return ev.Pos.In(shown.visible) })
 	if ev.Action == input.WheelUp || ev.Action == input.WheelDown {
-		return over && e.handleWheel(ev)
+		return e.handleWheel(ev)
 	}
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
@@ -68,12 +72,16 @@ func (e *Editor) handleMouse(event scene.Event, ev input.Mouse) bool {
 		return ev.Releases(input.ButtonLeft) && e.endDrag()
 	case input.MouseDown:
 		e.endDrag()
-		if ev.Button != input.ButtonLeft || !over || !e.pointAt(event, ev.Pos) {
+		onText, _ := event.Read(&e.presentation, func(shown editorPresentation) bool { return shown.onText(ev.Pos) })
+		if ev.Button != input.ButtonLeft || !onText {
 			return false
 		}
+		pointed := e.pointAt(event, ev.Pos)
 		e.endTyping()
-		e.selection = editorDragging
-		e.place(e.caret, e.caret)
+		if pointed {
+			e.selection = editorDragging
+			e.place(e.caret, e.caret)
+		}
 		return true
 	case input.MouseDrag:
 		return e.selection == editorDragging && ev.Drags(input.ButtonLeft) && e.pointAt(event, ev.Pos)

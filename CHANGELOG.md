@@ -6,6 +6,14 @@ A click, a drag or a turn of the wheel is no longer lost because your applicatio
 
 While a frame is written, the terminal may show it or the one before. A click then reaches a control if both frames have it at the same place with the same content.
 
+A change somewhere else in the same control no longer costs you a click, a drag or a turn of the wheel either. What counts is the row, the option or the text under the pointer. With a refresh every 50 ms, a list or a transcript used to lose one click in four, and a transcript nearly every selection by dragging. A click also reaches what you pressed if that moves away before you let go, as long as the pointer rests.
+
+A list or a tree whose items are replaced while someone uses it needs a `Key`. Nothing else tells which of the new items is the old one, so without it each `SetItems` still ends a click, a drag and a waiting key sequence. The options of a `Select` or a `MultiSelect` are known by their value.
+
+In a transcript you can click, double click and select text while other blocks change. A click on a block that is changing is reported as well, but its text can be selected only once it stays the same. An editor whose text has just changed takes the focus with a click, and leaves the cursor where it is.
+
+An element of your own that shows several parts and sets `ElementConfig.Content` still loses its clicks to any change. Leave `Content` out there, and ask `Event.Read` for the part under the pointer.
+
 The [standalone examples](examples/go.mod) depend on the UI fixes for completion, pixel resize events and image cleanup. The PNG viewer waits for usable cell dimensions, and both image viewers resize an existing placement without a second upload. The examples also use `StreamDocument.NeedsPreparation` and `StreamDocument.IsCurrent` so a display refresh reaches the renderer even after completion.
 
 The agent and composer examples follow cursor movement inside a word and replace its suffix on acceptance. Indented slash text in the agent example is an ordinary prompt.
@@ -21,7 +29,16 @@ The reader, agent and streaming examples report refused output and keep preparin
 - `core/scene.Event.Read` takes a question about the staged value and returns the answer: `event.Read(&layout, func(l Layout) int { return l.RowAt(y) })`. It used to return the value itself. A pointer that arrives during a write has an answer only if the old and the new frame give the same one, so ask for what decides and not for the whole value.
 - `core/term.FrameSink.WrittenAt` and `core/term.(*Writer).WrittenAt` return `written`, `begun` and `known`: every frame up to `written` was complete at that time, and nothing after `begun` had been started. During a write they differ, where the method used to report false. The function you pass to `core/scene.(*Root).CaptureInput` returns the same.
 - `core/scene.(*Root).CapturePresentedInput` accepts a pointer while a frame is being prepared.
+- `core/scene.Event` and `core/scene.CapturedInput` can no longer be compared with `==`.
 - A drag goes on if nobody can tell where its control was when a report arrived. That report used to cancel it. A release like that still does.
+- As long as a captured pointer rests on the cell it pressed, its handler gets the position and the frame of the press. Both used to follow what had moved under the pointer since.
+- `core/scene.SemanticNode.Content` is now `core/scene.Semantic.Content`, and an element reports it from `ElementConfig.Semantics`. `ElementConfig.Content` only decides which hits are still good, and observers no longer see it. If you set it for actions that name a version, return the same value from `Semantics`.
+- `base.TranscriptGesture` has a new field `Changed`. A click on a block that has changed since it was pressed used to be dropped and is now reported with it. Check it before you use `Row` to look something up in the block.
+- A `base.Editor` consumes a press on its text even if the text has changed since it was drawn. The press used to go on to the elements around it.
+- A selection started with `base.Selection.Begin` that nothing has extended ends when the button is released. It used to stay as an empty range.
+- A waiting key sequence in a `base.List`, `base.Tree`, `base.Select` or `base.MultiSelect` goes on if new rows leave the cursor on the same item. Every such change used to end it.
+- `PresentedCurrent` and `Hit` of the same controls find the item that was on the screen, wherever its row is now. They used to report false once the rows had changed.
+- `base.RowsConfig.Key` also runs for every visible row while a frame is drawn. It has to be pure, as before.
 
 ## [ui/v0.46.0] — 2026-12-24
 

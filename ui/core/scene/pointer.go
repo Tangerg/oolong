@@ -2,6 +2,7 @@ package scene
 
 import (
 	"errors"
+	"image"
 
 	"github.com/Tangerg/oolong/ui/core/input"
 )
@@ -12,6 +13,10 @@ type capture struct {
 	content ContentVersion
 	press   *byte
 	phase   capturePhase
+	// at is the pressed cell of the screen. As long as the pointer rests there it is aimed
+	// at shown, whatever has moved under it since.
+	at    image.Point
+	shown shownFrames
 }
 
 type capturePhase uint8
@@ -77,21 +82,36 @@ func (r *Root) capturedMouse(mouse input.Mouse, shown shownFrames) (consumed, ro
 	if mouse.Action == input.MouseUp && !mouse.Releases(held.button) {
 		return false, true
 	}
-	placed, ok := shown.lookup(held.target)
-	if !ok && len(shown) != 1 && mouse.Action == input.MouseDrag {
-		// Nobody knows where this report belongs, which says nothing about the gesture.
+	shown = r.aimed(mouse, shown)
+	placed, known := shown.lookup(held.target)
+	if !known {
+		// Nobody can tell where this report belongs, which says nothing about the gesture.
+		// finishCapture still ends it after a release.
 		return true, true
 	}
 	q := r.route(n, mouse, shown)
-	if !ok || placed.content != held.content || q.check(held.target) != nil {
+	if placed.content != held.content || q.check(held.target) != nil {
 		r.revokeCapture(mouse, held, n)
 		return true, true
 	}
-	if held.phase == captureReleasing {
-		return true, true
+	return held.phase == captureReleasing || q.deliver(n, mouse, placed.origin), true
+}
+
+// aimed returns the frames of the press until the pointer has left the pressed cell, and
+// then those that the report came with.
+func (r *Root) aimed(mouse input.Mouse, shown shownFrames) shownFrames {
+	if mouse.Pos == r.capture.at && r.capture.shown != nil {
+		return r.capture.shown
 	}
-	handle := n.config.Handle
-	if mouse.Releases(held.button) {
+	r.capture.shown = nil
+	return shown
+}
+
+// deliver passes a report to the element that holds the pointer. A release ends the capture
+// before the handler runs.
+func (q inputRoute) deliver(n *node, mouse input.Mouse, origin image.Point) bool {
+	r, handle := q.root, n.config.Handle
+	if mouse.Releases(r.capture.button) {
 		r.capture.phase = captureReleasing
 		if handle != nil {
 			handle = func(e Event) EventResult {
@@ -100,10 +120,7 @@ func (r *Root) capturedMouse(mouse input.Mouse, shown shownFrames) (consumed, ro
 			}
 		}
 	}
-	if q.preview(n, mouse) {
-		return true, true
-	}
-	return q.dispatch(n, handle, mouse, placed.origin).Consumed, true
+	return q.preview(n, mouse) || q.dispatch(n, handle, mouse, origin).Consumed
 }
 
 // Routing can panic before the release reaches its handler, which then needs a cancellation.

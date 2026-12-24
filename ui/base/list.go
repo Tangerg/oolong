@@ -51,7 +51,7 @@ const (
 func NewList[T any](config ListConfig[T]) *List[T] {
 	l := &List[T]{sortColumns: slices.Clone(config.SortColumns)}
 	l.matcher = matching("")
-	l.configure(config.RowsConfig, rowsPolicy[T]{describe: l.describeMatch, paint: paintLabel[T]})
+	l.configure(config.RowsConfig, rowsPolicy[T, string]{describe: l.describeMatch, paint: paintLabel[T]})
 	role := scene.RoleList
 	var actions []scene.ActionBinding
 	if config.Text != nil {
@@ -96,7 +96,7 @@ func (l *List[T]) SetItems(items []T) {
 		cursor = l.follow(order, successor)
 	})
 	l.publish(func() ([]int, int) {
-		l.items = own(l.items, items)
+		l.adopt(own(l.items, items))
 		return order, cursor
 	})
 }
@@ -117,7 +117,8 @@ func (l *List[T]) restart(pattern string, items []T) {
 		order = l.arrange(next, items)
 	})
 	l.publish(func() ([]int, int) {
-		l.items, l.arrangement = own(l.items, items), next
+		l.adopt(own(l.items, items))
+		l.arrangement = next
 		l.scroll.toTop()
 		return order, 0
 	})
