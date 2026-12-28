@@ -10,7 +10,11 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [ui/v0.48.0] — 2026-12-28
+
 All names use American spelling, as the standard library does.
+
+`core/term.Open` and `core/term.OpenOn` return an error if they cannot clear the deadline of their first write. They used to go on, and later writes could fail because of it.
 
 ### Breaking changes
 
