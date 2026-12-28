@@ -34,6 +34,7 @@ var renderingCallbacks = map[string]callbackRule{
 	"ui/base:SearchWatch.Changes":       {callbackSemantic, "the worker subscribes to the next owner transition"},
 	"ui/base:SearchWatch.Content":       {callbackSemantic, "the search worker checks which transcript owns a result"},
 	"ui/base:SearchWatch.Updated":       {callbackSemantic, "the search owner reports only admitted results"},
+	"ui/base:finder":                    {callbackSemantic, "a compiled query reads the text of the blocks during an explicit search"},
 	"ui/base:TranscriptConfig.Gesture":  {callbackEvent, "a primary release completes a selection or click"},
 	"ui/base:transcriptPolicy.gesture":  {callbackEvent, "a primary release completes a selection or click"},
 	"ui/base:TranscriptConfig.Retired":  {callbackSemantic, "retirement releases host resources after removal"},
@@ -143,7 +144,7 @@ func TestEveryRetainedRenderingCallbackHasOnePhase(t *testing.T) {
 	for _, directory := range renderingPackages {
 		entries, err := os.ReadDir(filepath.Join(root, directory))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.ReadDir: %v", err)
 		}
 		for _, entry := range entries {
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
@@ -152,7 +153,7 @@ func TestEveryRetainedRenderingCallbackHasOnePhase(t *testing.T) {
 			path := filepath.Join(root, directory, entry.Name())
 			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("parser.ParseFile: %v", err)
 			}
 			for _, declaration := range file.Decls {
 				typeDeclaration, ok := declaration.(*ast.GenDecl)
