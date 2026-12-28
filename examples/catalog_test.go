@@ -14,25 +14,25 @@ func TestCatalogCoversEveryCommand(t *testing.T) {
 		//nolint:gosec // G304: the test deliberately audits repository-owned files.
 		body, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.ReadFile: %v", err)
 		}
 		catalogs[path] = string(body)
 	}
 
 	listed, err := exec.CommandContext(t.Context(), "go", "list", "-f", `{{if eq .Name "main"}}{{.Dir}}|{{.Doc}}{{end}}`, "./...").Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Output: %v", err)
 	}
 	here, err := os.Getwd()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.Getwd: %v", err)
 	}
 	commands := 0
 	for line := range strings.Lines(strings.TrimSpace(string(listed))) {
 		dir, doc, _ := strings.Cut(strings.TrimSpace(line), "|")
 		name, err := filepath.Rel(here, dir)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("filepath.Rel: %v", err)
 		}
 		name = filepath.ToSlash(name)
 		commands++

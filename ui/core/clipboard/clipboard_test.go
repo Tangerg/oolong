@@ -543,7 +543,7 @@ func TestCopyLimitsAndExplicitPassthrough(t *testing.T) {
 					t.Fatalf("invalid passthrough: %q", sequence[:min(50, len(sequence))])
 				}
 				if !enabled && !strings.HasPrefix(sequence, "\x1b]52;c;") {
-					t.Fatalf("unexpected wrapper: %q", sequence[:min(50, len(sequence))])
+					t.Fatalf("sequence without passthrough = %q, want a bare OSC 52", sequence[:min(50, len(sequence))])
 				}
 			}
 			channel.Answer("c;aGk=", time.Now(), time.Now())

@@ -331,10 +331,10 @@ func TestAnOrderedListKeepsTheNumberItStartsFrom(t *testing.T) {
 func TestAnEmptyListItemIsStillAnItem(t *testing.T) {
 	got := render(t, 20, "-\n- two")
 	if len(got) != 2 {
-		t.Fatalf("got %q, want a row for each item", got)
+		t.Fatalf("list = %q, want a row for each item", got)
 	}
 	if strings.TrimRight(got[1], " ") == "" {
-		t.Fatalf("got %q, want the second item on the second row", got)
+		t.Fatalf("list = %q, want the second item on the second row", got)
 	}
 }
 

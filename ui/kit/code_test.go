@@ -2,7 +2,6 @@ package kit_test
 
 import (
 	"math"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -82,7 +81,7 @@ func TestCodeNumbersLogicalLinesAndLeavesContinuationsBlank(t *testing.T) {
 	})
 
 	rows := code.Rows(8)
-	if got := []int{rows[0].SourceLine, rows[1].SourceLine, rows[2].SourceLine}; !reflect.DeepEqual(got, []int{1, 1, 2}) {
+	if got := []int{rows[0].SourceLine, rows[1].SourceLine, rows[2].SourceLine}; !slices.Equal(got, []int{1, 1, 2}) {
 		t.Fatalf("source lines = %v, want [1 1 2]", got)
 	}
 	if !rows[1].Joined || rows[0].Offset != 3 {

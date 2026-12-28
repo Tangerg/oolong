@@ -48,7 +48,7 @@ func TestASessionSendsWhatIsTyped(t *testing.T) {
 	defer func() { _ = s.Close() }()
 
 	if _, err := io.WriteString(s, "typed and echoed\n"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	waitFor(t, s.Transcript(), "TYPED AND ECHOED")
 }

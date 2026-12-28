@@ -62,7 +62,7 @@ func TestWhatChangedReadsAsTheChange(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := diff.Between(split(tc.before), split(tc.after)).String(); got != tc.want {
-				t.Fatalf("got:\n%swant:\n%s", got, tc.want)
+				t.Fatalf("Between:\n%swant:\n%s", got, tc.want)
 			}
 		})
 	}
@@ -111,7 +111,7 @@ func TestALineKnowsWhereItIsInBothTexts(t *testing.T) {
 		{Text: "c", Old: 3, New: 3},
 	}
 	if len(lines) != len(want) {
-		t.Fatalf("got %d lines, want %d: %+v", len(lines), len(want), lines)
+		t.Fatalf("Between gave %d lines, want %d: %+v", len(lines), len(want), lines)
 	}
 	for i, line := range lines {
 		if line != want[i] {
@@ -125,7 +125,7 @@ func TestHunksLeaveOutWhatNobodyIsReading(t *testing.T) {
 	after := strings.Split("1\n2\n3\nX\n5\n6\n7\n8\n9", "\n")
 	hunks := diff.Between(before, after).Hunks(1)
 	if len(hunks) != 1 {
-		t.Fatalf("got %d hunks, want one", len(hunks))
+		t.Fatalf("Hunks(1) gave %d hunks, want one", len(hunks))
 	}
 	if got := hunks[0].String(); got != " 3\n-4\n+X\n 5\n" {
 		t.Fatalf("hunk:\n%s", got)
@@ -152,14 +152,14 @@ func TestTwoChangesCloseTogetherAreOneHunk(t *testing.T) {
 	before := strings.Split("1\n2\n3\n4\n5", "\n")
 	after := strings.Split("1\nX\n3\nY\n5", "\n")
 	if got := len(diff.Between(before, after).Hunks(1)); got != 1 {
-		t.Fatalf("got %d hunks, want the overlapping context to join them", got)
+		t.Fatalf("Hunks(1) gave %d hunks, want the overlapping context to join them", got)
 	}
 }
 
 func TestNothingChangedIsNoHunks(t *testing.T) {
 	same := strings.Split("a\nb\nc", "\n")
 	if hunks := diff.Between(same, same).Hunks(3); hunks != nil {
-		t.Fatalf("got %d hunks for two texts that are the same", len(hunks))
+		t.Fatalf("Hunks(3) gave %d hunks for two texts that are the same", len(hunks))
 	}
 }
 
@@ -167,7 +167,7 @@ func TestHunksAcceptTheLargestContext(t *testing.T) {
 	script := diff.Between(split("before\nkept"), split("after\nkept"))
 	hunks := script.Hunks(math.MaxInt)
 	if len(hunks) != 1 {
-		t.Fatalf("got %d hunks, want the complete change", len(hunks))
+		t.Fatalf("Hunks(MaxInt) gave %d hunks, want the complete change", len(hunks))
 	}
 	if got, want := len(hunks[0].Lines), len(script); got != want {
 		t.Fatalf("hunk has %d lines, want all %d", got, want)
@@ -183,10 +183,10 @@ func TestTwoTextsWithTooLittleInCommonAreSaidToBeReplaced(t *testing.T) {
 	}
 	lines := diff.Between(before, after)
 	if len(lines) != len(before)+len(after) {
-		t.Fatalf("got %d lines, want every line of both", len(lines))
+		t.Fatalf("Between gave %d lines, want every line of both", len(lines))
 	}
 	if lines[0].Kind != diff.Removed || lines[len(lines)-1].Kind != diff.Added {
-		t.Fatal("want all of one and then all of the other")
+		t.Fatal("Between mixed the lines, want all of one and then all of the other")
 	}
 }
 

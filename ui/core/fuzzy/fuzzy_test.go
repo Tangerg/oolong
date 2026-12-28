@@ -166,7 +166,7 @@ func TestFilterFuncRanksItemsThatAreNotStrings(t *testing.T) {
 
 	ranked := fuzzy.FilterFunc("ma", files, func(f file) string { return f.name })
 	if len(ranked) != 2 {
-		t.Fatalf("got %d matches, want the two names holding \"ma\"", len(ranked))
+		t.Fatalf("FilterFunc(\"ma\") gave %d matches, want the two names holding it", len(ranked))
 	}
 	for _, r := range ranked {
 		if r.Index < 0 || r.Index >= len(files) {
@@ -258,7 +258,7 @@ func BenchmarkMissingPaletteSuffix(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, ok := fuzzy.Score("absent", label); ok {
-			b.Fatal("unexpected match")
+			b.Fatal("Score found a query that the label does not hold")
 		}
 	}
 }

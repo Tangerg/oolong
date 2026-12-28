@@ -134,14 +134,14 @@ func TestTranscriptDocumentChangeReplacesCachedProjection(t *testing.T) {
 	model := transcriptModel(t, base.TranscriptConfig{})
 	document := transcriptDocument(t)
 	if _, err := model.AddDocument(document); err != nil {
-		t.Fatal(err)
+		t.Fatalf("model.AddDocument: %v", err)
 	}
 	root := transcriptScene(t, model)
 	transcriptCommit(t, root, 20, 2, 1)
 	before := model.ContentRevision()
 	testcheck.NoError(t, document.Append([]byte("new text")))
 	body := newCountedTextProjection(document.Snapshot().Text())
-	prepared := document.Snapshot().Prepare(context.Background(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, nil })
+	prepared := document.Snapshot().Prepare(t.Context(), func(context.Context, string, grid.Drawable) (grid.Drawable, error) { return body, nil })
 	testcheck.NoError(t, document.Accept(prepared))
 	if model.ContentRevision() == before {
 		t.Fatal("accepted document content did not advance its public revision")
@@ -192,7 +192,7 @@ func TestTranscriptRetirementRemovesReusableProjection(t *testing.T) {
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	testcheck.NoError(t, err)
 	if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("publisher.TryPublish: %v", err)
 	}
 	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)

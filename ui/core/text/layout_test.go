@@ -251,7 +251,7 @@ func TestLayoutClipsIndependentBoundariesAtSoftBreaks(t *testing.T) {
 	want := text.Line{{BreakBefore: true}, {Text: "b", Link: link, BreakBefore: true}}
 	clipped := line.Slice(1, 2)
 	if !slices.Equal(clipped, want) || line.Slice(2, 2) != nil {
-		t.Fatalf("unexpected slice: %+v", clipped)
+		t.Fatalf("Slice(1, 2) = %+v, want %+v; Slice(2, 2) = %+v, want nil", clipped, want, line.Slice(2, 2))
 	}
 	clipped[1].Text = "mutated"
 	if line.String() != "abc" {

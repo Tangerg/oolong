@@ -171,7 +171,7 @@ func TestEditorClipboardReplyKeepsItsOriginalRecipientAfterFocusMoves(t *testing
 		testcheck.NoError(t, first.Paste(t.Context(), func(err error) {
 			completed = true
 			if err != nil {
-				t.Error(err)
+				t.Errorf("scene.NewRoot: %v", err)
 			}
 		}))
 		testcheck.NoError(t, second.Element().RequestFocus())

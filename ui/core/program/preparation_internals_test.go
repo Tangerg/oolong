@@ -148,7 +148,7 @@ func TestPendingPreparationFinishesAcceptedInlineOutputInOrder(t *testing.T) {
 		p.inline.publisher, publisherErr = publication.New(publication.Config{Viewport: p.inline.Inline})
 		testcheck.NoError(t, publisherErr)
 		if _, err := p.compose(true); err != nil {
-			t.Fatal(err)
+			t.Fatalf("p.compose: %v", err)
 		}
 		first, err := p.inline.publisher.TryPublish(permanentLine("permanent-one"))
 		testcheck.NoError(t, err)
@@ -197,11 +197,11 @@ func TestUnpreparedShutdownDoesNotPublishTheRetiredLiveProjectionAgain(t *testin
 		p.inline.publisher, publisherErr = publication.New(publication.Config{Viewport: p.inline.Inline})
 		testcheck.NoError(t, publisherErr)
 		if _, err := p.compose(true); err != nil {
-			t.Fatal(err)
+			t.Fatalf("p.compose: %v", err)
 		}
 		for range copies {
 			if _, err := p.inline.publisher.TryPublish(permanentLine(value)); err != nil {
-				t.Fatal(err)
+				t.Fatalf("publisher.TryPublish: %v", err)
 			}
 		}
 		value = "next-unprepared-body"

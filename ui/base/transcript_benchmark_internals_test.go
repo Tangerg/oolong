@@ -47,7 +47,7 @@ func BenchmarkTranscriptRetainedReflow(b *testing.B) {
 			transcript := NewTranscript(TranscriptConfig{MaxItems: blocks})
 			for range blocks {
 				if _, err := transcript.Add(benchmarkBlock{bytes: 240}); err != nil {
-					b.Fatal(err)
+					b.Fatalf("transcript.Add: %v", err)
 				}
 			}
 			width := 80
@@ -80,7 +80,7 @@ func BenchmarkTranscriptSteadyTextProjection(b *testing.B) {
 			line := strings.Repeat("abcdefghijklmnopqrstuvwxyz ", (kib*1024)/27+1)
 			body := text.NewBlock(text.BlockConfig{Lines: []text.Line{text.Of(line, grid.Style{})}, Wrap: true})
 			if _, addErr := transcript.Add(body); addErr != nil {
-				b.Fatal(addErr)
+				b.Fatalf("transcript.Add: %v", addErr)
 			}
 			element := transcript.Element()
 			element.SetPaint(func(frame scene.Frame) { transcript.Stage(frame, 80) })

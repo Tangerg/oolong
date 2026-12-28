@@ -11,18 +11,18 @@ import (
 func TestLedgerSectionFollowsOneModuleTag(t *testing.T) {
 	shell, err := exec.LookPath("sh")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("exec.LookPath: %v", err)
 	}
 	root := t.TempDir()
 	write := func(name, body string) {
 		t.Helper()
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 		//nolint:gosec // G306,G703: executable fixture paths are repository-authored under t.TempDir.
 		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	run := func(name string, args ...string) string {
@@ -38,7 +38,7 @@ func TestLedgerSectionFollowsOneModuleTag(t *testing.T) {
 	for _, name := range []string{"ledger-section.sh", "module-tag.sh"} {
 		data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", name)) //nolint:gosec // G304: fixed repository script names.
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.ReadFile: %v", err)
 		}
 		write(filepath.Join("scripts", name), string(data))
 	}

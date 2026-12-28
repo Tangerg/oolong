@@ -3,6 +3,7 @@ package text_test
 import (
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func TestWrappingRetainsOnlyVisibleBlanksAndTheGapBeforeAWord(t *testing.T) {
 	blank := line[1:2].Wrap(3)
 	if len(rows) != 2 || rows[0].Line.String() != "a" || rows[0].To != 1 || !rows[1].Joined ||
 		rows[1].Gap != strings.Repeat(" ", tabs*text.TabStop-1) || rows[1].Column != tabs*text.TabStop ||
-		rows[1].From != 1+len(separator) || rows[1].To != line.ByteLen() || !reflect.DeepEqual(rows[1].Line, line[2:]) {
+		rows[1].From != 1+len(separator) || rows[1].To != line.ByteLen() || !slices.Equal(rows[1].Line, line[2:]) {
 		t.Fatal("the word after a long separator lost its gap, coordinates or link")
 	}
 	if len(trailing) != 1 || trailing[0].Line.String() != "a  " || trailing[0].Line[1].Style != style ||

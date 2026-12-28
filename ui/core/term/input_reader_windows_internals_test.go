@@ -43,7 +43,7 @@ func TestNonConsoleInputCannotStartAnUninterruptibleRead(t *testing.T) {
 	testcheck.NoError(t, err)
 	defer func() {
 		if closeErr := windows.CloseHandle(event); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("windows.CloseHandle: %v", closeErr)
 		}
 	}()
 	w, err := newInputReader(int(event))
@@ -77,14 +77,14 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 	testcheck.NoError(t, err)
 	defer func() {
 		if closeErr := windows.CloseHandle(handle); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("windows.CloseHandle: %v", closeErr)
 		}
 	}()
 	state, err := xterm.MakeRaw(int(handle))
 	testcheck.NoError(t, err)
 	defer func() {
 		if restoreErr := xterm.Restore(int(handle), state); restoreErr != nil {
-			t.Error(restoreErr)
+			t.Errorf("xterm.Restore: %v", restoreErr)
 		}
 	}()
 

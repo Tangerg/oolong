@@ -91,7 +91,7 @@ func TestFinalPreparationFailureDoesNotAnnounceSuccess(t *testing.T) {
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
 	session.Wait()
 	if len(host.notified) != 1 || !strings.Contains(host.notified[0], "renderer unavailable") {
-		t.Errorf("want one notification with the final preparation error, got %q", host.notified)
+		t.Errorf("notifications = %q, want one with the final preparation error", host.notified)
 	}
 }
 

@@ -116,11 +116,11 @@ func TestRenderEffectRuleUsesDeclaredPublicationOwner(t *testing.T) {
 		func (Widget) Commit() {}
 		func (Widget) Print() {}`, parser.SkipObjectResolution)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("parser.ParseFile: %v", err)
 	}
 	model, err := checkRenderSource(set, file, renderFixtureImporter{dependency: dependency, standard: importer.Default()})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("checkRenderSource: %v", err)
 	}
 	want := []string{
 		"the publication operation " + modulePath + "/ui/core/publication.Publisher.Commit",
@@ -148,10 +148,10 @@ func writeRenderFixture(t *testing.T, directory string, files map[string]string)
 	for name, source := range files {
 		path := filepath.Join(directory, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 }

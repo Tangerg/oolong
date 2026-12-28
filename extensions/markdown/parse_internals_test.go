@@ -122,16 +122,16 @@ func TestRendererMarksBlockNestingFailureAsFailed(t *testing.T) {
 	}
 	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("content.NewStreamDocument: %v", err)
 	}
 	if err := document.Append([]byte(source)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("document.Append: %v", err)
 	}
 	if err := document.End(nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("document.End: %v", err)
 	}
 	if err := document.Accept(document.Snapshot().Prepare(t.Context(), renderer)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("document.Accept: %v", err)
 	}
 	change := document.Current()
 	if change.State != content.Failed || change.Body != nil || !errors.Is(change.PrepareError, ErrBlockNestingLimit) {

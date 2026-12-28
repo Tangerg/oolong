@@ -64,7 +64,7 @@ func TestNestedListItemsOwnMarkersAndShareQuotationRails(t *testing.T) {
 		blocks = item.body.Blocks()
 	}
 	if len(blocks) != 4 || blocks[0].prefix.rails == nil {
-		t.Fatalf("expected four quoted blocks, got %d", len(blocks))
+		t.Fatalf("quoted blocks = %d, want 4", len(blocks))
 	}
 	for i, block := range blocks {
 		prefix := block.prefix

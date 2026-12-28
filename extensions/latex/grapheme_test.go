@@ -2,7 +2,6 @@ package latex_test
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,7 +115,7 @@ func TestCrossAtomGraphemesKeepTheirSourcePlacement(t *testing.T) {
 			projected := grid.NewSurface(test.width, len(rows))
 			for y, row := range rows {
 				row.Content.Draw(projected.View(), row.Offset, y)
-				if !reflect.DeepEqual(projected.Row(y), surface.Row(y)) {
+				if !slices.Equal(projected.Row(y), surface.Row(y)) {
 					t.Fatalf("row %d projection changed atom placement", y)
 				}
 				for i := range row.Content {
@@ -126,7 +125,7 @@ func TestCrossAtomGraphemesKeepTheirSourcePlacement(t *testing.T) {
 			after := grid.NewSurface(test.width, len(rows))
 			formula.Draw(after.View())
 			for y := range rows {
-				if !reflect.DeepEqual(after.Row(y), surface.Row(y)) {
+				if !slices.Equal(after.Row(y), surface.Row(y)) {
 					t.Fatalf("public Rows mutated prepared formula row %d", y)
 				}
 			}

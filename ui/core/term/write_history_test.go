@@ -35,19 +35,19 @@ func TestWrittenAtCannotOrderInputAndAWriteAtOneInstant(t *testing.T) {
 				writer := term.NewWriter(term.WriterConfig{Destination: io.Discard})
 				defer func() {
 					if err := writer.Close(); err != nil {
-						t.Error(err)
+						t.Errorf("writer.Close: %v", err)
 					}
 				}()
 				checkWrittenAt(t, writer, time.Now(), extent{})
 				time.Sleep(time.Nanosecond)
 				if _, err := writer.Queue([]byte("first")); err != nil {
-					t.Fatal(err)
+					t.Fatalf("writer.Queue: %v", err)
 				}
 				testcheck.NoError(t, writer.Drain(time.Second))
 				time.Sleep(time.Nanosecond)
 				arrival := time.Now()
 				if _, err := writer.Queue([]byte("second")); err != nil {
-					t.Fatal(err)
+					t.Fatalf("writer.Queue: %v", err)
 				}
 				testcheck.NoError(t, writer.Drain(time.Second))
 				if !beforeWrite {
@@ -68,7 +68,7 @@ func TestWrittenAtRetainsOnlyProvableBoundedHistory(t *testing.T) {
 		defer func() {
 			destination.releaseAll()
 			if err := writer.Close(); err != nil {
-				t.Error(err)
+				t.Errorf("writer.Close: %v", err)
 			}
 		}()
 		var completed []time.Time

@@ -186,7 +186,7 @@ func TestCanceledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 			t.Fatalf("unanswered retention escaped its bound: %v", err)
 		}
 		if _, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=77,I=%d;OK", firstNumber)}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("terminal.takeImageReply: %v", err)
 		}
 		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		if !strings.Contains(wire.String(), "a=d,d=I,i=77,") || terminal.imageOwner.Contains(77) {
@@ -264,7 +264,7 @@ func TestCanceledImageRetainsItsCleanupObligation(t *testing.T) {
 			if malformed {
 				cause = graphics.ErrMalformedReply
 				if _, replyErr := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=broken,I=%d;OK", number)}); replyErr != nil {
-					t.Fatal(replyErr)
+					t.Fatalf("terminal.takeImageReply: %v", replyErr)
 				}
 			} else {
 				terminal.cancelUploads(cause)
@@ -360,7 +360,7 @@ func TestNewTerminalCannotClaimThePreviousInstancesLateReply(t *testing.T) {
 		t.Fatal("previous terminal's reply acquired a new owner")
 	}
 	if _, err := second.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=44,I=%d;OK", newNumber)}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("second.takeImageReply: %v", err)
 	}
 	if resource := uploadOutcome(t, newResult, nil); resource.ID() != 44 {
 		t.Fatal("new terminal bound the stale physical ID")
@@ -380,7 +380,7 @@ func TestCanceledImageChecksItsLifetimeBeforeTheWatcherRuns(t *testing.T) {
 	ctx.canceled.Store(true)
 	defer close(ctx.done)
 	if _, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=71,I=%d;OK", number)}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("terminal.takeImageReply: %v", err)
 	}
 	if resource := uploadOutcome(t, result, context.Canceled); resource.Live() {
 		t.Fatal("ended lifetime acquired a live image before its watcher ran")
@@ -457,7 +457,7 @@ func TestCanceledImageDeletionRetriesBoundedOutputBackpressure(t *testing.T) {
 			cancel()
 			uploadOutcome(t, result, context.Canceled)
 			if _, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=%d,I=%d;OK", 100+index, number)}); err != nil {
-				t.Fatal(err)
+				t.Fatalf("terminal.takeImageReply: %v", err)
 			}
 		}
 		terminal.writer.CloseAdmission()

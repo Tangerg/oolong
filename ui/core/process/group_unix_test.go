@@ -60,17 +60,17 @@ func startProcessGroup(t *testing.T, command *exec.Cmd) *os.File {
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Stdout = writer
 	if err = command.Start(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("command.Start: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
 		_ = command.Wait()
 	})
 	if err = writer.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Close: %v", err)
 	}
 	if err = reader.SetReadDeadline(time.Now().Add(processGroupTestTimeout)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("reader.SetReadDeadline: %v", err)
 	}
 	return reader
 }

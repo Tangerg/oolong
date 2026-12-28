@@ -172,7 +172,7 @@ func TestChangingARuleRevokesWhatItFoundWithoutRunningIt(t *testing.T) {
 		"the same rule":      func() { field.SetCheck(check) },
 	} {
 		if err := field.Validate(); !errors.Is(err, denied) {
-			t.Fatal(err)
+			t.Fatalf("field.Validate: %v", err)
 		}
 		before := calls
 		if change(); field.Error() != nil || calls != before {

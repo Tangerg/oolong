@@ -237,7 +237,7 @@ func TestATerminalsWriterReachesIt(t *testing.T) {
 	var frame frameBytes
 	testcheck.NoError(t, s.Flush(&frame))
 	if _, err := tty.Writer().Queue(frame.b); err != nil {
-		t.Error(err)
+		t.Errorf("Queue: %v", err)
 	}
 	if err := tty.Writer().Drain(2 * time.Second); err != nil {
 		t.Fatalf("the frame never reached the terminal: %v", err)
@@ -258,7 +258,7 @@ func TestKeystrokesTypedAtATerminalArriveAsEvents(t *testing.T) {
 	case ev := <-tty.Input().Events():
 		key, ok := ev.(input.Key)
 		if !ok || key.Rune != 'k' {
-			t.Fatalf("got %#v, want the keystroke", ev)
+			t.Fatalf("event = %#v, want the keystroke", ev)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the keystroke never arrived")
@@ -290,7 +290,7 @@ func (p *ptyPeer) output(t *testing.T) string {
 	wire := awaitOutput(t, p, marker)
 	output, tail, _ := strings.Cut(wire, marker)
 	if tail != "" {
-		t.Fatalf("unexpected output after PTY marker: %q", tail)
+		t.Fatalf("output after the marker = %q, want none", tail)
 	}
 	return output
 }
@@ -418,7 +418,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 	<-tty.Input().Events() // the opening size
 	primary.output(t)
 	if progressErr := tty.SetProgress(term.Progress{State: term.ProgressNormal, Percent: 42}); progressErr != nil {
-		t.Error(progressErr)
+		t.Errorf("tty.SetProgress: %v", progressErr)
 	}
 	testcheck.NoError(t, tty.Writer().Drain(2*time.Second))
 	primary.output(t)
@@ -462,7 +462,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 		t.Errorf("the terminal was taken back as %q, want modes and task progress", seen)
 	}
 	if _, err := primary.WriteString("z"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 	deadline := time.After(2 * time.Second)
 	for {
@@ -471,7 +471,7 @@ func TestATerminalHandedOverIsGivenBackWholeAndTakenBackWhole(t *testing.T) {
 			// The terminal reports its size again too.
 			if key, ok := ev.(input.Key); ok {
 				if key.Rune != 'z' {
-					t.Fatalf("got %#v, want the keystroke", ev)
+					t.Fatalf("key = %#v, want the keystroke", ev)
 				}
 				return
 			}
@@ -501,7 +501,7 @@ func TestWithdrawnProgressLeavesTheChildsIndicatorAlone(t *testing.T) {
 	}
 	testcheck.NoError(t, err)
 	if _, err := tty.Writer().Queue([]byte("resumed")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Queue: %v", err)
 	}
 	seen := awaitOutput(t, primary, "resumed")
 	if !strings.Contains(seen, childProgress) || strings.Count(seen, "\x1b]9;4;") != 1 {
@@ -561,13 +561,13 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 	tty, watch := open(t, term.Config{})
 	watch.output(t)
 	if err := tty.SetTitle("building \x1b]0;oolong"); err != nil {
-		t.Error(err)
+		t.Errorf("tty.SetTitle: %v", err)
 	}
 	if err := tty.SetProgress(term.Progress{State: term.ProgressIndeterminate}); err != nil {
-		t.Error(err)
+		t.Errorf("tty.SetProgress: %v", err)
 	}
 	if err := tty.Notify("tests passed"); err != nil {
-		t.Error(err)
+		t.Errorf("tty.Notify: %v", err)
 	}
 	if err := tty.Writer().Drain(2 * time.Second); err != nil {
 		t.Fatalf("what was said never reached the terminal: %v", err)
@@ -605,7 +605,7 @@ func TestWhatASessionSaysToTheTerminalBesideItsFrames(t *testing.T) {
 func TestCloseBoundsBackpressuredOutput(t *testing.T) {
 	tty, primary := open(t, term.Config{})
 	if _, err := tty.Writer().Queue([]byte(strings.Repeat("x", 1<<20))); err != nil {
-		t.Error(err)
+		t.Errorf("Queue: %v", err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- tty.Close() }()
@@ -675,7 +675,7 @@ func TestHandoverRevokesBothRetainedFramesAndTerminalCommands(t *testing.T) {
 		t.Fatalf("admission did not resume: %v", err)
 	}
 	if err = writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Drain: %v", err)
 	}
 	if seen := primary.output(t); !strings.Contains(seen, "returned") {
 		t.Fatal("missing resumed frame", seen)
@@ -721,7 +721,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 	clipboardResult := beginTerminalClipboardRead(t, tty, primary)
 	// Reading the key shows that the paste has begun.
 	if _, err := primary.WriteString("a\x1b[200~old"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 	readKey := func(want rune) {
 		t.Helper()
@@ -734,7 +734,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 					continue
 				}
 				if key, ok := ev.(input.Key); !ok || !key.IsRune(want, 0) {
-					t.Fatalf("got %T %+v, want key %q", ev, ev, want)
+					t.Fatalf("event = %T %+v, want key %q", ev, ev, want)
 				}
 				return
 			case <-timer.C:
@@ -752,7 +752,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 		if errors.Is(err, errors.ErrUnsupported) {
 			t.Skip("reader cannot be parked")
 		}
-		t.Fatal(err)
+		t.Fatalf("tty.Hand: %v", err)
 	}
 	if result := <-clipboardResult; !errors.Is(result.err, clipboard.ErrInterrupted) {
 		t.Fatalf("handover read = %+v", result)
@@ -764,7 +764,7 @@ func TestHandoverEndsThePreviousForegroundsInputAndImageLifetimes(t *testing.T) 
 		t.Error("external owner could replace a supposedly live terminal image")
 	}
 	if _, err := primary.WriteString("\x1b]52;c;b2xk\x1b\\b"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 	readKey('b')
 }
@@ -795,11 +795,11 @@ func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 		}
 	}
 	if _, err := primary.WriteString("\x1b[1;9P"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 	readFunction(input.Meta)
 	if _, err := primary.WriteString("\x1b[?0u\x1b[1;9P"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 	readFunction(input.Super)
 	if _, known := tty.Keyboard(); known {
@@ -810,7 +810,7 @@ func TestKeyboardObservationRunsWithoutStartupProbeAndOnResume(t *testing.T) {
 		t.Fatalf("resume did not re-observe the keyboard family: %q", output)
 	}
 	if _, err := primary.WriteString("\x1b[?0u\x1b[1;9P"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 	readFunction(input.Super)
 }

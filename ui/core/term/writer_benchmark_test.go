@@ -24,7 +24,7 @@ func BenchmarkWriterBurst(b *testing.B) {
 			w := term.NewWriter(term.WriterConfig{Destination: io.Discard, MaxFrames: tc.size + 1, CompletionHistory: tc.history})
 			b.Cleanup(func() {
 				if err := w.Close(); err != nil {
-					b.Error(err)
+					b.Errorf("w.Close: %v", err)
 				}
 			})
 			data := []byte("complete terminal output frame\r\n")
@@ -39,7 +39,7 @@ func BenchmarkWriterBurst(b *testing.B) {
 				}
 				if tc.drain {
 					if err := w.Drain(time.Second); err != nil {
-						b.Fatal(err)
+						b.Fatalf("w.Drain: %v", err)
 					}
 					return
 				}
@@ -59,7 +59,7 @@ func BenchmarkWriterBurst(b *testing.B) {
 				burst()
 			}
 			if w.Written() != want || w.Err() != nil {
-				b.Fatalf("written=%d expected=%d err=%v", w.Written(), want, w.Err())
+				b.Fatalf("Written = %d, want %d; Err = %v", w.Written(), want, w.Err())
 			}
 		})
 	}

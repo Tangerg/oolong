@@ -33,7 +33,7 @@ func BenchmarkSourceLines(b *testing.B) {
 			}
 			want := strings.Split(source, "\n")
 			if len(want) != len(lines) {
-				b.Fatalf("got %d rows, want %d", len(lines), len(want))
+				b.Fatalf("Lines(%s) gave %d rows, want %d", tc.language, len(lines), len(want))
 			}
 			for i, line := range lines {
 				if line.String() != want[i] {

@@ -1,7 +1,7 @@
 package text_test
 
 import (
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,7 +32,7 @@ func TestTileRepeatsItsProjectedPatternWithinTheVisibleClip(t *testing.T) {
 						view.Text(x, 0, test.shown, grid.Style{})
 					}
 				}
-				if got, want := actual.Rows(), expected.Rows(); !reflect.DeepEqual(got, want) {
+				if got, want := actual.Rows(), expected.Rows(); !slices.Equal(got, want) {
 					t.Fatalf("offset %d: tile = %q, want %q", offset, got, want)
 				}
 			}

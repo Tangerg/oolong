@@ -52,7 +52,7 @@ func transcriptSkin(tb testing.TB, cfg kit.TranscriptConfig, blocks ...[]string)
 	skin := kit.NewTranscript(cfg)
 	for _, rows := range blocks {
 		if _, addErr := skin.Controller().Add(&said{rows: rows}); addErr != nil {
-			tb.Fatal(addErr)
+			tb.Fatalf("Add: %v", addErr)
 		}
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: skin.Element()})
@@ -227,7 +227,7 @@ func TestPhysicalSearchMarksBelongToOneTranscriptProjection(t *testing.T) {
 	d, err := content.NewStreamDocument(content.StreamConfig{})
 	testcheck.NoError(t, err)
 	if _, err = m.AddDocument(d); err != nil {
-		t.Fatal(err)
+		t.Fatalf("m.AddDocument: %v", err)
 	}
 	prepare := func(body string) {
 		testcheck.NoError(t, d.Append([]byte(body)))
@@ -265,7 +265,7 @@ func TestDrawLetsAPaintSlotDecorateTheStagedRows(t *testing.T) {
 	model := skin.Controller()
 	for _, rows := range [][]string{{"one"}, {"two", "three"}} {
 		if _, addErr := model.Add(&said{rows: rows}); addErr != nil {
-			t.Fatal(addErr)
+			t.Fatalf("model.Add: %v", addErr)
 		}
 	}
 	current := model.ItemAt(1).ID()

@@ -36,13 +36,13 @@ func after(t *testing.T, runtime *program.Runtime, delay time.Duration, fn func(
 	t.Helper()
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
-		t.Error(err)
+		t.Errorf("runtime.NewScope: %v", err)
 		return func() {}
 	}
 	timer, err := scope.After(delay, func() { defer scope.Close(); fn() })
 	if err != nil {
 		scope.Close()
-		t.Error(err)
+		t.Errorf("scope.After: %v", err)
 		return func() {}
 	}
 	return func() { timer.Stop(); scope.Close() }
@@ -52,13 +52,13 @@ func every(t *testing.T, runtime *program.Runtime, interval time.Duration, fn fu
 	t.Helper()
 	scope, err := runtime.NewScope(program.ScopeConfig{})
 	if err != nil {
-		t.Error(err)
+		t.Errorf("runtime.NewScope: %v", err)
 		return func() {}
 	}
 	timer, err := scope.Every(interval, fn)
 	if err != nil {
 		scope.Close()
-		t.Error(err)
+		t.Errorf("scope.Every: %v", err)
 		return func() {}
 	}
 	return func() { timer.Stop(); scope.Close() }

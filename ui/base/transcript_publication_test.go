@@ -134,7 +134,7 @@ func TestTranscriptCaptureCannotReplaceItsCommittedReadingProjection(t *testing.
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	testcheck.NoError(t, err)
 	if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("publisher.TryPublish: %v", err)
 	}
 	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
@@ -191,7 +191,7 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 			testcheck.NoError(t, err)
 			for range 2 {
 				if _, err := publisher.TryPublish(transcriptBody("occupied")); err != nil {
-					t.Fatal(err)
+					t.Fatalf("publisher.TryPublish: %v", err)
 				}
 			}
 			model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
@@ -290,7 +290,7 @@ func TestTranscriptPublicationFailureWakesSceneWithoutChangingContent(t *testing
 	publisher, err := publication.New(publication.Config{Viewport: grid.NewSurface(20, 0), MaxItems: 1})
 	testcheck.NoError(t, err)
 	if _, err = publisher.TryPublish(transcriptBody("occupied")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("publisher.TryPublish: %v", err)
 	}
 	model := transcriptModel(t, base.TranscriptConfig{Publisher: publisher})
 	t.Cleanup(model.Close)
@@ -476,7 +476,7 @@ func TestPublicationRefusalBelongsToOnePreparedBody(t *testing.T) {
 		return transcriptBody("ready"), nil
 	})))
 	if !errors.Is(item.Err(), grid.ErrCaptureLimit) || !errors.Is(model.PublicationError(), grid.ErrCaptureLimit) {
-		t.Fatalf("expected the final body to be refused, got %v", item.Err())
+		t.Fatalf("Err = %v and PublicationError = %v, want both to match ErrCaptureLimit", item.Err(), model.PublicationError())
 	}
 	renderErr := errors.New("renderer failed")
 	testcheck.NoError(t, document.Accept(document.Refresh().Failed(renderErr)))
@@ -508,7 +508,7 @@ func TestTranscriptReportsOnlyTheCurrentCaptureRefusal(t *testing.T) {
 			}
 			canvas.Resize(wrapped, 1)
 			if _, err := publisher.TryPublish(transcriptBody("a")); err != nil {
-				t.Fatal(err)
+				t.Fatalf("publisher.TryPublish: %v", err)
 			}
 			model.RetryPublication()
 			if item.Err() != nil || model.PublicationError() != nil || model.Len() != 1 {

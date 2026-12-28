@@ -127,7 +127,7 @@ func TestPurePhasesRejectOwnerMutationBeforeItChangesState(t *testing.T) {
 	}
 	p.Commit(0)
 	if _, err := r.Observe(scene.Query{}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("r.Observe: %v", err)
 	}
 	if value != 1 {
 		t.Fatal("failed phase check corrupted model state")

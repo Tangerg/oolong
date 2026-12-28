@@ -63,11 +63,11 @@ func renderModelFromSource(t *testing.T, source string) renderPackageModel {
 	set := token.NewFileSet()
 	file, err := parser.ParseFile(set, "sample.go", source, parser.SkipObjectResolution)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("parser.ParseFile: %v", err)
 	}
 	model, err := checkRenderSource(set, file, importer.Default())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("checkRenderSource: %v", err)
 	}
 	return model
 }

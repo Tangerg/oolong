@@ -36,7 +36,7 @@ func geometryOwner(t *testing.T) (*program, *int, *int) {
 	p := &program{root: root, screen: grid.NewScreen(12, 3), writer: &admissionWriter{changes: make(chan struct{})}, tasks: newTaskQueue(0, 0)}
 	t.Cleanup(p.stopFixture)
 	if _, err := p.compose(true); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.compose: %v", err)
 	}
 	return p, &presses, &cancellations
 }
@@ -59,7 +59,7 @@ func TestPhysicalGeometryChangesRevokeCaptureAndQueuedCoordinates(t *testing.T) 
 				t.Fatal("uncertain physical geometry accepted an old coordinate")
 			}
 			if _, err := p.compose(true); err != nil {
-				t.Fatal(err)
+				t.Fatalf("p.compose: %v", err)
 			}
 			if !p.root.Handle(mouse) || *presses != 2 {
 				t.Fatal("replacement written geometry did not restore hit testing")
@@ -96,7 +96,7 @@ func TestDisplayHandoverInvalidatesCoordinatesBeforeExternalOutput(t *testing.T)
 			t.Fatal("handover return revived old coordinates")
 		}
 		if _, err := p.compose(true); err != nil {
-			t.Fatal(err)
+			t.Fatalf("p.compose: %v", err)
 		}
 		if !p.root.Handle(mouse) || *presses != 1 {
 			t.Fatal("repaint did not restore hit testing")

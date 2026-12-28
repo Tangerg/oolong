@@ -1,7 +1,6 @@
 package base_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -142,7 +141,7 @@ func TestEditorRevisionIgnoresNonContentOperationsAndNoOps(t *testing.T) {
 		{"selection", func(e *base.Editor) { e.SelectAll() }},
 		{"focus", func(e *base.Editor) { scenes.Focus(e, false) }},
 		{"copy", func(e *base.Editor) { e.SetClipboard(&clip{}); _ = e.Copy() }},
-		{"paste request", func(e *base.Editor) { e.SetClipboard(&clip{}); _ = e.Paste(context.Background(), func(error) {}) }},
+		{"paste request", func(e *base.Editor) { e.SetClipboard(&clip{}); _ = e.Paste(t.Context(), func(error) {}) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			editor := base.NewEditor(base.EditorConfig{})

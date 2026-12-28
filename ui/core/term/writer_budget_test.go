@@ -17,10 +17,10 @@ func TestWriterBudgetIncludesInFlightAndReservesTeardown(t *testing.T) {
 		t.Fatalf("frame byte limit = %d, want 4", limit)
 	}
 	if _, err := writer.Queue([]byte("abc")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Queue: %v", err)
 	}
 	if _, err := writer.Queue([]byte("de")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Queue: %v", err)
 	}
 	if sequence, err := writer.Queue([]byte("f")); sequence != 0 || !errors.Is(err, term.ErrQueueFull) {
 		t.Fatalf("capacity sequence=%d error=%v", sequence, err)

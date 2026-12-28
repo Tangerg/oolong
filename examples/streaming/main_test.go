@@ -310,7 +310,7 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 
 	owner := c.runtime.Dispatcher()
 	if err := owner.Invoke(t.Context(), func() error { c.startReply("first"); return nil }); err != nil {
-		t.Fatal(err)
+		t.Fatalf("owner.Invoke: %v", err)
 	}
 	first := <-started
 	var previousTask *program.Task
@@ -323,7 +323,7 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 		c.startReply("second")
 		return nil
 	}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("owner.Invoke: %v", err)
 	}
 	<-started
 	<-previousTask.Settled()
@@ -333,7 +333,7 @@ func TestLateIngressCannotChangeTheNextReply(t *testing.T) {
 		}
 		return nil
 	}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("owner.Dispatch: %v", err)
 	}
 }
 

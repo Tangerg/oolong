@@ -1,7 +1,7 @@
 package kit_test
 
 import (
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,14 +91,14 @@ func TestTableDrawsOnlyRowsInsideTheClip(t *testing.T) {
 	table.Draw(surface.View().Sub(grid.Area(0, -50, 8, 100)))
 
 	want := []int{50, 51, 52}
-	if !reflect.DeepEqual(styled, want) {
+	if !slices.Equal(styled, want) {
 		t.Fatalf("styled rows = %v, want %v", styled, want)
 	}
-	if !reflect.DeepEqual(painted, want) {
+	if !slices.Equal(painted, want) {
 		t.Fatalf("painted rows = %v, want %v", painted, want)
 	}
 	table.Draw(surface.View().Sub(grid.Area(0, -200, 8, 100)))
-	if !reflect.DeepEqual(styled, want) || !reflect.DeepEqual(painted, want) {
+	if !slices.Equal(styled, want) || !slices.Equal(painted, want) {
 		t.Fatal("a fully clipped table evaluated hidden rows")
 	}
 }
@@ -131,7 +131,7 @@ func TestTableFitsAColumnToItsWidestCell(t *testing.T) {
 	}
 
 	placed := table.Layout(20)
-	if got := placed.Widths(); !reflect.DeepEqual(got, []int{7, 12}) {
+	if got := placed.Widths(); !slices.Equal(got, []int{7, 12}) {
 		t.Fatalf("widths = %v, want the first column fitted to %q", got, "longest")
 	}
 	gridtest.RequireRows(t, gridtest.Paint(20, 3, table.Draw), []string{
@@ -149,7 +149,7 @@ func TestTableCapsAContentFittedColumn(t *testing.T) {
 			return kit.LabelCell(kit.Label{Text: []string{"far too long", "rest"}[column], Ellipsis: "…"})
 		},
 	}
-	if got := table.Layout(12).Widths(); !reflect.DeepEqual(got, []int{5, 6}) {
+	if got := table.Layout(12).Widths(); !slices.Equal(got, []int{5, 6}) {
 		t.Fatalf("widths = %v, want the fitted column capped at five", got)
 	}
 }
@@ -160,7 +160,7 @@ func TestTableFitMeasuresOnlyTheSortMarkItDraws(t *testing.T) {
 		Sorted:  func() (base.SortOrder, bool) { return base.SortOrder{}, false },
 		Theme:   kit.Theme{Glyphs: kit.Glyphs{Ascending: "very-wide", Descending: "also-wide"}},
 	}
-	if got := table.Layout(12).Widths(); !reflect.DeepEqual(got, []int{1, 10}) {
+	if got := table.Layout(12).Widths(); !slices.Equal(got, []int{1, 10}) {
 		t.Fatalf("widths = %v, want only the visible title measured", got)
 	}
 

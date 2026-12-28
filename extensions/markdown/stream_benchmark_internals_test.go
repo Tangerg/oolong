@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -27,7 +26,7 @@ func BenchmarkMarkdownSnapshotParsing(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				var err error
-				benchmarkDocument, err = renderer(context.Background(), source, nil)
+				benchmarkDocument, err = renderer(b.Context(), source, nil)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -46,7 +45,7 @@ func BenchmarkMarkdownPreparationPhases(b *testing.B) {
 				b.Helper()
 				body, err := render(b.Context(), source, nil)
 				if err != nil {
-					b.Fatal(err)
+					b.Fatalf("render: %v", err)
 				}
 				return body.(*Snapshot)
 			}
@@ -54,7 +53,7 @@ func BenchmarkMarkdownPreparationPhases(b *testing.B) {
 				b.Helper()
 				doc := parse(b)
 				if err := doc.PrepareWidth(b.Context(), width); err != nil {
-					b.Fatal(err)
+					b.Fatalf("doc.PrepareWidth: %v", err)
 				}
 				return doc
 			}
@@ -119,7 +118,7 @@ func BenchmarkMarkdownPreparationPhases(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
 					if err := doc.PrepareWidth(b.Context(), nextWidth); err != nil {
-						b.Fatal(err)
+						b.Fatalf("doc.PrepareWidth: %v", err)
 					}
 					if nextWidth == width {
 						nextWidth = resizedWidth
@@ -160,17 +159,17 @@ func benchmarkStream(b *testing.B, source string, width, chunk int) {
 		for b.Loop() {
 			doc, err := content.NewStreamDocument(content.StreamConfig{})
 			if err != nil {
-				b.Fatal(err)
+				b.Fatalf("content.NewStreamDocument: %v", err)
 			}
 			for at := 0; at < len(source); at += chunk {
 				if err := doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
-					b.Fatal(err)
+					b.Fatalf("doc.Append: %v", err)
 				}
 				if err := doc.Accept(doc.Snapshot().Prepare(b.Context(), render)); err != nil {
-					b.Fatal(err)
+					b.Fatalf("doc.Accept: %v", err)
 				}
 				if err := grid.PrepareWidth(b.Context(), doc.Current().Body, width); err != nil {
-					b.Fatal(err)
+					b.Fatalf("grid.PrepareWidth: %v", err)
 				}
 			}
 		}

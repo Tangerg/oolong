@@ -55,7 +55,7 @@ func TestWidthPreparationWarmsMeasurementAndRows(t *testing.T) {
 	child := &layoutPreparationChild{height: 2}
 	doc := &Snapshot{blocks: sequenceOf(Block{body: embeddedBody{child: child}})}
 	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	prepared, ready := doc.PreparedLayout(20)
 	if !ready || prepared == nil {
@@ -71,14 +71,14 @@ func TestWidthPreparationWarmsMeasurementAndRows(t *testing.T) {
 		}
 		rows[0].Content[0].Text = "caller mutation"
 		if _, err := grid.Capture(grid.CaptureConfig{Content: prepared, Width: 20}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("grid.Capture: %v", err)
 		}
 	}
 	if child.heightCalls != 1 || child.rowCalls != 1 {
 		t.Fatalf("UI reads repeated preparation: height=%d rows=%d", child.heightCalls, child.rowCalls)
 	}
 	if err := doc.PrepareWidth(t.Context(), 12); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	if _, ready := doc.PreparedLayout(20); ready {
 		t.Fatal("the document retained a second width cache")

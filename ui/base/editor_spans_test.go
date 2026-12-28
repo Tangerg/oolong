@@ -99,7 +99,7 @@ func TestSpansAcrossLines(t *testing.T) {
 	e := editorWith("first\nsecond\nthird")
 	spans := e.Spans(text.Position{Byte: 2}, text.Position{Line: 2, Byte: 3}, 20)
 	if len(spans) != 3 {
-		t.Fatalf("got %+v, want three rows", spans)
+		t.Fatalf("Spans across three lines = %+v, want three rows", spans)
 	}
 	if spans[0].Col != 2 || spans[0].Width != 3 {
 		t.Errorf("the first row's span is %+v, want columns 2..5", spans[0])
@@ -113,7 +113,7 @@ func TestSpansAreInColumnsAndNotBytes(t *testing.T) {
 	e := editorWith("中文ab")
 	spans := e.Spans(text.Position{}, text.Position{Byte: len("中文")}, 20)
 	if len(spans) != 1 {
-		t.Fatalf("got %+v", spans)
+		t.Fatalf("Spans of two wide characters = %+v, want one", spans)
 	}
 	if spans[0].Width != 4 {
 		t.Errorf("two wide characters cover %d columns, want 4", spans[0].Width)

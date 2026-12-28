@@ -1,7 +1,7 @@
 package latex_test
 
 import (
-	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/extensions/latex"
@@ -25,7 +25,7 @@ func TestExponentialUsesTheNamedOperatorGrammar(t *testing.T) {
 					t.Fatal("operator changed the expression height")
 				}
 				for y := range formula.HeightForWidth(40) {
-					if !reflect.DeepEqual(actual.Row(y), expected.Row(y)) {
+					if !slices.Equal(actual.Row(y), expected.Row(y)) {
 						t.Fatalf("operator changed cells on row %d", y)
 					}
 				}

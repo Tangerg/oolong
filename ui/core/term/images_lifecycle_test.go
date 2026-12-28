@@ -143,7 +143,7 @@ func TestMissingImageReplyMessageStillCorrelatesTheUpload(t *testing.T) {
 	tty, primary := open(t, term.Config{})
 	result, number := pendingUpload(t, tty, primary)
 	if _, err := fmt.Fprintf(primary, "\x1b_Gi=42,I=%s\x1b\\", number); err != nil {
-		t.Fatal(err)
+		t.Fatalf("fmt.Fprintf: %v", err)
 	}
 	select {
 	case outcome := <-result:

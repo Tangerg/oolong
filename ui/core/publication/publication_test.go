@@ -49,7 +49,7 @@ func TestCapturesReadTheViewportAtAdmission(t *testing.T) {
 	canvas := grid.NewInline(30, 4)
 	p := newPublisher(t, publication.Config{Viewport: canvas})
 	if _, err := p.TryPublish(&block{text: "first"}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 	canvas.Resize(0, 4)
 	if _, err := p.TryPublish(&panicBody{}); err == nil {
@@ -64,7 +64,7 @@ func TestCapturesReadTheViewportAtAdmission(t *testing.T) {
 		}
 		v.Text(0, 0, "second", grid.Style{})
 	}}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 	contents := p.Prepare().Contents()
 	if len(contents) != 2 || contents[0].Width() != 30 || contents[1].Width() != 8 {
@@ -112,7 +112,7 @@ func TestAdmissionFreezesContentAndWaitsForActualWrite(t *testing.T) {
 func TestCapacityIncludesInflightOutput(t *testing.T) {
 	p := newPublisher(t, publication.Config{MaxItems: 1})
 	if _, err := p.TryPublish(&block{text: "first"}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 	p.Commit(p.Prepare(), 1)
 	if _, err := p.TryPublish(&block{text: "second"}); !errors.Is(err, publication.ErrCapacity) {
@@ -120,7 +120,7 @@ func TestCapacityIncludesInflightOutput(t *testing.T) {
 	}
 	p.Written(1)
 	if _, err := p.TryPublish(&block{text: "second"}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 }
 
@@ -166,7 +166,7 @@ func TestNotificationsRunOnlyAfterAllOwnersCommit(t *testing.T) {
 		calls++
 		if calls == 1 {
 			if _, err := p.TryPublish(&block{text: "next"}); err != nil {
-				t.Fatal(err)
+				t.Fatalf("p.TryPublish: %v", err)
 			}
 			if p.FlushNotifications() {
 				t.Fatal("recursive notification")
@@ -174,7 +174,7 @@ func TestNotificationsRunOnlyAfterAllOwnersCommit(t *testing.T) {
 		}
 	})
 	if _, err := p.TryPublish(&block{text: "first"}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 	p.Commit(p.Prepare(), 1)
 	p.Written(1)
@@ -295,13 +295,13 @@ func TestInvalidBatchCannotAdvanceReceiptsOrCapacity(t *testing.T) {
 			case "foreign batch":
 				owner = newPublisher(t, publication.Config{})
 				if _, err = owner.TryPublish(&block{text: "other"}); err != nil {
-					t.Fatal(err)
+					t.Fatalf("owner.TryPublish: %v", err)
 				}
 			case "stale batch":
 				p.Commit(batch, 1)
 				p.Written(1)
 				if _, err = p.TryPublish(&block{text: "replacement"}); err != nil {
-					t.Fatal(err)
+					t.Fatalf("p.TryPublish: %v", err)
 				}
 				sequence = 2
 			case "nonmonotonic sequence":

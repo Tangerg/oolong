@@ -24,12 +24,12 @@ func transcriptPublisher(tb testing.TB) *publication.Publisher {
 func TestTranscriptReleasesTheFullAllocationAfterPrefixRetires(t *testing.T) {
 	p := transcriptPublisher(t)
 	if _, err := p.TryPublish(identityBlock{}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 	transcript := NewTranscript(TranscriptConfig{Publisher: p, MaxItems: 2000})
 	for range 2000 {
 		if _, err := transcript.Add(identityBlock{}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("transcript.Add: %v", err)
 		}
 	}
 	original := slices.Collect(transcript.entries.Values())

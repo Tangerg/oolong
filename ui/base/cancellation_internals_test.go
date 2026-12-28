@@ -83,7 +83,7 @@ func TestMatcherCancellationPreservesSceneFocus(t *testing.T) {
 			root.FlushNotifications()
 			begin(t, test.control.Bindings(), func() {
 				if err := element.RequestFocus(); err != nil {
-					t.Error(err)
+					t.Errorf("element.RequestFocus: %v", err)
 				}
 			})
 			testcheck.NoError(t, other.RequestFocus())

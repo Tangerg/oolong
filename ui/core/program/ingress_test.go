@@ -134,7 +134,7 @@ func TestByteIngressBackpressuresTheProducer(t *testing.T) {
 		h.send(input.Key{Code: input.Character, Rune: 'x'})
 		<-root.entered
 		if _, err := ingress.Write([]byte("abcd")); err != nil {
-			t.Fatal(err)
+			t.Fatalf("ingress.Write: %v", err)
 		}
 
 		written := make(chan error, 1)
@@ -199,7 +199,7 @@ func TestByteIngressCancellationUnblocksAndReleasesTheProducer(t *testing.T) {
 	h.send(input.Key{Code: input.Character, Rune: 'x'})
 	<-root.entered
 	if _, err := ingress.Write([]byte("abcd")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("ingress.Write: %v", err)
 	}
 
 	written := make(chan error, 1)

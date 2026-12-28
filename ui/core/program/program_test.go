@@ -662,12 +662,12 @@ func TestQuitDoesNotRunLaterWorkFromTheSameBatch(t *testing.T) {
 	<-root.entered
 	dispatch := root.runtime.Dispatcher()
 	if err := dispatch.Post(root.runtime.Quit); err != nil {
-		t.Error(err)
+		t.Errorf("dispatch.Post: %v", err)
 	}
 	var ran atomic.Int64
 	for range 100 {
 		if err := dispatch.Post(func() { ran.Add(1) }); err != nil {
-			t.Error(err)
+			t.Errorf("dispatch.Post: %v", err)
 		}
 	}
 	close(root.release)
@@ -767,16 +767,16 @@ func TestOptionalHostOperationsAreIndependent(t *testing.T) {
 				t.Error("refused operation reported success")
 			}
 			if err := runtime.Session().SetProgress(term.Progress{State: term.ProgressIndeterminate}); err != nil {
-				t.Error(err)
+				t.Errorf("SetProgress: %v", err)
 			}
 			if err := runtime.Session().Bell(); err == nil {
 				t.Error("refused operation reported success")
 			}
 			if err := runtime.Session().Notify("noticed"); err != nil {
-				t.Error(err)
+				t.Errorf("Notify: %v", err)
 			}
 			if err := runtime.Dispatcher().Post(runtime.Quit); err != nil {
-				t.Error(err)
+				t.Errorf("Post: %v", err)
 			}
 			return fixtureElement(&component{text: "ready", consume: true, runtime: runtime}), nil
 		},
@@ -1026,7 +1026,7 @@ func TestAnIntervalOfNothingIsNotAClock(t *testing.T) {
 	r.onLoop(func() {
 		scope, err := r.root.runtime.NewScope(program.ScopeConfig{})
 		if err != nil {
-			t.Error(err)
+			t.Errorf("runtime.NewScope: %v", err)
 			return
 		}
 		defer scope.Close()
@@ -1242,14 +1242,14 @@ func TestTheLastUpdateOfABurstIsStillDrawn(t *testing.T) {
 		r.until("the opening frame", func() bool { return r.host.frames.size() > 0 })
 		for range 20 {
 			if err := r.root.runtime.Dispatcher().Post(func() { r.root.text = "middle" }); err != nil {
-				t.Error(err)
+				t.Errorf("Post: %v", err)
 			}
 		}
 		r.until("the intermediate update to be drawn", func() bool {
 			return showing("middle")
 		})
 		if err := r.root.runtime.Dispatcher().Post(func() { r.root.text = "final" }); err != nil {
-			t.Error(err)
+			t.Errorf("Post: %v", err)
 		}
 		r.until("the last update to be drawn", func() bool {
 			return showing("final")
@@ -1528,30 +1528,30 @@ func TestZeroRuntimesAreInert(t *testing.T) {
 	runtime.Refresh()
 	runtime.Quit()
 	if err := runtime.Dispatcher().Post(func() { t.Error("zero dispatcher ran work") }); !errors.Is(err, program.ErrStopped) {
-		t.Fatal(err)
+		t.Fatalf("Post: %v", err)
 	}
 	if _, err := runtime.NewScope(program.ScopeConfig{}); !errors.Is(err, program.ErrStopped) {
-		t.Fatal(err)
+		t.Fatalf("runtime.NewScope: %v", err)
 	}
 	var scope program.Scope
 	if _, err := scope.Start(program.Work[int]{Run: func(context.Context) (int, error) {
 		t.Error("zero scope started a worker")
 		return 0, nil
 	}}); !errors.Is(err, program.ErrScopeClosed) {
-		t.Fatal(err)
+		t.Fatalf("scope.Start: %v", err)
 	}
 	if _, err := scope.After(time.Nanosecond, func() { t.Error("zero timer ran") }); !errors.Is(err, program.ErrScopeClosed) {
-		t.Fatal(err)
+		t.Fatalf("scope.After: %v", err)
 	}
 	if _, err := scope.Every(time.Nanosecond, func() { t.Error("zero timer ran") }); !errors.Is(err, program.ErrScopeClosed) {
-		t.Fatal(err)
+		t.Fatalf("scope.Every: %v", err)
 	}
 	var inline program.InlineRuntime
 	if err := publish(&inline, measurer{
 		measure: func(int) int { t.Error("zero runtime measured content"); return 1 },
 		draw:    func(grid.View) { t.Error("zero runtime drew content") },
 	}); !errors.Is(err, program.ErrStopped) {
-		t.Fatal(err)
+		t.Fatalf("publish: %v", err)
 	}
 }
 
@@ -1830,10 +1830,10 @@ func TestPrintedOutputReachesTheTerminalAboveTheInterface(t *testing.T) {
 			measure: func(int) int { return 1 },
 			draw:    func(v grid.View) { v.Text(0, 0, "finished", grid.Style{}) },
 		}); err != nil {
-			t.Error(err)
+			t.Errorf("publish: %v", err)
 		}
 	}); err != nil {
-		t.Error(err)
+		t.Errorf("Post: %v", err)
 	}
 	waitFor(t, done, h, "the printed row", func() bool {
 		return strings.Contains(h.frames.String(), "finished")
@@ -1857,11 +1857,11 @@ func TestPrintedOutputIsNotLostToTheExit(t *testing.T) {
 			measure: func(int) int { return 1 },
 			draw:    func(v grid.View) { v.Text(0, 0, "the answer", grid.Style{}) },
 		}); err != nil {
-			t.Error(err)
+			t.Errorf("publish: %v", err)
 		}
 		root.runtime.Quit()
 	}); err != nil {
-		t.Error(err)
+		t.Errorf("Post: %v", err)
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("program: %v", err)
@@ -1878,14 +1878,14 @@ func TestEarlyWriterCloseReportsUndeliveredPrint(t *testing.T) {
 			measure: func(int) int { return 1 },
 			draw:    func(v grid.View) { v.Text(0, 0, "must survive", grid.Style{}) },
 		}); err != nil {
-			t.Error(err)
+			t.Errorf("publish: %v", err)
 		}
 		if err := h.writer.Close(); err != nil {
-			t.Error(err)
+			t.Errorf("writer.Close: %v", err)
 		}
 		root.runtime.Quit()
 	}); err != nil {
-		t.Error(err)
+		t.Errorf("Post: %v", err)
 	}
 	if err := <-done; !errors.Is(err, term.ErrClosed) {
 		t.Fatalf("Run = %v, want undelivered frame error", err)
@@ -1927,10 +1927,10 @@ func TestPrintingMeasuresAgainstTheBlocksOwnWidth(t *testing.T) {
 			measure: func(width int) int { measured <- width; return 1 },
 			draw:    func(v grid.View) { v.Text(0, 0, "printed", grid.Style{}) },
 		}); err != nil {
-			t.Error(err)
+			t.Errorf("publish: %v", err)
 		}
 	}); err != nil {
-		t.Error(err)
+		t.Errorf("Post: %v", err)
 	}
 	waitFor(t, done, h, "the printed row", func() bool {
 		return strings.Contains(h.frames.String(), "printed")
@@ -1949,7 +1949,7 @@ func TestPermanentContentIsCapturedAtAdmission(t *testing.T) {
 	value := "accepted"
 	onLoop(t, root.runtime, func() {
 		if err := publish(root.runtime, measurer{measure: func(int) int { return 1 }, draw: func(v grid.View) { v.Text(0, 0, value, grid.Style{}) }}); err != nil {
-			t.Error(err)
+			t.Errorf("publish: %v", err)
 		}
 		value = "changed after acceptance"
 		root.runtime.Quit()
@@ -2306,13 +2306,13 @@ func TestAnInterfaceCanSayThingsThatAreNotDrawn(t *testing.T) {
 
 	r.onLoop(func() {
 		if err := r.root.runtime.Session().SetTitle("building oolong"); err != nil {
-			t.Error(err)
+			t.Errorf("SetTitle: %v", err)
 		}
 		if err := r.root.runtime.Session().Bell(); err != nil {
-			t.Error(err)
+			t.Errorf("Bell: %v", err)
 		}
 		if err := r.root.runtime.Session().Notify("tests passed"); err != nil {
-			t.Error(err)
+			t.Errorf("Notify: %v", err)
 		}
 	})
 	r.until("what was said to reach the terminal", func() bool {

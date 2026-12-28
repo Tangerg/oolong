@@ -288,11 +288,11 @@ func workspaceModules(t *testing.T, root string) []string {
 	for line := range strings.Lines(listModuleFacts(t, root, root, "", "-m", "-f", `{{printf "%q" .Dir}}`)) {
 		dir, err := strconv.Unquote(strings.TrimSpace(line))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("strconv.Unquote: %v", err)
 		}
 		member, err := filepath.Rel(root, dir)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("filepath.Rel: %v", err)
 		}
 		members = append(members, filepath.ToSlash(member))
 	}
@@ -329,16 +329,16 @@ func TestModuleInventoryIncludesGroupedAndIndependentUseDirectives(t *testing.T)
 		t.Helper()
 		path := filepath.Join(fixture, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 		if err := os.WriteFile(path, body, 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	for _, name := range []string{"scripts/modules.sh", "tooling/cmd/workspace/main.go"} {
 		body, err := readRepositoryFile(filepath.Join(repoRoot(t), filepath.FromSlash(name)))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("readRepositoryFile: %v", err)
 		}
 		write(name, body)
 	}
@@ -471,15 +471,20 @@ func TestModuleInventoryConsumersSeparateAcquisitionFromIteration(t *testing.T) 
 			}
 		}
 		if strings.HasSuffix(path, ".yml") || strings.HasSuffix(path, ".yaml") {
-			assertInventoryAcquisitionsFailFast(t, path, text, "run: |", "set -euo pipefail", "outside a fail-fast run block")
+			inventoryBlock{start: "run: |", guard: "set -euo pipefail"}.check(t, path, text)
 		}
 		if filepath.Base(path) == "CONTRIBUTING.md" {
-			assertInventoryAcquisitionsFailFast(t, path, text, "```sh", "set -e", "without fail-fast shell semantics")
+			inventoryBlock{start: "```sh", guard: "set -e"}.check(t, path, text)
 		}
 	}
 }
 
-func assertInventoryAcquisitionsFailFast(t *testing.T, path, text, boundary, guard, problem string) {
+// inventoryBlock is a block of shell in a file. It begins at start, and guard makes it stop
+// at the first failure.
+type inventoryBlock struct{ start, guard string }
+
+// check finds acquisitions of the module inventory whose failure would go unnoticed.
+func (b inventoryBlock) check(t *testing.T, path, text string) {
 	t.Helper()
 	const marker = "=$(scripts/modules.sh"
 	for offset := 0; ; {
@@ -488,9 +493,9 @@ func assertInventoryAcquisitionsFailFast(t *testing.T, path, text, boundary, gua
 			return
 		}
 		at += offset
-		block := strings.LastIndex(text[:at], boundary)
-		if block < 0 || !strings.Contains(text[block:at], guard) {
-			t.Errorf("%s acquires the module inventory %s", filepath.ToSlash(path), problem)
+		block := strings.LastIndex(text[:at], b.start)
+		if block < 0 || !strings.Contains(text[block:at], b.guard) {
+			t.Errorf("%s acquires the module inventory outside a %q block with %q", filepath.ToSlash(path), b.start, b.guard)
 		}
 		offset = at + len(marker)
 	}
@@ -503,11 +508,11 @@ func TestRepositoryScriptsAcquireCommandOutputBeforeInterpretingIt(t *testing.T)
 		}
 		body, err := readRepositoryFile(path)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("readRepositoryFile: %v", err)
 		}
 		file, err := syntax.NewParser().Parse(strings.NewReader(string(body)), path)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("Parse: %v", err)
 		}
 		if !strings.Contains(string(body), "\nset -e") {
 			t.Errorf("%s does not make command failure fatal", path)

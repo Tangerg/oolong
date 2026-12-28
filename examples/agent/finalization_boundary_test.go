@@ -50,7 +50,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 			}
 			return c.document.Append([]byte("final answer"))
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("dispatch.Invoke: %v", err)
 		}
 		close(sourceDone)
 		<-entered
@@ -67,7 +67,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 			}
 			return nil
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("dispatch.Invoke: %v", err)
 		}
 		release()
 		synctest.Wait()
@@ -78,7 +78,7 @@ func TestCancelSourceDoesNotMisreportFinalPreparation(t *testing.T) {
 			}
 			return nil
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("dispatch.Invoke: %v", err)
 		}
 	})
 }

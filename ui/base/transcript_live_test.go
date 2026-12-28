@@ -69,7 +69,7 @@ func TestATranscriptClickReachesTheBlockItWasAimedAt(t *testing.T) {
 			t.Run(test.name+" "+moment, func(t *testing.T) {
 				l := newLiveTranscript(t)
 				want := base.TranscriptGesture{Kind: base.TranscriptClick, Block: l.ItemAt(test.row).ID(), Changed: test.changed}
-				clickAt(l.root, 3, test.row, moment, func() { l.change(l.last) }, l.draw)
+				clickAt(l.root, image.Pt(3, test.row), moment, func() { l.change(l.last) }, l.draw)
 				if len(l.gestures) != 1 || l.gestures[0] != want {
 					t.Fatalf("the click was reported as %+v, want %+v", l.gestures, want)
 				}

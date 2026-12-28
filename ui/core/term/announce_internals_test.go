@@ -31,14 +31,14 @@ func TestTitleOwnsTheTextItRetainsAcrossHandover(t *testing.T) {
 func TestConcurrentTitlesPublishInTheirRetainedOrder(t *testing.T) {
 	var state title
 	var written []string
-	queue := func(data []byte) (uint64, error) {
-		written = append(written, string(data))
-		return uint64(len(written)), nil
-	}
 	var workers sync.WaitGroup
 	for i := range 100 {
 		workers.Go(func() {
-			if err := state.to(strconv.Itoa(i), 0, queue); err != nil {
+			err := state.to(strconv.Itoa(i), 0, func(data []byte) (uint64, error) {
+				written = append(written, string(data))
+				return uint64(len(written)), nil
+			})
+			if err != nil {
 				t.Error(err)
 			}
 		})

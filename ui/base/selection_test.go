@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"image"
+	"math"
 	"testing"
 	"time"
 
@@ -48,13 +49,11 @@ func TestClicksBreakWhenThePointerMoves(t *testing.T) {
 }
 
 func TestClicksCannotWrapDistantCoordinatesTogether(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
 	var clicks base.Clicks
 	start := time.Unix(0, 0)
-	clicks.Press(input.Mouse{Pos: image.Pt(maxInt, maxInt), At: start})
+	clicks.Press(input.Mouse{Pos: image.Pt(math.MaxInt, math.MaxInt), At: start})
 	if got := clicks.Press(input.Mouse{
-		Pos: image.Pt(minInt, minInt), At: start.Add(time.Millisecond),
+		Pos: image.Pt(math.MinInt, math.MinInt), At: start.Add(time.Millisecond),
 	}); got != 1 {
 		t.Fatalf("opposite coordinate extremes formed click run %d, want a new run", got)
 	}

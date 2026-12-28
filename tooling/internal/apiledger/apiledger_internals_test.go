@@ -81,7 +81,7 @@ func TestCheckerRequiresEveryPlatformBreakInTheExactModuleLedger(t *testing.T) {
 	}, "\n"))
 	run := &fixtureRunner{}
 	var log bytes.Buffer
-	if err := newChecker(Config{Root: root, Log: &log}, run).check(context.Background()); err != nil {
+	if err := newChecker(Config{Root: root, Log: &log}, run).check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got := log.String(); got != "fresh: no released baseline; skipped\n" {
@@ -96,7 +96,7 @@ func TestCheckerRequiresEveryPlatformBreakInTheExactModuleLedger(t *testing.T) {
 	}
 
 	writeChangelog(t, root, "## [Unreleased]\n### Breaking API migration\n#### core\n")
-	err := newChecker(Config{Root: root}, &fixtureRunner{}).check(context.Background())
+	err := newChecker(Config{Root: root}, &fixtureRunner{}).check(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "core/grid.Cell.Width (baseline core/v0.10.0)") {
 		t.Fatalf("missing exact entry error = %v", err)
 	}
@@ -144,25 +144,25 @@ func TestBaselineAndCurrentExportsResolveDifferentModuleTrees(t *testing.T) {
 	for _, name := range []string{"released", "checkout"} {
 		dir := filepath.Join(root, name)
 		if err := os.Mkdir(dir, 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.Mkdir: %v", err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module "+modulePath+"\n\ngo 1.27.0\n"), 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "code.go"), []byte("package sample\n"), 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	work := filepath.Join(root, "go.work")
 	if err := os.WriteFile(work, []byte("go 1.27.0\nuse ./checkout\n"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	t.Setenv("GOWORK", work)
 	r := moduleResolvingRunner{}
 	c := newChecker(Config{Root: root}, &r)
 	release := moduleRelease{name: "sample", path: modulePath, previousDir: filepath.Join(root, "released"), currentDir: filepath.Join(root, "checkout")}
 	if _, err := c.breakingSymbols(t.Context(), t.TempDir(), release); err != nil {
-		t.Fatal(err)
+		t.Fatalf("c.breakingSymbols: %v", err)
 	}
 	for _, dir := range []string{"released", "checkout"} {
 		if r[dir] != len(platforms) {
@@ -204,7 +204,7 @@ func TestCheckerReportsTheCommandAndItsOutput(t *testing.T) {
 	root := t.TempDir()
 	writeChangelog(t, root, "## [Unreleased]\n")
 	want := errors.New("exit status 1")
-	err := newChecker(Config{Root: root}, failingRunner{err: want}).check(context.Background())
+	err := newChecker(Config{Root: root}, failingRunner{err: want}).check(t.Context())
 	if err == nil || !strings.Contains(err.Error(), filepath.Join("scripts", "modules.sh")+" --public: exit status 1: broken workspace") {
 		t.Fatalf("command error = %v", err)
 	}
@@ -222,7 +222,7 @@ func TestCheckerRejectsAnInvalidPublicInventory(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
 			writeChangelog(t, root, "## [Unreleased]\n")
-			err := newChecker(Config{Root: root}, moduleInventoryRunner(test.output)).check(context.Background())
+			err := newChecker(Config{Root: root}, moduleInventoryRunner(test.output)).check(t.Context())
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("invalid inventory error = %v, want %q", err, test.want)
 			}

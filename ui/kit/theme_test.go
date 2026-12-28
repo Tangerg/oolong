@@ -16,42 +16,42 @@ func TestBuiltInThemePalettes(t *testing.T) {
 		{
 			name: "dark",
 			got:  kit.Dark(kit.Glyphs{}),
-			want: theme(
-				rgb(0xE1, 0xE1, 0xE1),
-				rgb(0x6C, 0x6C, 0x6C),
-				rgb(0x58, 0x58, 0x58),
-				rgb(0x7A, 0xA2, 0xF7),
-				rgb(0x9E, 0xCE, 0x6A),
-				rgb(0xE0, 0xAF, 0x68),
-				rgb(0xF7, 0x76, 0x8E),
-				rgb(0x7D, 0xCF, 0xFF),
-				rgb(0x32, 0x32, 0x37),
-				rgb(0x14, 0x14, 0x14),
-				rgb(0x1C, 0x1C, 0x1C),
-				rgb(0x36, 0x36, 0x36),
-				rgb(0x06, 0x38, 0x06),
-				rgb(0x42, 0x0E, 0x14),
-			),
+			want: palette{
+				text:     rgb(0xE1, 0xE1, 0xE1),
+				muted:    rgb(0x6C, 0x6C, 0x6C),
+				subtle:   rgb(0x58, 0x58, 0x58),
+				accent:   rgb(0x7A, 0xA2, 0xF7),
+				success:  rgb(0x9E, 0xCE, 0x6A),
+				warning:  rgb(0xE0, 0xAF, 0x68),
+				danger:   rgb(0xF7, 0x76, 0x8E),
+				info:     rgb(0x7D, 0xCF, 0xFF),
+				line:     rgb(0x32, 0x32, 0x37),
+				surface:  rgb(0x14, 0x14, 0x14),
+				sunken:   rgb(0x1C, 0x1C, 0x1C),
+				selected: rgb(0x36, 0x36, 0x36),
+				added:    rgb(0x06, 0x38, 0x06),
+				removed:  rgb(0x42, 0x0E, 0x14),
+			}.theme(),
 		},
 		{
 			name: "light",
 			got:  kit.Light(kit.Glyphs{}),
-			want: theme(
-				rgb(0x26, 0x26, 0x26),
-				rgb(0x76, 0x76, 0x76),
-				rgb(0xA5, 0xA5, 0xA5),
-				rgb(0x2F, 0x64, 0xD2),
-				rgb(0x37, 0x8E, 0x23),
-				rgb(0xA2, 0x76, 0x12),
-				rgb(0xCD, 0x30, 0x48),
-				rgb(0x00, 0x82, 0xAA),
-				rgb(0xC8, 0xC8, 0xCD),
-				rgb(0xEE, 0xEE, 0xEE),
-				rgb(0xE4, 0xE4, 0xE4),
-				rgb(0xC6, 0xC6, 0xC6),
-				rgb(0xDA, 0xF2, 0xDC),
-				rgb(0xF5, 0xDA, 0xDE),
-			),
+			want: palette{
+				text:     rgb(0x26, 0x26, 0x26),
+				muted:    rgb(0x76, 0x76, 0x76),
+				subtle:   rgb(0xA5, 0xA5, 0xA5),
+				accent:   rgb(0x2F, 0x64, 0xD2),
+				success:  rgb(0x37, 0x8E, 0x23),
+				warning:  rgb(0xA2, 0x76, 0x12),
+				danger:   rgb(0xCD, 0x30, 0x48),
+				info:     rgb(0x00, 0x82, 0xAA),
+				line:     rgb(0xC8, 0xC8, 0xCD),
+				surface:  rgb(0xEE, 0xEE, 0xEE),
+				sunken:   rgb(0xE4, 0xE4, 0xE4),
+				selected: rgb(0xC6, 0xC6, 0xC6),
+				added:    rgb(0xDA, 0xF2, 0xDC),
+				removed:  rgb(0xF5, 0xDA, 0xDE),
+			}.theme(),
 		},
 	}
 
@@ -119,31 +119,34 @@ func TestSuitedThemeChangesWithTerminalPalette(t *testing.T) {
 	}
 }
 
-func theme(
-	text, muted, subtle, accent,
-	success, warning, danger, info,
-	line, surface, sunken, selected,
-	added, removed grid.Color,
-) kit.Theme {
+// palette holds the colors that the roles of a built-in theme share.
+type palette struct {
+	text, muted, subtle, accent     grid.Color
+	success, warning, danger, info  grid.Color
+	line, surface, sunken, selected grid.Color
+	added, removed                  grid.Color
+}
+
+func (p palette) theme() kit.Theme {
 	return kit.Theme{
-		Text:      grid.Style{FG: text},
-		Muted:     grid.Style{FG: muted},
-		Subtle:    grid.Style{FG: subtle},
-		Strong:    grid.Style{FG: text, Attr: grid.Bold},
-		Heading:   grid.Style{FG: text, Attr: grid.Bold},
-		Accent:    grid.Style{FG: accent},
-		Success:   grid.Style{FG: success},
-		Warning:   grid.Style{FG: warning},
-		Danger:    grid.Style{FG: danger},
-		Info:      grid.Style{FG: info},
-		Border:    grid.Style{FG: line},
-		Divider:   grid.Style{FG: line},
-		Selection: grid.Style{BG: selected},
-		Surface:   grid.Style{BG: surface},
-		Sunken:    grid.Style{BG: sunken},
-		Added:     grid.Style{FG: success, BG: added},
-		Removed:   grid.Style{FG: danger, BG: removed},
-		Context:   grid.Style{FG: muted},
+		Text:      grid.Style{FG: p.text},
+		Muted:     grid.Style{FG: p.muted},
+		Subtle:    grid.Style{FG: p.subtle},
+		Strong:    grid.Style{FG: p.text, Attr: grid.Bold},
+		Heading:   grid.Style{FG: p.text, Attr: grid.Bold},
+		Accent:    grid.Style{FG: p.accent},
+		Success:   grid.Style{FG: p.success},
+		Warning:   grid.Style{FG: p.warning},
+		Danger:    grid.Style{FG: p.danger},
+		Info:      grid.Style{FG: p.info},
+		Border:    grid.Style{FG: p.line},
+		Divider:   grid.Style{FG: p.line},
+		Selection: grid.Style{BG: p.selected},
+		Surface:   grid.Style{BG: p.surface},
+		Sunken:    grid.Style{BG: p.sunken},
+		Added:     grid.Style{FG: p.success, BG: p.added},
+		Removed:   grid.Style{FG: p.danger, BG: p.removed},
+		Context:   grid.Style{FG: p.muted},
 		Scrim:     kit.Scrim{Color: rgb(0, 0, 0), Opacity: 0.5},
 	}
 }

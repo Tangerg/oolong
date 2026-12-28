@@ -1,6 +1,7 @@
 package input_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestWheelForKnowsWhoSendsWhat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := input.WheelFor(env(tc.env)); got != tc.want {
-				t.Errorf("got %+v, want %+v", got, tc.want)
+				t.Errorf("WheelFor(%v) = %+v, want %+v", tc.env, got, tc.want)
 			}
 		})
 	}
@@ -82,7 +83,7 @@ func TestAMultiplexerAnswersForItself(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			want := input.Wheel{Reports: 1, Rows: 1, Trackpad: 3}
 			if got := input.WheelFor(env(tc.env)); got != want {
-				t.Errorf("got %+v, want %+v", got, want)
+				t.Errorf("WheelFor(%v) = %+v, want %+v", tc.env, got, want)
 			}
 		})
 	}
@@ -90,7 +91,7 @@ func TestAMultiplexerAnswersForItself(t *testing.T) {
 
 func TestWheelForWithNothingToAsk(t *testing.T) {
 	if got := input.WheelFor(nil); got != (input.Wheel{}) {
-		t.Errorf("got %+v, want the zero value", got)
+		t.Errorf("WheelFor(nil) = %+v, want the zero value", got)
 	}
 }
 
@@ -106,7 +107,7 @@ func TestTheZeroWheelIsTheCommonArrangement(t *testing.T) {
 		t.Errorf("a six-row notch over three reports is worth %v each, want 2", got)
 	}
 	if got := (input.Wheel{Reports: -4, Rows: -9}).Distance(); got != 1 {
-		t.Errorf("got %v, want the fallback", got)
+		t.Errorf("Distance of a negative wheel = %v, want the fallback", got)
 	}
 }
 
@@ -171,7 +172,7 @@ func TestAdvanceReset(t *testing.T) {
 func TestTheZeroAdvanceScrollsOneRowAReport(t *testing.T) {
 	var a input.WheelAccumulator
 	if got := a.Accumulate(report(input.Wheel{}, time.Time{}, 1)); got != 1 {
-		t.Errorf("got %d, want one row", got)
+		t.Errorf("Accumulate with a zero wheel = %d, want one row", got)
 	}
 }
 
@@ -246,11 +247,10 @@ func TestAReportWithNoTimeIsTheWheel(t *testing.T) {
 }
 
 func TestExtremeRowDistancesKeepTheirDirection(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	far := input.Wheel{Reports: 1, Rows: maxInt}
+	far := input.Wheel{Reports: 1, Rows: math.MaxInt}
 	var a input.WheelAccumulator
-	if got := a.Accumulate(report(far, time.Time{}, 1)); got != maxInt {
-		t.Fatalf("the largest forward distance advanced %d rows, want %d", got, maxInt)
+	if got := a.Accumulate(report(far, time.Time{}, 1)); got != math.MaxInt {
+		t.Fatalf("the largest forward distance advanced %d rows, want %d", got, math.MaxInt)
 	}
 	if got := a.Accumulate(report(far, time.Time{}, -1)); got >= 0 {
 		t.Fatalf("the largest backward distance advanced %d rows, want it backwards", got)

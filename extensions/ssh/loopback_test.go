@@ -27,16 +27,16 @@ func serveClient(t *testing.T, adapter *ssh.Adapter, run func(*ssh.Adapter, char
 	var listen net.ListenConfig
 	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("listen.Listen: %v", err)
 	}
 	server := &charmssh.Server{Handler: func(s charmssh.Session) { run(adapter, s) }}
 	for _, option := range options {
 		if optionErr := option(server); optionErr != nil {
-			t.Fatal(optionErr)
+			t.Fatalf("option: %v", optionErr)
 		}
 	}
 	if installErr := server.SetOption(adapter.Install); installErr != nil {
-		t.Fatal(installErr)
+		t.Fatalf("server.SetOption: %v", installErr)
 	}
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
@@ -47,7 +47,7 @@ func serveClient(t *testing.T, adapter *ssh.Adapter, run func(*ssh.Adapter, char
 		Timeout:         10 * time.Second,
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("gossh.Dial: %v", err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
 	return client
@@ -62,11 +62,11 @@ func requestSession(t *testing.T, client *gossh.Client, rows, cols int) *gossh.S
 	t.Helper()
 	session, err := client.NewSession()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.NewSession: %v", err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	if err := session.RequestPty("xterm-256color", rows, cols, gossh.TerminalModes{}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("session.RequestPty: %v", err)
 	}
 	return session
 }
@@ -103,13 +103,13 @@ func TestAKeystrokeReachesTheProgramOverARealSession(t *testing.T) {
 	})
 	stdin, err := client.StdinPipe()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.StdinPipe: %v", err)
 	}
 	if err := client.Shell(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.Shell: %v", err)
 	}
 	if _, err := stdin.Write([]byte("z")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("stdin.Write: %v", err)
 	}
 
 	select {
@@ -157,25 +157,25 @@ func TestAWindowChangeReachesTheProgramOverARealSession(t *testing.T) {
 	// A session without a standard input closes its side of the channel, which then takes
 	// no more requests.
 	if _, err := client.StdinPipe(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.StdinPipe: %v", err)
 	}
 	out, err := client.StdoutPipe()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.StdoutPipe: %v", err)
 	}
 	if err := client.Shell(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.Shell: %v", err)
 	}
 	// The first output shows that the program has read the opening size, which the library
 	// updates in place.
 	if _, err := out.Read(make([]byte, 1)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("out.Read: %v", err)
 	}
 	go func() {
 		_, _ = io.Copy(io.Discard, out)
 	}()
 	if err := client.WindowChange(30, 100); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.WindowChange: %v", err)
 	}
 
 	select {
@@ -250,17 +250,17 @@ func TestAFrameReachesTheClientAsTheBytesItWasWritten(t *testing.T) {
 	var output bytes.Buffer
 	client.Stdout = &output
 	if err := client.Shell(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.Shell: %v", err)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	if err := client.Wait(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.Wait: %v", err)
 	}
 	modes, err := cfg.Modes(nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("cfg.Modes: %v", err)
 	}
 	if got, want := output.String(), modes.Enter()+frame+modes.Leave(); got != want {
 		t.Fatalf("client received %q, want %q", got, want)
@@ -271,7 +271,7 @@ func TestAFrameTheSessionCannotCarryIsRefusedRatherThanRewritten(t *testing.T) {
 	features := term.Features{Mouse: true, Focus: true, Keyboard: term.KeyboardCompatible}
 	modes, err := term.Config{AltScreen: true, Features: features}.Modes(nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Modes: %v", err)
 	}
 
 	for _, test := range []struct {
@@ -294,7 +294,7 @@ func TestAFrameTheSessionCannotCarryIsRefusedRatherThanRewritten(t *testing.T) {
 			var output bytes.Buffer
 			client.Stdout = &output
 			if err := client.Shell(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("client.Shell: %v", err)
 			}
 
 			select {
@@ -309,7 +309,7 @@ func TestAFrameTheSessionCannotCarryIsRefusedRatherThanRewritten(t *testing.T) {
 				t.Fatal("the frame was neither sent nor refused")
 			}
 			if err := client.Wait(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("client.Wait: %v", err)
 			}
 			sent := output.String()
 			if !test.refused && (!strings.Contains(sent, "top") || !strings.Contains(sent, "bottom") || !strings.Contains(sent, "\x1b7\x1b[BX\x1b8")) {
@@ -386,23 +386,23 @@ func TestResizesBeforeShellAndDuringHandlerSetup(t *testing.T) {
 				})
 			})
 			if _, err := client.StdinPipe(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("client.StdinPipe: %v", err)
 			}
 			if phase == "during handler setup" {
 				if err := client.Shell(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("client.Shell: %v", err)
 				}
 				awaitSSH(t, entered)
 			}
 			for _, columns := range []int{81, 95, 100} {
 				if err := client.WindowChange(30, columns); err != nil {
-					t.Fatal(err)
+					t.Fatalf("client.WindowChange: %v", err)
 				}
 			}
 			synchronizeRequests(t, client)
 			if phase == "before shell" {
 				if err := client.Shell(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("client.Shell: %v", err)
 				}
 			}
 			close(open)
@@ -410,7 +410,7 @@ func TestResizesBeforeShellAndDuringHandlerSetup(t *testing.T) {
 				t.Fatalf("painted size = %v", got)
 			}
 			if err := awaitSSH(t, done); err != nil {
-				t.Fatal(err)
+				t.Fatalf("awaitSSH: %v", err)
 			}
 		})
 	}
@@ -440,7 +440,7 @@ func TestSessionClaimsAreIndependentOnOneConnection(t *testing.T) {
 	})
 	dropped := requestSession(t, client, 15, 70)
 	if err := dropped.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("dropped.Close: %v", err)
 	}
 	first := requestSession(t, client, 20, 82)
 	second := requestSession(t, client, 30, 103)
@@ -448,15 +448,15 @@ func TestSessionClaimsAreIndependentOnOneConnection(t *testing.T) {
 	for i, session := range []*gossh.Session{first, second} {
 		session.Stdout = &outputs[i]
 		if err := session.Shell(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("session.Shell: %v", err)
 		}
 	}
 	for i, session := range []*gossh.Session{first, second} {
 		if err := awaitSSH(t, done); err != nil {
-			t.Fatal(err)
+			t.Fatalf("awaitSSH: %v", err)
 		}
 		if err := session.Wait(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("session.Wait: %v", err)
 		}
 		want := []string{"window=82x20", "window=103x30"}[i]
 		if got := outputs[i].String(); !strings.Contains(got, want) {
@@ -482,19 +482,19 @@ func TestInvalidPreShellResizeStillDrainsTheSSHRequestLoop(t *testing.T) {
 		done <- err
 	})
 	if _, err := client.StdinPipe(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.StdinPipe: %v", err)
 	}
 	if err := client.WindowChange(2, grid.MaxTerminalCells); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.WindowChange: %v", err)
 	}
 	for range 4 {
 		if err := client.WindowChange(24, 90); err != nil {
-			t.Fatal(err)
+			t.Fatalf("client.WindowChange: %v", err)
 		}
 	}
 	synchronizeRequests(t, client)
 	if err := client.Shell(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("client.Shell: %v", err)
 	}
 	if err := awaitSSH(t, done); !errors.Is(err, ssh.ErrWindowSize) {
 		t.Fatalf("invalid resize outcome = %v", err)
@@ -513,25 +513,25 @@ func TestRejectedPTYLeavesTheChannelAvailable(t *testing.T) {
 	for _, retry := range []bool{false, true} {
 		session, err := client.NewSession()
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("client.NewSession: %v", err)
 		}
 		t.Cleanup(func() { _ = session.Close() })
 		if err := session.RequestPty("denied", 24, 80, nil); err == nil {
 			t.Fatal("a request denied by the PTY policy was accepted")
 		}
 		if err := session.WindowChange(25, 81); err != nil {
-			t.Fatal(err)
+			t.Fatalf("session.WindowChange: %v", err)
 		}
 		synchronizeRequests(t, session)
 		want := ssh.ErrNoPTY
 		if retry {
 			if err := session.RequestPty("xterm", 24, 80, nil); err != nil {
-				t.Fatal(err)
+				t.Fatalf("session.RequestPty: %v", err)
 			}
 			want = nil
 		}
 		if err := session.Shell(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("session.Shell: %v", err)
 		}
 		if err := awaitSSH(t, done); !errors.Is(err, want) {
 			t.Fatalf("retry %t: Bind = %v, want %v", retry, err, want)

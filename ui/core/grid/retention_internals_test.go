@@ -3,6 +3,7 @@ package grid
 import (
 	"errors"
 	"io"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -153,9 +154,8 @@ func TestRedrawnCellsKeepTheDisplayedCopies(t *testing.T) {
 }
 
 func TestLinkWorkIsBoundedByTheVisibleSurface(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
 	surface := NewSurface(2, 1)
-	surface.View().Link(0, 0, maxInt, "target")
+	surface.View().Link(0, 0, math.MaxInt, "target")
 	for x := range 2 {
 		cell, _ := surface.CellAt(x, 0)
 		if cell.Link != "target" {

@@ -2,7 +2,7 @@ package base_test
 
 import (
 	"image"
-	"reflect"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -278,7 +278,7 @@ func TestCompletionOwnsCandidateMatchOffsets(t *testing.T) {
 	label[0], detail[0] = 4, 0
 	for range 2 {
 		candidate, ok := completion.Current()
-		if !ok || !reflect.DeepEqual(candidate.LabelMatches, []int{1}) || !reflect.DeepEqual(candidate.DetailMatches, []int{2}) {
+		if !ok || !slices.Equal(candidate.LabelMatches, []int{1}) || !slices.Equal(candidate.DetailMatches, []int{2}) {
 			t.Fatalf("current candidate did not retain both highlight snapshots: %+v", candidate)
 		}
 		candidate.LabelMatches[0], candidate.DetailMatches[0] = 3, 1
@@ -1052,25 +1052,22 @@ func TestScrollClampsToTheContent(t *testing.T) {
 func TestScrollMovementCannotWrapPastItsBounds(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
-
 	var s base.Scroll
-	stageScroll(scenes, &s, maxInt, 2)
-	s.By(maxInt)
-	if got := s.Offset(); got != maxInt-2 || !s.FollowingEnd() {
-		t.Fatalf("largest forward movement stopped at %d (following %v), want %d", got, s.FollowingEnd(), maxInt-2)
+	stageScroll(scenes, &s, math.MaxInt, 2)
+	s.By(math.MaxInt)
+	if got := s.Offset(); got != math.MaxInt-2 || !s.FollowingEnd() {
+		t.Fatalf("largest forward movement stopped at %d (following %v), want %d", got, s.FollowingEnd(), math.MaxInt-2)
 	}
-	s.By(minInt)
+	s.By(math.MinInt)
 	if got := s.Offset(); got != 0 || s.FollowingEnd() {
 		t.Fatalf("largest backward movement stopped at %d (following %v), want the start", got, s.FollowingEnd())
 	}
 
-	s.Pages(maxInt)
-	if got := s.Offset(); got != maxInt-2 || !s.FollowingEnd() {
-		t.Fatalf("largest forward page movement stopped at %d (following %v), want %d", got, s.FollowingEnd(), maxInt-2)
+	s.Pages(math.MaxInt)
+	if got := s.Offset(); got != math.MaxInt-2 || !s.FollowingEnd() {
+		t.Fatalf("largest forward page movement stopped at %d (following %v), want %d", got, s.FollowingEnd(), math.MaxInt-2)
 	}
-	s.Pages(minInt)
+	s.Pages(math.MinInt)
 	if got := s.Offset(); got != 0 || s.FollowingEnd() {
 		t.Fatalf("largest backward page movement stopped at %d (following %v), want the start", got, s.FollowingEnd())
 	}
@@ -1178,28 +1175,26 @@ func TestListWrapsOnlyWhenAskedTo(t *testing.T) {
 }
 
 func TestListMovementKeepsItsDirectionAtIntegerLimits(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
 	l := newList(3)
 	l.Select(1)
 
-	l.Move(maxInt)
+	l.Move(math.MaxInt)
 	if got := l.Selected(); got != 2 {
 		t.Fatalf("largest forward movement stopped at %d, want the end", got)
 	}
-	l.Move(minInt)
+	l.Move(math.MinInt)
 	if got := l.Selected(); got != 0 {
 		t.Fatalf("largest backward movement stopped at %d, want the start", got)
 	}
 
 	l.SetWrap(true)
 	l.Select(1)
-	l.Move(maxInt)
+	l.Move(math.MaxInt)
 	if got := l.Selected(); got != 2 {
 		t.Fatalf("largest wrapped forward movement stopped at %d, want 2", got)
 	}
 	l.Select(1)
-	l.Move(minInt)
+	l.Move(math.MinInt)
 	if got := l.Selected(); got != 2 {
 		t.Fatalf("largest wrapped backward movement stopped at %d, want 2", got)
 	}

@@ -26,7 +26,7 @@ func TestABinomialIsBracketedAndStacked(t *testing.T) {
 		"⎝k⎠",
 	}
 	if got := rendered(t, `\binom{n}{k}`); !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+		t.Fatalf("binomial = %q, want %q", got, want)
 	}
 }
 
@@ -47,7 +47,7 @@ func TestAnOverlineCoversExactlyWhatItIsOver(t *testing.T) {
 		"x + y",
 	}
 	if got := rendered(t, `\overline{x+y}`); !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+		t.Fatalf("overline = %q, want %q", got, want)
 	}
 }
 
@@ -57,7 +57,7 @@ func TestAnOverlineLeavesItsNeighborsOnTheBaseline(t *testing.T) {
 		"axyb",
 	}
 	if got := rendered(t, `a \overline{xy} b`); !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+		t.Fatalf("overline between neighbors = %q, want %q", got, want)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestAStackedRelationSitsOverItsRelationRatherThanBesideIt(t *testing.T) {
 		"a  =  b",
 	}
 	if got := rendered(t, `a \stackrel{def}{=} b`); !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+		t.Fatalf("stackrel = %q, want %q", got, want)
 	}
 	if power := rendered(t, `a =^{def} b`); slices.Equal(power, want) {
 		t.Fatalf("a stacked relation rendered as a power: %q", power)
@@ -77,7 +77,7 @@ func TestAStackedRelationSitsOverItsRelationRatherThanBesideIt(t *testing.T) {
 func TestARootIndexIsNotWhereAPowerWouldBe(t *testing.T) {
 	cubeRoot := rendered(t, `\sqrt[3]{x}`)
 	if len(cubeRoot) != 2 {
-		t.Fatalf("got %q, want an index row over the radical", cubeRoot)
+		t.Fatalf("cube root = %q, want an index row over the radical", cubeRoot)
 	}
 	plain := rendered(t, `\sqrt{x}`)
 	if slices.Equal(cubeRoot, plain) {
@@ -161,7 +161,7 @@ func TestADelimiterInTheSourceIsRefused(t *testing.T) {
 func TestAGroupAfterAStructuralMacroIsItsNeighborAndNotItsArgument(t *testing.T) {
 	got := rendered(t, `\binom{n}{k}c`)
 	if len(got) != 3 || !strings.HasSuffix(got[1], "c") {
-		t.Fatalf("got %q, want the neighbor beside the binomial", got)
+		t.Fatalf("binomial and its neighbor = %q, want the neighbor beside it", got)
 	}
 }
 

@@ -32,7 +32,7 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 		renderer := Look{}.Renderer()
 		whole, parseErr := Render(t.Context(), source, Look{})
 		if parseErr != nil && !errors.Is(parseErr, ErrBlockNestingLimit) {
-			t.Fatal(parseErr)
+			t.Fatalf("Render: %v", parseErr)
 		}
 		var wantRows [][]grid.Cell
 		if parseErr == nil {
@@ -43,21 +43,21 @@ func FuzzStreamSaysTheSameThingHoweverItArrives(f *testing.F) {
 		for _, chunk := range []int{1, 3, 17} {
 			doc, err := content.NewStreamDocument(content.StreamConfig{})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("content.NewStreamDocument: %v", err)
 			}
 			for at := 0; at < len(source); at += chunk {
 				if err = doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
-					t.Fatal(err)
+					t.Fatalf("doc.Append: %v", err)
 				}
 				if err = doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
-					t.Fatal(err)
+					t.Fatalf("doc.Accept: %v", err)
 				}
 			}
 			if err = doc.End(nil); err != nil {
-				t.Fatal(err)
+				t.Fatalf("doc.End: %v", err)
 			}
 			if err = doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
-				t.Fatal(err)
+				t.Fatalf("doc.Accept: %v", err)
 			}
 			change := doc.Current()
 			if parseErr != nil {
@@ -175,11 +175,11 @@ func cells(t *testing.T, body grid.Drawable, width int) [][]grid.Cell {
 	t.Helper()
 	captured, err := grid.Capture(grid.CaptureConfig{Content: body, Width: width})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("grid.Capture: %v", err)
 	}
 	rows, err := captured.Rows(width)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("captured.Rows: %v", err)
 	}
 	return rows
 }

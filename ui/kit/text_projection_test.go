@@ -2,7 +2,7 @@ package kit_test
 
 import (
 	"path"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,7 +37,7 @@ func TestTabsDrawTheirMeasuredTitleProjection(t *testing.T) {
 				area := grid.Area(3, 0, width, 1)
 				scenes.Mount(tabs).Draw(actual.View().Sub(area))
 				expected.View().Sub(area).Text(0, 0, test.shown, grid.Style{})
-				if got, want := actual.Rows(), expected.Rows(); !reflect.DeepEqual(got, want) {
+				if got, want := actual.Rows(), expected.Rows(); !slices.Equal(got, want) {
 					t.Fatalf("width %d: drawn %q, want %q", width, got, want)
 				}
 			}
@@ -165,7 +165,7 @@ func TestEntryLabelDrawingAndSelectionShareOneProjection(t *testing.T) {
 			}
 			projected := grid.NewSurface(test.width, 1)
 			entry.Rows(test.width)[0].Content.Draw(projected.View(), 0, 0)
-			if !reflect.DeepEqual(projected.Row(0), surface.Row(0)) {
+			if !slices.Equal(projected.Row(0), surface.Row(0)) {
 				t.Fatal("label projection changed cells or appearance")
 			}
 			first, firstOK := model.Layout().Hit(base.Point{Row: 0, Col: 0})
@@ -197,7 +197,7 @@ func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 	root := scenes.Mount(tree)
 	surface := grid.NewSurface(20, 3)
 	root.Draw(surface.View())
-	if got, want := surface.Rows(), []string{"❤X        root", "          tail", ""}; !reflect.DeepEqual(got, want) {
+	if got, want := surface.Rows(), []string{"❤X        root", "          tail", ""}; !slices.Equal(got, want) {
 		t.Fatalf("closed rows = %q, want %q", got, want)
 	}
 	if !tree.Open(0) {
@@ -205,13 +205,13 @@ func TestTreeMarksAlignBranchesAndLeavesAfterProjection(t *testing.T) {
 	}
 	surface.Reset()
 	root.Draw(surface.View())
-	if got, want := surface.Rows(), []string{"        + root", "            child", "          tail"}; !reflect.DeepEqual(got, want) {
+	if got, want := surface.Rows(), []string{"        + root", "            child", "          tail"}; !slices.Equal(got, want) {
 		t.Fatalf("open rows = %q, want %q", got, want)
 	}
 	theme.Set(kit.Theme{Glyphs: kit.Glyphs{Expanded: "\n", Collapsed: "\u0301"}})
 	surface.Reset()
 	root.Draw(surface.View())
-	if got, want := surface.Rows(), []string{"root", "  child", "tail"}; !reflect.DeepEqual(got, want) {
+	if got, want := surface.Rows(), []string{"root", "  child", "tail"}; !slices.Equal(got, want) {
 		t.Fatalf("invisible marks = %q, want %q", got, want)
 	}
 }

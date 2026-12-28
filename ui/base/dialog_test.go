@@ -1,7 +1,6 @@
 package base_test
 
 import (
-	"context"
 	"errors"
 	"image"
 	"testing"
@@ -124,7 +123,7 @@ func TestDialogTriggerOnlyActivatesOnMatchingRelease(t *testing.T) {
 	if dialog.Open() {
 		t.Fatal("outside release clicked trigger")
 	}
-	result, err := trigger.Press(context.Background())
+	result, err := trigger.Press(t.Context())
 	if err != nil || result.State != scene.Applied {
 		t.Fatal("typed action diverged from button", err)
 	}

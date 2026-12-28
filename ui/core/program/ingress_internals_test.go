@@ -58,7 +58,7 @@ func TestByteIngressStopReleasesPendingBytes(t *testing.T) {
 	testcheck.NoError(t, err)
 	payload := strings.Repeat("x", 1<<19)
 	if _, err := ingress.Write([]byte(payload)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("ingress.Write: %v", err)
 	}
 
 	tasks.stop()
@@ -143,7 +143,7 @@ func TestIngressAdmissionUsesTheDispatcherEvenBeforeItsShutdownWatcherRuns(t *te
 		i := &ByteIngress{slot: slot, limit: 8, done: make(chan struct{}), consume: func(ByteBatch) { t.Fatal("called without an owner") }}
 		if alreadyQueued {
 			if _, writeErr := i.Write([]byte("a")); writeErr != nil {
-				t.Fatal(writeErr)
+				t.Fatalf("i.Write: %v", writeErr)
 			}
 		}
 		q.stop()
@@ -168,14 +168,14 @@ func TestIngressClaimedDrainAlsoOwnsTheFinalBatch(t *testing.T) {
 	}})
 	testcheck.NoError(t, err)
 	if _, err = i.Write([]byte("a")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("i.Write: %v", err)
 	}
 	batch, _ := q.take()
 	if _, err = i.Write([]byte("b")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("i.Write: %v", err)
 	}
 	if err = i.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("i.Close: %v", err)
 	}
 	batch[0]()
 	<-i.Done()
@@ -193,7 +193,7 @@ func TestClosingIngressReleasesEveryBlockedProducerBeforeFinalDelivery(t *testin
 		i, err := NewByteIngress(ByteIngressConfig{Dispatcher: Dispatcher{tasks: q}, Limit: 1, Consume: func(ByteBatch) {}})
 		testcheck.NoError(t, err)
 		if _, err := i.Write([]byte("a")); err != nil {
-			t.Fatal(err)
+			t.Fatalf("i.Write: %v", err)
 		}
 		results := make(chan error, 3)
 		for range cap(results) {

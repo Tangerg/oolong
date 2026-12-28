@@ -13,7 +13,7 @@ func TestErasedNullableArgumentHasTheSameDomainAsItsTypedAction(t *testing.T) {
 	var calls, checks int
 	action := scene.NewAction(scene.ActionConfig[*int, int]{ID: scene.ActionSetValue, Availability: func(*int) scene.Availability { checks++; return scene.Availability{} }, Run: func(_ context.Context, p *int) (scene.ActionResult[int], error) {
 		if p != nil {
-			t.Fatal("expected nil")
+			t.Fatalf("Run got a pointer to %d, want nil", *p)
 		}
 		calls++
 		return scene.ActionResult[int]{Value: calls}, nil

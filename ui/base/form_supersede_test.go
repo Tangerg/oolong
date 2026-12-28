@@ -28,10 +28,10 @@ func TestASupersededSubmissionIsCanceled(t *testing.T) {
 	})
 	semanticOwner(t, form.Element())
 	if _, err := form.Submit(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("form.Submit: %v", err)
 	}
 	if _, err := form.Submit(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("form.Submit: %v", err)
 	}
 	if len(started) != 2 || !slices.Equal(canceled, started[:1]) {
 		t.Fatalf("started %v, canceled %v: want the first attempt canceled", started, canceled)
@@ -122,7 +122,7 @@ func TestSupersededFormCancellationPreservesReentrantSubmission(t *testing.T) {
 					}
 					result, err := form.Submit()
 					if err != nil {
-						t.Error(err)
+						t.Errorf("form.Submit: %v", err)
 					}
 					replacement = result.Value
 					return errors.New("obsolete cancellation failure")

@@ -17,27 +17,27 @@ func preparedStream(tb testing.TB, source string, chunk int, renderer content.Re
 	tb.Helper()
 	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
-		tb.Fatal(err)
+		tb.Fatalf("content.NewStreamDocument: %v", err)
 	}
 	for at := 0; at < len(source); at += chunk {
 		if err := doc.Append([]byte(source[at:min(at+chunk, len(source))])); err != nil {
-			tb.Fatal(err)
+			tb.Fatalf("doc.Append: %v", err)
 		}
-		if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
-			tb.Fatal(err)
+		if err := doc.Accept(doc.Snapshot().Prepare(tb.Context(), renderer)); err != nil {
+			tb.Fatalf("doc.Accept: %v", err)
 		}
 		if doc.Current().State != content.Receiving {
 			tb.Fatal("provisional source became permanent")
 		}
 	}
 	if err := doc.End(nil); err != nil {
-		tb.Fatal(err)
+		tb.Fatalf("doc.End: %v", err)
 	}
 	if doc.Current().State != content.Finalizing {
 		tb.Fatal("source completion reused a provisional parse")
 	}
-	if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
-		tb.Fatal(err)
+	if err := doc.Accept(doc.Snapshot().Prepare(tb.Context(), renderer)); err != nil {
+		tb.Fatalf("doc.Accept: %v", err)
 	}
 	if doc.Current().State != content.Final {
 		tb.Fatalf("final state = %+v", doc.Current())
@@ -49,11 +49,11 @@ func captured(tb testing.TB, body grid.Drawable, width int) [][]grid.Cell {
 	tb.Helper()
 	frozen, err := grid.Capture(grid.CaptureConfig{Content: body, Width: width})
 	if err != nil {
-		tb.Fatal(err)
+		tb.Fatalf("grid.Capture: %v", err)
 	}
 	rows, err := frozen.Rows(width)
 	if err != nil {
-		tb.Fatal(err)
+		tb.Fatalf("frozen.Rows: %v", err)
 	}
 	return rows
 }
@@ -85,7 +85,7 @@ func TestStreamingFinalSemanticsEqualWholeSource(t *testing.T) {
 	}
 	renderer := look().Renderer()
 	for _, source := range sources {
-		whole, err := renderer(context.Background(), source, nil)
+		whole, err := renderer(t.Context(), source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,27 +102,27 @@ func TestStreamingFinalSemanticsEqualWholeSource(t *testing.T) {
 func TestLateReferenceRevisesProvisionalContent(t *testing.T) {
 	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("content.NewStreamDocument: %v", err)
 	}
 	renderer := markdown.Look{}.Renderer()
 	if err := doc.Append([]byte("[label][target]\n\n")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.Append: %v", err)
 	}
-	if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
-		t.Fatal(err)
+	if err := doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
+		t.Fatalf("doc.Accept: %v", err)
 	}
 	preview := captured(t, doc.Current().Body, 40)
 	if preview[0][0].Link != "" || doc.Current().State != content.Receiving {
 		t.Fatal("preview invented a permanent link")
 	}
 	if err := doc.Append([]byte("[target]: https://example.test/late\n")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.Append: %v", err)
 	}
 	if err := doc.End(nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.End: %v", err)
 	}
-	if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
-		t.Fatal(err)
+	if err := doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
+		t.Fatalf("doc.Accept: %v", err)
 	}
 	final := captured(t, doc.Current().Body, 40)
 	if final[0][0].Link != "https://example.test/late" || doc.Current().State != content.Final {
@@ -135,13 +135,13 @@ func TestRendererOwnsAppearanceAndDoesNotShareDocumentState(t *testing.T) {
 	appearance := markdown.Look{Headings: headings}
 	renderer := appearance.Renderer()
 	headings[0] = grid.Style{Attr: grid.Italic}
-	first, err := renderer(context.Background(), "# first\n\n[ref]: /previous\n", nil)
+	first, err := renderer(t.Context(), "# first\n\n[ref]: /previous\n", nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("renderer: %v", err)
 	}
-	second, err := renderer(context.Background(), "[link][ref]\n", nil)
+	second, err := renderer(t.Context(), "[link][ref]\n", nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("renderer: %v", err)
 	}
 	if !captured(t, first, 40)[0][0].Style.Attr.Has(grid.Bold) {
 		t.Fatal("caller changed captured look")
@@ -207,10 +207,10 @@ func TestStreamKeepsItsOwnExtensionDiagnostics(t *testing.T) {
 func TestStreamBudgetRefusesWithoutChangingLanguageOrSource(t *testing.T) {
 	doc, err := content.NewStreamDocument(content.StreamConfig{MaxSourceBytes: 8})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("content.NewStreamDocument: %v", err)
 	}
 	if err := doc.Append([]byte("**bold")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.Append: %v", err)
 	}
 	snapshot := doc.Snapshot()
 	if err := doc.Append([]byte(strings.Repeat("x", 9))); !errors.Is(err, content.ErrSourceLimit) {

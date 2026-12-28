@@ -75,7 +75,7 @@ func TestInterruptedCleanupBlocksRemountUntilItsLastCallbackReturns(t *testing.T
 				defer func() {
 					got := recover()
 					if abnormal == "panic" && got != "interrupted" || abnormal == "goexit" && got != nil {
-						t.Errorf("unexpected callback exit: %v", got)
+						t.Errorf("%s of a callback recovered %v", abnormal, got)
 					}
 				}()
 				original.FlushNotifications()

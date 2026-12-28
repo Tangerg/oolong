@@ -31,7 +31,7 @@ func TestConcurrentCloseWaitsForTheSameWriterSettlement(t *testing.T) {
 	defer func() { _ = host.Close() }()
 	defer release()
 	if _, err := host.writer.Queue([]byte("frame")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Queue: %v", err)
 	}
 	<-output.entered
 	first := make(chan error, 1)

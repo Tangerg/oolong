@@ -94,13 +94,13 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 	renderer := appearance.Renderer()
 	doc, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("content.NewStreamDocument: %v", err)
 	}
 	if err := doc.Append([]byte("```custom\nx\n```\n")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.Append: %v", err)
 	}
-	if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
-		t.Fatal(err)
+	if err := doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
+		t.Fatalf("doc.Accept: %v", err)
 	}
 	first := doc.Current()
 	if !errors.Is(first.PrepareError, failure) || calls != 1 {
@@ -112,10 +112,10 @@ func TestPreparedDocumentKeepsErrorsAndChildrenStable(t *testing.T) {
 		t.Fatal("read or layout reran renderer")
 	}
 	if err := doc.End(nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.End: %v", err)
 	}
-	if err := doc.Accept(doc.Snapshot().Prepare(context.Background(), renderer)); err != nil {
-		t.Fatal(err)
+	if err := doc.Accept(doc.Snapshot().Prepare(t.Context(), renderer)); err != nil {
+		t.Fatalf("doc.Accept: %v", err)
 	}
 	if doc.Current().State != content.Partial || !errors.Is(doc.Current().PrepareError, failure) {
 		t.Fatalf("final result = %+v", doc.Current())
@@ -212,7 +212,7 @@ func TestReplacingNestedEmbedsPreservesTheSourceAndPreparedLayout(t *testing.T) 
 	appearance.RenderCode = func(_ context.Context, _, source string) (grid.Drawable, error) { calls++; return block(source), nil }
 	doc, err := markdown.Render(t.Context(), "- ~~~a\n  first\n  ~~~\n\n> ~~~b\n> second\n> ~~~\n", appearance)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Render: %v", err)
 	}
 	before := strings.Join(rows(t, 24, doc), "\n")
 	parts := doc.Embedded()
@@ -222,7 +222,7 @@ func TestReplacingNestedEmbedsPreservesTheSourceAndPreparedLayout(t *testing.T) 
 	parts[0] = block("changed")
 	next, err := doc.WithEmbedded(parts)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.WithEmbedded: %v", err)
 	}
 	parts[0] = nil
 	after := strings.Join(rows(t, 24, next), "\n")

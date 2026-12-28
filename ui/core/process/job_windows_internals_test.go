@@ -15,14 +15,14 @@ func TestJobObservationRejectsAnUnrelatedProcess(t *testing.T) {
 	testcheck.NoError(t, err)
 	t.Cleanup(func() {
 		if closeErr := job.Close(); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("job.Close: %v", closeErr)
 		}
 	})
 	handle, owned, err := job.observeProcess(windows.GetCurrentProcessId())
 	if handle != 0 {
 		t.Cleanup(func() {
 			if closeErr := windows.CloseHandle(handle); closeErr != nil {
-				t.Error(closeErr)
+				t.Errorf("windows.CloseHandle: %v", closeErr)
 			}
 		})
 	}
@@ -36,7 +36,7 @@ func TestJobObservationRefusesIncompleteNotifications(t *testing.T) {
 	testcheck.NoError(t, err)
 	t.Cleanup(func() {
 		if closeErr := job.Close(); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("job.Close: %v", closeErr)
 		}
 	})
 	if err := job.verifyObserved(1); err == nil {

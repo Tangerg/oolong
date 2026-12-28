@@ -46,17 +46,17 @@ func TestProgressChangesWaitWhileAnotherProcessOwnsTheTerminal(t *testing.T) {
 		return uint64(len(written)), nil
 	}
 	if err := p.to(Progress{State: ProgressNormal, Percent: 20}, queue); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	if err := p.to(Progress{State: ProgressNormal, Percent: 20}, queue); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	if len(written) != 1 {
 		t.Fatalf("unchanged progress wrote %q", written)
 	}
 	p.pause()
 	if err := p.to(Progress{State: ProgressError, Percent: 100}, queue); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	if len(written) != 1 {
 		t.Fatalf("wrote while paused: %q", written)
@@ -68,7 +68,7 @@ func TestProgressChangesWaitWhileAnotherProcessOwnsTheTerminal(t *testing.T) {
 
 	p.pause()
 	if err := p.to(Progress{}, queue); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	testcheck.NoError(t, p.restore(queue))
 	if !slices.Equal(written, []string{"\x1b]9;4;1;20\x07", "\x1b]9;4;2;100\x07", clearedProgress}) {
@@ -99,7 +99,7 @@ func TestActiveProgressKeepsItselfAliveAndIdleProgressDoesNoWork(t *testing.T) {
 			<-p.done
 		}()
 		if err := p.to(Progress{State: ProgressIndeterminate}, queue); err != nil {
-			t.Error(err)
+			t.Errorf("p.to: %v", err)
 		}
 		synctest.Wait()
 		if got := count(); got != 1 {
@@ -118,7 +118,7 @@ func TestActiveProgressKeepsItselfAliveAndIdleProgressDoesNoWork(t *testing.T) {
 			t.Fatalf("writes after keepalive = %d, want 2", got)
 		}
 		if err := p.to(Progress{}, queue); err != nil {
-			t.Error(err)
+			t.Errorf("p.to: %v", err)
 		}
 		synctest.Wait()
 		if got := count(); got != 3 {
@@ -139,11 +139,11 @@ func TestPausedClearStillClearsPublishedProgressBeforeHandover(t *testing.T) {
 	p := newTaskProgress()
 	queue := func([]byte) (uint64, error) { return 1, nil }
 	if err := p.to(Progress{State: ProgressNormal, Percent: 50}, queue); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	p.pause()
 	if err := p.to(Progress{}, queue); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	if got := p.leave(); got != clearedProgress {
 		t.Fatalf("leave=%q", got)
@@ -194,7 +194,7 @@ func TestRefusedProgressCannotAdvancePublishedState(t *testing.T) {
 	}
 	p := newTaskProgress()
 	if err := p.to(Progress{State: ProgressNormal}, func([]byte) (uint64, error) { return 1, nil }); err != nil {
-		t.Error(err)
+		t.Errorf("p.to: %v", err)
 	}
 	if err := p.to(Progress{}, func([]byte) (uint64, error) { return 0, ErrQueueFull }); err == nil {
 		t.Error("refused operation reported success")

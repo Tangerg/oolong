@@ -358,7 +358,7 @@ func TestACappedParagraphStillSaysWhatTheWrapSwallowed(t *testing.T) {
 
 	rows := p.Rows(6)
 	if len(rows) != 2 {
-		t.Fatalf("got %d rows, want the cap", len(rows))
+		t.Fatalf("Rows(6) gave %d rows, want the cap of 2", len(rows))
 	}
 	if !strings.Contains(rows[1].Content.String(), "…") {
 		t.Fatalf("last row = %q, want it to say it was cut", rows[1].Content.String())

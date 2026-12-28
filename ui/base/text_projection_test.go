@@ -2,7 +2,7 @@ package base_test
 
 import (
 	"maps"
-	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -59,7 +59,7 @@ func TestButtonAndTabsDrawTheirMeasuredTextProjection(t *testing.T) {
 							testcheck.NoError(t, err)
 							candidate.Abort()
 							expected.View().Sub(area).Text(0, 0, test.shown, grid.Style{})
-							if got, want := actual.Rows(), expected.Rows(); !reflect.DeepEqual(got, want) {
+							if got, want := actual.Rows(), expected.Rows(); !slices.Equal(got, want) {
 								t.Fatalf("width %d, offset %d: drawn %q, want %q", width, offset, got, want)
 							}
 						}

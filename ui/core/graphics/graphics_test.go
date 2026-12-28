@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"image"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -188,34 +189,32 @@ func TestInlineZeroBoxKeepsAutomaticSizing(t *testing.T) {
 	var b strings.Builder
 	testcheck.NoError(t, graphics.Inline(&b, png(8, 8, 8), image.Point{}))
 	if !strings.Contains(b.String(), "width=auto") || !strings.Contains(b.String(), "height=auto") {
-		t.Errorf("got %q", b.String())
+		t.Errorf("Inline without a box = %q, want automatic sizes", b.String())
 	}
 	b.Reset()
 	testcheck.NoError(t, graphics.Inline(&b, png(8, 8, 8), image.Pt(3, 2)))
 	if !strings.Contains(b.String(), "width=3") || !strings.Contains(b.String(), "height=2") {
-		t.Errorf("got %q", b.String())
+		t.Errorf("Inline in a 3x2 box = %q, want its sizes", b.String())
 	}
 }
 
 func TestFitDoesNotOverflowAtIntegerLimits(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-
-	box := graphics.Fit(image.Pt(maxInt, 1), image.Pt(maxInt-1, 1), image.Pt(maxInt, maxInt))
+	box := graphics.Fit(image.Pt(math.MaxInt, 1), image.Pt(math.MaxInt-1, 1), image.Pt(math.MaxInt, math.MaxInt))
 	if box != image.Pt(2, 1) {
 		t.Fatalf("ceiling fit = %v, want (2,1)", box)
 	}
 
-	limit := maxInt / 2
-	box = graphics.Fit(image.Pt(maxInt, maxInt), image.Pt(1, 1), image.Pt(limit, maxInt))
+	limit := math.MaxInt / 2
+	box = graphics.Fit(image.Pt(math.MaxInt, math.MaxInt), image.Pt(1, 1), image.Pt(limit, math.MaxInt))
 	if box != image.Pt(limit, limit) {
 		t.Fatalf("scaled fit = %v, want (%d,%d)", box, limit, limit)
 	}
 
-	box = graphics.Fit(image.Pt(maxInt, maxInt), image.Pt(1, maxInt), image.Pt(limit, maxInt))
+	box = graphics.Fit(image.Pt(math.MaxInt, math.MaxInt), image.Pt(1, math.MaxInt), image.Pt(limit, math.MaxInt))
 	if box != image.Pt(limit, 1) {
 		t.Fatalf("wide product fit = %v, want (%d,1)", box, limit)
 	}
-	box = graphics.Fit(image.Pt(maxInt, maxInt), image.Pt(maxInt, 1), image.Pt(maxInt, limit))
+	box = graphics.Fit(image.Pt(math.MaxInt, math.MaxInt), image.Pt(math.MaxInt, 1), image.Pt(math.MaxInt, limit))
 	if box != image.Pt(1, limit) {
 		t.Fatalf("tall product fit = %v, want (1,%d)", box, limit)
 	}
@@ -337,7 +336,7 @@ func BenchmarkUploadFrame(b *testing.B) {
 	data := png(512, 512, 1<<20)
 	var stream bytes.Buffer
 	if _, err := graphics.Upload(&stream, 1, data); err != nil {
-		b.Fatal(err)
+		b.Fatalf("Upload: %v", err)
 	}
 	b.Run("exact", func(b *testing.B) {
 		b.ReportAllocs()
@@ -354,7 +353,7 @@ func BenchmarkUploadFrame(b *testing.B) {
 		for b.Loop() {
 			_, _, err := graphics.UploadFrame(1, data, stream.Len()-1)
 			if !errors.Is(err, graphics.ErrFrameTooLarge) {
-				b.Fatal(err)
+				b.Fatalf("UploadFrame: %v", err)
 			}
 		}
 	})

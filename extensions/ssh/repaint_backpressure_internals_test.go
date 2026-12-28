@@ -45,7 +45,7 @@ func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T)
 			writer := term.NewWriter(term.WriterConfig{Destination: io.Discard})
 			defer func() {
 				if err := writer.Close(); err != nil {
-					t.Error(err)
+					t.Errorf("writer.Close: %v", err)
 				}
 			}()
 			want := strings.Repeat("ab", 64)
@@ -75,10 +75,10 @@ func TestRepaintBackpressureDrainsSSHInputThroughItsTerminalResult(t *testing.T)
 				}
 			}
 			if _, err := io.WriteString(inputWriter, want); err != nil {
-				t.Fatal(err)
+				t.Fatalf("io.WriteString: %v", err)
 			}
 			if err := inputWriter.CloseWithError(sourceErr); err != nil {
-				t.Fatal(err)
+				t.Fatalf("inputWriter.CloseWithError: %v", err)
 			}
 			synctest.Wait()
 			select {

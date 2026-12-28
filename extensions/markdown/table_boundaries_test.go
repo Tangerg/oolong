@@ -24,11 +24,11 @@ func TestTableCellsKeepColumnsAcrossGraphemeBoundaries(t *testing.T) {
 					}
 					blocks := doc.Blocks()
 					if len(blocks) != 1 {
-						t.Fatalf("got %d blocks, want one table", len(blocks))
+						t.Fatalf("Render(%q) gave %d blocks, want one table", source, len(blocks))
 					}
 					rows := blocks[0].Rows(width)
 					if len(rows) != 3 {
-						t.Fatalf("got %d rows, want a header, rule and record", len(rows))
+						t.Fatalf("Rows(%d) of %q gave %d rows, want a header, rule and record", width, source, len(rows))
 					}
 					if !strings.Contains(rows[2].Content.String(), value) {
 						t.Fatalf("cell content was lost: %q", rows[2].Content.String())

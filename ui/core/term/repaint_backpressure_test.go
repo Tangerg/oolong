@@ -38,7 +38,7 @@ func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 	testcheck.NoError(t, err)
 	defer func() {
 		if closeErr := tty.Close(); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("tty.Close: %v", closeErr)
 		}
 	}()
 	if _, ok := (<-tty.Input().Events()).(input.Resize); !ok {
@@ -90,7 +90,7 @@ func TestRepaintBackpressureKeepsTheTerminalInputPumpMoving(t *testing.T) {
 		t.Fatal("program did not admit the repaint")
 	}
 	if _, err := io.WriteString(primary, want); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	testcheck.NoError(t, <-finished)
 	if replies != 1 || delivered.String() != want {

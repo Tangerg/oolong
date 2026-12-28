@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -69,7 +70,7 @@ func transcriptDocument(tb testing.TB) *content.StreamDocument {
 
 func transcriptPrepare(tb testing.TB, d *content.StreamDocument) {
 	tb.Helper()
-	testcheck.NoError(tb, d.Accept(d.Snapshot().Prepare(context.Background(), func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
+	testcheck.NoError(tb, d.Accept(d.Snapshot().Prepare(tb.Context(), func(_ context.Context, source string, _ grid.Drawable) (grid.Drawable, error) {
 		return transcriptBody(source), nil
 	})))
 }
@@ -383,12 +384,12 @@ func TestTranscriptRowsPreserveSlotsForNontextContent(t *testing.T) {
 	transcriptAdd(t, model, transcriptBody("after"))
 	root := transcriptScene(t, model)
 	surface := transcriptCommit(t, root, 20, 4, 1)
-	if got, want := rowTexts(model.Layout().Rows(0, 4)), []string{"before", "", "", "after"}; !reflect.DeepEqual(got, want) {
+	if got, want := rowTexts(model.Layout().Rows(0, 4)), []string{"before", "", "", "after"}; !slices.Equal(got, want) {
 		t.Fatalf("text projection=%q want=%q", got, want)
 	}
 	window := model.Layout().Rows(1, 3)
 	window[2].Content[0].Text = "edited"
-	if got := rowTexts(model.Layout().Rows(1, 3)); !reflect.DeepEqual(got, []string{"", "", "after"}) {
+	if got := rowTexts(model.Layout().Rows(1, 3)); !slices.Equal(got, []string{"", "", "after"}) {
 		t.Fatalf("changing the returned window altered the committed rows: %q", got)
 	}
 	if rowText(surface.View(), 3) != "after" {
@@ -510,7 +511,7 @@ func TestTranscriptCloseRetiresContentEvenWhenUnsubscribePanics(t *testing.T) {
 	func() {
 		defer func() {
 			if got := recover(); got != "unsubscribe interrupted" {
-				t.Fatalf("unexpected interruption %v", got)
+				t.Fatalf("recovered %v, want the panic of unsubscribe", got)
 			}
 		}()
 		m.Close()
@@ -540,7 +541,7 @@ func TestTranscriptSkipsBlocksOutsideTheVisibleClip(t *testing.T) {
 	draws = nil
 	view := grid.NewSurface(5, 2).View().Sub(grid.Area(0, -6, 5, 12))
 	m.Layout().Draw(view, 0)
-	if !reflect.DeepEqual(draws, []int{6, 7}) {
+	if !slices.Equal(draws, []int{6, 7}) {
 		t.Fatalf("clipped draw visited blocks %v", draws)
 	}
 }
@@ -582,7 +583,7 @@ func TestResizeTranscriptBudgetPreservesRetainedReferences(t *testing.T) {
 	first, err := transcript.Add(body)
 	testcheck.NoError(t, err)
 	if err = transcript.SetMaxItems(2); err != nil {
-		t.Fatal(err)
+		t.Fatalf("transcript.SetMaxItems: %v", err)
 	}
 	second, err := transcript.Add(body)
 	testcheck.NoError(t, err)
@@ -596,7 +597,7 @@ func TestResizeTranscriptBudgetPreservesRetainedReferences(t *testing.T) {
 		t.Fatal("budget change replaced the reading window")
 	}
 	if err = transcript.SetMaxItems(1); err != nil {
-		t.Fatal(err)
+		t.Fatalf("transcript.SetMaxItems: %v", err)
 	}
 	if _, err = transcript.Add(body); !errors.Is(err, base.ErrTranscriptCapacity) {
 		t.Fatalf("new limit not enforced: %v", err)
@@ -669,7 +670,7 @@ func TestLocalRetentionWaitsForPendingPrefix(t *testing.T) {
 	}
 	m.Close()
 	m.Close()
-	if !reflect.DeepEqual(before, released) || len(before) != 3 {
+	if !slices.Equal(before, released) || len(before) != 3 {
 		t.Fatalf("retired %v, want %v", released, before)
 	}
 }

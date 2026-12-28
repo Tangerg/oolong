@@ -39,7 +39,7 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 	t.Helper()
 	root, pathErr := filepath.EvalSymlinks(root)
 	if pathErr != nil {
-		t.Fatal(pathErr)
+		t.Fatalf("filepath.EvalSymlinks: %v", pathErr)
 	}
 	temp := t.TempDir()
 	probeFile := filepath.Join(temp, "assignments.go")
@@ -49,18 +49,18 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 	walk(t, root, func(dir, path string) {
 		source, err := readRepositoryFile(path)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("readRepositoryFile: %v", err)
 		}
 		set := token.NewFileSet()
 		file, err := parser.ParseFile(set, path, source, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("parser.ParseFile: %v", err)
 		}
 		start := len(contracts)
 		// The generated names must not collide with those of the file.
-		prefix := "_oolongCopy"
-		for bytes.Contains(source, []byte(prefix)) {
-			prefix += "_"
+		probe := copyProbe{file: probeFile, prefix: "_oolongCopy", source: source, set: set}
+		for bytes.Contains(source, []byte(probe.prefix)) {
+			probe.prefix += "_"
 		}
 		var additions strings.Builder
 		for _, decl := range file.Decls {
@@ -79,7 +79,7 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 					continue
 				}
 				contracts = append(contracts, copyContract{spec.Name.Name, set.Position(spec.Name.Pos()), documented})
-				writeCopyProbe(&additions, spec, source, set, probeFile, prefix, len(contracts))
+				probe.write(&additions, spec, len(contracts))
 			}
 		}
 		if start != len(contracts) {
@@ -92,7 +92,7 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 	overlay := filepath.Join(temp, "overlay.json")
 	data, err := json.Marshal(struct{ Replace map[string]string }{replacements})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("json.Marshal: %v", err)
 	}
 	writeCopyFile(t, overlay, data)
 	patterns := slices.Sorted(maps.Keys(packages))
@@ -110,7 +110,7 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 				if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 					t.Fatalf("%s %v: %v\n%s", system, args, err, exit.Stderr)
 				}
-				t.Fatal(err)
+				t.Fatalf("cmd.Output: %v", err)
 			}
 			return out
 		}
@@ -135,19 +135,26 @@ func copyContractProblems(t *testing.T, root, workspace string, systems []string
 	return problems
 }
 
-// writeCopyProbe adds a function that copies a value of the type. The type is a constraint
-// there, so that interfaces with a type set work too. The line directive identifies the
-// copy in the output of vet.
-func writeCopyProbe(out *strings.Builder, spec *ast.TypeSpec, source []byte, set *token.FileSet, probeFile, prefix string, id int) {
+// copyProbe makes copies of the types that one source file declares. In the output of vet
+// they stand in file, and prefix begins every generated name.
+type copyProbe struct {
+	file, prefix string
+	source       []byte
+	set          *token.FileSet
+}
+
+// write adds a function that copies a value of the type. The type is a constraint there, so
+// that interfaces with a type set work too. The line directive makes id the line of the copy.
+func (p copyProbe) write(out *strings.Builder, spec *ast.TypeSpec, id int) {
 	out.WriteString("\nfunc _[")
 	var names []string
 	if fields := spec.TypeParams; fields != nil {
 		for _, field := range fields.List {
-			constraint := source[set.Position(field.Type.Pos()).Offset:set.Position(field.Type.End()).Offset]
+			constraint := p.source[p.set.Position(field.Type.Pos()).Offset:p.set.Position(field.Type.End()).Offset]
 			for _, ident := range field.Names {
 				name := ident.Name
 				if name == "_" {
-					name = prefix + strconv.Itoa(len(names))
+					name = p.prefix + strconv.Itoa(len(names))
 				}
 				fmt.Fprintf(out, "%s %s, ", name, constraint)
 				names = append(names, name)
@@ -158,7 +165,7 @@ func writeCopyProbe(out *strings.Builder, spec *ast.TypeSpec, source []byte, set
 	if len(names) > 0 {
 		args = "[" + strings.Join(names, ", ") + "]"
 	}
-	fmt.Fprintf(out, "%sType %s%s](%sValue *%sType) {\n//line %s:%d:1\n_ = *%sValue\n}\n", prefix, spec.Name.Name, args, prefix, prefix, probeFile, id, prefix)
+	fmt.Fprintf(out, "%[1]sType %[2]s%[3]s](%[1]sValue *%[1]sType) {\n//line %[4]s:%[5]d:1\n_ = *%[1]sValue\n}\n", p.prefix, spec.Name.Name, args, p.file, id)
 }
 
 func copyDiagnostics(t *testing.T, data []byte, probeFile string) map[int]bool {
@@ -175,7 +182,7 @@ func copyDiagnostics(t *testing.T, data []byte, probeFile string) map[int]bool {
 			if errors.Is(err, io.EOF) {
 				return locked
 			}
-			t.Fatal(err)
+			t.Fatalf("json.UnmarshalDecode: %v", err)
 		}
 		for _, pkg := range packages {
 			for _, diagnostic := range pkg.Copylocks {
@@ -183,7 +190,7 @@ func copyDiagnostics(t *testing.T, data []byte, probeFile string) map[int]bool {
 					line, _, _ := strings.Cut(rest, ":")
 					id, err := strconv.Atoi(line)
 					if err != nil {
-						t.Fatal(err)
+						t.Fatalf("strconv.Atoi: %v", err)
 					}
 					locked[id] = true
 				}
@@ -219,6 +226,6 @@ type Pair[_ any, _oolongCopy any,] struct { value _oolongCopy }
 	problems := copyContractProblems(t, root, "off", []string{"linux"})
 	if len(problems) != 3 || !strings.Contains(problems[0], "Guard documents") ||
 		!strings.Contains(problems[1], "Nested documents") || !strings.Contains(problems[2], "FalsePromise documents") {
-		t.Fatalf("unexpected ownership diagnostics: %v", problems)
+		t.Fatalf("copy contract problems = %v, want Guard, Nested and FalsePromise", problems)
 	}
 }

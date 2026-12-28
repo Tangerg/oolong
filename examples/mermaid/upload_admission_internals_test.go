@@ -42,10 +42,10 @@ func TestUploadRefusalDoesNotTransmitAnImage(t *testing.T) {
 		},
 	}
 	if err := app.Run(t.Context()); err != nil {
-		t.Fatal(err)
+		t.Fatalf("app.Run: %v", err)
 	}
 	if err := screen.close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("screen.close: %v", err)
 	}
 	if !errors.Is(screen.current.failure, program.ErrCapacity) {
 		t.Fatalf("refused upload = %v, want a capacity failure", screen.current.failure)

@@ -72,7 +72,7 @@ func TestBridgeCancellationPreventsAPendingMutation(t *testing.T) {
 		unblock := sync.OnceFunc(func() { close(release) })
 		defer unblock()
 		if err := bridge.dispatch.Post(func() { close(entered); <-release }); err != nil {
-			t.Fatal(err)
+			t.Fatalf("dispatch.Post: %v", err)
 		}
 		<-entered
 		ctx, cancel := context.WithCancelCause(t.Context())
@@ -88,7 +88,7 @@ func TestBridgeCancellationPreventsAPendingMutation(t *testing.T) {
 		}
 		unblock()
 		if err := bridge.dispatch.Invoke(t.Context(), func() error { return nil }); err != nil {
-			t.Fatal(err)
+			t.Fatalf("dispatch.Invoke: %v", err)
 		}
 		if committed {
 			t.Fatal("canceled mutation later committed")
@@ -136,7 +136,7 @@ func TestLateIngressCannotFinishTheNextAgentRun(t *testing.T) {
 		first.owner.startRun("second")
 		return nil
 	}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("dispatch.Invoke: %v", err)
 	}
 	second := <-started
 	<-first.run.task.Settled()
@@ -146,7 +146,7 @@ func TestLateIngressCannotFinishTheNextAgentRun(t *testing.T) {
 		}
 		return nil
 	}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("dispatch.Dispatch: %v", err)
 	}
 }
 

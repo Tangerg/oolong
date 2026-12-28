@@ -19,7 +19,7 @@ func TestLostExitIdentityCannotAuthorizeAGroupSignal(t *testing.T) {
 	testcheck.NoError(t, err)
 	t.Cleanup(func() { _ = input.Close() })
 	if err = cmd.Start(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("cmd.Start: %v", err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	// staleProcess stands for an earlier process with the same ID.
@@ -30,7 +30,7 @@ func TestLostExitIdentityCannotAuthorizeAGroupSignal(t *testing.T) {
 		t.Fatalf("lost ownership was hidden: %v", err)
 	}
 	if _, err := input.Write([]byte("finish\n")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("input.Write: %v", err)
 	}
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("cleanup acted on the replacement group: %v", err)

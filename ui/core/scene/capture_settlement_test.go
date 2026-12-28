@@ -34,7 +34,7 @@ func TestEndingAGestureWaitsForAPreparedFrame(t *testing.T) {
 			}
 			p, err := r.Prepare(grid.NewSurface(2, 2).View())
 			if err != nil {
-				t.Error(err)
+				t.Errorf("r.Prepare: %v", err)
 				return
 			}
 			prepared = p

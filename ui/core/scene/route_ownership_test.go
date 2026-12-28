@@ -90,7 +90,7 @@ func TestKeyboardFallbackUsesTheActiveModalWithoutInventingFocus(t *testing.T) {
 	modal := scene.NewGroup(scene.GroupConfig{Modal: true, Element: scene.ElementConfig{Handle: func(scene.Event) scene.EventResult { inside++; return scene.EventResult{Consumed: true} }}, Items: []scene.Item{item("text", scene.NewElement(scene.ElementConfig{}))}})
 	r := root(t, scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{Preview: func(scene.Event) scene.EventResult { outside++; return scene.EventResult{Consumed: true} }}, Items: []scene.Item{item("modal", modal.Element())}}).Element())
 	if !r.Focus().IsZero() {
-		t.Fatal("unexpected focus")
+		t.Fatal("something has focus before the first key")
 	}
 	draw(t, r, 4, 1, 0)
 	r.Handle(input.Key{Code: input.Esc})

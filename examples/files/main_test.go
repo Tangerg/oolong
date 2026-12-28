@@ -28,15 +28,15 @@ func TestADirectoryIsReadInTheOrderItsTreeShowsIt(t *testing.T) {
 	for _, file := range []string{"a.txt", "src/b.go", "src/deep/deeper/c.go", ".hidden/d.go", "docs/e.md"} {
 		path := filepath.Join(root, filepath.FromSlash(file))
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	entries, err := read(root, 0)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read: %v", err)
 	}
 	var got []string
 	for _, e := range entries {
@@ -99,10 +99,10 @@ func TestBrowserShowsTheReadFailureAndLoadsTheNextSelection(t *testing.T) {
 	_, statErr := os.Stat(missing)
 	pathErr, ok := errors.AsType[*os.PathError](statErr)
 	if !ok {
-		t.Fatal(statErr)
+		t.Fatalf("os.Stat: %v", statErr)
 	}
 	if err := os.WriteFile(good, []byte("next selection loaded"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	host := uitest.New(t, uitest.Config{Width: 160, Height: 14})
 	app := program.ScreenConfig{Host: host, Build: func(runtime *program.Runtime) (scene.Element, error) {
@@ -137,11 +137,11 @@ func TestPreviewDoesNotFollowASelectedLink(t *testing.T) {
 func TestPreviewShowsPhysicalFileLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notes")
 	if err := os.WriteFile(path, []byte("one\rtwo\r\nthree\n"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	lines, err := readPreview(t.Context(), path, kit.Theme{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readPreview: %v", err)
 	}
 	want := []string{"one", "two", "three", ""}
 	if len(lines) != len(want) {

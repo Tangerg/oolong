@@ -90,7 +90,7 @@ func TestCaptureBudgetsTheOwnedDestinationOnce(t *testing.T) {
 	testcheck.NoError(t, err)
 	rows, err := f.Rows(width)
 	if err != nil || len(rows) != 1 || len(rows[0]) != width {
-		t.Fatal("unexpected projection", err)
+		t.Fatalf("Rows(%d) = %d rows, %v; want one row of that width", width, len(rows), err)
 	}
 	for _, cell := range rows[0] {
 		if cell.Link != target {

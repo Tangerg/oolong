@@ -195,7 +195,7 @@ func TestKitButtonUsesOneControllerForKeysPointerAndAX(t *testing.T) {
 		t.Fatal("button activated before matching release")
 	}
 	root.Handle(input.Mouse{Button: input.ButtonLeft, Action: input.MouseUp})
-	invocation, err := root.Invoke(context.Background(), button.Element().Target(), scene.ActionActivate, struct{}{})
+	invocation, err := root.Invoke(t.Context(), button.Element().Target(), scene.ActionActivate, struct{}{})
 	if err != nil || invocation.State != scene.Applied || calls != 3 {
 		t.Fatalf("calls=%d invocation=%v err=%v", calls, invocation, err)
 	}
@@ -223,7 +223,7 @@ func TestThemePublicationWakesEverySceneDespiteAnInterruptedPredicate(t *testing
 	func() {
 		defer func() {
 			if recover() != "theme predicate" {
-				t.Fatal("unexpected predicate outcome")
+				t.Fatal("the panic of the predicate was lost")
 			}
 		}()
 		owner.Set(kit.Light(kit.Glyphs{}))

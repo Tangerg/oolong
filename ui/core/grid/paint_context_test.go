@@ -62,7 +62,7 @@ func assertPlainOutput(t *testing.T, output, plain string) {
 	}
 	for _, r := range plain {
 		if !strings.ContainsRune(painted.String(), r) {
-			t.Errorf("missing expected character %q in %q", r, output)
+			t.Errorf("character %q is missing in %q", r, output)
 		}
 	}
 }

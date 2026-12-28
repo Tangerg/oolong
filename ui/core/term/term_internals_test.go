@@ -141,7 +141,7 @@ func (d *driver) silent(t *testing.T, within time.Duration) {
 	t.Helper()
 	select {
 	case ev := <-d.events:
-		t.Fatalf("unexpected event %+v", ev)
+		t.Fatalf("event %+v within %v, want none", ev, within)
 	case <-time.After(within):
 	}
 }
@@ -456,7 +456,7 @@ func TestTerminalImageReleaseUsesTheOrderedFrameWriter(t *testing.T) {
 	defer func() { _ = writer.Close() }()
 	terminal := Terminal{writer: writer}
 	if _, err := writer.Queue([]byte("prior-frame")); err != nil {
-		t.Error(err)
+		t.Errorf("writer.Queue: %v", err)
 	}
 	testcheck.NoError(t, terminal.ReleaseImage(terminal.imageOwner.Bind(graphics.Image{ID: 9})))
 	testcheck.NoError(t, writer.Drain(time.Second))
@@ -522,30 +522,30 @@ func TestImageReleaseCannotAddressAnotherTerminal(t *testing.T) {
 		t.Error("foreign handle released the local image with the same wire ID")
 	}
 	if err = first.writer.pauseAdmission(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.pauseAdmission: %v", err)
 	}
 	if err = first.ReleaseImage(left); !errors.Is(err, ErrHandoverActive) || !left.Live() {
 		t.Fatalf("handover did not refuse release while preserving retry: %v", err)
 	}
 	testcheck.NoError(t, first.writer.resumeAdmission())
 	if err = first.ReleaseImage(left); err != nil {
-		t.Fatal(err)
+		t.Fatalf("first.ReleaseImage: %v", err)
 	}
 	if err = first.ReleaseImage(left); err == nil {
 		t.Error("retired handle erased the same image twice")
 	}
 	if err = second.ReleaseImage(right); err != nil {
-		t.Fatal(err)
+		t.Fatalf("second.ReleaseImage: %v", err)
 	}
 	if err = first.writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Drain: %v", err)
 	}
 	if err = second.writer.Drain(time.Second); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Drain: %v", err)
 	}
 	for _, stream := range []string{a.String(), b.String()} {
 		if strings.Count(stream, "a=d,d=I,i=1") != 1 {
-			t.Error("unexpected wire deletes", stream)
+			t.Errorf("stream %q does not delete image 1 exactly once", stream)
 		}
 	}
 }
@@ -567,7 +567,7 @@ func TestImageAdmissionNeverInventsAPhysicalIdentity(t *testing.T) {
 	}
 	testcheck.NoError(t, terminal.writer.pauseAdmission())
 	if _, err := terminal.Transmit(t.Context(), pngData.Bytes()); !errors.Is(err, ErrHandoverActive) {
-		t.Fatal(err)
+		t.Fatalf("terminal.Transmit: %v", err)
 	}
 	testcheck.NoError(t, terminal.writer.resumeAdmission())
 	r := acknowledgedImage(t, &terminal, pngData.Bytes(), 99)

@@ -173,7 +173,7 @@ func TestAValueCannotChangeWhileAnyOfItsControlsIsDrawn(t *testing.T) {
 	shown := showNumber(owner)
 	changes := map[string]func(){
 		"set":             func() { owner.Set(1) },
-		"request":         func() { _, _ = owner.Request(context.Background(), 1) },
+		"request":         func() { _, _ = owner.Request(t.Context(), 1) },
 		"another control": func() { shown.slider.Do(base.Increase) },
 	}
 	drawn := 0

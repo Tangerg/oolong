@@ -81,7 +81,7 @@ func TestASizeChangeWhileOpeningIsNotLost(t *testing.T) {
 	default:
 	}
 	if _, err := primary.WriteString(ansi.CSI + "?62c"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("primary.WriteString: %v", err)
 	}
 
 	var tty *term.Terminal

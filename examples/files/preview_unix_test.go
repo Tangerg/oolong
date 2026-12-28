@@ -16,7 +16,7 @@ import (
 func TestPreviewRejectsFIFOWithoutWaitingForAWriter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pipe")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("syscall.Mkfifo: %v", err)
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -36,11 +36,11 @@ func TestPreviewRejectsFIFOWithoutWaitingForAWriter(t *testing.T) {
 func TestPreviewLimitsASingleLongLine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "large")
 	if err := os.WriteFile(path, []byte(strings.Repeat("a", 1<<20)), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	lines, err := readPreview(t.Context(), path, kit.Theme{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readPreview: %v", err)
 	}
 	if len(lines) != 1 || len(lines[0].String()) != 64<<10 {
 		t.Fatal("preview exceeded byte budget")

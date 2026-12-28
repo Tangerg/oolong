@@ -142,7 +142,7 @@ func TestVirtualWindowResolveIsAnOwnerPhase(t *testing.T) {
 	window := base.NewVirtualWindow(base.VirtualConfig{Source: data, Build: func(key base.ItemKey) scene.Element { return scene.NewElement(scene.ElementConfig{Key: string(key)}) }})
 	var err error
 	if _, err = window.Resolve(20, 2, 0); err != nil {
-		t.Fatal(err)
+		t.Fatalf("window.Resolve: %v", err)
 	}
 	element := scene.NewElement(scene.ElementConfig{Paint: func(scene.Frame) {
 		if _, err = window.Resolve(20, 2, 0); !errors.Is(err, scene.ErrBusy) {
@@ -153,7 +153,7 @@ func TestVirtualWindowResolveIsAnOwnerPhase(t *testing.T) {
 		return []image.Rectangle{image.Rect(0, 0, 20, 2), image.Rect(0, 0, 20, 2)}
 	}})
 	if err = group.Set(scene.Item{Element: window.Element()}, scene.Item{Element: element}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("group.Set: %v", err)
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: group.Element()})
 	testcheck.NoError(t, err)
@@ -225,7 +225,7 @@ func TestVirtualWindowKeepsMeasuredPrefixGeometryUntilItsSourceChanges(t *testin
 	window := base.NewVirtualWindow(base.VirtualConfig{Source: data, MaxMeasurementsPerResolve: 1})
 	var err error
 	if _, err = window.Resolve(20, 1, 0); err != nil {
-		t.Fatal(err)
+		t.Fatalf("window.Resolve: %v", err)
 	}
 	second, err := window.Resolve(20, 1, 10)
 	testcheck.NoError(t, err)
@@ -240,7 +240,7 @@ func TestVirtualWindowKeepsMeasuredPrefixGeometryUntilItsSourceChanges(t *testin
 		}
 	}
 	if _, err = window.Resolve(20, 1, 20); err != nil {
-		t.Fatal(err)
+		t.Fatalf("window.Resolve: %v", err)
 	}
 	if window.Cached() != data.Len() || !window.Snapshot().Exact {
 		t.Fatalf("complete geometry was not retained: %+v, cached=%d", window.Snapshot(), window.Cached())
@@ -323,7 +323,7 @@ func BenchmarkVirtualWindowResolve(b *testing.B) {
 					width = 161 - width
 				}
 				if _, err := window.Resolve(width, 24, offset); err != nil {
-					b.Fatal(err)
+					b.Fatalf("window.Resolve: %v", err)
 				}
 			}
 		})
@@ -352,12 +352,12 @@ func BenchmarkVirtualWindowScrollFrame(b *testing.B) {
 	var sequence uint64
 	draw := func(offset int) {
 		if _, err := window.Resolve(width, height, offset); err != nil {
-			b.Fatal(err)
+			b.Fatalf("window.Resolve: %v", err)
 		}
 		surface.Reset()
 		frame, err := root.Prepare(surface.View())
 		if err != nil {
-			b.Fatal(err)
+			b.Fatalf("root.Prepare: %v", err)
 		}
 		sequence++
 		frame.Commit(sequence)

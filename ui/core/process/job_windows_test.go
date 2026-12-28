@@ -33,7 +33,7 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 			testcheck.NoError(t, err)
 			t.Cleanup(func() {
 				if closeErr := job.Close(); closeErr != nil {
-					t.Error(closeErr)
+					t.Errorf("job.Close: %v", closeErr)
 				}
 			})
 			input, inputWriter := jobPipe(t)
@@ -45,14 +45,14 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 			testcheck.NoError(t, err)
 			t.Cleanup(func() { _ = job.Close(); _, _ = child.Wait() })
 			if err = errors.Join(input.Close(), outputWriter.Close()); err != nil {
-				t.Fatal(err)
+				t.Fatalf("close the ends that the child has: %v", err)
 			}
 			pid := jobDescendant(t, output)
 			handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid)
 			testcheck.NoError(t, err)
 			t.Cleanup(func() {
 				if closeErr := windows.CloseHandle(handle); closeErr != nil {
-					t.Error(closeErr)
+					t.Errorf("windows.CloseHandle: %v", closeErr)
 				}
 			})
 			if status, err := windows.WaitForSingleObject(handle, 0); err != nil || status != uint32(windows.WAIT_TIMEOUT) {
@@ -78,7 +78,7 @@ func TestJobContainsDescendantsThroughLauncherExitAndTermination(t *testing.T) {
 			case "close":
 				testcheck.NoError(t, job.Close())
 				if _, err := child.Wait(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("child.Wait: %v", err)
 				}
 			}
 			if mode != "close" {
@@ -97,7 +97,7 @@ func TestJobLaunchPreservesCallerHandlesAndExplicitDirectory(t *testing.T) {
 	testcheck.NoError(t, err)
 	t.Cleanup(func() {
 		if closeErr := job.Close(); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("job.Close: %v", closeErr)
 		}
 	})
 	directory := t.TempDir()
@@ -105,10 +105,10 @@ func TestJobLaunchPreservesCallerHandlesAndExplicitDirectory(t *testing.T) {
 	output := jobFile(t, directory, "output")
 	stderr := jobFile(t, directory, "error")
 	if _, err = io.WriteString(input, "prepared input"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	if _, err = input.Seek(0, io.SeekStart); err != nil {
-		t.Fatal(err)
+		t.Fatalf("input.Seek: %v", err)
 	}
 	inheritance := jobHandleFlags(t, output)
 	argument := `words with spaces, "quotes", and \slashes\`
@@ -136,7 +136,7 @@ func TestJobLaunchPreservesCallerHandlesAndExplicitDirectory(t *testing.T) {
 		t.Fatalf("launcher: state=%v err=%v", state, err)
 	}
 	if err = job.Wait(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("job.Wait: %v", err)
 	}
 	data, err := os.ReadFile(output.Name())
 	testcheck.NoError(t, err)

@@ -138,7 +138,7 @@ func TestNestedCoordinatesAndClipsComeFromTheSameFrame(t *testing.T) {
 	}
 	r.Handle(input.Mouse{Action: input.MouseDown, Pos: image.Pt(3, 3)})
 	if len(c.events) != 1 {
-		t.Fatalf("unexpected routes: %v", c.events)
+		t.Fatalf("events of the clipped child = %v, want the press inside the clip", c.events)
 	}
 	if got := c.events[0].(input.Mouse).Pos; got != image.Pt(1, 0) {
 		t.Fatalf("local coordinates: %v", got)

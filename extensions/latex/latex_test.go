@@ -45,7 +45,7 @@ func BenchmarkRenderBackslashes(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				if f := latex.Render(source, latex.Look{}); f.Err() == nil {
-					b.Fatal("expected unknown macro")
+					b.Fatal("Render accepted an unknown macro")
 				}
 			}
 		})

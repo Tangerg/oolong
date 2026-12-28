@@ -12,11 +12,11 @@ import (
 func TestFencedCodeIsHighlightedThroughMarkdown(t *testing.T) {
 	code, err := codelook.New(grid.Ground{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("codelook.New: %v", err)
 	}
 	doc, err := markdown.Render(t.Context(), "```go\nvar x = 1\n```", documentLook(kit.Dark(kit.Unicode()), code, "en_US.UTF-8"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("markdown.Render: %v", err)
 	}
 	rows := doc.Rows(40)
 	if len(rows) != 1 || rows[0].Content.String() != "var x = 1" {

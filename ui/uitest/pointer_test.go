@@ -44,7 +44,7 @@ func TestPointerAfterRepaintAcknowledgementNeedsNoClockAdvance(t *testing.T) {
 			}
 		}()
 		if _, err := host.Repaint(ctx); err != nil {
-			t.Fatal(err)
+			t.Fatalf("host.Repaint: %v", err)
 		}
 		acknowledged := time.Now()
 		physical := mouse
@@ -59,7 +59,7 @@ func TestPointerAfterRepaintAcknowledgementNeedsNoClockAdvance(t *testing.T) {
 			t.Fatal("test advanced the clock between acknowledgement and input admission")
 		}
 		if _, err := host.Repaint(ctx); err != nil {
-			t.Fatal(err)
+			t.Fatalf("host.Repaint: %v", err)
 		}
 		if got := painted.Load(); got != 100 {
 			t.Fatalf("click after repaint acknowledgement was lost: value = %d", got)

@@ -2,6 +2,7 @@ package base_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/Tangerg/oolong/ui/base"
@@ -32,14 +33,13 @@ func TestNothingIsPinnedWhileItIsStillOnScreen(t *testing.T) {
 }
 
 func TestPinnedFootprintSaturatesInsteadOfTurningNegative(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
 	transcript := base.NewTranscript(base.TranscriptConfig{})
 	stageTranscript(transcript, 40)
-	id := transcriptAdd(t, transcript, &block{lines: maxInt})
-	sticky := base.NewSticky(base.StickyConfig{Gap: maxInt})
+	id := transcriptAdd(t, transcript, &block{lines: math.MaxInt})
+	sticky := base.NewSticky(base.StickyConfig{Gap: math.MaxInt})
 	sticky.Add(id.ID())
 	pinned, ok := sticky.At(transcriptLayout(transcript), 1, 1)
-	if !ok || pinned.Rows != maxInt {
+	if !ok || pinned.Rows != math.MaxInt {
 		t.Fatalf("pinned = %+v, %t; want saturated footprint", pinned, ok)
 	}
 }

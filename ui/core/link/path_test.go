@@ -2,7 +2,7 @@ package link_test
 
 import (
 	"math"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -386,10 +386,10 @@ func TestUnicodePathEvidenceIsAskedOnlyAboutTheWholeRelativeName(t *testing.T) {
 		queried = append(queried, path)
 		return true
 	})
-	if got := targets(found); !reflect.DeepEqual(got, []string{"/tmp/报告.go", "~/目录/报告.go", "目录/报告.go", "报告.go"}) {
+	if got := targets(found); !slices.Equal(got, []string{"/tmp/报告.go", "~/目录/报告.go", "目录/报告.go", "报告.go"}) {
 		t.Fatalf("destinations = %q", got)
 	}
-	if !reflect.DeepEqual(queried, []string{"目录/报告.go", "报告.go"}) {
+	if !slices.Equal(queried, []string{"目录/报告.go", "报告.go"}) {
 		t.Fatalf("filesystem evidence requested for %q", queried)
 	}
 	if found := link.Detect("报告.go", nil); len(found) != 0 {
@@ -399,7 +399,7 @@ func TestUnicodePathEvidenceIsAskedOnlyAboutTheWholeRelativeName(t *testing.T) {
 	if found := link.Detect("目录/file.go", func(path string) bool {
 		queried = append(queried, path)
 		return path == "file.go"
-	}); len(found) != 0 || !reflect.DeepEqual(queried, []string{"目录/file.go"}) {
+	}); len(found) != 0 || !slices.Equal(queried, []string{"目录/file.go"}) {
 		t.Fatalf("rejected whole path donated a different file: %+v, evidence=%q", found, queried)
 	}
 }
@@ -464,7 +464,7 @@ func TestDriveAndBackslashPathsKeepTheirSourceIdentity(t *testing.T) {
 			if tc.relative {
 				wantQueries = []string{tc.target}
 			}
-			if !reflect.DeepEqual(queried, wantQueries) {
+			if !slices.Equal(queried, wantQueries) {
 				t.Fatalf("Detect(%q) requested evidence for %q, want %q", source, queried, wantQueries)
 			}
 		}
@@ -478,7 +478,7 @@ func TestRejectedBackslashPathsCannotDonateAnotherTarget(t *testing.T) {
 			queried = append(queried, candidate)
 			return candidate == "main.go"
 		})
-		if len(found) != 0 || !reflect.DeepEqual(queried, []string{target}) {
+		if len(found) != 0 || !slices.Equal(queried, []string{target}) {
 			t.Fatalf("rejected path %q donated a target: %+v, evidence=%q", target, found, queried)
 		}
 	}

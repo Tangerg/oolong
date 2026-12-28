@@ -21,10 +21,10 @@ func TestImageRejectsUnreadableAndOversizedInputsBeforeStarting(t *testing.T) {
 		t.Fatalf("canceled request reached file admission: %v", err)
 	}
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	if err := os.Truncate(path, maxPNGFileBytes+1); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.Truncate: %v", err)
 	}
 	if err := run(t.Context(), path, nil); err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("oversized file admitted: %v", err)

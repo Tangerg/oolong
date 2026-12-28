@@ -40,7 +40,7 @@ func TestRunOwnsModesButNotTheSSHExit(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("runFakeSSHFixture: %v", err)
 	}
 
 	all, err := term.Config{
@@ -48,7 +48,7 @@ func TestRunOwnsModesButNotTheSSHExit(t *testing.T) {
 		Features:  term.Features{Mouse: true, Focus: true, Keyboard: term.KeyboardCompatible},
 	}.Modes(nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Modes: %v", err)
 	}
 	written := session.output.String()
 	if !strings.HasPrefix(written, all.Enter()) {
@@ -400,29 +400,29 @@ func TestKeyboardRequestObservesRemoteDialectWithoutStartupProbe(t *testing.T) {
 	server := new(charmssh.Server)
 	var adapter ssh.Adapter
 	if err := adapter.Install(server); err != nil {
-		t.Fatal(err)
+		t.Fatalf("adapter.Install: %v", err)
 	}
 	request, _ := session.requestedPTY()
 	release, err := server.PtyHandler(session.ctx, session, request)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("server.PtyHandler: %v", err)
 	}
 	defer func() {
 		if releaseErr := release(); releaseErr != nil {
-			t.Error(releaseErr)
+			t.Errorf("release: %v", releaseErr)
 		}
 	}()
 	terminal, err := adapter.Bind(session)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("adapter.Bind: %v", err)
 	}
 	host, err := terminal.Open(term.Config{Features: term.Features{Keyboard: term.KeyboardCompatible}})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("terminal.Open: %v", err)
 	}
 	defer func() {
 		if closeErr := host.Close(); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("host.Close: %v", closeErr)
 		}
 	}()
 	var keys []input.Key
@@ -439,7 +439,7 @@ func TestKeyboardRequestObservesRemoteDialectWithoutStartupProbe(t *testing.T) {
 		t.Fatalf("remote zero-enhancement Kitty reply was not observed: %+v", keys)
 	}
 	if err := host.Writer().Drain(time.Second); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Drain: %v", err)
 	}
 	if output := session.output.String(); strings.Count(output, "\x1b[?u") != 1 {
 		t.Fatalf("remote keyboard request omitted or duplicated its observation: %q", output)

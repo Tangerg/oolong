@@ -84,10 +84,10 @@ func TestTheZeroStreamIsADecoderOfItsOwn(t *testing.T) {
 
 	events := stream.Feed([]byte("a"), at)
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want one key", events)
+		t.Fatalf("Feed(\"a\") = %+v, want one key", events)
 	}
 	if key, ok := events[0].(input.Key); !ok || !key.At.Equal(at) {
-		t.Fatalf("got %+v, want a key stamped %v", events[0], at)
+		t.Fatalf("event = %+v, want a key stamped %v", events[0], at)
 	}
 	stream.Feed([]byte{0x1b}, at)
 	due, waiting := stream.DueAt()
@@ -159,11 +159,11 @@ func TestEventsCarryWhenTheyArrived(t *testing.T) {
 	stream := input.NewStream(input.StreamConfig{})
 	events := stream.Feed([]byte("a"), at)
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want one key", events)
+		t.Fatalf("Feed(\"a\") = %+v, want one key", events)
 	}
 	key, ok := events[0].(input.Key)
 	if !ok {
-		t.Fatalf("got %+v, want a key", events[0])
+		t.Fatalf("event = %+v, want a key", events[0])
 	}
 	if !key.At.Equal(at) {
 		t.Fatalf("stamped %v, want %v", key.At, at)
@@ -174,10 +174,10 @@ func TestAnUnaskedClipboardAnswerStaysTheCommandItWas(t *testing.T) {
 	stream := input.NewStream(input.StreamConfig{Clipboard: &clipboard.Channel{}})
 	events := stream.Feed([]byte("\x1b]52;c;cGFzdGVk\x1b\\"), time.Unix(1, 0))
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want one event", events)
+		t.Fatalf("Feed(clipboard answer) = %+v, want one event", events)
 	}
 	if _, ok := events[0].(input.OSC); !ok {
-		t.Fatalf("got %+v, want the command passed through", events[0])
+		t.Fatalf("event = %+v, want the command passed through", events[0])
 	}
 }
 
@@ -185,10 +185,10 @@ func TestATransportWithoutAClipboardPassesTheCommandThrough(t *testing.T) {
 	stream := input.NewStream(input.StreamConfig{})
 	events := stream.Feed([]byte("\x1b]52;c;cGFzdGVk\x1b\\"), time.Unix(1, 0))
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want one event", events)
+		t.Fatalf("Feed(clipboard answer) = %+v, want one event", events)
 	}
 	if _, ok := events[0].(input.OSC); !ok {
-		t.Fatalf("got %+v, want the command passed through", events[0])
+		t.Fatalf("event = %+v, want the command passed through", events[0])
 	}
 }
 

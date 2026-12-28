@@ -179,7 +179,7 @@ func TestFormCancellationFeedbackEndsWithItsSubmissionAttempt(t *testing.T) {
 				form.Set()
 			case "submit":
 				if _, err := form.Submit(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("form.Submit: %v", err)
 				}
 			case "settle":
 				if !form.Settle(attempt.Value, base.SubmissionOutcome{}) {

@@ -106,7 +106,7 @@ func TestProbeHandsInputEndToThePump(t *testing.T) {
 			stream := &input.Stream{}
 			pr := &probe{raw: raw, out: slowWriter{until: at}, stream: stream, deadline: at.Add(answerGrace)}
 			if _, err := pr.run(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("pr.run: %v", err)
 			}
 			if pr.end == nil || !errors.Is(pr.end.err, cause) {
 				t.Fatal("probe lost the final read")
@@ -177,7 +177,7 @@ func TestDirectGraphicsQueryOwnsTheStartupDecision(t *testing.T) {
 				id, suffix, found := strings.Cut(tail, ",")
 				value, err := strconv.ParseUint(id, 10, 32)
 				if !ok || !found || err != nil || value == 0 || !strings.HasPrefix(suffix, "a=q,t=d,f=100;") || !strings.HasSuffix(suffix, "\x1b\\\x1b[c") {
-					t.Fatalf("unexpected query %q", query)
+					t.Fatalf("probe asked %q, want a graphics query and a device query", query)
 				}
 				reply := strings.NewReplacer("KEY;OK", "\x1b_Gi="+id+";OK\x1b\\",
 					"other;OK", "\x1b_Gi=0;OK\x1b\\", "KEY;EINVAL:unsupported", "\x1b_Gi="+id+";EINVAL:unsupported\x1b\\").Replace(tc.reply)

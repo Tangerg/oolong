@@ -51,14 +51,14 @@ func newTestConversation(t *testing.T, height int, publish bool) *conversationTe
 func (c *conversationTest) apply(t *testing.T, fn func(*conversation) error) {
 	t.Helper()
 	if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error { return fn(c.conversation) }); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Invoke: %v", err)
 	}
 	synctest.Wait()
 	if err := c.runtime.Dispatcher().Invoke(t.Context(), func() error { return c.conversation.resultErr }); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Invoke: %v", err)
 	}
 	if _, err := c.host.Repaint(t.Context()); err != nil {
-		t.Fatal(err)
+		t.Fatalf("host.Repaint: %v", err)
 	}
 }
 

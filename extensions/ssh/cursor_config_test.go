@@ -20,21 +20,21 @@ func TestInvalidCursorRestoreDoesNotConsumeTerminalOpen(t *testing.T) {
 	var adapter ssh.Adapter
 	server := new(charmssh.Server)
 	if err := adapter.Install(server); err != nil {
-		t.Fatal(err)
+		t.Fatalf("adapter.Install: %v", err)
 	}
 	request, _ := session.requestedPTY()
 	release, err := server.PtyHandler(session.ctx, session, request)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("server.PtyHandler: %v", err)
 	}
 	t.Cleanup(func() {
 		if releaseErr := release(); releaseErr != nil {
-			t.Error(releaseErr)
+			t.Errorf("release: %v", releaseErr)
 		}
 	})
 	terminal, err := adapter.Bind(session)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("adapter.Bind: %v", err)
 	}
 	invalid := term.Config{RestoreCursor: grid.CursorStyle{Shape: grid.CursorBar + 1}}
 	if host, openErr := terminal.Open(invalid); !errors.Is(openErr, grid.ErrInvalidCursorShape) || host != nil {
@@ -49,11 +49,11 @@ func TestInvalidCursorRestoreDoesNotConsumeTerminalOpen(t *testing.T) {
 		t.Fatalf("refused configuration consumed the open lifetime: %v", err)
 	}
 	if err = host.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("host.Close: %v", err)
 	}
 	modes, err := valid.Modes(nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("valid.Modes: %v", err)
 	}
 	if got, want := session.output.String(), modes.Enter()+modes.Leave(); got != want {
 		t.Fatalf("configured restore output = %q, want %q", got, want)

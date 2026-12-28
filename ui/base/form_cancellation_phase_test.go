@@ -34,7 +34,7 @@ func TestFormRejectedPureCancellationPreservesFeedback(t *testing.T) {
 	testcheck.NoError(t, err)
 	t.Cleanup(root.Close)
 	if _, err := form.Submit(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("form.Submit: %v", err)
 	}
 	form.Do(base.Cancel)
 	if requests != 1 || rejected != 1 {

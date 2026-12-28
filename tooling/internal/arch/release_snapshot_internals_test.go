@@ -181,13 +181,13 @@ func newReleaseSnapshot(t *testing.T, valid bool) releaseSnapshot {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("exec.LookPath: %v", err)
 	}
 	fixture := releaseSnapshot{root: t.TempDir(), bin: t.TempDir(), goBin: goBin}
 	for _, name := range []string{"release.sh", "ledger-section.sh", "module-tag.sh", "build-module.sh", "tools.sh"} {
 		body, err := readRepositoryFile(filepath.Join(repoRoot(t), "scripts", name))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("readRepositoryFile: %v", err)
 		}
 		writeReleaseFixture(t, filepath.Join(fixture.root, "scripts", name), string(body))
 	}
@@ -247,11 +247,11 @@ func releaseValueSource(valid bool) string {
 func writeReleaseFixture(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.MkdirAll: %v", err)
 	}
 	//nolint:gosec // G306,G703: executable fixture files are confined to this test's temporary directories.
 	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 }
 

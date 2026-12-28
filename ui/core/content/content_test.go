@@ -19,7 +19,7 @@ func BenchmarkFormatDispatch(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := registry.Render(b.Context(), "text", ""); err != nil {
-			b.Fatal(err)
+			b.Fatalf("registry.Render: %v", err)
 		}
 	}
 }
@@ -39,7 +39,7 @@ func TestRegistryOwnsBindingsAndDispatchesExactlyOnce(t *testing.T) {
 		t.Fatalf("result=%v error=%v calls=%d", result, err, calls)
 	}
 	if _, err := registry.Render(t.Context(), "missing", ""); !errors.Is(err, content.ErrUnknownFormat) {
-		t.Fatal(err)
+		t.Fatalf("registry.Render: %v", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -80,7 +80,7 @@ func TestRegistryPreservesPartialResultsAndRejectsTypedNil(t *testing.T) {
 			testcheck.NoError(t, err)
 			result, err := registry.Render(t.Context(), "test", "")
 			if !errors.Is(err, tt.errorWant) {
-				t.Fatal(err)
+				t.Fatalf("registry.Render: %v", err)
 			}
 			if tt.name == "partial" && result != tt.value {
 				t.Fatal("discarded readable content")

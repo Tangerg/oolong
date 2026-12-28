@@ -130,7 +130,7 @@ func TestTranscriptObservesTheDocumentThatHasAlreadySettled(t *testing.T) {
 	item, err = m.AddDocument(d)
 	testcheck.NoError(t, err)
 	if err = d.End(nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("d.End: %v", err)
 	}
 	transcriptPrepare(t, d)
 	if !slices.Equal(states, []base.ContentState{base.ContentRetained}) {

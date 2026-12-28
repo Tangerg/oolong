@@ -53,7 +53,7 @@ func TestModalInputUsesCompletedWriteBeforeOwnerNotification(t *testing.T) {
 			p.stopFixture()
 			close(output.release)
 			if err := writer.Close(); err != nil {
-				t.Error(err)
+				t.Errorf("writer.Close: %v", err)
 			}
 		})
 		due := deadline.NewTimer()
@@ -66,7 +66,7 @@ func TestModalInputUsesCompletedWriteBeforeOwnerNotification(t *testing.T) {
 			}
 		}
 		if _, err := p.compose(true); err != nil {
-			t.Fatal(err)
+			t.Fatalf("p.compose: %v", err)
 		}
 		<-output.started
 		deliver(input.Key{Code: input.Enter})
@@ -139,13 +139,13 @@ func TestPhysicalInputUsesCompletionEvidenceBeforeOwnerNotification(t *testing.T
 						p.stopFixture()
 						close(output.release)
 						if err := writer.Close(); err != nil {
-							t.Error(err)
+							t.Errorf("writer.Close: %v", err)
 						}
 					})
 					compose := func() {
 						t.Helper()
 						if _, err := p.compose(true); err != nil {
-							t.Fatal(err)
+							t.Fatalf("p.compose: %v", err)
 						}
 						<-output.started
 						if written, begun, _ := writer.WrittenAt(time.Now()); written == begun {

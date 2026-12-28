@@ -210,7 +210,7 @@ func TestTextPreviewAndExports(t *testing.T) {
 				host.Shows(t, path)
 				data, err := os.ReadFile(path) //nolint:gosec // The application's copied export is the subject of this check.
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("os.ReadFile: %v", err)
 				}
 				if ext == ".svg" {
 					var root struct{ XMLName xml.Name }
@@ -218,7 +218,7 @@ func TestTextPreviewAndExports(t *testing.T) {
 						t.Fatalf("SVG export: %v", err)
 					}
 				} else if _, err = png.Decode(bytes.NewReader(data)); err != nil {
-					t.Fatal(err)
+					t.Fatalf("png.Decode: %v", err)
 				}
 			}
 			host.Type("q")
@@ -242,7 +242,7 @@ func TestExportWithoutClipboardShowsTheSavedPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(files) != 1 || filepath.Ext(files[0].Name()) != ".svg" {
-		t.Fatalf("want one exported SVG, got %v", files)
+		t.Fatalf("exported files = %v, want one SVG", files)
 	}
 	host.Shows(t, filepath.Join(dir, files[0].Name()))
 	host.Type("q")

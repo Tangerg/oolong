@@ -16,13 +16,16 @@ func BenchmarkScreenAfterResize(b *testing.B) {
 	testcheck.NoError(b, tr.resize(Size{Cols: 42, Rows: 7}, func() error { return nil }))
 	tr.append([]byte("\x1b[?2026hready\x1b[?2026l"))
 	if _, err := tr.Screen(); err != nil {
-		b.Fatal(err)
+		b.Fatalf("tr.Screen: %v", err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
 		screen, err := tr.Screen()
-		if err != nil || screen.At(0, 0) != "r" {
-			b.Fatalf("unexpected screen after resize: %v", err)
+		if err != nil {
+			b.Fatalf("Screen after a resize: %v", err)
+		}
+		if got := screen.At(0, 0); got != "r" {
+			b.Fatalf("first cell after a resize = %q, want \"r\"", got)
 		}
 	}
 }
@@ -104,7 +107,7 @@ func TestResizeKeepsTheFirstNewRuneAcrossReads(t *testing.T) {
 			tr.append([]byte(split.old))
 			if observeOld {
 				if _, err := tr.Screen(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("tr.Screen: %v", err)
 				}
 			}
 			testcheck.NoError(t, tr.resize(Size{Cols: 12, Rows: 2}, func() error { return nil }))

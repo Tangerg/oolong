@@ -45,7 +45,7 @@ func TestMarkdownPreparationLeavesTheOwnerResponsive(t *testing.T) {
 			c.conversation.transcript.Scroll().ToTop()
 			return nil
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("Invoke: %v", err)
 		}
 	})
 }
@@ -125,13 +125,13 @@ func TestResizePreparesTheNewWidthBeforePainting(t *testing.T) {
 			}
 			return nil
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("Invoke: %v", err)
 		}
 		close(release)
 		released = true
 		synctest.Wait()
 		if _, err := c.host.Repaint(t.Context()); err != nil {
-			t.Fatal(err)
+			t.Fatalf("host.Repaint: %v", err)
 		}
 		c.host.Shows(t, "prepared answer")
 	})

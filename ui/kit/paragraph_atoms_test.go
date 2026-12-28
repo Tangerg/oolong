@@ -1,7 +1,7 @@
 package kit_test
 
 import (
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,7 +44,7 @@ func TestParagraphProjectionPreservesAtomsAcrossPartialTabs(t *testing.T) {
 			}
 			row.Content.Draw(projected.View(), row.Offset, y)
 			copied.WriteString(row.Content.String())
-			if !reflect.DeepEqual(projected.Row(y), actual.Row(y)) {
+			if !slices.Equal(projected.Row(y), actual.Row(y)) {
 				t.Fatalf("width %d: row %d projection changed cells", test.width, y)
 			}
 		}
@@ -59,7 +59,7 @@ func TestParagraphProjectionPreservesAtomsAcrossPartialTabs(t *testing.T) {
 		after := grid.NewSurface(test.width, len(rows))
 		paragraph.Draw(after.View())
 		for y := range rows {
-			if !reflect.DeepEqual(after.Row(y), actual.Row(y)) {
+			if !slices.Equal(after.Row(y), actual.Row(y)) {
 				t.Fatalf("width %d: public Rows mutated the cached wrap", test.width)
 			}
 		}

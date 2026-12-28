@@ -30,7 +30,7 @@ func TestInterruptedInitialFocusRevokesProvisionalMount(t *testing.T) {
 			defer func() {
 				got := recover()
 				if goexit && got != nil || !goexit && got != "initial focus" {
-					t.Errorf("unexpected exit: %v", got)
+					t.Errorf("recovered %v with goexit=%t", got, goexit)
 				}
 			}()
 			_, _ = scene.NewRoot(scene.RootConfig{Element: element})

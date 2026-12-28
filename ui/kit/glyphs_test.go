@@ -32,7 +32,7 @@ func TestGlyphsFollowTheLocale(t *testing.T) {
 				want = kit.Unicode()
 			}
 			if got.Horizontal != want.Horizontal || got.Ellipsis != want.Ellipsis {
-				t.Errorf("got %q/%q, want %q/%q",
+				t.Errorf("glyphs = %q/%q, want %q/%q",
 					got.Horizontal, got.Ellipsis, want.Horizontal, want.Ellipsis)
 			}
 		})
@@ -41,7 +41,7 @@ func TestGlyphsFollowTheLocale(t *testing.T) {
 
 func TestGlyphsWithNothingToAsk(t *testing.T) {
 	if got := kit.GlyphsFor(""); got.Horizontal != kit.Unicode().Horizontal {
-		t.Errorf("got %q, want the unicode set", got.Horizontal)
+		t.Errorf("GlyphsFor(\"\") has the horizontal %q, want the unicode one", got.Horizontal)
 	}
 }
 

@@ -92,7 +92,7 @@ func TestExternalCancellationCleanupCannotStrandSessionResources(t *testing.T) {
 					}
 				}()
 				if err := session.Close(); err != nil {
-					t.Error(err)
+					t.Errorf("session.Close: %v", err)
 				}
 			}()
 			<-done

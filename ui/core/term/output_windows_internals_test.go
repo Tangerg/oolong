@@ -22,7 +22,7 @@ func TestTerminalOutputOwnsConsoleModeOnlyWhileActive(t *testing.T) {
 		if errors.Is(err, windows.ERROR_INVALID_HANDLE) {
 			t.Skip("a Windows console is required for a private screen buffer")
 		}
-		t.Fatal(err)
+		t.Fatalf("create.Call: %v", err)
 	}
 	file := os.NewFile(h, "private console buffer")
 	t.Cleanup(func() { _ = file.Close() })

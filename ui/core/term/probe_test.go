@@ -282,7 +282,7 @@ func TestProbePassesOnAnAnswerToSomethingElse(t *testing.T) {
 		}
 		if osc, ok := ev.(input.OSC); ok {
 			if osc.Command != 52 {
-				t.Fatalf("got command %d, want 52", osc.Command)
+				t.Fatalf("OSC command = %d, want 52", osc.Command)
 			}
 			if osc.Params != "c;aGk=" {
 				t.Errorf("params = %q, want %q", osc.Params, "c;aGk=")
@@ -369,7 +369,7 @@ func TestAnAnswerNobodyAskedForIsNotAPaste(t *testing.T) {
 		switch e := ev.(type) {
 		case input.OSC:
 			if e.Command != 52 {
-				t.Fatalf("got command %d, want 52", e.Command)
+				t.Fatalf("OSC command = %d, want 52", e.Command)
 			}
 			return
 		case input.Paste:

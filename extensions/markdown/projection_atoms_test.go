@@ -2,7 +2,7 @@ package markdown_test
 
 import (
 	"context"
-	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Tangerg/oolong/extensions/markdown"
@@ -37,7 +37,7 @@ func TestEmbeddedRowsKeepAtomGeometryAndSnapshotOwnership(t *testing.T) {
 			t.Fatalf("row %d metadata = %+v", y, row)
 		}
 		row.Content.Draw(projected.View(), row.Offset, y)
-		if !reflect.DeepEqual(projected.Row(y), surface.Row(y)) {
+		if !slices.Equal(projected.Row(y), surface.Row(y)) {
 			t.Fatalf("row %d changed through Markdown projection", y)
 		}
 		for i := range row.Content {
@@ -47,12 +47,12 @@ func TestEmbeddedRowsKeepAtomGeometryAndSnapshotOwnership(t *testing.T) {
 	after := grid.NewSurface(width, len(rows))
 	doc.Draw(after.View())
 	for y, row := range doc.Rows(width) {
-		if !reflect.DeepEqual(after.Row(y), surface.Row(y)) {
+		if !slices.Equal(after.Row(y), surface.Row(y)) {
 			t.Fatalf("public rows mutated drawing row %d", y)
 		}
 		projected.Reset()
 		row.Content.Draw(projected.View(), row.Offset, y)
-		if !reflect.DeepEqual(projected.Row(y), surface.Row(y)) {
+		if !slices.Equal(projected.Row(y), surface.Row(y)) {
 			t.Fatalf("public rows mutated the cached row %d", y)
 		}
 	}

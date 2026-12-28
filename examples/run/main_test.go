@@ -79,10 +79,10 @@ func TestOutputKeepsItsColorsAndFinishedLinesBelongToTheTerminal(t *testing.T) {
 	// The first chunk ends inside an escape sequence.
 	pump := r.pump(nil)
 	if err := pump.deliver(t.Context(), func() ([]text.Line, error) { return pump.feed("plain \x1b[3") }); err != nil {
-		t.Fatal(err)
+		t.Fatalf("pump.deliver: %v", err)
 	}
 	if err := pump.deliver(t.Context(), func() ([]text.Line, error) { return pump.feed("1mred\x1b[0m and more\nsecond line\nhalf a li") }); err != nil {
-		t.Fatal(err)
+		t.Fatalf("pump.deliver: %v", err)
 	}
 
 	host.Until(t, "the terminal to receive the finished lines", func() bool {
@@ -96,10 +96,10 @@ func TestOutputKeepsItsColorsAndFinishedLinesBelongToTheTerminal(t *testing.T) {
 	})
 
 	if err := pump.deliver(t.Context(), pump.flush); err != nil {
-		t.Fatal(err)
+		t.Fatalf("pump.deliver: %v", err)
 	}
 	if err := r.runtime.Dispatcher().Invoke(t.Context(), func() error { r.finish(nil); return nil }); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Invoke: %v", err)
 	}
 	host.Send(input.Key{Code: input.Character, Rune: 'e', Mods: input.Ctrl})
 	host.Shows(t, errors.ErrUnsupported.Error())

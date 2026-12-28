@@ -804,7 +804,7 @@ func TestWrapProvenanceSurvivesAHardBreak(t *testing.T) {
 	const s = "https://example.com/a/very/long/path"
 	rows := text.Of(s, grid.Style{}).Wrap(12)
 	if len(rows) < 3 {
-		t.Fatalf("got %d rows, want the word broken across several", len(rows))
+		t.Fatalf("Wrap(12) gave %d rows, want the word broken across several", len(rows))
 	}
 	var rejoined strings.Builder
 	for i, row := range rows {
@@ -835,7 +835,7 @@ func TestWrapProvenanceOfADegenerateWidth(t *testing.T) {
 	const s = "unwrappable"
 	rows := text.Of(s, grid.Style{}).Wrap(0)
 	if len(rows) != 1 {
-		t.Fatalf("got %d rows", len(rows))
+		t.Fatalf("Wrap(0) gave %d rows, want 1", len(rows))
 	}
 	if rows[0].From != 0 || rows[0].To != len(s) {
 		t.Errorf("range = [%d,%d), want [0,%d)", rows[0].From, rows[0].To, len(s))

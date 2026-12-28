@@ -45,7 +45,7 @@ func TestScopeWithoutAttachmentFollowsTheRuntime(t *testing.T) {
 	testcheck.NoError(t, err)
 	defer scope.Close()
 	if err = owner.root.SetContent(scene.NewElement(scene.ElementConfig{})); err != nil {
-		t.Fatal(err)
+		t.Fatalf("root.SetContent: %v", err)
 	}
 	var applied bool
 	task, err := scope.Start(Work[int]{

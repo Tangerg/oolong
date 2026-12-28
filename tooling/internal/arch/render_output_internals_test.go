@@ -44,11 +44,11 @@ type Widget struct { output *owner.`+test.receiver+` }
 func (w Widget) Draw() { w.output.`+test.call+` }
 `, parser.SkipObjectResolution)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("parser.ParseFile: %v", err)
 			}
 			model, err := checkRenderSource(set, file, renderFixtureImporter{dependency: dependency, standard: importer.Default()})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("checkRenderSource: %v", err)
 			}
 			want := 1
 			if test.query {

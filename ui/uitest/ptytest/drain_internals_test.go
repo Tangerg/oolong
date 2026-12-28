@@ -18,7 +18,7 @@ func TestDrainObservesReaderCompletionAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := s.Drain(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+		t.Fatalf("s.Drain: %v", err)
 	}
 	want := errors.New("read failed")
 	s.transcript.finish(want)
@@ -26,7 +26,7 @@ func TestDrainObservesReaderCompletionAndCancellation(t *testing.T) {
 		t.Fatalf("transcript wait discarded read failure: %v", err)
 	}
 	if err := s.Drain(t.Context()); !errors.Is(err, want) {
-		t.Fatal(err)
+		t.Fatalf("s.Drain: %v", err)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestFinalReapPreservesCommandCancellationFailures(t *testing.T) {
 	cancel()
 	<-canceled
 	if _, err := io.WriteString(stdin, "done\n"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	if err := s.Wait(t.Context()); err != nil {
 		t.Fatalf("observing successful child exit: %v", err)

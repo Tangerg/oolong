@@ -68,12 +68,12 @@ printf '%s' "$1" > "$` + captureEnvironment + `"
 	t.Setenv("PATH", executables+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(captureEnvironment, capture)
 	if err := edit(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("edit: %v", err)
 	}
 	//nolint:gosec // G304: the fake editor reports through this test's private capture file.
 	filename, err := os.ReadFile(capture)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.ReadFile: %v", err)
 	}
 	if filepath.Dir(string(filename)) != directory || filepath.Ext(string(filename)) != ".txt" {
 		t.Fatalf("default editor received an unexpected file: %q", filename)

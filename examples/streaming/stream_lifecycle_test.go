@@ -20,29 +20,29 @@ import (
 func TestAnEmptyOpenProjectionReplacesTheVisibleTail(t *testing.T) {
 	document, err := content.NewStreamDocument(content.StreamConfig{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("content.NewStreamDocument: %v", err)
 	}
 	view := kit.NewTranscript(kit.TranscriptConfig{})
 	if _, addErr := view.Controller().AddDocument(document); addErr != nil {
-		t.Fatal(addErr)
+		t.Fatalf("AddDocument: %v", addErr)
 	}
 	root, err := scene.NewRoot(scene.RootConfig{Element: view.Element()})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("scene.NewRoot: %v", err)
 	}
 	defer root.Close()
 	render := markdown.Look{}.Renderer()
 	for i, chunk := range []string{"<", "!-- hidden -->"} {
 		if err := document.Append([]byte(chunk)); err != nil {
-			t.Fatal(err)
+			t.Fatalf("document.Append: %v", err)
 		}
 		if err := document.Accept(document.Snapshot().Prepare(t.Context(), render)); err != nil {
-			t.Fatal(err)
+			t.Fatalf("document.Accept: %v", err)
 		}
 		surface := grid.NewSurface(40, 8)
 		frame, err := root.Prepare(surface.View())
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("root.Prepare: %v", err)
 		}
 		frame.Commit(uint64(i + 1))
 		root.Wrote(uint64(i + 1))

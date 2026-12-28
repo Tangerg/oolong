@@ -65,7 +65,7 @@ func TestOSCReplies(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := osc(t, tc.in); got != tc.want {
-				t.Errorf("got %+v, want %+v", got, tc.want)
+				t.Errorf("Feed(%q) = %+v, want %+v", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -147,29 +147,29 @@ func TestOSCOneByteAtATime(t *testing.T) {
 		events = append(events, p.Feed([]byte{reply[i]})...)
 	}
 	if len(events) != 1 {
-		t.Fatalf("got %d events, want 1: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 1: %+v", len(events), events)
 	}
 	want := input.OSC{Command: 52, Params: "c;aGk="}
 	if got := events[0].(input.OSC); got != want {
-		t.Errorf("got %+v, want %+v", got, want)
+		t.Errorf("event = %+v, want %+v", got, want)
 	}
 }
 
 func TestOSCAbandonedByAnEscape(t *testing.T) {
 	events := feed("\x1b]11;rgb:1a\x1b[A")
 	if len(events) != 1 {
-		t.Fatalf("got %d events, want 1: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 1: %+v", len(events), events)
 	}
 	want := input.Key{Code: input.Up}
 	if got, ok := events[0].(input.Key); !ok || got != want {
-		t.Errorf("got %+v, want %+v", events[0], want)
+		t.Errorf("event = %+v, want %+v", events[0], want)
 	}
 }
 
 func TestOSCFollowedByOrdinaryInput(t *testing.T) {
 	events := feed("\x1b]11;rgb:0/0/0\x07ab")
 	if len(events) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 3: %+v", len(events), events)
 	}
 	if _, ok := events[0].(input.OSC); !ok {
 		t.Fatalf("first event is %T, want input.OSC", events[0])
@@ -205,10 +205,10 @@ func TestOSCOverrunEndedByST(t *testing.T) {
 	p.Feed([]byte("\x1b]52;" + strings.Repeat("A", 1<<20+16)))
 	events := p.Feed([]byte("\x1b\\z"))
 	if len(events) != 2 || events[0] != (input.OSCRejection{Command: 52}) {
-		t.Fatalf("got %+v, want rejection and one key", events)
+		t.Fatalf("events after an overrun = %+v, want a rejection and one key", events)
 	}
 	if got := events[1].(input.Key); got.Rune != 'z' {
-		t.Errorf("got %+v, want the character 'z'", got)
+		t.Errorf("key after the rejection = %+v, want 'z'", got)
 	}
 }
 
@@ -217,11 +217,11 @@ func TestOSCOverrunAbandonedByAnEscape(t *testing.T) {
 	p.Feed([]byte("\x1b]52;" + strings.Repeat("A", 1<<20+16)))
 	events := p.Feed([]byte("\x1b[B"))
 	if len(events) != 1 {
-		t.Fatalf("got %d events, want 1: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 1: %+v", len(events), events)
 	}
 	want := input.Key{Code: input.Down}
 	if got := events[0].(input.Key); got != want {
-		t.Errorf("got %+v, want %+v", got, want)
+		t.Errorf("event = %+v, want %+v", got, want)
 	}
 }
 
@@ -235,11 +235,11 @@ func TestOSCStillArrivingSurvivesEscapeExpiry(t *testing.T) {
 	}
 	events := p.Feed([]byte("bG8=\x07"))
 	if len(events) != 1 {
-		t.Fatalf("got %d events, want 1: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 1: %+v", len(events), events)
 	}
 	want := input.OSC{Command: 52, Params: "c;aGVsbG8="}
 	if got := events[0].(input.OSC); got != want {
-		t.Errorf("got %+v, want %+v — the pause corrupted the answer", got, want)
+		t.Errorf("answer with a pause = %+v, want %+v", got, want)
 	}
 }
 
@@ -253,11 +253,11 @@ func TestOSCParamsAreValidUTF8(t *testing.T) {
 func TestOSCInsideAPasteIsText(t *testing.T) {
 	events := feed("\x1b[200~\x1b]11;x\x07\x1b[201~")
 	if len(events) != 1 {
-		t.Fatalf("got %d events, want 1: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 1: %+v", len(events), events)
 	}
 	paste, ok := events[0].(input.Paste)
 	if !ok {
-		t.Fatalf("got %T, want input.Paste", events[0])
+		t.Fatalf("event = %T, want input.Paste", events[0])
 	}
 	if want := "\x1b]11;x\x07"; paste.Text != want {
 		t.Errorf("pasted text = %q, want %q", paste.Text, want)
@@ -275,10 +275,10 @@ func TestOSCOverrunWaitsForTheRestOfAnST(t *testing.T) {
 	}
 	events := p.Feed([]byte("\\q"))
 	if len(events) != 2 || events[0] != (input.OSCRejection{Command: 52}) {
-		t.Fatalf("got %+v, want rejection and one key", events)
+		t.Fatalf("events after an overrun = %+v, want a rejection and one key", events)
 	}
 	if got := events[1].(input.Key); got.Rune != 'q' {
-		t.Errorf("got %+v, want the character 'q'", got)
+		t.Errorf("key after the rejection = %+v, want 'q'", got)
 	}
 }
 
@@ -291,9 +291,9 @@ func TestOSCOverrunEndsAtEOF(t *testing.T) {
 	}
 	events := p.Feed([]byte("z"))
 	if len(events) != 1 {
-		t.Fatalf("got %d events, want 1: %+v", len(events), events)
+		t.Fatalf("Feed gave %d events, want 1: %+v", len(events), events)
 	}
 	if got := events[0].(input.Key); got.Rune != 'z' {
-		t.Errorf("got %+v, want the character 'z'", got)
+		t.Errorf("key after a flush = %+v, want 'z'", got)
 	}
 }

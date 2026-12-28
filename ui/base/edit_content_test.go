@@ -99,7 +99,7 @@ func TestProjectOmittedElementsMatchesRemovalWithoutEditing(t *testing.T) {
 			return ""
 		}
 		if id != last.ID || body != "[three]" {
-			t.Fatalf("unexpected element %q", body)
+			t.Fatalf("Project offered element %v with %q, want only %v with [three]", id, body, last.ID)
 		}
 		return "三"
 	})

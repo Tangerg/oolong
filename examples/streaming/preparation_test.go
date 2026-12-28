@@ -48,7 +48,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 			c.accept(c.document, program.ByteBatch{Data: []byte("first ")})
 			return err
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("Invoke: %v", err)
 		}
 		synctest.Wait()
 		if len(entered) != 1 {
@@ -61,7 +61,7 @@ func TestPreparationWaitsForExecutionAndKeepsTheLatestEOF(t *testing.T) {
 			c.accept(c.document, program.ByteBatch{Final: true})
 			return nil
 		}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("Invoke: %v", err)
 		}
 		synctest.Wait()
 		if peak.Load() != 1 || len(entered) != 1 {

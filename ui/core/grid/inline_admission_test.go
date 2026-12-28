@@ -164,7 +164,7 @@ func TestSparseInlineGroupCannotAdvanceOnWriterBudgetRefusal(t *testing.T) {
 	})
 	t.Cleanup(func() {
 		if closeErr := writer.Close(); closeErr != nil {
-			t.Error(closeErr)
+			t.Errorf("writer.Close: %v", closeErr)
 		}
 	})
 	if sequence, queueErr := writer.Queue(payload); sequence != 0 || !errors.Is(queueErr, term.ErrPayloadTooLarge) {

@@ -261,11 +261,11 @@ func TestModalFocusAndActionEligibilityHaveOneOwner(t *testing.T) {
 	if !modalButton.Focused() || b.Focused() {
 		t.Fatal("modal did not own actual focus")
 	}
-	if _, err := r.Invoke(context.Background(), b.Target(), scene.ActionActivate, nil); !errors.Is(err, scene.ErrUnavailable) {
+	if _, err := r.Invoke(t.Context(), b.Target(), scene.ActionActivate, nil); !errors.Is(err, scene.ErrUnavailable) {
 		t.Fatalf("background action: %v", err)
 	}
-	if _, err := r.Invoke(context.Background(), modalButton.Target(), scene.ActionActivate, nil); err != nil {
-		t.Fatal(err)
+	if _, err := r.Invoke(t.Context(), modalButton.Target(), scene.ActionActivate, nil); err != nil {
+		t.Fatalf("r.Invoke: %v", err)
 	}
 	open = false
 	testcheck.NoError(t, modal.Set())
@@ -311,17 +311,17 @@ func TestTypedActionRejectsParametersAndReportsExplicitResult(t *testing.T) {
 	}})
 	e := scene.NewElement(scene.ElementConfig{Actions: []scene.ActionBinding{set.Binding()}})
 	r := root(t, e)
-	if _, err := r.Invoke(context.Background(), e.Target(), scene.ActionSetValue, "1"); !errors.Is(err, scene.ErrArgument) {
+	if _, err := r.Invoke(t.Context(), e.Target(), scene.ActionSetValue, "1"); !errors.Is(err, scene.ErrArgument) {
 		t.Fatalf("argument: %v", err)
 	}
-	if _, err := r.Invoke(context.Background(), e.Target(), scene.ActionSetValue, -1); !errors.Is(err, scene.ErrUnavailable) {
+	if _, err := r.Invoke(t.Context(), e.Target(), scene.ActionSetValue, -1); !errors.Is(err, scene.ErrUnavailable) {
 		t.Fatalf("availability: %v", err)
 	}
-	result, err := r.Invoke(context.Background(), e.Target(), scene.ActionSetValue, 1)
+	result, err := r.Invoke(t.Context(), e.Target(), scene.ActionSetValue, 1)
 	if err != nil || result.State != scene.Applied || result.Value != 1 {
 		t.Fatalf("applied: %+v %v", result, err)
 	}
-	result, err = r.Invoke(context.Background(), e.Target(), scene.ActionSetValue, 1)
+	result, err = r.Invoke(t.Context(), e.Target(), scene.ActionSetValue, 1)
 	if err != nil || result.State != scene.Unchanged {
 		t.Fatalf("unchanged: %+v %v", result, err)
 	}

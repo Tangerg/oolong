@@ -67,7 +67,7 @@ func TestTheVersionRead(t *testing.T) {
 		t.Fatal("did not decode as a version")
 	}
 	if got.Kind != 0 || got.Version != 276 || got.Patch != 0 {
-		t.Errorf("got %+v, want kind 0 version 276 patch 0", got)
+		t.Errorf("device version = %+v, want kind 0 version 276 patch 0", got)
 	}
 	alacritty := one(t, "\x1b[>0;10000;1c").(input.DeviceVersion)
 	if alacritty.Version != 10000 {

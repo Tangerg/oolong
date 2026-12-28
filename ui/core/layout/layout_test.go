@@ -2,6 +2,7 @@ package layout_test
 
 import (
 	"image"
+	"math"
 	"slices"
 	"testing"
 
@@ -34,11 +35,11 @@ func sizes(rects []image.Rectangle, vertical bool) []int {
 func equal(t *testing.T, got, want []int) {
 	t.Helper()
 	if len(got) != len(want) {
-		t.Fatalf("got %v, want %v", got, want)
+		t.Fatalf("extents = %v, want %v", got, want)
 	}
 	for i := range got {
 		if got[i] != want[i] {
-			t.Fatalf("got %v, want %v", got, want)
+			t.Fatalf("extents = %v, want %v", got, want)
 		}
 	}
 }
@@ -179,32 +180,28 @@ func TestSizingDistinguishesOmissionFromAnExplicitZero(t *testing.T) {
 }
 
 func TestExtentSumsStayNonnegativeAtIntegerLimits(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
-	if got := layout.Sum(-1, 2, maxInt, 1); got != maxInt {
-		t.Fatalf("sum = %d, want saturation at %d", got, maxInt)
+	if got := layout.Sum(-1, 2, math.MaxInt, 1); got != math.MaxInt {
+		t.Fatalf("sum = %d, want saturation at %d", got, math.MaxInt)
 	}
 	if got := layout.Sum(-1, -2); got != 0 {
 		t.Fatalf("negative extents summed to %d, want zero", got)
 	}
-	if got := layout.Remaining(minInt, maxInt); got != 0 {
+	if got := layout.Remaining(math.MinInt, math.MaxInt); got != 0 {
 		t.Fatalf("remaining negative room = %d, want zero", got)
 	}
-	if got := layout.Remaining(maxInt, maxInt, maxInt); got != 0 {
+	if got := layout.Remaining(math.MaxInt, math.MaxInt, math.MaxInt); got != 0 {
 		t.Fatalf("overdrawn room = %d, want zero", got)
 	}
 }
 
 func TestCoordinateTranslationKeepsDirectionAtIntegerLimits(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
 	for _, tc := range []struct {
 		at, delta, want int
 	}{
-		{maxInt, 1, maxInt},
-		{minInt, -1, minInt},
-		{maxInt, -1, maxInt - 1},
-		{minInt, 1, minInt + 1},
+		{math.MaxInt, 1, math.MaxInt},
+		{math.MinInt, -1, math.MinInt},
+		{math.MaxInt, -1, math.MaxInt - 1},
+		{math.MinInt, 1, math.MinInt + 1},
 		{-3, 5, 2},
 	} {
 		if got := layout.Translate(tc.at, tc.delta); got != tc.want {
@@ -214,15 +211,13 @@ func TestCoordinateTranslationKeepsDirectionAtIntegerLimits(t *testing.T) {
 }
 
 func TestRelativeCoordinateKeepsDirectionAtIntegerLimits(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
 	for _, tc := range []struct {
 		at, origin, want int
 	}{
-		{minInt, 1, minInt},
-		{maxInt, -1, maxInt},
-		{maxInt, maxInt, 0},
-		{minInt, minInt, 0},
+		{math.MinInt, 1, math.MinInt},
+		{math.MaxInt, -1, math.MaxInt},
+		{math.MaxInt, math.MaxInt, 0},
+		{math.MinInt, math.MinInt, 0},
 		{2, -3, 5},
 	} {
 		if got := layout.Relative(tc.at, tc.origin); got != tc.want {
@@ -255,7 +250,7 @@ func TestASlotSqueezedToNothingStillGetsARectangle(t *testing.T) {
 		{Size: layout.Fixed(5)},
 	})
 	if len(rects) != 2 {
-		t.Fatalf("got %d rectangles, want one per slot", len(rects))
+		t.Fatalf("Rects gave %d rectangles, want one per slot", len(rects))
 	}
 	if h := rects[1].Dy(); h != 0 {
 		t.Fatalf("the squeezed slot got %d units, want none", h)
@@ -437,15 +432,14 @@ func TestFlowNormalizesNegativeAndOversizedGaps(t *testing.T) {
 		}
 	}
 
-	maxInt := int(^uint(0) >> 1)
-	huge := layout.Flow{Axis: layout.Across, Gap: maxInt}
+	huge := layout.Flow{Axis: layout.Across, Gap: math.MaxInt}
 	for i, rect := range huge.Rects(image.Pt(3, 1), append(slots, layout.Slot{})) {
 		if rect.Min.X < 0 || rect.Max.X > 3 {
 			t.Errorf("slot %d escaped with a huge gap: %v", i, rect)
 		}
 	}
-	if got := huge.Wanted(1, []layout.Slot{{Size: layout.Fixed(1)}, {Size: layout.Fixed(1)}, {Size: layout.Fixed(1)}}); got != maxInt {
-		t.Errorf("wanted = %d, want saturation at %d", got, maxInt)
+	if got := huge.Wanted(1, []layout.Slot{{Size: layout.Fixed(1)}, {Size: layout.Fixed(1)}, {Size: layout.Fixed(1)}}); got != math.MaxInt {
+		t.Errorf("wanted = %d, want saturation at %d", got, math.MaxInt)
 	}
 }
 
@@ -487,32 +481,29 @@ func TestAShareOfTheWholeIsNotAShareOfWhatIsLeft(t *testing.T) {
 }
 
 func TestArithmeticSaturatesInsteadOfWrapping(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	minInt := -maxInt - 1
-
 	flow := layout.Flow{}
-	if got := flow.Wanted(1, []layout.Slot{{Size: layout.Fixed(maxInt)}, {Size: layout.Fixed(1)}}); got != maxInt {
-		t.Fatalf("wanted = %d, want saturation at %d", got, maxInt)
+	if got := flow.Wanted(1, []layout.Slot{{Size: layout.Fixed(math.MaxInt)}, {Size: layout.Fixed(1)}}); got != math.MaxInt {
+		t.Fatalf("wanted = %d, want saturation at %d", got, math.MaxInt)
 	}
-	if got := (layout.Inset{Left: maxInt, Right: maxInt}).Size().X; got != maxInt {
-		t.Fatalf("inset width = %d, want saturation at %d", got, maxInt)
+	if got := (layout.Inset{Left: math.MaxInt, Right: math.MaxInt}).Size().X; got != math.MaxInt {
+		t.Fatalf("inset width = %d, want saturation at %d", got, math.MaxInt)
 	}
-	extreme := image.Rectangle{Min: image.Pt(minInt, minInt), Max: image.Pt(maxInt, maxInt)}
-	if got := (layout.Inset{Top: 1, Right: 1, Bottom: 1, Left: 1}).Apply(extreme); got != (image.Rectangle{Min: image.Pt(minInt+1, minInt+1), Max: image.Pt(maxInt-1, maxInt-1)}) {
+	extreme := image.Rectangle{Min: image.Pt(math.MinInt, math.MinInt), Max: image.Pt(math.MaxInt, math.MaxInt)}
+	if got := (layout.Inset{Top: 1, Right: 1, Bottom: 1, Left: 1}).Apply(extreme); got != (image.Rectangle{Min: image.Pt(math.MinInt+1, math.MinInt+1), Max: image.Pt(math.MaxInt-1, math.MaxInt-1)}) {
 		t.Fatalf("inset extreme rectangle = %v", got)
 	}
-	if got := (layout.Placement{Margin: maxInt}).In(image.Pt(maxInt, maxInt)); got != (image.Rectangle{}) {
+	if got := (layout.Placement{Margin: math.MaxInt}).In(image.Pt(math.MaxInt, math.MaxInt)); got != (image.Rectangle{}) {
 		t.Fatalf("huge margin produced %v, want an empty rectangle", got)
 	}
 
-	nearWhole := flow.Divide(maxInt, 1, []layout.Slot{{Size: layout.Part(maxInt-1, maxInt)}})
-	if nearWhole[0] != maxInt-1 {
-		t.Fatalf("near-whole fraction = %d, want %d", nearWhole[0], maxInt-1)
+	nearWhole := flow.Divide(math.MaxInt, 1, []layout.Slot{{Size: layout.Part(math.MaxInt-1, math.MaxInt)}})
+	if nearWhole[0] != math.MaxInt-1 {
+		t.Fatalf("near-whole fraction = %d, want %d", nearWhole[0], math.MaxInt-1)
 	}
 	weighted := flow.Divide(10, 1, []layout.Slot{
-		{Size: layout.Flex(maxInt)},
-		{Size: layout.Flex(maxInt)},
-		{Size: layout.Flex(maxInt)},
+		{Size: layout.Flex(math.MaxInt)},
+		{Size: layout.Flex(math.MaxInt)},
+		{Size: layout.Flex(math.MaxInt)},
 	})
 	equal(t, weighted, []int{3, 3, 4})
 	if plain := flow.Divide(10, 1, []layout.Slot{
@@ -525,7 +516,6 @@ func TestArithmeticSaturatesInsteadOfWrapping(t *testing.T) {
 }
 
 func TestScaleIsOverflowSafeAndBounded(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
 	for _, tc := range []struct {
 		name               string
 		total, part, whole int
@@ -537,7 +527,7 @@ func TestScaleIsOverflowSafeAndBounded(t *testing.T) {
 		{name: "negative part", total: 10, part: -1, whole: 2},
 		{name: "empty whole", total: 10, part: 1},
 		{name: "past end", total: 10, part: 3, whole: 2, want: 10},
-		{name: "near maximum", total: maxInt, part: maxInt - 1, whole: maxInt, want: maxInt - 1},
+		{name: "near maximum", total: math.MaxInt, part: math.MaxInt - 1, whole: math.MaxInt, want: math.MaxInt - 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := layout.Scale(tc.total, tc.part, tc.whole); got != tc.want {
@@ -548,7 +538,6 @@ func TestScaleIsOverflowSafeAndBounded(t *testing.T) {
 }
 
 func TestScaleNearestRoundsHalvesUp(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
 	for _, tc := range []struct {
 		name               string
 		total, part, whole int
@@ -561,8 +550,8 @@ func TestScaleNearestRoundsHalvesUp(t *testing.T) {
 		{name: "negative part", total: 10, part: -1, whole: 2},
 		{name: "empty whole", total: 10, part: 1},
 		{name: "past end", total: 10, part: 3, whole: 2, want: 10},
-		{name: "near maximum", total: maxInt, part: maxInt - 1, whole: maxInt, want: maxInt - 1},
-		{name: "half of maximum", total: maxInt, part: 1, whole: 2, want: maxInt/2 + 1},
+		{name: "near maximum", total: math.MaxInt, part: math.MaxInt - 1, whole: math.MaxInt, want: math.MaxInt - 1},
+		{name: "half of maximum", total: math.MaxInt, part: 1, whole: 2, want: math.MaxInt/2 + 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := layout.ScaleNearest(tc.total, tc.part, tc.whole); got != tc.want {

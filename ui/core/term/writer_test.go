@@ -412,10 +412,10 @@ func TestCloseReportsAbandonedFrames(t *testing.T) {
 		dst := newBlocker()
 		w := newTestWriter(t, dst)
 		if _, err := w.Queue([]byte("first")); err != nil {
-			t.Error(err)
+			t.Errorf("w.Queue: %v", err)
 		}
 		if _, err := w.Queue([]byte("second")); err != nil {
-			t.Error(err)
+			t.Errorf("w.Queue: %v", err)
 		}
 
 		start := time.Now()
@@ -482,7 +482,7 @@ func TestPostCloseRefusalDoesNotAbandonAcceptedFrames(t *testing.T) {
 		dst := newBlocker()
 		w := newTestWriter(t, dst)
 		if _, err := w.Queue([]byte("first")); err != nil {
-			t.Error(err)
+			t.Errorf("w.Queue: %v", err)
 		}
 		lastAccepted, _ := w.Queue([]byte("second"))
 		synctest.Wait()
@@ -692,13 +692,13 @@ func TestLateAdmissionCannotHideTheDeliveryFailureOfAnAcceptedFrame(t *testing.T
 		defer func() { _ = out.Close() }()
 		w := newTestWriter(t, out)
 		if _, err := w.Queue([]byte("accepted")); err != nil {
-			t.Fatal(err)
+			t.Fatalf("w.Queue: %v", err)
 		}
 		closed := make(chan error, 1)
 		go func() { closed <- w.Close() }()
 		synctest.Wait()
 		if _, err := w.Queue([]byte("late")); !errors.Is(err, term.ErrClosed) {
-			t.Fatal(err)
+			t.Fatalf("w.Queue: %v", err)
 		}
 		_ = in.CloseWithError(errBroken)
 		if err := <-closed; !errors.Is(err, errBroken) {

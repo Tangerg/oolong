@@ -57,7 +57,7 @@ func TestTranscriptPreservesTabAtomsAcrossSearchSelectionAndReflow(t *testing.T)
 	if got, err := model.Selection().Text(projection); err != nil || got != "🏻" {
 		t.Fatalf("selected modifier = %q, %v", got, err)
 	}
-	if got, err := model.Selection().RectsIn(projection, projection.StartRow(), projection.EndRow()); err != nil || !reflect.DeepEqual(got, []image.Rectangle{image.Rect(2, 1, 4, 2)}) {
+	if got, err := model.Selection().RectsIn(projection, projection.StartRow(), projection.EndRow()); err != nil || !slices.Equal(got, []image.Rectangle{image.Rect(2, 1, 4, 2)}) {
 		t.Fatalf("modifier rectangle = %v, %v", got, err)
 	}
 	rows[1].Content[0].Text = "changed"
@@ -77,7 +77,7 @@ func TestTranscriptPreservesTabAtomsAcrossSearchSelectionAndReflow(t *testing.T)
 			t.Fatalf("width %d copied modifier = %q, %v", expected.width, got, err)
 		}
 		want := []image.Rectangle{image.Rect(expected.start.Col, expected.start.Row, expected.start.Col+2, expected.start.Row+1)}
-		if got, err := model.Selection().RectsIn(reflowed, reflowed.StartRow(), reflowed.EndRow()); err != nil || !reflect.DeepEqual(got, want) {
+		if got, err := model.Selection().RectsIn(reflowed, reflowed.StartRow(), reflowed.EndRow()); err != nil || !slices.Equal(got, want) {
 			t.Fatalf("width %d modifier rectangle = %v, %v; want %v", expected.width, got, err, want)
 		}
 	}
@@ -348,12 +348,12 @@ func TestTranscriptReadersCanFirstAccessAnEarlierRevisionTogether(t *testing.T) 
 	transcriptCommit(t, root, 8, 4, 1)
 	next := revisedRows{narrow: keepRows(first, 2, text.Row{Content: text.Of("猫", grid.Style{})})}
 	if err := m.Replace(item.ID(), next); err != nil {
-		t.Fatal(err)
+		t.Fatalf("m.Replace: %v", err)
 	}
 	transcriptCommit(t, root, 8, 4, 2)
 	previous := m.Layout()
 	if err := m.Replace(item.ID(), transcriptBody("later")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("m.Replace: %v", err)
 	}
 	transcriptCommit(t, root, 8, 4, 3)
 	var readers sync.WaitGroup

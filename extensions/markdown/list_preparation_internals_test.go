@@ -51,7 +51,7 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 				look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return child, nil }
 				first := mustRender(t, source.text, look)
 				if err := first.PrepareWidth(t.Context(), 20); err != nil {
-					t.Fatal(err)
+					t.Fatalf("first.PrepareWidth: %v", err)
 				}
 				prepared, ready := first.PreparedLayout(20)
 				if !ready {
@@ -62,7 +62,7 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 				if reader == "retained block" {
 					first.Blocks()[0].Rows(10)
 				} else if err := first.PrepareWidth(t.Context(), 10); err != nil {
-					t.Fatal(err)
+					t.Fatalf("first.PrepareWidth: %v", err)
 				}
 				if child.heightCalls.Load() != 2 || child.rowCalls.Load() != 2 {
 					t.Fatalf("two widths prepared height %d times and rows %d times", child.heightCalls.Load(), child.rowCalls.Load())
@@ -71,7 +71,7 @@ func TestPreparedListsRetainGeometryAcrossSourceWidths(t *testing.T) {
 					t.Fatal("another width changed the retained drawing")
 				}
 				if _, err := grid.Capture(grid.CaptureConfig{Content: prepared, Width: 20}); err != nil {
-					t.Fatal(err)
+					t.Fatalf("grid.Capture: %v", err)
 				}
 				if child.heightCalls.Load() != 2 || child.rowCalls.Load() != 2 {
 					t.Fatalf("retained drawing repeated preparation: height=%d rows=%d", child.heightCalls.Load(), child.rowCalls.Load())
@@ -141,7 +141,7 @@ func TestPreparedListCanBeDrawnWhileAnotherWidthIsPrepared(t *testing.T) {
 	look.RenderCode = func(context.Context, string, string) (grid.Drawable, error) { return child, nil }
 	doc := mustRender(t, "- ```custom\n  x\n  ```\n", look)
 	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	prepared, ready := doc.PreparedLayout(20)
 	if !ready {
@@ -149,13 +149,13 @@ func TestPreparedListCanBeDrawnWhileAnotherWidthIsPrepared(t *testing.T) {
 	}
 	want := drawtest.Capture(t, 20, prepared.HeightForWidth(20), prepared.Draw)
 	if err := doc.PrepareWidth(t.Context(), 10); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	var workers sync.WaitGroup
 	workers.Go(func() {
 		for range 20 {
 			if err := doc.PrepareWidth(t.Context(), 10); err != nil {
-				t.Error(err)
+				t.Errorf("doc.PrepareWidth: %v", err)
 				return
 			}
 		}

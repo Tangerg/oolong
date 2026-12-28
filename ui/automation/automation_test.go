@@ -52,14 +52,14 @@ func TestWaitObservesRealModelChangesWithoutPolling(t *testing.T) {
 	testcheck.NoError(t, err)
 	result := make(chan error, 1)
 	go func() {
-		_, err := driver.Wait(context.Background(), scene.Query{}, func(observation scene.Observation) bool {
+		_, err := driver.Wait(t.Context(), scene.Query{}, func(observation scene.Observation) bool {
 			return len(observation.Nodes) == 1 && observation.Nodes[0].Value == "finished"
 		})
 		result <- err
 	}()
 	<-o.observed
-	if _, err := driver.Invoke(context.Background(), e.Target(), scene.ActionActivate, nil); err != nil {
-		t.Fatal(err)
+	if _, err := driver.Invoke(t.Context(), e.Target(), scene.ActionActivate, nil); err != nil {
+		t.Fatalf("driver.Invoke: %v", err)
 	}
 	testcheck.NoError(t, <-result)
 }
@@ -81,15 +81,15 @@ func TestTargetExpiresWhileLocatorResolvesReplacement(t *testing.T) {
 	o := &owner{root: r, done: make(chan struct{}), observed: make(chan struct{}, 1)}
 	driver, err := automation.NewDriver(o)
 	testcheck.NoError(t, err)
-	target, err := driver.Find(context.Background(), scene.Query{}, scene.Match{Key: "save"})
+	target, err := driver.Find(t.Context(), scene.Query{}, scene.Match{Key: "save"})
 	testcheck.NoError(t, err)
 	locator := driver.Locate(scene.Query{}, scene.Match{Key: "save"})
-	testcheck.NoError(t, o.Dispatch(context.Background(), func() error { return group.Set(scene.Item{Key: "save", Element: button()}) }))
-	if _, err := driver.Invoke(context.Background(), target, scene.ActionActivate, nil); !errors.Is(err, scene.ErrStale) {
+	testcheck.NoError(t, o.Dispatch(t.Context(), func() error { return group.Set(scene.Item{Key: "save", Element: button()}) }))
+	if _, err := driver.Invoke(t.Context(), target, scene.ActionActivate, nil); !errors.Is(err, scene.ErrStale) {
 		t.Fatalf("stale handle: %v", err)
 	}
-	if _, err := locator.Invoke(context.Background(), scene.ActionActivate, nil); err != nil {
-		t.Fatal(err)
+	if _, err := locator.Invoke(t.Context(), scene.ActionActivate, nil); err != nil {
+		t.Fatalf("locator.Invoke: %v", err)
 	}
 	if called != 1 {
 		t.Fatalf("action executed %d times", called)
@@ -107,10 +107,10 @@ func TestLocatorRejectsAmbiguityAndTruncatedEvidence(t *testing.T) {
 	o := &owner{root: r, done: make(chan struct{}), observed: make(chan struct{}, 1)}
 	driver, err := automation.NewDriver(o)
 	testcheck.NoError(t, err)
-	if _, err := driver.Find(context.Background(), scene.Query{}, scene.Match{Role: scene.RoleButton, Name: "Delete"}); !errors.Is(err, scene.ErrAmbiguous) {
+	if _, err := driver.Find(t.Context(), scene.Query{}, scene.Match{Role: scene.RoleButton, Name: "Delete"}); !errors.Is(err, scene.ErrAmbiguous) {
 		t.Fatalf("ambiguous: %v", err)
 	}
-	if _, err := driver.Find(context.Background(), scene.Query{Limit: 1}, scene.Match{Role: scene.RoleButton, Name: "Delete"}); err == nil {
+	if _, err := driver.Find(t.Context(), scene.Query{Limit: 1}, scene.Match{Role: scene.RoleButton, Name: "Delete"}); err == nil {
 		t.Fatal("truncation was mistaken for uniqueness")
 	}
 }
@@ -123,7 +123,7 @@ func TestWaitHonorsCancellationWithoutChangingModel(t *testing.T) {
 	driver, err := automation.NewDriver(o)
 	testcheck.NoError(t, err)
 	before := r.Progress()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
 		_, err := driver.Wait(ctx, scene.Query{}, func(scene.Observation) bool { return false })

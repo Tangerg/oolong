@@ -30,7 +30,7 @@ func TestBuilderFailureRetainsPreviouslyObservedWriterCause(t *testing.T) {
 	writer := term.NewWriter(term.WriterConfig{Destination: destination})
 	t.Cleanup(func() { _ = writer.Close() })
 	if _, err := writer.Queue([]byte("prior output")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Queue: %v", err)
 	}
 	testcheck.NoError(t, writer.Drain(term.DrainGrace))
 	h := newHost(t)
@@ -108,10 +108,10 @@ func TestLaterWriterFailureCannotReplaceTheFatalFrameCause(t *testing.T) {
 			}
 			destination.failure.Store(&writerFailure)
 			if _, err := writer.Queue([]byte("independent output")); err != nil {
-				t.Error(err)
+				t.Errorf("writer.Queue: %v", err)
 			}
 			if err := writer.Drain(term.DrainGrace); err != nil {
-				t.Error(err)
+				t.Errorf("writer.Drain: %v", err)
 			}
 			for range 2 {
 				if err := publish(rt, nil); !errors.Is(err, writerFailure) {

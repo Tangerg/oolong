@@ -67,32 +67,32 @@ func TestTagContractSelectsTheDirectoryWhoseManifestOwnsTheTag(t *testing.T) {
 	root := t.TempDir()
 	scripts := filepath.Join(root, "scripts")
 	if err := os.MkdirAll(scripts, 0o700); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.MkdirAll: %v", err)
 	}
 	tool, err := readRepositoryFile(filepath.Join(repoRoot(t), "scripts", "module-tag.sh"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readRepositoryFile: %v", err)
 	}
 	const inventory = "#!/bin/sh\nset -eu\ntest \"$1\" = --public\nprintf '%s\\n' ui ui/v2 extensions/view\n"
 	const inspector = "#!/bin/sh\nset -eu\nmodule=$(GOWORK=off go list -m -f '{{.Path}}')\nprintf '%s|%s\\n' \"$module\" \"$*\"\n"
 	for name, script := range map[string]string{"module-tag.sh": string(tool), "modules.sh": inventory, "gorelease": inspector} {
 		//nolint:gosec // G306: these three executable scripts run only in the isolated fixture.
 		if err = os.WriteFile(filepath.Join(scripts, name), []byte(script), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	for _, directory := range []string{"ui", "ui/v2", "extensions/view"} {
 		physical := filepath.Join(root, filepath.FromSlash(directory))
 		if err = os.MkdirAll(physical, 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 		if err = os.WriteFile(filepath.Join(physical, "go.mod"), []byte("module \"example.invalid/oolong/"+directory+"\" // a valid Go manifest\n"), 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	workflow, err := readRepositoryFile(filepath.Join(repoRoot(t), ".github", "workflows", "release-contract.yml"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readRepositoryFile: %v", err)
 	}
 	_, body, found := strings.Cut(string(workflow), "        run: |\n")
 	if !found {
@@ -145,13 +145,13 @@ func publishFixtureModule(t *testing.T, proxy, module, version, source string) {
 	t.Helper()
 	dir := filepath.Join(proxy, filepath.FromSlash(module), "@v")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.MkdirAll: %v", err)
 	}
 	mod := "module " + module + "\n\ngo 1.27.0\n"
 	info := fmt.Sprintf(`{"Version":%q,"Time":"2020-01-01T00:00:00Z"}`, version)
 	for ext, data := range map[string]string{".mod": mod, ".info": info} {
 		if err := os.WriteFile(filepath.Join(dir, version+ext), []byte(data), 0o600); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	var archive bytes.Buffer
@@ -159,17 +159,17 @@ func publishFixtureModule(t *testing.T, proxy, module, version, source string) {
 	for name, data := range map[string]string{"go.mod": mod, "api.go": source} {
 		file, err := writer.Create(module + "@" + version + "/" + name)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("writer.Create: %v", err)
 		}
 		if _, err = file.Write([]byte(data)); err != nil {
-			t.Fatal(err)
+			t.Fatalf("file.Write: %v", err)
 		}
 	}
 	if err := writer.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Close: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, version+".zip"), archive.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 }
 
@@ -189,10 +189,10 @@ func TestModuleBuildChecksLibrariesAndCommandsWithoutOutputCollisions(t *testing
 			for name, source := range test.sources {
 				path := filepath.Join(dir, name)
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-					t.Fatal(err)
+					t.Fatalf("os.MkdirAll: %v", err)
 				}
 				if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
-					t.Fatal(err)
+					t.Fatalf("os.WriteFile: %v", err)
 				}
 			}
 			command := exec.CommandContext(t.Context(), "bash", filepath.Join(repoRoot(t), "scripts", "build-module.sh"), dir) //nolint:gosec // The repository build operation compiles only an isolated fixture.
@@ -275,7 +275,7 @@ publish "$module" "$tag"
 			}
 			for _, line := range commands {
 				if strings.Contains(line, "--force") || strings.HasPrefix(line, "add ") || strings.HasPrefix(line, "commit ") {
-					t.Fatalf("unexpected mutation: %s", line)
+					t.Fatalf("release ran %q, want no change beyond tags", line)
 				}
 			}
 		})
@@ -314,7 +314,7 @@ func TestReleaseComparisonPropagatesToolFailure(t *testing.T) {
 		t.Run(strconv.FormatBool(fail), func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.MkdirAll(filepath.Join(dir, "extensions", "markdown"), 0o700); err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.MkdirAll: %v", err)
 			}
 			source := "#!/bin/sh\n"
 			if fail {
@@ -325,14 +325,14 @@ func TestReleaseComparisonPropagatesToolFailure(t *testing.T) {
 			executable := filepath.Join(dir, "gorelease")
 			//nolint:gosec // G306: this isolated fake tool must be executable by the test.
 			if err := os.WriteFile(executable, []byte(source), 0o700); err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.WriteFile: %v", err)
 			}
 			if err := os.Mkdir(filepath.Join(dir, "scripts"), 0o700); err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.Mkdir: %v", err)
 			}
 			//nolint:gosec // The isolated fixture supplies the release baseline to the command under test.
 			if err := os.WriteFile(filepath.Join(dir, "scripts", "module-tag.sh"), []byte("#!/bin/sh\ntest \"$*\" = '--latest extensions/markdown' || exit 2\necho extensions/markdown/v0.3.0\n"), 0o700); err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.WriteFile: %v", err)
 			}
 			script := release + fmt.Sprintf("gorelease_bin=%q\n", executable) + "compatibility extensions/markdown v0.4.0\n"
 			output, err := runReleaseFragment(t, dir, script)
@@ -349,11 +349,11 @@ func TestStandaloneReplacementsUseParsedModuleIdentities(t *testing.T) {
 		t.Helper()
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 		//nolint:gosec // G306,G703: only fixture scripts in t.TempDir are executed.
 		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.WriteFile: %v", err)
 		}
 	}
 	write("scripts/modules.sh", "#!/bin/sh\nprintf '%s\\n' ui extension\n")
@@ -371,13 +371,13 @@ func TestStandaloneReplacementsUseParsedModuleIdentities(t *testing.T) {
 	inspect.Env = append(os.Environ(), "GOWORK=off")
 	out, err := inspect.Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("inspect.Output: %v", err)
 	}
 	var manifest struct {
 		Replace []struct{ Old, New struct{ Path string } }
 	}
 	if err = json.Unmarshal(out, &manifest); err != nil {
-		t.Fatal(err)
+		t.Fatalf("json.Unmarshal: %v", err)
 	}
 	if len(manifest.Replace) != 1 || manifest.Replace[0].Old.Path != "example.invalid/ui" {
 		t.Fatalf("replacement identities (including self): %+v", manifest.Replace)
@@ -385,7 +385,7 @@ func TestStandaloneReplacementsUseParsedModuleIdentities(t *testing.T) {
 	// Git Bash and Go may spell the same Windows directory differently.
 	old, err := os.Stat(filepath.Join(root, "ui"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.Stat: %v", err)
 	}
 	local, err := os.Stat(manifest.Replace[0].New.Path)
 	if err != nil || !os.SameFile(old, local) {

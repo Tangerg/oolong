@@ -47,10 +47,10 @@ func TestPNGFileAdmissionRejectsASymlink(t *testing.T) {
 	directory := t.TempDir()
 	path, link := filepath.Join(directory, "image.png"), filepath.Join(directory, "link.png")
 	if err := os.WriteFile(path, []byte("image"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	if err := os.Symlink(path, link); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.Symlink: %v", err)
 	}
 	if err := run(t.Context(), link, nil); err == nil {
 		t.Fatal("symlink was admitted")

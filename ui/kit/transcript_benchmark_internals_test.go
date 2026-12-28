@@ -93,7 +93,7 @@ func BenchmarkTranscriptMarkCommittedHistory(b *testing.B) {
 			}
 			transcript := NewTranscript(TranscriptConfig{})
 			if _, err := transcript.Controller().Add(transcriptSearchRows(count)); err != nil {
-				b.Fatal(err)
+				b.Fatalf("Add: %v", err)
 			}
 			scenes.Mount(transcript.Element()).Draw(grid.NewSurface(80, 24).View())
 			testcheck.NoError(b, transcript.Controller().SetMatches(transcript.Controller().Layout(), matches))
@@ -118,7 +118,7 @@ func TestVisibleMatchesIncludesTheOneCrossingTheViewportEdge(t *testing.T) {
 	}
 	transcript := base.NewTranscript(base.TranscriptConfig{})
 	if _, err := transcript.Add(transcriptSearchRows(21)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("transcript.Add: %v", err)
 	}
 	scenes.Mount(transcript.Element()).Draw(grid.NewSurface(20, 2).View())
 	testcheck.NoError(t, transcript.SetMatches(transcript.Layout(), matches))

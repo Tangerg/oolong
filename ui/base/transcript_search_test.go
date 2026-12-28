@@ -178,7 +178,7 @@ func TestTranscriptSearchPreservesDistinctHitsInOneCell(t *testing.T) {
 		Updated: func(update base.SearchUpdate) {
 			matches := m.Matches()
 			if update.Err != nil || len(matches) != 2 || !reflect.DeepEqual(matches[0], matches[1]) {
-				t.Fatalf("expected two occurrences in one cell, got %v (%v)", matches, update.Err)
+				t.Fatalf("matches in one cell = %v (%v), want two that are equal", matches, update.Err)
 			}
 			if !update.Initial {
 				cancel()

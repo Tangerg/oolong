@@ -214,7 +214,7 @@ func TestShiftKeepsTheOrderAndTheIdentities(t *testing.T) {
 	}
 	got := (text.Edit{Start: 5, End: 6, Text: "X"}).Shift(marks, len("the quick brown fox"))
 	if len(got) != 2 {
-		t.Fatalf("got %d marks, want the two the edit left alone", len(got))
+		t.Fatalf("Shift kept %d marks, want the two the edit left alone", len(got))
 	}
 	if got[0].ID != 1 || got[1].ID != 3 {
 		t.Errorf("the survivors are %d and %d", got[0].ID, got[1].ID)

@@ -125,13 +125,13 @@ func TestCaptureDrawingViewsEndWithTheirOperation(t *testing.T) {
 func TestCaptureCannotReuseAnEarlierCapturesView(t *testing.T) {
 	var previous grid.View
 	if _, err := grid.Capture(grid.CaptureConfig{Width: 10, Content: content(1, func(view grid.View) { previous = view; view.Text(0, 0, "first", grid.Style{}) })}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Capture: %v", err)
 	}
 	if _, err := grid.Capture(grid.CaptureConfig{Width: 10, Content: content(1, func(view grid.View) {
 		rejectsPublicationReentry(t, func() { previous.Text(0, 0, "stale", grid.Style{}) })
 		view.Text(0, 0, "current", grid.Style{})
 	})}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Capture: %v", err)
 	}
 }
 

@@ -24,19 +24,19 @@ import (
 var clickMoments = []string{"before the press", "before the release", "drawn before the release"}
 
 // clickAt clicks a cell, with a change at moment.
-func clickAt(root *scenetest.Scene, x, y int, moment string, change, draw func()) {
+func clickAt(root *scenetest.Scene, cell image.Point, moment string, change, draw func()) {
 	draw()
 	if moment == clickMoments[0] {
 		change()
 	}
-	root.Handle(regionPress(x, y))
+	root.Handle(regionPress(cell.X, cell.Y))
 	if moment != clickMoments[0] {
 		change()
 	}
 	if moment == clickMoments[2] {
 		draw()
 	}
-	root.Handle(regionRelease(x, y))
+	root.Handle(regionRelease(cell.X, cell.Y))
 }
 
 func TestAClickReachesTheItemItWasAimedAt(t *testing.T) {
@@ -69,7 +69,7 @@ func TestAClickReachesTheItemItWasAimedAt(t *testing.T) {
 					},
 				})
 				root := scenetest.For(t).Mount(list)
-				clickAt(root, 1, 1, moment, func() { test.change(list) }, func() { root.Draw(grid.NewSurface(8, 4).View()) })
+				clickAt(root, image.Pt(1, 1), moment, func() { test.change(list) }, func() { root.Draw(grid.NewSurface(8, 4).View()) })
 				if !slices.Equal(done, test.want) {
 					t.Fatalf("the click acted on %q, want %q", done, test.want)
 				}
@@ -134,7 +134,7 @@ func TestAClickTakesTheOptionItWasAimedAt(t *testing.T) {
 			"multiselect": {many.Element(), many.SetItems, many.Taken},
 		} {
 			root := scenetest.For(t).Mount(field.element)
-			clickAt(root, 1, 1, moment, func() { field.setItems(base.Options("new", "a", "b", "c")) }, func() {
+			clickAt(root, image.Pt(1, 1), moment, func() { field.setItems(base.Options("new", "a", "b", "c")) }, func() {
 				root.Draw(grid.NewSurface(8, 4).View())
 			})
 			if got := field.answer(); !slices.Equal(got, []string{"b"}) {

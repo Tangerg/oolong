@@ -186,7 +186,7 @@ func TestRootMutationsRejectPresentationAndPendingSettlement(t *testing.T) {
 				active = true
 				if phase == "observe" {
 					if _, err := r.Observe(scene.Query{}); err != nil {
-						t.Fatal(err)
+						t.Fatalf("r.Observe: %v", err)
 					}
 				} else {
 					candidate, err := r.Prepare(grid.NewSurface(1, 1).View())

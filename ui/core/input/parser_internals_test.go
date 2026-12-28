@@ -57,12 +57,12 @@ func TestRunawaySequenceIsDiscarded(t *testing.T) {
 		t.Fatal("the runaway sequence was forgotten before it ended")
 	}
 	if events := p.Feed([]byte("a")); len(events) != 0 {
-		t.Fatalf("got %+v, want the final byte taken as the end of the sequence", events)
+		t.Fatalf("Feed(final byte) = %+v, want it taken as the end of the sequence", events)
 	}
 
 	events := p.Feed([]byte("a"))
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want the parser to have recovered", events)
+		t.Fatalf("Feed after the sequence = %+v, want one key", events)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestAFlushEndsARunawaySequence(t *testing.T) {
 		t.Fatal("a flush left the runaway sequence open")
 	}
 	if events := p.Feed([]byte("0")); len(events) != 1 {
-		t.Fatalf("got %+v, want an ordinary keystroke", events)
+		t.Fatalf("Feed after a flush = %+v, want an ordinary keystroke", events)
 	}
 }
 

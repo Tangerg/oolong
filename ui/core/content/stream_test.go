@@ -25,21 +25,21 @@ func newStream(t *testing.T, limit int) *content.StreamDocument {
 func TestDocumentAcceptsOnlyNewerPreparationsOfItsOwnSource(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("one")))
-	old := d.Snapshot().Prepare(context.Background(), plainRenderer)
+	old := d.Snapshot().Prepare(t.Context(), plainRenderer)
 	testcheck.NoError(t, d.Append([]byte(" two")))
-	current := d.Snapshot().Prepare(context.Background(), plainRenderer)
+	current := d.Snapshot().Prepare(t.Context(), plainRenderer)
 	testcheck.NoError(t, d.Accept(current))
 	for _, repeated := range []content.Prepared{old, current} {
 		if err := d.Accept(repeated); !errors.Is(err, content.ErrStalePreparation) {
-			t.Fatal(err)
+			t.Fatalf("d.Accept: %v", err)
 		}
 	}
 	other := newStream(t, 0)
 	testcheck.NoError(t, other.Append([]byte("first")))
 	testcheck.NoError(t, other.Append([]byte("second")))
 	testcheck.NoError(t, other.Append([]byte("third")))
-	if err := d.Accept(other.Snapshot().Prepare(context.Background(), plainRenderer)); !errors.Is(err, content.ErrForeignPreparation) {
-		t.Fatal(err)
+	if err := d.Accept(other.Snapshot().Prepare(t.Context(), plainRenderer)); !errors.Is(err, content.ErrForeignPreparation) {
+		t.Fatalf("d.Accept: %v", err)
 	}
 }
 
@@ -47,7 +47,7 @@ func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("one")))
 	snapshot := d.Snapshot()
-	preview := snapshot.Prepare(context.Background(), plainRenderer)
+	preview := snapshot.Prepare(t.Context(), plainRenderer)
 	testcheck.NoError(t, d.Append([]byte(" two")))
 	testcheck.NoError(t, d.Accept(preview))
 	shown := d.Current()
@@ -55,7 +55,7 @@ func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
 		t.Fatalf("passed preview: %+v", shown)
 	}
 	var earlier grid.Drawable
-	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), func(ctx context.Context, source string, body grid.Drawable) (grid.Drawable, error) {
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), func(ctx context.Context, source string, body grid.Drawable) (grid.Drawable, error) {
 		earlier = body
 		return plainRenderer(ctx, source, nil)
 	})))
@@ -67,19 +67,19 @@ func TestPreviewOfAPassedRevisionStillLands(t *testing.T) {
 func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("useful")))
-	preview := d.Snapshot().Prepare(context.Background(), plainRenderer)
+	preview := d.Snapshot().Prepare(t.Context(), plainRenderer)
 	cause := errors.New("source canceled")
 	testcheck.NoError(t, d.End(cause))
 	testcheck.NoError(t, d.Accept(preview))
 	if d.Current().State != content.Finalizing || d.Current().State.Settled() {
 		t.Fatal("a provisional parse settled the final revision")
 	}
-	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(context.Background(), plainRenderer)))
+	testcheck.NoError(t, d.Accept(d.Snapshot().Prepare(t.Context(), plainRenderer)))
 	if d.Current().State != content.Partial || !d.Current().State.Settled() || !errors.Is(d.Current().SourceError, cause) {
 		t.Fatalf("partial=%+v", d.Current())
 	}
 	if err := d.Append([]byte("late")); !errors.Is(err, content.ErrSourceClosed) {
-		t.Fatal(err)
+		t.Fatalf("d.Append: %v", err)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestRefusalAndSnapshotsPreserveAcceptedSource(t *testing.T) {
 	snapshot := d.Snapshot()
 	bytes[0] = 'x'
 	if err := d.Append([]byte("de")); !errors.Is(err, content.ErrSourceLimit) {
-		t.Fatal(err)
+		t.Fatalf("d.Append: %v", err)
 	}
 	if d.Snapshot().Text() != "abc" || snapshot.Text() != "abc" || d.Snapshot().Revision() != snapshot.Revision() {
 		t.Fatal("input ownership or rejected append changed source")
@@ -295,7 +295,7 @@ func TestFinishRevokesStaleWorkAndOwnsTheCorrectedSource(t *testing.T) {
 	}
 	testcheck.NoError(t, d.Finish("final"))
 	if err := d.Accept(old.Prepare(t.Context(), plainRenderer)); !errors.Is(err, content.ErrStalePreparation) {
-		t.Fatal(err)
+		t.Fatalf("d.Accept: %v", err)
 	}
 	final := d.Snapshot()
 	testcheck.NoError(t, d.Accept(final.Prepare(t.Context(), plainRenderer)))
@@ -320,7 +320,7 @@ func TestRenderingTracksSourceAndDisplayChangesIndependently(t *testing.T) {
 	testcheck.NoError(t, d.Accept(final.Prepare(t.Context(), plainRenderer)))
 	shown := d.Current()
 	if !d.IsCurrent(final) || d.NeedsPreparation() || !shown.State.Settled() {
-		t.Fatalf("unexpected settled result: %+v", shown)
+		t.Fatalf("Current after the final Accept = %+v, want a settled state", shown)
 	}
 	replacement := d.Refresh()
 	if d.IsCurrent(final) || !d.IsCurrent(replacement) || !d.NeedsPreparation() || d.Current() != shown {

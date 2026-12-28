@@ -22,7 +22,7 @@ const (
 func TestWindowsEditorCommandsPreserveArguments(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.Executable: %v", err)
 	}
 	t.Setenv(editorFixtureExecutable, executable)
 	t.Setenv(editorFileEnvironment, "parent value")
@@ -32,7 +32,7 @@ func TestWindowsEditorCommandsPreserveArguments(t *testing.T) {
 "%` + editorFixtureExecutable + `%" -test.run=^TestWindowsEditorProcessFixture$ -- ` + editorFixtureMarker + ` %*
 `
 	if err := os.WriteFile(batch, []byte(script), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	filename := filepath.Join(directory, "draft %PATH% ! & (kept).txt")
 	for _, editor := range []string{
@@ -42,7 +42,7 @@ func TestWindowsEditorCommandsPreserveArguments(t *testing.T) {
 		t.Run(editor, func(t *testing.T) {
 			cmd, err := editorCommand(t.Context(), editor+` --wait "two words"`, filename)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("editorCommand: %v", err)
 			}
 			output, err := cmd.Output()
 			if err != nil {
@@ -65,13 +65,13 @@ func TestWindowsEditorCommandsPreserveArguments(t *testing.T) {
 func TestWindowsEditorPreservesTheChildExitError(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.Executable: %v", err)
 	}
 	t.Setenv(editorFixtureExecutable, executable)
 	editor := `"%` + editorFixtureExecutable + `%" -test.run=^TestWindowsEditorProcessFixture$ -- ` + editorFixtureMarker + " " + editorFixtureFailure
 	cmd, err := editorCommand(t.Context(), editor, "unused.txt")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("editorCommand: %v", err)
 	}
 	err = cmd.Run()
 	if failure, ok := errors.AsType[*exec.ExitError](err); !ok || failure.ExitCode() != editorFixtureFailureCode {

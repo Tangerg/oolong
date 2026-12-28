@@ -1,6 +1,7 @@
 package kit_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -35,10 +36,9 @@ func TestScrollbarThumbNeverRoundsAway(t *testing.T) {
 }
 
 func TestScrollbarUsesOverflowSafeClampedGeometry(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
 	rows := gridtest.Paint(1, 4, func(v grid.View) {
 		kit.Scrollbar{
-			Total: maxInt, Window: maxInt - 1, Offset: -maxInt, Theme: kit.Theme{Glyphs: kit.ASCII()},
+			Total: math.MaxInt, Window: math.MaxInt - 1, Offset: -math.MaxInt, Theme: kit.Theme{Glyphs: kit.ASCII()},
 		}.Draw(v)
 	})
 	if rows[0] != "#" {

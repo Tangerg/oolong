@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -55,8 +56,7 @@ func TestRectNormalizesInvalidAndOverflowingExtents(t *testing.T) {
 	if got := grid.Area(4, 5, -2, -3); got != (image.Rectangle{Min: image.Pt(4, 5), Max: image.Pt(4, 5)}) {
 		t.Fatalf("negative extent = %v, want an empty rectangle at the origin", got)
 	}
-	maxInt := int(^uint(0) >> 1)
-	if got := grid.Area(maxInt-1, 0, 10, 1); got.Max.X != maxInt || got.Min.X != maxInt-1 {
+	if got := grid.Area(math.MaxInt-1, 0, 10, 1); got.Max.X != math.MaxInt || got.Min.X != math.MaxInt-1 {
 		t.Fatalf("overflowing extent = %v, want it saturated", got)
 	}
 }
@@ -71,7 +71,6 @@ func TestSurfaceRejectsAnOverflowingAreaClearly(t *testing.T) {
 }
 
 func TestResizeValidatesBeforeChangingRendererState(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
 	type renderer interface {
 		Size() (int, int)
 		Resize(w, h int)
@@ -93,7 +92,7 @@ func TestResizeValidatesBeforeChangingRendererState(t *testing.T) {
 						t.Fatalf("panic = %v", got)
 					}
 				}()
-				renderer.Resize(maxInt, 2)
+				renderer.Resize(math.MaxInt, 2)
 			}()
 			if w, h := renderer.Size(); w != 3 || h != 2 {
 				t.Fatalf("size after rejected resize = %dx%d, want 3x2", w, h)
@@ -826,7 +825,7 @@ func TestScrollCarriesHyperlinksWithoutResendingTheirTargets(t *testing.T) {
 	out := flush(t, s, grid.Cursor{}, func(v grid.View) { draw(v, "bcd") })
 	if !strings.Contains(out, "\x1b[1S") || !strings.Contains(out, "/documents/d") ||
 		strings.Contains(out, "/documents/b") || strings.Contains(out, "/documents/c") || strings.Contains(out, "38;2") {
-		t.Fatalf("unexpected output for scrolling links on a monochrome screen: %q", out)
+		t.Fatalf("scrolling links on a monochrome screen wrote %q, want a scroll and only the new link", out)
 	}
 }
 

@@ -174,14 +174,14 @@ func TestTableDelimiterFixesRecordWidth(t *testing.T) {
 func TestPreparedMarkdownRetainsSelectableRowsWhenTheSourceChangesWidth(t *testing.T) {
 	doc := mustRender(t, "abcdef", markdown.Look{})
 	if err := doc.PrepareWidth(t.Context(), 3); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	pinned, ok := doc.PreparedLayout(3)
 	if !ok {
 		t.Fatal("missing prepared width")
 	}
 	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	projector, ok := pinned.(text.Projector)
 	if !ok {

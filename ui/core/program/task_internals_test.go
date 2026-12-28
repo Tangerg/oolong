@@ -58,7 +58,7 @@ func TestTaskCompletionHasReservedCapacity(t *testing.T) {
 		Run: func(context.Context) (int, error) { <-release; return 42, nil },
 		Apply: func(value int, err error) {
 			if err != nil {
-				t.Error(err)
+				t.Errorf("rt.NewScope: %v", err)
 			}
 			got = value
 		},

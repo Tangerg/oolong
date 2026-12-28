@@ -16,10 +16,10 @@ func TestConcurrentExtensionsOfOneReferenceSnapshot(t *testing.T) {
 	prepare := markdown.Look{Link: grid.Style{Attr: grid.Underline}}.Incremental()
 	earlier, err := prepare(t.Context(), prefix, nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("prepare: %v", err)
 	}
 	if err := earlier.PrepareWidth(t.Context(), 25); err != nil {
-		t.Fatal(err)
+		t.Fatalf("earlier.PrepareWidth: %v", err)
 	}
 	for i, source := range []string{
 		prefix + "\n\r\n[more][A]\n",
@@ -31,11 +31,11 @@ func TestConcurrentExtensionsOfOneReferenceSnapshot(t *testing.T) {
 			t.Parallel()
 			got, err := prepare(t.Context(), source, earlier)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("prepare: %v", err)
 			}
 			want, err := prepare(t.Context(), source, nil)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("prepare: %v", err)
 			}
 			for _, width := range []int{25, 16} {
 				if !reflect.DeepEqual(captured(t, got, width), captured(t, want, width)) {

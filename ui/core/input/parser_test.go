@@ -31,7 +31,7 @@ func TestPlainCharacters(t *testing.T) {
 		{Code: input.Character, Rune: '中'},
 	}
 	if len(events) != len(want) {
-		t.Fatalf("got %d events, want %d: %+v", len(events), len(want), events)
+		t.Fatalf("Feed gave %d events, want %d: %+v", len(events), len(want), events)
 	}
 	for i, w := range want {
 		if got := events[i].(input.Key); got != w {
@@ -350,7 +350,7 @@ func TestPasteSplitAcrossReads(t *testing.T) {
 	}
 	events := p.Feed([]byte("1~"))
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want the completed paste", events)
+		t.Fatalf("Feed(rest of the terminator) = %+v, want the completed paste", events)
 	}
 	if got := events[0].(input.Paste).Text; got != "part one part two" {
 		t.Fatalf("pasted %q", got)
@@ -419,14 +419,14 @@ func TestEscapeThenTypingIsTwoKeystrokes(t *testing.T) {
 	p.Feed([]byte("\x1b"))
 	events := p.Flush()
 	if len(events) != 1 || events[0].(input.Key).Code != input.Esc {
-		t.Fatalf("got %+v, want the Escape key", events)
+		t.Fatalf("Flush = %+v, want the Escape key", events)
 	}
 	events = p.Feed([]byte("["))
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want the bracket", events)
+		t.Fatalf("Feed(\"[\") = %+v, want one key", events)
 	}
 	if got := events[0].(input.Key); !got.IsRune('[', 0) {
-		t.Errorf("got %+v, want a bare bracket", got)
+		t.Errorf("key after Escape = %+v, want a bare bracket", got)
 	}
 }
 
@@ -434,7 +434,7 @@ func TestEscapeThenTypingIsTwoKeystrokes(t *testing.T) {
 func TestTwoEscapesInARow(t *testing.T) {
 	var p input.Parser
 	if events := p.Feed([]byte("\x1b\x1b")); len(events) != 0 {
-		t.Fatalf("got %+v, want both Escapes held for what follows", events)
+		t.Fatalf("Feed(two Escapes) = %+v, want both held for what follows", events)
 	}
 	esc := input.Key{Code: input.Esc}
 	if events := p.Expire(); !slices.Equal(events, []input.Event{esc, esc}) {
@@ -518,7 +518,7 @@ func TestOneByteAtATime(t *testing.T) {
 	}
 	events = append(events, p.Flush()...)
 	if len(events) != 4 {
-		t.Fatalf("got %d events, want 4: %+v", len(events), events)
+		t.Fatalf("Feed byte by byte gave %d events, want 4: %+v", len(events), events)
 	}
 	if got := events[0].(input.Key); !got.IsRune('a', 0) {
 		t.Fatalf("first = %+v", got)
@@ -542,7 +542,7 @@ func TestCharacterSplitAcrossReads(t *testing.T) {
 	}
 	events := p.Feed(multi[1:])
 	if len(events) != 1 || events[0].(input.Key).Rune != '中' {
-		t.Fatalf("got %+v, want the reassembled character", events)
+		t.Fatalf("Feed(rest of the character) = %+v, want the whole one", events)
 	}
 }
 
@@ -555,27 +555,27 @@ func TestABrokenCharacterIsDroppedWithoutTakingTheNextOneWithIt(t *testing.T) {
 	events = p.Feed([]byte("x"))
 	events = append(events, p.Flush()...)
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want only the letter", events)
+		t.Fatalf("events after a lone leading byte = %+v, want only the letter", events)
 	}
 	if got := events[0].(input.Key); !got.IsRune('x', 0) {
-		t.Fatalf("got %+v, want the letter", got)
+		t.Fatalf("key after a lone leading byte = %+v, want 'x'", got)
 	}
 }
 
 func TestInvalidUTF8IsDropped(t *testing.T) {
 	events := feed("\xffa")
 	if len(events) != 1 {
-		t.Fatalf("got %+v, want only the letter", events)
+		t.Fatalf("events of invalid UTF-8 = %+v, want only the letter", events)
 	}
 	if got := events[0].(input.Key); !got.IsRune('a', 0) {
-		t.Fatalf("got %+v", got)
+		t.Fatalf("key after an invalid byte = %+v, want 'a'", got)
 	}
 }
 
 func TestMalformedSequenceRecoversAtTheOffendingByte(t *testing.T) {
 	events := feed("\x1b[1\x01a")
 	if len(events) != 2 {
-		t.Fatalf("got %+v, want the control chord and the letter", events)
+		t.Fatalf("events of a malformed sequence = %+v, want the control chord and the letter", events)
 	}
 	if got := events[0].(input.Key); !got.IsRune('a', input.Ctrl) {
 		t.Fatalf("first = %+v, want input.Ctrl+A", got)

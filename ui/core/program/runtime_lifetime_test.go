@@ -72,10 +72,10 @@ func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {
 			t.Error("a host change replaced the startup environment during construction")
 		}
 		if err := r.Dispatcher().Post(r.Quit); err != nil {
-			t.Error(err)
+			t.Errorf("Post: %v", err)
 		}
 		return fixtureElement(&drawer{runtime: r, seen: drawnAgainst}), nil
-	}}).Run(context.Background())
+	}}).Run(t.Context())
 	testcheck.NoError(t, err)
 	if environment.Ground() != want || retained.Environment().Ground() != want {
 		t.Fatal("a retained environment queries the host instead of retaining learned facts")
@@ -192,7 +192,7 @@ func TestEndedRuntimeRevokesRetainedCapabilities(t *testing.T) {
 				}
 				r.Quit()
 				return fixtureElement(&component{text: "finished", runtime: r.Runtime}), nil
-			}}).Run(context.Background())
+			}}).Run(t.Context())
 			if (err != nil) != buildFails {
 				t.Fatal(err)
 			}

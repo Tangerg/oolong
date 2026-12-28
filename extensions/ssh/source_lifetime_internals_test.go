@@ -33,7 +33,7 @@ func TestSSHReaderPanicEndsItsOwnSession(t *testing.T) {
 	source := newEventSource(t.Context(), panickingReader{cause}, nil, nil)
 	defer source.close()
 	for range source.Events() {
-		t.Fatal("unexpected input after panic")
+		t.Fatal("source sent an event after its reader panicked")
 	}
 	if !errors.Is(source.Err(), cause) || !errors.Is(source.Err(), errReadInterrupted) {
 		t.Fatal("lost read failure", source.Err())

@@ -27,7 +27,7 @@ func TestInvokePreservesPostOrderAndReturnsTheCallbackError(t *testing.T) {
 		cause := errors.New("transition refused")
 		var order []string
 		if err := dispatch.Post(func() { order = append(order, "before") }); err != nil {
-			t.Error(err)
+			t.Errorf("dispatch.Post: %v", err)
 		}
 		if err := dispatch.Invoke(t.Context(), func() error {
 			order = append(order, "invoke")
@@ -36,7 +36,7 @@ func TestInvokePreservesPostOrderAndReturnsTheCallbackError(t *testing.T) {
 			t.Fatalf("Invoke = %v, want callback error", err)
 		}
 		if err := dispatch.Post(func() { order = append(order, "after") }); err != nil {
-			t.Error(err)
+			t.Errorf("dispatch.Post: %v", err)
 		}
 		testcheck.NoError(t, dispatch.Invoke(t.Context(), func() error {
 			r.root.text = "invoked frame"
@@ -47,7 +47,7 @@ func TestInvokePreservesPostOrderAndReturnsTheCallbackError(t *testing.T) {
 		}
 		r.until("invoked frame", func() bool { return strings.Contains(r.host.frames.String(), "invoked frame") })
 		if err := dispatch.Post(r.root.runtime.Quit); err != nil {
-			t.Error(err)
+			t.Errorf("dispatch.Post: %v", err)
 		}
 		testcheck.NoError(t, r.wait())
 	})
@@ -62,7 +62,7 @@ func TestInvokeRejectsZeroAndStoppedDispatchers(t *testing.T) {
 	}
 	r, dispatch := startWithDispatcher(t)
 	if err := dispatch.Post(r.root.runtime.Quit); err != nil {
-		t.Error(err)
+		t.Errorf("dispatch.Post: %v", err)
 	}
 	testcheck.NoError(t, r.wait())
 	if err := dispatch.Invoke(t.Context(), callback); !errors.Is(err, program.ErrStopped) {
@@ -86,7 +86,7 @@ func TestInvokeRejectsMissingCallbacksAndAlreadyCanceledContexts(t *testing.T) {
 		t.Fatalf("canceled Invoke = %v, want cancellation cause", err)
 	}
 	if err := dispatch.Post(r.root.runtime.Quit); err != nil {
-		t.Error(err)
+		t.Errorf("dispatch.Post: %v", err)
 	}
 	testcheck.NoError(t, r.wait())
 	if called {
@@ -99,7 +99,7 @@ func TestInvokeCancellationPreventsPendingWorkFromStarting(t *testing.T) {
 		r, dispatch := startWithDispatcher(t)
 		entered, release := make(chan struct{}), make(chan struct{})
 		if err := dispatch.Post(func() { close(entered); <-release }); err != nil {
-			t.Error(err)
+			t.Errorf("dispatch.Post: %v", err)
 		}
 		<-entered
 		ctx, cancel := context.WithCancelCause(t.Context())
@@ -116,7 +116,7 @@ func TestInvokeCancellationPreventsPendingWorkFromStarting(t *testing.T) {
 		}
 		close(release)
 		if err := dispatch.Post(r.root.runtime.Quit); err != nil {
-			t.Error(err)
+			t.Errorf("dispatch.Post: %v", err)
 		}
 		testcheck.NoError(t, r.wait())
 		if called {
@@ -163,7 +163,7 @@ func TestInvokeCancellationWaitsForClaimedWorkAndPreservesItsResult(t *testing.T
 					t.Fatal("Invoke returned before the callback committed")
 				}
 				if err := dispatch.Post(r.root.runtime.Quit); err != nil {
-					t.Error(err)
+					t.Errorf("dispatch.Post: %v", err)
 				}
 				testcheck.NoError(t, r.wait())
 			})
@@ -178,7 +178,7 @@ func TestInvokeReturnsStoppedWhenQuitDiscardsItsTakenBatch(t *testing.T) {
 		r := start(t, func(root *component) {
 			dispatch := root.runtime.Dispatcher()
 			if err := dispatch.Post(root.runtime.Quit); err != nil {
-				t.Error(err)
+				t.Errorf("dispatch.Post: %v", err)
 			}
 			ready <- dispatch
 			<-release
@@ -267,7 +267,7 @@ func TestInvokeAcceptanceRacingWithStopAlwaysSettles(t *testing.T) {
 			go func() {
 				<-gate
 				if err := dispatch.Post(r.root.runtime.Quit); err != nil {
-					t.Error(err)
+					t.Errorf("dispatch.Post: %v", err)
 				}
 			}()
 			close(gate)

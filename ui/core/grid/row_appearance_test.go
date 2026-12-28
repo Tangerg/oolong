@@ -28,7 +28,7 @@ func TestEncodeRowOwnsItsAppearance(t *testing.T) {
 			wire := grid.EncodeRow(surface.Row(0), grid.TrueColor)
 			lines := styledtext.Decode(inherited+positioned+wire+"\nY\n", grid.Style{})
 			if len(lines) != 2 || len(lines[0]) != 1 || len(lines[1]) != 1 {
-				t.Fatalf("unexpected decoded rows: %#v", lines)
+				t.Fatalf("Decode = %#v, want two rows of one span", lines)
 			}
 			row, next := lines[0][0], lines[1][0]
 			if row.Style != test.style || row.Link != "" {

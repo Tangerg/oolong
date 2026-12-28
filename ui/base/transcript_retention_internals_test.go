@@ -30,7 +30,7 @@ func (b *retainedBlock) Rows(int) []text.Row {
 func TestTranscriptCommitReleasesPayloadAndPlacement(t *testing.T) {
 	p := transcriptPublisher(t)
 	if _, err := p.TryPublish(identityBlock{}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("p.TryPublish: %v", err)
 	}
 	transcript := NewTranscript(TranscriptConfig{Publisher: p, MaxItems: 1024})
 	items := make([]*TranscriptItem, 1024)

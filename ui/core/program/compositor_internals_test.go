@@ -92,7 +92,7 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 			writer.refuse = false
 			inline.Resize(30, 5)
 			if _, err := p.compose(false); err != nil {
-				t.Fatal(err)
+				t.Fatalf("p.compose: %v", err)
 			}
 			if root.Progress().WrittenSequence != 1 || receipt.Snapshot().State != publication.Written {
 				t.Fatalf("committed progress=%+v receipt=%+v", root.Progress(), receipt.Snapshot())
@@ -101,7 +101,7 @@ func TestRefusedFrameAdvancesNoneOfTheComposedOwners(t *testing.T) {
 				t.Fatalf("publication bytes=%q", writer.frames)
 			}
 			if _, err := p.compose(false); err != nil {
-				t.Fatal(err)
+				t.Fatalf("p.compose: %v", err)
 			}
 			if len(writer.frames) != 1 {
 				t.Fatal("the accepted contribution was replayed")
@@ -188,7 +188,7 @@ func TestInlineShutdownDrainsItsLastFrameBeforeCleanup(t *testing.T) {
 func TestInlineCleanupPreservesADrainFailure(t *testing.T) {
 	writer := &drainingWriter{drainErr: term.ErrDrainTimeout, changes: make(chan struct{}, 1)}
 	if _, err := writer.Queue([]byte("accepted")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("writer.Queue: %v", err)
 	}
 	inline := grid.NewInline(30, 5)
 	publisher, err := publication.New(publication.Config{Viewport: inline})

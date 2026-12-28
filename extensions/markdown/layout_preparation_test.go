@@ -22,7 +22,7 @@ func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
 	}
 	doc := body.(*markdown.Snapshot)
 	if err := doc.PrepareWidth(t.Context(), 5); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	prepared, ready := doc.PreparedLayout(5)
 	if !ready {
@@ -33,7 +33,7 @@ func TestPreparedLayoutRemainsImmutableAcrossWidthReplacement(t *testing.T) {
 		t.Fatalf("prepared rows = %q", got)
 	}
 	if err := doc.PrepareWidth(t.Context(), 20); err != nil {
-		t.Fatal(err)
+		t.Fatalf("doc.PrepareWidth: %v", err)
 	}
 	if doc.HeightForWidth(20) != 1 || prepared.HeightForWidth(20) != 3 {
 		t.Fatal("a retained layout changed its wrapping width")
@@ -59,7 +59,7 @@ func TestPreparedRowsCanBeReadWhileAnotherWidthIsPrepared(t *testing.T) {
 		workers.Go(func() {
 			for range 20 {
 				if err := doc.PrepareWidth(t.Context(), width); err != nil {
-					t.Error(err)
+					t.Errorf("doc.PrepareWidth: %v", err)
 					return
 				}
 				rows := doc.Rows(width)
@@ -161,10 +161,10 @@ func prepareRevision(t *testing.T, render markdown.IncrementalRenderer, source s
 	t.Helper()
 	next, err := render(t.Context(), source, earlier)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("render: %v", err)
 	}
 	if err := next.PrepareWidth(t.Context(), width); err != nil {
-		t.Fatal(err)
+		t.Fatalf("next.PrepareWidth: %v", err)
 	}
 	layout, ready := next.PreparedLayout(width)
 	if !ready {

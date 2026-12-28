@@ -101,11 +101,11 @@ func approvePromptOnScreen(t *testing.T, s *ptytest.Session) {
 	size := openingSize
 	size.Cols++
 	if err := s.Resize(size); err != nil {
-		t.Fatal(err)
+		t.Fatalf("s.Resize: %v", err)
 	}
 	waitForScreen(t, s, "Approve prompt", "Send this prompt?")
 	if _, err := io.WriteString(s, "\r"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 }
 
@@ -113,11 +113,11 @@ func TestTypingAndSendingReachesTheTerminal(t *testing.T) {
 	s := start(t)
 	waitForScreen(t, s, "Ask something")
 	if _, err := io.WriteString(s, "what is this"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	waitForScreen(t, s, "what is this")
 	if _, err := io.WriteString(s, "\r"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	approvePromptOnScreen(t, s)
 	waitForOutput(t, s, "you", "Streaming first")
@@ -127,7 +127,7 @@ func TestTheSessionGivesTheTerminalBack(t *testing.T) {
 	s := start(t)
 	waitForScreen(t, s, "Ask something")
 	if _, err := io.WriteString(s, "\x03"); err != nil { // Ctrl+C
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), settle)
 	defer cancel()
@@ -136,7 +136,7 @@ func TestTheSessionGivesTheTerminalBack(t *testing.T) {
 	}
 
 	if err := s.Drain(ctx); err != nil {
-		t.Fatal(err)
+		t.Fatalf("s.Drain: %v", err)
 	}
 	transcript := s.Transcript().Bytes()
 	ptytest.RequireSymmetricModes(t, transcript,
@@ -170,20 +170,20 @@ func TestWhatWasPrintedSurvivesTheProgram(t *testing.T) {
 	s := start(t)
 	waitForScreen(t, s, "Ask something")
 	if _, err := io.WriteString(s, "hello there\r"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	approvePromptOnScreen(t, s)
 	waitForOutput(t, s, "complete", "When this paragraph finishes")
 	if _, err := io.WriteString(s, "\x03"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("io.WriteString: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), settle)
 	defer cancel()
 	if err := s.Wait(ctx); err != nil {
-		t.Fatal(err)
+		t.Fatalf("s.Wait: %v", err)
 	}
 	if err := s.Drain(ctx); err != nil {
-		t.Fatal(err)
+		t.Fatalf("s.Drain: %v", err)
 	}
 	tail := s.Transcript().String()
 	for _, erase := range []string{"\x1b[2J", "\x1b[3J"} {

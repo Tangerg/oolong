@@ -53,10 +53,10 @@ func TestCursorRestorationUsesOnlyTheFirstValidStartupReply(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			primary, replica := pty(t)
 			if _, err := xterm.MakeRaw(int(replica.Fd())); err != nil {
-				t.Fatal(err)
+				t.Fatalf("xterm.MakeRaw: %v", err)
 			}
 			if _, err := primary.WriteString(tc.replies); err != nil {
-				t.Fatal(err)
+				t.Fatalf("primary.WriteString: %v", err)
 			}
 			tty, err := term.OpenOn(replica, replica, term.Config{
 				Features:      term.Features{Probe: true},

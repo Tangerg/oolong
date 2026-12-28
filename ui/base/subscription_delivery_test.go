@@ -36,7 +36,7 @@ func TestCommittedEditorChangesReachTheSubscribersThatOwnedTheirDelivery(t *test
 				defer func() {
 					got := recover()
 					if abnormal == "panic" && got != "observer" || abnormal == "goexit" && got != nil {
-						t.Errorf("unexpected unwind: %v", got)
+						t.Errorf("%s of an observer recovered %v", abnormal, got)
 					}
 				}()
 				editor.Insert("a")
@@ -79,7 +79,7 @@ func TestCommittedEditorChangeSurvivesAnInterruptedSceneWake(t *testing.T) {
 	func() {
 		defer func() {
 			if recover() != "predicate" {
-				t.Fatal("unexpected predicate outcome")
+				t.Fatal("the panic of the predicate was lost")
 			}
 		}()
 		editor.Insert("a")

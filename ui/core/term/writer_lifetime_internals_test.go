@@ -65,7 +65,7 @@ func TestDestinationPanicSettlesWriterWithoutKillingItsSession(t *testing.T) {
 	cause := errors.New("broken terminal bridge")
 	w := NewWriter(WriterConfig{Destination: destinationPanic{cause}})
 	if _, err := w.Queue([]byte("frame")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("w.Queue: %v", err)
 	}
 	testcheck.NoError(t, w.Drain(time.Second))
 	if !errors.Is(w.Err(), cause) || !errors.Is(w.Err(), errWriteInterrupted) || w.Written() != 0 {
@@ -86,7 +86,7 @@ func TestPartialRefusalCannotAuthorizeAnotherTerminalWrite(t *testing.T) {
 	w := NewWriter(WriterConfig{Destination: d})
 	defer func() { _ = w.Close() }()
 	if _, err := w.Queue([]byte("long frame")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("w.Queue: %v", err)
 	}
 	testcheck.NoError(t, w.Drain(time.Second))
 	if seq, err := w.QueueControl([]byte("restore")); seq != 0 || err == nil {

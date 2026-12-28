@@ -53,7 +53,7 @@ func TestChildQueriesFollowTheActualRelationDuringFocusSettlement(t *testing.T) 
 			func() {
 				defer func() {
 					if got := recover(); got != "stop after attachment" {
-						t.Fatalf("unexpected settlement outcome %v", got)
+						t.Fatalf("recovered %v, want the panic after the attachment", got)
 					}
 				}()
 				owner.SetContent(next)

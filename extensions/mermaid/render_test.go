@@ -24,11 +24,11 @@ func TestVectorRasterAndText(t *testing.T) {
 	} {
 		d, err := mermaid.Parse(source, mermaid.Config{})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("Parse: %v", err)
 		}
 		svg, err := d.SVG()
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("d.SVG: %v", err)
 		}
 		var root struct{ XMLName xml.Name }
 		if err = xml.Unmarshal([]byte(svg), &root); err != nil || root.XMLName.Local != "svg" || !strings.Contains(svg, "中文") {
@@ -40,11 +40,11 @@ func TestVectorRasterAndText(t *testing.T) {
 		}
 		var buf bytes.Buffer
 		if err = d.WritePNG(&buf); err != nil {
-			t.Fatal(err)
+			t.Fatalf("d.WritePNG: %v", err)
 		}
 		img, err := png.Decode(&buf)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("png.Decode: %v", err)
 		}
 		if _, _, _, a := img.At(0, 0).RGBA(); a != 0 || img.Bounds().Empty() {
 			t.Fatal("PNG should have a transparent margin")
@@ -58,7 +58,7 @@ func TestExportsUseThemeAndOmitExternalTargets(t *testing.T) {
 	for _, theme := range []string{"flexoki", "flexoki-dark"} {
 		d, err := mermaid.Parse(source, mermaid.Config{Theme: theme})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("Parse: %v", err)
 		}
 		svg, err := d.SVG()
 		if err != nil || strings.Contains(svg, "https://example.com") {
@@ -66,7 +66,7 @@ func TestExportsUseThemeAndOmitExternalTargets(t *testing.T) {
 		}
 		var buf bytes.Buffer
 		if err = d.WritePNG(&buf); err != nil {
-			t.Fatal(err)
+			t.Fatalf("d.WritePNG: %v", err)
 		}
 		if bytes.Equal(previous, buf.Bytes()) {
 			t.Fatal("theme did not reach PNG")

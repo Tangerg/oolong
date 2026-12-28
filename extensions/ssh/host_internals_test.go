@@ -23,34 +23,34 @@ func TestSourcePreservesReadTimesUnderBackpressure(t *testing.T) {
 			reader, writer := io.Pipe()
 			defer func() {
 				if err := reader.Close(); err != nil {
-					t.Error(err)
+					t.Errorf("reader.Close: %v", err)
 				}
 			}()
 			defer func() {
 				if err := writer.Close(); err != nil {
-					t.Error(err)
+					t.Errorf("writer.Close: %v", err)
 				}
 			}()
 			source := newEventSource(t.Context(), reader, nil, nil)
 			defer source.close()
 			if _, err := writer.Write([]byte("x")); err != nil {
-				t.Fatal(err)
+				t.Fatalf("writer.Write: %v", err)
 			}
 			synctest.Wait()
 			first := time.Now()
 			if _, err := writer.Write([]byte("\x1b[<0;1;1M")); err != nil {
-				t.Fatal(err)
+				t.Fatalf("writer.Write: %v", err)
 			}
 			synctest.Wait()
 			time.Sleep(time.Second)
 			second := time.Now()
 			if _, err := writer.Write([]byte("\x1b[<0;1;1M")); err != nil {
-				t.Fatal(err)
+				t.Fatalf("writer.Write: %v", err)
 			}
 			synctest.Wait()
 			if eof {
 				if err := writer.Close(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("writer.Close: %v", err)
 				}
 				synctest.Wait()
 			}
@@ -83,7 +83,7 @@ func TestHostClipboardTargetsTheClientTerminal(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := host.writer.Close(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("writer.Close: %v", err)
 		}
 		written := output.String()
 		wantCopy, _ := (&clipboard.Channel{}).Copy(clipboard.System, "copied remotely")
@@ -263,7 +263,7 @@ func TestResizeIntakeKeepsTheLatestWindow(t *testing.T) {
 	}
 	reader <- readResult{err: io.EOF}
 	for event := range source.Events() {
-		t.Errorf("unexpected event after EOF: %#v", event)
+		t.Errorf("event after EOF = %#v, want none", event)
 	}
 }
 
@@ -328,26 +328,26 @@ func TestSourcePreservesInputEndTimeUnderBackpressure(t *testing.T) {
 		reader, writer := io.Pipe()
 		defer func() {
 			if err := reader.Close(); err != nil {
-				t.Error(err)
+				t.Errorf("reader.Close: %v", err)
 			}
 		}()
 		defer func() {
 			if err := writer.Close(); err != nil {
-				t.Error(err)
+				t.Errorf("writer.Close: %v", err)
 			}
 		}()
 		source := newEventSource(t.Context(), reader, nil, nil)
 		defer source.close()
 		if _, err := writer.Write([]byte("x")); err != nil {
-			t.Fatal(err)
+			t.Fatalf("writer.Write: %v", err)
 		}
 		synctest.Wait()
 		ended := time.Now()
 		if _, err := writer.Write([]byte("\x1b")); err != nil {
-			t.Fatal(err)
+			t.Fatalf("writer.Write: %v", err)
 		}
 		if err := writer.Close(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("writer.Close: %v", err)
 		}
 		synctest.Wait()
 		time.Sleep(time.Second)
@@ -368,7 +368,7 @@ func TestWindowIntakeBelongsToTheChannelLifetime(t *testing.T) {
 		defer source.close()
 		reader <- readResult{err: io.EOF}
 		for range source.Events() {
-			t.Fatal("unexpected event")
+			t.Fatal("source sent an event after the reader failed")
 		}
 		windows <- charmssh.Window{Width: 99}
 		synctest.Wait()
@@ -418,17 +418,17 @@ func TestCloseReportsABrokenTransportOnlyOnce(t *testing.T) {
 	cause := errors.New("channel output ended")
 	peer, out := io.Pipe()
 	if err := peer.CloseWithError(cause); err != nil {
-		t.Fatal(err)
+		t.Fatalf("peer.CloseWithError: %v", err)
 	}
 	defer func() { _ = out.Close() }()
 	host := &Host{writer: term.NewWriter(term.WriterConfig{Destination: out}), clip: &clipboard.Channel{}}
 	host.source = newEventSource(t.Context(), strings.NewReader(""), nil, host.clip)
 	defer func() { _ = host.Close() }()
 	if _, err := host.Writer().Queue([]byte("first")); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Queue: %v", err)
 	}
 	if err := host.Writer().Drain(time.Second); err != nil {
-		t.Fatal(err)
+		t.Fatalf("Drain: %v", err)
 	}
 	if err := host.Close(); !errors.Is(err, cause) || strings.Count(err.Error(), cause.Error()) != 1 {
 		t.Fatalf("teardown repeated the same output failure: %v", err)

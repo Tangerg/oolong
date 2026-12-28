@@ -114,6 +114,6 @@ func TestSuspendChildProcess(t *testing.T) {
 	}
 	defer func() { _ = report.Close() }()
 	if _, err := fmt.Fprint(report, "returned"); err != nil {
-		t.Fatal(err)
+		t.Fatalf("fmt.Fprint: %v", err)
 	}
 }

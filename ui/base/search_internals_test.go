@@ -43,7 +43,7 @@ func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 		want := regexp.MustCompile("(?i)"+regexp.QuoteMeta(query)).FindAllStringIndex(body, -1)
 		got, err := literal.findAll(t.Context(), body, len(body)+1)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("literal.findAll: %v", err)
 		}
 		if len(got) != len(want) {
 			t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, body, got, want)
@@ -55,7 +55,7 @@ func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 		}
 		limited, err := literal.findAll(t.Context(), body, 1)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("literal.findAll: %v", err)
 		}
 		if len(want) > 0 && (len(limited) != 1 || limited[0] != got[0]) {
 			t.Fatalf("findAll(%q, %q, 1) = %v, want only %v", query, body, limited, got[0])

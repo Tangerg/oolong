@@ -22,7 +22,7 @@ func TestGettingStartedProgramCompiles(t *testing.T) {
 		path := filepath.Join(root, "docs", name)
 		body, err := readRepositoryFile(path)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("readRepositoryFile: %v", err)
 		}
 		got := codeFences(string(body), "go")
 		if got == "" {
@@ -41,10 +41,10 @@ func TestGettingStartedProgramCompiles(t *testing.T) {
 		"require github.com/Tangerg/oolong/ui v0.0.0\n\n" +
 		"replace github.com/Tangerg/oolong/ui => " + strconv.Quote(filepath.ToSlash(filepath.Join(root, "ui"))) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(program), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	command := exec.CommandContext(t.Context(), "go", "test", "-mod=mod", ".")
 	command.Dir = dir
@@ -58,12 +58,12 @@ func TestLearningPathStaysRunnableAndOrdered(t *testing.T) {
 	root := repoRoot(t)
 	index, err := readRepositoryFile(filepath.Join(root, "docs", "README.md"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readRepositoryFile: %v", err)
 	}
 	indexText := string(index)
 	readme, err := readRepositoryFile(filepath.Join(root, "README.md"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readRepositoryFile: %v", err)
 	}
 	readmeText := string(readme)
 
@@ -158,7 +158,7 @@ func assertDocumentationPair(t *testing.T, docs, name string) {
 	chineseName := filepath.Join("zh", name)
 	english, err := readRepositoryFile(filepath.Join(docs, englishName))
 	if err != nil {
-		t.Error(err)
+		t.Errorf("readRepositoryFile: %v", err)
 		return
 	}
 	chinese, err := readRepositoryFile(filepath.Join(docs, chineseName))
@@ -168,11 +168,11 @@ func assertDocumentationPair(t *testing.T, docs, name string) {
 	}
 	toChinese, err := filepath.Rel(filepath.Dir(englishName), chineseName)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("filepath.Rel: %v", err)
 	}
 	toEnglish, err := filepath.Rel(filepath.Dir(chineseName), englishName)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("filepath.Rel: %v", err)
 	}
 	englishLink := "](" + filepath.ToSlash(toChinese) + ")"
 	chineseLink := "](" + filepath.ToSlash(toEnglish) + ")"
@@ -392,21 +392,21 @@ func TestRepositoryMarkdownLinksRemainCheckoutContracts(t *testing.T) {
 	target := filepath.Join(root, "ui", "core", "grid", "inline.go")
 	for _, dir := range []string{filepath.Dir(source), filepath.Dir(target)} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
+			t.Fatalf("os.MkdirAll: %v", err)
 		}
 	}
 	if err := os.WriteFile(source, []byte("# Guide\n"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	if err := os.WriteFile(target, []byte("package grid\n"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	asset := filepath.Join(root, "docs", "public", "diagrams", "map.html")
 	if err := os.MkdirAll(filepath.Dir(asset), 0o700); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.MkdirAll: %v", err)
 	}
 	if err := os.WriteFile(asset, []byte("<!doctype html>\n"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 
 	tests := []struct {
@@ -440,12 +440,12 @@ func TestRepositoryMarkdownParsingIgnoresCheckoutLineEndings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "guide.md")
 	body := "---\r\ntitle: Guide\r\ndescription: A guide.\r\ncontentType: Tutorial\r\n---\r\n\r\n# Read Me\r\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 
 	normalized, err := readRepositoryFile(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readRepositoryFile: %v", err)
 	}
 	fields, ok := documentationFrontMatter(string(normalized))
 	if !ok {
@@ -457,7 +457,7 @@ func TestRepositoryMarkdownParsingIgnoresCheckoutLineEndings(t *testing.T) {
 
 	anchors, err := markdownAnchors(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("markdownAnchors: %v", err)
 	}
 	if !anchors["read-me"] {
 		t.Error("CRLF heading did not produce the read-me anchor")

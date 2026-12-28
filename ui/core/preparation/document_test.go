@@ -44,12 +44,12 @@ func TestSourceThatArrivesDuringARenderingIsRenderedOnceAfterIt(t *testing.T) {
 		s.do(func() {
 			for _, part := range []string{"b", "c"} {
 				if err := doc.Append([]byte(part)); err != nil {
-					t.Error(err)
+					t.Errorf("doc.Append: %v", err)
 				}
 				s.queue.Prepare(doc, r.render)
 			}
 			if err := doc.End(nil); err != nil {
-				t.Error(err)
+				t.Errorf("doc.End: %v", err)
 			}
 			s.queue.Prepare(doc, r.render)
 		})
@@ -120,12 +120,12 @@ func TestOnlyADocumentThatStillNeedsItIsRendered(t *testing.T) {
 		r := &renderer{hold: map[string]<-chan struct{}{"blocker": held, "aborted while running": held}}
 		empty, err := content.NewStreamDocument(content.StreamConfig{})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("content.NewStreamDocument: %v", err)
 		}
 		done, waiting, running := document(t, "done", true), document(t, "aborted while waiting", true), document(t, "aborted while running", true)
 		s.do(func() {
 			if err := done.Accept(done.Snapshot().Prepare(t.Context(), plain)); err != nil {
-				t.Error(err)
+				t.Errorf("done.Accept: %v", err)
 			}
 			s.queue.Prepare(running, r.render)
 			for _, doc := range []*content.StreamDocument{empty, done, waiting} {

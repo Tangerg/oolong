@@ -35,7 +35,7 @@ func TestTranscriptFramesAfterAnyChangesMatchAFreshLayout(t *testing.T) {
 			default:
 				want[at] = body()
 				if err := m.Replace(first+base.BlockID(at), transcriptBody(want[at])); err != nil { //nolint:gosec // G115: an index is never negative.
-					t.Fatal(err)
+					t.Fatalf("m.Replace: %v", err)
 				}
 			}
 		}
@@ -45,7 +45,7 @@ func TestTranscriptFramesAfterAnyChangesMatchAFreshLayout(t *testing.T) {
 		if random.IntN(3) == 0 {
 			refused, err := root.Prepare(grid.NewSurface(columns, 5).View())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("root.Prepare: %v", err)
 			}
 			refused.Abort()
 			continue
@@ -90,11 +90,11 @@ func TestReaderKeepsABlockRowWhileContentGrows(t *testing.T) {
 			m.Scroll().By(3)
 			transcriptCommit(t, root, 10, 3, 2)
 			if err := m.Replace(growing.ID(), transcriptBody("a aaaa\nb\nc")); err != nil {
-				t.Fatal(err)
+				t.Fatalf("m.Replace: %v", err)
 			}
 			if tc.revised != nil {
 				if err := m.Replace(read.ID(), tc.revised); err != nil {
-					t.Fatal(err)
+					t.Fatalf("m.Replace: %v", err)
 				}
 			}
 			transcriptCommit(t, root, width, 3, 3)

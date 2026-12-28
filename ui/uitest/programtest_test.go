@@ -216,7 +216,7 @@ func TestPrequeuedRepaintReportsTheCanvasThatReallyDrewIt(t *testing.T) {
 		go func() {
 			snapshot, err := host.Repaint(t.Context())
 			if err != nil {
-				t.Error(err)
+				t.Errorf("host.Repaint: %v", err)
 			}
 			result <- snapshot
 		}()

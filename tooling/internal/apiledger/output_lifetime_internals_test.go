@@ -41,7 +41,7 @@ func TestOSRunnerBoundsInheritedOutputAfterExitAndCancellation(t *testing.T) {
 				if err == nil {
 					pid, err = strconv.Atoi(strings.TrimSpace(string(data)))
 					if err != nil {
-						t.Fatal(err)
+						t.Fatalf("strconv.Atoi: %v", err)
 					}
 					break
 				}
@@ -56,7 +56,7 @@ func TestOSRunnerBoundsInheritedOutputAfterExitAndCancellation(t *testing.T) {
 			}
 			child, err := os.FindProcess(pid)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.FindProcess: %v", err)
 			}
 			t.Cleanup(func() {
 				if err := child.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {

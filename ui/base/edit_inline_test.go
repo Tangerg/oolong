@@ -122,7 +122,7 @@ func TestRemovingDisjointElementsMapsEveryViewAndPublishesOnce(t *testing.T) {
 	writer.Redo()
 	check("abCDef", 3)
 	if len(changes) != 3 || changes[0].Position(6) != 3 || changes[1].Position(3) != 6 || changes[2].Position(6) != 3 {
-		t.Fatalf("unexpected change maps: %+v", changes)
+		t.Fatalf("changes = %+v, want the edit, its undo and its redo", changes)
 	}
 }
 

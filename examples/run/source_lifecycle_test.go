@@ -31,11 +31,11 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 		t.Run(ending, func(t *testing.T) {
 			listener, listenErr := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 			if listenErr != nil {
-				t.Fatal(listenErr)
+				t.Fatalf("net.ListenTCP: %v", listenErr)
 			}
 			t.Cleanup(func() { _ = listener.Close() })
 			if err := listener.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-				t.Fatal(err)
+				t.Fatalf("listener.SetDeadline: %v", err)
 			}
 			host := uitest.New(t, uitest.Config{Width: 40, Height: 4})
 			ctx, cancel := context.WithCancel(t.Context())
@@ -64,11 +64,11 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 			sourceDone := task.Done()
 			connection, err := listener.AcceptTCP()
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("listener.AcceptTCP: %v", err)
 			}
 			t.Cleanup(func() { _ = connection.Close() })
 			if err = connection.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-				t.Fatal(err)
+				t.Fatalf("connection.SetReadDeadline: %v", err)
 			}
 			readyLine, err := bufio.NewReader(connection).ReadString('\n')
 			if err != nil || readyLine != pipeHolderReady {
@@ -91,7 +91,7 @@ func TestCommandDescendantsStopOnCancellationAndParentExit(t *testing.T) {
 			// A killed process may reset its connection instead of closing it, above all on
 			// Windows.
 			if err := connection.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
-				t.Fatal(err)
+				t.Fatalf("connection.SetReadDeadline: %v", err)
 			}
 			var tail [1]byte
 			if n, err := connection.Read(tail[:]); !connectionEnded(n, err) {
@@ -110,21 +110,21 @@ func TestDescendantConnectionClosureRejectsLiveConnections(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("net.ListenTCP: %v", err)
 			}
 			t.Cleanup(func() { _ = listener.Close() })
 			client, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", listener.Addr().String())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("DialContext: %v", err)
 			}
 			t.Cleanup(func() { _ = client.Close() })
 			connection, err := listener.AcceptTCP()
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("listener.AcceptTCP: %v", err)
 			}
 			t.Cleanup(func() { _ = connection.Close() })
 			if err = connection.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
-				t.Fatal(err)
+				t.Fatalf("connection.SetReadDeadline: %v", err)
 			}
 			switch mode {
 			case "closed":

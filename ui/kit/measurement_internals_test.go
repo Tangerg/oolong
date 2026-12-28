@@ -24,24 +24,22 @@ func (*maximumWidget) HeightForWidth(int) int  { return int(^uint(0) >> 1) }
 func TestCompositeMeasurementsSaturateAtMaxInt(t *testing.T) {
 	scenes := scenetest.For(t)
 
-	maxInt := int(^uint(0) >> 1)
 	child := &maximumWidget{}
 	cases := map[string]int{
 		"panel": NewPanel(PanelConfig{Scope: Theme{Glyphs: Glyphs{}}.Scope(), Content: scenes.Element(child)}).HeightForWidth(80),
 		"tabs":  NewTabs(TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{{Title: "one", Content: scenes.Element(&maximumWidget{})}}}}).HeightForWidth(80),
-		"entry": Entry{Trailing: maxInt}.HeightForWidth(80),
+		"entry": Entry{Trailing: math.MaxInt}.HeightForWidth(80),
 	}
 	for name, got := range cases {
-		if got != maxInt {
-			t.Errorf("%s measured %d, want saturation at %d", name, got, maxInt)
+		if got != math.MaxInt {
+			t.Errorf("%s measured %d, want saturation at %d", name, got, math.MaxInt)
 		}
 	}
 }
 
 func TestExtremeBoxInsetsHaveNoInterior(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	box := Box{Padding: layout.Uniform(maxInt)}
-	if got := box.Overhead(); got != image.Pt(maxInt, maxInt) {
+	box := Box{Padding: layout.Uniform(math.MaxInt)}
+	if got := box.Overhead(); got != image.Pt(math.MaxInt, math.MaxInt) {
 		t.Fatalf("overhead = %v, want saturated extents", got)
 	}
 	if got := box.InnerRect(image.Pt(80, 24)); !got.Empty() {
@@ -50,9 +48,8 @@ func TestExtremeBoxInsetsHaveNoInterior(t *testing.T) {
 }
 
 func TestLineNumberWidthDoesNotWrapAtIntegerLimits(t *testing.T) {
-	maxInt := int(^uint(0) >> 1)
-	want := len(strconv.Itoa(maxInt)) + 1 // the default gap
-	if got := (LineNumbers{First: maxInt}).Width(maxInt); got != want {
+	want := len(strconv.Itoa(math.MaxInt)) + 1 // the default gap
+	if got := (LineNumbers{First: math.MaxInt}).Width(math.MaxInt); got != want {
 		t.Fatalf("line-number width = %d, want %d", got, want)
 	}
 	for _, lines := range []int{math.MinInt, -1, 0, 1} {

@@ -130,7 +130,7 @@ func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 		t.Fatal("worker cancellation not settled")
 	}
 	if len(started) != 2 {
-		t.Fatal("unexpected submission count")
+		t.Fatalf("started %d submissions, want 2", len(started))
 	}
 }
 
