@@ -51,18 +51,18 @@ func newInputReader(fd int) (*inputReader, error) {
 	return &inputReader{input: input, console: console, signal: event}, nil
 }
 
-func (w *inputReader) interruptible() bool { return w.console }
+func (r *inputReader) interruptible() bool { return r.console }
 
-func (w *inputReader) buffered() bool { return len(w.text.records) > 0 }
+func (r *inputReader) buffered() bool { return len(r.text.records) > 0 }
 
-func (w *inputReader) read(_ *os.File) readResult {
-	if !w.console {
+func (r *inputReader) read(_ *os.File) readResult {
+	if !r.console {
 		return readResult{at: time.Now(), err: fmt.Errorf("term: input is not a console: %w", errors.ErrUnsupported)}
 	}
-	if w.buffered() {
-		return w.text.read()
+	if r.buffered() {
+		return r.text.read()
 	}
-	ready, err := w.wait()
+	ready, err := r.wait()
 	if err != nil || !ready {
 		return readResult{at: time.Now(), err: err}
 	}
@@ -70,9 +70,9 @@ func (w *inputReader) read(_ *os.File) readResult {
 	const consoleReadNowait = 0x0002
 	//nolint:gosec // G103: the checked INPUT_RECORD layout and uint32 count remain live through this synchronous kernel call.
 	result, _, cause := readConsoleInputEx.Call(
-		uintptr(w.input),
-		uintptr(unsafe.Pointer(&w.records[0])),
-		uintptr(len(w.records)),
+		uintptr(r.input),
+		uintptr(unsafe.Pointer(&r.records[0])),
+		uintptr(len(r.records)),
 		uintptr(unsafe.Pointer(&count)),
 		consoleReadNowait,
 	)
@@ -83,19 +83,19 @@ func (w *inputReader) read(_ *os.File) readResult {
 		}
 		return readResult{at: at, err: fmt.Errorf("term: read console input: %w", cause)}
 	}
-	if count > uint32(len(w.records)) {
-		return readResult{at: at, err: fmt.Errorf("term: console returned %d records into a %d-record buffer", count, len(w.records))}
+	if count > uint32(len(r.records)) {
+		return readResult{at: at, err: fmt.Errorf("term: console returned %d records into a %d-record buffer", count, len(r.records))}
 	}
-	w.text.records = w.records[:count]
-	w.text.at = at
-	return w.text.read()
+	r.text.records = r.records[:count]
+	r.text.at = at
+	return r.text.read()
 }
 
-func (w *inputReader) reset() { w.text.reset() }
+func (r *inputReader) reset() { r.text.reset() }
 
-func (w *inputReader) wait() (bool, error) {
+func (r *inputReader) wait() (bool, error) {
 	// The first ready handle wins, so a wake-up comes before more records.
-	which, err := windows.WaitForMultipleObjects([]windows.Handle{w.signal, w.input}, false, windows.INFINITE)
+	which, err := windows.WaitForMultipleObjects([]windows.Handle{r.signal, r.input}, false, windows.INFINITE)
 	if err != nil {
 		return false, fmt.Errorf("term: watch the terminal: %w", err)
 	}
@@ -109,27 +109,27 @@ func (w *inputReader) wait() (bool, error) {
 	}
 }
 
-func (w *inputReader) wake() error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.signal == 0 {
+func (r *inputReader) wake() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.signal == 0 {
 		return nil
 	}
-	if err := windows.SetEvent(w.signal); err != nil {
+	if err := windows.SetEvent(r.signal); err != nil {
 		return fmt.Errorf("term: wake input reader: %w", err)
 	}
 	return nil
 }
 
-func (w *inputReader) stop() error { return w.wake() }
+func (r *inputReader) stop() error { return r.wake() }
 
 // close may run only after the reader is done, because Windows reuses closed handles.
-func (w *inputReader) close() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.signal == 0 {
+func (r *inputReader) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.signal == 0 {
 		return
 	}
-	_ = windows.CloseHandle(w.signal)
-	w.signal = 0
+	_ = windows.CloseHandle(r.signal)
+	r.signal = 0
 }

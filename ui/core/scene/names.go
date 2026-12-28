@@ -55,14 +55,14 @@ var stateNames = [...]struct {
 }
 
 // String joins the flags with "|".
-func (state SemanticState) String() string {
+func (s SemanticState) String() string {
 	var names []string
 	for _, flag := range stateNames {
-		if state.Has(flag.state) {
+		if s.Has(flag.state) {
 			names = append(names, flag.name)
 		}
 	}
-	if unknown := state &^ knownStates; unknown != 0 {
+	if unknown := s &^ knownStates; unknown != 0 {
 		names = append(names, "SemanticState(0x"+strconv.FormatUint(uint64(unknown), 16)+")")
 	}
 	return strings.Join(names, "|")

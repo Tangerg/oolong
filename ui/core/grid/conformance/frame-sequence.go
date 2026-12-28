@@ -20,24 +20,24 @@ type frameStyle struct {
 	Strike     bool      `json:"strike"`
 }
 
-func (style frameStyle) gridStyle() grid.Style {
+func (s frameStyle) gridStyle() grid.Style {
 	var out grid.Style
-	if rgb := style.Foreground; rgb != nil {
+	if rgb := s.Foreground; rgb != nil {
 		out.FG = grid.RGBColor(rgb[0], rgb[1], rgb[2])
 	}
-	if rgb := style.Background; rgb != nil {
+	if rgb := s.Background; rgb != nil {
 		out.BG = grid.RGBColor(rgb[0], rgb[1], rgb[2])
 	}
 	for _, attribute := range []struct {
 		set   bool
 		value grid.Attr
 	}{
-		{style.Bold, grid.Bold},
-		{style.Dim, grid.Dim},
-		{style.Italic, grid.Italic},
-		{style.Underline, grid.Underline},
-		{style.Reverse, grid.Reverse},
-		{style.Strike, grid.Strike},
+		{s.Bold, grid.Bold},
+		{s.Dim, grid.Dim},
+		{s.Italic, grid.Italic},
+		{s.Underline, grid.Underline},
+		{s.Reverse, grid.Reverse},
+		{s.Strike, grid.Strike},
 	} {
 		if attribute.set {
 			out.Attr |= attribute.value
@@ -69,12 +69,12 @@ type frameCursor struct {
 	Blink   bool        `json:"blink"`
 }
 
-func (cursor frameCursor) place(view grid.View) {
-	if !cursor.Visible {
+func (c frameCursor) place(view grid.View) {
+	if !c.Visible {
 		return
 	}
 	var shape grid.CursorShape
-	switch cursor.Shape {
+	switch c.Shape {
 	case blockCursor:
 		shape = grid.CursorBlock
 	case underlineCursor:
@@ -84,7 +84,7 @@ func (cursor frameCursor) place(view grid.View) {
 	default:
 		panic("fixture: unspecified cursor shape")
 	}
-	view.PlaceCursor(cursor.X, cursor.Y, grid.CursorStyle{Shape: shape, Blink: cursor.Blink})
+	view.PlaceCursor(c.X, c.Y, grid.CursorStyle{Shape: shape, Blink: c.Blink})
 }
 
 type screenFrame struct {
@@ -259,28 +259,28 @@ func screenTransitions() screenSequence {
 	return sequence
 }
 
-func (sequence *screenSequence) add(frame screenFrame) {
+func (s *screenSequence) add(frame screenFrame) {
 	frame.Rows = slices.Clone(frame.Rows)
 	for index := range frame.Rows {
 		frame.Rows[index] = slices.Clone(frame.Rows[index])
 	}
-	sequence.Frames = append(sequence.Frames, frame)
+	s.Frames = append(s.Frames, frame)
 }
 
-func (sequence *screenSequence) encode() {
+func (s *screenSequence) encode() {
 	diff, full := grid.NewScreen(0, 0), grid.NewScreen(0, 0)
-	for index := range sequence.Frames {
-		frame := &sequence.Frames[index]
+	for index := range s.Frames {
+		frame := &s.Frames[index]
 		frame.Diff = frame.render(diff)
 		full.Invalidate()
 		frame.Full = frame.render(full)
 	}
 }
 
-func (frame screenFrame) render(canvas *grid.Screen) string {
-	canvas.Resize(frame.Size.Columns, frame.Size.Rows)
+func (f screenFrame) render(canvas *grid.Screen) string {
+	canvas.Resize(f.Size.Columns, f.Size.Rows)
 	view := canvas.Frame()
-	for y, row := range frame.Rows {
+	for y, row := range f.Rows {
 		x := 0
 		for _, atom := range row {
 			view.Text(x, y, atom.Text, atom.Style.gridStyle())
@@ -288,7 +288,7 @@ func (frame screenFrame) render(canvas *grid.Screen) string {
 			x += atom.Columns
 		}
 	}
-	frame.Cursor.place(view)
+	f.Cursor.place(view)
 	var output bytes.Buffer
 	check(canvas.Flush(&output))
 	return output.String()

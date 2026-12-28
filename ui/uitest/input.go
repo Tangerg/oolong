@@ -49,9 +49,9 @@ type hostEvent interface {
 
 type physicalEvent struct{ input input.Event }
 
-func (event physicalEvent) deliver(s *eventSource) bool {
+func (e physicalEvent) deliver(s *eventSource) bool {
 	select {
-	case s.events <- event.input:
+	case s.events <- e.input:
 		return true
 	case <-s.done:
 		return false
@@ -60,9 +60,9 @@ func (event physicalEvent) deliver(s *eventSource) bool {
 
 type repaintRequest struct{ reply func(int, int, error) }
 
-func (event repaintRequest) deliver(s *eventSource) bool {
+func (r repaintRequest) deliver(s *eventSource) bool {
 	select {
-	case s.repaints <- event.reply:
+	case s.repaints <- r.reply:
 		return true
 	case <-s.done:
 		return false
@@ -74,11 +74,11 @@ type pointerEvent struct {
 	binding *pointerBinding
 }
 
-func (event pointerEvent) deliver(s *eventSource) bool {
+func (e pointerEvent) deliver(s *eventSource) bool {
 	select {
-	case event.binding.events <- event.input:
+	case e.binding.events <- e.input:
 		return true
-	case <-event.binding.done:
+	case <-e.binding.done:
 		return true
 	case <-s.done:
 		return false

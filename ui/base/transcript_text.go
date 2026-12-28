@@ -290,10 +290,10 @@ func (m *transcriptTextMap) caret(position text.Position) image.Point {
 	return image.Pt(layout.Translate(row.Offset, column), i)
 }
 
-func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to int) []image.Rectangle {
-	m := b.mapping
-	first := max(from, b.top) - b.top
-	last := min(to-b.top, m.rows.Len())
+func (p placed) appendRects(out []image.Rectangle, selected text.Range, from, to int) []image.Rectangle {
+	m := p.mapping
+	first := max(from, p.top) - p.top
+	last := min(to-p.top, m.rows.Len())
 	for i := first; i < last; i++ {
 		row := m.rows.At(i)
 		start := row.start()
@@ -313,7 +313,7 @@ func (b placed) appendRects(out []image.Rectangle, selected text.Range, from, to
 		left := layout.Translate(row.Offset, row.Content.ColumnOf(from))
 		right := layout.Translate(row.Offset, row.Content.ColumnOf(to))
 		if left < right {
-			out = append(out, image.Rect(left, b.top+i, right, b.top+i+1))
+			out = append(out, image.Rect(left, p.top+i, right, p.top+i+1))
 		}
 	}
 	return out

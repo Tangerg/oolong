@@ -159,28 +159,28 @@ type Scene struct {
 	sequence uint64
 }
 
-func (r *Scene) Draw(view grid.View) {
-	r.scope.requireOpen()
-	r.FlushNotifications()
-	prepared, err := r.Prepare(view)
+func (s *Scene) Draw(view grid.View) {
+	s.scope.requireOpen()
+	s.FlushNotifications()
+	prepared, err := s.Prepare(view)
 	if err != nil {
 		panic(err)
 	}
-	r.sequence++
-	prepared.Commit(r.sequence)
-	r.Wrote(r.sequence)
+	s.sequence++
+	prepared.Commit(s.sequence)
+	s.Wrote(s.sequence)
 }
 
-func (r *Scene) SetContent(value any) {
-	if err := r.Root.SetContent(r.scope.Element(value)); err != nil {
+func (s *Scene) SetContent(value any) {
+	if err := s.Root.SetContent(s.scope.Element(value)); err != nil {
 		panic(err)
 	}
-	r.FlushNotifications()
+	s.FlushNotifications()
 }
 
-func (r *Scene) Close() {
-	root := r.Root
-	r.Root, r.scope = nil, nil
+func (s *Scene) Close() {
+	root := s.Root
+	s.Root, s.scope = nil, nil
 	root.Close()
 }
 

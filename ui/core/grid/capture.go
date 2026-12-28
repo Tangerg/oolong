@@ -251,15 +251,15 @@ func (b *frozenBuilder) finish() Frozen {
 	return f
 }
 
-func (cfg CaptureConfig) normalized() (CaptureConfig, error) {
-	if err := ValidateTerminalSize(cfg.Width, 1); err != nil {
+func (c CaptureConfig) normalized() (CaptureConfig, error) {
+	if err := ValidateTerminalSize(c.Width, 1); err != nil {
 		return CaptureConfig{}, err
 	}
-	if cfg.MaxBytes < 0 {
+	if c.MaxBytes < 0 {
 		return CaptureConfig{}, errors.New("grid: negative capture budget")
 	}
-	cfg.MaxBytes = cmp.Or(cfg.MaxBytes, defaultCaptureBytes)
-	return cfg, nil
+	c.MaxBytes = cmp.Or(c.MaxBytes, defaultCaptureBytes)
+	return c, nil
 }
 
 // Width is the width the content was captured at. [Frozen.Rows] can use another.
@@ -337,11 +337,11 @@ func (f Frozen) reflow(width int, yield func(parts []frozenPart, columns int)) {
 
 // Atoms are written together only if the terminal cannot join them. One-byte
 // content is printable ASCII, which never joins.
-func (part frozenPart) paint(p *painter) {
-	run, text := part.run, part.text
+func (fp frozenPart) paint(p *painter) {
+	run, text := fp.run, fp.text
 	cells := run.span.width()
-	if part.atoms == 1 || run.size <= 1 || grapheme.Separable(text) {
-		p.run(text, run.size, cells*part.atoms, run.style, run.link)
+	if fp.atoms == 1 || run.size <= 1 || grapheme.Separable(text) {
+		p.run(text, run.size, cells*fp.atoms, run.style, run.link)
 		return
 	}
 	for len(text) > 0 {
@@ -350,9 +350,9 @@ func (part frozenPart) paint(p *painter) {
 	}
 }
 
-func (part frozenPart) appendCells(dst []Cell) []Cell {
-	run, text := part.run, part.text
-	for range part.atoms {
+func (fp frozenPart) appendCells(dst []Cell) []Cell {
+	run, text := fp.run, fp.text
+	for range fp.atoms {
 		dst = append(dst, Cell{content: text[:run.size], Style: run.style, span: run.span, Link: run.link})
 		text = text[run.size:]
 		for offset := span(1); offset <= run.span; offset++ {

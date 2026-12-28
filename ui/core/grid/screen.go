@@ -32,9 +32,9 @@ type Screen struct {
 func NewScreen(w, h int) *Screen { return (NativeTarget{}).Screen(w, h) }
 
 // Screen returns a canvas that accepts native resources of target.
-func (target NativeTarget) Screen(w, h int) *Screen {
+func (t NativeTarget) Screen(w, h int) *Screen {
 	return &Screen{
-		frameBuffer: newFrameBuffer(w, h, target),
+		frameBuffer: newFrameBuffer(w, h, t),
 		full:        true,
 	}
 }

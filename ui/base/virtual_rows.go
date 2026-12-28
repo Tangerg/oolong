@@ -15,18 +15,18 @@ type virtualRows struct {
 	rows, known int
 }
 
-func (n *virtualRows) extent(estimated int) int {
-	if n == nil {
+func (r *virtualRows) extent(estimated int) int {
+	if r == nil {
 		return estimated
 	}
-	return n.rows
+	return r.rows
 }
 
-func (n *virtualRows) count() int {
-	if n == nil {
+func (r *virtualRows) count() int {
+	if r == nil {
 		return 0
 	}
-	return n.known
+	return r.known
 }
 
 type virtualMeasure struct {

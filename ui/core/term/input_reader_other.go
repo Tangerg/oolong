@@ -14,18 +14,18 @@ type inputReader struct{}
 
 func newInputReader(int) (*inputReader, error) { return &inputReader{}, nil }
 
-func (w *inputReader) interruptible() bool { return false }
+func (r *inputReader) interruptible() bool { return false }
 
-func (w *inputReader) read(*os.File) readResult {
+func (r *inputReader) read(*os.File) readResult {
 	return readResult{at: time.Now(), err: errors.ErrUnsupported}
 }
 
-func (w *inputReader) reset() {}
+func (r *inputReader) reset() {}
 
-func (w *inputReader) buffered() bool { return false }
+func (r *inputReader) buffered() bool { return false }
 
-func (w *inputReader) wake() error { return nil }
+func (r *inputReader) wake() error { return nil }
 
-func (w *inputReader) stop() error { return nil }
+func (r *inputReader) stop() error { return nil }
 
-func (w *inputReader) close() {}
+func (r *inputReader) close() {}

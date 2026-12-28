@@ -25,7 +25,7 @@ type inputReader struct {
 	out int
 }
 
-func (w *inputReader) interruptible() bool { return true }
+func (r *inputReader) interruptible() bool { return true }
 
 func newInputReader(fd int) (*inputReader, error) {
 	// On some systems, creating the pipe and setting close-on-exec are two steps.
@@ -48,8 +48,8 @@ func newInputReader(fd int) (*inputReader, error) {
 }
 
 // read cannot block once wait succeeds, because no other goroutine reads the terminal.
-func (w *inputReader) read(in *os.File) readResult {
-	ready, err := w.wait()
+func (r *inputReader) read(in *os.File) readResult {
+	ready, err := r.wait()
 	if err != nil || !ready {
 		return readResult{at: time.Now(), err: err}
 	}
@@ -58,18 +58,18 @@ func (w *inputReader) read(in *os.File) readResult {
 	return readResult{data: buf[:n], at: time.Now(), err: err}
 }
 
-func (w *inputReader) reset() {}
+func (r *inputReader) reset() {}
 
-func (w *inputReader) buffered() bool { return false }
+func (r *inputReader) buffered() bool { return false }
 
-func (w *inputReader) wait() (bool, error) {
-	terminal, ok := pollFd(w.fd)
+func (r *inputReader) wait() (bool, error) {
+	terminal, ok := pollFd(r.fd)
 	if !ok {
-		return false, fmt.Errorf("term: watch the terminal: descriptor %d is out of range", w.fd)
+		return false, fmt.Errorf("term: watch the terminal: descriptor %d is out of range", r.fd)
 	}
-	wake, ok := pollFd(w.in)
+	wake, ok := pollFd(r.in)
 	if !ok {
-		return false, fmt.Errorf("term: watch the terminal: descriptor %d is out of range", w.in)
+		return false, fmt.Errorf("term: watch the terminal: descriptor %d is out of range", r.in)
 	}
 	fds := []unix.PollFd{terminal, wake}
 	for {
@@ -80,7 +80,7 @@ func (w *inputReader) wait() (bool, error) {
 			return false, fmt.Errorf("term: watch the terminal: %w", err)
 		}
 		if fds[1].Revents != 0 {
-			return false, w.drain()
+			return false, r.drain()
 		}
 		if fds[0].Revents != 0 {
 			// This includes a hangup, which the read reports.
@@ -90,14 +90,14 @@ func (w *inputReader) wait() (bool, error) {
 }
 
 // wake succeeds on a full pipe, which already holds a wake-up.
-func (w *inputReader) wake() error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.out < 0 {
+func (r *inputReader) wake() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.out < 0 {
 		return nil
 	}
 	for {
-		_, err := unix.Write(w.out, []byte{0})
+		_, err := unix.Write(r.out, []byte{0})
 		switch {
 		case err == nil, errors.Is(err, unix.EAGAIN):
 			return nil
@@ -110,17 +110,17 @@ func (w *inputReader) wake() error {
 }
 
 // stop closes the sending end, which wakes the reader even if the pipe is full.
-func (w *inputReader) stop() error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return closePipeEnd(&w.out)
+func (r *inputReader) stop() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return closePipeEnd(&r.out)
 }
 
-func (w *inputReader) close() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	_ = closePipeEnd(&w.out)
-	_ = closePipeEnd(&w.in)
+func (r *inputReader) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_ = closePipeEnd(&r.out)
+	_ = closePipeEnd(&r.in)
 }
 
 func closePipeEnd(fd *int) error {
@@ -133,10 +133,10 @@ func closePipeEnd(fd *int) error {
 }
 
 // drain empties the pipe, so that an old wake-up cannot end a later wait.
-func (w *inputReader) drain() error {
+func (r *inputReader) drain() error {
 	var buf [16]byte
 	for {
-		n, err := unix.Read(w.in, buf[:])
+		n, err := unix.Read(r.in, buf[:])
 		switch {
 		case errors.Is(err, unix.EINTR):
 			continue

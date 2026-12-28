@@ -298,8 +298,8 @@ type terminalInput struct {
 	err    error
 }
 
-func (s *terminalInput) Events() <-chan input.Event { return s.events }
-func (s *terminalInput) Err() error                 { return s.err }
+func (i *terminalInput) Events() <-chan input.Event { return i.events }
+func (i *terminalInput) Err() error                 { return i.err }
 
 // Input returns the event stream. Its Err is valid once Events is closed.
 func (t *Terminal) Input() input.Source { return t.source }

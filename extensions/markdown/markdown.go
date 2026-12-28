@@ -27,12 +27,12 @@ type Snapshot struct {
 }
 
 // Blocks returns the top-level blocks. A list item is one block together with its children.
-func (d *Snapshot) Blocks() []Block {
-	if d == nil {
+func (s *Snapshot) Blocks() []Block {
+	if s == nil {
 		return nil
 	}
-	blocks := make([]Block, d.blocks.Len())
-	for i, block := range d.blocks.From(0) {
+	blocks := make([]Block, s.blocks.Len())
+	for i, block := range s.blocks.From(0) {
 		blocks[i] = block
 	}
 	return blocks
@@ -77,13 +77,13 @@ func ownedRows(shared persistent.Sequence[text.Row]) []text.Row {
 }
 
 // HeightForWidth panics if the number of rows overflows an int.
-func (d *Snapshot) HeightForWidth(width int) int { return d.arrange(width).height }
+func (s *Snapshot) HeightForWidth(width int) int { return s.arrange(width).height }
 
 // Draw uses the full width of the view even where it is clipped. It panics if the number of
 // rows overflows an int.
-func (d *Snapshot) Draw(v grid.View) {
+func (s *Snapshot) Draw(v grid.View) {
 	width, _ := v.Size()
-	d.arrange(width).Draw(v)
+	s.arrange(width).Draw(v)
 }
 
 // HeightForWidth ignores the width, because the layout has a fixed one.
@@ -111,14 +111,14 @@ func (d *documentLayout) Draw(v grid.View) {
 
 // Rows returns a copy. Its rows share an allocation, so use [text.Row.Clone] to keep a
 // single one. It panics if the number of rows overflows an int.
-func (d *Snapshot) Rows(width int) []text.Row {
-	return d.arrange(width).Rows(width)
+func (s *Snapshot) Rows(width int) []text.Row {
+	return s.arrange(width).Rows(width)
 }
 
 // RowSequence shares the rows, which must not be changed. It panics if the number of rows
 // overflows an int.
-func (d *Snapshot) RowSequence(width int) persistent.Sequence[text.Row] {
-	return d.arrange(width).RowSequence(width)
+func (s *Snapshot) RowSequence(width int) persistent.Sequence[text.Row] {
+	return s.arrange(width).RowSequence(width)
 }
 
 func (d *documentLayout) Rows(width int) []text.Row { return ownedRows(d.RowSequence(width)) }
@@ -128,8 +128,8 @@ func (d *documentLayout) RowSequence(int) persistent.Sequence[text.Row] {
 	return rows
 }
 
-func (d *Snapshot) arrange(width int) *documentLayout {
-	result, _ := d.prepareLayout(context.Background(), width)
+func (s *Snapshot) arrange(width int) *documentLayout {
+	result, _ := s.prepareLayout(context.Background(), width)
 	return result
 }
 
@@ -142,8 +142,8 @@ var (
 // between blocks. A width of zero or less gives no rows. A layout for another width can
 // replace the result, so read it with [Snapshot.PreparedLayout]. It panics if the number of
 // rows overflows an int.
-func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
-	layout, err := d.prepareLayout(ctx, width)
+func (s *Snapshot) PrepareWidth(ctx context.Context, width int) error {
+	layout, err := s.prepareLayout(ctx, width)
 	if err != nil {
 		return err
 	}
@@ -154,37 +154,37 @@ func (d *Snapshot) PrepareWidth(ctx context.Context, width int) error {
 // PreparedLayout returns the layout for a width if [Snapshot.PrepareWidth] has finished it,
 // and does no work itself. The layout stays valid when the snapshot is laid out for another
 // width. It implements [text.SequenceProjector].
-func (d *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
-	if d == nil {
+func (s *Snapshot) PreparedLayout(width int) (grid.Drawable, bool) {
+	if s == nil {
 		return &documentLayout{}, true
 	}
-	result := d.layout.Load()
+	result := s.layout.Load()
 	if result == nil || result.width != width || result.rows.Load() == nil {
 		return nil, false
 	}
 	return result, true
 }
 
-func (d *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayout, error) {
+func (s *Snapshot) prepareLayout(ctx context.Context, width int) (*documentLayout, error) {
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
-	if d == nil {
+	if s == nil {
 		return &documentLayout{}, nil
 	}
-	previous := d.layout.Load()
+	previous := s.layout.Load()
 	if previous != nil && previous.width == width {
 		return previous, nil
 	}
 	placement := arrangement{width: width, places: new(persistent.Builder[placedBlock])}
-	if _, err := placement.extend(ctx, d.blocks, 0, nil); err != nil {
+	if _, err := placement.extend(ctx, s.blocks, 0, nil); err != nil {
 		return nil, err
 	}
 	result := placement.layout()
 	// Another goroutine may have stored a layout for this width, which can already have its
 	// rows.
-	for !d.layout.CompareAndSwap(previous, result) {
-		previous = d.layout.Load()
+	for !s.layout.CompareAndSwap(previous, result) {
+		previous = s.layout.Load()
 		if previous != nil && previous.width == width {
 			return previous, nil
 		}
@@ -225,7 +225,7 @@ func (a *arrangement) extend(ctx context.Context, blocks persistent.Sequence[Blo
 
 // carry takes over the first kept blocks from an earlier layout. The next block gets its
 // own earlier layout, to find out which of its rows are still the same.
-func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int) error {
+func (s *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int) error {
 	if earlier == nil {
 		return nil
 	}
@@ -241,7 +241,7 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 			prior = &next.layout
 		}
 	}
-	keptRows, err := placement.extend(ctx, d.blocks, kept, prior)
+	keptRows, err := placement.extend(ctx, s.blocks, kept, prior)
 	if err != nil {
 		return err
 	}
@@ -251,7 +251,7 @@ func (d *Snapshot) carry(ctx context.Context, earlier *documentLayout, kept int)
 			return err
 		}
 	}
-	d.layout.Store(result)
+	s.layout.Store(result)
 	return nil
 }
 

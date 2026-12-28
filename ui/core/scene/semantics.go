@@ -61,7 +61,7 @@ const (
 	knownStates SemanticState = 1<<iota - 1
 )
 
-func (state SemanticState) Has(flags SemanticState) bool { return flags != 0 && state&flags == flags }
+func (s SemanticState) Has(flags SemanticState) bool { return flags != 0 && s&flags == flags }
 
 const sceneStates = StateFocused | StateDisabled
 

@@ -35,9 +35,9 @@ type Inline struct {
 func NewInline(w, h int) *Inline { return (NativeTarget{}).Inline(w, h) }
 
 // Inline returns a canvas that accepts native resources of target.
-func (target NativeTarget) Inline(w, h int) *Inline {
+func (t NativeTarget) Inline(w, h int) *Inline {
 	return &Inline{
-		frameBuffer: newFrameBuffer(w, h, target),
+		frameBuffer: newFrameBuffer(w, h, t),
 		anchor:      inlineAnchor{full: true},
 	}
 }

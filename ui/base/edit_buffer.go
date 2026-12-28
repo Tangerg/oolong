@@ -50,10 +50,10 @@ func (p editPatch) exchange(b editBuffer, preview bool) (editBuffer, editPatch) 
 	return next, undo
 }
 
-func (s *editBuffer) replacement(start, end text.Position, value string, insert []elementMark) (editPatch, ChangeMap, text.Position) {
-	patch, caret := s.linePatch(start, end, value)
-	edit := text.Edit{Start: patch.start.offset + start.Byte, End: s.offsetOf(end), Text: value}
-	patch.marks = slices.Clone(s.marks)
+func (b *editBuffer) replacement(start, end text.Position, value string, insert []elementMark) (editPatch, ChangeMap, text.Position) {
+	patch, caret := b.linePatch(start, end, value)
+	edit := text.Edit{Start: patch.start.offset + start.Byte, End: b.offsetOf(end), Text: value}
+	patch.marks = slices.Clone(b.marks)
 	for i, m := range patch.marks {
 		if m.Start == edit.End {
 			patch.marks[i].Kind.leading = false
@@ -63,28 +63,28 @@ func (s *editBuffer) replacement(start, end text.Position, value string, insert 
 		}
 	}
 	if len(patch.marks) > 0 {
-		patch.marks = edit.Shift(patch.marks, s.byteLength())
+		patch.marks = edit.Shift(patch.marks, b.byteLength())
 	}
 	if len(insert) > 0 {
-		where, _ := slices.BinarySearchFunc(patch.marks, insert[0], func(a, b elementMark) int { return a.Start - b.Start })
+		where, _ := slices.BinarySearchFunc(patch.marks, insert[0], func(mark, target elementMark) int { return mark.Start - target.Start })
 		patch.marks = slices.Insert(patch.marks, where, insert...)
 	}
 	return patch, singleChange(edit.Start, edit.End, edit.Start+len(value)), caret
 }
 
-func (s *editBuffer) linePatch(start, end text.Position, value string) (editPatch, text.Position) {
+func (b *editBuffer) linePatch(start, end text.Position, value string) (editPatch, text.Position) {
 	patch := editPatch{
-		start: lineOrigin{line: start.Line, offset: s.offsetOf(start) - start.Byte},
+		start: lineOrigin{line: start.Line, offset: b.offsetOf(start) - start.Byte},
 		count: end.Line - start.Line + 1,
 		lines: make([]string, strings.Count(value, "\n")+1),
 	}
 	last := len(patch.lines) - 1
-	tail := s.lines[end.Line][end.Byte:]
+	tail := b.lines[end.Line][end.Byte:]
 	line := 0
 	for part := range strings.SplitSeq(value, "\n") {
 		var prefix, suffix string
 		if line == 0 {
-			prefix = s.lines[start.Line][:start.Byte]
+			prefix = b.lines[start.Line][:start.Byte]
 		}
 		if line == last {
 			suffix = tail
@@ -96,38 +96,38 @@ func (s *editBuffer) linePatch(start, end text.Position, value string) (editPatc
 	return patch, caret
 }
 
-func (s *editBuffer) end() text.Position {
-	last := len(s.lines) - 1
-	return text.Position{Line: last, Byte: len(s.lines[last])}
+func (b *editBuffer) end() text.Position {
+	last := len(b.lines) - 1
+	return text.Position{Line: last, Byte: len(b.lines[last])}
 }
 
-func (s *editBuffer) byteLength() int {
-	return s.offsetOf(s.end())
+func (b *editBuffer) byteLength() int {
+	return b.offsetOf(b.end())
 }
 
-func (s *editBuffer) offsetOf(c text.Position) int {
-	if c.Line < s.origin.line {
-		return offsetInLines(s.lines, c)
+func (b *editBuffer) offsetOf(c text.Position) int {
+	if c.Line < b.origin.line {
+		return offsetInLines(b.lines, c)
 	}
-	c.Line -= s.origin.line
-	return s.origin.offset + offsetInLines(s.lines[s.origin.line:], c)
+	c.Line -= b.origin.line
+	return b.origin.offset + offsetInLines(b.lines[b.origin.line:], c)
 }
 
-func (s *editBuffer) caretAt(at int) text.Position {
-	row := s.origin.seek(s.lines, at)
-	return text.Position{Line: row.line, Byte: min(max(at-row.offset, 0), len(s.lines[row.line]))}
+func (b *editBuffer) caretAt(at int) text.Position {
+	row := b.origin.seek(b.lines, at)
+	return text.Position{Line: row.line, Byte: min(max(at-row.offset, 0), len(b.lines[row.line]))}
 }
 
-// seek finds the line that contains at. Starting from p saves a scan from the top.
-func (p lineOrigin) seek(lines []string, at int) lineOrigin {
-	if at < p.offset {
-		p = lineOrigin{}
+// seek finds the line that contains at. Starting from o saves a scan from the top.
+func (o lineOrigin) seek(lines []string, at int) lineOrigin {
+	if at < o.offset {
+		o = lineOrigin{}
 	}
-	for p.line < len(lines)-1 && at > p.offset+len(lines[p.line]) {
-		p.offset += len(lines[p.line]) + 1
-		p.line++
+	for o.line < len(lines)-1 && at > o.offset+len(lines[o.line]) {
+		o.offset += len(lines[o.line]) + 1
+		o.line++
 	}
-	return p
+	return o
 }
 
 func offsetInLines(lines []string, c text.Position) int {
@@ -139,17 +139,17 @@ func offsetInLines(lines []string, c text.Position) int {
 	return at + min(max(c.Byte, 0), len(lines[line]))
 }
 
-func (s *editBuffer) textBetween(start, end text.Position) string {
+func (b *editBuffer) textBetween(start, end text.Position) string {
 	if start.Line == end.Line {
-		return s.lines[start.Line][start.Byte:end.Byte]
+		return b.lines[start.Line][start.Byte:end.Byte]
 	}
-	var b strings.Builder
-	b.WriteString(s.lines[start.Line][start.Byte:])
+	var out strings.Builder
+	out.WriteString(b.lines[start.Line][start.Byte:])
 	for i := start.Line + 1; i < end.Line; i++ {
-		b.WriteByte('\n')
-		b.WriteString(s.lines[i])
+		out.WriteByte('\n')
+		out.WriteString(b.lines[i])
 	}
-	b.WriteByte('\n')
-	b.WriteString(s.lines[end.Line][:end.Byte])
-	return b.String()
+	out.WriteByte('\n')
+	out.WriteString(b.lines[end.Line][:end.Byte])
+	return out.String()
 }

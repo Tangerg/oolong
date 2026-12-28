@@ -109,11 +109,11 @@ func completeText(s string) int {
 // joining them.
 type fragments struct{ prefix, chunk string }
 
-func (s fragments) at(i int) byte {
-	if i < len(s.prefix) {
-		return s.prefix[i]
+func (f fragments) at(i int) byte {
+	if i < len(f.prefix) {
+		return f.prefix[i]
 	}
-	return s.chunk[i-len(s.prefix)]
+	return f.chunk[i-len(f.prefix)]
 }
 
 type boundary struct {

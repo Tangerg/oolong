@@ -60,14 +60,14 @@ func (e *Editor) Target() EditTarget {
 }
 
 // Current reports whether e has stayed at the target.
-func (p EditTarget) Current(e *Editor) bool {
-	if p.view == nil || p.view != e || p != e.Target() {
+func (t EditTarget) Current(e *Editor) bool {
+	if t.view == nil || t.view != e || t != e.Target() {
 		return false
 	}
-	if p.mount.IsZero() {
+	if t.mount.IsZero() {
 		return !e.element.HasBeenAttached()
 	}
-	return p.mount.Valid()
+	return t.mount.Valid()
 }
 
 // ClipboardError returns the error of the last copy, cut or paste by key. [Editor.Copy],

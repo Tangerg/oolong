@@ -61,43 +61,43 @@ func NewMatcher(pattern string) Matcher {
 	return Matcher{pattern: pattern, first: first, literal: unicode.SimpleFold(first) == first}
 }
 
-func (q *Matcher) Pattern() string { return q.pattern }
+func (m *Matcher) Pattern() string { return m.pattern }
 
 // Score is [Score] for this pattern. The result owns its offsets.
-func (q *Matcher) Score(candidate string) (Match, bool) {
-	return q.match(candidate, true)
+func (m *Matcher) Score(candidate string) (Match, bool) {
+	return m.match(candidate, true)
 }
 
 // BestScore is the highest score among the candidates that match.
-func (q *Matcher) BestScore(candidates []string) (int, bool) {
+func (m *Matcher) BestScore(candidates []string) (int, bool) {
 	var best int
 	var found bool
 	for _, candidate := range candidates {
-		if m, ok := q.match(candidate, false); ok {
-			best, found = max(best, m.Score), true
+		if match, ok := m.match(candidate, false); ok {
+			best, found = max(best, match.Score), true
 		}
 	}
 	return best, found
 }
 
-func (q *Matcher) match(candidate string, offsets bool) (Match, bool) {
-	if q.pattern == "" {
+func (m *Matcher) match(candidate string, offsets bool) (Match, bool) {
+	if m.pattern == "" {
 		return Match{}, true
 	}
-	if q.runes > len(candidate) || q.literal && !strings.ContainsRune(candidate, q.first) {
+	if m.runes > len(candidate) || m.literal && !strings.ContainsRune(candidate, m.first) {
 		return Match{}, false
 	}
 	var points []matchPoint
 	var best Match
-	for first := range anchors(candidate, q.first) {
+	for first := range anchors(candidate, m.first) {
 		if points == nil {
-			points = q.positions(len(candidate) - first.offset)
+			points = m.positions(len(candidate) - first.offset)
 			if points == nil {
 				break
 			}
 		}
 		points[0] = first
-		score, ok := extend(candidate, q.needle, points)
+		score, ok := extend(candidate, m.needle, points)
 		if !ok {
 			// Every later anchor starts inside this failed suffix.
 			break
@@ -119,22 +119,22 @@ func (q *Matcher) match(candidate string, offsets bool) (Match, bool) {
 	return best, best.Score != 0
 }
 
-func (q *Matcher) positions(available int) []matchPoint {
+func (m *Matcher) positions(available int) []matchPoint {
 	// Many candidates match the first character and are too short for the rest, so nothing
 	// is allocated before the pattern can fit.
-	if q.runes == 0 {
-		q.runes = utf8.RuneCountInString(q.pattern)
+	if m.runes == 0 {
+		m.runes = utf8.RuneCountInString(m.pattern)
 	}
-	if q.runes > available {
+	if m.runes > available {
 		return nil
 	}
-	if q.scratch == nil {
-		q.needle = []rune(q.pattern)
-		q.scratch = make([]matchPoint, q.runes)
+	if m.scratch == nil {
+		m.needle = []rune(m.pattern)
+		m.scratch = make([]matchPoint, m.runes)
 	} else {
-		clear(q.scratch)
+		clear(m.scratch)
 	}
-	return q.scratch
+	return m.scratch
 }
 
 type matchPoint struct {
@@ -261,8 +261,8 @@ func FilterFunc[T any](pattern string, items []T, text func(T) string) []Ranked 
 
 // Rank returns the indices of the matching items in the order of [FilterFunc], without
 // collecting offsets.
-func (q *Matcher) Rank[T any](items []T, text func(T) string) []int {
-	ranked := q.ranked(items, text, false)
+func (m *Matcher) Rank[T any](items []T, text func(T) string) []int {
+	ranked := m.ranked(items, text, false)
 	indices := make([]int, len(ranked))
 	for i, hit := range ranked {
 		indices[i] = hit.Index
@@ -270,8 +270,8 @@ func (q *Matcher) Rank[T any](items []T, text func(T) string) []int {
 	return indices
 }
 
-func (q *Matcher) ranked[T any](items []T, text func(T) string, offsets bool) []Ranked {
-	if q.pattern == "" {
+func (m *Matcher) ranked[T any](items []T, text func(T) string, offsets bool) []Ranked {
+	if m.pattern == "" {
 		all := make([]Ranked, len(items))
 		for i := range all {
 			all[i].Index = i
@@ -280,12 +280,12 @@ func (q *Matcher) ranked[T any](items []T, text func(T) string, offsets bool) []
 	}
 	out := []Ranked{}
 	for i, item := range items {
-		if m, ok := q.match(text(item), offsets); ok {
+		if match, ok := m.match(text(item), offsets); ok {
 			if len(out) == cap(out) {
 				// Never reserve more than the candidates that are left.
 				out = slices.Grow(out, min(len(out)+1, len(items)-i))
 			}
-			out = append(out, Ranked{Index: i, Match: m})
+			out = append(out, Ranked{Index: i, Match: match})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Ranked) int {

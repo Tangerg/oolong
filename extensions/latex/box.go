@@ -79,15 +79,15 @@ func stack(numerator, denominator box, rule bool, glyphs Glyphs, style grid.Styl
 
 // withScripts keeps the class of the base. With scripts behind it, a name no longer ends in
 // a letter.
-func (base item) withScripts(upper, lower box) item {
+func (i item) withScripts(upper, lower box) item {
 	if upper.empty() && lower.empty() {
-		return base
+		return i
 	}
-	x := base.width
-	base.add(upper, x, -1-upper.below)
-	base.add(lower, x, 1+lower.above)
-	base.trailing = blank
-	return base
+	x := i.width
+	i.add(upper, x, -1-upper.below)
+	i.add(lower, x, 1+lower.above)
+	i.trailing = blank
+	return i
 }
 
 func annotated(base, annotation box) box {

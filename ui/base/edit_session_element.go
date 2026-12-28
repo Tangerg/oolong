@@ -75,8 +75,8 @@ func (s *EditSession) normalizeCaret(at text.Position, affinity text.Affinity) t
 	return at
 }
 
-func (s *editBuffer) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {
-	el, ok := s.elementIn(line, byteOffset, byteOffset)
+func (b *editBuffer) snapElementBoundary(line, byteOffset int, affinity text.Affinity) int {
+	el, ok := b.elementIn(line, byteOffset, byteOffset)
 	if !ok {
 		return byteOffset
 	}
@@ -87,24 +87,24 @@ func (s *editBuffer) snapElementBoundary(line, byteOffset int, affinity text.Aff
 }
 
 // elementIn checks a single mark, because marks are ordered, disjoint and within one line.
-func (s *editBuffer) elementIn(line, start, end int) (Element, bool) {
-	if len(s.marks) == 0 {
+func (b *editBuffer) elementIn(line, start, end int) (Element, bool) {
+	if len(b.marks) == 0 {
 		return Element{}, false
 	}
-	offset := s.offsetOf(text.Position{Line: line})
-	i := sort.Search(len(s.marks), func(i int) bool { return s.marks[i].End > offset+start })
-	if i == len(s.marks) || !s.marks[i].Intersects(offset+start, offset+end) {
+	offset := b.offsetOf(text.Position{Line: line})
+	i := sort.Search(len(b.marks), func(i int) bool { return b.marks[i].End > offset+start })
+	if i == len(b.marks) || !b.marks[i].Intersects(offset+start, offset+end) {
 		return Element{}, false
 	}
-	m := s.marks[i]
-	return s.element(m, lineOrigin{line: line, offset: offset}), true
+	m := b.marks[i]
+	return b.element(m, lineOrigin{line: line, offset: offset}), true
 }
 
-func (s *editBuffer) settleMarks() {
-	row := s.origin
-	s.marks = slices.DeleteFunc(s.marks, func(m elementMark) bool {
-		row = row.seek(s.lines, m.Start)
-		line := s.lines[row.line]
+func (b *editBuffer) settleMarks() {
+	row := b.origin
+	b.marks = slices.DeleteFunc(b.marks, func(m elementMark) bool {
+		row = row.seek(b.lines, m.Start)
+		line := b.lines[row.line]
 		return !text.IsClusterBoundary(line, m.Start-row.offset) || !text.IsClusterBoundary(line, m.End-row.offset)
 	})
 }
@@ -158,7 +158,7 @@ func (s *EditSession) newElement(at int, left, right string, spec ElementSpec) (
 }
 
 // element returns a body that still refers to the line. Clone it before it leaves the package.
-func (s *editBuffer) element(m elementMark, row lineOrigin) Element {
+func (b *editBuffer) element(m elementMark, row lineOrigin) Element {
 	start, end := m.Start-row.offset, m.End-row.offset
 	return Element{
 		ID:    m.Kind.ElementID,
@@ -166,7 +166,7 @@ func (s *editBuffer) element(m elementMark, row lineOrigin) Element {
 		Line:  row.line,
 		Start: start,
 		End:   end,
-		body:  s.lines[row.line][start:end],
+		body:  b.lines[row.line][start:end],
 	}
 }
 

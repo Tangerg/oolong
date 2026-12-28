@@ -20,16 +20,16 @@ type IncrementalRenderer func(context.Context, string, *Snapshot) (*Snapshot, er
 // The cost then depends on the last block, and for an open fence on its new lines, but not
 // on the length of the document. A new link definition, or a change in the numbers or the
 // spacing of an open list, renders everything again. Later changes of look have no effect.
-func (look Look) Incremental() IncrementalRenderer {
-	frozen := cloneLook(look)
+func (l Look) Incremental() IncrementalRenderer {
+	frozen := cloneLook(l)
 	return func(ctx context.Context, source string, earlier *Snapshot) (*Snapshot, error) {
 		return render(ctx, source, &frozen, earlier)
 	}
 }
 
 // Renderer is [Look.Incremental] for a [content.Registry].
-func (look Look) Renderer() content.Renderer {
-	prepare := look.Incremental()
+func (l Look) Renderer() content.Renderer {
+	prepare := l.Incremental()
 	return func(ctx context.Context, source string, earlier grid.Drawable) (grid.Drawable, error) {
 		previous, _ := earlier.(*Snapshot)
 		snapshot, err := prepare(ctx, source, previous)

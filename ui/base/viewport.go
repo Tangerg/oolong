@@ -56,33 +56,33 @@ func NewViewport(config ViewportConfig) *Viewport {
 	return p
 }
 
-func (p *Viewport) resume(event scene.Event) scene.EventResult { return p.keys.resume(event) }
+func (v *Viewport) resume(event scene.Event) scene.EventResult { return v.keys.resume(event) }
 
-func (p *Viewport) handleEvent(event scene.Event) scene.EventResult {
+func (v *Viewport) handleEvent(event scene.Event) scene.EventResult {
 	if mouse, ok := event.Input().(input.Mouse); ok {
-		return event.Result(p.filled() && p.scroll.HandleWheel(mouse))
+		return event.Result(v.filled() && v.scroll.HandleWheel(mouse))
 	}
-	return p.keys.Answer(event)
+	return v.keys.Answer(event)
 }
 
-func (p *Viewport) Element() scene.Element { return p.group.Element() }
+func (v *Viewport) Element() scene.Element { return v.group.Element() }
 
 // Bindings uses [DefaultScrollKeys] until a map is set.
-func (p *Viewport) Bindings() *Bindings { return p.keys }
+func (v *Viewport) Bindings() *Bindings { return v.keys }
 
-func (p *Viewport) Content() scene.Element { return childslot.Content(p.group) }
+func (v *Viewport) Content() scene.Element { return childslot.Content(v.group) }
 
-func (p *Viewport) filled() bool { return !p.Content().IsZero() }
+func (v *Viewport) filled() bool { return !v.Content().IsZero() }
 
 // SetContent panics if content is mounted elsewhere.
-func (p *Viewport) SetContent(content scene.Element) {
-	childslot.Set(p.group, content)
+func (v *Viewport) SetContent(content scene.Element) {
+	childslot.Set(v.group, content)
 }
 
-func (p *Viewport) Scroll() *Scroll { return &p.scroll }
+func (v *Viewport) Scroll() *Scroll { return &v.scroll }
 
-func (p *Viewport) HeightForWidth(width int) int { return p.Content().Measure(layout.Down, width) }
+func (v *Viewport) HeightForWidth(width int) int { return v.Content().Measure(layout.Down, width) }
 
-func (p *Viewport) Do(action keymap.Action) bool {
-	return p.scroll.Do(action)
+func (v *Viewport) Do(action keymap.Action) bool {
+	return v.scroll.Do(action)
 }

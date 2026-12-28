@@ -42,46 +42,46 @@ func (r *Root) route(n *node, event input.Event, shown shownFrames) inputRoute {
 	return inputRoute{root: r, origin: n.target(), shown: shown, at: mouse.Pos, turn: r.inputTurn, focusTurn: r.focusTurn, pointer: pointer}
 }
 
-func (q inputRoute) check(target Target) error {
-	r := q.root
+func (ir inputRoute) check(target Target) error {
+	r := ir.root
 	if r == nil {
 		return ErrDetached
 	}
 	if err := r.mutable(); err != nil {
 		return err
 	}
-	if q.turn != r.inputTurn || !q.pointer && q.focusTurn != r.focusTurn {
+	if ir.turn != r.inputTurn || !ir.pointer && ir.focusTurn != r.focusTurn {
 		return ErrStale
 	}
-	if err := q.checkTarget(q.origin); err != nil {
+	if err := ir.checkTarget(ir.origin); err != nil {
 		return err
 	}
-	if target != q.origin {
-		return q.checkTarget(target)
+	if target != ir.origin {
+		return ir.checkTarget(target)
 	}
 	return nil
 }
 
-func (q inputRoute) checkTarget(target Target) error {
-	n := q.root.resolve(target)
+func (ir inputRoute) checkTarget(target Target) error {
+	n := ir.root.resolve(target)
 	if n == nil {
 		return ErrStale
 	}
-	if !q.eligible(n) {
+	if !ir.eligible(n) {
 		return ErrUnavailable
 	}
-	if q.pointer && !q.root.currentGeometry(n, q.shown) {
+	if ir.pointer && !ir.root.currentGeometry(n, ir.shown) {
 		return ErrStale
 	}
 	return nil
 }
 
 // A shortcut asks only that n be enabled, because it reaches elements around a modal layer.
-func (q inputRoute) eligible(n *node) bool {
-	if q.crossesModal {
-		return q.root.enabled(n)
+func (ir inputRoute) eligible(n *node) bool {
+	if ir.crossesModal {
+		return ir.root.enabled(n)
 	}
-	return q.root.allowed(n)
+	return ir.root.allowed(n)
 }
 
 func (e Event) Input() input.Event { return e.input }
@@ -340,21 +340,21 @@ func typed(event input.Event) bool {
 
 // shortcuts offers a key to every node from the root down to the origin, including those
 // around an active modal layer.
-func (q inputRoute) shortcuts(event input.Event) bool {
+func (ir inputRoute) shortcuts(event input.Event) bool {
 	if _, ok := event.(input.Key); !ok {
 		return false
 	}
-	q.crossesModal = true
+	ir.crossesModal = true
 	var path []*node
-	for n := q.root.resolve(q.origin); n != nil; n = n.parent {
+	for n := ir.root.resolve(ir.origin); n != nil; n = n.parent {
 		path = append(path, n)
 	}
-	modal := q.root.modal()
+	modal := ir.root.modal()
 	for _, n := range slices.Backward(path) {
-		if n == modal && !q.root.presented(modal) {
+		if n == modal && !ir.root.presented(modal) {
 			return true
 		}
-		if q.offer(n, n.config.Shortcut, event).Consumed {
+		if ir.offer(n, n.config.Shortcut, event).Consumed {
 			return true
 		}
 	}
@@ -375,13 +375,13 @@ func (r *Root) presented(modal *node) bool {
 	return true
 }
 
-func (q inputRoute) preview(start *node, event input.Event) bool {
-	if q.check(q.origin) != nil {
+func (ir inputRoute) preview(start *node, event input.Event) bool {
+	if ir.check(ir.origin) != nil {
 		return true
 	}
 	var path []*node
-	modal := q.root.modal()
-	if q.pointer && modal != nil && !q.root.currentGeometry(modal, q.shown) {
+	modal := ir.root.modal()
+	if ir.pointer && modal != nil && !ir.root.currentGeometry(modal, ir.shown) {
 		return true
 	}
 	for n := start; n != nil; n = n.parent {
@@ -391,21 +391,21 @@ func (q inputRoute) preview(start *node, event input.Event) bool {
 		}
 	}
 	for _, n := range slices.Backward(path) {
-		if q.offer(n, n.config.Preview, event).Consumed {
+		if ir.offer(n, n.config.Preview, event).Consumed {
 			return true
 		}
 	}
 	return false
 }
 
-func (q inputRoute) bubble(event input.Event) bool {
-	n := q.root.resolve(q.origin)
-	if n == nil || q.preview(n, event) {
+func (ir inputRoute) bubble(event input.Event) bool {
+	n := ir.root.resolve(ir.origin)
+	if n == nil || ir.preview(n, event) {
 		return true
 	}
-	modal := q.root.modal()
+	modal := ir.root.modal()
 	for ; n != nil; n = n.parent {
-		if q.offer(n, n.config.Handle, event).Consumed {
+		if ir.offer(n, n.config.Handle, event).Consumed {
 			return true
 		}
 		if n == modal {
@@ -415,23 +415,23 @@ func (q inputRoute) bubble(event input.Event) bool {
 	return false
 }
 
-func (q inputRoute) offer(n *node, handle func(Event) EventResult, event input.Event) EventResult {
+func (ir inputRoute) offer(n *node, handle func(Event) EventResult, event input.Event) EventResult {
 	if handle == nil {
 		return EventResult{}
 	}
 	var placed placement
-	if q.pointer {
+	if ir.pointer {
 		var ok bool
-		if placed, ok = q.shown.lookup(n.target()); !ok {
+		if placed, ok = ir.shown.lookup(n.target()); !ok {
 			return EventResult{Consumed: true}
 		}
 	}
-	return q.dispatch(n, handle, event, placed.origin)
+	return ir.dispatch(n, handle, event, placed.origin)
 }
 
-func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event input.Event, origin image.Point) EventResult {
+func (ir inputRoute) dispatch(n *node, handle func(Event) EventResult, event input.Event, origin image.Point) EventResult {
 	target := n.target()
-	if q.check(target) != nil {
+	if ir.check(target) != nil {
 		return EventResult{Consumed: true}
 	}
 	if handle == nil {
@@ -441,17 +441,17 @@ func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event inpu
 		mouse.Pos = mouse.Pos.Sub(origin)
 		event = mouse
 	}
-	r := q.root
+	r := ir.root
 	r.delivery = new(delivery)
 	defer func() { r.delivery = nil }()
-	delivered := Event{input: event, target: target, route: q, delivery: r.delivery}
+	delivered := Event{input: event, target: target, route: ir, delivery: r.delivery}
 	result := handle(delivered)
 	if delivered.checkDelivery() != nil {
 		return EventResult{Consumed: true}
 	}
 	if result.Focus {
 		_ = delivered.RequestFocus()
-		if !q.pointer && q.focusTurn != r.focusTurn {
+		if !ir.pointer && ir.focusTurn != r.focusTurn {
 			return EventResult{Consumed: true}
 		}
 	}

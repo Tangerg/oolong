@@ -243,8 +243,8 @@ func matchCommand[T any](q *fuzzy.Matcher, entry *registeredCommand[T], detail s
 	return m, true
 }
 
-func (a rankedCommand[T]) compare(b rankedCommand[T]) int {
-	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(b.match.Score, a.match.Score), cmp.Compare(b.recency, a.recency))
+func (c rankedCommand[T]) compare(b rankedCommand[T]) int {
+	return cmp.Or(cmp.Compare(c.rank, b.rank), cmp.Compare(b.match.Score, c.match.Score), cmp.Compare(b.recency, c.recency))
 }
 
 // owned copies the text, which may be a small part of a long string.

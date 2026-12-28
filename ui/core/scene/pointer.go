@@ -109,8 +109,8 @@ func (r *Root) aimed(mouse input.Mouse, shown shownFrames) shownFrames {
 
 // deliver passes a report to the element that holds the pointer. A release ends the capture
 // before the handler runs.
-func (q inputRoute) deliver(n *node, mouse input.Mouse, origin image.Point) bool {
-	r, handle := q.root, n.config.Handle
+func (ir inputRoute) deliver(n *node, mouse input.Mouse, origin image.Point) bool {
+	r, handle := ir.root, n.config.Handle
 	if mouse.Releases(r.capture.button) {
 		r.capture.phase = captureReleasing
 		if handle != nil {
@@ -120,7 +120,7 @@ func (q inputRoute) deliver(n *node, mouse input.Mouse, origin image.Point) bool
 			}
 		}
 	}
-	return q.preview(n, mouse) || q.dispatch(n, handle, mouse, origin).Consumed
+	return ir.preview(n, mouse) || ir.dispatch(n, handle, mouse, origin).Consumed
 }
 
 // Routing can panic before the release reaches its handler, which then needs a cancellation.

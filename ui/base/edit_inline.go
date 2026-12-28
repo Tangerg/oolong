@@ -88,15 +88,15 @@ func (e *Editor) RemoveElements(kind ElementKind) {
 	})
 }
 
-func (s *editBuffer) removingElements(kind ElementKind) (editPatch, ChangeMap) {
+func (b *editBuffer) removingElements(kind ElementKind) (editPatch, ChangeMap) {
 	var change ChangeMap
 	var kept []elementMark
 	removed := 0
-	for i, mark := range s.marks {
+	for i, mark := range b.marks {
 		if mark.Kind.kind == kind {
 			start, end := elementExtent(mark)
 			if removed == 0 {
-				kept = append(kept, s.marks[:i]...)
+				kept = append(kept, b.marks[:i]...)
 				change = singleChange(start, end, start)
 			} else {
 				change.more = append(change.more, changedSpan{start: start, oldEnd: end, newEnd: start - removed})
@@ -113,17 +113,17 @@ func (s *editBuffer) removingElements(kind ElementKind) (editPatch, ChangeMap) {
 	}
 
 	first, last, _ := change.Bounds()
-	start, end := s.caretAt(first), s.caretAt(last)
+	start, end := b.caretAt(first), b.caretAt(last)
 	var between strings.Builder
 	if len(change.more) > 0 {
-		source := s.textBetween(start, end)
+		source := b.textBetween(start, end)
 		from := change.first.oldEnd
 		for _, span := range change.more {
 			between.WriteString(source[from-first : span.start-first])
 			from = span.oldEnd
 		}
 	}
-	patch, _ := s.linePatch(start, end, between.String())
+	patch, _ := b.linePatch(start, end, between.String())
 	patch.marks = kept
 	return patch, change
 }

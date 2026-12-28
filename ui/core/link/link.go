@@ -45,8 +45,8 @@ func (l Link) Text(s string) string {
 }
 
 // At returns the link that contains the byte at offset.
-func (links Links) At(offset int) (Link, bool) {
-	for _, link := range links {
+func (l Links) At(offset int) (Link, bool) {
+	for _, link := range l {
 		if offset >= link.Start && offset < link.End {
 			return link, true
 		}

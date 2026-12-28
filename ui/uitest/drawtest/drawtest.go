@@ -29,32 +29,32 @@ func Run(t *testing.T, cases []Case) {
 	}
 }
 
-func (tc Case) check(t *testing.T) {
+func (c Case) check(t *testing.T) {
 	t.Helper()
 	var before any
-	if tc.State != nil {
-		before = tc.State()
+	if c.State != nil {
+		before = c.State()
 	}
 	unchanged := func(phase string) {
 		t.Helper()
-		if tc.State == nil {
+		if c.State == nil {
 			return
 		}
-		if after := tc.State(); !reflect.DeepEqual(after, before) {
+		if after := c.State(); !reflect.DeepEqual(after, before) {
 			t.Fatalf("%s changed semantic state\n before: %#v\n  after: %#v", phase, before, after)
 		}
 	}
-	if tc.Measure != nil {
-		first := tc.Measure(tc.Width)
+	if c.Measure != nil {
+		first := c.Measure(c.Width)
 		unchanged("first HeightForWidth")
-		if second := tc.Measure(tc.Width); second != first {
+		if second := c.Measure(c.Width); second != first {
 			t.Fatalf("two HeightForWidth calls from the same state returned %d and %d", first, second)
 		}
 		unchanged("second HeightForWidth")
 	}
-	first := Capture(t, tc.Width, tc.Height, tc.Draw)
+	first := Capture(t, c.Width, c.Height, c.Draw)
 	unchanged("first Draw")
-	second := Capture(t, tc.Width, tc.Height, tc.Draw)
+	second := Capture(t, c.Width, c.Height, c.Draw)
 	unchanged("second Draw")
 	if first != second {
 		t.Fatal("two Draw calls from the same state produced different frames")

@@ -239,23 +239,23 @@ func (m *prefixMark) draw(v grid.View, y int) {
 	}
 }
 
-func (p blockLayout) draw(v grid.View) {
-	if p.body == nil {
+func (l blockLayout) draw(v grid.View) {
+	if l.body == nil {
 		return
 	}
-	p.body.draw(v.Sub(grid.Area(p.left, 0, p.width, p.height)))
+	l.body.draw(v.Sub(grid.Area(l.left, 0, l.width, l.height)))
 	visible := v.Visible()
-	inset := v.Sub(grid.Area(0, 0, p.left, p.height))
-	for y := max(0, visible.Min.Y); y < min(p.height, visible.Max.Y); y++ {
-		p.prefix.rails.draw(inset, y)
+	inset := v.Sub(grid.Area(0, 0, l.left, l.height))
+	for y := max(0, visible.Min.Y); y < min(l.height, visible.Max.Y); y++ {
+		l.prefix.rails.draw(inset, y)
 	}
 }
 
-func (p blockLayout) project(ctx context.Context, from int, rows *persistent.Builder[text.Row]) error {
-	if p.body == nil {
+func (l blockLayout) project(ctx context.Context, from int, rows *persistent.Builder[text.Row]) error {
+	if l.body == nil {
 		return nil
 	}
-	return p.body.project(ctx, from, p.left, rows)
+	return l.body.project(ctx, from, l.left, rows)
 }
 
 var _ grid.Drawable = Block{}

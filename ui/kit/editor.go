@@ -51,23 +51,23 @@ func NewEditor(config EditorConfig) *Editor {
 	return c
 }
 
-func (c *Editor) Controller() *base.Editor { return c.editor }
+func (e *Editor) Controller() *base.Editor { return e.editor }
 
-func (c *Editor) Element() scene.Element { return c.group.Element() }
+func (e *Editor) Element() scene.Element { return e.group.Element() }
 
-func (c *Editor) HeightForWidth(width int) int {
-	return c.editor.HeightForWidth(layout.Remaining(width, text.Width(c.lead())))
+func (e *Editor) HeightForWidth(width int) int {
+	return e.editor.HeightForWidth(layout.Remaining(width, text.Width(e.lead())))
 }
 
-func (c *Editor) lead() string {
-	if c.prompt == nil {
+func (e *Editor) lead() string {
+	if e.prompt == nil {
 		return ""
 	}
-	return c.prompt(c.appearance.theme.Glyphs)
+	return e.prompt(e.appearance.theme.Glyphs)
 }
 
-func (c *Editor) Prompt() func(Glyphs) string { return c.prompt }
+func (e *Editor) Prompt() func(Glyphs) string { return e.prompt }
 
-func (c *Editor) SetPrompt(value func(Glyphs) string) {
-	setting.Replace(c.Element(), &c.prompt, value)
+func (e *Editor) SetPrompt(value func(Glyphs) string) {
+	setting.Replace(e.Element(), &e.prompt, value)
 }

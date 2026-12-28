@@ -246,18 +246,18 @@ var (
 	backgroundLayer = colorLayer{standard: ansi.SGRBackgroundFirst, bright: ansi.SGRBrightBackgroundFirst, extended: ansi.SGRBackground}
 )
 
-func (layer colorLayer) append(params []int, color wireColor) []int {
+func (l colorLayer) append(params []int, color wireColor) []int {
 	switch color.kind {
 	case indexed16WireColor:
-		first := layer.standard
+		first := l.standard
 		if color.index >= ansi.ColorsPerIntensity {
-			first = layer.bright
+			first = l.bright
 		}
 		return append(params, first+int(color.index%ansi.ColorsPerIntensity))
 	case indexed256WireColor:
-		return append(params, layer.extended, ansi.SGRColorIndexed, int(color.index))
+		return append(params, l.extended, ansi.SGRColorIndexed, int(color.index))
 	case truecolorWireColor:
-		return append(params, layer.extended, ansi.SGRColorRGB, int(color.rgb.R), int(color.rgb.G), int(color.rgb.B))
+		return append(params, l.extended, ansi.SGRColorRGB, int(color.rgb.R), int(color.rgb.G), int(color.rgb.B))
 	default:
 		return params
 	}
@@ -433,10 +433,10 @@ func EncodeRow(cells []Cell, depth Depth) string {
 }
 
 // appendTo expects the default style and no open link.
-func (row cellRow) appendTo(out []byte, depth Depth) []byte {
+func (r cellRow) appendTo(out []byte, depth Depth) []byte {
 	p := painter{out: out, depth: depth}
-	for x := 0; x < len(row); {
-		head := &row[x]
+	for x := 0; x < len(r); {
+		head := &r[x]
 		width := head.Width()
 		p.cell(head, width)
 		x += width

@@ -45,18 +45,18 @@ func (p *formulaParser) namedMacro(name string, context formulaContext) (item, e
 	return symbolItem(symbol, context.mode.class(name), spelled, context.cell), nil
 }
 
-func (mode formulaMode) class(name string) class {
-	if mode.textSymbol(name) {
+func (m formulaMode) class(name string) class {
+	if m.textSymbol(name) {
 		return ord
 	}
 	return classOf(name)
 }
 
-func (mode formulaMode) textSymbol(name string) bool {
-	if mode == textMode {
+func (m formulaMode) textSymbol(name string) bool {
+	if m == textMode {
 		return true
 	}
-	if mode == operatorMode {
+	if m == operatorMode {
 		// In the name of an operator these are text characters, as in amsopn.
 		switch name {
 		case "*", "-", "/", ":", "'", ".":

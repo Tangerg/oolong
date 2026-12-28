@@ -58,11 +58,11 @@ type GroupConfig struct {
 }
 
 // A gap that nothing uses is refused, or a measurement would silently ignore it.
-func (cfg GroupConfig) validateArrangement() error {
+func (c GroupConfig) validateArrangement() error {
 	switch {
-	case cfg.Gap < 0:
-		return fmt.Errorf("%w: negative group gap %d", ErrInvalid, cfg.Gap)
-	case cfg.Overlay && cfg.Gap != 0:
+	case c.Gap < 0:
+		return fmt.Errorf("%w: negative group gap %d", ErrInvalid, c.Gap)
+	case c.Overlay && c.Gap != 0:
 		return fmt.Errorf("%w: an overlay group has no gap", ErrInvalid)
 	default:
 		return nil

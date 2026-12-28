@@ -200,17 +200,17 @@ func (l *Layout) Rows() []LayoutRow {
 
 // takeRow borrows complete spans. One that crosses the break stays at the front of rest, so
 // the next row starts at to-advanced.
-func (line Line) takeRow(from, to int) (row, rest Line, advanced int) {
+func (l Line) takeRow(from, to int) (row, rest Line, advanced int) {
 	n := 0
-	for advanced < to && len(line[n].Text) <= to-advanced {
-		advanced += len(line[n].Text)
+	for advanced < to && len(l[n].Text) <= to-advanced {
+		advanced += len(l[n].Text)
 		n++
 	}
-	row = line[:n:n]
+	row = l[:n:n]
 	if from != 0 || advanced != to || n > 0 && row[0].Text == "" {
-		row = line.copySlice(from, to)
+		row = l.copySlice(from, to)
 	}
-	return row, line[n:], advanced
+	return row, l[n:], advanced
 }
 
 // The rows keep every byte, including the spaces at a break. Tabs count from the start of

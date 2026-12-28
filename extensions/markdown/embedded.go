@@ -10,17 +10,17 @@ import (
 
 // Embedded returns what extensions have drawn, in source order and including lists. The
 // drawables are shared and must not be changed.
-func (d *Snapshot) Embedded() []grid.Drawable {
+func (s *Snapshot) Embedded() []grid.Drawable {
 	var children []grid.Drawable
-	d.visitEmbedded(func(child grid.Drawable) { children = append(children, child) })
+	s.visitEmbedded(func(child grid.Drawable) { children = append(children, child) })
 	return children
 }
 
-func (d *Snapshot) visitEmbedded(visit func(grid.Drawable)) {
-	if d == nil {
+func (s *Snapshot) visitEmbedded(visit func(grid.Drawable)) {
+	if s == nil {
 		return
 	}
-	for _, b := range d.blocks.From(0) {
+	for _, b := range s.blocks.From(0) {
 		switch body := b.body.(type) {
 		case embeddedBody:
 			visit(body.child)
@@ -33,9 +33,9 @@ func (d *Snapshot) visitEmbedded(visit func(grid.Drawable)) {
 // WithEmbedded returns a copy of the document with other drawables, one non-nil drawable
 // for each of [Snapshot.Embedded]. Pass the original and not the copy to an
 // [IncrementalRenderer], which can keep nothing of the copy.
-func (d *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
+func (s *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
 	at := 0
-	next, err := d.replaceEmbedded(func() (grid.Drawable, error) {
+	next, err := s.replaceEmbedded(func() (grid.Drawable, error) {
 		if at >= len(children) {
 			return nil, errors.New("markdown: missing embedded drawable")
 		}
@@ -56,12 +56,12 @@ func (d *Snapshot) WithEmbedded(children []grid.Drawable) (*Snapshot, error) {
 }
 
 // The recursion is bounded, because the parser limits the nesting.
-func (d *Snapshot) replaceEmbedded(next func() (grid.Drawable, error)) (*Snapshot, error) {
-	if d == nil {
+func (s *Snapshot) replaceEmbedded(next func() (grid.Drawable, error)) (*Snapshot, error) {
+	if s == nil {
 		return &Snapshot{}, nil
 	}
 	var blocks persistent.Builder[Block]
-	for _, b := range d.blocks.From(0) {
+	for _, b := range s.blocks.From(0) {
 		switch body := b.body.(type) {
 		case embeddedBody:
 			child, err := next()

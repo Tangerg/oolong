@@ -257,10 +257,10 @@ func finish(test *scenario, canvas *grid.Inline, history, rows []string) {
 
 type rowsDrawable []string
 
-func (rows rowsDrawable) HeightForWidth(int) int { return len(rows) }
+func (r rowsDrawable) HeightForWidth(int) int { return len(r) }
 
-func (rows rowsDrawable) Draw(view grid.View) {
-	for y, row := range rows {
+func (r rowsDrawable) Draw(view grid.View) {
+	for y, row := range r {
 		view.Text(0, y, row, grid.Style{})
 	}
 }

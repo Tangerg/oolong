@@ -10,29 +10,29 @@ type springStep struct {
 	velocityWeight         springCoefficient
 }
 
-func (step springStep) advance(position, target, velocity float64) (float64, float64) {
+func (s springStep) advance(position, target, velocity float64) (float64, float64) {
 	displacement := coefficient(target).subtract(coefficient(position))
 	anchor, direction := position, 1.0
-	if step.anchorAtTarget {
+	if s.anchorAtTarget {
 		anchor, direction = target, -1
 	}
 	nextPosition := coefficient(anchor).
-		add(step.positionWeight.multiply(displacement).scale(direction)).
-		add(step.velocityToPosition.scale(velocity))
-	nextVelocity := step.displacementToVelocity.multiply(displacement).
-		add(step.velocityWeight.scale(velocity))
+		add(s.positionWeight.multiply(displacement).scale(direction)).
+		add(s.velocityToPosition.scale(velocity))
+	nextVelocity := s.displacementToVelocity.multiply(displacement).
+		add(s.velocityWeight.scale(velocity))
 	return nextPosition.value(), nextVelocity.value()
 }
 
 // Either endpoint can carry the significant part of a position: subtracting a
 // tiny response from one would otherwise erase motion near the start or target.
-func (step springStep) withPosition(progress, retention springCoefficient) springStep {
-	step.positionWeight = progress
+func (s springStep) withPosition(progress, retention springCoefficient) springStep {
+	s.positionWeight = progress
 	if math.Abs(retention.value()) < math.Abs(progress.value()) {
-		step.positionWeight = retention
-		step.anchorAtTarget = true
+		s.positionWeight = retention
+		s.anchorAtTarget = true
 	}
-	return step
+	return s
 }
 
 func springResponse(frequency, damping float64) springStep {

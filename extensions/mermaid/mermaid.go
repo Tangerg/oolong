@@ -96,8 +96,8 @@ func (d *Diagram) WritePNG(w io.Writer) error {
 // pngOutput reports a short write, which image/png ignores.
 type pngOutput struct{ dst io.Writer }
 
-func (w pngOutput) Write(data []byte) (int, error) {
-	n, err := w.dst.Write(data)
+func (o pngOutput) Write(data []byte) (int, error) {
+	n, err := o.dst.Write(data)
 	if err == nil && n != len(data) {
 		err = io.ErrShortWrite
 	}

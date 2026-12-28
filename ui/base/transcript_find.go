@@ -161,24 +161,24 @@ type transcriptScan struct {
 
 // matches compares the text itself, because clipping can change it at one revision, and
 // another width can leave it the same.
-func (scan *transcriptScan) matches(ctx context.Context) ([]Match, error) {
-	if !scan.layout.sameText(scan.hits.body) {
-		scan.hits = searchHits{}
-		find, err := compile(scan.query, false)
+func (s *transcriptScan) matches(ctx context.Context) ([]Match, error) {
+	if !s.layout.sameText(s.hits.body) {
+		s.hits = searchHits{}
+		find, err := compile(s.query, false)
 		if err != nil {
 			return nil, err
 		}
-		body := scan.layout.Text()
+		body := s.layout.Text()
 		found, err := findLocations(ctx, find, body, defaultSearchMatches)
 		if err != nil {
 			return nil, err
 		}
-		scan.hits = searchHits{body: body, locations: found}
+		s.hits = searchHits{body: body, locations: found}
 	}
-	if len(scan.hits.locations) == 0 {
+	if len(s.hits.locations) == 0 {
 		return nil, context.Cause(ctx)
 	}
-	return scan.hits.project(ctx, scan.layout.searchRows)
+	return s.hits.project(ctx, s.layout.searchRows)
 }
 
 func (l TranscriptLayout) searchRows(yield func(searchRow) bool) {

@@ -62,25 +62,25 @@ func (c *collection[T]) actions(config RowsConfig[T]) []scene.ActionBinding {
 	return actions
 }
 
-func (l *rows[T, K]) readAction() scene.ActionBinding {
+func (r *rows[T, K]) readAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionQuery, CollectionPage[T]]{
 		ID: ActionReadItems, Label: "Read items",
 		Availability: func(query CollectionQuery) scene.Availability {
-			if query.ContentRevision != l.contentRevision {
+			if query.ContentRevision != r.contentRevision {
 				return scene.Unavailable(staleCollectionRevision)
 			}
-			if query.Start < 0 || query.Start > l.Shown() || query.Limit < 0 || query.Limit > MaxCollectionPageSize {
+			if query.Start < 0 || query.Start > r.Shown() || query.Limit < 0 || query.Limit > MaxCollectionPageSize {
 				return scene.Unavailable("item page is outside the collection budget")
 			}
 			return scene.Availability{}
 		},
 		Run: func(_ context.Context, query CollectionQuery) (scene.ActionResult[CollectionPage[T]], error) {
-			page := CollectionPage[T]{ContentRevision: l.contentRevision, Start: query.Start, Total: l.Shown(), Selected: l.Selected()}
+			page := CollectionPage[T]{ContentRevision: r.contentRevision, Start: query.Start, Total: r.Shown(), Selected: r.Selected()}
 			limit := cmp.Or(query.Limit, DefaultCollectionPageSize)
-			page.Rows = make([]Row[T], min(limit, l.Shown()-query.Start))
-			l.element.ReadOnly(func() {
+			page.Rows = make([]Row[T], min(limit, r.Shown()-query.Start))
+			r.element.ReadOnly(func() {
 				for i := range page.Rows {
-					page.Rows[i] = l.row(query.Start + i)
+					page.Rows[i] = r.row(query.Start + i)
 				}
 			})
 			return scene.ActionResult[CollectionPage[T]]{Value: page}, nil
@@ -88,15 +88,15 @@ func (l *rows[T, K]) readAction() scene.ActionBinding {
 	}).Binding()
 }
 
-func (l *rows[T, K]) selectAction() scene.ActionBinding {
+func (r *rows[T, K]) selectAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[CollectionIndex, CollectionSelection[T]]{
-		ID: scene.ActionSelect, Label: "Select item", Availability: l.rowAvailability,
+		ID: scene.ActionSelect, Label: "Select item", Availability: r.rowAvailability,
 		Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[CollectionSelection[T]], error) {
-			before := l.revision
-			l.Select(address.Index)
-			state := scene.AppliedIf(before != l.revision)
-			selected := CollectionSelection[T]{Address: CollectionIndex{ContentRevision: l.contentRevision, Index: l.Selected()}}
-			selected.Row, selected.Present = l.RowAt(l.Selected())
+			before := r.revision
+			r.Select(address.Index)
+			state := scene.AppliedIf(before != r.revision)
+			selected := CollectionSelection[T]{Address: CollectionIndex{ContentRevision: r.contentRevision, Index: r.Selected()}}
+			selected.Row, selected.Present = r.RowAt(r.Selected())
 			return scene.ActionResult[CollectionSelection[T]]{State: state, Value: selected}, nil
 		},
 	}).Binding()
@@ -120,11 +120,11 @@ func (c *collection[T]) rowAction(offered RowAction) scene.ActionBinding {
 	}).Binding()
 }
 
-func (l *rows[T, K]) rowAvailability(address CollectionIndex) scene.Availability {
-	if address.ContentRevision != l.contentRevision {
+func (r *rows[T, K]) rowAvailability(address CollectionIndex) scene.Availability {
+	if address.ContentRevision != r.contentRevision {
 		return scene.Unavailable(staleCollectionRevision)
 	}
-	if address.Index < 0 || address.Index >= l.Shown() {
+	if address.Index < 0 || address.Index >= r.Shown() {
 		return scene.Unavailable("item is not available")
 	}
 	return scene.Availability{}

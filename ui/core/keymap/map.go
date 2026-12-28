@@ -239,14 +239,14 @@ func (m *Map) follow(keys input.Keys) *trieNode {
 	return m.root.follow(keys)
 }
 
-func (node *trieNode) follow(keys input.Keys) *trieNode {
+func (n *trieNode) follow(keys input.Keys) *trieNode {
 	for _, chord := range keys {
-		node = node.next[chord]
-		if node == nil {
+		n = n.next[chord]
+		if n == nil {
 			return nil
 		}
 	}
-	return node
+	return n
 }
 
 // Appending keeps the existing slots. Any other change indexes all bindings again.
