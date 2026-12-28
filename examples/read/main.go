@@ -127,7 +127,7 @@ func newPacedReader(runtime *program.InlineRuntime, size int, every time.Duratio
 		closeReader()
 		return nil, err
 	}
-	_ = runtime.Session().SetTitle("reading")
+	_ = runtime.Session().SetTitle("reading") // The page works in a terminal without titles.
 	return r, nil
 }
 
@@ -155,6 +155,7 @@ func (r *reader) finish(cause error) {
 	r.prepare.Prepare(r.document, r.render)
 }
 
+// notify ignores the errors of a terminal that cannot do it. The status line shows the same.
 func (r *reader) notify(err error) {
 	_ = r.runtime.Session().SetTitle("")
 	message := "the answer is finished"

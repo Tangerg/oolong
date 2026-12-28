@@ -60,7 +60,7 @@ func (s *Scope) StartStream(work StreamWork) (*Task, error) {
 		return struct{}{}, streamResult(produce(ctx, streamWriter{ingress: ingress, cancel: ctx.Done()}))
 	}, func(_ struct{}, err error) {
 		defer worker.close()
-		_ = ingress.close(err)
+		_ = ingress.close(err) // Only a stream that has already ended refuses to close.
 	})
 	return task, nil
 }

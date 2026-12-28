@@ -27,6 +27,7 @@ func runProcess(ctx context.Context, argv []string, destination io.Writer) (err 
 	if err != nil {
 		return err
 	}
+	// Both are already closed unless an error ends this function early.
 	defer func() { _ = output.Close(); _ = writer.Close() }()
 	job, err := process.NewJob()
 	if err != nil {

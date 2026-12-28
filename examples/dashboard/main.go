@@ -132,7 +132,7 @@ func (d *dashboard) do(action keymap.Action) bool {
 	}
 	d.tabs.Select(pane)
 	if tab, ok := d.tabs.Current(); ok {
-		_ = tab.Content.RequestFocusFirst()
+		_ = tab.Content.RequestFocusFirst() // A pane may hold nothing to focus.
 	}
 	return true
 }

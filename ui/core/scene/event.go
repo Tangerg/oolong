@@ -450,14 +450,14 @@ func (ir inputRoute) dispatch(n *node, handle func(Event) EventResult, event inp
 		return EventResult{Consumed: true}
 	}
 	if result.Focus {
-		_ = delivered.RequestFocus()
+		_ = delivered.RequestFocus() // Not every element that uses a press can take focus.
 		if !ir.pointer && ir.focusTurn != r.focusTurn {
 			return EventResult{Consumed: true}
 		}
 	}
 	if result.Capture {
 		result.Consumed = true
-		_ = delivered.Capture()
+		_ = delivered.Capture() // Other input than a press captures nothing.
 	}
 	if mouse, ok := event.(input.Mouse); ok && mouse.Action == input.MouseDown && r.capture.target == target && r.capture.phase == captureActive {
 		result.Consumed = true

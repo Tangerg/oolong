@@ -31,6 +31,6 @@ func Set(group *scene.Group, next scene.Element) {
 		panic(err)
 	}
 	if transfer {
-		_ = next.RequestFocusFirst()
+		_ = next.RequestFocusFirst() // The new content may hold nothing to focus.
 	}
 }

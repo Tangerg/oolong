@@ -221,6 +221,8 @@ func (r *runner) offer(lines []text.Line) ([]text.Line, error) {
 	return nil, nil
 }
 
+// finish ignores the errors of a terminal without titles, a bell or notifications. The
+// outcome is on the page too.
 func (r *runner) finish(err error) {
 	r.outcome = &runOutcome{err: err}
 	_ = r.runtime.Session().SetTitle("")
@@ -280,13 +282,13 @@ func (r *runner) do(action keymap.Action) bool {
 	return true
 }
 
-func edit() error {
+func edit() (err error) {
 	editor := cmp.Or(os.Getenv("EDITOR"), defaultEditor)
 	file, err := os.CreateTemp("", "oolong-*.txt")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(file.Name()) }()
+	defer func() { err = errors.Join(err, os.Remove(file.Name())) }()
 	if err = file.Close(); err != nil {
 		return err
 	}

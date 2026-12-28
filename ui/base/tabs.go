@@ -161,7 +161,7 @@ func (t *Tabs) Set(items ...Tab) {
 			t.parts, t.selected = parts, selected
 			notify()
 			if focused && !t.Panel().FocusedWithin() {
-				_ = t.Panel().RequestFocusFirst()
+				_ = t.Panel().RequestFocusFirst() // The panel may hold nothing to focus.
 			}
 		})
 	}, updates...)
@@ -242,7 +242,7 @@ func (t *Tabs) Select(index int) {
 		panic(err)
 	}
 	if focused && !t.Panel().FocusedWithin() {
-		_ = t.Panel().RequestFocusFirst()
+		_ = t.Panel().RequestFocusFirst() // The panel may hold nothing to focus.
 	}
 }
 

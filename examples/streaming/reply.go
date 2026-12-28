@@ -25,7 +25,7 @@ func (c *chat) startReply(prompt string) {
 		c.settleReply(err)
 		return
 	}
-	_ = c.runtime.Session().SetTitle("receiving")
+	_ = c.runtime.Session().SetTitle("receiving") // The page works in a terminal without titles.
 	source := c.source
 	c.producer, err = c.scope.StartStream(program.StreamWork{
 		Limit: ingressLimit,
@@ -98,6 +98,7 @@ func (c *chat) settleReply(err error) {
 			c.outcome = outcome.Of(errors.Join(err, appendErr))
 		}
 	}
+	// A terminal without notifications or titles refuses them. The status line says the same.
 	if c.status().Kind == outcome.Completed {
 		_ = c.runtime.Session().Notify("the answer is complete")
 	}

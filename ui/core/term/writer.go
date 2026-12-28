@@ -188,13 +188,19 @@ type FrameSink interface {
 	// nil.
 	Queue(data []byte) (uint64, error)
 	// Changes signals that Written or Err may have changed. Signals merge, so read both
-	// again. The channel has one consumer and closes when the writer ends.
+	// again. The channel has one consumer and closes when the sink ends.
 	Changes() <-chan struct{}
+	// Written returns the number of the last frame that arrived with all the frames before
+	// it. A frame written after a failed one does not count.
 	Written() uint64
 	// WrittenAt tells how far the output had come at a time of this process's clock: every
 	// frame up to written was complete, and nothing after begun had been started. They
-	// differ during a write. known is false after a failure and too far back.
+	// differ during a write and at the instant of its start or end. known is false after a
+	// lost frame, before the sink existed, in the future and too far back. The terminal may
+	// show a frame later than that.
 	WrittenAt(at time.Time) (written, begun uint64, known bool)
+	// Err returns the first delivery failure, joined with a later loss of the destination.
+	// A frame that Queue refused is not a failure.
 	Err() error
 	// Drain waits until the frames queued before the call are written or have failed.
 	Drain(timeout time.Duration) error
@@ -208,9 +214,8 @@ func (w *Writer) Frames() FrameSink { return framePort{w} }
 // MaxFrameBytes is the largest frame that [Writer.Queue] accepts.
 func (w *Writer) MaxFrameBytes() int { return w.ordinary.maxFrameBytes }
 
-// Queue adds a frame without waiting. On success the caller must not change data before
-// Written reaches the returned number. [ErrQueueFull] is temporary and does not show up in
-// Err.
+// Queue implements [FrameSink] and never waits. The caller gets data back once Written
+// reaches the returned number.
 func (w *Writer) Queue(data []byte) (uint64, error) { return queueResult(w.tryQueue(data, false)) }
 
 // QueueControl adds a frame from a reserved budget, also after [Writer.CloseAdmission]. It
@@ -327,8 +332,7 @@ func (w *Writer) signal() {
 	}
 }
 
-// Changes signals that [Writer.Written] or [Writer.Err] may have changed. Signals merge, so
-// read both again. The channel has one consumer and closes when the writer ends.
+// Changes implements [FrameSink].
 func (w *Writer) Changes() <-chan struct{} { return w.changes }
 
 // Queued returns the number of the last accepted frame.
@@ -338,15 +342,10 @@ func (w *Writer) Queued() uint64 {
 	return w.queued
 }
 
-// Written returns the number of the last frame that arrived with all the frames before it.
-// A frame written after a failed one does not count.
+// Written implements [FrameSink].
 func (w *Writer) Written() uint64 { return w.completion.latest() }
 
-// WrittenAt tells how far the output had come at a time of this process's clock: every frame
-// up to written was complete, and nothing after begun had been started. They differ during a
-// write and at the instant of its start or end. known is false after a lost frame, before
-// the writer existed, in the future, and further back than CompletionHistory. The terminal
-// may show a frame later than that.
+// WrittenAt implements [FrameSink] and looks back as far as CompletionHistory.
 func (w *Writer) WrittenAt(at time.Time) (written, begun uint64, known bool) {
 	return w.completion.at(at, time.Now())
 }
@@ -356,16 +355,15 @@ func (w *Writer) WrittenAt(at time.Time) (written, begun uint64, known bool) {
 // [Writer.WrittenAt] with the time of its arrival.
 func (w *Writer) WrittenNow() (uint64, bool) { return w.completion.now() }
 
-// Err returns the first delivery failure, joined with a later loss of the destination. A
-// frame that Queue refused is not a failure.
+// Err implements [FrameSink].
 func (w *Writer) Err() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.failure
 }
 
-// Drain waits until every frame queued so far is written or has failed. After timeout it
-// returns [ErrDrainTimeout]. It takes nothing from [Writer.Changes].
+// Drain implements [FrameSink]. After timeout it returns [ErrDrainTimeout]. It takes
+// nothing from [Writer.Changes].
 func (w *Writer) Drain(timeout time.Duration) error {
 	w.mu.Lock()
 	target := w.queued

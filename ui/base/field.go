@@ -74,7 +74,7 @@ func NewField(config FieldConfig) *Field {
 			Measure: layout.MeasureRows(f.HeightForWidth), Paint: f.paint,
 			FocusChanged: func(within bool) {
 				if !within {
-					_ = f.Validate()
+					_ = f.Validate() // The field shows the problem itself.
 				}
 			},
 		},

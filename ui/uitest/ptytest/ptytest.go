@@ -170,7 +170,7 @@ func (s *Session) wait(cmd *exec.Cmd) {
 	<-s.release
 	if _, exited := errors.AsType[*process.ExitError](s.waitErr); s.waitErr != nil && !exited {
 		s.reapErr = errors.Join(s.waitErr, cmd.Process.Release())
-		_ = cmd.Wait()
+		_ = cmd.Wait() // After Release it only joins the pipes.
 		close(s.reapDone)
 		return
 	}

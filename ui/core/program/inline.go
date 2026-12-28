@@ -30,7 +30,7 @@ func (p Publisher) TryPublish(body grid.Drawable) (publication.Receipt, error) {
 		// A transcript may publish from a read-only scene borrow.
 		owner.inline.publisher.Written(owner.writer.Written())
 		owner.failOutput(err)
-		_ = owner.fail(err)
+		_ = owner.fail(err) // TryPublish below returns the failure to the caller.
 	}
 	receipt, err := owner.inline.publisher.TryPublish(body)
 	if err == nil {

@@ -161,7 +161,7 @@ func (d *StreamDocument) Append(batch []byte) error {
 	if len(batch) > d.limit-d.source.Len() {
 		return ErrSourceLimit
 	}
-	_, _ = d.source.Write(batch)
+	d.source.Write(batch)
 	d.version.revision++
 	d.notify()
 	return nil

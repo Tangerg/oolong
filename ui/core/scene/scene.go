@@ -236,6 +236,8 @@ func (l KeyboardLease) FocusPrev() bool {
 	return l.target.root != nil && l.Valid() && l.target.root.FocusPrev()
 }
 
+// RequestFocusFirst moves focus to the first target inside e that can take it. Without one
+// it fails with [ErrUnavailable] and focus stays where it is.
 func (e Element) RequestFocusFirst() error {
 	if e.node == nil || e.node.root == nil {
 		return ErrDetached

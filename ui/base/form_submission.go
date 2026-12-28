@@ -255,7 +255,7 @@ func (f *Form) validateSubmission(id SubmissionID, collect func(*Field) error) (
 	if invalid != nil {
 		problem := invalid.Error()
 		f.problem = f.fieldProblem
-		_ = invalid.Element().RequestFocusFirst()
+		_ = invalid.Element().RequestFocusFirst() // The problem shows without focus as well.
 		return nil, problem
 	}
 	if err := f.checkDraft(id, checked); err != nil {

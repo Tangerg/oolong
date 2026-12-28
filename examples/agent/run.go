@@ -112,7 +112,7 @@ func (a *agent) finishRun(err error) {
 		a.outcome = result
 		a.updateProgress()
 		if a.status().Kind == outcome.Completed {
-			_ = a.runtime.Session().Notify("mock agent completed")
+			_ = a.runtime.Session().Notify("mock agent completed") // The page tells it anyway.
 		}
 	})
 }
@@ -127,7 +127,7 @@ func (a *agent) stopSource() {
 }
 
 // updateProgress shows the run in the progress indicator of the terminal, and its result
-// for a short time.
+// for a short time. A terminal without an indicator refuses, and the page is enough then.
 func (a *agent) updateProgress() {
 	a.progressReset.Stop()
 	a.progressReset = nil
