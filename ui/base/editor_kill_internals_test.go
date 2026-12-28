@@ -12,7 +12,7 @@ import (
 func TestEditorKillRingIsBoundedAndDropsItsOldestEntry(t *testing.T) {
 	var ring editorKillRing
 	for i := range editorKillRingLimit + 3 {
-		ring.add(EditContent{value: fmt.Sprintf("kill-%d", i)}, false, false)
+		ring.add(EditContent{value: fmt.Sprintf("kill-%d", i)}, killAfter, false)
 	}
 	if got := len(ring.entries); got != editorKillRingLimit {
 		t.Fatalf("ring length = %d, want %d", got, editorKillRingLimit)
@@ -29,13 +29,13 @@ func TestEditorKillRingOwnsAndJoinsText(t *testing.T) {
 	source := strings.Repeat("x", 1024) + "middle" + strings.Repeat("x", 1024)
 	middle := source[1024 : 1024+len("middle")]
 	var ring editorKillRing
-	ring.add(EditContent{value: middle}, false, false)
+	ring.add(EditContent{value: middle}, killAfter, false)
 	owned, ok := ring.newest()
 	if !ok || unsafe.StringData(owned.value) == unsafe.StringData(middle) { //nolint:gosec // compare ownership; no pointer is dereferenced.
 		t.Fatal("kill ring retained the caller's string backing storage")
 	}
-	ring.add(EditContent{value: "end"}, false, true)
-	ring.add(EditContent{value: "start"}, true, true)
+	ring.add(EditContent{value: "end"}, killAfter, true)
+	ring.add(EditContent{value: "start"}, killBefore, true)
 
 	got, ok := ring.newest()
 	if !ok || got.value != "startmiddleend" {
@@ -46,10 +46,10 @@ func TestEditorKillRingOwnsAndJoinsText(t *testing.T) {
 func TestEditorKillJoinsStayChunkedUntilRead(t *testing.T) {
 	const chunks = 4096
 	var ring editorKillRing
-	ring.add(EditContent{value: "middle"}, false, false)
+	ring.add(EditContent{value: "middle"}, killAfter, false)
 	for range chunks {
-		ring.add(EditContent{value: "a"}, false, true)
-		ring.add(EditContent{value: "b"}, true, true)
+		ring.add(EditContent{value: "a"}, killAfter, true)
+		ring.add(EditContent{value: "b"}, killBefore, true)
 	}
 	entry := &ring.entries[0]
 	if len(entry.before) != chunks || len(entry.after) != chunks || entry.value.value != "middle" {

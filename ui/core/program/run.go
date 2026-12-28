@@ -81,7 +81,8 @@ func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 	if err = p.buildInterface(cfg, host, width, height, depth); err != nil {
 		return err
 	}
-	p.inputPipe = newInputPipe(sessionContext, p.root, p.environment, source, events, frames.WrittenAt, cfg.Config)
+	capture := inputCapture{root: p.root, environment: p.environment, writtenAt: frames.WrittenAt}
+	p.inputPipe = newInputPipe(sessionContext, capture, source, events, cfg.Config)
 	returned := false
 	defer func() {
 		if !returned {

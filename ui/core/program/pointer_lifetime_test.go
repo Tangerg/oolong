@@ -41,12 +41,12 @@ func TestPointerReleaseFailurePreservesFinalPresentation(t *testing.T) {
 				built := make(chan *program.Runtime, 1)
 				inline := program.InlineConfig{
 					Host: host,
-					Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-						built <- runtime.Runtime
+					Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+						built <- rt.Runtime
 						return scene.NewElement(scene.ElementConfig{
 							Paint: func(scene.Frame) {
 								select {
-								case <-runtime.Dispatcher().Done():
+								case <-rt.Dispatcher().Done():
 									finalPaints++
 								default:
 								}

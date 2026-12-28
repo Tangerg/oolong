@@ -23,14 +23,20 @@ type pathScanner struct {
 	offset int
 }
 
-func (s *pathScanner) next() (from, to int, quoted, ok bool) {
+// pathToken is a stretch of text that may be a path. A quoted one includes its quotes.
+type pathToken struct {
+	from, to int
+	quoted   bool
+}
+
+func (s *pathScanner) next() (pathToken, bool) {
 	for s.offset < len(s.source) {
-		from = s.offset
+		from := s.offset
 		r, size := utf8.DecodeRuneInString(s.source[from:])
 		s.offset += size
 		if (r == '\'' || r == '"') && s.quoteStarts(from) {
 			if end := strings.IndexRune(s.source[s.offset:], r); end >= 0 {
-				return from, s.offset + end + 1, true, true
+				return pathToken{from: from, to: s.offset + end + 1, quoted: true}, true
 			}
 		}
 		if !unquotedPathRune(r) {
@@ -48,9 +54,9 @@ func (s *pathScanner) next() (from, to int, quoted, ok bool) {
 			}
 			s.offset += size
 		}
-		return from, s.offset, false, true
+		return pathToken{from: from, to: s.offset}, true
 	}
-	return 0, 0, false, false
+	return pathToken{}, false
 }
 
 // Volume and namespace prefixes belong to the path, although their punctuation also
@@ -133,32 +139,32 @@ func detectPaths(source string, allowBare bool) []Link {
 	var found []Link
 	scanner := pathScanner{source: source}
 	for {
-		from, to, quoted, ok := scanner.next()
+		token, ok := scanner.next()
 		if !ok {
 			return found
 		}
-		if candidate, ok := pathAt(source, from, to, quoted, allowBare); ok {
+		if candidate, ok := pathAt(source, token, allowBare); ok {
 			found = append(found, candidate)
-			if !quoted {
+			if !token.quoted {
 				scanner.offset = max(scanner.offset, candidate.End)
 			}
 		}
 	}
 }
 
-func pathAt(source string, from, to int, quoted, allowBare bool) (Link, bool) {
-	target := source[from:to]
-	if quoted {
+func pathAt(source string, token pathToken, allowBare bool) (Link, bool) {
+	target, to := source[token.from:token.to], token.to
+	if token.quoted {
 		target = target[1 : len(target)-1]
 	} else {
 		target = trimTrailing(target, false)
-		to = from + len(target)
+		to = token.from + len(target)
 	}
-	if _, url := prefixOf(target); url || authorityLength(target) > 0 || !pathEvidence(target, quoted, allowBare) ||
-		quoted && containsAnchoredWord(target) {
+	if _, url := prefixOf(target); url || authorityLength(target) > 0 || !pathEvidence(target, token.quoted || allowBare) ||
+		token.quoted && containsAnchoredWord(target) {
 		return Link{}, false
 	}
-	result := Link{Start: from, End: to, Kind: File, Target: target}
+	result := Link{Start: token.from, End: to, Kind: File, Target: target}
 	line, column, size := positionSuffix(source[to:])
 	result.Line, result.Column, result.End = line, column, to+size
 	return result, true
@@ -213,11 +219,11 @@ func positionNumber(source string) (value, size int) {
 }
 
 // A rooted path is evidence enough. A relative one needs an extension to differ from
-// prose with slashes, and an unquoted bare name also needs the caller to confirm it.
-func pathEvidence(target string, quoted, allowBare bool) bool {
+// prose with slashes, and a bare name also needs quotes or a caller that confirms it.
+func pathEvidence(target string, allowBare bool) bool {
 	if anchor := pathAnchorLength(target); anchor > 0 {
 		return strings.Trim(target[anchor:], pathSeparators) != ""
 	}
 	slash, dot := strings.LastIndexAny(target, pathSeparators), strings.LastIndexByte(target, '.')
-	return dot > slash && dot+1 < len(target) && (quoted || slash >= 0 || allowBare)
+	return dot > slash && dot+1 < len(target) && (slash >= 0 || allowBare)
 }

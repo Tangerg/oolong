@@ -47,16 +47,16 @@ func consoleCharacter(unit uint16) consoleInputRecord {
 	}
 }
 
-func consoleChunks(t *testing.T, input *consoleText) string {
+func consoleChunks(t *testing.T, console *consoleText) string {
 	t.Helper()
 	var out strings.Builder
 	for {
-		chunk := input.read().data
+		chunk := console.read().data
 		if len(chunk) > readChunkBytes || !utf8.Valid(chunk) {
 			t.Fatalf("invalid UTF-8 chunk of %d bytes", len(chunk))
 		}
 		out.Write(chunk)
-		if len(input.records) == 0 {
+		if len(console.records) == 0 {
 			return out.String()
 		}
 		if len(chunk) == 0 {
@@ -67,8 +67,8 @@ func consoleChunks(t *testing.T, input *consoleText) string {
 
 func TestConsoleCharactersPreserveTheVTByteStream(t *testing.T) {
 	want := "\x1b[1;5A\x00中文😀\x1a"
-	input := consoleText{records: consoleCharacters(want)}
-	if got := consoleChunks(t, &input); got != want {
+	console := consoleText{records: consoleCharacters(want)}
+	if got := consoleChunks(t, &console); got != want {
 		t.Fatalf("characters = %q, want %q", got, want)
 	}
 }
@@ -83,8 +83,8 @@ func TestConsoleRecordsWithoutTextDoNotCreateCharacters(t *testing.T) {
 		consoleCharacter(0),
 		consoleCharacter('x'),
 	}
-	input := consoleText{records: records}
-	if got := consoleChunks(t, &input); got != "\x00x" {
+	console := consoleText{records: records}
+	if got := consoleChunks(t, &console); got != "\x00x" {
 		t.Fatalf("characters = %q, want NUL followed by x", got)
 	}
 }
@@ -92,20 +92,20 @@ func TestConsoleRecordsWithoutTextDoNotCreateCharacters(t *testing.T) {
 func TestConsoleRepeatsStayBoundedAndNeedNoNewRecord(t *testing.T) {
 	repeated := consoleCharacter('a')
 	repeated.key.repeatCount = 65535
-	input := consoleText{records: append([]consoleInputRecord{repeated}, consoleCharacters("中😀")...)}
+	console := consoleText{records: append([]consoleInputRecord{repeated}, consoleCharacters("中😀")...)}
 	want := strings.Repeat("a", int(repeated.key.repeatCount)) + "中😀"
-	if got := consoleChunks(t, &input); got != want {
+	if got := consoleChunks(t, &console); got != want {
 		t.Fatalf("repeat output differs: got %d bytes, want %d", len(got), len(want))
 	}
 }
 
 func TestConsoleSurrogatesContinueAcrossRecordBatches(t *testing.T) {
-	input := consoleText{records: []consoleInputRecord{consoleCharacter(0xd83d)}}
-	if got := input.read().data; len(got) != 0 {
+	console := consoleText{records: []consoleInputRecord{consoleCharacter(0xd83d)}}
+	if got := console.read().data; len(got) != 0 {
 		t.Fatalf("leading surrogate emitted %q", got)
 	}
-	input.records = []consoleInputRecord{{eventType: 0x0010}, consoleCharacter(0xde00), consoleCharacter('x')}
-	if got := consoleChunks(t, &input); got != "😀x" {
+	console.records = []consoleInputRecord{{eventType: 0x0010}, consoleCharacter(0xde00), consoleCharacter('x')}
+	if got := consoleChunks(t, &console); got != "😀x" {
 		t.Fatalf("continued characters = %q, want 😀x", got)
 	}
 }
@@ -184,12 +184,12 @@ func TestMalformedConsoleSurrogatesPreserveFollowingText(t *testing.T) {
 		"new leading":             {0xd800, 0xd83d, 0xde00, 'x'},
 	} {
 		t.Run(name, func(t *testing.T) {
-			input := consoleText{}
+			console := consoleText{}
 			for _, unit := range units {
-				input.records = append(input.records, consoleCharacter(unit))
+				console.records = append(console.records, consoleCharacter(unit))
 			}
 			want := string(utf16.Decode(units))
-			if got := consoleChunks(t, &input); got != want {
+			if got := consoleChunks(t, &console); got != want {
 				t.Fatalf("characters = %q, want %q", got, want)
 			}
 		})
@@ -199,23 +199,23 @@ func TestMalformedConsoleSurrogatesPreserveFollowingText(t *testing.T) {
 func TestConsoleChunkBoundaryDoesNotLoseASurrogateOrFollowingCharacter(t *testing.T) {
 	for _, tail := range [][]uint16{{0xd83d, 0xde00}, {0xd83d, 'y'}} {
 		prefix := strings.Repeat("x", readChunkBytes-3)
-		input := consoleText{records: consoleCharacters(prefix)}
+		console := consoleText{records: consoleCharacters(prefix)}
 		for _, unit := range tail {
-			input.records = append(input.records, consoleCharacter(unit))
+			console.records = append(console.records, consoleCharacter(unit))
 		}
 		want := prefix + string(utf16.Decode(tail))
-		if got := consoleChunks(t, &input); got != want {
+		if got := consoleChunks(t, &console); got != want {
 			t.Fatalf("chunk boundary changed text: got %d bytes, want %d", len(got), len(want))
 		}
 	}
 }
 
 func TestConsoleResetEndsOnlyTheIncompleteForegroundCharacter(t *testing.T) {
-	input := consoleText{records: []consoleInputRecord{consoleCharacter(0xd83d)}}
-	_ = input.read()
-	input.records = []consoleInputRecord{consoleCharacter(0xde00), consoleCharacter('x')}
-	input.reset()
-	if got := consoleChunks(t, &input); got != "�x" {
+	console := consoleText{records: []consoleInputRecord{consoleCharacter(0xd83d)}}
+	_ = console.read()
+	console.records = []consoleInputRecord{consoleCharacter(0xde00), consoleCharacter('x')}
+	console.reset()
+	if got := consoleChunks(t, &console); got != "�x" {
 		t.Fatalf("reset mixed foregrounds or lost complete records: %q", got)
 	}
 }
@@ -251,12 +251,12 @@ func FuzzConsoleTextPreservesUTF16AcrossBatches(f *testing.F) {
 		units = append(units, '!')
 		want := string(utf16.Decode(units))
 		for _, size := range []int{len(records), 1 + int(batch%64)} {
-			var input consoleText
+			var console consoleText
 			var got strings.Builder
 			for start := 0; start < len(records); start += size {
 				end := min(start+size, len(records))
-				input.records = append([]consoleInputRecord(nil), records[start:end]...)
-				got.WriteString(consoleChunks(t, &input))
+				console.records = append([]consoleInputRecord(nil), records[start:end]...)
+				got.WriteString(consoleChunks(t, &console))
 			}
 			if got.String() != want {
 				t.Fatalf("batch size %d decoded %q, want %q", size, got.String(), want)

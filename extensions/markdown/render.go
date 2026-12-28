@@ -40,7 +40,7 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 		look: look, input: blockContext{Context: gparser.NewContext()},
 		blocks: new(persistent.Builder[Block]), diagnostics: new(persistent.Builder[ExtensionError]),
 	}
-	layout := r.resume(source, earlier)
+	resumed := r.resume(source, earlier)
 	kept := r.blocks.Len()
 	root, err := r.input.parse(r.source)
 	if err != nil {
@@ -67,7 +67,7 @@ func render(ctx context.Context, source string, look *Look, earlier *Snapshot) (
 			s.references = detachReferences(definitions)
 		}
 	}
-	if err := snapshot.carry(ctx, layout, kept); err != nil {
+	if err := snapshot.carry(ctx, resumed, kept); err != nil {
 		return nil, joinDiagnostics(diagnostics, err)
 	}
 	return snapshot, joinDiagnostics(diagnostics)
@@ -486,7 +486,7 @@ func (r *renderer) code(ctx context.Context, n ast.Node, language string, in fra
 		return
 	}
 	child, err := r.look.RenderCode(ctx, language, strings.Join(lines, "\n"))
-	r.embed(FencedCode, language, lines, in, child, err)
+	r.push(Block{body: r.embedded(FencedCode, language, lines, child, err)}, in)
 }
 
 func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
@@ -496,7 +496,7 @@ func (r *renderer) math(ctx context.Context, n ast.Node, in frame) {
 		return
 	}
 	child, err := r.look.RenderMath(ctx, strings.Join(lines, "\n"), nil)
-	r.embed(DisplayMath, "", lines, in, child, err)
+	r.push(Block{body: r.embedded(DisplayMath, "", lines, child, err)}, in)
 }
 
 // written shows the source itself. A top-level fence that is still open keeps its lines for
@@ -521,7 +521,9 @@ func (r *renderer) styled(shown *persistent.Builder[text.Line], lines []string) 
 	return shown.Sequence()
 }
 
-func (r *renderer) embed(kind Extension, info string, lines []string, in frame, child grid.Drawable, err error) {
+// embedded returns what an extension made of lines, or the lines themselves if it made
+// nothing.
+func (r *renderer) embedded(kind Extension, info string, lines []string, child grid.Drawable, err error) blockBody {
 	if err == ErrUnhandled { //nolint:errorlint // Only an explicit decline suppresses diagnostics; joined failures remain observable.
 		child, err = nil, nil
 	} else if grid.IsNilDrawable(child) {
@@ -536,10 +538,9 @@ func (r *renderer) embed(kind Extension, info string, lines []string, in frame, 
 		r.diagnostics.Append(ExtensionError{Block: r.blocks.Len(), Extension: kind, Info: info, Err: err})
 	}
 	if child == nil {
-		r.push(Block{body: codeBody{lines: r.styled(new(persistent.Builder[text.Line]), lines), wrap: kind != DisplayMath}}, in)
-		return
+		return codeBody{lines: r.styled(new(persistent.Builder[text.Line]), lines), wrap: kind != DisplayMath}
 	}
-	r.push(Block{body: embeddedBody{child: child}}, in)
+	return embeddedBody{child: child}
 }
 
 func (r *renderer) sourceLines(n ast.Node) []string {

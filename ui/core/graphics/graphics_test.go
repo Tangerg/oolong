@@ -281,9 +281,9 @@ func TestTransmitSendsOneEscapeWhenItFits(t *testing.T) {
 
 func TestTransmitChunksWhatDoesNotFit(t *testing.T) {
 	// Kitty takes at most 4096 base64 bytes in one sequence.
-	image := png(1, 1, 8000)
+	data := png(1, 1, 8000)
 	var buf bytes.Buffer
-	if _, err := graphics.Transmit(&buf, 1, image); err != nil {
+	if _, err := graphics.Transmit(&buf, 1, data); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -305,7 +305,7 @@ func TestTransmitChunksWhatDoesNotFit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the chunks did not rejoin into valid base64: %v", err)
 	}
-	if !bytes.Equal(decoded, image) {
+	if !bytes.Equal(decoded, data) {
 		t.Fatal("the rejoined payload is not the image that went in")
 	}
 }

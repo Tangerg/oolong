@@ -257,9 +257,9 @@ func TestTranscriptRetirementSurvivesCaptureAbnormalExit(t *testing.T) {
 			pending := publisher.Prepare()
 			var output bytes.Buffer
 			testcheck.NoError(t, grid.NewInline(20, 4).Flush(&output, pending.Contents()...))
-			content := bytes.Index(output.Bytes(), []byte("content"))
-			last := bytes.Index(output.Bytes(), []byte("last"))
-			if pending.Len() != 2 || content < 0 || last <= content || admitted(t, second).ID >= admitted(t, third).ID {
+			contentAt := bytes.Index(output.Bytes(), []byte("content"))
+			lastAt := bytes.Index(output.Bytes(), []byte("last"))
+			if pending.Len() != 2 || contentAt < 0 || lastAt <= contentAt || admitted(t, second).ID >= admitted(t, third).ID {
 				t.Fatalf("retry duplicated or reordered content: %q", output.Bytes())
 			}
 		})

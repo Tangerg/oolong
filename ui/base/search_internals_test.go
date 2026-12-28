@@ -35,30 +35,30 @@ func FuzzFoldLiteralFindsWhatCaseFoldedRegexpFinds(f *testing.F) {
 	} {
 		f.Add(seed.query, seed.text)
 	}
-	f.Fuzz(func(t *testing.T, query, text string) {
+	f.Fuzz(func(t *testing.T, query, body string) {
 		literal, ok := newFoldLiteral(query)
 		if !ok {
 			return
 		}
-		want := regexp.MustCompile("(?i)"+regexp.QuoteMeta(query)).FindAllStringIndex(text, -1)
-		got, err := literal.findAll(t.Context(), text, len(text)+1)
+		want := regexp.MustCompile("(?i)"+regexp.QuoteMeta(query)).FindAllStringIndex(body, -1)
+		got, err := literal.findAll(t.Context(), body, len(body)+1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(got) != len(want) {
-			t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, text, got, want)
+			t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, body, got, want)
 		}
 		for i := range got {
 			if got[i].from != want[i][0] || got[i].to != want[i][1] {
-				t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, text, got, want)
+				t.Fatalf("findAll(%q, %q) = %v, regexp finds %v", query, body, got, want)
 			}
 		}
-		limited, err := literal.findAll(t.Context(), text, 1)
+		limited, err := literal.findAll(t.Context(), body, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(want) > 0 && (len(limited) != 1 || limited[0] != got[0]) {
-			t.Fatalf("findAll(%q, %q, 1) = %v, want only %v", query, text, limited, got[0])
+			t.Fatalf("findAll(%q, %q, 1) = %v, want only %v", query, body, limited, got[0])
 		}
 	})
 }

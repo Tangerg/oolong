@@ -14,12 +14,12 @@ type editorKillRing struct {
 	entries []editorKill
 }
 
-func (r *editorKillRing) add(text EditContent, prepend, join bool) {
-	if text.value == "" {
+func (r *editorKillRing) add(killed EditContent, side killSide, join bool) {
+	if killed.value == "" {
 		return
 	}
 	if join && len(r.entries) > 0 {
-		r.entries[0].join(text, prepend)
+		r.entries[0].join(killed, side)
 		return
 	}
 
@@ -27,7 +27,7 @@ func (r *editorKillRing) add(text EditContent, prepend, join bool) {
 		r.entries = append(r.entries, editorKill{})
 	}
 	copy(r.entries[1:], r.entries[:len(r.entries)-1])
-	r.entries[0] = newEditorKill(text)
+	r.entries[0] = newEditorKill(killed)
 }
 
 func (r *editorKillRing) newest() (EditContent, bool) {
@@ -37,13 +37,22 @@ func (r *editorKillRing) newest() (EditContent, bool) {
 	return r.entries[0].materialize(), true
 }
 
-func (r *editorKillRing) older(at int) (text EditContent, next int, ok bool) {
+func (r *editorKillRing) older(at int) (killed EditContent, next int, ok bool) {
 	if len(r.entries) < 2 || at < 0 || at >= len(r.entries) {
 		return EditContent{}, 0, false
 	}
 	next = (at + 1) % len(r.entries)
 	return r.entries[next].materialize(), next, true
 }
+
+// killSide is the side of the cursor that a kill takes. A kill that continues the one before
+// it is joined on that side.
+type killSide uint8
+
+const (
+	killBefore killSide = iota
+	killAfter
+)
 
 // editorKill keeps the pieces of consecutive kills and joins them at the first yank, so
 // that holding the key does not copy the whole text every time. before is in order of
@@ -55,19 +64,19 @@ type editorKill struct {
 	bytes  int
 }
 
-func newEditorKill(text EditContent) editorKill {
-	text.value = strings.Clone(text.value)
-	return editorKill{value: text, bytes: len(text.value)}
+func newEditorKill(killed EditContent) editorKill {
+	killed.value = strings.Clone(killed.value)
+	return editorKill{value: killed, bytes: len(killed.value)}
 }
 
-func (k *editorKill) join(text EditContent, prepend bool) {
-	text.value = strings.Clone(text.value)
-	if prepend {
-		k.before = append(k.before, text)
+func (k *editorKill) join(killed EditContent, side killSide) {
+	killed.value = strings.Clone(killed.value)
+	if side == killBefore {
+		k.before = append(k.before, killed)
 	} else {
-		k.after = append(k.after, text)
+		k.after = append(k.after, killed)
 	}
-	k.bytes += len(text.value)
+	k.bytes += len(killed.value)
 }
 
 // materialize joins the pieces and releases them.
@@ -86,12 +95,12 @@ func (k *editorKill) materialize() EditContent {
 		}
 		out.WriteString(part.value)
 	}
-	for _, text := range slices.Backward(k.before) {
-		appendPart(text)
+	for _, piece := range slices.Backward(k.before) {
+		appendPart(piece)
 	}
 	appendPart(k.value)
-	for _, text := range k.after {
-		appendPart(text)
+	for _, piece := range k.after {
+		appendPart(piece)
 	}
 	joined.value = out.String()
 	k.value = joined
@@ -133,17 +142,17 @@ func (e *Editor) KillToEnd() {
 	if start.Compare(end) == 0 && end.Line+1 < len(e.session.lines) {
 		end = text.Position{Line: end.Line + 1}
 	}
-	e.killRange(start, end, false)
+	e.killRange(start, end, killAfter)
 }
 
 // KillToStart cuts from the start of the line to the cursor into the kill ring.
 func (e *Editor) KillToStart() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
-	e.killRange(text.Position{Line: e.caret.Line}, e.caret, true)
+	e.killRange(text.Position{Line: e.caret.Line}, e.caret, killBefore)
 }
 
-func (e *Editor) killRange(start, end text.Position, prepend bool) {
+func (e *Editor) killRange(start, end text.Position, side killSide) {
 	join := e.continuation.kind == editorContinuationKill
 	if start.Compare(end) == 0 {
 		e.endTyping()
@@ -155,7 +164,7 @@ func (e *Editor) killRange(start, end text.Position, prepend bool) {
 		killed = s.Capture(s.offsetOf(start), s.offsetOf(end))
 	}
 	e.session.replace(e, editReplacement{start: start, end: end}, func(at text.Position, changed bool) {
-		e.rememberKill(killed, prepend, join)
+		e.rememberKill(killed, side, join)
 		e.finishReplacement(at, changed)
 	})
 }
@@ -211,7 +220,7 @@ func (e *Editor) breakContinuation() {
 	e.continuation = editorContinuation{}
 }
 
-func (e *Editor) rememberKill(text EditContent, prepend, join bool) {
-	e.kills.add(text, prepend, join)
+func (e *Editor) rememberKill(killed EditContent, side killSide, join bool) {
+	e.kills.add(killed, side, join)
 	e.continuation = editorContinuation{kind: editorContinuationKill}
 }

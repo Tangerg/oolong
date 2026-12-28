@@ -598,9 +598,9 @@ func TestUnparkedReaderRefusesHandoverAndReopensOutput(t *testing.T) {
 	})
 }
 
-func acknowledgedImage(t *testing.T, terminal *Terminal, png []byte, id uint32) graphics.Resource {
+func acknowledgedImage(t *testing.T, terminal *Terminal, data []byte, id uint32) graphics.Resource {
 	t.Helper()
-	result := beginUpload(t.Context(), t, terminal, png)
+	result := beginUpload(t.Context(), t, terminal, data)
 	if consumed, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=%d,I=%d;OK", id, pendingImageNumber(t, terminal))}); !consumed || err != nil {
 		t.Fatal("upload acknowledgement was not consumed")
 	}

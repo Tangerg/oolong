@@ -49,7 +49,26 @@ type inputPipe struct {
 	byteLimit    int
 }
 
-func newInputPipe(ctx context.Context, root *scene.Root, environment Environment, source input.Source, events <-chan input.Event, writtenAt func(time.Time) (uint64, uint64, bool), cfg Config) *inputPipe {
+// inputCapture ties input to the layout that was shown when it arrived.
+type inputCapture struct {
+	root        *scene.Root
+	environment Environment
+	writtenAt   func(at time.Time) (written, begun uint64, known bool)
+}
+
+// physical applies the session's batching before the root captures a wheel report.
+func (c inputCapture) physical(event input.Event) scene.CapturedInput {
+	if mouse, isMouse := event.(input.Mouse); isMouse {
+		event = c.environment.batched(mouse)
+	}
+	return c.root.CaptureInput(event, c.writtenAt)
+}
+
+func (c inputCapture) presented(mouse input.Mouse, sequence uint64) scene.CapturedInput {
+	return c.root.CapturePresentedInput(c.environment.batched(mouse), sequence)
+}
+
+func newInputPipe(ctx context.Context, capture inputCapture, source input.Source, events <-chan input.Event, cfg Config) *inputPipe {
 	count := cmp.Or(cfg.InputEvents, defaultInputEventCapacity)
 	bytes := cmp.Or(cfg.InputBytes, input.MaxDecodedEventBytes)
 	p := &inputPipe{
@@ -76,14 +95,14 @@ func newInputPipe(ctx context.Context, root *scene.Root, environment Environment
 				p.result = func() error { runtime.Goexit(); return nil }
 			}
 		}()
-		p.receive(ctx, root, environment, source, events, repaints, writtenAt)
+		p.receive(ctx, capture, source, events, repaints)
 		completed = true
 	}()
 	return p
 }
 
-func (p *inputPipe) receive(ctx context.Context, root *scene.Root, environment Environment, source input.Source, events <-chan input.Event, repaints <-chan func(int, int, error), writtenAt func(time.Time) (uint64, uint64, bool)) {
-	pointers, release, err := bindPointerInput(root, environment, source)
+func (p *inputPipe) receive(ctx context.Context, capture inputCapture, source input.Source, events <-chan input.Event, repaints <-chan func(int, int, error)) {
+	pointers, release, err := bindPointerInput(source, capture)
 	if release != nil {
 		defer release()
 	}
@@ -116,7 +135,7 @@ func (p *inputPipe) receive(ctx context.Context, root *scene.Root, environment E
 				p.result = source.Err
 				return
 			}
-			item = ownerInput{event: capturePhysical(root, environment, event, writtenAt)}
+			item = ownerInput{event: capture.physical(event)}
 		}
 		switch size := item.byteSize(); {
 		case size == 0:
@@ -130,14 +149,6 @@ func (p *inputPipe) receive(ctx context.Context, root *scene.Root, environment E
 			return
 		}
 	}
-}
-
-// capturePhysical applies the session's batching before the root captures a wheel report.
-func capturePhysical(root *scene.Root, environment Environment, event input.Event, writtenAt func(time.Time) (uint64, uint64, bool)) scene.CapturedInput {
-	if mouse, isMouse := event.(input.Mouse); isMouse {
-		event = environment.batched(mouse)
-	}
-	return root.CaptureInput(event, writtenAt)
 }
 
 func (p *inputPipe) deliver(ctx context.Context, item ownerInput) bool {

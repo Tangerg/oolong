@@ -148,11 +148,11 @@ func TestMeasurementKeepsReadyRowsAtTheSameWidth(t *testing.T) {
 func captureText(rows [][]grid.Cell) []string {
 	out := make([]string, len(rows))
 	for index, row := range rows {
-		var text strings.Builder
+		var line strings.Builder
 		for _, cell := range row {
-			text.WriteString(cell.Content())
+			line.WriteString(cell.Content())
 		}
-		out[index] = strings.TrimRight(text.String(), " ")
+		out[index] = strings.TrimRight(line.String(), " ")
 	}
 	return out
 }

@@ -30,8 +30,8 @@ func pngSize(data []byte) (image.Point, error) {
 }
 
 // Transmit uploads a PNG under id without showing it.
-func Transmit(w io.Writer, id uint32, png []byte) (Image, error) {
-	t, err := newTransfer(transmitFormat, id, png)
+func Transmit(w io.Writer, id uint32, data []byte) (Image, error) {
+	t, err := newTransfer(transmitFormat, id, data)
 	if err != nil {
 		return Image{}, err
 	}
@@ -44,8 +44,8 @@ func Transmit(w io.Writer, id uint32, png []byte) (Image, error) {
 
 // Upload transmits a PNG for which the terminal chooses the ID. The reply that carries
 // number names it.
-func Upload(w io.Writer, number uint32, png []byte) (image.Point, error) {
-	t, err := newTransfer(uploadFormat, number, png)
+func Upload(w io.Writer, number uint32, data []byte) (image.Point, error) {
+	t, err := newTransfer(uploadFormat, number, data)
 	if err != nil {
 		return image.Point{}, err
 	}
@@ -54,8 +54,8 @@ func Upload(w io.Writer, number uint32, png []byte) (image.Point, error) {
 
 // UploadFrame is [Upload] as one block of bytes. It fails with [ErrFrameTooLarge] when
 // that would exceed maxBytes.
-func UploadFrame(number uint32, png []byte, maxBytes int) ([]byte, image.Point, error) {
-	t, err := newTransfer(uploadFormat, number, png)
+func UploadFrame(number uint32, data []byte, maxBytes int) ([]byte, image.Point, error) {
+	t, err := newTransfer(uploadFormat, number, data)
 	if err != nil {
 		return nil, image.Point{}, err
 	}

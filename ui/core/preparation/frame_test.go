@@ -264,20 +264,20 @@ func TestASessionCanEndDuringALayout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		held, release := gate(t)
 		started := make(chan *program.InlineRuntime, 1)
-		app := program.InlineConfig{Host: uitest.New(t, uitest.Config{Width: screenWidth, Height: 8}), Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-			scope, err := runtime.NewScope(program.ScopeConfig{})
+		app := program.InlineConfig{Host: uitest.New(t, uitest.Config{Width: screenWidth, Height: 8}), Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+			scope, err := rt.NewScope(program.ScopeConfig{})
 			if err != nil {
 				return scene.Element{}, err
 			}
-			queue, shown := preparation.New(preparation.Config{Runtime: runtime.Runtime, Scope: scope}), showing(&body{hold: held})
-			started <- runtime
+			queue, shown := preparation.New(preparation.Config{Runtime: rt.Runtime, Scope: scope}), showing(&body{hold: held})
+			started <- rt
 			return scene.NewElement(scene.ElementConfig{Paint: func(scene.Frame) { t.Error("painted without a layout") }}),
-				runtime.SetFramePreparation(func(width, _ int) (bool, error) { return queue.Ready(width, shown) })
+				rt.SetFramePreparation(func(width, _ int) (bool, error) { return queue.Ready(width, shown) })
 		}}
 		run := uitest.Start(t, app.Run)
-		runtime := uitest.Await(run, "the session", started)
+		rt := uitest.Await(run, "the session", started)
 		synctest.Wait()
-		runtime.Quit()
+		rt.Quit()
 		run.Wait()
 		release()
 	})
@@ -288,19 +288,19 @@ func TestATranscriptPublishesOnceItsContentHasBeenLaidOut(t *testing.T) {
 		host := uitest.New(t, uitest.Config{Width: 4, Height: 8})
 		cold := &body{}
 		items := make(chan *base.TranscriptItem, 1)
-		app := program.InlineConfig{Host: host, Build: func(runtime *program.InlineRuntime) (scene.Element, error) {
-			scope, err := runtime.NewScope(program.ScopeConfig{})
+		app := program.InlineConfig{Host: host, Build: func(rt *program.InlineRuntime) (scene.Element, error) {
+			scope, err := rt.NewScope(program.ScopeConfig{})
 			if err != nil {
 				return scene.Element{}, err
 			}
-			queue := preparation.New(preparation.Config{Runtime: runtime.Runtime, Scope: scope})
-			transcript := base.NewTranscript(base.TranscriptConfig{Publisher: runtime.Publisher()})
+			queue := preparation.New(preparation.Config{Runtime: rt.Runtime, Scope: scope})
+			transcript := base.NewTranscript(base.TranscriptConfig{Publisher: rt.Publisher()})
 			item, err := transcript.Add(cold)
 			if err != nil {
 				return scene.Element{}, err
 			}
 			items <- item
-			return transcript.Element(), runtime.SetFramePreparation(func(width, _ int) (bool, error) { return queue.Ready(width, transcript) })
+			return transcript.Element(), rt.SetFramePreparation(func(width, _ int) (bool, error) { return queue.Ready(width, transcript) })
 		}}
 		item := uitest.Await(uitest.Start(t, app.Run), "the transcript", items)
 		if _, err := host.Repaint(t.Context()); err != nil {

@@ -35,10 +35,10 @@ func (s *said) Rows(int) []text.Row {
 	return out
 }
 
-func stageContent(tb testing.TB, content *base.Transcript, width int) {
+func stageContent(tb testing.TB, transcript *base.Transcript, width int) {
 	tb.Helper()
-	element := content.Element()
-	element.SetPaint(func(frame scene.Frame) { content.Stage(frame, width) })
+	element := transcript.Element()
+	element.SetPaint(func(frame scene.Frame) { transcript.Stage(frame, width) })
 	root, err := scene.NewRoot(scene.RootConfig{Element: element})
 	testcheck.NoError(tb, err)
 	defer root.Close()

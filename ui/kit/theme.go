@@ -76,14 +76,14 @@ func (t Theme) Look() base.Look {
 // locale. Text keeps the terminal's foreground. If either color is unknown, it returns Dark
 // or Light unchanged.
 func Suited(ground grid.Ground, locale string) Theme {
-	base := Dark(GlyphsFor(locale))
+	theme := Dark(GlyphsFor(locale))
 	if ground.Light() {
-		base = Light(GlyphsFor(locale))
+		theme = Light(GlyphsFor(locale))
 	}
 	if ground.FG.Default() || ground.BG.Default() {
-		return base
+		return theme
 	}
-	return base.suited(ground)
+	return theme.suited(ground)
 }
 
 const (

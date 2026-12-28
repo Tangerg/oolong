@@ -65,10 +65,11 @@ func TestPointerInputRetainsItsAdmissionFrameAcrossQueueBackpressure(t *testing.
 				return pointers, func() { released++ }, nil
 			},
 		}
-		pipe := newInputPipe(ctx, root, Environment{}, source, source.Events(), func(time.Time) (uint64, uint64, bool) {
+		recaptured := func(time.Time) (uint64, uint64, bool) {
 			t.Error("synthetic input was recaptured as physical input")
 			return 0, 0, false
-		}, Config{InputEvents: 1, InputBytes: 1})
+		}
+		pipe := newInputPipe(ctx, inputCapture{root: root, writtenAt: recaptured}, source, source.Events(), Config{InputEvents: 1, InputBytes: 1})
 		defer func() { cancel(); <-pipe.done }()
 		capture := <-bound
 		source.events <- input.Key{Rune: 'a'}
@@ -115,7 +116,7 @@ func TestPointerBindingSharesTheInputLifetime(t *testing.T) {
 						return pointers, func() { released++ }, nil
 					},
 				}
-				pipe := newInputPipe(ctx, nil, Environment{}, source, source.Events(), nil, Config{InputBytes: 1})
+				pipe := newInputPipe(ctx, inputCapture{}, source, source.Events(), Config{InputBytes: 1})
 				defer func() { cancel(); <-pipe.done }()
 				var want error
 				switch ending {
@@ -177,7 +178,7 @@ func TestMalformedPointerBindingIsRejectedAndReleased(t *testing.T) {
 						return stream, release, binding.err
 					},
 				}
-				pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{})
+				pipe := newInputPipe(t.Context(), inputCapture{}, source, source.Events(), Config{})
 				<-pipe.done
 				err := pipe.takeResult()
 				if err == nil || binding.err != nil && !errors.Is(err, binding.err) {
@@ -212,7 +213,7 @@ func TestPointerBindingFailureUnwindsOnTheProgramOwner(t *testing.T) {
 					},
 				}
 				close(source.events)
-				pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{})
+				pipe := newInputPipe(t.Context(), inputCapture{}, source, source.Events(), Config{})
 				<-pipe.done
 				var recovered any
 				returned := false
@@ -252,7 +253,7 @@ func TestSyntheticWheelReportsCarryTheHostsBatching(t *testing.T) {
 		capture = bound
 		return make(chan scene.CapturedInput), func() {}, nil
 	}}
-	_, release, err := bindPointerInput(root, Environment{facts: &environmentFacts{wheel: said}}, source)
+	_, release, err := bindPointerInput(source, inputCapture{root: root, environment: Environment{facts: &environmentFacts{wheel: said}}})
 	testcheck.NoError(t, err)
 	defer release()
 	if !root.HandleInput(capture(input.Mouse{Action: input.WheelDown, Wheel: input.Wheel{Reports: 3}}, 1)) || got != said {

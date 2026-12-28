@@ -12,7 +12,7 @@ import (
 
 type callbackClipboard struct{ copy func(string) error }
 
-func (c callbackClipboard) Copy(text string) error { return c.copy(text) }
+func (c callbackClipboard) Copy(value string) error { return c.copy(value) }
 func (callbackClipboard) Read(context.Context, func(string, error)) error {
 	return errors.ErrUnsupported
 }

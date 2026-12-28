@@ -61,9 +61,9 @@ func (s *script) step(ctx context.Context, step stepID, state stepState) {
 	}
 }
 
-func (s *script) say(ctx context.Context, text string) {
+func (s *script) say(ctx context.Context, body string) {
 	if s.err == nil {
-		s.err = s.backend.write(ctx, s.output, text)
+		s.err = s.backend.write(ctx, s.output, body)
 	}
 }
 

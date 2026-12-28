@@ -51,9 +51,9 @@ func (s *TranscriptSearch) Query() string { return s.query }
 
 // Pending reports whether the query still waits for its results in layout. A scan without
 // matches or with an error counts as finished.
-func (s *TranscriptSearch) Pending(layout TranscriptLayout) bool {
+func (s *TranscriptSearch) Pending(l TranscriptLayout) bool {
 	// A step can still be waiting when the width returns to the one scanned last.
-	return s.query != "" && (s.hasStep || layout.Width() == 0 || s.scanned != layout.key)
+	return s.query != "" && (s.hasStep || l.Width() == 0 || s.scanned != l.key)
 }
 
 // Find starts a new search, also for the same query. An empty query ends the search and

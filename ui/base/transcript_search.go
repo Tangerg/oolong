@@ -41,15 +41,15 @@ func (l TranscriptLayout) targetOf(m Match) matchTarget {
 	return target
 }
 
-func (m matchTarget) rowsIn(layout TranscriptLayout) (first, last int, ok bool) {
-	if layout.key == m.source {
+func (m matchTarget) rowsIn(l TranscriptLayout) (first, last int, ok bool) {
+	if l.key == m.source {
 		return m.first, m.last, true
 	}
-	start, found := layout.Caret(m.start)
+	start, found := l.Caret(m.start)
 	if !found {
 		return 0, 0, false
 	}
-	end, _ := layout.Caret(m.end)
+	end, _ := l.Caret(m.end)
 	return start.Row, max(start.Row, end.Row), true
 }
 

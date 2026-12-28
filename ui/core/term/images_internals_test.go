@@ -42,9 +42,9 @@ func uploadTerminal(t *testing.T, destination io.Writer) *Terminal {
 }
 
 // beginUpload returns once the request is queued, so that the test can send its reply.
-func beginUpload(ctx context.Context, t *testing.T, terminal *Terminal, png []byte) <-chan uploadResult {
+func beginUpload(ctx context.Context, t *testing.T, terminal *Terminal, data []byte) <-chan uploadResult {
 	t.Helper()
-	upload, err := terminal.startUpload(ctx, png)
+	upload, err := terminal.startUpload(ctx, data)
 	testcheck.NoError(t, err)
 	result := make(chan uploadResult, 1)
 	go func() { result <- terminal.waitUpload(ctx, upload) }()

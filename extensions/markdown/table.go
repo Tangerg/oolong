@@ -49,8 +49,8 @@ type placedTable struct {
 }
 
 func (t *table) layout(_ context.Context, room int, earlier placedBody) (placedBody, int, error) {
-	widths, grid := t.columnWidths(room)
-	if !grid {
+	widths, fits := t.columnWidths(room)
+	if !fits {
 		return wrappedRows(t.appendRecords(nil, room)), 0, nil
 	}
 	placed := &placedTable{source: t, widths: widths, ends: make([]int, len(t.rows))}

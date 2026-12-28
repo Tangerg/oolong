@@ -62,10 +62,10 @@ func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {
 	want := grid.Ground{BG: grid.RGBColor(1, 2, 3)}
 	h.ground = want
 	var environment program.Environment
-	var runtime *program.Runtime
+	var retained *program.Runtime
 	drawnAgainst := make(chan grid.Ground, 1)
 	err := (program.ScreenConfig{Host: h, Build: func(r *program.Runtime) (scene.Element, error) {
-		runtime = r
+		retained = r
 		environment = r.Environment()
 		h.ground = grid.Ground{BG: grid.RGBColor(4, 5, 6)}
 		if environment.Ground() != want || r.Environment().Ground() != want {
@@ -77,7 +77,7 @@ func TestEnvironmentKeepsTheFactsLearnedBeforeConstruction(t *testing.T) {
 		return fixtureElement(&drawer{runtime: r, seen: drawnAgainst}), nil
 	}}).Run(context.Background())
 	testcheck.NoError(t, err)
-	if environment.Ground() != want || runtime.Environment().Ground() != want {
+	if environment.Ground() != want || retained.Environment().Ground() != want {
 		t.Fatal("a retained environment queries the host instead of retaining learned facts")
 	}
 	select {
@@ -181,12 +181,12 @@ func TestEndedRuntimeRevokesRetainedCapabilities(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			h := &imageLifetimeHost{host: newHost(t)}
-			var runtime *program.InlineRuntime
+			var retained *program.InlineRuntime
 			var clipboard program.Clipboard
 			var images program.Images
 			var session program.Session
 			err := (program.InlineConfig{Host: h, Build: func(r *program.InlineRuntime) (scene.Element, error) {
-				runtime, clipboard, images, session = r, r.Clipboard(), r.Images(), r.Session()
+				retained, clipboard, images, session = r, r.Clipboard(), r.Images(), r.Session()
 				if buildFails {
 					return fixtureElement(nil), nil
 				}
@@ -211,7 +211,7 @@ func TestEndedRuntimeRevokesRetainedCapabilities(t *testing.T) {
 					t.Errorf("ended %s = %v, want ErrStopped", name, err)
 				}
 			}
-			if !errors.Is(clipboard.Copy("stale"), program.ErrStopped) || clipboard.Read(t.Context(), func(string, error) {}) == nil || !errors.Is(runtime.Clipboard().Copy("late"), program.ErrStopped) {
+			if !errors.Is(clipboard.Copy("stale"), program.ErrStopped) || clipboard.Read(t.Context(), func(string, error) {}) == nil || !errors.Is(retained.Clipboard().Copy("late"), program.ErrStopped) {
 				t.Error("an ended runtime changed its externally owned host clipboard")
 			}
 			if _, err := images.Transmit(t.Context(), nil); !errors.Is(err, program.ErrStopped) {
@@ -220,7 +220,7 @@ func TestEndedRuntimeRevokesRetainedCapabilities(t *testing.T) {
 			if err := images.Release(graphics.Resource{}); !errors.Is(err, program.ErrStopped) {
 				t.Errorf("ended image release = %v", err)
 			}
-			if err := publish(runtime, measurer{
+			if err := publish(retained, measurer{
 				measure: func(int) int { t.Error("ended runtime measured content"); return 1 },
 				draw:    func(grid.View) { t.Error("ended runtime drew content") },
 			}); !errors.Is(err, program.ErrStopped) {

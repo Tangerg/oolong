@@ -143,11 +143,11 @@ var (
 // replace the result, so read it with [Snapshot.PreparedLayout]. It panics if the number of
 // rows overflows an int.
 func (s *Snapshot) PrepareWidth(ctx context.Context, width int) error {
-	layout, err := s.prepareLayout(ctx, width)
+	prepared, err := s.prepareLayout(ctx, width)
 	if err != nil {
 		return err
 	}
-	_, err = layout.prepareRows(ctx)
+	_, err = prepared.prepareRows(ctx)
 	return err
 }
 

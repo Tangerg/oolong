@@ -17,7 +17,7 @@ func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
 	reader.SetCursor(text.Position{Byte: 1})
 	reader.Anchor()
 	reader.MoveRight()
-	check := func(text string, caret, start, oldEnd, newEnd int) {
+	check := func(want string, caret, start, oldEnd, newEnd int) {
 		t.Helper()
 		m := s.LastChange()
 		if m.Before+1 != m.After || s.Revision() != m.After || writer.Revision() != m.After || reader.Revision() != m.After {
@@ -25,8 +25,8 @@ func TestRepeatedTextMapsPeersThroughTheActualEditAndHistory(t *testing.T) {
 		}
 		c := reader.Cursor().Byte
 		from, oldLimit, newLimit := m.Bounds()
-		if s.Text() != text || c != caret || reader.Selected() != "a" || from != start || oldLimit != oldEnd || newLimit != newEnd {
-			t.Fatalf("document=%q peer caret=%d selection=%q map=%+v; want %q, %d, a, [%d,%d)→%d", s.Text(), c, reader.Selected(), m, text, caret, start, oldEnd, newEnd)
+		if s.Text() != want || c != caret || reader.Selected() != "a" || from != start || oldLimit != oldEnd || newLimit != newEnd {
+			t.Fatalf("document=%q peer caret=%d selection=%q map=%+v; want %q, %d, a, [%d,%d)→%d", s.Text(), c, reader.Selected(), m, want, caret, start, oldEnd, newEnd)
 		}
 	}
 	writer.InsertRune('a')

@@ -24,7 +24,7 @@ func TestNormalizedInputBudgetPreservesEdges(t *testing.T) {
 	root, err := scene.NewRoot(scene.RootConfig{Element: scene.NewElement(scene.ElementConfig{})})
 	testcheck.NoError(t, err)
 	source := &pipeSource{events: make(chan input.Event, 2)}
-	pipe := newInputPipe(ctx, root, Environment{}, source, source.Events(), nil, Config{InputEvents: 1, InputBytes: 2})
+	pipe := newInputPipe(ctx, inputCapture{root: root}, source, source.Events(), Config{InputEvents: 1, InputBytes: 2})
 	source.events <- input.Key{Text: "a"}
 	source.events <- input.Key{Transition: input.Release}
 	close(source.events)
@@ -62,7 +62,7 @@ func TestAWheelReportCarriesItsHostsBatching(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := &pipeSource{events: make(chan input.Event, 1)}
-			pipe := newInputPipe(t.Context(), nil, tc.environment, source, source.Events(), nil, Config{})
+			pipe := newInputPipe(t.Context(), inputCapture{environment: tc.environment}, source, source.Events(), Config{})
 			source.events <- tc.sent
 			close(source.events)
 			if got := (<-pipe.events).event.Input().(input.Mouse).Wheel; got != tc.want {
@@ -78,7 +78,7 @@ func TestOversizedNormalizedInputEndsWithAnExplicitCause(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	source := &pipeSource{events: make(chan input.Event, 1)}
-	pipe := newInputPipe(ctx, nil, Environment{}, source, source.Events(), nil, Config{InputBytes: 2})
+	pipe := newInputPipe(ctx, inputCapture{}, source, source.Events(), Config{InputBytes: 2})
 	source.events <- input.Paste{Text: "too large"}
 	if _, open := <-pipe.events; open {
 		t.Fatal("oversized input retained")
@@ -96,7 +96,7 @@ func TestNormalizedInputCannotBypassTheBudgetThroughItsShape(t *testing.T) {
 		source := &pipeSource{events: make(chan input.Event, 1)}
 		source.events <- tc.event
 		close(source.events)
-		pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{InputBytes: 2})
+		pipe := newInputPipe(t.Context(), inputCapture{}, source, source.Events(), Config{InputBytes: 2})
 		if item, open := <-pipe.events; open {
 			t.Errorf("%T bypassed budget with a charge of %d", tc.event, item.byteSize())
 		}
@@ -130,7 +130,7 @@ func TestInputSourceFailureUnwindsOnTheProgramOwner(t *testing.T) {
 	s := &sourceWithResult{result: func() error { called = true; panic(cause) }}
 	s.events = make(chan input.Event)
 	close(s.events)
-	p := newInputPipe(t.Context(), nil, Environment{}, s, s.Events(), nil, Config{})
+	p := newInputPipe(t.Context(), inputCapture{}, s, s.Events(), Config{})
 	<-p.done
 	if called {
 		t.Fatal("input worker invoked external status callback")
@@ -153,7 +153,7 @@ func TestDefaultInputBudgetDeliversALargeBracketedPaste(t *testing.T) {
 		source.events <- ev
 	}
 	close(source.events)
-	pipe := newInputPipe(t.Context(), nil, Environment{}, source, source.Events(), nil, Config{})
+	pipe := newInputPipe(t.Context(), inputCapture{}, source, source.Events(), Config{})
 	var delivered strings.Builder
 	for item := range pipe.events {
 		paste, ok := item.event.Input().(input.Paste)
@@ -178,12 +178,13 @@ func TestInputCompletionFailureUnwindsOnTheProgramOwner(t *testing.T) {
 			source := &pipeSource{events: make(chan input.Event, 1)}
 			source.events <- input.Mouse{Action: input.MouseDown}
 			close(source.events)
-			pipe := newInputPipe(t.Context(), root, Environment{}, source, source.events, func(time.Time) (uint64, uint64, bool) {
+			interrupted := func(time.Time) (uint64, uint64, bool) {
 				if exit == "Goexit" {
 					runtime.Goexit()
 				}
 				panic(cause)
-			}, Config{})
+			}
+			pipe := newInputPipe(t.Context(), inputCapture{root: root, writtenAt: interrupted}, source, source.events, Config{})
 			<-pipe.done
 			if _, ok := <-pipe.events; ok {
 				t.Fatal("failed proof admitted input")

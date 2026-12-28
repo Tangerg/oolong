@@ -65,13 +65,11 @@ func (l Look) choiceMark(taken bool) (mark string, width int) {
 	return mark, markColumns(l.Taken, l.Free)
 }
 
-// branchMark returns no mark for a leaf, and the width that every row leaves for one.
-func (l Look) branchMark(branch, open bool) (mark string, width int) {
-	switch {
-	case open:
+// branchMark returns the mark of a branch and the width that every row leaves for one.
+func (l Look) branchMark(open bool) (mark string, width int) {
+	mark = l.Collapsed
+	if open {
 		mark = l.Expanded
-	case branch:
-		mark = l.Collapsed
 	}
 	return mark, markColumns(l.Expanded, l.Collapsed)
 }

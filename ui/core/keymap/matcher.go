@@ -121,7 +121,7 @@ func (m *Matcher) Handle(bindings *Map, key input.Key, current func() bool, do f
 	if node == nil {
 		return false, false
 	}
-	return true, m.take(bindings, node, input.Keys{chord}, key, current, do)
+	return true, m.take(sequence{bindings: bindings, keys: input.Keys{chord}, current: current, do: do}, node, key)
 }
 
 // Continue gives key to the pending sequence and reports whether that used it. A key
@@ -149,20 +149,22 @@ func (m *Matcher) Continue(bindings *Map, key input.Key, current func() bool, do
 		// No longer binding can follow.
 		return m.resolveExact()
 	}
-	m.take(bindings, node, append(prefix, chord), key, current, do)
+	m.take(sequence{bindings: bindings, keys: append(prefix, chord), current: current, do: do}, node, key)
 	return true
 }
 
-func (m *Matcher) take(bindings *Map, node *trieNode, keys input.Keys, key input.Key, current func() bool, do func(Action) bool) (handled bool) {
-	action, _ := bindings.actionAt(node)
-	if bindings.suppresses(key, action) || !m.Reset(nil) || !lifetimeCurrent(current) {
+// take runs the action at node, or keeps next pending if its keys can continue. key is the
+// last of them.
+func (m *Matcher) take(next sequence, node *trieNode, key input.Key) (handled bool) {
+	next.exact, _ = next.bindings.actionAt(node)
+	if next.bindings.suppresses(key, next.exact) || !m.Reset(nil) || !lifetimeCurrent(next.current) {
 		return true
 	}
 	if len(node.next) == 0 {
-		return do(action)
+		return next.do(next.exact)
 	}
-	m.pending = &sequence{bindings: bindings, version: bindings.version, keys: keys, at: key.At, current: current}
-	m.schedulePrefix(bindings, action, do)
+	next.version, next.at = next.bindings.version, key.At
+	m.pend(next)
 	return true
 }
 
@@ -178,9 +180,11 @@ func (m *Matcher) expired(timeout time.Duration, now time.Time) bool {
 	return elapsed < 0 || elapsed > timeout
 }
 
-// A prefix without an action expires too, or hints about it would stay.
-func (m *Matcher) schedulePrefix(bindings *Map, action Action, do func(Action) bool) {
-	m.pending.exact, m.pending.do = action, do
+// pend keeps next until its resolver ends it. A prefix without an action expires too, or
+// hints about it would stay.
+func (m *Matcher) pend(next sequence) {
+	m.pending = &next
+	bindings := next.bindings
 	if bindings.resolver == nil {
 		return
 	}

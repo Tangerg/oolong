@@ -151,8 +151,8 @@ func TestTruncateLineKeepsStylesAndDressesTheEllipsis(t *testing.T) {
 	line := text.Line{{Text: "keep "}, {Text: "drop this", Style: red}}
 	got := line.Truncate(8, "…")
 
-	if text := got.String(); text != "keep dr…" {
-		t.Fatalf("truncated = %q", text)
+	if shown := got.String(); shown != "keep dr…" {
+		t.Fatalf("truncated = %q", shown)
 	}
 	if last := got[len(got)-1]; last.Style != red || !strings.HasSuffix(last.Text, "…") {
 		t.Fatalf("last span = %+v, want the ellipsis in the surviving style", last)
@@ -161,8 +161,8 @@ func TestTruncateLineKeepsStylesAndDressesTheEllipsis(t *testing.T) {
 
 func TestTruncateLineNeverSplitsAWideCluster(t *testing.T) {
 	got := text.Of("中文中", grid.Style{}).Truncate(4, "…")
-	if text := got.String(); text != "中…" {
-		t.Fatalf("truncated = %q, want the wide cluster left out whole", text)
+	if shown := got.String(); shown != "中…" {
+		t.Fatalf("truncated = %q, want the wide cluster left out whole", shown)
 	}
 }
 
@@ -349,8 +349,8 @@ func TestDrawExpandsTabsIntoColumns(t *testing.T) {
 func TestControlCharactersAreDroppedRatherThanLaidOut(t *testing.T) {
 	line := text.Of("a\x1b[31mb\rc", grid.Style{})
 	got := line.Wrap(20)
-	if text := got[0].Line.String(); strings.ContainsAny(text, "\x1b\r") {
-		t.Fatalf("row = %q, want the control characters gone", text)
+	if shown := got[0].Line.String(); strings.ContainsAny(shown, "\x1b\r") {
+		t.Fatalf("row = %q, want the control characters gone", shown)
 	}
 }
 

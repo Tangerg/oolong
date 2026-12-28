@@ -13,7 +13,7 @@ import (
 	"github.com/Tangerg/oolong/ui/kit"
 )
 
-func prompt(text string) func(kit.Glyphs) string { return func(kit.Glyphs) string { return text } }
+func prompt(mark string) func(kit.Glyphs) string { return func(kit.Glyphs) string { return mark } }
 
 func TestEditorSkinViewsASharedSession(t *testing.T) {
 	session := base.NewEditSession(base.EditSessionConfig{Initial: "shared"})

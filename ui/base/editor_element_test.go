@@ -219,8 +219,8 @@ func TestEditingAroundAnElementMovesIt(t *testing.T) {
 	if got[0].Start != len("look at ") {
 		t.Errorf("the element is at %d, want it moved along by the text before it", got[0].Start)
 	}
-	if text := got[0].Text(); text != "@main.go" {
-		t.Errorf("the element now covers %q", text)
+	if covered := got[0].Text(); covered != "@main.go" {
+		t.Errorf("the element now covers %q", covered)
 	}
 }
 
@@ -412,8 +412,8 @@ func TestElementsSurviveEveryWayOfMoving(t *testing.T) {
 	if len(got) != 1 || got[0].ID != el.ID {
 		t.Fatalf("after moving about, the editor holds %+v", got)
 	}
-	if text := got[0].Text(); text != "@main.go" {
-		t.Errorf("the element covers %q", text)
+	if covered := got[0].Text(); covered != "@main.go" {
+		t.Errorf("the element covers %q", covered)
 	}
 }
 

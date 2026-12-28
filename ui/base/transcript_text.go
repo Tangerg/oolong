@@ -430,10 +430,10 @@ func (l TranscriptLayout) Caret(point TextPoint) (Point, bool) {
 func (t *Transcript) Layout() TranscriptLayout { return t.geometry.Value() }
 
 // SelectWord selects the word at a cell and reports whether there is one.
-func (s *Selection) SelectWord(layout TranscriptLayout, point Point) bool {
-	selected, ok := layout.wordAt(point)
+func (s *Selection) SelectWord(l TranscriptLayout, point Point) bool {
+	selected, ok := l.wordAt(point)
 	if ok {
-		s.Set(layout, selected)
+		s.Set(l, selected)
 	}
 	return ok
 }
@@ -454,10 +454,10 @@ func (l TranscriptLayout) wordAt(point Point) (TextRange, bool) {
 }
 
 // SelectLine selects the displayed row at a cell and reports whether it has text.
-func (s *Selection) SelectLine(layout TranscriptLayout, point Point) bool {
-	selected, ok := layout.lineAt(point)
+func (s *Selection) SelectLine(l TranscriptLayout, point Point) bool {
+	selected, ok := l.lineAt(point)
 	if ok {
-		s.Set(layout, selected)
+		s.Set(l, selected)
 	}
 	return ok
 }

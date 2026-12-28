@@ -449,18 +449,18 @@ func TestShiftAndTabAreOneKeystrokeHoweverTheTerminalSpelledIt(t *testing.T) {
 	m := &keymap.Map{}
 	m.Bind("focus-prev", input.Shift.With(input.Tab))
 
-	for _, bytes := range []string{"\x1b[Z", "\x1b[9;2u"} {
+	for _, sequence := range []string{"\x1b[Z", "\x1b[9;2u"} {
 		var parser input.Parser
-		events := parser.Feed([]byte(bytes))
+		events := parser.Feed([]byte(sequence))
 		if len(events) != 1 {
-			t.Fatalf("%q decoded as %d events", bytes, len(events))
+			t.Fatalf("%q decoded as %d events", sequence, len(events))
 		}
 		key, ok := events[0].(input.Key)
 		if !ok {
-			t.Fatalf("%q did not decode as a keystroke", bytes)
+			t.Fatalf("%q did not decode as a keystroke", sequence)
 		}
 		if action, _ := match(&keymap.Matcher{}, m, key); action != "focus-prev" {
-			t.Errorf("%q decoded as %v, which the binding does not match", bytes, key)
+			t.Errorf("%q decoded as %v, which the binding does not match", sequence, key)
 		}
 	}
 }

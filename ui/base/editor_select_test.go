@@ -19,11 +19,11 @@ type clip struct {
 	receive func(string, error)
 }
 
-func (c *clip) Copy(text string) error {
+func (c *clip) Copy(value string) error {
 	if c.refuse {
 		return errClipboardRefused
 	}
-	c.held = text
+	c.held = value
 	return nil
 }
 
@@ -34,9 +34,9 @@ func (c *clip) Read(ctx context.Context, receive func(string, error)) error {
 		return errors.ErrUnsupported
 	}
 	c.asked++
-	c.receive = func(text string, err error) {
+	c.receive = func(value string, err error) {
 		if ctx.Err() == nil {
-			receive(text, err)
+			receive(value, err)
 		}
 	}
 	return nil

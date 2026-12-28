@@ -91,7 +91,7 @@ func Scan(ctx context.Context, config ScanConfig) (Result, error) {
 	return result, err
 }
 
-func findLocations(ctx context.Context, find func(context.Context, string, int) ([]location, error), body string, limit int) ([]location, error) {
+func findLocations(ctx context.Context, find finder, body string, limit int) ([]location, error) {
 	count := limit
 	if count < math.MaxInt {
 		count++
@@ -109,9 +109,12 @@ func findLocations(ctx context.Context, find func(context.Context, string, int) 
 // location is a byte range of the searched text.
 type location struct{ from, to int }
 
-// compile returns a function that finds up to limit matches from left to right, without
-// overlap. It folds case instead of lowercasing the text, which could change byte offsets.
-func compile(query string, regex bool) (func(context.Context, string, int) ([]location, error), error) {
+// finder finds up to limit matches from left to right, without overlap.
+type finder func(ctx context.Context, body string, limit int) ([]location, error)
+
+// compile returns a finder that folds case instead of lowercasing the text, which could
+// change byte offsets.
+func compile(query string, regex bool) (finder, error) {
 	if !regex {
 		if literal, ok := newFoldLiteral(query); ok {
 			return literal.findAll, nil
@@ -122,8 +125,8 @@ func compile(query string, regex bool) (func(context.Context, string, int) ([]lo
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, text string, limit int) ([]location, error) {
-		found := re.FindAllStringIndex(text, limit)
+	return func(ctx context.Context, body string, limit int) ([]location, error) {
+		found := re.FindAllStringIndex(body, limit)
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
@@ -200,20 +203,20 @@ func (f *foldLiteral) extendPrefix(matched int, r rune) int {
 
 // location returns the bytes of a match, given its last rune. Walking back once per match
 // keeps the total work linear.
-func (f *foldLiteral) location(text string, last, size int) location {
+func (f *foldLiteral) location(body string, last, size int) location {
 	if f.fixedBytes != 0 {
 		return location{last + size - f.fixedBytes, last + size}
 	}
 	start := last
 	for range f.steps[1:] {
-		_, n := utf8.DecodeLastRuneInString(text[:start])
+		_, n := utf8.DecodeLastRuneInString(body[:start])
 		start -= n
 	}
 	return location{start, last + size}
 }
 
-func (f *foldLiteral) firstAt(text string, at int) int {
-	for at < len(text) && !f.first[text[at]] {
+func (f *foldLiteral) firstAt(body string, at int) int {
+	for at < len(body) && !f.first[body[at]] {
 		at++
 	}
 	return at
@@ -222,23 +225,23 @@ func (f *foldLiteral) firstAt(text string, at int) int {
 // searchChunkBytes is the distance between checks for cancellation.
 const searchChunkBytes = 4096
 
-func (f *foldLiteral) findAll(ctx context.Context, text string, limit int) ([]location, error) {
+func (f *foldLiteral) findAll(ctx context.Context, body string, limit int) ([]location, error) {
 	var found []location
-	matched, end := 0, min(searchChunkBytes, len(text))
-	for at := 0; at < len(text) && len(found) < limit; {
+	matched, end := 0, min(searchChunkBytes, len(body))
+	for at := 0; at < len(body) && len(found) < limit; {
 		if matched == 0 {
-			at = f.firstAt(text[:end], at)
+			at = f.firstAt(body[:end], at)
 		}
 		if at >= end {
 			if err := context.Cause(ctx); err != nil {
 				return nil, err
 			}
-			end = at + min(searchChunkBytes, len(text)-at)
+			end = at + min(searchChunkBytes, len(body)-at)
 			continue
 		}
-		r, size := rune(text[at]), 1
+		r, size := rune(body[at]), 1
 		if r >= utf8.RuneSelf {
-			r, size = utf8.DecodeRuneInString(text[at:])
+			r, size = utf8.DecodeRuneInString(body[at:])
 		}
 		if f.steps[matched].matches(r) {
 			matched++
@@ -247,7 +250,7 @@ func (f *foldLiteral) findAll(ctx context.Context, text string, limit int) ([]lo
 			continue
 		}
 		if matched == len(f.steps) {
-			found = appendLocation(found, f.location(text, at, size), limit)
+			found = appendLocation(found, f.location(body, at, size), limit)
 			matched = 0
 		}
 		at += size

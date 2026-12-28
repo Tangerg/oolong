@@ -60,8 +60,8 @@ func TestConsecutiveForwardKillsAccumulateAcrossALineBreak(t *testing.T) {
 
 func TestYankPopCyclesOlderKills(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
-	for _, text := range []string{"one", "two", "three"} {
-		editor.SetText(text)
+	for _, word := range []string{"one", "two", "three"} {
+		editor.SetText(word)
 		editor.Do(base.DeleteWordBack)
 	}
 	editor.SetText("")
@@ -86,8 +86,8 @@ func TestYankPopCyclesOlderKills(t *testing.T) {
 
 func TestAnInterveningActionEndsYankPop(t *testing.T) {
 	editor := base.NewEditor(base.EditorConfig{})
-	for _, text := range []string{"old", "new"} {
-		editor.SetText(text)
+	for _, word := range []string{"old", "new"} {
+		editor.SetText(word)
 		editor.Do(base.DeleteWordBack)
 	}
 	editor.SetText("")

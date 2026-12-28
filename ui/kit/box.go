@@ -84,12 +84,11 @@ func (b Box) paint(v grid.View) {
 	if v.Empty() {
 		return
 	}
-	w, h := v.Size()
 	if fill := b.Theme.Surface; fill != (grid.Style{}) {
-		v.Fill(grid.Area(0, 0, w, h), fill)
+		v.Fill(v.Bounds(), fill)
 	}
 	if border := b.border(); border.drawn() {
-		b.drawBorder(v, border, w, h)
+		b.drawBorder(v, border)
 	}
 }
 
@@ -103,16 +102,17 @@ func (f Frame) validate() error {
 	return nil
 }
 
-func (b Box) drawBorder(v grid.View, border Border, w, h int) {
+func (b Box) drawBorder(v grid.View, border Border) {
+	w, h := v.Size()
 	visible := v.Visible()
 	if 0 >= visible.Min.Y && 0 < visible.Max.Y {
-		b.drawEdge(v, 0, w, border.TopLeft, border.Top, border.TopRight)
-		b.label(v, 0, w, b.Title, b.Theme.Heading, b.TitleAlign)
+		b.drawEdge(v, 0, border.TopLeft, border.Top, border.TopRight)
+		b.label(v, 0, b.Title, b.Theme.Heading, b.TitleAlign)
 	}
 	bottom := h - 1
 	if h >= 2 && bottom >= visible.Min.Y && bottom < visible.Max.Y {
-		b.drawEdge(v, h-1, w, border.BottomLeft, border.Bottom, border.BottomRight)
-		b.label(v, bottom, w, b.Footer, b.Theme.Subtle, b.FooterAlign)
+		b.drawEdge(v, bottom, border.BottomLeft, border.Bottom, border.BottomRight)
+		b.label(v, bottom, b.Footer, b.Theme.Subtle, b.FooterAlign)
 	}
 	first := max(1, visible.Min.Y)
 	last := min(h-1, visible.Max.Y)
@@ -124,7 +124,8 @@ func (b Box) drawBorder(v grid.View, border Border, w, h int) {
 	}
 }
 
-func (b Box) drawEdge(v grid.View, y, w int, left, mid, right CellGlyph) {
+func (b Box) drawEdge(v grid.View, y int, left, mid, right CellGlyph) {
+	w, _ := v.Size()
 	visible := v.Visible()
 	if visible.Min.X <= 0 && visible.Max.X > 0 {
 		v.Text(0, y, left.value, b.Theme.Border)
@@ -142,7 +143,8 @@ func (b Box) drawEdge(v grid.View, y, w int, left, mid, right CellGlyph) {
 const borderLabelInset = 2
 
 // label keeps a corner and one border cell visible on each side.
-func (b Box) label(v grid.View, y, w int, label string, style grid.Style, align layout.Align) {
+func (b Box) label(v grid.View, y int, label string, style grid.Style, align layout.Align) {
+	w, _ := v.Size()
 	room := w - 2*borderLabelInset
 	if label == "" || room <= 0 {
 		return

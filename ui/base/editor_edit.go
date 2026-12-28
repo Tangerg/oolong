@@ -90,7 +90,7 @@ func (e *Editor) DeleteWordBack() {
 	e.beginViewUpdate()
 	defer e.endViewUpdate()
 	start := e.session.stepCaret(e.caret, text.Backward, wordStart)
-	e.killRange(start, e.caret, true)
+	e.killRange(start, e.caret, killBefore)
 }
 
 // Undo reverts the last edit of the session. The editor that made it gets its selection

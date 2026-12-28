@@ -230,10 +230,10 @@ func (c *checker) breakingSymbols(ctx context.Context, scratch string, release m
 	for _, goos := range platforms {
 		oldAPI := filepath.Join(moduleScratch, goos+"-old.api")
 		newAPI := filepath.Join(moduleScratch, goos+"-new.api")
-		if err := c.export(ctx, release.previousDir, oldAPI, release.path, goos, goWorkOff); err != nil {
+		if err := c.export(ctx, apiExport{module: release.path, directory: release.previousDir, goos: goos, work: goWorkOff, output: oldAPI}); err != nil {
 			return nil, err
 		}
-		if err := c.export(ctx, release.currentDir, newAPI, release.path, goos, work); err != nil {
+		if err := c.export(ctx, apiExport{module: release.path, directory: release.currentDir, goos: goos, work: work, output: newAPI}); err != nil {
 			return nil, err
 		}
 		out, err := c.run(ctx, command{dir: c.root, name: c.apidiff, args: []string{"-m", oldAPI, newAPI}})
@@ -283,10 +283,19 @@ func (m moduleRelease) namesSymbol(ledger, symbol string) bool {
 	return false
 }
 
-func (c *checker) export(ctx context.Context, directory, output, modulePath, goos, work string) error {
+// apiExport names the API of a module on one platform and the file that receives it.
+type apiExport struct {
+	module    string
+	directory string // The source of the module.
+	goos      string
+	work      string // The value of GOWORK.
+	output    string
+}
+
+func (c *checker) export(ctx context.Context, export apiExport) error {
 	_, err := c.run(ctx, command{
-		dir: directory, name: c.apidiff, args: []string{"-m", "-w", output, modulePath},
-		env: map[string]string{"GOOS": goos, "CGO_ENABLED": "0", goWorkEnv: work},
+		dir: export.directory, name: c.apidiff, args: []string{"-m", "-w", export.output, export.module},
+		env: map[string]string{"GOOS": export.goos, "CGO_ENABLED": "0", goWorkEnv: export.work},
 	})
 	return err
 }

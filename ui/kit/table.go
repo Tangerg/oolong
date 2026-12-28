@@ -25,7 +25,7 @@ type Column struct {
 type Cell struct {
 	Preferred int
 	// Paint must only draw on view.
-	Paint func(view grid.View, base grid.Style)
+	Paint func(view grid.View, rowStyle grid.Style)
 }
 
 // LabelCell draws a label in a cell, with the style of the row below that of the label. It
@@ -37,9 +37,9 @@ func LabelCell(label Label) Cell {
 	style := label.Style
 	return Cell{
 		Preferred: text.Width(label.Text),
-		Paint: func(view grid.View, base grid.Style) {
+		Paint: func(view grid.View, rowStyle grid.Style) {
 			shown := label
-			shown.Style = base.Merge(style)
+			shown.Style = rowStyle.Merge(style)
 			shown.Draw(view)
 		},
 	}
@@ -47,9 +47,9 @@ func LabelCell(label Label) Cell {
 
 func (Cell) HeightForWidth(int) int { return 1 }
 
-func (c Cell) Draw(view grid.View, base grid.Style) {
+func (c Cell) Draw(view grid.View, rowStyle grid.Style) {
 	if c.Paint != nil {
-		c.Paint(view, base)
+		c.Paint(view, rowStyle)
 	}
 }
 
@@ -199,13 +199,13 @@ func (l TableLayout) Titles(v grid.View) {
 	})
 }
 
-// Cells draws one row. base is the style of the whole row, such as a selection.
-func (l TableLayout) Cells(v grid.View, row int, base grid.Style) {
+// Cells draws one row. rowStyle is the style of the whole row, such as a selection.
+func (l TableLayout) Cells(v grid.View, row int, rowStyle grid.Style) {
 	if l.table.Cell == nil {
 		return
 	}
 	l.drawRow(v, func(col int, view grid.View) {
-		l.table.Cell(row, col).Draw(view, base)
+		l.table.Cell(row, col).Draw(view, rowStyle)
 	})
 }
 

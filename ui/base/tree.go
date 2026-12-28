@@ -221,9 +221,9 @@ func (t *Tree[T]) paintNode(view RowView, row Row[T]) {
 		return
 	}
 	x := row.Depth * t.indent
-	mark, columns := view.Look.branchMark(row.Branch, row.Open)
-	view.label(x, mark, nil, view.Look.Subtle.Merge(style))
+	mark, columns := view.Look.branchMark(row.Open)
 	if row.Branch {
+		view.label(x, mark, nil, view.Look.Subtle.Merge(style))
 		view.Target(grid.Area(x, 0, columns, 1), Toggle)
 	}
 	view.label(x+columns, row.Text, row.Match.At, style)

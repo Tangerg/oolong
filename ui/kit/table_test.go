@@ -130,8 +130,8 @@ func TestTableFitsAColumnToItsWidestCell(t *testing.T) {
 		},
 	}
 
-	layout := table.Layout(20)
-	if got := layout.Widths(); !reflect.DeepEqual(got, []int{7, 12}) {
+	placed := table.Layout(20)
+	if got := placed.Widths(); !reflect.DeepEqual(got, []int{7, 12}) {
 		t.Fatalf("widths = %v, want the first column fitted to %q", got, "longest")
 	}
 	gridtest.RequireRows(t, gridtest.Paint(20, 3, table.Draw), []string{

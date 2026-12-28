@@ -598,14 +598,14 @@ type transcriptViewport struct {
 	headerFrom   int
 }
 
-func (t *Transcript) viewport(content TranscriptLayout, offset, height int) transcriptViewport {
-	window := transcriptViewport{viewportFrom: content.StartRow() + offset}
-	pinned, ok := t.sticky.At(content, window.viewportFrom, height)
+func (t *Transcript) viewport(l TranscriptLayout, offset, height int) transcriptViewport {
+	window := transcriptViewport{viewportFrom: l.StartRow() + offset}
+	pinned, ok := t.sticky.At(l, window.viewportFrom, height)
 	if !ok || pinned.Rows >= height {
 		return window
 	}
 	window.pinned = pinned
-	if top, _, exists := content.Extent(pinned.Block); exists {
+	if top, _, exists := l.Extent(pinned.Block); exists {
 		window.headerFrom = top + pinned.ClipTop
 	}
 	return window
@@ -616,11 +616,11 @@ func (v transcriptViewport) bodyFrom() int { return layout.Sum(v.viewportFrom, v
 // offsetForBodyRow returns the greatest offset at which row is still in the body. The first
 // row of the body grows with the offset, even while a header shrinks or is pushed out, so a
 // binary search finds it.
-func (t *Transcript) offsetForBodyRow(content TranscriptLayout, row, height int) int {
-	low, high := 0, min(layout.Remaining(row, content.StartRow()), layout.Remaining(content.Height(), height))
+func (t *Transcript) offsetForBodyRow(l TranscriptLayout, row, height int) int {
+	low, high := 0, min(layout.Remaining(row, l.StartRow()), layout.Remaining(l.Height(), height))
 	for low < high {
 		middle := high - (high-low)/2
-		if t.viewport(content, middle, height).bodyFrom() <= row {
+		if t.viewport(l, middle, height).bodyFrom() <= row {
 			low = middle
 		} else {
 			high = middle - 1
@@ -631,40 +631,40 @@ func (t *Transcript) offsetForBodyRow(content TranscriptLayout, row, height int)
 
 // offsetKeeping keeps covered rows above row. If the header has another height after a
 // reflow, row goes to the top of the body instead.
-func (t *Transcript) offsetKeeping(content TranscriptLayout, row, covered, height int) int {
-	offset := min(layout.Remaining(row, content.StartRow(), covered), layout.Remaining(content.Height(), height))
-	if t.viewport(content, offset, height).bodyFrom() == row {
+func (t *Transcript) offsetKeeping(l TranscriptLayout, row, covered, height int) int {
+	offset := min(layout.Remaining(row, l.StartRow(), covered), layout.Remaining(l.Height(), height))
+	if t.viewport(l, offset, height).bodyFrom() == row {
 		return offset
 	}
-	return t.offsetForBodyRow(content, row, height)
+	return t.offsetForBodyRow(l, row, height)
 }
 
 // placeTarget scrolls as little as possible to show target below the pinned header. If its
 // text is gone, the position stays.
-func (t *Transcript) placeTarget(content TranscriptLayout, target any, from scrollGeometry) scrollGeometry {
+func (t *Transcript) placeTarget(l TranscriptLayout, target any, from scrollGeometry) scrollGeometry {
 	var first, last int
 	switch target := target.(type) {
 	case scrollRows:
-		first, last = layout.Sum(content.StartRow(), target.first), layout.Sum(content.StartRow(), target.last)
+		first, last = layout.Sum(l.StartRow(), target.first), layout.Sum(l.StartRow(), target.last)
 	case BlockID:
-		top, height, ok := content.Extent(max(target, t.FirstBlock()))
+		top, height, ok := l.Extent(max(target, t.FirstBlock()))
 		if !ok {
 			// The item is newer than this layout, so it goes behind everything in it.
-			top = content.EndRow()
+			top = l.EndRow()
 		}
 		first, last = top, layout.Sum(top, max(height-1, 0))
 	case matchTarget:
 		var ok bool
-		if first, last, ok = target.rowsIn(content); !ok {
+		if first, last, ok = target.rowsIn(l); !ok {
 			return from
 		}
 	case ReadingAnchor:
-		from.offset = t.offsetKeeping(content, content.rowOf(target.Point), max(target.ViewportOffset, 0), from.window)
+		from.offset = t.offsetKeeping(l, l.rowOf(target.Point), max(target.ViewportOffset, 0), from.window)
 		return from
 	default:
 		return from
 	}
-	from.revealRange(t.offsetForBodyRow(content, first, from.window), last-content.StartRow())
+	from.revealRange(t.offsetForBodyRow(l, first, from.window), last-l.StartRow())
 	return from
 }
 

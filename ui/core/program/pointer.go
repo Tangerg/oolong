@@ -19,15 +19,12 @@ type PointerSource interface {
 	BindPointerInput(capture func(input.Mouse, uint64) scene.CapturedInput) (<-chan scene.CapturedInput, func(), error)
 }
 
-func bindPointerInput(root *scene.Root, environment Environment, source input.Source) (<-chan scene.CapturedInput, func(), error) {
+func bindPointerInput(source input.Source, capture inputCapture) (<-chan scene.CapturedInput, func(), error) {
 	pointers, ok := source.(PointerSource)
 	if !ok {
 		return nil, nil, nil
 	}
-	capture := func(mouse input.Mouse, sequence uint64) scene.CapturedInput {
-		return root.CapturePresentedInput(environment.batched(mouse), sequence)
-	}
-	stream, release, err := pointers.BindPointerInput(capture)
+	stream, release, err := pointers.BindPointerInput(capture.presented)
 	if err == nil && (stream == nil || release == nil) {
 		err = errors.New("program: pointer source returned an incomplete binding")
 	}
