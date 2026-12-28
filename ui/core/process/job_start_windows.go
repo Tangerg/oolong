@@ -59,11 +59,10 @@ func (j *Job) Start(cfg JobStartConfig) (*os.Process, error) {
 }
 
 func (j *Job) startLocked(cfg JobStartConfig) (_ *os.Process, err error) {
-	attributes, err := windows.NewProcThreadAttributeList(jobCreationAttributeCount)
+	command, err := newLaunchCommand(cfg)
 	if err != nil {
 		return nil, err
 	}
-	defer attributes.Delete()
 	var handles []windows.Handle
 	defer func() {
 		for _, handle := range handles {
@@ -80,48 +79,70 @@ func (j *Job) startLocked(cfg JobStartConfig) (_ *os.Process, err error) {
 		}
 		handles = append(handles, handle)
 	}
-	if err = attributes.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil { //nolint:gosec // G103: the attribute container retains the inherited handles until CreateProcess returns.
+	attributes, err := windows.NewProcThreadAttributeList(jobCreationAttributeCount)
+	if err != nil {
 		return nil, err
 	}
-	// Assigning the job later would let the launcher create a process outside it.
-	if err = attributes.Update(jobListAttribute, unsafe.Pointer(&j.handle), unsafe.Sizeof(j.handle)); err != nil { //nolint:gosec // G103: a live job handle retained by the attribute container.
+	defer attributes.Delete()
+	if err = j.confineLocked(attributes, handles); err != nil {
 		return nil, err
 	}
 	startup := windows.StartupInfoEx{ProcThreadAttributeList: attributes.List()}
 	startup.Cb = uint32(unsafe.Sizeof(startup))
 	startup.Flags = windows.STARTF_USESTDHANDLES
 	startup.StdInput, startup.StdOutput, startup.StdErr = handles[0], handles[1], handles[2]
-	path, err := exec.LookPath(cfg.Path)
-	if err != nil {
-		return nil, err
-	}
-	path, err = filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	executable, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return nil, err
-	}
-	args := cfg.Args
-	if len(args) == 0 {
-		args = []string{cfg.Path}
-	}
-	commandLine, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(args))
-	if err != nil {
-		return nil, err
-	}
-	var directory *uint16
-	if cfg.Dir != "" {
-		if directory, err = windows.UTF16PtrFromString(cfg.Dir); err != nil {
-			return nil, err
-		}
-	}
+	const flags = windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_NO_WINDOW
 	var info windows.ProcessInformation
-	if err = windows.CreateProcess(executable, commandLine, nil, nil, true, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_NO_WINDOW, nil, directory, &startup.StartupInfo, &info); err != nil {
+	err = windows.CreateProcess(command.executable, command.line, nil, nil, true, flags, nil, command.directory, &startup.StartupInfo, &info)
+	if err != nil {
 		return nil, err
 	}
 	j.started = true
 	defer func() { err = errors.Join(err, windows.CloseHandle(info.Thread), windows.CloseHandle(info.Process)) }()
 	return os.FindProcess(int(info.ProcessId))
+}
+
+// confineLocked lets the child inherit only handles and creates it inside the job. Assigning
+// the job later would let the launcher create a process outside it.
+func (j *Job) confineLocked(attributes *windows.ProcThreadAttributeListContainer, handles []windows.Handle) error {
+	size := uintptr(len(handles)) * unsafe.Sizeof(handles[0])
+	//nolint:gosec // G103: the attribute container retains the inherited handles until CreateProcess returns.
+	if err := attributes.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), size); err != nil {
+		return err
+	}
+	//nolint:gosec // G103: a live job handle retained by the attribute container.
+	return attributes.Update(jobListAttribute, unsafe.Pointer(&j.handle), unsafe.Sizeof(j.handle))
+}
+
+// launchCommand is the text of a JobStartConfig as CreateProcess takes it. A nil directory
+// is that of the caller.
+type launchCommand struct {
+	executable, line, directory *uint16
+}
+
+func newLaunchCommand(cfg JobStartConfig) (launchCommand, error) {
+	path, err := exec.LookPath(cfg.Path)
+	if err != nil {
+		return launchCommand{}, err
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return launchCommand{}, err
+	}
+	var command launchCommand
+	if command.executable, err = windows.UTF16PtrFromString(path); err != nil {
+		return launchCommand{}, err
+	}
+	args := cfg.Args
+	if len(args) == 0 {
+		args = []string{cfg.Path}
+	}
+	if command.line, err = windows.UTF16PtrFromString(windows.ComposeCommandLine(args)); err != nil {
+		return launchCommand{}, err
+	}
+	if cfg.Dir != "" {
+		if command.directory, err = windows.UTF16PtrFromString(cfg.Dir); err != nil {
+			return launchCommand{}, err
+		}
+	}
+	return command, nil
 }

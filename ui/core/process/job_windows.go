@@ -58,7 +58,12 @@ func NewJob() (_ *Job, err error) {
 	}()
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if _, err = windows.SetInformationJobObject(handle, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil { //nolint:gosec // G103: documented native structure, exact size and lifetime.
+	//nolint:gosec // G103: documented native structure, exact size and lifetime.
+	_, err = windows.SetInformationJobObject(
+		handle, windows.JobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)),
+	)
+	if err != nil {
 		return nil, err
 	}
 	port, err := windows.CreateIoCompletionPort(windows.InvalidHandle, 0, 0, 1)
@@ -69,7 +74,12 @@ func NewJob() (_ *Job, err error) {
 		Key  uintptr
 		Port windows.Handle
 	}{jobEventKey, port}
-	if _, err = windows.SetInformationJobObject(handle, windows.JobObjectAssociateCompletionPortInformation, uintptr(unsafe.Pointer(&association)), uint32(unsafe.Sizeof(association))); err != nil { //nolint:gosec // G103: exact native structure for this synchronous call.
+	//nolint:gosec // G103: exact native structure for this synchronous call.
+	_, err = windows.SetInformationJobObject(
+		handle, windows.JobObjectAssociateCompletionPortInformation,
+		uintptr(unsafe.Pointer(&association)), uint32(unsafe.Sizeof(association)),
+	)
+	if err != nil {
 		return nil, errors.Join(err, windows.CloseHandle(port))
 	}
 	job := &Job{handle: handle, port: port, done: make(chan struct{})}
@@ -191,7 +201,8 @@ func (j *Job) observeProcess(pid uint32) (windows.Handle, bool, error) {
 		// A queued PID may have been reused, so the opened process must prove that it
 		// belongs to the job.
 		var member int32
-		result, _, queryErr := isProcessInJob.Call(uintptr(handle), uintptr(j.handle), uintptr(unsafe.Pointer(&member))) //nolint:gosec // G103: exact Win32 BOOL output retained until the synchronous call returns.
+		//nolint:gosec // G103: exact Win32 BOOL output retained until the synchronous call returns.
+		result, _, queryErr := isProcessInJob.Call(uintptr(handle), uintptr(j.handle), uintptr(unsafe.Pointer(&member)))
 		if result != 0 && member != 0 {
 			return handle, true, nil
 		}
@@ -236,7 +247,12 @@ func (j *Job) verifyObserved(observed uint32) error {
 	}
 	// Windows may drop notifications when resources run short, so an empty queue proves
 	// nothing.
-	if err := windows.QueryInformationJobObject(j.handle, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil { //nolint:gosec // G103: documented accounting structure, exact size and lifetime.
+	//nolint:gosec // G103: documented accounting structure, exact size and lifetime.
+	err := windows.QueryInformationJobObject(
+		j.handle, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil,
+	)
+	if err != nil {
 		return err
 	}
 	if accounting.Total != observed || accounting.Active != 0 {

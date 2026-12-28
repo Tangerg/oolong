@@ -27,6 +27,7 @@ func observeExit(pid int) (int, os.Signal, error) {
 		_      uint32
 		status int32
 	}
-	status := (*childStatus)(unsafe.Add(unsafe.Pointer(&info), payloadOffset)).status //nolint:gosec // G103: the SIGCHLD union is contained in the live, kernel-filled unix.Siginfo.
+	//nolint:gosec // G103: the SIGCHLD union is contained in the live, kernel-filled unix.Siginfo.
+	status := (*childStatus)(unsafe.Add(unsafe.Pointer(&info), payloadOffset)).status
 	return childOutcome(info.Code, status)
 }
