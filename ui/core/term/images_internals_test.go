@@ -34,7 +34,7 @@ func uploadTerminal(t *testing.T, destination io.Writer) *Terminal {
 	t.Cleanup(func() {
 		terminal.cancelUploads(ErrClosed)
 		terminal.modeMu.Lock()
-		terminal.revokePendingImages()
+		terminal.revokePendingImagesLocked()
 		terminal.modeMu.Unlock()
 		_ = terminal.writer.Close()
 	})

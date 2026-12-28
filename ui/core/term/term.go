@@ -61,8 +61,9 @@ type Terminal struct {
 	modes       Modes
 	oldState    *xterm.State
 
-	// modeMu orders handover, Close and the image state. ownsModes is false while a child
-	// has the terminal.
+	// modeMu orders handover, Close and the image state. Every method named Locked needs it,
+	// except publishResizeLocked, which needs resizeMu. ownsModes is false while a child has
+	// the terminal.
 	modeMu    sync.Mutex
 	ownsModes bool
 
@@ -280,7 +281,8 @@ func (t *Terminal) start(cfg Config) error {
 func (t *Terminal) abortOpen(cause error) error {
 	errs := []error{cause}
 	if t.ownsModes {
-		errs = append(errs, t.giveBack()...)
+		// Nobody else has t yet, so there is no lock to take.
+		errs = append(errs, t.giveBackLocked()...)
 	} else {
 		errs = append(errs, xterm.Restore(t.inFD, t.oldState))
 	}
@@ -403,14 +405,14 @@ func (t *Terminal) closeOutput() error {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	defer t.imageOwner.RevokeAll()
-	defer t.revokePendingImages()
+	defer t.revokePendingImagesLocked()
 	// One deadline covers all remaining output, so a terminal that stopped reading cannot
 	// keep raw mode on. Raw mode ends last: while mouse, paste and screen modes are still on,
 	// a key could raise a signal or echo.
 	errs := []error{t.output.SetWriteDeadline(time.Now().Add(DrainGrace))}
 	var final string
 	if t.ownsModes {
-		errs = append(errs, t.releaseImages())
+		errs = append(errs, t.releaseImagesLocked())
 		final = t.leaveSequence()
 	}
 	errs = append(errs, t.writer.stop(final))
@@ -431,10 +433,10 @@ func (t *Terminal) closeOutput() error {
 
 func (t *Terminal) leaveSequence() string { return t.task.leave() + t.title.leave() + t.modes.Leave() }
 
-// giveBack expects a deadline on the output.
-func (t *Terminal) giveBack() []error {
+// giveBackLocked expects a deadline on the output.
+func (t *Terminal) giveBackLocked() []error {
 	var errs []error
-	errs = append(errs, t.releaseImages())
+	errs = append(errs, t.releaseImagesLocked())
 	if err := t.control(t.leaveSequence()); err != nil {
 		errs = append(errs, fmt.Errorf("term: give the terminal back: %w", err))
 	}

@@ -51,11 +51,11 @@ func (t *Terminal) noteResize(measure func() (dimensions, error), force bool) {
 		return
 	}
 	t.lastSize = new(d)
-	t.publishResize(d.cells)
+	t.publishResizeLocked(d.cells)
 }
 
-// publishResize replaces a size that the pump has not taken yet. It requires resizeMu.
-func (t *Terminal) publishResize(latest input.Resize) {
+// publishResizeLocked replaces a size that the pump has not taken yet.
+func (t *Terminal) publishResizeLocked(latest input.Resize) {
 	select {
 	case t.resized <- latest:
 		return

@@ -87,7 +87,7 @@ func (i *ByteIngress) Write(p []byte) (int, error) { return i.write(p, nil) }
 func (i *ByteIngress) write(p []byte, cancel <-chan struct{}) (n int, err error) {
 	for len(p) > 0 {
 		i.mu.Lock()
-		if err := i.admitDrain(cancel); err != nil {
+		if err := i.admitDrainLocked(cancel); err != nil {
 			i.mu.Unlock()
 			return n, err
 		}
@@ -106,7 +106,7 @@ func (i *ByteIngress) write(p []byte, cancel <-chan struct{}) (n int, err error)
 		}
 
 		take := min(available, len(p))
-		i.appendBytes(p[:take])
+		i.appendBytesLocked(p[:take])
 		i.mu.Unlock()
 
 		n += take
@@ -118,7 +118,7 @@ func (i *ByteIngress) write(p []byte, cancel <-chan struct{}) (n int, err error)
 // The consumer keeps each drained slice, so every burst starts without capacity.
 // Doubling up to the limit bounds the copies, and a short write on its own allocates only
 // its bytes.
-func (i *ByteIngress) appendBytes(chunk []byte) {
+func (i *ByteIngress) appendBytesLocked(chunk []byte) {
 	if needed := len(i.batch.Data) + len(chunk); needed > cap(i.batch.Data) {
 		old := i.batch.Data
 		i.batch.Data = make([]byte, len(old), min(i.limit, max(needed, 2*cap(old))))
@@ -146,12 +146,12 @@ func streamResult(err error) error {
 func (i *ByteIngress) close(cause error) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if err := i.admitDrain(nil); err != nil {
+	if err := i.admitDrainLocked(nil); err != nil {
 		return err
 	}
 	i.batch.Final = true
 	i.batch.Err = cause
-	i.wakeWriters()
+	i.wakeWritersLocked()
 	return nil
 }
 
@@ -159,7 +159,7 @@ func (i *ByteIngress) close(cause error) error {
 func (i *ByteIngress) Done() <-chan struct{} { return i.done }
 
 // Canceling a write leaves the pending batch alone, which already has its delivery.
-func (i *ByteIngress) admitDrain(cancel <-chan struct{}) error {
+func (i *ByteIngress) admitDrainLocked(cancel <-chan struct{}) error {
 	if i.batch.Final {
 		return io.ErrClosedPipe
 	}
@@ -198,11 +198,11 @@ func (i *ByteIngress) drain() bool {
 	}
 	batch, consume := i.batch, i.consume
 	if batch.Final {
-		slot := i.detach()
+		slot := i.detachLocked()
 		defer i.settle(slot)
 	} else {
 		i.batch.Data = nil
-		i.wakeWriters()
+		i.wakeWritersLocked()
 	}
 	i.mu.Unlock()
 	consume(batch)
@@ -219,7 +219,7 @@ func (i *ByteIngress) waitForOwner() {
 
 func (i *ByteIngress) stop() {
 	i.mu.Lock()
-	slot := i.detach()
+	slot := i.detachLocked()
 	i.mu.Unlock()
 	if slot != nil {
 		i.settle(slot)
@@ -227,13 +227,13 @@ func (i *ByteIngress) stop() {
 }
 
 // Taking the reservation under mu decides between the final callback and revocation.
-func (i *ByteIngress) detach() *reservation {
+func (i *ByteIngress) detachLocked() *reservation {
 	slot := i.slot
 	i.slot = nil
 	i.consume = nil
 	i.batch.Data = nil
 	i.batch.Err = nil
-	i.wakeWriters()
+	i.wakeWritersLocked()
 	return slot
 }
 
@@ -243,7 +243,7 @@ func (i *ByteIngress) settle(slot *reservation) {
 }
 
 // No further turn of the UI goroutine may come to wake them.
-func (i *ByteIngress) wakeWriters() {
+func (i *ByteIngress) wakeWritersLocked() {
 	if i.room != nil {
 		close(i.room)
 		i.room = nil

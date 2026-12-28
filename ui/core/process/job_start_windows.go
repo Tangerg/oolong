@@ -37,7 +37,7 @@ type JobStartConfig struct {
 func (j *Job) Start(cfg JobStartConfig) (*os.Process, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if err := j.usable(); err != nil {
+	if err := j.usableLocked(); err != nil {
 		return nil, err
 	}
 	if j.started {
@@ -46,7 +46,7 @@ func (j *Job) Start(cfg JobStartConfig) (*os.Process, error) {
 	if cfg.Path == "" || cfg.Stdin == nil || cfg.Stdout == nil || cfg.Stderr == nil {
 		return nil, fmt.Errorf("process: incomplete job launch: %w", os.ErrInvalid)
 	}
-	child, err := j.start(cfg)
+	child, err := j.startLocked(cfg)
 	if err == nil || !j.started {
 		return child, err
 	}
@@ -58,7 +58,7 @@ func (j *Job) Start(cfg JobStartConfig) (*os.Process, error) {
 	return nil, errors.Join(err, stopErr, waitErr, j.wait())
 }
 
-func (j *Job) start(cfg JobStartConfig) (_ *os.Process, err error) {
+func (j *Job) startLocked(cfg JobStartConfig) (_ *os.Process, err error) {
 	attributes, err := windows.NewProcThreadAttributeList(jobCreationAttributeCount)
 	if err != nil {
 		return nil, err

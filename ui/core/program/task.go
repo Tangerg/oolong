@@ -389,18 +389,18 @@ func (t *Task) revoke() {
 		return
 	}
 	t.status.Delivery = DeliveryRevoked
-	t.finishDelivery()
+	t.finishDeliveryLocked()
 }
 
 func (t *Task) finishApply() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.finishDelivery()
+	t.finishDeliveryLocked()
 }
 
 // A task that is kept must not keep the parent context, which the callback that revokes
 // delivery holds.
-func (t *Task) finishDelivery() {
+func (t *Task) finishDeliveryLocked() {
 	t.stopDelivery()
 	t.stopDelivery = nil
 	close(t.delivery)

@@ -169,7 +169,7 @@ func (c *Channel) answer(params string, started, completed time.Time, rejected b
 	} else if !rejected {
 		result.text, result.err = decodePayload(payload)
 	}
-	q.settle(result)
+	q.settleLocked(result)
 	return true
 }
 
@@ -182,17 +182,17 @@ func (c *Channel) Interrupt() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.pending != nil {
-		c.pending.settle(readResult{err: ErrInterrupted})
+		c.pending.settleLocked(readResult{err: ErrInterrupted})
 	}
 }
 
 func (c *Channel) settle(q *query, result readResult) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	q.settle(result)
+	q.settleLocked(result)
 }
 
-func (q *query) settle(result readResult) {
+func (q *query) settleLocked(result readResult) {
 	if q.delivery != nil {
 		q.delivery <- result
 		q.delivery = nil

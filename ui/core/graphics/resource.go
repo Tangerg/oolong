@@ -29,6 +29,7 @@ type imageLedger struct {
 	live   map[uint32]*imageRecord
 }
 
+// imageRecord is guarded by the lock of its ledger.
 type imageRecord struct {
 	ledger *imageLedger
 	wire   Image
@@ -104,7 +105,7 @@ func (o *ImageOwner) Release(r Resource, send func(Image) error) error {
 		return ErrForeignImage
 	}
 	ledger.mu.Lock()
-	if err := record.available(); err != nil {
+	if err := record.availableLocked(); err != nil {
 		ledger.mu.Unlock()
 		return err
 	}
@@ -193,11 +194,10 @@ func (r Resource) availability() error {
 	ledger := r.record.ledger
 	ledger.mu.Lock()
 	defer ledger.mu.Unlock()
-	return r.record.available()
+	return r.record.availableLocked()
 }
 
-// available requires the ledger's lock.
-func (r *imageRecord) available() error {
+func (r *imageRecord) availableLocked() error {
 	if r.ledger.live[r.wire.ID] != r || r.state == imageRevokedDuringRelease {
 		return ErrImageReleased
 	}

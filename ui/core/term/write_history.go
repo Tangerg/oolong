@@ -32,11 +32,11 @@ func (h *writeHistory) begin(sequence uint64, at time.Time) {
 		h.records = append(h.records, record)
 		return
 	}
-	*h.record(sequence) = record
+	*h.recordLocked(sequence) = record
 }
 
-// record treats the slots as a ring, in which a new sequence overwrites the oldest.
-func (h *writeHistory) record(sequence uint64) *writeRecord {
+// recordLocked treats the slots as a ring, in which a new sequence overwrites the oldest.
+func (h *writeHistory) recordLocked(sequence uint64) *writeRecord {
 	return &h.records[(sequence-1)%uint64(len(h.records))]
 }
 
@@ -50,7 +50,7 @@ func (h *writeHistory) completeLocked(sequence uint64, at time.Time) {
 	if !h.failed.IsZero() {
 		return
 	}
-	h.record(sequence).completed = at
+	h.recordLocked(sequence).completed = at
 	h.written = sequence
 }
 
@@ -88,7 +88,7 @@ func (h *writeHistory) at(at, now time.Time) (written, begun uint64, known bool)
 	}
 	evicted := h.started - uint64(len(h.records))
 	for seq := h.started; seq > evicted; seq-- {
-		record := h.record(seq)
+		record := h.recordLocked(seq)
 		if at.Before(record.started) {
 			continue
 		}

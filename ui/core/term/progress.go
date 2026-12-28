@@ -97,7 +97,7 @@ func (p *taskProgress) to(next Progress, queue func([]byte) (uint64, error)) err
 	case p.paused:
 		p.pending = new(next)
 	default:
-		if err := p.publish(next, queue); err != nil {
+		if err := p.publishLocked(next, queue); err != nil {
 			return err
 		}
 	}
@@ -124,7 +124,7 @@ func (p *taskProgress) restore(queue func([]byte) (uint64, error)) error {
 	if p.pending == nil {
 		return nil
 	}
-	return p.publish(*p.pending, queue)
+	return p.publishLocked(*p.pending, queue)
 }
 
 // leave keeps published, because queueing the sequence can still fail.
@@ -166,7 +166,7 @@ func (p *taskProgress) run(stop <-chan struct{}, queue func([]byte) (uint64, err
 		}
 
 		p.mu.Lock()
-		_, active := p.refresh()
+		_, active := p.refreshLocked()
 		p.mu.Unlock()
 		switch {
 		case active && ticker == nil:
@@ -183,16 +183,15 @@ func (p *taskProgress) run(stop <-chan struct{}, queue func([]byte) (uint64, err
 func (p *taskProgress) repeat(queue func([]byte) (uint64, error)) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if next, ok := p.refresh(); ok {
-		err := p.publish(next, queue)
+	if next, ok := p.refreshLocked(); ok {
+		err := p.publishLocked(next, queue)
 		return err == nil || err == ErrQueueFull //nolint:errorlint // Only a bare capacity refusal can be retried. Transport failures may wrap it.
 	}
 	return true
 }
 
-// refresh requires mu. A pending removal is repeated as well, until the writer accepts
-// it.
-func (p *taskProgress) refresh() (Progress, bool) {
+// refreshLocked returns what to repeat. A removal counts until the writer accepts it.
+func (p *taskProgress) refreshLocked() (Progress, bool) {
 	if p.paused {
 		return Progress{}, false
 	}
@@ -202,8 +201,8 @@ func (p *taskProgress) refresh() (Progress, bool) {
 	return p.published, p.published.State != ProgressNone
 }
 
-// publish requires mu. A refused value does not replace the one the terminal shows.
-func (p *taskProgress) publish(next Progress, queue func([]byte) (uint64, error)) error {
+// publishLocked keeps the value that the terminal shows if the writer refuses the next.
+func (p *taskProgress) publishLocked(next Progress, queue func([]byte) (uint64, error)) error {
 	if _, err := queue([]byte(next.sequence())); err != nil {
 		return err
 	}

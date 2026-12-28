@@ -50,7 +50,7 @@ func (s *graphicsRequestSequence) next() (uint32, error) {
 }
 
 // imageUpload outlives a canceled Transmit, because the terminal may still create the
-// image, which then has to be deleted.
+// image, which then has to be deleted. The terminal's modeMu guards it.
 type imageUpload struct {
 	ctx    context.Context //nolint:containedctx // The request owns cancellation eligibility until its asynchronous terminal reply settles.
 	until  time.Time
@@ -95,7 +95,7 @@ func (t *Terminal) startUpload(ctx context.Context, png []byte) (*imageUpload, e
 	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
-	if err := t.imageAdmission(); err != nil {
+	if err := t.imageAdmissionLocked(); err != nil {
 		return nil, err
 	}
 	number, err := graphicsRequests.next()
@@ -128,7 +128,7 @@ func (t *Terminal) startUpload(ctx context.Context, png []byte) (*imageUpload, e
 	return upload, nil
 }
 
-func (t *Terminal) imageAdmission() error {
+func (t *Terminal) imageAdmissionLocked() error {
 	if t.stopped() {
 		return ErrClosed
 	}
@@ -164,26 +164,26 @@ func (t *Terminal) waitUpload(ctx context.Context, upload *imageUpload) uploadRe
 	}
 	// A reply may have come first.
 	t.modeMu.Lock()
-	upload.settle(graphics.Resource{}, cause)
+	upload.settleLocked(graphics.Resource{}, cause)
 	t.modeMu.Unlock()
 	return <-upload.result
 }
 
-func (u *imageUpload) settle(resource graphics.Resource, err error) {
+func (u *imageUpload) settleLocked(resource graphics.Resource, err error) {
 	if u.ctx != nil {
 		u.ctx = nil
 		u.result <- uploadResult{resource: resource, err: err}
 	}
 }
 
-func (u *imageUpload) expire() {
+func (u *imageUpload) expireLocked() {
 	if u.ctx == nil {
 		return
 	}
 	if u.ctx.Err() != nil {
-		u.settle(graphics.Resource{}, context.Cause(u.ctx))
+		u.settleLocked(graphics.Resource{}, context.Cause(u.ctx))
 	} else if !time.Now().Before(u.until) {
-		u.settle(graphics.Resource{}, ErrImageResponseTimeout)
+		u.settleLocked(graphics.Resource{}, ErrImageResponseTimeout)
 	}
 }
 
@@ -196,7 +196,7 @@ func (t *Terminal) cancelUploads(cause error) {
 	t.modeMu.Lock()
 	defer t.modeMu.Unlock()
 	for _, upload := range t.uploads {
-		upload.settle(graphics.Resource{}, cause)
+		upload.settleLocked(graphics.Resource{}, cause)
 	}
 }
 
@@ -239,17 +239,17 @@ func (t *Terminal) imageCleanupError() error {
 	return fmt.Errorf("%w: %d pending image operation(s)", ErrImageCleanupIncomplete, pending)
 }
 
-func (t *Terminal) retireUpload(number uint32) {
+func (t *Terminal) retireUploadLocked(number uint32) {
 	close(t.uploads[number].done)
 	delete(t.uploads, number)
 }
 
-func (t *Terminal) revokePendingImages() {
+func (t *Terminal) revokePendingImagesLocked() {
 	for id := range t.deletions {
-		t.retireDeletion(id)
+		t.retireDeletionLocked(id)
 	}
 	for number := range t.uploads {
-		t.retireUpload(number)
+		t.retireUploadLocked(number)
 	}
 }
 
@@ -265,28 +265,28 @@ func (t *Terminal) takeImageReply(event input.Event) (bool, error) {
 	if upload == nil {
 		return false, nil
 	}
-	upload.expire()
+	upload.expireLocked()
 	if parseErr != nil || reply.Placement != 0 {
-		upload.settle(graphics.Resource{}, graphics.ErrMalformedReply)
+		upload.settleLocked(graphics.Resource{}, graphics.ErrMalformedReply)
 		return true, nil
 	}
 	if err := reply.Err(); err != nil {
-		upload.settle(graphics.Resource{}, err)
-		t.retireUpload(reply.Number)
+		upload.settleLocked(graphics.Resource{}, err)
+		t.retireUploadLocked(reply.Number)
 		return true, nil
 	}
-	return true, t.acceptImage(reply, upload)
+	return true, t.acceptImageLocked(reply, upload)
 }
 
-func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error {
+func (t *Terminal) acceptImageLocked(reply graphics.Reply, upload *imageUpload) error {
 	if _, pending := t.deletions[reply.ID]; pending || t.imageOwner.Contains(reply.ID) {
-		upload.settle(graphics.Resource{}, graphics.ErrMalformedReply)
+		upload.settleLocked(graphics.Resource{}, graphics.ErrMalformedReply)
 		return nil
 	}
 	wire := graphics.Image{ID: reply.ID, Size: upload.size}
 	if upload.ctx != nil {
-		upload.settle(t.imageOwner.Bind(wire), nil)
-		t.retireUpload(reply.Number)
+		upload.settleLocked(t.imageOwner.Bind(wire), nil)
+		t.retireUploadLocked(reply.Number)
 		return nil
 	}
 
@@ -297,14 +297,14 @@ func (t *Terminal) acceptImage(reply graphics.Reply, upload *imageUpload) error 
 		close(upload.done)
 		return nil
 	}
-	t.retainDeletion(wire, upload.done, err == nil)
+	t.retainDeletionLocked(wire, upload.done, err == nil)
 	if err != nil {
 		return fmt.Errorf("term: release cancelled image: %w", err)
 	}
 	return nil
 }
 
-func (t *Terminal) retainDeletion(wire graphics.Image, done chan struct{}, retry bool) {
+func (t *Terminal) retainDeletionLocked(wire graphics.Image, done chan struct{}, retry bool) {
 	if t.deletions == nil {
 		t.deletions = make(map[uint32]imageDeletion)
 	}
@@ -314,7 +314,7 @@ func (t *Terminal) retainDeletion(wire graphics.Image, done chan struct{}, retry
 	}
 }
 
-func (t *Terminal) retireDeletion(id uint32) {
+func (t *Terminal) retireDeletionLocked(id uint32) {
 	close(t.deletions[id].done)
 	delete(t.deletions, id)
 }
@@ -333,7 +333,7 @@ func (t *Terminal) retryImageDeletes() {
 				}
 				break
 			}
-			t.retireDeletion(id)
+			t.retireDeletionLocked(id)
 		}
 		t.modeMu.Unlock()
 		if blocked == nil {
@@ -365,7 +365,7 @@ func (t *Terminal) ReleaseImage(resource graphics.Resource) error {
 	return t.imageOwner.Release(resource, func(img graphics.Image) error {
 		accepted, err := t.tryDeleteImage(img, false)
 		if !accepted && err == nil {
-			t.retainDeletion(img, make(chan struct{}), true)
+			t.retainDeletionLocked(img, make(chan struct{}), true)
 		}
 		return err
 	})
@@ -380,9 +380,9 @@ func (t *Terminal) tryDeleteImage(img graphics.Image, control bool) (bool, error
 	return seq != 0, err
 }
 
-// releaseImages has to finish before a child takes over, which may use the same IDs.
+// releaseImagesLocked has to finish before a child takes over, which may use the same IDs.
 // Draining before each deletion keeps any number of them within the control budget.
-func (t *Terminal) releaseImages() error {
+func (t *Terminal) releaseImagesLocked() error {
 	release := func(img graphics.Image) error {
 		if err := t.writer.Drain(DrainGrace); err != nil {
 			return err
@@ -401,7 +401,7 @@ func (t *Terminal) releaseImages() error {
 		if err := release(deletion.wire); err != nil {
 			return err
 		}
-		t.retireDeletion(id)
+		t.retireDeletionLocked(id)
 	}
 	return t.imageOwner.ReleaseAll(release)
 }

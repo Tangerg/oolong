@@ -57,7 +57,7 @@ func (t *Transcript) current() (Size, string, <-chan struct{}, error) {
 	t.mu.Lock()
 	size, source, from, grew := t.size, t.buf.String(), t.from, t.grew
 	t.mu.Unlock()
-	output, err := t.frames.visible(source, from)
+	output, err := t.frames.visibleLocked(source, from)
 	return size, output, grew, err
 }
 
@@ -137,12 +137,12 @@ type frameWindow struct {
 	err        error
 }
 
-func (w *frameWindow) visible(source string, cutoff int) (string, error) {
+func (w *frameWindow) visibleLocked(source string, cutoff int) (string, error) {
 	if w.end == cutoff {
 		w.start = cutoff
 	}
 	if w.err == nil && w.scanned < len(source) {
-		w.advance(source, cutoff)
+		w.advanceLocked(source, cutoff)
 	}
 	if w.err != nil || w.start < cutoff {
 		return "", w.err
@@ -150,7 +150,7 @@ func (w *frameWindow) visible(source string, cutoff int) (string, error) {
 	return source[w.start:w.end], nil
 }
 
-func (w *frameWindow) advance(source string, cutoff int) {
+func (w *frameWindow) advanceLocked(source string, cutoff int) {
 	consumed := w.scanned - len(w.scan.Pending())
 	w.err = w.scan.Feed(source[w.scanned:], func(piece ansi.Piece) error {
 		begin := consumed

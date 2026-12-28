@@ -146,9 +146,9 @@ func (t *Terminal) release() error {
 	if err := t.output.SetWriteDeadline(time.Now().Add(DrainGrace)); err != nil {
 		return t.resumeOutput(err)
 	}
-	if err := errors.Join(append(t.giveBack(), t.output.active(false))...); err != nil {
+	if err := errors.Join(append(t.giveBackLocked(), t.output.active(false))...); err != nil {
 		// run does not start, so the session takes the terminal back.
-		return t.retakeModes(err)
+		return t.retakeModesLocked(err)
 	}
 	t.ownsModes = false
 	t.clipboard.Interrupt()
@@ -162,11 +162,11 @@ func (t *Terminal) resume() error {
 	if t.stopped() {
 		return ErrClosed
 	}
-	return t.retakeModes(nil)
+	return t.retakeModesLocked(nil)
 }
 
-// retakeModes requires modeMu. Even if it fails in part, Close restores the modes.
-func (t *Terminal) retakeModes(previous error) error {
+// retakeModesLocked may fail in part, and Close restores the modes even then.
+func (t *Terminal) retakeModesLocked(previous error) error {
 	t.ownsModes = true
 	var errs []error
 	errs = append(errs, t.output.active(true))

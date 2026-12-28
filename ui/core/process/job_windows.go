@@ -85,7 +85,7 @@ func NewJob() (_ *Job, err error) {
 func (j *Job) Terminate(exitCode uint32) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if err := j.usable(); err != nil {
+	if err := j.usableLocked(); err != nil {
 		return err
 	}
 	return windows.TerminateJobObject(j.handle, exitCode)
@@ -95,7 +95,7 @@ func (j *Job) Terminate(exitCode uint32) error {
 // for a job without a launcher. It neither ends a process nor reaps the launcher.
 func (j *Job) Wait() error {
 	j.mu.Lock()
-	err := j.usable()
+	err := j.usableLocked()
 	started := j.started
 	j.mu.Unlock()
 	if err != nil {
@@ -116,18 +116,18 @@ func (j *Job) Close() error {
 	if j.closed {
 		return j.closeErr
 	}
-	if err := j.usable(); err != nil {
+	if err := j.usableLocked(); err != nil {
 		return err
 	}
 	if j.started {
 		j.closeErr = errors.Join(windows.TerminateJobObject(j.handle, jobTerminatedExitCode), j.wait())
 	}
-	j.closeErr = errors.Join(j.closeErr, j.closeObserver(), windows.CloseHandle(j.handle))
+	j.closeErr = errors.Join(j.closeErr, j.closeObserverLocked(), windows.CloseHandle(j.handle))
 	j.closed = true
 	return j.closeErr
 }
 
-func (j *Job) usable() error {
+func (j *Job) usableLocked() error {
 	if j.closed {
 		return os.ErrClosed
 	}
@@ -272,7 +272,7 @@ func (j *Job) wait() error {
 	}
 }
 
-func (j *Job) closeObserver() error {
+func (j *Job) closeObserverLocked() error {
 	err := windows.PostQueuedCompletionStatus(j.port, 0, jobStopKey, nil)
 	if err != nil {
 		// Closing the port wakes its observer even when posting the stop failed.

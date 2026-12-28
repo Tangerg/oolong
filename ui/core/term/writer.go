@@ -245,7 +245,7 @@ func (w *Writer) seal(cause error) {
 func (w *Writer) pauseAdmission() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err := w.unavailable(false); err != nil {
+	if err := w.unavailableLocked(false); err != nil {
 		return err
 	}
 	w.admission = handedOver
@@ -255,14 +255,14 @@ func (w *Writer) pauseAdmission() error {
 func (w *Writer) resumeAdmission() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err := w.unavailable(false); err != nil {
+	if err := w.unavailableLocked(false); err != nil {
 		return err
 	}
 	w.admission = admitting
 	return nil
 }
 
-func (w *Writer) budget(control bool) *frameBudget {
+func (w *Writer) budgetLocked(control bool) *frameBudget {
 	if control {
 		return &w.control
 	}
@@ -273,10 +273,10 @@ func (w *Writer) budget(control bool) *frameBudget {
 func (w *Writer) ordinaryError() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.unavailable(false)
+	return w.unavailableLocked(false)
 }
 
-func (w *Writer) unavailable(control bool) error {
+func (w *Writer) unavailableLocked(control bool) error {
 	if !control && w.admission == sealed {
 		return w.sealCause
 	}
@@ -301,21 +301,21 @@ func queueResult(seq uint64, err error) (uint64, error) {
 func (w *Writer) tryQueue(data []byte, control bool) (uint64, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err := w.unavailable(control); err != nil {
+	if err := w.unavailableLocked(control); err != nil {
 		return 0, err
 	}
 	if !control && w.admission == handedOver {
 		return 0, ErrHandoverActive
 	}
-	if ok, err := w.budget(control).admit(len(data)); !ok {
+	if ok, err := w.budgetLocked(control).admit(len(data)); !ok {
 		return 0, err
 	}
-	w.push(data, control)
+	w.pushLocked(data, control)
 	w.signal()
 	return w.queued, nil
 }
 
-func (w *Writer) push(data []byte, control bool) {
+func (w *Writer) pushLocked(data []byte, control bool) {
 	w.queued++
 	w.queue.Push(frame{seq: w.queued, data: data, control: control})
 }
@@ -423,7 +423,7 @@ func (w *Writer) stop(final string) error {
 	var admissionErr error
 	if !w.closed && final != "" {
 		if ok, err := w.control.admit(len(final)); ok {
-			w.push([]byte(final), true)
+			w.pushLocked([]byte(final), true)
 		} else {
 			_, admissionErr = queueResult(0, err)
 		}
@@ -466,17 +466,17 @@ func (w *Writer) run() {
 			return
 		}
 		w.mu.Lock()
-		w.budget(f.control).settle(len(f.data))
+		w.budgetLocked(f.control).settle(len(f.data))
 		finalControl := f.control && w.closed && f.seq == w.queued
 		if err != nil && (w.failure == nil || finalControl) {
-			w.recordFailure(err)
+			w.recordFailureLocked(err)
 		}
-		w.settled(f.seq)
+		w.settledLocked(f.seq)
 		w.mu.Unlock()
 	}
 }
 
-func (w *Writer) recordFailure(err error) {
+func (w *Writer) recordFailureLocked(err error) {
 	w.completion.fail(time.Now())
 	next := &deliveryError{cause: err}
 	if w.failure != nil {
@@ -495,13 +495,13 @@ func (w *Writer) end(cause error) {
 	w.ordinary.frames, w.ordinary.bytes, w.control.frames, w.control.bytes = 0, 0, 0, 0
 	if w.processed < w.queued {
 		if cause != nil {
-			w.recordFailure(cause)
+			w.recordFailureLocked(cause)
 		} else if w.failure == nil {
 			// A write that ended late must not vouch for the frames dropped after it.
 			w.completion.fail(time.Now())
 			w.failure = ErrClosed
 		}
-		w.settled(w.queued)
+		w.settledLocked(w.queued)
 	}
 	close(w.changes)
 	close(w.loopDone)
@@ -553,9 +553,9 @@ func (w *Writer) next() (frame, bool) {
 	}
 }
 
-// settled signals changes before it releases a Drain, so that the signal is there when
+// settledLocked signals changes before it releases a Drain, so that the signal is there when
 // Drain returns.
-func (w *Writer) settled(seq uint64) {
+func (w *Writer) settledLocked(seq uint64) {
 	select {
 	case w.changes <- struct{}{}:
 	default:
