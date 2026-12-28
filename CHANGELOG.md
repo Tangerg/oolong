@@ -10,6 +10,30 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+## [extensions/markdown/v0.36.3] — 2026-12-28
+
+Markdown now requires UI v0.48.0. If your application is still on UI v0.47.0, read the breaking changes of v0.48.0 before you upgrade.
+
+The API and behavior of Markdown have not changed.
+
+## [extensions/highlight/v0.28.6] — 2026-12-28
+
+Highlight now requires UI v0.48.0. If your application is still on UI v0.47.0, read the breaking changes of v0.48.0 before you upgrade.
+
+The API and behavior of Highlight have not changed.
+
+## [extensions/latex/v0.31.8] — 2026-12-28
+
+LaTeX now requires UI v0.48.0. If your application is still on UI v0.47.0, read the breaking changes of v0.48.0 before you upgrade.
+
+The API and behavior of LaTeX have not changed.
+
+## [extensions/ssh/v0.30.7] — 2026-12-28
+
+SSH now requires UI v0.48.0. If your application is still on UI v0.47.0, read the breaking changes of v0.48.0 before you upgrade.
+
+The API and behavior of SSH have not changed.
+
 ## [ui/v0.48.0] — 2026-12-28
 
 All names use American spelling, as the standard library does.
