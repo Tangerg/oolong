@@ -9,6 +9,9 @@ import (
 	"github.com/Tangerg/oolong/ui/core/input"
 )
 
+// readChunkBytes is the most text that one readResult holds.
+const readChunkBytes = 4096
+
 type readResult struct {
 	data    []byte
 	at      time.Time

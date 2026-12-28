@@ -249,14 +249,6 @@ func readOnly[T any](depth *int, read func() T) T {
 	return read()
 }
 
-const (
-	eligible eligibility = iota
-	// disabled means that the node or an ancestor is not enabled.
-	disabled
-	// outsideModal means that an active modal layer does not contain the node.
-	outsideModal
-)
-
 // lifecycleCall keeps a detached controller from being attached again until its callback has
 // returned or panicked.
 type lifecycleCall struct {

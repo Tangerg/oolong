@@ -67,7 +67,7 @@ func runOnHost(ctx context.Context, cfg runConfig, host Host) (err error) {
 		tasks:         newTaskQueue(cfg.Actions, cfg.Resources),
 	}
 	p.host.Store(&host)
-	defer p.endSession(&err)
+	defer func() { err = p.endSession(err) }()
 	sessionContext, cancel := context.WithCancel(ctx)
 	p.ctx, p.cancel = sessionContext, cancel
 	p.environment = environmentFor(host)
@@ -378,31 +378,34 @@ func (p *program) flushNotifications() {
 
 // Only a session that ran owes a last frame, which the input pipe tells. Every session must
 // settle its workers.
-func (p *program) endSession(result *error) {
-	defer p.detach(result)
-	*result = errors.Join(*result, p.takeFailure())
+func (p *program) endSession(result error) (err error) {
+	err = errors.Join(result, p.takeFailure())
+	defer func() { err = p.detach(err) }()
 	if p.inputPipe != nil {
-		defer p.drainSession(result)
+		defer func() { err = p.drainSession(err) }()
 	}
 	p.stopWork()
+	return err
 }
 
-func (p *program) drainSession(result *error) {
+func (p *program) drainSession(result error) (err error) {
 	if p.inline != nil {
 		p.inline.publisher.CloseAdmission(ErrStopped)
 	}
-	defer func() { *result = p.finish(*result) }()
+	err = result
+	defer func() { err = p.finish(err) }()
 	p.completeRepaint(ErrStopped)
 	// A panic of an input callback says nothing about the model, so the last frame is
 	// painted first.
-	*result = errors.Join(*result, p.inputPipe.takeResult())
+	return errors.Join(err, p.inputPipe.takeResult())
 }
 
-func (p *program) detach(result *error) {
+func (p *program) detach(result error) (err error) {
+	err = result
 	// A Runtime that is kept must not keep the host, the frames or the queued input.
 	defer func() {
 		if p.tasks != nil && p.tasks.disposalErr != nil {
-			*result = errors.Join(*result, p.tasks.disposalErr)
+			err = errors.Join(err, p.tasks.disposalErr)
 			p.tasks.disposalErr = nil
 		}
 		p.root, p.screen, p.inline = nil, nil, nil
@@ -417,6 +420,7 @@ func (p *program) detach(result *error) {
 	if p.root != nil {
 		p.root.Close()
 	}
+	return err
 }
 
 // No further turn follows. After a panic the listeners that were not called yet still are,

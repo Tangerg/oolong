@@ -69,7 +69,7 @@ func (l Line) WithSuffix(width int, suffix string) Line {
 	for len(kept) > 0 && Joins(kept[len(kept)-1].cluster, ending.firstRune) {
 		kept = kept[:len(kept)-1]
 	}
-	out := line(kept)
+	out := newLine(kept)
 	if ending.value == "" {
 		return out
 	}

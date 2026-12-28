@@ -213,10 +213,12 @@ func (t *Terminal) takeOver() error {
 	if err := t.output.SetWriteDeadline(time.Now().Add(DrainGrace)); err != nil {
 		return t.abortOpen(err)
 	}
-	defer func() { _ = t.output.SetWriteDeadline(time.Time{}) }()
 	t.ownsModes = true // Even a failed write may have entered some modes.
 	if _, err := t.output.WriteString(t.modes.Enter()); err != nil {
 		return t.abortOpen(fmt.Errorf("term: take over the terminal: %w", err))
+	}
+	if err := t.output.SetWriteDeadline(time.Time{}); err != nil {
+		return t.abortOpen(err)
 	}
 	return nil
 }
@@ -457,5 +459,3 @@ func (t *Terminal) control(value string) error {
 	}
 	return errors.Join(t.writer.Drain(DrainGrace), t.writer.Err())
 }
-
-const readChunkBytes = 4096

@@ -189,7 +189,7 @@ func (w *wrapper) flush() {
 	}
 	first, last := w.units[0], w.units[len(w.units)-1]
 	w.rows = append(w.rows, Wrapped{
-		Line: line(w.units), Joined: len(w.rows) > 0, Gap: strings.Repeat(" ", w.gap),
+		Line: newLine(w.units), Joined: len(w.rows) > 0, Gap: strings.Repeat(" ", w.gap),
 		Column: w.column, From: first.at, To: last.at + last.size,
 	})
 	w.column += w.used

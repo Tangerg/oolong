@@ -18,7 +18,7 @@ import (
 )
 
 func (p *program) runFixtureLoop(ctx context.Context) (err error) {
-	defer p.endSession(&err)
+	defer func() { err = p.endSession(err) }()
 	return p.loop(ctx)
 }
 

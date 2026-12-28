@@ -722,6 +722,13 @@ func (t *Transcript) StageWindow(frame scene.Frame) TranscriptView {
 	if window.pinned.Visible() > 0 {
 		view.Header = grid.Area(0, 0, width, window.pinned.Visible())
 	}
-	t.presentation.Stage(frame, transcriptPresentation{layout: state, visible: frame.Visible(), body: body, header: view.Header, bodyFrom: view.BodyFrom, headerFrom: view.HeaderFrom})
+	t.presentation.Stage(frame, transcriptPresentation{
+		layout:     state,
+		visible:    frame.Visible(),
+		body:       body,
+		header:     view.Header,
+		bodyFrom:   view.BodyFrom,
+		headerFrom: view.HeaderFrom,
+	})
 	return view
 }

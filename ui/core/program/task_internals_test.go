@@ -15,7 +15,7 @@ import (
 
 func (p *program) stopFixture() {
 	p.stopWork()
-	p.detach(new(error))
+	_ = p.detach(nil) // The tests check the disposal errors that they expect.
 }
 
 func taskOwner(t *testing.T) (*program, *Runtime) {
@@ -381,7 +381,7 @@ func TestUploadedResourceHasOneRecipientBeforeTheProgramEnds(t *testing.T) {
 			if scenario == "apply" {
 				settleTask(t, p, task)
 			} else {
-				p.endSession(&runErr)
+				runErr = p.endSession(nil)
 			}
 			<-task.Settled()
 			status := task.Snapshot()

@@ -123,17 +123,14 @@ func (l TableLayout) Widths() []int {
 // slots gives a column without a Size an equal share.
 func (t Table) slots() []layout.Slot {
 	slots := make([]layout.Slot, len(t.Columns))
-	for i, c := range t.Columns {
-		size := c.Size
+	for i, column := range t.Columns {
+		size := column.Size
 		if size.IsZero() {
 			size = layout.Flex(1)
 		}
-		column := i
 		slots[i] = layout.Slot{
 			Size: size,
-			Of: layout.MeasureFunc(func(layout.Axis, int) int {
-				return t.preferred(column)
-			}),
+			Of:   layout.MeasureFunc(func(layout.Axis, int) int { return t.preferred(i) }),
 		}
 	}
 	return slots

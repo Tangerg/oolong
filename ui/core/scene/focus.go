@@ -25,6 +25,14 @@ func (r *Root) allowedIn(n, modal *node) bool { return r.eligibilityIn(n, modal)
 
 type eligibility uint8
 
+const (
+	eligible eligibility = iota
+	// disabled means that the node or an ancestor is not enabled.
+	disabled
+	// outsideModal means that an active modal layer does not contain the node.
+	outsideModal
+)
+
 func (e eligibility) reason() string {
 	switch e {
 	case disabled:

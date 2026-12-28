@@ -372,7 +372,7 @@ func (b *unitBuffer) release() {
 	unitBuffers.Put(b)
 }
 
-func line(units []unit) Line {
+func newLine(units []unit) Line {
 	size := 0
 	for i := range units {
 		size += len(units[i].cluster)
