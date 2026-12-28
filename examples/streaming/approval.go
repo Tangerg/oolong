@@ -13,12 +13,29 @@ import (
 func (c *chat) buildApproval() {
 	c.confirm = base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("send", "cancel"), Initial: true})
 	question := base.NewField(base.FieldConfig{Label: "Send this prompt?", Control: c.confirm})
-	dressed := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{question}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		c.settleApproval()
-		return scene.Applied, nil
-	}}, Scope: c.theme.Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
-	c.form = dressed.Controller()
-	c.dialog = kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Title: "Approve prompt", Description: "The source starts only after approval.", Content: dressed.Element(), Dismissed: func() { c.takePending() }}, Scope: c.theme.Scope(), Where: layout.Placement{Width: 48, Height: 7, Margin: 1}})
+	form := kit.NewForm(kit.FormConfig{
+		Behavior: base.FormConfig{
+			Fields: []*base.Field{question},
+			Keys:   base.DefaultFormKeys(),
+			Submit: func(base.SubmissionID) (scene.ActionState, error) {
+				c.settleApproval()
+				return scene.Applied, nil
+			},
+		},
+		Scope: c.theme.Scope(),
+		Hints: []keymap.Action{base.Submit, base.Cancel},
+	})
+	c.form = form.Controller()
+	c.dialog = kit.NewDialog(kit.DialogConfig{
+		Behavior: base.DialogConfig{
+			Title:       "Approve prompt",
+			Description: "The source starts only after approval.",
+			Content:     form.Element(),
+			Dismissed:   func() { c.takePending() },
+		},
+		Scope: c.theme.Scope(),
+		Where: layout.Placement{Width: 48, Height: 7, Margin: 1},
+	})
 }
 
 func (c *chat) requestApproval() {

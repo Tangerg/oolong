@@ -53,7 +53,9 @@ func NewButton(config ButtonConfig) *Button {
 		},
 	})
 	b.element = scene.NewElement(scene.ElementConfig{
-		Key: config.Key, Focusable: always, Enabled: func() bool { return !b.action.Availability(struct{}{}).Disabled() },
+		Key:       config.Key,
+		Focusable: always,
+		Enabled:   func() bool { return !b.action.Availability(struct{}{}).Disabled() },
 		Measure: func(axis layout.Axis, _ int) int {
 			if axis == layout.Down {
 				return 1
@@ -67,9 +69,11 @@ func NewButton(config ButtonConfig) *Button {
 				b.keys.reset(nil)
 			}
 		},
-		Handle: b.handleEvent, Semantics: func() scene.Semantic {
+		Handle: b.handleEvent,
+		Semantics: func() scene.Semantic {
 			return withFeedback(scene.Semantic{Role: scene.RoleButton, Name: b.label}, b.Error())
-		}, Actions: []scene.ActionBinding{b.action.Binding()},
+		},
+		Actions: []scene.ActionBinding{b.action.Binding()},
 	})
 	b.keys = newBindings(bindingsConfig{element: b.element, keys: config.Keys, defaults: activationKeys, do: b.Do})
 	return b

@@ -79,8 +79,10 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 	d.watch = newActivity(theme, d.work)
 	d.prefs = kit.NewDataTable(kit.DataTableConfig[preference]{
 		Behavior: base.ListConfig[preference]{
-			Items: []preference{ratePreference, motionPreference},
-			Act:   d.changePreference, Keys: base.DefaultSettingsKeys(), Actions: base.DefaultSettingsActions(),
+			Items:   []preference{ratePreference, motionPreference},
+			Act:     d.changePreference,
+			Keys:    base.DefaultSettingsKeys(),
+			Actions: base.DefaultSettingsActions(),
 		},
 		Scope: theme.Scope(),
 		Columns: []kit.DataColumn[preference]{
@@ -89,15 +91,19 @@ func newDashboard(runtime *program.Runtime) (*dashboard, error) {
 		},
 	})
 
-	d.strip = kit.NewTabs(kit.TabsConfig{Behavior: base.TabsConfig{Items: []base.Tab{
-		{Title: "tasks", Content: d.work.Element()},
-		{Title: "activity", Content: d.watch.Element()},
-		{Title: "settings", Content: d.prefs.Element()},
-	}}, Scope: theme.Scope()})
+	d.strip = kit.NewTabs(kit.TabsConfig{
+		Behavior: base.TabsConfig{Items: []base.Tab{
+			{Title: "tasks", Content: d.work.Element()},
+			{Title: "activity", Content: d.watch.Element()},
+			{Title: "settings", Content: d.prefs.Element()},
+		}},
+		Scope: theme.Scope(),
+	})
 	d.tabs = d.strip.Controller()
 	footer := scene.NewElement(scene.ElementConfig{Paint: d.drawHelp})
 	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Key: "dashboard"}, Items: []scene.Item{
-		{Element: d.strip.Element(), Size: layout.Flex(1)}, {Element: footer, Size: layout.Fixed(1)},
+		{Element: d.strip.Element(), Size: layout.Flex(1)},
+		{Element: footer, Size: layout.Fixed(1)},
 	}})
 	d.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: dashboardKeys(), Do: d.do})
 	var err error

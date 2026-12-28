@@ -105,19 +105,7 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		workflow: newWorkflow(theme), planningMode: planningCareful,
 	}
 	a.buildReview()
-	a.composer = kit.NewEditor(kit.EditorConfig{
-		Behavior: base.EditorConfig{
-			Placeholder: "Ask the mock agent to change something",
-			MaxRows:     composerMaxRows,
-			Clipboard:   runtime.Clipboard(),
-		},
-		Scope:  theme.Scope(),
-		Prompt: kit.Glyphs.Prompt,
-	})
-	a.sending = base.NewShortcuts(base.ShortcutsConfig{Content: a.composer.Element(), Keys: sendingKeys(), Do: func(keymap.Action) bool {
-		a.submit()
-		return true
-	}})
+	a.buildComposer()
 	a.registerCommands()
 
 	scope, err := runtime.NewScope(program.ScopeConfig{})
@@ -136,7 +124,33 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		scope.Close()
 		return nil, err
 	}
+	a.buildPage()
+	// A terminal without titles is no failure.
+	_ = runtime.Session().SetTitle("agent mock")
+	return a, nil
+}
 
+func (a *agent) buildComposer() {
+	a.composer = kit.NewEditor(kit.EditorConfig{
+		Behavior: base.EditorConfig{
+			Placeholder: "Ask the mock agent to change something",
+			MaxRows:     composerMaxRows,
+			Clipboard:   a.runtime.Clipboard(),
+		},
+		Scope:  a.theme.Scope(),
+		Prompt: kit.Glyphs.Prompt,
+	})
+	a.sending = base.NewShortcuts(base.ShortcutsConfig{
+		Content: a.composer.Element(),
+		Keys:    sendingKeys(),
+		Do: func(keymap.Action) bool {
+			a.submit()
+			return true
+		},
+	})
+}
+
+func (a *agent) buildPage() {
 	workflow := scene.NewElement(scene.Passive(&a.workflow))
 	status := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { a.drawStatus(frame.View) }})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
@@ -145,36 +159,46 @@ func newAgent(runtime *program.InlineRuntime, backend agentBackend) (*agent, err
 		{Size: layout.Fixed(1), Element: status},
 		{Size: layout.Measured(1, 0), Element: a.sending.Element()},
 	}})
-	commands := base.DefaultCompletionKeys()
-	commands.Bind(base.Accept, input.Chord{Code: input.Enter})
-	completion := kit.NewCompletion(kit.CompletionConfig{
+	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { a.drawHelp(frame.View) }})
+	workspace := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
+		{Size: layout.Flex(1), Element: a.completeCommands(body.Element())},
+		{Size: layout.Fixed(1), Element: help},
+	}})
+	page := scene.NewGroup(scene.GroupConfig{
+		Overlay: true,
+		Element: scene.ElementConfig{
+			Key: agentKey,
+			Detached: func() {
+				a.withdrawReview(program.ErrScopeClosed)
+				a.scope.Close()
+				a.conversation.Close()
+			},
+		},
+		Items: []scene.Item{{Element: workspace.Element()}, {Element: a.reviewDialog.Element()}},
+	})
+	// These keys also work while a review is open.
+	a.session = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: sessionKeys(), First: true, Do: a.sessionAction})
+}
+
+// completeCommands returns page with a list of commands over it while one is typed.
+func (a *agent) completeCommands(page scene.Element) scene.Element {
+	keys := base.DefaultCompletionKeys()
+	keys.Bind(base.Accept, input.Chord{Code: input.Enter})
+	return kit.NewCompletion(kit.CompletionConfig{
 		Behavior: base.CompletionConfig{
-			Editor: a.composer.Controller(), Keys: commands, CurrentToken: a.commandToken,
+			Editor:       a.composer.Controller(),
+			Keys:         keys,
+			CurrentToken: a.commandToken,
 			Source: func(_ context.Context, token base.Token, deliver func([]base.Candidate)) {
 				deliver(a.commands.Candidates(token.Query, func(cmd base.Command) string { return cmd.Title }))
 			},
 		},
-		Scope: theme.Scope(), Content: body.Element(), Title: commandsTitle, MinColumns: 32,
-		Hints: []keymap.Action{base.Accept},
-	})
-	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { a.drawHelp(frame.View) }})
-	workspace := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
-		{Size: layout.Flex(1), Element: completion.Element()},
-		{Size: layout.Fixed(1), Element: help},
-	}})
-	page := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
-		Key: agentKey,
-		Detached: func() {
-			a.withdrawReview(program.ErrScopeClosed)
-			a.scope.Close()
-			a.conversation.Close()
-		},
-	}, Items: []scene.Item{{Element: workspace.Element()}, {Element: a.reviewDialog.Element()}}})
-	// These keys also work while a review is open.
-	a.session = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: sessionKeys(), First: true, Do: a.sessionAction})
-	// A terminal without titles is no failure.
-	_ = runtime.Session().SetTitle("agent mock")
-	return a, nil
+		Scope:      a.theme.Scope(),
+		Content:    page,
+		Title:      commandsTitle,
+		MinColumns: 32,
+		Hints:      []keymap.Action{base.Accept},
+	}).Element()
 }
 
 func (a *agent) Element() scene.Element { return a.session.Element() }

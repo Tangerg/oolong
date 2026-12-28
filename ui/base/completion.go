@@ -114,12 +114,16 @@ func NewCompletion(config CompletionConfig) *Completion {
 		Text: Candidate.DisplayLabel, Row: config.Row, Look: config.Look, MaxRows: cmp.Or(config.MaxRows, DefaultCompletionRows),
 	}, policy)
 	c.list.attach(scene.NewElement(scene.ElementConfig{
-		Enabled: c.Open, Measure: c.measure, Paint: c.Draw,
+		Enabled:  c.Open,
+		Measure:  c.measure,
+		Paint:    c.Draw,
 		Handle:   c.list.handleEvent,
-		Attached: c.follow, Detached: c.forget,
+		Attached: c.follow,
+		Detached: c.forget,
 		Semantics: func() scene.Semantic {
 			return scene.Semantic{Role: scene.RoleList, Value: strconv.Itoa(c.list.Selected()), Content: c.list.contentVersion()}
-		}, Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
+		},
+		Actions: []scene.ActionBinding{c.acceptAction(), c.dismissAction(), c.list.readAction(), c.list.selectAction()},
 	}), bindingsConfig{
 		keys: config.Keys, defaults: completionKeys, do: c.keyAction,
 		live: func() bool { return c.Open() || c.Pending() },
@@ -140,21 +144,28 @@ func (c *Completion) acceptance(value func(Candidate, Token)) func(Candidate, To
 }
 
 func (c *Completion) acceptAction() scene.ActionBinding {
-	return scene.NewAction(scene.ActionConfig[CollectionIndex, Candidate]{ID: scene.ActionActivate, Label: "Accept completion", Availability: func(address CollectionIndex) scene.Availability {
-		if !c.Open() || c.accept == nil {
-			return scene.Unavailable("completion is not accepting")
-		}
-		return c.list.rowAvailability(address)
-	}, Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[Candidate], error) {
-		result, _ := c.acceptIndex(address.Index)
-		return result, nil
-	}}).Binding()
+	return scene.NewAction(scene.ActionConfig[CollectionIndex, Candidate]{
+		ID: scene.ActionActivate, Label: "Accept completion",
+		Availability: func(address CollectionIndex) scene.Availability {
+			if !c.Open() || c.accept == nil {
+				return scene.Unavailable("completion is not accepting")
+			}
+			return c.list.rowAvailability(address)
+		},
+		Run: func(_ context.Context, address CollectionIndex) (scene.ActionResult[Candidate], error) {
+			result, _ := c.acceptIndex(address.Index)
+			return result, nil
+		},
+	}).Binding()
 }
 
 func (c *Completion) dismissAction() scene.ActionBinding {
-	return scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss completion", Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
-		return scene.ActionResult[struct{}]{State: scene.AppliedIf(c.close(true))}, nil
-	}}).Binding()
+	return scene.NewAction(scene.ActionConfig[struct{}, struct{}]{
+		ID: scene.ActionDismiss, Label: "Dismiss completion",
+		Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
+			return scene.ActionResult[struct{}]{State: scene.AppliedIf(c.close(true))}, nil
+		},
+	}).Binding()
 }
 
 // Element returns the list of candidates. It takes pointer events, while the keyboard

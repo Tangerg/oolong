@@ -36,19 +36,20 @@ func NewEditor(config EditorConfig) *Editor {
 	requireSkinOwned("editor Behavior.Look", config.Behavior.Look == nil)
 	behavior := config.Behavior
 	behavior.Look = look
-	c := &Editor{appearance: look, prompt: config.Prompt, editor: base.NewEditor(behavior)}
-	c.group = scene.NewGroup(scene.GroupConfig{
-		Items: []scene.Item{{Element: c.editor.Element(), Size: layout.Flex(1)}},
-		Element: scene.ElementConfig{Measure: layout.MeasureRows(c.HeightForWidth), Paint: func(frame scene.Frame) {
-			text.Of(c.lead(), c.appearance.theme.Accent).Draw(frame.View, 0, 0)
-		}},
+	e := &Editor{appearance: look, prompt: config.Prompt, editor: base.NewEditor(behavior)}
+	e.group = scene.NewGroup(scene.GroupConfig{
+		Items: []scene.Item{{Element: e.editor.Element(), Size: layout.Flex(1)}},
+		Element: scene.ElementConfig{
+			Measure: layout.MeasureRows(e.HeightForWidth),
+			Paint:   func(frame scene.Frame) { text.Of(e.lead(), e.appearance.theme.Accent).Draw(frame.View, 0, 0) },
+		},
 		Layout: func(space scene.Space, _ []scene.Item) []image.Rectangle {
-			inset := text.Width(c.lead())
+			inset := text.Width(e.lead())
 			return []image.Rectangle{grid.Area(inset, 0, layout.Remaining(space.X, inset), space.Y)}
 		},
 	})
-	c.appearance.bind(c.group.Element())
-	return c
+	e.appearance.bind(e.group.Element())
+	return e
 }
 
 func (e *Editor) Controller() *base.Editor { return e.editor }

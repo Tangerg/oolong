@@ -19,27 +19,27 @@ type activity struct {
 }
 
 func newActivity(theme kit.Theme, of *queue) *activity {
-	activity := &activity{
-		theme: theme, of: of,
-		samples: make([]float64, 0, activityHistoryLength),
-	}
-	activity.rate = kit.NewSlider(kit.SliderConfig{
+	a := &activity{theme: theme, of: of, samples: make([]float64, 0, activityHistoryLength)}
+	a.rate = kit.NewSlider(kit.SliderConfig{
 		Behavior: base.SliderConfig{
+			Label:   "rate",
 			Initial: 1,
-			Minimum: 1, Maximum: maximumUnitsPerTick, Label: "rate",
-		}, Scope: theme.Scope(),
+			Minimum: 1,
+			Maximum: maximumUnitsPerTick,
+		},
+		Scope: theme.Scope(),
 	})
-	activity.rate.SetFormat(formatRate)
-	activity.spinner = kit.Spinner{Theme: theme, Label: "watching"}
-	activity.record()
-	activity.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
-		{Element: scene.NewElement(scene.ElementConfig{Paint: activity.drawProgress}), Size: layout.Fixed(1)},
-		{Element: activity.rate.Element(), Size: layout.Fixed(1)},
-		{Element: scene.NewElement(scene.ElementConfig{Paint: activity.drawHistory}), Size: layout.Fixed(1)},
-		{Element: scene.NewElement(scene.ElementConfig{Paint: activity.drawStatus}), Size: layout.Fixed(1)},
-		{Element: scene.NewElement(scene.ElementConfig{Paint: activity.drawTasks}), Size: layout.Flex(1)},
+	a.rate.SetFormat(formatRate)
+	a.spinner = kit.Spinner{Theme: theme, Label: "watching"}
+	a.record()
+	a.element = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
+		{Element: scene.NewElement(scene.ElementConfig{Paint: a.drawProgress}), Size: layout.Fixed(1)},
+		{Element: a.rate.Element(), Size: layout.Fixed(1)},
+		{Element: scene.NewElement(scene.ElementConfig{Paint: a.drawHistory}), Size: layout.Fixed(1)},
+		{Element: scene.NewElement(scene.ElementConfig{Paint: a.drawStatus}), Size: layout.Fixed(1)},
+		{Element: scene.NewElement(scene.ElementConfig{Paint: a.drawTasks}), Size: layout.Flex(1)},
 	}}).Element()
-	return activity
+	return a
 }
 
 func (a *activity) tick() {

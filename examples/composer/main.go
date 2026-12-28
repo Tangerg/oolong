@@ -69,11 +69,10 @@ func leavingKeys() *keymap.Map {
 func newPrompt(runtime *program.Runtime) *prompt {
 	theme := kit.Suited(runtime.Environment().Ground(), runtime.Environment().Locale())
 	p := &prompt{
-		runtime: runtime, theme: theme,
-		status: fmt.Sprintf("paste %d or more lines to make one atomic chip", largePasteLines),
-		history: base.NewHistory(base.HistoryConfig[draft]{
-			Equal: draft.equal,
-		}),
+		runtime: runtime,
+		theme:   theme,
+		status:  fmt.Sprintf("paste %d or more lines to make one atomic chip", largePasteLines),
+		history: base.NewHistory(base.HistoryConfig[draft]{Equal: draft.equal}),
 		references: []reference{
 			{name: "README.md", detail: "project introduction"},
 			{name: "docs/core/architecture.md", detail: "ownership and layering"},
@@ -81,21 +80,30 @@ func newPrompt(runtime *program.Runtime) *prompt {
 			{name: "ui/base", detail: "behavior without appearance"},
 		},
 	}
+	p.output.SetText([]text.Line{
+		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),
+	})
+	p.buildComposer()
+	p.buildPage()
+	return p
+}
+
+func (p *prompt) buildComposer() {
 	p.composer = kit.NewEditor(kit.EditorConfig{
 		Behavior: base.EditorConfig{
 			Placeholder: "Type @ to reference something",
 			SingleLine:  true,
 			MaxRows:     1,
-			Clipboard:   runtime.Clipboard(),
+			Clipboard:   p.runtime.Clipboard(),
 		},
-		Scope:  theme.Scope(),
+		Scope:  p.theme.Scope(),
 		Prompt: kit.Glyphs.Prompt,
 	})
 	// History gets the arrow keys before the editor.
 	p.drafting = base.NewShortcuts(base.ShortcutsConfig{Content: p.composer.Element(), Keys: draftingKeys(), First: true, Do: p.draft})
-	p.output.SetText([]text.Line{
-		text.Of("A prompt can carry text and application-owned elements without becoming a new widget kind.", theme.Text),
-	})
+}
+
+func (p *prompt) buildPage() {
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
 		{Element: scene.NewElement(scene.ElementConfig{Paint: p.drawHeader}), Size: layout.Fixed(2)},
 		{Element: scene.NewElement(scene.Passive(&p.output)), Size: layout.Flex(1)},
@@ -103,7 +111,8 @@ func newPrompt(runtime *program.Runtime) *prompt {
 	}})
 	p.completion = kit.NewCompletion(kit.CompletionConfig{
 		Behavior: base.CompletionConfig{
-			Editor: p.composer.Controller(), MaxRows: 5,
+			Editor:  p.composer.Controller(),
+			MaxRows: 5,
 			CurrentToken: func() (base.Token, bool) {
 				return p.composer.Controller().TokenAtCursor(base.Trigger{Prefix: "@"})
 			},
@@ -111,24 +120,35 @@ func newPrompt(runtime *program.Runtime) *prompt {
 				deliver(p.referenceCandidates(token.Query))
 			},
 		},
-		Scope: theme.Scope(), Content: body.Element(), Title: "references", MinColumns: 38,
-		Hints: []keymap.Action{base.Accept},
+		Scope:      p.theme.Scope(),
+		Content:    body.Element(),
+		Title:      "references",
+		MinColumns: 38,
+		Hints:      []keymap.Action{base.Accept},
 	})
-	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
-		Key: "composer",
-		Preview: func(event scene.Event) scene.EventResult {
-			paste, ok := event.Input().(input.Paste)
-			return event.Result(ok && p.attach(paste.Text))
+	page := scene.NewGroup(scene.GroupConfig{
+		Axis: layout.Down,
+		Element: scene.ElementConfig{
+			Key: "composer",
+			Preview: func(event scene.Event) scene.EventResult {
+				paste, ok := event.Input().(input.Paste)
+				return event.Result(ok && p.attach(paste.Text))
+			},
 		},
-	}, Items: []scene.Item{
-		{Element: p.completion.Element(), Size: layout.Flex(1)},
-		{Element: scene.NewElement(scene.ElementConfig{Paint: p.drawHelp}), Size: layout.Fixed(1)},
-	}})
-	p.leaving = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: leavingKeys(), First: true, Do: func(keymap.Action) bool {
-		runtime.Quit()
-		return true
-	}})
-	return p
+		Items: []scene.Item{
+			{Element: p.completion.Element(), Size: layout.Flex(1)},
+			{Element: scene.NewElement(scene.ElementConfig{Paint: p.drawHelp}), Size: layout.Fixed(1)},
+		},
+	})
+	p.leaving = base.NewShortcuts(base.ShortcutsConfig{
+		Content: page.Element(),
+		Keys:    leavingKeys(),
+		First:   true,
+		Do: func(keymap.Action) bool {
+			p.runtime.Quit()
+			return true
+		},
+	})
 }
 
 func (p *prompt) drawHeader(frame scene.Frame) {

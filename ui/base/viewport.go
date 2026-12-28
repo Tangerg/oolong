@@ -27,33 +27,40 @@ type Viewport struct {
 
 // NewViewport panics if the content is mounted elsewhere.
 func NewViewport(config ViewportConfig) *Viewport {
-	p := &Viewport{}
-	p.group = scene.NewGroup(scene.GroupConfig{Element: scene.ElementConfig{
-		Measure: layout.MeasureRows(p.HeightForWidth), Focusable: p.filled,
-		Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleDocument} },
-		Actions: []scene.ActionBinding{p.scroll.action("Scroll content", func(ScrollRequest) scene.Availability {
-			if !p.filled() {
-				return scene.Unavailable("viewport has no content")
-			}
-			return scene.Availability{}
-		})},
-		Paint: func(frame scene.Frame) {
-			w, h := frame.Size()
-			p.scroll.Stage(frame, p.Content().Measure(layout.Down, w), h)
+	v := &Viewport{}
+	v.group = scene.NewGroup(scene.GroupConfig{
+		Element: scene.ElementConfig{
+			Measure:   layout.MeasureRows(v.HeightForWidth),
+			Focusable: v.filled,
+			Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleDocument} },
+			Actions:   []scene.ActionBinding{v.scroll.action("Scroll content", v.scrollable)},
+			Paint: func(frame scene.Frame) {
+				w, h := frame.Size()
+				v.scroll.Stage(frame, v.Content().Measure(layout.Down, w), h)
+			},
+			Shortcut: v.resume,
+			Handle:   v.handleEvent,
 		},
-		Shortcut: p.resume, Handle: p.handleEvent,
-	}, Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
-		if len(items) == 0 {
-			return nil
-		}
-		total := items[0].Element.Measure(layout.Down, space.X)
-		offset := p.scroll.Resolve(total, space.Y)
-		return []image.Rectangle{grid.Area(0, -offset, space.X, total)}
-	}})
-	p.scroll.element = p.group.Element()
-	p.keys = newBindings(bindingsConfig{element: p.group.Element(), keys: config.Keys, defaults: scrollKeys, do: p.Do, live: p.filled})
-	p.SetContent(config.Content)
-	return p
+		Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
+			if len(items) == 0 {
+				return nil
+			}
+			total := items[0].Element.Measure(layout.Down, space.X)
+			offset := v.scroll.Resolve(total, space.Y)
+			return []image.Rectangle{grid.Area(0, -offset, space.X, total)}
+		},
+	})
+	v.scroll.element = v.group.Element()
+	v.keys = newBindings(bindingsConfig{element: v.group.Element(), keys: config.Keys, defaults: scrollKeys, do: v.Do, live: v.filled})
+	v.SetContent(config.Content)
+	return v
+}
+
+func (v *Viewport) scrollable(ScrollRequest) scene.Availability {
+	if !v.filled() {
+		return scene.Unavailable("viewport has no content")
+	}
+	return scene.Availability{}
 }
 
 func (v *Viewport) resume(event scene.Event) scene.EventResult { return v.keys.resume(event) }

@@ -62,59 +62,83 @@ func fields(values *answers) (*stateForm, *base.Editor) {
 		base.NewField(base.FieldConfig{Label: "Local — the field owns this draft", Control: local}),
 		base.NewField(base.FieldConfig{Label: "Exact — copied only on submission", Control: exact}),
 		base.NewField(base.FieldConfig{Label: "Normalized — submission stores uppercase", Control: normalized}),
-		base.NewField(base.FieldConfig{Label: "Guarded — submit " + guardedLengthHint, Control: guarded, Check: func() error {
-			if utf8.RuneCountInString(guarded.Text()) > maxGuardedRunes {
-				return errors.New(guardedLengthHint)
-			}
-			return nil
-		}}),
+		base.NewField(base.FieldConfig{
+			Label:   "Guarded — submit " + guardedLengthHint,
+			Control: guarded,
+			Check: func() error {
+				if utf8.RuneCountInString(guarded.Text()) > maxGuardedRunes {
+					return errors.New(guardedLengthHint)
+				}
+				return nil
+			},
+		}),
 		base.NewField(base.FieldConfig{Label: "Live — application-owned notifications", Control: base.NewSelect(base.SelectConfig[bool]{
 			Axis: layout.Across, Items: base.YesNo("on", "off"), Owner: form.notifications,
 		})}),
 	}
-	form.view = kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "Who owns this text?", Gap: 1, Fields: questions, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		*values = answers{exact: exact.Text(), normalized: strings.ToUpper(normalized.Text()), guarded: guarded.Text()}
-		if form.done != nil {
-			form.done()
-		}
-		return scene.Applied, nil
-	}}, Scope: form.theme.Scope(), Hints: []keymap.Action{base.FocusNext, base.Submit, base.Cancel}})
+	form.view = kit.NewForm(kit.FormConfig{
+		Behavior: base.FormConfig{
+			Title:  "Who owns this text?",
+			Gap:    1,
+			Fields: questions,
+			Keys:   base.DefaultFormKeys(),
+			Submit: func(base.SubmissionID) (scene.ActionState, error) {
+				*values = answers{exact: exact.Text(), normalized: strings.ToUpper(normalized.Text()), guarded: guarded.Text()}
+				if form.done != nil {
+					form.done()
+				}
+				return scene.Applied, nil
+			},
+		},
+		Scope: form.theme.Scope(),
+		Hints: []keymap.Action{base.FocusNext, base.Submit, base.Cancel},
+	})
 	accent := grid.Style{Attr: grid.Bold}
 	buttonScope := form.theme.Scope().With(kit.ThemeOverride{Accent: &accent})
-	reset := kit.NewButton(kit.ButtonConfig{
+	form.buttons = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: 2, Items: []scene.Item{
+		{Element: silenceButton(form.notifications, buttonScope).Element(), Size: layout.Measured(0, 0)},
+		{Element: paletteButton(form.theme, buttonScope).Element(), Size: layout.Measured(0, 0)},
+	}})
+	return form, local
+}
+
+func silenceButton(notifications *base.Value[bool], scope *kit.ThemeScope) *kit.Button {
+	return kit.NewButton(kit.ButtonConfig{
 		Behavior: base.ButtonConfig{
-			Key: "silence", Label: "Silence",
+			Key:   "silence",
+			Label: "Silence",
 			Availability: func() scene.Availability {
-				if !form.notifications.Get() {
+				if !notifications.Get() {
 					return scene.Unavailable("notifications are already off")
 				}
 				return scene.Availability{}
 			},
 			Activate: func(ctx context.Context) (scene.ActionResult[struct{}], error) {
-				state, err := form.notifications.Request(ctx, false)
+				state, err := notifications.Request(ctx, false)
 				return scene.ActionResult[struct{}]{State: state}, err
 			},
-		}, Scope: buttonScope,
+		},
+		Scope: scope,
 	})
-	palette := kit.NewButton(kit.ButtonConfig{
+}
+
+func paletteButton(theme *kit.ThemeOwner, scope *kit.ThemeScope) *kit.Button {
+	return kit.NewButton(kit.ButtonConfig{
 		Behavior: base.ButtonConfig{
-			Key: "switch-palette", Label: "Switch palette",
+			Key:   "switch-palette",
+			Label: "Switch palette",
 			Activate: func(context.Context) (scene.ActionResult[struct{}], error) {
-				current := form.theme.Scope().Snapshot().Theme
+				current := theme.Scope().Snapshot().Theme
 				next := kit.Light(current.Glyphs)
 				if current == next {
 					next = kit.Dark(current.Glyphs)
 				}
-				form.theme.Set(next)
+				theme.Set(next)
 				return scene.ActionResult[struct{}]{State: scene.Applied}, nil
 			},
-		}, Scope: buttonScope,
+		},
+		Scope: scope,
 	})
-	form.buttons = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: 2, Items: []scene.Item{
-		{Element: reset.Element(), Size: layout.Measured(0, 0)},
-		{Element: palette.Element(), Size: layout.Measured(0, 0)},
-	}})
-	return form, local
 }
 
 func dress(runtime *program.Runtime, form *stateForm) scene.Element {

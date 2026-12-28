@@ -83,7 +83,14 @@ func NewEditor(config EditorConfig) *Editor {
 	if config.Session != nil && (config.Initial != "" || config.SingleLine || config.Mask != "") {
 		panic("base: editor Session cannot be combined with Initial, SingleLine or Mask")
 	}
-	e := &Editor{session: config.Session, placeholder: strings.Clone(config.Placeholder), maxRows: config.MaxRows, clipboard: config.Clipboard, gutter: config.Gutter, cursorStyle: config.CursorStyle}
+	e := &Editor{
+		session:     config.Session,
+		placeholder: strings.Clone(config.Placeholder),
+		maxRows:     config.MaxRows,
+		clipboard:   config.Clipboard,
+		gutter:      config.Gutter,
+		cursorStyle: config.CursorStyle,
+	}
 	if e.session == nil {
 		e.session = NewEditSession(EditSessionConfig{Initial: config.Initial, SingleLine: config.SingleLine, Mask: config.Mask})
 		e.moveTo(e.session.end())
@@ -92,14 +99,19 @@ func NewEditor(config EditorConfig) *Editor {
 	e.session.views.Add(e)
 	e.source = config.Look
 	e.element = scene.NewElement(scene.ElementConfig{
-		Key: config.Key, Measure: layout.MeasureRows(e.HeightForWidth), Paint: e.Draw,
-		Handle: e.handleEvent, Focusable: always, FocusChanged: e.focusChanged,
+		Key:          config.Key,
+		Measure:      layout.MeasureRows(e.HeightForWidth),
+		Paint:        e.Draw,
+		Handle:       e.handleEvent,
+		Focusable:    always,
+		FocusChanged: e.focusChanged,
 		Semantics: func() scene.Semantic {
 			return withFeedback(scene.Semantic{
 				Role: scene.RoleTextBox, Name: e.placeholder, Value: e.semanticValue(), Sensitive: e.Mask() != "",
 				Content: scene.ContentVersion{Revision: e.Revision()},
 			}, e.ClipboardError())
-		}, Actions: []scene.ActionBinding{e.fillAction()},
+		},
+		Actions: []scene.ActionBinding{e.fillAction()},
 	})
 	e.scroll.element = e.element
 	e.scroll.place = func(target any, from scrollGeometry) scrollGeometry {

@@ -58,11 +58,16 @@ func NewSlider(config SliderConfig) *Slider {
 	s.owner, s.own = ownedValue(config.Owner, config.Initial)
 	s.source = config.Look
 	s.element = scene.NewElement(scene.ElementConfig{
-		Key: config.Key, Focusable: always, FocusChanged: s.focusChanged,
-		Measure: layout.MeasureRows(s.HeightForWidth), Paint: s.Draw, Handle: s.handleEvent,
+		Key:          config.Key,
+		Focusable:    always,
+		FocusChanged: s.focusChanged,
+		Measure:      layout.MeasureRows(s.HeightForWidth),
+		Paint:        s.Draw,
+		Handle:       s.handleEvent,
 		Semantics: func() scene.Semantic {
 			return withFeedback(scene.Semantic{Role: scene.RoleSlider, Name: s.label, Value: strconv.Itoa(s.Value())}, s.Error())
-		}, Actions: []scene.ActionBinding{s.owner.action(s.admits)},
+		},
+		Actions: []scene.ActionBinding{s.owner.action(s.admits)},
 	})
 	s.keys = newBindings(bindingsConfig{element: s.element, keys: config.Keys, defaults: sliderKeys, do: s.Do})
 	s.follower = s.owner.followers.add(s.element, nil, s.element.Invalidate)

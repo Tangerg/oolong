@@ -46,10 +46,15 @@ func newHello(runtime *program.Runtime) *hello {
 	keys.Bind(quitHello, input.Chord{Rune: 'q'})
 	keys.Bind(quitHello, input.Ctrl.Rune('c'))
 	// The counter takes every key, so this one must come first.
-	h.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: h.counter, Keys: keys, First: true, Do: func(keymap.Action) bool {
-		runtime.Quit()
-		return true
-	}})
+	h.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
+		Content: h.counter,
+		Keys:    keys,
+		First:   true,
+		Do: func(keymap.Action) bool {
+			runtime.Quit()
+			return true
+		},
+	})
 	return h
 }
 

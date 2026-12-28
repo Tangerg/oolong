@@ -1,7 +1,6 @@
 package base
 
 import (
-	"context"
 	"image"
 	"slices"
 	"strings"
@@ -56,23 +55,27 @@ type Form struct {
 // mounted elsewhere.
 func NewForm(config FormConfig) *Form {
 	requireNonNegative("form Gap", config.Gap)
-	f := &Form{title: strings.Clone(config.Title), gap: config.Gap, check: config.Check, submit: config.Submit, cancel: config.Cancel}
+	f := &Form{
+		title:  strings.Clone(config.Title),
+		gap:    config.Gap,
+		check:  config.Check,
+		submit: config.Submit,
+		cancel: config.Cancel,
+	}
 	f.source = config.Look
 	f.status = f.newStatus()
-	submit := scene.NewAction(scene.ActionConfig[struct{}, SubmissionID]{ID: scene.ActionSubmit, Label: "Submit", Run: func(context.Context, struct{}) (scene.ActionResult[SubmissionID], error) { return f.Submit() }})
 	f.group = scene.NewGroup(scene.GroupConfig{
 		Items: []scene.Item{f.status},
-		// A form without fields takes the focus itself, so that its submit and cancel keys work.
-		Element: scene.ElementConfig{Key: config.Key, Measure: layout.MeasureRows(f.HeightForWidth), Shortcut: f.resume, Handle: f.handleEvent, Focusable: func() bool { return len(f.fields) == 0 }, Semantics: func() scene.Semantic {
-			state := scene.SemanticState(0)
-			if f.attempt.State == SubmissionPending {
-				state |= scene.StateBusy
-			}
-			if f.Error() != nil {
-				state |= scene.StateInvalid
-			}
-			return scene.Semantic{Role: scene.RoleForm, Name: f.title, State: state}
-		}, Actions: []scene.ActionBinding{submit.Binding(), f.submissionAction(), f.cancelAction()}},
+		Element: scene.ElementConfig{
+			Key:      config.Key,
+			Measure:  layout.MeasureRows(f.HeightForWidth),
+			Shortcut: f.resume,
+			Handle:   f.handleEvent,
+			// A form without fields takes the focus itself, so that its submit and cancel keys work.
+			Focusable: func() bool { return len(f.fields) == 0 },
+			Semantics: f.semantics,
+			Actions:   []scene.ActionBinding{f.submitAction(), f.submissionAction(), f.cancelAction()},
+		},
 		Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
 			flow, slots, extra := f.fieldLayout(items)
 			rects := flow.Rects(image.Pt(space.X, layout.Remaining(space.Y, extra)), slots)
@@ -83,6 +86,17 @@ func NewForm(config FormConfig) *Form {
 	f.keys = newBindings(bindingsConfig{element: f.element, keys: config.Keys, defaults: formKeys, do: f.Do})
 	f.Set(config.Fields...)
 	return f
+}
+
+func (f *Form) semantics() scene.Semantic {
+	var state scene.SemanticState
+	if f.attempt.State == SubmissionPending {
+		state |= scene.StateBusy
+	}
+	if f.Error() != nil {
+		state |= scene.StateInvalid
+	}
+	return scene.Semantic{Role: scene.RoleForm, Name: f.title, State: state}
 }
 
 func (f *Form) newStatus() scene.Item {

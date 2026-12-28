@@ -186,6 +186,13 @@ func (f *Form) Cancel() error {
 
 func (f *Form) canCancel() bool { return f.cancel != nil && f.attempt.State == SubmissionPending }
 
+func (f *Form) submitAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[struct{}, SubmissionID]{
+		ID: scene.ActionSubmit, Label: "Submit",
+		Run: func(context.Context, struct{}) (scene.ActionResult[SubmissionID], error) { return f.Submit() },
+	}).Binding()
+}
+
 func (f *Form) submissionAction() scene.ActionBinding {
 	return scene.NewAction(scene.ActionConfig[struct{}, Submission]{
 		ID: ActionReadSubmission, Label: "Read submission",

@@ -59,36 +59,28 @@ func NewDialog(config DialogConfig) *Dialog {
 	if config.Content.IsZero() {
 		panic(errNoDialogContent)
 	}
-	d := &Dialog{layers: config.Layers, closeRequest: config.CloseRequest, title: strings.Clone(config.Title), detail: strings.Clone(config.Description), parked: config.Content, place: config.Place, backdrop: config.Backdrop, dismissOutside: config.DismissOutside, dismissed: config.Dismissed}
-	dismiss := scene.NewAction(scene.ActionConfig[struct{}, struct{}]{ID: scene.ActionDismiss, Label: "Dismiss", Availability: func(struct{}) scene.Availability {
-		if !d.Open() {
-			return scene.Unavailable("dialog is closed")
-		}
-		return scene.Availability{}
-	}, Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
-		return scene.ActionResult[struct{}]{State: scene.AppliedIf(d.requestClose())}, nil
-	}})
+	d := &Dialog{
+		title:          strings.Clone(config.Title),
+		detail:         strings.Clone(config.Description),
+		parked:         config.Content,
+		place:          config.Place,
+		backdrop:       config.Backdrop,
+		dismissOutside: config.DismissOutside,
+		dismissed:      config.Dismissed,
+		closeRequest:   config.CloseRequest,
+		layers:         config.Layers,
+	}
 	d.group = scene.NewGroup(scene.GroupConfig{
-		Overlay: true, Modal: true,
+		Overlay: true,
+		Modal:   true,
 		Element: scene.ElementConfig{
-			Enabled: d.Open, Shortcut: d.resume, Handle: d.handleEvent,
-			Content: d.contentVersion,
-			Paint: func(frame scene.Frame) {
-				if !d.Open() {
-					return
-				}
-				area := d.placement(frame.Bounds().Size())
-				if d.backdrop != nil {
-					d.backdrop(frame)
-				}
-				d.presentation.Stage(frame, area)
-			}, Semantics: func() scene.Semantic {
-				state := scene.SemanticState(0)
-				if d.Open() {
-					state = scene.StateOpen
-				}
-				return scene.Semantic{Role: scene.RoleDialog, Name: d.title, Description: d.detail, State: state, Content: d.contentVersion()}
-			}, Actions: []scene.ActionBinding{dismiss.Binding()},
+			Enabled:   d.Open,
+			Shortcut:  d.resume,
+			Handle:    d.handleEvent,
+			Content:   d.contentVersion,
+			Paint:     d.paint,
+			Semantics: d.semantics,
+			Actions:   []scene.ActionBinding{d.dismissAction()},
 		},
 		Layout: func(space scene.Space, items []scene.Item) []image.Rectangle {
 			if len(items) == 0 {
@@ -97,17 +89,53 @@ func NewDialog(config DialogConfig) *Dialog {
 			return []image.Rectangle{d.placement(space.Point)}
 		},
 	})
-	d.keys = newBindings(bindingsConfig{element: d.group.Element(), keys: config.Keys, defaults: dialogKeys, do: func(action keymap.Action) bool {
-		if action != Close {
-			return false
-		}
-		d.requestClose()
-		return true
-	}, live: d.Open})
+	d.keys = newBindings(bindingsConfig{element: d.group.Element(), keys: config.Keys, defaults: dialogKeys, do: d.do, live: d.Open})
 	if config.Initial {
 		d.Show()
 	}
 	return d
+}
+
+func (d *Dialog) paint(frame scene.Frame) {
+	if !d.Open() {
+		return
+	}
+	area := d.placement(frame.Bounds().Size())
+	if d.backdrop != nil {
+		d.backdrop(frame)
+	}
+	d.presentation.Stage(frame, area)
+}
+
+func (d *Dialog) semantics() scene.Semantic {
+	var state scene.SemanticState
+	if d.Open() {
+		state = scene.StateOpen
+	}
+	return scene.Semantic{Role: scene.RoleDialog, Name: d.title, Description: d.detail, State: state, Content: d.contentVersion()}
+}
+
+func (d *Dialog) dismissAction() scene.ActionBinding {
+	return scene.NewAction(scene.ActionConfig[struct{}, struct{}]{
+		ID: scene.ActionDismiss, Label: "Dismiss",
+		Availability: func(struct{}) scene.Availability {
+			if !d.Open() {
+				return scene.Unavailable("dialog is closed")
+			}
+			return scene.Availability{}
+		},
+		Run: func(context.Context, struct{}) (scene.ActionResult[struct{}], error) {
+			return scene.ActionResult[struct{}]{State: scene.AppliedIf(d.requestClose())}, nil
+		},
+	}).Binding()
+}
+
+func (d *Dialog) do(action keymap.Action) bool {
+	if action != Close {
+		return false
+	}
+	d.requestClose()
+	return true
 }
 
 func (d *Dialog) contentVersion() scene.ContentVersion {

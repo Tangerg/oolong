@@ -31,7 +31,10 @@ const maximumSelectedTools = 2
 func main() {
 	var got *answers
 	form := ask(&got)
-	app := program.ScreenConfig{Terminal: term.Features{Probe: true}, Build: func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil }}
+	app := program.ScreenConfig{
+		Terminal: term.Features{Probe: true},
+		Build:    func(runtime *program.Runtime) (scene.Element, error) { return dress(runtime, form), nil },
+	}
 	err := app.Run(context.Background())
 
 	switch {
@@ -63,24 +66,38 @@ func ask(into **answers) *sessionForm {
 	})
 	stream := base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("yes", "no")})
 	fields := []*base.Field{
-		base.NewField(base.FieldConfig{Label: "What is this session called?", Control: name, Check: func() error {
-			if strings.TrimSpace(name.Text()) == "" {
-				return errors.New("a name is needed")
-			}
-			return nil
-		}}),
+		base.NewField(base.FieldConfig{
+			Label:   "What is this session called?",
+			Control: name,
+			Check: func() error {
+				if strings.TrimSpace(name.Text()) == "" {
+					return errors.New("a name is needed")
+				}
+				return nil
+			},
+		}),
 		base.NewField(base.FieldConfig{Label: "Which model?", Control: model}),
 		base.NewField(base.FieldConfig{Label: "Which tools may it use?", Control: tools}),
 		base.NewField(base.FieldConfig{Label: "Stream the answer?", Control: stream}),
 	}
 	form := &sessionForm{theme: kit.NewThemeOwner(kit.Theme{})}
-	form.view = kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Title: "New session", Gap: 1, Keys: base.DefaultFormKeys(), Fields: fields, Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		*into = &answers{name: name.Text(), model: model.Value(), tools: tools.Taken(), stream: stream.Value()}
-		if form.done != nil {
-			form.done()
-		}
-		return scene.Applied, nil
-	}}, Scope: form.theme.Scope(), Hints: []keymap.Action{base.FocusNext, base.Submit, base.Cancel}})
+	form.view = kit.NewForm(kit.FormConfig{
+		Behavior: base.FormConfig{
+			Title:  "New session",
+			Gap:    1,
+			Keys:   base.DefaultFormKeys(),
+			Fields: fields,
+			Submit: func(base.SubmissionID) (scene.ActionState, error) {
+				*into = &answers{name: name.Text(), model: model.Value(), tools: tools.Taken(), stream: stream.Value()}
+				if form.done != nil {
+					form.done()
+				}
+				return scene.Applied, nil
+			},
+		},
+		Scope: form.theme.Scope(),
+		Hints: []keymap.Action{base.FocusNext, base.Submit, base.Cancel},
+	})
 	return form
 }
 

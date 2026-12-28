@@ -64,7 +64,13 @@ type Tabs struct {
 // content that is mounted elsewhere.
 func NewTabs(config TabsConfig) *Tabs {
 	requireNonNegative("tab Gap", config.Gap)
-	t := &Tabs{selected: config.Initial, noWrap: config.NoWrap, gap: config.Gap, stripRows: config.StripRows, paintTab: config.PaintTab}
+	t := &Tabs{
+		selected:  config.Initial,
+		noWrap:    config.NoWrap,
+		gap:       config.Gap,
+		stripRows: config.StripRows,
+		paintTab:  config.PaintTab,
+	}
 	t.strip = scene.NewGroup(scene.GroupConfig{Axis: layout.Across, Gap: config.Gap, Element: scene.ElementConfig{
 		Measure:   t.measureStrip,
 		Semantics: func() scene.Semantic { return scene.Semantic{Role: scene.RoleTabList} },
@@ -73,16 +79,15 @@ func NewTabs(config TabsConfig) *Tabs {
 		tab, _ := t.Current()
 		return scene.Semantic{Role: scene.RoleTabPanel, Name: tab.Title}
 	}}})
-	t.group = scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{Shortcut: t.resume, Handle: t.handleEvent, Measure: func(axis layout.Axis, across int) int {
-		if axis == layout.Down {
-			return t.HeightForWidth(across)
-		}
-		flow, slots := t.flow()
-		return flow.CrossWanted(across, slots)
-	}}, Items: []scene.Item{{Element: t.strip.Element()}, {Element: t.panel.Element()}}, Layout: func(size scene.Space, _ []scene.Item) []image.Rectangle {
-		flow, slots := t.flow()
-		return flow.Rects(size.Point, slots)
-	}})
+	t.group = scene.NewGroup(scene.GroupConfig{
+		Axis:    layout.Down,
+		Element: scene.ElementConfig{Shortcut: t.resume, Handle: t.handleEvent, Measure: t.measure},
+		Items:   []scene.Item{{Element: t.strip.Element()}, {Element: t.panel.Element()}},
+		Layout: func(size scene.Space, _ []scene.Item) []image.Rectangle {
+			flow, slots := t.flow()
+			return flow.Rects(size.Point, slots)
+		},
+	})
 	t.keys = newBindings(bindingsConfig{element: t.group.Element(), keys: config.Keys, defaults: tabsKeys, do: t.Do})
 	t.Set(config.Items...)
 	return t
@@ -93,6 +98,14 @@ func (t *Tabs) flow() (layout.Flow, []layout.Slot) {
 		{Size: layout.Fixed(t.stripHeight()), Of: t.Strip()},
 		{Size: layout.Flex(1), Of: t.Panel()},
 	}
+}
+
+func (t *Tabs) measure(axis layout.Axis, across int) int {
+	if axis == layout.Down {
+		return t.HeightForWidth(across)
+	}
+	flow, slots := t.flow()
+	return flow.CrossWanted(across, slots)
 }
 
 func (t *Tabs) measureStrip(axis layout.Axis, across int) int {

@@ -124,17 +124,29 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		return nil, err
 	}
 	c.view.Element().SetFocusable(nil)
+	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
+	c.buildComposer()
+	c.buildApproval()
+	c.buildPage()
+	// A terminal without titles is no failure.
+	_ = runtime.Session().SetTitle("streaming")
+	return c, nil
+}
+
+func (c *chat) buildComposer() {
 	c.composer = kit.NewEditor(kit.EditorConfig{
 		Behavior: base.EditorConfig{
 			Placeholder: "Ask something",
 			MaxRows:     composerMaxRows,
-			Clipboard:   runtime.Clipboard(),
+			Clipboard:   c.runtime.Clipboard(),
 		},
-		Scope:  theme.Scope(),
+		Scope:  c.theme.Scope(),
 		Prompt: kit.Glyphs.Prompt,
 	})
 	c.sending = base.NewShortcuts(base.ShortcutsConfig{Content: c.composer.Element(), Keys: sendingKeys(), Do: c.act})
-	c.render = markdownlook.New(theme, runtime.Environment().Locale()).Renderer()
+}
+
+func (c *chat) buildPage() {
 	status := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { c.drawStatus(frame.View) }})
 	help := scene.NewElement(scene.ElementConfig{Paint: func(frame scene.Frame) { c.drawHelp(frame.View) }})
 	body := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Items: []scene.Item{
@@ -143,22 +155,27 @@ func newChatWithSource(runtime *program.InlineRuntime, source replySource) (*cha
 		{Size: layout.Measured(1, 0), Element: c.sending.Element()},
 		{Size: layout.Fixed(1), Element: help},
 	}})
-	c.buildApproval()
-	page := scene.NewGroup(scene.GroupConfig{Overlay: true, Element: scene.ElementConfig{
-		Key: "streaming",
-		Detached: func() {
-			c.scope.Close()
-			c.content.Close()
+	page := scene.NewGroup(scene.GroupConfig{
+		Overlay: true,
+		Element: scene.ElementConfig{
+			Key: "streaming",
+			Detached: func() {
+				c.scope.Close()
+				c.content.Close()
+			},
 		},
-	}, Items: []scene.Item{{Element: body.Element()}, {Element: c.dialog.Element()}}})
+		Items: []scene.Item{{Element: body.Element()}, {Element: c.dialog.Element()}},
+	})
 	// Quitting also works while the approval is open.
-	c.leaving = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: leavingKeys(), First: true, Do: func(keymap.Action) bool {
-		runtime.Quit()
-		return true
-	}})
-	// A terminal without titles is no failure.
-	_ = runtime.Session().SetTitle("streaming")
-	return c, nil
+	c.leaving = base.NewShortcuts(base.ShortcutsConfig{
+		Content: page.Element(),
+		Keys:    leavingKeys(),
+		First:   true,
+		Do: func(keymap.Action) bool {
+			c.runtime.Quit()
+			return true
+		},
+	})
 }
 
 func (c *chat) Element() scene.Element { return c.leaving.Element() }

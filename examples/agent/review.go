@@ -73,7 +73,11 @@ func newReviewPane(theme kit.Theme, form *kit.Form) *reviewPane {
 			// screen.
 			const titleRows, minChangeRows = 1, 1
 			formRows := min(p.form.HeightForWidth(space.X), max(space.Y-titleRows-minChangeRows, 0))
-			return (layout.Flow{Axis: layout.Down}).Rects(space.Point, []layout.Slot{{Size: layout.Fixed(titleRows)}, {Size: layout.Flex(1)}, {Size: layout.Fixed(formRows)}})
+			return (layout.Flow{Axis: layout.Down}).Rects(space.Point, []layout.Slot{
+				{Size: layout.Fixed(titleRows)},
+				{Size: layout.Flex(1)},
+				{Size: layout.Fixed(formRows)},
+			})
 		},
 	}).Element()
 	return p
@@ -88,18 +92,34 @@ func (p *reviewPane) show(proposal changeProposal) {
 func (a *agent) buildReview() {
 	a.reviewConfirm = base.NewSelect(base.SelectConfig[bool]{Axis: layout.Across, Items: base.YesNo("apply", "deny"), Initial: true})
 	question := base.NewField(base.FieldConfig{Label: "Allow this tool call?", Control: a.reviewConfirm})
-	form := kit.NewForm(kit.FormConfig{Behavior: base.FormConfig{Fields: []*base.Field{question}, Keys: base.DefaultFormKeys(), Submit: func(base.SubmissionID) (scene.ActionState, error) {
-		if err := a.answerReview(a.reviewConfirm.Value()); err != nil {
-			return scene.Unchanged, err
-		}
-		return scene.Applied, nil
-	}}, Scope: a.theme.Scope(), Hints: []keymap.Action{base.Submit, base.Cancel}})
+	form := kit.NewForm(kit.FormConfig{
+		Behavior: base.FormConfig{
+			Fields: []*base.Field{question},
+			Keys:   base.DefaultFormKeys(),
+			Submit: func(base.SubmissionID) (scene.ActionState, error) {
+				if err := a.answerReview(a.reviewConfirm.Value()); err != nil {
+					return scene.Unchanged, err
+				}
+				return scene.Applied, nil
+			},
+		},
+		Scope: a.theme.Scope(),
+		Hints: []keymap.Action{base.Submit, base.Cancel},
+	})
 	a.reviewPane = newReviewPane(a.theme, form)
-	a.reviewDialog = kit.NewDialog(kit.DialogConfig{Behavior: base.DialogConfig{Dismissed: func() {
-		if err := a.answerReview(false); err != nil {
-			a.finishRun(err)
-		}
-	}, Title: "Review tool call", Content: a.reviewPane.element}, Scope: a.theme.Scope(), Where: reviewPlacement})
+	a.reviewDialog = kit.NewDialog(kit.DialogConfig{
+		Behavior: base.DialogConfig{
+			Title:   "Review tool call",
+			Content: a.reviewPane.element,
+			Dismissed: func() {
+				if err := a.answerReview(false); err != nil {
+					a.finishRun(err)
+				}
+			},
+		},
+		Scope: a.theme.Scope(),
+		Where: reviewPlacement,
+	})
 }
 
 func (a *agent) openReview(request *reviewRequest) error {

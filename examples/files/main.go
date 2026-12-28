@@ -90,7 +90,8 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 	})
 	kit.Dress(b.tree, theme.Scope())
 	b.reading = base.NewLookup(base.LookupConfig[string, content]{
-		Source: b.load, Answered: func(_ string, loaded content) { b.showPreview(loaded.lines, loaded.err) },
+		Source:   b.load,
+		Answered: func(_ string, loaded content) { b.showPreview(loaded.lines, loaded.err) },
 	})
 	preview := scene.Passive(b.preview)
 	preview.Key = "file-preview"
@@ -110,22 +111,30 @@ func newBrowser(runtime *program.Runtime, entries []entry) *browser {
 		kit.Help{Theme: b.theme, Keys: kit.KeySources{b.tree.Bindings(), b.shortcuts.Bindings()}, Show: actions}.Draw(frame.View)
 	}})
 	unsubscribe := b.tree.Subscribe(b.show)
-	page := scene.NewGroup(scene.GroupConfig{Axis: layout.Down, Element: scene.ElementConfig{
-		Key: "files",
-		Detached: func() {
-			unsubscribe()
-			b.reading.Stop()
+	page := scene.NewGroup(scene.GroupConfig{
+		Axis: layout.Down,
+		Element: scene.ElementConfig{
+			Key: "files",
+			Detached: func() {
+				unsubscribe()
+				b.reading.Stop()
+			},
 		},
-	}, Items: []scene.Item{
-		{Size: layout.Flex(1), Element: b.body.Element()},
-		{Size: layout.Fixed(1), Element: footer},
-	}})
+		Items: []scene.Item{
+			{Size: layout.Flex(1), Element: b.body.Element()},
+			{Size: layout.Fixed(1), Element: footer},
+		},
+	})
 	keys := base.DefaultFocusKeys()
 	keys.Bind(quitBrowser, input.Chord{Rune: 'q'})
-	b.shortcuts = base.NewShortcuts(base.ShortcutsConfig{Content: page.Element(), Keys: keys, Do: func(keymap.Action) bool {
-		runtime.Quit()
-		return true
-	}})
+	b.shortcuts = base.NewShortcuts(base.ShortcutsConfig{
+		Content: page.Element(),
+		Keys:    keys,
+		Do: func(keymap.Action) bool {
+			runtime.Quit()
+			return true
+		},
+	})
 	b.show()
 	return b
 }

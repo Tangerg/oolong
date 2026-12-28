@@ -140,10 +140,19 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	t := &Transcript{id: new(transcriptID), next: 1, policy: transcriptPolicy{
-		gesture: cfg.Gesture, retired: cfg.Retired, name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
-		publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.itemLimit(),
-	}}
+	t := &Transcript{
+		id:   new(transcriptID),
+		next: 1,
+		policy: transcriptPolicy{
+			gesture:        cfg.Gesture,
+			retired:        cfg.Retired,
+			name:           strings.Clone(cfg.Name),
+			publisher:      cfg.Publisher,
+			publishPartial: cfg.PublishPartial,
+			keepCompleted:  cfg.KeepCompleted,
+			maxItems:       cfg.itemLimit(),
+		},
+	}
 	open := func() bool { return !t.closed }
 	t.element = scene.NewElement(scene.ElementConfig{
 		Key:       cfg.Key,
