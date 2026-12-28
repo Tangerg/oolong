@@ -179,7 +179,7 @@ func TestNestedParserFailurePreservesOuterDocument(t *testing.T) {
 	}
 }
 
-func TestCancelledRenderStopsBeforeTheNextPeer(t *testing.T) {
+func TestCanceledRenderStopsBeforeTheNextPeer(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 	stopped := errors.New("source replaced")

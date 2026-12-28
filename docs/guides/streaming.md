@@ -18,7 +18,7 @@ Start a byte-producing worker with `scope.StartStream(program.StreamWork{Limit: 
 
 `Task.Cancel` interrupts a blocked write with the accepted byte count and `context.Canceled`. Further writes accept no bytes. While the scope is live, the owner receives the accepted prefix in order and one final batch with the outcome returned by `Produce`. Closing the scope revokes pending delivery and releases blocked writes with `program.ErrStopped`.
 
-The queue does one piece of work at a time and keeps one request per document. It takes each snapshot when the worker becomes available, so one rendering covers all the source that arrived meanwhile and builds on the most recently accepted body. A preview can still land while newer source accumulates. Cancelling every preview could leave the screen empty until EOF.
+The queue does one piece of work at a time and keeps one request per document. It takes each snapshot when the worker becomes available, so one rendering covers all the source that arrived meanwhile and builds on the most recently accepted body. A preview can still land while newer source accumulates. Canceling every preview could leave the screen empty until EOF.
 
 The document carries every outcome: the error of a renderer, a panic in the worker, and a start that the runtime refused. After a refused preview, the next change asks again. A refused final rendering settles the document as failed.
 

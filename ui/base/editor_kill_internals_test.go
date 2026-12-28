@@ -17,10 +17,10 @@ func TestEditorKillRingIsBoundedAndDropsItsOldestEntry(t *testing.T) {
 	if got := len(ring.entries); got != editorKillRingLimit {
 		t.Fatalf("ring length = %d, want %d", got, editorKillRingLimit)
 	}
-	if got := ring.entries[0].materialise().value; got != "kill-18" {
+	if got := ring.entries[0].materialize().value; got != "kill-18" {
 		t.Fatalf("newest = %q, want kill-18", got)
 	}
-	if got := ring.entries[len(ring.entries)-1].materialise().value; got != "kill-3" {
+	if got := ring.entries[len(ring.entries)-1].materialize().value; got != "kill-3" {
 		t.Fatalf("oldest retained = %q, want kill-3", got)
 	}
 }
@@ -56,7 +56,7 @@ func TestEditorKillJoinsStayChunkedUntilRead(t *testing.T) {
 		t.Fatalf("joined kill was eagerly assembled: before=%d after=%d value bytes=%d",
 			len(entry.before), len(entry.after), len(entry.value.value))
 	}
-	got := entry.materialise().value
+	got := entry.materialize().value
 	want := strings.Repeat("b", chunks) + "middle" + strings.Repeat("a", chunks)
 	if got != want {
 		t.Fatalf("settled kill has %d bytes, want %d", len(got), len(want))

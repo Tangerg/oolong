@@ -88,7 +88,7 @@ func TestWidthPreparationWarmsMeasurementAndRows(t *testing.T) {
 	}
 }
 
-func TestCancelledLayoutPreparationNeverPublishesReadyRows(t *testing.T) {
+func TestCanceledLayoutPreparationNeverPublishesReadyRows(t *testing.T) {
 	for _, phase := range []string{"admission", "geometry", "rows"} {
 		t.Run(phase, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(t.Context())
@@ -109,17 +109,17 @@ func TestCancelledLayoutPreparationNeverPublishesReadyRows(t *testing.T) {
 				t.Fatalf("preparation lost cancellation: %v", err)
 			}
 			if _, ready := doc.PreparedLayout(20); ready {
-				t.Fatal("cancelled preparation published ready rows")
+				t.Fatal("canceled preparation published ready rows")
 			}
 			if phase == "admission" && (child.heightCalls != 0 || child.rowCalls != 0) {
-				t.Fatal("cancelled admission invoked the child")
+				t.Fatal("canceled admission invoked the child")
 			}
 			child.onHeight, child.onRows = nil, nil
 			if err := doc.PrepareWidth(t.Context(), 20); err != nil {
 				t.Fatal(err)
 			}
 			if _, ready := doc.PreparedLayout(20); !ready {
-				t.Fatal("cancelled preparation poisoned a later request")
+				t.Fatal("canceled preparation poisoned a later request")
 			}
 		})
 	}

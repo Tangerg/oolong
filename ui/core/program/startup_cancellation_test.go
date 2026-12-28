@@ -63,10 +63,10 @@ func TestConfigurationStartsIndependentSessions(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(t.Context())
 			cancel(errors.New("session withdrawn"))
 			if err := config.Run(ctx); err != nil {
-				t.Fatalf("cancelled Run = %v", err)
+				t.Fatalf("canceled Run = %v", err)
 			}
 			if h.queries != 0 || len(builds) != 0 {
-				t.Errorf("cancelled session started: host queries=%d, built=%d", h.queries, len(builds))
+				t.Errorf("canceled session started: host queries=%d, built=%d", h.queries, len(builds))
 			}
 			if err := config.Run(t.Context()); !errors.Is(err, buildErr) {
 				t.Fatalf("build failure = %v", err)

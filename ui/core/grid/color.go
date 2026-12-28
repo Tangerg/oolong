@@ -199,8 +199,8 @@ func (c RGB) Index256() uint8 {
 	lum := (int(c.R) + int(c.G) + int(c.B)) / 3
 	step := clampStep((lum - grayRampFirst + grayRampStep/2) / grayRampStep)
 
-	grey := grayRampFirst + step*grayRampStep
-	if d := distance(c, RGB{grey, grey, grey}); d < bestDist {
+	gray := grayRampFirst + step*grayRampStep
+	if d := distance(c, RGB{gray, gray, gray}); d < bestDist {
 		return grayRampStart + step
 	}
 	return best

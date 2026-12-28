@@ -43,7 +43,7 @@ func equal(t *testing.T, got, want []int) {
 	}
 }
 
-func TestFixedSlotsAreHonouredBeforeAnythingElse(t *testing.T) {
+func TestFixedSlotsAreHonoredBeforeAnythingElse(t *testing.T) {
 	views := (layout.Flow{Axis: layout.Down}).Rects(image.Pt(10, 10), []layout.Slot{
 		{Size: layout.Fixed(2)},
 		{Size: layout.Flex(1)},
@@ -155,7 +155,7 @@ func TestAZeroWeightFlexSlotStillKeepsItsFloor(t *testing.T) {
 	flow := layout.Flow{}
 	equal(t, flow.Divide(10, 1, slots), []int{3, 7})
 	if got := flow.Wanted(1, slots); got != 3 {
-		t.Fatalf("Wanted = %d, want the same three-unit floor Divide honours", got)
+		t.Fatalf("Wanted = %d, want the same three-unit floor Divide honors", got)
 	}
 }
 
@@ -456,7 +456,7 @@ func TestASlotSaysWhereContentNarrowerThanItSits(t *testing.T) {
 		{Size: layout.Fixed(1)},
 	})
 	if got := rects[0]; got.Min.X != 3 || got.Dx() != 4 {
-		t.Fatalf("centred content is at %v", got)
+		t.Fatalf("centered content is at %v", got)
 	}
 	if got := rects[1]; got.Min.X != 6 || got.Dx() != 4 {
 		t.Fatalf("content against the end is at %v", got)
@@ -469,7 +469,7 @@ func TestASlotSaysWhereContentNarrowerThanItSits(t *testing.T) {
 		{Size: layout.Fixed(1), Cross: layout.Cross{Size: 2, Align: layout.Center}},
 	})
 	if got := across[0]; got.Min.Y != 3 || got.Dy() != 2 {
-		t.Fatalf("centred content is at %v", got)
+		t.Fatalf("centered content is at %v", got)
 	}
 }
 

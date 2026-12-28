@@ -43,13 +43,13 @@ func look(s grid.Style) string {
 			b.WriteString(" ")
 		}
 	}
-	b.WriteString(colour(s.FG))
+	b.WriteString(color(s.FG))
 	b.WriteString(" on ")
-	b.WriteString(colour(s.BG))
+	b.WriteString(color(s.BG))
 	return b.String()
 }
 
-func colour(c grid.Color) string {
+func color(c grid.Color) string {
 	if c.Default() {
 		return "default"
 	}
@@ -71,7 +71,7 @@ func decode(t *testing.T, s string) []string {
 	return out
 }
 
-func TestOutputIsReadBackAsTheColoursItWasWrittenIn(t *testing.T) {
+func TestOutputIsReadBackAsTheColorsItWasWrittenIn(t *testing.T) {
 	got := decode(t, "plain \x1b[31mred\x1b[0m again")
 	want := []string{"[plain  default on default][red 800000 on default][ again default on default]"}
 	if len(got) != 1 || got[0] != want[0] {
@@ -79,7 +79,7 @@ func TestOutputIsReadBackAsTheColoursItWasWrittenIn(t *testing.T) {
 	}
 }
 
-func TestEveryWayOfNamingAColourReadsAsTheSameColour(t *testing.T) {
+func TestEveryWayOfNamingAColorReadsAsTheSameColor(t *testing.T) {
 	for _, seq := range []string{
 		"\x1b[38;2;255;0;0m", "\x1b[38:2::255:0:0m", "\x1b[38:2:255:0:0m", "\x1b[38;5;9m", "\x1b[91m",
 	} {
@@ -88,15 +88,15 @@ func TestEveryWayOfNamingAColourReadsAsTheSameColour(t *testing.T) {
 			t.Fatalf("%q came out as %v", seq, lines)
 		}
 		if got := lines[0][0].Style.FG; got.Default() || got.RGB() != (grid.RGB{R: 255}) {
-			t.Errorf("%q is %v, want red", seq, colour(got))
+			t.Errorf("%q is %v, want red", seq, color(got))
 		}
 	}
 }
 
-func TestAMalformedColourTakesItsOwnParametersWithIt(t *testing.T) {
+func TestAMalformedColorTakesItsOwnParametersWithIt(t *testing.T) {
 	lines := text.Decode("\x1b[38;2;999;0;0mx", grid.Style{})
 	if got := lines[0][0].Style; got.Attr != 0 || !got.FG.Default() {
-		t.Fatalf("a malformed colour left %v", look(got))
+		t.Fatalf("a malformed color left %v", look(got))
 	}
 }
 
@@ -109,7 +109,7 @@ func TestAnAttributeIsTurnedOffByTheParameterThatTurnsItOff(t *testing.T) {
 	}
 }
 
-func TestTheStyleAnInterfaceChoseSurvivesTheOutputRecolouringItself(t *testing.T) {
+func TestTheStyleAnInterfaceChoseSurvivesTheOutputRecoloringItself(t *testing.T) {
 	base := grid.Style{FG: grid.RGBColor(0x11, 0x22, 0x33)}
 	lines := text.Decode("a\x1b[32mb\x1b[39mc", base)
 	line := lines[0]
@@ -120,7 +120,7 @@ func TestTheStyleAnInterfaceChoseSurvivesTheOutputRecolouringItself(t *testing.T
 		t.Fatalf("the base style did not survive: %s", styled(line))
 	}
 	if line[1].Style.FG.Default() {
-		t.Fatal("the colour the output asked for was dropped")
+		t.Fatal("the color the output asked for was dropped")
 	}
 }
 
@@ -408,14 +408,14 @@ func TestInvalidOSC8DestinationClearsPreviousLinkWithoutRewriting(t *testing.T) 
 	}
 }
 
-func TestNamedAndIndexedColoursStayPaletteEntries(t *testing.T) {
+func TestNamedAndIndexedColorsStayPaletteEntries(t *testing.T) {
 	for _, tc := range []struct {
 		seq   string
 		index uint8
 	}{{"\x1b[31m", 1}, {"\x1b[91m", 9}, {"\x1b[38;5;200m", 200}} {
 		lines := text.Decode(tc.seq+"x", grid.Style{})
 		if index, ok := lines[0][0].Style.FG.Palette(); !ok || index != tc.index {
-			t.Errorf("%q read as %v, want palette entry %d", tc.seq, colour(lines[0][0].Style.FG), tc.index)
+			t.Errorf("%q read as %v, want palette entry %d", tc.seq, color(lines[0][0].Style.FG), tc.index)
 		}
 	}
 	lines := text.Decode("\x1b[38;2;255;0;0mx", grid.Style{})

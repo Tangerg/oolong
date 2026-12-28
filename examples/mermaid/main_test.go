@@ -308,7 +308,7 @@ func TestViewerUsesCopiedSVGAndToolbarUsesCurrentBinding(t *testing.T) {
 func TestRevokedUploadReportsRefusalEvenWhenCloseReleasesIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	host := &refusingImageHost{cancellingImageHost: &cancellingImageHost{
+	host := &refusingImageHost{cancelingImageHost: &cancelingImageHost{
 		imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 50, Height: 10})},
 		cancel:    cancel,
 	}}
@@ -319,7 +319,7 @@ func TestRevokedUploadReportsRefusalEvenWhenCloseReleasesIt(t *testing.T) {
 }
 
 type refusingImageHost struct {
-	*cancellingImageHost
+	*cancelingImageHost
 	refused bool
 }
 

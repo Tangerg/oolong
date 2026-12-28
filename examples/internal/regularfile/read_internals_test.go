@@ -48,13 +48,13 @@ func TestFileAndReaderPreserveCancellationCause(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "absent")
 	for _, read := range []func(context.Context, string, int64) ([]byte, error){ReadFile, ReadPrefix} {
 		if _, err := read(ctx, path, 8); err != cause { //nolint:errorlint // Task classification requires the bare cause.
-			t.Errorf("cancelled admission = %v", err)
+			t.Errorf("canceled admission = %v", err)
 		}
 	}
 	source := bytes.NewReader([]byte("unread"))
 	reader := contextReader{context: ctx, reader: source}
 	if n, err := reader.Read(make([]byte, 8)); n != 0 || !errors.Is(err, cause) || source.Len() != len("unread") {
-		t.Fatalf("cancelled file read = %d, %v; remaining=%d", n, err, source.Len())
+		t.Fatalf("canceled file read = %d, %v; remaining=%d", n, err, source.Len())
 	}
 }
 

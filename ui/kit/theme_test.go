@@ -82,7 +82,7 @@ func TestSuitedThemeUsesTerminalNeutrals(t *testing.T) {
 		t.Errorf("subtle foreground = %#v", got.Subtle.FG)
 	}
 	if got.Border.FG != ground.BG.Blend(ground.FG, 0.16) || got.Divider != got.Border {
-		t.Error("structural lines do not share the terminal-derived colour")
+		t.Error("structural lines do not share the terminal-derived color")
 	}
 	if got.Surface.BG != ground.BG.Blend(ground.FG, 0.04) {
 		t.Errorf("surface background = %#v", got.Surface.BG)
@@ -100,13 +100,13 @@ func TestSuitedThemeUsesTerminalNeutrals(t *testing.T) {
 		t.Errorf("removed background = %#v", got.Removed.BG)
 	}
 	if got.Accent != dark.Accent || got.Success != dark.Success || got.Warning != dark.Warning || got.Danger != dark.Danger || got.Info != dark.Info {
-		t.Error("semantic colours changed while fitting neutral roles")
+		t.Error("semantic colors changed while fitting neutral roles")
 	}
 	if got.Scrim != (kit.Scrim{Color: ground.BG, Opacity: 0.55}) {
 		t.Errorf("scrim = %#v", got.Scrim)
 	}
 	if got.Glyphs != kit.ASCII() {
-		t.Error("fitting the colours changed the glyphs")
+		t.Error("fitting the colors changed the glyphs")
 	}
 }
 

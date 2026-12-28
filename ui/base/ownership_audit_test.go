@@ -10,7 +10,7 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/scenetest"
 )
 
-func TestALabelledChoiceEndsTheGestureItAccepted(t *testing.T) {
+func TestALabeledChoiceEndsTheGestureItAccepted(t *testing.T) {
 	for _, end := range []string{"outside release", "label press", "blur"} {
 		t.Run(end, func(t *testing.T) {
 			scenes := scenetest.For(t)

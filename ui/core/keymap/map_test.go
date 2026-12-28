@@ -260,7 +260,7 @@ func TestAPrefixBindingNeverShadowsALongerSequence(t *testing.T) {
 
 func TestAResolverMakesAnExactPrefixReachable(t *testing.T) {
 	var resolve func()
-	var cancelled bool
+	var canceled bool
 	m := &keymap.Map{}
 	m.SetTimeout(75 * time.Millisecond)
 	m.SetResolver(func(wait time.Duration, fn func()) func() {
@@ -268,7 +268,7 @@ func TestAResolverMakesAnExactPrefixReachable(t *testing.T) {
 			t.Fatalf("resolver wait = %v", wait)
 		}
 		resolve = fn
-		return func() { cancelled = true }
+		return func() { canceled = true }
 	})
 	m.Bind("short", input.Chord{Rune: 'g'})
 	m.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
@@ -284,8 +284,8 @@ func TestAResolverMakesAnExactPrefixReachable(t *testing.T) {
 			matched, handled, resolve != nil, actions)
 	}
 	resolve()
-	if !cancelled || !slices.Equal(actions, []keymap.Action{"short"}) {
-		t.Fatalf("resolved actions = %v, cancelled=%v", actions, cancelled)
+	if !canceled || !slices.Equal(actions, []keymap.Action{"short"}) {
+		t.Fatalf("resolved actions = %v, canceled=%v", actions, canceled)
 	}
 	if keys := matcher.Keys(); len(keys) != 0 {
 		t.Fatalf("resolved matcher retained %q", keys.String())
@@ -293,12 +293,12 @@ func TestAResolverMakesAnExactPrefixReachable(t *testing.T) {
 }
 
 func TestAContinuationCancelsTheExactResolver(t *testing.T) {
-	var cancelled int
+	var canceled int
 	var late func()
 	m := &keymap.Map{}
 	m.SetResolver(func(_ time.Duration, resolve func()) func() {
 		late = resolve
-		return func() { cancelled++ }
+		return func() { canceled++ }
 	})
 	m.Bind("short", input.Chord{Rune: 'g'})
 	m.Bind("long", input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
@@ -306,8 +306,8 @@ func TestAContinuationCancelsTheExactResolver(t *testing.T) {
 	var matcher keymap.Matcher
 	match(&matcher, m, input.Key{Rune: 'g'})
 	action, mine := match(&matcher, m, input.Key{Rune: 'g'})
-	if !mine || action != "long" || cancelled != 1 {
-		t.Fatalf("continuation = %q (mine=%v, cancelled=%d)", action, mine, cancelled)
+	if !mine || action != "long" || canceled != 1 {
+		t.Fatalf("continuation = %q (mine=%v, canceled=%d)", action, mine, canceled)
 	}
 	late()
 	if keys := matcher.Keys(); len(keys) != 0 {

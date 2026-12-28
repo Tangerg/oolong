@@ -20,11 +20,11 @@ func TestAFieldGivingUpFocusCancelsItsPartialBinding(t *testing.T) {
 	scenes := scenetest.For(t)
 
 	var resolve func()
-	cancelled := false
+	canceled := false
 	keys := &keymap.Map{}
 	keys.SetResolver(func(_ time.Duration, fn func()) func() {
 		resolve = fn
-		return func() { cancelled = true }
+		return func() { canceled = true }
 	})
 	keys.Bind(base.MoveLeft, input.Chord{Rune: 'g'})
 	keys.Bind(base.MoveRight, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
@@ -36,7 +36,7 @@ func TestAFieldGivingUpFocusCancelsItsPartialBinding(t *testing.T) {
 		t.Fatal("the ambiguous first chord was not held")
 	}
 	scenes.Focus(e, false)
-	if !cancelled {
+	if !canceled {
 		t.Fatal("blur did not cancel the binding resolver")
 	}
 	resolve()

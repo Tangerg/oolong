@@ -504,7 +504,7 @@ func TestStyleMerge(t *testing.T) {
 func TestColorBlend(t *testing.T) {
 	black, white := grid.RGBColor(0, 0, 0), grid.RGBColor(255, 255, 255)
 	if got := black.Blend(white, 0.5).RGB(); got != (grid.RGB{128, 128, 128}) {
-		t.Fatalf("halfway = %+v, want mid grey", got)
+		t.Fatalf("halfway = %+v, want mid gray", got)
 	}
 	if got := black.Blend(white, 2); got != white {
 		t.Fatal("opacity above one did not clamp to the overlay")
@@ -513,7 +513,7 @@ func TestColorBlend(t *testing.T) {
 		t.Fatal("blending from the terminal default invented a value for it")
 	}
 	if got := black.Blend(grid.Color{}, 0.5); got != black {
-		t.Fatal("blending toward the terminal default changed the colour it started from")
+		t.Fatal("blending toward the terminal default changed the color it started from")
 	}
 }
 
@@ -521,7 +521,7 @@ func TestGroundResolvesWhatWasLeftToTheTerminal(t *testing.T) {
 	ground := grid.Ground{FG: grid.RGBColor(0xC0, 0xCA, 0xF5), BG: grid.RGBColor(0x1A, 0x1B, 0x26)}
 	got := ground.Resolve(grid.Style{Attr: grid.Bold})
 	if got.FG != ground.FG || got.BG != ground.BG {
-		t.Errorf("an unstyled cell resolved to %+v, want the terminal's own colours", got)
+		t.Errorf("an unstyled cell resolved to %+v, want the terminal's own colors", got)
 	}
 	if !got.Attr.Has(grid.Bold) {
 		t.Error("resolving a style dropped its attributes")
@@ -565,10 +565,10 @@ func TestBlendResolvesThroughTheSurfacesGround(t *testing.T) {
 	s.SetGround(grid.Ground{FG: grid.RGBColor(0xFF, 0xFF, 0xFF), BG: grid.RGBColor(0x20, 0x20, 0x20)})
 	s.View().Blend(s.Bounds(), grid.RGBColor(0, 0, 0), 0.5)
 	if got := gridtest.CellAt(s, 0, 0).Style.FG.RGB(); got != (grid.RGB{R: 128, G: 128, B: 128}) {
-		t.Errorf("foreground = %+v, want the terminal's own colour half way to the sheet", got)
+		t.Errorf("foreground = %+v, want the terminal's own color half way to the sheet", got)
 	}
 	if got := gridtest.CellAt(s, 0, 0).Style.BG.RGB(); got != (grid.RGB{R: 16, G: 16, B: 16}) {
-		t.Errorf("background = %+v, want the terminal's own colour half way to the sheet", got)
+		t.Errorf("background = %+v, want the terminal's own color half way to the sheet", got)
 	}
 }
 
@@ -933,7 +933,7 @@ func TestStyleIsStatedOncePerRun(t *testing.T) {
 
 var sgrSequences = regexp.MustCompile(`\x1b\[0[0-9;]*m`)
 
-func TestStyleIsComparedAfterColourDepthIsApplied(t *testing.T) {
+func TestStyleIsComparedAfterColorDepthIsApplied(t *testing.T) {
 	styles := []grid.Style{
 		{FG: grid.RGBColor(128, 0, 0)},
 		{FG: grid.RGBColor(130, 0, 0)},
@@ -946,10 +946,10 @@ func TestStyleIsComparedAfterColourDepthIsApplied(t *testing.T) {
 		depth grid.Depth
 		want  int
 	}{
-		{name: "distinct colours stay distinct", depth: grid.TrueColor, want: 6},
+		{name: "distinct colors stay distinct", depth: grid.TrueColor, want: 6},
 		{name: "one palette entry is stated once", depth: grid.Depth256, want: 3},
-		{name: "one ANSI colour is stated once", depth: grid.Depth16, want: 3},
-		{name: "colourless states no colour", depth: grid.NoColor, want: 2},
+		{name: "one ANSI color is stated once", depth: grid.Depth16, want: 3},
+		{name: "colorless states no color", depth: grid.NoColor, want: 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			screen := grid.NewScreen(len(styles), 1)

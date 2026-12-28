@@ -52,13 +52,13 @@ func TestWidthPreparationReachesOnlyBodiesThatHaveIt(t *testing.T) {
 	if layout, ready := grid.PreparedLayout(plain, 40); !ready || layout != plain {
 		t.Fatal("a body without width preparation is not its own projection")
 	}
-	cancelled, cancel := context.WithCancelCause(t.Context())
+	canceled, cancel := context.WithCancelCause(t.Context())
 	failure := errors.New("stopped")
 	cancel(failure)
-	if err := grid.PrepareWidth(cancelled, plain, 40); !errors.Is(err, failure) {
-		t.Fatalf("cancelled preparation of a plain body = %v", err)
+	if err := grid.PrepareWidth(canceled, plain, 40); !errors.Is(err, failure) {
+		t.Fatalf("canceled preparation of a plain body = %v", err)
 	}
-	if err := grid.PrepareWidth(cancelled, cold, 41); !errors.Is(err, failure) || cold.prepared != 40 {
-		t.Fatalf("cancelled preparation = %v, prepared width %d", err, cold.prepared)
+	if err := grid.PrepareWidth(canceled, cold, 41); !errors.Is(err, failure) || cold.prepared != 40 {
+		t.Fatalf("canceled preparation = %v, prepared width %d", err, cold.prepared)
 	}
 }

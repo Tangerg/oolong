@@ -161,10 +161,10 @@ func TestHostReadCancellationRetainsWireOwnership(t *testing.T) {
 		synctest.Wait()
 		cancel()
 		if err := <-result; !errors.Is(err, context.Canceled) {
-			t.Fatalf("cancelled read = %v", err)
+			t.Fatalf("canceled read = %v", err)
 		}
 		if _, err := host.ReadClipboard(t.Context()); !errors.Is(err, clipboard.ErrPending) {
-			t.Fatalf("cancelled query lost wire ownership: %v", err)
+			t.Fatalf("canceled query lost wire ownership: %v", err)
 		}
 		time.Sleep(time.Nanosecond)
 		if !host.clip.Answer("c;b2xk", time.Now(), time.Now()) {

@@ -68,7 +68,7 @@ func TestFinalizationRequiresFinalSourceRevisionAndKeepsPartialCause(t *testing.
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("useful")))
 	preview := d.Snapshot().Prepare(context.Background(), plainRenderer)
-	cause := errors.New("source cancelled")
+	cause := errors.New("source canceled")
 	testcheck.NoError(t, d.End(cause))
 	testcheck.NoError(t, d.Accept(preview))
 	if d.Current().State != content.Finalizing || d.Current().State.Settled() {
@@ -200,7 +200,7 @@ func TestInterruptedSubscriberDoesNotHideTheFinalResult(t *testing.T) {
 	var stop func()
 	var final []string
 	d.Subscribe(func(content.DocumentChange) { stop(); panic("subscriber") })
-	stop = d.Subscribe(func(content.DocumentChange) { final = append(final, "cancelled") })
+	stop = d.Subscribe(func(content.DocumentChange) { final = append(final, "canceled") })
 	d.Subscribe(func(change content.DocumentChange) {
 		if change.State == content.Final {
 			final = append(final, "final")
@@ -235,7 +235,7 @@ func TestFailedPreparationSettlesItsRevision(t *testing.T) {
 	d := newStream(t, 0)
 	testcheck.NoError(t, d.Append([]byte("partial")))
 	preview := d.Snapshot().Failed(errors.New("late"))
-	cause, refused := errors.New("source cancelled"), errors.New("worker refused")
+	cause, refused := errors.New("source canceled"), errors.New("worker refused")
 	testcheck.NoError(t, d.End(cause))
 	testcheck.NoError(t, d.Accept(preview))
 	if d.Current().State != content.Finalizing {

@@ -208,7 +208,7 @@ func TestHoverExitPreservesCaptureAndNewPressCancelsIt(t *testing.T) {
 	}
 }
 
-func TestReplacementCannotReceiveTheRemainderOfCancelledGesture(t *testing.T) {
+func TestReplacementCannotReceiveTheRemainderOfCanceledGesture(t *testing.T) {
 	old, replacement := control(), control()
 	g := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{item("same", old.element)}})
 	r := root(t, g.Element())

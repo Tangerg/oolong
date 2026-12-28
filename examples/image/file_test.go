@@ -18,7 +18,7 @@ func TestImageRejectsUnreadableAndOversizedInputsBeforeStarting(t *testing.T) {
 	cancel()
 	path := filepath.Join(directory, "image.png")
 	if err := run(ctx, path, nil); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled request reached file admission: %v", err)
+		t.Fatalf("canceled request reached file admission: %v", err)
 	}
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)

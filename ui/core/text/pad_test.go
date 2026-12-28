@@ -91,7 +91,7 @@ func FuzzPaddedFieldsKeepTheirColumnBoundaries(f *testing.F) {
 			t.Fatalf("Pad produced non-normalized text %q", content)
 		}
 		if text.NextCluster(" "+content, 0) > 1 || text.PrevCluster(content+" ", len(content)+1) < len(content) {
-			t.Fatalf("field still joins its neighbours: %q", content)
+			t.Fatalf("field still joins its neighbors: %q", content)
 		}
 		if natural.String() != source.Pad(0, layout.Start).String() {
 			t.Fatalf("padding to no width changed the prepared field %q", natural.String())

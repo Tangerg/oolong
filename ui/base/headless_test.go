@@ -435,7 +435,7 @@ func TestTheMatchedCharactersArePickedOut(t *testing.T) {
 	scenes.Mount(c).Draw(s.View())
 	for x, want := range []bool{true, true, false, false, false, false} {
 		if got := gridtest.CellAt(s, x, 0).Style.Attr.Has(grid.Bold); got != want {
-			t.Errorf("column %d emphasised = %v, want %v", x, got, want)
+			t.Errorf("column %d emphasized = %v, want %v", x, got, want)
 		}
 	}
 }
@@ -453,10 +453,10 @@ func TestAMatchInsideAClusterEmphasisesTheWholeCluster(t *testing.T) {
 	s := grid.NewSurface(10, 1)
 	scenes.Mount(c).Draw(s.View())
 	if !gridtest.CellAt(s, 0, 0).Style.Attr.Has(grid.Bold) {
-		t.Fatal("the matched cluster was not emphasised")
+		t.Fatal("the matched cluster was not emphasized")
 	}
 	if gridtest.CellAt(s, 1, 0).Style.Attr.Has(grid.Bold) {
-		t.Fatal("the cluster after the match was emphasised")
+		t.Fatal("the cluster after the match was emphasized")
 	}
 }
 

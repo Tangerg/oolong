@@ -191,7 +191,7 @@ func TestNotificationsRunOnlyAfterAllOwnersCommit(t *testing.T) {
 	p.Close(nil)
 	p.FlushNotifications()
 	if calls != 2 {
-		t.Fatal("cancelled listener ran")
+		t.Fatal("canceled listener ran")
 	}
 }
 

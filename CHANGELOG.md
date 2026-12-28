@@ -10,6 +10,15 @@ In the standalone examples, a streamed Markdown table keeps the number in a head
 
 The reader, agent and streaming examples report refused output and keep preparing a retained body after the source ends. Resizing the terminal can let the pending output through.
 
+All names use American spelling, as the standard library does.
+
+### Breaking changes
+
+#### ui
+
+- `core/program.TaskCancelled` is now `core/program.TaskCanceled`, and its `String` is `canceled`.
+- `base.SubmissionCancelled` is now `base.SubmissionCanceled`, and its `String` is `canceled`. `base.SubmissionOutcome.Cancelled` is now `base.SubmissionOutcome.Canceled`, and `base.ErrNotCancellable` is `base.ErrNotCancelable`.
+
 ## [extensions/markdown/v0.36.2] — 2026-12-25
 
 Markdown now requires UI v0.47.0. If your application is still on UI v0.44.0, read the breaking changes of v0.45.0, v0.46.0 and v0.47.0 before you upgrade.

@@ -122,7 +122,7 @@ func (a *agent) stopSource() {
 	if !a.streaming(run) || !run.task.Cancel() {
 		return
 	}
-	a.inform("cancelling")
+	a.inform("canceling")
 	a.withdrawReview(context.Canceled)
 }
 

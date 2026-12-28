@@ -116,14 +116,14 @@ func TestResetStaleOnlyCancelsAnObsoleteMapSequence(t *testing.T) {
 			bindings.Bind("short", x)
 			bindings.Bind("long", x, x)
 			var resolve func()
-			published, cancelled := false, false
+			published, canceled := false, false
 			bindings.SetResolver(func(_ time.Duration, callback func()) func() {
 				resolve = callback
 				return func() {
 					if !published {
 						t.Error("resolver cancellation preceded publication")
 					}
-					cancelled = true
+					canceled = true
 				}
 			})
 			calls := 0
@@ -132,8 +132,8 @@ func TestResetStaleOnlyCancelsAnObsoleteMapSequence(t *testing.T) {
 				bindings.Bind("another", input.Chord{Rune: 'y'})
 			}
 			matcher.ResetStale(func() { published = true })
-			if !published || cancelled != test.stale {
-				t.Fatalf("publication=%v cancellation=%v, stale=%v", published, cancelled, test.stale)
+			if !published || canceled != test.stale {
+				t.Fatalf("publication=%v cancellation=%v, stale=%v", published, canceled, test.stale)
 			}
 			resolve()
 			if test.stale && calls != 0 || !test.stale && calls != 1 {

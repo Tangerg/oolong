@@ -224,7 +224,7 @@ func TestRequestRefusesWhatItCannotAddressBeforeCallingTheApplication(t *testing
 	cause := errors.New("caller stopped")
 	cancel(cause)
 	if state, err := list.Request(ctx, 0, base.Increase); state != scene.Unchanged || !errors.Is(err, cause) {
-		t.Fatalf("cancelled request = %v, %v", state, err)
+		t.Fatalf("canceled request = %v, %v", state, err)
 	}
 	for _, row := range []int{-1, 1} {
 		if state, err := list.Request(t.Context(), row, base.Increase); state != scene.Unchanged || !errors.Is(err, scene.ErrUnavailable) {

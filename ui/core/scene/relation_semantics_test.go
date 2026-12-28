@@ -10,7 +10,7 @@ import (
 
 func TestARelationDescribesItsChildWhereverTheQueryStarts(t *testing.T) {
 	name := "Speed"
-	labelled := func(semantic scene.Semantic) scene.Semantic {
+	labeled := func(semantic scene.Semantic) scene.Semantic {
 		semantic.Name = name
 		return semantic
 	}
@@ -19,8 +19,8 @@ func TestARelationDescribesItsChildWhereverTheQueryStarts(t *testing.T) {
 	}})
 	silent := scene.NewElement(scene.ElementConfig{})
 	group := scene.NewGroup(scene.GroupConfig{Items: []scene.Item{
-		{Key: "slider", Element: slider, Describe: labelled},
-		{Key: "silent", Element: silent, Describe: labelled},
+		{Key: "slider", Element: slider, Describe: labeled},
+		{Key: "silent", Element: silent, Describe: labeled},
 	}})
 	r := root(t, group.Element())
 	for _, from := range []scene.Target{{}, slider.Target()} {

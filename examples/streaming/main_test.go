@@ -228,9 +228,9 @@ func TestCancellationSettlesSeparatelyFromFailure(t *testing.T) {
 		t.Fatal("the source did not start")
 	}
 	h.Send(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl})
-	awaitText(t, h, "cancelled")
+	awaitText(t, h, "canceled")
 	got := awaitState(t, c, func(s state) bool { return !s.active })
-	if got.status != "cancelled" {
+	if got.status != "canceled" {
 		t.Fatalf("status is %q", got.status)
 	}
 }
@@ -252,9 +252,9 @@ func TestTheStatusLineFollowsTheReplyLifecycle(t *testing.T) {
 	approve(t, h, c, "stop slowly")
 	awaitState(t, c, func(s state) bool { return s.active && strings.HasSuffix(s.status, " receiving") })
 	h.Send(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl})
-	awaitState(t, c, func(s state) bool { return s.active && strings.HasSuffix(s.status, " cancelling") })
+	awaitState(t, c, func(s state) bool { return s.active && strings.HasSuffix(s.status, " canceling") })
 	stop()
-	if got := awaitState(t, c, func(s state) bool { return !s.active }); got.status != "cancelled" {
+	if got := awaitState(t, c, func(s state) bool { return !s.active }); got.status != "canceled" {
 		t.Fatalf("settled status is %q", got.status)
 	}
 }

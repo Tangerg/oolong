@@ -300,7 +300,7 @@ func TestRejectedReplyMatchesTheOutstandingSelectionAndAdmission(t *testing.T) {
 }
 
 func TestRejectionUsesReceiveTimeWithoutRevivingRevokedDelivery(t *testing.T) {
-	for _, outcome := range []string{"timely", "deadline", "cancelled"} {
+	for _, outcome := range []string{"timely", "deadline", "canceled"} {
 		t.Run(outcome, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
@@ -316,7 +316,7 @@ func TestRejectionUsesReceiveTimeWithoutRevivingRevokedDelivery(t *testing.T) {
 				case "deadline":
 					at = admitted.Add(10 * time.Second)
 					want = context.DeadlineExceeded
-				case "cancelled":
+				case "canceled":
 					cancel()
 					synctest.Wait()
 					want = context.Canceled
@@ -368,8 +368,8 @@ func TestReadRefusalDoesNotCreateAProtocolObligation(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := channel.Read(ctx, clipboard.System, func(string) error { t.Fatal("cancelled query sent"); return nil }); !errors.Is(err, context.Canceled) {
-			t.Fatalf("cancelled admission = %v", err)
+		if _, err := channel.Read(ctx, clipboard.System, func(string) error { t.Fatal("canceled query sent"); return nil }); !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled admission = %v", err)
 		}
 		if channel.Answer("c;aGk=", time.Now(), time.Now()) {
 			t.Fatal("refused query authorized unsolicited reply")

@@ -154,7 +154,7 @@ func TestRepaintReportsOwnerFailureAndAbandonment(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	go func() { <-host.input.Repaints(); cancel(want) }()
 	if _, err := host.Repaint(ctx); !errors.Is(err, want) {
-		t.Fatalf("cancelled wait = %v", err)
+		t.Fatalf("canceled wait = %v", err)
 	}
 	go func() { <-host.input.Repaints(); _ = host.Close() }()
 	if _, err := host.Repaint(t.Context()); !errors.Is(err, program.ErrStopped) {

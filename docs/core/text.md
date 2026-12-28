@@ -38,7 +38,7 @@ Use `line.ExpandTabs()` for one display row with tabs expanded from column zero.
 
 `line.Fill(width)` repeats the pattern's display atoms and pads unused columns with spaces. A pattern with no drawable width produces only spaces; a width of zero or less produces an empty line. Markdown and LaTeX compose this operation instead of defining separate width rules. The old package-level string `Fill` and `Truncate` functions are removed; construct a line with `Of` and keep its projection through formatting and drawing.
 
-`line.Pad(width, alignment)` prepares a separately aligned field with `layout.Start`, `Center` or `End`. It expands tabs at the field origin and supplies a space base for any edge grapheme that would absorb neighbouring padding. That base retains the content's style and link; additional padding has default appearance and no link. `line.Field()` is that preparation without padding; measure or wrap the field rather than the source line, since completing an edge can increase its natural width. Padding never truncates an oversized field. Keep an explicit space separator when joining independent fields; concatenating arbitrary field bytes does not preserve every grapheme boundary.
+`line.Pad(width, alignment)` prepares a separately aligned field with `layout.Start`, `Center` or `End`. It expands tabs at the field origin and supplies a space base for any edge grapheme that would absorb neighboring padding. That base retains the content's style and link; additional padding has default appearance and no link. `line.Field()` is that preparation without padding; measure or wrap the field rather than the source line, since completing an edge can increase its natural width. Padding never truncates an oversized field. Keep an explicit space separator when joining independent fields; concatenating arbitrary field bytes does not preserve every grapheme boundary.
 
 ## Bounded suffix composition
 
@@ -64,7 +64,7 @@ Every encoder opens a hyperlink with an `id` derived from its target. VTE and tm
 
 `base.EditSession` owns editable text changes and revision maps. Multiple editors can view that document without becoming additional text owners. Selection and caret positions are mapped through edits by the document contract; width changes only rebuild the visual projection.
 
-`text.IsClusterBoundary(source, byteOffset)` checks a position in one string. For two pieces, `text.Joins(left, right)` reports whether a grapheme spans their join. It accounts for regional indicators pairing with different neighbours and for a split inside a UTF-8 encoding. The editor uses it before inserting atomic elements or repeating a mask.
+`text.IsClusterBoundary(source, byteOffset)` checks a position in one string. For two pieces, `text.Joins(left, right)` reports whether a grapheme spans their join. It accounts for regional indicators pairing with different neighbors and for a split inside a UTF-8 encoding. The editor uses it before inserting atomic elements or repeating a mask.
 
 Use `layout.ReplaceLines(first, count, lines, revision)` to update an exclusively owned layout in place. It rewraps the replacement at the existing width. Finish all reads, including `TextRects` iteration, before editing. The rows returned by `Row` and `Rows` remain valid across edits.
 

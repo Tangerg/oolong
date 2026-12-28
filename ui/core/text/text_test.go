@@ -104,7 +104,7 @@ func TestWrapKeepsStylesAcrossBreaks(t *testing.T) {
 	}
 }
 
-func TestWrapMergesNeighbouringSpansOfOneStyle(t *testing.T) {
+func TestWrapMergesNeighboringSpansOfOneStyle(t *testing.T) {
 	line := text.Line{{Text: "ab"}, {Text: "cd"}}
 	wrapped := line.Wrap(10)
 	if len(wrapped[0].Line) != 1 {

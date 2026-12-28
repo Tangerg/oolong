@@ -10,17 +10,17 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestStartRefusesCancelledContextWithItsCause(t *testing.T) {
+func TestStartRefusesCanceledContextWithItsCause(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cause := errors.New("launch withdrawn")
 	cancel(cause)
 	session, err := Start(ctx, Config{}, "sh", "-c", "exit 0")
 	if session != nil {
 		t.Cleanup(func() { session.close() })
-		t.Error("cancelled context launched a session")
+		t.Error("canceled context launched a session")
 	}
 	if !errors.Is(err, cause) {
-		t.Fatalf("cancelled Start = %v, want its cause", err)
+		t.Fatalf("canceled Start = %v, want its cause", err)
 	}
 }
 

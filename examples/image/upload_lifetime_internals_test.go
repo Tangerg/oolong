@@ -11,20 +11,20 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-type cancellingImageHost struct {
+type cancelingImageHost struct {
 	*imageHost
 	cancel     context.CancelFunc
 	releaseErr error
 	releases   int
 }
 
-func (h *cancellingImageHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
+func (h *cancelingImageHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
 	result, err := h.imageHost.Transmit(ctx, data)
 	h.cancel()
 	return result, err
 }
 
-func (h *cancellingImageHost) ReleaseImage(resource graphics.Resource) error {
+func (h *cancelingImageHost) ReleaseImage(resource graphics.Resource) error {
 	h.releases++
 	if h.releaseErr != nil {
 		return h.releaseErr
@@ -40,7 +40,7 @@ func TestRevokedUploadSettlesOnCallerHost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			host := &cancellingImageHost{
+			host := &cancelingImageHost{
 				imageHost:  &imageHost{Host: uitest.New(t, uitest.Config{Width: 40, Height: 12})},
 				cancel:     cancel,
 				releaseErr: tc.err,

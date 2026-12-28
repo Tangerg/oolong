@@ -174,7 +174,7 @@ func TestAScrolledQuotationDrawsItsBarOnAGapAtTheTopOfTheView(t *testing.T) {
 	}
 }
 
-func TestOnlyTheQuotationsEnclosingBothNeighboursCrossTheirGap(t *testing.T) {
+func TestOnlyTheQuotationsEnclosingBothNeighborsCrossTheirGap(t *testing.T) {
 	for source, want := range map[string][]string{
 		"> one\n\n> two":                   {"│ one", "", "│ two"},
 		"> > inner\n>\n> outer":            {"│ │ inner", "│", "│ outer"},

@@ -409,7 +409,7 @@ func FuzzParseXParseColorNeverPanicsAndStaysInRange(f *testing.F) {
 			return
 		}
 		if !strings.HasPrefix(spec, "rgb:") && !strings.HasPrefix(spec, "rgba:") {
-			t.Fatalf("accepted %q as the colour %+v", spec, got)
+			t.Fatalf("accepted %q as the color %+v", spec, got)
 		}
 	})
 }

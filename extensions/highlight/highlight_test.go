@@ -37,7 +37,7 @@ func TestCodeComesBackAsStyledLines(t *testing.T) {
 		styles = append(styles, span.Style)
 	}
 	if len(styles) < 2 {
-		t.Fatalf("the line came to %d spans, want the parts coloured apart", len(styles))
+		t.Fatalf("the line came to %d spans, want the parts colored apart", len(styles))
 	}
 	same := true
 	for _, style := range styles[1:] {
@@ -109,7 +109,7 @@ func TestStalledLexerReturnsTheCompleteSource(t *testing.T) {
 	}
 }
 
-func TestAMisspeltSchemeIsRefused(t *testing.T) {
+func TestAMisspelledSchemeIsRefused(t *testing.T) {
 	for _, scheme := range []highlight.Scheme{"github_dark", "GitHub-Dark", "no such scheme"} {
 		if _, err := highlight.New(scheme); err == nil {
 			t.Errorf("scheme %q was accepted", scheme)

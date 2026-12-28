@@ -54,8 +54,8 @@ func TestFinalReapPreservesCommandCancellationFailures(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", "read ending")
-	cancelled := make(chan struct{})
-	cmd.Cancel = func() error { close(cancelled); return syscall.EIO }
+	canceled := make(chan struct{})
+	cmd.Cancel = func() error { close(canceled); return syscall.EIO }
 	stdin, err := cmd.StdinPipe()
 	testcheck.NoError(t, err)
 	defer func() { _ = stdin.Close() }()
@@ -65,7 +65,7 @@ func TestFinalReapPreservesCommandCancellationFailures(t *testing.T) {
 	release := sync.OnceFunc(func() { close(s.release) })
 	defer func() { _ = cmd.Process.Kill(); release(); <-s.reapDone }()
 	cancel()
-	<-cancelled
+	<-canceled
 	if _, err := io.WriteString(stdin, "done\n"); err != nil {
 		t.Fatal(err)
 	}

@@ -270,16 +270,16 @@ func (d *Decoder) sgr(ps ansi.Params) {
 			}
 			d.state.attributes.set(grid.Underline, true)
 		case ansi.SGRForeground, ansi.SGRBackground, ansi.SGRUnderlineColor:
-			colour, used, ok := colourAt(ps, i, group)
+			color, used, ok := colorAt(ps, i, group)
 			i += used
 			if !ok {
 				continue
 			}
 			switch code {
 			case ansi.SGRForeground:
-				d.state.foreground = colour
+				d.state.foreground = color
 			case ansi.SGRBackground:
-				d.state.background = colour
+				d.state.background = color
 			}
 			// 58 sets the color of the underline, which a cell cannot keep. Its parameters still
 			// have to be consumed.
@@ -289,33 +289,33 @@ func (d *Decoder) sgr(ps ansi.Params) {
 	}
 }
 
-// maxColourArguments is the length of 2;r;g;b. What follows is another parameter.
 const (
-	rgbChannels        = 3
-	maxColourArguments = 1 + rgbChannels
+	rgbChannels = 3
+	// maxColorArguments is the length of 2;r;g;b. What follows is another parameter.
+	maxColorArguments = 1 + rgbChannels
 )
 
-// colourAt reads both forms of an extended color, with semicolons and with colons.
-func colourAt(ps ansi.Params, i int, group ansi.Parameter) (grid.Color, int, bool) {
+// colorAt reads both forms of an extended color, with semicolons and with colons.
+func colorAt(ps ansi.Params, i int, group ansi.Parameter) (grid.Color, int, bool) {
 	if group.Len() > 1 {
 		args := make([]int, 0, group.Len()-1)
 		for j := 1; j < group.Len(); j++ {
 			args = append(args, group.At(j))
 		}
-		c, _, ok := colourOf(args)
+		c, _, ok := colorOf(args)
 		return c, 0, ok
 	}
-	args := make([]int, 0, maxColourArguments)
+	args := make([]int, 0, maxColorArguments)
 	for k := i + 1; k < ps.Len() && len(args) < cap(args); k++ {
 		args = append(args, ps.At(k))
 	}
-	c, used, ok := colourOf(args)
+	c, used, ok := colorOf(args)
 	return c, used, ok
 }
 
 // A malformed color still consumes its parameters, or its channels would be read as
 // attributes.
-func colourOf(args []int) (grid.Color, int, bool) {
+func colorOf(args []int) (grid.Color, int, bool) {
 	if len(args) == 0 {
 		return grid.Color{}, 0, false
 	}

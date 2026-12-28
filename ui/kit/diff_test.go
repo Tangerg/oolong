@@ -42,7 +42,7 @@ func TestADiffMarksEachLineWithWhatHappenedToIt(t *testing.T) {
 	}
 }
 
-func TestADiffColoursTheWholeRowAndNotJustTheText(t *testing.T) {
+func TestADiffColorsTheWholeRowAndNotJustTheText(t *testing.T) {
 	theme := kit.Dark(kit.Glyphs{})
 	d := kit.NewDiff(kit.DiffConfig{Theme: theme, Hunks: changed("a", "b")})
 	s := grid.NewSurface(10, d.HeightForWidth(10))

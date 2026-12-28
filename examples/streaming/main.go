@@ -201,7 +201,7 @@ func (c *chat) phase() string {
 	case c.document.Current().State == content.Finalizing:
 		return "preparing final answer"
 	case c.producer != nil && c.producer.Snapshot().CancelRequested:
-		return "cancelling"
+		return "canceling"
 	default:
 		return "receiving"
 	}

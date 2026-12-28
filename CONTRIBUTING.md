@@ -3,7 +3,7 @@
 Engineering conventions that apply to every change live in [`AGENTS.md`](./AGENTS.md). This page covers only
 what is specific to Oolong: its toolchain, its package and module boundaries, and the gates a change must pass.
 
-Before changing behaviour or an exported API, read the boundaries in the
+Before changing behavior or an exported API, read the boundaries in the
 [README](./README.md#build-from-layers) and the reasoning behind them in [DESIGN.md](./DESIGN.md).
 
 ## Requirements
@@ -173,5 +173,5 @@ For a regression, reproduce the original failure with the test and verify the re
 
 ## Pull requests
 
-Keep commits reviewable and do not mix unrelated cleanup with behavioural change. Explain the problem and the
+Keep commits reviewable and do not mix unrelated cleanup with behavioral change. Explain the problem and the
 user-visible outcome, the trade-offs, and — for any performance claim — the benchmark that supports it.

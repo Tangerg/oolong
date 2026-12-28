@@ -38,11 +38,11 @@ func TestThePaletteRegionsAreWhatXtermSays(t *testing.T) {
 	}
 }
 
-func TestAGreyPrefersTheRampOverTheCube(t *testing.T) {
+func TestAGrayPrefersTheRampOverTheCube(t *testing.T) {
 	for _, v := range []uint8{18, 28, 58, 88, 118, 148, 178, 208, 238} {
 		got := grid.RGB{v, v, v}.Index256()
 		if got < 232 {
-			t.Errorf("grey %d chose palette %d, which is in the cube, not the ramp", v, got)
+			t.Errorf("gray %d chose palette %d, which is in the cube, not the ramp", v, got)
 		}
 	}
 }
@@ -119,17 +119,17 @@ func TestSixteenUsesThePlainAndBrightRanges(t *testing.T) {
 	}
 }
 
-func TestNoColorKeepsTheAttributesAndDropsTheColour(t *testing.T) {
+func TestNoColorKeepsTheAttributesAndDropsTheColor(t *testing.T) {
 	got := encode(grid.Style{FG: grid.RGBColor(255, 0, 0), Attr: grid.Bold | grid.Underline}, grid.NoColor)
 	if strings.Contains(got, "38") || strings.Contains(got, "31") {
-		t.Fatalf("sgr = %q, want no colour in it", got)
+		t.Fatalf("sgr = %q, want no color in it", got)
 	}
 	if !strings.Contains(got, ";1") || !strings.Contains(got, ";4") {
 		t.Fatalf("sgr = %q, want bold and underline kept", got)
 	}
 }
 
-func TestRenderersUseTheSameColourDepth(t *testing.T) {
+func TestRenderersUseTheSameColorDepth(t *testing.T) {
 	type renderer interface {
 		Frame() grid.View
 		SetDepth(depth grid.Depth)
@@ -148,7 +148,7 @@ func TestRenderersUseTheSameColourDepth(t *testing.T) {
 			var output buffer
 			testcheck.NoError(t, flushCanvas(renderer, &output))
 			if !strings.Contains(output.String(), ";91") {
-				t.Fatalf("frame = %q, want the sixteen-colour form", output.String())
+				t.Fatalf("frame = %q, want the sixteen-color form", output.String())
 			}
 		})
 	}
@@ -164,7 +164,7 @@ func TestChangingTheDepthRepaintsEverything(t *testing.T) {
 	var second buffer
 	testcheck.NoError(t, s.Flush(&second))
 	if !strings.Contains(second.String(), ";91") {
-		t.Fatalf("after the depth changed the frame wrote %q, want the sixteen-colour form", second.String())
+		t.Fatalf("after the depth changed the frame wrote %q, want the sixteen-color form", second.String())
 	}
 }
 
@@ -226,10 +226,10 @@ func TestDarkIsWeightedTheWayTheEyeIs(t *testing.T) {
 
 func TestDarkSplitsTheRangeDownTheMiddle(t *testing.T) {
 	if !(grid.RGB{R: 127, G: 127, B: 127}).Dark() {
-		t.Error("the grey just below the middle was called light")
+		t.Error("the gray just below the middle was called light")
 	}
 	if (grid.RGB{R: 129, G: 129, B: 129}).Dark() {
-		t.Error("the grey just above the middle was called dark")
+		t.Error("the gray just above the middle was called dark")
 	}
 }
 
@@ -267,6 +267,6 @@ func TestAPaletteEntryCrossesTheWireAsItsIndex(t *testing.T) {
 		}
 	}
 	if got := encode(grid.Style{FG: grid.PaletteColor(200)}, grid.Depth16); strings.Contains(got, "38;") {
-		t.Errorf("a sixteen-colour terminal was sent an extended colour: %q", got)
+		t.Errorf("a sixteen-color terminal was sent an extended color: %q", got)
 	}
 }

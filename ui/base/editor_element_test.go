@@ -516,7 +516,7 @@ func TestAnElementBeginsWhereACellBegins(t *testing.T) {
 			want: "abcdef ",
 		},
 		{
-			name: "a body that joins only this neighbour",
+			name: "a body that joins only this neighbor",
 			text: "\U0001F1EF",
 			body: "\U0001F1F5x",
 			want: "\U0001F1EF \U0001F1F5x ",

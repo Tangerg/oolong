@@ -46,7 +46,7 @@ func TestSupersededSubmissionStillReportsItsAcceptedEffects(t *testing.T) {
 	problem := errors.New("accepted before replacement")
 	var form *base.Form
 	var accepted base.SubmissionID
-	var cancelled []base.SubmissionID
+	var canceled []base.SubmissionID
 	form = base.NewForm(base.FormConfig{
 		Submit: func(id base.SubmissionID) (scene.ActionState, error) {
 			accepted = id
@@ -54,7 +54,7 @@ func TestSupersededSubmissionStillReportsItsAcceptedEffects(t *testing.T) {
 			return scene.Started, problem
 		},
 		Cancel: func(id base.SubmissionID) error {
-			cancelled = append(cancelled, id)
+			canceled = append(canceled, id)
 			return nil
 		},
 	})
@@ -62,8 +62,8 @@ func TestSupersededSubmissionStillReportsItsAcceptedEffects(t *testing.T) {
 	if result.State != scene.Started || result.Value != accepted || !errors.Is(err, problem) || !errors.Is(err, base.ErrSubmissionStale) {
 		t.Fatalf("superseded accepted work lost its effects: %+v, %v", result, err)
 	}
-	if len(cancelled) != 1 || cancelled[0] != accepted {
-		t.Fatalf("cancelled attempts = %v, want only %v", cancelled, accepted)
+	if len(canceled) != 1 || canceled[0] != accepted {
+		t.Fatalf("canceled attempts = %v, want only %v", canceled, accepted)
 	}
 	if form.Settle(accepted, base.SubmissionOutcome{}) || form.Submission().State != base.SubmissionIdle {
 		t.Fatal("superseded receipt changed the replacement form")

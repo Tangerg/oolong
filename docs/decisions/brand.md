@@ -111,7 +111,7 @@ When introducing Oolong, explain it in this order:
 4. Headless behavior and polished appearance compose in separate layers.
 5. Lower packages remain general and dependencies point one way.
 
-Do not lead with a widget catalogue, a comparison to another framework, or an internal
+Do not lead with a widget catalog, a comparison to another framework, or an internal
 rendering technique. Those are consequences and implementation choices. The lifetime
 of output is the differentiator.
 

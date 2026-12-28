@@ -45,7 +45,7 @@ func TestSessionKeysAnswerFromAnywhereAsTheHintsNameThem(t *testing.T) {
 	host.Send(input.Key{Code: input.Character, Rune: 's', Mods: input.Ctrl})
 	host.Shows(t, "Review tool call")
 	host.Send(input.Key{Code: input.Character, Rune: 'r', Mods: input.Ctrl})
-	host.Shows(t, "cancelled")
+	host.Shows(t, "canceled")
 
 	host.Type("/he")
 	host.Shows(t, "show the commands")

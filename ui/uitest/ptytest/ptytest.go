@@ -96,7 +96,7 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	if cause := context.Cause(ctx); cause != nil {
 		return nil, cause
 	}
-	cancelled := ctx.Done()
+	canceled := ctx.Done()
 
 	primary, replica, err := Open()
 	if err != nil {
@@ -136,7 +136,7 @@ func Start(ctx context.Context, cfg Config, name string, args ...string) (*Sessi
 	go s.wait(cmd)
 	go func() {
 		select {
-		case <-cancelled:
+		case <-canceled:
 			s.close()
 		case <-s.release:
 		}

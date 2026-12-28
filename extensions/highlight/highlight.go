@@ -60,7 +60,7 @@ func (r Renderer) Background() (grid.Color, bool) {
 	if !entry.Background.IsSet() {
 		return grid.Color{}, false
 	}
-	return colour(entry.Background), true
+	return color(entry.Background), true
 }
 
 func (r Renderer) resolved() *chroma.Style {
@@ -196,7 +196,7 @@ func lexerFor(language, source string) chroma.Lexer {
 func styleOf(entry chroma.StyleEntry) grid.Style {
 	var style grid.Style
 	if entry.Colour.IsSet() {
-		style.FG = colour(entry.Colour)
+		style.FG = color(entry.Colour)
 	}
 	if entry.Bold == chroma.Yes {
 		style.Attr |= grid.Bold
@@ -210,7 +210,7 @@ func styleOf(entry chroma.StyleEntry) grid.Style {
 	return style
 }
 
-func colour(c chroma.Colour) grid.Color {
+func color(c chroma.Colour) grid.Color {
 	return grid.RGBColor(c.Red(), c.Green(), c.Blue())
 }
 

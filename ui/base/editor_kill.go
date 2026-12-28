@@ -34,7 +34,7 @@ func (r *editorKillRing) newest() (EditContent, bool) {
 	if len(r.entries) == 0 {
 		return EditContent{}, false
 	}
-	return r.entries[0].materialise(), true
+	return r.entries[0].materialize(), true
 }
 
 func (r *editorKillRing) older(at int) (text EditContent, next int, ok bool) {
@@ -42,7 +42,7 @@ func (r *editorKillRing) older(at int) (text EditContent, next int, ok bool) {
 		return EditContent{}, 0, false
 	}
 	next = (at + 1) % len(r.entries)
-	return r.entries[next].materialise(), next, true
+	return r.entries[next].materialize(), next, true
 }
 
 // editorKill keeps the pieces of consecutive kills and joins them at the first yank, so
@@ -70,8 +70,8 @@ func (k *editorKill) join(text EditContent, prepend bool) {
 	k.bytes += len(text.value)
 }
 
-// materialise joins the pieces and releases them.
-func (k *editorKill) materialise() EditContent {
+// materialize joins the pieces and releases them.
+func (k *editorKill) materialize() EditContent {
 	if len(k.before) == 0 && len(k.after) == 0 {
 		return k.value
 	}

@@ -83,7 +83,7 @@ func TestSearchReturnsExplicitLimitSyntaxAndCancellationErrors(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := base.Scan(ctx, base.ScanConfig{Query: "x"}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled snapshot=%v", err)
+		t.Fatalf("canceled snapshot=%v", err)
 	}
 	result, err := base.Scan(t.Context(), base.ScanConfig{})
 	if err != nil || result.Matches != nil {

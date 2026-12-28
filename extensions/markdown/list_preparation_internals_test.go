@@ -101,21 +101,21 @@ func TestListPreparationObservesCancellationBetweenChildren(t *testing.T) {
 				t.Fatalf("preparation lost cancellation: %v", err)
 			}
 			if _, ready := doc.PreparedLayout(20); ready {
-				t.Fatal("cancelled list preparation published a ready tree")
+				t.Fatal("canceled list preparation published a ready tree")
 			}
 			if phase == "geometry" {
 				if child.heightCalls.Load() != 1 || child.rowCalls.Load() != 0 {
-					t.Fatalf("cancelled geometry continued: height=%d rows=%d", child.heightCalls.Load(), child.rowCalls.Load())
+					t.Fatalf("canceled geometry continued: height=%d rows=%d", child.heightCalls.Load(), child.rowCalls.Load())
 				}
 			} else if child.heightCalls.Load() != 2 || child.rowCalls.Load() != 1 {
-				t.Fatalf("cancelled projection continued: height=%d rows=%d", child.heightCalls.Load(), child.rowCalls.Load())
+				t.Fatalf("canceled projection continued: height=%d rows=%d", child.heightCalls.Load(), child.rowCalls.Load())
 			}
 			child.onHeight, child.onRows = nil, nil
 			if err := doc.PrepareWidth(t.Context(), 20); err != nil {
 				t.Fatal(err)
 			}
 			if _, ready := doc.PreparedLayout(20); !ready {
-				t.Fatal("cancelled preparation poisoned a later request")
+				t.Fatal("canceled preparation poisoned a later request")
 			}
 		})
 	}

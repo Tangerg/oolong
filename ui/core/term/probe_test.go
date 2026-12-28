@@ -39,7 +39,7 @@ func answered(t *testing.T, answer string) (*term.Terminal, *ptyPeer) {
 	return tty, primary
 }
 
-func TestProbeLearnsTheColoursTheTerminalDrawsWith(t *testing.T) {
+func TestProbeLearnsTheColorsTheTerminalDrawsWith(t *testing.T) {
 	tty, _ := answered(t,
 		"\x1b]11;rgb:1a1a/1b1b/2626\x07\x1b]10;rgb:c0c0/caca/f5f5\x07\x1b[?62;4;22c")
 

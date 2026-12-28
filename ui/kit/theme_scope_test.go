@@ -138,14 +138,14 @@ func TestAThemeChangeReachesTheGlyphsOfEverySkin(t *testing.T) {
 	}
 }
 
-func TestABranchKeepsItsOwnGlyphsWhileItsColoursFollow(t *testing.T) {
+func TestABranchKeepsItsOwnGlyphsWhileItsColorsFollow(t *testing.T) {
 	owner := kit.NewThemeOwner(kit.Dark(kit.Unicode()))
 	ascii := kit.ASCII()
 	branch := owner.Scope().With(kit.ThemeOverride{Glyphs: &ascii})
 	ascii = kit.Glyphs{}
 	owner.Set(kit.Light(kit.Unicode()))
 	if got := branch.Snapshot().Theme; got != kit.Light(kit.ASCII()) {
-		t.Fatal("a branch lost its glyphs or kept the earlier colours")
+		t.Fatal("a branch lost its glyphs or kept the earlier colors")
 	}
 }
 
@@ -185,7 +185,7 @@ func TestKitButtonUsesOneControllerForKeysPointerAndAX(t *testing.T) {
 		return scene.ActionResult[struct{}]{State: scene.Applied}, nil
 	}}})
 	if button.Element() != button.Controller().Element() {
-		t.Fatal("skin created a second behaviour identity")
+		t.Fatal("skin created a second behavior identity")
 	}
 	root := scenes.Mount(button)
 	root.Draw(grid.NewSurface(10, 1).View())

@@ -53,7 +53,7 @@ func (h *observedHost) leaveAndCheckAttention(t *testing.T, session *uitest.Run)
 	}
 }
 
-func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) {
+func TestOutputKeepsItsColorsAndFinishedLinesBelongToTheTerminal(t *testing.T) {
 	host := &observedHost{Host: uitest.New(t, uitest.Config{Width: 60, Height: 8})}
 	var r *runner
 	ready := make(chan struct{})
@@ -91,7 +91,7 @@ func TestOutputKeepsItsColoursAndFinishedLinesBelongToTheTerminal(t *testing.T) 
 	host.Shows(t, "half a li")
 
 	// SGR 31 is red.
-	host.Until(t, "the output to keep its colour", func() bool {
+	host.Until(t, "the output to keep its color", func() bool {
 		return strings.Contains(host.Frames(), ";31m")
 	})
 

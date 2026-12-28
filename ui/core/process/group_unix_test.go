@@ -88,7 +88,7 @@ func TestRunGroupDoesNotStartAfterCancellation(t *testing.T) {
 	cancel(cause)
 	cmd := shell("exit 0")
 	if err := process.RunGroup(ctx, cmd, 0); !errors.Is(err, cause) || cmd.Process != nil {
-		t.Fatalf("cancelled start created process %v, returned %v", cmd.Process, err)
+		t.Fatalf("canceled start created process %v, returned %v", cmd.Process, err)
 	}
 }
 
@@ -129,10 +129,10 @@ func TestRunGroupInterruptsBeforeKillingOnCancellation(t *testing.T) {
 			err = <-done
 			_ = writer.Close()
 			if cmd.ProcessState.ExitCode() != test.exitCode || (err == nil) != (test.exitCode == 0) {
-				t.Fatalf("cancelled run = %v, %v; want exit code %d", cmd.ProcessState, err, test.exitCode)
+				t.Fatalf("canceled run = %v, %v; want exit code %d", cmd.ProcessState, err, test.exitCode)
 			}
 			if test.exitCode < 0 && cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
-				t.Fatalf("cancelled run = %v, want SIGKILL", cmd.ProcessState)
+				t.Fatalf("canceled run = %v, want SIGKILL", cmd.ProcessState)
 			}
 		})
 	}

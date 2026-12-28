@@ -11,12 +11,12 @@ import (
 	"github.com/Tangerg/oolong/ui/uitest"
 )
 
-type cancellingImageHost struct {
+type cancelingImageHost struct {
 	*imageHost
 	cancel context.CancelFunc
 }
 
-func (h *cancellingImageHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
+func (h *cancelingImageHost) Transmit(ctx context.Context, data []byte) (graphics.Resource, error) {
 	result, err := h.imageHost.Transmit(ctx, data)
 	h.cancel()
 	return result, err
@@ -60,7 +60,7 @@ func TestUploadRefusalDoesNotTransmitAnImage(t *testing.T) {
 func TestUploadCancellationRetainsCleanupAfterAdmission(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	host := &cancellingImageHost{
+	host := &cancelingImageHost{
 		imageHost: &imageHost{protocol: graphics.Kitty, Host: uitest.New(t, uitest.Config{Width: 50, Height: 10})},
 		cancel:    cancel,
 	}

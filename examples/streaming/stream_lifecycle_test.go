@@ -66,7 +66,7 @@ func TestAnEmptyFinalProjectionStillCompletesTheTranscript(t *testing.T) {
 	}{
 		{name: "complete"},
 		{name: "failed", err: errors.New("source failed")},
-		{name: "cancelled", err: context.Canceled},
+		{name: "canceled", err: context.Canceled},
 	} {
 		t.Run(ending.name, func(t *testing.T) {
 			chunks := make(chan string)

@@ -26,7 +26,7 @@ func TestStreamDeliversTheProducerOutcomeAfterItsBytes(t *testing.T) {
 	}{
 		{"EOF", func() error { return io.EOF }, nil, program.TaskSucceeded},
 		{"wrapped EOF", func() error { return wrapped }, wrapped, program.TaskFailed},
-		{"cancelled", func() error { return context.Canceled }, context.Canceled, program.TaskCancelled},
+		{"canceled", func() error { return context.Canceled }, context.Canceled, program.TaskCanceled},
 		{"panic", func() error { panic(cause) }, cause, program.TaskFailed},
 		{"Goexit", func() error { runtime.Goexit(); return nil }, program.ErrTaskAborted, program.TaskFailed},
 	} {
@@ -193,7 +193,7 @@ func TestStreamCancellationInterruptsWriteAndDeliversAcceptedPrefix(t *testing.T
 		<-task.Settled()
 		status := task.Snapshot()
 		if accepted != 3 || received.String() != "abc" || finals != 1 ||
-			status.State != program.TaskCancelled || status.Delivery != program.DeliveryDelivered {
+			status.State != program.TaskCanceled || status.Delivery != program.DeliveryDelivered {
 			t.Fatalf("accepted %d, delivered %q, finals %d, task %+v", accepted, received.String(), finals, status)
 		}
 	})

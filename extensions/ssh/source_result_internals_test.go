@@ -31,8 +31,8 @@ func TestSourceKeepsReadFailureWhenDeliveryStopsMidBatch(t *testing.T) {
 		{name: "wrapped EOF", result: wrappedEOF, want: wrappedEOF},
 		{name: "joined EOF", result: joinedEOF, want: joinedEOF},
 	} {
-		for _, cancelled := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/cancelled=%t", test.name, cancelled), func(t *testing.T) {
+		for _, canceled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/canceled=%t", test.name, canceled), func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				source := newEventSource(ctx, terminatingReader{result: test.result}, nil, nil)
@@ -41,7 +41,7 @@ func TestSourceKeepsReadFailureWhenDeliveryStopsMidBatch(t *testing.T) {
 				if key, ok := event.(input.Key); !ok || !key.IsRune('a', 0) {
 					t.Fatalf("accepted prefix = %#v", event)
 				}
-				if cancelled {
+				if canceled {
 					cancel()
 				}
 				source.close()

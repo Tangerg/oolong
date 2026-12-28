@@ -39,7 +39,7 @@ func ExampleParseChord() {
 	for _, s := range []string{"ctrl+c", "shift+tab", "f5", "not a key"} {
 		chord, ok := input.ParseChord(s)
 		if !ok {
-			fmt.Printf("%-12q unrecognised\n", s)
+			fmt.Printf("%-12q unrecognized\n", s)
 			continue
 		}
 		fmt.Printf("%-12q %s\n", s, chord)
@@ -48,7 +48,7 @@ func ExampleParseChord() {
 	// "ctrl+c"     ctrl+c
 	// "shift+tab"  shift+tab
 	// "f5"         f5
-	// "not a key"  unrecognised
+	// "not a key"  unrecognized
 }
 
 func ExampleParseKeys() {

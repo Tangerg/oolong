@@ -90,7 +90,7 @@ func TestCancellationSettlesAPreparationBlockedRepaint(t *testing.T) {
 	testcheck.NoError(t, p.answerRepaint(&repaintRequest{reply: func(w, h int, err error) {
 		replies++
 		if w != 0 || h != 0 || !errors.Is(err, ErrStopped) {
-			t.Errorf("cancelled repaint size=%dx%d err=%v", w, h, err)
+			t.Errorf("canceled repaint size=%dx%d err=%v", w, h, err)
 		}
 	}}))
 	ctx, cancel := context.WithCancel(t.Context())

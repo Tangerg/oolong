@@ -53,8 +53,8 @@ func TestMalformedBytesCloseValidationWindows(t *testing.T) {
 
 // The fast path does not look these runes up, so check them against the segmentation
 // tables.
-func TestStandaloneRunesNeverJoinSimpleNeighbours(t *testing.T) {
-	neighbours := []string{"a", " ", "\t", "\n", "\r", "\x01", "\x7f", "\u4e2d", "\u3400", "\uff0c", "\u3001"}
+func TestStandaloneRunesNeverJoinSimpleNeighbors(t *testing.T) {
+	neighbors := []string{"a", " ", "\t", "\n", "\r", "\x01", "\x7f", "\u4e2d", "\u3400", "\uff0c", "\u3001"}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if !Standalone(r) {
 			continue
@@ -62,8 +62,8 @@ func TestStandaloneRunesNeverJoinSimpleNeighbours(t *testing.T) {
 		if encoded := string(r); len(encoded) != 3 || encoded[0] < 0xE2 || encoded[0] > 0xEF {
 			t.Fatalf("standalone %U is not three bytes led by E2 through EF, so standaloneSize never sees it", r)
 		}
-		for _, neighbour := range append(neighbours, string(r)) {
-			for _, pair := range []string{string(r) + neighbour, neighbour + string(r)} {
+		for _, neighbor := range append(neighbors, string(r)) {
+			for _, pair := range []string{string(r) + neighbor, neighbor + string(r)} {
 				clusters := graphemes.FromString(pair)
 				count := 0
 				for clusters.Next() {

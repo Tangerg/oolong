@@ -166,7 +166,7 @@ func TestImageRequestsFailExplicitlyAndRetainNoInventedResource(t *testing.T) {
 	}
 }
 
-func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
+func TestCanceledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var wire bytes.Buffer
 		terminal := uploadTerminal(t, &wire)
@@ -190,7 +190,7 @@ func TestCancelledUploadsRemainBoundedAndCleanUpLateAllocations(t *testing.T) {
 		}
 		testcheck.NoError(t, terminal.writer.Drain(time.Second))
 		if !strings.Contains(wire.String(), "a=d,d=I,i=77,") || terminal.imageOwner.Contains(77) {
-			t.Fatal("cancelled image was not deleted by its acknowledged physical ID")
+			t.Fatal("canceled image was not deleted by its acknowledged physical ID")
 		}
 		result := beginUpload(t.Context(), t, terminal, data)
 		terminal.cancelUploads(ErrClosed)
@@ -253,7 +253,7 @@ func TestImageCleanupContinuesAfterApplicationDeliveryStops(t *testing.T) {
 	}
 }
 
-func TestCancelledImageRetainsItsCleanupObligation(t *testing.T) {
+func TestCanceledImageRetainsItsCleanupObligation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, malformed := range []bool{false, true} {
 			var wire bytes.Buffer
@@ -371,13 +371,13 @@ func TestNewTerminalCannotClaimThePreviousInstancesLateReply(t *testing.T) {
 	}
 }
 
-func TestCancelledImageChecksItsLifetimeBeforeTheWatcherRuns(t *testing.T) {
+func TestCanceledImageChecksItsLifetimeBeforeTheWatcherRuns(t *testing.T) {
 	var wire bytes.Buffer
 	terminal := uploadTerminal(t, &wire)
 	ctx := &delayedImageCancellation{done: make(chan struct{})}
 	result := beginUpload(ctx, t, terminal, uploadPNG(t))
 	number := pendingImageNumber(t, terminal)
-	ctx.cancelled.Store(true)
+	ctx.canceled.Store(true)
 	defer close(ctx.done)
 	if _, err := terminal.takeImageReply(input.APC{Body: fmt.Sprintf("Gi=71,I=%d;OK", number)}); err != nil {
 		t.Fatal(err)
@@ -404,31 +404,31 @@ func TestImageUploadReportsTheWriterFrameLimit(t *testing.T) {
 	}
 }
 
-func TestImageCancelledBeforeAdmissionLeavesNoAllocation(t *testing.T) {
+func TestImageCanceledBeforeAdmissionLeavesNoAllocation(t *testing.T) {
 	terminal := uploadTerminal(t, io.Discard)
 	ctx := &delayedImageCancellation{done: make(chan struct{})}
 	ctx.afterCheck = sync.OnceFunc(func() {
-		ctx.cancelled.Store(true)
+		ctx.canceled.Store(true)
 		close(ctx.done)
 	})
 	_, err := terminal.Transmit(ctx, uploadPNG(t))
 	if !errors.Is(err, context.Canceled) || terminal.writer.Queued() != 0 || len(terminal.uploads) != 0 {
-		t.Fatalf("cancelled upload: %v, queued %d frames with %d replies pending", err, terminal.writer.Queued(), len(terminal.uploads))
+		t.Fatalf("canceled upload: %v, queued %d frames with %d replies pending", err, terminal.writer.Queued(), len(terminal.uploads))
 	}
 }
 
 type delayedImageCancellation struct {
 	afterCheck func()
 
-	cancelled atomic.Bool
-	done      chan struct{}
+	canceled atomic.Bool
+	done     chan struct{}
 }
 
 func (*delayedImageCancellation) Deadline() (time.Time, bool) { return time.Time{}, false }
 func (c *delayedImageCancellation) Done() <-chan struct{}     { return c.done }
 func (*delayedImageCancellation) Value(any) any               { return nil }
 func (c *delayedImageCancellation) Err() error {
-	if c.cancelled.Load() {
+	if c.canceled.Load() {
 		return context.Canceled
 	}
 	if c.afterCheck != nil {
@@ -437,7 +437,7 @@ func (c *delayedImageCancellation) Err() error {
 	return nil
 }
 
-func TestCancelledImageDeletionRetriesBoundedOutputBackpressure(t *testing.T) {
+func TestCanceledImageDeletionRetriesBoundedOutputBackpressure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		released := false

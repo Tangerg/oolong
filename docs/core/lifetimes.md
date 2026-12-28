@@ -20,7 +20,7 @@ If cancellation ends the scope between creation and admission, the error from `S
 
 Worker failure diagnostics do not own settlement. Even if formatting a recovered panic value exits the goroutine, the accepted task still publishes `ErrTaskAborted`, settles its delivery responsibility and releases its reserved capacity.
 
-For a Unix command with descendants, pass an `exec.Command` to `process.RunGroup`. A context cancelled before the call prevents startup and returns its cause. Once the child starts, the group owns signaling and reaping. A child that handles the interrupt and exits successfully can therefore return success. The command task can report its context cause alongside the actual exit and any output failure.
+For a Unix command with descendants, pass an `exec.Command` to `process.RunGroup`. A context canceled before the call prevents startup and returns its cause. Once the child starts, the group owns signaling and reaping. A child that handles the interrupt and exits successfully can therefore return success. The command task can report its context cause alongside the actual exit and any output failure.
 
 Stopping task admission precedes final inline presentation. Final preparation and painting can still read the live canvas through `Runtime.Size`; they cannot start new work or post owner actions. Cleanup releases the canvas after presentation ends, and a retained runtime then reports zero dimensions.
 
@@ -109,7 +109,7 @@ StreamDocument bounds retained source bytes. Capture bounds retained row and ato
 
 Capture copies a link target only when the clipped range contains an atom head. Measuring the width of a combining sequence also builds a string, so the drawing budget applies even when its head is outside the clip.
 
-An application obtains a producer with `runtime.Publisher()`. Its `TryPublish` checks the live session and writer on every admission, including through a saved handle. A successful admission schedules a frame. A custom compositor constructs its publisher with `publication.New(publication.Config{Viewport: canvas})`. Each capture reads the canvas's current width and colours. The compositor passes `batch.Contents()...` to `canvas.Prepare` and settles the batch with the sequence accepted by its writer.
+An application obtains a producer with `runtime.Publisher()`. Its `TryPublish` checks the live session and writer on every admission, including through a saved handle. A successful admission schedules a frame. A custom compositor constructs its publisher with `publication.New(publication.Config{Viewport: canvas})`. Each capture reads the canvas's current width and colors. The compositor passes `batch.Contents()...` to `canvas.Prepare` and settles the batch with the sequence accepted by its writer.
 
 ## Callback authority
 

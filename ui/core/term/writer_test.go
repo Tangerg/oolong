@@ -424,7 +424,7 @@ func TestCloseReportsAbandonedFrames(t *testing.T) {
 			t.Fatal("Close hid the frames it abandoned")
 		}
 		if !errors.Is(err, term.ErrClosed) {
-			t.Fatalf("Close error = %v, want it to be recognisable as term.ErrClosed", err)
+			t.Fatalf("Close error = %v, want it to be recognizable as term.ErrClosed", err)
 		}
 		if elapsed := time.Since(start); elapsed != term.DrainGrace {
 			t.Fatalf("Close took %v, want the grace period %v", elapsed, term.DrainGrace)

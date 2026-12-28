@@ -18,9 +18,9 @@ func TestPNGFileAdmissionNeverWaitsForAFIFOWriter(t *testing.T) {
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, cancelled := range []bool{true, false} {
+	for _, canceled := range []bool{true, false} {
 		ctx, cancel := context.WithCancel(t.Context())
-		if cancelled {
+		if canceled {
 			cancel()
 		}
 		finished := make(chan error, 1)
@@ -30,9 +30,9 @@ func TestPNGFileAdmissionNeverWaitsForAFIFOWriter(t *testing.T) {
 		}()
 		select {
 		case err := <-finished:
-			if cancelled && !errors.Is(err, context.Canceled) {
-				t.Errorf("cancelled FIFO read = %v", err)
-			} else if !cancelled && (err == nil || !strings.Contains(err.Error(), "regular file")) {
+			if canceled && !errors.Is(err, context.Canceled) {
+				t.Errorf("canceled FIFO read = %v", err)
+			} else if !canceled && (err == nil || !strings.Contains(err.Error(), "regular file")) {
 				t.Errorf("FIFO read = %v", err)
 			}
 		case <-time.After(time.Second):

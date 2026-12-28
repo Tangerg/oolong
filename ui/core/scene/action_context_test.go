@@ -29,7 +29,7 @@ func TestTypedAndSemanticActionsPreserveCancellationCause(t *testing.T) {
 		t.Errorf("semantic cancellation = %+v, %v", result, err)
 	}
 	if called {
-		t.Fatal("cancelled action reached its handler")
+		t.Fatal("canceled action reached its handler")
 	}
 }
 
@@ -51,7 +51,7 @@ func TestActionCancellationDuringAvailabilityStopsBeforeTheHandler(t *testing.T)
 					return scene.Availability{}
 				},
 				Run: func(context.Context, string) (scene.ActionResult[int], error) {
-					t.Fatal("a cancelled operation reached its owner")
+					t.Fatal("a canceled operation reached its owner")
 					return scene.ActionResult[int]{}, nil
 				},
 			})

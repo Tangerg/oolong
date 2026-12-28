@@ -75,9 +75,9 @@ func TestTheQueryKeepsTheKeyboardWhileItsListIsWorked(t *testing.T) {
 }
 
 func TestAPickerBeginsWithTheTextOfItsQuery(t *testing.T) {
-	colours := base.ListConfig[string]{Items: []string{"red", "blue"}, Text: itself}
+	colors := base.ListConfig[string]{Items: []string{"red", "blue"}, Text: itself}
 	var picked []string
-	local := colours
+	local := colors
 	local.Act = func(_ context.Context, item string, _ keymap.Action) (scene.ActionState, error) {
 		picked = append(picked, item)
 		return scene.Applied, nil
@@ -94,7 +94,7 @@ func TestAPickerBeginsWithTheTextOfItsQuery(t *testing.T) {
 	}
 
 	var asked inquiries[string, base.Matches[string]]
-	p = pickerOver(prefilled, colours, asked.source)
+	p = pickerOver(prefilled, colors, asked.source)
 	scenetest.For(t).Mount(p.Element())
 	if len(asked) != 0 || p.List().Shown() != 2 {
 		t.Fatalf("before the first edit it asked %q and shows %q", asked.queries(), shownItems(p.List()))

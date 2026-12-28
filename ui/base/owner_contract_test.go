@@ -101,17 +101,17 @@ func TestSharedSessionRejectsMutationWhileAnyFollowerIsPresented(t *testing.T) {
 func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 	field, editor := lineField("", "draft", nil)
 	var started []base.SubmissionID
-	var cancelled base.SubmissionID
+	var canceled base.SubmissionID
 	form := base.NewForm(base.FormConfig{Fields: []*base.Field{field}, Submit: func(id base.SubmissionID) (scene.ActionState, error) {
 		started = append(started, id)
 		return scene.Started, nil
-	}, Cancel: func(id base.SubmissionID) error { cancelled = id; return nil }})
+	}, Cancel: func(id base.SubmissionID) error { canceled = id; return nil }})
 	first, err := form.Submit()
 	if err != nil || first.State != scene.Started || form.Submission().State != base.SubmissionPending {
 		t.Fatalf("start=%v err=%v attempt=%v", first, err, form.Submission())
 	}
 	testcheck.NoError(t, form.Cancel())
-	if cancelled != first.Value || form.Submission().State != base.SubmissionPending {
+	if canceled != first.Value || form.Submission().State != base.SubmissionPending {
 		t.Fatal("cancel request pretended to complete worker")
 	}
 	editor.SetText("new draft")
@@ -126,7 +126,7 @@ func TestFormStartedIsPendingUntilItsMatchingSettlement(t *testing.T) {
 	if form.Settle(first.Value, base.SubmissionOutcome{Err: errors.New("late")}) {
 		t.Fatal("old task settled new attempt")
 	}
-	if !form.Settle(second.Value, base.SubmissionOutcome{Cancelled: true}) || form.Submission().State != base.SubmissionCancelled {
+	if !form.Settle(second.Value, base.SubmissionOutcome{Canceled: true}) || form.Submission().State != base.SubmissionCanceled {
 		t.Fatal("worker cancellation not settled")
 	}
 	if len(started) != 2 {

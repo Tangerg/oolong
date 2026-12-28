@@ -36,7 +36,7 @@ func TestTheHintsNameTheKeysThatRunTheActions(t *testing.T) {
 	h.Press(input.Enter)
 	awaitState(t, c, func(s state) bool { return s.active })
 	h.Send(input.Key{Code: input.Character, Rune: 'r', Mods: input.Ctrl})
-	awaitState(t, c, func(s state) bool { return !s.active && s.status == "cancelled" })
+	awaitState(t, c, func(s state) bool { return !s.active && s.status == "canceled" })
 
 	h.Type("again")
 	h.Send(input.Key{Code: input.Character, Rune: 's', Mods: input.Ctrl})

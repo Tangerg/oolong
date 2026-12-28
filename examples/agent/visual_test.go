@@ -85,7 +85,7 @@ func TestColorDepthChangesEncodingWithoutChangingLayout(t *testing.T) {
 			if rows == "" {
 				rows = got
 			} else if got != rows {
-				t.Error("colour depth changed the screen geometry or text")
+				t.Error("color depth changed the screen geometry or text")
 			}
 		})
 	}

@@ -23,12 +23,12 @@ func TestOSCReplies(t *testing.T) {
 		want input.OSC
 	}{
 		{
-			name: "background colour ended with BEL",
+			name: "background color ended with BEL",
 			in:   "\x1b]11;rgb:1a1a/1b1b/2626\x07",
 			want: input.OSC{Command: 11, Params: "rgb:1a1a/1b1b/2626"},
 		},
 		{
-			name: "background colour ended with ST",
+			name: "background color ended with ST",
 			in:   "\x1b]11;rgb:ffff/ffff/ffff\x1b\\",
 			want: input.OSC{Command: 11, Params: "rgb:ffff/ffff/ffff"},
 		},

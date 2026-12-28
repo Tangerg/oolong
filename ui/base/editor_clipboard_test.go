@@ -309,11 +309,11 @@ func TestEditorClipboardCancellationAndFailuresAreExplicit(t *testing.T) {
 	transport := &clip{}
 	editor := base.NewEditor(base.EditorConfig{Clipboard: transport})
 	ctx, cancel := context.WithCancel(t.Context())
-	testcheck.NoError(t, editor.Paste(ctx, func(error) { t.Error("cancelled callback ran") }))
+	testcheck.NoError(t, editor.Paste(ctx, func(error) { t.Error("canceled callback ran") }))
 	cancel()
-	transport.receive("cancelled", nil)
+	transport.receive("canceled", nil)
 	if editor.Text() != "" {
-		t.Fatalf("cancelled read inserted %q", editor.Text())
+		t.Fatalf("canceled read inserted %q", editor.Text())
 	}
 	problem := errors.New("read failed")
 	var result error

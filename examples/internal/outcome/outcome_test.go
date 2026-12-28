@@ -23,8 +23,8 @@ func TestOutcomeOwnsStatusAndNativeProgress(t *testing.T) {
 		progress term.ProgressState
 	}{
 		{name: "complete", text: "complete", style: theme.Success, progress: term.ProgressNormal},
-		{name: "cancelled", cause: context.Canceled, text: "cancelled", style: theme.Warning, progress: term.ProgressWarning},
-		{name: "failed", cause: errors.New("cancelled by upstream failure"), text: "failed: cancelled by upstream failure", style: theme.Danger, progress: term.ProgressError},
+		{name: "canceled", cause: context.Canceled, text: "canceled", style: theme.Warning, progress: term.ProgressWarning},
+		{name: "failed", cause: errors.New("canceled by upstream failure"), text: "failed: canceled by upstream failure", style: theme.Danger, progress: term.ProgressError},
 		{name: "wrapped cancellation", cause: fmt.Errorf("backend: %w", context.Canceled), text: "failed: backend: context canceled", style: theme.Danger, progress: term.ProgressError},
 		{name: "joined cancellation", cause: errors.Join(context.Canceled, errors.New("backend failure")), text: "failed: context canceled; backend failure", style: theme.Danger, progress: term.ProgressError},
 	} {
@@ -66,7 +66,7 @@ func TestPublicationFailureIsOnlyVisibleWhileBlocked(t *testing.T) {
 		want   string
 	}{
 		{nil, "failed: output: no space"},
-		{context.Canceled, "failed: cancelled; output: no space"},
+		{context.Canceled, "failed: canceled; output: no space"},
 		{errors.New("source failed"), "failed: source failed; output: no space"},
 	} {
 		source := outcome.Of(test.source)

@@ -13,17 +13,17 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func waitingKeys(prefix, longer keymap.Action, cancelled func()) *keymap.Map {
+func waitingKeys(prefix, longer keymap.Action, canceled func()) *keymap.Map {
 	var keys keymap.Map
 	keys.Bind(prefix, input.Chord{Rune: 'g'})
 	keys.Bind(longer, input.Chord{Rune: 'g'}, input.Chord{Rune: 'g'})
-	keys.SetResolver(func(time.Duration, func()) func() { return cancelled })
+	keys.SetResolver(func(time.Duration, func()) func() { return canceled })
 	return &keys
 }
 
-func begin(t *testing.T, bindings *Bindings, cancelled func()) {
+func begin(t *testing.T, bindings *Bindings, canceled func()) {
 	t.Helper()
-	bindings.SetMap(waitingKeys("prefix", "long", cancelled))
+	bindings.SetMap(waitingKeys("prefix", "long", canceled))
 	if !bindings.Handle(input.Key{Rune: 'g'}) {
 		t.Fatal("ambiguous prefix was not handled")
 	}

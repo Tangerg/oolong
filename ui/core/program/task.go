@@ -161,7 +161,7 @@ const (
 	TaskRunning TaskState = iota
 	TaskSucceeded
 	TaskFailed
-	TaskCancelled
+	TaskCanceled
 )
 
 // DeliveryState is what became of the result.
@@ -363,7 +363,7 @@ func (t *Task) complete(err error) {
 	case nil:
 		t.status.State = TaskSucceeded
 	case context.Canceled, context.DeadlineExceeded, ErrScopeClosed: //nolint:errorlint // A cancellation branch cannot erase additional worker diagnostics.
-		t.status.State = TaskCancelled
+		t.status.State = TaskCanceled
 	default:
 		t.status.State = TaskFailed
 	}
@@ -418,7 +418,7 @@ func (t *Task) finishDisposition(q *taskQueue, err error) {
 	}
 }
 
-var taskStateNames = [...]string{TaskRunning: "running", TaskSucceeded: "succeeded", TaskFailed: "failed", TaskCancelled: "cancelled"}
+var taskStateNames = [...]string{TaskRunning: "running", TaskSucceeded: "succeeded", TaskFailed: "failed", TaskCanceled: "canceled"}
 
 func (s TaskState) String() string { return enum.Name(taskStateNames[:], s, "TaskState") }
 

@@ -39,7 +39,7 @@ func TestInvokeCancellationStillOwnsWorkTakenButNotYetClaimed(t *testing.T) {
 
 func TestPendingInvokeReleasesItsCallbackAndContext(t *testing.T) {
 	for _, stop := range []bool{false, true} {
-		name := "cancelled taken work"
+		name := "canceled taken work"
 		if stop {
 			name = "stopped queued work"
 		}
@@ -91,7 +91,7 @@ func queueInvocationWithValues(ctx context.Context, dispatch Dispatcher, returne
 	return callbackRef, contextRef
 }
 
-func TestCancelledInvokeCannotInvalidateAnUnchangedScene(t *testing.T) {
+func TestCanceledInvokeCannotInvalidateAnUnchangedScene(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, rt := taskOwner(t)
 		before := p.root.Progress()
@@ -99,7 +99,7 @@ func TestCancelledInvokeCannotInvalidateAnUnchangedScene(t *testing.T) {
 		defer cancel()
 		returned := make(chan error, 1)
 		go func() {
-			returned <- rt.Dispatcher().Invoke(ctx, func() error { t.Error("cancelled callback ran"); return nil })
+			returned <- rt.Dispatcher().Invoke(ctx, func() error { t.Error("canceled callback ran"); return nil })
 		}()
 		synctest.Wait()
 		cancel()

@@ -25,9 +25,9 @@ func TestDetectDepth(t *testing.T) {
 		{"COLORTERM says 24bit", map[string]string{"COLORTERM": "24bit"}, grid.TrueColor},
 		{"COLORTERM in capitals", map[string]string{"COLORTERM": "TrueColor"}, grid.TrueColor},
 		{"a dumb terminal", map[string]string{"TERM": "dumb"}, grid.NoColor},
-		{"a 256-colour TERM", map[string]string{"TERM": "xterm-256color"}, grid.Depth256},
+		{"a 256-color TERM", map[string]string{"TERM": "xterm-256color"}, grid.Depth256},
 		{"tmux with 256", map[string]string{"TERM": "tmux-256color"}, grid.Depth256},
-		{"an unrecognised TERM", map[string]string{"TERM": "xterm"}, grid.TrueColor},
+		{"an unrecognized TERM", map[string]string{"TERM": "xterm"}, grid.TrueColor},
 		{"something invented", map[string]string{"TERM": "myterm"}, grid.TrueColor},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

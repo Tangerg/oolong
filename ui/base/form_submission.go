@@ -24,22 +24,22 @@ const (
 	SubmissionPending
 	SubmissionSucceeded
 	SubmissionFailed
-	SubmissionCancelled
+	SubmissionCanceled
 )
 
 var submissionStateNames = [...]string{
 	SubmissionIdle: "idle", SubmissionPending: "pending", SubmissionSucceeded: "succeeded",
-	SubmissionFailed: "failed", SubmissionCancelled: "cancelled",
+	SubmissionFailed: "failed", SubmissionCanceled: "canceled",
 }
 
 func (s SubmissionState) String() string {
 	return enum.Name(submissionStateNames[:], s, "SubmissionState")
 }
 
-// SubmissionOutcome is how an attempt ended. Cancelled counts before Err.
+// SubmissionOutcome is how an attempt ended. Canceled counts before Err.
 type SubmissionOutcome struct {
-	Err       error
-	Cancelled bool
+	Err      error
+	Canceled bool
 }
 
 // Submission describes an attempt. Current is true as long as the fields still hold the
@@ -68,8 +68,8 @@ var (
 	ErrSubmissionAborted = errors.New("base: submission callback did not return")
 	// ErrSubmissionStale reports an attempt that a newer one or a change of the fields replaced.
 	ErrSubmissionStale = errors.New("base: submission is no longer current")
-	// ErrNotCancellable reports that no pending attempt can be canceled.
-	ErrNotCancellable = errors.New("base: submission cannot be cancelled")
+	// ErrNotCancelable reports that no pending attempt can be canceled.
+	ErrNotCancelable = errors.New("base: submission cannot be canceled")
 )
 
 // Submit checks every field and starts an attempt. With [scene.Started] the attempt is still
@@ -156,8 +156,8 @@ func (f *Form) Settle(id SubmissionID, outcome SubmissionOutcome) bool {
 
 func (f *Form) complete(outcome SubmissionOutcome) {
 	state := SubmissionSucceeded
-	if outcome.Cancelled {
-		state = SubmissionCancelled
+	if outcome.Canceled {
+		state = SubmissionCanceled
 	} else if outcome.Err != nil {
 		state = SubmissionFailed
 	}
@@ -179,7 +179,7 @@ func (f *Form) Submission() Submission {
 func (f *Form) Cancel() error {
 	requireMutable(f.element)
 	if !f.canCancel() {
-		return ErrNotCancellable
+		return ErrNotCancelable
 	}
 	return f.cancel(f.attempt.ID)
 }
@@ -200,7 +200,7 @@ func (f *Form) cancelAction() scene.ActionBinding {
 		ID: ActionCancel, Label: "Cancel submission",
 		Availability: func(id SubmissionID) scene.Availability {
 			if !f.canCancel() || id != f.attempt.ID {
-				return scene.Unavailable("submission is not current or cancellable")
+				return scene.Unavailable("submission is not current or cancelable")
 			}
 			return scene.Availability{}
 		},

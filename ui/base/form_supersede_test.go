@@ -13,8 +13,8 @@ import (
 	"github.com/Tangerg/oolong/ui/internal/testcheck"
 )
 
-func TestASupersededSubmissionIsCancelled(t *testing.T) {
-	var started, cancelled []base.SubmissionID
+func TestASupersededSubmissionIsCanceled(t *testing.T) {
+	var started, canceled []base.SubmissionID
 	form := base.NewForm(base.FormConfig{
 		Fields: []*base.Field{questionField()},
 		Submit: func(id base.SubmissionID) (scene.ActionState, error) {
@@ -22,7 +22,7 @@ func TestASupersededSubmissionIsCancelled(t *testing.T) {
 			return scene.Started, nil
 		},
 		Cancel: func(id base.SubmissionID) error {
-			cancelled = append(cancelled, id)
+			canceled = append(canceled, id)
 			return nil
 		},
 	})
@@ -33,16 +33,16 @@ func TestASupersededSubmissionIsCancelled(t *testing.T) {
 	if _, err := form.Submit(); err != nil {
 		t.Fatal(err)
 	}
-	if len(started) != 2 || !slices.Equal(cancelled, started[:1]) {
-		t.Fatalf("started %v, cancelled %v: want the first attempt cancelled", started, cancelled)
+	if len(started) != 2 || !slices.Equal(canceled, started[:1]) {
+		t.Fatalf("started %v, canceled %v: want the first attempt canceled", started, canceled)
 	}
 	form.Set(questionField())
-	if !slices.Equal(cancelled, started) {
-		t.Fatalf("replacing the fields left the second attempt running: cancelled %v", cancelled)
+	if !slices.Equal(canceled, started) {
+		t.Fatalf("replacing the fields left the second attempt running: canceled %v", canceled)
 	}
 }
 
-func TestSupersededFormWorkIsCancelledWhenPublicationExitsAbnormally(t *testing.T) {
+func TestSupersededFormWorkIsCanceledWhenPublicationExitsAbnormally(t *testing.T) {
 	for _, operation := range []string{"submit", "replace fields", "resolver cancellation", "cancellation callback"} {
 		for _, exit := range []string{"panic", "Goexit"} {
 			t.Run(operation+"/"+exit, func(t *testing.T) {
@@ -60,12 +60,12 @@ func TestSupersededFormWorkIsCancelledWhenPublicationExitsAbnormally(t *testing.
 				if operation == "resolver cancellation" {
 					keys.SetResolver(func(time.Duration, func()) func() { return abort })
 				}
-				var cancelled []base.SubmissionID
+				var canceled []base.SubmissionID
 				form := base.NewForm(base.FormConfig{
 					Fields: []*base.Field{questionField()}, Keys: keys,
 					Submit: func(base.SubmissionID) (scene.ActionState, error) { return scene.Started, nil },
 					Cancel: func(id base.SubmissionID) error {
-						cancelled = append(cancelled, id)
+						canceled = append(canceled, id)
 						if operation == "cancellation callback" {
 							abort()
 						}
@@ -96,8 +96,8 @@ func TestSupersededFormWorkIsCancelledWhenPublicationExitsAbnormally(t *testing.
 					}
 				})
 				interrupt = false
-				if !slices.Equal(cancelled, []base.SubmissionID{previous.Value}) {
-					t.Fatalf("revoked attempt received cancellation %v, want %v", cancelled, previous.Value)
+				if !slices.Equal(canceled, []base.SubmissionID{previous.Value}) {
+					t.Fatalf("revoked attempt received cancellation %v, want %v", canceled, previous.Value)
 				}
 				if form.Settle(previous.Value, base.SubmissionOutcome{}) {
 					t.Fatal("revoked work retained settlement authority")
@@ -112,11 +112,11 @@ func TestSupersededFormCancellationPreservesReentrantSubmission(t *testing.T) {
 		t.Run(operation, func(t *testing.T) {
 			var form *base.Form
 			var previous, replacement base.SubmissionID
-			cancelled := 0
+			canceled := 0
 			form = base.NewForm(base.FormConfig{
 				Submit: func(base.SubmissionID) (scene.ActionState, error) { return scene.Started, nil },
 				Cancel: func(id base.SubmissionID) error {
-					cancelled++
+					canceled++
 					if id != previous || form.Submission().ID == id {
 						t.Fatal("cancellation observed the attempt before revocation")
 					}
@@ -139,8 +139,8 @@ func TestSupersededFormCancellationPreservesReentrantSubmission(t *testing.T) {
 				form.Set(questionField())
 			}
 			current := form.Submission()
-			if cancelled != 1 || current.ID != replacement || current.State != base.SubmissionPending || form.Error() != nil {
-				t.Fatalf("reentrant cancellation lost its replacement: %+v, cancelled=%d, error=%v", current, cancelled, form.Error())
+			if canceled != 1 || current.ID != replacement || current.State != base.SubmissionPending || form.Error() != nil {
+				t.Fatalf("reentrant cancellation lost its replacement: %+v, canceled=%d, error=%v", current, canceled, form.Error())
 			}
 		})
 	}
@@ -148,18 +148,18 @@ func TestSupersededFormCancellationPreservesReentrantSubmission(t *testing.T) {
 
 func TestRejectedFormReplacementKeepsItsPendingAttempt(t *testing.T) {
 	field := questionField()
-	cancelled := 0
+	canceled := 0
 	form := base.NewForm(base.FormConfig{
 		Fields: []*base.Field{field},
 		Submit: func(base.SubmissionID) (scene.ActionState, error) { return scene.Started, nil },
-		Cancel: func(base.SubmissionID) error { cancelled++; return nil },
+		Cancel: func(base.SubmissionID) error { canceled++; return nil },
 	})
 	previous, err := form.Submit()
 	testcheck.NoError(t, err)
 	if failure := configurationFailure(func() { form.Set(field, field) }); failure == nil {
 		t.Fatal("duplicate field relation was accepted")
 	}
-	if cancelled != 0 || form.Submission().ID != previous.Value || !form.Settle(previous.Value, base.SubmissionOutcome{}) {
-		t.Fatal("preflight refusal revoked or cancelled accepted work")
+	if canceled != 0 || form.Submission().ID != previous.Value || !form.Settle(previous.Value, base.SubmissionOutcome{}) {
+		t.Fatal("preflight refusal revoked or canceled accepted work")
 	}
 }

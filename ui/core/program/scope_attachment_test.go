@@ -30,7 +30,7 @@ func TestScopeAdmissionReportsTheCancellationCause(t *testing.T) {
 			if task != nil || !errors.Is(err, program.ErrScopeClosed) || !errors.Is(err, cause) {
 				return scene.Element{}, fmt.Errorf("start after cancellation lost the closed scope or session cause: %w", err)
 			}
-			timer, err := scope.After(0, func() { t.Error("cancelled timer ran") })
+			timer, err := scope.After(0, func() { t.Error("canceled timer ran") })
 			if timer != nil || !errors.Is(err, cause) {
 				return scene.Element{}, fmt.Errorf("timer after cancellation lost the session cause: %w", err)
 			}

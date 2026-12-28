@@ -7,7 +7,7 @@ import (
 	"github.com/Tangerg/oolong/extensions/latex"
 )
 
-func TestSpaceBelongsToTheClassesOfNeighbouringAtoms(t *testing.T) {
+func TestSpaceBelongsToTheClassesOfNeighboringAtoms(t *testing.T) {
 	for _, test := range []struct{ source, want string }{
 		{`\sin x`, "sin x"},
 		{`\sin(x)`, "sin(x)"},
@@ -69,7 +69,7 @@ func TestExplicitSpaceAddsToTheSpaceBetweenClasses(t *testing.T) {
 	}
 }
 
-func TestASCIISpellingsStayApartFromNeighbouringLetters(t *testing.T) {
+func TestASCIISpellingsStayApartFromNeighboringLetters(t *testing.T) {
 	for _, test := range []struct {
 		source  string
 		unicode string

@@ -126,7 +126,7 @@ func TestCancelFailureCannotReplaceANewerSubmissionOutcome(t *testing.T) {
 			return scene.Started, nil
 		},
 		Cancel: func(id base.SubmissionID) error {
-			if !form.Settle(id, base.SubmissionOutcome{Cancelled: true}) {
+			if !form.Settle(id, base.SubmissionOutcome{Canceled: true}) {
 				t.Fatal("pending attempt was not settled")
 			}
 			return failed
@@ -134,7 +134,7 @@ func TestCancelFailureCannotReplaceANewerSubmissionOutcome(t *testing.T) {
 	})
 	_, _ = form.Submit()
 	form.Do(base.Cancel)
-	if result := form.Submission(); result.State != base.SubmissionCancelled || result.Err != nil || form.Error() != nil {
+	if result := form.Submission(); result.State != base.SubmissionCanceled || result.Err != nil || form.Error() != nil {
 		t.Fatalf("settled attempt %+v shows stale problem %v", result, form.Error())
 	}
 }

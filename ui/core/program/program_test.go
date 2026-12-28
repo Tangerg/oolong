@@ -1089,7 +1089,7 @@ func TestAnInputFailureEndsTheProgramWithItsCause(t *testing.T) {
 	}
 }
 
-func TestACancelledContextEndsTheProgramWithoutAnError(t *testing.T) {
+func TestACanceledContextEndsTheProgramWithoutAnError(t *testing.T) {
 	h := newHost(t)
 	root := &component{text: "ready", consume: true}
 	done := make(chan error, 1)
@@ -1999,7 +1999,7 @@ func startOn(t *testing.T, h *host, root func(*program.Runtime) (scene.Element, 
 				t.Errorf("program: %v", err)
 			}
 		case <-time.After(5 * time.Second):
-			t.Error("the program never returned after its context was cancelled")
+			t.Error("the program never returned after its context was canceled")
 		}
 	})
 	return &running{host: h, done: done, t: t}
@@ -2074,7 +2074,7 @@ func TestAComponentIsToldWhenTheTerminalNeverSaid(t *testing.T) {
 		t.Fatal("a host that said nothing was reported as having said something")
 	}
 	if !<-dark {
-		t.Error("the zero colour is not black, so this test asserts nothing")
+		t.Error("the zero color is not black, so this test asserts nothing")
 	}
 }
 
@@ -2168,7 +2168,7 @@ func TestUnansweredReadDoesNotBlockInputAndCancellationRevokesDelivery(t *testin
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	if !r.fromLoop(rec.runtime, func() bool {
-		return rec.runtime.Clipboard().Read(ctx, func(string, error) { t.Error("cancelled read delivered") }) == nil
+		return rec.runtime.Clipboard().Read(ctx, func(string, error) { t.Error("canceled read delivered") }) == nil
 	}) {
 		t.Fatal("read admission refused")
 	}

@@ -114,7 +114,7 @@ func TestTaskCancellationDoesNotInventOutcomeOrRevokeDelivery(t *testing.T) {
 			settleTask(t, p, task)
 			want := TaskSucceeded
 			if honors {
-				want = TaskCancelled
+				want = TaskCanceled
 			}
 			status := task.Snapshot()
 			if !status.CancelRequested || status.State != want || status.Delivery != DeliveryDelivered || !applied {
@@ -205,9 +205,9 @@ func TestWorkerOutcomeKeepsDiagnosticCancellationErrors(t *testing.T) {
 		err   error
 		state TaskState
 	}{
-		{"cancel", context.Canceled, TaskCancelled},
-		{"deadline", context.DeadlineExceeded, TaskCancelled},
-		{"scope", ErrScopeClosed, TaskCancelled},
+		{"cancel", context.Canceled, TaskCanceled},
+		{"deadline", context.DeadlineExceeded, TaskCanceled},
+		{"scope", ErrScopeClosed, TaskCanceled},
 		{"backend", errors.Join(context.Canceled, errors.New("backend failed")), TaskFailed},
 		{"source", fmt.Errorf("read failed: %w", context.DeadlineExceeded), TaskFailed},
 	} {

@@ -307,11 +307,11 @@ func TestFormCancellationActionNamesThePendingAttempt(t *testing.T) {
 	if err != nil || read.State != scene.Unchanged || read.Value.(base.Submission).ID != id {
 		t.Fatalf("pending submission discovery = %+v, %v", read, err)
 	}
-	cancelled, err := root.Invoke(t.Context(), form.Element().Target(), base.ActionCancel, id)
-	if err != nil || cancelled.State != scene.Started || cancellations != 1 || form.Submission().State != base.SubmissionPending {
-		t.Fatalf("cancel request = %+v, %v", cancelled, err)
+	canceled, err := root.Invoke(t.Context(), form.Element().Target(), base.ActionCancel, id)
+	if err != nil || canceled.State != scene.Started || cancellations != 1 || form.Submission().State != base.SubmissionPending {
+		t.Fatalf("cancel request = %+v, %v", canceled, err)
 	}
-	if !form.Settle(id, base.SubmissionOutcome{Cancelled: true}) {
+	if !form.Settle(id, base.SubmissionOutcome{Canceled: true}) {
 		t.Fatal("pending cancellation could not settle")
 	}
 	if _, err := root.Invoke(t.Context(), form.Element().Target(), scene.ActionSubmit, nil); err != nil {

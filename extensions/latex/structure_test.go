@@ -51,7 +51,7 @@ func TestAnOverlineCoversExactlyWhatItIsOver(t *testing.T) {
 	}
 }
 
-func TestAnOverlineLeavesItsNeighboursOnTheBaseline(t *testing.T) {
+func TestAnOverlineLeavesItsNeighborsOnTheBaseline(t *testing.T) {
 	want := []string{
 		" ──",
 		"axyb",
@@ -158,10 +158,10 @@ func TestADelimiterInTheSourceIsRefused(t *testing.T) {
 	}
 }
 
-func TestAGroupAfterAStructuralMacroIsItsNeighbourAndNotItsArgument(t *testing.T) {
+func TestAGroupAfterAStructuralMacroIsItsNeighborAndNotItsArgument(t *testing.T) {
 	got := rendered(t, `\binom{n}{k}c`)
 	if len(got) != 3 || !strings.HasSuffix(got[1], "c") {
-		t.Fatalf("got %q, want the neighbour beside the binomial", got)
+		t.Fatalf("got %q, want the neighbor beside the binomial", got)
 	}
 }
 

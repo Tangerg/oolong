@@ -299,7 +299,7 @@ func (t *Terminal) acceptImageLocked(reply graphics.Reply, upload *imageUpload) 
 	}
 	t.retainDeletionLocked(wire, upload.done, err == nil)
 	if err != nil {
-		return fmt.Errorf("term: release cancelled image: %w", err)
+		return fmt.Errorf("term: release canceled image: %w", err)
 	}
 	return nil
 }

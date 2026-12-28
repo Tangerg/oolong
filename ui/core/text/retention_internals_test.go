@@ -69,7 +69,7 @@ func TestDecoderChunkingDoesNotAllocatePerChunk(t *testing.T) {
 		_ = decoder.Open()
 	})
 	if lineAllocs >= 64 {
-		t.Fatalf("a %d-chunk line made %.0f allocations; want amortised growth", chunks, lineAllocs)
+		t.Fatalf("a %d-chunk line made %.0f allocations; want amortized growth", chunks, lineAllocs)
 	}
 
 	sequenceAllocs := testing.AllocsPerRun(3, func() {
@@ -80,7 +80,7 @@ func TestDecoderChunkingDoesNotAllocatePerChunk(t *testing.T) {
 		}
 	})
 	if sequenceAllocs >= 64 {
-		t.Fatalf("a %d-chunk sequence made %.0f allocations; want amortised growth", chunks, sequenceAllocs)
+		t.Fatalf("a %d-chunk sequence made %.0f allocations; want amortized growth", chunks, sequenceAllocs)
 	}
 }
 

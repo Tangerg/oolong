@@ -83,7 +83,7 @@ func TestHistoryCancelGivesTheDraftBack(t *testing.T) {
 		t.Errorf("cancel gave %q (%v)", got, ok)
 	}
 	if _, ok := h.Cancel(); ok {
-		t.Error("cancelling when not walking reported a draft")
+		t.Error("canceling when not walking reported a draft")
 	}
 }
 

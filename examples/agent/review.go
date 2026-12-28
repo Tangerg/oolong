@@ -168,7 +168,7 @@ func (a *agent) withdrawReview(cause error) {
 		return
 	}
 	a.releaseReview()
-	a.inform("tool review cancelled")
+	a.inform("tool review canceled")
 	request.settle(false, cause)
 }
 

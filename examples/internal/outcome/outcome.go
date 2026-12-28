@@ -17,7 +17,7 @@ const (
 	// Notice is a message and no result.
 	Notice Kind = iota
 	Completed
-	Cancelled
+	Canceled
 	Failed
 )
 
@@ -32,7 +32,7 @@ type Outcome struct {
 func Of(err error) Outcome {
 	switch {
 	case err == context.Canceled: //nolint:errorlint // Wrapped cancellation still carries failure diagnostics.
-		return Outcome{Kind: Cancelled}
+		return Outcome{Kind: Canceled}
 	case err != nil:
 		return Outcome{Kind: Failed, Detail: err.Error()}
 	default:
@@ -52,8 +52,8 @@ func (o Outcome) WithPublication(refusal error) Outcome {
 		// The refusal replaces a success or a message.
 	case Failed:
 		message = o.Detail + "\n" + message
-	case Cancelled:
-		message = "cancelled\n" + message
+	case Canceled:
+		message = "canceled\n" + message
 	}
 	return Outcome{Kind: Failed, Detail: message}
 }
@@ -65,8 +65,8 @@ func (o Outcome) Label(theme kit.Theme) kit.Label {
 		label.Text = cmp.Or(o.Detail, "ready")
 	case Completed:
 		label.Text, label.Style = "complete", theme.Success
-	case Cancelled:
-		label.Text, label.Style = "cancelled", theme.Warning
+	case Canceled:
+		label.Text, label.Style = "canceled", theme.Warning
 	case Failed:
 		label.Text, label.Style = "failed: "+strings.ReplaceAll(o.Detail, "\n", "; "), theme.Danger
 	}
@@ -78,7 +78,7 @@ func (o Outcome) Progress() term.Progress {
 	switch o.Kind {
 	case Completed:
 		return term.Progress{State: term.ProgressNormal, Percent: completedPercent}
-	case Cancelled:
+	case Canceled:
 		return term.Progress{State: term.ProgressWarning, Percent: completedPercent}
 	case Failed:
 		return term.Progress{State: term.ProgressError, Percent: completedPercent}

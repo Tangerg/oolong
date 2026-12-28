@@ -91,7 +91,7 @@ func TestBridgeCancellationPreventsAPendingMutation(t *testing.T) {
 			t.Fatal(err)
 		}
 		if committed {
-			t.Fatal("cancelled mutation later committed")
+			t.Fatal("canceled mutation later committed")
 		}
 	})
 }
@@ -202,10 +202,10 @@ func TestReviewCancellationWithdrawsItsDialog(t *testing.T) {
 	if got := <-done; !errors.Is(got, cause) {
 		t.Fatalf("withdrawn request = %v", got)
 	}
-	host.Shows(t, "review cancelled")
+	host.Shows(t, "review canceled")
 	if err := bridge.dispatch.Dispatch(t.Context(), func() error {
 		if bridge.owner.review != nil || bridge.owner.reviewDialog.Controller().Open() {
-			t.Error("cancelled proposal is still actionable")
+			t.Error("canceled proposal is still actionable")
 		}
 		return nil
 	}); err != nil {

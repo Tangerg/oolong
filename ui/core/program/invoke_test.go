@@ -73,7 +73,7 @@ func TestInvokeRejectsZeroAndStoppedDispatchers(t *testing.T) {
 	}
 }
 
-func TestInvokeRejectsMissingCallbacksAndAlreadyCancelledContexts(t *testing.T) {
+func TestInvokeRejectsMissingCallbacksAndAlreadyCanceledContexts(t *testing.T) {
 	r, dispatch := startWithDispatcher(t)
 	if err := dispatch.Invoke(t.Context(), nil); err == nil {
 		t.Fatal("nil callback was accepted")
@@ -83,14 +83,14 @@ func TestInvokeRejectsMissingCallbacksAndAlreadyCancelledContexts(t *testing.T) 
 	cancel(cause)
 	called := false
 	if err := dispatch.Invoke(ctx, func() error { called = true; return nil }); !errors.Is(err, cause) {
-		t.Fatalf("cancelled Invoke = %v, want cancellation cause", err)
+		t.Fatalf("canceled Invoke = %v, want cancellation cause", err)
 	}
 	if err := dispatch.Post(r.root.runtime.Quit); err != nil {
 		t.Error(err)
 	}
 	testcheck.NoError(t, r.wait())
 	if called {
-		t.Fatal("an already cancelled callback ran")
+		t.Fatal("an already canceled callback ran")
 	}
 }
 

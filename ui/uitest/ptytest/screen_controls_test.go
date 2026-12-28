@@ -62,7 +62,7 @@ func TestLineFeedControlsShareScrollingAndPendingWrapSemantics(t *testing.T) {
 	}
 }
 
-func TestUnmodelledControlsAreRejectedBeforeLaterText(t *testing.T) {
+func TestUnmodeledControlsAreRejectedBeforeLaterText(t *testing.T) {
 	for _, control := range []rune{'\x0e', '\x0f', '\x18', '\x1a', '\u0085'} {
 		t.Run(fmt.Sprintf("%U", control), func(t *testing.T) {
 			shown, err := ptytest.NewScreen(ptytest.Size{Cols: 5, Rows: 2})

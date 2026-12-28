@@ -100,22 +100,22 @@ func (waitingBackend) Run(ctx context.Context, _ runRequest, output agentOutput)
 	if err := output.Step(ctx, stepUpdate{Step: stepUnderstand, State: stepRunning}); err != nil {
 		return err
 	}
-	if _, err := io.WriteString(output, "Waiting for a cancellable source.\n"); err != nil {
+	if _, err := io.WriteString(output, "Waiting for a cancelable source.\n"); err != nil {
 		return err
 	}
 	<-ctx.Done()
 	return context.Cause(ctx)
 }
 
-func TestCancellingSettlesTheBackgroundRun(t *testing.T) {
+func TestCancelingSettlesTheBackgroundRun(t *testing.T) {
 	host, wait := runAgent(t, waitingBackend{}, 90, 24)
 	host.Shows(t, "Ask the mock agent")
 	host.Type("wait")
 	host.Press(input.Enter)
-	host.Shows(t, "Waiting for a cancellable source")
+	host.Shows(t, "Waiting for a cancelable source")
 
 	host.Send(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl})
-	host.Shows(t, "cancelled")
+	host.Shows(t, "canceled")
 
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
 	wait()
@@ -231,9 +231,9 @@ func TestIndentedSlashIsOrdinaryPromptText(t *testing.T) {
 	host.Shows(t, "Ask the mock agent")
 	host.Type(" /quit")
 	host.Press(input.Enter)
-	host.Shows(t, "Waiting for a cancellable source")
+	host.Shows(t, "Waiting for a cancelable source")
 	host.Send(input.Key{Code: input.Character, Rune: 'x', Mods: input.Ctrl})
-	host.Shows(t, "cancelled")
+	host.Shows(t, "canceled")
 	host.Send(input.Key{Code: input.Character, Rune: 'c', Mods: input.Ctrl})
 	wait()
 }
