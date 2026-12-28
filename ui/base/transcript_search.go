@@ -200,7 +200,7 @@ func (t *Transcript) SetMatches(source TranscriptLayout, matches []Match) error 
 }
 
 func (t *Transcript) acceptsMatches(source TranscriptLayout) bool {
-	return source.key.owner == t.namespace && source.key.revision == t.revision && source.key == t.Layout().key
+	return source.key.transcript == t.id && source.key.revision == t.revision && source.key == t.Layout().key
 }
 
 func (t *Transcript) installMatches(search transcriptSearch) {

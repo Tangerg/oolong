@@ -24,9 +24,9 @@ type ElementSpec struct {
 }
 
 type elementData struct {
-	owner *byte
-	kind  ElementKind
-	value any
+	session *sessionID
+	kind    ElementKind
+	value   any
 }
 
 // ElementID identifies an element within its session, including the undo history. It is
@@ -130,10 +130,10 @@ func elementExtent(m elementMark) (int, int) {
 }
 
 func (s *EditSession) newElementID(kind ElementKind, value any) ElementID {
-	if s.elementOwner == nil {
-		s.elementOwner = new(byte)
+	if s.id == nil {
+		s.id = new(sessionID)
 	}
-	return ElementID{&elementData{owner: s.elementOwner, kind: kind, value: value}}
+	return ElementID{&elementData{session: s.id, kind: kind, value: value}}
 }
 
 func (s *EditSession) newElement(at int, left, right string, spec ElementSpec) (string, elementMark) {

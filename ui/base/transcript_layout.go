@@ -57,9 +57,9 @@ func (l TranscriptLayout) interior(first, last BlockID) uint64 {
 }
 
 type transcriptLayoutKey struct {
-	owner    *byte
-	revision uint64
-	width    int
+	transcript *transcriptID
+	revision   uint64
+	width      int
 }
 
 // measure reuses the body and the text of a block that has not changed since l at the same

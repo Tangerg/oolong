@@ -388,12 +388,12 @@ func (l TranscriptLayout) placed(id BlockID) (placed, bool) {
 }
 
 func (l TranscriptLayout) point(id BlockID, block placed, position text.Position) TextPoint {
-	return TextPoint{Content: id, identity: l.key.owner, Revision: block.revision, Position: position, projection: block.mapping.fingerprint()}
+	return TextPoint{Content: id, transcript: l.key.transcript, Revision: block.revision, Position: position, projection: block.mapping.fingerprint()}
 }
 
 func (l TranscriptLayout) resolve(point TextPoint) (placed, bool) {
 	block, ok := l.placed(point.Content)
-	return block, ok && block.mapping != nil && l.key.owner == point.identity && block.revision == point.Revision && block.mapping.fingerprint() == point.projection
+	return block, ok && block.mapping != nil && l.key.transcript == point.transcript && block.revision == point.Revision && block.mapping.fingerprint() == point.projection
 }
 
 // Hit returns the range of the cluster at a cell, or false beside the text.

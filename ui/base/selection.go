@@ -19,7 +19,7 @@ type TextPoint struct {
 	Content    BlockID
 	Revision   uint64
 	Position   text.Position
-	identity   *byte // the transcript, because a BlockID is unique only there
+	transcript *transcriptID
 	projection uint64
 }
 

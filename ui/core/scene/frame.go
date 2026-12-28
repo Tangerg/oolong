@@ -39,10 +39,12 @@ type Snapshot[T any] struct {
 	revision uint64
 	// staged is what the frame being prepared will publish, and nil between frames.
 	staged *stagedValue[T]
-	// identity is what frames know this snapshot by. They outlive the controls they
-	// showed, so they must not refer to the snapshot itself.
-	identity *byte
+	id     *snapshotID
 }
+
+// snapshotID is what frames know a snapshot by. They outlive the controls they showed, so
+// they must not refer to the snapshot itself.
+type snapshotID struct{ _ byte }
 
 // stagedValue belongs to the frame that staged it, because another root can prepare one at
 // the same time. Only its painter changes it, and afterwards the frames share it.
@@ -57,7 +59,7 @@ func (s *Snapshot[T]) Value() T { return s.current }
 // Revision returns the layout revision that published Value.
 func (s *Snapshot[T]) Revision() uint64 { return s.revision }
 
-func (s *Snapshot[T]) publish(frame *layoutSnapshot) { frame.projections[s.identity] = s.staged }
+func (s *Snapshot[T]) publish(frame *layoutSnapshot) { frame.projections[s.id] = s.staged }
 
 // Presented returns what the last written frame published while element was attached with the
 // content it has now. A resize, a detach and new content revoke it.
@@ -75,7 +77,7 @@ func (s *Snapshot[T]) Presented(element Element) (T, bool) {
 }
 
 func (s *Snapshot[T]) in(frame *layoutSnapshot) (T, bool) {
-	published, ok := frame.projections[s.identity].(*stagedValue[T])
+	published, ok := frame.projections[s.id].(*stagedValue[T])
 	if !ok {
 		var zero T
 		return zero, false
@@ -97,8 +99,8 @@ func (s *Snapshot[T]) Stage(frame Frame, value T) *Staged[T] {
 	if s.staged != nil {
 		panic("scene: snapshot has multiple candidate producers")
 	}
-	if s.identity == nil {
-		s.identity = new(byte)
+	if s.id == nil {
+		s.id = new(snapshotID)
 	}
 	s.staged = &stagedValue[T]{tx: frame.lease.tx, value: value}
 	frame.lease.tx.states = append(frame.lease.tx.states, s)
@@ -222,12 +224,11 @@ type layoutSnapshot struct {
 	sequence uint64
 	// since is the time of the commit for a frame without output of its own. The writer
 	// tells when any other frame was shown.
-	since    time.Time
-	geometry []geometry
-	byNode   map[NodeID]int
-	// projections holds the staged values by the identity of their snapshots.
-	projections map[*byte]any
-	epoch       *byte
+	since       time.Time
+	geometry    []geometry
+	byNode      map[NodeID]int
+	projections map[*snapshotID]any
+	epoch       *geometryEpoch
 }
 
 // Attaching a node again can reuse its ID, so only the full target proves a hit.
@@ -347,7 +348,7 @@ func (r *Root) Prepare(view grid.View) (prepared *Prepared, err error) {
 	if r.content.node != nil {
 		r.paint(Item{Element: r.content}, view, tx, image.Point{}, candidate)
 	}
-	candidate.projections = make(map[*byte]any, len(tx.states))
+	candidate.projections = make(map[*snapshotID]any, len(tx.states))
 	for _, state := range tx.states {
 		state.publish(candidate)
 	}
@@ -420,7 +421,7 @@ func (r *Root) InvalidateGeometry() {
 	if err := r.mutable(); err != nil {
 		panic(err)
 	}
-	r.geometryEpoch = new(byte)
+	r.geometryEpoch = new(geometryEpoch)
 	r.published.Store(nil)
 	if n := r.resolve(r.hover); n != nil {
 		r.revokeHover(n)

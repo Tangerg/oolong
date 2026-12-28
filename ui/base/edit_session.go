@@ -17,13 +17,16 @@ type EditSession struct {
 	editBuffer
 	acceptElements func(EditContent) bool
 	checking       bool
-	elementOwner   *byte
+	id             *sessionID // only for elements, so it is nil before the first
 	history        editHistory
 	singleLine     bool
 	mask           string
 	views          weakset.Set[Editor]
 	lastChange     ChangeMap
 }
+
+// sessionID lets an element name its session without keeping the document alive.
+type sessionID struct{ _ byte }
 
 // EditSessionConfig applies to every editor of the session.
 type EditSessionConfig struct {

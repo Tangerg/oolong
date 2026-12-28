@@ -61,10 +61,13 @@ type Map struct {
 	resolver        Resolver
 	bound           []Binding
 	root            trieNode
-	version         *byte
+	version         *mapVersion
 	subscribers     weakset.Set[Subscription]
 	phase           mapPhase
 }
+
+// mapVersion lasts until the bindings change.
+type mapVersion struct{ _ byte }
 
 // Bind binds keys to action, in place of any other action of the same sequence. No keys
 // and a binding that exists change nothing. An empty action and an invalid chord panic.

@@ -90,7 +90,7 @@ func (e *Editor) transfer(run func() error) {
 	e.clipboardFeedback.run(e.element, func() (scene.ActionState, error) { return scene.Unchanged, run() })
 }
 
-func (e *Editor) finishClipboardFeedback(turn *byte, err error) {
+func (e *Editor) finishClipboardFeedback(turn *requestTurn, err error) {
 	e.session.requireMutable()
 	if e.clipboardFeedback.finish(turn, err) {
 		e.element.Invalidate()

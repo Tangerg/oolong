@@ -208,7 +208,7 @@ func (s *TranscriptSearch) admit(cfg SearchWatch, scan transcriptScan, result tr
 	reveal := s.initial || s.hasStep || t.holdsMatch()
 	t.installMatches(result)
 	initial, steps := s.initial, s.steps
-	if s.scanned.owner != nil && s.scanned.owner != scan.layout.key.owner {
+	if s.scanned.transcript != nil && s.scanned.transcript != scan.layout.key.transcript {
 		s.block = 0
 	}
 	s.scanned, s.hits = scan.layout.key, scan.hits

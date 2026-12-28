@@ -12,16 +12,19 @@ import (
 // requestFeedback keeps the error of the user's last request. A callback may start a newer
 // one, whose result must stay when the older one returns.
 type requestFeedback struct {
-	turn *byte
+	turn *requestTurn
 	err  error
 }
 
-func (f *requestFeedback) begin() *byte {
-	f.turn = new(byte)
+// requestTurn lasts until the user's next request.
+type requestTurn struct{ _ byte }
+
+func (f *requestFeedback) begin() *requestTurn {
+	f.turn = new(requestTurn)
 	return f.turn
 }
 
-func (f *requestFeedback) finish(turn *byte, err error) bool {
+func (f *requestFeedback) finish(turn *requestTurn, err error) bool {
 	if turn != f.turn {
 		return false
 	}

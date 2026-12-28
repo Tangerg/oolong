@@ -107,7 +107,7 @@ type node struct {
 	id            NodeID
 	generation    Generation
 	done          chan struct{}
-	keyboardEpoch *byte
+	keyboardEpoch *keyboardEpoch
 	observing     int
 	// lifecycle counts callbacks queued or running for this attachment.
 	lifecycle int
@@ -184,7 +184,7 @@ type KeyboardLease struct {
 	element Element
 	target  Target
 	scope   Target
-	epoch   *byte
+	epoch   *keyboardEpoch
 }
 
 func (e Element) KeyboardLease() KeyboardLease {

@@ -117,7 +117,7 @@ func (s shownFrames) hit(at image.Point) (target Target, known bool) {
 // current is the rule for everything that reads coordinates: the frames are committed and
 // were not invalidated.
 func (r *Root) current(frames shownFrames) bool {
-	epoch, ok := frames.agreed(func(frame *layoutSnapshot) (*byte, bool) { return frame.epoch, true })
+	epoch, ok := frames.agreed(func(frame *layoutSnapshot) (*geometryEpoch, bool) { return frame.epoch, true })
 	return ok && epoch == r.geometryEpoch
 }
 

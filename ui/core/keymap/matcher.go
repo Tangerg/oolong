@@ -15,13 +15,15 @@ type Matcher struct {
 	_ identity.NoCopy
 
 	pending *sequence
-	// ticket is replaced when a sequence is dropped, which makes its resolver inert.
-	ticket *byte
+	ticket  *sequenceTicket
 }
+
+// sequenceTicket is replaced when a sequence is dropped, which makes its resolver inert.
+type sequenceTicket struct{ _ byte }
 
 type sequence struct {
 	bindings *Map
-	version  *byte
+	version  *mapVersion
 	keys     input.Keys
 	at       time.Time
 	current  func() bool
@@ -51,7 +53,7 @@ func (m *Matcher) Clear() {
 // caller must stop handling the current input.
 func (m *Matcher) Reset(change func()) (current bool) {
 	var bindings *Map
-	var version *byte
+	var version *mapVersion
 	if m.pending != nil {
 		bindings = m.pending.bindings
 		version = bindings.version
@@ -88,7 +90,7 @@ func (m *Matcher) abandon() func() {
 		cancel = m.pending.cancel
 	}
 	m.pending = nil
-	m.ticket = new(byte)
+	m.ticket = new(sequenceTicket)
 	return cancel
 }
 
@@ -201,7 +203,7 @@ func (m *Matcher) schedulePrefix(bindings *Map, action Action, do func(Action) b
 	}
 }
 
-func (m *Matcher) resolve(ticket *byte) {
+func (m *Matcher) resolve(ticket *sequenceTicket) {
 	if m.ticket != ticket {
 		return
 	}
@@ -213,7 +215,7 @@ func (m *Matcher) resolveExact() bool {
 	var do func(Action) bool
 	var current func() bool
 	var bindings *Map
-	var version *byte
+	var version *mapVersion
 	if p := m.pending; p != nil {
 		action, current, bindings, version = p.exact, p.current, p.bindings, p.version
 		if p.version == p.bindings.version {

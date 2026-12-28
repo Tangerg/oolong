@@ -14,18 +14,20 @@ type Pointer struct {
 	presentation scene.Snapshot[pointerFrame]
 	at           image.Point
 	inside       bool
-	held         *byte
+	held         *appearance
 	button       input.Button
 	clicked      bool
 }
 
+// appearance lasts as long as the control is on the screen. A press ends with it.
+type appearance struct{ _ byte }
+
 // pointerFrame is the control as one frame showed it. track is not clipped, so that a
-// dragged value keeps its scale. identity changes when the control was off the screen,
-// which ends a press.
+// dragged value keeps its scale.
 type pointerFrame struct {
-	area     image.Rectangle
-	track    image.Rectangle
-	identity *byte
+	area       image.Rectangle
+	track      image.Rectangle
+	appearance *appearance
 }
 
 // Stage sets the area of the control in this frame. A press goes on when the area moves,
@@ -33,13 +35,13 @@ type pointerFrame struct {
 func (p *Pointer) Stage(frame scene.Frame, area image.Rectangle) {
 	track := area
 	area = area.Intersect(frame.Visible())
-	id := p.presentation.Value().identity
+	current := p.presentation.Value().appearance
 	if area.Empty() {
-		id = nil
-	} else if id == nil {
-		id = new(byte)
+		current = nil
+	} else if current == nil {
+		current = new(appearance)
 	}
-	p.presentation.Stage(frame, pointerFrame{area: area, track: track, identity: id})
+	p.presentation.Stage(frame, pointerFrame{area: area, track: track, appearance: current})
 }
 
 // Handle updates the pointer with a mouse event and reports whether the control uses it. It
@@ -63,11 +65,11 @@ func (p *Pointer) handle(event scene.Event, mouse input.Mouse) bool {
 		p.Left()
 		return false
 	}
-	under, _ := event.Read(&p.presentation, func(shown pointerFrame) *byte {
+	under, _ := event.Read(&p.presentation, func(shown pointerFrame) *appearance {
 		if !mouse.Pos.In(shown.area) {
 			return nil
 		}
-		return shown.identity
+		return shown.appearance
 	})
 	over := under != nil
 	p.at, p.inside, p.clicked = mouse.Pos, true, false
@@ -117,7 +119,7 @@ func (p *Pointer) Over() bool { return p.inside && p.at.In(p.presentation.Value(
 
 // Pressing reports whether a press is held, even outside the control.
 func (p *Pointer) Pressing() bool {
-	return p.held != nil && p.held == p.presentation.Value().identity
+	return p.held != nil && p.held == p.presentation.Value().appearance
 }
 
 // Clicked reports once whether the last event completed a click of button. Call it in the

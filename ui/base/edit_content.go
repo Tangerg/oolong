@@ -114,7 +114,7 @@ func (e *Editor) applyContent(content EditContent, history editHistoryPolicy, se
 	defer e.endViewUpdate()
 	s := e.Session()
 	for _, mark := range content.marks {
-		if mark.Kind.owner != s.elementOwner {
+		if mark.Kind.session != s.id {
 			panic("base: edit content contains elements from another session")
 		}
 	}

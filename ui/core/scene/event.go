@@ -21,17 +21,18 @@ type Event struct {
 	input    input.Event
 	target   Target
 	route    inputRoute
-	delivery *byte
+	delivery *delivery
 }
 
 // inputRoute remembers where the input was aimed and who is receiving it.
 type inputRoute struct {
-	root            *Root
-	origin          Target
-	shown           shownFrames
-	at              image.Point
-	turn, focusTurn *byte
-	pointer         bool
+	root      *Root
+	origin    Target
+	shown     shownFrames
+	at        image.Point
+	turn      *inputTurn
+	focusTurn *focusTurn
+	pointer   bool
 	// crossesModal lets shortcuts reach the elements that contain the active modal layer.
 	crossesModal bool
 }
@@ -262,7 +263,7 @@ func (r *Root) HandleInput(event CapturedInput) bool {
 		// gesture, and no newer one.
 		defer r.finishCapture(held, r.resolve(held.target))
 	}
-	r.inputTurn = new(byte)
+	r.inputTurn = new(inputTurn)
 	turn := r.inputTurn
 	r.settleFocus()
 	r.FlushNotifications()
@@ -286,7 +287,7 @@ func (r *Root) HandleInput(event CapturedInput) bool {
 // any text.
 type repeatOrigin struct {
 	target Target
-	epoch  *byte
+	epoch  *keyboardEpoch
 	chord  input.Chord
 }
 
@@ -441,22 +442,22 @@ func (q inputRoute) dispatch(n *node, handle func(Event) EventResult, event inpu
 		event = mouse
 	}
 	r := q.root
-	r.delivery = new(byte)
+	r.delivery = new(delivery)
 	defer func() { r.delivery = nil }()
-	delivery := Event{input: event, target: target, route: q, delivery: r.delivery}
-	result := handle(delivery)
-	if delivery.checkDelivery() != nil {
+	delivered := Event{input: event, target: target, route: q, delivery: r.delivery}
+	result := handle(delivered)
+	if delivered.checkDelivery() != nil {
 		return EventResult{Consumed: true}
 	}
 	if result.Focus {
-		_ = delivery.RequestFocus()
+		_ = delivered.RequestFocus()
 		if !q.pointer && q.focusTurn != r.focusTurn {
 			return EventResult{Consumed: true}
 		}
 	}
 	if result.Capture {
 		result.Consumed = true
-		_ = delivery.Capture()
+		_ = delivered.Capture()
 	}
 	if mouse, ok := event.(input.Mouse); ok && mouse.Action == input.MouseDown && r.capture.target == target && r.capture.phase == captureActive {
 		result.Consumed = true

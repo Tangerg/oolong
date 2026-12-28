@@ -11,7 +11,7 @@ type capture struct {
 	target  Target
 	button  input.Button
 	content ContentVersion
-	press   *byte
+	press   *inputTurn
 	phase   capturePhase
 	// at is the pressed cell of the screen. As long as the pointer rests there it is aimed
 	// at shown, whatever has moved under it since.

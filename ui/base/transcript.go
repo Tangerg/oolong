@@ -71,7 +71,7 @@ type TranscriptConfig struct {
 // its content is published. Create it with [NewTranscript]. A Transcript must not be copied
 // after first use.
 type Transcript struct {
-	namespace       *byte // identifies the transcript without keeping it alive
+	id              *transcriptID
 	search          transcriptSearch
 	policy          transcriptPolicy
 	keys            *Bindings
@@ -93,6 +93,10 @@ type Transcript struct {
 	geometry     scene.Snapshot[TranscriptLayout]
 	presentation scene.Snapshot[transcriptPresentation]
 }
+
+// transcriptID identifies a transcript without keeping it alive. A [BlockID] is unique only
+// within one.
+type transcriptID struct{ _ byte }
 
 type transcriptPolicy struct {
 	gesture        func(TranscriptGesture)
@@ -136,7 +140,7 @@ func NewTranscript(cfg TranscriptConfig) *Transcript {
 	if err := cfg.Validate(); err != nil {
 		panic(err)
 	}
-	t := &Transcript{namespace: new(byte), next: 1, policy: transcriptPolicy{
+	t := &Transcript{id: new(transcriptID), next: 1, policy: transcriptPolicy{
 		gesture: cfg.Gesture, retired: cfg.Retired, name: strings.Clone(cfg.Name), publisher: cfg.Publisher,
 		publishPartial: cfg.PublishPartial, keepCompleted: cfg.KeepCompleted, maxItems: cfg.itemLimit(),
 	}}
@@ -531,7 +535,7 @@ func (t *Transcript) Last() grid.Drawable {
 func (t *Transcript) Stage(frame scene.Frame, width int) TranscriptLayout {
 	requireProjection(t.element, frame)
 	width = max(width, 0)
-	key := transcriptLayoutKey{owner: t.namespace, revision: t.revision, width: width}
+	key := transcriptLayoutKey{transcript: t.id, revision: t.revision, width: width}
 	previous := t.geometry.Value()
 	if previous.key == key {
 		t.geometry.Stage(frame, previous)

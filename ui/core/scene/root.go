@@ -48,14 +48,29 @@ type Root struct {
 	maxPendingFrames      int
 	published             atomic.Pointer[inputGeometry]
 	inputHistory          int
-	geometryEpoch         *byte
+	geometryEpoch         *geometryEpoch
 	namespace             *namespace
-	delivery              *byte
-	inputTurn             *byte
-	focusTurn             *byte
+	delivery              *delivery
+	inputTurn             *inputTurn
+	focusTurn             *focusTurn
 }
 
-type namespace struct{ _ byte }
+// A mark says nothing but which one it is, by its address. Each kind has a type of its own,
+// so that none can be compared with another.
+type (
+	// namespace tells the node IDs of this root from those of others.
+	namespace struct{ _ byte }
+	// geometryEpoch lasts until [Root.InvalidateGeometry].
+	geometryEpoch struct{ _ byte }
+	// inputTurn lasts until the root handles its next input.
+	inputTurn struct{ _ byte }
+	// delivery lasts as long as one call of a handler.
+	delivery struct{ _ byte }
+	// focusTurn lasts until the focus moves.
+	focusTurn struct{ _ byte }
+	// keyboardEpoch lasts as long as a node stays on the way of the keyboard.
+	keyboardEpoch struct{ _ byte }
+)
 
 func NewRoot(cfg RootConfig) (*Root, error) {
 	if cfg.InputHistory < 0 || cfg.MaxPendingFrames < 0 {
@@ -180,7 +195,7 @@ func (r *Root) detach(n *node) {
 	}
 	delete(r.nodes, n.id)
 	n.root = nil
-	n.keyboardEpoch = new(byte)
+	n.keyboardEpoch = new(keyboardEpoch)
 	close(n.done)
 	n.done = nil
 	if r.capture.target == previous {

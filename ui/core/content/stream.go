@@ -42,10 +42,16 @@ type StreamConfig struct {
 }
 
 type sourceVersion struct {
-	owner      *byte
-	revision   Revision
-	projection *byte
+	document     *documentID
+	revision     Revision
+	presentation *presentationID
 }
+
+// documentID identifies a document without keeping it alive.
+type documentID struct{ _ byte }
+
+// presentationID lasts until the same source has to be prepared again.
+type presentationID struct{ _ byte }
 
 // SourceSnapshot is one immutable version of a document's source. It may be prepared
 // on any goroutine.
@@ -133,7 +139,7 @@ func NewStreamDocument(cfg StreamConfig) (*StreamDocument, error) {
 	if cfg.MaxSourceBytes < 0 {
 		return nil, errors.New("content: source byte budget cannot be negative")
 	}
-	return &StreamDocument{version: sourceVersion{owner: new(byte), revision: 1}, limit: cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)}, nil
+	return &StreamDocument{version: sourceVersion{document: new(documentID), revision: 1}, limit: cmp.Or(cfg.MaxSourceBytes, defaultMaxSourceBytes)}, nil
 }
 
 func (d *StreamDocument) assertMutable() {
@@ -188,7 +194,7 @@ func (d *StreamDocument) Finish(source string) error {
 		d.source.Reset()
 		d.source.WriteString(source)
 	}
-	d.version.projection = new(byte)
+	d.version.presentation = new(presentationID)
 	d.end(nil)
 	d.notify()
 	return nil
@@ -217,21 +223,21 @@ func (d *StreamDocument) Abort(cause error) DocumentChange {
 
 func (d *StreamDocument) Snapshot() SourceSnapshot {
 	snapshot := SourceSnapshot{version: d.version, source: d.source.String(), final: d.ended}
-	if !d.projectionChanged() {
+	if !d.presentationChanged() {
 		snapshot.earlier = d.prepared.body
 	}
 	return snapshot
 }
 
 // A revoked rendering may stay visible, but nothing may be built on it.
-func (d *StreamDocument) projectionChanged() bool {
-	return d.version.projection != d.prepared.version.projection
+func (d *StreamDocument) presentationChanged() bool {
+	return d.version.presentation != d.prepared.version.presentation
 }
 
 // NeedsPreparation reports whether the current source or a Refresh waits for a result.
 func (d *StreamDocument) NeedsPreparation() bool {
 	state := d.state()
-	return state == Preparing || state == Finalizing || d.projectionChanged()
+	return state == Preparing || state == Finalizing || d.presentationChanged()
 }
 
 // IsCurrent reports whether nothing changed since snapshot. Accept also takes older
@@ -245,7 +251,7 @@ func (d *StreamDocument) IsCurrent(snapshot SourceSnapshot) bool {
 // stays until Accept replaces it.
 func (d *StreamDocument) Refresh() SourceSnapshot {
 	d.assertMutable()
-	d.version.projection = new(byte)
+	d.version.presentation = new(presentationID)
 	return d.Snapshot()
 }
 
@@ -254,10 +260,10 @@ func (d *StreamDocument) Refresh() SourceSnapshot {
 // revision settles the document.
 func (d *StreamDocument) Accept(prepared Prepared) error {
 	d.assertMutable()
-	if prepared.version.owner != d.version.owner {
+	if prepared.version.document != d.version.document {
 		return ErrForeignPreparation
 	}
-	if prepared.version.projection != d.version.projection ||
+	if prepared.version.presentation != d.version.presentation ||
 		prepared.version.revision < d.prepared.version.revision || prepared.version == d.prepared.version {
 		return ErrStalePreparation
 	}

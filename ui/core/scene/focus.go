@@ -92,7 +92,7 @@ func (r *Root) setFocus(target Target, keyboard []Target) {
 	}
 	previous := r.resolve(r.focus)
 	r.focus = target
-	r.focusTurn = new(byte)
+	r.focusTurn = new(focusTurn)
 	r.reportFocus(previous)
 	r.reportFocus(r.resolve(target))
 	r.modelRevision++
@@ -144,7 +144,7 @@ func (r *Root) recordKeyboardRoute(current []Target) {
 	for _, previous := range r.previousKeyboardRoute {
 		if !slices.Contains(current, previous) {
 			if n := r.resolve(previous); n != nil {
-				n.keyboardEpoch = new(byte)
+				n.keyboardEpoch = new(keyboardEpoch)
 			}
 		}
 	}

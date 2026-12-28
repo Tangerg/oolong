@@ -95,7 +95,7 @@ func (m *Map) requireIdle() {
 }
 
 func (m *Map) publishChange(subscribers []SubscriptionConfig) {
-	m.version = new(byte)
+	m.version = new(mapVersion)
 	defer notifyChanges(subscribers)
 	m.phase = mapPublishing
 	defer func() { m.phase = mapIdle }()
