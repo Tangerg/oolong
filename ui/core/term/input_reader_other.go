@@ -16,7 +16,7 @@ func newInputReader(int) (*inputReader, error) { return &inputReader{}, nil }
 
 func (r *inputReader) interruptible() bool { return false }
 
-func (r *inputReader) read(*os.File) readResult {
+func (r *inputReader) read(*os.File, *writeHistory) readResult {
 	return readResult{at: time.Now(), err: errors.ErrUnsupported}
 }
 

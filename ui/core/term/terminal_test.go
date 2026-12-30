@@ -59,7 +59,27 @@ func TestReadingTerminalInputDoesNotGrantSessionControl(t *testing.T) {
 
 func TestTerminalPublishesWrittenPrefixWhenPeerCanReadWholeFrame(t *testing.T) {
 	tty, peer := open(t, term.Config{})
+	events := tty.Input().Events()
+	<-events // the opening size
 	writer := tty.Writer()
+	checkPress := func(wantWritten, wantBegun uint64) {
+		t.Helper()
+		_, err := peer.WriteString("\x1b[<0;3;4M")
+		testcheck.NoError(t, err)
+		select {
+		case event := <-events:
+			press, ok := event.(input.Mouse)
+			if !ok {
+				t.Fatalf("reply = %#v, want a mouse press", event)
+			}
+			written, begun, known := writer.WrittenAt(press.At)
+			if !known || written != wantWritten || begun != wantBegun {
+				t.Fatalf("frame range at mouse press = %d..%d (known %t), want %d..%d", written, begun, known, wantWritten, wantBegun)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("the mouse press never arrived")
+		}
+	}
 	reader := bufio.NewReader(peer)
 	testcheck.NoError(t, peer.SetReadDeadline(time.Now().Add(5*time.Second)))
 
@@ -77,20 +97,29 @@ func TestTerminalPublishesWrittenPrefixWhenPeerCanReadWholeFrame(t *testing.T) {
 	if got := writer.Written(); got >= seq {
 		t.Fatalf("partial frame advanced the written prefix to %d", got)
 	}
+	checkPress(seq-1, seq)
 	_, err = io.CopyN(io.Discard, reader, int64(len(frame)-1))
 	testcheck.NoError(t, err)
 	if got := writer.Written(); got != seq {
 		t.Fatalf("peer received frame %d while written prefix was %d", seq, got)
 	}
 
-	for range 256 {
+	next := func() uint64 {
+		t.Helper()
 		seq, err := writer.Queue([]byte{0})
 		testcheck.NoError(t, err)
 		_, err = reader.ReadByte()
 		testcheck.NoError(t, err)
+		return seq
+	}
+	for range 256 {
+		seq := next()
 		if got := writer.Written(); got != seq {
 			t.Fatalf("peer received frame %d while written prefix was %d", seq, got)
 		}
+		// Written waits for the receipt. Answer a fresh frame without that wait.
+		seq = next()
+		checkPress(seq, seq)
 	}
 }
 

@@ -28,7 +28,7 @@ func TestRepeatedWakesReturnInputToItsNextOwner(t *testing.T) {
 		if ready, waitErr := w.wait(); waitErr != nil || ready {
 			t.Fatalf("after %d wakes, input won: ready=%t, err=%v", count, ready, waitErr)
 		}
-		if result := w.read(input); result.err != nil || string(result.data) != "x" {
+		if result := w.read(input, new(writeHistory)); result.err != nil || string(result.data) != "x" {
 			t.Fatalf("next owner got %q, %v", result.data, result.err)
 		}
 	}

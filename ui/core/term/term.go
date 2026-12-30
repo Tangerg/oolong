@@ -235,6 +235,9 @@ func (t *Terminal) start(cfg Config) error {
 		early = append(early, d.cells)
 	}
 
+	// The reader timestamps input against this writer's history. The probe
+	// still has exclusive output until the first frame is queued.
+	t.writer = NewWriter(WriterConfig{Destination: t.output})
 	raw := make(chan readResult, inputReadCapacity)
 	go t.read(raw)
 
@@ -255,8 +258,6 @@ func (t *Terminal) start(cfg Config) error {
 		early = append(early, pr.early...)
 		end = pr.end
 	}
-	// The probe wrote to the output directly. From here on only the writer does.
-	t.writer = NewWriter(WriterConfig{Destination: t.output})
 	go t.task.run(t.stop, t.writer.Queue)
 	name, _ := t.said.name.Get()
 	t.wheelProfile = t.wheelProfile.Negotiated(name)

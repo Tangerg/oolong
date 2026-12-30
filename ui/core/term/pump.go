@@ -173,7 +173,7 @@ func (t *Terminal) read(raw chan<- readResult) {
 			}
 		}
 
-		result := t.inputReader.read(t.in)
+		result := t.inputReader.read(t.in, &t.writer.completion)
 		if len(result.data) > 0 || result.err != nil {
 			if !t.sendRead(raw, result) {
 				return

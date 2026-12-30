@@ -49,7 +49,7 @@ func TestNonConsoleInputCannotStartAnUninterruptibleRead(t *testing.T) {
 	w, err := newInputReader(int(event))
 	testcheck.NoError(t, err)
 	defer w.close()
-	if result := w.read(nil); !errors.Is(result.err, errors.ErrUnsupported) {
+	if result := w.read(nil, nil); !errors.Is(result.err, errors.ErrUnsupported) {
 		t.Fatalf("non-console read = %v, want unsupported", result.err)
 	}
 }
@@ -99,11 +99,11 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 	t.Run("noncharacter record", func(t *testing.T) {
 		w := openInput(t)
 		writeConsoleRecords(t, handle, []consoleInputRecord{{eventType: 0x0010}})
-		if result := w.read(nil); result.err != nil || len(result.data) != 0 {
+		if result := w.read(nil, nil); result.err != nil || len(result.data) != 0 {
 			t.Fatalf("focus record = %q, %v", result.data, result.err)
 		}
 		testcheck.NoError(t, w.wake())
-		if result := w.read(nil); result.err != nil || len(result.data) != 0 {
+		if result := w.read(nil, nil); result.err != nil || len(result.data) != 0 {
 			t.Fatalf("wake after focus record = %q, %v", result.data, result.err)
 		}
 	})
@@ -111,7 +111,7 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 		w := openInput(t)
 		writeConsoleRecords(t, handle, consoleCharacters("next"))
 		testcheck.NoError(t, w.wake())
-		if result := w.read(nil); result.err != nil || len(result.data) != 0 {
+		if result := w.read(nil, nil); result.err != nil || len(result.data) != 0 {
 			t.Fatalf("wake overtaken by input: %q, %v", result.data, result.err)
 		}
 		readConsoleText(t, w, "next")
@@ -132,7 +132,7 @@ func TestConsoleInputNativeHelper(t *testing.T) {
 		record.key.repeatCount = 6000
 		writeConsoleRecords(t, handle, []consoleInputRecord{record})
 		testcheck.NoError(t, windows.SetConsoleMode(handle, mode))
-		first := w.read(nil)
+		first := w.read(nil, nil)
 		if first.err != nil || len(first.data) == 0 || len(first.data) > readChunkBytes || !w.buffered() {
 			t.Fatalf("first repeated chunk = %d bytes, %v, buffered=%t", len(first.data), first.err, w.buffered())
 		}
@@ -164,7 +164,7 @@ func readConsoleText(t *testing.T, w *inputReader, want string) {
 	t.Helper()
 	var got strings.Builder
 	for got.Len() < len(want) {
-		result := w.read(nil)
+		result := w.read(nil, nil)
 		if result.err != nil || len(result.data) > readChunkBytes || !utf8.Valid(result.data) {
 			t.Fatalf("console chunk = %d bytes, %v", len(result.data), result.err)
 		}

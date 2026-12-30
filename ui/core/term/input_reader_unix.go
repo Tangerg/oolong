@@ -48,12 +48,16 @@ func newInputReader(fd int) (*inputReader, error) {
 }
 
 // read cannot block once wait succeeds, because no other goroutine reads the terminal.
-func (r *inputReader) read(in *os.File) readResult {
+func (r *inputReader) read(in *os.File, history *writeHistory) readResult {
 	ready, err := r.wait()
 	if err != nil || !ready {
 		return readResult{at: time.Now(), err: err}
 	}
 	buf := make([]byte, readChunkBytes)
+	// A PTY peer can answer the last byte before writeNonblocking records
+	// completion. Order the ready read and its timestamp with that write.
+	history.mu.RLock()
+	defer history.mu.RUnlock()
 	n, err := in.Read(buf)
 	return readResult{data: buf[:n], at: time.Now(), err: err}
 }

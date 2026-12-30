@@ -55,7 +55,7 @@ func (r *inputReader) interruptible() bool { return r.console }
 
 func (r *inputReader) buffered() bool { return len(r.text.records) > 0 }
 
-func (r *inputReader) read(_ *os.File) readResult {
+func (r *inputReader) read(*os.File, *writeHistory) readResult {
 	if !r.console {
 		return readResult{at: time.Now(), err: fmt.Errorf("term: input is not a console: %w", errors.ErrUnsupported)}
 	}
